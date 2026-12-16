@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -62,3 +62,18 @@ jobs:
           path: build/windows/
           if-no-files-found: error
           compression-level: 0
+
+      - name: Package portable zip
+        if: github.event_name == 'release'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path build\windows\* -DestinationPath python-modelica-windows-x64.zip -Force
+
+      - name: Upload assets to GitHub Release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        shell: pwsh
+        run: |
+          gh release upload "$env:RELEASE_TAG" bin\python_modelica.exe python-modelica-windows-x64.zip --repo "$env:GITHUB_REPOSITORY" --clobber
