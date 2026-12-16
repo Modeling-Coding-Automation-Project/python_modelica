@@ -1,0 +1,135 @@
+{% from "language.html" import attr, label, picker, tip %}
+{% macro action(id, icon, title, text='') -%}
+<button type="button" data-action="{{ id }}" {{ tip(title) }}><i data-icon="{{ icon }}"></i>{% if text %}{{ label(text) }}{% endif %}</button>
+{%- endmacro %}
+{% macro panel_toggle(id, icon, title, expanded) -%}
+<button type="button" class="panel-toggle" data-action="{{ id }}" aria-controls="{{ id }}"
+        aria-expanded="{{ 'true' if expanded else 'false' }}" {{ tip(title) }}>
+  <i data-icon="{{ icon }}"></i>{{ label('ui.collapse' if expanded else 'editor.' ~ id) }}
+</button>
+{%- endmacro %}
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <script type="application/json" id="messages">{{ messages | tojson }}</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Python Modelica</title>
+  <link rel="icon" type="image/jpeg" href="/static/logo.jpeg">
+  <link rel="stylesheet" href="/static/editor.css">
+  <script type="application/json" id="config">{{ config | tojson }}</script>
+  <script type="module" src="/static/build/app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="menubar">
+      <div class="brand"><img src="/static/logo.jpeg" alt="" width="42" height="42"><span>Python Modelica</span></div>
+      <div class="divider"></div>
+      <nav {{ attr('aria-label', 'ui.menu') }}>
+        {% for name in ('File','Edit','View') %}
+        <button type="button" data-menu="{{ name }}" aria-haspopup="true" aria-expanded="false">{{ name }}<i data-icon="down"></i></button>
+        {% endfor %}
+        <button type="button" data-action="examples" aria-haspopup="dialog" aria-controls="dialog" {{ attr('title', 'editor.example.title') }}>Example</button>
+        <div id="menu" class="floating" hidden></div>
+      </nav>
+    </div>
+    <div class="project"><i data-icon="folder"></i><strong id="project-name"></strong><span id="project-badge"></span></div>
+    <div class="actions">
+      {{ picker(lang) }}
+      {{ action('help', 'help', 'ui.help') }}
+      {% set viewer_title = 'ui.viewerWindow' if config.desktop else 'ui.viewerTab' %}
+      <a id="viewer-link" target="_blank" rel="noopener" {{ tip(viewer_title) }}>
+        <i data-icon="chart"></i>
+      </a>
+      <button type="button" class="primary" id="run" data-action="run" {{ attr('title', 'ui.runTip') }} aria-keyshortcuts="Control+Enter Meta+Enter">
+        <i data-icon="play"></i><span>{{ tr('editor.run') }}</span>
+      </button>
+    </div>
+  </header>
+  <main>
+    <aside id="library">
+      <h2><i data-icon="library"></i>{{ label('editor.library') }}
+        {{ panel_toggle('library', 'chevronsLeft', 'ui.closeLibrary', true) }}
+      </h2>
+      <div class="library-body">
+        <label class="search"><i data-icon="search"></i><input type="search" id="search" {{ attr('aria-label', 'ui.search') }} {{ attr('placeholder', 'ui.search') }} autocomplete="off"><kbd>/</kbd></label>
+        <div id="library-tree"></div>
+      </div>
+      <div class="navigator">
+        <div class="navigator-title"><i data-icon="map"></i>{{ label('ui.navigator') }}{{ action('minimize', 'down', 'ui.toggleNavigator') }}</div>
+        <svg id="minimap" role="img" {{ attr('aria-label', 'ui.minimap') }}></svg>
+      </div>
+    </aside>
+    <section id="workspace" {{ attr('aria-label', 'ui.workspace') }}>
+      <svg id="canvas" tabindex="0" {{ attr('aria-label', 'ui.canvas') }}>
+        <defs><pattern patternUnits="userSpaceOnUse" id="dots"><circle cx="1.2" cy="1.2" r="1" fill="#cad3e1"></circle></pattern></defs>
+        <rect id="grid" width="100%" height="100%" fill="url(#dots)"></rect>
+        <g id="drawing"></g>
+      </svg>
+      <div id="toolbar" class="floating controls" role="toolbar" {{ attr('aria-label', 'ui.tools') }}>
+        {{ action('select', 'pointer', 'ui.select') }}
+        {{ action('hand', 'hand', 'ui.hand') }}
+        {{ action('wire', 'wire', 'ui.wire') }}
+        <div class="divider"></div>
+        {{ action('undo', 'undo', 'ui.undo') }}
+        {{ action('redo', 'redo', 'ui.redo') }}
+        <div class="divider"></div>
+        {{ action('rotate', 'rotate', 'ui.rotate') }}
+        {{ action('duplicate', 'copy', 'ui.duplicate') }}
+        {{ action('delete', 'trash', 'ui.delete') }}
+      </div>
+      <div class="floating expand-left">{{ panel_toggle('library', 'chevronsRight', 'ui.openLibrary', false) }}</div>
+      <div class="floating expand-right">{{ panel_toggle('properties', 'chevronsLeft', 'ui.openProperties', false) }}</div>
+      <div id="zoom" class="floating controls">
+        {{ action('out', 'minus', 'ui.zoomOut') }}
+        <button data-action="reset" id="scale" {{ attr('title', 'ui.zoomReset') }}>100%</button>
+        {{ action('in', 'plus', 'ui.zoomIn') }}
+        <div class="divider"></div>
+        {{ action('fit', 'fit', 'ui.fit') }}
+      </div>
+      <div id="empty" hidden>
+        <i data-icon="blocks"></i>
+        <h3>{{ label('ui.place') }}</h3><p>{{ label('ui.placeHint') }}</p>
+      </div>
+      <div id="closed" hidden>
+        <i data-icon="folder"></i>
+        <h3>{{ label('ui.start') }}</h3>
+        <div class="buttons">
+          {{ action('new', 'plus', 'editor.new', 'ui.new') }}
+          {{ action('open', 'folder', 'editor.open', 'editor.button.open') }}
+        </div>
+      </div>
+      <div id="hint" hidden></div>
+      <div id="toast" role="status" hidden></div>
+    </section>
+    <aside id="properties">
+      <h2><i data-icon="sliders"></i>{{ label('editor.properties') }}
+        {{ panel_toggle('properties', 'chevronsRight', 'ui.closeProperties', true) }}
+      </h2>
+      <div id="inspector"></div>
+    </aside>
+  </main>
+  <footer>
+    <span id="status" role="status"><b></b><span>{{ tr('editor.ready') }}</span></span>
+    <span id="run-meter" hidden>
+      <progress id="run-progress" max="100" {{ attr('aria-label', 'ui.progress') }}></progress>
+      <span id="run-percent"></span>
+    </span>
+    <div class="divider"></div>
+    <span class="model-count"><i data-icon="box"></i><span id="block-count"></span></span>
+    <span class="model-count"><i data-icon="wire"></i><span id="wire-count"></span></span>
+    <span id="coordinates"></span><div class="divider"></div>
+    {{ action('grid', 'grid', 'ui.gridTip', 'editor.grid') }}
+    {{ action('snap', 'magnet', 'ui.snapTip', 'ui.snap') }}
+  </footer>
+  <input type="file" id="import-input" accept=".json,application/json" hidden>
+  <dialog id="dialog" aria-labelledby="dialog-title">
+    <div class="dialog-heading">
+      <h2 id="dialog-title"></h2>
+      {{ picker(lang, 'examples-') }}
+      <button id="cancel-x" {{ attr('aria-label', 'ui.close') }}><i data-icon="x"></i></button>
+    </div>
+    <div id="dialog-body"></div>
+  </dialog>
+</body>
+</html>

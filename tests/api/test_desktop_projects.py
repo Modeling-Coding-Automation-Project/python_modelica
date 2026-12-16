@@ -1,0 +1,223 @@
+"""Exercise the native folder picker contract without needing a GUI."""
+
+from pathlib import Path
+import subprocess
+import sys
+
+import numpy as np
+import pytest
+from flask import Flask
+
+from src.python_modelica import codegen
+from src.python_modelica.editor import EditorBridge
+from src.python_modelica.projects import DesktopProjectStore, ProjectStore, create_projects_blueprint
+from src.python_modelica.simulations.results import create_results_blueprint
+from src.python_modelica.simulations.solver import generate_simulator
+from tests import ROOT
+from tests.support.circuits import series
+
+EMPTY = {"version": 1, "blocks": [], "connections": []}
+
+
+def test_desktop_can_move_project_and_replace_source_checkout_paths(tmp_path, monkeypatch):
+    diagram = series("R1")
+    diagram["settings"] = {"time_step": 1e-5, "end_time": 5e-5, "solver": "rk4"}
+    diagram["blocks"][0]["controller"] = {"write": ["v"]}
+    folder = tmp_path / "回路 1"
+    ProjectStore(tmp_path).create("", folder.name, diagram)
+    simulator = generate_simulator(folder)
+    assert "ROOT =" in simulator.read_text(encoding="utf-8")
+
+    monkeypatch.setattr(codegen, "EMBEDDED", True)
+    store = DesktopProjectStore(lambda mode: folder)
+    path = store.pick("open")
+    store.save(path, diagram, store.load(path)["revision"])
+    moved = folder.rename(tmp_path / "別フォルダ")
+    (moved / "user_logic.py").write_text("def voltage(): return 10.0\n", encoding="utf-8")
+    script = moved / "controller.py"
+    script.write_text(script.read_text(encoding="utf-8").replace(
+        "        return V1_v", "        from user_logic import voltage\n        return voltage()"),
+        encoding="utf-8")
+    # The embedded Python already has the application on sys.path via its ._pth.
+    bootstrap = """
+import runpy, sys
+sys.path.insert(0, sys.argv[1])
+from src.python_modelica import codegen
+codegen.EMBEDDED = True
+runpy.run_path('run.py', run_name='__main__')
+"""
+    subprocess.run([sys.executable, "-I", "-B", "-c", bootstrap, ROOT],
+                   cwd=moved, check=True)
+    with np.load(moved / "result.npz") as result:
+        assert np.allclose(result["V1_v"], 10.0)
+    for name in ("run.py", simulator.name):
+        assert "ROOT =" not in (moved / name).read_text(encoding="utf-8")
+
+
+def clients(store, bridge=None):
+    editor, viewer = Flask("editor"), Flask("viewer")
+    editor.testing = viewer.testing = True
+    editor.register_blueprint(create_projects_blueprint(store, bridge=bridge))
+    viewer.register_blueprint(create_results_blueprint(store, bridge))
+    return editor.test_client(), viewer.test_client()
+
+
+def pick(editor, mode):
+    response = editor.post("/api/desktop/pick", json={"mode": mode})
+    assert response.status_code == 200
+    return response.json["path"]
+
+
+def test_open_save_run_progress_and_view_only_registered_projects(tmp_path, monkeypatch):
+    disk = ProjectStore(tmp_path)
+    disk.create("", "回路 A", EMPTY)
+    disk.create("", "other", EMPTY)
+    np.savez(tmp_path / "other/result.npz", time=[0])
+    folder = tmp_path / "回路 A"
+    store = DesktopProjectStore(lambda mode: folder)
+    bridge = EditorBridge()
+    editor, viewer = clients(store, bridge)
+    monkeypatch.setattr(Path, "rglob", lambda *_: pytest.fail("unexpected drive scan"))
+    assert viewer.get("/api/results").json == {"projects": []}
+    path = pick(editor, "open")
+    assert path == folder.as_posix()
+    project = editor.get("/api/projects", query_string={"path": path}).json
+    project["diagram"]["settings"] = {"time_step": 0.1, "end_time": 1, "solver": "euler"}
+    saved = editor.put("/api/projects", json=project)
+    assert saved.status_code == 200 and saved.json["revision"] != project["revision"]
+    assert editor.put("/api/projects", json=project).status_code == 409
+
+    def execute(directory, progress):
+        assert directory == folder
+        progress.report(1, 2)
+        response = editor.get("/api/projects/progress", query_string={"path": path})
+        assert response.json["progress"] == {"completed": 1, "total": 2}
+        np.savez(directory / "result.npz", time=[0, 1])
+        return {"result": "result.npz"}
+
+    monkeypatch.setattr(store, "_execute", execute)
+    assert editor.post("/api/projects/run", json=saved.json).status_code == 200
+    assert store.progress(path) is None
+    info, = viewer.get("/api/results").json["projects"]
+    assert info["path"] == path
+    data = viewer.get("/api/results/data", query_string={"path": path}).json
+    assert data["samples"] == 2 and data["revision"] == info["revision"]
+    series = viewer.get("/api/results/series", query_string={
+        "path": path, "key": "time", "revision": info["revision"]})
+    assert np.frombuffer(series.data, dtype="<f8").tolist() == [0, 1]
+    reply = {"path": path, "running": False, "dirty": False}
+    monkeypatch.setattr(bridge, "current_project", lambda: reply)
+    assert viewer.get("/api/results/editor").json["result"] == f"{path}/result.npz"
+    reply["path"] = (tmp_path / "other").as_posix()
+    assert viewer.get("/api/results/editor").json["path"] is None
+
+
+def test_parent_and_project_permissions_are_separate_for_create_and_save_as(tmp_path):
+    diagram = {**EMPTY, "blocks": [
+        {"type": "ConstantVoltage", "id": "v", "name": "V1", "parameters": {"V": 2},
+         "x": 0, "y": 0, "rotation": 90, "controller": {"write": ["v"]}},
+    ]}
+    disk = ProjectStore(tmp_path)
+    disk.create("", "original", diagram)
+    disk.create("", "parent", EMPTY)
+    script = tmp_path / "original/controller.py"
+    script.write_text(script.read_text(encoding="utf-8") + "# user code\n", encoding="utf-8")
+    choices = {"open": script.parent, "parent": tmp_path / "parent"}
+    editor, viewer = clients(DesktopProjectStore(choices.get))
+    parent = pick(editor, "parent")
+    assert editor.get("/api/projects", query_string={"path": parent}).status_code == 403
+    body = {"parent": parent, "name": "回路", "diagram": diagram}
+    first = editor.post("/api/projects", json=body)
+    assert first.status_code == 201 and first.json["path"] == f"{parent}/回路"
+    assert editor.post("/api/projects", json=body).status_code == 409
+    body.update(name="copy", sourcePath=script.parent.as_posix())
+    assert editor.post("/api/projects", json=body).status_code == 403
+    original = pick(editor, "open")
+    assert original == body["sourcePath"]
+    assert editor.post("/api/projects", json={**body, "parent": original}).status_code == 403
+    copied = editor.post("/api/projects", json=body)
+    assert copied.status_code == 201
+    assert editor.get("/api/projects", query_string={"path": copied.json["path"]}).json == copied.json
+    assert (tmp_path / "parent/copy/controller.py").read_bytes() == script.read_bytes()
+    np.savez(tmp_path / "parent/copy/result.npz", time=[0])
+    info, = viewer.get("/api/results").json["projects"]
+    assert info["path"] == copied.json["path"]
+
+
+def test_unregistered_paths_never_reach_project_or_viewer_operations(tmp_path):
+    ProjectStore(tmp_path).create("", "selected", EMPTY)
+    editor, viewer = clients(DesktopProjectStore(lambda mode: tmp_path / "selected"))
+    path = pick(editor, "open")
+    assert editor.get("/api/folders", query_string={"path": path}).status_code == 403
+    for other in ("selected", ".", path + "/.", path + "/../selected", path.upper(),
+                  path + "/child", tmp_path.as_posix(), "C:/other", "//server/share"):
+        query = {"path": other}
+        for endpoint in ("/api/projects", "/api/projects/progress"):
+            assert editor.get(endpoint, query_string=query).status_code == 403
+        assert editor.put("/api/projects", json={**query, "diagram": EMPTY}).status_code == 403
+        assert editor.post("/api/projects/run", json=query).status_code == 403
+        assert viewer.get("/api/results/data", query_string=query).status_code == 403
+        assert viewer.get("/api/results/series", query_string={
+            **query, "key": "time", "revision": "fake"}).status_code == 403
+
+
+def test_replaced_directory_does_not_redirect_registered_access(tmp_path):
+    disk = ProjectStore(tmp_path)
+    disk.create("", "allowed", EMPTY)
+    disk.create("", "other", EMPTY)
+    np.savez(tmp_path / "other/result.npz", time=[0])
+    folder = tmp_path / "allowed"
+    editor, viewer = clients(DesktopProjectStore(lambda mode: folder))
+    path = pick(editor, "open")
+    assert pick(editor, "parent") == path
+    folder.rename(tmp_path / "old")
+    folder.symlink_to(tmp_path / "other", target_is_directory=True)
+    assert editor.get("/api/projects", query_string={"path": path}).status_code == 404
+    body = {"parent": path, "name": "child", "diagram": EMPTY}
+    assert editor.post("/api/projects", json=body).status_code == 404
+    assert not (tmp_path / "other/child").exists()
+    assert viewer.get("/api/results").json["projects"] == []
+
+
+def test_picker_cancel_invalid_mode_and_failed_open(tmp_path):
+    calls = []
+
+    def choose(mode):
+        calls.append(mode)
+        return tmp_path if mode == "open" else None
+
+    editor, viewer = clients(DesktopProjectStore(choose))
+    for body in ({}, {"mode": "delete"}, {"mode": "open", "path": "C:/"}):
+        assert editor.post("/api/desktop/pick", json=body).status_code == 400
+    assert pick(editor, "parent") is None
+    assert editor.post("/api/desktop/pick", json={"mode": "open"}).status_code == 404
+    assert calls == ["parent", "open"]
+    assert editor.get("/api/projects", query_string={"path": tmp_path.as_posix()}).status_code == 403
+    assert viewer.post("/api/desktop/pick", json={"mode": "open"}).status_code == 404
+
+
+@pytest.mark.parametrize("name", [
+    "con", "AUX.json", "nul .xml", "PRN", "LPT8", "CoM1.data", "COM²", "CONOUT$",
+    "demo.", "demo ", "a*b", 'a"b', "a?b", "a|b", "<demo>", "../outside", "C:demo",
+])
+def test_reject_invalid_windows_folder_names(tmp_path, name):
+    store = DesktopProjectStore(lambda mode: tmp_path)
+    parent = store.pick("parent")
+    with pytest.raises(ValueError):
+        store.create(parent, name, EMPTY)
+    assert not list(tmp_path.iterdir())
+
+
+def test_shared_browser_store_keeps_relative_paths_and_no_native_picker(tmp_path):
+    store = ProjectStore(tmp_path)
+    saved = store.create("", "demo", EMPTY)
+    np.savez(tmp_path / "demo/result.npz", time=[0])
+    editor, viewer = clients(store)
+    assert editor.post("/api/desktop/pick", json={"mode": "parent"}).status_code == 404
+    assert editor.get("/api/projects?path=demo").json == saved
+    assert editor.get("/api/folders").json["folders"] == [{"name": "demo", "project": True}]
+    info, = viewer.get("/api/results").json["projects"]
+    assert info["path"] == "demo"
+    absolute = {"path": (tmp_path / "demo").as_posix()}
+    assert editor.get("/api/projects", query_string=absolute).status_code == 400
+    assert viewer.get("/api/results/data", query_string=absolute).status_code == 400

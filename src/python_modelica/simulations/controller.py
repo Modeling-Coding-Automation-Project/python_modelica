@@ -1,0 +1,106 @@
+"""Map diagram signals to a project's discrete-time Python controller."""
+
+from dataclasses import dataclass
+from fractions import Fraction
+from numbers import Real
+import runpy
+
+import numpy as np
+
+from ..blocks.electrical import WRITE_ALIASES, controller_body, validate_parameter
+from ..i18n import tr
+from .settings import controller_stride
+
+
+@dataclass(frozen=True)
+class ControllerSpec:
+    reads: tuple[str, ...]
+    writes: tuple[str, ...]
+    defaults: tuple[float, ...]
+    targets: tuple[tuple[str, str, str], ...]
+    code: str = ""
+
+
+def controller_spec(diagram: dict) -> ControllerSpec | None:
+    """Use the same argument and return order for generation and execution."""
+    reads, writes, defaults, targets = [], [], [], []
+    for block in diagram["blocks"]:
+        signals = block.get("controller", {})
+        name, kind = block["name"], block["type"]
+        reads.extend(f"{name}_{key}" for key in signals.get("read", []))
+        for key in signals.get("write", []):
+            writes.append(f"{name}_{key}")
+            parameter = key.upper() if key == WRITE_ALIASES.get(kind) else key
+            defaults.append(float(block["parameters"][parameter]))
+            targets.append((kind, name, parameter))
+    if not reads and not writes:
+        return None
+    # Python mangles __foo inside Controller, potentially merging two distinct signals.
+    signals = set(reads + writes)
+    for signal in signals:
+        if signal.startswith("__") and "_Controller" + signal in signals:
+            raise ValueError(tr("server.signalCollision", signal=signal))
+    return ControllerSpec(tuple(reads), tuple(writes), tuple(defaults), tuple(targets),
+                          controller_body(diagram))
+
+
+class ControllerRuntime:
+    """Sample once per control tick, including time zero, outside integration stages."""
+
+    def __init__(self, project, *, reads, targets, period, required_nonzero=()):
+        path = project / "controller.py"
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(tr("server.controllerMissing"))
+        controller = runpy.run_path(str(path)).get("Controller")
+        if not isinstance(controller, type) or not callable(getattr(controller, "step", None)):
+            raise ValueError(tr("server.controllerClass"))
+        self._step = controller().step
+        self._reads = reads
+        self._targets = targets
+        self._period = period
+        self._required_nonzero = required_nonzero
+
+    def set_grid(self, start, time_step, end_time):
+        period = self._period if self._period is not None else time_step
+        self._stride = controller_stride(time_step, period)
+        duration = Fraction(str(end_time)) - Fraction(str(start))
+        self._partial = bool(duration % Fraction(str(time_step)))
+
+    def apply(self, simulator, index) -> bool:
+        """Validate all writes before changing any parameter. Report whether outputs need updating."""
+        if index % self._stride or (self._partial and index == simulator.step_count):
+            return False
+        result = self._step(simulator.time, *(getattr(simulator, key) for key in self._reads))
+        if not self._targets and result is None:
+            return False
+        values = result if isinstance(result, (tuple, list)) else (result,)
+        if len(values) != len(self._targets):
+            raise ValueError(tr("server.controllerOutputs", count=len(self._targets)))
+        updates = {}
+        for (kind, name, key), value in zip(self._targets, values, strict=True):
+            if key == "control" and isinstance(value, (bool, np.bool_)):
+                value = int(value)
+            if isinstance(value, bool) or not isinstance(value, Real):
+                raise ValueError(tr("server.controllerValue", name=name, field=key))
+            value = float(value)
+            validate_parameter(kind, name, key, value)
+            member = f"{name}_{key}"
+            if value != 0 and member in simulator.fixed_zeros:
+                raise ValueError(tr("server.controllerFixedZero", name=name, field=key))
+            if getattr(simulator, member) != value:
+                updates[member] = value
+        # Validate the simultaneous command, including the switch's new
+        # position when control and Ron or Goff change on the same tick.
+        for member in self._required_nonzero:
+            if updates.get(member, getattr(simulator, member)) != 0:
+                continue
+            name, key = member.rsplit("_", 1)
+            if key in ("Ron", "Goff"):
+                control = f"{name}_control"
+                closed = updates.get(control, getattr(simulator, control)) == 1
+                if closed != (key == "Ron"):
+                    continue
+            raise ValueError(tr("server.controllerSingular", name=name, field=key))
+        for member, value in updates.items():
+            setattr(simulator, member, value)
+        return bool(updates)

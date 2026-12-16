@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.01, "end_time": 100, "solver": "rk4"},
+  "blocks": [
+    {"id":"v", "name":"V1", "type":"ConstantVoltage", "x":-360, "y":0, "rotation":270, "parameters":{"V":10}},
+    {"id":"r", "name":"Rheat1", "type":"ResistorWithHeatTransfer", "x":-160, "y":0, "rotation":0, "parameters":{"R":5, "tau":0, "delaySteps":0}},
+    {"id":"g", "name":"GND1", "type":"Ground", "x":-360, "y":-260, "rotation":0, "parameters":{}},
+    {"id":"contact", "name":"Rth1", "type":"ThermalResistance", "x":20, "y":0, "rotation":0, "parameters":{"R":0.5}},
+    {"id":"sink", "name":"Mass1", "type":"ThermalMass", "x":80, "y":200, "rotation":90, "parameters":{"m":0.02, "c":400}, "initial":{"T":298.15}},
+    {"id":"cooling", "name":"Rth2", "type":"ThermalResistance", "x":220, "y":0, "rotation":0, "parameters":{"R":1}},
+    {"id":"ambient", "name":"Tsrc1", "type":"TemperatureSource", "x":360, "y":-100, "rotation":270, "parameters":{"T0":298.15}},
+    {"id":"ref", "name":"Tref1", "type":"ThermalReference", "x":360, "y":-260, "rotation":0, "parameters":{}}
+  ],
+  "connections": [
+    {"id":"w1", "from":{"block":"v", "pin":"p"}, "to":{"block":"r", "pin":"p"}, "points":[{"x":-360,"y":200},{"x":-160,"y":200}]},
+    {"id":"w2", "from":{"block":"r", "pin":"n"}, "to":{"block":"g", "pin":"p"}, "points":[{"x":-160,"y":-200}]},
+    {"id":"w3", "from":{"block":"v", "pin":"n"}, "to":{"block":"g", "pin":"p"}},
+    {"id":"w4", "from":{"block":"r", "pin":"heatPort"}, "to":{"block":"contact", "pin":"p"}},
+    {"id":"w5", "from":{"block":"contact", "pin":"n"}, "to":{"block":"sink", "pin":"p"}},
+    {"id":"w6", "from":{"block":"contact", "pin":"n"}, "to":{"block":"cooling", "pin":"p"}},
+    {"id":"w7", "from":{"block":"cooling", "pin":"n"}, "to":{"block":"ambient", "pin":"p"}},
+    {"id":"w8", "from":{"block":"ambient", "pin":"n"}, "to":{"block":"ref", "pin":"p"}}
+  ]
+}

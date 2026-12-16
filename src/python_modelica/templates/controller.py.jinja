@@ -1,0 +1,13 @@
+"""Python Modelica controller.py"""
+
+
+class Controller:
+    # 保存時に step の引数と自動生成行が更新されます。
+    def step({{ arguments }}):
+{% for line in defaults %}
+        {{ line }}
+{% endfor %}
+{% for line in processing %}
+{{ "        " + line if line else "" }}
+{% endfor %}
+        {{ output }}

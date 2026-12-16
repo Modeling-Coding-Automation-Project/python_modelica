@@ -1,0 +1,271 @@
+"""Controller signals, electrical components and thermal connections."""
+
+import json
+
+import numpy as np
+import pytest
+
+from tests.browser.editor.helpers import load_rc
+from tests.browser.helpers import expect, file_command
+
+
+def test_controller_signals_save_as_and_run(page, server):
+    load_rc(page)
+    status = page.locator("footer #status")
+    period = page.locator("[data-setting=controller_time_step]")
+    page.fill("[data-setting=time_step]", "0.00001")
+    page.fill("[data-setting=end_time]", "0.000025")
+    period.fill("0.000015")
+    page.keyboard.press("Control+s")
+    expect(page.locator("#toast")).to_contain_text("正の整数倍")
+    expect(page.locator("#dialog")).not_to_be_visible()
+    period.fill("0.00002")
+
+    source = page.locator('#canvas [data-id="V1"]')
+    source.click()
+    page.check('input[data-write="V"]')
+    page.check('input[data-write="v"]')
+    expect(page.locator('input[data-write="V"]')).not_to_be_checked()
+    left = source.locator('.controller-port.write[data-signal="v"]')
+    expect(left).to_be_visible()
+    assert left.bounding_box()["x"] < source.locator(".symbol").bounding_box()["x"]
+    page.locator('#canvas [data-id="R1"]').click()
+    page.check('input[data-read="R"]')
+    expect(page.locator('input[data-write="v"]')).to_have_count(0)
+    right = page.locator('#canvas .controller-port.read[data-signal="R"]')
+    expect(right).to_be_visible()
+    page.keyboard.press("Control+z")
+    expect(right).to_have_count(0)
+    page.keyboard.press("Control+y")
+    expect(right).to_be_visible()
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "制御")
+    page.click("#submit")
+    expect(status).to_contain_text("保存済み")
+    folder = server[0] / "制御"
+    script = folder / "controller.py"
+    data = json.loads((folder / "diagram.json").read_bytes())
+    assert data["settings"]["controller_time_step"] == 2e-5
+    assert data["blocks"][0]["controller"]["write"] == ["v"]
+    assert data["blocks"][1]["controller"]["read"] == ["R"]
+    original = script.read_text(encoding="utf-8")
+    assert "def step(self, time, R1_R)" in original
+    body = "        V1_v = R1_R / 10 if time == 0 else 3.0"
+    script.write_text(original.replace("        return V1_v", body + "\n        return V1_v"),
+                      encoding="utf-8")
+
+    page.locator('#canvas [data-id="C1"]').click()
+    page.check('input[data-read="v"]')
+    file_command(page, "saveAs")
+    page.fill("#dirname", "制御コピー")
+    page.click("#submit")
+    expect(page.locator("#dialog")).not_to_be_visible()
+    copy = server[0] / "制御コピー"
+    code = (copy / "controller.py").read_text(encoding="utf-8")
+    assert "def step(self, time, R1_R, C1_v)" in code and body in code
+    assert "C1_v" not in script.read_text(encoding="utf-8")
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="制御コピー").click()
+    page.click("#submit")
+    expect(period).to_have_value("0.00002")
+    expect(right).to_be_visible()
+    expect(left).to_be_visible()
+    page.click("#run")
+    expect(status).to_contain_text("実行完了", timeout=15000)
+    with np.load(copy / "result.npz", allow_pickle=False) as result:
+        np.testing.assert_allclose(result["V1_v"], [10, 10, 3, 3])
+
+
+def test_sources_and_switch_round_trip_and_control(page, server):
+    canvas = page.locator("#canvas")
+    blocks = canvas.locator(".block")
+
+    def place(kind, x, y):
+        page.locator(f"[data-type={kind}]").drag_to(canvas, target_position={"x": x, "y": y})
+
+    page.fill("[data-setting=time_step]", "0.005")
+    page.fill("[data-setting=end_time]", "0.02")
+    for kind, y, parameters in [
+        ("SineVoltage", 105, {"V": 4, "f": 25, "phase": 90}),
+        ("SineCurrent", 245, {"I": 0.25, "f": 50, "phase": -30}),
+    ]:
+        place(kind, 300, y)
+        expect(page.locator("[data-param=phase] + span")).to_have_text("deg")
+        for key, value in parameters.items():
+            page.fill(f"[data-param={key}]", str(value))
+            page.check(f"[data-read={key}]")
+            page.check(f"[data-write={key}]")
+        expect(page.locator("[data-write=i], [data-write=v]")).to_have_count(0)
+
+    place("ConstantCurrent", 300, 385)
+    page.check("[data-write=I]")
+    page.check("[data-write=i]")
+    expect(page.locator("[data-write=I]")).not_to_be_checked()
+    place("IdealClosingSwitch", 300, 525)
+    state = page.locator("select[data-param=control]")
+    expect(state).to_have_value("0")
+    state.select_option("1")
+    expect(blocks.last.locator(".block-value")).to_contain_text("ON")
+    page.fill("[data-param=Ron]", "0.5")
+    page.fill("[data-param=Goff]", "0")
+    for key in ("control", "Ron", "Goff"):
+        page.check(f"[data-read={key}]")
+        page.check(f"[data-write={key}]")
+    place("Ground", 540, 505)
+    expect(blocks.locator(".block-name")).to_have_text(["Vac1", "Iac1", "I1", "SW1", "GND1"])
+
+    # Four parallel branches share a known voltage. Positive current runs from p to n.
+    for idx in range(3):
+        for pin in ("p", "n"):
+            blocks.nth(idx).locator(f"[data-pin={pin}]").drag_to(
+                blocks.nth(idx + 1).locator(f"[data-pin={pin}]"))
+    blocks.nth(3).locator("[data-pin=n]").drag_to(blocks.last.locator("[data-pin=p]"))
+    expect(canvas.locator(".wire")).to_have_count(7)
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "交流とスイッチ")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    folder = server[0] / "交流とスイッチ"
+    ac_v, ac_i, dc_i, switch, _ = json.loads((folder / "diagram.json").read_bytes())["blocks"]
+    for block, amplitude, radians in [(ac_v, "V", np.pi / 2), (ac_i, "I", -np.pi / 6)]:
+        keys = [amplitude, "f", "phase"]
+        assert block["controller"] == {"read": keys, "write": keys}
+        assert block["parameters"]["phase"] == pytest.approx(radians)
+    assert dc_i["controller"]["write"] == ["i"]
+    assert switch["parameters"] == {"control": 1, "Ron": 0.5, "Goff": 0}
+
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="交流とスイッチ").click()
+    page.click("#submit")
+    for index, degrees in enumerate((90, -30)):
+        blocks.nth(index).locator(".block-name").click()
+        assert float(page.input_value("[data-param=phase]")) == pytest.approx(degrees)
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    blocks.nth(3).locator(".block-name").click()
+    expect(state).to_have_value("1")
+    expect(page.locator("[data-write=control]")).to_be_checked()
+    script = folder / "controller.py"
+    code = script.read_text(encoding="utf-8").replace(
+        "        # <<< 制御処理",
+        "        from math import isclose, pi\n"
+        "        assert isclose(Vac1_phase, pi / 2) and isclose(Iac1_phase, -pi / 6)\n"
+        "        SW1_control = time >= 0.01\n        I1_i = 1.5\n        # <<< 制御処理")
+    script.write_text(code, encoding="utf-8")
+    page.click("#run")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(folder / "result.npz", allow_pickle=False) as result:
+        time = result["time"]
+        np.testing.assert_allclose(time, np.linspace(0, 0.02, 5))
+        voltage = 4 * np.cos(2 * np.pi * 25 * time)
+        np.testing.assert_allclose(result["Vac1_v"], voltage, atol=1e-12)
+        np.testing.assert_allclose(result["Iac1_i"], 0.25 * np.sin(2 * np.pi * 50 * time - np.pi / 6))
+        np.testing.assert_allclose(result["I1_i"], 1.5)
+        np.testing.assert_allclose(result["SW1_i"], np.where(time >= 0.01, voltage / 0.5, 0), atol=1e-12)
+        np.testing.assert_allclose(result["Vac1_i"], -(result["SW1_i"] + result["Iac1_i"] + result["I1_i"]))
+
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    expect(viewer.locator("#list summary span")).to_have_text(
+        ["交流電圧源", "交流電流源", "直流電流源", "理想スイッチ", "グラウンド"])
+    viewer.fill("#filter", "AC Current Source")
+    expect(viewer.locator("#list summary:visible")).to_have_count(1)
+    viewer.check('#list input[value="Iac1_i"]')
+    expect(viewer.locator(".legend")).to_have_text("Iac1.i")
+    viewer.close()
+
+
+def test_thermal_connections_rotation_and_round_trip(page, server):
+    canvas = page.locator("#canvas")
+    page.locator("[data-type=ResistorWithHeatTransfer]").drag_to(
+        canvas, target_position={"x": 220, "y": 290})
+    resistor = canvas.locator(".block", has_text="Rheat1")
+    expect(resistor.locator("[data-pin][data-domain=electrical]")).to_have_count(2)
+    page.fill("[data-param=tau]", "0.1")
+    delay = page.locator("[data-param=delaySteps]")
+    delay.fill("2.5")
+    delay.press("Enter")
+    expect(delay).to_have_attribute("data-error", "editor.invalid.delaySteps")
+    delay.fill("3")
+    page.fill("[data-initial=Q_flow]", "0.5")
+    page.check("[data-read=delaySteps]")
+    page.check("[data-write=tau]")
+    expect(page.locator("[data-write=delaySteps]")).to_have_count(0)
+
+    page.locator("[data-type=ThermalMass]").drag_to(canvas, target_position={"x": 500, "y": 290})
+    mass = canvas.locator(".block", has_text="Mass1")
+    expect(mass.locator("[data-pin]")).to_have_count(1)
+    for kg, label in [("1", "1 kg"), ("0.025", "25 g"), ("5e-8", "50 µg"), ("0.0001", "100 mg")]:
+        page.fill("[data-param=m]", kg)
+        page.press("[data-param=m]", "Enter")
+        expect(mass.locator(".block-value")).to_have_text(label)
+    temperature = page.locator("[data-initial=T]")
+    expect(temperature).to_have_value("293.15")
+    temperature.fill("-2")
+    temperature.press("Enter")
+    expect(temperature).to_have_attribute("data-error", "editor.invalid.temperature")
+    temperature.fill("300")
+    page.check("[data-read=T]")
+    page.check("[data-read=Q_flow]")
+    page.check("[data-write=c]")
+
+    pin = mass.locator("[data-pin=p]")
+    resistor.locator("[data-pin=p]").drag_to(pin)
+    expect(canvas.locator(".wire")).to_have_count(0)
+    expect(page.locator("#toast")).to_contain_text("直接接続できません")
+    resistor.locator("[data-pin=heatPort]").drag_to(pin)
+    wire = canvas.locator(".wire[data-domain=thermal] .hit")
+    upright = wire.get_attribute("points").split()[0]
+    resistor.locator(".block-name").click()
+    expect(page.locator(".connection[data-domain=thermal] .target-link")).to_have_text("Mass1.p")
+    page.keyboard.press("r")
+    rotated = wire.get_attribute("points").split()[0]
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "熱回路")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    data = json.loads((server[0] / "熱回路/diagram.json").read_bytes())
+    heat, load = data["blocks"]
+    assert heat["parameters"] == {"R": 1, "tau": 0.1, "delaySteps": 3}
+    assert heat["initial"] == {"v": 0, "i": 0, "T": 0, "Q_flow": 0.5}
+    assert heat["controller"] == {"read": ["delaySteps"], "write": ["tau"]}
+    assert load["initial"] == {"T": 300, "Q_flow": 0}
+    assert load["parameters"]["m"] == 0.0001
+    assert load["controller"] == {"read": ["T", "Q_flow"], "write": ["c"]}
+    assert data["connections"][0]["from"] == {"block": heat["id"], "pin": "heatPort"}
+    assert upright == f"{heat['x'] + 60},{-heat['y']}"
+    assert rotated == f"{heat['x']},{-heat['y'] + 60}"
+
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="熱回路").click()
+    page.click("#submit")
+    assert wire.get_attribute("points").split()[0] == rotated
+    mass.locator(".block-name").click()
+    expect(temperature).to_have_value("300")
+    expect(page.locator("[data-write=c]")).to_be_checked()
+
+
+def test_thermal_component_fields(page):
+    page.fill("#search", "HeatTransfer")
+    for kind, params, pins in [
+        ("TemperatureSource", ["T0"], 2), ("HeatFlowRateSource", ["Q0"], 2),
+        ("ConductiveHeatTransfer", ["k", "A", "L"], 2), ("ConvectiveHeatTransfer", ["h", "A"], 2),
+        ("RadiativeHeatTransfer", ["epsilon", "A"], 2), ("PerfectInsulator", [], 1),
+        ("ThermalResistance", ["R"], 2), ("ThermalReference", [], 1),
+    ]:
+        page.click(f"[data-type={kind}]")
+        expect(page.locator("#inspector .connection[data-domain=thermal]")).to_have_count(pins)
+        assert [p.get_attribute("data-write") for p in page.locator("[data-write]").all()] == params
+        assert [p.get_attribute("data-read") for p in page.locator("[data-read]").all()] == [
+            *params, "T", "Q_flow"]
+        if kind in ("ThermalResistance", "RadiativeHeatTransfer"):
+            field = page.locator(f"[data-param={params[0]}]")
+            field.fill("0" if kind == "ThermalResistance" else "1.1")
+            field.press("Enter")
+            assert not field.evaluate("el => el.validity.valid")
+            field.fill("0.25")
+            field.press("Enter")
+            assert field.evaluate("el => el.validity.valid")

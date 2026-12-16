@@ -1,0 +1,22 @@
+{% macro label(key) -%}
+<span data-i18n="{{ key }}">{{ tr(key) }}</span>
+{%- endmacro %}
+
+{% macro attr(name, key) -%}
+{{ name }}="{{ tr(key) }}" data-i18n-{{ name }}="{{ key }}"
+{%- endmacro %}
+
+{% macro tip(key) -%}
+{{ attr('title', key) }} {{ attr('aria-label', key) }}
+{%- endmacro %}
+
+{% macro picker(lang, prefix='') -%}
+<div class="language">
+  <button type="button" id="{{ prefix }}lang-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="{{ prefix }}lang-menu" {{ attr('title', 'ui.language') }}>Lang<i data-icon="down"></i></button>
+  <div id="{{ prefix }}lang-menu" class="floating" role="menu" aria-labelledby="{{ prefix }}lang-toggle" hidden>
+    {% for code, name in [('en', 'English'), ('ja', 'Japanese')] %}
+    <button type="button" role="menuitemradio" tabindex="-1" data-lang="{{ code }}" aria-checked="{{ 'true' if lang == code else 'false' }}"><i data-icon="check"></i>{{ name }}</button>
+    {% endfor %}
+  </div>
+</div>
+{%- endmacro %}

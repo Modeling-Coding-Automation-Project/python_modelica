@@ -1,0 +1,90 @@
+# Model SHA-256: {{ signature }}
+"""Generated numerical equations and initial conditions for this project."""
+
+{% include "project_path.py.jinja" %}
+
+import numpy as np
+
+{% if diode_functions %}
+from src.python_modelica.blocks.diode import {{ diode_functions | join(', ') }}
+{% endif %}
+{% if radiation %}
+from src.python_modelica.blocks.radiation import radiation_temperatures
+{% endif %}
+{% if controller %}
+from src.python_modelica.simulations.controller import ControllerRuntime
+{% endif %}
+from src.python_modelica.simulations.simulator import PhysicalSimulator, show_final{% if states %}, {{ method }}{% endif %}
+
+
+
+class SympyPhysicalSimulator(PhysicalSimulator):
+{% if states %}
+    state_names = {{ state_names }}
+    _integrate = staticmethod({{ method }})
+{% endif %}
+    output_names = {{ output_names }}
+{% if delays %}
+    delays = {{ delays }}
+{% endif %}
+{% if fixed_zeros %}
+    fixed_zeros = {{ fixed_zeros }}
+{% endif %}
+
+    def __init__(self, *, time_step={{ time_step }}, end_time={{ end_time }}):
+{% for target, value in parameters %}
+        {{ target }} = {{ value }}
+{% endfor %}
+{% for target, value in states %}
+        {{ target }} = {{ value }}
+{% endfor %}
+{% if controller %}
+        controller = ControllerRuntime(
+            PROJECT, reads={{ controller.reads }},
+            targets={{ controller.targets }}, period={{ controller_time_step }},
+{% if required_nonzero %}
+            required_nonzero={{ required_nonzero }},
+{% endif %}
+        )
+        super().__init__(time_step, end_time, controller=controller)
+{% else %}
+        super().__init__(time_step, end_time)
+{% endif %}
+{% if delays %}
+
+    def _delay_inputs(self):
+{% for target, expr in delay_temps %}
+        {{ target }} = {{ expr }}
+{% endfor %}
+        return (
+{% for expr in delay_inputs %}
+            {{ expr }},
+{% endfor %}
+        )
+{% endif %}
+{% if states %}
+
+    def _rates(self, t, y):
+{% for target, expr in rate_temps %}
+        {{ target }} = {{ expr }}
+{% endfor %}
+        return np.array([
+{% for expr in rates %}
+            {{ expr }},
+{% endfor %}
+        ], dtype=float)
+{% endif %}
+{% if output_names %}
+
+    def _update_outputs(self):
+{% for target, expr in output_temps %}
+        {{ target }} = {{ expr }}
+{% endfor %}
+{% for target, expr in outputs %}
+        {{ target }} = float({{ expr }})
+{% endfor %}
+{% endif %}
+
+
+if __name__ == "__main__":
+    show_final(SympyPhysicalSimulator())

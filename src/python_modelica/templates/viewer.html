@@ -1,0 +1,108 @@
+{% from "language.html" import attr, label, picker, tip %}
+{% macro tool(id, icon, title) -%}
+<button type="button" id="{{ id }}" {{ tip(title) }}><i data-icon="{{ icon }}"></i></button>
+{%- endmacro %}
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <script type="application/json" id="messages">{{ messages | tojson }}</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="ui.viewerTitle">{{ tr('ui.viewerTitle') }}</title>
+  <link rel="icon" type="image/jpeg" href="/static/logo.jpeg">
+  <link rel="stylesheet" href="/static/editor.css">
+  <link rel="stylesheet" href="/static/viewer.css">
+  <script defer src="/plotly.min.js"></script>
+  <script type="module" src="/static/build/viewer.js"></script>
+</head>
+<body class="viewer">
+  <header>
+    <div class="menubar">
+      <div class="brand"><img src="/static/logo.jpeg" alt="" width="42" height="42"><span>Python Modelica</span></div>
+      <div class="divider"></div>
+      <h1>{{ label('ui.results') }}</h1>
+    </div>
+    <div class="project">
+      <label class="picker"><i data-icon="folder"></i>
+        <select id="project" {{ attr('aria-label', 'ui.project') }}><option data-i18n="viewer.loading">{{ tr('viewer.loading') }}</option></select><i data-icon="down"></i>
+      </label>
+      {{ tool('refresh', 'refresh', 'ui.reload') }}
+    </div>
+    <div class="actions">
+      {{ picker(lang) }}
+      {{ tool('guide', 'help', 'viewer.guide') }}
+      <button id="export" class="primary" disabled popovertarget="formats" {{ attr('aria-label', 'ui.export') }}>
+        <i data-icon="download"></i>{{ label('ui.export') }}<i data-icon="down"></i>
+      </button>
+      <div id="formats" popover>
+        <button id="html">{{ label('ui.saveCharts') }} <small>HTML</small></button>
+        <button id="csv">{{ label('ui.saveData') }} <small>CSV</small></button>
+      </div>
+    </div>
+  </header>
+  <main>
+    <aside id="signals">
+      <h2><i data-icon="sliders"></i>{{ label('ui.variables') }}<span id="count"></span>{{ tool('hide-list', 'leftPanel', 'ui.hideVariables') }}</h2>
+      <div class="filters">
+        <label class="search"><i data-icon="search"></i><input id="filter" type="search" {{ attr('placeholder', 'ui.filter') }} {{ attr('aria-label', 'ui.filter') }} autocomplete="off"><kbd>/</kbd></label>
+        <div class="segment" id="quantity" role="group" hidden {{ attr('aria-label', 'ui.quantity') }}>
+          <button data-kind="" aria-pressed="true">{{ label('ui.all') }}</button>
+          <button data-kind="v" aria-pressed="false">{{ label('viewer.voltage') }}</button>
+          <button data-kind="i" aria-pressed="false">{{ label('viewer.current') }}</button>
+          <button data-kind="T" aria-pressed="false">{{ label('viewer.temperature') }}</button>
+          <button data-kind="Q_flow" aria-pressed="false">{{ label('viewer.heatFlow') }}</button>
+        </div>
+      </div>
+      <div id="list"></div>
+      <div class="bulk"><button id="check-all">{{ label('ui.selectVisible') }}</button><button id="clear">{{ label('ui.clearSelection') }}</button></div>
+    </aside>
+    <section id="plots" {{ attr('aria-label', 'ui.waveforms') }}>
+      <div class="bar">
+        {{ tool('show-list', 'leftPanel', 'ui.showVariables') }}
+        <label class="axis">{{ label('ui.axis') }}<select id="x-axis" {{ attr('aria-label', 'ui.axis') }}></select></label>
+        <div class="divider"></div>
+        <div id="layout" class="segment" role="group" {{ attr('aria-label', 'ui.layout') }}>
+          {{ tool('individual', 'grid', 'ui.individual') }}
+          {{ tool('stack', 'stack', 'ui.stack') }}
+          {{ tool('side', 'side', 'ui.side') }}
+          {{ tool('overlay', 'overlay', 'ui.overlay') }}
+        </div>
+        <div class="tools">
+          {{ tool('zoom', 'zoom', 'ui.zoom') }}
+          {{ tool('pan', 'hand', 'ui.pan') }}
+          {{ tool('fit', 'fit', 'ui.resetAxes') }}
+          <div class="divider"></div>
+          <button id="measure" aria-pressed="false" {{ attr('title', 'viewer.measure') }}><i data-icon="measure"></i>{{ label('viewer.measure') }}</button>
+        </div>
+      </div>
+      <div id="workspace-results">
+        <div id="no-plot" role="status"><i data-icon="wave"></i><h2>{{ tr('ui.loadingResults') }}</h2><p></p></div>
+        <div id="graphs" hidden></div>
+      </div>
+      <div id="plot-loading" role="status" hidden>{{ label('viewer.loading') }}</div>
+      <section id="readout" hidden {{ attr('aria-label', 'viewer.measure') }}>
+        <div class="cursor-bar">
+          <button data-cursor="0">C1</button><button data-cursor="1">C2</button>
+          {{ label('ui.pickPoint') }}
+          <button id="reset-points">{{ label('ui.clear') }}</button>{{ tool('exit-measure', 'x', 'ui.exitMeasure') }}
+        </div>
+        <div class="table-scroll"><table id="values"></table></div>
+      </section>
+      <div class="sheets">
+        <div id="tabs"></div>{{ tool('new-sheet', 'plus', 'ui.addChart') }}
+      </div>
+    </section>
+  </main>
+  <footer>
+    <span id="connection" role="status"><i></i><span>{{ tr('ui.loading') }}</span></span>
+    <div class="divider"></div>
+    <span id="duration"></span><span id="samples"></span><span id="chosen"></span>
+    <span id="wheel-hint">{{ label('ui.wheel') }}</span>
+  </footer>
+  <dialog id="dialog">
+    <div class="dialog-heading"><h2></h2>{{ tool('cancel-x', 'x', 'ui.close') }}</div>
+    <div id="dialog-body"></div>
+  </dialog>
+  <div id="toast" role="status" hidden></div>
+</body>
+</html>

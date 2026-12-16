@@ -1,0 +1,141 @@
+"""Update the generated interface of controller.py without executing user code."""
+
+import ast
+import hashlib
+import re
+
+from .codegen import render_module
+from .i18n import tr
+
+_TAG = "  # 自動生成 "
+_START = "# >>> 制御処理"
+_END = "# <<< 制御処理"
+_HINT = "# 出力変数に値を代入してください。前回の状態は self に保存できます。"
+
+
+def _unsafe():
+    return ValueError(tr("server.controllerUnknown"))
+
+
+def _digest(text):
+    return hashlib.sha256(text.encode()).hexdigest()[:12]
+
+
+def _generated(statement):
+    # A user may edit a default or return directly, leaving its comment in place.
+    # Only replace lines whose original text still matches the tag.
+    return statement + _TAG + _digest(statement)
+
+
+def _processing(code):
+    if not code:
+        return [_START, _HINT, _END]
+    body = code.removesuffix("\n")
+    return [_START + _TAG + _digest(body), *body.split("\n"), _END]
+
+
+def _replace_processing(lines, start, stop, indent, cr, processing):
+    """Replace only an intact generated block between defaults and return."""
+    if stop is None:
+        raise ValueError(tr("server.controllerConflict"))
+    block = [line.removesuffix(cr).removeprefix(indent) for line in lines[start:stop]]
+    if len(block) < 3 or block[-1] != _END:
+        raise ValueError(tr("server.controllerConflict"))
+    expected = _START + _TAG + _digest("\n".join(block[1:-1]))
+    if block != _processing(None) and block[0] != expected:
+        raise ValueError(tr("server.controllerConflict"))
+    lines[start:stop] = [(indent + line if line else "") + cr for line in processing]
+
+
+def _step(tree):
+    owned = any(isinstance(node, ast.Expr) and isinstance(node.value, ast.Constant)
+                and node.value.value == "Python Modelica controller.py" for node in tree.body)
+    classes = [node for node in tree.body if isinstance(node, ast.ClassDef)
+               and node.name == "Controller"]
+    if not owned or len(classes) != 1:
+        raise _unsafe()
+    methods = [node for node in classes[0].body
+               if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == "step"]
+    if len(methods) != 1 or methods[0].decorator_list:
+        raise _unsafe()
+    return methods[0]
+
+
+def _update(source, arguments, defaults, output, processing):
+    if "\r" in source.replace("\r\n", ""):
+        raise _unsafe()
+    step = _step(ast.parse(source, "controller.py"))
+    # Splice complete source lines, never unparse the AST. Comments, helpers,
+    # multiline strings and even the line endings of user code must survive.
+    lines = source.split("\n")
+    header = step.lineno - 1
+    # Editors may wrap a long generated parameter list over multiple lines.
+    signature = re.match(
+        r"([ \t]+def step\()\s*self,\s*time(?:,\s*\w+)*,?\s*(\):[ \t]*(?:#[^\n]*)?\r?)(?=\n)",
+        "\n".join(lines[header:step.body[0].lineno]))
+    if not signature:
+        raise _unsafe()
+    body_start = step.lineno + signature[0].count("\n")
+    indent = lines[step.body[0].lineno - 1][:step.body[0].col_offset]
+    cr = "\r" if lines[header].endswith("\r") else ""
+    marker = next((i for i in range(body_start, step.end_lineno)
+                   if lines[i].strip().startswith(_START + _TAG)), None)
+    remove = set()
+    output_index = None
+    for node in step.body:
+        if node.lineno != node.end_lineno or not isinstance(node, (ast.Assign, ast.Return)):
+            continue
+        index = node.lineno - 1
+        if marker is not None and marker < index < step.end_lineno - 1:
+            continue
+        text = lines[index].strip()
+        if _TAG not in text or text != _generated(text.partition(_TAG)[0]):
+            continue
+        if isinstance(node, ast.Assign):
+            remove.add(index)
+        elif node is step.body[-1]:
+            output_index = index
+            lines[index] = indent + output + cr
+        else:
+            raise _unsafe()
+    # The marker records which JSON snippet seeded this method. A routine save
+    # preserves the local edits. A different snippet can replace only an intact
+    # generated body, never a user's custom code or return.
+    if (lines[marker].strip() if marker is not None else _START) != processing[0]:
+        start = body_start
+        while start in remove:
+            start += 1
+        _replace_processing(lines, start, output_index, indent, cr, processing)
+    # An explicitly authored return belongs to the user. Supply a return only
+    # when replacing the whole body also removed the original one.
+    if not isinstance(step.body[-1], ast.Return):
+        lines.insert(step.end_lineno, indent + output + cr)
+    for index in sorted(remove, reverse=True):
+        del lines[index]
+    start = body_start
+    if marker is None and ast.get_docstring(step) is not None:
+        start = step.body[0].end_lineno
+    lines[start:start] = [indent + line + cr for line in defaults]
+    lines[header:body_start] = [signature[1] + arguments + signature[2]]
+    return "\n".join(lines)
+
+
+def render_controller(spec, previous: str | None = None) -> str:
+    arguments = ", ".join(("self", "time", *spec.reads))
+    defaults = [_generated(f"{name} = {value!r}")
+                for name, value in zip(spec.writes, spec.defaults, strict=True)
+                if name not in spec.reads]
+    output = _generated("return " + (", ".join(spec.writes) or "None"))
+    processing = _processing(spec.code)
+    try:
+        if previous is None:
+            return render_module("controller.py", arguments=arguments, defaults=defaults,
+                                 processing=processing, output=output)
+        bom = "\ufeff" if previous.startswith("\ufeff") else ""
+        source = previous.removeprefix(bom)
+        compile(source, "controller.py", "exec")
+        updated = _update(source, arguments, defaults, output, processing)
+        compile(updated, "controller.py", "exec")
+    except (SyntaxError, RecursionError, OverflowError) as error:
+        raise ValueError(tr("server.controllerSyntax")) from error
+    return bom + updated

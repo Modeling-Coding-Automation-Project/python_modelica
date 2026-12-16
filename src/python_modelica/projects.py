@@ -1,0 +1,415 @@
+"""Storage for directory-based electrical diagram projects."""
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+from collections.abc import Callable
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from flask import Blueprint, request
+
+from .blocks.electrical import validate_diagram
+from .blocks.physical import render_physical_module
+from .codegen import render_runner
+from .controller_codegen import render_controller
+from .editor import EditorBridge
+from .i18n import language, tr
+from .simulations.controller import controller_spec
+from .simulations.progress import PROGRESS_ENV, RunProgress
+
+MAX_DIAGRAM_BYTES = 8 * 1024 * 1024
+_FILENAME = "diagram.json"
+_MODULE = "diagram_to_sympy_physical.py"
+_RUNNER = "run.py"
+_CONTROLLER = "controller.py"
+_RESULT = "result.npz"
+
+
+class RevisionConflict(Exception):
+    """The saved revision changed or is already running."""
+
+
+class SimulationError(Exception):
+    """The project's Python process failed to produce a simulation result."""
+
+
+def _check_name(name: str) -> None:
+    if (not isinstance(name, str) or not name or name != name.strip()
+            or name in (".", "..") or any(c in "/\\:" or ord(c) < 32 for c in name)):
+        raise ValueError(tr("server.folderName"))
+
+
+def _check_size(raw: bytes) -> None:
+    if len(raw) > MAX_DIAGRAM_BYTES:
+        raise ValueError(tr("server.diagramTooLarge"))
+
+
+def _encode(diagram: dict) -> bytes:
+    raw = (json.dumps(diagram, ensure_ascii=False,
+           indent=2, allow_nan=False) + "\n").encode()
+    _check_size(raw)
+    return raw
+
+
+def _snapshot(path: str, diagram: dict, raw: bytes) -> dict:
+    return {"path": path, "diagram": diagram, "revision": hashlib.sha256(raw).hexdigest()}
+
+
+def _read(folder: Path) -> bytes:
+    path = folder / _FILENAME
+    if path.is_symlink() or not path.is_file():
+        raise FileNotFoundError(path)
+    with path.open("rb") as file:
+        raw = file.read(MAX_DIAGRAM_BYTES + 1)
+    _check_size(raw)
+    return raw
+
+
+def _load(folder: Path, path: str) -> dict:
+    raw = _read(folder)
+    try:
+        data = json.loads(raw)
+    except (ValueError, RecursionError) as error:
+        raise ValueError(tr("server.diagramRead")) from error
+    return _snapshot(path, validate_diagram(data), raw)
+
+
+def _read_controller(folder: Path) -> str | None:
+    path = folder / _CONTROLLER
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError(tr("server.controllerNotFile"))
+    try:
+        # Read bytes to preserve user-written line endings, including CRLF.
+        return path.read_bytes().decode("utf-8")
+    except FileNotFoundError:
+        return None
+    except UnicodeDecodeError as error:
+        raise ValueError(tr("server.controllerEncoding")) from error
+
+
+def _write(folder: Path, raw: bytes, source_folder: Path | None = None) -> None:
+    for name in (_MODULE, _RUNNER):
+        path = folder / name
+        if path.is_symlink() or (path.exists() and not path.is_file()):
+            raise ValueError(tr("server.targetNotFile", name=name))
+    diagram = json.loads(raw)
+    spec = controller_spec(diagram)
+    original = _read_controller(folder) if spec is not None else None
+    if source_folder is not None and original is not None:
+        raise FileExistsError(folder / _CONTROLLER)
+    try:
+        generated = {
+            _MODULE: render_physical_module(diagram, project_name=folder.name),
+            _RUNNER: render_runner(folder),
+        }
+        if spec is not None:
+            previous = _read_controller(source_folder) if source_folder else original
+            updated = render_controller(spec, previous)
+            if updated != original:
+                generated[_CONTROLLER] = updated
+    except SyntaxError as error:
+        raise ValueError(tr("server.generationFailed")) from error
+
+    # Publish the JSON revision last. Until then, roll back all scripts on failure.
+    with TemporaryDirectory(dir=folder) as staging:
+        stage = Path(staging)
+        previous = stage / "previous"
+        previous.mkdir()
+        (stage / _FILENAME).write_bytes(raw)
+        (stage / _FILENAME).chmod(0o600)
+        for name, source in generated.items():
+            (stage / name).write_bytes(source.encode("utf-8"))
+            (stage / name).chmod(0o700 if name == _RUNNER else 0o600)
+            if (folder / name).exists():
+                shutil.copy2(folder / name, previous / name, follow_symlinks=False)
+        replaced = []
+        try:
+            for name in generated:
+                if name == _CONTROLLER and _read_controller(folder) != original:
+                    raise RevisionConflict(tr("server.controllerModified"))
+                os.replace(stage / name, folder / name)
+                replaced.append(name)
+            os.replace(stage / _FILENAME, folder / _FILENAME)
+        except (OSError, RevisionConflict, ValueError):
+            for name in reversed(replaced):
+                if (previous / name).exists():
+                    os.replace(previous / name, folder / name)
+                else:
+                    (folder / name).unlink()
+            raise
+
+
+class ProjectStore:
+    """Paths are slash-separated and relative to the configured projects root."""
+
+    def __init__(self, root: Path):
+        self.root = Path(root).resolve()
+        self.root.mkdir(parents=True, exist_ok=True)
+        self._init_session()
+
+    def _init_session(self):
+        self._lock = threading.RLock()
+        self._running: dict[Path, RunProgress] = {}
+
+    def _directory(self, path: str) -> Path:
+        if not isinstance(path, str):
+            raise ValueError(tr("server.chooseFolder"))
+        folder = self.root
+        if path:
+            for name in path.split("/"):
+                _check_name(name)
+                folder /= name
+                if folder.is_symlink() or not folder.is_dir():
+                    raise FileNotFoundError(folder)
+        return folder
+
+    def folders(self, path: str = "") -> dict:
+        folders = []
+        for folder in sorted(self._directory(path).iterdir()):
+            if folder.is_symlink() or not folder.is_dir():
+                continue
+            file = folder / _FILENAME
+            folders.append(
+                {"name": folder.name, "project": not file.is_symlink() and file.is_file()})
+        return {"path": path, "root": str(self.root), "folders": folders}
+
+    def result_folders(self):
+        for result in self.root.rglob(_RESULT):
+            if result.parent != self.root:
+                yield result.parent.relative_to(self.root).as_posix(), result.parent
+
+    def _destination(self, parent: str, name: str) -> Path:
+        return self._directory(parent) / name
+
+    def _created_path(self, folder: Path) -> str:
+        return folder.relative_to(self.root).as_posix()
+
+    def create(self, parent: str, name: str, diagram: dict, *, source_path: str | None = None) -> dict:
+        _check_name(name)
+        folder = self._destination(parent, name)
+        diagram = validate_diagram(diagram)
+        raw = _encode(diagram)
+        with self._lock:
+            source_folder = None
+            if source_path is not None:
+                if not source_path:
+                    raise ValueError(tr("server.chooseSource"))
+                source = self.load(source_path)["diagram"]
+                # A replacement example supplies its own program. Save As
+                # leaves any conflicting local edits in the original project.
+                if source.get("controller_code") == diagram.get("controller_code"):
+                    source_folder = self._directory(source_path)
+            folder.mkdir()
+            try:
+                _write(folder, raw, source_folder)
+            except Exception:
+                folder.rmdir()
+                raise
+            return _snapshot(self._created_path(folder), diagram, raw)
+
+    def load(self, path: str) -> dict:
+        return _load(self._directory(path), path)
+
+    def save(self, path: str, diagram: dict, revision: str) -> dict:
+        folder = self._directory(path)
+        diagram = validate_diagram(diagram)
+        raw = _encode(diagram)
+        # Flask can handle two saves from different tabs concurrently.
+        with self._lock:
+            self._check_revision(folder, revision)
+            _write(folder, raw)
+        return _snapshot(path, diagram, raw)
+
+    def _check_revision(self, folder: Path, revision: str) -> None:
+        if folder in self._running:
+            raise RevisionConflict(tr("server.alreadyRunning"))
+        if hashlib.sha256(_read(folder)).hexdigest() != revision:
+            raise RevisionConflict(tr("server.revisionConflict"))
+
+    def progress(self, path: str) -> dict | None:
+        folder = self._directory(path)
+        with self._lock:
+            progress = self._running.get(folder)
+            return progress.read() if progress else None
+
+    def run(self, path: str, revision: str) -> dict:
+        """Execute the saved project's runner without blocking other projects."""
+        if not path:
+            raise ValueError(tr("server.chooseRunProject"))
+        folder = self._directory(path)
+        with TemporaryDirectory() as directory:
+            progress = RunProgress(Path(directory) / "progress.json")
+            with self._lock:
+                self._check_revision(folder, revision)
+                for name in (_RUNNER, _MODULE):
+                    script = folder / name
+                    if script.is_symlink() or not script.is_file():
+                        raise ValueError(tr("server.scriptMissing", name=name))
+                self._running[folder] = progress
+            try:
+                return self._execute(folder, progress)
+            finally:
+                with self._lock:
+                    del self._running[folder]
+
+    @staticmethod
+    def _execute(folder: Path, progress: RunProgress) -> dict:
+        result = folder / _RESULT
+        previous = result.lstat() if result.exists() else None
+        process = subprocess.run(
+            [sys.executable, "-I", "-B", "-X", "utf8", _RUNNER], cwd=folder,
+            env={**os.environ, PROGRESS_ENV: str(progress.path), "PYTHON_MODELICA_LANG": language()},
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+            stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
+        )
+        if process.returncode:
+            message = process.stderr.strip() or process.stdout.strip()
+            raise SimulationError(message or tr("server.exitCode", code=process.returncode))
+        # Older runners can exit successfully without writing a new archive.
+        if result.is_symlink() or not result.is_file() or result.stat() == previous:
+            raise SimulationError(tr("server.resultMissing", file=_RESULT))
+        return {"result": _RESULT}
+
+
+class DesktopProjectStore(ProjectStore):
+    """A native picker grants access to individual folders for one session."""
+
+    def __init__(self, pick_folder: Callable[[str], Path | None]):
+        self._init_session()
+        self._pick_folder = pick_folder
+        self._parents: dict[str, Path] = {}
+        self._projects: dict[str, Path] = {}
+
+    def pick(self, mode: str) -> str | None:
+        if mode not in ("open", "parent"):
+            raise ValueError(tr("server.pickerMode"))
+        selected = self._pick_folder(mode)
+        if selected is None:
+            return None
+        if not selected.is_absolute() or not selected.is_dir() or selected.is_symlink():
+            raise ValueError(tr("server.regularFolder"))
+        folder = selected.resolve(strict=True)
+        path = folder.as_posix()
+        if mode == "open":
+            _load(folder, path)
+        with self._lock:
+            allowed = self._projects if mode == "open" else self._parents
+            allowed[path] = folder
+        return path
+
+    def _registered(self, path: str, allowed: dict[str, Path]) -> Path:
+        # Do not normalize, stat or even construct a filesystem path from API input.
+        with self._lock:
+            folder = allowed.get(path) if isinstance(path, str) else None
+        if folder is None:
+            raise PermissionError
+        # A symlink or Windows junction may have replaced a selected directory.
+        if not folder.is_dir() or folder.resolve(strict=True) != folder:
+            raise FileNotFoundError(folder)
+        return folder
+
+    def _directory(self, path: str) -> Path:
+        return self._registered(path, self._projects)
+
+    def _destination(self, parent: str, name: str) -> Path:
+        # Windows reserves device names even when followed by an extension.
+        device = name.split(".", 1)[0].rstrip().upper()
+        if (name.endswith(".") or any(c in '<>"|?*' for c in name)
+                or re.fullmatch(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]", device)):
+            raise ValueError(tr("server.windowsName"))
+        return self._registered(parent, self._parents) / name
+
+    def _created_path(self, folder: Path) -> str:
+        path = folder.as_posix()
+        self._projects[path] = folder
+        return path
+
+    def folders(self, path: str = "") -> dict:
+        raise PermissionError
+
+    def result_folders(self):
+        with self._lock:
+            paths = tuple(self._projects)
+        for path in paths:
+            try:
+                yield path, self._directory(path)
+            except OSError:
+                continue
+
+
+def create_projects_blueprint(root: Path | ProjectStore, *,
+                              bridge: EditorBridge | None = None) -> Blueprint:
+    store = root if isinstance(root, ProjectStore) else ProjectStore(root)
+    api = Blueprint("projects", __name__, url_prefix="/api")
+
+    if isinstance(store, DesktopProjectStore):
+        @api.post("/desktop/pick")
+        def pick():
+            body = request.get_json(silent=True)
+            if not isinstance(body, dict) or body.keys() != {"mode"}:
+                raise ValueError(tr("server.pickerRequest"))
+            return {"path": store.pick(body["mode"])}
+
+    @api.get("/folders")
+    def folders():
+        return store.folders(request.args.get("path", ""))
+
+    @api.get("/projects")
+    def load():
+        return store.load(request.args.get("path"))
+
+    @api.route("/projects", methods=["POST", "PUT"])
+    def write():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            raise ValueError(tr("server.projectBody"))
+        if request.method == "POST":
+            return store.create(body.get("parent"), body.get("name"), body.get("diagram"),
+                                source_path=body.get("sourcePath")), 201
+        return store.save(body.get("path"), body.get("diagram"), body.get("revision"))
+
+    @api.get("/projects/progress")
+    def progress():
+        snapshot = store.progress(request.args.get("path"))
+        return {"progress": snapshot}, 200, {"Cache-Control": "no-store"}
+
+    @api.post("/projects/run")
+    def run():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            raise ValueError(tr("server.runBody"))
+        path = body.get("path")
+        output = store.run(path, body.get("revision"))
+        if bridge is not None:
+            bridge.simulation_complete(path)
+        return output
+
+    @api.errorhandler(SimulationError)
+    def simulation_error(error):
+        return {"error": str(error)}, 422
+
+    @api.errorhandler(ValueError)
+    def invalid(error):
+        return {"error": str(error)}, 400
+
+    @api.errorhandler(RevisionConflict)
+    def conflict(error):
+        return {"error": str(error)}, 409
+
+    @api.errorhandler(OSError)
+    def file_error(error):
+        if isinstance(error, FileExistsError):
+            return {"error": tr("server.nameExists")}, 409
+        if isinstance(error, FileNotFoundError):
+            return {"error": tr("server.folderMissing")}, 404
+        if isinstance(error, PermissionError):
+            return {"error": tr("server.accessDenied")}, 403
+        return {"error": tr("server.fileError")}, 500
+
+    return api

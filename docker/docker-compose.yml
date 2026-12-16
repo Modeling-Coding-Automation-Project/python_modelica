@@ -1,0 +1,16 @@
+services:
+  python_modelica_env:
+    build:
+      context: ./
+    image: python_modelica_env:latest
+    container_name: python_modelica_env_container
+    restart: always
+    stdin_open: true
+    tty: true
+    environment:
+      PYTHON_MODELICA_HOST: "0.0.0.0"
+    ports:
+      - "127.0.0.1:5000:5000"
+      - "127.0.0.1:5001:5001"
+    volumes:
+      - ../:/workspace

@@ -1,0 +1,27 @@
+# python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+
+# build directory
+build/
+cache/
+tests/**/CMakeLists.txt
+*.so
+*.dylib
+*.dll
+*.lib
+
+# others
+appendix/
+
+# Local projects and test artifacts
+/work/*
+!/work/.gitkeep
+.pytest_cache/
+
+# Generated Windows distribution and extracted runtime
+/bin/python_modelica.exe
+/bin/python_modelica.log
+/bin/_runtime/

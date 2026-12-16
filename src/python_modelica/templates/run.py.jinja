@@ -1,0 +1,14 @@
+#!/usr/bin/env python3
+"""Generated project entry point. Saving replaces this file."""
+
+{% include "project_path.py.jinja" %}
+
+from src.python_modelica.simulations import runner
+
+
+def run():
+    return runner.run(PROJECT)
+
+
+if __name__ == "__main__":
+    runner.main(PROJECT)

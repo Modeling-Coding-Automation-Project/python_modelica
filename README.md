@@ -1,0 +1,21 @@
+# Python Modelica
+
+Python Modelica は、[Windows アプリ](documents/guides/windows.md)と[ブラウザ](documents/guides/getting-started.md)で使えるプラントモデリングツールです。OpenModelica の表現を参考に、電気回路や熱回路を作図できます。部品の端子を接続するときに信号の向きを指定する必要はありません。
+
+[部品ライブラリ](documents/guides/editor.md#ライブラリから部品を探す)には、電源、抵抗、理想スイッチ、熱源、熱質量などがあります。メニューバーの **Example** から [理想昇圧コンバータの PI 制御](documents/guides/controller.md) と [ヒートシンクの温度変化](documents/guides/thermal.md) を試せます。
+
+回路図は JSON で保存・復元できます。プロジェクトを保存すると、[SymPy で回路の方程式を導出する Python ファイル](documents/reference/physical-equations.md) が自動生成されます。陽的に解ける回路は、[シミュレーションを実行](documents/reference/simulation.md)し、NPZ 形式の計算結果を[グラフ表示](documents/guides/viewer.md)できます。Modelica の `.mo` ファイルの入出力は未対応です。
+
+## リポジトリ構成
+
+| 場所 | 役割 |
+| --- | --- |
+| [run_python_modelica.py](run_python_modelica.py) | エディターと可視化画面の起動スクリプト |
+| [bin/](bin/) | Windows 版のビルド先。EXE は GitHub Actions の成果物として配布 |
+| [src/](src/) | Python・Flask のバックエンドと TypeScript のブラウザエディター |
+| [tests/](tests/) | 物理モデル、シミュレーション、API、ブラウザ操作などの[テストの分類と実行方法](documents/development/workflow.md#テスト) |
+| [docker/](docker/)・[.devcontainer/](.devcontainer/) | 開発環境の設定 |
+| [work/](work/) | プロジェクトの既定の保存先 |
+| [documents/](documents/README.md) | 操作ガイド、仕様、開発者向けの文書 |
+
+操作方法や開発手順は [ドキュメント一覧](documents/README.md) からお読みください。

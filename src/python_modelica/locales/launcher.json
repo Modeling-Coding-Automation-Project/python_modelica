@@ -1,0 +1,8 @@
+{
+  "launcher.link": {"ja": "展開先にリンクは使用できません。", "en": "The installation folder cannot be a link."},
+  "launcher.checksum": {"ja": "実行環境のチェックサムが一致しません。", "en": "The runtime checksum does not match."},
+  "launcher.install": {"ja": "Python Modelica － 初回起動の準備中", "en": "Python Modelica – Preparing for first use"},
+  "launcher.id": {"ja": "実行環境の識別子が不正です。", "en": "The runtime identifier is invalid."},
+  "launcher.error": {"ja": "Python Modelica を正常に実行できませんでした。終了コード {0}", "en": "Python Modelica could not run. Exit code {0}."},
+  "launcher.log": {"ja": "詳細はログをご確認ください。", "en": "See the log for details."}
+}

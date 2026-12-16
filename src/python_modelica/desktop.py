@@ -1,0 +1,201 @@
+"""Windows desktop host for the prebuilt editor and result viewer."""
+
+from contextlib import ExitStack, contextmanager
+import logging
+from pathlib import Path
+from queue import Queue
+from secrets import token_hex
+import sys
+from threading import Thread
+
+from flask import request
+from PySide6.QtCore import QSettings, QUrl, Signal, Slot
+from PySide6.QtGui import QIcon
+from PySide6.QtNetwork import QNetworkCookie
+from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
+from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineUrlRequestInterceptor
+from PySide6.QtWebEngineWidgets import QWebEngineView
+from werkzeug.serving import make_server
+
+from .app import HERE, create_app, create_viewer_app
+from .editor import EditorBridge
+from .i18n import COOKIE, DEFAULT, LANGUAGES, tr, use_language
+from .projects import DesktopProjectStore
+
+
+class LocalRequests(QWebEngineUrlRequestInterceptor):
+    """Only this process's WebEngine windows can use the two local servers."""
+
+    def __init__(self, ports, token, parent):
+        super().__init__(parent)
+        self.ports = ports
+        self.token = token.encode("ascii")
+
+    def interceptRequest(self, info):
+        url = info.requestUrl()
+        if url.scheme() == "http" and url.host() == "127.0.0.1" and url.port() in self.ports:
+            info.setHttpHeader(b"X-Modelica-Session", self.token)
+        elif url.scheme() not in ("about", "blob", "data"):
+            info.block(True)
+
+
+@contextmanager
+def serve(store, token):
+    """Bind private ports first so multiple desktop instances can coexist."""
+    bridge = EditorBridge()
+
+    def authorize():
+        if request.headers.get("X-Modelica-Session") != token:
+            return "", 403
+
+    def javascript_type(response):
+        # An association in the Windows registry can override the .js MIME type.
+        if request.path.endswith(".js") and response.status_code == 200:
+            response.mimetype = "text/javascript"
+        return response
+
+    def start(stack, app):
+        app.config["TRUSTED_HOSTS"] = ["127.0.0.1"]
+        app.before_request(authorize)
+        app.after_request(javascript_type)
+        server = stack.enter_context(make_server("127.0.0.1", 0, app, threaded=True))
+        thread = Thread(target=server.serve_forever, args=(0.1,), daemon=True)
+        thread.start()
+        stack.callback(thread.join)
+        stack.callback(server.shutdown)
+        return server.server_port
+
+    with ExitStack() as stack:
+        viewer_port = start(stack, create_viewer_app(store, build=False, bridge=bridge))
+        editor_port = start(stack, create_app(store, viewer_port, bridge=bridge))
+        yield editor_port, viewer_port
+
+
+class Desktop(QMainWindow):
+    folder_requested = Signal(str, str, object)
+
+    def __init__(self):
+        super().__init__()
+        self.setWindowTitle("Python Modelica")
+        self.resize(1440, 920)
+        self.editor = QWebEngineView(self)
+        self.setCentralWidget(self.editor)
+        self.viewer = QWebEngineView()
+        self.viewer.resize(1280, 800)
+        self.viewer.titleChanged.connect(self.viewer.setWindowTitle)
+        self.editor.titleChanged.connect(self.setWindowTitle)
+        self.editor.page().newWindowRequested.connect(self.open_viewer)
+        self.folder_requested.connect(self.select_folder)
+        self.directory = Path.home()
+        self._closing = False
+        self.settings = None if "--smoke-test" in sys.argv else QSettings("Python Modelica", "Python Modelica")
+        self.locale = self.settings.value("language", DEFAULT) if self.settings else DEFAULT
+
+    def start(self, editor_port, viewer_port, token):
+        self.viewer_port = viewer_port
+        profile = QWebEngineProfile.defaultProfile()
+        self._requests = LocalRequests((editor_port, viewer_port), token, self)
+        profile.setUrlRequestInterceptor(self._requests)
+        profile.downloadRequested.connect(self.download)
+        url = QUrl(f"http://127.0.0.1:{editor_port}/")
+        # The default WebEngine profile is temporary. Restore just this preference.
+        cookies = profile.cookieStore()
+        cookies.cookieAdded.connect(self.cookie_added)
+        if self.locale in LANGUAGES and self.locale != DEFAULT:
+            cookie = QNetworkCookie(COOKIE.encode(), self.locale.encode())
+            cookie.setPath("/")
+            cookies.setCookie(cookie, url)
+        self.editor.load(url)
+        self.show()
+
+    def cookie_added(self, cookie):
+        if bytes(cookie.name()) == COOKIE.encode():
+            code = bytes(cookie.value()).decode("ascii", errors="replace")
+            if code in LANGUAGES:
+                self.locale = code
+                if self.settings:
+                    self.settings.setValue("language", code)
+
+    def open_viewer(self, event):
+        url = event.requestedUrl()
+        if url.scheme() != "http" or url.host() != "127.0.0.1" or url.port() != self.viewer_port:
+            return
+        if self.viewer.url() != url:
+            self.viewer.load(url)
+        self.viewer.showNormal()
+        self.viewer.raise_()
+        self.viewer.activateWindow()
+
+    def download(self, item):
+        with use_language(self.locale):
+            destination, _ = QFileDialog.getSaveFileName(
+                self.viewer if self.viewer.isActiveWindow() else self, tr("app.saveFile"),
+                str(Path(item.downloadDirectory()) / item.downloadFileName()))
+        if destination:
+            item.setDownloadDirectory(str(Path(destination).parent))
+            item.setDownloadFileName(Path(destination).name)
+            item.accept()
+
+    def pick_folder(self, mode):
+        # The Flask worker waits for the native dialog on the Qt GUI thread.
+        reply = Queue(maxsize=1)
+        title = tr("app.openFolder" if mode == "open" else "app.chooseParent")
+        self.folder_requested.emit(mode, title, reply)
+        return reply.get()
+
+    @Slot(str, str, object)
+    def select_folder(self, mode, title, reply):
+        selected = QFileDialog.getExistingDirectory(self, title, str(self.directory))
+        if selected:
+            self.directory = Path(selected).parent if mode == "open" else Path(selected)
+        reply.put(Path(selected) if selected else None)
+
+    def closeEvent(self, event):
+        if self._closing:
+            self.viewer.close()
+            return
+        event.ignore()
+        self.editor.page().runJavaScript("""(() => {
+            if (document.querySelector('#run[aria-busy=true]')) return 'running'
+            const field = document.querySelector('#inspector input:focus')
+            return document.querySelector('#status.dirty, #inspector input:invalid') ||
+                (field && field.value !== field.defaultValue) ? 'dirty' : 'ready'
+        })()""", self.confirm_close)
+
+    def confirm_close(self, status):
+        with use_language(self.locale):
+            if status == "running":
+                QMessageBox.information(self, tr("app.running"), tr("app.wait"))
+                return
+            if status == "dirty":
+                question = QMessageBox(QMessageBox.Question, tr("app.unsaved"), tr("app.discard"), parent=self)
+                discard = question.addButton(tr("app.quit"), QMessageBox.DestructiveRole)
+                cancel = question.addButton(tr("app.cancel"), QMessageBox.RejectRole)
+                question.setDefaultButton(cancel)
+                question.exec()
+                if question.clickedButton() != discard:
+                    return
+        self._closing = True
+        self.close()
+
+
+def main():
+    logging.getLogger("werkzeug").setLevel(logging.WARNING)
+    app = QApplication([sys.argv[0]])
+    app.setApplicationName("Python Modelica")
+    app.setWindowIcon(QIcon(str(HERE / "static" / "logo.jpeg")))
+    window = Desktop()
+    with ExitStack() as stack:
+        pick_folder = window.pick_folder
+        if "--smoke-test" in sys.argv:
+            from .desktop_smoke import SmokeTest
+            check = stack.enter_context(SmokeTest(window))
+            pick_folder = check.pick_folder
+        token = token_hex(32)
+        ports = stack.enter_context(serve(DesktopProjectStore(pick_folder), token))
+        window.start(*ports, token)
+        return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

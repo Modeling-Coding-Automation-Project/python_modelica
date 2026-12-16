@@ -1,0 +1,18 @@
+{
+  "app.typescript": {"ja": "TypeScript が必要です。npm install -g typescript@5.9.3 を実行してください。", "en": "TypeScript is required. Run npm install -g typescript@5.9.3."},
+  "app.root": {"ja": "プロジェクトの保存先", "en": "Project directory"},
+  "app.ports": {"ja": "エディターと可視化画面には別々のポートを指定してください。", "en": "Choose different ports for the editor and the results viewer."},
+  "app.editor": {"ja": "エディター", "en": "Editor"},
+  "app.viewer": {"ja": "可視化画面", "en": "Viewer"},
+  "app.origin": {"ja": "別のサイトからの操作は許可されていません。", "en": "Requests from another site are not allowed."},
+  "app.tooLarge": {"ja": "送信データが大きすぎます。", "en": "The request is too large."},
+  "app.saveFile": {"ja": "ファイルを保存", "en": "Save file"},
+  "app.openFolder": {"ja": "プロジェクトを開く（diagram.json のあるフォルダ）", "en": "Open project (select the folder containing diagram.json)"},
+  "app.chooseParent": {"ja": "プロジェクトの保存先を選択", "en": "Choose a folder for the project"},
+  "app.running": {"ja": "実行中", "en": "Simulation running"},
+  "app.wait": {"ja": "シミュレーションの終了後に閉じてください。", "en": "Wait for the simulation to finish before closing the editor."},
+  "app.unsaved": {"ja": "未保存の変更", "en": "Unsaved changes"},
+  "app.discard": {"ja": "変更を破棄して終了しますか？", "en": "Discard your changes and quit?"},
+  "app.quit": {"ja": "破棄して終了", "en": "Discard and quit"},
+  "app.cancel": {"ja": "キャンセル", "en": "Cancel"}
+}

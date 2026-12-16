@@ -1,0 +1,333 @@
+"""Generated from diagram.json by Python Modelica. Saving replaces this file."""
+
+from dataclasses import dataclass, field as _field
+
+import sympy as sp
+
+t = sp.Symbol("t", real=True)
+{% set grounded = parts | selectattr("type", "in", ["Ground", "ThermalReference"]) | map(attribute="p") | list %}
+{% set electrical = parts | selectattr("electrical") | list %}
+{% set thermal = parts | rejectattr("electrical") | list %}
+{% set heaters = parts | selectattr("type", "equalto", "ResistorWithHeatTransfer") | list %}
+{% for node, domain in nodes.items() %}
+{% if node in grounded %}
+_u{{ node }} = sp.S.Zero  # {{ "Ground.p.v = 0" if domain == "electrical" else "ThermalReference.p.T = 0 K" }}
+{% else %}
+_u{{ node }} = sp.Function("{{ 'u' if domain == 'electrical' else 'theta' }}{{ node }}", real=True)(t)
+{% endif %}
+{% endfor %}
+{% if heaters %}
+
+
+class DelaySteps(sp.Function):
+    """Delay a sampled signal by N base steps with zero prehistory."""
+
+    @classmethod
+    def eval(cls, signal, steps):
+        if steps.is_zero:
+            return signal
+
+    def _eval_rewrite_as_Piecewise(self, signal, steps, **hints):
+        k = sp.Symbol("k", nonnegative=True, integer=True)
+        grid = sp.IndexedBase("t_grid")
+        past = sp.Subs(signal, t, grid[k - steps])
+        return sp.Piecewise((0, k < steps), (past, True))
+{% endif %}
+{% if thermal or heaters %}
+
+
+@dataclass(frozen=True)
+class _HeatPort:
+    T: sp.Expr
+    Q_flow: sp.Expr  # Positive into the component
+    node: int
+{% endif %}
+
+
+@dataclass(frozen=True)
+class _Pin:
+    v: sp.Expr
+    i: sp.Expr  # Positive into the component
+    node: int  # Different nodes can both have a fixed potential of zero.
+{% for part in parts %}
+
+
+@dataclass
+class {{ part.parameter_class }}:
+{% for key, value in part.parameters.items() %}
+    {{ key }}: {{ 'int' if key == 'delaySteps' else 'float' }} = {{ value }}
+{% endfor %}
+{% for key, value in part.initial.items() %}
+    {{ key }}: float = {{ value }}
+{% endfor %}
+
+
+@dataclass(frozen=True, init=False)
+class {{ part.class_name }}:
+    """{{ part.modelica_class }}"""
+
+{% for key in part.initial %}
+    {{ key }}: sp.Expr = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
+{% endfor %}
+{% if part.electrical %}
+    p: _Pin = _Pin(_u{{ part.p }}, i, {{ part.p }})
+{% if part.n is not none %}
+    n: _Pin = _Pin(_u{{ part.n }}, -i, {{ part.n }})
+{% endif %}
+{% if part.heat is not none %}
+    filtered: sp.Expr = sp.Function("{{ part.name }}_filtered", real=True)(t)
+    heatPort: _HeatPort = _HeatPort(_u{{ part.heat }}, -Q_flow, {{ part.heat }})
+{% endif %}
+{% else %}
+    p: _HeatPort = _HeatPort(_u{{ part.p }}, Q_flow, {{ part.p }})
+{% if part.n is not none %}
+    n: _HeatPort = _HeatPort(_u{{ part.n }}, -Q_flow, {{ part.n }})
+{% endif %}
+{% endif %}
+{% for key in part.parameters %}
+    {{ key }}: sp.Symbol = sp.Symbol("{{ part.name }}_{{ key }}", real=True)
+{% endfor %}
+
+    def law(self):
+{% if part.type == "Ground" %}
+        return self.v, self.p.v
+{% elif part.type == "ConstantVoltage" %}
+        return self.v, self.V
+{% elif part.type == "ConstantCurrent" %}
+        return self.i, self.I
+{% elif part.type == "SineVoltage" %}
+        return self.v, self.V * sp.sin(2 * sp.pi * self.f * t + self.phase)
+{% elif part.type == "SineCurrent" %}
+        return self.i, self.I * sp.sin(2 * sp.pi * self.f * t + self.phase)
+{% elif part.type == "IdealDiode" %}
+        # Ron = Goff = Vknee = 0. In SI units: i >= 0, v <= 0, i*v = 0.
+        return sp.Min(self.i, -self.v), sp.S.Zero
+{% elif part.type == "IdealClosingSwitch" %}
+        # control = 1: v = Ron*i.  control = 0: i = Goff*v.
+        # Use the implicit form so Ron and Goff can both be exactly zero.
+        closed = sp.Eq(self.control, 1)
+        conductance = sp.Piecewise((1, closed), (self.Goff, True))
+        resistance = sp.Piecewise((self.Ron, closed), (1, True))
+        return conductance * self.v, resistance * self.i
+{% elif part.type in ("Resistor", "ResistorWithHeatTransfer") %}
+        return self.v, self.R * self.i
+{% if part.heat is not none %}
+
+    def heat_laws(self):
+        # A zero time constant bypasses the filter without dividing by zero.
+        power = self.R * self.i**2
+        enabled = sp.Piecewise((1, self.tau > 0), (0, True))
+        rate = sp.Piecewise((1 / self.tau, self.tau > 0), (0, True))
+        drive = enabled * self.filtered + (1 - enabled) * power
+        return [
+            (self.T, self.heatPort.T),
+            (sp.diff(self.filtered, t), rate * (power - self.filtered)),
+            (self.Q_flow, DelaySteps(drive, self.delaySteps)),
+        ]
+{% endif %}
+{% elif part.type == "Capacitor" %}
+        return self.i, self.C * sp.diff(self.v, t)
+{% elif part.type == "Inductor" %}
+        return self.v, self.L * sp.diff(self.i, t)
+{% elif part.type == "Diode" %}
+        z = self.v / self.Vt
+        m = self.Maxexp
+        limited_exp = sp.Piecewise(
+            (sp.exp(m) * (1 + z - m), z > m),
+            (sp.exp(z), True),
+        )
+        return self.i, self.Ids * (limited_exp - 1) + self.v / self.R
+{% elif part.type == "TemperatureSource" %}
+        return self.T, self.T0
+{% elif part.type == "HeatFlowRateSource" %}
+        return self.Q_flow, self.Q0
+{% elif part.type == "ConductiveHeatTransfer" %}
+        return self.Q_flow, self.k * self.A * self.T / self.L
+{% elif part.type == "ConvectiveHeatTransfer" %}
+        return self.Q_flow, self.h * self.A * self.T
+{% elif part.type == "RadiativeHeatTransfer" %}
+        sigma = sp.Rational("5.670374419e-8")  # W / (m² K⁴)
+        return self.Q_flow, self.epsilon * self.A * sigma * (self.p.T**4 - self.n.T**4)
+{% elif part.type == "PerfectInsulator" %}
+        return self.Q_flow, sp.S.Zero
+{% elif part.type == "ThermalMass" %}
+        return self.Q_flow, self.m * self.c * sp.diff(self.T, t)
+{% elif part.type == "ThermalResistance" %}
+        return self.T, self.R * self.Q_flow
+{% elif part.type == "ThermalReference" %}
+        return self.T, sp.S.Zero
+{% endif %}
+{% endfor %}
+
+
+@dataclass
+class {{ aggregate }}:
+    """Physical parameters and initial values of the block variables."""
+{% for part in parts %}
+    {{ part.field_name }}: {{ part.parameter_class }} = _field(
+        default_factory={{ part.parameter_class }},
+        metadata={"block": "{{ part.name }}", "type": "{{ part.type }}"},
+    )
+{% endfor %}
+
+
+def _simplify(expr):
+    # Keep independent diode branches from expanding into all combinations.
+    switches = {pw: sp.Dummy() for pw in expr.atoms(sp.Piecewise, sp.Min)}
+    result = sp.simplify(expr.xreplace(switches), ratio=1)
+    return result.xreplace({symbol: pw for pw, symbol in switches.items()})
+
+
+def _reduce(pairs, variables, states):
+    residuals = [left - right for left, right in pairs]
+    eliminated = {}
+    for var in (*variables, *states):
+        choices = []
+        for index, expr in enumerate(residuals):
+            coeff = expr.coeff(var)
+            if coeff not in (1, -1):
+                continue  # R, L and C may be zero.
+            rest = expr - coeff * var
+            if rest.has(var):
+                continue
+            # Prefer simple substitutions to copying a diode law or a derivative.
+            nonlinear = rest.has(sp.Piecewise, sp.Min)
+            differential = rest.has(sp.Derivative)
+            # Do not turn a resistor current into a state by differentiating
+            # it in place of a capacitor voltage.
+            if var in states and (nonlinear or differential or rest.has(*variables)):
+                continue
+            cost = (nonlinear, differential, sp.count_ops(rest))
+            choices.append((cost, index, -coeff * rest))
+        if choices:
+            _, index, value = min(choices)
+            residuals.pop(index)
+            eliminated[var] = value
+            residuals = [r.xreplace({var: value}) for r in residuals]
+
+    residuals = [_simplify(r) for r in residuals]
+    dae = [sp.Eq(r, 0, evaluate=False) for r in residuals if r != 0]
+
+    # A free variable (e.g. current split between ideal sources) cannot be
+    # reconstructed. Keep a constraint involving it in the DAE.
+    remaining = set(variables).union(states).difference(eliminated)
+    free = {var for var in remaining if not any(eq.has(var) for eq in dae)}
+    # Back-substitution makes the reconstruction formulas order-independent.
+    restored = {}
+    for var, expr in reversed(eliminated.items()):
+        value = _simplify(expr.xreplace(restored))
+        if free and value.has(*free):
+            dae.append(sp.Eq(var, value, evaluate=False))
+            free = {u for u in free if not value.has(u)}
+        else:
+            restored[var] = value
+
+    # A variable can cancel out of every relation (e.g. u - u across a
+    # shorted resistor). Keep the unknown visible without fixing its value.
+    for var in sorted(free, key=str):
+        dae.append(sp.Eq(var, var, evaluate=False))
+
+    auxiliary = [sp.Eq(var, restored[var], evaluate=False) for var in eliminated if var in restored]
+    return dae, auxiliary
+
+
+class DiagramToSympyPhysical:
+    """Physical differential-algebraic equations in the time variable t."""
+
+    t = t
+
+    def __init__(self):
+        self.parameters = {{ aggregate }}()
+        self.blocks = {
+{% for part in parts %}
+            "{{ part.name }}": {{ part.class_name }}(),
+{% endfor %}
+        }
+
+    @property
+    def parameter_values(self):
+        """Exact substitutions for the current physical parameters."""
+        return {
+{% for part in parts %}
+{% for key in part.parameters %}
+            self.blocks["{{ part.name }}"].{{ key }}: sp.Rational(str(self.parameters.{{ part.field_name }}.{{ key }})),
+{% endfor %}
+{% endfor %}
+        }
+
+    def generate(self) -> tuple[list[sp.Equality], list[sp.Equality]]:
+        """Return the reduced DAE and direct equations for eliminated variables."""
+        flows = {}
+        laws = []
+        potentials = []
+        for block in self.blocks.values():
+            laws.append(block.law())
+            pins = [block.p]
+            if isinstance(block.p, _Pin):
+                if hasattr(block, "n"):
+                    potentials.append((block.v, block.p.v - block.n.v))
+{% if thermal %}
+            else:
+                potentials.append((block.T, block.p.T - block.n.T if hasattr(block, "n") else block.p.T))
+{% endif %}
+            if hasattr(block, "n"):
+                pins.append(block.n)
+{% if heaters %}
+            if hasattr(block, "heatPort"):
+                pins.append(block.heatPort)
+                laws.extend(block.heat_laws())
+{% endif %}
+            for pin in pins:
+                flow = pin.i if isinstance(pin, _Pin) else pin.Q_flow
+                flows[pin.node] = flows.get(pin.node, sp.S.Zero) + flow
+
+        pairs = [(total, sp.S.Zero) for total in flows.values()] + laws + potentials
+        variables = [
+{% for part in electrical if part.type == "Ground" %}
+            self.blocks["{{ part.name }}"].i,
+{% endfor %}
+{% for part in electrical if part.type not in ("Inductor", "Ground") %}
+            self.blocks["{{ part.name }}"].i,
+{% endfor %}
+{% for part in electrical if part.type not in ("Capacitor", "Diode", "IdealDiode") %}
+            self.blocks["{{ part.name }}"].v,
+{% endfor %}
+{% for part in thermal + heaters %}
+            self.blocks["{{ part.name }}"].Q_flow,
+{% endfor %}
+{% for part in thermal + heaters if part.type != "ThermalMass" %}
+            self.blocks["{{ part.name }}"].T,
+{% endfor %}
+{% for node in nodes if node not in grounded %}
+            _u{{ node }},
+{% endfor %}
+        ]
+        # Prefer capacitor voltages and inductor currents over diode voltages.
+        states = [
+{% for part in parts if part.type in ("Diode", "IdealDiode") %}
+            self.blocks["{{ part.name }}"].v,
+{% endfor %}
+{% for part in parts if part.type == "Capacitor" %}
+            self.blocks["{{ part.name }}"].v,
+{% endfor %}
+{% for part in parts if part.type == "Inductor" %}
+            self.blocks["{{ part.name }}"].i,
+{% endfor %}
+{% for part in thermal if part.type == "ThermalMass" %}
+            self.blocks["{{ part.name }}"].T,
+{% endfor %}
+{% for part in heaters %}
+            self.blocks["{{ part.name }}"].filtered,
+{% endfor %}
+        ]
+        return _reduce(pairs, variables, states)
+
+
+if __name__ == "__main__":
+    dae, auxiliary = DiagramToSympyPhysical().generate()
+    print("Differential-algebraic equations")
+    for equation in dae:
+        print(equation)
+    print("Auxiliary equations")
+    for equation in auxiliary:
+        print(equation)

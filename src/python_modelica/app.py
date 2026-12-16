@@ -1,0 +1,170 @@
+"""Application factory and local development server."""
+
+import argparse
+import gzip
+import json
+import os
+import shutil
+import subprocess
+from functools import cache
+from pathlib import Path
+from threading import Thread
+from urllib.parse import urlsplit
+
+from flask import Flask, g, render_template, request, send_file
+from werkzeug.serving import make_server
+
+from .editor import EditorBridge, create_editor_blueprint
+from .blocks.electrical import CATALOG, KEYWORDS, validate_diagram
+from .i18n import COOKIE, DEFAULT, current_language, language, messages, tr
+from .projects import DesktopProjectStore, MAX_DIAGRAM_BYTES, ProjectStore, create_projects_blueprint
+from .simulations.results import create_results_blueprint
+from .simulations.settings import DEFAULT_SETTINGS
+
+HERE = Path(__file__).resolve().parent
+DEFAULT_ROOT = HERE.parents[1] / "work"
+
+
+def build_frontend():
+    compiler = shutil.which("tsc")
+    if not compiler:
+        raise RuntimeError(tr("app.typescript"))
+    subprocess.run([compiler, "--project", str(HERE)], check=True)
+
+
+def _local_app() -> Flask:
+    app = Flask(__name__)
+    app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
+    app.json.sort_keys = False
+    app.jinja_env.globals["tr"] = tr
+
+    @app.context_processor
+    def translations():
+        return {"lang": language(), "messages": {
+            key: pair for key, pair in messages().items()
+            if key.startswith(("ui.", "editor.", "viewer."))
+        }}
+
+    @app.before_request
+    def set_language():
+        g.language_token = current_language.set(request.cookies.get(COOKIE, DEFAULT))
+
+    @app.before_request
+    def check_origin():
+        if request.path.startswith("/api/"):
+            origin = request.headers.get("Origin")
+            site = request.headers.get("Sec-Fetch-Site", "none")
+            if site not in ("none", "same-origin") or (origin and urlsplit(origin).netloc != request.host):
+                return {"error": tr("app.origin")}, 403
+
+    @app.teardown_request
+    def reset_language(_error):
+        token = g.pop("language_token", None)
+        if token is not None:
+            current_language.reset(token)
+
+    @app.errorhandler(413)
+    def too_large(_error):
+        return {"error": tr("app.tooLarge")}, 413
+
+    return app
+
+
+def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001,
+               *, bridge: EditorBridge | None = None) -> Flask:
+    desktop = isinstance(root, DesktopProjectStore)
+    if not desktop:
+        build_frontend()
+    app = _local_app()
+    app.register_blueprint(create_projects_blueprint(root, bridge=bridge))
+    app.register_blueprint(create_editor_blueprint(bridge))
+    examples = {
+        name: {
+            "domain": domain,
+            "diagram": validate_diagram(json.loads((HERE / "examples" / f"{name}.json").read_bytes())),
+        }
+        for name, domain in (("boost", "electrical"), ("heatsink", "thermal"))
+    }
+
+    @app.get("/")
+    def index():
+        return render_template("index.html", config={
+            "catalog": CATALOG, "keywords": sorted(KEYWORDS),
+            "examples": examples, "settings": DEFAULT_SETTINGS, "maxBytes": MAX_DIAGRAM_BYTES,
+            "viewerPort": viewer_port, "desktop": desktop,
+        })
+
+    @app.post("/api/validate")
+    def validate():
+        try:
+            return validate_diagram(request.get_json(silent=True))
+        except ValueError as error:
+            return {"error": str(error)}, 400
+
+    return app
+
+
+def create_viewer_app(root: Path | ProjectStore = DEFAULT_ROOT, *, build: bool = True,
+                      bridge: EditorBridge | None = None) -> Flask:
+    """Serve simulation results without exposing the editor's write/run routes."""
+    import plotly
+
+    if build:
+        build_frontend()
+    app = _local_app()
+    app.register_blueprint(create_results_blueprint(root, bridge))
+    bundle = Path(plotly.__file__).parent / "package_data" / "plotly.min.js"
+
+    @cache
+    def compressed_bundle():
+        return gzip.compress(bundle.read_bytes(), compresslevel=1, mtime=0)
+
+    @app.get("/")
+    def viewer():
+        return render_template("viewer.html")
+
+    @app.get("/plotly.min.js")
+    def plotly_bundle():
+        # Compress the ordinary script transfer once per server. Recovery ranges
+        # address the original JS bytes and use the original file's validator.
+        if "Range" not in request.headers and request.accept_encodings.best_match(["gzip", "identity"]) == "gzip":
+            response = app.response_class(compressed_bundle(), mimetype="text/javascript")
+            response.content_encoding = "gzip"
+            response.add_etag()
+            response.cache_control.no_cache = True
+            response.make_conditional(request)
+        else:
+            response = send_file(bundle)
+        response.vary.add("Accept-Encoding")
+        return response
+
+    return app
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Python Modelica")
+    parser.add_argument("--root", type=Path,
+                        default=DEFAULT_ROOT, help=tr("app.root"))
+    parser.add_argument(
+        "--host", default=os.getenv("PYTHON_MODELICA_HOST", "127.0.0.1"))
+    parser.add_argument("--port", type=int, default=5000)
+    parser.add_argument("--viewer-port", type=int, default=5001)
+    args = parser.parse_args()
+    if args.port == args.viewer_port:
+        parser.error(tr("app.ports"))
+
+    bridge = EditorBridge()
+    editor = create_app(args.root, args.viewer_port, bridge=bridge)
+    viewer = create_viewer_app(args.root, build=False, bridge=bridge)
+    with make_server(args.host, args.port, editor, threaded=True) as main_server, \
+            make_server(args.host, args.viewer_port, viewer, threaded=True) as plot_server:
+        host = "127.0.0.1" if args.host == "0.0.0.0" else args.host
+        print(f"{tr('app.editor')}   http://{host}:{main_server.server_port}/", flush=True)
+        print(f"{tr('app.viewer')}   http://{host}:{plot_server.server_port}/", flush=True)
+        worker = Thread(target=plot_server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            main_server.serve_forever()
+        finally:
+            plot_server.shutdown()
+            worker.join()

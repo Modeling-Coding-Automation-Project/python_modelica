@@ -1,0 +1,12 @@
+from pathlib import Path
+import sys
+
+PROJECT = Path(__file__).resolve().parent
+{% if root is not none %}
+ROOT = str((PROJECT / {{ root }}).resolve())
+if ROOT not in sys.path:
+    sys.path.insert(0, ROOT)
+{% else %}
+if str(PROJECT) not in sys.path:
+    sys.path.append(str(PROJECT))
+{% endif %}
