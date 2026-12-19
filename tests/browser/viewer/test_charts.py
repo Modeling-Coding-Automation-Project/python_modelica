@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from tests.browser.helpers import expect
-from tests.browser.viewer.helpers import PLOTS, signal
+from tests.browser.viewer.helpers import PLOTS, plot_bounds, signal
 from tests.support.circuits import circuit
 
 
@@ -31,7 +31,7 @@ def test_guide_explains_graph_controls(page):
         assert axis in description and "拡大" in description and "縮小" in description
     assert any(term in functions["ダブルクリック"] for term in ("全体", "リセット"))
     measure = functions[compact("2点計測（Dual cursor mode）")]
-    for term in ("クリック", "C1", "C2", "差分"):
+    for term in ("左クリック", "右クリック", "C1", "C2", "差分"):
         assert term in measure
 
 
@@ -56,6 +56,38 @@ def test_filter_select_and_overlay(page):
     expect(plots).to_have_count(1)
     page.wait_for_function("selector => document.querySelector(selector)?.data?.length === 2",
                            arg=PLOTS)
+
+
+def test_same_local_name_in_subsystems_has_distinct_signals(page, server):
+    base, store = server
+    diagram = circuit("R1")
+    arrays = {"R1_v": [0, 10], "R1_i": [0, 0.1]}
+    for group, voltage in [("Subsystem1", 20), ("Subsystem2", 30)]:
+        child = circuit("R1")
+        del child["settings"]
+        child["blocks"][0]["id"] = group + "_resistor"
+        diagram["blocks"].append(dict(id=group, name=group, type="Subsystem", diagram=child,
+                                      x=0, y=0, rotation=0, parameters={}))
+        arrays[group + ".R1_v"] = [0, voltage]
+        arrays[group + ".R1_i"] = [0, voltage / 100]
+    store.create("", "subsystems", diagram)
+    np.savez_compressed(store.root / "subsystems/result.npz", time=[0, 1], **arrays)
+    page.goto(base + "?path=subsystems")
+    expect(page.locator("#list > details > summary strong")).to_have_text(["R1", "Subsystem1", "Subsystem2"])
+    expect(page.locator("#list details[data-block] > summary strong")).to_have_text(["R1"] * 3)
+    page.fill("#filter", "Subsystem2.R1.v")
+    expect(page.locator("#list summary:visible strong")).to_have_text(["Subsystem2", "R1"])
+    expect(page.locator("#list .signal:visible .description span")).to_have_text("R1.v")
+    expect(page.locator("#list .signal:visible input")).to_have_value("Subsystem2.R1_v")
+    signal(page, "Subsystem2.R1_v").check()
+    page.fill("#filter", "r1.v")
+    expect(page.locator("#list .signal:visible")).to_have_count(3)
+    page.click("#check-all")
+    page.click("#overlay")
+    plot = page.locator(PLOTS)
+    expect(plot).to_have_count(1)
+    expect(page.locator(".legend button")).to_have_text(["R1.v", "Subsystem1.R1.v", "Subsystem2.R1.v"])
+    assert plot.evaluate("p => p.data.map(s => s.y[1])") == [10, 20, 30]
 
 
 def test_individual_charts_fill_three_by_three_in_check_order(page, server):
@@ -165,8 +197,9 @@ def test_dual_cursors_zoom_and_reset(page):
     expect(page.locator("#readout")).to_be_visible()
     page.wait_for_function("""() => document.querySelector('#graphs .plot')._fullLayout.height < 190""")
     bounds = area.bounding_box()
-    for i, x in enumerate([0.04, 0.96], 1):
-        page.mouse.click(bounds["x"] + bounds["width"] * x, bounds["y"] + bounds["height"] * .5)
+    for i, (button, x) in enumerate([("left", 0.04), ("right", 0.96)], 1):
+        page.mouse.click(bounds["x"] + bounds["width"] * x, bounds["y"] + bounds["height"] * .5,
+                         button=button)
         expect(graph.locator(".shapelayer path")).to_have_count(i)
     expect(page.locator("#values tbody tr").first.locator("td").last).to_have_text("0.002")
     expect(page.locator("#values tbody tr").last.locator("td").last).to_have_text("0")
@@ -174,6 +207,68 @@ def test_dual_cursors_zoom_and_reset(page):
     expect(graph.locator(".shapelayer path")).to_have_count(0)
     page.click("#exit-measure")
     expect(page.locator("#readout")).not_to_be_visible()
+
+
+@pytest.mark.parametrize("renderer", ["plotly", "svg"])
+def test_cursor_buttons_move_only_their_own_line_on_all_panels(page, renderer):
+    native = renderer == "svg"
+    if native:
+        page.route("**/plotly.min.js", lambda route: route.abort())
+        page.reload()
+    signal(page, "R1_v").check()
+    signal(page, "R1_i").check()
+    page.click("#side")
+    panels = page.locator("#graphs .plot")
+    area = ".native-plot > g > rect" if native else "#graphs .nsewdrag"
+    cursors = ".native-plot svg path:not(.series)" if native else ".shapelayer path"
+    expect(page.locator(area)).to_have_count(2)
+    page.click("#measure")
+    expect(page.locator(".cursor-bar [data-cursor]")).to_have_text(["C1 左クリック", "C2 右クリック"])
+    values = page.locator("#values tbody tr").first.locator("td")
+
+    def position(panel, fraction):
+        box = plot_bounds(page, area, panel)
+        return box["x"] + fraction * box["width"], box["y"] + .5 * box["height"]
+
+    # C2 can be placed first. The browser menu must not cover the readout.
+    page.evaluate("""() => document.addEventListener('contextmenu', event => {
+        window.plotMenu = event
+    }, {capture: true, once: true})""")
+    page.mouse.click(*position(1, .5), button="right")
+    expect(values).to_have_text(["—", "0.001", "—"])
+    assert page.evaluate("window.plotMenu.defaultPrevented")
+    for panel in panels.all():
+        expect(panel.locator(cursors)).to_have_css("stroke", "rgb(36, 103, 231)")
+    page.mouse.click(*position(0, .96), button="right")
+    expect(values).to_have_text(["—", "0.002", "—"])
+    page.mouse.click(*position(0, .5))
+    expect(values).to_have_text(["0.001", "0.002", "0.001"])
+    page.mouse.click(*position(1, .04))
+    expect(values).to_have_text(["0", "0.002", "0.002"])
+    for panel in panels.all():
+        lines = panel.locator(cursors)
+        expect(lines).to_have_count(2)
+        expect(lines.first).to_have_css("stroke", "rgb(228, 66, 85)")
+        expect(lines.last).to_have_css("stroke", "rgb(36, 103, 231)")
+
+    # Dragging to zoom should preserve both cursor positions.
+    page.mouse.move(*position(0, .25))
+    page.mouse.down()
+    page.mouse.move(*position(0, .75), steps=5)
+    expect(panels.first.locator(".native-zoom" if native else ".zoombox")).to_be_visible()
+    page.mouse.up()
+    expect(values).to_have_text(["0", "0.002", "0.002"])
+
+    # Repeated right clicks must not trigger Plotly's double-click zoom reset.
+    x_range = "el => (el.native?.axes ?? el._fullLayout).xaxis.range"
+    zoomed = panels.first.evaluate(x_range)
+    assert zoomed[0] > 0 and zoomed[1] < .002
+    page.mouse.dblclick(*position(0, .5), button="right")
+    expect(values).to_have_text(["0", "0.001", "0.001"])
+    assert panels.first.evaluate(x_range) == zoomed
+    page.click("#reset-points")
+    expect(values).to_have_text(["—", "—", "—"])
+    expect(panels.locator(cursors)).to_have_count(0)
 
 
 def test_style_xy_and_export(page, tmp_path):

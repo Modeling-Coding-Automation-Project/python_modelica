@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.00005, "end_time": 0.2, "solver": "rk4"},
+  "blocks": [
+    {"id":"Vac1", "name":"Vac1", "type":"SineVoltage", "x":-240, "y":0, "rotation":270, "parameters":{"V":10, "f":50, "phase":0}},
+    {"id":"R1", "name":"R1", "type":"Resistor", "x":-100, "y":120, "rotation":0, "parameters":{"R":10}},
+    {"id":"L1", "name":"L1", "type":"Inductor", "x":100, "y":120, "rotation":0, "parameters":{"L":0.1}, "initial":{"i":0, "v":0}},
+    {"id":"C1", "name":"C1", "type":"Capacitor", "x":240, "y":0, "rotation":270, "parameters":{"C":0.00015}, "initial":{"v":0, "i":0}},
+    {"id":"GND1", "name":"GND1", "type":"Ground", "x":0, "y":-180, "rotation":0, "parameters":{}}
+  ],
+  "connections": [
+    {"id":"w1", "from":{"block":"Vac1", "pin":"p"}, "to":{"block":"R1", "pin":"p"}, "points":[{"x":-240, "y":120}]},
+    {"id":"w2", "from":{"block":"R1", "pin":"n"}, "to":{"block":"L1", "pin":"p"}},
+    {"id":"w3", "from":{"block":"L1", "pin":"n"}, "to":{"block":"C1", "pin":"p"}, "points":[{"x":240, "y":120}]},
+    {"id":"w4", "from":{"block":"C1", "pin":"n"}, "to":{"block":"GND1", "pin":"p"}, "points":[{"x":240, "y":-120}]},
+    {"id":"w5", "from":{"block":"GND1", "pin":"p"}, "to":{"block":"Vac1", "pin":"n"}, "points":[{"x":-240, "y":-120}]}
+  ]
+}

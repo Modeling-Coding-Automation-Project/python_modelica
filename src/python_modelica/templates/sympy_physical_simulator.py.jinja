@@ -3,8 +3,14 @@
 
 {% include "project_path.py.jinja" %}
 
+{% if namespaces %}
+from types import SimpleNamespace
+{% endif %}
 import numpy as np
 
+{% if pulse_outputs %}
+from src.python_modelica.simulations.pulse import pulse_level
+{% endif %}
 {% if diode_functions %}
 from src.python_modelica.blocks.diode import {{ diode_functions | join(', ') }}
 {% endif %}
@@ -14,30 +20,83 @@ from src.python_modelica.blocks.radiation import radiation_temperatures
 {% if controller %}
 from src.python_modelica.simulations.controller import ControllerRuntime
 {% endif %}
-from src.python_modelica.simulations.simulator import PhysicalSimulator, show_final{% if states %}, {{ method }}{% endif %}
+{% if multibody %}
+from src.python_modelica.simulations.spatial import generated_load
+{% endif %}
+from src.python_modelica.simulations.simulator import PhysicalSimulator, show_final{% if adaptive %}, AdaptiveIntegrator{% elif states %}, {{ method }}{% endif %}
 
 
 
+{% for name, rows, function, value in spatial if function %}
+# {{ name }} — local Newton-Euler load at the frame origin.
+@generated_load
+{{ function }}
+
+
+{% endfor %}
 class SympyPhysicalSimulator(PhysicalSimulator):
 {% if states %}
     state_names = {{ state_names }}
+{% endif %}
+{% if adaptive %}
+{% if output_interval %}
+    output_interval = {{ output_interval }}
+{% endif %}
+    _integrate = AdaptiveIntegrator("{{ adaptive.method }}", max_step={{ adaptive.max_step }},
+                                    rtol={{ adaptive.rtol }}, atol={{ adaptive.atol }})
+{% elif states %}
     _integrate = staticmethod({{ method }})
 {% endif %}
     output_names = {{ output_names }}
+{% if pulse_names %}
+    pulse_names = {{ pulse_names }}
+{% endif %}
 {% if delays %}
     delays = {{ delays }}
+{% endif %}
+{% if motor_specs %}
+    motor_specs = {{ motor_specs }}
+{% endif %}
+{% if interface_coordinates %}
+    interface_coordinates = {{ interface_coordinates }}
+{% endif %}
+{% if rate_groups %}
+    rate_groups = {{ rate_groups }}
 {% endif %}
 {% if fixed_zeros %}
     fixed_zeros = {{ fixed_zeros }}
 {% endif %}
 
     def __init__(self, *, time_step={{ time_step }}, end_time={{ end_time }}):
+{% if namespaces %}
+        self.components = SimpleNamespace()
+{% for path in namespaces %}
+        self.components.{{ path }} = SimpleNamespace()
+{% endfor %}
+{% endif %}
 {% for target, value in parameters %}
         {{ target }} = {{ value }}
 {% endfor %}
 {% for target, value in states %}
         {{ target }} = {{ value }}
 {% endfor %}
+{% if multibody %}
+        # Body mass matrices and joint constraints in relative frame coordinates.
+        coefficients = {
+{% for name, rows, function, value in spatial %}
+            "{{ name }}": (np.array([
+{% for row in rows %}
+                {{ row }},
+{% endfor %}
+            ]), {{ value }}),
+{% endfor %}
+        }
+        multibody = dict(parts=[
+{% for part in multibody %}
+            {{ part }},
+{% endfor %}
+        ], gravity={{ gravity }}, method={% if adaptive %}self._integrate{% else %}"{{ method }}"{% endif %}, coefficients=coefficients)
+{% endif %}
 {% if controller %}
         controller = ControllerRuntime(
             PROJECT, reads={{ controller.reads }},
@@ -46,10 +105,8 @@ class SympyPhysicalSimulator(PhysicalSimulator):
             required_nonzero={{ required_nonzero }},
 {% endif %}
         )
-        super().__init__(time_step, end_time, controller=controller)
-{% else %}
-        super().__init__(time_step, end_time)
 {% endif %}
+        super().__init__(time_step, end_time{% if controller %}, controller=controller{% endif %}{% if multibody %}, multibody=multibody{% endif %})
 {% if delays %}
 
     def _delay_inputs(self):
@@ -62,17 +119,32 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% endfor %}
         )
 {% endif %}
-{% if states %}
+{% if interface_values %}
 
-    def _rates(self, t, y):
-{% for target, expr in rate_temps %}
+    def _interface_data(self, t, y):
+        # Each row: position, speed, effort at zero transfer, transfer coefficients.
+{% for target, expr in interface_temps %}
         {{ target }} = {{ expr }}
 {% endfor %}
         return np.array([
-{% for expr in rates %}
+{% for expr in interface_values %}
             {{ expr }},
 {% endfor %}
         ], dtype=float)
+{% endif %}
+{% if states %}
+{% for method_name, temps, expressions in rate_functions %}
+
+    def {{ method_name }}(self, t, y, levels=()):
+{% for target, expr in temps %}
+        {{ target }} = {{ expr }}
+{% endfor %}
+        return np.array([
+{% for expr in expressions %}
+            {{ expr }},
+{% endfor %}
+        ], dtype=float)
+{% endfor %}
 {% endif %}
 {% if output_names %}
 
@@ -82,6 +154,14 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% endfor %}
 {% for target, expr in outputs %}
         {{ target }} = float({{ expr }})
+{% endfor %}
+{% endif %}
+{% if namespaces %}
+
+
+# Resolve each archive key to the corresponding live component field.
+{% for name, path, keys in components %}
+SympyPhysicalSimulator._bind_component("{{ name }}", "{{ path }}", {{ keys }})
 {% endfor %}
 {% endif %}
 

@@ -6,7 +6,7 @@
   },
   "workspaceFolder": "/workspace",
   "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
-  "forwardPorts": [5000, 5001],
+  "forwardPorts": [5000, 5001, 5002],
   "customizations": {
     "vscode": {
       "extensions": [

@@ -1,15 +1,16 @@
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
-import { blockNames, labels, shape, symbolRotation, symbolViewBox } from './symbols.js';
+import { blockNames, labels, multibodyKinds, shape, symbolRotation, symbolViewBox } from './symbols.js';
 import { language, onLanguageChange, t } from './i18n.js';
 import { Arrangement, Charts, number, Style } from './charts.js';
+import { SubsystemNode, subsystemTree } from './subsystem-tree.js';
 import {
-  isFlow, nameOf, Project, quantityKey, Result, ResultChanged, Signal, WaveformError, Waveforms,
+  isFlow, nameOf, Project, quantities, quantityKey, Result, ResultChanged, Signal, traces, WaveformError, Waveforms, withUnit,
 } from './results.js';
 
 interface EditorResult { path: string | null; result: string | null; dirty: boolean; running: boolean }
 interface Sheet {
   index: number;
-  selected: Map<string, Style>;
+  selected: Map<string, Map<string, Style>>; // signal -> scalar column -> style
   layout: Arrangement;
   x: string;
 }
@@ -18,8 +19,21 @@ const palette = ['#285deb', '#009987', '#e57022', '#9453d5', '#d84468', '#3286ba
 const project = $<HTMLSelectElement>('#project');
 const search = $<HTMLInputElement>('#filter');
 const xAxis = $<HTMLSelectElement>('#x-axis');
-const quantityButtons = document.querySelectorAll<HTMLButtonElement>('#quantity button');
+const quantityFilter = $('#quantity');
+const writeFilter = $('#quantity [data-kind=write]');
+for (const { filter, label, domain } of Object.values(quantities)) {
+  const button = document.createElement('button');
+  button.dataset.kind = filter;
+  button.dataset.domain = domain;
+  button.dataset.i18n = label;
+  button.textContent = t(label);
+  writeFilter.before(button);
+}
+const quantityButtons = quantityFilter.querySelectorAll('button');
 const list = $('#list');
+// Tree order can differ from the result columns, e.g. a root block after a subsystem.
+const signalRows = new Map<Signal, HTMLLabelElement>();
+const openBeforeFilter = new WeakMap<HTMLDetailsElement, boolean>();
 const pages = new Map<string, Sheet[]>();
 let sheet: Sheet;
 let result: Waveforms | undefined;
@@ -38,14 +52,20 @@ function newSheet(index: number): Sheet {
 function select(signal: Signal, checked: boolean) {
   if (!checked) sheet.selected.delete(signal.key);
   else if (!sheet.selected.has(signal.key)) {
-    const used = new Set(Array.from(sheet.selected.values(), s => s.color));
-    const color = palette.find(c => !used.has(c)) ?? palette[sheet.selected.size % palette.length];
-    sheet.selected.set(signal.key, { label: nameOf(signal), color, dash: 'solid', marker: '' });
+    const used = new Set(Array.from(sheet.selected.values()).flatMap(group => Array.from(group.values(), s => s.color)));
+    const styles = new Map<string, Style>();
+    for (const trace of traces(signal)) {
+      // Use the same component colors across all quaternion panels.
+      const color = signal.components ? palette[styles.size]
+        : palette.find(c => !used.has(c)) ?? palette[sheet.selected.size % palette.length];
+      styles.set(trace.key, { label: nameOf(trace), color, dash: 'solid', marker: '' });
+    }
+    sheet.selected.set(signal.key, styles);
   }
 }
 
-function editStyle(key: string) {
-  const style = sheet.selected.get(key)!;
+function editStyle(signalKey: string, key: string) {
+  const style = sheet.selected.get(signalKey)!.get(key)!;
   const options = (values: string[]) => values.map(value =>
     `<option value="${value}">${t('viewer.style.' + (value || 'none'))}</option>`).join('');
   modal(t('viewer.style'), `<form id="style-form">
@@ -80,41 +100,76 @@ function editStyle(key: string) {
   };
 }
 
-function buildList(signals: Signal[]) {
-  list.replaceChildren();
-  xAxis.replaceChildren(new Option('', 'time'));
-  const kinds = new Set<string>(signals.map(s => s.quantity));
-  $('#quantity').hidden = !kinds.size;
-  $('#quantity').classList.toggle('mixed', kinds.size > 2);
-  for (const button of quantityButtons) {
-    const kind = button.dataset.kind!;
-    button.hidden = !!kind && !kinds.has(kind);
-  }
+const filterKind = (s: Signal) => s.parameter ? 'write' : quantities[s.unit].filter;
+
+function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
   const groups = new Map<string, HTMLDetailsElement>();
-  for (const s of signals) {
-    const name = nameOf(s);
-    xAxis.add(new Option(name + ' [' + s.unit + ']', s.key));
+  for (const s of node.items) {
+    const local = escape(s.block.slice(s.block.lastIndexOf('.') + 1));
     let group = groups.get(s.block);
     if (!group) {
+      const angle = symbolRotation(s.type);
       group = document.createElement('details');
-      group.open = true;
-      group.dataset.domain = s.unit === 'K' || s.unit === 'W' ? 'thermal' : 'electrical';
-      group.innerHTML = `<summary>${icon('down')}
+      group.dataset.block = s.block;
+      if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
+      else if (!s.parameter) group.dataset.domain = quantities[s.unit].domain;
+      group.innerHTML = `<summary title="${escape(s.block)}">${icon('down')}
         <svg viewBox="${symbolViewBox(s.type)}" aria-hidden="true">
-          <g transform="rotate(${-symbolRotation(s.type)})">${shape(s.type, false, false, true)}</g></svg>
-        <strong>${escape(s.block)}</strong><span></span></summary>`;
-      list.append(group);
+          <g transform="rotate(${-angle})">${shape(s.type, angle, { mini: true })}</g></svg>
+        <strong>${local}</strong><span></span></summary>`;
+      parent.append(group);
       groups.set(s.block, group);
     }
     const row = document.createElement('label');
     row.className = 'signal';
+    const badge = s.parameter ? `<em>${t('editor.controller.write')}</em>` : '';
     row.innerHTML = `<input type="checkbox">
-      <span class="description"><span>${escape(name)}</span><small></small></span><i></i>`;
+      <span class="description"><span>${local}.<wbr>${escape(s.quantity)}${badge}</span><small></small></span><i></i>`;
     const box = row.querySelector('input')!;
     box.value = s.key;
     box.onchange = () => { select(s, box.checked); plot(); };
     group.append(row);
+    signalRows.set(s, row);
   }
+  for (const [name, child] of node.children) {
+    const branch = document.createElement('details');
+    branch.dataset.subsystem = child.path;
+    branch.innerHTML = `<summary title="${escape(child.path)}">${icon('down')}${icon('folder')}
+      <strong>${escape(name)}</strong></summary>`;
+    appendSignals(branch, child);
+    parent.append(branch);
+  }
+}
+
+const groupPath = (group: HTMLDetailsElement) => group.dataset.subsystem ?? group.dataset.block!;
+
+function buildList(signals: Signal[]) {
+  // Re-running a simulation updates the signals without changing the user's tree.
+  const closed = new Set([...list.querySelectorAll('details')]
+    .filter(group => !(openBeforeFilter.get(group) ?? group.open)).map(groupPath));
+  signalRows.clear();
+  list.replaceChildren();
+  xAxis.replaceChildren(new Option('', 'time'));
+  const kinds = new Set<string>(signals.map(filterKind));
+  quantityFilter.hidden = !kinds.size;
+  quantityFilter.classList.toggle('mixed', kinds.has('v') && kinds.has('T'));
+  quantityFilter.classList.toggle('mechanics', kinds.has('s') || kinds.has('phi'));
+  for (const button of quantityButtons) {
+    const kind = button.dataset.kind!;
+    button.hidden = !!kind && !kinds.has(kind);
+  }
+  for (const s of signals) {
+    const name = nameOf(s);
+    if (s.components) {
+      // A horizontal axis requires one scalar, grouped under its parent signal.
+      const group = document.createElement('optgroup');
+      group.label = name;
+      for (const c of traces(s)) group.append(new Option(nameOf(c), c.key));
+      xAxis.append(group);
+    } else xAxis.add(new Option(withUnit(name, s.unit), s.key));
+  }
+  appendSignals(list, subsystemTree(signals, s => s.block));
+  for (const group of list.querySelectorAll('details')) group.open = !closed.has(groupPath(group));
   translateList();
   selectQuantity(kinds.has(quantity) ? quantity : '');
 }
@@ -122,20 +177,24 @@ function buildList(signals: Signal[]) {
 function translateList() {
   xAxis.options[0].text = t('viewer.time');
   list.dataset.noMatch = t('viewer.noMatch');
-  list.querySelectorAll<HTMLElement>('.signal').forEach((row, index) => {
-    const s = result!.info.signals[index];
+  for (const [s, row] of signalRows) {
     const description = t(quantityKey(s));
     row.parentElement!.querySelector('summary span')!.textContent = labels[s.type];
-    row.querySelector('small')!.textContent = description + ' [' + s.unit + ']';
-    row.querySelector('input')!.setAttribute('aria-label', nameOf(s) + ' ' + description);
-    row.title = s.key + '  ' + t(isFlow(s) ? 'viewer.through' : 'viewer.across');
-  });
+    row.querySelector('small')!.textContent = s.components
+      ? description + ' (WXYZ)' : withUnit(description, s.unit);
+    const label = nameOf(s) + ' ' + description;
+    const kind = s.parameter ? 'viewer.writeParameter' : isFlow(s) ? 'viewer.through' : 'viewer.across';
+    row.querySelector('input')!.setAttribute('aria-label', s.parameter ? label + ' ' + t(kind) : label);
+    row.title = s.components ? traces(s).map(nameOf).join(', ') : s.key + '  ' + t(kind);
+  }
 }
 
 function visible(s: Signal) {
-  if (quantity && quantity !== s.quantity) return false;
+  if (quantity && quantity !== filterKind(s)) return false;
   const term = search.value.toLowerCase().trim();
-  return !term || [s.key, nameOf(s), '[' + s.unit + ']', s.type, blockNames(s.type),
+  return !term || [s.key, nameOf(s), s.unit && '[' + s.unit + ']', s.type, blockNames(s.type),
+    ...(s.components ? traces(s).flatMap(c => [c.key, nameOf(c)]) : []),
+    s.parameter ? t('viewer.writeParameter') : '',
     t(quantityKey(s), {}, 'ja'), t(quantityKey(s), {}, 'en')].some(value => value.toLowerCase().includes(term));
 }
 
@@ -146,14 +205,24 @@ function selectQuantity(kind: string) {
 }
 
 function filterList() {
-  const signals = result?.info.signals || [];
-  list.querySelectorAll<HTMLElement>('.signal').forEach((row, i) => row.hidden = !visible(signals[i]));
+  const filtering = search.value.trim() || quantity;
+  let matches = false;
+  for (const [signal, row] of signalRows) {
+    row.hidden = !visible(signal);
+    if (!row.hidden) matches = true;
+  }
   for (const group of list.querySelectorAll('details')) {
     group.hidden = !group.querySelector('.signal:not([hidden])');
-    if (search.value || quantity) group.open = true;
+    if (filtering && !group.hidden) {
+      if (!openBeforeFilter.has(group)) openBeforeFilter.set(group, group.open);
+      group.open = true;
+    } else if (openBeforeFilter.has(group)) {
+      group.open = openBeforeFilter.get(group)!;
+      openBeforeFilter.delete(group);
+    }
   }
-  list.classList.toggle('no-match', !!signals.length && !signals.some(visible));
-  $<HTMLButtonElement>('#check-all').disabled = !signals.some(visible);
+  list.classList.toggle('no-match', signalRows.size > 0 && !matches);
+  $<HTMLButtonElement>('#check-all').disabled = !matches;
 }
 
 function placeholder(title: string, message = '', detail = '') {
@@ -211,9 +280,12 @@ async function updatePlot(version: number) {
   const signals = result?.info.signals || [];
   const selected = sheet.selected;
   list.querySelectorAll<HTMLInputElement>('input').forEach(box => {
-    const style = selected.get(box.value);
-    box.checked = !!style;
-    box.parentElement!.style.setProperty('--color', style?.color ?? 'transparent');
+    const styles = selected.get(box.value);
+    box.checked = !!styles;
+    const colors = styles ? Array.from(styles.values(), s => s.color) : [];
+    const swatch = colors.length > 1 ? 'linear-gradient(to right, ' + colors.map((color, i) =>
+      `${color} ${100 * i / colors.length}% ${100 * (i + 1) / colors.length}%`).join(', ') + ')' : colors[0];
+    box.parentElement!.style.setProperty('--color', swatch ?? 'transparent');
   });
   $('#count').textContent = selected.size + ' / ' + signals.length;
   $<HTMLButtonElement>('#clear').disabled = !selected.size;
@@ -221,7 +293,8 @@ async function updatePlot(version: number) {
     tool.setAttribute('aria-pressed', String(tool.id === sheet.layout));
   }
   xAxis.value = sheet.x;
-  const keys = selected.size ? new Set(['time', sheet.x, ...selected.keys()]) : new Set<string>();
+  const keys = selected.size ? new Set(['time', sheet.x]) : new Set<string>();
+  for (const styles of selected.values()) for (const key of styles.keys()) keys.add(key);
   const loading = result?.load(keys, percent => {
     if (version !== plotVersion) return;
     status('viewer.loadingWave', false, ` ${percent}%`);
@@ -259,9 +332,11 @@ async function updatePlot(version: number) {
   const ordered = sheet.layout === 'individual'
     ? Array.from(selected.keys(), key => byKey.get(key)!)
     : signals.filter(s => selected.has(s.key));
-  const lines = ordered.map(s => ({ ...s, ...selected.get(s.key)!, values: values.get(s.key)! }));
-  const other = byKey.get(sheet.x);
-  const title = other ? nameOf(other) + ' [' + other.unit + ']' : t('viewer.time');
+  const lines = ordered.flatMap(s => traces(s).map(c => ({
+    ...c, ...selected.get(s.key)!.get(c.key)!, signalKey: s.key, values: values.get(c.key)!,
+  })));
+  const other = sheet.x === 'time' ? undefined : signals.flatMap(traces).find(c => c.key === sheet.x);
+  const title = other ? withUnit(nameOf(other), other.unit) : t('viewer.time');
   displayed = { sheet, x: sheet.x, keys: [...selected.keys()] };
   $('#no-plot').hidden = true;
   status('viewer.loading');
@@ -314,13 +389,14 @@ function show(data: Result) {
     result = new Waveforms(data);
   }
   const keys = new Set(data.signals.map(s => s.key));
+  const columns = new Set(data.signals.flatMap(traces).map(c => c.key));
   const saved = pages.get(path);
   if (!saved) {
     pages.set(path, [newSheet(1)]);
   } else {
     for (const savedSheet of saved) {
       for (const key of savedSheet.selected.keys()) if (!keys.has(key)) savedSheet.selected.delete(key);
-      if (!keys.has(savedSheet.x)) savedSheet.x = 'time';
+      if (!columns.has(savedSheet.x)) savedSheet.x = 'time';
     }
   }
   buildList(data.signals);
@@ -443,7 +519,10 @@ $('#refresh').onclick = () => void refresh('reload');
 search.oninput = filterList;
 for (const button of quantityButtons) button.onclick = () => selectQuantity(button.dataset.kind!);
 $('#clear').onclick = () => { sheet.selected.clear(); plot(); };
-$('#check-all').onclick = () => { result?.info.signals.filter(visible).forEach(s => select(s, true)); plot(); };
+$('#check-all').onclick = () => {
+  for (const [signal, row] of signalRows) if (!row.hidden) select(signal, true);
+  plot();
+};
 xAxis.onchange = () => { sheet.x = xAxis.value; plot(); };
 for (const button of document.querySelectorAll<HTMLButtonElement>('#layout button')) {
   button.onclick = () => { sheet.layout = button.id as Arrangement; plot(); };

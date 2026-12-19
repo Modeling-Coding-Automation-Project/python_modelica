@@ -2,35 +2,41 @@
 
 [ドキュメント一覧](../README.md) · [Python API](python-api.md)
 
-プロジェクトごとに1つの `diagram.json` に回路図を保存します。1ファイルの上限は 8 MiB です。**Example** から挿入できる [理想昇圧コンバータ](../../src/python_modelica/examples/boost.json) と [ヒートシンク](../../src/python_modelica/examples/heatsink.json) も同じ形式です。
+プロジェクトごとに1つの `diagram.json` にブロック図を保存します。1ファイルの上限は 8 MiB です。**Example** から挿入できる [交流電源の直列RLC回路](../../src/python_modelica/examples/rlc.json)、[昇圧コンバータ](../../src/python_modelica/examples/boost.json)、[物体の冷却](../../src/python_modelica/examples/cooling.json)、[ヒートシンク](../../src/python_modelica/examples/heatsink.json)、[質量とバネの振動](../../src/python_modelica/examples/mass_spring.json)、[回転軸のねじり振動](../../src/python_modelica/examples/torsional_spring.json)、[直方体の落下と衝突](../../src/python_modelica/examples/box_drop.json)、[二重振子](../../src/python_modelica/examples/double_pendulum.json)、[四節リンク](../../src/python_modelica/examples/four_bar.json)、[回転型倒立振子](../../src/python_modelica/examples/rotary_inverted_pendulum.json) も同じ形式です。
 
 ## バージョン 1 の構造
 
-ルートには形式のバージョン `version`、ブロックの配列 `blocks`、配線の配列 `connections` を指定します。シミュレーション条件を含む空の回路図は次の形です。
+ルートには形式のバージョン `version`、ブロックの配列 `blocks`、配線の配列 `connections`、シミュレーション設定 `settings` が必要です。シミュレーション条件を含む空の回路図は次の形です。
 
 ```json
 {
   "version": 1,
   "blocks": [],
   "connections": [],
-  "settings": {"time_step": 0.001, "end_time": 1, "solver": "rk4"}
+  "settings": {"time_step": 0.001, "end_time": 1, "solver": "rk4", "simulation_mode": "normal"}
 }
 ```
 
-ブロックと配線はそれぞれ空でない文字列の `id` を持ちます。同じ図の中では、ブロックと配線を通して一意にします。
+ブロックと配線の `id` には、空白以外の文字を含む印字可能な文字列を使います。サブシステム内部も含め、プロジェクト全体でブロックと配線の `id` を一意にします。ブロック名は同じ `blocks` 配列の中で、物理部品、サブシステム、ポートを通じて一意にします。
 
 ## シミュレーション設定
 
-`settings` を指定する場合は `time_step`、`end_time`、`solver` が必須です。旧形式の図で `settings` がない場合は既定値が使われ、エディターで次に保存するときに追加されます。
+`settings` には `time_step`、`end_time`、`solver` を指定します。次の表の既定値は新規作成時の値です。読み込んだ JSON に必須項目が欠けている場合はエラーになります。
 
 | 項目 | 意味 | 既定値 |
 | --- | --- | --- |
-| `time_step` | 時間刻み（秒）。0 より大きい有限値 | `0.001` |
+| `time_step` | 固定ステップでは時間刻み、可変ステップでは基準周期（秒）。制御周期とむだ時間の基準になる、0 より大きい有限値 | `0.001` |
+| `output_interval` | 省略可能。可変ステップの[結果の記録](simulation.md#結果の記録)に使う出力間隔（秒）。0 より大きい有限値。基準周期の整数倍でなくても指定できます | 省略時は `time_step` |
 | `end_time` | 終了時刻（秒）。0 以上の有限値 | `1` |
-| `solver` | 4次ルンゲ・クッタ法 `"rk4"` または前進オイラー法 `"euler"` | `"rk4"` |
+| `simulation_mode` | 省略可能。`"normal"` はノーマル、`"numba"` は[アクセラレータ（Numba）](simulation.md#numba-でマルチボディの計算を高速化する) | `"normal"` |
+| `solver` | 固定ステップは `"rk4"` または `"euler"`。可変ステップは `"rk45"` または `"radau"` | `"rk4"` |
+| `max_step` | 省略可能。可変ステップの最大ステップサイズ（秒）。0 より大きい有限値 | 省略時は `time_step` |
+| `rtol` | 省略可能。可変ステップの相対許容誤差。0 より大きい有限値 | `1e-6` |
+| `atol` | 省略可能。可変ステップの絶対許容誤差。0 より大きい有限値 | `1e-9` |
+| `gravity` | 省略可能。マルチボディの −Z 方向の重力加速度 [m/s²]。0 以上の有限値 | `9.80665` |
 | `controller_time_step` | 省略可能。制御周期（秒）。`time_step` の正の整数倍 | `time_step` に追従 |
 
-既定値と検証条件は [simulations/settings.py](../../src/python_modelica/simulations/settings.py) にあります。`solver` は[数値モデルの生成時](simulation.md#数値計算用の-python-ファイルを生成する)に積分法を決めます。設定を変更して保存すると、次の [`run.py` の実行時](simulation.md#runpy-で実行する)にモデルが更新されます。
+既定値と検証条件は [simulations/settings.py](../../src/python_modelica/simulations/settings.py) にあります。`solver` の値から固定・可変の区別が決まり、固定ステップでは `time_step` ごとに計算結果を記録し、`output_interval`、`max_step`、`rtol`、`atol` は使いません。設定を変更して保存すると、次の [`run.py` の実行時](simulation.md#runpy-で実行する)にモデルが更新されます。
 
 ## 制御コード
 
@@ -52,24 +58,42 @@
 | --- | --- |
 | `id` | 配線から参照する識別子 |
 | `type` | 下表の部品種別 |
-| `name` | 図に表示する一意の名前。半角英字または `_` で始まり、以降は半角英数字と `_` が使用可能。Modelica の予約語は使用不可 |
+| `name` | 所属する図の中での名前。半角英字または `_` で始まり、以降は半角英数字と `_` が使用可能。Modelica の予約語は使用不可 |
 | `x`, `y` | 中心座標。右が X 軸の正方向、上が Y 軸の正方向 |
-| `rotation` | 反時計回りの回転角度。整数の 0、90、180、270 のいずれか |
+| `rotation` | 図記号の反時計回りの回転角度 [deg]。整数の 0、90、180、270 のいずれか |
+| `flipped` | 省略可能な真偽値。既定値は `false`。`true` では回転後の図記号と端子をブロックの中心で左右反転 |
+| `commented` | 省略可能な真偽値。既定値は `false`。`true` でブロックを[コメント化](../guides/editor.md#ブロックをコメント化する)し、接続する配線とともに計算対象から除外 |
 | `parameters` | 部品ごとのパラメータ名と数値の組み合わせ |
 | `initial` | 省略可能。部品ごとの[初期値](#初期値)を有限の数値で指定 |
 | `controller` | 省略可能。コントローラが読み書きする信号名を `read` と `write` の配列で指定 |
 
+コメント化したブロックも `blocks` と `connections` に情報を残し、名前・ID・パラメータ・配線を通常どおり検証します。`Subsystem` の `commented` が `true` の場合、子孫の状態を変更せずに内部全体を除外します。`Port` では内部端子と対応する上位端子への配線が両方とも計算から外れます。
+
+DCモータと並進・回転運動インターフェースの `parameters` では、[駆動信号の1次遅れ](../guides/mechanics.md#ドメイン間の駆動に遅れを設定する)を `timeConstant` [s]、むだ時間を `delaySteps` [ステップ] で指定します。それぞれ省略時は 0 です。回転側の `tau` はトルク [N·m] を表します。
+
+`parameters` と `initial` では、角度・位相を rad（ラジアン）、角速度を rad/s で保存します。エディターはプロパティの入力・表示時にそれぞれ deg（度）、deg/s と相互変換します。例えば回転ジョイントの初期角度に 90 deg、初期角速度に 180 deg/s を入力すると、`initial.phi` は `1.5707963267948966`、`initial.w` は `3.141592653589793` です。
+
 ### 初期値
 
-[時間シミュレーション](simulation.md) では、独立した状態変数に対応する初期値を使用します。省略時は熱質量の `T` が 293.15 K、ほかの値は 0 です。
+[時間シミュレーション](simulation.md) では、独立した状態変数に対応する初期値を使用します。省略時は熱質量の `T` が 293.15 K、ボディと球面ジョイントの `qw` が 1、ほかの値は 0 です。
 
 | 部品 | `initial` の項目 | 指定例 |
 | --- | --- | --- |
-| 電気部品（熱出力抵抗を除く） | 指定する場合は電圧 `v` [V] と電流 `i` [A] の両方が必要 | `{"v": 1.5, "i": 0}` |
+| 電気端子のみの部品 | 指定する場合は電圧 `v` [V] と電流 `i` [A] の両方が必要 | `{"v": 1.5, "i": 0}` |
 | 熱部品 | 温度または温度差 `T` [K] と熱流量 `Q_flow` [W]。一部だけ指定可能。熱質量の初期温度は 0 K 以上 | `{"T": 298.15}` |
 | 熱出力抵抗 | `v`、`i`、`T`、`Q_flow` の一部または全部。`Q_flow` はフィルタ出力の初期値 | `{"Q_flow": 0.2}` |
+| DCモータ | `v`、`i`、`phi`、`w`、`tau` の一部または全部。[無負荷での起動例](../guides/editor.md#dcモータを回す)では電流 `i`、角度 `phi`、角速度 `w` が状態変数 | `{"i": 0, "phi": 0, "w": 0.5}` |
+| 機械・並進運動 | 位置 `s` [m]、速度 `v` [m/s]、力 `f` [N] の一部または全部 | `{"s": 0.05, "v": -0.1}` |
+| 機械・回転運動 | 角度 `phi` [rad]、角速度 `w` [rad/s]、トルク `tau` [N·m] の一部または全部 | `{"phi": 0.1, "w": 2}` |
+| マルチボディ・ボディ | 原点 `x, y, z` [m]、姿勢 `qw, qx, qy, qz`、速度 `vx, vy, vz` [m/s]、角速度 `wx, wy, wz` [rad/s] の一部または全部 | `{"z": 2, "qw": 1, "qz": 1}` |
+| 並進・回転・円筒ジョイント | 並進は `s` [m] と `v` [m/s]、回転は `phi` [rad] と `w` [rad/s]。円筒は両方 | 円筒の場合は `{"s": 0.1, "phi": 1.57}` |
+| ユニバーサルジョイント | 角度 `phi1, phi2` と角速度 `w1, w2` | `{"phi1": 0.1, "w2": 0.3}` |
+| 平面ジョイント | 変位 `s1, s2`、速度 `v1, v2`、角度 `phi` と角速度 `w` | `{"s2": 0.1, "w": 1}` |
+| 球面ジョイント | 相対姿勢 `qw, qx, qy, qz` と `frame_a` で表した相対角速度 `wx, wy, wz` | `{"qw": 1, "qz": 1, "wx": 0.3}` |
 
 熱端子が2つなら `T` は温度差 `p.T - n.T`、1つならその端子の絶対温度です。熱出力抵抗の `T` は `heatPort` の絶対温度です。
+
+[機械部品](../guides/mechanics.md)の位置・速度・角度・角速度は、並進質量（`Mass`）、回転慣性（`Inertia`）、1端子の部品では基準から見た値です。その他の2端子部品では `p` の値から `n` の値を引いた相対値です。例えば並進バネの `s` は `p.s - n.s` です。並進質量と回転慣性（`Inertia`）の `p` と `n` は一緒に動き、部品に加わる力またはトルクは両端子からの合計です。その他の機械部品では `p` から部品に加わる力またはトルクを正とします。
 
 ### コントローラの信号
 
@@ -85,16 +109,29 @@
 
 `read` と `write` はそれぞれ省略可能で、同じ配列内では重複を許しません。各配列の順序が [Controller.step の引数と戻り値](../guides/controller.md) に反映されます。
 
-- `read` には部品の全パラメータと、上表でその部品に指定できる変数を使えます。`initial` を省略した場合も、各変数の現在値を取得できます。
-- `write` には `delaySteps` を除く部品のパラメータを指定できます。直流電圧源では `V` の代わりに `v`、直流電流源では `I` の代わりに `i` も使えます。同じ `write` 配列に `V` と `v`、または `I` と `i` を同時に指定することはできません。
+- `read` には部品の全パラメータと、上表でその部品に指定できる変数を使えます。接触力ブロックの `gap, fn, ft, fx, fy, fz` も読み取れます。`initial` を省略した場合も、各変数の現在値を取得できます。
+- ボディと球面ジョイントの姿勢は `"controller": {"read": ["q"]}` で4成分をまとめて指定します。`qw`、`qx`、`qy`、`qz` は `initial` で使うキーです。`read` では個別に指定できません。
+- マルチボディの `write` は `WorldForce` と `WorldTorque` の各成分に対応します。機械のインターフェースの軸方向と遅れの設定は読み取り専用です。その他の部品では `delaySteps` と `timeConstant` を除くパラメータを指定できます。直流電圧源では `V` の代わりに `v`、直流電流源では `I` の代わりに `i` も使えます。同じ `write` 配列に `V` と `v`、または `I` と `i` を同時に指定することはできません。
 
-次の交流電流源は振幅、周波数、位相をそれぞれ読み書きします。`phase` は従来どおり rad で保存します。エディターは入力した deg を rad に変換し、プロジェクトを開くときは rad から deg に戻して表示します。
+次の交流電流源は振幅、周波数、位相をそれぞれ読み書きします。位相 `phase` はエディターで deg、JSON と制御コードで rad を使います。エディターが入出力時に単位を変換します。
 
 ```json
 {
   "id": "iac", "name": "Iac1", "type": "SineCurrent",
   "x": 0, "y": 0, "rotation": 0, "parameters": {"I": 0.25, "f": 50, "phase": 0},
   "controller": {"read": ["I", "f", "phase"], "write": ["I", "f", "phase"]}
+}
+```
+
+パルス生成器の `V`、`f`、`duty` と MOSFET の `Vth`、`Ron`、`Goff` はいずれも読み書きできます。両部品の電圧 `v` と電流 `i` は読み取り専用です。昇圧コンバータではパルス生成器 `Pulse1` に `"controller": {"write": ["duty"]}` を設定し、制御コードから `Pulse1_duty` を指定します。これにより、指定値 `Pulse1.duty` と実際の出力電圧 `Pulse1.v` の両方を[可視化](../guides/viewer.md)できます。
+
+機械の駆動源では、並進力源の `F`、並進速度源の `v0`、回転トルク源の `tau0`、回転角速度源の `w0` が指令値です。例えば次の並進力源では、端子間の相対速度 `F1_v` を読み、力の指令値 `F1_F` を書き込みます。並進力源が端子 `p` につながる相手に力 `F` を加えると、力源が受ける反作用は `f = -F` です。回転トルク源も同様に `tau = -tau0` です。
+
+```json
+{
+  "id": "force", "name": "F1", "type": "ForceSource",
+  "x": 0, "y": 0, "rotation": 0, "parameters": {"F": 2},
+  "controller": {"read": ["v"], "write": ["F"]}
 }
 ```
 
@@ -118,16 +155,35 @@
 | ダイオード | `Diode` | Ids = 1e-6 A、Vt = 0.04 V、Maxexp = 15、R = 1e8 Ω | Ids ≥ 0、Vt・Maxexp・R は正 |
 | 直流電圧源 | `ConstantVoltage` | V = 1 V | 正負ともに可 |
 | 交流電圧源 | `SineVoltage` | V = 1 V、f = 1 Hz、phase = 0 rad | いずれも有限値 |
+| パルス生成器 | `PulseGenerator` | V = 5 V、f = 100 Hz、duty = 0.5 | V ≥ 0、f > 0、0 ≤ duty ≤ 1 |
 | 直流電流源 | `ConstantCurrent` | I = 1 A | 正負ともに可 |
 | 交流電流源 | `SineCurrent` | I = 1 A、f = 1 Hz、phase = 0 rad | いずれも有限値 |
 
-従来の「電圧源」は「直流電圧源」に表示名が変わりました。`type` は引き続き `ConstantVoltage`、電圧パラメータは `V` で、既存の JSON はそのまま開けます。
+パルス生成器は、周期 `1 / f` 秒のうち最初の `duty / f` 秒間だけ設定電圧 `V` を出力します。デューティー比 `duty` は 40% なら `0.4` と記録します。`0` で常に 0 V、`1` で常に設定電圧になります。
 
 グラウンドには初期値を指定する必要がありません。次の例では配線の端点を `{"block": "g", "pin": "p"}` と表します。
 
 ```json
 {"id": "g", "type": "Ground", "name": "GND1", "x": 0, "y": -120, "rotation": 0, "parameters": {}}
 ```
+
+#### 電気 → 半導体とコンバータ
+
+| 部品 | `type` | パラメータと初期値 | 値の制約 |
+| --- | --- | --- | --- |
+| MOSFET | `MOSFET` | Vth = 2.5 V、Ron = 0.01 Ω、Goff = 1e-8 S | Vth ≥ 0、Ron > 0、Goff ≥ 0 |
+
+MOSFET の回転前の端子は、上がドレイン `D`、左がゲート `G`、下がソース `S` です。配線には大文字の端子名を使います。昇圧コンバータではパルス生成器の正端子 `{"block": "pulse", "pin": "p"}` をゲート `{"block": "q", "pin": "G"}` に接続し、負端子 `n` をソース `S` に接続します。
+
+`v` はドレインとソースの電位差、`i` はドレインから流れ込む電流です。ゲートとソースの電位差がしきい値電圧 `Vth` を超えるとオン抵抗 `Ron`、しきい値以下ではオフコンダクタンス `Goff` が[ドレイン電流を決めます](physical-equations.md#mosfet)。
+
+#### 電気 → サーボ機構
+
+| 部品 | `type` | パラメータと初期値 | 値の制約 |
+| --- | --- | --- | --- |
+| DCモータ | `DCMotor` | R = 10 Ω、L = 0.2 H、k = 1 N·m/A、J = 1 kg·m²、timeConstant = 0 s、delaySteps = 0 | R ≥ 0、L > 0、k は有限の実数、J > 0、timeConstant ≥ 0、delaySteps は非負整数 |
+
+回転・左右反転前の上辺には左から電気端子 `p` と回転軸 F（`flange`）、下辺には左から電気端子 `n` と筐体 S（`support`）があります。`phi` と `w` は軸から筐体の値を引いた相対角度と相対角速度です。`support` が未接続の場合、筐体は固定されます。電機子抵抗 `R`、電機子インダクタンス `L`、トルク定数 `k`、ローターの慣性モーメント `J` を指定します。[逆起電力の計算](physical-equations.md#dcモータ)にも同じ `k` を使います。
 
 #### 熱 → 熱伝達
 
@@ -145,19 +201,150 @@
 | 熱抵抗 | `ThermalResistance` | R = 1 K/W | R > 0 |
 | 熱基準点 | `ThermalReference` | `parameters` は `{}` | 端子の温度を 0 K に固定 |
 
-## 配線
+#### 機械 → 並進運動
 
-`connections` の各要素には `id` と両端の `from`、`to` を指定します。端点は `{"block": "r", "pin": "p"}` のようにブロック ID と端子名の組み合わせで表します。ブロック名を変えても接続は保たれます。
+並進の基準と並進端子終端の機械端子は `p` のみ、ほかの部品の機械端子は `p` と `n` です。並進質量の `type` は `Mass`、熱質量は `ThermalMass` です。
 
-両端は対等で、信号の向きはありません。電気端子同士、熱端子同士を接続します。電気端子と熱端子の直接接続、同じ端子への自己接続、両端を入れ替えただけの重複配線は無効です。中継点を指定する場合は、`points` に `x` と `y` を持つオブジェクトを通過順に並べます。
+| 部品 | `type` | パラメータと初期値 | 値の制約 |
+| --- | --- | --- | --- |
+| 並進質量 | `Mass` | m = 1 kg | m > 0 |
+| 並進バネ | `TranslationalSpring` | k = 10 N/m、s0 = 0 m | k > 0 |
+| 並進ダンパー | `TranslationalDamper` | d = 1 N·s/m | d ≥ 0 |
+| 並進慣性 | `TranslationalInerter` | b = 1 kg | b > 0 |
+| 並進の基準 | `TranslationalReference` | `parameters` は `{}` | 位置と速度を 0 に固定 |
+| 並進端子終端 | `TranslationalFreeEnd` | `parameters` は `{}` | 力を 0 N に固定 |
+| 並進ハードストップ | `TranslationalHardStop` | lower = −1 m、upper = 1 m、k = 1000 N/m、d = 10 N·s/m | lower < upper、k > 0、d ≥ 0 |
+| 並進接触摩擦 | `TranslationalFriction` | Fc = 1 N、vSmall = 0.01 m/s | Fc ≥ 0、vSmall > 0 |
+| 並進力源 | `ForceSource` | F = 1 N | 正負ともに可 |
+| 並進速度源 | `TranslationalVelocitySource` | v0 = 1 m/s | 正負ともに可 |
+| 並進運動インターフェース | `TranslationalMultibodyInterface` | nx = 1、ny = 0、nz = 0、timeConstant = 0 s、delaySteps = 0 | 軸方向は非ゼロベクトル、timeConstant ≥ 0、delaySteps は非負整数 |
 
-既存の配線に端子を接続した場合も、エディターはその端子と既存の配線の片端を結ぶ配線を1本追加します。分岐の位置は両方の配線の `points` に保存します。新しい端子から分岐点までの区間では、手動で指定した中継点だけを保存し、自動で曲げる位置は描画時に端子の位置と向きから求めます。接続関係は `from` と `to` をたどって判定するため、座標が一致するだけの配線はつながりません。
+#### 機械 → 回転運動
 
-### 例　電圧源と抵抗を1本の配線でつなぐ
+回転の基準と回転端子終端の機械端子は `p` のみ、ほかの部品の機械端子は `p` と `n` です。例えば回転ハードストップの既定の角度範囲は、JSON では −1～1 rad、プロパティ欄では約 −57.3～57.3 deg です。
+
+| 部品 | `type` | パラメータと初期値 | 値の制約 |
+| --- | --- | --- | --- |
+| 回転慣性（Inertia） | `Inertia` | J = 1 kg·m² | J > 0 |
+| 回転バネ | `RotationalSpring` | k = 10 N·m/rad、phi0 = 0 rad | k > 0 |
+| 回転ダンパー | `RotationalDamper` | d = 1 N·m·s/rad | d ≥ 0 |
+| 回転慣性（Rotational Inerter） | `RotationalInerter` | b = 1 kg·m² | b > 0 |
+| 回転の基準 | `RotationalReference` | `parameters` は `{}` | 角度と角速度を 0 に固定 |
+| 回転端子終端 | `RotationalFreeEnd` | `parameters` は `{}` | トルクを 0 N·m に固定 |
+| 回転ハードストップ | `RotationalHardStop` | lower = −1 rad、upper = 1 rad、k = 1000 N·m/rad、d = 10 N·m·s/rad | lower < upper、k > 0、d ≥ 0 |
+| 回転接触摩擦 | `RotationalFriction` | tauC = 1 N·m、wSmall = 0.01 rad/s | tauC ≥ 0、wSmall > 0 |
+| 回転トルク源 | `TorqueSource` | tau0 = 1 N·m | 正負ともに可 |
+| 回転角速度源 | `AngularVelocitySource` | w0 = 1 rad/s | 正負ともに可 |
+| 回転運動インターフェース | `RotationalMultibodyInterface` | nx = 0、ny = 0、nz = 1、timeConstant = 0 s、delaySteps = 0 | 軸方向は非ゼロベクトル、timeConstant ≥ 0、delaySteps は非負整数 |
+
+両方の[インターフェース](../guides/mechanics.md#マルチボディと接続する)で、回転・左右反転前の上辺には左から機械端子 `p` とマルチボディ端子 `frame_b`、下辺には左から `n` と `frame_a` があります。軸方向は `frame_a` の座標系で指定し、計算時に正規化します。
+
+並進と回転のいずれでも、バネの `s0`、`phi0` は力またはトルクが 0 になる相対位置・相対角度です。イナーターの `b` は2端子間の相対加速度・相対角加速度に掛ける係数です。接触摩擦の `vSmall`、`wSmall` は速度が 0 付近で摩擦の向きが滑らかに変わる範囲を調整します。ハードストップの下限 `lower` と上限 `upper` を同時に書き込む場合も、更新後に `lower < upper` を満たす必要があります。
+
+#### マルチボディ
+
+座標は m、質量は kg、慣性テンソルは kg·m² で指定します。接続例は[スライダと回転アーム](../guides/multibody.json)と[ボディの固定手順](../guides/multibody.md#ボディを空間に固定する)を参照してください。
+
+| 部品 | `type` | 端子 | `parameters` の既定値 |
+| --- | --- | --- | --- |
+| 力源 | `WorldForce` | `frame_b` | `fx, fy, fz` は各 0 N |
+| トルク源 | `WorldTorque` | `frame_b` | `tx, ty, tz` は各 0 N·m |
+| 並進ジョイント | `Prismatic` | `frame_a, frame_b` | `nx, ny, nz` は (1, 0, 0)、`offset_x, offset_y, offset_z` は各 0 |
+| 回転ジョイント | `Revolute` | `frame_a, frame_b` | `nx, ny, nz` は (0, 0, 1)、`offset_x, offset_y, offset_z` は各 0 |
+| 円筒ジョイント | `Cylindrical` | `frame_a, frame_b` | 回転ジョイントと同じ |
+| ユニバーサルジョイント | `Universal` | `frame_a, frame_b` | `nx, ny, nz` は (1, 0, 0)、`n2x, n2y, n2z` は (0, 1, 0)。両軸は非平行。`offset_x, offset_y, offset_z` は各 0 |
+| 平面ジョイント | `Planar` | `frame_a, frame_b` | 回転ジョイントと同じ。軸方向は平面法線 |
+| 球面ジョイント | `Spherical` | `frame_a, frame_b` | `offset_x, offset_y, offset_z` は各 0 |
+| 固定並進 | `FixedTranslation` | `frame_a, frame_b` | `offset_x, offset_y, offset_z` は各 0 |
+| 固定回転 | `FixedRotation` | `frame_a, frame_b` | `nx, ny, nz` は (0, 0, 1)、`angle` は 0 rad |
+| ボディ | `Body` | `frame_a` | 下表の全項目 |
+| 固定 | `Fixed` | `frame_b` | `parameters` は `{}` |
+| 接触力 | `ContactForce` | `frame_a, frame_b` | `k` は 10000 N/m、`c` は 100 N·s/m、`mu` は 0.4、`v_small` は 0.01 m/s |
+
+ジョイントには上表の軸・支点に加え、次の[バネとダンパー](../guides/multibody.md#ジョイントのバネとダンパーを設定する)の係数を `parameters` に指定します。すべて 0 以上で、無効にする係数には既定値の 0 を指定します。並進の単位はバネ定数が N/m、減衰係数が N·s/m、回転の単位はそれぞれ N·m/rad、N·m·s/rad です。
+
+| ジョイント | バネ定数 | 減衰係数 | 対象 |
+| --- | --- | --- | --- |
+| `Prismatic` | `k` | `d` | 軸方向の並進 |
+| `Revolute` | `k` | `d` | 軸まわりの回転 |
+| `Cylindrical`、`Planar` | `k_s`、`k_phi` | `d_s`、`d_phi` | 並進と回転。平面の並進 2 方向は共通 |
+| `Universal` | `k1`、`k2` | `d1`、`d2` | 第 1 軸と第 2 軸の回転 |
+| `Spherical` | `k` | `d` | 全方向に共通の回転特性 |
+
+| ボディの項目 | 既定値と制約 |
+| --- | --- |
+| `m` | 1。正の質量 |
+| `r_CM_x, r_CM_y, r_CM_z` | 各 0.5。ローカル原点から見た重心位置 |
+| `I_11, I_22, I_33` | 各 1/6。重心まわりの慣性テンソルの対角成分 |
+| `I_21, I_31, I_32` | 各 0。非対角成分。対称に補った行列が正定値になるよう指定 |
+| `shape` | 0 は直方体（既定）、1 は円筒、2 は球 |
+| `lengthX, lengthY, lengthZ` | 各 1。正の長さ。直方体は各辺の長さ。円筒は底面の直径 X・Y と高さ Z。球は各軸の直径で、異なる値を指定すると楕円体になる |
+| `red, green, blue` | (53, 128, 218)。各 0〜255 の整数 |
+
+ブロック直下の `x, y, rotation` は作図用です。3D の初期位置は `initial` の `x, y, z` で指定します。姿勢は実部を先頭とするクオータニオンです。クオータニオンと軸方向のベクトルは長さが 0 にならない値を指定し、計算時に正規化します。機構全体の[初期位置と速度](../guides/multibody.md#初期位置と速度の決まり方)は、固定点または基準となるボディの初期値と、ジョイントの相対運動から求めます。
+
+`Fixed` はワールドの原点 (0, 0, 0) と単位回転を使います。[ボディと同じフレームに接続した場合](../guides/multibody.md#ボディを空間に固定する)は、最初のボディの `initial` にある位置とクオータニオンで固定します。`Fixed` 自身に `initial` は不要です。
+
+**接触力ブロックの項目** は[球の落下と反発](../guides/contact.json)も参照してください。
+
+- `ContactForce` の両端に異なるボディをつなぎます。`frame_a` と `frame_b` は交換できます。[接触形状と寸法](../guides/multibody.md#接触形状と力の指定)には各 `Body` の `shape, lengthX, lengthY, lengthZ` を使います。片側にボディを持たない `Fixed` をつなぐと、そのフレームの XY 平面が接触面になります。
+- `parameters` には接触剛性 `k`、減衰係数 `c`、摩擦係数 `mu`、摩擦の遷移速度 `v_small` を指定します。剛性と遷移速度には正の値、減衰係数と摩擦係数には 0 以上を指定します。
+- 出力は最小隙間 `gap` [m]、法線力の合計 `fn` [N]、接線力の合力の大きさ `ft` [N]、端子 A に作用する合力のワールド座標成分 `fx, fy, fz` [N] です。初期値の指定は不要です。
+
+## サブシステムとポート
+
+`Subsystem` は内部の図を `diagram` に持ちます。内部の図は `version`、`blocks`、`connections` の3項目で構成し、さらにサブシステムを含められます。`settings` と `controller_code` はルートでのみ指定します。
+
+サイズを手動で変更した場合は、`Subsystem` に `width` と `height` を対で保存します。どちらも `x`、`y` と同じ座標系の正の有限値で、本体を回転する前の幅と高さです。両方を省略すると自動でサイズが決まります。表示時には端子の数や向きに応じて最小サイズが適用されます。
+
+`Port`（`Modelica.Blocks.Routing.Port`）はサブシステム内にのみ配置できます。下位ではポートの端子 `p`、上位ではサブシステムの端子としてそのポートの `id` を参照します。ポートの `domain` は `electrical`（電気）、`thermal`（熱）、`translational`（並進運動）、`rotational`（回転運動）、`multibody`（マルチボディ）のいずれかです。未接続のときや未確定のポート同士だけをつないでいる間は省略できます。物理部品の端子につなぐと、階層をまたいでつながっているポートすべてに同じドメインを設定します。
+
+外部端子の向きは `Port` の回転と左右反転に、親の `Subsystem` の回転と左右反転を順に適用して決めます。左右反転は角度 $a$ を $180°-a$ に写します。角度は 360° 周期です。0° は右辺、90° は上辺、180° は左辺、270° は下辺です。
+
+どちらのブロックも `parameters` は `{}` とし、`initial` と `controller` を指定しません。モデル生成時はポートの両側を同じ接続点として扱い、物理部品だけを計算対象とします。
+
+内部の抵抗の `name` には `R1` のように部品自身の名前だけを保存します。モデル生成時に外側から順にサブシステム名を `.` でつなぎ、例えば `LoadA.Cell.R1` として識別します。この抵抗の電流は [Controller](../guides/controller.md) で `components.LoadA.Cell.R1.i`、計算結果で `LoadA.Cell.R1_i` になります。
+
+次の例では、上位の `Load.input` と内部の `Port1.p` が同じ端子を表します。`input` はポートの ID です。ここでは階層をまたぐ配線だけを示しています。シミュレーションには戻りの配線とグラウンドが必要です。
 
 ```json
 {
   "version": 1,
+  "settings": {"time_step": 0.001, "end_time": 1, "solver": "rk4"},
+  "blocks": [
+    {"id":"v", "type":"ConstantVoltage", "name":"V1", "x":-240, "y":0, "rotation":0, "parameters":{"V":12}},
+    {"id":"load", "type":"Subsystem", "name":"Load", "x":0, "y":0, "rotation":0, "parameters":{},
+     "diagram":{
+       "version":1,
+       "blocks":[
+         {"id":"input", "type":"Port", "name":"Port1", "x":-220, "y":0, "rotation":180, "parameters":{}, "domain":"electrical"},
+         {"id":"r", "type":"Resistor", "name":"R1", "x":0, "y":0, "rotation":0, "parameters":{"R":100}}
+       ],
+       "connections":[{"id":"inner","from":{"block":"input","pin":"p"},"to":{"block":"r","pin":"p"}}]
+     }}
+  ],
+  "connections": [{"id":"outer","from":{"block":"v","pin":"n"},"to":{"block":"load","pin":"input"}}]
+}
+```
+
+## 配線
+
+`connections` の各要素には `id` と両端の `from`、`to` を指定します。端点は `{"block": "r", "pin": "p"}` のようにブロック ID と端子名の組み合わせで表します。ブロック名を変えても接続は保たれます。
+
+両端は対等で、信号の向きはありません。同じドメインの端子同士を接続します。並進運動と回転運動も別のドメインです。異なるドメインの直接接続、同じ端子への自己接続、両端を入れ替えただけの重複配線は無効です。中継点を指定する場合は、`points` に `x` と `y` を持つオブジェクトを通過順に並べます。
+
+既存の配線に端子を接続した場合も、エディターはその端子と既存の配線の片端を結ぶ配線を1本追加します。分岐の位置は両方の配線の `points` に保存します。新しい端子から分岐点までの区間では、手動で指定した中継点だけを保存し、自動で曲げる位置は描画時に端子の位置と向きから求めます。接続関係は `from` と `to` をたどって判定するため、座標が一致するだけの配線はつながりません。
+
+辺をドラッグすると、自動で曲げた位置も含めて編集後の経路を `points` に保存します。端子に接する辺を動かした場合は、端子と移動した辺を結ぶ折れ点が追加されます。`from` と `to` は変わりません。
+
+### 例　電圧源と抵抗を1本の配線でつなぐ
+
+この例は中継点 `points` の指定方法を示します。次の例では熱出力抵抗を使ってシミュレーションまで行います。
+
+```json
+{
+  "version": 1,
+  "settings": {"time_step": 0.001, "end_time": 1, "solver": "rk4"},
   "blocks": [
     {"id": "v", "type": "ConstantVoltage", "name": "V1", "x": -120, "y": 0, "rotation": 0, "parameters": {"V": 12}},
     {"id": "r", "type": "Resistor", "name": "R1", "x": 120, "y": 80, "rotation": 0, "parameters": {"R": 100}}
@@ -180,6 +367,7 @@
 ```json
 {
   "version": 1,
+  "settings": {"time_step": 0.001, "end_time": 1, "solver": "rk4"},
   "blocks": [
     {"id": "v", "type": "ConstantVoltage", "name": "V1", "x": -200, "y": 0, "rotation": 270,
      "parameters": {"V": 10}},

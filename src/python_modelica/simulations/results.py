@@ -10,7 +10,8 @@ from zlib import error as CompressionError
 import numpy as np
 from flask import Blueprint, Response, request
 
-from ..blocks.electrical import COMPONENTS
+from ..blocks.electrical import COMPONENTS, VARIABLE_UNITS, physical_blocks, write_parameter
+from ..blocks.multibody import QUATERNION, VARIABLES, signal_keys
 from ..editor import EditorBridge, event_response
 from ..i18n import tr
 from ..projects import ProjectStore, RevisionConflict
@@ -18,7 +19,6 @@ from ..projects import ProjectStore, RevisionConflict
 CHUNK_SAMPLES = 65_536  # 512 KiB of Float64 data
 _CACHE_BYTES = 256 * 1024 * 1024
 _CACHE_ENTRIES = 256
-_UNITS = {"v": "V", "i": "A", "T": "K", "Q_flow": "W"}
 
 
 def _metadata(path, folder):
@@ -52,7 +52,7 @@ def _read_archive(file, keys, key, length):
         if not isinstance(archive, np.lib.npyio.NpzFile):
             raise ValueError
         with archive:
-            # Checking the member names does not decompress the signal arrays.
+            # Check all expected keys without decompressing the signal arrays.
             if not keys.issubset(archive.files):
                 raise KeyError
             values = _series(archive, key, length)
@@ -110,18 +110,36 @@ def _signals(blocks):
     for block in blocks:
         name, kind = block["name"], block["type"]
         component = COMPONENTS[kind]
-        for quantity in component["initial"]:
-            signal = {"key": f"{name}_{quantity}", "block": name, "type": kind,
-                      "quantity": quantity, "unit": _UNITS[quantity]}
-            if quantity == "T" and tuple(component["pinDomains"].values()).count("thermal") == 2:
-                signal["difference"] = True
-            yield signal
+        domains = tuple(component["pinDomains"].values())
+        # The name v denotes voltage or velocity, depending on the terminals.
+        # Keep each domain of a multi-domain component once, in pin order.
+        for domain in dict.fromkeys(domains):
+            relative = domain != "electrical" and domains.count(domain) == 2 and kind not in ("Mass", "Inertia")
+            units = VARIABLES.get(kind, VARIABLE_UNITS[domain])
+            for quantity in signal_keys(units):
+                if domain == "multibody" and quantity == "q":
+                    yield {"key": f"{name}_q", "block": name, "type": kind,
+                           "quantity": "q", "unit": "",
+                           "components": {k: f"{name}_{k}" for k in QUATERNION}}
+                    continue
+                unit = units[quantity]
+                signal = {"key": f"{name}_{quantity}", "block": name, "type": kind,
+                          "quantity": quantity, "unit": unit}
+                if relative and (quantity in ("T", "s", "v", "phi", "w")
+                                 or (domain == "multibody" and unit and kind != "ContactForce")):
+                    signal["difference"] = True
+                yield signal
+        for key in block.get("controller", {}).get("write", []):
+            quantity = write_parameter(kind, key)
+            unit = next(p["unit"] for p in component["parameters"] if p["name"] == quantity)
+            yield {"key": f"{name}_{quantity}", "block": name, "type": kind,
+                   "quantity": quantity, "unit": unit, "parameter": True}
 
 
 def _payload(cache, folder, revision, blocks, key):
     signals = list(_signals(blocks))
-    keys = {signal["key"] for signal in signals}
-    if key is not None and key != "time" and key not in keys:
+    keys = {k for s in signals for k in (s["components"].values() if "components" in s else (s["key"],))}
+    if key not in (None, "time") and key not in keys:
         raise ValueError(tr("server.resultSignal"))
     file = folder / "result.npz"
     time = cache.get(file, revision, keys, "time")
@@ -188,7 +206,7 @@ def create_results_blueprint(root: Path | ProjectStore, bridge: EditorBridge | N
         if revision is not None and revision != info["revision"]:
             raise RevisionConflict
         try:
-            blocks = store.load(path)["diagram"]["blocks"]
+            blocks = physical_blocks(store.load(path)["diagram"])
             payload = _payload(cache, folder, info["revision"], blocks, key)
         finally:
             # The editor can replace either file while we are reading the other.

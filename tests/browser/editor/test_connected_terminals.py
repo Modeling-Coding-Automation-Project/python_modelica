@@ -11,13 +11,13 @@ def test_boost_diode_lists_both_nodes_and_jumps_to_indirect_neighbor(page):
     page.click('#canvas [data-id="d"]')
     positive = page.locator("#inspector .connection:has(.pin-mark.p) .target-link")
     negative = page.locator("#inspector .connection:has(.pin-mark.n) .target-link")
-    expect(positive).to_have_text(["SW1.p", "L1.n"])
+    expect(positive).to_have_text(["Q1.D", "L1.n"])
     expect(negative).to_have_text(["C1.p", "R1.p"])
 
     negative.filter(has_text="R1.p").click()
     expect(page.locator("#block-name")).to_have_value("R1")
     expect(positive).to_have_text(["C1.p", "D1.n"])
-    expect(negative).to_have_text(["C1.n", "SW1.n", "V1.n", "GND1.p"])
+    expect(negative).to_have_text(["C1.n", "Q1.S", "V1.n", "GND1.p", "Pulse1.n"])
 
 
 def test_thermal_node_does_not_cross_a_resistance(page):

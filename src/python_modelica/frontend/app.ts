@@ -1,9 +1,12 @@
+import { editAttitude } from './attitude.js';
+import { BlockSearch } from './block-search.js';
 import { Canvas } from './canvas.js';
 import { openExamples } from './examples.js';
 import { Files } from './files.js';
 import { onLanguageChange, t } from './i18n.js';
-import { config, Diagram, model } from './model.js';
-import { initPanels, renderInspector, setPanelVisible } from './panels.js';
+import { config, Diagram, model, RootDiagram, walk } from './model.js';
+import { initPanels, renderInspector, renderLevel, setPanelVisible } from './panels.js';
+import { groupSelection } from './subsystems.js';
 import { $, dialog, icon, modal } from './ui.js';
 
 type Menu = [string, string?][];
@@ -14,16 +17,17 @@ const menus: Record<string, Menu> = {
   ],
   Edit: [
     ['undo', 'Ctrl+Z'], ['redo', 'Ctrl+Y'], ['-'],
-    ['selectAll', 'Ctrl+A'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'], ['-'],
-    ['rotate', 'R'], ['duplicate', 'Ctrl+D'], ['delete', 'Delete'],
+    ['find', 'F'], ['selectAll', 'Ctrl+A'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'], ['-'],
+    ['group', 'G'], ['rotate', 'R'], ['flip', 'T'], ['comment', 'Ctrl+Shift+X'], ['duplicate', 'Ctrl+D'], ['delete', 'Delete'],
   ],
   View: [
-    ['in', '+'], ['out', '−'], ['reset', '1'], ['fit', 'F'],
+    ['in', '+'], ['out', '−'], ['reset', '1'], ['fit', 'Space'],
     ['-'], ['library'], ['properties'], ['grid', 'G'], ['snap', 'S'], ['-'], ['help', '?'],
   ],
 };
 
 const view = new Canvas();
+const search = new BlockSearch(view);
 const files = new Files(view);
 const menu = $('#menu');
 const main = $('main');
@@ -31,21 +35,24 @@ let clipboard: Diagram | undefined;
 const activeField = () => document.querySelector<HTMLInputElement | HTMLSelectElement>('input:focus, select:focus');
 
 function disabled(action: string) {
-  if (files.running) return true;
-  if (['save', 'saveAs', 'run', 'close', 'export', 'select', 'wire', 'hand'].includes(action)) return model.closed;
+  if (files.running && ['run', 'new', 'open', 'import', 'close'].includes(action)) return true;
+  if (['save', 'saveAs', 'run', 'close', 'export', 'select', 'wire', 'hand', 'find'].includes(action)) return model.closed;
   if (['rotate', 'rotate-left', 'duplicate'].includes(action)) return !model.block;
   if (action === 'selectAll') return model.closed || !model.diagram.blocks.length;
-  if (action === 'copy') return !model.selectedBlocks.length;
-  if (action === 'paste') return model.closed || !clipboard;
-  if (action === 'delete') return model.selected.size !== 1;
+  if (action === 'group') return model.selected.size < 2;
+  if (['copy', 'flip', 'comment'].includes(action)) return !model.selectedBlocks.length;
+  if (action === 'paste') return model.closed || !clipboard || (!model.trail.length && clipboard.blocks.some(b => b.type === 'Port'));
+  if (action === 'delete') return !model.selected.size;
   if (action === 'undo') return !model.past.length;
   if (action === 'redo') return !model.future.length;
   return false;
 }
 
 function refresh(refreshFields = true) {
+  renderLevel();
   view.render();
   if (refreshFields) renderInspector();
+  search.refresh();
   const dirty = model.dirty;
   const title = model.title + (dirty ? ' *' : '');
   $('#project-name').textContent = title;
@@ -54,19 +61,24 @@ function refresh(refreshFields = true) {
   viewer.port = String(config.viewerPort);
   if (model.path) viewer.searchParams.set('path', model.path);
   $<HTMLAnchorElement>('#viewer-link').href = viewer.href;
+  viewer.port = String(config.mechanismPort);
+  $<HTMLAnchorElement>('#mechanism-link').href = viewer.href;
   document.title = title + ' – Python Modelica';
   $('#block-count').textContent = t('editor.blocks', { count: model.diagram.blocks.length });
   $('#wire-count').textContent = t('editor.wires', { count: model.diagram.connections.length });
   const status = files.runStatus();
-  $('#status span').textContent = status || t(dirty ? 'editor.dirty' : model.path !== null ? 'editor.saved' : 'editor.ready');
+  $('#status span').textContent = files.saveQueued ? t('editor.saveQueued')
+    : status || t(dirty ? 'editor.dirty' : model.path !== null ? 'editor.saved' : 'editor.ready');
   $('#status').classList.toggle('dirty', dirty);
   $('#status').classList.toggle('running', files.running);
   $('#run').setAttribute('aria-busy', String(files.running));
   $('#run span').textContent = files.running ? status : t('editor.run');
-  main.inert = $('nav').inert = files.running;
   $('#empty').hidden = model.closed || model.diagram.blocks.length !== 0;
   $('#closed').hidden = !model.closed;
   $('#library').classList.toggle('inactive', model.closed);
+  const flipped = model.selectedBlocks.filter(b => b.flipped).length;
+  $('#toolbar [data-action=flip]').setAttribute('aria-pressed',
+    !flipped ? 'false' : flipped === model.selected.size ? 'true' : 'mixed');
   for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-action]')) {
     button.disabled = disabled(button.dataset.action!);
   }
@@ -88,23 +100,27 @@ function showMenu(button: HTMLElement) {
     !main.classList.contains('no-library') && 'library',
     !main.classList.contains('no-properties') && 'properties',
   ]);
-  const title = (id: string) => t('editor.' + id) + (['new', 'open', 'saveAs', 'import'].includes(id) ? '…' : '');
+  function title(id: string) {
+    if (id === 'comment' && model.selectionCommented) return t('editor.uncomment');
+    return t('editor.' + id) + (['new', 'open', 'saveAs', 'import'].includes(id) ? '…' : '');
+  }
   menu.innerHTML = menus[button.dataset.menu!].map(([id, key]) => id === '-' ? '<hr>' :
     `<button data-action="${id}" ${disabled(id) ? 'disabled' : ''}>
-      <span>${checked.has(id) ? icon('check') : ''}</span>${title(id)}<kbd>${key || ''}</kbd></button>`).join('');
+      <span>${checked.has(id) ? icon('check') : ''}</span>${title(id)}<kbd>${id === 'grid' && model.selected.size > 1 ? '' : key || ''}</kbd></button>`).join('');
   menu.style.left = Math.min(button.getBoundingClientRect().left, window.innerWidth - 318) + 'px';
   menu.hidden = false;
 }
 
-function insertExample(diagram: Diagram) {
-  if (files.running || dialog.open) return;
+function insertExample(diagram: RootDiagram) {
+  if (dialog.open) return;
   function insert() {
     view.cancel();
     model.insertExample(diagram);
     view.fit(true);
+    $('#canvas').focus();
   }
 
-  if (!model.diagram.blocks.length) return insert();
+  if (!model.root.blocks.length) return insert();
   modal(t('editor.example.replace'), `<p>${t('editor.example.delete')}<br>${t('editor.example.unsaved')}</p>
     <div class="buttons">
       <button class="secondary" id="keep-diagram" autofocus>${t('editor.example.keep')}</button>
@@ -119,15 +135,16 @@ function insertExample(diagram: Diagram) {
 
 function help() {
   const topics = [
-    ['guide.place', 'place'], ['select', 'selection'], ['copy', 'copy'], ['wire', 'wire'],
-    ['block.Ground', 'ground'], ['category.Thermal', 'thermal'],
+    ['guide.place', 'place'], ['find', 'find'], ['select', 'selection'], ['copy', 'copy'], ['wire', 'wire'],
+    ['comment', 'comment'], ['group', 'group'], ['block.Ground', 'ground'], ['category.Thermal', 'thermal'], ['category.Mechanics', 'mechanics'],
+    ['category.MultiBody', 'multibody'],
     ['settings', 'simulation'], ['guide.controller', 'controller'], ['run', 'run'],
     ['guide.results', 'results'], ['guide.pan', 'pan'], ['guide.example', 'example'], ['button.save', 'save'],
   ];
   const shortcuts = [
-    ['select', 'V'], ['wire', 'W'], ['pan', 'H'], ['fit', 'F'], ['rotation', 'R'], ['cancel', 'Esc'],
-    ['selectAll', 'Ctrl+A'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'], ['duplicate', 'Ctrl+D'],
-    ['button.save', 'Ctrl+S'], ['button.open', 'Ctrl+O'], ['undo', 'Ctrl+Z'], ['redo', 'Ctrl+Y'], ['run', 'Ctrl+Enter'],
+    ['select', 'V'], ['wire', 'W'], ['pan', 'H'], ['fit', 'Space'], ['find', 'F'], ['rotation', 'R'], ['flip', 'T'], ['cancel', 'Esc'],
+    ['selectAll', 'Ctrl+A'], ['group', 'G'], ['up', 'Esc'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'], ['duplicate', 'Ctrl+D'],
+    ['comment', 'Ctrl+Shift+X'], ['button.save', 'Ctrl+S'], ['button.open', 'Ctrl+O'], ['undo', 'Ctrl+Z'], ['redo', 'Ctrl+Y'], ['run', 'Ctrl+Enter'],
   ];
   const target = t(config.desktop ? 'editor.guide.window' : 'editor.guide.tab');
   modal(t('editor.help'), `<div class="guide">
@@ -144,6 +161,7 @@ function execute(action: string) {
   const b = model.block;
   switch (action) {
     case 'examples': openExamples(insertExample); break;
+    case 'edit-attitude': if (b?.type === 'Body') editAttitude(b); break;
     case 'select': case 'wire': case 'hand': view.cancel(action); break;
     case 'grid': view.grid = !view.grid; view.render(); break;
     case 'snap': view.snap = !view.snap; view.updateTools(); break;
@@ -151,15 +169,31 @@ function execute(action: string) {
     case 'out': view.scale(view.zoom / 1.2); break;
     case 'reset': view.scale(1); break;
     case 'fit': view.fit(); break;
+    case 'find': search.open(); break;
+    case 'group': view.cancel(); groupSelection(); $('#canvas').focus(); break;
+    case 'enter-subsystem': if (b?.diagram) view.openLevel([...model.trail, b]); break;
+    case 'up': view.openLevel(model.trail.slice(0, -1), model.trail.at(-1)?.id); break;
     case 'rotate-left': case 'rotate':
-      if (b) model.update({ ...b, rotation: (b.rotation + (action === 'rotate' ? 270 : 90)) % 360 });
+      // Rotation is applied before horizontal reflection, which reverses its handedness.
+      if (b) {
+        const turn = action === 'rotate' ? -90 : 90;
+        model.update({ ...b, rotation: (b.rotation + (b.flipped ? -turn : turn) + 360) % 360 });
+      }
       break;
+    case 'flip': model.flipSelected(); break;
+    case 'comment': view.cancel(); model.toggleComment(); $('#canvas').focus(); break;
     case 'selectAll': view.cancel(); model.selectBlocks(new Set(model.diagram.blocks.map(b => b.id))); break;
     case 'copy': clipboard = model.copy(); break;
     case 'paste': if (clipboard) view.paste(clipboard); break;
     case 'duplicate': view.paste(model.copy()); break;
     case 'delete': view.cancel(); model.remove(); break;
-    case 'undo': case 'redo': view.cancel(); model.history(action === 'undo'); break;
+    case 'undo': case 'redo': {
+      const depth = model.trail.length;
+      view.cancel();
+      model.history(action === 'undo');
+      if (depth !== model.trail.length) view.fit(true);
+      break;
+    }
     case 'minimize': $('.navigator').classList.toggle('minimized'); break;
     case 'library': case 'properties': {
       const keyboard = document.activeElement?.matches('.panel-toggle:focus-visible');
@@ -193,26 +227,32 @@ document.addEventListener('keydown', e => {
     if (!e.repeat) execute('run');
     return;
   }
-  if (files.running) {
-    if (ctrl && ['s', 'o'].includes(key)) e.preventDefault();
-    return;
-  }
   const field = activeField();
   if (key === 'escape') {
+    if (e.repeat) return;
     if (!menu.hidden) closeMenu();
-    else if (field) field.blur();
+    else if (search.visible && (!field || field.id === 'block-query')) {
+      e.preventDefault();
+      search.close();
+    } else if (field) field.blur();
+    else if (model.trail.length && view.idle) execute('up');
     else { view.cancel(); model.select(''); }
     return;
   }
   const checkbox = field instanceof HTMLInputElement && field.type === 'checkbox';
   if (field && !ctrl && (!checkbox || key === ' ')) return;
   if (field instanceof HTMLInputElement && !checkbox && !['s', 'o', 'n', 'w'].includes(key)) return;
-  if (ctrl && ['a', 'c', 'v'].includes(key) && (e.shiftKey || e.altKey || field instanceof HTMLSelectElement)) return;
-  if (key === ' ' && !ctrl) {
-    if (e.target instanceof HTMLElement && e.target.matches('#run, .panel-toggle, [data-action=examples]')) return;
+  if (ctrl && e.shiftKey && !e.altKey && key === 'x' && !disabled('comment')) {
     e.preventDefault();
-    view.space = true;
-    view.updateTools();
+    if (!e.repeat) execute('comment');
+    return;
+  }
+  if (ctrl && ['a', 'c', 'v'].includes(key) && (e.shiftKey || e.altKey || field instanceof HTMLSelectElement)) return;
+  if (key === ' ' && !ctrl && !e.altKey) {
+    if (e.target instanceof HTMLElement && e.target.matches(
+      '#run, .panel-toggle, .library-actions button, [aria-haspopup=dialog], #block-search button, #subsystem-up, [data-action=group], [data-action=enter-subsystem]')) return;
+    e.preventDefault();
+    if (!e.repeat) view.pressSpace();
     return;
   }
   if (key === '/' && !ctrl) {
@@ -224,10 +264,12 @@ document.addEventListener('keydown', e => {
   const shortcuts: Record<string, string> = ctrl
     ? { s: e.shiftKey ? 'saveAs' : 'save', o: 'open', n: 'new', w: 'close', z: e.shiftKey ? 'redo' : 'undo', y: 'redo',
         a: 'selectAll', c: 'copy', v: 'paste', d: 'duplicate' }
-    : { v: 'select', h: 'hand', w: 'wire', g: 'grid', s: 'snap', r: 'rotate', f: 'fit', '1': 'reset',
+    : { v: 'select', h: 'hand', w: 'wire', g: model.selected.size > 1 ? 'group' : 'grid',
+        s: 'snap', r: 'rotate', t: 'flip', f: 'find', '1': 'reset',
         '+': 'in', '=': 'in', '-': 'out', delete: 'delete', backspace: 'delete', '?': 'help' };
   if (shortcuts[key]) {
     e.preventDefault();
+    if ((key === 'g' || key === 't') && e.repeat) return;
     field?.blur();
     execute(shortcuts[key]);
   } else if (!ctrl && key.startsWith('arrow') && model.selectedBlocks.length) {
@@ -238,9 +280,10 @@ document.addEventListener('keydown', e => {
     view.nudge({ x: dx, y: dy });
   }
 });
-function releaseSpace() { view.space = false; view.updateTools(); }
-window.addEventListener('blur', releaseSpace);
-document.addEventListener('keyup', e => { if (e.key === ' ') releaseSpace(); });
+window.addEventListener('blur', () => view.releaseSpace(false));
+document.addEventListener('keyup', e => {
+  if (e.key === ' ') view.releaseSpace(!dialog.open && !activeField());
+});
 
 model.onChange = refresh;
 onLanguageChange(() => {
@@ -275,7 +318,8 @@ events.onmessage = e => {
   if (command.action === 'fit') view.fit();
   if (command.action === 'tool') view.cancel(command.tool);
   if (command.action === 'select') {
-    const block = model.diagram.blocks.find(b => b.name === command.name);
-    if (block) { view.cancel(); model.select(block.id); }
+    for (const entry of walk(model.root)) {
+      if (entry.qualifiedName === command.name) return view.reveal(entry.block, entry.path);
+    }
   }
 };

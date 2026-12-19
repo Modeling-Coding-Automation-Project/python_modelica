@@ -17,6 +17,8 @@
   <title>Python Modelica</title>
   <link rel="icon" type="image/jpeg" href="/static/logo.jpeg">
   <link rel="stylesheet" href="/static/editor.css">
+  <link rel="stylesheet" href="/static/attitude.css">
+  <link rel="stylesheet" href="/static/subsystem.css">
   <script type="application/json" id="config">{{ config | tojson }}</script>
   <script type="module" src="/static/build/app.js"></script>
 </head>
@@ -37,6 +39,9 @@
     <div class="actions">
       {{ picker(lang) }}
       {{ action('help', 'help', 'ui.help') }}
+      <a id="mechanism-link" target="_blank" rel="noopener" {{ tip('ui.mechanism') }}>
+        <i data-icon="box"></i>
+      </a>
       {% set viewer_title = 'ui.viewerWindow' if config.desktop else 'ui.viewerTab' %}
       <a id="viewer-link" target="_blank" rel="noopener" {{ tip(viewer_title) }}>
         <i data-icon="chart"></i>
@@ -53,6 +58,14 @@
       </h2>
       <div class="library-body">
         <label class="search"><i data-icon="search"></i><input type="search" id="search" {{ attr('aria-label', 'ui.search') }} {{ attr('placeholder', 'ui.search') }} autocomplete="off"><kbd>/</kbd></label>
+        <div class="library-actions">
+          <button type="button" id="library-expand-all" aria-controls="library-tree">
+            <i data-icon="expandAll"></i>{{ label('editor.library.expandAll') }}
+          </button>
+          <button type="button" id="library-collapse-all" aria-controls="library-tree">
+            <i data-icon="collapseAll"></i>{{ label('editor.library.collapseAll') }}
+          </button>
+        </div>
         <div id="library-tree"></div>
       </div>
       <div class="navigator">
@@ -60,6 +73,13 @@
         <svg id="minimap" role="img" {{ attr('aria-label', 'ui.minimap') }}></svg>
       </div>
     </aside>
+    <div id="subsystem-path" hidden>
+      <button type="button" id="subsystem-up" data-action="up" aria-keyshortcuts="Escape" {{ tip('editor.up') }}>
+        <i data-icon="up"></i>{{ label('editor.up') }}<kbd aria-hidden="true">Esc</kbd>
+      </button>
+      <div class="divider"></div>
+      <span id="level-name"></span>
+    </div>
     <section id="workspace" {{ attr('aria-label', 'ui.workspace') }}>
       <svg id="canvas" tabindex="0" {{ attr('aria-label', 'ui.canvas') }}>
         <defs><pattern patternUnits="userSpaceOnUse" id="dots"><circle cx="1.2" cy="1.2" r="1" fill="#cad3e1"></circle></pattern></defs>
@@ -75,6 +95,7 @@
         {{ action('redo', 'redo', 'ui.redo') }}
         <div class="divider"></div>
         {{ action('rotate', 'rotate', 'ui.rotate') }}
+        {{ action('flip', 'flip', 'ui.flip') }}
         {{ action('duplicate', 'copy', 'ui.duplicate') }}
         {{ action('delete', 'trash', 'ui.delete') }}
       </div>
@@ -102,6 +123,26 @@
       <div id="hint" hidden></div>
       <div id="toast" role="status" hidden></div>
     </section>
+    <section id="block-search" hidden aria-labelledby="block-search-title" aria-keyshortcuts="F">
+      <div class="find-bar">
+        <h2 id="block-search-title">{{ label('editor.find') }}</h2>
+        <label class="search">
+          <i data-icon="search"></i>
+          <input type="search" id="block-query" autocomplete="off" spellcheck="false" aria-controls="block-results"
+                 {{ attr('aria-label', 'editor.findHint') }} {{ attr('placeholder', 'editor.findHint') }}>
+        </label>
+        <span id="block-matches" role="status"></span>
+        <button id="close-block-search" {{ tip('editor.closeFind') }}><i data-icon="x"></i></button>
+      </div>
+      <div class="find-columns">
+        {{ label('editor.name') }}
+        <button id="block-sort" aria-controls="block-results">
+          {{ label('editor.type') }}<i data-icon="sort"></i><i data-icon="up"></i>
+        </button>
+        {{ label('editor.parameters') }}
+      </div>
+      <div id="block-results"></div>
+    </section>
     <aside id="properties">
       <h2><i data-icon="sliders"></i>{{ label('editor.properties') }}
         {{ panel_toggle('properties', 'chevronsRight', 'ui.closeProperties', true) }}
@@ -114,6 +155,7 @@
     <span id="run-meter" hidden>
       <progress id="run-progress" max="100" {{ attr('aria-label', 'ui.progress') }}></progress>
       <span id="run-percent"></span>
+      <button type="button" id="cancel-run"><i data-icon="x"></i>{{ label('editor.cancel') }}</button>
     </span>
     <div class="divider"></div>
     <span class="model-count"><i data-icon="box"></i><span id="block-count"></span></span>
@@ -126,6 +168,11 @@
   <dialog id="dialog" aria-labelledby="dialog-title">
     <div class="dialog-heading">
       <h2 id="dialog-title"></h2>
+      <label class="search">
+        <i data-icon="search"></i>
+        <input type="search" id="example-search" autocomplete="off" spellcheck="false" aria-controls="examples"
+               {{ attr('aria-label', 'editor.example.search') }} {{ attr('placeholder', 'editor.example.search') }}>
+      </label>
       {{ picker(lang, 'examples-') }}
       <button id="cancel-x" {{ attr('aria-label', 'ui.close') }}><i data-icon="x"></i></button>
     </div>

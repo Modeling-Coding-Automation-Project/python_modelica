@@ -1,4 +1,4 @@
-"""Saved simulation settings and fixed-step time grids."""
+"""Saved simulation settings and the output time grid shared by all solvers."""
 
 from dataclasses import asdict, dataclass
 from fractions import Fraction
@@ -9,7 +9,9 @@ from pathlib import Path
 from ..i18n import tr
 from ..validation import check_fields, check_number
 
-DEFAULT_SETTINGS = {"time_step": 0.001, "end_time": 1.0, "solver": "rk4"}
+DEFAULT_SETTINGS = {"time_step": 0.001, "end_time": 1.0, "solver": "rk4", "simulation_mode": "normal"}
+ADAPTIVE_SOLVERS = {"rk45": "RK45", "radau": "Radau"}
+DEFAULT_GRAVITY = 9.80665
 
 
 def controller_stride(time_step, controller_time_step):
@@ -22,39 +24,61 @@ def controller_stride(time_step, controller_time_step):
 
 
 def validate_settings(settings):
-    check_fields(settings, set(DEFAULT_SETTINGS), tr("server.settings"),
-                 optional={"controller_time_step"})
+    check_fields(settings, {"time_step", "end_time", "solver"}, tr("server.settings"),
+                 optional={"simulation_mode", "controller_time_step", "gravity", "max_step", "rtol", "atol",
+                           "output_interval"})
+    if "simulation_mode" in settings and settings["simulation_mode"] not in ("normal", "numba"):
+        raise ValueError(tr("server.simulationModeChoice"))
+    if "gravity" in settings:
+        check_number(settings["gravity"], tr("server.gravity"))
+        if settings["gravity"] < 0:
+            raise ValueError(tr("server.negativeGravity"))
     check_number(settings["time_step"], tr("server.timeStep"))
     check_number(settings["end_time"], tr("server.endTime"))
     if settings["time_step"] <= 0:
         raise ValueError(tr("server.positiveTimeStep"))
     if settings["end_time"] < 0:
         raise ValueError(tr("server.nonnegativeEndTime"))
-    if settings["solver"] not in ("rk4", "euler"):
+    if settings["solver"] not in ("rk4", "euler", *ADAPTIVE_SOLVERS):
         raise ValueError(tr("server.solverChoice"))
+    for key in ("max_step", "rtol", "atol", "output_interval"):
+        if key in settings:
+            check_number(settings[key], key)
+            if settings[key] <= 0:
+                raise ValueError(tr("server.positiveSolverOption", key=key))
     if "controller_time_step" in settings:
         controller_stride(settings["time_step"], settings["controller_time_step"])
 
 
 @dataclass(frozen=True)
 class SimulationSettings:
-    """Fixed integration step and end time in seconds."""
+    """Fixed solvers log every time_step. Adaptive solvers can log independently."""
 
     time_step: float = DEFAULT_SETTINGS["time_step"]
     end_time: float = DEFAULT_SETTINGS["end_time"]
     solver: str = DEFAULT_SETTINGS["solver"]
     controller_time_step: float | None = None
+    gravity: float = DEFAULT_GRAVITY
+    max_step: float | None = None
+    rtol: float = 1e-6
+    atol: float = 1e-9
+    simulation_mode: str = DEFAULT_SETTINGS["simulation_mode"]
+    output_interval: float | None = None
 
     def __post_init__(self):
+        if self.max_step is None:
+            object.__setattr__(self, "max_step", self.time_step)
         values = asdict(self)
         if self.controller_time_step is None:
             del values["controller_time_step"]
+        if self.output_interval is None:
+            del values["output_interval"]
         validate_settings(values)
 
     @classmethod
     def from_json(cls, path: str | Path):
         diagram = json.loads(Path(path).read_text(encoding="utf-8"))
-        values = diagram.get("settings", DEFAULT_SETTINGS)
+        values = diagram.get("settings")
         validate_settings(values)
         return cls(**values)
 

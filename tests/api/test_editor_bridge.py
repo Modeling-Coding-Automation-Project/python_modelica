@@ -74,6 +74,19 @@ def test_unsuccessful_run_does_not_notify_viewer(clients, tmp_path, script):
         assert read_event(reconnect) == before
 
 
+def test_cancelled_run_does_not_notify_viewer(clients, monkeypatch):
+    editor, viewer = clients
+    url = "/api/results/events"
+    with viewer.get(url) as stream:
+        before = read_event(stream)
+    monkeypatch.setattr("src.python_modelica.projects.ProjectStore.run",
+                        lambda *args: {"cancelled": True})
+    response = editor.post("/api/projects/run", json={"path": PROJECT, "runId": "test"})
+    assert response.json == {"cancelled": True}
+    with viewer.get(url, headers={"Last-Event-ID": before[0]}) as reconnect:
+        assert read_event(reconnect) == before
+
+
 def query(clients, *answers):
     editor, viewer = clients
     with ExitStack() as stack, ThreadPoolExecutor(max_workers=1) as pool:

@@ -111,6 +111,27 @@ def test_refresh_resumes_from_failed_chunk(page, large_waveform):
     assert plot.evaluate("el => el.data[0].y.at(-1)") == -8
 
 
+def test_reduced_write_trace_preserves_both_edges_of_a_short_pulse(page, server):
+    store = server[1]
+    diagram = circuit("SW1")
+    diagram["blocks"][0]["controller"] = {"write": ["control"]}
+    store.create("", "short-pulse", diagram)
+    time = np.arange(4 * CHUNK + 1, dtype=float)
+    control = np.zeros_like(time)
+    control[101] = 1
+    np.savez_compressed(store.root / "short-pulse/result.npz",
+                        time=time, SW1_control=control, SW1_v=1 - control, SW1_i=control)
+    page.goto(server[0] + "?path=short-pulse")
+    signal(page, "SW1_control").check()
+    plot = page.locator(PLOTS)
+    expect(plot).to_be_visible()
+    assert plot.evaluate("""el => {
+        const {x, y} = el.data[0];
+        const rising = y.indexOf(1);
+        return [x[rising], x[rising + 1], y[rising + 1]];
+    }""") == [101, 102, 0]
+
+
 def test_large_plot_keeps_spikes_and_restores_samples_when_zoomed(page, server):
     store = server[1]
     store.create("", "zoom-detail", circuit("R4"))

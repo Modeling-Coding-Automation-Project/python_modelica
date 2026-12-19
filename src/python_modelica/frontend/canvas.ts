@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
-import { Block, Diagram, domain, Kind, model, Point, Terminal, Tool } from './model.js';
-import { bounds, branchAt, Draft, draftPoints, draw, terminal } from './drawing.js';
+import { Block, Diagram, Kind, model, pinDomain, Point, Terminal, Tool, Wire } from './model.js';
+import { bounds, branchAt, Draft, draftPoints, draw, resizeSubsystem, subsystemLayout, terminal, WireDrag, wireDrag } from './drawing.js';
+import { isFourPort } from './symbols.js';
 import { $ } from './ui.js';
 
 const canvas = $<SVGSVGElement>('#canvas');
@@ -18,6 +19,8 @@ interface SelectionBox extends Point {
 
 type SelectionDrag =
   | { kind: 'move'; start: Point; original: Block; delta?: Point; click?: 'toggle' | 'single' }
+  | { kind: 'segment'; start: Point; diagram: Diagram; drag: WireDrag; preview?: Wire[] }
+  | { kind: 'resize'; start: Point; original: Block; corner: string; preview?: Block }
   | { kind: 'marquee'; start: Point; additive: boolean; box?: SelectionBox };
 
 type Gesture =
@@ -34,7 +37,7 @@ export class Canvas {
   tool: Tool = 'select';
   snap = true;
   grid = true;
-  space = false;
+  private space: 'pressed' | 'pan' | null = null;
   zoom = 1;
   center: Point = { x: 0, y: 0 };
   private gesture: Gesture | null = null;
@@ -46,6 +49,13 @@ export class Canvas {
     canvas.onpointerup = e => this.up(e);
     canvas.onpointercancel = () => this.cancel();
     canvas.oncontextmenu = e => { e.preventDefault(); this.cancel(); };
+    canvas.ondblclick = e => {
+      if (!this.idle) return;
+      const target = document.elementFromPoint(e.clientX, e.clientY);
+      if (model.block?.diagram && target?.closest('.subsystem') && !target.closest('[data-pin], [data-resize]')) {
+        this.openLevel([...model.trail, model.block]);
+      }
+    };
     canvas.addEventListener('wheel', e => {
       e.preventDefault();
       this.scale(this.zoom * Math.exp(-e.deltaY * 0.0015), this.toWorld(e));
@@ -66,9 +76,13 @@ export class Canvas {
     this.view();
   }
 
-  private round(p: Point): Point {
+  private snapValue(value: number) {
     const step = this.snap ? 10 : 1;
-    return { x: Math.round(p.x / step) * step, y: Math.round(p.y / step) * step };
+    return Math.round(value / step) * step;
+  }
+
+  private round(p: Point): Point {
+    return { x: this.snapValue(p.x), y: this.snapValue(p.y) };
   }
 
   private toWorld(e: MouseEvent) {
@@ -88,6 +102,38 @@ export class Canvas {
     this.view();
   }
 
+  pressSpace() {
+    if (this.space || this.gesture) return;
+    this.space = 'pressed';
+    this.updateTools();
+  }
+
+  releaseSpace(fit: boolean) {
+    if (!this.space) return;
+    if (fit && this.space === 'pressed') this.fit();
+    this.space = null;
+    this.updateTools();
+  }
+
+  get idle() {
+    return this.tool === 'select' && !this.gesture && !this.draft && !this.space;
+  }
+
+  openLevel(trail: Block[], select?: string) {
+    this.cancel();
+    model.navigate(trail, select);
+    this.fit(true);
+    canvas.focus();
+  }
+
+  reveal(block: Block, path = model.trail) {
+    if (path.at(-1)?.id !== model.trail.at(-1)?.id) this.openLevel(path);
+    this.center = { x: block.x, y: block.y };
+    this.cancel();
+    model.select(block.id);
+    canvas.focus();
+  }
+
   scale(target: number, anchor = this.center) {
     const scale = Math.max(0.05, Math.min(5, target));
     this.center = {
@@ -102,6 +148,7 @@ export class Canvas {
     const width = canvas.clientWidth / this.zoom, height = canvas.clientHeight / this.zoom;
     const x = this.center.x - width / 2, y = -this.center.y - height / 2;
     drawing.setAttribute('transform', `scale(${this.zoom}) translate(${-x} ${-y})`);
+    drawing.style.setProperty('--handle-scale', String(1 / Math.max(this.zoom, .3)));
     const unit = 20 * this.zoom * (this.zoom < .25 ? 5 : this.zoom < .6 ? 2 : 1);
     dots.setAttribute('width', String(unit));
     dots.setAttribute('height', String(unit));
@@ -117,7 +164,9 @@ export class Canvas {
 
   render() {
     const g = this.gesture;
-    const diagram = g?.kind === 'move' && g.delta ? model.previewMove(g.delta) : model.diagram;
+    const diagram = g?.kind === 'move' && g.delta ? model.previewMove(g.delta)
+      : g?.kind === 'segment' && g.preview ? { ...g.diagram, connections: g.preview }
+      : g?.kind === 'resize' && g.preview ? model.previewUpdate(g.preview) : model.diagram;
     const box = g?.kind === 'marquee' ? g.box : undefined;
     drawing.innerHTML = draw(diagram, box?.ids ?? model.selected, this.draft)
       + (box ? `<rect class="selection-box" x="${box.x}" y="${box.y}" width="${box.width}" height="${box.height}"/>` : '');
@@ -135,6 +184,8 @@ export class Canvas {
   updateTools() {
     const tool = this.space ? 'hand' : this.draft ? 'wire' : this.tool;
     workspace.dataset.tool = tool;
+    canvas.dataset.resizing = this.gesture?.kind === 'resize' ? this.gesture.corner : '';
+    canvas.dataset.wireAxis = this.gesture?.kind === 'segment' ? this.gesture.drag.axis : '';
     workspace.classList.toggle('panning', this.gesture?.kind === 'pan');
     workspace.classList.toggle('selecting', this.gesture?.kind === 'marquee' && !!this.gesture.box);
     for (const id of ['select', 'hand', 'wire', 'grid', 'snap']) {
@@ -145,9 +196,10 @@ export class Canvas {
     hint.hidden = tool !== 'wire' || model.closed;
     const start = this.draft?.from;
     const block = model.diagram.blocks.find(b => b.id === start?.block);
-    const target = start && block ? domain(block.type, start.pin) : '';
-    workspace.dataset.connecting = target;
-    hint.textContent = target ? t('editor.hint.connect', { domain: t('editor.domain.' + target) }) : t('editor.hint.wire');
+    const target = start && block ? pinDomain(block, start.pin) : undefined;
+    workspace.dataset.connecting = target ?? (start ? 'auto' : '');
+    hint.textContent = target ? t('editor.hint.connect', { domain: t('editor.domain.' + target) })
+      : t(start ? 'editor.port.autoHint' : 'editor.hint.wire');
   }
 
   cancel(tool: Tool = 'select') {
@@ -161,17 +213,28 @@ export class Canvas {
     if (!this.gesture && !this.draft) model.moveSelected(delta);
   }
 
-  private vacant(base: Point, group?: { width: number; height: number }) {
+  private vacant(base: Point, type: Kind, group?: { width: number; height: number }, rotation = 0) {
     // Test the entire group's footprint, leaving room for labels and controller signals.
-    const [dx, dy] = model.diagram.blocks.some(b => b.controller) ? [240, 200] : [160, 150];
-    const width = group ? Math.ceil(group.width / 10) * 10 : dx;
-    const height = group ? Math.ceil(group.height / 10) * 10 : dy;
+    const signals = model.diagram.blocks.some(b => b.controller);
+    const footprint = (kind: Kind, angle: number) => {
+      // Side captions shift the centre of the occupied space to the right.
+      if (isFourPort(kind) && angle % 180 === 0) return { width: 270, height: 200, shift: 60 };
+      if (signals || isFourPort(kind)) return { width: 240, height: 200, shift: 0 };
+      return { width: 160, height: 150, shift: 0 };
+    };
+    const { width, height, shift } = group
+      ? { width: Math.ceil(group.width / 10) * 10, height: Math.ceil(group.height / 10) * 10, shift: 0 }
+      : footprint(type, rotation);
     const offset = (n: number) => Math.ceil(n / 2) * (n % 2 ? -1 : 1);
     const columns = 1 + 2 * Math.max(0, Math.floor((canvas.clientWidth / this.zoom - width) / (2 * width)));
     let next = base;
     for (let i = 1; i <= 4 * model.diagram.blocks.length; i++) {
-      if (!model.diagram.blocks.some(b =>
-        Math.abs(b.x - next.x) < (width + dx) / 2 - 10 && Math.abs(b.y - next.y) < (height + dy) / 2 - 20)) break;
+      if (!model.diagram.blocks.some(b => {
+        const box = b.diagram ? subsystemLayout(b) : null;
+        const other = box ? { width: box.width + 80, height: box.height + 80, shift: 0 } : footprint(b.type, b.rotation);
+        return Math.abs(b.x + other.shift - next.x - shift) < (width + other.width) / 2 - 10
+          && Math.abs(b.y - next.y) < (height + other.height) / 2 - 20;
+      })) break;
       next = { x: base.x + offset(i % columns) * width, y: base.y + offset(Math.floor(i / columns)) * height };
     }
     if ((Math.abs(next.x - this.center.x) + width / 2) * this.zoom > canvas.clientWidth / 2 ||
@@ -181,18 +244,19 @@ export class Canvas {
 
   place(type: Kind, e?: PointerEvent) {
     this.cancel();
-    model.add(type, e ? this.round(this.toWorld(e)) : this.vacant(this.round(this.center)));
+    model.add(type, e ? this.round(this.toWorld(e)) : this.vacant(this.round(this.center), type));
     canvas.focus();
   }
 
   paste(source: Diagram) {
     this.cancel();
-    const group = source.blocks.length > 1 ? bounds(source) : undefined;
+    const group = source.blocks.length > 1 || source.blocks[0].diagram ? bounds(source) : undefined;
     if (group) {
       this.zoom = Math.max(0.01, Math.min(this.zoom, canvas.clientWidth / group.width, canvas.clientHeight / group.height));
     }
     const origin = group ?? source.blocks[0];
-    const next = this.vacant(group ?? this.round(origin), group);
+    const first = source.blocks[0];
+    const next = this.vacant(group ?? this.round(origin), first.type, group, first.rotation);
     model.paste(source, { x: next.x - origin.x, y: next.y - origin.y });
     canvas.focus();
   }
@@ -214,11 +278,14 @@ export class Canvas {
     if (model.closed || !e.isPrimary || e.button > 1) return;
     const start = this.toWorld(e);
     const id = (e.target as Element).closest<SVGGElement>('[data-id]')?.dataset.id;
+    const corner = (e.target as Element).closest<SVGGElement>('[data-resize]')?.dataset.resize;
     const pin = this.pinAt(e.target as Element);
     // Flush the inspector before selection or a drag can replace the current block.
     if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
     canvas.setPointerCapture(e.pointerId);
     if (e.button === 1 || this.space || this.tool === 'hand') {
+      // Releasing Space after panning must not undo the new viewport.
+      if (this.space) this.space = 'pan';
       this.gesture = { kind: 'pan', x: e.clientX, y: e.clientY, start: this.center };
       this.updateTools();
     } else if (this.draft) {
@@ -233,7 +300,10 @@ export class Canvas {
       this.render();
     } else if (this.tool === 'select') {
       const original = model.diagram.blocks.find(b => b.id === id);
-      if (original) {
+      if (corner && original?.diagram) {
+        this.gesture = { kind: 'resize', start, original, corner };
+        this.updateTools();
+      } else if (original) {
         const selected = model.selected.has(original.id);
         if (!selected) {
           if (e.shiftKey) model.toggleBlock(original.id);
@@ -244,6 +314,11 @@ export class Canvas {
         this.gesture = { kind: 'move', start, original, click };
       } else if (id) {
         model.select(id);
+        const drag = model.wire && wireDrag(model.diagram, model.wire, start);
+        if (drag) {
+          this.gesture = { kind: 'segment', start, diagram: model.diagram, drag };
+          this.updateTools();
+        }
       } else {
         this.gesture = { kind: 'marquee', start, additive: e.shiftKey };
       }
@@ -253,7 +328,15 @@ export class Canvas {
   private drag(g: SelectionDrag, pos: Point) {
     const dx = pos.x - g.start.x, dy = pos.y - g.start.y;
     const nearStart = Math.hypot(dx, dy) * this.zoom < 3;
-    if (g.kind === 'move') {
+    if (g.kind === 'segment') {
+      const { axis, origin, preview } = g.drag;
+      const delta = pos[axis] - g.start[axis];
+      const position = this.snapValue(origin + delta);
+      g.preview = Math.abs(delta) * this.zoom < 3 || position === origin ? undefined : preview(position);
+    } else if (g.kind === 'resize') {
+      if (!g.preview && nearStart) return;
+      g.preview = resizeSubsystem(g.original, g.corner, this.round({ x: dx, y: dy }));
+    } else if (g.kind === 'move') {
       if (!g.delta && nearStart) return;
       if (model.selected.size > 1) {
         // Snap only the displacement, preserving offsets for blocks placed off the grid.
@@ -286,7 +369,7 @@ export class Canvas {
         y: g.start.y + (e.clientY - g.y) / this.zoom,
       };
       this.view();
-    } else if (g?.kind === 'move' || g?.kind === 'marquee') {
+    } else if (g && g.kind !== 'connect') {
       this.drag(g, pos);
       this.render();
     } else if (this.draft) {
@@ -294,7 +377,9 @@ export class Canvas {
       // Pointer capture makes the canvas the event target throughout a drag.
       const element = document.elementFromPoint(e.clientX, e.clientY);
       const branch = this.branch(element, pos);
-      const preview = branch && element?.closest<SVGGElement>('.wire')?.dataset.domain === workspace.dataset.connecting
+      const wireDomain = element?.closest<SVGGElement>('.wire')?.dataset.domain;
+      const preview = branch && (!wireDomain || workspace.dataset.connecting === 'auto'
+        || wireDomain === workspace.dataset.connecting)
         ? branch : undefined;
       drawing.querySelector('.draft')?.setAttribute('points', preview?.approach ?? draftPoints(model.diagram, this.draft));
       const dot = drawing.querySelector('.branch-target');
@@ -314,6 +399,14 @@ export class Canvas {
         else this.render();
       } else if (g.click === 'toggle') model.toggleBlock(g.original.id);
       else if (g.click === 'single') model.select(g.original.id);
+    } else if (g?.kind === 'segment') {
+      this.drag(g, this.toWorld(e));
+      if (g.preview && model.diagram === g.diagram) model.commitWires(g.preview);
+      else this.render();
+    } else if (g?.kind === 'resize') {
+      this.drag(g, this.toWorld(e));
+      if (g.preview && g.preview !== g.original && model.block === g.original) model.update(g.preview);
+      else this.render();
     } else if (g?.kind === 'marquee') {
       this.drag(g, this.toWorld(e));
       if (g.box) model.selectBlocks(g.box.ids);

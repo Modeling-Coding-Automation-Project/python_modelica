@@ -1,18 +1,32 @@
-"""Electrical and thermal components and the version 1 diagram format."""
+"""Physical component catalog and the version 1 diagram format."""
 
+import keyword
 import re
 from textwrap import dedent, indent
 
 from ..i18n import tr
 from ..simulations.settings import validate_settings
 from ..validation import check_fields, check_number
+from . import multibody
+
+
+VARIABLE_UNITS = {
+    "electrical": {"v": "V", "i": "A"},
+    "thermal": {"T": "K", "Q_flow": "W"},
+    "translational": {"s": "m", "v": "m/s", "f": "N"},
+    "rotational": {"phi": "rad", "w": "rad/s", "tau": "N·m"},
+    "multibody": {},  # A 3D frame's coordinates depend on the component.
+}
+HARD_STOPS = ("TranslationalHardStop", "RotationalHardStop")
+DISPLAY_UNITS = {"rad": "deg", "rad/s": "deg/s"}
+_DRIVES = {"DCMotor", *multibody.INTERFACES}
+_DELAY_KEYS = {"timeConstant", "delaySteps"}
 
 
 def _parameter(kind, name, unit, default, validation=None):
     parameter = {
         "name": name, "label": tr(f"editor.parameter.{kind}.{name}"),
-        # Modelica.Units.SI.Angle uses radians internally and degrees in the editor.
-        "unit": unit, "displayUnit": "deg" if unit == "rad" else unit, "default": default,
+        "unit": unit, "displayUnit": DISPLAY_UNITS.get(unit, unit), "default": default,
     }
     if validation:
         parameter["validation"] = validation
@@ -20,13 +34,25 @@ def _parameter(kind, name, unit, default, validation=None):
 
 
 def _component(package, kind, prefix, *parameters, pins=("p", "n")):
-    thermal = package.startswith("Thermal.")
-    domains = dict.fromkeys(pins, "thermal" if thermal else "electrical")
-    initial = {} if thermal else {"v": 0, "i": 0}
+    # Translational and rotational flanges are distinct connection domains.
+    domain = package.removeprefix("Mechanics.").partition(".")[0].lower()
+    domains = dict.fromkeys(pins, domain)
     if kind == "ResistorWithHeatTransfer":
         domains["heatPort"] = "thermal"
-    if "thermal" in domains.values():
-        initial.update(T=293.15 if kind == "ThermalMass" else 0, Q_flow=0)
+    elif kind == "DCMotor":
+        domains.update(flange="rotational", support="rotational")
+    elif kind in multibody.INTERFACES:
+        domains.update(frame_b="multibody", frame_a="multibody")
+    if kind in _DRIVES:
+        # tau is already the mechanical torque signal.
+        parameters += (("timeConstant", "s", 0, "nonnegative"), ("delaySteps", "", 0, "delaySteps"))
+    initial = {key: 0 for d in domains.values() for key in VARIABLE_UNITS[d]}
+    if domain == "multibody":
+        initial = dict.fromkeys(multibody.VARIABLES[kind], 0)
+        if "qw" in initial:
+            initial["qw"] = 1
+    if kind == "ThermalMass":
+        initial["T"] = 293.15
     return {
         "type": kind,
         "modelicaClass": f"Modelica.{package}.{kind}",
@@ -38,8 +64,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n")):
     }
 
 
-# Keep the electrical MSL classes in package.order and group the additional
-# heat transfer models under their corresponding library packages.
+# The editor uses this order for the library tree.
 CATALOG = [
     _component("Electrical.Analog.Basic", "Ground", "GND", pins=("p",)),
     _component("Electrical.Analog.Basic", "Resistor", "R", ("R", "Ω", 1)),
@@ -66,9 +91,18 @@ CATALOG = [
     _component("Electrical.Analog.Sources", "ConstantVoltage", "V", ("V", "V", 1)),
     _component("Electrical.Analog.Sources", "SineVoltage", "Vac",
                ("V", "V", 1), ("f", "Hz", 1), ("phase", "rad", 0)),
+    _component("Electrical.Analog.Sources", "PulseGenerator", "Pulse",
+               ("V", "V", 5, "nonnegative"), ("f", "Hz", 100, "positive"),
+               ("duty", "", 0.5, "duty")),
     _component("Electrical.Analog.Sources", "ConstantCurrent", "I", ("I", "A", 1)),
     _component("Electrical.Analog.Sources", "SineCurrent", "Iac",
                ("I", "A", 1), ("f", "Hz", 1), ("phase", "rad", 0)),
+    _component("Electrical.SemiconductorsAndConverters", "MOSFET", "Q",
+               ("Vth", "V", 2.5, "nonnegative"), ("Ron", "Ω", 0.01, "positive"),
+               ("Goff", "S", 1e-8, "nonnegative"), pins=("D", "G", "S")),
+    _component("Electrical.Servomechanisms", "DCMotor", "Motor",
+               ("R", "Ω", 10, "nonnegative"), ("L", "H", 0.2, "positive"),
+               ("k", "N·m/A", 1), ("J", "kg·m²", 1, "positive")),
     _component("Thermal.HeatTransfer.Sources", "TemperatureSource", "Tsrc", ("T0", "K", 293.15)),
     _component("Thermal.HeatTransfer.Sources", "HeatFlowRateSource", "Qsrc", ("Q0", "W", 1)),
     _component("Thermal.HeatTransfer.Components", "ConductiveHeatTransfer", "Cond",
@@ -84,9 +118,51 @@ CATALOG = [
     _component("Thermal.HeatTransfer.Components", "ThermalResistance", "Rth",
                ("R", "K/W", 1, "positive")),
     _component("Thermal.HeatTransfer.Components", "ThermalReference", "Tref", pins=("p",)),
+    _component("Mechanics.Translational.Components", "Mass", "M", ("m", "kg", 1, "positive")),
+    _component("Mechanics.Translational.Components", "TranslationalSpring", "Spring",
+               ("k", "N/m", 10, "positive"), ("s0", "m", 0)),
+    _component("Mechanics.Translational.Components", "TranslationalDamper", "Damp",
+               ("d", "N·s/m", 1, "nonnegative")),
+    _component("Mechanics.Translational.Components", "TranslationalInerter", "Inerter",
+               ("b", "kg", 1, "positive")),
+    _component("Mechanics.Translational.Constraints", "TranslationalReference", "Ref", pins=("p",)),
+    _component("Mechanics.Translational.Constraints", "TranslationalFreeEnd", "Free", pins=("p",)),
+    _component("Mechanics.Translational.Constraints", "TranslationalHardStop", "Stop",
+               ("lower", "m", -1), ("upper", "m", 1),
+               ("k", "N/m", 1000, "positive"), ("d", "N·s/m", 10, "nonnegative")),
+    _component("Mechanics.Translational.Constraints", "TranslationalFriction", "Fric",
+               ("Fc", "N", 1, "nonnegative"), ("vSmall", "m/s", 0.01, "positive")),
+    _component("Mechanics.Translational.Sources", "ForceSource", "F", ("F", "N", 1)),
+    _component("Mechanics.Translational.Sources", "TranslationalVelocitySource", "Vel", ("v0", "m/s", 1)),
+    multibody.interface(_component, "Translational"),
+    _component("Mechanics.Rotational.Components", "Inertia", "J", ("J", "kg·m²", 1, "positive")),
+    _component("Mechanics.Rotational.Components", "RotationalSpring", "RSpring",
+               ("k", "N·m/rad", 10, "positive"), ("phi0", "rad", 0)),
+    _component("Mechanics.Rotational.Components", "RotationalDamper", "RDamp",
+               ("d", "N·m·s/rad", 1, "nonnegative")),
+    _component("Mechanics.Rotational.Components", "RotationalInerter", "RInerter",
+               ("b", "kg·m²", 1, "positive")),
+    _component("Mechanics.Rotational.Constraints", "RotationalReference", "RRef", pins=("p",)),
+    _component("Mechanics.Rotational.Constraints", "RotationalFreeEnd", "RFree", pins=("p",)),
+    _component("Mechanics.Rotational.Constraints", "RotationalHardStop", "RStop",
+               ("lower", "rad", -1), ("upper", "rad", 1),
+               ("k", "N·m/rad", 1000, "positive"), ("d", "N·m·s/rad", 10, "nonnegative")),
+    _component("Mechanics.Rotational.Constraints", "RotationalFriction", "RFric",
+               ("tauC", "N·m", 1, "nonnegative"), ("wSmall", "rad/s", 0.01, "positive")),
+    _component("Mechanics.Rotational.Sources", "TorqueSource", "Torque", ("tau0", "N·m", 1)),
+    _component("Mechanics.Rotational.Sources", "AngularVelocitySource", "Omega", ("w0", "rad/s", 1)),
+    multibody.interface(_component, "Rotational"),
+    *multibody.components(_component),
 ]
 
 COMPONENTS = {entry["type"]: entry for entry in CATALOG}
+
+# Routing entries are available in the editor but have no physical equations.
+# A Port's domain is determined per instance by the connected terminal.
+PORT = {
+    "type": "Port", "prefix": "Port", "modelicaClass": "Modelica.Blocks.Routing.Port",
+    "pins": ["p"], "pinDomains": {}, "initial": {}, "parameters": [],
+}
 
 _PARAMETERS = {
     component["type"]: {p["name"]: p.get("validation") for p in component["parameters"]}
@@ -96,6 +172,8 @@ _PARAMETERS = {
 _INITIAL_LABELS = {
     "v": "server.initialVoltage", "i": "server.initialCurrent",
     "T": "server.initialTemperature", "Q_flow": "server.initialHeatFlow",
+    "s": "server.initialPosition", "f": "server.initialForce",
+    "phi": "server.initialAngle", "w": "server.initialAngularVelocity", "tau": "server.initialTorque",
 }
 
 # For constant sources the imposed branch variable is also a writable setpoint.
@@ -128,19 +206,37 @@ def _check_id(value, used):
 def validate_parameters(kind, name, params):
     if not isinstance(kind, str) or kind not in _PARAMETERS:
         raise ValueError(tr("server.blockType", name=name))
-    check_fields(params, _PARAMETERS[kind].keys(), tr("server.parameters", name=name))
+    # Older version 1 diagrams predate configurable drive delays.
+    optional = _DELAY_KEYS if kind in _DRIVES else set()
+    check_fields(params, _PARAMETERS[kind].keys() - optional, tr("server.parameters", name=name),
+                 optional=optional)
     for key, value in params.items():
         validate_parameter(kind, name, key, value)
+    if kind in HARD_STOPS:
+        validate_stop_bounds(name, params["lower"], params["upper"])
+    if kind in multibody.VARIABLES or kind in multibody.INTERFACES:
+        multibody.validate_geometry(kind, name, params)
+
+
+def validate_stop_bounds(name, lower, upper):
+    if lower >= upper:
+        raise ValueError(tr("server.hardStopBounds", name=name))
 
 
 def validate_parameter(kind, name, key, value):
     """Apply the same limits on save and on controller writes."""
     check_number(value, tr("server.parameter", name=name, field=key))
     rule = _PARAMETERS[kind][key]
+    if rule == "rgb" and (not 0 <= value <= 255 or int(value) != value):
+        raise ValueError(tr("server.rgbChannel", name=name, key=key))
+    if rule == "shape" and value not in multibody.SHAPES:
+        raise ValueError(tr("server.shapeCode", name=name))
     if rule == "control" and value not in (0, 1):
         raise ValueError(tr("server.switchControl", name=name))
     if rule == "epsilon" and not 0 <= value <= 1:
         raise ValueError(tr("server.emissivity", name=name))
+    if rule == "duty" and not 0 <= value <= 1:
+        raise ValueError(tr("server.duty", name=name))
     if rule == "delaySteps" and (type(value) is not int or value < 0):
         raise ValueError(tr("server.delaySteps", name=name))
     if rule == "nonnegative" and value < 0:
@@ -152,16 +248,27 @@ def validate_parameter(kind, name, key, value):
 def _validate_initial(block, component):
     name, initial = block["name"], block["initial"]
     allowed = component["initial"].keys()
-    if "T" not in allowed:
+    if allowed == {"v", "i"}:
         # Version 1 electrical blocks specify both values or omit initial.
         check_fields(initial, allowed, tr("server.initialValues", name=name))
     elif not isinstance(initial, dict) or not initial.keys() <= allowed:
         keys = tr("server.listSeparator").join(allowed)
         raise ValueError(tr("server.initialFields", name=name, keys=keys))
     for key, value in initial.items():
-        check_number(value, tr(_INITIAL_LABELS[key], name=name))
+        if block["type"] in multibody.VARIABLES:
+            check_number(value, tr("server.initialField", name=name, key=key))
+            continue
+        label = "server.initialVelocity" if key == "v" and "s" in allowed else _INITIAL_LABELS[key]
+        check_number(value, tr(label, name=name))
+    if "qw" in allowed:
+        multibody.quaternion(component["initial"] | initial, name)
     if block["type"] == "ThermalMass" and initial.get("T", 0) < 0:
         raise ValueError(tr("server.absoluteTemperature", name=name))
+
+
+def write_parameter(kind, key):
+    """Resolve a controller Write signal to the parameter it actually updates."""
+    return key.upper() if key == WRITE_ALIASES.get(kind) else key
 
 
 def _validate_controller(block):
@@ -173,9 +280,11 @@ def _validate_controller(block):
     parameters = _PARAMETERS[kind].keys()
     for direction, keys in options.items():
         if direction == "read":
-            allowed = parameters | COMPONENTS[kind]["initial"].keys()
+            allowed = parameters | set(multibody.signal_keys(COMPONENTS[kind]["initial"]))
+        elif "multibody" in COMPONENTS[kind]["pinDomains"].values() and kind not in ("WorldForce", "WorldTorque"):
+            allowed = set()
         else:
-            allowed = parameters - {"delaySteps"}
+            allowed = parameters - _DELAY_KEYS
             if alias:
                 allowed.add(alias)
         if (not isinstance(keys, list) or any(not isinstance(k, str) or k not in allowed for k in keys)
@@ -210,54 +319,98 @@ def _endpoint(endpoint, block_pins):
     block, pin = endpoint["block"], endpoint["pin"]
     if not isinstance(block, str) or block not in block_pins:
         raise ValueError(tr("server.missingBlock"))
+    if not block_pins[block]:
+        raise ValueError(tr("server.noPorts"))
     if not isinstance(pin, str) or pin not in block_pins[block]:
         pins = tr("server.orSeparator").join(block_pins[block])
         raise ValueError(tr("server.invalidPin", pins=pins))
     return block, pin
 
 
-def validate_diagram(data: object) -> dict:
-    """Return a validated diagram unchanged, or raise ValueError."""
-    data = check_fields(data, {"version", "blocks", "connections"}, tr("server.diagram"),
-                        optional={"settings", "controller_code"})
+def _validate_block(block, used_ids, names):
+    kind = block.get("type") if isinstance(block, dict) else None
+    required = {"id", "type", "name", "x", "y", "rotation", "parameters"}
+    flags = {"flipped", "commented"}
+    if kind == "Subsystem":
+        # Automatic sizing omits both dimensions. A resized box stores both.
+        size = {"width", "height"} if "width" in block or "height" in block else set()
+        check_fields(block, required | {"diagram"} | size, tr("server.block"), optional=flags)
+        for field in size:
+            check_number(block[field], tr("server.parameter", name=block["name"], field=field))
+            if block[field] <= 0:
+                raise ValueError(tr("server.positiveParameter", name=block["name"], field=field))
+    elif kind == "Port":
+        check_fields(block, required, tr("server.block"), optional=flags | {"domain"})
+    else:
+        check_fields(block, required, tr("server.block"), optional=flags | {"initial", "controller"})
+    if type(block.get("flipped", False)) is not bool:
+        raise ValueError(tr("server.flipped"))
+    if type(block.get("commented", False)) is not bool:
+        raise ValueError(tr("server.commented"))
+    _check_id(block["id"], used_ids)
+    name = block["name"]
+    if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_]\w*", name, re.ASCII):
+        raise ValueError(tr("server.blockName"))
+    if name in KEYWORDS:
+        raise ValueError(tr("server.reservedName", name=name))
+    if name in names:
+        raise ValueError(tr("server.duplicateName", name=name))
+    names.add(name)
+    _position(block, name)
+    angle = block["rotation"]
+    if type(angle) is not int or angle not in (0, 90, 180, 270):
+        raise ValueError(tr("server.rotation", name=name))
+    if kind in ("Subsystem", "Port"):
+        check_fields(block["parameters"], set(), tr("server.parameters", name=name))
+        return
+    validate_parameters(kind, name, block["parameters"])
+    if "controller" in block:
+        _validate_controller(block)
+    if "initial" in block:
+        _validate_initial(block, COMPONENTS[kind])
+
+
+def _validate_level(data, used_ids, *, root=False):
+    """Validate local wires and expose only this level's Ports to its parent."""
+    required = {"version", "blocks", "connections"}
+    if root:
+        required.add("settings")
+    check_fields(data, required, tr("server.diagram"), optional={"controller_code"} if root else set())
     if type(data["version"]) is not int or data["version"] != 1:
         raise ValueError(tr("server.diagramVersion"))
     if not isinstance(data["blocks"], list) or not isinstance(data["connections"], list):
         raise ValueError(tr("server.diagramArrays"))
-    if "settings" in data:
+    if root:
         validate_settings(data["settings"])
     if "controller_code" in data:
         _validate_controller_code(controller_body(data))
 
-    used_ids = set()
-    block_pins = {}
+    # Connections use project-wide IDs. Names only identify siblings.
     names = set()
+    block_pins = {}
+    exposed = {}
     for block in data["blocks"]:
-        check_fields(block, {"id", "type", "name", "x", "y", "rotation", "parameters"},
-                     tr("server.block"), optional={"initial", "controller"})
-        _check_id(block["id"], used_ids)
-        name = block["name"]
-        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_]\w*", name, re.ASCII):
-            raise ValueError(tr("server.blockName"))
-        if name in KEYWORDS:
-            raise ValueError(tr("server.reservedName", name=name))
-        if name in names:
-            raise ValueError(tr("server.duplicateName", name=name))
-        names.add(name)
-        _position(block, name)
-        angle = block["rotation"]
-        if type(angle) is not int or angle not in (0, 90, 180, 270):
-            raise ValueError(tr("server.rotation", name=name))
-        validate_parameters(block["type"], name, block["parameters"])
-        if "controller" in block:
-            _validate_controller(block)
-        component = COMPONENTS[block["type"]]
-        block_pins[block["id"]] = component["pinDomains"]
-        if "initial" in block:
-            _validate_initial(block, component)
+        _validate_block(block, used_ids, names)
+        if block["type"] == "Subsystem":
+            pins = _validate_level(block["diagram"], used_ids)
+        elif block["type"] == "Port":
+            if root:
+                raise ValueError(tr("server.portOutside"))
+            if "domain" in block and (not isinstance(block["domain"], str) or block["domain"] not in VARIABLE_UNITS):
+                raise ValueError(tr("server.portDomain"))
+            exposed[block["id"]] = block.get("domain")
+            pins = {"p": block.get("domain")}
+        else:
+            pins = COMPONENTS[block["type"]]["pinDomains"]
+        block_pins[block["id"]] = pins
 
+    _validate_connections(data["connections"], block_pins, used_ids)
+    return exposed
+
+
+def _validate_connections(connections, block_pins, used_ids):
     links = set()
-    for wire in data["connections"]:
+    for wire in connections:
         check_fields(wire, {"id", "from", "to"}, tr("server.wire"), optional={"points"})
         _check_id(wire["id"], used_ids)
         # Modelica connect(a, b) and connect(b, a) describe the same link.
@@ -265,8 +418,15 @@ def validate_diagram(data: object) -> dict:
                          for key in ("from", "to"))
         if len(link) == 1:
             raise ValueError(tr("server.samePin"))
-        if len({block_pins[block][pin] for block, pin in link}) != 1:
-            raise ValueError(tr("server.incompatiblePins"))
+        domains = {block_pins[block][pin] for block, pin in link}
+        # A chain of unassigned Ports has no physical domain until its first
+        # typed connection. A typed/untyped boundary must never be saved.
+        if None in domains and len(domains) > 1:
+            raise ValueError(tr("server.portDomain"))
+        if len(domains) != 1:
+            left, right = (tr("editor.category." + ("MultiBody" if d == "multibody" else d.title()))
+                           for d in sorted(domains))
+            raise ValueError(tr("server.incompatiblePins", left=left, right=right))
         if link in links:
             raise ValueError(tr("server.duplicateWire"))
         links.add(link)
@@ -276,4 +436,45 @@ def validate_diagram(data: object) -> dict:
         for point in points:
             check_fields(point, {"x", "y"}, tr("server.waypoint"))
             _position(point, tr("server.waypoint"))
+
+
+def validate_diagram(data: object) -> dict:
+    """Return a validated diagram unchanged, or raise ValueError."""
+    _validate_level(data, set(), root=True)
     return data
+
+
+def active_blocks(diagram):
+    """Include routing blocks, but never enter a commented subsystem."""
+    return [block for block in diagram["blocks"] if not block.get("commented")]
+
+
+def physical_blocks(diagram, prefix=""):
+    """Yield physical components with their qualified names, leaving the JSON local."""
+    for block in active_blocks(diagram):
+        if block["type"] == "Subsystem":
+            yield from physical_blocks(block["diagram"], prefix + block["name"] + ".")
+        elif block["type"] != "Port":
+            yield {**block, "name": prefix + block["name"]} if prefix else block
+
+
+def python_paths(diagram):
+    """Map qualified diagram names to safe attribute paths in generated Python."""
+    paths = {}
+
+    def visit(level, prefix, attributes):
+        blocks = active_blocks(level)
+        used = {b["name"] for b in blocks}
+        for block in blocks:
+            name = field = block["name"]
+            if keyword.iskeyword(field) or field.startswith("__") or field == "_field":
+                field = "_Block_" + field
+                while field in used:
+                    field = "_Block_" + field
+                used.add(field)
+            paths[prefix + name] = attributes + field
+            if block["type"] == "Subsystem":
+                visit(block["diagram"], prefix + name + ".", attributes + field + ".")
+
+    visit(diagram, "", "")
+    return paths

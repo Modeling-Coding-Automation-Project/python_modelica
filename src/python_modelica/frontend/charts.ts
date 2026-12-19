@@ -1,4 +1,4 @@
-import { isFlow, nameOf, quantityKey, Signal } from './results.js';
+import { isFlow, nameOf, quantities, quantityKey, Signal, withUnit } from './results.js';
 import { Axes, NativePlot, nearestIndex, Scale } from './native-plot.js';
 import { PlotSamples } from './plot-samples.js';
 import { plotlySource, recovery } from './plotly-loader.js';
@@ -7,7 +7,7 @@ import { language, t } from './i18n.js';
 
 export type Arrangement = 'stack' | 'side' | 'overlay' | 'individual';
 export interface Style { color: string; dash: string; marker: string; label: string }
-export type Series = Signal & Style & { values: Float64Array };
+export type Series = Signal & Style & { signalKey: string; values: Float64Array };
 export interface Axis { title: string; values: Float64Array; key?: string }
 export const number = (n: number) => String(+n.toPrecision(7));
 
@@ -31,21 +31,61 @@ declare const Plotly: {
 type Panel = { el: Graph; lines: Series[]; samples: PlotSamples[]; traces: Options[]; layout: Options; title: string };
 const colors = ['#e44255', '#2467e7'];
 
+function plotPosition(el: Graph, event: MouseEvent) {
+  const axes = el.native?.axes ?? el._fullLayout;
+  if (!axes) return;
+  const rect = el.getBoundingClientRect();
+  const x = (event.clientX - rect.left - axes.xaxis._offset) / axes.xaxis._length;
+  const y = 1 - (event.clientY - rect.top - axes.yaxis._offset) / axes.yaxis._length;
+  if (x >= 0 && x <= 1 && y >= 0 && y <= 1) return { axes, x, y };
+}
+
+// The right-hand axis carries the through variable. Position and angle
+// keep their own panels so that neither shares an axis with velocity.
+const overlays = [['V', 'A'], ['K', 'W'], ['m'], ['m/s', 'N'], ['rad'], ['rad/s', 'N·m'], ['']];
+const pairTitles = {
+  electrical: 'viewer.mixed', thermal: 'viewer.thermalPair',
+  translational: 'viewer.translationalPair', rotational: 'viewer.rotationalPair',
+  multibody: 'editor.controller.quaternion',
+};
+
 function groupLines(lines: Series[], arrangement: Arrangement) {
-  if (arrangement === 'individual') return lines.map(s => [s]);
-  // Overlay pairs share one panel per physical domain, with flow on the right.
-  const pairs = [['v', 'i'], ['T', 'Q_flow']];
-  const groups = arrangement === 'overlay' ? pairs : pairs.flat().map(q => [q]);
-  return groups.map(group => lines.filter(s => group.includes(s.quantity))).filter(group => group.length);
+  // A quaternion always occupies one panel of its own, even in unit-based layouts.
+  const separate = new Map<string, Series[]>();
+  for (const line of lines) {
+    if (arrangement !== 'individual' && !line.components) continue;
+    const group = separate.get(line.signalKey);
+    if (group) group.push(line);
+    else separate.set(line.signalKey, [line]);
+  }
+  if (arrangement === 'individual') return [...separate.values()];
+  const groups = arrangement === 'overlay' ? overlays : Object.keys(quantities).map(unit => [unit]);
+  const panels = groups.map(group => lines.filter(s => !s.components && !s.parameter && group.includes(s.unit)));
+  // A parameter symbol can have different meanings, even with the same unit
+  // (e.g. voltage and amplitude). Group by a fixed locale across language changes.
+  const parameters = new Map<string, Series[]>();
+  for (const line of lines) {
+    if (!line.parameter) continue;
+    const key = line.quantity + ' ' + withUnit(t(quantityKey(line), {}, 'en'), line.unit);
+    const group = parameters.get(key);
+    if (group) group.push(line);
+    else parameters.set(key, [line]);
+  }
+  return [...panels.filter(group => group.length), ...separate.values(), ...parameters.values()];
 }
 
 function panelName(lines: Series[]) {
   const [first] = lines;
-  if (lines.some(s => s.unit !== first.unit)) {
-    return t(lines.some(s => s.quantity === 'T') ? 'viewer.thermalPair' : 'viewer.mixed');
+  if (!first.parameter && lines.some(s => s.unit !== first.unit)) {
+    return t(pairTitles[quantities[first.unit].domain]);
   }
-  const key = lines.some(s => s.difference !== first.difference) ? 'viewer.temperatures' : quantityKey(first);
-  return t(key) + ' [' + first.unit + ']';
+  if (!first.parameter && lines.some(s => s.quantity !== first.quantity)
+      && lines.some(s => s.type === 'ContactForce')) {
+    return withUnit(t(quantities[first.unit].label), first.unit);
+  }
+  const both = lines.some(s => s.difference !== first.difference);
+  const key = both && first.unit === 'K' ? 'viewer.temperatures' : quantityKey(first, !both && first.difference);
+  return withUnit(t(key), first.unit);
 }
 
 const styleTitle = (line: Series) => t('viewer.editStyle', { name: nameOf(line) });
@@ -61,9 +101,9 @@ function trace(line: Series, samples: PlotSamples, secondary: boolean): Options 
   return {
     type: 'scatter', ...samples.view(), name: escape(line.label),
     yaxis: secondary ? 'y2' : 'y', mode: markers ? 'lines+markers' : 'lines',
-    line: { color: line.color, width: 2.3, dash: line.dash },
+    line: { color: line.color, width: 2.3, dash: line.dash, shape: samples.stepped ? 'hv' : 'linear' },
     marker: { color: line.color, symbol: line.marker || 'circle', size: 6, maxdisplayed: 100 },
-    hovertemplate: '%{y:.7~g} ' + line.unit + '<extra>%{fullData.name}</extra>',
+    hovertemplate: '%{y:.7~g}' + (line.unit ? ' ' + line.unit : '') + '<extra>%{fullData.name}</extra>',
   };
 }
 
@@ -100,7 +140,6 @@ export class Charts {
   private mode: 'zoom' | 'pan' = 'zoom';
   private measuring = false;
   private points: (number | undefined)[] = [];
-  private cursor = 0;
   private notified = false;
   private resize = new ResizeObserver(entries => {
     for (const entry of entries) {
@@ -110,7 +149,7 @@ export class Charts {
     }
   });
 
-  constructor(private edit: (key: string) => void) {
+  constructor(private edit: (signalKey: string, key: string) => void) {
     $('#zoom').onclick = () => this.setMode('zoom');
     $('#pan').onclick = () => this.setMode('pan');
     $('#fit').onclick = () => {
@@ -129,9 +168,6 @@ export class Charts {
     $('#measure').onclick = () => this.measure(!this.measuring);
     $('#exit-measure').onclick = () => this.measure(false);
     $('#reset-points').onclick = () => this.measure(true);
-    document.querySelectorAll<HTMLButtonElement>('[data-cursor]').forEach(button => {
-      button.onclick = () => this.selectCursor(Number(button.dataset.cursor));
-    });
   }
 
   private setMode(mode: 'zoom' | 'pan') {
@@ -207,13 +243,14 @@ export class Charts {
           });
         });
       }
-      el.on('plotly_click', event => {
-        const axis = el._fullLayout?.xaxis;
-        if (!this.measuring || !axis || !event.points.length) return;
+      // Plotly also counts right presses towards its double-click zoom reset.
+      el.addEventListener('mousedown', event => {
+        if (this.measuring && event.button === 2 && plotPosition(el, event)) event.stopPropagation();
+      }, { capture: true });
+      el.on('plotly_click', ({ event, points }) => {
+        if (event.button !== 0 || !points.length) return;
         // The click position is more current than Plotly's throttled hover sample.
-        const fraction = (event.event.clientX - el.getBoundingClientRect().left - axis._offset) / axis._length;
-        const [low, high] = axis.range;
-        this.pick(low + fraction * (high - low), event.points[0].pointNumber);
+        this.pick(el, event, 0, points[0].pointNumber);
       });
     } catch (error) {
       if (!el.isConnected) return;
@@ -229,16 +266,22 @@ export class Charts {
       badge.dataset.i18nTitle = 'viewer.svgHint';
       badge.title = t('viewer.svgHint');
       el.parentElement!.querySelector('h3')!.append(badge);
-      el.native = new NativePlot(el, this.x, lines, samples, x => this.pick(x), () => this.mode === 'pan');
+      el.native = new NativePlot(el, this.x, lines, samples, event => this.pick(el, event, 0), () => this.mode === 'pan');
     }
     this.resize.observe(el);
+    el.addEventListener('contextmenu', event => {
+      if (event.button === 2) this.pick(el, event, 1);
+    }, { capture: true });
     el.addEventListener('wheel', e => this.wheel(el, e), { capture: true, passive: false });
   }
 
-  private pick(x: number, initial = 0) {
+  private pick(el: Graph, event: MouseEvent, cursor: 0 | 1, initial = 0) {
     if (!this.measuring) return;
-    this.points[this.cursor] = nearestIndex(this.x, x, initial);
-    this.selectCursor(1 - this.cursor);
+    const position = plotPosition(el, event);
+    if (!position) return;
+    if (event.type === 'contextmenu') event.preventDefault();
+    const [low, high] = position.axes.xaxis.range;
+    this.points[cursor] = nearestIndex(this.x, low + position.x * (high - low), initial);
     this.updatePoints();
   }
 
@@ -249,6 +292,7 @@ export class Charts {
     const title = panelName(lines);
     const card = document.createElement('section');
     card.className = 'plot-card';
+    if (lines[0].components) card.classList.add('quaternion-panel');
     if (individualIndex !== undefined) {
       // Fill each 3×3 grid down columns, then start a new grid below it.
       const row = Math.floor(individualIndex / 9) * 3 + individualIndex % 3;
@@ -263,17 +307,19 @@ export class Charts {
     for (const line of lines) {
       const button = document.createElement('button');
       button.title = styleTitle(line);
-      const label = mixed ? line.label + ' [' + line.unit + ']' : line.label;
+      const label = mixed ? withUnit(line.label, line.unit) : line.label;
       button.innerHTML = '<i></i><span>' + escape(label) + '</span>';
       button.querySelector('i')!.style.background = line.color;
-      button.onclick = () => this.edit(line.key);
+      button.onclick = () => this.edit(line.signalKey, line.key);
       card.querySelector('.legend')!.append(button);
     }
     const el = document.createElement('div') as Graph;
     el.className = 'plot';
     card.append(el);
     this.container.append(card);
-    const samples = lines.map(s => new PlotSamples(this.x.values, s.values));
+    // Hold discrete signals until the next sample when plotting against time.
+    const samples = lines.map(s => new PlotSamples(this.x.values, s.values,
+      !this.x.key && (s.parameter || (s.type === 'PulseGenerator' && s.quantity === 'v'))));
     const traces = lines.map((s, i) => trace(s, samples[i], mixed && isFlow(s)));
     const layout: Options = {
       autosize: true, showlegend: false, dragmode: this.mode,
@@ -308,12 +354,10 @@ export class Charts {
 
   // Match the reference plotter: horizontal wheel zoom is shared by all panels.
   private wheel(el: Graph, event: WheelEvent) {
-    const axes = el.native?.axes ?? el._fullLayout;
-    if (!axes || event.ctrlKey || event.metaKey) return;
-    const rect = el.getBoundingClientRect();
-    const x = (event.clientX - rect.left - axes.xaxis._offset) / axes.xaxis._length;
-    const y = 1 - (event.clientY - rect.top - axes.yaxis._offset) / axes.yaxis._length;
-    if (x < 0 || x > 1 || y < 0 || y > 1) return;
+    if (event.ctrlKey || event.metaKey) return;
+    const position = plotPosition(el, event);
+    if (!position) return;
+    const { axes, x, y } = position;
     event.preventDefault();
     const scale = (axis: Scale, position: number): [number, number] => {
       const [lo, hi] = axis.range;
@@ -346,17 +390,9 @@ export class Charts {
   private measure(on: boolean) {
     this.measuring = on;
     this.points = [];
-    this.selectCursor(0);
     $('#measure').setAttribute('aria-pressed', String(on));
     $('#readout').hidden = !on;
     this.updatePoints();
-  }
-
-  private selectCursor(index: number) {
-    this.cursor = index;
-    document.querySelectorAll<HTMLElement>('[data-cursor]').forEach(button => {
-      button.setAttribute('aria-pressed', String(Number(button.dataset.cursor) === index));
-    });
   }
 
   private updatePoints() {
@@ -383,7 +419,7 @@ export class Charts {
     };
     $('#values').innerHTML = `<thead><tr><th>${t('viewer.variable')}</th><th>C1</th><th>C2</th>
       <th>${t('viewer.difference')}</th></tr></thead><tbody>` +
-      row(this.x.title, this.x.values, true) + this.lines.map(s => row(s.label + ' [' + s.unit + ']', s.values)).join('') + '</tbody>';
+      row(this.x.title, this.x.values, true) + this.lines.map(s => row(withUnit(s.label, s.unit), s.values)).join('') + '</tbody>';
   }
 
   csv(filename: string, time: Float64Array) {
@@ -406,7 +442,7 @@ export class Charts {
     const header = () => `<!doctype html><html lang="${language()}"><meta charset="utf-8"><title>${escape(filename)}</title>`;
     if (this.panels.some(p => p.el.native)) {
       const body = this.panels.map(({ el, lines, title }) => {
-        const labels = lines.map(s => `<span style="color:${s.color}">${escape(s.label)} [${s.unit}]</span>`);
+        const labels = lines.map(s => `<span style="color:${s.color}">${escape(withUnit(s.label, s.unit))}</span>`);
         return `<h3>${title} &nbsp; ${labels.join(' &nbsp; ')}</h3>` + el.querySelector('svg')!.outerHTML;
       }).join('');
       saveFile(filename + '.html', header() + '<style>svg{max-width:100%;height:auto}</style>' + body, 'text/html');

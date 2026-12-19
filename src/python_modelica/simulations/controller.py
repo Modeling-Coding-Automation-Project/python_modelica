@@ -7,7 +7,10 @@ import runpy
 
 import numpy as np
 
-from ..blocks.electrical import WRITE_ALIASES, controller_body, validate_parameter
+from ..blocks.electrical import (
+    HARD_STOPS, controller_body, physical_blocks, python_paths, validate_parameter,
+    validate_stop_bounds, write_parameter,
+)
 from ..i18n import tr
 from .settings import controller_stride
 
@@ -18,29 +21,36 @@ class ControllerSpec:
     writes: tuple[str, ...]
     defaults: tuple[float, ...]
     targets: tuple[tuple[str, str, str], ...]
+    paths: dict[str, str]
     code: str = ""
 
 
 def controller_spec(diagram: dict) -> ControllerSpec | None:
     """Use the same argument and return order for generation and execution."""
     reads, writes, defaults, targets = [], [], [], []
-    for block in diagram["blocks"]:
+    paths = {}
+    attributes = python_paths(diagram)
+    for block in physical_blocks(diagram):
         signals = block.get("controller", {})
         name, kind = block["name"], block["type"]
+        path = attributes[name]
+        for keys in signals.values():
+            for key in keys:
+                paths[f"{name}_{key}"] = f"{path}.{key}"
         reads.extend(f"{name}_{key}" for key in signals.get("read", []))
         for key in signals.get("write", []):
             writes.append(f"{name}_{key}")
-            parameter = key.upper() if key == WRITE_ALIASES.get(kind) else key
+            parameter = write_parameter(kind, key)
             defaults.append(float(block["parameters"][parameter]))
             targets.append((kind, name, parameter))
     if not reads and not writes:
         return None
-    # Python mangles __foo inside Controller, potentially merging two distinct signals.
-    signals = set(reads + writes)
+    # Only root signals are bare Python identifiers inside Controller.
+    signals = {name for name in paths if "." not in name}
     for signal in signals:
         if signal.startswith("__") and "_Controller" + signal in signals:
             raise ValueError(tr("server.signalCollision", signal=signal))
-    return ControllerSpec(tuple(reads), tuple(writes), tuple(defaults), tuple(targets),
+    return ControllerSpec(tuple(reads), tuple(writes), tuple(defaults), tuple(targets), paths,
                           controller_body(diagram))
 
 
@@ -57,6 +67,10 @@ class ControllerRuntime:
         self._step = controller().step
         self._reads = reads
         self._targets = targets
+        # Record the parameter actually written, including DC setpoints V and I.
+        self.write_names = tuple(f"{name}_{key}" for _, name, key in targets)
+        self._stop_bounds = {name for kind, name, key in targets
+                             if kind in HARD_STOPS and key in ("lower", "upper")}
         self._period = period
         self._required_nonzero = required_nonzero
 
@@ -77,20 +91,23 @@ class ControllerRuntime:
         if len(values) != len(self._targets):
             raise ValueError(tr("server.controllerOutputs", count=len(self._targets)))
         updates = {}
-        for (kind, name, key), value in zip(self._targets, values, strict=True):
+        for (kind, name, key), member, value in zip(self._targets, self.write_names, values, strict=True):
             if key == "control" and isinstance(value, (bool, np.bool_)):
                 value = int(value)
             if isinstance(value, bool) or not isinstance(value, Real):
                 raise ValueError(tr("server.controllerValue", name=name, field=key))
             value = float(value)
             validate_parameter(kind, name, key, value)
-            member = f"{name}_{key}"
             if value != 0 and member in simulator.fixed_zeros:
                 raise ValueError(tr("server.controllerFixedZero", name=name, field=key))
             if getattr(simulator, member) != value:
                 updates[member] = value
         # Validate the simultaneous command, including the switch's new
         # position when control and Ron or Goff change on the same tick.
+        for name in self._stop_bounds:
+            lower, upper = f"{name}_lower", f"{name}_upper"
+            validate_stop_bounds(name, updates.get(lower, getattr(simulator, lower)),
+                                 updates.get(upper, getattr(simulator, upper)))
         for member in self._required_nonzero:
             if updates.get(member, getattr(simulator, member)) != 0:
                 continue

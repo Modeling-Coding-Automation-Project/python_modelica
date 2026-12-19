@@ -1,0 +1,139 @@
+{% from "language.html" import attr, label, picker, tip %}
+<!doctype html>
+<html lang="{{ lang }}">
+<head>
+  <meta charset="utf-8">
+  <script type="application/json" id="messages">{{ messages | tojson }}</script>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-i18n="mechanism.title">{{ tr('mechanism.title') }}</title>
+  <link rel="icon" type="image/jpeg" href="/static/logo.jpeg">
+  <link rel="stylesheet" href="/static/editor.css">
+  <link rel="stylesheet" href="/static/mechanism.css">
+  <script type="module" src="/static/build/mechanism.js"></script>
+</head>
+<body class="mechanism">
+  <header>
+    <div class="menubar">
+      <div class="brand"><img src="/static/logo.jpeg" alt="" width="42" height="42"><span>Python Modelica</span></div>
+      <div class="divider"></div>
+      <h1>{{ label('mechanism.title') }}</h1>
+    </div>
+    <div class="project">
+      <label><i data-icon="folder"></i>
+        <select id="project" {{ attr('aria-label', 'ui.project') }}>
+          <option value="" data-i18n="mechanism.latest">{{ tr('mechanism.latest') }}</option>
+        </select>
+      </label>
+      <button id="refresh" {{ tip('mechanism.reload') }}><i data-icon="refresh"></i></button>
+    </div>
+    <div class="actions">
+      {{ picker(lang) }}
+      <button id="guide" {{ tip('mechanism.guide') }}><i data-icon="help"></i></button>
+    </div>
+  </header>
+  <main>
+    <section class="toolbar" {{ attr('aria-label', 'mechanism.viewport') }}>
+      <button id="toggle-parts" {{ tip('mechanism.parts') }} aria-controls="parts" aria-expanded="true">
+        <i data-icon="leftPanel"></i>{{ label('mechanism.parts') }}
+      </button>
+      <div class="divider"></div>
+      <button id="focus-body" {{ tip('mechanism.focusBody') }} disabled>
+        <i data-icon="fit"></i>{{ label('mechanism.focusBody') }}<kbd>F</kbd>
+      </button>
+      <button id="follow" {{ tip('mechanism.follow') }} aria-pressed="false" disabled><i data-icon="link"></i></button>
+      <div class="divider"></div>
+      <button id="focus-origin" {{ tip('mechanism.focusOrigin') }}>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/>
+        </svg>{{ label('mechanism.focusOrigin') }}<kbd>O</kbd>
+      </button>
+      <button id="fit" {{ tip('mechanism.fit') }}><i data-icon="zoom"></i>{{ label('mechanism.fit') }}</button>
+      <button id="grid" {{ tip('mechanism.grid') }} aria-pressed="true"><i data-icon="grid"></i></button>
+      <button id="proxies" {{ tip('mechanism.proxies') }} aria-pressed="false" hidden>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+          <circle cx="12" cy="10" r="8"/><ellipse cx="12" cy="10" rx="3.5" ry="8"/>
+          <ellipse cx="12" cy="10" rx="8" ry="3"/><path d="M2 21h20"/>
+        </svg>{{ label('mechanism.proxies') }}
+      </button>
+      <div class="camera-controls">
+        <div class="view-directions" role="group" {{ attr('aria-label', 'mechanism.lookDirection') }}>
+          {% for axis in 'XYZ' %}
+          <button id="look-{{ axis | lower }}" {{ tip('mechanism.look' + axis) }}>+{{ axis }}</button>
+          <button id="look-negative-{{ axis | lower }}" {{ tip('mechanism.lookNegative' + axis) }}>−{{ axis }}</button>
+          {% endfor %}
+        </div>
+        <label><i data-icon="camera"></i>{{ label('mechanism.cameraSpeed') }}
+          <select id="camera-speed" {{ attr('aria-label', 'mechanism.cameraSpeed') }}>
+            {% for speed in [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50, 100, 500, 1000] %}
+            <option value="{{ speed }}" {{ 'selected' if speed == 2 }}>{{ speed }} m/s</option>
+            {% endfor %}
+          </select>
+        </label>
+      </div>
+    </section>
+    <aside id="parts" {{ attr('aria-label', 'mechanism.parts') }}>
+      <h2><i data-icon="blocks"></i>{{ label('mechanism.parts') }}<small id="part-count"></small></h2>
+      <div id="part-list">
+        <section hidden>
+          <h3><i data-icon="box"></i>{{ label('mechanism.body') }}</h3>
+          <div id="body-list"></div>
+        </section>
+        <section hidden>
+          <h3><i data-icon="link"></i>{{ label('editor.category.Joints') }}</h3>
+          <div id="joint-list"></div>
+        </section>
+        <section hidden>
+          <h3><i data-icon="bolt"></i>{{ label('editor.category.MechanicalSources') }}</h3>
+          <div id="source-list"></div>
+        </section>
+        <div id="subsystem-list"></div>
+      </div>
+      <section id="poses" hidden>
+        <h3><i data-icon="measure"></i>{{ label('mechanism.world') }}</h3>
+        <div id="part-details"></div>
+        <p class="muted" id="choose-part">{{ label('mechanism.choose') }}</p>
+      </section>
+    </aside>
+    <div id="stage">
+      <canvas id="viewport" tabindex="0" {{ attr('aria-label', 'mechanism.viewport') }}></canvas>
+      <canvas id="joint-markers" aria-hidden="true"></canvas>
+      <canvas id="compass" width="208" height="208" aria-hidden="true"></canvas>
+      <div id="empty-model" role="status"><i data-icon="box"></i><h2>{{ tr('ui.loading') }}</h2><p></p></div>
+      <div id="warning" role="alert" hidden></div>
+    </div>
+    <section class="transport" {{ attr('aria-label', 'mechanism.play') }}>
+      <button id="play" class="primary" {{ tip('mechanism.play') }} disabled>
+        <i data-icon="play"></i><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg>
+        <span>{{ tr('mechanism.play') }}</span>
+      </button>
+      <button id="stop" {{ tip('mechanism.stop') }} disabled>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
+        {{ label('mechanism.stop') }}
+      </button>
+      <output id="time" for="seek">0.000 s</output>
+      <input id="seek" type="range" min="0" max="0" step="any" value="0" disabled {{ attr('aria-label', 'mechanism.seek') }}>
+      <span id="duration">0.000 s</span>
+      <select id="playback-speed" {{ tip('mechanism.playbackSpeed') }} disabled>
+        {% for rate in [0.01, 0.1, 0.25, 0.5, 1, 2, 5, 10] %}
+        <option value="{{ rate }}" {{ 'selected' if rate == 1 }}>{{ rate }}×</option>
+        {% endfor %}
+      </select>
+    </section>
+  </main>
+  <footer>
+    <span id="status" role="status"><b></b><span>{{ tr('ui.loading') }}</span></span>
+    <span id="no-results" hidden>{{ label('mechanism.noResults') }}</span>
+    <span class="hint">{{ label('mechanism.hint') }}</span>
+  </footer>
+  <dialog id="dialog">
+    <div class="dialog-heading"><h2>{{ label('mechanism.guide') }}</h2>
+      <button id="cancel-x" {{ tip('ui.close') }}><i data-icon="x"></i></button>
+    </div>
+    <section class="guide">
+      {% for key in ['move', 'zoom', 'look', 'select', 'subsystems', 'axes', 'loads', 'timeline'] %}
+      <p>{{ label('mechanism.' + key) }}</p>
+      {% endfor %}
+    </section>
+  </dialog>
+</body>
+</html>

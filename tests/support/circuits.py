@@ -3,6 +3,7 @@
 from copy import deepcopy
 
 from src.python_modelica.blocks.electrical import CATALOG
+from src.python_modelica.simulations.settings import DEFAULT_SETTINGS
 
 
 def circuit(*names, wires=()):
@@ -25,6 +26,7 @@ def circuit(*names, wires=()):
 
     return {
         "version": 1,
+        "settings": DEFAULT_SETTINGS.copy(),
         "blocks": [block(name) for name in names],
         "connections": [
             {"id": f"wire{j}", "from": pin(a), "to": pin(b)}

@@ -1,0 +1,101 @@
+"""Read-only observations inside a physical step, using adaptive dense output."""
+
+from copy import copy, deepcopy
+
+import numpy as np
+
+from ..i18n import tr
+
+
+class IntervalSamples:
+    """Collect scalar and spatial solutions on the same interior logging grid.
+
+    Integrators may split at different pulse edges, contact limits, or run in
+    parallel. Each writes only its own state columns. No interpolated point
+    becomes an integration boundary or a controller/drive update.
+    """
+
+    def __init__(self, simulator, times, variables):
+        self.times = times
+        self.variables = variables
+        self.start = simulator.time
+        self.view = view = copy(simulator)
+        # Generated attribute setters also write into the subsystem tree.
+        if hasattr(view, "components"):
+            view.components = deepcopy(simulator.components)
+        if view.motor_specs:
+            # Filter time is relative to the real left boundary, even when
+            # the output equations evaluate a different observation time.
+            view._motor_torque = simulator._motor_torque
+        initial = [getattr(view, name) for name in view.state_names]
+        self.states = np.tile(np.asarray(initial, dtype=float), (len(times), 1))
+        if view._mechanism is not None:
+            system = view._mechanism = copy(simulator._mechanism)
+            system.state = copy(system.state)
+            self.motions = np.tile(system.state.y, (len(times), 1))
+            self.cuts = [copy(joint) for joint in system.cuts]
+        if view._coupling is not None:
+            boundary = view._coupling = copy(simulator._coupling)
+            boundary.system = view._mechanism
+            if hasattr(boundary, "drives"):
+                boundary.origin = boundary.origin.copy()
+                boundary.drives = {i: copy(line) for i, line in boundary.drives.items()}
+
+    @staticmethod
+    def _collect(method, times, store):
+        def advance(rate, start, state, end):
+            lo, hi = times.searchsorted([start, end], side="right")
+            if lo == hi:
+                return method(rate, start, state, end)
+
+            def observe(interpolate):
+                store(slice(lo, hi), interpolate(times[lo:hi]).T)
+
+            return method(rate, start, state, end, observe=observe)
+
+        return advance
+
+    def scalar(self, method, indices):
+        def store(rows, values):
+            self.states[rows, slice(None) if indices is None else indices] = values
+
+        return self._collect(method, self.times, store)
+
+    def spatial(self, method):
+        # The standalone multibody integrator uses local interval time.
+        def store(rows, values):
+            self.motions[rows] = values
+
+        return self._collect(method, self.times - self.start, store)
+
+    def coupled(self, method, indices, n, keep):
+        def store(rows, values):
+            self.states[rows, indices] = values[:, :n]
+            self.motions[rows, keep] = values[:, n:]
+
+        return self._collect(method, self.times, store)
+
+    def record(self):
+        """Reconstruct observables with the commands held during this step."""
+        view = self.view
+        system = view._mechanism
+        for i, time in enumerate(self.times):
+            view.time = self.start
+            for name, value in zip(view.state_names, self.states[i], strict=True):
+                setattr(view, name, float(value))
+            if system is not None:
+                system.state.y = self.motions[i]
+                system.state.normalize(system.state.y)
+                system.cuts = [copy(joint) for joint in self.cuts]
+                if view._coupling is not None:
+                    view._coupling.sample(view, at=time)
+                if system.cuts:
+                    system._observe_cuts(system.state.y, time - self.start)
+                for key, value in system.observations().items():
+                    setattr(view, key, value)
+            view.time = time
+            view._update_outputs()
+            for name, values in self.variables.items():
+                values[i] = getattr(view, name)
+        if any(not np.isfinite(values).all() for values in self.variables.values()):
+            raise FloatingPointError(tr("server.nonfiniteResult"))

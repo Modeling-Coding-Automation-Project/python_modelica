@@ -12,24 +12,34 @@
 
 | 場所 | 内容 |
 | --- | --- |
-| [blocks/electrical.py](../../src/python_modelica/blocks/electrical.py) | 電気部品と熱部品の定義、端子の接続可否・パラメータ・初期値と回路図の検証 |
+| [blocks/electrical.py](../../src/python_modelica/blocks/electrical.py) | 物理部品のカタログ、端子の接続可否・パラメータ・初期値と回路図の検証 |
 | [blocks/physical.py](../../src/python_modelica/blocks/physical.py) | 配線から接続点を特定し、[方程式の導出用テンプレート](../../src/python_modelica/templates/diagram_to_sympy_physical.py.jinja)からプロジェクトの `diagram_to_sympy_physical.py` を生成 |
 | [blocks/diode.py](../../src/python_modelica/blocks/diode.py) | ダイオードの指数特性、直線近似と逆算に使う数値処理 |
 | [blocks/diode_symbolic.py](../../src/python_modelica/blocks/diode_symbolic.py) | ダイオードの SymPy 式の識別と配列計算用の関数 |
-| [simulations/settings.py](../../src/python_modelica/simulations/settings.py) | 時間刻み、終了時刻、ソルバー、制御周期の設定と検証 |
+| [blocks/radiation_symbolic.py](../../src/python_modelica/blocks/radiation_symbolic.py)・[radiation.py](../../src/python_modelica/blocks/radiation.py) | 放射を含む熱収支から温度の式を抽出し、非負の絶対温度を求める処理 |
+| [blocks/mechanics.py](../../src/python_modelica/blocks/mechanics.py) | 並進運動・回転運動の独立な座標の選択と各端子の運動の対応付け |
+| [blocks/multibody.py](../../src/python_modelica/blocks/multibody.py) | 3 次元のフレームを使う部品の定義、慣性テンソル・軸方向・姿勢の検証 |
+| [simulations/multibody.py](../../src/python_modelica/simulations/multibody.py) | 全域木の選択、閉路の組立、拘束と運動方程式の同時求解、位置・速度の補正 |
+| [simulations/spatial_symbolic.py](../../src/python_modelica/simulations/spatial_symbolic.py) | Newton–Euler 方程式とジョイントの拘束式の導出、NumPy 用の式生成 |
+| [simulations/spatial.py](../../src/python_modelica/simulations/spatial.py)・[joints.py](../../src/python_modelica/simulations/joints.py) | フレームの相対運動とヤコビ行列、各ジョイントの運動と測定 |
+| [simulations/contact.py](../../src/python_modelica/simulations/contact.py) | 接触するボディと平面の特定、法線力と摩擦力、接触時の刻み制限 |
+| [simulations/contact_geometry.py](../../src/python_modelica/simulations/contact_geometry.py) | ボディの形状と寸法から接触点、法線、符号付き隙間を計算 |
+| [simulations/settings.py](../../src/python_modelica/simulations/settings.py) | 時間刻み・基準周期、出力間隔、終了時刻、積分法、最大ステップサイズと許容誤差、制御周期、重力加速度の設定と検証 |
+| [simulations/pulse.py](../../src/python_modelica/simulations/pulse.py) | パルス生成器の出力と、電圧の切り替わりに合わせた積分区間の分割 |
 | [simulations/controller.py](../../src/python_modelica/simulations/controller.py) | Read・Write の順序と変数の対応、制御時刻での呼び出し、書き込み値の検証 |
 | [controller_codegen.py](../../src/python_modelica/controller_codegen.py) | [controller.py の初期生成](../../src/python_modelica/templates/controller.py.jinja)とユーザー処理を保持した引数・戻り値の更新 |
 | [simulations/solver.py](../../src/python_modelica/simulations/solver.py) | 解の一意性の判定、微分項の分離、NumPy の計算式への変換、[数値モデルの生成](../../src/python_modelica/templates/sympy_physical_simulator.py.jinja) |
-| [simulations/simulator.py](../../src/python_modelica/simulations/simulator.py) | 生成したモデルに共通の初期化、時刻管理、`step()`、前進オイラー法と4次ルンゲ・クッタ法 |
+| [simulations/simulator.py](../../src/python_modelica/simulations/simulator.py) | 生成したモデルに共通の初期化、時刻管理、`step()`、固定・可変ステップの積分 |
+| [simulations/sampling.py](../../src/python_modelica/simulations/sampling.py) | 可変ステップの補間式から記録時刻の状態量を求め、制御や遅延の履歴を進めずに出力値を計算 |
 | [simulations/runner.py](../../src/python_modelica/simulations/runner.py) | プロジェクトの [run.py](../../src/python_modelica/templates/run.py.jinja) から呼ぶ処理。数値モデルの更新判定、各時刻の値の記録、NPZ 保存、実行結果の表示 |
-| [simulations/progress.py](../../src/python_modelica/simulations/progress.py) | 実行中の計算済みステップ数と総ステップ数を Python の子プロセスから Flask に渡す処理 |
+| [simulations/progress.py](../../src/python_modelica/simulations/progress.py) | 計算済みのステップ数と全ステップ数を Python の子プロセスから Flask に渡す処理 |
 | [simulations/results.py](../../src/python_modelica/simulations/results.py) | 可視化画面専用の読み取り API。プロジェクトの検索、NPZ の検証と変数の取り出し |
 | [codegen.py](../../src/python_modelica/codegen.py) | Jinja テンプレートからの Python コード生成と構文チェック。[リポジトリへのパス](../../src/python_modelica/templates/project_path.py.jinja)を実行用のファイルに設定 |
 | [validation.py](../../src/python_modelica/validation.py) | 回路図とシミュレーション設定で共通の必須項目と数値の検証 |
 
-数値モデル `sympy_physical_simulator.py` には回路ごとの式、変数、物理パラメータ、初期値、計算条件が入ります。積分には生成時に選んだ `simulations/simulator.py` の関数を使います。回路を編集したときの[再生成と実行の手順](../reference/simulation.md#runpy-で実行する)も参照してください。
+数値モデル `sympy_physical_simulator.py` にはモデルごとの式、変数、物理パラメータ、初期値、計算条件が入ります。生成クラスが継承する `PhysicalSimulator.step()` が `time_step`（固定では時間刻み、可変では基準周期）ずつ計算を進めます。可変ステップの[出力間隔](../reference/simulation.md#結果の記録)は `output_interval` で指定します。マルチボディを含む場合は `MultibodySystem.step()` が剛体の運動を計算します。[数値モデルの再生成と実行の手順](../reference/simulation.md#runpy-で実行する)も参照してください。
 
-従来の生成コマンドは [src/solve_sympy_physical.py](../../src/solve_sympy_physical.py) で実行できます。[src/simulation_runner.py](../../src/simulation_runner.py) は以前の `run.py` などからの呼び出しに対応します。新しい Python コードで数値計算を行う場合は [simulations パッケージを直接利用](../reference/python-api.md#シミュレーションを実行する)します。
+コマンドラインから数値モデルを生成するには [src/solve_sympy_physical.py](../../src/solve_sympy_physical.py) を使います。Python コードから数値計算を行う場合は [simulations パッケージを直接利用](../reference/python-api.md#シミュレーションを実行する)します。
 
 ### エディターと可視化画面
 
@@ -37,20 +47,30 @@
 | --- | --- |
 | [app.py](../../src/python_modelica/app.py) | Flask アプリの初期化、TypeScript のビルド、起動オプション |
 | [projects.py](../../src/python_modelica/projects.py) | プロジェクトの保存・復元と HTTP API |
+| [mechanism.py](../../src/python_modelica/mechanism.py) | 機構ビューア用のプロジェクト一覧、初期姿勢・接触形状・計算結果の配信 |
+| [mechanism.ts](../../src/python_modelica/frontend/mechanism.ts)・[mechanism-scene.ts](../../src/python_modelica/frontend/mechanism-scene.ts)・[mechanism-render.ts](../../src/python_modelica/frontend/mechanism-render.ts) | 機構ビューアの操作、位置と姿勢の補間、カメラと 3D 描画 |
+| [mechanism-parts.ts](../../src/python_modelica/frontend/mechanism-parts.ts)・[mechanism-markers.ts](../../src/python_modelica/frontend/mechanism-markers.ts) | パーツの複数選択、ワールド座標の表示、ジョイントの座標軸と駆動源の作用点・方向の投影 |
+| [subsystem-tree.ts](../../src/python_modelica/frontend/subsystem-tree.ts) | 機構ビューアと波形表示で、階層名を含むブロック名からサブシステムのツリーを構築 |
 | [results.ts](../../src/python_modelica/frontend/results.ts) | 波形の分割受信、再試行と再利用 |
 | [plot-samples.ts](../../src/python_modelica/frontend/plot-samples.ts) | 大きな波形の表示範囲に応じた描画点の選択 |
 | [viewer.ts](../../src/python_modelica/frontend/viewer.ts)・[charts.ts](../../src/python_modelica/frontend/charts.ts) | 変数選択、結果の更新、Plotly によるグラフ表示と計測 |
 | [editor.py](../../src/python_modelica/editor.py) | Python からブラウザへの表示コマンドの配信、プロジェクトの問い合わせと実行完了の通知 |
-| [examples.ts](../../src/python_modelica/frontend/examples.ts) | [例の回路図](../../src/python_modelica/examples/)からサムネイルを生成し、エディター内の選択ダイアログで分野ごとに横並びに表示 |
+| [examples.ts](../../src/python_modelica/frontend/examples.ts) | [例の回路図](../../src/python_modelica/examples/)と[機構ビューアの画像](../../src/python_modelica/static/examples/)を使い、例のカードを分野ごとに表示 |
 | [frontend/](../../src/python_modelica/frontend/) | TypeScript による作図、入力、ファイル操作 |
 | [templates/](../../src/python_modelica/templates/)・[static/](../../src/python_modelica/static/) | 画面の HTML、スタイル、アイコン |
 | [tests/](../../tests/) | [機能別のテストと共通処理](#テスト) |
 
+### Example のサムネイル
+
+機構ビューアの 3D 表示部分を撮影し、例の JSON と同じファイル名で `src/python_modelica/static/examples/` に PNG 画像を置きます。例えば `four_bar.json` には `four_bar.png` を使います。画像の表示領域は約 16 対 9 です。画面幅によって周囲が少し切れるため、機構の端に余白を残して撮影します。
+
+エディターの起動時に同名の PNG があるかを確認し、画像がない例ではブロック図を描画します。機構の形状を変更したときは画像も撮り直します。
+
 ### ライブラリの分類と順序
 
-エディターは [`CATALOG`](../../src/python_modelica/blocks/electrical.py) の `modelicaClass` と並び順を使って、[`panels.ts`](../../src/python_modelica/frontend/panels.ts) でライブラリのツリーを組み立てます。例えば `Modelica.Electrical.Analog.Ideal.IdealClosingSwitch` は **Electrical → Analog → Ideal** の下に表示されます。
+エディターは [`CATALOG` と `PORT`](../../src/python_modelica/blocks/electrical.py) の `modelicaClass` と並び順を使って、[`panels.ts`](../../src/python_modelica/frontend/panels.ts) でライブラリのツリーを組み立てます。例えば `Modelica.Electrical.Analog.Ideal.IdealClosingSwitch` は **Electrical → Analog → Ideal** の下に表示されます。
 
-部品を追加する際は `appendix/ModelicaStandardLibrary/Modelica/Electrical/Analog/` と各サブパッケージの `package.order` で順序を確認します。現在対応している部品だけを登録します。カテゴリ、部品、パラメータの表示名は [`editor.json`](../../src/python_modelica/locales/editor.json)、エディターと可視化画面で使う図記号は [`symbols.ts`](../../src/python_modelica/frontend/symbols.ts) にあります。
+マルチボディの部品は [`multibody.components()`](../../src/python_modelica/blocks/multibody.py) で定義し、`CATALOG` に含めます。サブシステムの端子を表す `PORT` は [`app.py`](../../src/python_modelica/app.py) が表示用の一覧に加えます。カテゴリ、部品、パラメータの表示名は [`editor.json`](../../src/python_modelica/locales/editor.json)、エディターと可視化画面で使う図記号は [`symbols.ts`](../../src/python_modelica/frontend/symbols.ts) にあります。
 
 ## 表示文言とエラーメッセージ
 
@@ -58,25 +78,34 @@
 
 | ファイル | 用途 |
 | --- | --- |
-| `ui.json` | 両画面の見出し、ツールチップ、アクセシビリティ用ラベル |
+| `ui.json` | 各画面の見出し、ツールチップ、アクセシビリティ用ラベル |
 | `editor.json` | 部品、パラメータ、プロジェクト操作、入力チェック |
 | `viewer.json` | 変数、グラフ、計測、書き出し |
+| `mechanism.json` | 機構ビューア、カメラと再生の操作 |
 | `server.json` | Python 側の検証、保存、計算、結果取得 |
 | `app.json`・`launcher.json` | Flask 共通の応答、デスクトップのダイアログ、Windows 起動処理 |
 
 Python では [i18n.py](../../src/python_modelica/i18n.py) の `tr()`、TypeScript では [i18n.ts](../../src/python_modelica/frontend/i18n.ts) の `t()` でキーを参照します。HTML 内の固定ラベルには [language.html](../../src/python_modelica/templates/language.html) の `label()`、`attr()`、`tip()` を使います。動的に生成した要素には `data-i18n` や `data-i18n-title` を指定できます。数値を含む表示やグラフは `onLanguageChange()` で更新します。
 
-同じホストで動くエディター、可視化画面、Flask は `pm_language` Cookie を共有します。Flask はリクエストごとに言語を設定し、シミュレーションの子プロセスには `PYTHON_MODELICA_LANG` で渡します。設定は `diagram.json` に含めません。Windows 版は言語だけを Qt のユーザー設定に保存します。
+同じホストで動くエディター、可視化画面、機構ビューア、Flask は `pm_language` Cookie を共有します。Flask はリクエストごとに言語を設定し、シミュレーションの子プロセスには `PYTHON_MODELICA_LANG` で渡します。設定は `diagram.json` に含めません。Windows 版は言語だけを Qt のユーザー設定に保存します。
 
 ## エディターと可視化画面の通信
 
-`run_python_modelica.py` で起動する2つの Flask アプリは、同じプロセス内で `EditorBridge` を共有します。各タブは自分のポートの API とだけ通信します。
+`run_python_modelica.py` で 3 つの Flask アプリが起動し、エディターと波形の可視化画面は同じプロセス内で `EditorBridge` を共有します。各タブは自分のポートの API とだけ通信します。
+
+[機構ビューア](../guides/multibody.md)はポート 5002 の `GET /api/mechanism/projects` から保存済みのボディを含むプロジェクトの一覧を取得します。`GET /api/mechanism` には対象の `path` と取得済みの `revision` を渡します。図や結果に変更がなければ HTTP 204 を返し、変更があれば初期姿勢と利用できる時系列を JSON で返します。接触力ブロックがある場合は、対象のボディのインデックスや固定平面の位置と座標軸を `proxies` に含めます。
+
+`bodies`、`joints`、`sources` はボディの `frame_a`、ジョイントと駆動源の `frame_b` の初期位置・姿勢をワールド座標で持ちます。`frames`、`jointFrames`、`sourceFrames` の各配列は対応するパーツと同順で、共通の `time` の各時刻に `x, y, z, qw, qx, qy, qz` の 7 値を並べます。ボディと同じフレームにはそのボディの記録を使えます。中間フレームが必要な場合は `result.npz` の浮動ベースの位置・姿勢とジョイントの一般化座標から `MultibodySystem.motions` で復元します。
+
+`sources` の `vector` は力またはトルクのワールド座標成分です。Write 対象を含む駆動源は、計算結果から各記録時刻の XYZ 成分を取り出し、`sourceVectors` の対応する行に並べます。定数だけの駆動源は空の行を返し、表示には `vector` を使います。
 
 ### 実行中の進捗
 
-エディターは実行中だけ約1秒ごとに `GET /api/projects/progress?path=...` で対象プロジェクトの進捗を取得します。`progress` には計算済みステップ数 `completed` と総ステップ数 `total` が入ります。準備中や実行していないときは `null` です。両者が等しくなった後も、実行リクエストが成功するまでは保存完了として扱いません。
+エディターは実行中だけ約1秒ごとに `GET /api/projects/progress?path=...` で対象プロジェクトの進捗を取得します。`progress` には完了した `step()` の回数 `completed` と全ステップ数 `total` が入ります。可変ステップの内部積分回数や記録点数は進捗に含めません。準備中や実行していないときは `null` です。両者が等しくなった後も、実行リクエストが成功するまでは保存完了として扱いません。
 
-Flask は実行ごとに一時ディレクトリを作り、環境変数 `PYTHON_MODELICA_PROGRESS` で進捗ファイルのパスを `run.py` に渡します。計算中は最大で毎秒5回、最終ステップでは即座にファイルを置き換えます。実行が成功した場合も失敗した場合も一時ディレクトリを削除します。
+Flask はプロジェクト内に実行ごとの一時ディレクトリを作り、環境変数 `PYTHON_MODELICA_PROGRESS` で進捗ファイルのパス、`PYTHON_MODELICA_STAGED_RESULT` で結果の一時保存先を `run.py` に渡します。進捗ファイルは計算中に最大で毎秒5回、最終ステップでは即座に更新します。子プロセスが正常終了した場合だけ、一時保存した結果で `result.npz` を置き換えます。
+
+エディターは `POST /api/projects/run` に実行ごとの `runId` を付けます。**キャンセル** を押すと、`POST /api/projects/cancel` に同じ `path` と `runId` を送ります。両方が一致する実行だけを停止し、元の実行リクエストは子プロセスの終了後に `{"cancelled": true}` を返します。キャンセル時には可視化画面への完了通知を送りません。成功・失敗・キャンセルのいずれの場合も一時ディレクトリを削除します。
 
 ### 実行完了の通知
 
@@ -91,7 +120,9 @@ Flask は実行ごとに一時ディレクトリを作り、環境変数 `PYTHON
 
 ### 選択した波形の取得
 
-グラフに変数を追加すると、ブラウザは `GET /api/results/series` にプロジェクトの相対パス `path`、一覧で取得した版を示す `revision`、系列名 `key` を渡します。`key` に指定できるのは `time` と、回路図の各ブロックの電圧・電流・温度または温度差・熱流量（例 `C1_v`、`R1_i`、`Mass1_T`、`Rheat1_Q_flow`）です。横軸に選んだ変数も必要に応じて取得します。
+グラフに変数を追加すると、ブラウザは `GET /api/results/series` にプロジェクトの相対パス `path`、一覧で取得した版を示す `revision`、系列名 `key` を渡します。時刻には `time`、スカラー変数には `GET /api/results/data` の `signals` にある `key` を指定します。電気・熱・機械の物理量（`C1_v`、`Mass1_T`、`M1_s`）、マルチボディの運動や接触力（`Body1_z`、`Contact_fn`）、Write に設定したパラメータ（`Pulse1_duty`）も[波形として取得](../guides/viewer.md)できます。横軸に選んだ変数も必要に応じて取得します。
+
+クオータニオンは `signals` にブロックごとに1件入ります。例えば `Body1_q` は一覧の選択に使うキーです。系列の取得には `components` の各値（`Body1_qw`、`Body1_qx`、`Body1_qy`、`Body1_qz`）を使い、4系列をそろえて1枠に描画します。
 
 #### 波形の分割転送
 
@@ -130,10 +161,10 @@ tsc --project src/python_modelica --watch
 
 ## テスト
 
-テストには pytest を使用します。
+テストには pytest を使用します。[マルチボディの高速化](../reference/simulation.md#numba-でマルチボディの計算を高速化する)の比較テストは Numba があるときに実行します。
 
 ```sh
-python -m pip install pytest
+python -m pip install pytest numba
 ```
 
 ブラウザテストも実行する場合は、同じ Python 環境に Playwright と Chromium を用意します。Playwright が未インストールの場合、ブラウザテストはスキップされます。
@@ -149,19 +180,31 @@ python -m playwright install --only-shell chromium
 python -m pytest -q -ra tests
 ```
 
-[GitHub Actions のテスト](../../.github/workflows/tests.yml) は `develop` ブランチへのプッシュ時に、Playwright と Chromium を含む実行環境を用意して上記のコマンドを実行します。新しいテストは `tests/` 以下に `test_*.py` として追加すると自動で収集されます。新たな依存関係が必要な場合は、同じ変更で `tests.yml` の `Install test dependencies` も更新し、実行ログで意図しないスキップがないか確認してください。
+[GitHub Actions のテスト](../../.github/workflows/tests.yml) は `develop` ブランチへのプッシュ時に、次の4ジョブを並列実行します。
+
+- **Python** は `tests/` から `tests/browser/` を除いたテストを実行します。
+- **Browser 1～3** は `pytest-split` で `tests/browser/` のテストを件数がほぼ均等になるように分け、別々のランナーで実行します。いずれかのジョブが失敗しても、ほかのジョブは最後まで実行します。
+
+新しいテストは `tests/` 以下に `test_*.py` として追加すると自動で収集されます。依存関係を追加するときは `tests.yml` の `Install test dependencies`（共通）または `Install browser dependencies`（ブラウザ専用）を更新し、実行ログで意図しないスキップがないか確認してください。
+
+ローカルで特定のブラウザジョブを再現するには、上記のブラウザ環境に `pytest-split` を追加し、`--group` にジョブの番号を指定します。
+
+```sh
+python -m pip install pytest-split==0.11.0
+python -m pytest -q -ra tests/browser --splits 3 --group 1
+```
 
 対象を絞るときは、確認したい機能のフォルダやテストファイルを指定します。フォルダを指定すると、その下のサブフォルダも対象になります。
 
 | フォルダ | 確認する内容 |
 | --- | --- |
-| [tests/blocks/](../../tests/blocks/) | 部品の定義、回路図の検証、電気・熱回路の方程式 |
-| [tests/simulations/](../../tests/simulations/) | ソルバー、数値モデルの生成、ステップ実行 |
+| [tests/blocks/](../../tests/blocks/) | 部品の定義、回路図の検証、サブシステム、電気・熱回路の方程式 |
+| [tests/simulations/](../../tests/simulations/) | 固定・可変ステップの積分、数値モデルの生成、ジョイントの拘束、接触力 |
 | [tests/simulations/controller/](../../tests/simulations/controller/) | `controller.py` の生成と更新、制御周期、Read・Write |
-| [tests/examples/](../../tests/examples/) | 同梱の理想昇圧コンバータとヒートシンクの計算結果 |
+| [tests/examples/](../../tests/examples/) | 交流電源の直列RLC回路、昇圧コンバータ、物体の冷却、ヒートシンク、減衰振動、台車とアーム、四節リンク、直方体の落下と衝突、二重振子、回転型倒立振子の計算結果 |
 | [tests/api/](../../tests/api/) | プロジェクトの保存と読み込み、エディターの操作、実行と結果取得の API |
 | [tests/i18n/](../../tests/i18n/) | 日英の翻訳データ、言語選択、エラーメッセージ |
-| [tests/browser/](../../tests/browser/) | [エディター](../../tests/browser/editor/)、[可視化画面](../../tests/browser/viewer/)、デスクトップ版のブラウザ操作 |
+| [tests/browser/](../../tests/browser/) | [エディター](../../tests/browser/editor/)、[機構ビューア](../../tests/browser/editor/test_mechanism.py)、[波形の可視化画面](../../tests/browser/viewer/)、デスクトップ版のブラウザ操作 |
 
 複数のテストで使う回路の作成、生成したモデルの読み込み、結果データの準備は [tests/support/](../../tests/support/) にまとめています。
 

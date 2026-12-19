@@ -1,0 +1,260 @@
+"""Continuous and sampled transmission between 1D flanges and 3D joints."""
+
+import numpy as np
+
+from ..i18n import tr
+from .contact import step_limit
+from .pulse import advance_pulsed
+from .simulator import INTEGRATORS
+
+
+class CoupledMotion:
+    """The 1D side owns each interface's relative displacement and speed."""
+
+    separate = False
+
+    def __init__(self, system, names):
+        self.system = system
+        axes = {j.name: j for j in system.order if j.interface}
+        for name in names:
+            if name not in axes:
+                raise ValueError(tr("server.interfaceLoop", name=name))
+        self.names = names
+        self.q = [axes[name].coordinates.start for name in names]
+        self.u = [axes[name].speeds.start for name in names]
+        self.mapping = system.identity[self.u]
+        # Do not integrate copies of the 1D state: they are reconstructed
+        # directly from the current trial stage, even for prescribed speeds.
+        keep = np.ones(len(system.state.y), dtype=bool)
+        keep[self.q] = False
+        keep[system.state.split + np.array(self.u)] = False
+        self.keep = keep
+
+    def loads(self, simulator):
+        commands = {key: getattr(simulator, key) for key in simulator._loads}
+        return {node: f.load(commands) for node, f in self.system.frames.items() if f.sources}
+
+    def _assemble(self, simulator, time, state, motion):
+        table = simulator._interface_data(time, state).reshape(len(self.names), -1)
+        motion[self.q] = table[:, 0]
+        motion[self.system.state.split:][self.u] = table[:, 1]
+        return table[:, 2], table[:, 3:]
+
+    def _solve(self, motion, loads, dt, effort, response):
+        # SymPy eliminates the 1D network in terms of a free port variable L.
+        # In SI units F = effort + response @ L and a_1D = F - L.
+        # With B mapping speeds to joint rates, impose B a_3D = a_1D
+        # and apply B.T F to the bodies. The unit inertia cancels exactly.
+        system, B = self.system, self.mapping
+        mass, rhs, jac, target = system.dynamics(motion, loads, dt)
+        matrix = np.block([[mass, -B.T @ response],
+                           [B, np.eye(len(effort)) - response]])
+        vector = np.concatenate((rhs + B.T @ effort, effort))
+        if jac is not None and len(jac):
+            extended = np.pad(jac, ((0, 0), (0, len(effort))))
+            matrix = np.block([[matrix, -extended.T],
+                               [extended, np.zeros((len(jac), len(jac)))]])
+            vector = np.concatenate((vector, target))
+        try:
+            solution = np.linalg.solve(matrix, vector)
+        except np.linalg.LinAlgError as error:
+            raise ValueError(tr("server.interfaceLoop", name=", ".join(self.names))) from error
+        return solution[:system.n], solution[system.n:system.n + len(effort)]
+
+    def sample(self, simulator, *, at=None):
+        time = simulator.time if at is None else at
+        dt = time - simulator.time
+        motion = self.system.state.y
+        if self.separate and at is not None:
+            self.prescribe(motion, dt)
+            self.return_motion(simulator, time)
+        state = [getattr(simulator, key) for key in simulator.state_names]
+        speeds = motion[self.system.state.split:]
+        previous = speeds[self.u]
+        terms = self._assemble(simulator, time, state, motion)
+        if self.system.cuts and not np.allclose(previous, speeds[self.u], rtol=1e-12, atol=1e-13):
+            self.system._project(motion)
+            self.system._observe_cuts(motion, 0.)
+        _, simulator._transfer = self._solve(motion, self.loads(simulator), dt, *terms)
+
+    def step(self, simulator, end, samples=None):
+        system = self.system
+        time = simulator.time
+        loads = self.loads(simulator)
+        method = simulator._motion_method
+        integrate = method if callable(method) else INTEGRATORS[method]
+        scalar = np.array([getattr(simulator, key) for key in simulator.state_names], dtype=float)
+        if simulator.rate_groups:
+            indices = list(simulator.rate_groups[0])
+            evaluate = simulator._rates_0
+        else:
+            indices = slice(None)
+            evaluate = simulator._rates if scalar.size else None
+        n = len(scalar[indices])
+        if samples is not None:
+            integrate = samples.coupled(integrate, indices, n, self.keep)
+        motion = system.state.y.copy()
+        state = np.concatenate((scalar[indices], motion[self.keep]))
+        pulses = simulator._pulse_values()
+
+        def rate(t, stage, levels=()):
+            motion[self.keep] = stage[n:]
+            scalar[indices] = stage[:n]
+            terms = self._assemble(simulator, t, scalar, motion)
+            acceleration, simulator._transfer = self._solve(motion, loads, t - time, *terms)
+            dy = system.state.derivative(motion, motion[system.state.split:])
+            dy[system.state.split:] = acceleration
+            rates = evaluate(t, scalar, levels) if n else ()
+            return np.concatenate((rates, dy[self.keep]))
+
+        with np.errstate(over="raise", invalid="raise", divide="raise"):
+            t = time
+            while t < end and state.size:
+                stop = end
+                if system.contacts and callable(method):
+                    limit = step_limit(system.contacts, system.motions(motion),
+                                       motion[system.state.split:], end - t)
+                    stop = min(t + limit, end)
+                    if not stop > t:
+                        raise ValueError(tr("server.nonfiniteResult"))
+                state = (advance_pulsed(integrate, rate, t, state, stop, pulses) if pulses
+                         else integrate(rate, t, state, stop))
+                if not np.isfinite(state).all():
+                    raise ValueError(tr("server.nonfiniteResult"))
+                motion[self.keep] = state[n:]
+                scalar[indices] = state[:n]
+                self._assemble(simulator, stop, scalar, motion)
+                system.state.normalize(motion)
+                if system.cuts:
+                    system._project(motion)
+                state[n:] = motion[self.keep]
+                t = stop
+        if system.cuts:
+            system._observe_cuts(motion, end - time)
+        system.state.y = motion
+        keys = (simulator.state_names[i] for i in indices) if simulator.rate_groups else simulator.state_names
+        for name, value in zip(keys, state[:n], strict=True):
+            setattr(simulator, name, float(value))
+
+
+class SampledMotion(CoupledMotion):
+    """Condense 1D inertia into the spatial problem and exchange sampled drives."""
+
+    def __init__(self, system, names, drives, simulator, table):
+        super().__init__(system, names)
+        self.separate = len(drives) == len(names)
+        self.drives = {i: drives[name] for i, name in enumerate(names) if name in drives}
+        # A row with unit response prescribes velocity; applying an independent
+        # force to it as well would overconstrain the joint.
+        self.velocity = {i for i in self.drives if table[i, 3 + i] == 1}
+        self.origin = table[:, 0].copy()
+        self.response = None
+        if self.separate:
+            # The mechanical spanning tree may store a flange coordinate on
+            # a mass, a motor or the interface itself. Only restore free motion.
+            coordinates = np.asarray(simulator.interface_coordinates, dtype=float)
+            self.free = [i for i in self.drives if i not in self.velocity]
+            rows = [j for i in self.free for j in (2*i, 2*i + 1)]
+            self.feedback = np.linalg.pinv(coordinates)[:, rows]
+            # A state reconstructed entirely from spatial motion needs no
+            # duplicate 1D integration when its whole group can be omitted.
+            self.returned = set(np.flatnonzero(np.isclose(
+                np.einsum("ij,ji->i", self.feedback, coordinates[rows]), 1., rtol=0, atol=1e-13)))
+
+    def _condense(self, response):
+        # a = e0 - (I-C) lambda. In the free subspace, with H=(I-C)^+,
+        # the 1D effort is H e0 - (H-I) a. Reflect the passive inertia
+        # exactly, even for a heavy rotor, and delay only the applied drive.
+        # Null directions are prescribed speeds or shared shaft constraints.
+        if np.array_equal(self.response, response):
+            return
+        self.response = response.copy()
+        values, axes = np.linalg.eigh(np.eye(len(response)) - response)
+        free = values > np.finfo(float).eps * len(values) * max(1., max(values))
+        basis = axes[:, free]
+        self.inverse = (basis / values[free]) @ basis.T
+        self.projector = basis @ basis.T
+        self.constraint = axes[:, ~free].T
+        self.rows = self.constraint @ self.mapping
+        self.inertia = self.mapping.T @ (self.inverse - self.projector) @ self.mapping
+
+    def prescribe(self, motion, dt):
+        for i in self.velocity:
+            distance, speed, _ = self.drives[i].motion(dt)
+            motion[self.q[i]] = self.origin[i] + distance
+            motion[self.system.state.split + self.u[i]] = speed
+
+    def _assemble(self, simulator, time, state, motion):
+        table = simulator._interface_data(time, state).reshape(len(self.names), -1)
+        if time == simulator.time:
+            self._condense(table[:, 3:])
+        drive = self.inverse @ table[:, 2]
+        if time == simulator.time:
+            for i, line in self.drives.items():
+                line.set_input(table[i, 1] if i in self.velocity else drive[i])
+        motion[self.q] = table[:, 0]
+        motion[self.system.state.split:][self.u] = table[:, 1]
+        self.prescribe(motion, time - simulator.time)
+        return (drive,)
+
+    def _solve(self, motion, loads, dt, drive=None):
+        system = self.system
+        mass, rhs, jac, target = system.dynamics(motion, loads, dt)
+        applied = np.zeros(len(self.names)) if drive is None else drive.copy()
+        for i, line in self.drives.items():
+            if i not in self.velocity:
+                applied[i] = line.value(dt)
+        rhs[self.u] += self.projector @ applied
+        if len(self.rows):
+            commanded = np.zeros(len(self.names))
+            for i in self.velocity:
+                commanded[i] = self.drives[i].motion(dt)[2]
+            acceleration = self.constraint @ commanded
+            if jac is None:
+                jac, target = self.rows, acceleration
+            else:
+                jac = np.vstack((self.rows, jac))
+                target = np.concatenate((acceleration, target))
+        solution = system._solve(mass + self.inertia, rhs, jac, target, reactions=True)
+        if drive is None:
+            return solution[:system.n], None
+        # The scalar equations report effort on the input side of the delay.
+        transfer = drive - self.inverse @ solution[self.u]
+        if len(self.rows):
+            transfer += self.constraint.T @ solution[system.n:system.n + len(self.rows)]
+        return solution[:system.n], transfer
+
+    def rates(self, motion, loads, dt):
+        if self.velocity:
+            motion = motion.copy()
+            self.prescribe(motion, dt)
+        split = self.system.state.split
+        rates = self.system.state.derivative(motion, motion[split:])
+        rates[split:], _ = self._solve(motion, loads, dt)
+        return rates
+
+    def step(self, simulator, end, samples=None):
+        dt = end - simulator.time
+        if self.separate:
+            loads = {key: getattr(simulator, key) for key in simulator._loads}
+            method = simulator._motion_method if samples is None else samples.spatial(simulator._motion_method)
+            self.system.step(dt, method, loads, boundary=self)
+        else:
+            # A remaining direct path needs live stage values on both sides.
+            super().step(simulator, end, samples)
+        for i, line in self.drives.items():
+            if i in self.velocity:
+                self.origin[i] += line.motion(dt)[0]
+            line.advance(dt)
+
+    def return_motion(self, simulator, end):
+        """Synchronize the flange coordinates once after both solves finish."""
+        if not self.free:
+            return
+        state = np.array([getattr(simulator, key) for key in simulator.state_names])
+        table = simulator._interface_data(end, state).reshape(len(self.names), -1)
+        motion = self.system.state.y
+        actual = np.column_stack((motion[self.q], motion[self.system.state.split:][self.u]))
+        state += self.feedback @ (actual - table[:, :2])[self.free].ravel()
+        for key, value in zip(simulator.state_names, state, strict=True):
+            setattr(simulator, key, float(value))

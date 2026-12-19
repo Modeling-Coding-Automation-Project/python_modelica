@@ -1,0 +1,34 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.001, "end_time": 1, "solver": "rk4"},
+  "blocks": [
+    {"type": "ConstantVoltage", "x": -360, "y": 50, "rotation": 270,
+     "parameters": {"V": 12}, "name": "V1", "id": "V1"},
+    {"type": "DCMotor", "x": -160, "y": 50, "rotation": 0,
+     "parameters": {"R": 2, "L": 0.02, "k": 0.2, "J": 0.02}, "name": "Motor1", "id": "Motor1"},
+    {"type": "Ground", "x": -360, "y": -160, "rotation": 0,
+     "parameters": {}, "name": "GND1", "id": "GND1"},
+    {"type": "RotationalReference", "x": -30, "y": -160, "rotation": 0,
+     "parameters": {}, "name": "RRef1", "id": "RRef1"},
+    {"type": "RotationalMultibodyInterface", "x": 100, "y": 50, "rotation": 0,
+     "parameters": {"nx": 0, "ny": 0, "nz": 1}, "name": "RInterface1", "id": "RInterface1"},
+    {"type": "Fixed", "x": 360, "y": -50, "rotation": 180,
+     "parameters": {}, "name": "Fixed1", "id": "Fixed1"},
+    {"type": "Body", "x": 360, "y": 150, "rotation": 0,
+     "parameters": {"m": 0.6, "r_CM_x": 0.4, "r_CM_y": 0.1, "r_CM_z": 0.05, "I_11": 0.0025, "I_22": 0.0325, "I_33": 0.034, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.8, "lengthY": 0.2, "lengthZ": 0.1, "red": 53, "green": 128, "blue": 218}, "name": "Body1", "id": "Body1"}
+  ],
+  "connections": [
+    {"id": "wire0", "from": {"block": "V1", "pin": "p"}, "to": {"block": "Motor1", "pin": "p"}},
+    {"id": "wire1", "from": {"block": "Motor1", "pin": "n"}, "to": {"block": "GND1", "pin": "p"},
+     "points": [{"x": -360, "y": -50}]},
+    {"id": "wire2", "from": {"block": "V1", "pin": "n"}, "to": {"block": "GND1", "pin": "p"},
+     "points": [{"x": -360, "y": -50}]},
+    {"id": "wire3", "from": {"block": "Motor1", "pin": "flange"}, "to": {"block": "RInterface1", "pin": "p"}},
+    {"id": "wire4", "from": {"block": "Motor1", "pin": "support"}, "to": {"block": "RInterface1", "pin": "n"},
+     "points": [{"x": -30, "y": -50}]},
+    {"id": "wire5", "from": {"block": "RRef1", "pin": "p"}, "to": {"block": "Motor1", "pin": "support"},
+     "points": [{"x": -30, "y": -50}]},
+    {"id": "wire6", "from": {"block": "RInterface1", "pin": "frame_b"}, "to": {"block": "Body1", "pin": "frame_a"}},
+    {"id": "wire7", "from": {"block": "RInterface1", "pin": "frame_a"}, "to": {"block": "Fixed1", "pin": "frame_b"}}
+  ]
+}

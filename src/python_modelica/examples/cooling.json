@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.01, "end_time": 60, "solver": "rk4"},
+  "blocks": [
+    {"id":"mass", "name":"Mass1", "type":"ThermalMass", "x":200, "y":120, "rotation":0, "parameters":{"m":0.02, "c":500}, "initial":{"T":353.15}},
+    {"id":"resistance", "name":"Rth1", "type":"ThermalResistance", "x":0, "y":120, "rotation":180, "parameters":{"R":1}},
+    {"id":"ambient", "name":"Tsrc1", "type":"TemperatureSource", "x":-200, "y":0, "rotation":270, "parameters":{"T0":293.15}},
+    {"id":"ref", "name":"Tref1", "type":"ThermalReference", "x":-200, "y":-160, "rotation":0, "parameters":{}}
+  ],
+  "connections": [
+    {"id":"w1", "from":{"block":"mass", "pin":"p"}, "to":{"block":"resistance", "pin":"p"}},
+    {"id":"w2", "from":{"block":"resistance", "pin":"n"}, "to":{"block":"ambient", "pin":"p"}, "points":[{"x":-200,"y":120}]},
+    {"id":"w3", "from":{"block":"ambient", "pin":"n"}, "to":{"block":"ref", "pin":"p"}}
+  ]
+}

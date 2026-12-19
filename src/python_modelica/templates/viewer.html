@@ -47,10 +47,7 @@
         <label class="search"><i data-icon="search"></i><input id="filter" type="search" {{ attr('placeholder', 'ui.filter') }} {{ attr('aria-label', 'ui.filter') }} autocomplete="off"><kbd>/</kbd></label>
         <div class="segment" id="quantity" role="group" hidden {{ attr('aria-label', 'ui.quantity') }}>
           <button data-kind="" aria-pressed="true">{{ label('ui.all') }}</button>
-          <button data-kind="v" aria-pressed="false">{{ label('viewer.voltage') }}</button>
-          <button data-kind="i" aria-pressed="false">{{ label('viewer.current') }}</button>
-          <button data-kind="T" aria-pressed="false">{{ label('viewer.temperature') }}</button>
-          <button data-kind="Q_flow" aria-pressed="false">{{ label('viewer.heatFlow') }}</button>
+          <button data-kind="write" aria-pressed="false" {{ attr('title', 'viewer.writeParameter') }}>{{ label('editor.controller.write') }}</button>
         </div>
       </div>
       <div id="list"></div>
@@ -82,8 +79,8 @@
       <div id="plot-loading" role="status" hidden>{{ label('viewer.loading') }}</div>
       <section id="readout" hidden {{ attr('aria-label', 'viewer.measure') }}>
         <div class="cursor-bar">
-          <button data-cursor="0">C1</button><button data-cursor="1">C2</button>
-          {{ label('ui.pickPoint') }}
+          <span data-cursor="0">C1 {{ label('ui.leftClick') }}</span>
+          <span data-cursor="1">C2 {{ label('ui.rightClick') }}</span>
           <button id="reset-points">{{ label('ui.clear') }}</button>{{ tool('exit-measure', 'x', 'ui.exitMeasure') }}
         </div>
         <div class="table-scroll"><table id="values"></table></div>

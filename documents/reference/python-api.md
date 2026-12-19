@@ -6,7 +6,7 @@
 
 ## ブラウザの表示を操作する
 
-[エディターを起動](../guides/getting-started.md)し、**Example** を開いて **電気** の [**理想昇圧コンバータ**](../../src/python_modelica/examples/boost.json) を選びます。別の Python プロセスで以下を実行すると、出力抵抗 `R1` を選び、図全体を表示して配線ツールに切り替えます。
+[エディターを起動](../guides/getting-started.md)し、**Example** を開いて **電気** の [**昇圧コンバータ**](../../src/python_modelica/examples/boost.json) を選びます。別の Python プロセスで以下を実行すると、出力抵抗 `R1` を選び、図全体を表示して配線ツールに切り替えます。
 
 ```python
 from src.python_modelica import Editor
@@ -20,15 +20,15 @@ editor.set_tool("wire")
 | 呼び出し | 動作 |
 | --- | --- |
 | `Editor(url="http://127.0.0.1:5000")` | 接続先を指定します。ポートを変更した場合は URL も合わせます。 |
-| `editor.select(name)` | 指定した名前のブロックを選択します。 |
+| `editor.select(name)` | 最上位の部品は `editor.select("R1")`、サブシステム内の部品は `editor.select("LoadA.R1")` のように最上位からの階層を含めて指定します。 |
 | `editor.fit()` | 図全体が見えるように表示範囲を調整します。 |
 | `editor.set_tool(tool)` | `"select"`（選択）、`"hand"`（移動）、`"wire"`（配線）に切り替えます。 |
 
-各操作はサーバーに接続中の全タブに送られます。戻り値は配信待ちキューにコマンドを追加できたタブ数です。ブラウザは Server-Sent Events でコマンドを受信し、TypeScript の処理を実行します。ダイアログの表示中、入力欄の編集中、プロジェクトを閉じた状態ではコマンドを無視します。
+各操作はサーバーに接続中のすべてのエディタータブに送られます。戻り値は配信待ちキューにコマンドを追加できたタブ数です。ブラウザは Server-Sent Events でコマンドを受信します。ダイアログの表示中、入力欄の編集中、シミュレーションの実行中、プロジェクトを閉じた状態ではコマンドを無視します。
 
 ## プロジェクトを読み書きする
 
-`ProjectStore` はファイルを直接操作するため、サーバーを起動せずに使えます。以下は理想昇圧コンバータを既定の保存先に `my_elec` として保存済みの場合の例です。
+`ProjectStore` はファイルを直接操作するため、サーバーを起動せずに使えます。以下は昇圧コンバータを既定の保存先に `my_elec` として保存済みの場合の例です。
 
 ```python
 from pathlib import Path
@@ -37,7 +37,7 @@ from src.python_modelica import ProjectStore
 store = ProjectStore(Path("work"))
 project = store.load("my_elec")
 print(project["diagram"]["blocks"])
-print(project["diagram"]["controller_code"])  # 図に保存した PI 制御と PWM のコード
+print(project["diagram"]["controller_code"])  # 図に保存した PI 制御のコード
 ```
 
 パスは `ProjectStore` に渡したフォルダを起点に、`"実験/回路1"` のように指定します。起点自体は空文字列 `""` です。ブラウザと同じファイルを扱うには、サーバーの `--root` に合わせてください。
@@ -49,26 +49,28 @@ print(project["diagram"]["controller_code"])  # 図に保存した PI 制御と 
 | `store.load(path)` | プロジェクトの `diagram.json` を読み込みます。 |
 | `store.save(path, diagram, revision)` | ディスク上の内容が指定の版と一致するときに上書きします。 |
 | `store.run(path, revision)` | 指定した版のプロジェクトで `run.py` を実行し、成功時に `{"result": "result.npz"}` を返します。 |
+| `store.progress(path)` | 同じ `ProjectStore` で実行中の進捗を取得します。`completed` は完了した `step()` の回数、`total` は全ステップ数です。実行中の処理がない場合や最初の進捗報告の前は `None` を返します。 |
 
 `create` と `save` は、回路図とともに [方程式を導出する Python ファイル](physical-equations.md) と [シミュレーション用の `run.py`](simulation.md) を生成します。Read または Write を設定した場合は [`controller.py`](../guides/controller.md) も生成・更新します。初回生成時に `controller_code` があれば、`Controller.step()` にその処理を挿入します。`load` はファイルを変更せず、`controller.py` の手編集を回路図に取り込むこともありません。
 
 `create`、`load`、`save` は `path`、`diagram`、`revision` を含む辞書を返します。次の保存には直前に返された `revision` を渡します。ファイルが別の操作で変更されていると `RevisionConflict` が発生します。Python で保存した内容は、ブラウザでプロジェクトを開き直すと反映されます。
 
-実行中は同じ `ProjectStore` からの同一プロジェクトへの上書きと再実行を防ぎ、`RevisionConflict` を送出します。Python プロセスが異常終了した場合は `SimulationError` でエラーメッセージを取得できます。
+実行中に同じ `ProjectStore` から同一プロジェクトに上書き保存や再実行を要求すると、`RevisionConflict` が発生します。[エディターでの保存待ち](../guides/editor.md#実行中の編集と保存)はブラウザ側で処理します。Python プロセスが異常終了した場合は `SimulationError` でエラーメッセージを取得できます。
 
 ## シミュレーションを実行する
 
-保存したプロジェクトのフォルダを `runner.run()` に渡すと、現在の Python プロセスで計算し、プロジェクト内の `result.npz` に結果を保存します。戻り値の [`SimulationResult`](simulation.md#戻り値) からも各時刻の値を取得できます。理想昇圧コンバータでは、`controller.py` の PI 制御でスイッチを切り替えたときの出力電圧を次のように取得できます。外部から受け取った図やプロジェクトは、制御コードを含めて内容を確認し、信頼できるものだけを実行してください。
+保存したプロジェクトのフォルダを `runner.run()` に渡すと、現在の Python プロセスで計算し、プロジェクト内の `result.npz` に結果を保存します。戻り値の [`SimulationResult`](simulation.md#戻り値) からも各時刻の値を取得できます。昇圧コンバータでは、`controller.py` の PI 制御でパルス生成器のデューティー比を調整したときの出力電圧を次のように取得できます。外部から受け取った図やプロジェクトは、制御コードを含めて内容を確認し、信頼できるものだけを実行してください。
 
 ```python
 from src.python_modelica.simulations import runner
 
 result = runner.run("work/my_elec")
-print(result.time[-1], result.variables["R1_v"][-1])  # 0.1 秒時点の瞬時電圧は約 24.19 V
+print(result.time[-1], result.variables["R1_v"][-1])  # 0.1 秒時点の瞬時電圧は約 20.44 V
+print(result.variables["Pulse1_duty"][-1])  # 同じ時刻のデューティー比は約 0.397
 ```
 
 - 1ステップずつ実行する場合は、[`generate_simulator()` で数値モデルを生成](simulation.md#数値計算用の-python-ファイルを生成する)し、[`SympyPhysicalSimulator.step()`](simulation.md#生成したモデルを1ステップずつ実行する) を呼び出します。
-- 方程式を直接解く場合は、[`src.python_modelica.simulations.solver` の `SympyPhiscalSolver.solve()`](simulation.md#python-でソルバーを直接呼び出す) に方程式、計算条件、部品パラメータを渡します。この方法ではコントローラを実行しないため、例のスイッチは開いたままで、出力は 12 V を保ちます。
+- 方程式を直接解く場合は、[`src.python_modelica.simulations.solver` の `SympyPhiscalSolver.solve()`](simulation.md#python-でソルバーを直接呼び出す) に方程式、計算条件、部品パラメータを渡します。この方法ではコントローラを実行しないため、パルス生成器は例に保存された一定のデューティー比 0.4 で動作します。
 
 ## 部品定義と回路図を検証する
 
@@ -84,5 +86,5 @@ from src.python_modelica import CATALOG, validate_diagram
 print([component["type"] for component in CATALOG])
 sample = Path("src/python_modelica/examples/boost.json")
 diagram = validate_diagram(json.loads(sample.read_text(encoding="utf-8")))
-print(len(diagram["connections"]))  # 9
+print(len(diagram["connections"]))  # 11
 ```

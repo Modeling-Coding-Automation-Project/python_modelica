@@ -1,21 +1,53 @@
+import { quaternionKeys } from './attitude-math.js';
 import type { Kind } from './symbols.js';
 
-const quantityKeys = {
-  v: 'viewer.voltage', i: 'viewer.current', T: 'viewer.temperature', Q_flow: 'viewer.heatFlow',
-};
+// Physical variables have distinct SI units, but can share a symbol (e.g. v).
+// Keep controller parameters separate even if both symbol and unit match.
+export const quantities = {
+  V: { domain: 'electrical', filter: 'v', label: 'viewer.voltage' },
+  A: { domain: 'electrical', filter: 'i', label: 'viewer.current' },
+  K: { domain: 'thermal', filter: 'T', label: 'viewer.temperature', relative: 'viewer.temperatureDifference' },
+  W: { domain: 'thermal', filter: 'Q_flow', label: 'viewer.heatFlow' },
+  m: { domain: 'translational', filter: 's', label: 'editor.controller.position',
+    relative: 'editor.controller.relativePosition' },
+  'm/s': { domain: 'translational', filter: 'velocity', label: 'editor.controller.velocity',
+    relative: 'editor.controller.relativeVelocity' },
+  N: { domain: 'translational', filter: 'f', label: 'editor.controller.force' },
+  rad: { domain: 'rotational', filter: 'phi', label: 'editor.controller.angle',
+    relative: 'editor.controller.relativeAngle' },
+  'rad/s': { domain: 'rotational', filter: 'w', label: 'editor.controller.angularVelocity',
+    relative: 'editor.controller.relativeAngularVelocity' },
+  'N·m': { domain: 'rotational', filter: 'tau', label: 'editor.controller.torque' },
+  '': { domain: 'multibody', filter: 'quaternion', label: 'editor.controller.quaternion' },
+} as const;
 
-export interface Signal {
+export type Signal = {
   key: string;
   block: string;
   type: Kind;
-  quantity: keyof typeof quantityKeys;
-  unit: 'V' | 'A' | 'K' | 'W';
+  components?: Record<typeof quaternionKeys[number], string>;
   difference?: boolean;
+} & (
+  { parameter?: false; quantity: string; unit: keyof typeof quantities } |
+  { parameter: true; quantity: string; unit: string }
+);
+
+// One logical signal can own four independently styled scalar traces.
+export function traces(signal: Signal): Signal[] {
+  const { components } = signal;
+  if (!components) return [signal];
+  return quaternionKeys.map(quantity => ({ ...signal, key: components[quantity], quantity }));
 }
 
 export const nameOf = (s: Signal) => s.block + '.' + s.quantity;
-export const quantityKey = (s: Signal) => s.difference ? 'viewer.temperatureDifference' : quantityKeys[s.quantity];
-export const isFlow = (s: Signal) => s.quantity === 'i' || s.quantity === 'Q_flow';
+export const withUnit = (label: string, unit: string) => unit ? label + ' [' + unit + ']' : label;
+export function quantityKey(s: Signal, relative = s.difference) {
+  if (s.parameter) return `editor.parameter.${s.type}.${s.quantity}`;
+  if (s.type === 'ContactForce') return 'editor.controller.' + s.quantity;
+  const q = quantities[s.unit];
+  return relative && 'relative' in q ? q.relative : q.label;
+}
+export const isFlow = (s: Signal) => !s.parameter && ['A', 'W', 'N', 'N·m'].includes(s.unit);
 
 export interface Project { path: string; revision: string; stale: boolean }
 export interface Result extends Project {

@@ -24,7 +24,7 @@ def _valid(command: object) -> bool:
     if command.get("action") == "select":
         name = command.get("name")
         return (command.keys() == {"action", "name"} and isinstance(name, str)
-                and re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*", name) is not None)
+                and re.fullmatch(r"[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*", name, re.ASCII) is not None)
     if command.get("action") == "tool":
         return (command.keys() == {"action", "tool"}
                 and command["tool"] in ("select", "hand", "wire"))
@@ -38,6 +38,7 @@ class Editor:
         self._endpoint = url.rstrip("/") + "/api/commands"
 
     def select(self, name: str) -> int:
+        """Select a block by name or by its path, such as Load.Cell.R1."""
         return self._send(action="select", name=name)
 
     def fit(self) -> int:

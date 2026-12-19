@@ -19,6 +19,66 @@ def create_project(tmp_path, diagram):
     return controller, runpy.run_path(str(folder / "run.py"))["run"]
 
 
+def test_commenting_a_parallel_load_removes_its_current_and_controller_signals(tmp_path):
+    diagram = circuit("V1", "GND1", "R1", "R2", wires=[
+        ("V1.n", "GND1.p"), ("V1.p", "R1.p"), ("R1.n", "GND1.p"),
+        ("V1.p", "R2.p"), ("R2.n", "GND1.p"),
+    ])
+    diagram["settings"]["end_time"] = .002
+    source, _, _, load = diagram["blocks"]
+    source["controller"] = {"write": ["V"]}
+    load["controller"] = {"read": ["i"], "write": ["R"]}
+    store = ProjectStore(tmp_path)
+    saved = store.create("", "parallel", diagram)
+    folder = tmp_path / "parallel"
+    script = folder / "controller.py"
+    user_code = "        V1_V = 6"
+    script.write_text(script.read_text().replace("        return ", user_code + "\n        return "))
+    run = runpy.run_path(str(folder / "run.py"))["run"]
+    assert_allclose(run().variables["V1_i"], -.12)
+
+    load["commented"] = True
+    saved = store.save("parallel", diagram, saved["revision"])
+    assert store.load("parallel")["diagram"] == diagram
+    assert "R2_" not in script.read_text()
+    assert user_code in script.read_text()
+    assert_allclose(run().variables["V1_i"], -.06)
+    with np.load(folder / "result.npz", allow_pickle=False) as result:
+        assert not any(key.startswith("R2_") for key in result.files)
+        assert_allclose(result["V1_V"], 6)
+
+    load["commented"] = False
+    store.save("parallel", diagram, saved["revision"])
+    restored = run().variables
+    assert_allclose(restored["V1_i"], -.12)
+    assert_allclose(restored["R2_R"], 100)
+    assert_allclose(restored["R2_i"], .06)
+
+
+def test_body_quaternion_is_a_single_live_read_alongside_scalars(tmp_path):
+    diagram = circuit("Body1", "WorldForce1", wires=[("Body1.frame_a", "WorldForce1.frame_b")])
+    diagram["settings"].update(time_step=0.01, end_time=0.03, gravity=0)
+    body, force = diagram["blocks"]
+    body["initial"] = dict(qw=1, qx=2, qy=3, qz=4, wx=2)
+    body["controller"] = {"read": ["m", "q", "wx"]}
+    force["controller"] = {"write": ["fx", "fy", "fz"]}
+    diagram["controller_code"] = """
+        w, x, y, z = Body1_q
+        assert (w, x, y, z) == (Body1_q.w, Body1_q.x, Body1_q.y, Body1_q.z)
+        WorldForce1_fx = w
+        WorldForce1_fy = x + Body1_m
+        WorldForce1_fz = y + z + Body1_wx
+    """
+    script, run = create_project(tmp_path, diagram)
+    assert "step(self, time, Body1_m, Body1_q, Body1_wx)" in script.read_text(encoding="utf-8")
+    result = run().variables
+    assert "Body1_q" not in result
+    assert np.ptp(result["Body1_qw"]) > 0.001
+    assert_allclose(result["WorldForce1_fx"], result["Body1_qw"])
+    assert_allclose(result["WorldForce1_fy"], result["Body1_qx"] + body["parameters"]["m"])
+    assert_allclose(result["WorldForce1_fz"], result["Body1_qy"] + result["Body1_qz"] + result["Body1_wx"])
+
+
 @pytest.mark.parametrize("source, amplitude", [("Vac1", "V"), ("Iac1", "I")])
 def test_controller_reads_and_updates_all_sine_parameters(tmp_path, source, amplitude):
     diagram = series("R1", source=source)
@@ -34,6 +94,9 @@ def test_controller_reads_and_updates_all_sine_parameters(tmp_path, source, ampl
         "        return ", update + "        return "), encoding="utf-8")
     result = run()
     ticks = np.arange(1, 4)
+    assert_allclose(result.variables[f"{source}_{amplitude}"], 1 + ticks)
+    assert_allclose(result.variables[f"{source}_f"], 1 + 2 * ticks)
+    assert_allclose(result.variables[f"{source}_phase"], 0.2 * ticks)
     expected = (1 + ticks) * np.sin(2 * np.pi * (1 + 2 * ticks) * result.time + 0.2 * ticks)
     assert_allclose(result.variables[f"{source}_{amplitude.lower()}"], expected)
 
@@ -49,7 +112,9 @@ class Controller:
         assert I1_i == I1_I
         return I1_i + 1
 """, encoding="utf-8")
-    assert_allclose(run().variables["I1_i"], [2, 3, 4])
+    result = run()
+    assert_allclose(result.variables["I1_i"], [2, 3, 4])
+    assert_allclose(result.variables["I1_I"], [2, 3, 4])
 
 
 def test_switch_accepts_boolean_commands_and_rejects_intermediate_states(tmp_path):
@@ -102,9 +167,14 @@ class Controller:
     supply = np.array([10, 10, 8.1, 8.1, last_source])
     capacitor_voltage = np.array([0, 1, 1.9, 2.52, last_voltage])
     assert_allclose(result.variables["V1_v"], supply)
+    assert_allclose(result.variables["V1_V"], supply)
+    assert "R1_R" not in result.variables  # Read only.
+    assert "C1_C" not in result.variables  # No controller I/O.
     assert_allclose(result.variables["C1_v"], capacitor_voltage)
     assert_allclose(result.variables["R1_i"], (supply - capacitor_voltage) / 100)
     with np.load(tmp_path / "project/result.npz", allow_pickle=False) as archive:
+        assert set(archive.files) == {"time", *result.variables}
+        assert_allclose(archive["V1_V"], supply)
         assert_allclose(archive["V1_v"], supply)
         assert_allclose(archive["C1_v"], capacitor_voltage)
 
@@ -131,7 +201,20 @@ class Controller:
         values = run().variables
         voltage = increment * np.array([1, 2, 3])
         assert_allclose(values["V1_v"], voltage)
+        assert_allclose(values["V1_V"], voltage)
+        assert_allclose(values["R1_R"], [100, 101, 102])
         assert_allclose(values["R1_i"], voltage / [100, 101, 102])
+
+
+def test_zero_duration_records_even_an_unchanged_write_once(tmp_path):
+    diagram = series("R1")
+    diagram["settings"]["end_time"] = 0
+    diagram["blocks"][-1]["controller"] = {"write": ["R"]}
+    script, run = create_project(tmp_path, diagram)
+    result = run()
+    assert result.variables["R1_R"].tolist() == [100.0]
+    simulator = runpy.run_path(str(script.with_name("sympy_physical_simulator.py")))["SympyPhysicalSimulator"]()
+    assert simulator.variable_names.count("R1_R") == 1
 
 
 def test_writing_zero_cannot_hide_indeterminate_current(tmp_path):

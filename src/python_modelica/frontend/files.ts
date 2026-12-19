@@ -1,12 +1,13 @@
 import { t } from './i18n.js';
 import { Canvas } from './canvas.js';
-import { config, Diagram, emptyDiagram, model } from './model.js';
+import { config, emptyDiagram, model, RootDiagram, uniqueId } from './model.js';
 import { setPanelVisible } from './panels.js';
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
 
-interface Project { path: string; diagram: Diagram; revision: string }
+interface Project { path: string; diagram: RootDiagram; revision: string }
+interface SaveRequest { diagram: RootDiagram; destination?: { parent: string; name: string } }
 interface Progress { completed: number; total: number }
-interface Listing { root: string; path: string; folders: { name: string; project: boolean }[] }
+interface Listing { root: string; path: string; project: boolean; folders: { name: string; project: boolean }[] }
 type Mode = 'open' | 'new' | 'saveAs';
 
 async function api<T>(route: string, method = 'GET', data?: unknown, signal?: AbortSignal): Promise<T> {
@@ -24,23 +25,46 @@ async function api<T>(route: string, method = 'GET', data?: unknown, signal?: Ab
   }
 }
 
-function watchProgress(path: string) {
+function watchProgress(path: string, runId: string) {
   const meter = $('#run-meter');
   const bar = $<HTMLProgressElement>('#run-progress');
   const label = $('#run-percent');
+  const cancel = $<HTMLButtonElement>('#cancel-run');
   const controller = new AbortController();
   const url = 'projects/progress?path=' + encodeURIComponent(path);
   bar.removeAttribute('value');
   label.dataset.i18n = 'editor.preparing';
   label.textContent = t('editor.preparing');
   meter.hidden = false;
+  cancel.disabled = false;
+  let retry: number | undefined;
+  async function requestCancel() {
+    try {
+      const { cancelled } = await api<{ cancelled: boolean }>(
+        'projects/cancel', 'POST', { path, runId }, controller.signal);
+      // A click during startup can reach the server before the run request.
+      if (!cancelled && !controller.signal.aborted) retry = window.setTimeout(requestCancel, 250);
+    } catch (error) {
+      if (controller.signal.aborted) return;
+      cancel.disabled = false;
+      label.dataset.i18n = 'editor.preparing';
+      label.textContent = t('editor.preparing');
+      toast((error as Error).message, true);
+    }
+  }
+  cancel.onclick = () => {
+    cancel.disabled = true;
+    label.dataset.i18n = 'editor.cancelling';
+    label.textContent = t('editor.cancelling');
+    void requestCancel();
+  };
   let waiting = false;
   const timer = window.setInterval(async () => {
-    if (waiting) return;
+    if (waiting || cancel.disabled) return;
     waiting = true;
     try {
       const { progress } = await api<{ progress: Progress | null }>(url, 'GET', undefined, controller.signal);
-      if (!progress || controller.signal.aborted) return;
+      if (!progress || controller.signal.aborted || cancel.disabled) return;
       const { completed, total } = progress;
       const saving = completed === total;
       bar.value = saving ? 100 : 100 * completed / total;
@@ -55,7 +79,9 @@ function watchProgress(path: string) {
   }, 1000);
   return () => {
     window.clearInterval(timer);
+    window.clearTimeout(retry);
     controller.abort();
+    cancel.onclick = null;
     meter.hidden = true;
   };
 }
@@ -65,10 +91,13 @@ const input = $<HTMLInputElement>('#import-input');
 const join = (base: string, name: string) => base ? base + '/' + name : name;
 
 export class Files {
-  private pending?: 'file' | 'save' | 'waiting' | 'run';
-  private completed?: { path: string; diagram: Diagram };
+  private pending?: 'file' | 'save' | 'run';
+  private runDiagram?: RootDiagram;
+  private queuedSave?: SaveRequest;
+  private completed?: { path: string; diagram: RootDiagram };
 
-  get running() { return this.pending === 'waiting' || this.pending === 'run'; }
+  get running() { return !!this.runDiagram; }
+  get saveQueued() { return !!this.queuedSave; }
 
   constructor(private view: Canvas) {
     input.onchange = async () => {
@@ -78,7 +107,7 @@ export class Files {
       input.value = '';
       try {
         if (file.size > config.maxBytes) throw Error(t('editor.file.size', { size: config.maxBytes / 1024 ** 2 }));
-        const diagram = await api<Diagram>('validate', 'POST', JSON.parse(await file.text()));
+        const diagram = await api<RootDiagram>('validate', 'POST', JSON.parse(await file.text()));
         const load = () => this.discard(() => {
           this.view.cancel();
           model.load(diagram, file.name.replace(/\.json$/i, '') || 'diagram');
@@ -104,7 +133,7 @@ export class Files {
     };
     window.addEventListener('beforeunload', e => {
       const field = document.querySelector<HTMLInputElement>('#inspector input:focus');
-      if (this.running || model.dirty || (field && field.value !== field.defaultValue) || document.querySelector('#inspector input:invalid')) {
+      if (this.running || this.pending === 'save' || model.dirty || (field && field.value !== field.defaultValue) || document.querySelector('#inspector input:invalid')) {
         e.preventDefault();
         e.returnValue = true;
       }
@@ -112,17 +141,17 @@ export class Files {
   }
 
   runStatus() {
-    if (this.completed && (this.completed.diagram !== model.diagram || this.completed.path !== model.path)) {
+    if (this.completed && (this.completed.diagram !== model.root || this.completed.path !== model.path || model.dirty)) {
       this.completed = undefined;
     }
+    if (this.running) return t(this.pending === 'save' ? 'editor.waitingForSave' : 'editor.running');
     if (this.pending === 'save') return t('editor.saving');
-    if (this.pending === 'waiting') return t('editor.waitingForSave');
-    return this.running ? t('editor.running') : this.completed ? t('editor.completed') : '';
+    return this.completed ? t('editor.completed') : '';
   }
 
   command(action: string) {
-    const queueRun = action === 'run' && this.pending === 'save';
-    if (this.pending && !queueRun) return;
+    const queueRun = action === 'run' && this.pending === 'save' && !this.running;
+    if (this.pending && !queueRun && !(this.running && ['save', 'saveAs', 'export'].includes(action))) return;
     document.querySelector<HTMLInputElement>('#inspector input:focus')?.blur();
     const invalid = document.querySelector<HTMLInputElement>('#inspector input:invalid');
     if (invalid && ['save', 'saveAs', 'export', 'run'].includes(action)) {
@@ -133,7 +162,7 @@ export class Files {
     }
     if (queueRun) {
       // The in-flight save will continue with this run only if it succeeds.
-      this.beginRun('waiting');
+      this.beginRun();
       return;
     }
     switch (action) {
@@ -150,12 +179,13 @@ export class Files {
       case 'saveAs': this.picker('saveAs'); break;
       case 'save': case 'run':
         if (model.path === null) this.picker('saveAs', action === 'run');
-        else void this.submit(model.path, action);
+        else if (this.running) this.deferSave();
+        else void this.submit(model.path, action === 'save' ? { diagram: model.root } : undefined);
         break;
       case 'import': input.click(); break;
       case 'export': {
         const a = document.createElement('a');
-        const url = URL.createObjectURL(new Blob([JSON.stringify(model.diagram, null, 2)], { type: 'application/json' }));
+        const url = URL.createObjectURL(new Blob([JSON.stringify(model.root, null, 2)], { type: 'application/json' }));
         a.href = url;
         a.download = model.title + '.json';
         a.click();
@@ -177,52 +207,89 @@ export class Files {
     };
   }
 
-  private beginRun(state: 'waiting' | 'run') {
-    this.pending = state;
+  private beginRun() {
+    // As with undo history, edits replace the root rather than mutating it.
+    // Keep the exact run request even while a manual save is still in flight.
+    this.runDiagram = model.root;
+    if (!this.pending) this.pending = model.dirty ? 'save' : 'run';
     this.completed = undefined;
     $('#toast').hidden = true;
     this.view.cancel();
     model.onChange(false);
   }
 
-  private async save(path: string) {
-    const result = await api<Project>('projects', 'PUT', { path, diagram: model.diagram, revision: model.revision });
-    model.saved = JSON.stringify(result.diagram);
-    model.revision = result.revision;
+  private deferSave(destination = this.queuedSave?.destination) {
+    this.queuedSave = { diagram: model.root, destination };
+    model.onChange(false);
+    toast(t('editor.file.saveQueued'));
   }
 
-  private async submit(path: string, action: 'save' | 'run') {
+  private async save(path: string, { diagram, destination }: SaveRequest) {
+    const result = destination
+      ? await api<Project>('projects', 'POST', { ...destination, sourcePath: path, diagram })
+      : await api<Project>('projects', 'PUT', { path, diagram, revision: model.revision });
+    if (destination) {
+      model.path = result.path;
+      model.name = basename(result.path);
+    }
+    // Keep newer, unsaved edits visible and dirty.
+    model.saved = JSON.stringify(result.diagram);
+    model.revision = result.revision;
+    return result.path;
+  }
+
+  private reportError(message: string, running: boolean) {
+    if (dialog.open) {
+      // Leave an active dialog intact, including a run error preceding a save error.
+      dialog.addEventListener('close', () => this.reportError(message, running), { once: true });
+      return;
+    }
+    if (!running) return toast(message, true);
+    modal(t('editor.file.runError'), `<pre id="run-error" role="alert"></pre>
+      <div class="buttons"><button class="primary" id="dismiss-error" autofocus>${t('editor.button.ok')}</button></div>`);
+    $('#run-error').textContent = message;
+    $('#dismiss-error').onclick = () => dialog.close();
+  }
+
+  private async submit(path: string, save?: SaveRequest, fromQueue = false) {
     let stopProgress: (() => void) | undefined;
     try {
-      if (action === 'save') {
+      if (save) {
         this.pending = 'save';
         model.onChange(false);
-        await this.save(path);
-      } else this.beginRun(model.dirty ? 'waiting' : 'run');
-      if (this.running) {
+        path = await this.save(path, save);
+      } else this.beginRun();
+      const diagram = this.runDiagram;
+      if (diagram) {
         // Include edits made between starting a manual save and pressing Run.
-        if (model.dirty) await this.save(path);
+        if (model.saved !== JSON.stringify(diagram)) await this.save(path, { diagram });
         if (this.pending !== 'run') {
           this.pending = 'run';
           model.onChange(false);
         }
-        stopProgress = watchProgress(path);
-        const { result } = await api<{ result: string }>('projects/run', 'POST', { path, revision: model.revision });
-        this.completed = { path, diagram: model.diagram };
-        toast(t('editor.file.results', { path: result }));
-      } else toast(t('editor.file.saved'));
+        const runId = uniqueId();
+        stopProgress = watchProgress(path, runId);
+        const response = await api<{ result: string } | { cancelled: true }>(
+          'projects/run', 'POST', { path, revision: model.revision, runId });
+        if ('cancelled' in response) {
+          toast(t('editor.cancelled'));
+          return;
+        }
+        this.completed = { path, diagram };
+        toast(t('editor.file.results', { path: response.result }));
+      } else if (!fromQueue) toast(t('editor.file.saved'));
     } catch (error) {
-      const message = (error as Error).message;
-      if (this.running) {
-        modal(t('editor.file.runError'), `<pre id="run-error" role="alert"></pre>
-          <div class="buttons"><button class="primary" id="dismiss-error" autofocus>${t('editor.button.ok')}</button></div>`);
-        $('#run-error').textContent = message;
-        $('#dismiss-error').onclick = () => dialog.close();
-      } else toast(message, true);
+      this.reportError((error as Error).message, this.running);
     } finally {
       stopProgress?.();
+      this.runDiagram = undefined;
       this.pending = undefined;
-      model.onChange(false);
+      const queued = this.queuedSave;
+      this.queuedSave = undefined;
+      // The server releases the project before returning success, cancellation or error.
+      // Keep the run outcome visible while the status bar reports the save.
+      if (queued) void this.submit(path, queued, true);
+      else model.onChange(false);
     }
   }
 
@@ -231,7 +298,7 @@ export class Files {
     let selected: string | null = null;
     let location = '';
     if (config.desktop) {
-      this.pending = 'file';
+      if (!this.running) this.pending = 'file';
       try {
         const { path } = await api<{ path: string | null }>('desktop/pick', 'POST', {
           mode: open ? 'open' : 'parent',
@@ -243,14 +310,18 @@ export class Files {
         toast((error as Error).message, true);
         return;
       } finally {
-        this.pending = undefined;
+        if (this.pending === 'file') this.pending = undefined;
       }
     }
     const title = t('editor.' + mode);
     const submit = t('editor.button.' + (open ? 'open' : mode === 'new' ? 'create' : runAfterSave ? 'saveAndRun' : 'save'));
     const folderPicker = config.desktop
       ? `<div class="location picked">${icon('folder')}<span id="path">${escape(location)}</span></div>`
-      : `<div class="location"><button id="parent" title="${t('editor.file.up')}" type="button">${icon('up')}</button><span id="path"></span></div>
+      : `<div class="location">
+           <button id="parent" title="${t('editor.file.up')}" type="button">${icon('up')}</button>
+           <span id="path"></span>
+           <button id="refresh-folders" type="button">${icon('refresh')}${t('editor.file.refresh')}</button>
+         </div>
          <div id="folders"></div>`;
     const hint = open
       ? `<p class="trust-note"><strong>${t('editor.file.trust')}</strong><br>${t('editor.file.code')}</p>`
@@ -270,16 +341,20 @@ export class Files {
     const form = $<HTMLFormElement>('#picker');
     const name = $<HTMLInputElement>('#dirname');
     const submitButton = $<HTMLButtonElement>('#submit');
+    const refresh = form.querySelector<HTMLButtonElement>('#refresh-folders');
     const error = $('#error');
     if (mode === 'saveAs') {
-      name.value = model.name;
+      name.value = this.queuedSave?.destination?.name ?? model.name;
       name.select();
     }
-    async function browse(path: string, project = false) {
+    async function browse(path: string, refreshing = false) {
       const folders = $('#folders');
       const parent = $<HTMLButtonElement>('#parent');
+      const previous = refreshing ? selected : null;
+      const scrollTop = refreshing ? folders.scrollTop : 0;
       submitButton.disabled = true;
       parent.disabled = true;
+      if (refresh) refresh.disabled = true;
       error.textContent = '';
       folders.textContent = t('editor.file.loading');
       selected = null;
@@ -288,10 +363,7 @@ export class Files {
         if (!form.isConnected) return;
         location = listing.path;
         $('#path').textContent = join(listing.root, location);
-        parent.disabled = !location;
-        parent.onclick = () => void browse(location.split('/').slice(0, -1).join('/'));
-        if (project && open) selected = location;
-        submitButton.disabled = open && selected === null;
+        if (open && listing.project && (!previous || previous === location)) selected = location;
         folders.innerHTML = '';
         for (const entry of listing.folders) {
           const folder = document.createElement('button');
@@ -304,31 +376,48 @@ export class Files {
               folders.querySelector('.chosen')?.classList.remove('chosen');
               folder.classList.add('chosen');
               submitButton.disabled = false;
-            } else void browse(target, entry.project);
+            } else void browse(target);
           };
-          if (open && entry.project) folder.ondblclick = () => form.requestSubmit();
+          if (open && entry.project) {
+            folder.ondblclick = () => form.requestSubmit();
+            if (target === previous) {
+              selected = target;
+              folder.classList.add('chosen');
+            }
+          }
           folders.append(folder);
         }
+        submitButton.disabled = open && selected === null;
+        folders.scrollTop = scrollTop;
         if (!folders.childElementCount) folders.textContent = t('editor.file.empty');
       } catch (ex) {
         error.textContent = (ex as Error).message;
         folders.textContent = '';
+      } finally {
         parent.disabled = !path;
-        parent.onclick = () => void browse('');
+        parent.onclick = () => void browse(path.split('/').slice(0, -1).join('/'));
+        if (refresh) refresh.disabled = false;
       }
     }
     $('#cancel').onclick = () => dialog.close();
-    if (!config.desktop) void browse(model.path?.split('/').slice(0, -1).join('/') ?? '');
+    if (refresh) refresh.onclick = () => void browse(location, true);
+    if (!config.desktop) void browse(this.queuedSave?.destination?.parent ?? model.path?.split('/').slice(0, -1).join('/') ?? '');
     form.onsubmit = async e => {
       e.preventDefault();
-      if (this.pending || submitButton.disabled) return;
+      if (submitButton.disabled) return;
+      if (mode === 'saveAs' && this.running) {
+        this.deferSave({ parent: location, name: name.value.trim() });
+        dialog.close();
+        return;
+      }
+      if (this.pending) return;
       this.pending = 'file';
       form.inert = true;
       try {
         const result = open
           ? await api<Project>('projects?path=' + encodeURIComponent(selected!))
           : await api<Project>('projects', 'POST', {
-            parent: location, name: name.value.trim(), diagram: mode === 'new' ? emptyDiagram() : model.diagram,
+            parent: location, name: name.value.trim(), diagram: mode === 'new' ? emptyDiagram() : model.root,
             sourcePath: mode === 'saveAs' ? model.path : null,
           });
         if (!form.isConnected || !dialog.open) return;

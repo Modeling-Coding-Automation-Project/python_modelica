@@ -14,9 +14,9 @@ from src.python_modelica.projects import DesktopProjectStore, ProjectStore, crea
 from src.python_modelica.simulations.results import create_results_blueprint
 from src.python_modelica.simulations.solver import generate_simulator
 from tests import ROOT
-from tests.support.circuits import series
+from tests.support.circuits import circuit, series
 
-EMPTY = {"version": 1, "blocks": [], "connections": []}
+EMPTY = circuit()
 
 
 def test_desktop_can_move_project_and_replace_source_checkout_paths(tmp_path, monkeypatch):
@@ -87,9 +87,9 @@ def test_open_save_run_progress_and_view_only_registered_projects(tmp_path, monk
     assert saved.status_code == 200 and saved.json["revision"] != project["revision"]
     assert editor.put("/api/projects", json=project).status_code == 409
 
-    def execute(directory, progress):
+    def execute(directory, active):
         assert directory == folder
-        progress.report(1, 2)
+        active.progress.report(1, 2)
         response = editor.get("/api/projects/progress", query_string={"path": path})
         assert response.json["progress"] == {"completed": 1, "total": 2}
         np.savez(directory / "result.npz", time=[0, 1])

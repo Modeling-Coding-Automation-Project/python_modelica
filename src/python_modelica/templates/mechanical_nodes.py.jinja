@@ -1,0 +1,112 @@
+{# Assign position and speed at each flange from the selected coordinates. #}
+{% if "translational" in nodes.values() %}
+
+
+@dataclass(frozen=True)
+class _TranslationalFlange:
+    s: sp.Expr
+    v: sp.Expr
+    f: sp.Expr  # Positive into the component
+    node: int
+
+    @property
+    def flow(self):
+        return self.f
+{% endif %}
+{% if "rotational" in nodes.values() %}
+
+
+@dataclass(frozen=True)
+class _RotationalFlange:
+    phi: sp.Expr
+    w: sp.Expr
+    tau: sp.Expr  # Positive into the component
+    node: int
+
+    @property
+    def flow(self):
+        return self.tau
+{% endif %}
+
+
+# Independent coordinates are integrated once even for parallel branches.
+{% for node, base, part, sign in motions %}
+{% set q = "_q" ~ base if base is not none else "sp.S.Zero" %}
+{% set u = "_vel" ~ base if base is not none else "sp.S.Zero" %}
+{% set op = "+" if sign > 0 else "-" %}
+{% if not sign %}
+_q{{ node }} = sp.Function("motion{{ node }}", real=True)(t)
+_vel{{ node }} = sp.Function("speed{{ node }}", real=True)(t)
+{% elif part %}
+_q{{ node }} = {{ q }} {{ op }} sp.Function("{{ part.name }}_{{ part.position }}", real=True)(t)
+{% if part.type.endswith("VelocitySource") %}
+_vel{{ node }} = {{ u }} {{ op }} sp.Symbol("{{ part.name }}_{{ part.speed }}0", real=True)
+{% else %}
+_vel{{ node }} = {{ u }} {{ op }} sp.Function("{{ part.name }}_{{ part.speed }}", real=True)(t)
+{% endif %}
+{% else %}
+_q{{ node }}, _vel{{ node }} = {{ q }}, {{ u }}
+{% endif %}
+{% endfor %}
+
+
+def _kinematics(dae, speeds):
+    """Use q' = v, except at massless joints fixed by spring equilibrium."""
+    rates = {sp.diff(q, t): v for q, v in speeds.items()}
+    accelerations = {d.expr for eq in dae for d in eq.atoms(sp.Derivative)}
+    flexible = [q for q, v in speeds.items() if v.is_Function and v not in accelerations]
+    constraints = []
+    if flexible:
+        # For example, two springs in series fix their intermediate position
+        # algebraically. Differentiate the balance to recover its velocity too.
+        for eq in dae:
+            row = eq.lhs - eq.rhs
+            if row.has(*flexible) and row.atoms(sp.Function) <= speeds.keys() and not row.has(sp.Derivative):
+                constraints.append(row)
+    if constraints:
+        matrix, _ = sp.linear_eq_to_matrix(constraints, flexible)
+        _, pivots = matrix.rref()
+        for index in pivots:
+            del rates[sp.diff(flexible[index], t)]
+        derivatives = {sp.diff(q, t): v for q, v in speeds.items()}
+        return ([sp.Eq(d, v) for d, v in rates.items()] +
+                [sp.Eq(sp.diff(row, t).xreplace(derivatives), 0) for row in constraints])
+    return [sp.Eq(d, v) for d, v in rates.items()]
+{% if mounted_motors %}
+
+
+def _support_accelerations(dae, auxiliary, motors):
+    """Recover the acceleration of a massless DC motor mount from its balance."""
+    # A damped mount can impose d*w_support + k*i = 0. Its velocity is then
+    # algebraic even though the rotor equation contains its derivative.
+    states = {d.expr for eq in dae for d in eq.atoms(sp.Derivative)}
+    mounts = {v for motor in motors for v in motor.support.w.atoms(sp.Function)}
+    zero_drive = {motor.driveTorque: sp.S.Zero for motor in motors}
+    relative = {}
+    for speed in sorted(mounts & states, key=str):
+        for eq in dae:
+            balance = eq.lhs - eq.rhs
+            if balance.has(sp.Derivative) or not balance.atoms(sp.Function) <= states:
+                continue
+            coefficient = balance.coeff(speed)
+            other = balance - coefficient * speed
+            if not coefficient or coefficient.has(t) or other.has(speed):
+                continue
+            # A sampled torque may jump. Integrate the speed with its
+            # algebraic mount offset removed, so the rotor does not jump too.
+            offset = (other.xreplace(zero_drive) - other) / coefficient
+            for motor in motors:
+                shift = motor.support.w.coeff(speed) * offset
+                if shift and motor.w in states:
+                    relative[motor.w] = relative.get(motor.w, motor._shaftSpeed) - shift
+            rate = {sp.diff(speed, t): -sp.diff(other, t) / coefficient}
+            dae = [row.xreplace(rate) for row in dae]
+            states.remove(speed)
+            break
+    if relative:
+        replace = {**relative, **{sp.diff(w, t): sp.diff(v, t) for w, v in relative.items()}}
+        dae = [row.xreplace(replace) for row in dae]
+        auxiliary = [row.xreplace(replace) for row in auxiliary]
+        dae.extend(sp.Eq(w, v) for w, v in relative.items())
+    return dae, auxiliary
+{% endif %}

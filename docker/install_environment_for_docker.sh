@@ -68,6 +68,7 @@ $PYTHON_PKG -m venv /opt/venv_python
 /opt/venv_python/bin/pip install \
     numpy \
     scipy \
+    numba \
     control \
     matplotlib \
     mplcursors \

@@ -7,22 +7,32 @@
 - [Windows アプリの起動と使い方](guides/windows.md) — 配布ファイルの入手、プロジェクトの保存先、計算と可視化
 - [環境構築と起動](guides/getting-started.md) — Docker Compose、Dev Container、ローカル環境での起動と保存先の設定
 - [エディターの操作](guides/editor.md) — プロジェクトの作成、部品の配置、配線、保存・復元、ショートカット
-- [熱回路と電気回路を組み合わせる](guides/thermal.md) — 熱端子の接続、温度と熱流量、熱出力抵抗の発熱と遅れ
+- [熱回路と抵抗の発熱](guides/thermal.md) — 物体の冷却、ヒートシンクの温度上昇、熱端子の接続、熱出力抵抗の発熱と遅れ
+- [並進運動と回転運動](guides/mechanics.md) — 質量と回転慣性を駆動するモデルの組み方、端子の向き、摩擦と接触
+- [マルチボディと機構ビューア](guides/multibody.md) — 剛体の配置、ジョイント、閉ループ、接触力、カメラ操作と再生
 - [Python でコントローラを実装する](guides/controller.md) — Read・Write、制御周期、`Controller.step()` の記述例と更新方法
-- [計算結果の可視化](guides/viewer.md) — 電圧・電流・温度・熱流量のグラフ、2点計測、HTML・CSV・PNG の書き出し
+- [計算結果の可視化](guides/viewer.md) — 電気・熱・機械・マルチボディの波形、2点計測、HTML・CSV・PNG の書き出し
+
+## エディターで開ける作例
+
+**File → JSON を読み込む** で次のファイルを開き、プロジェクトを保存して実行します。四節リンクは **Example → マルチボディ → 四節リンク** からも開けます。
+
+| 作例 | 確認できる動作 |
+| --- | --- |
+| [DCモータ](guides/dc-motor.json) | 電源投入後の電流と軸の角速度 |
+| [質量・バネ・ダンパー](guides/mechanics.json) | 並進運動と回転運動の減衰振動 |
+| [台車とアーム](guides/multibody.json) | 並進ジョイントと回転ジョイントをつないだ運動 |
+| [四節リンク](../src/python_modelica/examples/four_bar.json) | 2 つの固定点を結ぶ閉ループの運動 |
+| [球の落下と反発](guides/contact.json) | 床との隙間、接触時の法線力と反発高さ |
 
 ## リファレンス
 
 - [回路図の JSON 形式](reference/diagram-format.md) — ブロックと接続の構造、端子、座標、部品ごとのパラメータ
-- [SymPy による方程式の導出](reference/physical-equations.md) — 自動生成のタイミング、部品式、接続条件、微分代数方程式と補助式
-- [時間シミュレーション](reference/simulation.md) — 数値モデルの生成、積分法の選択、ステップ実行、NPZ の保存と読み込み
+- [SymPy による方程式の導出](reference/physical-equations.md) — 部品式、接続条件、微分代数方程式、剛体の運動方程式と拘束式
+- [時間シミュレーション](reference/simulation.md) — 数値モデルの生成、固定・可変ステップの設定、ステップ実行、NPZ の保存と読み込み
 - [Python API](reference/python-api.md) — ブラウザの表示操作、プロジェクトの読み書きと実行、回路図の検証
 
 ## 開発
 
 - [開発とテスト](development/workflow.md) — ソースコードの構成、TypeScript のビルド、Python とブラウザのテスト
 - [Windows アプリのビルド](development/windows.md) — GitHub Actions、ローカルビルド、同梱する実行環境、動作検証
-
-## 文書を追加するとき
-
-操作手順は `guides/`、データ形式や API の仕様は `reference/`、開発者向けの手順は `development/` に、話題ごとに Markdown ファイルを置きます。この一覧に相対リンクを追加すると、リポジトリ直下の README を変更せずに案内できます。

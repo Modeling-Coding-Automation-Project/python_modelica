@@ -1,0 +1,15 @@
+/* Structural blocks expose domain-specific pins without implying a domain for the entire subsystem. */
+.preview[data-domain=""], #drawing [data-domain=""], #minimap [data-domain=""] { --wire: #697b94 }
+.subsystem-box { fill: white; stroke: #5274b3; stroke-width: 2 }
+.subsystem-mark { stroke: #809dd2; fill: #eef4ff; stroke-width: 1.7; stroke-linejoin: round }
+.port-label { fill: var(--wire-text, var(--wire)); font: 600 12px ui-monospace, Consolas, monospace }
+.port .symbol { fill: white }
+#minimap .subsystem-box { stroke-width: 6 }
+
+/* Keep handles easy to grab independently of the diagram zoom. */
+[data-resize] rect { transform: scale(var(--handle-scale, 1)) }
+.resize-handle { fill: white; stroke: #3267e8; stroke-width: 1.6 }
+[data-resize]:hover .resize-handle { fill: #dbe8ff }
+#workspace:not([data-tool=select]) [data-resize] { display: none }
+[data-resize=nw], [data-resize=se], #canvas:is([data-resizing=nw], [data-resizing=se]) { cursor: nwse-resize }
+[data-resize=ne], [data-resize=sw], #canvas:is([data-resizing=ne], [data-resizing=sw]) { cursor: nesw-resize }

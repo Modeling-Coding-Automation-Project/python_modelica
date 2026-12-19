@@ -1,0 +1,19 @@
+{% set q, v, f = part.position, part.speed, part.effort %}
+{% set flange = "_TranslationalFlange" if q == "s" else "_RotationalFlange" %}
+{% set p, n = part.pins.p, part.pins.get("n") %}
+{% if part.rigid and p != n %}
+    # Total external force/torque accelerates the body. The end loads may differ.
+    _load = sp.Function("{{ part.name }}_load", real=True)(t)
+    p = {{ flange }}(_q{{ p }}, _vel{{ p }}, _load, {{ p }})
+    n = {{ flange }}(_q{{ n }}, _vel{{ n }}, {{ f }} - _load, {{ n }})
+{% else %}
+    p = {{ flange }}(_q{{ p }}, _vel{{ p }}, {{ f }}, {{ p }})
+{% if n is not none %}
+    n = {{ flange }}(_q{{ n }}, _vel{{ n }}, {{ "sp.S.Zero" if part.rigid else "-" ~ f }}, {{ n }})
+{% endif %}
+{% endif %}
+{% if part.rigid or n is none %}
+    motion = (p.{{ q }}, p.{{ v }})
+{% else %}
+    motion = (p.{{ q }} - n.{{ q }}, p.{{ v }} - n.{{ v }})
+{% endif %}

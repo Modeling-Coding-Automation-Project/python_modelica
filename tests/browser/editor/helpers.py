@@ -45,3 +45,19 @@ def switch_language(page, code):
     expect(page.locator("html")).to_have_attribute("lang", code)
     expect(option).to_have_attribute("aria-checked", "true")
     expect(page.locator("#lang-menu")).to_be_hidden()
+
+
+def open_diagram(page, data, positions):
+    for block, (x, y) in zip(data["blocks"], positions, strict=True):
+        block.update(x=x, y=y)
+    page.set_input_files("#import-input", {
+        "name": "branch.json", "mimeType": "application/json", "buffer": json.dumps(data).encode(),
+    })
+    expect(page.locator("#drawing .block")).to_have_count(len(positions))
+
+
+def screen(page, x, y):
+    return page.locator("#drawing").evaluate("""(drawing, [x, y]) => {
+        const point = new DOMPoint(x, -y).matrixTransform(drawing.getScreenCTM());
+        return [point.x, point.y];
+    }""", [x, y])

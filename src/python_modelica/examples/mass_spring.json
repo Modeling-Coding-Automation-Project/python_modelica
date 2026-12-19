@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.001, "end_time": 6, "solver": "rk4"},
+  "blocks": [
+    {"type": "TranslationalReference", "x": 0, "y": -210, "rotation": 0, "parameters": {}, "name": "Ref1", "id": "Ref1"},
+    {"type": "ForceSource", "x": -300, "y": 0, "rotation": 270, "parameters": {"F": 5}, "name": "F1", "id": "F1"},
+    {"type": "Mass", "x": -150, "y": 120, "rotation": 0, "parameters": {"m": 1}, "name": "M1", "id": "M1"},
+    {"type": "TranslationalSpring", "x": 0, "y": 0, "rotation": 270, "parameters": {"k": 50, "s0": 0}, "name": "Spring1", "id": "Spring1"},
+    {"type": "TranslationalDamper", "x": 300, "y": 0, "rotation": 270, "parameters": {"d": 2}, "name": "Damp1", "id": "Damp1", "flipped": true}
+  ],
+  "connections": [
+    {"id": "w1", "from": {"block": "F1", "pin": "p"}, "to": {"block": "M1", "pin": "p"}},
+    {"id": "w2", "from": {"block": "M1", "pin": "n"}, "to": {"block": "Spring1", "pin": "p"}, "points": [{"x": 0, "y": 120}]},
+    {"id": "w3", "from": {"block": "Spring1", "pin": "p"}, "to": {"block": "Damp1", "pin": "p"}, "points": [{"x": 0, "y": 120}, {"x": 300, "y": 120}]},
+    {"id": "w4", "from": {"block": "F1", "pin": "n"}, "to": {"block": "Spring1", "pin": "n"}, "points": [{"x": -300, "y": -120}, {"x": 0, "y": -120}]},
+    {"id": "w5", "from": {"block": "Spring1", "pin": "n"}, "to": {"block": "Damp1", "pin": "n"}, "points": [{"x": 0, "y": -120}, {"x": 300, "y": -120}]},
+    {"id": "w6", "from": {"block": "Spring1", "pin": "n"}, "to": {"block": "Ref1", "pin": "p"}, "points": [{"x": 0, "y": -120}]}
+  ]
+}

@@ -5,7 +5,7 @@ const FULL_RESOLUTION = 200_000;
 export class PlotSamples {
   private readonly groups: { start: number; end: number; min: number; max: number; points: number[] }[] = [];
 
-  constructor(private readonly x: Float64Array, private readonly y: Float64Array) {
+  constructor(private readonly x: Float64Array, private readonly y: Float64Array, readonly stepped = false) {
     if (x.length <= FULL_RESOLUTION) return;
     const size = Math.ceil(x.length / GROUPS);
     for (let start = 0; start < x.length; start += size) {
@@ -18,13 +18,21 @@ export class PlotSamples {
   private summarize(start: number, end: number) {
     const { x, y } = this;
     let left = start, right = start, bottom = start, top = start;
+    let firstChange = end, lastChange = start;
     for (let i = start + 1; i < end; i++) {
       if (x[i] < x[left]) left = i;
       if (x[i] > x[right]) right = i;
       if (y[i] < y[bottom]) bottom = i;
       if (y[i] > y[top]) top = i;
+      if (this.stepped && y[i] !== y[i - 1]) {
+        if (firstChange === end) firstChange = i;
+        lastChange = i;
+      }
     }
-    const points = [...new Set([start, left, right, bottom, top, end - 1])].sort((a, b) => a - b);
+    // Preserve both edges of a short pulse, including the return to the initial value.
+    const indices = new Set([start, left, right, bottom, top, end - 1]);
+    if (firstChange < end) indices.add(firstChange).add(lastChange);
+    const points = [...indices].sort((a, b) => a - b);
     return { start, end, min: x[left], max: x[right], points };
   }
 

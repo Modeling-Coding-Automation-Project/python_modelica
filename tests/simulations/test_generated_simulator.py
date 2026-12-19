@@ -1,7 +1,6 @@
 """Check generated electrical models and the shared numerical runtime."""
 
 import ast
-from hashlib import sha256
 import runpy
 import subprocess
 import sys
@@ -130,15 +129,12 @@ def test_shared_runner_matches_solve_for_zero_one_and_two_states(tmp_path, loads
         assert_allclose(actual.variables[name], values, atol=1e-10, err_msg=name)
 
 
-def test_changed_defaults_only_invalidate_models_without_saved_settings(tmp_path, monkeypatch):
+def test_new_project_defaults_do_not_change_saved_model_signature(tmp_path, monkeypatch):
     store = ProjectStore(tmp_path)
     diagram = series("R1")
-    store.create("", "legacy", diagram)
-    store.create("", "explicit", {**diagram, "settings": DEFAULT_SETTINGS.copy()})
-    legacy = project_signature(tmp_path / "legacy")
+    store.create("", "explicit", diagram)
     explicit = project_signature(tmp_path / "explicit")
     monkeypatch.setitem(DEFAULT_SETTINGS, "time_step", 1e-5)
-    assert project_signature(tmp_path / "legacy") != legacy
     assert project_signature(tmp_path / "explicit") == explicit
 
 
@@ -192,15 +188,12 @@ def test_failed_generation_never_runs_the_previous_model(tmp_path):
     assert [file.read_bytes() for file in files] == before
 
 
-def test_runner_upgrades_embedded_runtime_and_skips_symbolic_imports(tmp_path):
+def test_numerical_model_skips_symbolic_imports(tmp_path):
     diagram = series("D1", "R1", "C1")
     diagram["settings"] = {"time_step": 1e-4, "end_time": 2e-4, "solver": "rk4"}
-    ProjectStore(tmp_path).create("", "old", diagram)
-    folder = tmp_path / "old"
-    legacy = sha256((folder / "diagram.json").read_bytes() + b"\0"
-                    + (folder / "diagram_to_sympy_physical.py").read_bytes())
+    ProjectStore(tmp_path).create("", "diode", diagram)
+    folder = tmp_path / "diode"
     path = folder / "sympy_physical_simulator.py"
-    path.write_text(f"# Model SHA-256: {legacy.hexdigest()}\nraise AssertionError('obsolete model')\n")
     runpy.run_path(str(folder / "run.py"))["run"]()
 
     # Import the numerical model in a fresh process, outside the repository.

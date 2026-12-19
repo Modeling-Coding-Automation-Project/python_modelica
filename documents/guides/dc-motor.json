@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.001, "end_time": 50, "solver": "rk4"},
+  "blocks": [
+    {"id": "V1", "name": "V1", "type": "ConstantVoltage", "x": -130, "y": 50, "rotation": 270, "parameters": {"V": 1}},
+    {"id": "Motor1", "name": "Motor1", "type": "DCMotor", "x": 80, "y": 50, "rotation": 0,
+     "parameters": {"R": 10, "L": 0.2, "k": 1, "J": 1}},
+    {"id": "GND1", "name": "GND1", "type": "Ground", "x": -130, "y": -160, "rotation": 0, "parameters": {}},
+    {"id": "RRef1", "name": "RRef1", "type": "RotationalReference", "x": 110, "y": -160, "rotation": 0, "parameters": {}}
+  ],
+  "connections": [
+    {"id": "w1", "from": {"block": "V1", "pin": "p"}, "to": {"block": "Motor1", "pin": "p"}},
+    {"id": "w2", "from": {"block": "Motor1", "pin": "n"}, "to": {"block": "GND1", "pin": "p"},
+     "points": [{"x": -130, "y": -50}]},
+    {"id": "w3", "from": {"block": "V1", "pin": "n"}, "to": {"block": "GND1", "pin": "p"},
+     "points": [{"x": -130, "y": -50}]},
+    {"id": "w4", "from": {"block": "Motor1", "pin": "support"}, "to": {"block": "RRef1", "pin": "p"}}
+  ]
+}

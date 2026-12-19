@@ -24,6 +24,22 @@ def test_nested_validation_uses_active_language():
             validate_diagram(diagram)
 
 
+def test_mechanical_velocity_and_incompatible_domains_are_named_in_both_languages():
+    # The electrical and translational domains share the variable name v.
+    diagram = circuit("M1", "J1", wires=[("M1.p", "J1.p")])
+    for code, velocity, domains in [
+        ("ja", "M1 の初期速度", "回転運動端子と並進運動端子"),
+        ("en", "initial velocity of M1", "Rotational and Translational"),
+    ]:
+        with use_language(code):
+            diagram["blocks"][0]["initial"] = {"v": "bad"}
+            with pytest.raises(ValueError, match=velocity):
+                validate_diagram(diagram)
+            del diagram["blocks"][0]["initial"]
+            with pytest.raises(ValueError, match=domains):
+                validate_diagram(diagram)
+
+
 def test_editor_and_viewer_errors_follow_the_request_cookie(editor, tmp_path):
     viewer = app.create_viewer_app(tmp_path, build=False).test_client()
     for code, block, command, result in (
@@ -37,6 +53,24 @@ def test_editor_and_viewer_errors_follow_the_request_cookie(editor, tmp_path):
         assert block in editor.post("/api/validate", json=invalid).json["error"]
         assert command in editor.post("/api/commands", json={}).json["error"]
         assert result in viewer.get("/api/results/data").json["error"]
+
+
+def test_body_shape_error_names_the_box_in_both_languages():
+    diagram = circuit("Body1")
+    diagram["blocks"][0]["parameters"]["shape"] = 3
+    for code, label in [("ja", "直方体"), ("en", "box")]:
+        with use_language(code), pytest.raises(ValueError, match=rf"{label} \(0\)"):
+            validate_diagram(diagram)
+
+
+def test_duty_error_identifies_the_generator_and_range(editor):
+    diagram = circuit("Pulse1")
+    diagram["blocks"][0]["parameters"]["duty"] = 50
+    for code, message in [("ja", "0 以上 1 以下"), ("en", "between 0 and 1 inclusive")]:
+        editor.set_cookie(COOKIE, code)
+        response = editor.post("/api/validate", json=diagram)
+        assert response.status_code == 400
+        assert all(term in response.json["error"] for term in ("Pulse1", "duty", message))
 
 
 def test_ground_error_uses_run_language_even_after_saving_in_another_language(editor):

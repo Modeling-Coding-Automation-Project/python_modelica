@@ -1,4 +1,4 @@
-import { connectedTerminals } from './connectivity.js';
+import { bindPorts, connectedTerminals, hierarchyLinks } from './connectivity.js';
 import { t } from './i18n.js';
 import { $, toast } from './ui.js';
 import type { Kind } from './symbols.js';
@@ -12,24 +12,43 @@ export interface Block extends Point {
   name: string;
   type: Kind;
   rotation: number;
+  flipped?: boolean;
+  commented?: boolean;
   parameters: Record<string, number>;
   initial?: Record<string, number>;
   controller?: { read?: string[]; write?: string[] };
+  diagram?: Diagram;
+  width?: number;
+  height?: number;
+  domain?: Domain;
 }
-export interface Terminal { block: string; pin: 'p' | 'n' | 'heatPort' }
-export type Domain = 'electrical' | 'thermal';
+export interface Terminal { block: string; pin: string }
+export const domainCategories = {
+  electrical: 'Electrical', thermal: 'Thermal', translational: 'Translational', rotational: 'Rotational',
+  multibody: 'MultiBody',
+};
+export type Domain = keyof typeof domainCategories;
+export type ExampleCategory = Domain | 'composite';
 export interface Wire { id: string; from: Terminal; to: Terminal; points?: Point[] }
 export interface Settings {
   time_step: number;
   end_time: number;
-  solver: 'rk4' | 'euler';
+  simulation_mode?: 'normal' | 'numba';
+  solver: 'rk4' | 'euler' | 'rk45' | 'radau';
+  output_interval?: number;
+  max_step?: number;
+  rtol?: number;
+  atol?: number;
   controller_time_step?: number;
+  gravity?: number;
 }
 export interface Diagram {
   version: 1;
   blocks: Block[];
   connections: Wire[];
-  settings?: Settings;
+}
+export interface RootDiagram extends Diagram {
+  settings: Settings;
   controller_code?: string;
 }
 export interface Component {
@@ -40,23 +59,61 @@ export interface Component {
   pinDomains: Record<string, Domain>;
   initial: Record<string, number>;
   parameters: { name: string; unit: string; displayUnit: string; label: string; default: number;
-    validation?: 'positive' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' }[];
+    validation?: 'positive' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' | 'duty' | 'shape' | 'rgb' }[];
 }
 export const config: {
   catalog: Component[];
   keywords: string[];
-  examples: Record<string, { domain: Domain; diagram: Diagram }>;
+  examples: Record<string, { domain: ExampleCategory; diagram: RootDiagram; hasScreenshot: boolean }>;
   maxBytes: number;
   settings: Settings;
   viewerPort: number;
+  mechanismPort: number;
   desktop: boolean;
 } = JSON.parse($('#config').textContent!);
 export const catalog = new Map(config.catalog.map(c => [c.type, c]));
-export const emptyDiagram = (): Diagram => ({ version: 1, blocks: [], connections: [], settings: config.settings });
+export const emptyDiagram = (): RootDiagram => ({ version: 1, blocks: [], connections: [], settings: config.settings });
 export const same = (a: Terminal, b: Terminal) => a.block === b.block && a.pin === b.pin;
 export const domain = (type: Kind, pin: Terminal['pin']) => catalog.get(type)!.pinDomains[pin];
 
-function uniqueId() {
+// Initial values follow the catalog's angle and angular velocity convention.
+// Diagrams and controller signals keep their SI units.
+export function propertyUnit(unit: string) {
+  return unit === 'rad' ? 'deg' : unit === 'rad/s' ? 'deg/s' : unit;
+}
+
+export function displayQuantity(value: number, unit: string, displayUnit = propertyUnit(unit)) {
+  const scale = displayUnit !== unit && displayUnit === propertyUnit(unit) ? Math.PI / 180 : 1;
+  // Round only the converted display value, e.g. 29.999999999999996 → 30.
+  const shown = scale === 1 ? value : Number((value / scale).toPrecision(15));
+  return { scale, shown, displayUnit };
+}
+
+export function symbolDomain(type: Kind, portDomain?: Domain) {
+  if (type === 'Port' || type === 'Subsystem') return portDomain;
+  return domain(type, catalog.get(type)!.pins[0]);
+}
+
+export function pins(block: Block): string[] {
+  return block.diagram ? block.diagram.blocks.filter(b => b.type === 'Port').map(b => b.id)
+    : catalog.get(block.type)!.pins;
+}
+
+export function pinDomain(block: Block, pin: string): Domain | undefined {
+  if (block.diagram) return block.diagram.blocks.find(b => b.id === pin)?.domain;
+  return block.type === 'Port' ? block.domain : domain(block.type, pin);
+}
+
+export function* walk(diagram: Diagram, path: Block[] = [], prefix = ''):
+    Generator<{ block: Block; path: Block[]; qualifiedName: string }> {
+  for (const block of diagram.blocks) {
+    const qualifiedName = prefix + block.name;
+    yield { block, path, qualifiedName };
+    if (block.diagram) yield* walk(block.diagram, [...path, block], qualifiedName + '.');
+  }
+}
+
+export function uniqueId() {
   return Array.from(crypto.getRandomValues(new Uint32Array(3)), n => n.toString(16)).join('-');
 }
 
@@ -64,7 +121,7 @@ function translation(delta: Point) {
   return <T extends Point>(p: T) => ({ ...p, x: p.x + delta.x, y: p.y + delta.y });
 }
 
-function nextName(source: string, names: Set<string>) {
+export function nextName(source: string, names: Set<string>) {
   const digits = source.match(/\d+$/)?.[0] ?? '';
   const prefix = source.slice(0, source.length - digits.length);
   // Names can contain more digits than a JS number can increment exactly.
@@ -78,42 +135,66 @@ function nextName(source: string, names: Set<string>) {
 }
 
 class Model {
-  diagram = emptyDiagram();
+  root = emptyDiagram();
+  trail: Block[] = [];
+  get diagram() { return this.trail.at(-1)?.diagram ?? this.root; }
+  get parent() { return this.trail.at(-2)?.diagram ?? this.root; }
+  get names() { return new Set(this.diagram.blocks.map(b => b.name)); }
   // A selection contains either blocks or a single wire, never both.
   selected: ReadonlySet<string> = new Set();
   name = '';
   path: string | null = null;
   revision = '';
   closed = false;
-  past: Diagram[] = [];
-  future: Diagram[] = [];
-  saved = JSON.stringify(this.diagram);
+  past: RootDiagram[] = [];
+  future: RootDiagram[] = [];
+  saved = JSON.stringify(this.root);
   onChange: (refreshFields?: boolean) => void = () => {};
 
   get title() { return this.name || (this.closed ? t('editor.closed') : t('editor.untitled')); }
-  get dirty() { return this.saved !== JSON.stringify(this.diagram); }
+  get dirty() { return this.saved !== JSON.stringify(this.root); }
   get selectedBlocks() { return this.diagram.blocks.filter(b => this.selected.has(b.id)); }
+  get selectionCommented() {
+    const blocks = this.selectedBlocks;
+    return blocks.length > 0 && blocks.every(b => b.commented);
+  }
+  get insideComment() { return this.trail.some(b => b.commented); }
   get block() { return this.selected.size === 1 ? this.diagram.blocks.find(b => this.selected.has(b.id)) : undefined; }
   get wire() { return this.selected.size === 1 ? this.diagram.connections.find(w => this.selected.has(w.id)) : undefined; }
-  get settings() { return this.diagram.settings ?? config.settings; }
+  get settings() { return this.root.settings; }
 
-  load(diagram: Diagram, name: string, path: string | null = null, revision = '') {
+  fixedBody(fixed: Block) {
+    const pins = connectedTerminals(hierarchyLinks(this.root), { block: fixed.id, pin: 'frame_b' });
+    const ids = new Set(pins.map(pin => pin.block));
+    // Shared frames use the first Body in model order, regardless of wire order.
+    return [...walk(this.root)].find(({ block }) => block.type === 'Body' && ids.has(block.id));
+  }
+
+  navigate(trail: Block[], selected?: string) {
+    this.trail = trail;
+    this.selected = new Set(selected ? [selected] : []);
+    this.onChange();
+  }
+
+  load(diagram: RootDiagram, name: string, path: string | null = null, revision = '') {
     this.path = path;
     this.name = name;
     this.revision = revision;
-    this.diagram = { ...diagram, settings: diagram.settings ?? config.settings };
+    this.root = diagram;
+    this.trail = [];
     this.selected = new Set();
     this.past = [];
     this.future = [];
     this.closed = !name;
-    this.saved = JSON.stringify(this.diagram);
+    this.saved = JSON.stringify(this.root);
     this.onChange();
   }
 
-  insertExample(diagram: Diagram) {
+  insertExample(diagram: RootDiagram) {
     this.closed = false;
+    this.trail = [];
     this.selected = new Set();
-    this.commit(structuredClone(diagram));
+    this.commitRoot(structuredClone(diagram));
   }
 
   select(id: string) {
@@ -133,31 +214,109 @@ class Model {
     this.onChange();
   }
 
-  private replace(diagram: Diagram, refreshFields = true) {
-    this.diagram = diagram;
+  private replace(root: RootDiagram, refreshFields = true) {
+    this.root = root;
+    // An undo can remove the subsystem that was open.
+    const trail = this.trail;
+    this.trail = [];
+    for (const { id } of trail) {
+      const block = this.diagram.blocks.find(b => b.id === id);
+      if (!block?.diagram) break;
+      this.trail.push(block);
+    }
     if (this.selected.size && !this.wire) {
       this.selected = new Set(this.selectedBlocks.map(b => b.id));
     }
     this.onChange(refreshFields);
   }
 
-  private commit(diagram: Diagram, refreshFields = true) {
-    this.past.push(this.diagram);
+  private commitRoot(root: RootDiagram, refreshFields = true) {
+    this.past.push(this.root);
     if (this.past.length > 100) this.past.shift();
     this.future = [];
-    this.replace(diagram, refreshFields);
+    this.replace(root, refreshFields);
+  }
+
+  private withLevel(diagram: Diagram): RootDiagram {
+    // Copy only the edited branch. Each history entry is a complete project.
+    for (let i = this.trail.length - 1; i >= 0; i--) {
+      const parent = this.trail[i - 1]?.diagram ?? this.root;
+      const subsystem = { ...this.trail[i], diagram };
+      const exposed = new Set(pins(subsystem));
+      const valid = (t: Terminal) => t.block !== subsystem.id || exposed.has(t.pin);
+      diagram = {
+        ...parent, blocks: parent.blocks.map(b => b.id === subsystem.id ? subsystem : b),
+        connections: parent.connections.filter(w => valid(w.from) && valid(w.to)),
+      };
+    }
+    return { ...this.root, blocks: diagram.blocks, connections: diagram.connections };
+  }
+
+  private commit(diagram: Diagram, refreshFields = true) {
+    this.commitRoot(this.withLevel(diagram), refreshFields);
   }
 
   history(undo: boolean) {
     const next = (undo ? this.past : this.future).pop();
     if (!next) return;
-    (undo ? this.future : this.past).push(this.diagram);
+    (undo ? this.future : this.past).push(this.root);
     this.replace(next);
   }
 
-  update(block: Block, refreshFields = true) {
+  previewUpdate(block: Block): Diagram {
     const blocks = this.diagram.blocks.map(b => b.id === block.id ? block : b);
-    this.commit({ ...this.diagram, blocks }, refreshFields);
+    return { ...this.diagram, blocks };
+  }
+
+  update(block: Block, refreshFields = true) {
+    this.commit(this.previewUpdate(block), refreshFields);
+  }
+
+  flipSelected() {
+    if (!this.selected.size || this.wire) return;
+    const blocks = this.diagram.blocks.map(b => {
+      if (!this.selected.has(b.id)) return b;
+      const next = { ...b };
+      if (b.flipped) delete next.flipped;
+      else next.flipped = true;
+      return next;
+    });
+    this.commit({ ...this.diagram, blocks });
+  }
+
+  toggleComment() {
+    if (!this.selected.size || this.wire) return;
+    // A mixed selection is commented together; the next toggle enables all.
+    const commented = !this.selectionCommented;
+    const blocks = this.diagram.blocks.map(b => this.selected.has(b.id) ? { ...b, commented } : b);
+    this.commit({ ...this.diagram, blocks });
+  }
+
+  portConnected(id: string) {
+    const parent = this.trail.at(-1);
+    return this.diagram.connections.some(w => w.from.block === id || w.to.block === id)
+      || !!parent && this.parent.connections.some(w =>
+        [w.from, w.to].some(pin => pin.block === parent.id && pin.pin === id));
+  }
+
+  setPortDomain(value: string) {
+    const port = this.block;
+    if (port?.type !== 'Port' || (port.domain && this.portConnected(port.id))) return;
+    const domain = Object.hasOwn(domainCategories, value) ? value as Domain : undefined;
+    if (!port.domain && domain) {
+      this.commitRoot(bindPorts(this.root, { block: port.id, pin: 'p' }, domain));
+      return;
+    }
+    const next = { ...port };
+    if (domain) next.domain = domain;
+    else delete next.domain;
+    this.update(next);
+  }
+
+  replaceSelection(subsystem: Block, connections: Wire[], retained: Block[]) {
+    const blocks = this.diagram.blocks.filter(b => !this.selected.has(b.id));
+    this.selected = new Set([subsystem.id]);
+    this.commit({ ...this.diagram, blocks: [...blocks, ...retained, subsystem], connections });
   }
 
   // Drag previews and committed moves use the same translation from the saved positions.
@@ -176,16 +335,20 @@ class Model {
     if (next !== this.diagram) this.commit(next);
   }
 
+  commitWires(connections: Wire[]) {
+    this.commit({ ...this.diagram, connections });
+  }
+
   updateSettings(change: Partial<Settings>) {
     const settings = { ...this.settings, ...change };
     if (settings.controller_time_step === undefined) delete settings.controller_time_step;
-    this.commit({ ...this.diagram, settings }, false);
+    this.commitRoot({ ...this.root, settings }, false);
   }
 
   add(type: Kind, position: Point) {
-    if (this.closed) return;
+    if (this.closed || type === 'Subsystem' || (type === 'Port' && !this.trail.length)) return;
     const component = catalog.get(type)!;
-    const names = new Set(this.diagram.blocks.map(b => b.name));
+    const names = this.names;
     const block = {
       ...position, type, id: uniqueId(), name: nextName(component.prefix, names), rotation: 0,
       parameters: Object.fromEntries(component.parameters.map(p => [p.name, p.default])),
@@ -201,18 +364,31 @@ class Model {
   }
 
   paste(source: Diagram, delta: Point) {
-    if (this.closed || !source.blocks.length) return;
+    if (this.closed || !source.blocks.length || (!this.trail.length && source.blocks.some(b => b.type === 'Port'))) return;
     const translate = translation(delta);
-    const names = new Set(this.diagram.blocks.map(b => b.name));
-    const ids = new Map(source.blocks.map(b => [b.id, uniqueId()]));
-    const blocks = structuredClone(source.blocks).map(b => ({
-      ...translate(b), id: ids.get(b.id)!, name: nextName(b.name, names),
-    }));
-    const remap = (pin: Terminal) => ({ ...pin, block: ids.get(pin.block)! });
-    const connections = source.connections.map(w => ({
-      id: uniqueId(), from: remap(w.from), to: remap(w.to), points: w.points?.map(translate),
-    }));
-    this.selected = new Set(ids.values());
+    const names = this.names;
+    const ids = new Map(Array.from(walk(source), ({ block }) => [block.id, uniqueId()]));
+    function duplicate(level: Diagram): Diagram {
+      const subsystems = new Set(level.blocks.filter(b => b.diagram).map(b => b.id));
+      const remap = (t: Terminal) => ({
+        block: ids.get(t.block)!, pin: subsystems.has(t.block) ? ids.get(t.pin)! : t.pin,
+      });
+      const blocks = level.blocks.map(block => {
+        const b = level === source ? translate(block) : block;
+        // Descendants live in a new scope. Only the pasted siblings need new names.
+        const name = level === source ? nextName(b.name, names) : b.name;
+        const copy = { ...b, id: ids.get(b.id)!, name };
+        if (b.diagram) copy.diagram = duplicate(b.diagram);
+        return copy;
+      });
+      const connections = level.connections.map(w => ({
+        id: uniqueId(), from: remap(w.from), to: remap(w.to),
+        points: level === source ? w.points?.map(translate) : w.points,
+      }));
+      return { version: 1, blocks, connections };
+    }
+    const { blocks, connections } = duplicate(source);
+    this.selected = new Set(blocks.map(b => b.id));
     this.commit({
       ...this.diagram,
       blocks: [...this.diagram.blocks, ...blocks],
@@ -222,9 +398,11 @@ class Model {
 
   connect(from: Terminal, to: Terminal, points: Point[], parent?: Wire) {
     if (!parent && same(from, to)) return;
-    const pinDomain = (pin: Terminal) => domain(this.diagram.blocks.find(b => b.id === pin.block)!.type, pin.pin);
-    if (pinDomain(from) !== pinDomain(to)) {
-      toast(t('editor.wire.incompatible'), true);
+    const resolve = (t: Terminal) => pinDomain(this.diagram.blocks.find(b => b.id === t.block)!, t.pin);
+    const a = resolve(from), b = resolve(to);
+    const domain = a ?? b;
+    if (a && b && a !== b) {
+      toast(t('editor.wire.incompatible', { from: t('editor.domain.' + a), to: t('editor.domain.' + b) }), true);
       return;
     }
     const wires = this.diagram.connections;
@@ -239,17 +417,18 @@ class Model {
     this.selected = new Set([wire.id]);
     // Anchor the shared bend and add the branch in a single undoable edit.
     const connections = parent ? wires.map(w => w.id === parent.id ? parent : w) : wires;
-    this.commit({ ...this.diagram, connections: [...connections, wire] });
+    const root = this.withLevel({ ...this.diagram, connections: [...connections, wire] });
+    this.commitRoot(domain && (!a || !b) ? bindPorts(root, a ? to : from, domain) : root);
   }
 
   remove() {
-    if (this.selected.size !== 1) return;
-    const [id] = this.selected;
+    const ids = this.selected;
+    if (!ids.size) return;
     this.commit({
       ...this.diagram,
-      blocks: this.diagram.blocks.filter(b => b.id !== id),
+      blocks: this.diagram.blocks.filter(b => !ids.has(b.id)),
       connections: this.diagram.connections.filter(w =>
-        w.id !== id && w.from.block !== id && w.to.block !== id),
+        !ids.has(w.id) && !ids.has(w.from.block) && !ids.has(w.to.block)),
     });
   }
 }

@@ -1,0 +1,154 @@
+"""Frame ports, SI units and validation for 3D rigid bodies and joints."""
+
+import math
+from typing import NamedTuple
+
+from ..i18n import tr
+
+
+class Quaternion(NamedTuple):
+    """Scalar-first orientation shared by body and spherical joint signals."""
+
+    w: float
+    x: float
+    y: float
+    z: float
+
+
+SHAPES = {0: "box", 1: "cylinder", 2: "sphere"}
+QUATERNION = tuple("q" + axis for axis in Quaternion._fields)
+POSE = ("x", "y", "z", *QUATERNION)
+BODY_UNITS = {
+    **dict.fromkeys(POSE[:3], "m"), **dict.fromkeys(QUATERNION, ""),
+    **dict.fromkeys(("vx", "vy", "vz"), "m/s"), **dict.fromkeys(("wx", "wy", "wz"), "rad/s"),
+}
+VARIABLES = {
+    "Body": BODY_UNITS,
+    "Fixed": {},
+    "Prismatic": {"s": "m", "v": "m/s"},
+    "Revolute": {"phi": "rad", "w": "rad/s"},
+    "Cylindrical": {"s": "m", "v": "m/s", "phi": "rad", "w": "rad/s"},
+    "Universal": {"phi1": "rad", "w1": "rad/s", "phi2": "rad", "w2": "rad/s"},
+    "Planar": {"s1": "m", "v1": "m/s", "s2": "m", "v2": "m/s", "phi": "rad", "w": "rad/s"},
+    "Spherical": {key: unit for key, unit in BODY_UNITS.items() if key.startswith(("q", "w"))},
+    "FixedTranslation": {}, "FixedRotation": {},
+    "ContactForce": {"gap": "m", "fn": "N", "ft": "N", "fx": "N", "fy": "N", "fz": "N"},
+    "WorldForce": {}, "WorldTorque": {},
+}
+
+# Parameter suffixes in generalized speed order. Repeated suffixes share a
+# spring and damping coefficient, e.g. the two translations of a planar joint.
+JOINT_COEFFICIENTS = {
+    "Prismatic": ("",),
+    "Revolute": ("",),
+    "Cylindrical": ("_s", "_phi"),
+    "Universal": ("1", "2"),
+    "Planar": ("_s", "_s", "_phi"),
+    "Spherical": ("", "", ""),
+}
+
+INTERFACES = {
+    "TranslationalMultibodyInterface": "Prismatic",
+    "RotationalMultibodyInterface": "Revolute",
+}
+
+
+def interface_joint(part):
+    """Spatial side of an ideal, actuated one-axis joint."""
+    kind = INTERFACES[part["type"]]
+    return dict(name=part["name"], type=kind, interface=part["type"],
+                pins={k: part["pins"][k] for k in ("frame_a", "frame_b")},
+                parameters=dict(part["parameters"], k=0, d=0),
+                initial={k: part["initial"][k] for k in VARIABLES[kind]})
+
+
+def signal_keys(fields):
+    """Present the four scalar storage fields as one ordered block signal."""
+    for key in fields:
+        if key == QUATERNION[0]:
+            yield "q"
+        elif key not in QUATERNION:
+            yield key
+
+
+def _spring_damper(kind):
+    for suffix in dict.fromkeys(JOINT_COEFFICIENTS[kind]):
+        linear = kind == "Prismatic" or suffix == "_s"
+        yield ("k" + suffix, "N/m" if linear else "N·m/rad", 0, "nonnegative")
+        yield ("d" + suffix, "N·s/m" if linear else "N·m·s/rad", 0, "nonnegative")
+
+
+def _axis(direction="z", prefix="n"):
+    return [(prefix + a, "", int(a == direction)) for a in "xyz"]
+
+
+def interface(component, domain):
+    return component(f"Mechanics.{domain}.Interfaces", domain + "MultibodyInterface",
+                     domain[0] + "Interface", *_axis("x" if domain == "Translational" else "z"))
+
+
+def _offset():
+    return [("offset_" + axis, "m", 0) for axis in "xyz"]
+
+
+def components(component):
+    """Catalog order also determines the editor's MultiBody categories."""
+    for kind, prefix, unit in (("WorldForce", "f", "N"), ("WorldTorque", "t", "N·m")):
+        yield component("MultiBody.Sources", kind, kind,
+                        *((prefix + axis, unit, 0) for axis in "xyz"), pins=("frame_b",))
+    frames = ("frame_a", "frame_b")
+    for kind, axes in (
+        ("Prismatic", _axis("x")), ("Revolute", _axis()), ("Cylindrical", _axis()),
+        ("Universal", _axis("x") + _axis("y", "n2")), ("Planar", _axis()), ("Spherical", []),
+    ):
+        yield component("MultiBody.Joints", kind, kind, *axes, *_offset(), *_spring_damper(kind), pins=frames)
+    yield component("MultiBody.Transforms", "FixedTranslation", "FixedTranslation", *_offset(), pins=frames)
+    yield component("MultiBody.Transforms", "FixedRotation", "FixedRotation",
+                    *_axis(), ("angle", "rad", 0), pins=frames)
+    yield component(
+        "MultiBody.Body", "Body", "Body", ("m", "kg", 1, "positive"),
+        *(("r_CM_" + a, "m", 0.5) for a in "xyz"),
+        *(("I_" + axis, "kg·m²", 1 / 6, "positive") for axis in ("11", "22", "33")),
+        *(("I_" + axis, "kg·m²", 0) for axis in ("21", "31", "32")),
+        ("shape", "", 0, "shape"), *(("length" + a, "m", 1, "positive") for a in "XYZ"),
+        ("red", "", 53, "rgb"), ("green", "", 128, "rgb"), ("blue", "", 218, "rgb"),
+        pins=("frame_a",),
+    )
+    yield component("MultiBody.Body", "Fixed", "Fixed", pins=("frame_b",))
+    yield component("MultiBody.ContactForces", "ContactForce", "ContactForce",
+                    ("k", "N/m", 1e4, "positive"), ("c", "N·s/m", 100, "nonnegative"),
+                    ("mu", "", 0.4, "nonnegative"), ("v_small", "m/s", 0.01, "positive"), pins=frames)
+
+
+def validate_geometry(kind, name, params):
+    if "nx" in params and not any(params["n" + a] for a in "xyz"):
+        raise ValueError(tr("server.jointAxis", name=name))
+    if kind == "Universal":
+        # Normalise first so the parallelism test is independent of input magnitude.
+        axes = []
+        for prefix in ("n", "n2"):
+            axis = [params[prefix + a] for a in "xyz"]
+            norm = math.hypot(*axis)
+            if not norm or not math.isfinite(norm):
+                raise ValueError(tr("server.jointAxis", name=name))
+            axes.append([x / norm for x in axis])
+        a, b = axes
+        if math.hypot(*(a[i-1]*b[i] - b[i-1]*a[i] for i in range(3))) < 1e-10:
+            raise ValueError(tr("server.universalAxes", name=name))
+    if kind != "Body":
+        return
+    # Sylvester's criterion on the symmetric inertia at the centre of mass.
+    # Scale first to avoid overflow when checking extreme but finite entries.
+    elements = [params["I_" + k] for k in ("11", "22", "33", "21", "31", "32")]
+    scale = max(map(abs, elements))
+    a, b, c, d, e, f = (x / scale for x in elements)
+    if a*b <= d*d or a*b*c + 2*d*e*f <= a*f*f + b*e*e + c*d*d:
+        raise ValueError(tr("server.inertiaTensor", name=name))
+
+
+def quaternion(initial, name):
+    q = [initial[key] for key in QUATERNION]
+    length = math.hypot(*q)
+    if not length or not math.isfinite(length):
+        raise ValueError(tr("server.quaternion", name=name))
+    return Quaternion(*(x / length for x in q))

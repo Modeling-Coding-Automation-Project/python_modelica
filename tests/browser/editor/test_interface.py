@@ -34,9 +34,14 @@ def test_editor_panels_expand_canvas_independently_and_preserve_edits(page):
     expect(library).to_be_hidden()
     expect(properties).to_be_visible()
     assert canvas.bounding_box()["width"] == pytest.approx(original + left)
+    drawing = page.locator("#drawing")
+    before_pan = drawing.get_attribute("transform")
     page.keyboard.down("Space")
     expect(page.locator("#workspace")).to_have_attribute("data-tool", "hand")
+    canvas.drag_to(canvas, source_position={"x": 100, "y": 120}, target_position={"x": 180, "y": 150})
     page.keyboard.up("Space")
+    expect(drawing).not_to_have_attribute("transform", before_pan)
+    expect(page.locator("#scale")).to_have_text("120%")
     properties.get_by_role("button", name="プロパティを折りたたむ").click()
     expect(properties).to_be_hidden()
     assert canvas.bounding_box()["width"] == page.viewport_size["width"]
@@ -50,6 +55,35 @@ def test_editor_panels_expand_canvas_independently_and_preserve_edits(page):
     expect(page.locator("[data-param=R]")).to_have_value("220")
     page.keyboard.press("Control+z")
     expect(page.locator("[data-param=R]")).to_have_value("1")
+
+
+def test_tapping_space_fits_diagram_and_text_fields_keep_shortcuts(page):
+    choose_example(page)
+    drawing = page.locator("#drawing")
+    # Inserting an example must return focus to the canvas, so Space does
+    # not activate the Example button again.
+    page.keyboard.press("=")
+    zoomed = drawing.get_attribute("transform")
+    page.keyboard.press("Space")
+    expect(page.locator("#dialog")).to_be_hidden()
+    fitted = drawing.get_attribute("transform")
+    assert fitted != zoomed
+    page.click("#zoom [data-action=fit]")
+    expect(drawing).to_have_attribute("transform", fitted)
+    page.click("#zoom [data-action=in]")
+    expect(drawing).to_have_attribute("transform", zoomed)
+
+    page.keyboard.press("/")
+    page.keyboard.press("f")
+    page.keyboard.press("Space")
+    expect(page.locator("#search")).to_have_value("f ")
+    expect(page.locator("#block-search")).to_be_hidden()
+    expect(drawing).to_have_attribute("transform", zoomed)
+
+    page.locator("#canvas").focus()
+    page.keyboard.press("Space")
+    expect(drawing).to_have_attribute("transform", fitted)
+    expect(page.locator("#workspace")).to_have_attribute("data-tool", "select")
 
 
 def test_save_reveals_invalid_field_in_collapsed_properties(page):
@@ -85,6 +119,37 @@ def test_narrow_editor_panels_follow_shortcuts_and_view_menu(page):
     expect(properties).to_be_visible()
 
 
+def test_library_tree_bulk_controls_keep_search_state_separate(page):
+    tree = page.locator("#library-tree")
+    tiles = tree.locator(".tile:visible")
+    total = tree.locator(".tile").count()
+    collapse = page.get_by_role("button", name="すべて折りたたむ")
+    expand = page.get_by_role("button", name="すべて展開")
+    collapse.click()
+    expect(tree.locator("[data-category][aria-expanded=true]")).to_have_count(0)
+    tree.locator("#electric").click()
+    expect(tree.locator("[data-category=Analog]")).to_be_visible()
+    expect(tiles).to_have_count(0)
+
+    page.fill("#search", "AC Current Source")
+    expect(tiles).to_have_text(["交流電流源"])
+    collapse.click()
+    expect(tiles).to_have_count(0)
+    expand.press("Space")
+    expect(tiles).to_have_text(["交流電流源"])
+    page.fill("#search", "no-such-component")
+    expect(expand).to_be_disabled()
+    expect(collapse).to_be_disabled()
+
+    page.fill("#search", "")
+    switch_language(page, "en")
+    expect(tree.locator("[data-category][aria-expanded=true]")).to_have_id("electric")
+    expect(tiles).to_have_count(0)
+    page.get_by_role("button", name="Expand all").click()
+    expect(tree.locator("[data-category][aria-expanded=false]")).to_have_count(0)
+    expect(tiles).to_have_count(total)
+
+
 def test_library_tree_groups_components_and_restores_collapsed_branches(page):
     def category(name, domain="Electrical"):
         tree = page.locator("#blocks" if domain == "Electrical" else "#thermal-blocks")
@@ -98,7 +163,7 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
             "Basic": ["Ground", "Resistor", "Capacitor", "Inductor", "ResistorWithHeatTransfer"],
             "Ideal": ["IdealDiode", "IdealClosingSwitch"],
             "Semiconductors": ["Diode"],
-            "Sources": ["ConstantVoltage", "SineVoltage", "ConstantCurrent", "SineCurrent"],
+            "Sources": ["ConstantVoltage", "SineVoltage", "PulseGenerator", "ConstantCurrent", "SineCurrent"],
         }),
         ("Thermal", "HeatTransfer", {
             "Sources": ["TemperatureSource", "HeatFlowRateSource"],
@@ -115,23 +180,37 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
             for tile, kind in zip(tiles, kinds, strict=True):
                 assert f"Modelica.{domain}.{group}.{package}.{kind}" in tile.get_attribute("title")
 
+    for group, label, kind, name in [
+        ("SemiconductorsAndConverters", "半導体とコンバータ", "MOSFET", "MOSFET"),
+        ("Servomechanisms", "サーボ機構", "DCMotor", "DCモータ"),
+    ]:
+        expect(category(group)).to_contain_text(label)
+        tile = children(group).locator(".tile")
+        expect(tile).to_have_text(name)
+        assert f"Modelica.Electrical.{group}.{kind}" in tile.get_attribute("title")
     category("Sources").click()
     expect(category("Sources")).to_have_attribute("aria-expanded", "false")
     expect(page.locator("[data-type=SineCurrent]")).not_to_be_visible()
     expect(page.locator("[data-type=Diode]")).to_be_visible()
     page.fill("#search", "Sources")
-    expect(page.locator("#blocks .tile:visible")).to_have_count(4)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(5)
     expect(page.locator("#thermal-blocks .tile:visible")).to_have_count(2)
     page.fill("#search", "AC Current Source")
     expect(page.locator("#blocks .tile:visible")).to_have_text(["交流電流源"])
     page.fill("#search", "")
     expect(category("Sources")).to_have_attribute("aria-expanded", "false")
     category("Sources").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(12)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(15)
     category("Analog").click()
+    expect(page.locator("#blocks .tile:visible")).to_have_text(["MOSFET", "DCモータ"])
+    category("SemiconductorsAndConverters").click()
+    expect(page.locator("#blocks .tile:visible")).to_have_text(["DCモータ"])
+    category("Servomechanisms").click()
     expect(page.locator("#blocks .tile:visible")).to_have_count(0)
+    category("Servomechanisms").click()
+    category("SemiconductorsAndConverters").click()
     category("Analog").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(12)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(15)
 
 
 def test_editor_language_preserves_edits_and_localizes_messages(page):
@@ -142,7 +221,7 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
     expect(page.locator("#lang-menu [data-lang=ja]")).to_have_attribute("aria-checked", "true")
     expect(page.locator("#blocks .tile")).to_have_text(
         ["グラウンド", "抵抗", "キャパシタ", "インダクタ", "熱出力抵抗", "理想ダイオード", "理想スイッチ", "ダイオード",
-         "直流電圧源", "交流電圧源", "直流電流源", "交流電流源"])
+         "直流電圧源", "交流電圧源", "パルス生成器", "直流電流源", "交流電流源", "MOSFET", "DCモータ"])
     expect(page.locator("#thermal-blocks .tile")).to_have_text(
         ["温度源", "熱流量源", "熱伝導", "熱対流", "熱放射", "熱絶縁", "熱質量", "熱抵抗", "熱基準点"])
     page.click("[data-type=ConstantVoltage]")
@@ -151,7 +230,10 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
     switch_language(page, "en")
     expect(page.locator("#blocks .tile")).to_have_text(
         ["Ground", "Resistor", "Capacitor", "Inductor", "Resistor with Heat Transfer", "Ideal Diode", "Ideal Switch", "Diode",
-         "DC Voltage Source", "AC Voltage Source", "DC Current Source", "AC Current Source"])
+         "DC Voltage Source", "AC Voltage Source", "Pulse Generator", "DC Current Source", "AC Current Source",
+         "MOSFET", "DC Motor"])
+    expect(page.locator("[data-category=SemiconductorsAndConverters]")).to_contain_text("Semiconductors and Converters")
+    expect(page.locator("[data-category=Servomechanisms]")).to_contain_text("Servomechanisms")
     expect(page.locator("#thermal-blocks .tile")).to_have_text(
         ["Temperature Source", "Heat Flow Rate Source", "Conductive Heat Transfer", "Convective Heat Transfer",
          "Radiative Heat Transfer", "Perfect Insulator", "Thermal Mass", "Thermal Resistance", "Thermal Reference"])

@@ -1,0 +1,400 @@
+"""MultiBody editing, frame connections and waveforms."""
+
+import json
+
+import numpy as np
+
+from tests import ROOT
+from tests.browser.editor.helpers import switch_language
+from tests.browser.helpers import expect, file_command
+
+
+def pitch_body_90_degrees(page):
+    page.click("#edit-attitude")
+    page.select_option("#attitude-mode", "euler")
+    page.fill("[data-rotation=pitch]", "90")
+    page.click("#attitude-from-initial")
+    page.click("#attitude-apply")
+
+
+def select_quaternion_read(page):
+    expect(page.locator(".controller-io [data-read^=q]")).to_have_count(1)
+    expect(page.locator(".controller-io tr:has([data-read=q]) th")).to_have_text("クオータニオン q")
+    page.check("[data-read=q]")
+    expect(page.locator("#drawing .controller-port.read")).to_have_attribute("data-signal", "q")
+
+
+def test_multibody_categories_and_shape_properties(page, server):
+    expect(page.locator("#library-tree > #multibody")).to_contain_text("マルチボディ")
+    root = page.locator("#multibody-blocks")
+    expect(root.locator("[data-category]")).to_have_text(
+        ["駆動源 Sources", "ジョイント Joints", "固定変換 Transforms", "ボディ Body", "接触力 Contact Forces"])
+    expect(root.locator(".tile")).to_have_text([
+        "力源", "トルク源", "並進ジョイント", "回転ジョイント", "円筒ジョイント", "ユニバーサルジョイント",
+        "平面ジョイント", "球面ジョイント", "固定並進", "固定回転", "ボディ", "固定", "接触力",
+    ])
+    expect(page.locator("#mechanism-link")).to_have_attribute("href", server[3])
+    gravity = page.locator("[data-setting=gravity]")
+    expect(gravity).to_have_value("9.80665")
+    gravity.fill("-1")
+    gravity.press("Enter")
+    expect(gravity).to_have_attribute("data-error", "editor.invalid.gravity")
+    gravity.fill("1.62")
+    page.click("[data-type=Body]")
+    expect(gravity).to_have_count(0)
+    expect(page.locator("[data-write]")).to_have_count(0)
+    expect(page.locator("[data-initial=qw]")).to_have_value("1")
+    expect(page.locator("[data-param=shape]")).to_have_value("0")
+    expect(page.locator("[data-param=shape] option:checked")).to_have_text("直方体")
+    expect(page.locator("#inspector legend").first).to_contain_text("直方体の各辺の長さ")
+    expect(page.locator("#inspector")).to_contain_text("接触判定にもこの形状と寸法を使います")
+    page.select_option("[data-param=shape]", "1")
+    for axis, length in zip("XYZ", [4, 3, 6], strict=True):
+        page.fill(f"[data-param=length{axis}]", str(length))
+        page.press(f"[data-param=length{axis}]", "Enter")
+        expect(page.locator(f"[data-param=r_CM_{axis.lower()}]")).to_have_value(f"{length / 2:g}")
+    page.fill("[data-param=r_CM_y]", "0.4")
+    page.fill("[data-param=I_32]", "-0.01")
+    page.fill("[data-initial=z]", "3")
+    expect(page.locator("fieldset:has([data-initial=wx]) legend small")).to_have_text("[deg/s]")
+    for axis, speed in zip("xyz", ["90", "-45", "180"], strict=True):
+        page.fill(f"[data-initial=w{axis}]", speed)
+    pitch_body_90_degrees(page)
+    select_quaternion_read(page)
+    page.fill("#body-color", "#5588aa")
+    expect(page.locator("[data-param=green]")).to_have_value("136")
+    red = page.locator("[data-param=red]")
+    red.fill("256")
+    red.press("Enter")
+    expect(red).to_have_attribute("data-error", "editor.invalid.rgb")
+    red.fill("255")
+    red.press("Enter")
+    expect(page.locator("#body-color")).to_have_value("#ff88aa")
+    switch_language(page, "en")
+    expect(page.locator(".controller-io tr:has([data-read=q]) th")).to_have_text("Quaternion q")
+    expect(page.locator("[data-initial=wy]")).to_have_value("-45")
+    expect(page.locator("#inspector")).to_contain_text("Enter angular velocity in deg/s")
+    expect(page.locator("[data-read=q]")).to_be_checked()
+    expect(root.locator(".tile")).to_have_text([
+        "World Force", "World Torque", "Prismatic Joint", "Revolute Joint", "Cylindrical Joint",
+        "Universal Joint", "Planar Joint", "Spherical Joint", "Fixed Translation", "Fixed Rotation",
+        "Body", "Fixed", "Contact Force",
+    ])
+    expect(page.locator("[data-param=shape] option:checked")).to_have_text("Cylinder")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "cylinder")
+    page.click("#submit")
+    expect(page.locator("#mechanism-link")).to_have_attribute("href", server[3] + "?path=cylinder")
+    data = json.loads((server[0] / "cylinder/diagram.json").read_bytes())
+    assert data["settings"]["gravity"] == 1.62
+    body, = data["blocks"]
+    assert body["controller"] == {"read": ["q"]}
+    assert body["initial"]["z"] == 3
+    np.testing.assert_allclose([body["initial"]["w" + k] for k in "xyz"], [np.pi / 2, -np.pi / 4, np.pi])
+    np.testing.assert_allclose([body["initial"]["q" + k] for k in "wxyz"],
+                               [np.sqrt(.5), 0, np.sqrt(.5), 0], atol=1e-12)
+    p = body["parameters"]
+    assert p["shape"] == 1 and p["I_32"] == -0.01
+    assert [p["r_CM_" + axis] for axis in "xyz"] == [2, 0.4, 3]
+    assert [p[key] for key in ("red", "green", "blue")] == [255, 136, 170]
+
+
+def test_joint_transform_and_contact_fields(page, server):
+    # Every new symbol exposes its own pair of frame ports and editable inputs.
+    for kind, initial in [
+        ("Cylindrical", "s v phi w"), ("Universal", "phi1 w1 phi2 w2"),
+        ("Planar", "s1 v1 s2 v2 phi w"), ("Spherical", "qw qx qy qz wx wy wz"),
+        ("FixedTranslation", ""), ("FixedRotation", ""), ("ContactForce", ""),
+    ]:
+        page.click(f"[data-type={kind}]")
+        expect(page.locator("#inspector .preview .pin")).to_have_count(2)
+        expect(page.locator("#inspector [data-write]")).to_have_count(0)
+        expect(page.locator("#inspector [data-initial]")).to_have_count(len(initial.split()))
+        for field in initial.split():
+            expect(page.locator(f"[data-initial={field}]")).to_have_value("1" if field == "qw" else "0")
+            if not field.startswith("q"):
+                expect(page.locator(f"[data-read={field}]")).to_have_count(1)
+            if field.startswith("phi"):
+                expect(page.locator(f"[data-initial={field}] + span")).to_have_text("deg")
+                page.fill(f"[data-initial={field}]", "-30" if field == "phi2" else "45")
+            if field.startswith("w") and kind != "Spherical":
+                expect(page.locator(f"[data-initial={field}] + span")).to_have_text("deg/s")
+                page.fill(f"[data-initial={field}]", "-90" if field == "w2" else "60")
+        if kind == "Universal":
+            page.fill("[data-param=n2z]", "0.3")
+        if kind == "Spherical":
+            expect(page.locator("fieldset:has([data-initial=wz]) legend small")).to_have_text("[deg/s]")
+            page.fill("[data-initial=wz]", "-180")
+            expect(page.locator("#edit-attitude")).to_have_count(0)
+            expect(page.locator("[data-initial=qy]")).to_be_editable()
+            select_quaternion_read(page)
+        if kind == "FixedRotation":
+            expect(page.locator("[data-param=angle] + span")).to_have_text("deg")
+            page.fill("[data-param=angle]", "90")
+            page.press("[data-param=angle]", "Enter")
+            expect(page.locator("#drawing .block-value").last).to_have_text("90 deg")
+    # Either terminal accepts any body geometry. Only the contact law is editable here.
+    contact = page.locator("#drawing .block").last
+    expect(contact.locator(".pin-label")).to_have_text(["A", "B"])
+    for pin in ("frame_a", "frame_b"):
+        expect(contact.locator(f"[data-pin={pin}] title")).to_contain_text(f"ContactForce1.{pin}")
+    for field in ("gap", "fn", "ft", "fx", "fy", "fz"):
+        expect(page.locator(f"[data-read={field}]")).to_have_count(1)
+    expect(page.locator("#inspector")).to_contain_text("各ボディの形状と寸法")
+    expect(page.locator("#inspector")).to_contain_text("XY 平面")
+    expect(page.locator("#inspector")).to_contain_text("法線力だけが働きます")
+    expect(page.locator("#inspector")).to_contain_text("A と B の接続を入れ替えると符号が反転します")
+    expect(page.locator("#inspector [data-param]")).to_have_count(4)
+    expect(page.locator("[data-param=mu]")).to_have_value("0.4")
+    stiffness = page.locator("[data-param=k]")
+    stiffness.fill("-1")
+    stiffness.press("Enter")
+    expect(stiffness).to_have_attribute("data-error", "editor.invalid.positive")
+    parameters = {"k": 2500, "c": 15, "mu": 0.2, "v_small": 0.05}
+    for key, value in parameters.items():
+        page.fill(f"[data-param={key}]", str(value))
+    read = ["fn", "fx", "fy", "fz"]
+    for field in read:
+        page.check(f"[data-read={field}]")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "joint_fields")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    diagram = json.loads((server[0] / "joint_fields/diagram.json").read_bytes())
+    by_type = {b["type"]: b for b in diagram["blocks"]}
+    for kind in ("Cylindrical", "Planar"):
+        np.testing.assert_allclose(by_type[kind]["initial"]["phi"], np.pi / 4)
+        np.testing.assert_allclose(by_type[kind]["initial"]["w"], np.pi / 3)
+    angles = by_type["Universal"]["initial"]
+    np.testing.assert_allclose([angles["phi1"], angles["phi2"]], [np.pi / 4, -np.pi / 6])
+    np.testing.assert_allclose([angles["w1"], angles["w2"]], [np.pi / 3, -np.pi / 2])
+    assert by_type["Universal"]["parameters"]["n2z"] == 0.3
+    assert by_type["Spherical"]["controller"] == {"read": ["q"]}
+    np.testing.assert_allclose(by_type["Spherical"]["initial"]["wz"], -np.pi)
+    np.testing.assert_allclose(by_type["FixedRotation"]["parameters"]["angle"], np.pi / 2)
+    assert by_type["ContactForce"]["controller"]["read"] == read
+    assert by_type["ContactForce"]["parameters"] == parameters
+
+
+def test_joint_spring_and_damper_coefficients(page, server):
+    linear_rotation = dict(k_s=30, d_s=1, k_phi=2, d_phi=0.1)
+    coefficients = {
+        "Prismatic": dict(k=20, d=3),
+        "Cylindrical": linear_rotation,
+        "Universal": dict(k1=2, d1=0.1, k2=3, d2=0.2),
+        "Planar": linear_rotation,
+        "Spherical": dict(k=5, d=0.1),
+        "Revolute": dict(k=1, d=0.05),
+    }
+    for kind, values in coefficients.items():
+        page.click(f"[data-type={kind}]")
+        expect(page.locator("#inspector")).to_contain_text("バネとダンパー")
+        for key, value in values.items():
+            field = page.locator(f"[data-param={key}]")
+            expect(field).to_have_value("0")
+            if kind == "Revolute":
+                field.fill("-1")
+                field.press("Enter")
+                expect(field).to_have_attribute("data-error", "editor.invalid.nonnegative")
+            field.fill(str(value))
+            field.press("Enter")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "joint_coefficients")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    diagram = json.loads((server[0] / "joint_coefficients/diagram.json").read_bytes())
+    by_type = {b["type"]: b["parameters"] for b in diagram["blocks"]}
+    for kind, values in coefficients.items():
+        assert values.items() <= by_type[kind].items()
+
+
+def test_body_sphere_diameters_and_symbol_round_trip(page):
+    page.click("[data-type=Body]")
+    symbol = page.locator("#drawing .block .symbol")
+    box = symbol.get_attribute("d")
+    shape = page.locator("[data-param=shape]")
+    shape.select_option(label="球")
+    expect(shape).to_have_value("2")
+    expect(page.locator("#inspector legend").first).to_contain_text("直径 X・Y・Z")
+    expect(page.locator("#inspector")).to_contain_text("楕円体")
+    sphere = symbol.get_attribute("d")
+    assert sphere != box
+    diameters = {"X": 1.5, "Y": 2, "Z": 0.8}
+    for axis, diameter in diameters.items():
+        field = page.locator(f"[data-param=length{axis}]")
+        field.fill(str(diameter))
+        field.press("Enter")
+        expect(page.locator(f"[data-param=r_CM_{axis.lower()}]")).to_have_value(f"{diameter / 2:g}")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "sphere-diameters")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    file_command(page, "close")
+    page.keyboard.press("Control+o")
+    page.locator("#folders button", has_text="sphere-diameters").click()
+    page.click("#submit")
+    expect(symbol).to_have_attribute("d", sphere)
+    page.locator("#drawing .block-name").click()
+    switch_language(page, "en")
+    expect(shape.locator("option:checked")).to_have_text("Sphere")
+    for axis, diameter in diameters.items():
+        expect(page.locator(f"[data-param=length{axis}]")).to_have_value(str(diameter))
+
+
+def test_fixed_frame_holds_body_initial_pose_in_mechanism_preview(page, place, server):
+    fixed = place("Fixed", 180, 230)
+    expect(fixed.locator(".block-name")).to_have_text("Fixed1")
+    expect(fixed.locator("[data-pin]")).to_have_count(1)
+    expect(page.locator("[data-initial], [data-param], [data-read], [data-write]")).to_have_count(0)
+    expect(page.locator("#inspector")).to_contain_text("ワールドの原点 (0, 0, 0)")
+    body = place("Body", 500, 230)
+    page.fill("[data-initial=z]", "9")
+    pitch_body_90_degrees(page)
+    fixed.locator("[data-pin=frame_b]").drag_to(body.locator("[data-pin=frame_a]"))
+    expect(page.locator("#drawing .wire[data-domain=multibody]")).to_have_count(1)
+    fixed.locator(".block-name").click()
+    expect(page.locator("#inspector")).to_contain_text("固定するボディ")
+    expect(page.locator("#inspector")).to_contain_text("Body1")
+    expect(page.locator("[data-param], .controller-io")).to_have_count(0)
+    page.keyboard.press("Control+z")
+    expect(page.locator("#inspector")).to_contain_text("ワールドの原点 (0, 0, 0)")
+    page.keyboard.press("Control+y")
+    expect(page.locator("#inspector")).to_contain_text("固定するボディ")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "fixed-preview")
+    page.click("#submit")
+    expect(page.locator("#mechanism-link")).to_have_attribute("href", server[3] + "?path=fixed-preview")
+    data = json.loads((server[0] / "fixed-preview/diagram.json").read_bytes())
+    assert next(b for b in data["blocks"] if b["type"] == "Fixed")["parameters"] == {}
+    with page.context.expect_page() as opened:
+        page.click("#mechanism-link")
+    viewer = opened.value
+    expect(viewer.locator("#pose .position")).to_have_text("0.0000, 0.0000, 9.0000 m")
+    expect(viewer.locator("#pose .quaternion")).to_have_text("0.7071, 0.0000, 0.7071, 0.0000")
+    viewer.close()
+
+
+def test_fixed_body_through_subsystem_port_and_search(page, place):
+    fixed = place("Fixed", 150, 250)
+    body = place("Body", 470, 250)
+    page.fill("[data-initial=x]", "-13")
+    fixed.locator("[data-pin=frame_b]").drag_to(body.locator("[data-pin=frame_a]"))
+    force = place("WorldForce", 470, 420)
+    force.locator(".block-name").click()
+    body.locator(".block-name").click(modifiers=["Shift"])
+    page.keyboard.press("g")
+    fixed.locator(".block-name").click()
+    expect(page.locator("#inspector")).to_contain_text("Subsystem1.Body1")
+    page.keyboard.press("f")
+    page.fill("#block-query", "-13")
+    expect(page.locator("#block-results [data-block-id]")).to_have_count(0)
+    page.fill("#block-query", "Fixed1")
+    expect(page.locator("#block-results [data-block-id]")).to_contain_text("Fixed1")
+    expect(page.locator("#block-results .find-params")).to_have_text("—")
+
+
+def test_multibody_prismatic_drive_and_quaternion_plot(page, place, server):
+    page.fill("[data-setting=end_time]", "0.1")
+    joint = place("Prismatic", 180, 230)
+    expect(page.locator("[data-param=nx]")).to_have_value("1")
+    page.fill("[data-param=offset_z]", "2")
+    body = place("Body", 500, 230)
+    page.fill("[data-param=m]", "2")
+    drive = place("WorldForce", 180, 430)
+    page.fill("[data-param=fx]", "6")
+    page.check("[data-write=fx]")
+    end = body.locator("[data-pin=frame_a]")
+    joint.locator("[data-pin=frame_b]").drag_to(end)
+    drive.locator("[data-pin=frame_b]").drag_to(end)
+    expect(page.locator("#drawing .wire[data-domain=multibody]")).to_have_count(2)
+    page.click("#run")
+    page.fill("#dirname", "slide")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "slide/result.npz", allow_pickle=False) as result:
+        np.testing.assert_allclose(result["WorldForce1_fx"], 6)
+        np.testing.assert_allclose(result["Body1_x"], 1.5 * result["time"]**2)
+        np.testing.assert_allclose(result["Body1_z"], 2)
+        np.testing.assert_allclose(result["Body1_qw"], 1)
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    viewer.click("#quantity [data-kind=quaternion]")
+    expect(viewer.locator("#list .signal:visible")).to_have_count(1)
+    viewer.check('#list input[value="Body1_q"]')
+    expect(viewer.locator(".plot-card")).to_have_count(1)
+    expect(viewer.locator(".legend button span")).to_have_text([f"Body1.q{k}" for k in "wxyz"])
+    viewer.close()
+
+
+def test_multibody_frame_rejects_scalar_rotational_terminal(page, place):
+    inertia = place("Inertia", 460, 230)
+    torque = place("WorldTorque", 180, 230)
+    torque.locator("[data-pin=frame_b]").drag_to(inertia.locator("[data-pin=p]"))
+    expect(page.locator("#toast")).to_contain_text("直接接続できません")
+    expect(page.locator("#drawing .wire")).to_have_count(0)
+
+
+def test_contact_force_uses_body_geometry_edited_after_wiring(page, place, server):
+    page.fill("[data-setting=end_time]", "0.001")
+    left = place("Body", 150, 230)
+    right = place("Body", 600, 230)
+    page.fill("[data-initial=x]", "1.24")
+    contact = place("ContactForce", 370, 230)
+    page.fill("[data-param=k]", "1000")
+    for body, pin in [(left, "frame_a"), (right, "frame_b")]:
+        contact.locator(f"[data-pin={pin}]").drag_to(body.locator("[data-pin=frame_a]"))
+    expect(page.locator("#drawing .wire[data-domain=multibody]")).to_have_count(2)
+
+    left.locator(".block-name").click()
+    page.select_option("[data-param=shape]", label="球")
+    page.fill("[data-param=lengthX]", "1.25")
+    page.click("#run")
+    page.fill("#dirname", "body-contact")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "body-contact/result.npz", allow_pickle=False) as result:
+        # The ellipsoid reaches x = 1.25 m and overlaps the box by 0.01 m.
+        np.testing.assert_allclose(result["ContactForce1_gap"][0], -0.01)
+        np.testing.assert_allclose(result["ContactForce1_fn"][0], 10)
+        np.testing.assert_allclose(result["ContactForce1_fx"][0], -10)
+
+
+def test_drop_example_with_rk45_and_contact_plots(page, server):
+    page.set_input_files("#import-input", ROOT / "documents/guides/contact.json")
+    expect(page.locator("#drawing .block")).to_have_count(3)
+    expect(page.locator("[data-setting=solver_type]")).to_have_value("variable")
+    expect(page.locator("[data-setting=solver]")).to_have_value("rk45")
+    page.click("#run")
+    page.fill("#dirname", "drop")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=20000)
+    with np.load(server[0] / "drop/result.npz", allow_pickle=False) as result:
+        gap = result["Contact_gap"]
+        np.testing.assert_allclose(gap, result["Ball_z"], atol=1e-10)
+        hit = np.flatnonzero(gap < 0)[0]
+        assert abs(result["time"][hit] - np.sqrt(.2 / 9.80665)) < .001
+        np.testing.assert_allclose(gap[hit:].max(), .025459, atol=1e-5)
+        np.testing.assert_allclose(result["Contact_fn"][-1], 9.80665, atol=1e-4)
+        np.testing.assert_allclose(result["Contact_ft"], 0)
+        np.testing.assert_allclose(result["Contact_fz"], result["Contact_fn"])
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    viewer.get_by_label("Contact.fn 法線力").check()
+    expect(viewer.locator(".legend")).to_have_text("Contact.fn")
+    expect(viewer.get_by_label("Contact.gap 最小隙間")).to_be_visible()
+    viewer.click('#quantity [data-kind="f"]')
+    expect(viewer.locator("#list .signal:visible small")).to_have_text([
+        "法線力 [N]", "接線力の大きさ [N]", "A 側の接触力 X [N]", "A 側の接触力 Y [N]", "A 側の接触力 Z [N]",
+    ])
+    viewer.get_by_label("Contact.fn 法線力").uncheck()
+    viewer.click("#stack")
+    viewer.get_by_label("Contact.fx A 側の接触力 X").check()
+    expect(viewer.locator(".plot-heading h3")).to_have_text("A 側の接触力 X [N]")
+    viewer.get_by_label("Contact.fz A 側の接触力 Z").check()
+    expect(viewer.locator(".plot-heading h3")).to_have_text("力 [N]")
+    switch_language(viewer, "en")
+    expect(viewer.get_by_label("Contact.ft Tangential force magnitude")).to_be_visible()
+    expect(viewer.get_by_label("Contact.fy Y force on A")).to_be_visible()
+    viewer.close()

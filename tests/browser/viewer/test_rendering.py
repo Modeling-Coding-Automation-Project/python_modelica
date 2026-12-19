@@ -3,16 +3,7 @@
 import pytest
 
 from tests.browser.helpers import expect
-from tests.browser.viewer.helpers import PLOTS, signal
-
-
-def plot_bounds(page, selector):
-    # The first ResizeObserver callback replaces the original SVG rect. Measure
-    # the attached plot in one frame so the drag cannot land on the header.
-    return page.wait_for_function("""selector => {
-        const rect = document.querySelector(selector)?.getBoundingClientRect()
-        return rect?.width && rect.height && rect.toJSON()
-    }""", arg=selector).json_value()
+from tests.browser.viewer.helpers import PLOTS, plot_bounds, signal
 
 
 def test_plotly_recovery_starts_in_parallel_before_first_selection(page):

@@ -1,28 +1,35 @@
 import { bounds, draw } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
-import { config, Diagram, Domain } from './model.js';
+import { config, Diagram, ExampleCategory, RootDiagram } from './model.js';
 import { $, dialog, icon, modal } from './ui.js';
 
+function diagramThumbnail(diagram: Diagram) {
+  const { x, y, width, height } = bounds(diagram);
+  return `<svg aria-hidden="true" viewBox="${x - width / 2} ${-y - height / 2} ${width} ${height}">
+    ${draw(diagram, null, null, true)}
+  </svg>`;
+}
+
 function thumbnail(name: string) {
-  const example = config.examples[name].diagram;
-  const { x, y, width, height } = bounds(example);
+  const { diagram, hasScreenshot } = config.examples[name];
+  const preview = hasScreenshot
+    ? `<img src="/static/examples/${name}.png" alt="" draggable="false">`
+    : diagramThumbnail(diagram);
   const key = 'editor.example.' + name;
   return `<button type="button" class="example-card" data-example="${name}">
-    <svg aria-hidden="true" viewBox="${x - width / 2} ${-y - height / 2} ${width} ${height}">
-      ${draw(example, null, null, true)}
-    </svg>
+    ${preview}
     <strong data-i18n="${key}">${t(key)}</strong>
   </button>`;
 }
 
-function arrow(direction: 'previous' | 'next', domain: Domain) {
+function arrow(direction: 'previous' | 'next', domain: ExampleCategory) {
   const key = 'editor.example.' + direction;
   return `<button type="button" class="example-nav" data-slide="${direction}" hidden
     aria-controls="examples-${domain}" aria-label="${t(key)}" data-i18n-aria-label="${key}">
     ${icon('right')}</button>`;
 }
 
-function section(domain: Domain, symbol: string, label: string) {
+function section(domain: ExampleCategory, symbol: string, label: string) {
   const names = Object.keys(config.examples).filter(name => config.examples[name].domain === domain);
   if (!names.length) return '';
   return `<section class="${domain}-examples" aria-labelledby="heading-${domain}">
@@ -35,49 +42,90 @@ function section(domain: Domain, symbol: string, label: string) {
   </section>`;
 }
 
-function setupRow(row: HTMLElement) {
+function searchText(value: string) {
+  return value.normalize('NFKC').toLowerCase().replaceAll('–', '-');
+}
+
+function setupRow(section: HTMLElement) {
+  const row = section.querySelector<HTMLElement>('.example-row')!;
   const strip = row.querySelector<HTMLElement>('.example-strip')!;
   const [previous, next] = row.querySelectorAll<HTMLButtonElement>('.example-nav');
-  const cards = strip.querySelectorAll<HTMLButtonElement>('.example-card');
-  if (cards.length < 2) return;
+  const cards = [...strip.querySelectorAll<HTMLButtonElement>('.example-card')];
+  let visible = cards;
 
   function updateArrows() {
     previous.disabled = strip.scrollLeft <= 1;
     next.disabled = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1;
   }
   function fit() {
+    if (section.hidden || cards.length < 2) return;
     const style = getComputedStyle(strip);
     const width = parseFloat(style.getPropertyValue('--card-width'));
     const gap = parseFloat(style.columnGap);
     const slots = Math.max(1, Math.floor((row.clientWidth + gap) / (width + gap)));
-    previous.hidden = next.hidden = cards.length <= slots;
-    strip.style.setProperty('--slots', String(Math.min(slots, cards.length)));
+    previous.hidden = next.hidden = visible.length <= slots;
+    strip.style.setProperty('--slots', String(Math.min(slots, visible.length)));
     updateArrows();
   }
-  const step = () => cards[1].offsetLeft - cards[0].offsetLeft;
+  const step = () => visible[1].offsetLeft - visible[0].offsetLeft;
   previous.onclick = () => strip.scrollBy({ left: -step() });
   next.onclick = () => strip.scrollBy({ left: step() });
   strip.onscroll = updateArrows;
-  fit();
-  const observer = new ResizeObserver(fit);
-  observer.observe(row);
-  dialog.addEventListener('close', () => observer.disconnect(), { once: true });
+  if (cards.length > 1) {
+    const observer = new ResizeObserver(fit);
+    observer.observe(row);
+    dialog.addEventListener('close', () => observer.disconnect(), { once: true });
+  }
+  return (query: string) => {
+    // Stop any in-flight slide before hiding its target, or the browser may
+    // snap back to that card when the filter is cleared.
+    strip.scrollTo({ left: 0, behavior: 'instant' });
+    visible = cards.filter(card => {
+      const title = card.querySelector('strong')!.textContent!;
+      card.hidden = !searchText(title).includes(query);
+      return !card.hidden;
+    });
+    section.hidden = visible.length === 0;
+    fit();
+    if (!section.hidden) strip.scrollTo({ left: 0, behavior: 'instant' });
+  };
 }
 
-export function openExamples(insert: (diagram: Diagram) => void) {
+export function openExamples(insert: (diagram: RootDiagram) => void) {
+  const search = $<HTMLInputElement>('#example-search');
+  search.value = '';
   modal(t('editor.example.title'), `<div id="examples">
     ${section('electrical', 'bolt', 'editor.category.Electrical')}
     ${section('thermal', 'thermometer', 'editor.category.Thermal')}
+    ${section('translational', 'translation', 'editor.category.Translational')}
+    ${section('rotational', 'rotate', 'editor.category.Rotational')}
+    ${section('multibody', 'box', 'editor.category.MultiBody')}
+    ${section('composite', 'blocks', 'editor.example.composite')}
+    <p role="status" hidden data-i18n="editor.example.noResults">${t('editor.example.noResults')}</p>
   </div>`);
-  for (const row of dialog.querySelectorAll<HTMLElement>('.example-row')) setupRow(row);
-  for (const card of dialog.querySelectorAll<HTMLButtonElement>('[data-example]')) {
+  const gallery = $('#examples');
+  const empty = gallery.querySelector<HTMLElement>('[role=status]')!;
+  const filters = [...gallery.querySelectorAll<HTMLElement>('section')].map(setupRow);
+  function filterExamples() {
+    const query = searchText(search.value.trim());
+    for (const filter of filters) filter(query);
+    empty.hidden = !!gallery.querySelector('section:not([hidden])');
+    dialog.scrollTop = 0;
+  }
+  filterExamples();
+  search.addEventListener('input', filterExamples);
+  const unsubscribe = onLanguageChange(() => {
+    $('#dialog-title').textContent = t('editor.example.title');
+    filterExamples();
+  });
+  dialog.addEventListener('close', () => {
+    search.removeEventListener('input', filterExamples);
+    unsubscribe();
+  }, { once: true });
+  for (const card of gallery.querySelectorAll<HTMLButtonElement>('[data-example]')) {
     card.onclick = () => {
       dialog.close();
       insert(config.examples[card.dataset.example!].diagram);
     };
   }
 }
-
-onLanguageChange(() => {
-  if (dialog.querySelector('#examples')) $('#dialog-title').textContent = t('editor.example.title');
-});

@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.001, "end_time": 6, "solver": "rk4"},
+  "blocks": [
+    {"type": "TranslationalReference", "x": -410, "y": 170, "rotation": 270, "parameters": {}, "name": "Ref1", "id": "Ref1"},
+    {"type": "ForceSource", "x": -230, "y": 170, "rotation": 180, "parameters": {"F": 5}, "name": "F1", "id": "F1"},
+    {"type": "Mass", "x": -40, "y": 170, "rotation": 0, "parameters": {"m": 1}, "name": "M1", "id": "M1"},
+    {"type": "TranslationalSpring", "x": 180, "y": 250, "rotation": 0, "parameters": {"k": 50, "s0": 0}, "name": "Spring1", "id": "Spring1"},
+    {"type": "TranslationalDamper", "x": 180, "y": 90, "rotation": 0, "parameters": {"d": 2}, "name": "Damp1", "id": "Damp1"},
+    {"type": "TranslationalReference", "x": 410, "y": 170, "rotation": 90, "parameters": {}, "name": "Ref2", "id": "Ref2"},
+    {"type": "RotationalReference", "x": -410, "y": -170, "rotation": 270, "parameters": {}, "name": "RRef1", "id": "RRef1"},
+    {"type": "TorqueSource", "x": -230, "y": -170, "rotation": 180, "parameters": {"tau0": 10}, "name": "Torque1", "id": "Torque1"},
+    {"type": "Inertia", "x": -40, "y": -170, "rotation": 0, "parameters": {"J": 1}, "name": "J1", "id": "J1"},
+    {"type": "RotationalSpring", "x": 180, "y": -90, "rotation": 0, "parameters": {"k": 100, "phi0": 0}, "name": "RSpring1", "id": "RSpring1"},
+    {"type": "RotationalDamper", "x": 180, "y": -250, "rotation": 0, "parameters": {"d": 4}, "name": "RDamp1", "id": "RDamp1"},
+    {"type": "RotationalReference", "x": 410, "y": -170, "rotation": 90, "parameters": {}, "name": "RRef2", "id": "RRef2"}
+  ],
+  "connections": [
+    {"id": "w1", "from": {"block": "Ref1", "pin": "p"}, "to": {"block": "F1", "pin": "n"}},
+    {"id": "w2", "from": {"block": "F1", "pin": "p"}, "to": {"block": "M1", "pin": "p"}},
+    {"id": "w3", "from": {"block": "M1", "pin": "n"}, "to": {"block": "Spring1", "pin": "p"}, "points": [{"x": 70, "y": 170}, {"x": 70, "y": 250}]},
+    {"id": "w4", "from": {"block": "Spring1", "pin": "n"}, "to": {"block": "Ref2", "pin": "p"}, "points": [{"x": 300, "y": 250}, {"x": 300, "y": 170}]},
+    {"id": "w5", "from": {"block": "M1", "pin": "n"}, "to": {"block": "Damp1", "pin": "p"}, "points": [{"x": 70, "y": 170}, {"x": 70, "y": 90}]},
+    {"id": "w6", "from": {"block": "Damp1", "pin": "n"}, "to": {"block": "Ref2", "pin": "p"}, "points": [{"x": 300, "y": 90}, {"x": 300, "y": 170}]},
+    {"id": "w7", "from": {"block": "RRef1", "pin": "p"}, "to": {"block": "Torque1", "pin": "n"}},
+    {"id": "w8", "from": {"block": "Torque1", "pin": "p"}, "to": {"block": "J1", "pin": "p"}},
+    {"id": "w9", "from": {"block": "J1", "pin": "n"}, "to": {"block": "RSpring1", "pin": "p"}, "points": [{"x": 70, "y": -170}, {"x": 70, "y": -90}]},
+    {"id": "w10", "from": {"block": "RSpring1", "pin": "n"}, "to": {"block": "RRef2", "pin": "p"}, "points": [{"x": 300, "y": -90}, {"x": 300, "y": -170}]},
+    {"id": "w11", "from": {"block": "J1", "pin": "n"}, "to": {"block": "RDamp1", "pin": "p"}, "points": [{"x": 70, "y": -170}, {"x": 70, "y": -250}]},
+    {"id": "w12", "from": {"block": "RDamp1", "pin": "n"}, "to": {"block": "RRef2", "pin": "p"}, "points": [{"x": 300, "y": -250}, {"x": 300, "y": -170}]}
+  ]
+}

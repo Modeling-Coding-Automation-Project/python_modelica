@@ -5,8 +5,9 @@ import json
 import numpy as np
 import pytest
 
-from tests.browser.editor.helpers import load_rc
+from tests.browser.editor.helpers import load_rc, open_diagram, switch_language
 from tests.browser.helpers import expect, file_command
+from tests.support.circuits import circuit
 
 
 def test_controller_signals_save_as_and_run(page, server):
@@ -77,12 +78,187 @@ def test_controller_signals_save_as_and_run(page, server):
         np.testing.assert_allclose(result["V1_v"], [10, 10, 3, 3])
 
 
-def test_sources_and_switch_round_trip_and_control(page, server):
+def test_pulse_generator_drives_mosfet_gate(page, server, place):
+    canvas = page.locator("#canvas")
+    page.fill("[data-setting=end_time]", "0.02")
+    supply = place("ConstantVoltage", 100, 250, rotate=True)
+    page.fill("[data-param=V]", "5.5")
+    load = place("Resistor", 260, 115)
+    page.fill("[data-param=R]", "5")
+    pulse = place("PulseGenerator", 270, 310, rotate=True)
+    expect(page.locator("#block-name")).to_have_value("Pulse1")
+    for key, invalid, error in [("V", "-1", "nonnegative"), ("f", "0", "positive"),
+                                ("duty", "-0.01", "duty"), ("duty", "1.01", "duty")]:
+        field = page.locator(f"[data-param={key}]")
+        field.fill(invalid)
+        field.press("Enter")
+        expect(field).to_have_attribute("data-error", f"editor.invalid.{error}")
+        field.press("Escape")
+    for key, value in [("V", 8), ("f", 100), ("duty", 0.3)]:
+        page.fill(f"[data-param={key}]", str(value))
+    page.check("[data-write=duty]")
+    expect(pulse.locator(".controller-port.write")).to_have_attribute("data-signal", "duty")
+    fet = place("MOSFET", 470, 250)
+    expect(page.locator("#block-name")).to_have_value("Q1")
+    expect(fet.locator("[data-pin][data-domain=electrical]")).to_have_count(3)
+    page.fill("[data-param=Vth]", "3")
+    page.fill("[data-param=Ron]", "0.5")
+    page.fill("[data-param=Goff]", "0")
+    ground = place("Ground", 470, 470)
+
+    # The drive circuit connects G to S. The load current flows from D to S.
+    for a, source, b, target in [
+        (supply, "p", load, "p"), (load, "n", fet, "D"),
+        (pulse, "p", fet, "G"), (pulse, "n", fet, "S"),
+        (fet, "S", ground, "p"), (supply, "n", ground, "p"),
+    ]:
+        a.locator(f"[data-pin={source}]").drag_to(b.locator(f"[data-pin={target}]"))
+    expect(canvas.locator(".wire")).to_have_count(6)
+    page.click("#run")
+    page.fill("#dirname", "gate-drive")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "gate-drive/result.npz", allow_pickle=False) as result:
+        high = np.arange(21) % 10 < 3
+        np.testing.assert_array_equal(result["Pulse1_v"], 8 * high)
+        np.testing.assert_allclose(result["Pulse1_i"], 0, atol=1e-12)
+        np.testing.assert_allclose(result["Pulse1_duty"], 0.3)
+        np.testing.assert_allclose(result["Q1_i"], high, atol=1e-12)
+        np.testing.assert_allclose(result["Q1_v"], np.where(high, 0.5, 5.5))
+
+
+def test_four_port_side_captions_fit_between_blocks(page):
+    page.set_viewport_size({"width": 1560, "height": 820})
+    for kind in ("DCMotor", "TranslationalMultibodyInterface", "RotationalMultibodyInterface"):
+        page.click(f"[data-type={kind}]")
+    page.keyboard.press("Space")
+    viewport = page.locator("#canvas").bounding_box()
+    boxes = sorted((b.bounding_box() for b in page.locator("#drawing .block").all()), key=lambda b: b["x"])
+    assert len(boxes) == 3
+    assert boxes[0]["x"] >= viewport["x"]
+    for left, right in zip(boxes, boxes[1:]):
+        assert left["x"] + left["width"] < right["x"]
+    assert boxes[-1]["x"] + boxes[-1]["width"] <= viewport["x"] + viewport["width"]
+
+
+def test_four_port_leads_follow_rotation_and_flip(page):
+    failures = page.evaluate("""async () => {
+        const {terminalDirection} = await import('/static/build/drawing.js');
+        const failures = [];
+        for (const type of ['DCMotor', 'TranslationalMultibodyInterface', 'RotationalMultibodyInterface']) {
+            const top = ['p', type === 'DCMotor' ? 'flange' : 'frame_b'];
+            const bottom = ['n', type === 'DCMotor' ? 'support' : 'frame_a'];
+            for (const [rotation, dx, dy] of [[0, 0, 1], [90, -1, 0], [180, 0, -1], [270, 1, 0]]) {
+                for (const flipped of [false, true]) {
+                    const block = {type, rotation, flipped, x: 20, y: -40};
+                    for (const pin of [...top, ...bottom]) {
+                        const sign = top.includes(pin) ? 1 : -1;
+                        const {x, y} = terminalDirection(block, pin);
+                        if (x !== sign * (flipped ? -dx : dx) || y !== sign * dy)
+                            failures.push({type, rotation, flipped, pin, x, y});
+                    }
+                }
+            }
+        }
+        return failures;
+    }""")
+    assert not failures
+
+
+def test_edit_drive_delays_in_legacy_diagram(page, server):
+    data = circuit("Motor1", "TInterface1", "RInterface1")
+    for block in data["blocks"]:
+        del block["parameters"]["timeConstant"], block["parameters"]["delaySteps"]
+    open_diagram(page, data, [(-210, 0), (0, 0), (210, 0)])
+    page.keyboard.press("f")
+    for block in data["blocks"]:
+        row = page.locator(f'#block-results [data-block-id="{block["id"]}"]')
+        expect(row).to_contain_text("timeConstant = 0 s")
+        expect(row).to_contain_text("delaySteps = 0")
+        row.click()
+        expect(page.locator("[data-param=timeConstant] + span")).to_have_text("s")
+        expect(page.locator("#inspector")).to_contain_text("1次遅れの時定数")
+        for key, invalid, error, valid in [
+            ("timeConstant", "-0.1", "nonnegative", "0.025"), ("delaySteps", "1.5", "delaySteps", "2"),
+        ]:
+            field = page.locator(f"[data-param={key}]")
+            expect(field).to_have_value("0")
+            field.fill(invalid)
+            field.press("Enter")
+            expect(field).to_have_attribute("data-error", "editor.invalid." + error)
+            field.fill(valid)
+            page.check(f"[data-read={key}]")
+            expect(page.locator(f"[data-write={key}]")).to_have_count(0)
+    switch_language(page, "en")
+    expect(page.locator("#inspector")).to_contain_text("First-order time constant")
+    expect(page.locator("#inspector")).to_contain_text("Delay (steps)")
+    switch_language(page, "ja")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "drive-delays")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    saved = json.loads((server[0] / "drive-delays/diagram.json").read_bytes())
+    for block in saved["blocks"]:
+        assert block["parameters"]["timeConstant"] == 0.025
+        assert block["parameters"]["delaySteps"] == 2
+        assert block["controller"] == {"read": ["timeConstant", "delaySteps"]}
+
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="drive-delays").click()
+    page.click("#submit")
+    for block in data["blocks"]:
+        page.click(f'#drawing [data-id="{block["id"]}"] .block-name')
+        expect(page.locator("[data-param=timeConstant]")).to_have_value("0.025")
+        expect(page.locator("[data-param=delaySteps]")).to_have_value("2")
+
+
+def test_dc_motor_locked_shaft_and_reaction_torque(page, server, place):
+    page.fill("[data-setting=end_time]", "0.1")
+    supply = place("ConstantVoltage", 110, 240, rotate=True)
+    ground = place("Ground", 110, 410)
+    fixed = place("RotationalReference", 520, 175)
+    housing = place("RotationalReference", 520, 400)
+    motor = place("DCMotor", 310, 240)
+    expect(page.locator("#block-name")).to_have_value("Motor1")
+    expect(motor.locator("[data-domain=electrical][data-pin]")).to_have_count(2)
+    shaft = motor.locator("[data-pin=flange]")
+    support = motor.locator("[data-pin=support]")
+    expect(shaft).to_have_attribute("data-domain", "rotational")
+    expect(support).to_have_attribute("data-domain", "rotational")
+    for key, location in [("p", "-30 -70"), ("n", "-30 70"), ("flange", "30 -70"), ("support", "30 70")]:
+        expect(motor.locator(f"[data-pin={key}]")).to_have_attribute("transform", f"translate({location})")
+    expect(page.locator(".controller-io")).to_contain_text("相対角速度")
+    for key, unit in [("v", "V"), ("i", "A"), ("phi", "deg"), ("w", "deg/s"), ("tau", "N·m")]:
+        expect(page.locator(f"[data-initial={key}] + span")).to_have_text(unit)
+    page.fill("[data-param=k]", "2")
+    page.check("[data-write=k]")
+    page.check("[data-read=w]")
+    shaft.drag_to(supply.locator("[data-pin=p]"))
+    expect(page.locator("#toast")).to_contain_text("直接接続できません")
+    expect(page.locator("#drawing .wire")).to_have_count(0)
+    shaft.drag_to(fixed.locator("[data-pin=p]"))
+    support.drag_to(housing.locator("[data-pin=p]"))
+    for pin in ("p", "n"):
+        supply.locator(f"[data-pin={pin}]").drag_to(motor.locator(f"[data-pin={pin}]"))
+    supply.locator("[data-pin=n]").drag_to(ground.locator("[data-pin=p]"))
+    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(2)
+    page.click("#run")
+    page.fill("#dirname", "locked-motor")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "locked-motor/result.npz", allow_pickle=False) as result:
+        np.testing.assert_allclose(result["Motor1_w"], 0)
+        np.testing.assert_allclose(result["Motor1_i"], (1 - np.exp(-50 * result["time"])) / 10)
+        np.testing.assert_allclose(result["Motor1_k"], 2)
+        np.testing.assert_allclose(result["Motor1_tau"], -2 * result["Motor1_i"])
+        np.testing.assert_allclose(result["RRef1_tau"], -result["Motor1_tau"])
+        np.testing.assert_allclose(result["RRef2_tau"], result["Motor1_tau"])
+
+
+def test_sources_and_switch_round_trip_and_control(page, server, place):
     canvas = page.locator("#canvas")
     blocks = canvas.locator(".block")
-
-    def place(kind, x, y):
-        page.locator(f"[data-type={kind}]").drag_to(canvas, target_position={"x": x, "y": y})
 
     page.fill("[data-setting=time_step]", "0.005")
     page.fill("[data-setting=end_time]", "0.02")

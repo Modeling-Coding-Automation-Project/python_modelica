@@ -5,17 +5,41 @@ from dataclasses import dataclass, field as _field
 import sympy as sp
 
 t = sp.Symbol("t", real=True)
-{% set grounded = parts | selectattr("type", "in", ["Ground", "ThermalReference"]) | map(attribute="p") | list %}
-{% set electrical = parts | selectattr("electrical") | list %}
-{% set thermal = parts | rejectattr("electrical") | list %}
+{% set grounded = parts | selectattr("type", "in", ["Ground", "ThermalReference"]) | map(attribute="pins.p") | list %}
+{% set electrical = parts | selectattr("domain", "equalto", "electrical") | list %}
+{% set thermal = parts | selectattr("domain", "equalto", "thermal") | list %}
+{% set motors = parts | selectattr("type", "equalto", "DCMotor") | list %}
+{% set mounted_motors = motors | rejectattr("implicit_reference", "defined") | list %}
+{% set multibody = parts | selectattr("domain", "equalto", "multibody") | list %}
+{% set interfaces = mechanical | selectattr("pins.frame_b", "defined") | list %}
 {% set heaters = parts | selectattr("type", "equalto", "ResistorWithHeatTransfer") | list %}
-{% for node, domain in nodes.items() %}
+{% set pulses = parts | selectattr("type", "equalto", "PulseGenerator") | list %}
+{% for node, domain in nodes.items() if domain in ("electrical", "thermal") %}
 {% if node in grounded %}
 _u{{ node }} = sp.S.Zero  # {{ "Ground.p.v = 0" if domain == "electrical" else "ThermalReference.p.T = 0 K" }}
 {% else %}
 _u{{ node }} = sp.Function("{{ 'u' if domain == 'electrical' else 'theta' }}{{ node }}", real=True)(t)
 {% endif %}
 {% endfor %}
+{% if mechanical %}
+{% include "mechanical_nodes.py.jinja" %}
+{% endif %}
+{% if pulses %}
+
+
+class _Pulse(sp.Function):
+    """Unit pulse, high for the first duty fraction of each cycle."""
+
+    @classmethod
+    def eval(cls, time, frequency, duty):
+        if duty == 0 or duty == 1:
+            return duty
+        if time.is_number and frequency.is_number and duty.is_number:
+            return sp.Piecewise((1, sp.Mod(time * frequency, 1) < duty), (0, True))
+
+    def _eval_rewrite_as_Piecewise(self, time, frequency, duty, **hints):
+        return sp.Piecewise((1, sp.Mod(time * frequency, 1) < duty), (0, True))
+{% endif %}
 {% if heaters %}
 
 
@@ -41,6 +65,10 @@ class _HeatPort:
     T: sp.Expr
     Q_flow: sp.Expr  # Positive into the component
     node: int
+
+    @property
+    def flow(self):
+        return self.Q_flow
 {% endif %}
 
 
@@ -49,11 +77,19 @@ class _Pin:
     v: sp.Expr
     i: sp.Expr  # Positive into the component
     node: int  # Different nodes can both have a fixed potential of zero.
+
+    @property
+    def flow(self):
+        return self.i
 {% for part in parts %}
 
 
 @dataclass
 class {{ part.parameter_class }}:
+{% if "frame_b" in part.pins or "frame_a" in part.pins %}
+    # Frame connectivity is integrated by the 3D rigid-body solver.
+    _frames = {{ part.pins }}
+{% endif %}
 {% for key, value in part.parameters.items() %}
     {{ key }}: {{ 'int' if key == 'delaySteps' else 'float' }} = {{ value }}
 {% endfor %}
@@ -69,27 +105,67 @@ class {{ part.class_name }}:
 {% for key in part.initial %}
     {{ key }}: sp.Expr = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
 {% endfor %}
-{% if part.electrical %}
-    p: _Pin = _Pin(_u{{ part.p }}, i, {{ part.p }})
-{% if part.n is not none %}
-    n: _Pin = _Pin(_u{{ part.n }}, -i, {{ part.n }})
-{% endif %}
-{% if part.heat is not none %}
-    filtered: sp.Expr = sp.Function("{{ part.name }}_filtered", real=True)(t)
-    heatPort: _HeatPort = _HeatPort(_u{{ part.heat }}, -Q_flow, {{ part.heat }})
-{% endif %}
-{% else %}
-    p: _HeatPort = _HeatPort(_u{{ part.p }}, Q_flow, {{ part.p }})
-{% if part.n is not none %}
-    n: _HeatPort = _HeatPort(_u{{ part.n }}, -Q_flow, {{ part.n }})
-{% endif %}
-{% endif %}
 {% for key in part.parameters %}
     {{ key }}: sp.Symbol = sp.Symbol("{{ part.name }}_{{ key }}", real=True)
 {% endfor %}
+{% if part.domain == "multibody" %}
+{% for pin, node in part.pins.items() %}
+    {{ pin }} = {{ node }}
+{% endfor %}
+{% elif part.domain in ("translational", "rotational") %}
+{% include "mechanical_component.py.jinja" %}
+    coordinates = ({{ part.position }}, {{ part.speed }})
+{% if "frame_b" in part.pins %}
+    frame_a, frame_b = {{ part.pins.frame_a }}, {{ part.pins.frame_b }}
+{% endif %}
+{% elif part.type == "MOSFET" %}
+    D: _Pin = _Pin(_u{{ part.pins.D }}, i, {{ part.pins.D }})
+    G: _Pin = _Pin(_u{{ part.pins.G }}, sp.S.Zero, {{ part.pins.G }})
+    S: _Pin = _Pin(_u{{ part.pins.S }}, -i, {{ part.pins.S }})
+    potential = (v, D.v - S.v)
+{% elif part.domain == "electrical" %}
+    p: _Pin = _Pin(_u{{ part.pins.p }}, i, {{ part.pins.p }})
+{% if "n" in part.pins %}
+    n: _Pin = _Pin(_u{{ part.pins.n }}, -i, {{ part.pins.n }})
+    potential = (v, p.v - n.v)
+{% else %}
+    potential = None  # Ground fixes its own voltage in law().
+{% endif %}
+{% if "heatPort" in part.pins %}
+    filtered: sp.Expr = sp.Function("{{ part.name }}_filtered", real=True)(t)
+    heatPort: _HeatPort = _HeatPort(_u{{ part.pins.heatPort }}, -Q_flow, {{ part.pins.heatPort }})
+{% elif part.type == "DCMotor" %}
+    # A sampled drive uses the same filtered torque at both mechanical ports.
+    driveTorque = sp.Symbol("{{ part.name }}_driveTorque", real=True)
+    feedbackSpeed = sp.Symbol("{{ part.name }}_feedbackSpeed", real=True)
+{% if "implicit_reference" not in part %}
+    _shaftSpeed = sp.Function("{{ part.name }}_shaftSpeed", real=True)(t)
+{% endif %}
+    flange = _RotationalFlange(_q{{ part.pins.flange }}, _vel{{ part.pins.flange }}, tau, {{ part.pins.flange }})
+    support = _RotationalFlange(_q{{ part.pins.support }}, _vel{{ part.pins.support }}, driveTorque, {{ part.pins.support }})
+    motion = (flange.phi - support.phi, flange.w - support.w)
+    coordinates = (phi, w)
+{% endif %}
+{% else %}
+    p: _HeatPort = _HeatPort(_u{{ part.pins.p }}, Q_flow, {{ part.pins.p }})
+{% if "n" in part.pins %}
+    n: _HeatPort = _HeatPort(_u{{ part.pins.n }}, -Q_flow, {{ part.pins.n }})
+    potential = (T, p.T - n.T)
+{% else %}
+    potential = (T, p.T)
+{% endif %}
+{% endif %}
+{% if part.type.endswith("MultibodyInterface") %}
+    pins = (p, n)  # The two frame pins enter the spatial balance.
+{% else %}
+    pins = ({{ part.pins | join(", ") }}{{ "," if part.pins | length == 1 }})
+{% endif %}
 
+{% if part.domain != "multibody" %}
     def law(self):
-{% if part.type == "Ground" %}
+{% if part.domain in ("translational", "rotational") %}
+{% include "mechanical_law.py.jinja" %}
+{% elif part.type == "Ground" %}
         return self.v, self.p.v
 {% elif part.type == "ConstantVoltage" %}
         return self.v, self.V
@@ -97,6 +173,13 @@ class {{ part.class_name }}:
         return self.i, self.I
 {% elif part.type == "SineVoltage" %}
         return self.v, self.V * sp.sin(2 * sp.pi * self.f * t + self.phase)
+{% elif part.type == "PulseGenerator" %}
+        return self.v, self.V * _Pulse(t, self.f, self.duty)
+{% elif part.type == "MOSFET" %}
+        # Enhancement-mode NMOS with insulated gate. v = Vds, i = Id.
+        conducting = self.G.v - self.S.v > self.Vth
+        conductance = sp.Piecewise((1 / self.Ron, conducting), (self.Goff, True))
+        return self.i, conductance * self.v
 {% elif part.type == "SineCurrent" %}
         return self.i, self.I * sp.sin(2 * sp.pi * self.f * t + self.phase)
 {% elif part.type == "IdealDiode" %}
@@ -111,7 +194,7 @@ class {{ part.class_name }}:
         return conductance * self.v, resistance * self.i
 {% elif part.type in ("Resistor", "ResistorWithHeatTransfer") %}
         return self.v, self.R * self.i
-{% if part.heat is not none %}
+{% if "heatPort" in part.pins %}
 
     def heat_laws(self):
         # A zero time constant bypasses the filter without dividing by zero.
@@ -129,6 +212,13 @@ class {{ part.class_name }}:
         return self.i, self.C * sp.diff(self.v, t)
 {% elif part.type == "Inductor" %}
         return self.v, self.L * sp.diff(self.i, t)
+{% elif part.type == "DCMotor" %}
+        # The same SI constant converts shaft speed to back EMF and current to torque.
+        return self.v, self.R * self.i + self.L * sp.diff(self.i, t) + self.k * self.feedbackSpeed
+
+    def rotor_law(self):
+        # Rotor inertia depends on absolute shaft acceleration, even on a moving mount.
+        return self.J * sp.diff(self.flange.w, t), self.driveTorque + self.flange.tau
 {% elif part.type == "Diode" %}
         z = self.v / self.Vt
         m = self.Maxexp
@@ -157,17 +247,28 @@ class {{ part.class_name }}:
 {% elif part.type == "ThermalReference" %}
         return self.T, sp.S.Zero
 {% endif %}
+{% endif %}
 {% endfor %}
+{% for group in groups %}
 
 
 @dataclass
-class {{ aggregate }}:
+class {{ group.parameter_class }}:
     """Physical parameters and initial values of the block variables."""
-{% for part in parts %}
+{% for part in group.children %}
     {{ part.field_name }}: {{ part.parameter_class }} = _field(
         default_factory={{ part.parameter_class }},
         metadata={"block": "{{ part.name }}", "type": "{{ part.type }}"},
     )
+{% endfor %}
+
+
+@dataclass(frozen=True)
+class {{ group.class_name }}:
+    """Symbolic components and child subsystems."""
+{% for part in group.children %}
+    {{ part.field_name }}: "{{ part.class_name }}" = _field(default_factory={{ part.class_name }})
+{% endfor %}
 {% endfor %}
 
 
@@ -237,10 +338,11 @@ class DiagramToSympyPhysical:
     t = t
 
     def __init__(self):
-        self.parameters = {{ aggregate }}()
+        self.parameters = {{ groups[-1].parameter_class }}()
+        self.components = {{ groups[-1].class_name }}()
         self.blocks = {
 {% for part in parts %}
-            "{{ part.name }}": {{ part.class_name }}(),
+            "{{ part.name }}": self.components.{{ part.path }},
 {% endfor %}
         }
 
@@ -250,77 +352,156 @@ class DiagramToSympyPhysical:
         return {
 {% for part in parts %}
 {% for key in part.parameters %}
-            self.blocks["{{ part.name }}"].{{ key }}: sp.Rational(str(self.parameters.{{ part.field_name }}.{{ key }})),
+            self.components.{{ part.path }}.{{ key }}: sp.Rational(str(self.parameters.{{ part.path }}.{{ key }})),
 {% endfor %}
 {% endfor %}
         }
 
+{% if multibody or interfaces %}
+    def generate_multibody(self):
+        """Local Newton-Euler matrices and relative-pose constraints by component."""
+        from src.python_modelica.simulations.solver import _multibody_parts
+        from src.python_modelica.simulations.spatial_symbolic import equations
+
+        return equations(_multibody_parts(self.parameters))
+
+{% endif %}
     def generate(self) -> tuple[list[sp.Equality], list[sp.Equality]]:
         """Return the reduced DAE and direct equations for eliminated variables."""
         flows = {}
         laws = []
         potentials = []
-        for block in self.blocks.values():
-            laws.append(block.law())
-            pins = [block.p]
-            if isinstance(block.p, _Pin):
-                if hasattr(block, "n"):
-                    potentials.append((block.v, block.p.v - block.n.v))
-{% if thermal %}
-            else:
-                potentials.append((block.T, block.p.T - block.n.T if hasattr(block, "n") else block.p.T))
+{% if mechanical %}
+        measurements = []
+        speeds = {}
 {% endif %}
-            if hasattr(block, "n"):
-                pins.append(block.n)
+        for block in self.blocks.values():
+{% if multibody %}
+            if not hasattr(block, "law"):
+                continue  # Spatial dynamics use the frame topology and parameter dataclasses.
+{% endif %}
+            left, right = block.law()
+{% if mechanical %}
+            if hasattr(block, "motion"):
+                position, speed = block.motion
+                if block.coordinates[0] == position:
+                    speeds[position] = speed
+                bindings = {key: value for key, value in zip(block.coordinates, block.motion) if key != value}
+                measurements.extend(sp.Eq(k, v, evaluate=False) for k, v in bindings.items())
+                left, right = left.xreplace(bindings), right.xreplace(bindings)
+{% endif %}
+            laws.append((left, right))
+            if getattr(block, "potential", None) is not None:
+                potentials.append(block.potential)
+{% if motors %}
+            if hasattr(block, "flange"):
+                laws.append(block.rotor_law())
+{% endif %}
 {% if heaters %}
             if hasattr(block, "heatPort"):
-                pins.append(block.heatPort)
                 laws.extend(block.heat_laws())
 {% endif %}
-            for pin in pins:
-                flow = pin.i if isinstance(pin, _Pin) else pin.Q_flow
-                flows[pin.node] = flows.get(pin.node, sp.S.Zero) + flow
+            for pin in block.pins:
+                flows[pin.node] = flows.get(pin.node, sp.S.Zero) + pin.flow
+{% for part in mechanical if "implicit_reference" in part %}
+        del flows[{{ part.implicit_reference }}]  # The internal reference on {{ part.name }} absorbs the reaction.
+{% endfor %}
 
         pairs = [(total, sp.S.Zero) for total in flows.values()] + laws + potentials
+{% if motors %}
+        # A direct drive retains the simultaneous electrical/mechanical equations.
+        # Otherwise the runtime supplies the sampled torque and back-EMF speed.
+        direct = {}
+        sampled = set()
+        for motor, params in [
+{% for part in motors %}
+            (self.components.{{ part.path }}, self.parameters.{{ part.path }}),
+{% endfor %}
+        ]:
+            if params.timeConstant or params.delaySteps:
+                sampled.update((motor.i, motor.w))
+            else:
+                direct[motor.driveTorque] = motor.k * motor.i
+                direct[motor.feedbackSpeed] = motor.motion[1]
+        if direct:
+            pairs = [(a.xreplace(direct), b.xreplace(direct)) for a, b in pairs]
+{% endif %}
         variables = [
 {% for part in electrical if part.type == "Ground" %}
-            self.blocks["{{ part.name }}"].i,
+            self.components.{{ part.path }}.i,
 {% endfor %}
-{% for part in electrical if part.type not in ("Inductor", "Ground") %}
-            self.blocks["{{ part.name }}"].i,
+{% for part in electrical if part.type not in ("Inductor", "DCMotor", "Ground") %}
+            self.components.{{ part.path }}.i,
 {% endfor %}
 {% for part in electrical if part.type not in ("Capacitor", "Diode", "IdealDiode") %}
-            self.blocks["{{ part.name }}"].v,
+            self.components.{{ part.path }}.v,
 {% endfor %}
 {% for part in thermal + heaters %}
-            self.blocks["{{ part.name }}"].Q_flow,
+            self.components.{{ part.path }}.Q_flow,
 {% endfor %}
 {% for part in thermal + heaters if part.type != "ThermalMass" %}
-            self.blocks["{{ part.name }}"].T,
+            self.components.{{ part.path }}.T,
 {% endfor %}
-{% for node in nodes if node not in grounded %}
+{% for part in mechanical %}
+{% if part.rigid and part.pins.p != part.pins.n %}
+            self.components.{{ part.path }}._load,
+{% endif %}
+            self.components.{{ part.path }}.{{ part.effort }},
+{% endfor %}
+{% for node, base, part, sign in motions if not sign %}
+            _q{{ node }},
+{% endfor %}
+{% for node, domain in nodes.items() if node not in grounded and domain in ("electrical", "thermal") %}
             _u{{ node }},
 {% endfor %}
         ]
         # Prefer capacitor voltages and inductor currents over diode voltages.
         states = [
 {% for part in parts if part.type in ("Diode", "IdealDiode") %}
-            self.blocks["{{ part.name }}"].v,
+            self.components.{{ part.path }}.v,
 {% endfor %}
 {% for part in parts if part.type == "Capacitor" %}
-            self.blocks["{{ part.name }}"].v,
+            self.components.{{ part.path }}.v,
 {% endfor %}
-{% for part in parts if part.type == "Inductor" %}
-            self.blocks["{{ part.name }}"].i,
+{% for part in parts if part.type in ("Inductor", "DCMotor") %}
+            self.components.{{ part.path }}.i,
 {% endfor %}
 {% for part in thermal if part.type == "ThermalMass" %}
-            self.blocks["{{ part.name }}"].T,
+            self.components.{{ part.path }}.T,
 {% endfor %}
 {% for part in heaters %}
-            self.blocks["{{ part.name }}"].filtered,
+            self.components.{{ part.path }}.filtered,
 {% endfor %}
         ]
+{% if mechanical %}
+        dae, auxiliary = _reduce(pairs, variables, states)
+        dae += _kinematics(dae, speeds)
+{% if mounted_motors %}
+        dae, auxiliary = _support_accelerations(dae, auxiliary, [
+{% for part in mounted_motors %}
+            self.components.{{ part.path }},
+{% endfor %}
+        ])
+{% endif %}
+        auxiliary += measurements
+{% if interfaces or motors %}
+        # Coupling inputs must be available even for solve(dae) without the
+        # optional reconstruction equations.
+        coupled = {{ "sampled" if motors else "set()" }}
+{% if interfaces %}
+        coupled.update({
+{% for part in interfaces %}
+            *self.components.{{ part.path }}.coordinates, self.components.{{ part.path }}.{{ part.effort }},
+{% endfor %}
+        })
+{% endif %}
+        dae.extend(row for row in auxiliary if row.lhs in coupled)
+        auxiliary = [row for row in auxiliary if row.lhs not in coupled]
+{% endif %}
+        return dae, auxiliary
+{% else %}
         return _reduce(pairs, variables, states)
+{% endif %}
 
 
 if __name__ == "__main__":

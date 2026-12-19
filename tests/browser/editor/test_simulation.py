@@ -7,11 +7,144 @@ import numpy as np
 import pytest
 
 from src.python_modelica import ProjectStore, projects
-from tests.browser.editor.helpers import MODULE, generated_parameters, load_rc
+from tests.browser.editor.helpers import MODULE, generated_parameters, load_rc, switch_language
 from tests.browser.helpers import expect, file_command
 
 
-@pytest.mark.parametrize("case", ["saved", "edited", "failed"])
+def test_simulation_mode_round_trip(page, server):
+    load_rc(page)
+    mode = page.get_by_label("シミュレーションモード")
+    expect(mode).to_have_value("normal")
+    expect(mode.locator("option")).to_have_text(["ノーマル", "アクセラレータ（Numba）"])
+    mode.select_option(label="アクセラレータ（Numba）")
+    page.keyboard.press("Control+z")
+    expect(mode).to_have_value("normal")
+    page.keyboard.press("Control+y")
+    expect(mode).to_have_value("numba")
+    page.locator("[data-setting=solver_type]").select_option("variable")
+    page.locator("[data-setting=solver]").select_option("radau")
+    expect(mode).to_have_value("numba")
+
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "simulation-mode")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    path = server[0] / "simulation-mode/diagram.json"
+    settings = json.loads(path.read_bytes())["settings"]
+    assert settings["simulation_mode"] == "numba"
+    assert settings["solver"] == "radau"
+
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="simulation-mode").click()
+    page.click("#submit")
+    expect(mode).to_have_value("numba")
+    switch_language(page, "en")
+    mode = page.get_by_label("Simulation mode")
+    expect(mode.locator("option")).to_have_text(["Normal", "Accelerator (Numba)"])
+    expect(mode).to_have_value("numba")
+    mode.select_option(label="Normal")
+    page.keyboard.press("Control+s")
+    expect(page.locator("#status")).to_contain_text("Saved")
+    assert json.loads(path.read_bytes())["settings"] == dict(settings, simulation_mode="normal")
+
+
+def test_variable_solver_controls_round_trip_and_run(page, server):
+    load_rc(page)
+    mode = page.locator("[data-setting=solver_type]")
+    solver = page.locator("[data-setting=solver]")
+    maximum = page.locator("[data-setting=max_step]")
+    interval = page.locator("[data-setting=output_interval]")
+    expect(mode).to_have_value("fixed")
+    expect(maximum).to_have_count(0)
+    expect(interval).to_have_count(0)
+    expect(solver).to_have_value("rk4")
+    mode.select_option(label="可変")
+    expect(solver).to_have_value("rk45")
+    expect(solver.locator("option")).to_have_text(["RK45", "Radau"])
+    expect(maximum).to_have_value("0.001")
+    expect(interval).to_have_value("0.001")
+    expect(page.locator("#inspector section").first.locator("input")).to_have_count(4)  # End time + 3 options.
+    solver.select_option("radau")
+    page.fill("[data-setting=end_time]", ".025")
+    interval.fill(".01")
+    maximum.fill("0")
+    page.keyboard.press("Control+s")
+    expect(page.locator("#toast")).to_contain_text("0 より大きく")
+    expect(page.locator("#dialog")).not_to_be_visible()
+    maximum.fill(".002")
+    page.fill("[data-setting=rtol]", "1e-8")
+    page.fill("[data-setting=atol]", "1e-11")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "variable-rc")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    folder = server[0] / "variable-rc"
+    saved = json.loads((folder / "diagram.json").read_bytes())
+    assert saved["settings"] == dict(solver="radau", simulation_mode="normal", time_step=.001, end_time=.025,
+                                     output_interval=.01, max_step=.002, rtol=1e-8, atol=1e-11)
+    file_command(page, "close")
+    page.keyboard.press("Control+o")
+    page.locator("#folders button", has_text="variable-rc").click()
+    page.click("#submit")
+    expect(mode).to_have_value("variable")
+    expect(solver).to_have_value("radau")
+    page.click("#run")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(folder / "result.npz", allow_pickle=False) as result:
+        np.testing.assert_allclose(result["time"], [0, .01, .02, .025])
+        np.testing.assert_allclose(result["C1_v"], 12 * (1 - np.exp(-result["time"] / .01)))
+    switch_language(page, "en")
+    expect(page.get_by_label("Maximum step size")).to_have_value("0.002")
+    expect(page.get_by_label("Base period")).to_have_value("0.001")
+    expect(page.get_by_label("Output interval")).to_have_value("0.01")
+    mode.select_option(label="Fixed")
+    expect(maximum).to_have_count(0)
+    expect(interval).to_have_count(0)
+    expect(solver).to_have_value("rk4")
+    page.keyboard.press("Control+z")
+    expect(solver).to_have_value("radau")
+    expect(maximum).to_have_value("0.002")
+    expect(interval).to_have_value("0.01")
+
+
+def test_variable_log_interval_is_independent_of_base_and_control_periods(page, server):
+    page.click("[data-action=examples]")
+    page.click("[data-example=rotary_inverted_pendulum]")
+    interval = page.get_by_label("出力間隔")
+    base = page.get_by_label("基準周期")
+    period = page.get_by_label("制御周期")
+    expect(interval).to_have_value("0.0025")
+    interval.fill("0")
+    interval.press("Enter")
+    expect(interval).to_have_attribute("data-error", "editor.invalid.outputInterval")
+    interval.fill("0.0017")
+    interval.press("Enter")
+    expect(base).to_have_value("0.001")
+    expect(period).to_have_value("0.005")
+    expect(page.locator("[data-setting=max_step]")).to_have_value("0.002")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "sampling")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    folder = server[0] / "sampling"
+    settings = json.loads((folder / "diagram.json").read_bytes())["settings"]
+    assert settings["time_step"] == .001
+    assert settings["controller_time_step"] == .005
+    assert settings["output_interval"] == .0017
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="sampling").click()
+    page.click("#submit")
+    expect(interval).to_have_value("0.0017")
+    expect(base).to_have_value("0.001")
+    expect(period).to_have_value("0.005")
+    base.fill("0.0005")
+    base.press("Enter")
+    expect(interval).to_have_value("0.0017")
+
+
+@pytest.mark.parametrize("case", ["saved", "edited", "edited-after-run", "failed"])
 def test_run_waits_for_manual_save(page, server, monkeypatch, case):
     name = "queued-run-" + case
     status = page.locator("footer #status")
@@ -59,6 +192,9 @@ def test_run_waits_for_manual_save(page, server, monkeypatch, case):
                 run.click()
                 expect(status).to_contain_text("実行待ち")
                 expect(run).to_be_disabled()
+                if case == "edited-after-run":
+                    page.fill("[data-param=V]", "9")
+                    page.press("[data-param=V]", "Enter")
                 page.keyboard.press("Control+Enter")  # Repeated requests must coalesce.
                 assert events == []
             finally:
@@ -80,7 +216,11 @@ def test_run_waits_for_manual_save(page, server, monkeypatch, case):
         assert events == [("save", 200)]
         run.click()
 
-    expect(status).to_contain_text("実行完了", timeout=15000)
+    if case == "edited-after-run":
+        expect(status).to_contain_text("未保存", timeout=15000)
+        expect(page.locator("[data-param=V]")).to_have_value("9")
+    else:
+        expect(status).to_contain_text("実行完了", timeout=15000)
     expect(run).to_be_enabled()
     latest = ProjectStore(server[0]).load(name)
     voltage = 9 if case == "edited" else 7
@@ -90,7 +230,9 @@ def test_run_waits_for_manual_save(page, server, monkeypatch, case):
     if case == "edited":
         assert latest["revision"] != saved.value.json()["revision"]
     saves = [("save", 200)] * (2 if case == "edited" else 1)
-    assert events == saves + [("run", {"path": name, "revision": latest["revision"]})]
+    run_id = events[-1][1]["runId"]
+    assert isinstance(run_id, str) and run_id
+    assert events == saves + [("run", {"path": name, "revision": latest["revision"], "runId": run_id})]
     with np.load(archive, allow_pickle=False) as result:
         np.testing.assert_allclose(result["V1_v"], voltage)
 
@@ -132,6 +274,48 @@ def test_long_run_shows_increasing_progress_until_completion(page, server):
     expect(status).to_contain_text("実行完了", timeout=15000)
     expect(progress).to_be_hidden()
     expect(percent).to_be_hidden()
+
+
+def test_cancel_running_simulation_keeps_previous_result_and_allows_rerun(page, server):
+    load_rc(page)
+    run = page.locator("#run")
+    cancel = page.locator("footer #run-meter #cancel-run")
+    status = page.locator("footer #status")
+    page.fill("[data-setting=end_time]", "0.001")
+    page.click('#canvas [data-id="R1"]')
+    page.check('input[data-read="v"]')
+    run.click()
+    page.fill("#dirname", "実行キャンセル")
+    page.click("#submit")
+    expect(status).to_contain_text("実行完了", timeout=15000)
+    expect(cancel).to_be_hidden()
+    folder = server[0] / "実行キャンセル"
+    archive = folder / "result.npz"
+    previous = archive.read_bytes()
+
+    # Publish the initial progress sample, then block inside a real controller step.
+    script = folder / "controller.py"
+    source = script.read_text(encoding="utf-8")
+    delay = "        if time > 0:\n            from time import sleep\n            sleep(15)\n"
+    script.write_text(source.replace("        return None", delay + "        return None"), encoding="utf-8")
+    run.click()
+    expect(cancel).to_be_visible()
+    expect(cancel).to_have_text("キャンセル")
+    expect(page.locator("#run-percent")).to_have_text("0%", timeout=10000)
+    cancel.click()
+    expect(run).to_be_enabled(timeout=5000)
+    expect(page.locator("#run-meter")).to_be_hidden()
+    expect(page.locator("#dialog")).to_be_hidden()
+    expect(status).not_to_contain_text("実行完了")
+    assert archive.read_bytes() == previous
+
+    script.write_text(source, encoding="utf-8")
+    page.click('#canvas [data-id="V1"]')
+    page.fill("[data-param=V]", "7")
+    run.click()
+    expect(status).to_contain_text("実行完了", timeout=15000)
+    with np.load(archive, allow_pickle=False) as result:
+        np.testing.assert_allclose(result["V1_v"], 7)
 
 
 def test_run_saves_then_executes_and_reports_python_errors(page, server):

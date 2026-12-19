@@ -1,0 +1,28 @@
+{% set q, v, f = part.position, part.speed, part.effort %}
+{% if part.type.endswith("MultibodyInterface") %}
+        # Port coordinate for elimination: lambda = effort - unit inertia * acceleration.
+        # The spatial solve determines lambda at each stage, adding no physical inertia.
+        return self.{{ f }}, sp.diff(self.motion[1], t) + sp.Symbol("{{ part.name }}_transfer", real=True)
+{% elif part.rigid or part.type.endswith("Inerter") %}
+        return self.{{ f }}, self.{{ "b" if not part.rigid else "m" if q == "s" else "J" }} * sp.diff(self.motion[1], t)
+{% elif part.type.endswith("Reference") %}
+        return self.{{ q }}, sp.S.Zero
+{% elif part.type.endswith("FreeEnd") %}
+        return self.{{ f }}, sp.S.Zero
+{% elif part.type.endswith("Spring") %}
+        return self.{{ f }}, self.k * (self.{{ q }} - self.{{ q }}0)
+{% elif part.type.endswith("Damper") %}
+        return self.{{ f }}, self.d * self.{{ v }}
+{% elif part.type.endswith("Friction") %}
+        # Smooth Coulomb friction around zero relative speed.
+        return self.{{ f }}, self.{{ "Fc" if q == "s" else "tauC" }} * sp.tanh(self.{{ v }} / self.{{ v }}Small)
+{% elif part.type.endswith("HardStop") %}
+        # Two unilateral contacts. Damping acts only during compression.
+        high = self.k * (self.{{ q }} - self.upper) + self.d * sp.Piecewise((self.{{ v }}, self.{{ v }} > 0), (0, True))
+        low = self.k * (self.{{ q }} - self.lower) + self.d * sp.Piecewise((self.{{ v }}, self.{{ v }} < 0), (0, True))
+        return self.{{ f }}, sp.Piecewise((high, self.{{ q }} >= self.upper), (low, self.{{ q }} <= self.lower), (0, True))
+{% elif part.type.endswith("VelocitySource") %}
+        return self.{{ v }}, self.{{ v }}0
+{% else %}
+        return self.{{ f }}, -self.{{ "F" if q == "s" else "tau0" }}
+{% endif %}

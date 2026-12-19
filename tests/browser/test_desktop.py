@@ -93,7 +93,7 @@ def test_cancel_native_picker_then_save_and_run(desktop, tmp_path):
     assert response.value.json() == {"path": None}
     expect(page.locator("#dialog")).not_to_be_visible()
     expect(page.locator("#status")).to_contain_text("未保存の変更")
-    expect(page.locator("#canvas .block")).to_have_count(7)
+    expect(page.locator("#canvas .block")).to_have_count(8)
 
     picker.return_value = tmp_path
     page.click("#run")

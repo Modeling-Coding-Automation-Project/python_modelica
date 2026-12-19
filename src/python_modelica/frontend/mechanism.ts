@@ -1,0 +1,332 @@
+import { onLanguageChange, t } from './i18n.js';
+import { drawMarkers } from './mechanism-markers.js';
+import { PartsPane } from './mechanism-parts.js';
+import { compass, renderer } from './mechanism-render.js';
+import { add, Camera, MarkerPose, markerPoses, Pose, poses, Scene } from './mechanism-scene.js';
+import { $, dialog } from './ui.js';
+
+const viewport = $<HTMLCanvasElement>('#viewport');
+const markers = $<HTMLCanvasElement>('#joint-markers');
+const triad = $<HTMLCanvasElement>('#compass').getContext('2d')!;
+const project = $<HTMLSelectElement>('#project');
+const speed = $<HTMLSelectElement>('#camera-speed');
+const playback = $<HTMLSelectElement>('#playback-speed');
+const seek = $<HTMLInputElement>('#seek');
+const play = $<HTMLButtonElement>('#play');
+const stop = $<HTMLButtonElement>('#stop');
+const focusBody = $<HTMLButtonElement>('#focus-body');
+const follow = $<HTMLButtonElement>('#follow');
+const grid = $('#grid');
+const proxies = $('#proxies');
+const camera = new Camera();
+const keys = new Set<string>();
+let scene: Scene = { path: '', revision: '', bodies: [], time: [], frames: [] };
+let bodies: Pose[] = [];
+let frames: MarkerPose[] = [];
+const parts = new PartsPane(() => { showPose(); paint(); }, focus);
+let seconds = 0;
+let playing = false;
+let previous = 0;
+let animation = 0;
+let flying = false;
+let path = new URL(location.href).searchParams.get('path') ?? '';
+let draw: ReturnType<typeof renderer>;
+const pressed = (button: HTMLElement) => button.getAttribute('aria-pressed') === 'true';
+const set = (button: HTMLElement, value: boolean) => button.setAttribute('aria-pressed', String(value));
+const selected = () => bodies.find(item => item.name === parts.active) ?? frames.find(item => item.name === parts.active);
+const duration = () => scene.time.at(-1) ?? 0;
+const timeText = (value: number) => value.toFixed(duration() < 0.1 && duration() > 0 ? 6 : 3) + ' s';
+
+function paint() {
+  draw?.(camera, bodies, parts, pressed(grid), pressed(proxies) ? scene.proxies : undefined);
+  drawMarkers(markers, camera, frames.filter(item => parts.checked.has(item.name)), parts.active, triad.canvas);
+  compass(triad, camera);
+}
+
+function showPose(track = pressed(follow)) {
+  const item = selected();
+  parts.update(bodies);
+  parts.update(frames);
+  focusBody.disabled = follow.disabled = !item;
+  if (!item) set(follow, false);
+  else if (track) camera.target = 'center' in item ? item.center : item.position;
+}
+
+function sample(value: number, track?: boolean) {
+  seconds = Math.max(0, Math.min(value, duration()));
+  seek.value = String(seconds);
+  $('#time').textContent = timeText(seconds);
+  bodies = poses(scene, seconds);
+  frames = markerPoses(scene, seconds);
+  showPose(track);
+}
+
+function schedule() {
+  if (animation) return;
+  previous = performance.now();
+  animation = requestAnimationFrame(frame);
+}
+
+function setPlaying(value: boolean) {
+  playing = value;
+  play.classList.toggle('playing', playing);
+  const action = t(playing ? 'mechanism.pause' : 'mechanism.play');
+  play.title = action;
+  play.setAttribute('aria-label', action);
+  $('#play span').textContent = action;
+  if (playing) schedule();
+}
+
+function frame(now: number) {
+  const dt = Math.max(0, now - previous) / 1000;
+  previous = now;
+  if (playing) {
+    sample(seconds + dt * Number(playback.value));
+    if (seconds >= duration()) setPlaying(false);
+  }
+  if (flying && keys.size) {
+    const signed = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b));
+    const forward = signed('w', 's'), right = signed('d', 'a'), up = signed('e', 'q');
+    set(follow, false);
+    camera.fly(forward, right, up, Math.min(dt, 0.1) * Number(speed.value));
+  }
+  paint();
+  animation = playing || (flying && keys.size) ? requestAnimationFrame(frame) : 0;
+}
+
+play.onclick = () => {
+  if (!playing && seconds >= duration()) sample(0);
+  setPlaying(!playing);
+};
+stop.onclick = () => { setPlaying(false); sample(0); paint(); };
+seek.oninput = () => { setPlaying(false); sample(seek.valueAsNumber); paint(); };
+
+function resize() {
+  const width = Math.max(1, viewport.clientWidth), height = Math.max(1, viewport.clientHeight);
+  const ratio = Math.min(2, window.devicePixelRatio);
+  markers.width = viewport.width = Math.round(width * ratio);
+  markers.height = viewport.height = Math.round(height * ratio);
+  camera.aspect = width / height;
+  paint();
+}
+
+function setupRenderer() {
+  try {
+    draw = renderer(viewport);
+  } catch (error) {
+    console.error(error);
+  }
+  resize();
+}
+viewport.addEventListener('webglcontextlost', event => {
+  event.preventDefault();
+  draw = undefined;
+  setPlaying(false);
+  labels();
+});
+viewport.addEventListener('webglcontextrestored', () => { setupRenderer(); labels(); });
+new ResizeObserver(resize).observe(viewport);
+
+function focus() {
+  const item = selected();
+  if (item && 'center' in item) {
+    const diameter = item.shape === 'sphere' ? Math.max(...item.size) : Math.hypot(...item.size);
+    camera.focus(item.center, diameter / 2);
+  } else if (item) {
+    // A frame has no dimensions. Center its origin without changing the zoom.
+    camera.target = item.position;
+  }
+  paint();
+}
+focusBody.onclick = focus;
+$('#focus-origin').onclick = () => {
+  set(follow, false);
+  camera.target = [0, 0, 0];
+  paint();
+};
+$('#fit').onclick = () => {
+  set(follow, false);
+  camera.fit(scene);
+  paint();
+};
+for (const axis of ['X', 'Y', 'Z'] as const) {
+  const look = (sign: 1 | -1) => {
+    set(follow, false);
+    camera.lookAlong(axis, sign);
+    paint();
+  };
+  $('#look-' + axis.toLowerCase()).onclick = () => look(1);
+  $('#look-negative-' + axis.toLowerCase()).onclick = () => look(-1);
+}
+follow.onclick = () => {
+  set(follow, !pressed(follow));
+  if (pressed(follow)) focus();
+};
+grid.onclick = () => { set(grid, !pressed(grid)); paint(); };
+proxies.onclick = () => { set(proxies, !pressed(proxies)); paint(); };
+
+let drag: { button: number; x: number; y: number } | undefined;
+function release() {
+  flying = false;
+  drag = undefined;
+  keys.clear();
+}
+viewport.oncontextmenu = event => event.preventDefault();
+viewport.onpointerdown = event => {
+  viewport.focus();
+  viewport.setPointerCapture(event.pointerId);
+  drag = { button: event.button, x: event.clientX, y: event.clientY };
+  flying = event.button === 2;
+};
+viewport.onpointermove = event => {
+  if (!drag) return;
+  const dx = event.movementX, dy = event.movementY;
+  if (!dx && !dy) return;
+  if (drag.button === 1 || event.buttons === 3) {
+    set(follow, false);
+    const [right, up] = camera.basis;
+    const scale = 2 * camera.distance * camera.tangent / viewport.clientHeight;
+    camera.target = add(add(camera.target, right, -dx * scale), up, dy * scale);
+  } else {
+    const orbit = drag.button === 0;
+    if (!orbit) set(follow, false);
+    camera.turn(dx, dy, orbit);
+  }
+  paint();
+};
+viewport.onpointerup = event => {
+  if (drag?.button === 0 && Math.hypot(drag.x - event.clientX, drag.y - event.clientY) < 4) {
+    const rect = viewport.getBoundingClientRect();
+    const visible = bodies.filter(body => parts.checked.has(body.name));
+    const name = camera.pick(visible, 2 * (event.clientX - rect.left) / rect.width - 1,
+      1 - 2 * (event.clientY - rect.top) / rect.height);
+    if (name) parts.select(name);
+  }
+  release();
+};
+viewport.ondblclick = focus;
+viewport.onlostpointercapture = release;
+viewport.onpointercancel = release;
+window.addEventListener('blur', release);
+viewport.onwheel = event => {
+  event.preventDefault();
+  if (flying) {
+    const index = speed.selectedIndex - Math.sign(event.deltaY);
+    speed.selectedIndex = Math.max(0, Math.min(index, speed.length - 1));
+    return;
+  }
+  const ticks = event.deltaMode === 0 ? event.deltaY / 100 : Math.sign(event.deltaY);
+  camera.distance = Math.max(1e-6, Math.min(1e12, camera.distance * Math.exp(0.15 * ticks)));
+  paint();
+};
+window.addEventListener('keydown', event => {
+  if (event.ctrlKey || event.metaKey || dialog.open || event.isComposing) return;
+  const key = event.key.toLowerCase();
+  if (flying && ['w', 'a', 's', 'd', 'q', 'e'].includes(key)) {
+    keys.add(key);
+    schedule();
+  } else if (event.target instanceof HTMLSelectElement) {
+    return;
+  } else if (key === 'f') focus();
+  else if (key === 'o') $('#focus-origin').click();
+  else if (key === ' ' && !(event.target instanceof Element && event.target.matches('button, summary, input[type=checkbox]'))) {
+    if (!event.repeat) play.click();
+  } else return;
+  event.preventDefault();
+});
+window.addEventListener('keyup', event => keys.delete(event.key.toLowerCase()));
+$('#guide').onclick = () => dialog.showModal();
+$('#cancel-x').onclick = () => dialog.close();
+
+function labels() {
+  const status = !scene.revision ? 'ui.loading' : !bodies.length ? 'mechanism.empty'
+    : scene.time.length ? 'mechanism.result' : 'mechanism.initial';
+  $('#status span').textContent = t(status);
+  $('#empty-model').hidden = Boolean(draw && bodies.length);
+  $('#empty-model h2').textContent = t(draw ? status : 'mechanism.graphicsError');
+  $('#empty-model p').textContent = draw && scene.revision ? t('mechanism.emptyHint') : '';
+  $('#no-results').hidden = !bodies.length || Boolean(scene.time.length);
+  project.options[0].text = t('mechanism.latest') + (!path && scene.path ? ' · ' + scene.path : '');
+  setPlaying(playing);
+}
+onLanguageChange(labels);
+
+function load(data: Scene) {
+  setPlaying(false);
+  const keepView = scene.path === data.path && scene.bodies.length > 0;
+  const keep = keepView ? parts.active : '';
+  scene = data;
+  proxies.hidden = !data.proxies?.length;
+  parts.load(data, keepView);
+  play.disabled = stop.disabled = playback.disabled = seek.disabled = !duration();
+  seek.max = String(duration());
+  $('#duration').textContent = timeText(duration());
+  if (!keep || parts.active !== keep) set(follow, false);
+  // Saving can move the body's center. Resume tracking only on playback or seek.
+  sample(0, false);
+  if (!keepView && data.bodies.length) camera.fit(data);
+  labels();
+  paint();
+}
+
+async function projects() {
+  try {
+    const response = await fetch('/api/mechanism/projects');
+    if (!response.ok) return;
+    const list: string[] = (await response.json()).projects;
+    if (path && !list.includes(path)) list.unshift(path);
+    project.replaceChildren(project.options[0], ...list.map(item => new Option(item, item)));
+    project.value = path;
+  } catch {
+    // The scene request reports server availability and retries.
+  }
+}
+
+let timer: number;
+let active: AbortController | undefined;
+async function poll() {
+  clearTimeout(timer);
+  active?.abort();
+  active = new AbortController();
+  const { signal } = active;
+  const params = new URLSearchParams();
+  if (path) params.set('path', path);
+  if (scene.revision) params.set('revision', scene.revision);
+  try {
+    const response = await fetch('/api/mechanism?' + params, { signal });
+    if (signal.aborted) return;
+    if (response.status !== 204) {
+      const data = await response.json();
+      if (signal.aborted) return;
+      if (!response.ok) throw new Error(data.error || t('mechanism.loadError'));
+      load(data);
+      void projects();
+    }
+    $('#warning').hidden = true;
+  } catch (error) {
+    if (signal.aborted) return;
+    $('#warning').textContent = error instanceof TypeError ? t('mechanism.loadError') : String(error);
+    $('#warning').hidden = false;
+  } finally {
+    if (!signal.aborted) timer = window.setTimeout(poll, document.hidden ? 3000 : 800);
+  }
+}
+project.onchange = () => {
+  path = project.value;
+  const url = new URL(location.href);
+  if (path) url.searchParams.set('path', path);
+  else url.searchParams.delete('path');
+  history.replaceState(null, '', url);
+  load({ path: '', revision: '', bodies: [], time: [], frames: [] });
+  void poll();
+};
+$('#refresh').onclick = () => { void projects(); void poll(); };
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) setPlaying(false);
+  else void poll();
+});
+
+setupRenderer();
+labels();
+void projects();
+void poll();

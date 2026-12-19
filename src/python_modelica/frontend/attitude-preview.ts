@@ -1,0 +1,201 @@
+import type { Quaternion } from './attitude-math.js';
+import { add, Camera, dot, rotation, Vec } from './mechanism-scene.js';
+import { compass } from './mechanism-render.js';
+
+type Context = CanvasRenderingContext2D;
+const origin: Vec = [0, 0, 0];
+const scaled = (v: Vec, length: number) => add(origin, v, length);
+
+// Orthographic projection keeps lengths comparable between the two poses.
+// The first two components are canvas coordinates and the third is depth.
+function drawShape(ctx: Context, shape: number, axes: Vec[], size: number[], color: number[], ghost: boolean) {
+  const [x, y, z] = axes.map((axis, i) => scaled(axis, size[i]));
+  const tint = (light: number) => 'rgb(' + color.map(c => Math.round((c + 24) * light - 12)).join(' ') + ')';
+  const shade = (normal: Vec) => tint(.8 + .3 * dot(normal, [.45, -.72, -.51]));
+  const surface = (fill?: string | CanvasGradient) => {
+    ctx.closePath();
+    const paint = ghost ? 'rgba(130,154,182,.23)' : fill;
+    if (paint) {
+      ctx.fillStyle = paint;
+      ctx.fill();
+    }
+    ctx.stroke();
+  };
+  ctx.save();
+  ctx.strokeStyle = ghost ? '#829ab6' : tint(.45);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 1.4;
+  if (ghost) ctx.setLineDash([5, 4]);
+
+  if (shape === 0) {
+    // Only the nearer of each pair of parallel faces is visible.
+    const sides = [x, y, z];
+    sides.forEach((side, i) => {
+      const start = side[2] < 0 ? side : origin;
+      const a = add(start, sides[(i + 1) % 3]), b = add(start, sides[(i + 2) % 3]);
+      const c = add(a, sides[(i + 2) % 3]);
+      ctx.beginPath();
+      for (const [u, v] of [start, a, c, b]) ctx.lineTo(u, v);
+      surface(shade(scaled(axes[i], side[2] < 0 ? 1 : -1)));
+    });
+  } else if (shape === 1) {
+    // The outline follows a half-ellipse on each end, joined at the two
+    // tangents parallel to the projected cylinder axis.
+    const base = scaled(add(x, y), .5), top = add(base, z);
+    const radial = (t: number) => add(scaled(x, .5 * Math.cos(t)), y, .5 * Math.sin(t));
+    const normal: Vec = [-z[1], z[0], 0];
+    const angle = Math.atan2(dot(normal, y), dot(normal, x));
+    const arc = (center: Vec, start: number, count: number) => {
+      for (let i = 0; i <= count; ++i) {
+        const [u, v] = add(center, radial(start + i * Math.PI / 64));
+        ctx.lineTo(u, v);
+      }
+    };
+    const first = dot(radial(angle + Math.PI / 2), [z[0], z[1], 0]) > 0;
+    ctx.beginPath();
+    arc(first ? top : base, angle, 64);
+    arc(first ? base : top, angle + Math.PI, 64);
+    const [dx, dy] = scaled(normal, dot(normal, radial(angle)) / (dot(normal, normal) || 1));
+    const paint = ctx.createLinearGradient(base[0] - dx, base[1] - dy, base[0] + dx, base[1] + dy);
+    paint.addColorStop(0, tint(.55));
+    paint.addColorStop(.62, tint(1.03));
+    paint.addColorStop(1, tint(.68));
+    surface(paint);
+    ctx.beginPath();
+    arc(z[2] < 0 ? top : base, 0, 128);
+    if (ghost) ctx.stroke();
+    else surface(shade(scaled(axes[2], z[2] < 0 ? 1 : -1)));
+  } else {
+    // Principal axes of the projected ellipsoid from its 2x2 covariance.
+    const center = scaled(add(add(x, y), z), .5);
+    const u: Vec = [x[0], y[0], z[0]], v: Vec = [x[1], y[1], z[1]];
+    const angle = .5 * Math.atan2(2 * dot(u, v), dot(u, u) - dot(v, v));
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const a = .5 * Math.hypot(...add(scaled(u, c), v, s));
+    const b = .5 * Math.hypot(...add(scaled(v, c), u, -s));
+    ctx.translate(center[0], center[1]);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, a, b, angle, 0, 2 * Math.PI);
+    if (!ghost) {
+      ctx.save();
+      ctx.rotate(angle);
+      ctx.scale(a, b);
+      const paint = ctx.createRadialGradient(.25*c - .4*s, -.25*s - .4*c, 0, 0, 0, 1);
+      paint.addColorStop(0, tint(1.2));
+      paint.addColorStop(.45, tint(.94));
+      paint.addColorStop(1, tint(.55));
+      ctx.fillStyle = paint;
+      ctx.fill();
+      ctx.restore();
+    }
+    surface();
+  }
+  ctx.restore();
+}
+
+function localAxes(ctx: Context, axes: Vec[], length: number) {
+  const colors = ['#d43c41', '#03804b', '#2d63d8'];
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (const i of [0, 1, 2].sort((a, b) => axes[b][2] - axes[a][2])) {
+    const [x, y] = axes[i];
+    const distance = length * Math.hypot(x, y);
+    if (distance < 7) continue;
+    ctx.save();
+    ctx.rotate(Math.atan2(y, x));
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(distance, 0);
+    ctx.lineTo(distance - 6, -3);
+    ctx.moveTo(distance, 0);
+    ctx.lineTo(distance - 6, 3);
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = 'white';
+    ctx.stroke();
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = colors[i];
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.beginPath();
+  ctx.arc(0, 0, 3, 0, 2 * Math.PI);
+  ctx.fillStyle = '#1e3354';
+  ctx.fill();
+}
+
+export function attitudePreview(canvas: HTMLCanvasElement, parameters: Record<string, number>) {
+  const ctx = canvas.getContext('2d')!;
+  let camera = new Camera();
+  const color = [parameters.red, parameters.green, parameters.blue];
+  const lengths = [parameters.lengthX, parameters.lengthY, parameters.lengthZ];
+  const size = lengths.map(value => value / Math.max(...lengths));
+  const reference = rotation([1, 0, 0, 0]);
+  let current = reference;
+
+  function draw() {
+    const w = canvas.clientWidth, h = canvas.clientHeight;
+    if (!w || !h) return;
+    const ratio = Math.min(2, devicePixelRatio);
+    const width = Math.round(w * ratio), height = Math.round(h * ratio);
+    if (canvas.width !== width || canvas.height !== height) {
+      canvas.width = width;
+      canvas.height = height;
+    }
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    const [right, up, forward] = camera.basis;
+    const project = (axis: Vec): Vec => [dot(right, axis), -dot(up, axis), dot(forward, axis)];
+    const before = reference.map(project), after = current.map(project);
+    // Both bounding boxes share a frame origin. Include the colored axes
+    // even when one side of the body is very thin.
+    const bounds = [0, 1].map(k => {
+      const limits = [before, after].flatMap(axes => {
+        const sides = axes.map((v, i) => v[k] * size[i]);
+        return [Math.min, Math.max].map(fn => sides.reduce((sum, side) => sum + fn(0, side), 0));
+      });
+      limits.push(...after.map(axis => .3 * axis[k]));
+      return [Math.min(...limits), Math.max(...limits)];
+    });
+    const [[left, rightEdge], [top, bottom]] = bounds;
+    const compassSize = Math.min(82, w / 4, h / 3);
+    // Leave room for the world compass and the drag hint below the body.
+    const room = w - compassSize - 12, heightLimit = Math.max(1, h - 40);
+    const scale = Math.min((room - .05*w) / (rightEdge - left), .94*heightLimit / (bottom - top));
+    const start = Math.min((w - (left + rightEdge) * scale) / 2, room - rightEdge * scale);
+    ctx.save();
+    ctx.translate(start, (heightLimit + 14 - (top + bottom) * scale) / 2);
+    const pixels = size.map(length => length * scale);
+    drawShape(ctx, parameters.shape, before, pixels, color, true);
+    drawShape(ctx, parameters.shape, after, pixels, color, false);
+    localAxes(ctx, after, Math.min(.3*scale, .16*h, 48));
+    ctx.restore();
+    ctx.translate(w - compassSize - 8, h - compassSize - 8);
+    ctx.scale(compassSize / 208, compassSize / 208);
+    compass(ctx, camera);
+  }
+
+  const resize = new ResizeObserver(draw);
+  resize.observe(canvas);
+  let x = 0, y = 0;
+  canvas.onpointerdown = event => {
+    if (!event.isPrimary || event.button !== 0) return;
+    canvas.setPointerCapture(event.pointerId);
+    x = event.clientX;
+    y = event.clientY;
+  };
+  canvas.onpointermove = event => {
+    if (!event.isPrimary || !canvas.hasPointerCapture(event.pointerId)) return;
+    camera.turn(event.clientX - x, event.clientY - y, true);
+    x = event.clientX;
+    y = event.clientY;
+    draw();
+  };
+  return {
+    update(q: Quaternion) { current = rotation(q); draw(); },
+    resetView() { camera = new Camera(); draw(); },
+    destroy() {
+      resize.disconnect();
+      canvas.onpointerdown = canvas.onpointermove = null;
+    },
+  };
+}

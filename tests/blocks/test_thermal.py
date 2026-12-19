@@ -82,7 +82,7 @@ def test_heat_flow_source_thermal_mass_and_resistance(tmp_path):
     assert_allclose(v["Qsrc1_T"], -v["Mass1_T"])
 
 
-@pytest.mark.parametrize("method", ["euler", "rk4"])
+@pytest.mark.parametrize("method", ["euler", "rk4", "rk45", "radau"])
 @pytest.mark.parametrize("tau, delay", [(0, 0), (0.2, 0), (0, 2), (0.2, 2), (0, 50)])
 def test_joule_power_filter_and_sample_delay(tmp_path, method, tau, delay):
     data = heater(tau, delay)
@@ -105,6 +105,8 @@ def test_joule_power_filter_and_sample_delay(tmp_path, method, tau, delay):
         factor = 1 + x
         if method == "rk4":
             factor += x**2 / 2 + x**3 / 6 + x**4 / 24
+        elif method in ("rk45", "radau"):
+            factor = np.exp(x)
         drive = 24 * (1 - factor**np.arange(len(t)))
         assert_allclose(v["Rheat1_filtered"], drive)
     else:
@@ -156,6 +158,9 @@ class Controller:
     assert_allclose(result.variables["Rheat1_Q_flow"], [0, 4, 14, 12, 12, 12])
     with np.load(folder / "result.npz", allow_pickle=False) as archive:
         assert_allclose(archive["Mass1_Q_flow"], result.variables["Rheat1_Q_flow"])
+        assert_allclose(archive["Rheat1_tau"], [0.2, 0.2, 0, 0, 0, 0])
+        assert_allclose(archive["Rheat1_R"], [6, 6, 12, 12, 12, 12])
+        assert "Rheat1_delaySteps" not in archive
 
 
 def test_independent_heaters_inject_into_one_thermal_node(tmp_path):

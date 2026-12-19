@@ -1,12 +1,13 @@
+import { quaternionKeys } from './attitude-math.js';
 import { Canvas, coordinates } from './canvas.js';
-import { connectedTerminals } from './connectivity.js';
+import { activeConnections, connectedTerminals } from './connectivity.js';
 import { preview } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
-import { blockNames } from './symbols.js';
-import { Block, catalog, config, domain, Kind, labels, model, Terminal } from './model.js';
+import { blockNames, bodyShapes, isMultibodyInterface, multibodyKinds } from './symbols.js';
+import { Block, catalog, config, displayQuantity, domain, domainCategories, Kind, labels, model, pinDomain, pins, propertyUnit, symbolDomain, Terminal } from './model.js';
 import { $, escape, icon, toast } from './ui.js';
 
-const smallScreen = matchMedia('(max-width: 860px)');
+export const smallScreen = matchMedia('(max-width: 860px)');
 
 export function setPanelVisible(panel: 'library' | 'properties', visible: boolean) {
   const main = $('main');
@@ -25,40 +26,73 @@ export function initPanels(view: Canvas) {
   adaptPanels();
 }
 
-function categoryKey(name: string, thermal: boolean) {
-  return 'editor.category.' + (thermal && name === 'Sources' ? 'ThermalSources' : name);
+export function renderLevel() {
+  const nested = model.trail.length > 0;
+  $('#subsystem-path').hidden = !nested;
+  const path = [model.title, ...model.trail.map(b => b.commented ? b.name + ' (' + t('editor.commented') + ')' : b.name)].join('  ›  ');
+  $('#level-name').textContent = path;
+  $('#level-name').title = path;
+  const port = document.querySelector<HTMLButtonElement>('#library [data-type=Port]');
+  if (port) {
+    port.disabled = !nested;
+    port.title = catalog.get('Port')!.modelicaClass + '\n' + t(nested ? 'editor.library.add' : 'editor.port.inside');
+  }
+}
+
+const libraryRoots: Record<string, { id: string; icon: string; group: string }> = {
+  Electrical: { id: 'electric', icon: 'bolt', group: 'blocks' },
+  Thermal: { id: 'thermal', icon: 'thermometer', group: 'thermal-blocks' },
+  Mechanics: { id: 'mechanics', icon: 'gear', group: 'mechanics-blocks' },
+  MultiBody: { id: 'multibody', icon: 'box', group: 'multibody-blocks' },
+  Blocks: { id: 'routing', icon: 'blocks', group: 'routing-blocks' },
+};
+
+function categoryKey(name: string, family: string) {
+  if (family === 'MultiBody' && name === 'Sources') return 'editor.category.MechanicalSources';
+  if (family === 'Mechanics' && (name === 'Components' || name === 'Sources')) return 'editor.category.Mechanical' + name;
+  return 'editor.category.' + (family === 'Thermal' && name === 'Sources' ? 'ThermalSources' : name);
 }
 
 function addCategory(parent: HTMLElement, name: string, path: string, hidden: Set<string>, count: number) {
-  const root = parent.id === 'library-tree';
-  const thermal = path.startsWith('Modelica.Thermal');
-  const label = t(categoryKey(name, thermal));
+  const root = parent.id === 'library-tree' ? libraryRoots[name] : undefined;
+  const key = categoryKey(name, path.split('.')[1]);
+  const label = t(key);
+  const english = t(key, {}, 'en');
   const button = document.createElement('button');
   button.dataset.category = name;
   button.title = path;
-  if (root) button.id = thermal ? 'thermal' : 'electric';
-  button.innerHTML = `${icon('down')}${root ? thermal ? icon('thermometer') : icon('bolt') : ''}${label}
-    ${name === label.replaceAll(' ', '') ? '' : `<small>${name}</small>`}
+  if (root) button.id = root.id;
+  button.innerHTML = `${icon('down')}${root ? icon(root.icon) : ''}${label}
+    ${label === english ? '' : `<small>${english}</small>`}
     ${root ? `<span class="count">${count}</span>` : ''}`;
   const group = document.createElement('div');
   group.className = 'package';
-  group.id = root ? thermal ? 'thermal-blocks' : 'blocks' : path.replaceAll('.', '-');
-  group.hidden = hidden.has(path);
+  group.id = root?.group ?? path.replaceAll('.', '-');
   button.setAttribute('aria-controls', group.id);
-  button.setAttribute('aria-expanded', String(!group.hidden));
-  button.onclick = () => {
-    group.hidden = !group.hidden;
-    button.setAttribute('aria-expanded', String(!group.hidden));
-    if (group.hidden) hidden.add(path);
-    else hidden.delete(path);
-  };
+  function setExpanded(expanded: boolean) {
+    group.hidden = !expanded;
+    button.setAttribute('aria-expanded', String(expanded));
+    if (expanded) hidden.delete(path);
+    else hidden.add(path);
+  }
+  setExpanded(!hidden.has(path));
+  button.onclick = () => setExpanded(group.hidden);
   parent.append(button, group);
-  return group;
+  return { group, setExpanded };
+}
+
+// Inertia and Rotational Inerter share the Japanese label 回転慣性.
+function alternateName(type: Kind) {
+  if (type !== 'Inertia' && type !== 'RotationalInerter') return '';
+  return `<small class="alternate-name">${t('editor.block.' + type, {}, 'en')}</small>`;
 }
 
 function initLibrary(view: Canvas) {
   const search = $<HTMLInputElement>('#search');
   const tree = $('#library-tree');
+  const expandAll = $<HTMLButtonElement>('#library-expand-all');
+  const collapseAll = $<HTMLButtonElement>('#library-collapse-all');
+  const groups = new Map<string, ReturnType<typeof addCategory>>();
   const collapsed = new Set<string>();
   const searchCollapsed = new Set<string>();
   // The catalog follows MSL package.order. Omit the outer Modelica package
@@ -66,12 +100,19 @@ function initLibrary(view: Canvas) {
   const entries = config.catalog.map(({ type, prefix, modelicaClass }) => {
     const categories = modelicaClass.split('.').slice(1, -1);
     const names = categories.flatMap(name => {
-      const key = categoryKey(name, categories[0] === 'Thermal');
+      const key = categoryKey(name, categories[0]);
       return [t(key, {}, 'ja'), t(key, {}, 'en')];
     });
     const terms = [blockNames(type), prefix, modelicaClass, ...names].join(' ').toLowerCase();
     return { type, modelicaClass, categories, terms };
   });
+
+  function setAllExpanded(expanded: boolean) {
+    for (const category of groups.values()) category.setExpanded(expanded);
+    tree.scrollTop = 0;
+  }
+  expandAll.onclick = () => setAllExpanded(true);
+  collapseAll.onclick = () => setAllExpanded(false);
 
   function filter() {
     const query = search.value.trim().toLowerCase();
@@ -79,8 +120,9 @@ function initLibrary(view: Canvas) {
     // Prefer a full term so AC matches the two AC sources and R the resistor.
     const exact = entries.filter(entry => entry.terms.split(/[ .]/).includes(query));
     const visible = exact.length ? exact : entries.filter(entry => entry.terms.includes(query));
-    const groups = new Map<string, HTMLElement>();
+    groups.clear();
     tree.replaceChildren();
+    expandAll.disabled = collapseAll.disabled = !visible.length;
     if (!visible.length) {
       tree.innerHTML = `<p class="muted">${t('editor.library.noResults')}</p>`;
       return;
@@ -90,17 +132,22 @@ function initLibrary(view: Canvas) {
       let path = 'Modelica';
       for (const name of categories) {
         path += '.' + name;
-        parent = groups.get(path) ?? addCategory(parent, name, path, hidden,
-          visible.filter(e => e.categories[0] === categories[0]).length);
-        groups.set(path, parent);
+        let category = groups.get(path);
+        if (!category) {
+          category = addCategory(parent, name, path, hidden,
+            visible.filter(e => e.categories[0] === categories[0]).length);
+          groups.set(path, category);
+        }
+        parent = category.group;
       }
       const tile = document.createElement('button');
       tile.className = 'tile';
       tile.dataset.type = type;
       tile.title = modelicaClass + '\n' + t('editor.library.add');
-      tile.innerHTML = `${preview(type)}<strong>${labels[type]}</strong><span class="grip"></span>`;
+      tile.innerHTML = `${preview(type)}<strong>${labels[type]}${alternateName(type)}</strong><span class="grip"></span>`;
       parent.append(tile);
     }
+    renderLevel();
   }
   filter();
   onLanguageChange(() => {
@@ -115,7 +162,7 @@ function initLibrary(view: Canvas) {
   };
   tree.onpointerdown = e => {
     const tile = (e.target as Element).closest<HTMLButtonElement>('.tile');
-    if (!tile || e.button !== 0 || model.closed) return;
+    if (!tile || tile.disabled || e.button !== 0 || model.closed) return;
     const type = tile.dataset.type as Kind;
     tile.setPointerCapture(e.pointerId);
     let ghost: HTMLElement | null = null;
@@ -143,7 +190,7 @@ function initLibrary(view: Canvas) {
   };
   tree.onclick = e => {
     const tile = (e.target as Element).closest<HTMLButtonElement>('.tile');
-    if (tile && !e.detail) view.place(tile.dataset.type as Kind);
+    if (tile && !tile.disabled && !e.detail) view.place(tile.dataset.type as Kind);
   };
 }
 
@@ -157,42 +204,73 @@ function section(key: string, body: string) {
 }
 
 function quantity(group: 'param' | 'setting' | 'initial', name: string, label: string, value: number,
-                  unit: string, displayUnit = unit) {
-  const scale = unit === 'rad' && displayUnit === 'deg' ? Math.PI / 180 : 1;
-  // Round only the converted display value, e.g. 29.999999999999996 → 30.
-  const shown = scale === 1 ? value : Number((value / scale).toPrecision(15));
+                  unit: string, options: { displayUnit?: string; vector?: boolean; readOnly?: boolean } = {}) {
+  const { scale, shown, displayUnit } = displayQuantity(value, unit, options.displayUnit);
   return `<label>${label}
-    <span class="input"><input type="number" step="any" required data-${group}="${name}"
-      data-scale="${scale}" value="${shown}"><span>${displayUnit}</span></span>
+    <span class="input"><input type="number" step="any" ${options.readOnly ? `readonly title="${shown}"` : 'required'} data-${group}="${name}"
+      data-scale="${scale}" value="${shown}"><span>${options.vector ? '' : displayUnit}</span></span>
+  </label>`;
+}
+
+function variableStep() {
+  return model.settings.solver === 'rk45' || model.settings.solver === 'radau';
+}
+
+function adaptiveOptions() {
+  const { time_step, max_step = time_step, rtol = 1e-6, atol = 1e-9, output_interval = time_step } = model.settings;
+  return { max_step, rtol, atol, output_interval };
+}
+
+function settingChoice(name: string, label: string, choices: string[]) {
+  return `<label>${caption(label)}
+    <span class="input solver">
+      <select data-setting="${name}">
+        ${choices.map(value => `<option value="${value}" data-i18n="editor.${value}">${t('editor.' + value)}</option>`).join('')}
+      </select>${icon('down')}
+    </span>
   </label>`;
 }
 
 function simulationSettings() {
   const { time_step, end_time, controller_time_step } = model.settings;
+  const { max_step, rtol, atol, output_interval } = adaptiveOptions();
+  const variable = variableStep();
+  const methods = variable ? ['rk45', 'radau'] : ['rk4', 'euler'];
+  const adaptive = variable ? `
+    ${quantity('setting', 'max_step', caption('editor.maxStep'), max_step, 's')}
+    ${quantity('setting', 'rtol', caption('editor.rtol'), rtol, '')}
+    ${quantity('setting', 'atol', caption('editor.atol'), atol, '')}` : '';
+  const samples = variable ? section('editor.sampling', `
+    ${quantity('setting', 'output_interval', caption('editor.outputInterval'), output_interval, 's')}
+    <p class="initial-note">${caption('editor.samplingHint')}</p>`) : '';
   return section('editor.settings', `
-    ${quantity('setting', 'time_step', caption('editor.timeStep'), time_step, 's')}
+    ${variable ? '' : quantity('setting', 'time_step', caption('editor.timeStep'), time_step, 's')}
     ${quantity('setting', 'end_time', caption('editor.endTime'), end_time, 's')}
-    <label>${caption('editor.solver')}
-      <span class="input solver">
-        <select data-setting="solver">
-          <option value="rk4" data-i18n="editor.rk4">${t('editor.rk4')}</option>
-          <option value="euler" data-i18n="editor.euler">${t('editor.euler')}</option>
-        </select>${icon('down')}
-      </span>
-    </label>`) + section('editor.controller.settings', `
+    ${settingChoice('simulation_mode', 'editor.simulationMode', ['normal', 'numba'])}
+    ${settingChoice('solver_type', 'editor.solverType', ['fixed', 'variable'])}
+    ${settingChoice('solver', 'editor.solver', methods)}${adaptive}`) + samples + section('editor.category.MultiBody', `
+    ${quantity('setting', 'gravity', caption('editor.gravity'), model.settings.gravity ?? 9.80665, 'm/s²')}
+    <p class="initial-note">${caption('editor.worldAxes')}</p>`) + section('editor.controller.settings', `
+    ${variable ? quantity('setting', 'time_step', caption('editor.controller.basePeriod'), time_step, 's') : ''}
     ${quantity('setting', 'controller_time_step', caption('editor.controller.period'), controller_time_step ?? time_step, 's')}
-    <p class="initial-note">${caption('editor.controller.periodHint')}</p>`);
+    <p class="initial-note">${caption(variable ? 'editor.controller.sampleHint' : 'editor.controller.periodHint')}</p>`);
+}
+
+function pinName(block: Block, pin: string) {
+  return block.diagram?.blocks.find(b => b.id === pin)?.name ?? pin;
 }
 
 function terminalName(t: Terminal) {
-  return `${model.diagram.blocks.find(b => b.id === t.block)!.name}.${t.pin}`;
+  const block = model.diagram.blocks.find(b => b.id === t.block)!;
+  return escape(`${block.name}.${pinName(block, t.pin)}`);
 }
 
 function connected(b: Block) {
-  return catalog.get(b.type)!.pins.map(pin => {
-    const links = connectedTerminals(model.diagram.connections, { block: b.id, pin });
+  const wires = model.insideComment ? [] : activeConnections(model.diagram);
+  return pins(b).map(pin => {
+    const links = connectedTerminals(wires, { block: b.id, pin });
     const targets = links.map(link => `<button class="target-link" data-jump="${escape(link.block)}" title="${t('editor.jump')}" data-i18n-title="editor.jump">${terminalName(link)}</button>`);
-    return `<div class="connection" data-domain="${domain(b.type, pin)}"><span class="pin-mark ${pin}"></span>${pin}${icon('link')}
+    return `<div class="connection" data-domain="${pinDomain(b, pin) ?? ''}"><span class="pin-mark ${b.diagram ? 'p' : pin}"></span>${escape(pinName(b, pin))}${icon('link')}
       <div>${targets.join('') || `<span class="muted">${caption('editor.unconnected')}</span>`}</div></div>`;
   }).join('');
 }
@@ -201,23 +279,166 @@ function parameterLabel(type: Kind, name: string) {
   return caption(`editor.parameter.${type}.${name}`);
 }
 
-const signalNames: Record<string, string> = { v: 'voltage', i: 'current', T: 'temperature', Q_flow: 'heatFlow' };
-const units: Record<string, string> = { v: 'V', i: 'A', T: 'K', Q_flow: 'W' };
-
-// Keep signal order consistent even when the server serializes keys alphabetically.
+// Signal order and units depend on the domain (v can mean voltage or velocity).
 function signals(type: Kind) {
   const { initial } = catalog.get(type)!;
-  return Object.keys(signalNames).filter(key => key in initial);
+  if (type === 'ContactForce') return ['gap', 'fn', 'ft', 'fx', 'fy', 'fz']
+    .map(key => [key, key, key === 'gap' ? 'm' : 'N']);
+  if (type === 'Body' || type === 'Spherical') {
+    const vectors = type === 'Body' ? bodyVectors : sphericalVectors;
+    // The four initial components form a single controller argument and port.
+    return vectors.flatMap(([label, unit, keys]) =>
+      label === 'quaternion' ? [['q', label, unit]] : keys.map(key => [key, label, unit]));
+  }
+  if (multibodyKinds.has(type)) return ['', '1', '2'].flatMap(i => [
+    ['s' + i, 'relativePosition', 'm'], ['v' + i, 'relativeVelocity', 'm/s'],
+    ['phi' + i, 'relativeAngle', 'rad'], ['w' + i, 'relativeAngularVelocity', 'rad/s'],
+  ]).filter(([key]) => key in initial);
+  const negativeDomain = domain(type, 'n');
+  const relative = negativeDomain === 'translational' && type !== 'Mass';
+  if (symbolDomain(type) === 'translational') return [
+    ['s', relative ? 'relativePosition' : 'position', 'm'],
+    ['v', relative ? 'relativeVelocity' : 'velocity', 'm/s'], ['f', 'force', 'N'],
+  ];
+  // A motor measures shaft motion relative to the support.
+  const relativeRotation = type === 'DCMotor' || (negativeDomain === 'rotational' && type !== 'Inertia');
+  return [
+    ['v', 'voltage', 'V'], ['i', 'current', 'A'],
+    ['T', negativeDomain === 'thermal' ? 'difference' : 'temperature', 'K'], ['Q_flow', 'heatFlow', 'W'],
+    ['phi', relativeRotation ? 'relativeAngle' : 'angle', 'rad'],
+    ['w', relativeRotation ? 'relativeAngularVelocity' : 'angularVelocity', 'rad/s'], ['tau', 'torque', 'N·m'],
+  ].filter(([key]) => key in initial);
 }
 
-function signalLabel(type: Kind, key: string) {
-  return key === 'T' && domain(type, 'n') === 'thermal' ? 'difference' : signalNames[key];
+const bodyVectors: [string, string, readonly string[]][] = [
+  ['position', 'm', ['x', 'y', 'z']],
+  ['quaternion', '', quaternionKeys],
+  ['velocity', 'm/s', ['vx', 'vy', 'vz']],
+  ['angularVelocity', 'rad/s', ['wx', 'wy', 'wz']],
+];
+const sphericalVectors: typeof bodyVectors = [
+  ['quaternion', '', quaternionKeys],
+  ['relativeAngularVelocity', 'rad/s', ['wx', 'wy', 'wz']],
+];
+const dimensions = ['lengthX', 'lengthY', 'lengthZ'];
+const channels = ['red', 'green', 'blue'];
+const center = ['r_CM_x', 'r_CM_y', 'r_CM_z'];
+
+function hexColor(parameters: Block['parameters']) {
+  return '#' + channels.map(key => parameters[key].toString(16).padStart(2, '0')).join('');
+}
+
+function recenter(parameters: Block['parameters']) {
+  dimensions.forEach((key, i) => { parameters[center[i]] = parameters[key] / 2; });
+}
+
+function multibodyFields(b: Block) {
+  const p = b.parameters;
+  const entry = catalog.get(b.type)!;
+  const initial = { ...entry.initial, ...b.initial };
+  const note = (key: string) => `<p class="initial-note">${caption('editor.mb.' + key)}</p>`;
+  function scalar(key: string) {
+    const param = entry.parameters.find(param => param.name === key)!;
+    return quantity('param', key, parameterLabel(b.type, key) + ' (' + key + ')',
+      p[key] ?? param.default, param.unit, { displayUnit: param.displayUnit });
+  }
+  function initialVectors(vectors: typeof bodyVectors) {
+    return vectors.map(([label, unit, keys]) =>
+      vector('editor.controller.' + label, unit, keys, keys, 'initial')).join('');
+  }
+  function vector(label: string, unit: string, keys: readonly string[], names: readonly string[] = ['X', 'Y', 'Z'],
+                  group: 'initial' | 'param' = 'param') {
+    const values = group === 'initial' ? initial : p;
+    const legend = label ? `<legend>${caption(label)}${unit ? `<small>[${propertyUnit(unit)}]</small>` : ''}</legend>` : '';
+    const attitude = b.type === 'Body' && label === 'editor.controller.quaternion';
+    return `<fieldset class="vector${keys.length === 4 ? ' quaternion' : ''}">${legend}
+      ${keys.map((key, i) => quantity(group, key, names[i], values[key], unit, { vector: true, readOnly: attitude })).join('')}
+      ${attitude ? `<button class="secondary" id="edit-attitude" data-action="edit-attitude"
+        aria-haspopup="dialog" aria-controls="dialog">${icon('box')}${caption('editor.attitude.edit')}</button>` : ''}
+    </fieldset>`;
+  }
+  if (b.type === 'WorldForce' || b.type === 'WorldTorque') {
+    const load = b.type === 'WorldForce'
+      ? vector('editor.controller.force', 'N', ['fx', 'fy', 'fz'])
+      : vector('editor.controller.torque', 'N·m', ['tx', 'ty', 'tz']);
+    return section('editor.parameters', load + `<p class="initial-note">${caption('editor.mb.sourceHint')}</p>`);
+  }
+  if (b.type === 'Fixed') {
+    if (b.commented || model.insideComment) return '';
+    const body = model.fixedBody(b);
+    if (body) return section('editor.mb.fixedBody', `<strong>${escape(body.qualifiedName)}</strong>` + note('fixedBodyHint'));
+    return section('editor.mb.fixedFrame', note('fixedHint'));
+  }
+  if (b.type === 'ContactForce') {
+    return section('editor.mb.contactLaw', entry.parameters.map(param => scalar(param.name)).join('')
+      + note('frictionHint') + note('contactHint'));
+  }
+  if (b.type === 'FixedRotation' || b.type === 'FixedTranslation') {
+    const fields = b.type === 'FixedTranslation'
+      ? vector('editor.mb.translation', 'm', ['offset_x', 'offset_y', 'offset_z'])
+      : vector('editor.mb.axis', '', ['nx', 'ny', 'nz']) + scalar('angle');
+    return section('editor.parameters', fields + note('transformHint'));
+  }
+  if (isMultibodyInterface(b.type)) {
+    return section('editor.parameters', vector('editor.mb.axis', '', ['nx', 'ny', 'nz'])
+      + scalar('timeConstant') + scalar('delaySteps')
+      + `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>`) + initialFields(b);
+  }
+  if (b.type !== 'Body') {
+    const axes = b.type === 'Spherical' ? '' : vector(b.type === 'Planar' ? 'editor.mb.normal' : 'editor.mb.axis',
+      '', ['nx', 'ny', 'nz']);
+    const second = b.type === 'Universal' ? vector('editor.mb.axis2', '', ['n2x', 'n2y', 'n2z']) : '';
+    const hint = b.type === 'Universal' ? note('universalHint') : b.type === 'Planar' ? note('planarHint') : '';
+    const coefficients = entry.parameters.filter(({ name }) => name.startsWith('k') || name.startsWith('d'))
+      .map(({ name }) => scalar(name)).join('');
+    const inputs = b.type === 'Spherical'
+      ? initialVectors(sphericalVectors) + note('sphericalHint')
+      : signals(b.type).map(([key, label, unit]) =>
+        quantity('initial', key, caption('editor.controller.' + label) + ' (' + key + ')', initial[key], unit)).join('');
+    return section('editor.parameters', axes + second + hint
+      + vector('editor.mb.offset', 'm', ['offset_x', 'offset_y', 'offset_z']) + note('jointHint'))
+      + section('editor.mb.springDamper', coefficients
+        + note(b.type === 'Spherical' ? 'sphericalSpringHint' : 'springDamperHint'))
+      + section('editor.initial', inputs);
+  }
+  const inertia = ['I_11', 'I_22', 'I_33', 'I_21', 'I_31', 'I_32'];
+  const shape = bodyShapes[p.shape];
+  return section('editor.mb.appearance', `
+    <label>${parameterLabel(b.type, 'shape')}
+      <span class="input solver"><select data-param="shape">
+        ${bodyShapes.map(({ label }, i) => `<option value="${i}" data-i18n="${label}">${t(label)}</option>`).join('')}
+      </select>${icon('down')}</span>
+    </label>
+    ${vector(shape.size, 'm', dimensions)}
+    ${shape.hint ? `<p class="initial-note">${caption(shape.hint)}</p>` : ''}
+    ${note('bodyContactHint')}
+    <label class="body-color">${caption('editor.mb.color')}<input type="color" id="body-color" value="${hexColor(p)}"></label>
+    ${vector('', '', channels, ['R', 'G', 'B'])}`)
+    + section('editor.mb.massProperties', quantity('param', 'm', parameterLabel(b.type, 'm') + ' (m)', p.m, 'kg')
+      + vector('editor.mb.center', 'm', center)
+      + `<p class="initial-note">${caption('editor.mb.centerHint')}</p>`
+      + vector('editor.mb.inertia', 'kg·m²', inertia, inertia))
+    + section('editor.initial', initialVectors(bodyVectors)
+      + `<p class="initial-note">${caption('editor.mb.poseHint')}</p>`);
+}
+
+function initialFields(b: Block) {
+  const entry = catalog.get(b.type)!;
+  const initial = signals(b.type).map(([key, label, unit]) => quantity('initial', key, caption('editor.initial.' + label),
+    b.initial?.[key] ?? entry.initial[key], unit)).join('');
+  const hint = b.type === 'ResistorWithHeatTransfer' ? 'editor.initial.heatHint' : 'editor.initial.hint';
+  return section('editor.initial', `<div class="initial">${initial}</div><p class="initial-note">${caption(hint)}</p>`);
 }
 
 function blockFields(b: Block) {
+  if (multibodyKinds.has(b.type) || isMultibodyInterface(b.type)) return multibodyFields(b);
   if (b.type === 'Ground') return section('editor.reference', '<p>0 V</p>');
   if (b.type === 'ThermalReference') return section('editor.thermalReference', '<p>0 K</p>');
   if (b.type === 'PerfectInsulator') return section('editor.insulator', '<p>0 W</p>');
+  if (b.type === 'TranslationalReference') return section('editor.controller.position', '<p>0 m</p>');
+  if (b.type === 'RotationalReference') return section('editor.controller.angle', '<p>0 deg</p>');
+  if (b.type === 'TranslationalFreeEnd') return section('editor.controller.force', '<p>0 N</p>');
+  if (b.type === 'RotationalFreeEnd') return section('editor.controller.torque', '<p>0 N·m</p>');
   const entry = catalog.get(b.type)!;
   const params = entry.parameters.map(p => {
     const label = `${parameterLabel(b.type, p.name)} <span class="alias">(${p.name})</span>`;
@@ -229,15 +450,13 @@ function blockFields(b: Block) {
         </select>${icon('down')}
       </span></label>`;
     }
-    return quantity('param', p.name, label, b.parameters[p.name], p.unit, p.displayUnit);
+    return quantity('param', p.name, label, b.parameters[p.name] ?? p.default, p.unit, { displayUnit: p.displayUnit });
   }).join('');
-  const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'ResistorWithHeatTransfer'].includes(b.type)
+  const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'ResistorWithHeatTransfer',
+    'PulseGenerator', 'MOSFET', 'DCMotor', 'Mass', 'Inertia', 'TranslationalInerter', 'RotationalInerter',
+    'ForceSource', 'TorqueSource', 'TranslationalVelocitySource', 'AngularVelocitySource'].includes(b.type)
     ? `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>` : '';
-  const initial = signals(b.type).map(key => quantity('initial', key, caption('editor.initial.' + signalLabel(b.type, key)),
-    b.initial?.[key] ?? entry.initial[key], units[key])).join('');
-  const hint = b.type === 'ResistorWithHeatTransfer' ? 'editor.initial.heatHint' : 'editor.initial.hint';
-  return (params ? section('editor.parameters', params + note) : '')
-    + section('editor.initial', `<div class="initial">${initial}</div><p class="initial-note">${caption(hint)}</p>`);
+  return (params ? section('editor.parameters', params + note) : '') + initialFields(b);
 }
 
 function sourceAlias(type: Kind) {
@@ -248,10 +467,20 @@ function sourceAlias(type: Kind) {
 function controllerFields(b: Block) {
   const alias = sourceAlias(b.type);
   const entry = catalog.get(b.type)!;
+  const outputs = signals(b.type);
+  if (!entry.parameters.length && !outputs.length) return '';
+  const hasUnit = (unit: string) => entry.parameters.some(p => p.unit === unit) || outputs.some(([, , u]) => u === unit);
+  const readOnly = isMultibodyInterface(b.type)
+    || (multibodyKinds.has(b.type) && b.type !== 'WorldForce' && b.type !== 'WorldTorque');
   const hint = alias === 'v' ? 'editor.controller.voltageHint' : alias === 'i' ? 'editor.controller.currentHint'
+    : b.type === 'Body' || b.type === 'Spherical' ? 'editor.controller.quaternionHint'
+    : b.type === 'ContactForce' ? 'editor.controller.contactHint'
     : b.type === 'IdealClosingSwitch' ? 'editor.controller.switchHint'
     : b.type === 'ResistorWithHeatTransfer' ? 'editor.controller.delayHint'
-    : b.type === 'SineVoltage' || b.type === 'SineCurrent' ? 'editor.controller.phaseHint' : '';
+    : hasUnit('rad') ? 'editor.controller.angleHint' : '';
+  const hints = [b.flipped ? 'editor.controller.flippedHint' : 'editor.controller.hint', hint];
+  if (entry.parameters.some(p => p.name === 'timeConstant')) hints.push('editor.controller.driveDelayHint');
+  if (hasUnit('rad/s')) hints.push('editor.controller.angularVelocityHint');
   function checkbox(mode: 'read' | 'write', key: string) {
     const verb = t('editor.controller.' + mode);
     return `<label title="${key} · ${verb}">
@@ -269,12 +498,13 @@ function controllerFields(b: Block) {
       <thead><tr><th scope="col">${caption('editor.controller.signal')}</th><th scope="col" class="read">${caption('editor.controller.read')}</th>
         <th scope="col" class="write">${caption('editor.controller.write')}</th></tr></thead>
       <tbody>
-        ${entry.parameters.map(p => row(p.name, parameterLabel(b.type, p.name), p.name !== 'delaySteps')).join('')}
-        ${signals(b.type).map(key => row(key, caption('editor.controller.' + signalLabel(b.type, key)),
+        ${entry.parameters.map(p => row(p.name, parameterLabel(b.type, p.name),
+          !readOnly && p.name !== 'delaySteps' && p.name !== 'timeConstant')).join('')}
+        ${outputs.map(([key, label]) => row(key, caption('editor.controller.' + label),
           key === alias)).join('')}
       </tbody>
     </table>
-    <p class="initial-note">${caption('editor.controller.hint')}${hint ? ' ' + caption(hint) : ''}</p>`);
+    <p class="initial-note">${hints.filter(Boolean).map(caption).join(' ')}</p>`);
 }
 
 function editController(block: Block, input: HTMLInputElement) {
@@ -299,15 +529,36 @@ function editController(block: Block, input: HTMLInputElement) {
   model.update(next, false);
 }
 
+function details(b: Block) {
+  if (b.diagram) {
+    return `<button class="secondary open-subsystem" data-action="enter-subsystem">
+      ${icon('blocks')}${caption('editor.enterSubsystem')}${icon('right')}</button>`;
+  }
+  if (b.type === 'Port') {
+    const locked = b.domain && model.portConnected(b.id);
+    return section('editor.port.domain', `<label><span class="input solver">
+        <select data-port-domain ${locked ? 'disabled' : ''} aria-label="${t('editor.port.domain')}" data-i18n-aria-label="editor.port.domain">
+          <option value="" data-i18n="editor.port.auto">${t('editor.port.auto')}</option>
+          ${Object.entries(domainCategories).map(([value, category]) =>
+            `<option value="${value}" data-i18n="editor.category.${category}">${t('editor.category.' + category)}</option>`).join('')}
+        </select>${icon('down')}</span></label>
+      <p class="initial-note">${caption(locked ? 'editor.port.locked' : 'editor.port.autoHint')}</p>`);
+  }
+  return blockFields(b) + controllerFields(b);
+}
+
 function fields(b: Block) {
-  const entry = catalog.get(b.type)!;
+  const entry = catalog.get(b.type);
+  const links = connected(b);
+  const comment = b.commented ? 'editor.commentHint' : model.insideComment ? 'editor.parentCommentHint' : '';
   return `<section>
-    <div class="component" data-domain="${domain(b.type, 'p')}" title="${entry.modelicaClass}">
-      <div>${preview(b.type, b.parameters.control === 1)}</div>
-      <strong>${caption('editor.block.' + b.type)}</strong>
+    <div class="component" data-domain="${symbolDomain(b.type, b.domain) ?? ''}" title="${entry?.modelicaClass ?? labels.Subsystem}">
+      <div>${preview(b)}</div>
+      <strong>${caption('editor.block.' + b.type)}${alternateName(b.type)}</strong>
     </div>
+    ${comment ? `<p class="comment-note">${caption(comment)}</p>` : ''}
     <label>${caption('editor.name')}<input id="block-name" type="text" autocomplete="off" spellcheck="false" value="${b.name}"></label>
-  </section>` + blockFields(b) + controllerFields(b)
+  </section>` + details(b)
     + section('editor.position', `<div class="position">
         <label><span class="input"><span>X</span><input type="number" step="any" data-pos="x" value="${b.x}"></span></label>
         <label><span class="input"><span>Y</span><input type="number" step="any" data-pos="y" value="${b.y}"></span></label>
@@ -317,7 +568,7 @@ function fields(b: Block) {
         <span>${b.rotation}°</span>
         <button data-action="rotate" title="${t('editor.rotate')}" data-i18n-title="editor.rotate">${icon('rotate')}</button></div>
       </div>`)
-    + section('editor.terminals', connected(b));
+    + (links ? section('editor.terminals', links) : '');
 }
 
 let inspectedBlock: string | undefined;
@@ -353,35 +604,83 @@ export function renderInspector() {
   } else if (count > 1) {
     el.innerHTML = `<section>
       <h3>${t('editor.selectedBlocks', { count })}</h3>
+      <button class="primary" data-action="group" aria-keyshortcuts="G" title="${t('editor.group')} (G)">
+        ${icon('blocks')}${caption('editor.group')}</button>
       <p class="initial-note">${t('editor.selectionHint')}</p>
     </section>`;
   } else if (block) {
     el.innerHTML = fields(block);
+    const port = el.querySelector<HTMLSelectElement>('[data-port-domain]');
+    if (port) {
+      port.value = block.domain ?? '';
+      port.onchange = () => model.setPortDomain(port.value);
+    }
+    const shape = el.querySelector<HTMLSelectElement>('select[data-param=shape]');
+    if (shape) {
+      shape.value = String(block.parameters.shape);
+      shape.onchange = () => {
+        const current = model.block;
+        if (current?.id !== block.id) return;
+        const parameters = { ...current.parameters, shape: Number(shape.value) };
+        recenter(parameters);
+        model.update({ ...current, parameters });
+      };
+    }
     const control = el.querySelector<HTMLSelectElement>('select[data-param=control]');
     if (control) {
       control.value = String(block.parameters.control);
       control.onchange = () => {
         const current = model.block;
         if (current?.id === block.id) {
-          const value = Number(control.value);
-          model.update({ ...current, parameters: { ...current.parameters, control: value } }, false);
-          el.querySelector('.component > div')!.innerHTML = preview(current.type, value === 1);
+          const next = { ...current, parameters: { ...current.parameters, control: Number(control.value) } };
+          model.update(next, false);
+          el.querySelector('.component > div')!.innerHTML = preview(next);
         }
       };
     }
   } else if (wire) {
+    const inactive = model.insideComment || !activeConnections(model.diagram).includes(wire);
     el.innerHTML = section('editor.wire', `<div class="wire-info">${terminalName(wire.from)} ${icon('link')} ${terminalName(wire.to)}</div>
+      ${inactive ? `<p class="comment-note">${caption('editor.wireCommentHint')}</p>` : ''}
       <button data-action="delete" class="secondary">${icon('trash')}${caption('editor.wire.remove')}</button>`);
   } else {
     el.innerHTML = simulationSettings()
       + `<div class="no-selection">${icon('pointer')}<p>${caption('editor.inspectHint')}</p></div>`;
-    const solver = el.querySelector('select')!;
+    const mode = el.querySelector<HTMLSelectElement>('[data-setting=simulation_mode]')!;
+    mode.value = model.settings.simulation_mode ?? 'normal';
+    mode.onchange = () => {
+      const value = mode.value;
+      if (value === 'normal' || value === 'numba') model.updateSettings({ simulation_mode: value });
+    };
+    const stepType = el.querySelector<HTMLSelectElement>('[data-setting=solver_type]')!;
+    stepType.value = variableStep() ? 'variable' : 'fixed';
+    stepType.onchange = () => {
+      model.updateSettings(stepType.value === 'variable'
+        ? { solver: 'rk45', ...adaptiveOptions() }
+        : { solver: 'rk4' });
+      renderInspector();
+    };
+    const solver = el.querySelector<HTMLSelectElement>('[data-setting=solver]')!;
     solver.value = model.settings.solver;
     solver.onchange = () => {
-      if (solver.value === 'euler' || solver.value === 'rk4') model.updateSettings({ solver: solver.value });
+      const value = solver.value;
+      if (value === 'euler' || value === 'rk4' || value === 'rk45' || value === 'radau') {
+        model.updateSettings({ solver: value });
+      }
     };
   }
   for (const input of el.querySelectorAll('input')) {
+    if (input.readOnly) continue;
+    if (input.type === 'color') {
+      input.onchange = () => {
+        const current = model.block;
+        if (!current || current.id !== block?.id) return;
+        const parameters = { ...current.parameters };
+        channels.forEach((key, i) => { parameters[key] = parseInt(input.value.slice(1 + 2 * i, 3 + 2 * i), 16); });
+        model.update({ ...current, parameters });
+      };
+      continue;
+    }
     if (input.type === 'checkbox') {
       input.onchange = () => {
         const current = model.block;
@@ -403,8 +702,21 @@ export function renderInspector() {
       if (input.value === input.defaultValue) return;
       try {
         const current = model.block;
-        if (input.dataset.setting) editTime(input);
-        else if (current && current.id === block?.id) model.update(edited(current, input), false);
+        if (input.dataset.setting) editSetting(input);
+        else if (current && current.id === block?.id) {
+          const next = edited(current, input);
+          const param = input.dataset.param;
+          if (current.type === 'Body' && param && dimensions.includes(param)) {
+            recenter(next.parameters);
+            for (const key of center) {
+              const field = $<HTMLInputElement>(`#inspector [data-param=${key}]`);
+              field.defaultValue = field.value = String(next.parameters[key]);
+              field.setCustomValidity('');
+            }
+          }
+          if (param && channels.includes(param)) $<HTMLInputElement>('#body-color').value = hexColor(next.parameters);
+          model.update(next, false);
+        }
         input.defaultValue = input.value;
       } catch (error) {
         if (!(error instanceof InputError)) throw error;
@@ -433,12 +745,20 @@ function isMultiple(period: number, step: number) {
   return dividend % divisor === 0n;
 }
 
-function editTime(input: HTMLInputElement) {
-  if (input.dataset.setting === 'end_time') {
+function editSetting(input: HTMLInputElement) {
+  const key = input.dataset.setting;
+  if (key === 'output_interval' || key === 'max_step' || key === 'rtol' || key === 'atol' ||
+      key === 'gravity' || key === 'end_time') {
     const value = input.valueAsNumber;
     if (!Number.isFinite(value)) throw new InputError('editor.invalid.number');
-    if (value < 0) throw new InputError('editor.invalid.endTime');
-    model.updateSettings({ end_time: value });
+    if (key === 'gravity') {
+      if (value < 0) throw new InputError('editor.invalid.gravity');
+    } else if (key === 'end_time') {
+      if (value < 0) throw new InputError('editor.invalid.endTime');
+    } else if (key === 'output_interval') {
+      if (value <= 0) throw new InputError('editor.invalid.outputInterval');
+    } else if (value <= 0) throw new InputError('editor.invalid.solverOption');
+    model.updateSettings({ [key]: value });
     return;
   }
   const base = $<HTMLInputElement>('[data-setting=time_step]');
@@ -448,9 +768,13 @@ function editTime(input: HTMLInputElement) {
     (model.settings.controller_time_step === undefined && control.value === control.defaultValue);
   const period = automatic ? step : control.valueAsNumber;
   if (!Number.isFinite(step) || !Number.isFinite(period)) throw new InputError('editor.invalid.number');
-  if (step <= 0) throw new InputError('editor.invalid.timeStep');
-  if (period <= 0 || !isMultiple(period, step)) throw new InputError('editor.invalid.period');
-  model.updateSettings({ time_step: step, controller_time_step: automatic ? undefined : period });
+  if (step <= 0) throw new InputError(variableStep() ? 'editor.invalid.basePeriod' : 'editor.invalid.timeStep');
+  if (period <= 0 || !isMultiple(period, step)) {
+    throw new InputError(variableStep() ? 'editor.invalid.controlSample' : 'editor.invalid.period');
+  }
+  // Preserve the displayed maximum step and log interval if either defaults to the old base period.
+  model.updateSettings({ ...(variableStep() ? adaptiveOptions() : {}),
+    time_step: step, controller_time_step: automatic ? undefined : period });
   base.defaultValue = base.value;
   if (automatic) control.value = String(step);
   control.defaultValue = control.value;
@@ -463,7 +787,7 @@ function edited(block: Block, input: HTMLInputElement): Block {
     if (!/^[a-zA-Z_]\w*$/.test(name) || config.keywords.includes(name)) {
       throw new InputError('editor.invalid.name');
     }
-    if (model.diagram.blocks.some(b => b.id !== block.id && b.name === name)) throw new InputError('editor.invalid.duplicate');
+    if (name !== block.name && model.names.has(name)) throw new InputError('editor.invalid.duplicate');
     input.value = name;
     return { ...block, name };
   }
@@ -476,10 +800,20 @@ function edited(block: Block, input: HTMLInputElement): Block {
     if (block.type === 'ThermalMass' && initial === 'T' && value < 0) throw new InputError('editor.invalid.temperature');
     return { ...block, initial: { ...entry.initial, ...block.initial, [initial]: value } };
   }
-  const rule = entry.parameters.find(p => p.name === param)!.validation;
+  const { validation: rule, unit, displayUnit } = entry.parameters.find(p => p.name === param)!;
+  if (rule === 'rgb' && (!Number.isInteger(value) || value < 0 || value > 255)) throw new InputError('editor.invalid.rgb');
   if (rule === 'nonnegative' && value < 0) throw new InputError('editor.invalid.nonnegative');
   if (rule === 'positive' && value <= 0) throw new InputError('editor.invalid.positive');
   if (rule === 'epsilon' && (value < 0 || value > 1)) throw new InputError('editor.invalid.epsilon');
+  if (rule === 'duty' && (value < 0 || value > 1)) throw new InputError('editor.invalid.duty');
+  if (param === 'lower' || param === 'upper') {
+    // Compare the visible limits too: converting 1 rad to degrees and back
+    // can otherwise make two identical entries look strictly ordered.
+    const lower = param === 'lower' ? value : block.parameters.lower;
+    const upper = param === 'upper' ? value : block.parameters.upper;
+    const shown = (limit: number) => displayQuantity(limit, unit, displayUnit).shown;
+    if (lower >= upper || shown(lower) >= shown(upper)) throw new InputError('editor.invalid.limits');
+  }
   if (rule === 'delaySteps' && (!Number.isSafeInteger(value) || value < 0)) throw new InputError('editor.invalid.delaySteps');
   return { ...block, parameters: { ...block.parameters, [param!]: value } };
 }

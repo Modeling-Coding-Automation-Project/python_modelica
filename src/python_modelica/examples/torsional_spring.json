@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.001, "end_time": 6, "solver": "rk4"},
+  "blocks": [
+    {"type": "RotationalReference", "x": 0, "y": -210, "rotation": 0, "parameters": {}, "name": "RRef1", "id": "RRef1"},
+    {"type": "TorqueSource", "x": -300, "y": 0, "rotation": 270, "parameters": {"tau0": 10}, "name": "Torque1", "id": "Torque1"},
+    {"type": "Inertia", "x": -150, "y": 120, "rotation": 0, "parameters": {"J": 1}, "name": "J1", "id": "J1"},
+    {"type": "RotationalSpring", "x": 0, "y": 0, "rotation": 270, "parameters": {"k": 100, "phi0": 0}, "name": "RSpring1", "id": "RSpring1"},
+    {"type": "RotationalDamper", "x": 300, "y": 0, "rotation": 270, "parameters": {"d": 4}, "name": "RDamp1", "id": "RDamp1", "flipped": true}
+  ],
+  "connections": [
+    {"id": "w1", "from": {"block": "Torque1", "pin": "p"}, "to": {"block": "J1", "pin": "p"}},
+    {"id": "w2", "from": {"block": "J1", "pin": "n"}, "to": {"block": "RSpring1", "pin": "p"}, "points": [{"x": 0, "y": 120}]},
+    {"id": "w3", "from": {"block": "RSpring1", "pin": "p"}, "to": {"block": "RDamp1", "pin": "p"}, "points": [{"x": 0, "y": 120}, {"x": 300, "y": 120}]},
+    {"id": "w4", "from": {"block": "Torque1", "pin": "n"}, "to": {"block": "RSpring1", "pin": "n"}, "points": [{"x": -300, "y": -120}, {"x": 0, "y": -120}]},
+    {"id": "w5", "from": {"block": "RSpring1", "pin": "n"}, "to": {"block": "RDamp1", "pin": "n"}, "points": [{"x": 0, "y": -120}, {"x": 300, "y": -120}]},
+    {"id": "w6", "from": {"block": "RSpring1", "pin": "n"}, "to": {"block": "RRef1", "pin": "p"}, "points": [{"x": 0, "y": -120}]}
+  ]
+}

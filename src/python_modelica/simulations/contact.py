@@ -1,0 +1,152 @@
+"""Compliant contact forces between the shapes belonging to two rigid frames."""
+
+from collections import defaultdict
+from dataclasses import dataclass
+from itertools import product
+from math import hypot
+
+import numpy as np
+
+from ..blocks.multibody import SHAPES
+from ..i18n import tr
+from .contact_geometry import Shape, contact_points
+from .spatial import _skew
+
+
+@dataclass
+class Contact:
+    name: str
+    parameters: dict
+    # Geometry uses a canonical order. The sign maps its force back to terminal A.
+    pairs: list[tuple[Shape, Shape, int]]
+
+
+def contact_shapes(parts):
+    """Resolve the same geometry for the solver and the mechanism viewer.
+
+    A rigid transform can carry a contact connection to another frame of
+    the body. Never traverse a joint or move the shape to the attachment.
+    A fixed frame without a body supplies its own local XY plane.
+    """
+    bodies = defaultdict(list)
+    links = defaultdict(set)
+    fixed = set()
+    for part in parts:
+        kind, pins = part["type"], part["pins"]
+        if kind == "Body":
+            node, p = pins["frame_a"], part["parameters"]
+            half = np.array([p["length" + axis] for axis in "XYZ"]) / 2
+            bodies[node].append(Shape(node, part["name"], SHAPES[p["shape"]], half))
+        elif kind == "Fixed":
+            fixed.add(pins["frame_b"])
+        elif kind in ("FixedTranslation", "FixedRotation"):
+            a, b = pins["frame_a"], pins["frame_b"]
+            links[a].add(b)
+            links[b].add(a)
+
+    result = {}
+    remaining = set(bodies) | fixed | set(links)
+    while remaining:
+        component = set()
+        pending = [remaining.pop()]
+        while pending:
+            node = pending.pop()
+            component.add(node)
+            pending.extend(links[node] & remaining)
+            remaining.difference_update(links[node])
+        solids = [shape for node in sorted(component) for shape in bodies.get(node, ())]
+        for node in component:
+            if solids:
+                result[node] = bodies.get(node, solids)
+            elif component & fixed:
+                result[node] = [Shape(node, None, "plane", np.zeros(3))]
+    return result
+
+
+def contact_pairs(parts):
+    blocks = [part for part in parts if part["type"] == "ContactForce"]
+    if not blocks:
+        return []
+    shapes = contact_shapes(parts)
+    contacts = []
+    for part in blocks:
+        name, pins = part["name"], part["pins"]
+        a, b = pins["frame_a"], pins["frame_b"]
+        if a == b:
+            raise ValueError(tr("server.contactFrames", name=name))
+        pairs = []
+        for first, second in product(shapes.get(a, ()), shapes.get(b, ())):
+            if first.node == second.node or first.body == second.body:
+                continue
+            pairs.append((first, second, 1) if first.order < second.order else (second, first, -1))
+        if not pairs:
+            raise ValueError(tr("server.contactGeometry", name=name))
+        contacts.append(Contact(name, part["parameters"], pairs))
+    return contacts
+
+
+def _point_jacobian(pose, point):
+    """Map generalized speeds to world velocity at the common contact point."""
+    return pose.linear - _skew(point - pose.position) @ pose.angular
+
+
+def _point_force(p, normal, gap, relative):
+    """Normal compression and Coulomb friction in the local tangent plane."""
+    speed = relative @ normal
+    fn = -p["k"] * gap + p["c"] * max(-speed, 0.)
+    slip = relative - speed * normal
+    tangential = -(p["mu"] * fn / hypot(*slip, p["v_small"])) * slip
+    return fn, tangential, fn * normal + tangential
+
+
+def evaluate_contacts(contacts, poses, velocities, rhs, output=None):
+    """Apply opposite world forces at each contact and report the resultant on A."""
+    for contact in contacts:
+        min_gap, normal_load = np.inf, 0.
+        friction, resultant = np.zeros(3), np.zeros(3)
+        for first, second, sign in contact.pairs:
+            a, b = poses[first.node], poses[second.node]
+            points = contact_points(first, a, second, b, contact.name, forces_only=output is None)
+            for point, normal, gap in points:
+                min_gap = min(min_gap, gap)
+                if gap >= 0:
+                    continue
+                ja, jb = _point_jacobian(a, point), _point_jacobian(b, point)
+                relative = (ja - jb) @ velocities
+                fn, tangent, force = _point_force(contact.parameters, normal, gap, relative)
+                if rhs is not None:
+                    # Each transpose maps F to both translation and r × F.
+                    # Apply before summing so different lever arms are retained.
+                    rhs += ja.T @ force - jb.T @ force
+                if output is not None:
+                    normal_load += fn
+                    friction += sign * tangent
+                    resultant += sign * force
+        if output is not None:
+            prefix = contact.name + "_"
+            output[prefix + "gap"] = float(min_gap)
+            output[prefix + "fn"] = float(normal_load)
+            output[prefix + "ft"] = hypot(*friction)
+            for axis, value in zip("xyz", resultant):
+                output[prefix + "f" + axis] = float(value)
+
+
+def step_limit(contacts, poses, velocities, h):
+    """Limit adaptive trials that could cross a finite body in one step."""
+    for contact in contacts:
+        for first, second, _ in contact.pairs:
+            a, b = poses[first.node], poses[second.node]
+            spin = max(hypot(*a.omega), hypot(*b.omega))
+            if spin * h > .25:
+                h = .25 / spin
+            if second.kind == "plane":
+                continue
+            speed = (hypot(*((a.linear - b.linear) @ velocities))
+                     + 2 * (hypot(*a.omega) * hypot(*first.half)
+                            + hypot(*b.omega) * hypot(*second.half)))
+            margin = min(min(first.half), min(second.half)) / 2
+            if speed * h > margin:
+                points = contact_points(first, a, second, b, contact.name)
+                gap = min(gap for _, _, gap in points)
+                h = min(h, (max(0., gap) + margin) / speed)
+    return h

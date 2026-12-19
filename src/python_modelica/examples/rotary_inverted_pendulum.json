@@ -1,0 +1,1375 @@
+{
+  "blocks": [
+    {
+      "diagram": {
+        "blocks": [
+          {
+            "domain": "rotational",
+            "id": "motor_R",
+            "name": "R",
+            "parameters": {},
+            "rotation": 0,
+            "type": "Port",
+            "x": 220,
+            "y": 130
+          },
+          {
+            "domain": "rotational",
+            "id": "motor_C",
+            "name": "C",
+            "parameters": {},
+            "rotation": 0,
+            "type": "Port",
+            "x": 220,
+            "y": -130
+          },
+          {
+            "controller": {
+              "write": [
+                "V"
+              ]
+            },
+            "id": "voltage",
+            "name": "Drive",
+            "parameters": {
+              "V": 0
+            },
+            "rotation": 270,
+            "type": "ConstantVoltage",
+            "x": -350,
+            "y": 0
+          },
+          {
+            "id": "dc",
+            "name": "Motor",
+            "parameters": {
+              "J": 4e-06,
+              "L": 0.00498,
+              "R": 21.7,
+              "delaySteps": 0,
+              "k": 0.182,
+              "timeConstant": 0
+            },
+            "rotation": 0,
+            "type": "DCMotor",
+            "x": -100,
+            "y": 0
+          },
+          {
+            "id": "gnd",
+            "name": "Ground",
+            "parameters": {},
+            "rotation": 0,
+            "type": "Ground",
+            "x": -350,
+            "y": -240
+          },
+          {
+            "id": "support",
+            "name": "Support",
+            "parameters": {},
+            "rotation": 0,
+            "type": "RotationalReference",
+            "x": 100,
+            "y": -240
+          }
+        ],
+        "connections": [
+          {
+            "from": {
+              "block": "voltage",
+              "pin": "p"
+            },
+            "id": "w3",
+            "points": [
+              {
+                "x": -350,
+                "y": 130
+              },
+              {
+                "x": -130,
+                "y": 130
+              }
+            ],
+            "to": {
+              "block": "dc",
+              "pin": "p"
+            }
+          },
+          {
+            "from": {
+              "block": "voltage",
+              "pin": "n"
+            },
+            "id": "w4",
+            "points": [
+              {
+                "x": -350,
+                "y": -130
+              },
+              {
+                "x": -130,
+                "y": -130
+              }
+            ],
+            "to": {
+              "block": "dc",
+              "pin": "n"
+            }
+          },
+          {
+            "from": {
+              "block": "voltage",
+              "pin": "n"
+            },
+            "id": "w5",
+            "points": [
+              {
+                "x": -350,
+                "y": -130
+              }
+            ],
+            "to": {
+              "block": "gnd",
+              "pin": "p"
+            }
+          },
+          {
+            "from": {
+              "block": "dc",
+              "pin": "flange"
+            },
+            "id": "w6",
+            "points": [
+              {
+                "x": -70,
+                "y": 130
+              }
+            ],
+            "to": {
+              "block": "motor_R",
+              "pin": "p"
+            }
+          },
+          {
+            "from": {
+              "block": "dc",
+              "pin": "support"
+            },
+            "id": "w7",
+            "points": [
+              {
+                "x": -70,
+                "y": -130
+              },
+              {
+                "x": 100,
+                "y": -130
+              }
+            ],
+            "to": {
+              "block": "motor_C",
+              "pin": "p"
+            }
+          },
+          {
+            "from": {
+              "block": "motor_C",
+              "pin": "p"
+            },
+            "id": "w8",
+            "points": [
+              {
+                "x": 100,
+                "y": -130
+              }
+            ],
+            "to": {
+              "block": "support",
+              "pin": "p"
+            }
+          }
+        ],
+        "version": 1
+      },
+      "height": 200,
+      "id": "motor",
+      "name": "DCMotorModel",
+      "parameters": {},
+      "rotation": 0,
+      "type": "Subsystem",
+      "width": 240,
+      "x": -220,
+      "y": 0
+    },
+    {
+      "diagram": {
+        "blocks": [
+          {
+            "domain": "rotational",
+            "id": "plant_R",
+            "name": "R",
+            "parameters": {},
+            "rotation": 180,
+            "type": "Port",
+            "x": -660,
+            "y": 290
+          },
+          {
+            "domain": "rotational",
+            "id": "plant_C",
+            "name": "C",
+            "parameters": {},
+            "rotation": 180,
+            "type": "Port",
+            "x": -660,
+            "y": 100
+          },
+          {
+            "id": "fixed",
+            "name": "World",
+            "parameters": {},
+            "rotation": 0,
+            "type": "Fixed",
+            "x": -660,
+            "y": -40
+          },
+          {
+            "id": "lift",
+            "name": "AxisOrigin",
+            "parameters": {
+              "offset_x": 0,
+              "offset_y": 0,
+              "offset_z": 0.05
+            },
+            "rotation": 0,
+            "type": "FixedTranslation",
+            "x": -440,
+            "y": -40
+          },
+          {
+            "diagram": {
+              "blocks": [
+                {
+                  "domain": "multibody",
+                  "id": "basePort",
+                  "name": "Mount",
+                  "parameters": {},
+                  "rotation": 90,
+                  "type": "Port",
+                  "x": -300,
+                  "y": 210
+                },
+                {
+                  "id": "base1",
+                  "name": "HousingMount",
+                  "parameters": {
+                    "offset_x": -0.05,
+                    "offset_y": -0.05,
+                    "offset_z": -0.05
+                  },
+                  "rotation": 0,
+                  "type": "FixedTranslation",
+                  "x": -60,
+                  "y": 60
+                },
+                {
+                  "id": "baseB1",
+                  "name": "Housing",
+                  "parameters": {
+                    "I_11": 0.001666666666666667,
+                    "I_21": 0,
+                    "I_22": 0.001666666666666667,
+                    "I_31": 0,
+                    "I_32": 0,
+                    "I_33": 0.001666666666666667,
+                    "blue": 102,
+                    "green": 102,
+                    "lengthX": 0.1,
+                    "lengthY": 0.1,
+                    "lengthZ": 0.1,
+                    "m": 1,
+                    "r_CM_x": 0.05,
+                    "r_CM_y": 0.05,
+                    "r_CM_z": 0.05,
+                    "red": 102,
+                    "shape": 0
+                  },
+                  "rotation": 0,
+                  "type": "Body",
+                  "x": 200,
+                  "y": 60
+                },
+                {
+                  "id": "base2",
+                  "name": "StopperMount",
+                  "parameters": {
+                    "offset_x": -0.021,
+                    "offset_y": -0.01,
+                    "offset_z": 0.046
+                  },
+                  "rotation": 0,
+                  "type": "FixedTranslation",
+                  "x": -60,
+                  "y": -140
+                },
+                {
+                  "id": "baseB2",
+                  "name": "Stopper",
+                  "parameters": {
+                    "I_11": 8.333333333333333e-08,
+                    "I_21": 0,
+                    "I_22": 3.3333333333333334e-08,
+                    "I_31": 0,
+                    "I_32": 0,
+                    "I_33": 8.333333333333333e-08,
+                    "blue": 128,
+                    "green": 128,
+                    "lengthX": 0.01,
+                    "lengthY": 0.02,
+                    "lengthZ": 0.01,
+                    "m": 0.002,
+                    "r_CM_x": 0.005,
+                    "r_CM_y": 0.01,
+                    "r_CM_z": 0.005,
+                    "red": 128,
+                    "shape": 0
+                  },
+                  "rotation": 0,
+                  "type": "Body",
+                  "x": 200,
+                  "y": -140
+                },
+                {
+                  "domain": "multibody",
+                  "id": "801ee9a5-a5278af3-6c03d973",
+                  "name": "Stopper_contact",
+                  "parameters": {},
+                  "rotation": 270,
+                  "type": "Port",
+                  "x": 70,
+                  "y": -350
+                }
+              ],
+              "connections": [
+                {
+                  "from": {
+                    "block": "basePort",
+                    "pin": "p"
+                  },
+                  "id": "w25",
+                  "points": [
+                    {
+                      "x": -300,
+                      "y": 60
+                    }
+                  ],
+                  "to": {
+                    "block": "base1",
+                    "pin": "frame_a"
+                  }
+                },
+                {
+                  "from": {
+                    "block": "base1",
+                    "pin": "frame_b"
+                  },
+                  "id": "w26",
+                  "points": [],
+                  "to": {
+                    "block": "baseB1",
+                    "pin": "frame_a"
+                  }
+                },
+                {
+                  "from": {
+                    "block": "basePort",
+                    "pin": "p"
+                  },
+                  "id": "w27",
+                  "points": [
+                    {
+                      "x": -300,
+                      "y": 60
+                    },
+                    {
+                      "x": -300,
+                      "y": -140
+                    }
+                  ],
+                  "to": {
+                    "block": "base2",
+                    "pin": "frame_a"
+                  }
+                },
+                {
+                  "from": {
+                    "block": "base2",
+                    "pin": "frame_b"
+                  },
+                  "id": "w28",
+                  "points": [
+                    {
+                      "x": 70,
+                      "y": -140
+                    }
+                  ],
+                  "to": {
+                    "block": "baseB2",
+                    "pin": "frame_a"
+                  }
+                },
+                {
+                  "from": {
+                    "block": "801ee9a5-a5278af3-6c03d973",
+                    "pin": "p"
+                  },
+                  "id": "b2c3fa95-7e9290f-f597f2dd",
+                  "points": [
+                    {
+                      "x": 70,
+                      "y": -140
+                    }
+                  ],
+                  "to": {
+                    "block": "base2",
+                    "pin": "frame_b"
+                  }
+                }
+              ],
+              "version": 1
+            },
+            "height": 120,
+            "id": "base",
+            "name": "Base",
+            "parameters": {},
+            "rotation": 0,
+            "type": "Subsystem",
+            "width": 160,
+            "x": -550,
+            "y": -290
+          },
+          {
+            "id": "rotatorMount",
+            "name": "RotorMount",
+            "parameters": {
+              "offset_x": -0.01,
+              "offset_y": -0.01,
+              "offset_z": -0.015
+            },
+            "rotation": 270,
+            "type": "FixedTranslation",
+            "x": -330,
+            "y": -200
+          },
+          {
+            "id": "rotator",
+            "name": "Rotator",
+            "parameters": {
+              "I_11": 9.999999999999999e-17,
+              "I_21": 0,
+              "I_22": 9.999999999999999e-17,
+              "I_31": 0,
+              "I_32": 0,
+              "I_33": 5e-17,
+              "blue": 153,
+              "green": 153,
+              "lengthX": 0.02,
+              "lengthY": 0.02,
+              "lengthZ": 0.03,
+              "m": 1e-12,
+              "r_CM_x": 0.01,
+              "r_CM_y": 0.01,
+              "r_CM_z": 0.015,
+              "red": 153,
+              "shape": 1
+            },
+            "rotation": 270,
+            "type": "Body",
+            "x": -330,
+            "y": -390
+          },
+          {
+            "id": "friction",
+            "name": "Bearing",
+            "parameters": {
+              "d": 0.000188
+            },
+            "rotation": 270,
+            "type": "RotationalDamper",
+            "x": -400,
+            "y": 200
+          },
+          {
+            "controller": {
+              "read": [
+                "phi",
+                "w"
+              ]
+            },
+            "id": "arm",
+            "name": "Arm",
+            "parameters": {
+              "delaySteps": 1,
+              "nx": 0,
+              "ny": 0,
+              "nz": 1,
+              "timeConstant": 0
+            },
+            "rotation": 270,
+            "type": "RotationalMultibodyInterface",
+            "x": -100,
+            "y": -10
+          },
+          {
+            "id": "riser",
+            "name": "Riser",
+            "parameters": {
+              "offset_x": 0,
+              "offset_y": 0,
+              "offset_z": 0.02
+            },
+            "rotation": 0,
+            "type": "FixedTranslation",
+            "x": 130,
+            "y": -40
+          },
+          {
+            "id": "shaftFrame",
+            "name": "ToShaft",
+            "parameters": {
+              "angle": 1.5707963267948966,
+              "nx": 0,
+              "ny": 1,
+              "nz": 0
+            },
+            "rotation": 0,
+            "type": "FixedRotation",
+            "x": 320,
+            "y": -40
+          },
+          {
+            "diagram": {
+              "blocks": [
+                {
+                  "domain": "multibody",
+                  "id": "encPort",
+                  "name": "Mount",
+                  "parameters": {},
+                  "rotation": 90,
+                  "type": "Port",
+                  "x": -300,
+                  "y": 210
+                },
+                {
+                  "id": "enc1",
+                  "name": "DrumMount",
+                  "parameters": {
+                    "offset_x": -0.0135,
+                    "offset_y": -0.0135,
+                    "offset_z": -0.025
+                  },
+                  "rotation": 0,
+                  "type": "FixedTranslation",
+                  "x": -60,
+                  "y": 60
+                },
+                {
+                  "id": "encB1",
+                  "name": "Drum",
+                  "parameters": {
+                    "I_11": 2.0131319594596343e-05,
+                    "I_21": 0,
+                    "I_22": 2.413131959500274e-05,
+                    "I_31": 0,
+                    "I_32": 0,
+                    "I_33": 8.660900296097643e-06,
+                    "blue": 51,
+                    "green": 51,
+                    "lengthX": 0.027,
+                    "lengthY": 0.027,
+                    "lengthZ": 0.05,
+                    "m": 0.0950441733453788,
+                    "r_CM_x": 0.0135,
+                    "r_CM_y": 0.0135,
+                    "r_CM_z": 0.025,
+                    "red": 255,
+                    "shape": 1
+                  },
+                  "rotation": 0,
+                  "type": "Body",
+                  "x": 200,
+                  "y": 60
+                },
+                {
+                  "id": "enc2",
+                  "name": "BumperMount",
+                  "parameters": {
+                    "offset_x": 0.011,
+                    "offset_y": -0.004,
+                    "offset_z": 0.016
+                  },
+                  "rotation": 0,
+                  "type": "FixedTranslation",
+                  "x": -60,
+                  "y": -140
+                },
+                {
+                  "id": "encB2",
+                  "name": "Bumper",
+                  "parameters": {
+                    "I_11": 6.4000000000000006e-18,
+                    "I_21": 0,
+                    "I_22": 6.4000000000000006e-18,
+                    "I_31": 0,
+                    "I_32": 0,
+                    "I_33": 6.4000000000000006e-18,
+                    "blue": 128,
+                    "green": 128,
+                    "lengthX": 0.008,
+                    "lengthY": 0.008,
+                    "lengthZ": 0.008,
+                    "m": 1e-12,
+                    "r_CM_x": 0.004,
+                    "r_CM_y": 0.004,
+                    "r_CM_z": 0.004,
+                    "red": 128,
+                    "shape": 2
+                  },
+                  "rotation": 0,
+                  "type": "Body",
+                  "x": 200,
+                  "y": -140
+                },
+                {
+                  "domain": "multibody",
+                  "id": "ec3fa5bb-220fd146-907abe3b",
+                  "name": "Bumper_contact",
+                  "parameters": {},
+                  "rotation": 270,
+                  "type": "Port",
+                  "x": 80,
+                  "y": -340
+                }
+              ],
+              "connections": [
+                {
+                  "from": {
+                    "block": "encPort",
+                    "pin": "p"
+                  },
+                  "id": "w29",
+                  "points": [
+                    {
+                      "x": -300,
+                      "y": 60
+                    }
+                  ],
+                  "to": {
+                    "block": "enc1",
+                    "pin": "frame_a"
+                  }
+                },
+                {
+                  "from": {
+                    "block": "enc1",
+                    "pin": "frame_b"
+                  },
+                  "id": "w30",
+                  "points": [],
+                  "to": {
+                    "block": "encB1",
+                    "pin": "frame_a"
+                  }
+                },
+                {
+                  "from": {
+                    "block": "encPort",
+                    "pin": "p"
+                  },
+                  "id": "w31",
+                  "points": [
+                    {
+                      "x": -300,
+                      "y": 60
+                    },
+                    {
+                      "x": -300,
+                      "y": -140
+                    }
+                  ],
+                  "to": {
+                    "block": "enc2",
+                    "pin": "frame_a"
+                  }
+                },
+                {
+                  "from": {
+                    "block": "enc2",
+                    "pin": "frame_b"
+                  },
+                  "id": "w32",
+                  "points": [
+                    {
+                      "x": 80,
+                      "y": -140
+                    }
+                  ],
+                  "to": {
+                    "block": "encB2",
+                    "pin": "frame_a"
+                  }
+                },
+                {
+                  "from": {
+                    "block": "ec3fa5bb-220fd146-907abe3b",
+                    "pin": "p"
+                  },
+                  "id": "88e8f64f-2f91a700-1ccdc3db",
+                  "points": [
+                    {
+                      "x": 80,
+                      "y": -210
+                    },
+                    {
+                      "x": 80,
+                      "y": -140
+                    }
+                  ],
+                  "to": {
+                    "block": "encB2",
+                    "pin": "frame_a"
+                  }
+                }
+              ],
+              "version": 1
+            },
+            "height": 120,
+            "id": "encoder",
+            "name": "Encoder",
+            "parameters": {},
+            "rotation": 0,
+            "type": "Subsystem",
+            "width": 160,
+            "x": 430,
+            "y": -280
+          },
+          {
+            "controller": {
+              "read": [
+                "phi",
+                "w"
+              ]
+            },
+            "id": "pivot",
+            "initial": {
+              "phi": 0.17453292519943295,
+              "w": 0
+            },
+            "name": "Pivot",
+            "parameters": {
+              "d": 8e-06,
+              "k": 0,
+              "nx": 0,
+              "ny": 0,
+              "nz": 1,
+              "offset_x": 0,
+              "offset_y": 0,
+              "offset_z": 0
+            },
+            "rotation": 0,
+            "type": "Revolute",
+            "x": 550,
+            "y": -40
+          },
+          {
+            "diagram": {
+              "blocks": [
+                {
+                  "domain": "multibody",
+                  "id": "rodPort",
+                  "name": "Mount",
+                  "parameters": {},
+                  "rotation": 90,
+                  "type": "Port",
+                  "x": -300,
+                  "y": 180
+                },
+                {
+                  "id": "rod1",
+                  "name": "ShaftMount",
+                  "parameters": {
+                    "offset_x": -0.003,
+                    "offset_y": -0.003,
+                    "offset_z": -0.018
+                  },
+                  "rotation": 0,
+                  "type": "FixedTranslation",
+                  "x": -60,
+                  "y": 0
+                },
+                {
+                  "id": "shaft",
+                  "name": "Shaft",
+                  "parameters": {
+                    "I_11": 8.420166666666666e-05,
+                    "I_21": 0,
+                    "I_22": 8.420166666666666e-05,
+                    "I_31": 0,
+                    "I_32": 0,
+                    "I_33": 4.275e-07,
+                    "blue": 204,
+                    "green": 204,
+                    "lengthX": 0.006,
+                    "lengthY": 0.006,
+                    "lengthZ": 0.103,
+                    "m": 0.095,
+                    "r_CM_x": 0.003,
+                    "r_CM_y": 0.003,
+                    "r_CM_z": 0.0515,
+                    "red": 204,
+                    "shape": 1
+                  },
+                  "rotation": 0,
+                  "type": "Body",
+                  "x": 200,
+                  "y": 0
+                }
+              ],
+              "connections": [
+                {
+                  "from": {
+                    "block": "rodPort",
+                    "pin": "p"
+                  },
+                  "id": "w33",
+                  "points": [
+                    {
+                      "x": -300,
+                      "y": 0
+                    }
+                  ],
+                  "to": {
+                    "block": "rod1",
+                    "pin": "frame_a"
+                  }
+                },
+                {
+                  "from": {
+                    "block": "rod1",
+                    "pin": "frame_b"
+                  },
+                  "id": "w34",
+                  "points": [],
+                  "to": {
+                    "block": "shaft",
+                    "pin": "frame_a"
+                  }
+                }
+              ],
+              "version": 1
+            },
+            "height": 120,
+            "id": "rod",
+            "name": "Rod",
+            "parameters": {},
+            "rotation": 0,
+            "type": "Subsystem",
+            "width": 160,
+            "x": 670,
+            "y": -280
+          },
+          {
+            "id": "tip",
+            "name": "Tip",
+            "parameters": {
+              "offset_x": 0,
+              "offset_y": 0,
+              "offset_z": 0.085
+            },
+            "rotation": 0,
+            "type": "FixedTranslation",
+            "x": 790,
+            "y": -40
+          },
+          {
+            "diagram": {
+              "blocks": [
+                {
+                  "domain": "multibody",
+                  "id": "linkPort",
+                  "name": "Mount",
+                  "parameters": {},
+                  "rotation": 180,
+                  "type": "Port",
+                  "x": -360,
+                  "y": 0
+                },
+                {
+                  "id": "upright",
+                  "name": "Upright",
+                  "parameters": {
+                    "angle": -1.5707963267948966,
+                    "nx": 0,
+                    "ny": 1,
+                    "nz": 0
+                  },
+                  "rotation": 0,
+                  "type": "FixedRotation",
+                  "x": -140,
+                  "y": 0
+                },
+                {
+                  "id": "link1",
+                  "name": "LinkMount",
+                  "parameters": {
+                    "offset_x": -0.0045,
+                    "offset_y": -0.0045,
+                    "offset_z": -0.007
+                  },
+                  "rotation": 0,
+                  "type": "FixedTranslation",
+                  "x": 100,
+                  "y": 0
+                },
+                {
+                  "id": "bob",
+                  "name": "Link",
+                  "parameters": {
+                    "I_11": 3.1873500000000006e-05,
+                    "I_21": 0,
+                    "I_22": 3.1873500000000006e-05,
+                    "I_31": 0,
+                    "I_32": 0,
+                    "I_33": 2.43e-07,
+                    "blue": 0,
+                    "green": 0,
+                    "lengthX": 0.009,
+                    "lengthY": 0.009,
+                    "lengthZ": 0.126,
+                    "m": 0.024,
+                    "r_CM_x": 0.0045,
+                    "r_CM_y": 0.0045,
+                    "r_CM_z": 0.063,
+                    "red": 255,
+                    "shape": 1
+                  },
+                  "rotation": 0,
+                  "type": "Body",
+                  "x": 350,
+                  "y": 0
+                }
+              ],
+              "connections": [
+                {
+                  "from": {
+                    "block": "linkPort",
+                    "pin": "p"
+                  },
+                  "id": "w35",
+                  "points": [],
+                  "to": {
+                    "block": "upright",
+                    "pin": "frame_a"
+                  }
+                },
+                {
+                  "from": {
+                    "block": "upright",
+                    "pin": "frame_b"
+                  },
+                  "id": "w36",
+                  "points": [],
+                  "to": {
+                    "block": "link1",
+                    "pin": "frame_a"
+                  }
+                },
+                {
+                  "from": {
+                    "block": "link1",
+                    "pin": "frame_b"
+                  },
+                  "id": "w37",
+                  "points": [],
+                  "to": {
+                    "block": "bob",
+                    "pin": "frame_a"
+                  }
+                }
+              ],
+              "version": 1
+            },
+            "height": 140,
+            "id": "pendulum",
+            "name": "Pendulum",
+            "parameters": {},
+            "rotation": 0,
+            "type": "Subsystem",
+            "width": 180,
+            "x": 1030,
+            "y": -40
+          },
+          {
+            "id": "10bc8812-ac067d65-eb454453",
+            "name": "ContactForce1",
+            "parameters": {
+              "c": 100,
+              "k": 10000,
+              "mu": 0.4,
+              "v_small": 0.01
+            },
+            "rotation": 0,
+            "type": "ContactForce",
+            "x": -120,
+            "y": -570
+          }
+        ],
+        "connections": [
+          {
+            "from": {
+              "block": "plant_R",
+              "pin": "p"
+            },
+            "id": "w9",
+            "points": [
+              {
+                "x": -400,
+                "y": 290
+              }
+            ],
+            "to": {
+              "block": "friction",
+              "pin": "p"
+            }
+          },
+          {
+            "from": {
+              "block": "plant_C",
+              "pin": "p"
+            },
+            "id": "w10",
+            "points": [
+              {
+                "x": -400,
+                "y": 100
+              }
+            ],
+            "to": {
+              "block": "friction",
+              "pin": "n"
+            }
+          },
+          {
+            "from": {
+              "block": "plant_R",
+              "pin": "p"
+            },
+            "id": "w11",
+            "points": [
+              {
+                "x": -400,
+                "y": 290
+              },
+              {
+                "x": 60,
+                "y": 290
+              },
+              {
+                "x": 60,
+                "y": 20
+              }
+            ],
+            "to": {
+              "block": "arm",
+              "pin": "p"
+            }
+          },
+          {
+            "from": {
+              "block": "plant_C",
+              "pin": "p"
+            },
+            "id": "w12",
+            "points": [
+              {
+                "x": -400,
+                "y": 100
+              },
+              {
+                "x": -220,
+                "y": 100
+              },
+              {
+                "x": -220,
+                "y": 20
+              }
+            ],
+            "to": {
+              "block": "arm",
+              "pin": "n"
+            }
+          },
+          {
+            "from": {
+              "block": "fixed",
+              "pin": "frame_b"
+            },
+            "id": "w13",
+            "points": [
+              {
+                "x": -550,
+                "y": -40
+              }
+            ],
+            "to": {
+              "block": "lift",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "from": {
+              "block": "fixed",
+              "pin": "frame_b"
+            },
+            "id": "w14",
+            "points": [
+              {
+                "x": -550,
+                "y": -40
+              }
+            ],
+            "to": {
+              "block": "base",
+              "pin": "basePort"
+            }
+          },
+          {
+            "from": {
+              "block": "lift",
+              "pin": "frame_b"
+            },
+            "id": "w15",
+            "points": [
+              {
+                "x": -330,
+                "y": -40
+              }
+            ],
+            "to": {
+              "block": "arm",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "from": {
+              "block": "lift",
+              "pin": "frame_b"
+            },
+            "id": "w16",
+            "points": [
+              {
+                "x": -330,
+                "y": -40
+              }
+            ],
+            "to": {
+              "block": "rotatorMount",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "from": {
+              "block": "rotatorMount",
+              "pin": "frame_b"
+            },
+            "id": "w17",
+            "points": [],
+            "to": {
+              "block": "rotator",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "from": {
+              "block": "arm",
+              "pin": "frame_b"
+            },
+            "id": "w18",
+            "points": [],
+            "to": {
+              "block": "riser",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "from": {
+              "block": "riser",
+              "pin": "frame_b"
+            },
+            "id": "w19",
+            "points": [],
+            "to": {
+              "block": "shaftFrame",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "from": {
+              "block": "shaftFrame",
+              "pin": "frame_b"
+            },
+            "id": "w20",
+            "points": [
+              {
+                "x": 430,
+                "y": -40
+              }
+            ],
+            "to": {
+              "block": "pivot",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "from": {
+              "block": "shaftFrame",
+              "pin": "frame_b"
+            },
+            "id": "w21",
+            "points": [
+              {
+                "x": 430,
+                "y": -40
+              }
+            ],
+            "to": {
+              "block": "encoder",
+              "pin": "encPort"
+            }
+          },
+          {
+            "from": {
+              "block": "pivot",
+              "pin": "frame_b"
+            },
+            "id": "w22",
+            "points": [
+              {
+                "x": 670,
+                "y": -40
+              }
+            ],
+            "to": {
+              "block": "tip",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "from": {
+              "block": "pivot",
+              "pin": "frame_b"
+            },
+            "id": "w23",
+            "points": [
+              {
+                "x": 670,
+                "y": -40
+              }
+            ],
+            "to": {
+              "block": "rod",
+              "pin": "rodPort"
+            }
+          },
+          {
+            "from": {
+              "block": "tip",
+              "pin": "frame_b"
+            },
+            "id": "w24",
+            "points": [],
+            "to": {
+              "block": "pendulum",
+              "pin": "linkPort"
+            }
+          },
+          {
+            "from": {
+              "block": "10bc8812-ac067d65-eb454453",
+              "pin": "frame_a"
+            },
+            "id": "6bfab110-efcae983-28025f44",
+            "points": [],
+            "to": {
+              "block": "base",
+              "pin": "801ee9a5-a5278af3-6c03d973"
+            }
+          },
+          {
+            "from": {
+              "block": "10bc8812-ac067d65-eb454453",
+              "pin": "frame_b"
+            },
+            "id": "f4a3df4d-c6c4fdbb-eeea5b90",
+            "points": [],
+            "to": {
+              "block": "encoder",
+              "pin": "ec3fa5bb-220fd146-907abe3b"
+            }
+          }
+        ],
+        "version": 1
+      },
+      "height": 200,
+      "id": "plant",
+      "name": "PendulumModel",
+      "parameters": {},
+      "rotation": 0,
+      "type": "Subsystem",
+      "width": 240,
+      "x": 220,
+      "y": 0
+    }
+  ],
+  "connections": [
+    {
+      "from": {
+        "block": "motor",
+        "pin": "motor_R"
+      },
+      "id": "w1",
+      "points": [],
+      "to": {
+        "block": "plant",
+        "pin": "plant_R"
+      }
+    },
+    {
+      "from": {
+        "block": "motor",
+        "pin": "motor_C"
+      },
+      "id": "w2",
+      "points": [],
+      "to": {
+        "block": "plant",
+        "pin": "plant_C"
+      }
+    }
+  ],
+  "controller_code": "# QUBE-Servo 2 — Furuta pendulum, cascade PID (angles in rad).\nimport math\n\nTs = 0.005\ntheta_ref, alpha_ref = 0.0, 0.0\ntheta = components.PendulumModel.Arm.phi\ndtheta = components.PendulumModel.Arm.w\nalpha = components.PendulumModel.Pivot.phi\ndalpha = components.PendulumModel.Pivot.w\nif time == 0.0:\n    self._int_theta = self._int_alpha = 0.0\n    self._dtheta_filt = self._dalpha_filt = 0.0\n\ndef wrap(angle):\n    return (angle + math.pi) % (2.0 * math.pi) - math.pi\n\ndef integrate(total, error, command, output, limit):\n    if command != output:\n        if output >= limit - 1e-12 and error > 0.0:\n            return total\n        if output <= -limit + 1e-12 and error < 0.0:\n            return total\n    return total + error * Ts\n\n# First-order filters on measured angular velocities.\ntau = 0.020\na, b = tau / (tau + Ts), Ts / (tau + Ts)\nself._dtheta_filt = a * self._dtheta_filt + b * dtheta\nself._dalpha_filt = a * self._dalpha_filt + b * dalpha\n\n# Outer loop — arm position to pendulum tilt, limited to ±12 deg.\ne_theta = wrap(theta - theta_ref)\noffset = 0.1 * e_theta + 0.0 * self._int_theta + 0.05 * self._dtheta_filt\ncommand = wrap(alpha_ref + offset)\nlimit = math.radians(12.0)\ntilt = max(-limit, min(limit, command))\n\n# Inner loop — upright balance, limited to ±12 V.\ne_alpha = wrap(tilt - alpha)\nvoltage = 100.0 * e_alpha + 0.0 * self._int_alpha - 10.0 * self._dalpha_filt\ndrive = max(-12.0, min(12.0, voltage))\nself._int_theta = integrate(self._int_theta, e_theta, command, tilt, limit)\nself._int_alpha = integrate(self._int_alpha, e_alpha, voltage, drive, 12.0)\ncomponents.DCMotorModel.Drive.V = drive",
+  "settings": {
+    "atol": 1e-09,
+    "controller_time_step": 0.005,
+    "end_time": 3,
+    "gravity": 9.80665,
+    "max_step": 0.002,
+    "rtol": 1e-06,
+    "simulation_mode": "numba",
+    "solver": "rk45",
+    "time_step": 0.001,
+    "output_interval": 0.0025
+  },
+  "version": 1
+}

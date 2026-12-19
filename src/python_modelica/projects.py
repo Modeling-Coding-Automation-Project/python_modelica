@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -21,7 +22,7 @@ from .controller_codegen import render_controller
 from .editor import EditorBridge
 from .i18n import language, tr
 from .simulations.controller import controller_spec
-from .simulations.progress import PROGRESS_ENV, RunProgress
+from .simulations.progress import PROGRESS_ENV, RESULT_ENV, RunProgress
 
 MAX_DIAGRAM_BYTES = 8 * 1024 * 1024
 _FILENAME = "diagram.json"
@@ -145,6 +146,14 @@ def _write(folder: Path, raw: bytes, source_folder: Path | None = None) -> None:
             raise
 
 
+@dataclass
+class _ActiveRun:
+    run_id: str | None
+    progress: RunProgress
+    process: subprocess.Popen | None = None
+    cancelled: bool = False
+
+
 class ProjectStore:
     """Paths are slash-separated and relative to the configured projects root."""
 
@@ -155,7 +164,7 @@ class ProjectStore:
 
     def _init_session(self):
         self._lock = threading.RLock()
-        self._running: dict[Path, RunProgress] = {}
+        self._running: dict[Path, _ActiveRun] = {}
 
     def _directory(self, path: str) -> Path:
         if not isinstance(path, str):
@@ -170,19 +179,32 @@ class ProjectStore:
         return folder
 
     def folders(self, path: str = "") -> dict:
-        folders = []
-        for folder in sorted(self._directory(path).iterdir()):
-            if folder.is_symlink() or not folder.is_dir():
-                continue
+        def is_project(folder: Path) -> bool:
             file = folder / _FILENAME
-            folders.append(
-                {"name": folder.name, "project": not file.is_symlink() and file.is_file()})
-        return {"path": path, "root": str(self.root), "folders": folders}
+            return not file.is_symlink() and file.is_file()
+
+        current = self._directory(path)
+        with self._lock:
+            active = self._running.get(current)
+            staging = active.progress.path.parent if active else None
+        folders = []
+        for folder in sorted(current.iterdir()):
+            if folder == staging or folder.is_symlink() or not folder.is_dir():
+                continue
+            folders.append({"name": folder.name, "project": is_project(folder)})
+        return {"path": path, "root": str(self.root), "project": bool(path) and is_project(current),
+                "folders": folders}
 
     def result_folders(self):
-        for result in self.root.rglob(_RESULT):
-            if result.parent != self.root:
-                yield result.parent.relative_to(self.root).as_posix(), result.parent
+        return self._project_folders(_RESULT)
+
+    def diagram_folders(self):
+        return self._project_folders(_FILENAME)
+
+    def _project_folders(self, filename):
+        for entry in self.root.rglob(filename):
+            if entry.parent != self.root:
+                yield entry.parent.relative_to(self.root).as_posix(), entry.parent
 
     def _destination(self, parent: str, name: str) -> Path:
         return self._directory(parent) / name
@@ -235,46 +257,76 @@ class ProjectStore:
     def progress(self, path: str) -> dict | None:
         folder = self._directory(path)
         with self._lock:
-            progress = self._running.get(folder)
-            return progress.read() if progress else None
+            active = self._running.get(folder)
+            return active.progress.read() if active else None
 
-    def run(self, path: str, revision: str) -> dict:
+    def cancel(self, path: str, run_id: str) -> bool:
+        """Stop only the requested invocation, even if the project was restarted."""
+        if not path or not isinstance(run_id, str) or not run_id:
+            raise ValueError(tr("server.cancelBody"))
+        folder = self._directory(path)
+        with self._lock:
+            active = self._running.get(folder)
+            if not active or active.run_id != run_id:
+                return False
+            if active.cancelled:
+                return True
+            if active.process is not None:
+                if active.process.poll() is not None:
+                    return False
+                active.process.kill()
+            active.cancelled = True
+            return True
+
+    def run(self, path: str, revision: str, run_id: str | None = None) -> dict:
         """Execute the saved project's runner without blocking other projects."""
         if not path:
             raise ValueError(tr("server.chooseRunProject"))
+        if run_id is not None and (not isinstance(run_id, str) or not run_id):
+            raise ValueError(tr("server.runBody"))
         folder = self._directory(path)
-        with TemporaryDirectory() as directory:
-            progress = RunProgress(Path(directory) / "progress.json")
+        # Stage on the project's filesystem so publication is a single rename.
+        with TemporaryDirectory(dir=folder, prefix=".pm-run-") as directory:
+            active = _ActiveRun(run_id, RunProgress(Path(directory) / "progress.json"))
             with self._lock:
                 self._check_revision(folder, revision)
                 for name in (_RUNNER, _MODULE):
                     script = folder / name
                     if script.is_symlink() or not script.is_file():
                         raise ValueError(tr("server.scriptMissing", name=name))
-                self._running[folder] = progress
+                self._running[folder] = active
             try:
-                return self._execute(folder, progress)
+                return self._execute(folder, active)
             finally:
                 with self._lock:
                     del self._running[folder]
 
-    @staticmethod
-    def _execute(folder: Path, progress: RunProgress) -> dict:
-        result = folder / _RESULT
-        previous = result.lstat() if result.exists() else None
-        process = subprocess.run(
-            [sys.executable, "-I", "-B", "-X", "utf8", _RUNNER], cwd=folder,
-            env={**os.environ, PROGRESS_ENV: str(progress.path), "PYTHON_MODELICA_LANG": language()},
-            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
-            stdin=subprocess.DEVNULL, capture_output=True, encoding="utf-8", errors="replace",
-        )
-        if process.returncode:
-            message = process.stderr.strip() or process.stdout.strip()
-            raise SimulationError(message or tr("server.exitCode", code=process.returncode))
-        # Older runners can exit successfully without writing a new archive.
-        if result.is_symlink() or not result.is_file() or result.stat() == previous:
-            raise SimulationError(tr("server.resultMissing", file=_RESULT))
-        return {"result": _RESULT}
+    def _execute(self, folder: Path, active: _ActiveRun) -> dict:
+        staged = active.progress.path.with_name("output.npz")
+        with self._lock:
+            if active.cancelled:
+                return {"cancelled": True}
+            process = active.process = subprocess.Popen(
+                [sys.executable, "-I", "-B", "-X", "utf8", _RUNNER], cwd=folder,
+                env={**os.environ, PROGRESS_ENV: str(active.progress.path),
+                     RESULT_ENV: str(staged), "PYTHON_MODELICA_LANG": language()},
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                encoding="utf-8", errors="replace",
+            )
+        # The cancel endpoint must be able to acquire the lock while we wait.
+        with process:
+            stdout, stderr = process.communicate()
+        with self._lock:
+            if active.cancelled:
+                return {"cancelled": True}
+            if process.returncode:
+                message = stderr.strip() or stdout.strip()
+                raise SimulationError(message or tr("server.exitCode", code=process.returncode))
+            if staged.is_symlink() or not staged.is_file():
+                raise SimulationError(tr("server.resultMissing", file=_RESULT))
+            staged.replace(folder / _RESULT)
+            return {"result": _RESULT}
 
 
 class DesktopProjectStore(ProjectStore):
@@ -333,7 +385,7 @@ class DesktopProjectStore(ProjectStore):
     def folders(self, path: str = "") -> dict:
         raise PermissionError
 
-    def result_folders(self):
+    def _project_folders(self, filename):
         with self._lock:
             paths = tuple(self._projects)
         for path in paths:
@@ -358,7 +410,7 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
 
     @api.get("/folders")
     def folders():
-        return store.folders(request.args.get("path", ""))
+        return store.folders(request.args.get("path", "")), 200, {"Cache-Control": "no-store"}
 
     @api.get("/projects")
     def load():
@@ -379,14 +431,21 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
         snapshot = store.progress(request.args.get("path"))
         return {"progress": snapshot}, 200, {"Cache-Control": "no-store"}
 
+    @api.post("/projects/cancel")
+    def cancel():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict):
+            raise ValueError(tr("server.cancelBody"))
+        return {"cancelled": store.cancel(body.get("path"), body.get("runId"))}
+
     @api.post("/projects/run")
     def run():
         body = request.get_json(silent=True)
         if not isinstance(body, dict):
             raise ValueError(tr("server.runBody"))
         path = body.get("path")
-        output = store.run(path, body.get("revision"))
-        if bridge is not None:
+        output = store.run(path, body.get("revision"), body.get("runId"))
+        if bridge is not None and "result" in output:
             bridge.simulation_complete(path)
         return output
 

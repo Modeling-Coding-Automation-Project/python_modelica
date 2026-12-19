@@ -1,6 +1,7 @@
 import pytest
 
 from src.python_modelica.blocks.electrical import CATALOG, COMPONENTS, validate_diagram
+from src.python_modelica.blocks.physical import physical_parts
 from src.python_modelica.simulations.settings import DEFAULT_SETTINGS
 
 
@@ -20,6 +21,7 @@ def diagram():
     ]
     return {
         "version": 1,
+        "settings": DEFAULT_SETTINGS.copy(),
         "blocks": blocks,
         "connections": [
             {
@@ -37,6 +39,20 @@ def diagram():
     }
 
 
+@pytest.mark.parametrize("flag", ["flipped", "commented"])
+@pytest.mark.parametrize("bad", [None, 0, 1, "false"])
+def test_block_flag_is_a_boolean(diagram, flag, bad):
+    block = diagram["blocks"][0]
+    block[flag] = bad
+    with pytest.raises(ValueError, match=flag):
+        validate_diagram(diagram)
+    block[flag] = True
+    assert validate_diagram(diagram) is diagram
+    diagram["blocks"][0] = None
+    with pytest.raises(ValueError):
+        validate_diagram(diagram)
+
+
 def test_library_order_types_and_units():
     assert [(part["modelicaClass"], part["prefix"]) for part in CATALOG] == [
         ("Modelica.Electrical.Analog." + path, prefix) for path, prefix in [
@@ -46,8 +62,12 @@ def test_library_order_types_and_units():
             ("Ideal.IdealDiode", "Did"),
             ("Ideal.IdealClosingSwitch", "SW"), ("Semiconductors.Diode", "D"),
             ("Sources.ConstantVoltage", "V"), ("Sources.SineVoltage", "Vac"),
+            ("Sources.PulseGenerator", "Pulse"),
             ("Sources.ConstantCurrent", "I"), ("Sources.SineCurrent", "Iac"),
         ]
+    ] + [
+        ("Modelica.Electrical.SemiconductorsAndConverters.MOSFET", "Q"),
+        ("Modelica.Electrical.Servomechanisms.DCMotor", "Motor"),
     ] + [
         ("Modelica.Thermal.HeatTransfer." + path, prefix) for path, prefix in [
             ("Sources.TemperatureSource", "Tsrc"), ("Sources.HeatFlowRateSource", "Qsrc"),
@@ -57,29 +77,81 @@ def test_library_order_types_and_units():
             ("Components.PerfectInsulator", "Ins"), ("Components.ThermalMass", "Mass"),
             ("Components.ThermalResistance", "Rth"), ("Components.ThermalReference", "Tref"),
         ]
+    ] + [
+        ("Modelica.Mechanics.Translational." + path, prefix) for path, prefix in [
+            ("Components.Mass", "M"), ("Components.TranslationalSpring", "Spring"),
+            ("Components.TranslationalDamper", "Damp"), ("Components.TranslationalInerter", "Inerter"),
+            ("Constraints.TranslationalReference", "Ref"), ("Constraints.TranslationalFreeEnd", "Free"),
+            ("Constraints.TranslationalHardStop", "Stop"), ("Constraints.TranslationalFriction", "Fric"),
+            ("Sources.ForceSource", "F"), ("Sources.TranslationalVelocitySource", "Vel"),
+            ("Interfaces.TranslationalMultibodyInterface", "TInterface"),
+        ]
+    ] + [
+        ("Modelica.Mechanics.Rotational." + path, prefix) for path, prefix in [
+            ("Components.Inertia", "J"), ("Components.RotationalSpring", "RSpring"),
+            ("Components.RotationalDamper", "RDamp"), ("Components.RotationalInerter", "RInerter"),
+            ("Constraints.RotationalReference", "RRef"), ("Constraints.RotationalFreeEnd", "RFree"),
+            ("Constraints.RotationalHardStop", "RStop"), ("Constraints.RotationalFriction", "RFric"),
+            ("Sources.TorqueSource", "Torque"), ("Sources.AngularVelocitySource", "Omega"),
+            ("Interfaces.RotationalMultibodyInterface", "RInterface"),
+        ]
+    ] + [
+        ("Modelica.MultiBody." + package + "." + kind, kind) for package, kind in [
+            ("Sources", "WorldForce"), ("Sources", "WorldTorque"),
+            ("Joints", "Prismatic"), ("Joints", "Revolute"), ("Joints", "Cylindrical"),
+            ("Joints", "Universal"), ("Joints", "Planar"), ("Joints", "Spherical"),
+            ("Transforms", "FixedTranslation"), ("Transforms", "FixedRotation"),
+            ("Body", "Body"), ("Body", "Fixed"),
+            ("ContactForces", "ContactForce"),
+        ]
     ]
     units = {part["prefix"]: [p["unit"] for p in part["parameters"]] for part in CATALOG}
     assert units["SW"] == ["", "Ω", "S"] and units["I"] == ["A"]
     assert units["Vac"] == ["V", "Hz", "rad"] and units["Iac"] == ["A", "Hz", "rad"]
+    assert units["Pulse"] == ["V", "Hz", ""] and units["Q"] == ["V", "Ω", "S"]
+    assert units["Motor"] == ["Ω", "H", "N·m/A", "kg·m²", "s", ""]
+    assert units["TInterface"] == units["RInterface"] == ["", "", "", "s", ""]
+    assert units["Fixed"] == []
+    assert units["ContactForce"] == ["N/m", "N·s/m", "", "m/s"]
+    linear, rotational = ["N/m", "N·s/m"], ["N·m/rad", "N·m·s/rad"]
+    assert units["Prismatic"][-2:] == linear
+    assert units["Revolute"][-2:] == units["Spherical"][-2:] == rotational
+    assert units["Cylindrical"][-4:] == units["Planar"][-4:] == linear + rotational
+    assert units["Universal"][-4:] == rotational * 2
     assert units["Rheat"] == ["Ω", "s", ""]
     assert units["Tsrc"] == ["K"] and units["Qsrc"] == ["W"]
     assert units["Cond"] == ["W/(m·K)", "m²", "m"]
     assert units["Conv"] == ["W/(m²·K)", "m²"] and units["Rad"] == ["", "m²"]
     assert units["Mass"] == ["kg", "J/(kg·K)"] and units["Rth"] == ["K/W"]
+    assert units["M"] == units["Inerter"] == ["kg"]
+    assert units["J"] == units["RInerter"] == ["kg·m²"]
+    assert units["Stop"] == ["m", "m", "N/m", "N·s/m"]
+    assert units["RStop"] == ["rad", "rad", "N·m/rad", "N·m·s/rad"]
+    assert units["Fric"] == units["F"] + units["Vel"] == ["N", "m/s"]
+    assert units["RFric"] == units["Torque"] + units["Omega"] == ["N·m", "rad/s"]
     assert [(part["type"], p["name"], p["displayUnit"])
             for part in CATALOG for p in part["parameters"] if p["unit"] != p["displayUnit"]] == [
         ("SineVoltage", "phase", "deg"), ("SineCurrent", "phase", "deg"),
+        ("RotationalSpring", "phi0", "deg"),
+        ("RotationalHardStop", "lower", "deg"), ("RotationalHardStop", "upper", "deg"),
+        ("RotationalFriction", "wSmall", "deg/s"),
+        ("AngularVelocitySource", "w0", "deg/s"),
+        ("FixedRotation", "angle", "deg"),
     ]
 
 
 def test_one_port_branch_and_bends(diagram):
     params = {block["type"]: block["parameters"]
               for block in diagram["blocks"]}
+    offset = dict(offset_x=0, offset_y=0, offset_z=0)
     assert params == {
         "ConstantVoltage": {"V": 1},
         "ConstantCurrent": {"I": 1},
         "SineVoltage": {"V": 1, "f": 1, "phase": 0},
         "SineCurrent": {"I": 1, "f": 1, "phase": 0},
+        "PulseGenerator": {"V": 5, "f": 100, "duty": 0.5},
+        "MOSFET": {"Vth": 2.5, "Ron": 0.01, "Goff": 1e-8},
+        "DCMotor": {"R": 10, "L": 0.2, "k": 1, "J": 1, "timeConstant": 0, "delaySteps": 0},
         "IdealDiode": {},
         "IdealClosingSwitch": {"control": 0, "Ron": 1e-5, "Goff": 1e-5},
         "Resistor": {"R": 1},
@@ -97,6 +169,44 @@ def test_one_port_branch_and_bends(diagram):
         "ThermalMass": {"m": 1, "c": 1},
         "ThermalResistance": {"R": 1},
         "ThermalReference": {},
+        "Mass": {"m": 1},
+        "TranslationalSpring": {"k": 10, "s0": 0},
+        "TranslationalDamper": {"d": 1},
+        "TranslationalInerter": {"b": 1},
+        "TranslationalReference": {},
+        "TranslationalFreeEnd": {},
+        "TranslationalHardStop": {"lower": -1, "upper": 1, "k": 1000, "d": 10},
+        "TranslationalFriction": {"Fc": 1, "vSmall": 0.01},
+        "ForceSource": {"F": 1},
+        "TranslationalVelocitySource": {"v0": 1},
+        "TranslationalMultibodyInterface": dict(nx=1, ny=0, nz=0, timeConstant=0, delaySteps=0),
+        "Inertia": {"J": 1},
+        "RotationalSpring": {"k": 10, "phi0": 0},
+        "RotationalDamper": {"d": 1},
+        "RotationalInerter": {"b": 1},
+        "RotationalReference": {},
+        "RotationalFreeEnd": {},
+        "RotationalHardStop": {"lower": -1, "upper": 1, "k": 1000, "d": 10},
+        "RotationalFriction": {"tauC": 1, "wSmall": 0.01},
+        "TorqueSource": {"tau0": 1},
+        "AngularVelocitySource": {"w0": 1},
+        "RotationalMultibodyInterface": dict(nx=0, ny=0, nz=1, timeConstant=0, delaySteps=0),
+        "WorldForce": {"fx": 0, "fy": 0, "fz": 0},
+        "WorldTorque": {"tx": 0, "ty": 0, "tz": 0},
+        "Prismatic": dict(offset, nx=1, ny=0, nz=0, k=0, d=0),
+        "Revolute": dict(offset, nx=0, ny=0, nz=1, k=0, d=0),
+        "Cylindrical": dict(offset, nx=0, ny=0, nz=1, k_s=0, d_s=0, k_phi=0, d_phi=0),
+        "Universal": dict(offset, nx=1, ny=0, nz=0, n2x=0, n2y=1, n2z=0, k1=0, d1=0, k2=0, d2=0),
+        "Planar": dict(offset, nx=0, ny=0, nz=1, k_s=0, d_s=0, k_phi=0, d_phi=0),
+        "Spherical": dict(offset, k=0, d=0),
+        "FixedTranslation": offset,
+        "FixedRotation": dict(nx=0, ny=0, nz=1, angle=0),
+        "ContactForce": dict(k=1e4, c=100, mu=0.4, v_small=0.01),
+        "Body": {"m": 1, "r_CM_x": 0.5, "r_CM_y": 0.5, "r_CM_z": 0.5,
+                 "I_11": 1/6, "I_22": 1/6, "I_33": 1/6, "I_21": 0, "I_31": 0, "I_32": 0,
+                 "shape": 0, "lengthX": 1, "lengthY": 1, "lengthZ": 1,
+                 "red": 53, "green": 128, "blue": 218},
+        "Fixed": {},
     }
     params["Resistor"]["R"] = -100
     params["Capacitor"]["C"] = 0
@@ -106,10 +216,24 @@ def test_one_port_branch_and_bends(diagram):
     params["HeatFlowRateSource"]["Q0"] = -0.5
     params["RadiativeHeatTransfer"]["epsilon"] = 0
     params["IdealClosingSwitch"].update(control=1, Ron=0, Goff=0)
+    params["MOSFET"].update(Vth=0, Goff=0)
     params["SineCurrent"].update(I=-0.4, f=0, phase=-0.2)
     assert validate_diagram(diagram) == diagram
-    assert "settings" not in diagram
     assert all("initial" not in block for block in diagram["blocks"])
+
+
+@pytest.mark.parametrize("overrides", [{}, {"timeConstant": 0.2}, {"delaySteps": 3}])
+def test_legacy_drive_parameters(diagram, overrides):
+    drives = [b for b in diagram["blocks"] if b["id"] in ("Motor", "TInterface", "RInterface")]
+    for block in drives:
+        del block["parameters"]["timeConstant"], block["parameters"]["delaySteps"]
+        block["parameters"].update(overrides)
+    parts, _ = physical_parts(validate_diagram(diagram))
+    params = {part["name"]: part["parameters"] for part in parts}
+    for block in drives:
+        for key in ("timeConstant", "delaySteps"):
+            assert params[block["name"]][key] == overrides.get(key, 0)
+            assert (key in block["parameters"]) == (key in overrides)
 
 
 def test_pin_domains_and_initial_defaults():
@@ -118,11 +242,44 @@ def test_pin_domains_and_initial_defaults():
         if prefix == "Rheat":
             pins = {"p": "electrical", "n": "electrical", "heatPort": "thermal"}
             initial = {"v": 0, "i": 0, "T": 0, "Q_flow": 0}
+        elif prefix == "Q":
+            pins = {"D": "electrical", "G": "electrical", "S": "electrical"}
+            initial = {"v": 0, "i": 0}
+        elif prefix == "Motor":
+            pins = {"p": "electrical", "n": "electrical", "flange": "rotational", "support": "rotational"}
+            initial = {"v": 0, "i": 0, "phi": 0, "w": 0, "tau": 0}
+        elif prefix in ("TInterface", "RInterface"):
+            linear = prefix == "TInterface"
+            domain = "translational" if linear else "rotational"
+            pins = dict(p=domain, n=domain, frame_b="multibody", frame_a="multibody")
+            initial = dict(s=0, v=0, f=0) if linear else dict(phi=0, w=0, tau=0)
+        elif prefix == "Body":
+            pins = {"frame_a": "multibody"}
+            initial = dict(x=0, y=0, z=0, qw=1, qx=0, qy=0, qz=0, vx=0, vy=0, vz=0, wx=0, wy=0, wz=0)
+        elif prefix in ("WorldForce", "WorldTorque", "Fixed"):
+            pins, initial = {"frame_b": "multibody"}, {}
+        elif entry["modelicaClass"].startswith("Modelica.MultiBody."):
+            pins = {"frame_a": "multibody", "frame_b": "multibody"}
+            initial = {
+                "Prismatic": dict(s=0, v=0), "Revolute": dict(phi=0, w=0),
+                "Cylindrical": dict(s=0, v=0, phi=0, w=0),
+                "Universal": dict(phi1=0, phi2=0, w1=0, w2=0),
+                "Planar": dict(s1=0, v1=0, s2=0, v2=0, phi=0, w=0),
+                "Spherical": dict(qw=1, qx=0, qy=0, qz=0, wx=0, wy=0, wz=0),
+                "FixedTranslation": {}, "FixedRotation": {},
+                "ContactForce": dict(gap=0, fn=0, ft=0, fx=0, fy=0, fz=0),
+            }[prefix]
         elif entry["modelicaClass"].startswith("Modelica.Thermal."):
             pins = {"p": "thermal"}
             if prefix not in ("Mass", "Ins", "Tref"):
                 pins["n"] = "thermal"
             initial = {"T": 293.15 if prefix == "Mass" else 0, "Q_flow": 0}
+        elif entry["modelicaClass"].startswith("Modelica.Mechanics."):
+            domain = entry["modelicaClass"].split(".")[2].lower()
+            pins = {"p": domain}
+            if prefix not in ("Ref", "RRef", "Free", "RFree"):
+                pins["n"] = domain
+            initial = {"s": 0, "v": 0, "f": 0} if domain == "translational" else {"phi": 0, "w": 0, "tau": 0}
         else:
             pins = {"p": "electrical"} if prefix == "GND" else {"p": "electrical", "n": "electrical"}
             initial = {"v": 0, "i": 0}
@@ -131,8 +288,36 @@ def test_pin_domains_and_initial_defaults():
         assert entry["initial"] == initial
 
 
+@pytest.mark.parametrize("kind,invalid", [
+    ("Prismatic", {"k": -1}), ("Revolute", {"d": -1}), ("Spherical", {"k": -1}),
+    ("Cylindrical", {"d_s": -1}), ("Planar", {"k_phi": -1}), ("Universal", {"d2": -1}),
+    ("Cylindrical", {"nz": 0}), ("Planar", {"nz": 0}),
+    ("Universal", {"n2y": 0}), ("Universal", {"n2x": -2, "n2y": 0}),
+    ("FixedRotation", {"nz": 0}), ("Fixed", {"r_x": 1}),
+    ("Body", {"lengthX": 0}), ("Body", {"lengthY": -1}), ("Body", {"lengthZ": 0}),
+    ("ContactForce", {"radius": 0.5}), ("ContactForce", {"lengthX": 1}),
+    ("ContactForce", {"k": 0}), ("ContactForce", {"c": -1}),
+    ("ContactForce", {"mu": -0.1}), ("ContactForce", {"v_small": 0}),
+])
+def test_reject_invalid_multibody_parameters(diagram, kind, invalid):
+    block = next(b for b in diagram["blocks"] if b["type"] == kind)
+    block["parameters"].update(invalid)
+    with pytest.raises(ValueError, match=block["name"]):
+        validate_diagram(diagram)
+
+
+def test_spherical_initial_orientation_must_be_nonzero(diagram):
+    joint = next(b for b in diagram["blocks"] if b["type"] == "Spherical")
+    joint["initial"] = {"qw": 0}
+    with pytest.raises(ValueError, match="クオータニオン"):
+        validate_diagram(diagram)
+    joint["initial"]["qx"] = 1
+    assert validate_diagram(diagram) == diagram
+
+
 @pytest.mark.parametrize("single,other", [
-    ("GND", "R"), ("Mass", "Cond"), ("Ins", "Conv"), ("Tref", "Tsrc")
+    ("GND", "R"), ("Mass", "Cond"), ("Ins", "Conv"), ("Tref", "Tsrc"),
+    ("Ref", "F"), ("RRef", "Torque"), ("Free", "M"), ("RFree", "J"),
 ])
 def test_single_port_blocks(diagram, single, other):
     wire = diagram["connections"][0]
@@ -142,6 +327,35 @@ def test_single_port_blocks(diagram, single, other):
     wire["to"]["pin"] = "n"
     with pytest.raises(ValueError, match="接続端子は p を"):
         validate_diagram(diagram)
+
+
+@pytest.mark.parametrize("duty", [0, 0.125, 1])
+def test_pulse_duty_range_includes_endpoints(diagram, duty):
+    source = next(b for b in diagram["blocks"] if b["id"] == "Pulse")
+    source["parameters"].update(V=0, f=0.25, duty=duty)
+    assert validate_diagram(diagram) == diagram
+
+
+def test_mosfet_accepts_drain_gate_source_pins(diagram):
+    diagram["connections"].extend(
+        {"id": "link" + pin, "from": {"block": block, "pin": terminal},
+         "to": {"block": "Q", "pin": pin}}
+        for block, terminal, pin in [("Pulse", "p", "G"), ("Pulse", "n", "S"), ("R", "n", "D")]
+    )
+    assert validate_diagram(diagram) == diagram
+    diagram["connections"][-1]["to"]["pin"] = "p"
+    with pytest.raises(ValueError, match="D.*G.*S"):
+        validate_diagram(diagram)
+
+
+@pytest.mark.parametrize("terminal", ["flange", "support"])
+def test_dc_motor_flange_requires_a_rotational_pin(diagram, terminal):
+    wire = diagram["connections"][0]
+    wire["to"] = {"block": "Motor", "pin": terminal}
+    with pytest.raises(ValueError, match="直接接続"):
+        validate_diagram(diagram)
+    wire["from"]["block"] = "J"
+    assert validate_diagram(diagram) == diagram
 
 
 def test_heat_port_connects_only_to_thermal_pins(diagram):
@@ -161,7 +375,7 @@ def test_heat_port_connects_only_to_thermal_pins(diagram):
 
 
 def test_simulation_settings_and_initial_values(diagram):
-    assert DEFAULT_SETTINGS == {"time_step": 0.001, "end_time": 1, "solver": "rk4"}
+    assert DEFAULT_SETTINGS == {"time_step": 0.001, "end_time": 1, "solver": "rk4", "simulation_mode": "normal"}
     diagram["settings"] = DEFAULT_SETTINGS.copy()
     for block in diagram["blocks"]:
         block["initial"] = COMPONENTS[block["type"]]["initial"].copy()
@@ -177,8 +391,13 @@ def test_controller_signals_and_decimal_period(diagram):
     for block in diagram["blocks"]:
         params = list(block["parameters"])
         variables = COMPONENTS[block["type"]]["initial"]
+        if block["type"] in ("Body", "Spherical"):
+            variables = [v for v in variables if v not in ("qw", "qx", "qy", "qz")] + ["q"]
         block["controller"] = {"read": [*params, *variables],
-                               "write": [p for p in params if p != "delaySteps"]}
+                               "write": [p for p in params if p not in ("timeConstant", "delaySteps")]}
+        if ("multibody" in COMPONENTS[block["type"]]["pinDomains"].values()
+                and block["type"] not in ("WorldForce", "WorldTorque")):
+            block["controller"]["write"] = []
     assert validate_diagram(diagram) == diagram
     for block in diagram["blocks"]:
         if block["id"] in ("V", "I"):
@@ -200,9 +419,19 @@ def test_invalid_controller_period(diagram, period):
     ("V", {"write": ["i"]}), ("V", {"write": ["V", "v"]}), ("GND", {"write": ["v"]}),
     ("I", {"write": ["v"]}), ("I", {"write": ["I", "i"]}),
     ("Vac", {"write": ["v"]}), ("Iac", {"write": ["i"]}), ("SW", {"write": ["i"]}),
+    ("Pulse", {"write": ["v"]}), ("Q", {"write": ["control"]}),
     ("Rheat", {"write": ["delaySteps"]}), ("Rheat", {"write": ["Q_flow"]}),
+    ("Motor", {"write": ["timeConstant"]}), ("Motor", {"write": ["delaySteps"]}),
+    ("TInterface", {"write": ["timeConstant"]}), ("RInterface", {"write": ["delaySteps"]}),
     ("Qsrc", {"write": ["Q_flow"]}), ("Mass", {"write": ["T"]}),
     ("Mass", {"read": ["i"]}), ("R", {"read": ["T"]}),
+    ("Fixed", {"write": ["r_x"]}), ("Fixed", {"read": ["r_x"]}),
+    ("Body", {"read": ["qw"]}), ("Body", {"read": ["q", "qx"]}),
+    ("Spherical", {"read": ["qy"]}), ("Spherical", {"read": ["qz"]}),
+    ("Body", {"write": ["q"]}), ("Spherical", {"write": ["q"]}),
+    ("Revolute", {"read": ["q"]}),
+    ("Spherical", {"write": ["offset_x"]}), ("Cylindrical", {"write": ["nz"]}),
+    ("ContactForce", {"write": ["k"]}), ("ContactForce", {"write": ["fn"]}),
 ])
 def test_invalid_controller_signals(diagram, block, options):
     next(b for b in diagram["blocks"] if b["id"] == block)["controller"] = options
@@ -222,6 +451,9 @@ def test_invalid_controller_signals(diagram, block, options):
     {**DEFAULT_SETTINGS, "end_time": "0"},
     {**DEFAULT_SETTINGS, "solver": "unsupported"},
     {**DEFAULT_SETTINGS, "solver": []},
+    {**DEFAULT_SETTINGS, "simulation_mode": "unsupported"},
+    {**DEFAULT_SETTINGS, "simulation_mode": None},
+    {**DEFAULT_SETTINGS, "simulation_mode": True},
 ])
 def test_invalid_simulation_settings(diagram, settings):
     diagram["settings"] = settings
@@ -283,10 +515,27 @@ def test_invalid_block(diagram, change):
 @pytest.mark.parametrize("prefix, key, value", [
     ("SW", "control", -1), ("SW", "control", 0.5), ("SW", "control", 2),
     ("SW", "control", True), ("SW", "Ron", -1e-6), ("SW", "Goff", -1e-6),
+    ("Pulse", "V", -0.1), ("Pulse", "f", 0), ("Pulse", "f", -1),
+    ("Pulse", "duty", -0.01), ("Pulse", "duty", 1.01), ("Pulse", "duty", True),
+    ("Pulse", "duty", float("nan")), ("Q", "Vth", -0.1), ("Q", "Ron", 0),
+    ("Q", "Ron", -0.01), ("Q", "Goff", -1e-6),
+    ("Motor", "R", -1), ("Motor", "L", 0), ("Motor", "J", 0),
     ("I", "I", None), ("Vac", "V", True), ("Vac", "f", float("inf")),
     ("Iac", "I", "1"), ("Iac", "phase", float("nan")),
 ])
-def test_invalid_source_or_switch_parameter(diagram, prefix, key, value):
+def test_invalid_electrical_parameter(diagram, prefix, key, value):
+    block = next(b for b in diagram["blocks"] if b["id"] == prefix)
+    block["parameters"][key] = value
+    with pytest.raises(ValueError, match=key):
+        validate_diagram(diagram)
+
+
+@pytest.mark.parametrize("prefix", ["Motor", "TInterface", "RInterface"])
+@pytest.mark.parametrize("key, value", [
+    ("timeConstant", -0.1), ("timeConstant", float("inf")), ("timeConstant", True),
+    ("delaySteps", -1), ("delaySteps", 0.5), ("delaySteps", True),
+])
+def test_invalid_drive_delay(diagram, prefix, key, value):
     block = next(b for b in diagram["blocks"] if b["id"] == prefix)
     block["parameters"][key] = value
     with pytest.raises(ValueError, match=key):

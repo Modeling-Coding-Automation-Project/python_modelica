@@ -7,4 +7,4 @@ RUN chmod +x /install_environment_for_docker.sh && \
 
 ENV PATH="/opt/venv_python/bin:${PATH}"
 WORKDIR /workspace
-EXPOSE 5000 5001
+EXPOSE 5000 5001 5002

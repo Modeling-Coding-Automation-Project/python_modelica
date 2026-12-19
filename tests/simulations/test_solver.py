@@ -11,7 +11,7 @@ from numpy.testing import assert_allclose
 
 from src.python_modelica import ProjectStore
 from src.python_modelica.simulations.runner import run
-from src.solve_sympy_physical import (
+from src.python_modelica.simulations.solver import (
     NonExplicitSystemError, SimulationSettings, SympyPhiscalSolver,
 )
 from tests.support.circuits import circuit, series
@@ -313,7 +313,19 @@ def test_parallel_loads_preserve_capacitor_state(tmp_path):
     assert_allclose(result.variables["C1_i"], -expected / 50)
 
 
-def test_series_rlc_with_diode_and_legacy_default_settings(tmp_path):
+def test_missing_settings_rejected_by_settings_reader_and_runner(tmp_path):
+    folder = tmp_path / "project"
+    ProjectStore(tmp_path).create("", "project", series("R1"))
+    path = folder / "diagram.json"
+    path.write_text('{"version": 1, "blocks": [], "connections": []}')
+    with pytest.raises(ValueError):
+        SimulationSettings.from_json(path)
+    with pytest.raises(ValueError, match="settings"):
+        run(folder)
+    assert not (folder / "result.npz").exists()
+
+
+def test_series_rlc_with_diode_and_saved_default_settings(tmp_path):
     model = load_model(tmp_path, series("R1", "L1", "C1", "D1"))
     model.parameters.L1.L = 0.2
     model.parameters.C1.C = 0.002

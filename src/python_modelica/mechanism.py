@@ -1,0 +1,244 @@
+"""Read-only 3D previews from saved diagrams and time histories from result.npz."""
+
+from functools import lru_cache
+import hashlib
+import stat
+
+from flask import Blueprint, request
+import numpy as np
+
+from .blocks.electrical import physical_blocks
+from .blocks.multibody import INTERFACES, JOINT_COEFFICIENTS, POSE, SHAPES, interface_joint, quaternion
+from .blocks.physical import mechanical_plan, physical_parts
+from .i18n import tr
+from .projects import ProjectStore
+from .simulations.contact import contact_shapes
+from .simulations.multibody import MultibodySystem
+from .simulations.results import _metadata, _SeriesCache
+from .simulations.settings import DEFAULT_GRAVITY
+from .simulations.spatial import _rotation
+
+_SOURCE_FIELDS = {"WorldForce": ("fx", "fy", "fz"), "WorldTorque": ("tx", "ty", "tz")}
+
+
+def _proxies(spatial, bodies, poses):
+    """Reference each contacting body once, and locate fixed planes in world space."""
+    nodes = {node for part in spatial if part["type"] == "ContactForce"
+             for node in part["pins"].values()}
+    if not nodes:
+        return []
+    shapes = contact_shapes(spatial)
+    names, planes = set(), []
+    for node in sorted(nodes):
+        for shape in shapes.get(node, ()):
+            if shape.body is not None:
+                names.add(shape.body)
+            elif node in poses:
+                pose = poses[node]
+                planes.append(dict(body=None, center=pose.position.tolist(),
+                                   axes=_rotation(pose.quaternion).T.tolist()))
+    return [dict(body=i) for i, body in enumerate(bodies) if body["name"] in names] + planes
+
+
+def _scene(path, revision):
+    return dict(path=path, revision=revision, bodies=[], joints=[], sources=[], time=[],
+                frames=[], jointFrames=[], sourceFrames=[], sourceVectors=[])
+
+
+def _preview(data, diagram):
+    # Only use validated data. Never import or execute a project's Python files here.
+    parts, nodes = physical_parts(diagram)
+    if any(p["type"] in INTERFACES for p in parts):
+        # A parallel velocity source or inertia can own the independent coordinate.
+        mechanical, motions = mechanical_plan(parts, nodes)
+        positions = {None: 0.}
+        for node, base, motion, sign in motions:
+            offset = sign * motion["initial"][motion["position"]] if motion else 0.
+            positions[node] = positions[base] + offset
+        for part in mechanical:
+            if part["type"] in INTERFACES:
+                pins = part["pins"]
+                part["initial"][part["position"]] = positions[pins["p"]] - positions[pins["n"]]
+    spatial = [interface_joint(p) if p["type"] in INTERFACES else p
+               for p in parts if p["domain"] == "multibody" or p["type"] in INTERFACES]
+    if not spatial:
+        return None
+    try:
+        gravity = diagram["settings"].get("gravity", DEFAULT_GRAVITY)
+        system = MultibodySystem(spatial, gravity, preview=True)
+        poses = system.motions(system.state.y)
+    except ValueError:
+        # While wiring an incomplete joint, still show the bodies' own initial poses.
+        system = None
+        poses = {}
+    for part in spatial:
+        name, kind, p = part["name"], part["type"], part["parameters"]
+        if poses and (kind in JOINT_COEFFICIENTS or kind in _SOURCE_FIELDS):
+            pose = poses[part["pins"]["frame_b"]]
+            item = dict(name=name, type=part.get("interface", kind), position=pose.position.tolist(),
+                        quaternion=pose.quaternion.tolist())
+            if kind in _SOURCE_FIELDS:
+                # Loads are resolved in world coordinates even on a rotating frame.
+                item["vector"] = [p[key] for key in _SOURCE_FIELDS[kind]]
+                data["sources"].append(item)
+            else:
+                data["joints"].append(item)
+        if kind != "Body":
+            continue
+        pose = poses.get(part["pins"]["frame_a"])
+        if pose is None:
+            position = [part["initial"][k] for k in POSE[:3]]
+            orientation = quaternion(part["initial"], name)
+        else:
+            position, orientation = pose.position.tolist(), pose.quaternion.tolist()
+        data["bodies"].append({
+            "name": name, "shape": SHAPES[p["shape"]],
+            "size": [p["length" + axis] for axis in "XYZ"],
+            "color": [int(p[key]) for key in ("red", "green", "blue")],
+            "position": position, "quaternion": orientation,
+        })
+    proxies = _proxies(spatial, data["bodies"], poses)
+    if proxies:
+        data["proxies"] = proxies
+    return system
+
+
+def _frame_tracks(system, parts, bodies, columns, count):
+    """Locate joint and load frames even when traversing in reverse or closing a loop."""
+    by_name = {j.name: j.b for j in system.order + system.cuts}
+    by_name.update((p["name"], node) for node, frame in system.frames.items() for p in frame.sources)
+    nodes = [by_name[part["name"]] for part in parts]
+    # A part sharing its frame with a body already has an exact pose track.
+    if all(system.frames[node].bodies for node in nodes):
+        return [bodies[system.frames[node].bodies[0]["name"]] for node in nodes]
+
+    # Recover intermediate frames from recorded generalized coordinates using
+    # the solver's forward kinematics. Velocities do not affect frame poses.
+    state = system.state
+    samples = np.zeros((count, len(state.y)))
+    for node, (coords, _) in state.bases.items():
+        samples[:, coords] = bodies[system.frames[node].bodies[0]["name"]]
+    for joint in system.order:
+        if joint.qkeys:
+            samples[:, joint.coordinates] = columns(joint.name, joint.qkeys)
+    tracks = np.empty((len(nodes), count, len(POSE)))
+    for i, y in enumerate(samples):
+        poses = system.motions(y)
+        for track, node in zip(tracks, nodes, strict=True):
+            pose = poses[node]
+            track[i] = (*pose.position, *pose.quaternion)
+    return tracks
+
+
+def _playback(data, system, diagram, file, result, cache):
+    bodies, joints, sources = data["bodies"], data["joints"], data["sources"]
+    writes = {b["name"]: b.get("controller", {}).get("write", [])
+              for b in physical_blocks(diagram) if b["type"] in _SOURCE_FIELDS}
+    keys = {f"{b['name']}_{k}" for b in bodies for k in POSE}
+    keys.update(f"{name}_{k}" for name, fields in writes.items() for k in fields)
+    if joints or sources:
+        keys.update(f"{j.name}_{k}" for j in system.order for k in j.qkeys)
+    time = cache.get(file, result, keys, "time")
+    # Bound the JSON transfer for long, finely sampled runs. Keep both ends;
+    # the original samples remain available in the NPZ and waveform viewer.
+    limit = max(2, 120_000 // (len(bodies) + len(joints) + len(sources)))
+    indices = np.linspace(0, len(time) - 1, min(limit, len(time)), dtype=int)
+
+    def columns(name, fields):
+        return np.column_stack([cache.get(file, result, keys, f"{name}_{k}", len(time))[indices]
+                                for k in fields])
+
+    data["time"] = time[indices].tolist()
+    tracks = {b["name"]: columns(b["name"], POSE) for b in bodies}
+    data["frames"] = [track.ravel().tolist() for track in tracks.values()]
+    if joints or sources:
+        tracks = _frame_tracks(system, joints + sources, tracks, columns, len(indices))
+        data["jointFrames"] = [track.ravel().tolist() for track in tracks[:len(joints)]]
+        data["sourceFrames"] = [track.ravel().tolist() for track in tracks[len(joints):]]
+    for source in sources:
+        fields = writes[source["name"]]
+        if not fields:
+            data["sourceVectors"].append([])
+            continue
+        # Unwritten components keep their configured values at every sample.
+        vectors = np.empty((len(indices), 3))
+        vectors[:] = source["vector"]
+        axes = [_SOURCE_FIELDS[source["type"]].index(key) for key in fields]
+        vectors[:, axes] = columns(source["name"], fields)
+        data["sourceVectors"].append(vectors.ravel().tolist())
+
+
+def _results(path, folder):
+    try:
+        _, info = _metadata(path, folder)
+        if not info["stale"]:
+            return info["revision"]
+    except FileNotFoundError:
+        pass
+    return None
+
+
+def create_mechanism_blueprint(root):
+    store = root if isinstance(root, ProjectStore) else ProjectStore(root)
+    api = Blueprint("mechanism", __name__, url_prefix="/api/mechanism")
+    cache = _SeriesCache()
+
+    @lru_cache(maxsize=256)
+    def has_body(path, version):
+        return any(b["type"] == "Body" for b in physical_blocks(store.load(path)["diagram"]))
+
+    def projects():
+        entries = []
+        for path, folder in store.diagram_folders():
+            try:
+                info = (folder / "diagram.json").lstat()
+                version = (info.st_mtime_ns, info.st_ino, info.st_size)
+                if stat.S_ISREG(info.st_mode) and has_body(path, version):
+                    result = _results(path, folder)
+                    updated = (folder / "result.npz").lstat() if result else info
+                    entries.append((updated.st_mtime_ns, path))
+            except (OSError, ValueError):
+                continue
+        return [path for _, path in sorted(entries, reverse=True)]
+
+    @api.get("/projects")
+    def project_list():
+        return {"projects": projects()}
+
+    @api.get("")
+    def scene():
+        path = request.args.get("path") or next(iter(projects()), "")
+        revision = request.args.get("revision")
+        if not path:
+            if revision == "empty":
+                return "", 204
+            return _scene("", "empty")
+        folder = store._directory(path)
+        snapshot = store.load(path)
+        result = _results(path, folder)
+        signature = (path, snapshot["revision"], result)
+        token = hashlib.sha256(repr(signature).encode()).hexdigest()
+        if token == revision:
+            return "", 204
+        data = _scene(path, token)
+        system = _preview(data, snapshot["diagram"])
+        if result and data["bodies"]:
+            _playback(data, system, snapshot["diagram"], folder / "result.npz", result, cache)
+            if result != _results(path, folder):
+                return "", 204  # A save or run raced this read. Retry at the next poll.
+        return data
+
+    @api.errorhandler(ValueError)
+    def invalid(error):
+        return {"error": str(error)}, 400
+
+    @api.errorhandler(OSError)
+    def unavailable(error):
+        return {"error": tr("server.chooseProject")}, 404
+
+    @api.after_request
+    def no_cache(response):
+        response.cache_control.no_store = True
+        return response
+
+    return api

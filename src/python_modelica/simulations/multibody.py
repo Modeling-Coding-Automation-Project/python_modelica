@@ -1,0 +1,527 @@
+"""Rigid-body dynamics on a spanning forest with loop constraints and contacts."""
+
+from collections import Counter, defaultdict, deque
+from dataclasses import dataclass, field
+
+import numpy as np
+
+from ..blocks.multibody import POSE, QUATERNION, Quaternion, quaternion
+from ..i18n import tr
+from .contact import contact_pairs, evaluate_contacts, step_limit
+from .joints import ANGULAR, FIELDS, Joint
+from .kinematics import revolute_tree
+from .settings import ADAPTIVE_SOLVERS, SimulationSettings
+from .simulator import INTEGRATORS, AdaptiveIntegrator
+from .spatial import NUMBA_ENABLED, Motion, Relative, _axis_angle, _product, _rotation, _unit
+
+_SPEED_FIELDS = ("vx", "vy", "vz", *ANGULAR)
+
+
+@dataclass
+class _Frame:
+    node: int
+    bodies: list = field(default_factory=list)
+    sources: list = field(default_factory=list)
+    fixed: tuple[np.ndarray, np.ndarray] | None = None  # world position and quaternion
+
+    def anchor(self):
+        # A shared body defines the entire fixed frame. Without one, Fixed
+        # supplies a world-aligned attachment for a joint or contact surface.
+        if self.bodies:
+            body = self.bodies[0]
+            initial = body["initial"]
+            position = np.array([initial[k] for k in POSE[:3]], dtype=float)
+            rotation = np.array(quaternion(initial, body["name"]))
+        else:
+            position = np.zeros(3)
+            rotation = np.array([1., 0., 0., 0.])
+        self.fixed = position, rotation
+
+    def load(self, inputs):
+        """Sources act at the frame origin, not the center of mass."""
+        force, torque = np.zeros(3), np.zeros(3)
+        for part in self.sources:
+            is_force = part["type"] == "WorldForce"
+            vector = force if is_force else torque
+            for i, key in enumerate("xyz"):
+                component = ("f" if is_force else "t") + key
+                vector[i] += inputs.get(part["name"] + "_" + component, part["parameters"][component])
+        return force, torque
+
+
+def _topology(parts):
+    frames, joints, anchors = {}, [], set()
+    for part in parts:
+        kind, pins = part["type"], part["pins"]
+        if kind == "ContactForce":
+            continue
+        node = pins["frame_a" if kind == "Body" else "frame_b"]
+        frame = frames.setdefault(node, _Frame(node))
+        if kind == "Body":
+            frame.bodies.append(part)
+        elif kind == "Fixed":
+            if node in anchors:
+                raise ValueError(tr("server.multibodyParents", name=part["name"]))
+            anchors.add(node)
+        elif kind in FIELDS:
+            joints.append(Joint(part))
+        else:
+            frame.sources.append(part)
+
+    # Resolve anchors only after collecting every body, in either block order.
+    for node in anchors:
+        frames[node].anchor()
+
+    degree = Counter(node for part in parts for node in part["pins"].values())
+    children = {j.b for j in joints}
+    parents = {j.a for j in joints}
+    has_body = any(f.bodies for f in frames.values())
+    for joint in joints:
+        a, b = joint.a, joint.b
+        if a not in frames:
+            # A shared frame_a (including one carrying a contact or force)
+            # can be a moving, massless intermediate frame.
+            frames[a] = _Frame(a)
+            if degree[a] == 1:
+                frames[a].anchor()
+        if degree[b] == 1 and joint.ukeys:
+            raise ValueError(tr("server.multibodyInertia", name=joint.name))
+        if not has_body and b not in parents and joint.ukeys:
+            raise ValueError(tr("server.multibodyParents", name=joint.name))
+    for node, frame in frames.items():
+        if node not in children and node not in parents and frame.fixed is None and not frame.bodies:
+            raise ValueError(tr("server.multibodySource", name=frame.sources[0]["name"]))
+    return frames, joints
+
+
+def _forest(frames, joints):
+    """Keep rigid transforms in the tree when possible. All anchors share world."""
+    links = defaultdict(list)
+    roots, cuts = [], []
+    parents = {node: node for node in frames}
+
+    def find(node):
+        while parents[node] != node:
+            parents[node] = parents[parents[node]]
+            node = parents[node]
+        return node
+
+    for node, frame in frames.items():
+        if frame.fixed is not None:
+            roots.append(node)
+            parents[node] = roots[0]
+    # Prefer driven axes to passive joints when choosing the coordinates of a loop.
+    for joint in sorted(joints, key=lambda j: (not j.interface, len(j.ukeys))):
+        a, b = find(joint.a), find(joint.b)
+        if a == b:
+            cuts.append(joint)
+            continue
+        parents[b] = a
+        links[joint.a].append(joint)
+        links[joint.b].append(joint)
+
+    # Free mechanisms retain the authored initial pose of the original base.
+    # Floating loops may have no directed root, so choose a body in that case.
+    children = {j.b for j in joints}
+    groups = {find(node) for node in roots}
+    for node in sorted(frames, key=lambda n: n in children):
+        if frames[node].bodies and find(node) not in groups:
+            roots.append(node)
+            groups.add(find(node))
+    if any(find(node) not in groups for node in frames):
+        raise ValueError(tr("server.multibodyLoop"))
+
+    order, seen = [], set(roots)
+    queue = deque(roots)
+    while queue:
+        node = queue.popleft()
+        for joint in links[node]:
+            child = joint.a if node == joint.b else joint.b
+            if child in seen:
+                continue
+            joint.reverse = node == joint.b
+            joint.parent, joint.child = node, child
+            order.append(joint)
+            queue.append(child)
+            seen.add(child)
+    return roots, order, cuts
+
+
+class _State:
+    """Track coordinate and speed slices, including 4-to-3 quaternion mappings."""
+
+    def __init__(self, frames, roots, order):
+        positions, speeds = [], []
+        self.quaternions = []
+        self.scalars = []
+        self.bases = {}
+
+        def append(name, initial, keys, rates):
+            j, k = len(positions), len(speeds)
+            positions.extend(initial[key] for key in keys)
+            speeds.extend(initial[key] for key in rates)
+            n = len(rates)
+            if keys[-4:] == QUATERNION:
+                n -= 3
+                self.quaternions.append((slice(j+n, j+n+4), slice(k+n, k+n+3), name))
+            if n:
+                self.scalars.append((slice(j, j+n), slice(k, k+n)))
+            return slice(j, len(positions)), slice(k, len(speeds))
+
+        for node in roots:
+            if frames[node].fixed is None:
+                body = frames[node].bodies[0]
+                self.bases[node] = append(body["name"], body["initial"], POSE, _SPEED_FIELDS)
+        for joint in order:
+            joint.coordinates, joint.speeds = append(joint.name, joint.initial, joint.qkeys, joint.ukeys)
+        self.split = len(positions)
+        self.y = np.array(positions + speeds, dtype=float)
+        self.normalize(self.y)
+
+    def normalize(self, y):
+        for q, _, name in self.quaternions:
+            y[q] = _unit(y[q], name)
+
+    def derivative(self, y, u):
+        result = np.empty_like(y)
+        for q, v in self.scalars:
+            result[q] = u[v]
+        for q, v, _ in self.quaternions:
+            result[q] = 0.5 * _product((0, *u[v]), y[q])
+        return result
+
+    def displace(self, y, delta):
+        for q, v in self.scalars:
+            y[q] += delta[v]
+        for q, v, _ in self.quaternions:
+            angle = np.linalg.norm(delta[v])
+            if angle:
+                y[q] = _product(_axis_angle(delta[v] / angle, angle), y[q])
+        self.normalize(y)
+
+
+class MultibodySystem:
+    """All connected bodies and contact pairs share the same integration stages."""
+
+    def __init__(self, parts, gravity, coefficients=None, *, preview=False):
+        self.gravity = np.array([0., 0., -gravity])
+        self.frames, joints = _topology(parts)
+        # Preview needs the frame poses even while a contact pin is unwired.
+        self.contacts = [] if preview else contact_pairs(parts)
+        self.roots, self.order, self.cuts = _forest(self.frames, joints)
+        self.loaded_joints = [joint for joint in self.order if joint.has_spring_damper]
+        self.state = _State(self.frames, self.roots, self.order)
+        self.n = len(self.state.y) - self.state.split
+        self._tree_motions = revolute_tree(self.frames, self.roots, self.order, self.n) if NUMBA_ENABLED else None
+        self.identity = np.eye(self.n)
+        self.zero = np.zeros((3, self.n))
+        if coefficients is None:
+            from .spatial_symbolic import numerical
+            coefficients = numerical(parts)
+        # A rigid transform inherits its parent's mobility. World-fixed frames
+        # have zero velocity Jacobians but still supply poses for contacts and output.
+        moving = set(self.state.bases)
+        for joint in self.order:
+            if joint.ukeys or joint.parent in moving:
+                moving.add(joint.child)
+        self.inertias = {node: [coefficients[b["name"]] for b in frame.bodies]
+                         for node, frame in self.frames.items() if frame.bodies and node in moving}
+        for joint in self.cuts:
+            joint.constraint, joint.target = coefficients[joint.name]
+            joint.previous = np.array([joint.initial[key] for key in joint.qkeys])
+        if self.cuts:
+            self.loop_names = ", ".join(j.name for j in self.cuts)
+            self.driven = [j.speeds.start for j in self.order if j.interface]
+            self.rank = None
+            self._project(self.state.y)
+            self._observe_cuts(self.state.y, 0.)
+        self._initial_contact = {}
+        if self.contacts:
+            evaluate_contacts(self.contacts, self.motions(self.state.y), self.state.y[self.state.split:],
+                              None, self._initial_contact)
+
+    def motions(self, y):
+        if self._tree_motions is not None:
+            return self._tree_motions(y)
+        u = y[self.state.split:]
+        poses = {}
+        for node in self.roots:
+            if node in self.state.bases:
+                coords, speeds = self.state.bases[node]
+                q = y[coords]
+                quat = _unit(q[3:], self.frames[node].bodies[0]["name"])
+                basis = self.identity[speeds]
+                root = Motion(q[:3], quat, basis[:3], basis[3:], u[speeds][3:], np.zeros(3), np.zeros(3))
+            else:
+                position, rotation = self.frames[node].fixed
+                root = Motion(position, rotation, self.zero, self.zero, np.zeros(3), np.zeros(3), np.zeros(3))
+            poses[node] = root
+        for joint in self.order:
+            poses[joint.child] = joint.follow(poses[joint.parent], y, u)
+        return poses
+
+    def _mass(self, poses):
+        mass, rhs = np.zeros((self.n, self.n)), np.zeros(self.n)
+        for node, bodies in self.inertias.items():
+            poses[node].add_inertia(mass, rhs, bodies, self.gravity)
+        return mass, rhs
+
+    def _constraints(self, poses, u, *, rhs=None, dt=0.):
+        # Radau can pass a strided column. Share one contiguous vector across
+        # all cut joints and reuse the same compiled matrix products.
+        if NUMBA_ENABLED:
+            u = np.ascontiguousarray(u)
+        residuals, matrices, biases = [], [], []
+        for joint in self.cuts:
+            relative = Relative.between(poses[joint.a], poses[joint.b], u)
+            if rhs is not None and joint.has_spring_damper:
+                # Virtual work maps a cut joint's effort back to the tree.
+                q, mapping = joint.cut_motion(relative, dt)
+                rhs += mapping.T @ joint.effort(q, mapping @ u)
+            values, jac, bias = relative.coordinates(u)
+            residuals.append(joint.constraint @ values - joint.target)
+            matrices.append(joint.constraint @ jac)
+            biases.append(joint.constraint @ bias)
+        return np.concatenate(residuals), np.vstack(matrices), np.concatenate(biases)
+
+    def _independent(self, jac, *, assembled=False):
+        # A planar 4R loop in space has three redundant reactions. Work in
+        # the independent row space and verify ALL position residuals separately.
+        left, singular, _ = np.linalg.svd(jac, full_matrices=False)
+        rank = np.count_nonzero(singular > 1e-10 * max(1., singular.max(initial=0)))
+        if self.rank is not None:
+            if rank < self.rank or (assembled and rank != self.rank):
+                raise ValueError(tr("server.loopSingular", names=self.loop_names))
+            # A trial stage may lie slightly off the constraint manifold.
+            rank = self.rank
+        return left[:, :rank].T
+
+    def _check_initial_rank(self, y, jac, basis):
+        """At a regular pose all tangent velocities admit a compatible acceleration.
+
+        At a dead center (e.g. a straight four-bar) extra instantaneous motions
+        can pass the velocity test while violating a dependent acceleration row.
+        """
+        rank = len(basis)
+        if rank >= min(jac.shape):
+            return
+        tangent = np.linalg.svd(jac, full_matrices=True)[2][rank:]
+        trial = y.copy()
+        for velocity in tangent:
+            trial[self.state.split:] = velocity
+            _, _, bias = self._constraints(self.motions(trial), velocity)
+            residual = bias - basis.T @ (basis @ bias)
+            if np.linalg.norm(residual) > 1e-8 * (1 + np.linalg.norm(bias)):
+                raise ValueError(tr("server.loopSingular", names=self.loop_names))
+
+    def _assemble_step(self, y, jac, gap, delta):
+        """Damp the initial Newton update or bend an initially straight chain."""
+        error = np.linalg.norm(gap)
+
+        def improves(step):
+            if self.driven:
+                step = step.copy()
+                step[self.driven] = 0.
+            trial = y.copy()
+            self.state.displace(trial, step)
+            residual, _, _ = self._constraints(self.motions(trial), trial[self.state.split:])
+            if np.linalg.norm(residual) < error:
+                y[:] = trial
+                return True
+            return False
+
+        # Limit a Newton update near a singular Jacobian so that a joint
+        # does not jump through multiple turns during assembly.
+        delta /= max(1., np.linalg.norm(delta))
+        for _ in range(8):
+            if np.linalg.norm(delta) < 1e-14:
+                break
+            if improves(delta):
+                return True
+            delta *= .5
+        # The closure gap of a straight open chain can be orthogonal to all
+        # first-order displacements. Try one joint at a time, then a bend
+        # involving several axes while preserving first-order closure.
+        for direction in self.identity:
+            if improves(.25 * direction) or improves(-.25 * direction):
+                return True
+        rank = len(self._independent(jac))
+        for direction in np.linalg.svd(jac, full_matrices=True)[2][rank:]:
+            if improves(.25 * direction) or improves(-.25 * direction):
+                return True
+        return False
+
+    def _project(self, y):
+        """Assemble the initial configuration and remove drift at accepted states."""
+        u = y[self.state.split:]
+        for _ in range(24):
+            poses = self.motions(y)
+            gap, jac, _ = self._constraints(poses, u)
+            if np.max(np.abs(gap)) < 1e-11:
+                basis = self._independent(jac, assembled=True)
+                for joint in self.cuts:
+                    if joint.kind in ("Revolute", "Planar", "Cylindrical"):
+                        a, b = (_rotation(poses[k].quaternion) @ joint.n for k in (joint.a, joint.b))
+                        if a @ b < 0:
+                            raise ValueError(tr("server.loopAssembly", names=self.loop_names))
+                if self.rank is None:
+                    self._check_initial_rank(y, jac, basis)
+                    self.rank = len(basis)
+                if len(basis):
+                    mass, _ = self._mass(poses)
+                    rows, target = basis @ jac, -basis @ (jac @ u)
+                    if self.driven:
+                        # Project passive velocities only. The scalar network
+                        # owns the driven velocity even at a command change.
+                        rows = np.vstack((rows, self.identity[self.driven]))
+                        target = np.concatenate((target, np.zeros(len(self.driven))))
+                        left, singular, _ = np.linalg.svd(rows, full_matrices=False)
+                        independent = left[:, singular > 1e-10].T
+                        rows, target = independent @ rows, independent @ target
+                    u[:] += self._solve(mass, np.zeros_like(u), rows, target)
+                    if self.driven and np.linalg.norm(jac @ u) > 1e-9 * (1 + np.linalg.norm(u)):
+                        raise ValueError(tr("server.loopAssembly", names=self.loop_names))
+                return
+            # The 1D positions must also survive the closure correction.
+            jac[:, self.driven] = 0.
+            delta = np.linalg.lstsq(jac, -gap, rcond=1e-10)[0]
+            if self.rank is None:
+                if not self._assemble_step(y, jac, gap, delta):
+                    break
+            else:
+                self.state.displace(y, delta)
+        raise ValueError(tr("server.loopAssembly", names=self.loop_names))
+
+    def _solve(self, mass, rhs, jac=None, target=None, *, reactions=False):
+        if jac is not None and len(jac):
+            mass = np.block([[mass, -jac.T], [jac, np.zeros((len(jac), len(jac)))]])
+            rhs = np.concatenate((rhs, target))
+        try:
+            solution = np.linalg.solve(mass, rhs)
+            return solution if reactions else solution[:self.n]
+        except np.linalg.LinAlgError as exc:
+            raise ValueError(tr("server.multibodySingular")) from exc
+
+    def dynamics(self, y, loads, dt=0.):
+        """Assemble M a = rhs and any independent loop acceleration constraints."""
+        poses = self.motions(y)
+        u = y[self.state.split:]
+        mass, rhs = self._mass(poses)
+        for node, (force, torque) in loads.items():
+            motion = poses[node]
+            rhs += motion.linear.T @ force + motion.angular.T @ torque
+        for joint in self.loaded_joints:
+            rhs[joint.speeds] += joint.effort(y[joint.coordinates], u[joint.speeds])
+        evaluate_contacts(self.contacts, poses, u, rhs)
+        if self.cuts:
+            _, jac, bias = self._constraints(poses, u, rhs=rhs, dt=dt)
+            basis = self._independent(jac)
+            return mass, rhs, basis @ jac, -basis @ bias
+        return mass, rhs, None, None
+
+    def rates(self, y, loads, dt=0.):
+        result = self.state.derivative(y, y[self.state.split:])
+        result[self.state.split:] = self._solve(*self.dynamics(y, loads, dt))
+        return result
+
+    def _observe_cuts(self, y, dt):
+        # Advance the angle branch only when accepting a state. Plot sampling
+        # must not change the number of turns of a cut revolute joint.
+        poses = self.motions(y)
+        u = y[self.state.split:]
+        for joint in self.cuts:
+            relative = Relative.between(poses[joint.a], poses[joint.b], u)
+            joint.previous, mapping = joint.cut_motion(relative, dt)
+            joint.velocity = mapping @ u
+
+    def observations(self):
+        """Live block signals. Each orientation is a single immutable snapshot."""
+        y = self.state.y
+        u = y[self.state.split:]
+        poses = self.motions(y)
+        output = {}
+
+        def record(name, keys, values):
+            if keys == QUATERNION:
+                output[name + "_q"] = Quaternion(*map(float, values))
+            else:
+                for key, value in zip(keys, values, strict=True):
+                    output[name + "_" + key] = float(value)
+
+        for node, frame in self.frames.items():
+            pose = poses[node]
+            for body in frame.bodies:
+                name = body["name"]
+                record(name, POSE[:3], pose.position)
+                record(name, QUATERNION, pose.quaternion)
+                record(name, _SPEED_FIELDS, (*(pose.linear @ u), *pose.omega))
+        for joint in self.order:
+            if joint.interface:
+                continue  # The coupled 1D equations already record motion and effort.
+            record(joint.name, joint.qkeys, y[joint.coordinates])
+            record(joint.name, joint.ukeys, u[joint.speeds])
+        for joint in self.cuts:
+            record(joint.name, joint.qkeys, joint.previous)
+            record(joint.name, joint.ukeys, joint.velocity)
+        evaluate_contacts(self.contacts, poses, u, None, output)
+        return output
+
+    def sample(self):
+        """Project observations onto the scalar columns used by result.npz."""
+        columns = {}
+        for key, value in self.observations().items():
+            if isinstance(value, Quaternion):
+                for axis, scalar in zip(Quaternion._fields, value):
+                    columns[key + axis] = scalar
+            else:
+                columns[key] = value
+        return columns
+
+    def step(self, h, method, inputs, *, boundary=None):
+        """Hold controller loads while updating reaction and contact forces at every stage."""
+        if not self.n:
+            return
+        try:
+            self._advance(h, method, inputs, boundary)
+        except FloatingPointError as error:
+            # Initial overlap can be intentional (e.g. a preloaded spring).
+            # Report it as diagnostic context only if integration breaks down.
+            if not self.contacts:
+                raise
+            name = min((c.name for c in self.contacts), key=lambda key: self._initial_contact[key + "_gap"])
+            gap = self._initial_contact[name + "_gap"]
+            if gap >= 0:
+                raise
+            force = self._initial_contact[name + "_fn"]
+            message = tr("server.contactDiverged", name=name, gap=f"{gap:.6g}", force=f"{force:.6g}")
+            raise FloatingPointError(message) from error
+
+    def _advance(self, h, method, inputs, boundary=None):
+        if isinstance(method, str) and method in ADAPTIVE_SOLVERS:
+            method = AdaptiveIntegrator(ADAPTIVE_SOLVERS[method], h,
+                                        SimulationSettings.rtol, SimulationSettings.atol)
+        loads = {node: f.load(inputs) for node, f in self.frames.items() if f.sources}
+        integrate = method if callable(method) else INTEGRATORS[method]
+        rates = self.rates if boundary is None else boundary.rates
+        y = self.state.y
+        with np.errstate(over="raise", invalid="raise", divide="raise"):
+            t = 0.
+            while t < h:
+                end = h
+                if self.contacts and callable(method):
+                    limit = step_limit(self.contacts, self.motions(y), y[self.state.split:], h - t)
+                    end = min(t + limit, h)
+                    if not end > t:
+                        raise ValueError(tr("server.nonfiniteResult"))
+                y = integrate(lambda dt, stage: rates(stage, loads, dt), t, y, end)
+                if not np.isfinite(y).all():
+                    raise ValueError(tr("server.nonfiniteResult"))
+                if boundary is not None:
+                    boundary.prescribe(y, end)
+                self.state.normalize(y)
+                if self.cuts:
+                    self._project(y)
+                t = end
+        if self.cuts:
+            self._observe_cuts(y, h)
+        self.state.y = y

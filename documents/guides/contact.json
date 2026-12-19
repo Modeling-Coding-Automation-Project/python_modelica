@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "settings": {
+    "time_step": 0.001, "end_time": 1, "gravity": 9.80665,
+    "solver": "rk45", "max_step": 0.001, "rtol": 1e-6, "atol": 1e-9
+  },
+  "blocks": [
+    {"id": "ball", "name": "Ball", "type": "Body", "x": -230, "y": 0, "rotation": 180,
+     "initial": {"x": -0.1, "y": -0.1, "z": 0.1},
+     "parameters": {"m": 1, "r_CM_x": 0.1, "r_CM_y": 0.1, "r_CM_z": 0.1,
+       "I_11": 0.004, "I_22": 0.004, "I_33": 0.004, "I_21": 0, "I_31": 0, "I_32": 0,
+       "shape": 2, "lengthX": 0.2, "lengthY": 0.2, "lengthZ": 0.2, "red": 42, "green": 124, "blue": 209}},
+    {"id": "contact", "name": "Contact", "type": "ContactForce", "x": 0, "y": 0, "rotation": 0,
+     "parameters": {"k": 10000, "c": 100, "mu": 0, "v_small": 0.01}},
+    {"id": "floor", "name": "Floor", "type": "Fixed", "x": 230, "y": 0, "rotation": 180,
+     "parameters": {}}
+  ],
+  "connections": [
+    {"id": "w1", "from": {"block": "ball", "pin": "frame_a"}, "to": {"block": "contact", "pin": "frame_a"}},
+    {"id": "w2", "from": {"block": "contact", "pin": "frame_b"}, "to": {"block": "floor", "pin": "frame_b"}}
+  ]
+}

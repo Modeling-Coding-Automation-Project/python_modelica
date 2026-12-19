@@ -17,14 +17,14 @@ from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineUrlRequestInter
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from werkzeug.serving import make_server
 
-from .app import HERE, create_app, create_viewer_app
+from .app import HERE, create_app, create_mechanism_app, create_viewer_app
 from .editor import EditorBridge
 from .i18n import COOKIE, DEFAULT, LANGUAGES, tr, use_language
 from .projects import DesktopProjectStore
 
 
 class LocalRequests(QWebEngineUrlRequestInterceptor):
-    """Only this process's WebEngine windows can use the two local servers."""
+    """Only this process's WebEngine windows can use the local servers."""
 
     def __init__(self, ports, token, parent):
         super().__init__(parent)
@@ -67,8 +67,9 @@ def serve(store, token):
 
     with ExitStack() as stack:
         viewer_port = start(stack, create_viewer_app(store, build=False, bridge=bridge))
-        editor_port = start(stack, create_app(store, viewer_port, bridge=bridge))
-        yield editor_port, viewer_port
+        mechanism_port = start(stack, create_mechanism_app(store, build=False))
+        editor_port = start(stack, create_app(store, viewer_port, mechanism_port=mechanism_port, bridge=bridge))
+        yield editor_port, viewer_port, mechanism_port
 
 
 class Desktop(QMainWindow):
@@ -83,6 +84,9 @@ class Desktop(QMainWindow):
         self.viewer = QWebEngineView()
         self.viewer.resize(1280, 800)
         self.viewer.titleChanged.connect(self.viewer.setWindowTitle)
+        self.mechanism = QWebEngineView()
+        self.mechanism.resize(1280, 800)
+        self.mechanism.titleChanged.connect(self.mechanism.setWindowTitle)
         self.editor.titleChanged.connect(self.setWindowTitle)
         self.editor.page().newWindowRequested.connect(self.open_viewer)
         self.folder_requested.connect(self.select_folder)
@@ -91,10 +95,11 @@ class Desktop(QMainWindow):
         self.settings = None if "--smoke-test" in sys.argv else QSettings("Python Modelica", "Python Modelica")
         self.locale = self.settings.value("language", DEFAULT) if self.settings else DEFAULT
 
-    def start(self, editor_port, viewer_port, token):
+    def start(self, editor_port, viewer_port, mechanism_port, token):
         self.viewer_port = viewer_port
+        self.viewers = {viewer_port: self.viewer, mechanism_port: self.mechanism}
         profile = QWebEngineProfile.defaultProfile()
-        self._requests = LocalRequests((editor_port, viewer_port), token, self)
+        self._requests = LocalRequests((editor_port, *self.viewers), token, self)
         profile.setUrlRequestInterceptor(self._requests)
         profile.downloadRequested.connect(self.download)
         url = QUrl(f"http://127.0.0.1:{editor_port}/")
@@ -118,13 +123,14 @@ class Desktop(QMainWindow):
 
     def open_viewer(self, event):
         url = event.requestedUrl()
-        if url.scheme() != "http" or url.host() != "127.0.0.1" or url.port() != self.viewer_port:
+        if url.scheme() != "http" or url.host() != "127.0.0.1" or url.port() not in self.viewers:
             return
-        if self.viewer.url() != url:
-            self.viewer.load(url)
-        self.viewer.showNormal()
-        self.viewer.raise_()
-        self.viewer.activateWindow()
+        viewer = self.viewers[url.port()]
+        if viewer.url() != url:
+            viewer.load(url)
+        viewer.showNormal()
+        viewer.raise_()
+        viewer.activateWindow()
 
     def download(self, item):
         with use_language(self.locale):
@@ -153,6 +159,7 @@ class Desktop(QMainWindow):
     def closeEvent(self, event):
         if self._closing:
             self.viewer.close()
+            self.mechanism.close()
             return
         event.ignore()
         self.editor.page().runJavaScript("""(() => {

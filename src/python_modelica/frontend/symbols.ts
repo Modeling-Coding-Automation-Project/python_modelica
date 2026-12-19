@@ -4,6 +4,9 @@ export const labels = {
   get ConstantVoltage() { return t('editor.block.ConstantVoltage'); },
   get ConstantCurrent() { return t('editor.block.ConstantCurrent'); },
   get SineVoltage() { return t('editor.block.SineVoltage'); },
+  get PulseGenerator() { return t('editor.block.PulseGenerator'); },
+  get MOSFET() { return t('editor.block.MOSFET'); },
+  get DCMotor() { return t('editor.block.DCMotor'); },
   get SineCurrent() { return t('editor.block.SineCurrent'); },
   get IdealDiode() { return t('editor.block.IdealDiode'); },
   get IdealClosingSwitch() { return t('editor.block.IdealClosingSwitch'); },
@@ -22,8 +25,58 @@ export const labels = {
   get ThermalMass() { return t('editor.block.ThermalMass'); },
   get ThermalResistance() { return t('editor.block.ThermalResistance'); },
   get ThermalReference() { return t('editor.block.ThermalReference'); },
+  get Mass() { return t('editor.block.Mass'); },
+  get TranslationalSpring() { return t('editor.block.TranslationalSpring'); },
+  get TranslationalDamper() { return t('editor.block.TranslationalDamper'); },
+  get TranslationalInerter() { return t('editor.block.TranslationalInerter'); },
+  get TranslationalReference() { return t('editor.block.TranslationalReference'); },
+  get TranslationalFreeEnd() { return t('editor.block.TranslationalFreeEnd'); },
+  get TranslationalHardStop() { return t('editor.block.TranslationalHardStop'); },
+  get TranslationalFriction() { return t('editor.block.TranslationalFriction'); },
+  get ForceSource() { return t('editor.block.ForceSource'); },
+  get TranslationalVelocitySource() { return t('editor.block.TranslationalVelocitySource'); },
+  get TranslationalMultibodyInterface() { return t('editor.block.TranslationalMultibodyInterface'); },
+  get Inertia() { return t('editor.block.Inertia'); },
+  get RotationalSpring() { return t('editor.block.RotationalSpring'); },
+  get RotationalDamper() { return t('editor.block.RotationalDamper'); },
+  get RotationalInerter() { return t('editor.block.RotationalInerter'); },
+  get RotationalReference() { return t('editor.block.RotationalReference'); },
+  get RotationalFreeEnd() { return t('editor.block.RotationalFreeEnd'); },
+  get RotationalHardStop() { return t('editor.block.RotationalHardStop'); },
+  get RotationalFriction() { return t('editor.block.RotationalFriction'); },
+  get TorqueSource() { return t('editor.block.TorqueSource'); },
+  get AngularVelocitySource() { return t('editor.block.AngularVelocitySource'); },
+  get RotationalMultibodyInterface() { return t('editor.block.RotationalMultibodyInterface'); },
+  get WorldForce() { return t('editor.block.WorldForce'); },
+  get WorldTorque() { return t('editor.block.WorldTorque'); },
+  get Prismatic() { return t('editor.block.Prismatic'); },
+  get Revolute() { return t('editor.block.Revolute'); },
+  get Cylindrical() { return t('editor.block.Cylindrical'); },
+  get Universal() { return t('editor.block.Universal'); },
+  get Planar() { return t('editor.block.Planar'); },
+  get Spherical() { return t('editor.block.Spherical'); },
+  get FixedTranslation() { return t('editor.block.FixedTranslation'); },
+  get FixedRotation() { return t('editor.block.FixedRotation'); },
+  get ContactForce() { return t('editor.block.ContactForce'); },
+  get Body() { return t('editor.block.Body'); },
+  get Fixed() { return t('editor.block.Fixed'); },
+  get Port() { return t('editor.block.Port'); },
+  get Subsystem() { return t('editor.block.Subsystem'); },
 };
 export type Kind = keyof typeof labels;
+
+export function isMultibodyInterface(type: Kind) {
+  return type === 'TranslationalMultibodyInterface' || type === 'RotationalMultibodyInterface';
+}
+
+export function isFourPort(type: Kind) {
+  return type === 'DCMotor' || isMultibodyInterface(type);
+}
+
+export const multibodyKinds = new Set<Kind>([
+  'WorldForce', 'WorldTorque', 'Prismatic', 'Revolute', 'Cylindrical', 'Universal', 'Planar', 'Spherical',
+  'FixedTranslation', 'FixedRotation', 'Body', 'Fixed', 'ContactForce',
+]);
 
 // Keep both names searchable regardless of the current display language.
 export function blockNames(type: Kind) {
@@ -39,10 +92,32 @@ const resistor = 'M-60 0h24M-36-14h72v28h-72ZM36 0h24';
 const diode = 'M-60 0H-17M-17-21 17 0-17 21ZM17-21V21M17 0H60';
 const heatLead = 'M0 -14V-60M-6 -37l6 -8 6 8';
 const transfer = 'M-60 0H-34M34 0H60M-34 -22V22M34 -22V22';
+const shaft = 'M-60 0H-34M34 0H60';
+const support = 'M-60 0H-26M-26 -29V29M-26 -28l14 10m-14 2 14 10m-14 2 14 10m-14 2 14 10m-14 2 14 10';
+const wheel = 'M-19 0a19 19 0 1 0 38 0a19 19 0 1 0 -38 0M-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0';
+const rotation = 'M-14 -2a14 14 0 1 1 8 15M-22 -9l8 9 8 -9';
+// Each domain occupies one column with a lead above and below the enclosure.
+const leftFrame = 'M-30 -70V-40M-30 70V40M0 -40H-60V40H0';
+const rightFrame = 'M30 -70V-40M30 70V40M0 -40H60V40H0';
+const interfaceRight = rightFrame + 'Z' +
+  'M30 -20L48 -10V10L30 20L12 10V-10ZM12 -10L30 0L48 -10M30 0V20';
+// Array indices are the Body.shape values in diagram.json.
+export const bodyShapes = [
+  { label: 'editor.mb.box', size: 'editor.mb.size',
+    path: 'M-60 0H-27M0 -29L27 -15V15L0 29L-27 15V-15ZM-27 -15L0 -1L27 -15M0 -1V29' },
+  { label: 'editor.mb.cylinder', size: 'editor.mb.cylinderSize',
+    path: 'M-60 0H-24M-24 -17a24 9 0 1 0 48 0a24 9 0 1 0 -48 0V17a24 9 0 0 0 48 0V-17' },
+  { label: 'editor.mb.sphere', size: 'editor.mb.sphereSize', hint: 'editor.mb.sphereHint',
+    path: 'M-60 0H-27a27 27 0 1 0 54 0a27 27 0 1 0 -54 0M-27 0a27 9 0 0 0 54 0M0 -27a11 27 0 0 1 0 54' },
+];
 const symbols: Record<Kind, string> = {
   ConstantVoltage: 'M-60 0H-6M-6-30V30M6-16V16M6 0H60M-32-16h12m-6-6v12',
   ConstantCurrent: current,
   SineVoltage: source + sine + 'M-48 -14h12m-6-6v12',
+  PulseGenerator: source + 'M-48 -14h12m-6-6v12',
+  MOSFET: 'M0 -60V-19H-20M0 60V0H-20M-10 -5L-20 0L-10 5M0 19H-20' +
+    'M-20 -24V-14M-20 -5V5M-20 14V24M-29 -21V21M-60 0H-29',
+  DCMotor: leftFrame + 'M-26 0a26 26 0 1 0 52 0a26 26 0 1 0 -52 0',
   SineCurrent: current + sine,
   IdealClosingSwitch: 'M-60 0H-28a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M60 0H28a4 4 0 1 0 -8 0a4 4 0 1 0 8 0',
   Resistor: resistor,
@@ -61,17 +136,59 @@ const symbols: Record<Kind, string> = {
   ThermalMass: 'M-60 0H-27M-27 -19H17V25H-27ZM-27 -19l11 -9H28V16L17 25M17 -19l11 -9M3 -6a11 11 0 1 0 0 17',
   ThermalResistance: 'M-60 0H-40L-32 -16-16 16 0 -16 16 16 32 -16 40 0H60',
   ThermalReference: 'M-60 0H-31M-31 -24V24L-4 0Z',
+  Mass: shaft + 'M-34 -24H34V11H-34ZM-24 18a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M12 18a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M-39 25H39',
+  TranslationalSpring: 'M-60 0H-40L-32 -18-16 18 0 -18 16 18 32 -18 40 0H60',
+  TranslationalDamper: shaft + 'M24 -19H-34V19H24M6 -14V14M6 0H34',
+  TranslationalInerter: shaft + 'M-34 0V-22H19M-19 22H34V0' + wheel,
+  TranslationalReference: support,
+  TranslationalFreeEnd: 'M-60 0H-15M-15 0a15 15 0 1 0 30 0a15 15 0 1 0 -30 0',
+  TranslationalHardStop: 'M-60 0H0M0 -17V17M-25 -17V-26H25V26H-25V17M25 0H60',
+  TranslationalFriction: 'M-60 0H-28V-21H19V0M29 0H60M29 0V21H-18V0H29M-28 0H-18M-15 -15l8 9M0 -15l8 9',
+  ForceSource: source + 'M16 0H-16L-5 -11M-16 0L-5 11',
+  TranslationalVelocitySource: source + 'M-11 -7L0 15 11 -7M-11 -15H11L6 -20',
+  TranslationalMultibodyInterface: leftFrame + 'M-48 0H-12M-22 -10L-12 0L-22 10M-38 -10L-48 0L-38 10',
+  Inertia: 'M-60 0H-23M23 0H60M-23 0a8 25 0 0 1 8 -25H15a8 25 0 1 1 0 50H-15a8 25 0 0 1 -8 -25M15 -25a8 25 0 1 0 0 50',
+  RotationalSpring: 'M-60 0H-41C-37 -26 -13 -26 -18 0S-34 26 -29 0S-3 -26 -8 0S-24 26 -19 0S7 -26 2 0S-14 26 -9 0S17 -26 12 0S-4 26 1 0S27 -26 22 0S6 26 11 0S37 -26 32 0H60',
+  RotationalDamper: 'M-60 0H-25M25 0H60M-25 0a25 25 0 1 0 50 0a25 25 0 1 0 -50 0M-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M-25 0H-13M6 -6L16 -16M-6 6L-16 16',
+  RotationalInerter: shaft + 'M-34 -21V21M34 -21V21M-34 0H-19M19 0H34' + wheel,
+  RotationalReference: support + 'M-43 -18a7 18 0 1 0 0 36a7 18 0 1 0 0 -36',
+  RotationalFreeEnd: 'M-60 0H-19' + wheel,
+  RotationalHardStop: 'M-60 0H-25M25 0H60M-18 -18a25 25 0 1 0 36 0M-18 -18l9 9m27 -9-9 9M0 -24V6M-6 0H6',
+  RotationalFriction: 'M-60 0H-18M18 0H60M-18 -23H-4V23H-18ZM4 -23H18V23H4ZM-18 -10l14 -10m-14 26 14 -10m-14 26 14 -10',
+  TorqueSource: source + rotation,
+  RotationalMultibodyInterface: leftFrame + 'M-45 0a15 15 0 1 1 9 14M-52 -7L-45 1L-38 -7',
+  WorldForce: 'M-29 -25H28V25H-29ZM28 0H60M-17 0H16L5 -11M16 0L5 11',
+  WorldTorque: 'M-29 -25H28V25H-29ZM28 0H60' + rotation,
+  Prismatic: 'M-60 0H-34V-13H0V13H-34V0M0 -6H33V6H0M33 0H60M-14 -23H28M-8 -29L-14 -23L-8 -17M22 -29L28 -23L22 -17',
+  Revolute: 'M-60 0H-18M18 0H60M-18 0a18 18 0 1 0 36 0a18 18 0 1 0 -36 0M-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M-23 15A28 28 0 0 1 19 -20L7 -19M19 -20L17 -31',
+  Cylindrical: 'M-60 0H-33V-14H1V14H-33V0M1 -6H34V6H1M34 0H60M-27 -25H6M-21 -31L-27 -25L-21 -19M0 -31L6 -25L0 -19M17 -16a8 16 0 1 1 -6 27l-2 10m2 -10 10 4',
+  Universal: 'M-60 0H-33Q-32 -22 -14 -22H0V-10H-15V10H0V22H-14Q-32 22 -33 0M60 0H33L17 -24H6L15 -6H0V6H15L6 24H17L33 0M0 -10V10M-15 0H0',
+  Planar: 'M-60 0H-30L-39 17H21L39 -17H-21L-30 0M29 0H60M-18 0H18M11 -6L18 0L11 6M-13 24L12 -24L3 -20M12 -24L14 -15',
+  Spherical: 'M-60 0H-20M-20 0a20 20 0 1 0 40 0a20 20 0 1 0 -40 0M-20 0a20 7 0 1 0 40 0a20 7 0 1 0 -40 0M0 -20a7 20 0 1 0 0 40a7 20 0 1 0 0 -40M0 -28a28 28 0 0 1 0 56M28 0H60',
+  FixedTranslation: 'M-60 0H-35V17H-24M-24 4V25M-24 17H-11M24 -17V-30M24 -17H35V0H60M-24 17L24 -17L11 -17M24 -17L19 -5',
+  FixedRotation: 'M-60 0H-32V19H0V-24M0 19L31 -12H40V0H60M0 -12A31 31 0 0 1 22 -3L12 -2M22 -3L20 -13',
+  ContactForce: 'M-60 0H-37V-23H-24V23H-37V0M60 0H37V-23H24V23H37V0M-24 0H24M-14 -9L-24 0L-14 9M14 -9L24 0L14 9',
+  Body: bodyShapes[0].path,
+  Fixed: 'M0 -30V30M0 -12L-30 -30M0 0L-30 -18M0 12L-30 -6M0 24L-30 6M0 0H60',
+  AngularVelocitySource: source + 'M-17 -9C-22 13 -5 21 0 5C5 21 22 13 17 -9M0 5V-5',
+  Port: 'M-60 0H-34L-17 -17H32V17H-17L-34 0M-14 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M-4 0H8M8 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0',
+  Subsystem: 'M-60 0H-42V-30H42V30H-42V0M42 0H60M-26 -12H-8V6H-26ZM8 -6H26V12H8ZM-8 -3H0V3H8',
 };
 
-// Draw reference pins and the mixed resistor's p pin facing up at 0°.
+export function isReference(type: Kind) {
+  return type === 'Ground' || type === 'ThermalReference' || type === 'TranslationalReference' || type === 'RotationalReference';
+}
+
+// Reference pins and the heated resistor's p pin face up at 0°.
 export function symbolRotation(type: Kind, angle = 0) {
-  return type === 'Ground' || type === 'ThermalReference' || type === 'ResistorWithHeatTransfer'
-    ? (angle + 270) % 360 : angle;
+  return isReference(type) || type === 'ResistorWithHeatTransfer' ? (angle + 270) % 360 : angle;
 }
 
 export function symbolViewBox(type: Kind) {
+  if (isFourPort(type)) return '-66 -80 132 160';
   if (type === 'ResistorWithHeatTransfer') return '-40 -68 132 136';
-  return type === 'Ground' || type === 'ThermalReference' ? '-66 -68 132 72' : '-66 -36 132 72';
+  if (type === 'MOSFET') return '-86 -68 132 136';
+  return isReference(type) ? '-66 -68 132 72' : '-66 -36 132 72';
 }
 
 export function symbol(type: Kind, vertical = false, closed = false) {
@@ -79,10 +196,25 @@ export function symbol(type: Kind, vertical = false, closed = false) {
   if (type === 'IdealClosingSwitch') return path + (closed ? 'M-20 0H20' : 'M-21 -2L24 -25');
   if (type === 'ConstantVoltage') return path + (vertical ? 'M26-22v12' : 'M20-16h12');
   if (type === 'SineVoltage') return path + (vertical ? 'M42 -20v12' : 'M36 -14h12');
+  if (type === 'PulseGenerator') return path + (vertical
+    ? 'M42 -20v12M10 18V9H-10V-9H10V-18'
+    : 'M36 -14h12M-18 10H-9V-10H9V10H18');
   return path;
 }
 
-export function shape(type: Kind, vertical = false, closed = false, mini = false) {
-  const heat = type === 'ResistorWithHeatTransfer' ? `<path class="heat-lead" d="${heatLead}"/>` : '';
-  return `<path${mini ? '' : ' class="symbol"'} d="${symbol(type, vertical, closed)}"/>${heat}`;
+export function shape(type: Kind, angle: number, { mini, parameters }: { mini?: boolean; parameters?: Record<string, number> }) {
+  const cls = mini ? '' : ' class="symbol"';
+  const path = type === 'Body' ? bodyShapes[parameters?.shape ?? 0].path
+    : symbol(type, angle % 180 !== 0, parameters?.control === 1);
+  const body = `<path${cls} d="${path}"/>`;
+  if (type === 'ResistorWithHeatTransfer') return body + `<path class="heat-lead" d="${heatLead}"/>`;
+  if (isMultibodyInterface(type)) {
+    return body + `<path${cls} data-domain="multibody" stroke="var(--wire)" d="${interfaceRight}"/>`;
+  }
+  if (type === 'DCMotor') {
+    // Keep the M upright as the housing rotates.
+    return body + `<path${cls} transform="rotate(${angle})" d="M-11 12V-12L0 5L11 -12V12"/>
+      <path${cls} data-domain="rotational" stroke="var(--wire)" d="${rightFrame}"/>`;
+  }
+  return body;
 }

@@ -83,7 +83,7 @@ def _update(source, arguments, defaults, output, processing):
     remove = set()
     output_index = None
     for node in step.body:
-        if node.lineno != node.end_lineno or not isinstance(node, (ast.Assign, ast.Return)):
+        if node.lineno != node.end_lineno or not isinstance(node, (ast.Assign, ast.ImportFrom, ast.Return)):
             continue
         index = node.lineno - 1
         if marker is not None and marker < index < step.end_lineno - 1:
@@ -91,7 +91,7 @@ def _update(source, arguments, defaults, output, processing):
         text = lines[index].strip()
         if _TAG not in text or text != _generated(text.partition(_TAG)[0]):
             continue
-        if isinstance(node, ast.Assign):
+        if isinstance(node, (ast.Assign, ast.ImportFrom)):
             remove.add(index)
         elif node is step.body[-1]:
             output_index = index
@@ -120,12 +120,46 @@ def _update(source, arguments, defaults, output, processing):
     return "\n".join(lines)
 
 
+def _interface(spec):
+    """Expose nested signals by their complete path inside step()."""
+    if not any("." in name for name in spec.paths):
+        defaults = [f"{name} = {value!r}"
+                    for name, value in zip(spec.writes, spec.defaults, strict=True)
+                    if name not in spec.reads]
+        return spec.reads, defaults, spec.writes
+
+    arguments = [f"_read_{i}" if "." in name else name for i, name in enumerate(spec.reads)]
+    lines = ["from types import SimpleNamespace as _Group", "components = _Group()"]
+    groups = set()
+    for name in dict.fromkeys((*spec.reads, *spec.writes)):
+        parent = "components"
+        for part in spec.paths[name].split(".")[:-1]:
+            parent += "." + part
+            if parent not in groups:
+                groups.add(parent)
+                lines.append(f"{parent} = _Group()")
+    for name, argument in zip(spec.reads, arguments, strict=True):
+        lines.append(f"components.{spec.paths[name]} = {argument}")
+    outputs = []
+    for i, (name, default) in enumerate(zip(spec.writes, spec.defaults, strict=True)):
+        field = "components." + spec.paths[name]
+        root = "." not in name
+        if name not in spec.reads:
+            lines.append(f"{field} = " + (f"{name} = " if root else "") + repr(default))
+        if root:
+            # Root signals can also be assigned by their component field.
+            lines.append(f"_initial_{i} = {field}")
+            outputs.append(f"({name} if {field} is _initial_{i} else {field})")
+        else:
+            outputs.append(field)
+    return arguments, lines, outputs
+
+
 def render_controller(spec, previous: str | None = None) -> str:
-    arguments = ", ".join(("self", "time", *spec.reads))
-    defaults = [_generated(f"{name} = {value!r}")
-                for name, value in zip(spec.writes, spec.defaults, strict=True)
-                if name not in spec.reads]
-    output = _generated("return " + (", ".join(spec.writes) or "None"))
+    reads, lines, writes = _interface(spec)
+    arguments = ", ".join(("self", "time", *reads))
+    defaults = [_generated(line) for line in lines]
+    output = _generated("return " + (", ".join(writes) or "None"))
     processing = _processing(spec.code)
     try:
         if previous is None:

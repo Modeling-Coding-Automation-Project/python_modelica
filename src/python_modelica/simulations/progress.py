@@ -5,6 +5,7 @@ from pathlib import Path
 from time import monotonic
 
 PROGRESS_ENV = "PYTHON_MODELICA_PROGRESS"
+RESULT_ENV = "PYTHON_MODELICA_STAGED_RESULT"
 
 
 class RunProgress:

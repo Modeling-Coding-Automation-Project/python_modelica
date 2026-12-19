@@ -11,7 +11,7 @@ from tests.browser.helpers import choose_example, expect, file_command
 
 def test_viewer_opens_in_new_tab_with_current_project(page, server):
     base = server[2]
-    link = page.get_by_role("link", name="計算結果を可視化")
+    link = page.get_by_role("link", name="結果波形を可視化")
 
     def open_viewer():
         with page.context.expect_page() as opened:
@@ -95,7 +95,7 @@ def test_run_notifies_viewer_and_updates_waveform_without_polling(page, server):
 
 
 def test_refresh_follows_editor_project_and_clears_old_plots(page, server):
-    root, _, viewer_url = server
+    root, _, viewer_url, _ = server
     load_rc(page)
     page.fill("[data-setting=end_time]", "0.002")
     page.click("#run")

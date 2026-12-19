@@ -7,7 +7,10 @@ let current: Language = document.documentElement.lang === 'en' ? 'en' : 'ja';
 const listeners = new Set<() => void>();
 
 export function language(): Language { return current; }
-export function onLanguageChange(listener: () => void) { listeners.add(listener); }
+export function onLanguageChange(listener: () => void) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
 export function t(key: string, values: Record<string, string | number> = {}, locale = language()): string {
   const text = catalog[key][locale];

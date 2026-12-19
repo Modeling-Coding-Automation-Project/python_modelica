@@ -15,13 +15,14 @@ def test_shift_selection_toggle_and_group_arrow_keys(page):
     inductor.click(modifiers=["Shift"])
     expect(selected.locator(".block-name")).to_have_text(["L1", "R1"])
     expect(page.locator("#inspector")).to_contain_text("2 個のブロックを選択中")
-    for action in ("rotate", "duplicate", "delete"):
+    for action in ("rotate", "duplicate"):
         expect(page.locator(f"#toolbar [data-action={action}]")).to_be_disabled()
+    expect(page.locator("#toolbar [data-action=delete]")).to_be_enabled()
     page.keyboard.press("ArrowRight")
     page.keyboard.press("s")  # disable snapping
     page.keyboard.press("ArrowUp")
     expect(resistor).to_have_attribute("transform", "translate(350 -1)")
-    expect(inductor).to_have_attribute("transform", "translate(-190 -151)")
+    expect(inductor).to_have_attribute("transform", "translate(-250 -171)")
     inductor.click(modifiers=["Shift"])
     expect(selected.locator(".block-name")).to_have_text(["R1"])
     inductor.click(modifiers=["Shift"])
@@ -36,6 +37,31 @@ def test_shift_selection_toggle_and_group_arrow_keys(page):
     resistor.click(modifiers=["Shift"])
     page.keyboard.press("Escape")
     expect(selected).to_have_count(0)
+
+
+def test_delete_selected_blocks_and_incident_wires_as_one_edit(page):
+    choose_example(page, "heatsink")
+    blocks = page.locator("#canvas .block")
+    wires = page.locator("#canvas .wire")
+    page.click('#canvas [data-id="r"]')
+    page.click('#canvas [data-id="contact"]', modifiers=["Shift"])
+    page.keyboard.press("Delete")
+    expect(blocks.locator(".block-name")).to_have_text(
+        ["V1", "GND1", "Mass1", "Rth2", "Tsrc1", "Tref1"])
+    # Keep only the wires with both ends outside the selection.
+    assert set(wires.evaluate_all("nodes => nodes.map(n => n.dataset.id)")) == {"w3", "w7", "w8"}
+    expect(page.locator("#toolbar [data-action=delete]")).to_be_disabled()
+    page.keyboard.press("Control+z")
+    expect(blocks).to_have_count(8)
+    expect(wires).to_have_count(8)
+    page.keyboard.press("Control+y")
+    expect(blocks).to_have_count(6)
+    expect(wires).to_have_count(3)
+
+    page.keyboard.press("Control+a")
+    page.keyboard.press("Delete")
+    expect(blocks).to_have_count(0)
+    expect(wires).to_have_count(0)
 
 
 def test_box_selection_drag_undo_and_waypoint_round_trip(page, server):
@@ -110,14 +136,14 @@ def test_pin_drag_and_duplicate_prevention(page):
     diode = page.locator('#canvas [data-id="d"] [data-pin=p]')
     inductor.drag_to(diode)
     wires = page.locator("#canvas .wire")
-    expect(wires).to_have_count(10)
+    expect(wires).to_have_count(12)
     points = wires.last.locator(".hit").get_attribute("points")
     assert len(set(point.split(",")[1] for point in points.split())) > 1
     diode.drag_to(inductor)
-    expect(wires).to_have_count(10)
+    expect(wires).to_have_count(12)
     expect(page.locator("#toast")).to_contain_text("すでに接続")
     page.keyboard.press("Control+z")
-    expect(wires).to_have_count(9)
+    expect(wires).to_have_count(11)
 
 
 def test_ground_rotation_and_round_trip(page, server):

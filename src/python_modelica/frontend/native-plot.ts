@@ -74,7 +74,7 @@ export class NativePlot {
   private readonly svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
 
   constructor(private host: HTMLElement, private x: Axis, private lines: Series[], private samples: PlotSamples[],
-              private pick: (x: number) => void, private pan: () => boolean) {
+              private pick: (event: PointerEvent) => void, private pan: () => boolean) {
     const scale = (): Scale => ({ range: [0, 1], _offset: 0, _length: 1 });
     this.axes = { xaxis: scale(), yaxis: scale() };
     if (lines.some(line => line.unit !== lines[0].unit)) this.axes.yaxis2 = scale();
@@ -119,8 +119,11 @@ export class NativePlot {
       <g transform="translate(${left} ${top})" font-family="sans-serif" font-size="12" fill="#57677e">
       <text x="${w/2}" y="${h+38}" text-anchor="middle">${escape(this.x.title)}</text>`];
     if (yaxis2) {
-      elements.push(`<text x="-68" y="${h/2}" text-anchor="middle">${this.lines.find(s => !isFlow(s))!.unit}</text>
-        <text x="${w+68}" y="${h/2}" text-anchor="middle">${this.lines.find(isFlow)!.unit}</text>`);
+      // Long units such as rad/s need to run along the axis in the fixed margins.
+      elements.push(`<g text-anchor="middle" dominant-baseline="middle">
+        <text transform="translate(-68 ${h/2}) rotate(-90)">${this.lines.find(s => !isFlow(s))!.unit}</text>
+        <text transform="translate(${w+68} ${h/2}) rotate(90)">${this.lines.find(isFlow)!.unit}</text>
+      </g>`);
     }
     const columns = Math.max(1, Math.min(10, Math.floor(w / 92)));
     const rows = Math.max(2, Math.min(6, Math.floor(h / 35)));
@@ -138,14 +141,16 @@ export class NativePlot {
       <svg width="${w}" height="${h}" overflow="hidden">`);
     for (const [index, line] of this.lines.entries()) {
       const axis = yaxis2 && isFlow(line) ? yaxis2 : yaxis;
-      const view = this.samples[index].view(xaxis.range);
-      const points = Array.from(view.y, (v, i) => x(view.x[i]) + ',' +
-        +((1 - fraction(v, axis.range)) * h).toFixed(2));
+      const samples = this.samples[index];
+      const view = samples.view(xaxis.range);
+      const y = (value: number) => +((1 - fraction(value, axis.range)) * h).toFixed(2);
+      const points = Array.from(view.y, (v, i) => samples.stepped && i
+        ? `H${x(view.x[i])}V${y(v)}` : `${x(view.x[i])},${y(v)}`);
       elements.push(`<path class="series" d="M${points.join(' ')}" fill="none" stroke="${line.color}"
         stroke-width="2.3" stroke-linejoin="round" stroke-dasharray="${dashes[line.dash]}"/>`);
       if (line.marker || points.length === 1) {
         for (let i = 0; i < points.length; i += Math.ceil(points.length / 100)) {
-          elements.push(`<circle transform="translate(${points[i]})" r="3" fill="${line.color}"/>`);
+          elements.push(`<circle transform="translate(${x(view.x[i])},${y(view.y[i])})" r="3" fill="${line.color}"/>`);
         }
       }
     }
@@ -202,7 +207,7 @@ export class NativePlot {
       if (tip.hidden) return;
       const i = nearestIndex(this.x, valueAt(xaxis, x));
       tip.textContent = [this.x.title + '　' + format(this.x.values[i]),
-        ...this.lines.map(s => s.label + '　' + format(s.values[i]) + ' ' + s.unit)].join('\n');
+        ...this.lines.map(s => s.label + '　' + format(s.values[i]) + (s.unit ? ' ' + s.unit : ''))].join('\n');
       const left = xaxis._offset + xaxis._length * x;
       tip.style.left = Math.max(0, x < 0.5 ? left + 10 : left - tip.offsetWidth - 10) + 'px';
     };
@@ -228,8 +233,7 @@ export class NativePlot {
         if (range) axis.range = [valueAt(axis, range[0]), valueAt(axis, range[1])];
       };
       if (Math.abs(ex - sx) * xaxis._length < 4 && Math.abs(ey - sy) * yaxis._length < 4) {
-        if (ex < 0 || ex > 1 || ey < 0 || ey > 1) return;
-        this.pick(valueAt(xaxis, ex));
+        this.pick(e);
         return;
       }
       change(xaxis, sx, ex);

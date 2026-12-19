@@ -10,6 +10,9 @@
   --soft: #eaf1ff;
   --wire: #245be3;
   --heat: #bf412a;
+  --translation: #104d32;
+  --rotation: #12bf38;
+  --multibody: #875328;
   --canvas: #f8fafd;
   --pad: 20px;
 }
@@ -58,9 +61,9 @@ nav > button .icon { width: 13px; color: var(--muted) }
 .language [role=menu] button .icon { width: 16px; stroke-width: 2.2 }
 .actions [data-action=help] { height: 32px; width: 32px; color: #536177 }
 .actions [data-action=help] .icon { width: 20px; height: 20px }
-#viewer-link { display: grid; place-items: center; color: #425577; width: 36px; height: 36px; border: 1px solid var(--edge); border-radius: 7px }
-#viewer-link:hover { color: var(--blue); background: var(--soft); border-color: #b5cdfd }
-#viewer-link:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
+.actions a { display: grid; place-items: center; color: #425577; width: 36px; height: 36px; border: 1px solid var(--edge); border-radius: 7px }
+.actions a:hover { color: var(--blue); background: var(--soft); border-color: #b5cdfd }
+.actions a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
 button.primary, .buttons [data-action=new] {
   color: white; background: var(--blue); padding: 0 18px; height: 36px; font-size: 13px; font-weight: 600; border-radius: 7px;
 }
@@ -82,10 +85,11 @@ button.primary, .buttons [data-action=new] {
 #menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 6px }
 kbd { font: 12px/1.5 "Segoe UI", sans-serif; color: var(--muted); margin-left: auto }
 
-main { display: flex; position: relative; overflow: hidden }
-aside { display: flex; flex-direction: column; background: white; z-index: 3 }
-#library { width: clamp(242px, 19vw, 286px); border-right: 1px solid var(--edge) }
-#properties { width: clamp(264px, 20.5vw, 304px); border-left: 1px solid var(--edge) }
+main { display: grid; grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr) auto; position: relative; overflow: hidden }
+main:has(> #subsystem-path) { grid-template-rows: auto minmax(0, 1fr) auto }
+aside { grid-row: 1 / -1; display: flex; flex-direction: column; background: white; z-index: 3 }
+#library { grid-column: 1; width: clamp(242px, 19vw, 286px); border-right: 1px solid var(--edge) }
+#properties { grid-column: 3; width: clamp(264px, 20.5vw, 304px); border-left: 1px solid var(--edge) }
 aside h2 { font-size: 15px; letter-spacing: .01em; gap: 10px; padding: 0 var(--pad); height: 59px; flex: none; border-bottom: 1px solid var(--line) }
 aside h2 i .icon { width: 19px; height: 19px; color: #46536a; stroke-width: 2 }
 aside h2 button, .navigator-title button { margin-left: auto; color: #8491a4; width: 29px; height: 29px; margin-right: -5px }
@@ -102,7 +106,11 @@ aside .panel-toggle { height: 31px; padding: 0 6px; border: 1px solid var(--edge
 .search, .input, #block-name, #dirname, .rotation > div {
   display: flex; align-items: center; font-size: 14px; border: 1px solid var(--edge); border-radius: 7px; height: 37px; min-width: 0; width: 100%; gap: 9px; padding: 0 11px;
 }
-.library-body .search { flex: none; margin: 0 6px 10px; width: auto }
+.library-body .search { flex: none; margin: 0 6px; width: auto }
+.library-actions { display: flex; flex: none; gap: 5px; margin: 7px 2px 8px; font-size: 12px; color: #425577 }
+.library-actions button { flex: auto; height: 29px; gap: 3px; border: 1px solid var(--edge); font-weight: 500 }
+.library-actions .icon { width: 14px; height: 14px; stroke-width: 2 }
+.library-actions button:hover:not(:disabled) { color: var(--blue); background: var(--soft); border-color: #b5cdfd }
 .search { background: #f8fafc; font-size: 13px; color: #8190a3 }
 .search input { color: #20314c }
 .search .icon { width: 17px; height: 17px }
@@ -121,12 +129,24 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 #library-tree button { width: 100%; justify-content: flex-start; padding: 0 5px; gap: 6px; text-align: left }
 #library-tree button:focus-visible { outline-offset: -2px }
 #library-tree [data-category] { height: var(--heading); color: #324560; font-size: 13px; font-weight: 600 }
+#library-tree [data-category=SemiconductorsAndConverters] {
+  display: grid; grid-template-columns: 14px 1fr; row-gap: 0; height: auto; min-height: var(--heading);
+  white-space: normal; padding-block: 3px;
+}
+[data-category=SemiconductorsAndConverters] small { grid-column: 2 }
 [data-category] small { font-weight: 400; font-size: 11px; color: var(--muted) }
 [data-category] .icon:first-child { width: 14px; stroke-width: 2.3; color: #53617a }
 [data-category][aria-expanded=false] .icon:first-child { transform: rotate(-90deg) }
 [data-domain=thermal], #thermal { --wire: var(--heat) }
+[data-domain=multibody], #multibody { --wire: var(--multibody); --tint: #f7f0e7 }
+[data-domain=translational], [data-category=Translational], #mechanics { --wire: var(--translation); --tint: #e8f4ed }
+[data-domain=rotational], [data-category=Rotational] {
+  --wire: var(--rotation); --wire-text: #087528; --tint: #edfaed;
+}
 #library-tree > [data-category] { font-size: 14px; background: #f3f6fc }
 #library-tree #thermal { background: #fff3ee }
+#library-tree :is(#mechanics, #multibody) { background: var(--tint) }
+#mechanics-blocks > [data-category] { color: var(--wire-text, var(--wire)) }
 [data-category] .icon + .icon { width: 16px; color: var(--wire) }
 .package { margin-left: 10px; border-left: 1px solid var(--line) }
 .count { color: var(--muted); margin-left: auto; font-size: 12px; font-weight: 500; padding: 1px 7px }
@@ -136,12 +156,18 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .tile:hover:not(:disabled) { background: var(--soft); color: var(--blue) }
 .tile:active:not(:disabled) { cursor: grabbing; transform: none }
 .tile strong { font-size: 13px; font-weight: 500; line-height: 1.25; white-space: normal; padding: 2px 0 }
+:lang(ja) .tile[data-type$=MultibodyInterface] strong { font-size: 12px; letter-spacing: -.03em }
+.alternate-name { display: block; font-size: 11px; color: var(--muted); font-weight: 400 }
+:lang(en) .alternate-name { display: none }
 .grip { width: 9px; height: 15px; margin-left: auto; background: radial-gradient(#aab5c5 1.1px, transparent 1.3px) 0 0/5px 5px }
 .preview { color: var(--wire); width: 42px; flex: none; stroke: currentColor; fill: none; stroke-width: 4.2; stroke-linejoin: round; stroke-linecap: round }
-.tile[data-type=ResistorWithHeatTransfer] .preview { height: var(--row) }
+.tile:is([data-type=ResistorWithHeatTransfer], [data-type=MOSFET]) .preview, .tile .four-port { height: var(--row) }
 .preview .pin { stroke-width: 3 }
+.preview.flipped { transform: scaleX(-1) }
 #ghost { position: fixed; top: -36px; left: -66px; pointer-events: none; opacity: .8; z-index: 8 }
 #ghost:has(.heat-lead) { top: -68px; left: -40px }
+#ghost:has(.four-port) { top: -80px }
+#ghost:has(.pin.G) { top: -68px; left: -86px }
 #ghost .preview { width: 132px; stroke-width: 2.5 }
 #library.inactive .tile { opacity: .5; cursor: default }
 .navigator { border-top: 1px solid var(--line); padding: 11px 16px 16px }
@@ -153,7 +179,15 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .navigator.minimized button { transform: rotate(180deg) }
 .navigator.minimized #minimap { display: none }
 
-#workspace { flex: 1; min-width: 0; position: relative; background: var(--canvas); overflow: hidden }
+#subsystem-path {
+  grid-area: 1 / 2; display: flex; align-items: center; gap: 12px; padding: 5px 12px;
+  border-bottom: 1px solid var(--edge); color: #425577; font-weight: 600; font-size: 13px;
+}
+#subsystem-up { padding: 6px 9px; color: var(--blue); background: var(--soft); gap: 5px }
+#subsystem-up .icon { width: 15px }
+#level-name { white-space: pre; overflow-x: auto; scrollbar-width: thin }
+#library-tree [data-type=Port]:disabled { color: var(--light); cursor: not-allowed }
+#workspace { grid-area: 2 / 2; min-width: 0; position: relative; background: var(--canvas); overflow: hidden }
 #canvas { width: 100%; height: 100%; display: block; outline: 0; touch-action: none }
 #toolbar { top: 20px; left: 50%; transform: translateX(-50%); padding: 5px; gap: 3px }
 .controls button { width: 35px; height: 35px }
@@ -161,6 +195,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .controls .icon { width: 18px; height: 18px }
 .controls .divider { margin: 0 4px }
 #toolbar button[aria-pressed=true] { background: var(--blue); color: white; border-radius: 7px }
+#toolbar button[aria-pressed=mixed] { background: var(--soft); color: var(--blue) }
 [data-icon=pointer] .icon { fill: currentColor }
 #toolbar button[data-action=delete]:hover:not(:disabled) { color: #c32d44; background: #fff1f2 }
 #zoom { bottom: 19px; left: 19px; padding: 3px; border-radius: 9px }
@@ -182,6 +217,11 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .block-name, .block-value { font-family: "Segoe UI", Arial, sans-serif; paint-order: stroke; stroke: var(--canvas); stroke-width: 4px; stroke-linejoin: round }
 .block-name { fill: #172640; font-size: 17px; font-weight: 650 }
 .block-value { fill: #536179; font-size: 14.5px; font-weight: 500 }
+.block.commented > :not(.body, .block-name, [data-resize]), .subsystem > .commented { opacity: .4 }
+.block.commented .block-name, .commented .port-label { fill: var(--muted); stroke: none; text-decoration: line-through }
+.wire.commented polyline:last-child { stroke-dasharray: 7 5; opacity: .45 }
+#block-results .commented strong { color: var(--muted); text-decoration: line-through }
+.comment-note { margin: 0 0 12px; background: var(--hover); color: #43526b; font-size: 13px; border-radius: 6px; padding: 8px 10px }
 .controller-port.read, .controller-io .read { color: #08786a }
 .controller-port.write, .controller-io .write { color: #a54a11 }
 .controller-port { fill: currentColor }
@@ -189,17 +229,22 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .controller-port.write rect { fill: #fff2e4 }
 .controller-port text { font: 600 12px ui-monospace, Consolas, monospace }
 .pin { fill: white; stroke: var(--wire); stroke-width: 2 }
-.pin.p, .pin.heatPort { fill: var(--wire) }
+.pin.p, .pin.heatPort, .pin.flange, .pin.D, .pin.frame_a { fill: var(--wire) }
+.pin-label { fill: var(--wire); font-size: 11px; font-weight: 600; dominant-baseline: central; text-anchor: middle }
 .target { fill: transparent }
 [data-pin] { cursor: crosshair }
-[data-pin]:hover .target { fill: #2b62ff26; stroke: #2b62ff85 }
-[data-pin][data-domain=thermal]:hover .target { fill: #bf412a26; stroke: #bf412a85 }
+[data-pin]:hover .target { fill: var(--wire); fill-opacity: .15; stroke: var(--wire); stroke-opacity: .52 }
 .wire { cursor: pointer }
+[data-tool=select] #canvas .wire { cursor: move }
+#canvas[data-wire-axis=x], #canvas[data-wire-axis=x] * { cursor: ew-resize }
+#canvas[data-wire-axis=y], #canvas[data-wire-axis=y] * { cursor: ns-resize }
 .wire .hit { stroke: transparent; stroke-width: 16 }
-.wire:hover .hit, .wire.selected .hit { stroke: #2862fd26; stroke-width: 12 }
+.wire:hover .hit, .wire.selected .hit { stroke: var(--wire); stroke-opacity: .15; stroke-width: 12 }
 .wire.selected polyline:last-child { stroke: #103bbe; stroke-width: 3 }
-.wire[data-domain=thermal]:is(:hover,.selected) .hit { stroke: #bf412a26 }
 .wire[data-domain=thermal].selected polyline:last-child { stroke: #952d18 }
+.wire[data-domain=translational].selected polyline:last-child { stroke: #082f20 }
+.wire[data-domain=rotational].selected polyline:last-child { stroke: #04952a }
+.wire[data-domain=multibody].selected polyline:last-child { stroke: #593315 }
 .junction, .branch-target { fill: var(--wire); pointer-events: none }
 .branch-target { stroke: var(--wire); stroke-opacity: .22; stroke-width: 9 }
 .draft { stroke-dasharray: 6 4; pointer-events: none }
@@ -207,8 +252,13 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 [data-tool=hand] #canvas, [data-tool=hand] #canvas * { cursor: grab }
 [data-tool=hand].panning #canvas, [data-tool=hand].panning #canvas * { cursor: grabbing }
 [data-tool=wire] #canvas, [data-tool=wire] #canvas *, .selecting #canvas, .selecting #canvas * { cursor: crosshair }
-[data-connecting=thermal] #canvas :is([data-pin], .wire)[data-domain=electrical],
-[data-connecting=electrical] #canvas :is([data-pin], .wire)[data-domain=thermal] { opacity: .35; cursor: not-allowed }
+[data-connecting=electrical] #canvas :is([data-pin], .wire):not([data-domain=electrical], [data-domain=""]),
+[data-connecting=thermal] #canvas :is([data-pin], .wire):not([data-domain=thermal], [data-domain=""]),
+[data-connecting=translational] #canvas :is([data-pin], .wire):not([data-domain=translational], [data-domain=""]),
+[data-connecting=multibody] #canvas :is([data-pin], .wire):not([data-domain=multibody], [data-domain=""]),
+[data-connecting=rotational] #canvas :is([data-pin], .wire):not([data-domain=rotational], [data-domain=""]) {
+  opacity: .35; cursor: not-allowed;
+}
 [data-connecting]:not([data-connecting=""]) #canvas .wire .hit { vector-effect: non-scaling-stroke }
 [data-connecting]:not([data-connecting=""]) #canvas .body { pointer-events: none }
 [data-connecting] #canvas .wire polyline,
@@ -222,16 +272,61 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 #hint, #toast { z-index: 2; top: auto; bottom: 80px; transform: translateX(-50%); padding: 9px 16px; color: white; background: #21334d; border-radius: 7px; font-size: 13px; white-space: normal; width: max-content; max-width: 95%; box-shadow: 0 2px 5px #1f304f12; pointer-events: none }
 #toast.error { background: #ab2d42 }
 
+#block-search {
+  grid-area: 3 / 2; display: flex; flex-direction: column; container-type: inline-size;
+  height: min(32dvh, 320px); background: white; border-top: 1px solid var(--edge);
+  box-shadow: 0 -3px 10px #172d5008; z-index: 1; font-size: 13px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #block-search { animation: find-open .16s ease-out }
+}
+@keyframes find-open { from { transform: translateY(100%) } }
+.find-bar { display: flex; align-items: center; gap: 14px; padding: 10px 12px 10px 18px }
+.find-bar h2 { font-size: 14px; white-space: nowrap }
+.find-bar .search { height: 33px; max-width: 440px }
+#block-matches { color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums }
+#close-block-search { width: 30px; height: 30px; flex: none; color: var(--muted); margin-left: auto }
+.find-columns, #block-results button {
+  display: grid; grid-template-columns: 24% 28% minmax(0, 1fr); align-items: center; gap: 12px;
+  padding: 0 18px; text-align: left; overflow-wrap: anywhere; white-space: normal;
+}
+.find-columns { background: var(--canvas); color: #52647f; font-size: 12px; font-weight: 600; border-block: 1px solid var(--line) }
+#block-sort { justify-self: start; height: 29px; padding: 0 6px; margin-left: -6px; gap: 5px }
+#block-sort .icon { width: 14px; height: 14px; stroke-width: 2 }
+#block-sort[data-order=none] [data-icon=up], #block-sort:not([data-order=none]) [data-icon=sort] { display: none }
+#block-sort:not([data-order=none]), #block-sort:hover { color: var(--blue) }
+#block-sort[data-order=descending] i { transform: rotate(180deg) }
+#block-results { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent }
+#block-results button {
+  width: 100%; padding-block: 6px; min-height: 37px; border-radius: 0; border-bottom: 1px solid var(--line);
+  outline-offset: -2px; color: #43526b;
+}
+#block-results button[aria-pressed=true] { background: var(--soft); box-shadow: inset 3px 0 var(--blue) }
+#block-results strong { display: flex; gap: 10px; align-items: center; color: #1a263a }
+#block-results strong small { display: block; color: var(--muted); font-weight: 400 }
+#block-results .preview { width: 34px; height: 23px }
+.find-params { display: flex; flex-wrap: wrap; gap: 2px 15px; font-variant-numeric: tabular-nums }
+#block-results p { padding: 18px; text-align: center }
+@container (max-width: 540px) {
+  .find-bar { gap: 8px; padding: 8px }
+  .find-bar h2, #block-results .preview { display: none }
+  .find-columns, #block-results button { grid-template-columns: 20% 30% minmax(0, 1fr); gap: 7px; padding-inline: 10px }
+}
+
 #inspector section { border-bottom: 1px solid var(--line); padding: 20px var(--pad) 22px }
 #inspector section:last-child { border-bottom: 0 }
+#inspector [data-action=group] { width: 100% }
+#inspector .open-subsystem { margin: 16px var(--pad) 0; width: calc(100% - 2 * var(--pad)); color: var(--blue); padding: 0 6px }
+#inspector .connection { overflow-wrap: anywhere }
+#inspector [data-port-domain]:disabled { cursor: default; color: var(--muted) }
 #inspector h3, .guide h3 { font-size: 14px; margin-bottom: 15px }
 .component { gap: 13px; margin-bottom: 20px }
-.component > div:first-child { height: 48px; width: 62px; flex: none; background: #eef4ff; display: grid; place-items: center; border-radius: 8px }
+.component > div:first-child { height: 48px; width: 62px; flex: none; background: var(--tint, #eef4ff); display: grid; place-items: center; border-radius: 8px }
 .component[data-domain=thermal] > div:first-child { background: #fff3ee }
 .component .preview { width: 47px; stroke-width: 4.4 }
 .component strong { font-size: 15px }
 #inspector label, #picker label { display: block; font-size: 13px; color: #566379; font-weight: 500 }
-#inspector label + label { margin-top: 13px }
+#inspector label + label, #inspector .vector + label { margin-top: 13px }
 #inspector .input, #block-name, #dirname { color: #1e2a42; margin-top: 7px; font-size: 14px; font-weight: 400 }
 .alias { font-weight: 400 }
 .input span { color: #647389; font-size: 13px; white-space: nowrap }
@@ -240,6 +335,19 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .solver .icon { margin-left: auto; color: var(--muted); width: 16px; pointer-events: none }
 .position, .initial { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px }
 .initial-note { color: var(--muted); font-size: 12px; line-height: 1.65; margin-top: 10px }
+.vector { min-width: 0; margin: 14px 0 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px }
+.vector:first-of-type:first-child, h3 + .vector { margin-top: 0 }
+.vector legend { color: #455677; font-size: 13px; padding: 0; margin-bottom: 5px }
+.vector legend small { margin-left: 5px; color: var(--muted); font-size: 12px }
+.vector.quaternion { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+#inspector .vector label { margin: 0; min-width: 0; font-size: 12px; color: var(--muted) }
+#inspector .vector .input { padding-inline: 7px; margin-top: 3px; gap: 0; height: 33px }
+#inspector .body-color { display: flex; align-items: center; justify-content: space-between; margin-top: 15px }
+#body-color { width: 45%; height: 32px; padding: 2px; cursor: pointer; border-radius: 6px; border: 1px solid var(--edge) }
+#body-color:focus-visible { outline: 2px solid var(--blue) }
+#body-color::-webkit-color-swatch-wrapper { padding: 0 }
+#body-color::-webkit-color-swatch { border: 0; border-radius: 4px }
+.body-color + .vector { margin-top: 5px }
 .controller-io { width: 100%; border-collapse: collapse; font-size: 12px; color: var(--muted) }
 .controller-io th { text-align: left; font-weight: 500 }
 .controller-io thead th { height: 28px; background: var(--canvas); font-weight: 600 }
@@ -263,14 +371,25 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .rotation > div span { flex: 1; text-align: center; font-variant-numeric: tabular-nums; font-size: 14px }
 .connection { gap: 10px; min-height: 32px; margin: 3px 0; font-weight: 500; padding-left: 2px }
 .pin-mark { width: 10px; height: 10px; border: 2px solid var(--wire); flex: none; margin-right: 1px }
-.pin-mark.p, .pin-mark.heatPort { background: var(--wire) }
+.pin-mark.p, .pin-mark.heatPort, .pin-mark.D, .pin-mark.frame_a { background: var(--wire) }
+[data-domain=multibody] .pin-mark { transform: rotate(45deg) }
 [data-domain=thermal] .pin-mark { border-radius: 50% }
+[data-domain=translational] .pin-mark { clip-path: polygon(50% 0, 100% 100%, 0 100%) }
+[data-domain=rotational] .pin-mark { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%) }
+:is([data-domain=translational], [data-domain=rotational]) .pin-mark {
+  width: 12px; height: 11px; background: var(--wire); border: none;
+}
+:is([data-domain=translational], [data-domain=rotational]) .pin-mark:is(.n, .support)::after {
+  content: ""; display: block; width: 100%; height: 100%; background: white; clip-path: inherit; transform: scale(.55);
+}
 .connection .icon { color: var(--light); width: 15px; margin: 0 8px }
-.connection > div { display: flex; gap: 4px; flex-wrap: wrap; min-width: 0; font-size: 13px }
+.connection > div { display: flex; flex: 1; gap: 4px; flex-wrap: wrap; min-width: 0; font-size: 13px }
 .target-link { color: #335dc3; background: #edf3ff; padding: 3px 9px; font-weight: 500; white-space: normal; overflow-wrap: anywhere }
 .target-link:hover:not(:disabled) { background: #dce8ff }
 [data-domain=thermal] .target-link { background: #fff3ee; color: var(--wire) }
 [data-domain=thermal] .target-link:hover:not(:disabled) { background: #ffe5dc }
+.connection:is([data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link { background: var(--tint); color: var(--wire-text, var(--wire)) }
+.connection:is([data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link:hover { text-decoration: underline }
 .no-selection { text-align: center; margin: 35px 0; font-size: 13px; line-height: 1.9; color: var(--muted) }
 .no-selection .icon { color: #9eacc2; width: 26px; height: 26px; margin-bottom: 10px }
 .wire-info { display: flex; align-items: center; gap: 14px; font-weight: 500; margin-bottom: 20px; overflow-wrap: anywhere }
@@ -290,6 +409,13 @@ footer > span, footer button { gap: 7px; white-space: pre }
 #run-progress::-webkit-progress-value { background: var(--blue); border-radius: 5px }
 #run-progress::-moz-progress-bar { background: var(--blue); border-radius: 5px }
 #run-percent { min-width: 4ch; text-align: right }
+#cancel-run {
+  height: 25px; margin: 0 0 0 4px; padding: 0 8px; gap: 4px;
+  border: 1px solid #efc3c7; color: #b12639; font-weight: 500;
+}
+#cancel-run:hover:not(:disabled) { background: #fff1f2 }
+#cancel-run:disabled { color: var(--muted); border-color: var(--edge) }
+#cancel-run .icon { width: 13px; height: 13px; stroke-width: 2.4 }
 @media (prefers-reduced-motion: no-preference) {
   #run-progress::-webkit-progress-value { transition: width .25s ease-out }
   #run-progress:indeterminate { animation: preparing 1s ease-in-out infinite alternate }
@@ -312,6 +438,8 @@ dialog::backdrop { background: #13213a47 }
 .buttons .danger:hover:not(:disabled) { background: #b12639 }
 .location { display: flex; align-items: center; gap: 10px; margin-top: 7px; padding: 6px; border-radius: 7px 7px 0 0; border: 1px solid var(--edge); background: var(--canvas) }
 #parent { width: 28px; height: 28px; flex: none }
+#refresh-folders { flex: none; margin-left: auto; height: 28px; gap: 5px; padding: 0 8px; font-size: 13px }
+#refresh-folders .icon { width: 16px; height: 16px }
 #path { user-select: text; font-size: 13px; white-space: nowrap; overflow: auto }
 .location.picked { border-radius: 7px; padding: 10px; margin-bottom: 18px }
 .picked #path { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22vh }
@@ -347,7 +475,7 @@ dialog:has(#run-error, #controller-code) { width: min(600px, 95vw) }
 }
 @media (max-height: 860px) {
   .library-body { padding-block: 10px 6px }
-  .library-body .search { height: 34px; margin-bottom: 8px }
+  .library-body .search { height: 34px }
   aside h2 { height: 53px }
 }
 @media (max-height: 790px) {
@@ -366,13 +494,15 @@ dialog:has(#run-error, #controller-code) { width: min(600px, 95vw) }
   nav > button { padding: 7px }
 }
 @media (max-width: 960px) {
+  #status.running ~ .model-count { display: none }
   #toolbar { gap: 1px }
   #toolbar button { width: 31px }
   .brand span { display: none }
   .project { max-width: 32vw }
 }
 @media (max-width: 860px) {
-  #status.running ~ .model-count { display: none }
+  #status.running ~ #coordinates, #status.running ~ #coordinates + .divider { display: none }
+  #status.running ~ button:first-of-type { margin-left: auto }
   body { grid-template-rows: 56px minmax(0, 1fr) 34px }
   aside { position: absolute; top: 0; bottom: 0; box-shadow: 0 2px 16px #0d22381a }
   #properties { right: 0 }
@@ -387,7 +517,7 @@ dialog:has(#run-error, #controller-code) { width: min(600px, 95vw) }
   .project > i, #project-badge, footer .divider, #coordinates, .actions [data-action=help], .menubar > .divider { display: none }
   .actions { flex: none; gap: 5px }
   .language > button { padding-inline: 4px; gap: 2px; font-size: 13px }
-  #viewer-link { height: 33px; width: 33px }
+  .actions a { height: 33px; width: 33px }
   #run { min-width: 0; padding: 0 11px; height: 33px; gap: 4px }
   nav { margin-left: 0 }
   nav > button { padding: 7px; font-size: 13px }
@@ -404,18 +534,23 @@ dialog:has(#run-error, #controller-code) { width: min(600px, 95vw) }
   #menu { top: 49px }
 }
 @media (max-width: 560px) {
+  #status.running ~ button { display: none }
   body:not(.viewer) .brand { display: none }
   header .menubar { gap: 0 }
   header .project { gap: 3px }
   nav > button { padding-inline: 5px }
 }
 @media (max-width: 430px) {
-  footer button { font-size: 0; gap: 0; width: 32px; height: 30px }
+  .actions a { width: 29px; height: 29px }
+  #run { padding-inline: 7px }
+  footer > button { font-size: 0; gap: 0; width: 32px; height: 30px }
+  #run-progress { width: 14vw }
   header { gap: 4px }
   .project { max-width: 23vw }
 }
 @media (max-width: 400px) {
   .brand { display: none }
+  #run span { display: none }
   nav > button { padding-inline: 5px }
 }
 @media (max-width: 375px) {
@@ -423,21 +558,31 @@ dialog:has(#run-error, #controller-code) { width: min(600px, 95vw) }
   main:not(.no-library.no-properties) #workspace .panel-toggle { width: 35px; padding: 0 }
 }
 
-.dialog-heading .language { display: none }
+.dialog-heading .language, .dialog-heading .search { display: none }
 dialog:has(#examples)::backdrop { background: #13213a1a }
 dialog:has(#examples) {
-  width: min(1392px, max(74vw, 1080px), 94vw); max-height: 92dvh; padding: 0;
-  border: 1px solid var(--edge); overflow: auto;
+  width: min(1392px, max(74vw, 1080px), 94vw); height: 92dvh; padding: 0;
+  border: 1px solid var(--edge); overflow-y: auto; overscroll-behavior-y: contain;
 }
 dialog:has(#examples) .dialog-heading {
   position: sticky; top: 0; z-index: 1; background: white; border-bottom: 1px solid var(--line);
   padding: 12px var(--pad); gap: 12px; margin: 0;
 }
 dialog:has(#examples) .language { display: block; margin-left: auto }
+dialog:has(#examples) .dialog-heading .search { display: flex; max-width: 360px; height: 34px; margin-left: 8px }
+@media (max-width: 640px) {
+  dialog:has(#examples) .dialog-heading { flex-wrap: wrap; gap: 8px }
+  dialog:has(#examples) .dialog-heading .search { order: 1; max-width: none; margin: 0 }
+}
 #examples { padding: var(--pad) var(--pad) 26px }
+#examples [role=status] { margin: 36px 0; color: var(--muted); text-align: center }
 #examples section { --accent: var(--wire) }
-#examples section + section { border-top: 1px solid var(--line); padding-top: 18px; margin-top: 20px }
+#examples section:not([hidden]) ~ section { border-top: 1px solid var(--line); padding-top: 18px; margin-top: 20px }
 #examples .thermal-examples { --accent: var(--heat) }
+#examples .translational-examples { --accent: var(--translation) }
+#examples .rotational-examples { --accent: var(--rotation) }
+#examples .multibody-examples { --accent: var(--multibody) }
+#examples .composite-examples { --accent: #6751ac }
 #examples h3 { display: flex; align-items: center; font-size: 15px; gap: 8px; margin-bottom: 9px }
 #examples h3 .icon { color: var(--accent); stroke-width: 2 }
 .example-row { display: flex; align-items: center; gap: 4px }
@@ -459,12 +604,26 @@ dialog:has(#examples) .language { display: block; margin-left: auto }
 .example-card:hover:not(:disabled), .example-card:focus-visible {
   border-color: var(--accent); color: var(--accent); background: white; outline-offset: -2px;
 }
+.example-card > :is(svg, img) { pointer-events: none; width: 100%; height: 100%; min-height: 0 }
+.example-card > img { object-fit: cover }
 .example-card > svg {
-  pointer-events: none; width: 100%; height: 100%; min-height: 0; padding: 6px;
+  padding: 6px;
   background: radial-gradient(#d9e4f6 .85px, transparent 1px) 50% 50%/14px 14px, #f5f9ff;
 }
 .thermal-examples .example-card > svg {
   background: radial-gradient(#f1dcd1 .85px, transparent 1px) 50% 50%/14px 14px, #fff8f3;
+}
+.translational-examples .example-card > svg {
+  background: radial-gradient(#cce4d8 .85px, transparent 1px) 50% 50%/14px 14px, #f3faf7;
+}
+.rotational-examples .example-card > svg {
+  background: radial-gradient(#d4ecd5 .85px, transparent 1px) 50% 50%/14px 14px, #f6fcf5;
+}
+.multibody-examples .example-card > svg {
+  background: radial-gradient(#eadccb .85px, transparent 1px) 50% 50%/14px 14px, #fcf8f3;
+}
+.composite-examples .example-card > svg {
+  background: radial-gradient(#e4dcf4 .85px, transparent 1px) 50% 50%/14px 14px, #f9f7fd;
 }
 .example-card strong { padding: 11px 12px; overflow: hidden; text-overflow: ellipsis }
 .example-card .block-value { display: none }
@@ -473,3 +632,9 @@ dialog:has(#examples) .language { display: block; margin-left: auto }
 .example-nav .icon { width: 50px; height: 50px; stroke-width: 2.2 }
 .example-nav[data-slide=previous] .icon { transform: rotate(180deg) }
 .example-nav:disabled { visibility: hidden }
+@media (max-height: 910px) {
+  #examples { padding-block: 10px }
+  #examples section:not([hidden]) ~ section { padding-top: 8px; margin-top: 8px }
+  .example-strip { --card-width: 200px }
+  .example-card strong { padding: 8px 10px }
+}

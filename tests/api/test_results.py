@@ -77,24 +77,155 @@ def test_series_for_diagram_blocks_only(client, tmp_path):
     assert {f.name for f in folder.iterdir()} == {"result.npz", "diagram.json"}
 
 
+def test_quaternion_signals_require_all_four_columns_per_block(client, tmp_path):
+    folder = tmp_path / "work/rotation"
+    folder.mkdir(parents=True)
+    diagram = circuit()
+    child = circuit("Spherical1", "Body1", wires=[("Spherical1.frame_b", "Body1.frame_a")])
+    del child["settings"]
+    diagram["blocks"].append(dict(id="stage", type="Subsystem", name="Stage", parameters={},
+                                  x=0, y=0, rotation=0, diagram=child))
+    (folder / "diagram.json").write_text(json.dumps(diagram))
+    url = "/api/results/data?path=rotation"
+    archive = folder / "result.npz"
+    columns = {"time": [0, 1]}
+    for block, keys in [("Stage.Spherical1", "qw qx qy qz wx wy wz"),
+                        ("Stage.Body1", "x y z qw qx qy qz vx vy vz wx wy wz")]:
+        columns.update({f"{block}_{k}": [1, 0] if k == "qw" else [0, int(k == "qz")] for k in keys.split()})
+    np.savez_compressed(archive, **columns)
+    info = client.get(url).json
+    orientations = [s for s in info["signals"] if s["quantity"].startswith("q")]
+    assert len(orientations) == 2
+    assert {s["key"] for s in orientations} == {"Stage.Body1_q", "Stage.Spherical1_q"}
+    for signal in orientations:
+        key = signal["key"]
+        assert signal["quantity"] == "q"
+        assert signal["components"] == {"q" + axis: key + axis for axis in "wxyz"}
+        assert series(client, info, key).status_code == 400
+        for column in signal["components"].values():
+            assert series(client, info, column).data == struct.pack("<dd", *columns[column])
+    del columns["Stage.Body1_qz"]
+    np.savez_compressed(archive, **columns)
+    assert client.get(url).status_code == 400
+
+
+def test_subsystem_series_require_qualified_keys(client, tmp_path):
+    folder = tmp_path / "work/nested"
+    folder.mkdir(parents=True)
+    diagram = circuit()
+    child = dict(version=1, blocks=circuit("R1")["blocks"], connections=[])
+    diagram["blocks"].append(dict(id="load", type="Subsystem", name="Load", parameters={},
+                                  x=0, y=0, rotation=0, diagram=child))
+    (folder / "diagram.json").write_text(json.dumps(diagram))
+    url = "/api/results/data?path=nested"
+    archive = folder / "result.npz"
+    flat = dict(time=[0, 1], R1_v=[1, 2], R1_i=[0.01, 0.02])
+    np.savez_compressed(archive, **flat)
+    assert client.get(url).status_code == 400
+    np.savez_compressed(archive, **flat, **{"Load.R1_v": [3, 4]})
+    assert client.get(url).status_code == 400
+
+    np.savez_compressed(archive, time=[0, 1], **{"Load.R1_v": [3, 4], "Load.R1_i": [0.03, 0.04]})
+    info = client.get(url).json
+    assert [s["key"] for s in info["signals"]] == ["Load.R1_v", "Load.R1_i"]
+    assert series(client, info, "Load.R1_v").data == struct.pack("<dd", 3, 4)
+    assert series(client, info, "R1_v").status_code == 400
+
+
+def test_only_write_parameters_follow_their_blocks_physical_signals(client, tmp_path):
+    folder = tmp_path / "work/controller"
+    folder.mkdir(parents=True)
+    diagram = circuit("SW1", "Vac1", "R1", "Rth1")
+    switch, source, load, thermal = diagram["blocks"]
+    switch["controller"] = {"read": ["Ron"], "write": ["control"]}
+    source["controller"] = {"read": ["f"], "write": ["phase", "f"]}
+    load["controller"] = {"read": ["R"]}
+    thermal["controller"] = {"write": ["R"]}
+    (folder / "diagram.json").write_text(json.dumps(diagram))
+    np.savez_compressed(folder / "result.npz", time=[0, 1], SW1_v=[9, 0], SW1_i=[0, 1],
+                        SW1_control=[0, 1], SW1_Ron=[0, 0], Vac1_v=[1, 2], Vac1_i=[0, -1],
+                        Vac1_phase=[0, 1.5], Vac1_f=[20, 40], R1_v=[0, 2], R1_i=[0, 1],
+                        R1_R=[2, 2], Rth1_T=[1, 2], Rth1_Q_flow=[1, 1], Rth1_R=[1, 2])
+    info = client.get("/api/results/data?path=controller").json
+    assert [s["key"] for s in info["signals"]] == [
+        "SW1_v", "SW1_i", "SW1_control", "Vac1_v", "Vac1_i", "Vac1_phase", "Vac1_f",
+        "R1_v", "R1_i", "Rth1_T", "Rth1_Q_flow", "Rth1_R",
+    ]
+    assert [(s["quantity"], s["unit"]) for s in info["signals"] if s.get("parameter")] == [
+        ("control", ""), ("phase", "rad"), ("f", "Hz"), ("R", "K/W"),
+    ]
+    assert series(client, info, "SW1_control").data == struct.pack("<dd", 0, 1)
+    assert series(client, info, "Vac1_phase", offset=1, count=1).data == struct.pack("<d", 1.5)
+    for key in ("SW1_Ron", "R1_R"):
+        assert series(client, info, key).status_code == 400
+
+
+@pytest.mark.parametrize("name, alias, unit", [("V1", "v", "V"), ("I1", "i", "A")])
+def test_source_write_alias_requires_its_own_parameter_series(client, tmp_path, name, alias, unit):
+    folder = tmp_path / "work/source"
+    folder.mkdir(parents=True)
+    diagram = circuit(name)
+    diagram["blocks"][0]["controller"] = {"write": [alias]}
+    (folder / "diagram.json").write_text(json.dumps(diagram))
+    url = "/api/results/data?path=source"
+    archive = folder / "result.npz"
+    physical = {f"{name}_v": [1, 2], f"{name}_i": [3, 4]}
+    np.savez_compressed(archive, time=[0, 1], **physical)
+    assert client.get(url).status_code == 400
+    key = f"{name}_{alias.upper()}"
+    np.savez_compressed(archive, time=[0, 1], **physical, **{key: [5, 6]})
+    info = client.get(url).json
+    voltage, current, target = info["signals"]
+    assert [voltage["key"], current["key"]] == list(physical)
+    assert target == {"key": key, "type": diagram["blocks"][0]["type"], "block": name,
+                      "quantity": alias.upper(), "unit": unit, "parameter": True}
+    assert series(client, info, key).data == struct.pack("<dd", 5, 6)
+
+
 def test_thermal_and_mixed_signals_follow_component_ports(client, tmp_path):
     folder = tmp_path / "work/thermal"
     folder.mkdir(parents=True)
-    diagram = circuit("Mass1", "Rth1", "Rheat1")
+    diagram = circuit("Mass1", "Rth1", "Rheat1", "Motor1")
     (folder / "diagram.json").write_text(json.dumps(diagram))
     np.savez_compressed(folder / "result.npz", time=[0, 1], Mass1_T=[293, 294], Mass1_Q_flow=[4, 5],
                         Rth1_T=[2, 3], Rth1_Q_flow=[2, 3], Rheat1_v=[2, 3], Rheat1_i=[2, 3],
-                        Rheat1_T=[293, 294], Rheat1_Q_flow=[-4, -9], Mass1_v=[0, 0])
+                        Rheat1_T=[293, 294], Rheat1_Q_flow=[-4, -9], Mass1_v=[0, 0],
+                        Motor1_v=[1, 1], Motor1_i=[0, 0.1], Motor1_phi=[0, 0.01],
+                        Motor1_w=[0, 0.05], Motor1_tau=[0, 0])
     info = client.get("/api/results/data?path=thermal").json
     assert [(s["key"], s["quantity"], s["unit"]) for s in info["signals"]] == [
         ("Mass1_T", "T", "K"), ("Mass1_Q_flow", "Q_flow", "W"),
         ("Rth1_T", "T", "K"), ("Rth1_Q_flow", "Q_flow", "W"),
         ("Rheat1_v", "v", "V"), ("Rheat1_i", "i", "A"),
         ("Rheat1_T", "T", "K"), ("Rheat1_Q_flow", "Q_flow", "W"),
+        ("Motor1_v", "v", "V"), ("Motor1_i", "i", "A"), ("Motor1_phi", "phi", "rad"),
+        ("Motor1_w", "w", "rad/s"), ("Motor1_tau", "tau", "N·m"),
     ]
-    assert [s["key"] for s in info["signals"] if s.get("difference")] == ["Rth1_T"]
+    assert [s["key"] for s in info["signals"] if s.get("difference")] == [
+        "Rth1_T", "Motor1_phi", "Motor1_w",
+    ]
     assert series(client, info, "Rheat1_Q_flow").data == struct.pack("<dd", -4, -9)
     assert series(client, info, "Mass1_v").status_code == 400
+
+
+@pytest.mark.parametrize("absolute,relative,quantities", [
+    (("M1", "Ref1", "Free1"), ("Spring1", "Damp1", "Inerter1", "Stop1", "Fric1", "F1", "Vel1"),
+     {"s": "m", "v": "m/s", "f": "N"}),
+    (("J1", "RRef1", "RFree1"), ("RSpring1", "RDamp1", "RInerter1", "RStop1", "RFric1", "Torque1", "Omega1"),
+     {"phi": "rad", "w": "rad/s", "tau": "N·m"}),
+])
+def test_mechanical_signals_and_relative_motion(client, tmp_path, absolute, relative, quantities):
+    folder = tmp_path / "work/motion"
+    folder.mkdir(parents=True)
+    names = (*absolute, *relative)
+    (folder / "diagram.json").write_text(json.dumps(circuit(*names)))
+    expected = {f"{name}_{q}": unit for name in names for q, unit in quantities.items()}
+    np.savez_compressed(folder / "result.npz", time=[0, 1], **dict.fromkeys(expected, [-1, 1]))
+    info = client.get("/api/results/data?path=motion").json
+    assert {s["key"]: s["unit"] for s in info["signals"]} == expected
+    for s in info["signals"]:
+        assert bool(s.get("difference")) == (s["block"] in relative and s["quantity"] not in ("f", "tau"))
+    assert series(client, info, next(iter(expected))).data == struct.pack("<dd", -1, 1)
 
 
 @pytest.fixture

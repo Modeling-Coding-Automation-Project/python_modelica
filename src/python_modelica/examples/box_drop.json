@@ -1,0 +1,172 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "x": -330,
+      "y": -70,
+      "type": "Fixed",
+      "id": "61b3fe07-ee20c601-bd617c25",
+      "name": "Fixed1",
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "x": -170,
+      "y": -210,
+      "type": "Body",
+      "id": "e8a9ad-f81f2699-a4e17919",
+      "name": "Body1",
+      "rotation": 270,
+      "parameters": {
+        "m": 1,
+        "r_CM_x": 5,
+        "r_CM_y": 5,
+        "r_CM_z": 0.005,
+        "I_11": 0.16666666666666666,
+        "I_22": 0.16666666666666666,
+        "I_33": 0.16666666666666666,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 0,
+        "lengthX": 10,
+        "lengthY": 10,
+        "lengthZ": 0.01,
+        "red": 192,
+        "green": 192,
+        "blue": 192
+      },
+      "initial": {
+        "qw": 1,
+        "qx": 0,
+        "qy": 0,
+        "qz": 0,
+        "vx": 0,
+        "vy": 0,
+        "vz": 0,
+        "wx": 0,
+        "wy": 0,
+        "wz": 0,
+        "x": -5,
+        "y": -5,
+        "z": 0
+      }
+    },
+    {
+      "x": -170,
+      "y": 60,
+      "type": "ContactForce",
+      "id": "dbd3c71f-18cb921-9b358ce5",
+      "name": "ContactForce1",
+      "rotation": 270,
+      "parameters": {
+        "k": 10000,
+        "c": 60,
+        "mu": 0.4,
+        "v_small": 0.01
+      }
+    },
+    {
+      "x": -170,
+      "y": 330,
+      "type": "Body",
+      "id": "f31e500b-b5bdcebb-e663407e",
+      "name": "Body2",
+      "rotation": 90,
+      "parameters": {
+        "m": 1,
+        "r_CM_x": 0.25,
+        "r_CM_y": 0.25,
+        "r_CM_z": 0.25,
+        "I_11": 0.16666666666666666,
+        "I_22": 0.16666666666666666,
+        "I_33": 0.16666666666666666,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 0,
+        "lengthX": 0.5,
+        "lengthY": 0.5,
+        "lengthZ": 0.5,
+        "red": 53,
+        "green": 128,
+        "blue": 218
+      },
+      "initial": {
+        "qw": 0.9659258262890684,
+        "qx": 0.1830127018922193,
+        "qy": 0.1830127018922193,
+        "qz": 0,
+        "vx": 0,
+        "vy": 0,
+        "vz": 0,
+        "wx": 0,
+        "wy": 0,
+        "wz": 0,
+        "x": 0,
+        "y": 0,
+        "z": 3
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c4289063-215397c2-6563a1f6",
+      "from": {
+        "block": "e8a9ad-f81f2699-a4e17919",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "61b3fe07-ee20c601-bd617c25",
+        "pin": "frame_b"
+      },
+      "points": [
+        {
+          "x": -170,
+          "y": -90
+        },
+        {
+          "x": -170,
+          "y": -70
+        }
+      ]
+    },
+    {
+      "id": "f013db75-b9ac9735-ed310138",
+      "from": {
+        "block": "dbd3c71f-18cb921-9b358ce5",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "e8a9ad-f81f2699-a4e17919",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -170,
+          "y": -90
+        }
+      ]
+    },
+    {
+      "id": "9fe39681-bb851cc8-e59d62d5",
+      "from": {
+        "block": "f31e500b-b5bdcebb-e663407e",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "dbd3c71f-18cb921-9b358ce5",
+        "pin": "frame_a"
+      },
+      "points": []
+    }
+  ],
+  "settings": {
+    "end_time": 6,
+    "solver": "rk45",
+    "time_step": 0.005,
+    "max_step": 0.005,
+    "rtol": 1e-06,
+    "atol": 1e-09
+  }
+}

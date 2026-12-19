@@ -7,7 +7,7 @@ import numpy as np
 import sympy as sp
 
 from src.python_modelica import ProjectStore
-from src.solve_sympy_physical import SympyPhiscalSolver
+from src.python_modelica.simulations.solver import SympyPhiscalSolver
 
 
 def load_model(tmp_path, diagram, project="project"):

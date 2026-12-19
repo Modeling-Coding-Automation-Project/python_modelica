@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.005, "end_time": 4, "solver": "rk4", "gravity": 9.80665},
+  "blocks": [
+    {"id": "slide", "name": "Prismatic1", "type": "Prismatic", "x": -350, "y": 0, "rotation": 0,
+     "parameters": {"nx": 1, "ny": 0, "nz": 0, "offset_x": -1.5, "offset_y": -0.4, "offset_z": 1.8, "k": 0, "d": 0}},
+    {"id": "force", "name": "WorldForce1", "type": "WorldForce", "x": -350, "y": 170, "rotation": 0,
+     "parameters": {"fx": 1.1, "fy": 0, "fz": 0}},
+    {"id": "cart", "name": "Body1", "type": "Body", "x": -100, "y": 170, "rotation": 0,
+     "parameters": {"m": 4, "r_CM_x": 0.6, "r_CM_y": 0.4, "r_CM_z": 0.12,
+       "I_11": 0.2325333333, "I_22": 0.4992, "I_33": 0.6933333333, "I_21": 0, "I_31": 0, "I_32": 0,
+       "shape": 0, "lengthX": 1.2, "lengthY": 0.8, "lengthZ": 0.24, "red": 49, "green": 120, "blue": 220}},
+    {"id": "joint", "name": "Revolute1", "type": "Revolute", "x": 0, "y": 0, "rotation": 0,
+     "parameters": {"nx": 0, "ny": 1, "nz": 0, "offset_x": 0.6, "offset_y": 0.24, "offset_z": 0, "k": 0, "d": 0},
+     "initial": {"phi": 2.25, "w": 0}},
+    {"id": "torque", "name": "WorldTorque1", "type": "WorldTorque", "x": 0, "y": -170, "rotation": 0,
+     "parameters": {"tx": 0, "ty": 0.22, "tz": 0}},
+    {"id": "arm", "name": "Body2", "type": "Body", "x": 280, "y": 0, "rotation": 0,
+     "parameters": {"m": 1, "r_CM_x": 0.11, "r_CM_y": 0.16, "r_CM_z": 0.7,
+       "I_11": 0.1697333333, "I_22": 0.1663583333, "I_33": 0.009425, "I_21": 0, "I_31": 0, "I_32": 0,
+       "shape": 1, "lengthX": 0.22, "lengthY": 0.32, "lengthZ": 1.4, "red": 243, "green": 124, "blue": 40}}
+  ],
+  "connections": [
+    {"id": "w1", "from": {"block": "slide", "pin": "frame_b"}, "to": {"block": "joint", "pin": "frame_a"},
+     "points": [{"x": -220, "y": 0}]},
+    {"id": "w2", "from": {"block": "force", "pin": "frame_b"}, "to": {"block": "cart", "pin": "frame_a"},
+     "points": [{"x": -220, "y": 170}]},
+    {"id": "w3", "from": {"block": "slide", "pin": "frame_b"}, "to": {"block": "cart", "pin": "frame_a"},
+     "points": [{"x": -220, "y": 0}, {"x": -220, "y": 170}]},
+    {"id": "w4", "from": {"block": "joint", "pin": "frame_b"}, "to": {"block": "arm", "pin": "frame_a"},
+     "points": [{"x": 140, "y": 0}]},
+    {"id": "w5", "from": {"block": "torque", "pin": "frame_b"}, "to": {"block": "arm", "pin": "frame_a"},
+     "points": [{"x": 140, "y": -170}, {"x": 140, "y": 0}]}
+  ]
+}

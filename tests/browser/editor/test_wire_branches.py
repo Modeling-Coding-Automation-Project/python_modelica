@@ -3,24 +3,9 @@
 import json
 from runpy import run_path
 
+from tests.browser.editor.helpers import open_diagram, screen
 from tests.browser.helpers import expect, file_command
 from tests.support.circuits import circuit
-
-
-def open_diagram(page, data, positions):
-    for block, (x, y) in zip(data["blocks"], positions, strict=True):
-        block.update(x=x, y=y)
-    page.set_input_files("#import-input", {
-        "name": "branch.json", "mimeType": "application/json", "buffer": json.dumps(data).encode(),
-    })
-    expect(page.locator("#drawing .block")).to_have_count(len(positions))
-
-
-def screen(page, x, y):
-    return page.locator("#drawing").evaluate("""(drawing, [x, y]) => {
-        const point = new DOMPoint(x, -y).matrixTransform(drawing.getScreenCTM());
-        return [point.x, point.y];
-    }""", [x, y])
 
 
 def drag_to_wire(page, block, pin, x, y):

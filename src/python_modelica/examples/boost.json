@@ -1,25 +1,28 @@
 {
   "version": 1,
   "settings": {"time_step": 0.00005, "end_time": 0.1, "solver": "rk4"},
-  "controller_code": "# 50 µs ごとに電圧を読み、50 ms で指令値を変更する。\ndt = 50e-6\nreference = 20.0\nkp, ki = 0.005, 3.0\nif time == 0:\n    self.integral = 0.0\n    self.phase = 0\n\n# PI 制御。積分項とデューティー比を 0～70 % に制限する。\nerror = reference - R1_v\nself.integral = min(0.7, max(0.0, self.integral + ki * error * dt))\n\n# 2 kHz の PWM。1 周期（10 ステップ）ごとにオン幅を決める。\nperiod = round(1 / (2000 * dt))\nif self.phase == 0:\n    duty = min(0.7, max(0.0, kp * error + self.integral))\n    self.on_ticks = round(duty * period)\nstart = (period - self.on_ticks) // 2\nSW1_control = int(start <= self.phase < start + self.on_ticks)\nself.phase = (self.phase + 1) % period",
+  "controller_code": "# 出力電圧のPI制御。パルス生成器がゲート電圧を切り替える。\nreference = 20.0\ndt = 50e-6\nkp = 0.005\n# 昇圧比が高いほど同じ操作量で電圧が大きく変わるため、20 Vを超える指令では積分ゲインを下げる。\nki = 3.0 * (20.0 / max(20.0, reference)) ** 2\nif time == 0:\n    self.integral = 0.0\nerror = reference - R1_v\nself.integral = min(0.7, max(0.0, self.integral + ki * error * dt))\nPulse1_duty = min(0.7, max(0.0, kp * error + self.integral))",
   "blocks": [
-    {"id":"v", "name":"V1", "type":"ConstantVoltage", "x":-320, "y":0, "rotation":270, "parameters":{"V":12}},
-    {"id":"l", "name":"L1", "type":"Inductor", "x":-200, "y":150, "rotation":0, "parameters":{"L":0.0082}, "initial":{"i":1.2, "v":0}},
-    {"id":"sw", "name":"SW1", "type":"IdealClosingSwitch", "x":-80, "y":0, "rotation":270, "parameters":{"control":0, "Ron":0, "Goff":0}, "controller":{"write":["control"]}},
-    {"id":"d", "name":"D1", "type":"IdealDiode", "x":40, "y":150, "rotation":0, "parameters":{}},
+    {"id":"v", "name":"V1", "type":"ConstantVoltage", "x":-440, "y":0, "rotation":270, "parameters":{"V":12}},
+    {"id":"l", "name":"L1", "type":"Inductor", "x":-260, "y":170, "rotation":0, "parameters":{"L":0.0082}, "initial":{"i":1.2, "v":0}},
+    {"id":"q", "name":"Q1", "type":"MOSFET", "x":-80, "y":0, "rotation":0, "parameters":{"Vth":2.5, "Ron":0.01, "Goff":1e-08}},
+    {"id":"pulse", "name":"Pulse1", "type":"PulseGenerator", "x":-220, "y":-60, "rotation":270, "parameters":{"V":5, "f":1900, "duty":0.4}, "controller":{"write":["duty"]}},
+    {"id":"d", "name":"D1", "type":"IdealDiode", "x":40, "y":170, "rotation":0, "parameters":{}},
     {"id":"c", "name":"C1", "type":"Capacitor", "x":160, "y":0, "rotation":270, "parameters":{"C":0.00047}, "initial":{"v":12, "i":0}},
     {"id":"r", "name":"R1", "type":"Resistor", "x":340, "y":0, "rotation":270, "parameters":{"R":10}, "controller":{"read":["v"]}},
-    {"id":"g", "name":"GND1", "type":"Ground", "x":-80, "y":-220, "rotation":0, "parameters":{}}
+    {"id":"g", "name":"GND1", "type":"Ground", "x":-80, "y":-230, "rotation":0, "parameters":{}}
   ],
   "connections": [
     {"id":"w1", "from":{"block":"v", "pin":"p"}, "to":{"block":"l", "pin":"p"}},
-    {"id":"w2", "from":{"block":"l", "pin":"n"}, "to":{"block":"sw", "pin":"p"}},
-    {"id":"w3", "from":{"block":"sw", "pin":"p"}, "to":{"block":"d", "pin":"p"}},
+    {"id":"w2", "from":{"block":"l", "pin":"n"}, "to":{"block":"q", "pin":"D"}},
+    {"id":"w3", "from":{"block":"q", "pin":"D"}, "to":{"block":"d", "pin":"p"}},
     {"id":"w4", "from":{"block":"d", "pin":"n"}, "to":{"block":"c", "pin":"p"}},
-    {"id":"w5", "from":{"block":"c", "pin":"p"}, "to":{"block":"r", "pin":"p"}, "points":[{"x":160,"y":150},{"x":340,"y":150}]},
-    {"id":"w6", "from":{"block":"v", "pin":"n"}, "to":{"block":"sw", "pin":"n"}, "points":[{"x":-320,"y":-130},{"x":-80,"y":-130}]},
-    {"id":"w7", "from":{"block":"sw", "pin":"n"}, "to":{"block":"c", "pin":"n"}, "points":[{"x":-80,"y":-130},{"x":160,"y":-130}]},
-    {"id":"w8", "from":{"block":"c", "pin":"n"}, "to":{"block":"r", "pin":"n"}, "points":[{"x":160,"y":-130},{"x":340,"y":-130}]},
-    {"id":"w9", "from":{"block":"sw", "pin":"n"}, "to":{"block":"g", "pin":"p"}}
+    {"id":"w5", "from":{"block":"c", "pin":"p"}, "to":{"block":"r", "pin":"p"}, "points":[{"x":160, "y":170}, {"x":340, "y":170}]},
+    {"id":"w6", "from":{"block":"v", "pin":"n"}, "to":{"block":"q", "pin":"S"}, "points":[{"x":-440, "y":-160}, {"x":-80, "y":-160}]},
+    {"id":"w7", "from":{"block":"q", "pin":"S"}, "to":{"block":"c", "pin":"n"}, "points":[{"x":-80, "y":-160}, {"x":160, "y":-160}]},
+    {"id":"w8", "from":{"block":"c", "pin":"n"}, "to":{"block":"r", "pin":"n"}, "points":[{"x":160, "y":-160}, {"x":340, "y":-160}]},
+    {"id":"w9", "from":{"block":"q", "pin":"S"}, "to":{"block":"g", "pin":"p"}},
+    {"id":"w10", "from":{"block":"pulse", "pin":"p"}, "to":{"block":"q", "pin":"G"}},
+    {"id":"w11", "from":{"block":"pulse", "pin":"n"}, "to":{"block":"q", "pin":"S"}, "points":[{"x":-220, "y":-160}, {"x":-80, "y":-160}]}
   ]
 }

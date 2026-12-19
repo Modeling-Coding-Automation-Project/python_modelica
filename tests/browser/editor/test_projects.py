@@ -2,9 +2,68 @@
 
 import json
 
+import pytest
+
 from src.python_modelica.simulations.settings import DEFAULT_SETTINGS
 from tests.browser.editor.helpers import MODULE, generated_parameters, load_rc
 from tests.browser.helpers import choose_example, expect, file_command
+
+
+def test_open_refreshes_current_folder_and_clears_missing_project(page, server):
+    file_command(page, "open")
+    page.locator("#folders button", has_text="作業").click()
+    expect(page.locator("#path")).to_contain_text("作業")
+
+    folder = server[0] / "作業/外部追加"
+    folder.mkdir()
+    diagram = folder / "diagram.json"
+    diagram.write_text(json.dumps(dict(version=1, blocks=[], connections=[], settings=DEFAULT_SETTINGS)))
+    entry = page.locator("#folders button", has_text=folder.name)
+    expect(entry).to_have_count(0)
+    page.click("#refresh-folders")
+    expect(entry).to_contain_text("diagram.json")
+    entry.click()
+    expect(page.locator("#submit")).to_be_enabled()
+
+    page.get_by_role("button", name="更新", exact=True).click()
+    expect(page.locator("#folders .chosen span")).to_have_text(folder.name)
+    expect(page.locator("#submit")).to_be_enabled()
+
+    diagram.unlink()
+    page.click("#refresh-folders")
+    expect(entry).to_have_text(folder.name)
+    expect(page.locator("#path")).to_contain_text("作業")
+    expect(page.locator("#folders .chosen")).to_have_count(0)
+    expect(page.locator("#submit")).to_be_disabled()
+    folder.rmdir()
+    page.click("#refresh-folders")
+    expect(page.locator("#refresh-folders")).to_be_enabled()
+    expect(entry).to_have_count(0)
+
+
+@pytest.mark.parametrize("action", ["new", "save", "saveAs", "run"])
+def test_refresh_destination_keeps_folder_and_project_name(page, server, action):
+    if action == "run":
+        page.click("#run")
+    else:
+        file_command(page, action)
+    page.locator("#folders button", has_text="作業").click()
+    expect(page.locator("#path")).to_contain_text("作業")
+    page.fill("#dirname", "入力途中")
+    refresh = page.get_by_role("button", name="更新", exact=True)
+    folder = server[0] / "作業" / f"保存先-{action}"
+    entry = page.locator("#folders button", has_text=folder.name)
+    folder.mkdir()
+    expect(entry).to_have_count(0)
+    refresh.click()
+    expect(entry).to_be_visible()
+    folder.rmdir()
+    refresh.click()
+    expect(refresh).to_be_enabled()
+    expect(entry).to_have_count(0)
+    expect(page.locator("#path")).to_contain_text("作業")
+    expect(page.locator("#dirname")).to_have_value("入力途中")
+    expect(page.locator("#submit")).to_be_enabled()
 
 
 def test_project_round_trip(page, server):
@@ -78,7 +137,7 @@ def test_import_previews_controller_code_as_text_before_loading(page, server):
     expect(page.locator("#canvas .block")).to_have_count(0)
     page.set_input_files("#import-input", file)
     page.click("#import-code")
-    expect(page.locator("#canvas .block")).to_have_count(7)
+    expect(page.locator("#canvas .block")).to_have_count(8)
     page.keyboard.press("Control+s")
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
@@ -125,7 +184,8 @@ def test_simulation_settings_and_initial_values(page, server):
     expect(page.locator("#status")).to_contain_text("保存済み")
     data = json.loads((server[0] / "計算条件/diagram.json").read_bytes())
     assert data["settings"] == {"time_step": 0.002, "end_time": 2, "solver": "euler"}
-    assert data["blocks"][4]["initial"] == {"v": -1.5, "i": 0.2}
+    capacitor = next(b for b in data["blocks"] if b["name"] == "C1")
+    assert capacitor["initial"] == {"v": -1.5, "i": 0.2}
 
     file_command(page, "close")
     expect(solver).to_have_count(0)

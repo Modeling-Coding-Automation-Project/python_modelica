@@ -1,0 +1,492 @@
+"""Inspect the saved model, then replay the same project without reloading the tab."""
+
+import json
+import math
+
+import pytest
+
+from src.python_modelica.projects import ProjectStore
+from src.python_modelica.simulations import runner
+from tests import ROOT
+from tests.browser.helpers import expect
+from tests.support.circuits import circuit
+
+
+@pytest.mark.parametrize("shape", [0, 1, 2, None], ids=["box", "cylinder", "ellipsoid", "plane"])
+def test_switch_contact_geometry_on_and_off(page, server, shape):
+    other, pin = ("Body2", "frame_a") if shape is not None else ("Fixed1", "frame_b")
+    diagram = circuit("Body1", other, "ContactForce1", wires=[
+        ("Body1.frame_a", "ContactForce1.frame_a"),
+        (f"{other}.{pin}", "ContactForce1.frame_b"),
+    ])
+    if shape is not None:
+        for body in diagram["blocks"][:2]:
+            body["parameters"].update(shape=shape, lengthY=1.5, lengthZ=.75)
+        diagram["blocks"][1]["initial"] = {"x": 2}
+    path = f"show-geometry-{shape}"
+    ProjectStore(server[0]).create("", path, diagram)
+    page.goto(server[3] + "?path=" + path)
+    button = page.locator("#proxies")
+    expect(button).to_be_visible()
+    expect(button).to_have_attribute("aria-pressed", "false")
+    viewport = page.locator("#viewport")
+    initial = viewport.screenshot()
+    button.click()
+    expect(button).to_have_attribute("aria-pressed", "true")
+    assert viewport.screenshot() != initial
+    button.click()
+    assert viewport.screenshot() == initial
+
+
+def test_body_checkboxes_hide_solids_and_contact_outlines_and_skip_picking(page, server):
+    data = circuit("Body1", "Body2", "ContactForce1", wires=[
+        ("Body1.frame_a", "ContactForce1.frame_a"), ("Body2.frame_a", "ContactForce1.frame_b"),
+    ])
+    data["blocks"][1]["initial"] = {"y": 2}
+    data["blocks"][1]["parameters"].update(red=240, blue=40)
+    store = ProjectStore(server[0])
+    saved = store.create("", "body-visibility", data)
+    page.goto(server[3] + "?path=body-visibility")
+    front = page.locator('#body-list input[value="Body1"]')
+    back = page.locator('#body-list input[value="Body2"]')
+    expect(front).to_be_checked()
+    expect(back).to_be_checked()
+
+    # Look through both boxes. Sample the face interior to distinguish a hidden
+    # solid from a change in selection outline.
+    page.click("#look-y")
+    page.click("#focus-body")
+    viewport = page.locator("#viewport")
+    rect = viewport.bounding_box()
+
+    def center():
+        return page.screenshot(clip={"x": rect["x"] + rect["width"] / 2 - 10,
+                                     "y": rect["y"] + rect["height"] / 2 - 10,
+                                     "width": 20, "height": 20})
+
+    front_color = center()
+    front.uncheck()
+    back_color = center()
+    assert back_color != front_color
+    viewport.click()
+    expect(front).not_to_be_checked()
+    expect(back).to_be_checked()
+    back.uncheck()
+    assert center() != back_color
+    expect(page.locator("#empty-model")).to_be_hidden()
+    empty = viewport.screenshot()
+    page.click("#proxies")
+    assert viewport.screenshot() == empty
+    front.check()
+    assert center() == front_color
+
+    # Newly added bodies start visible without changing the current selection.
+    data["blocks"].extend(circuit("Body3")["blocks"])
+    store.save("body-visibility", data, saved["revision"])
+    expect(page.locator('#body-list input[value="Body3"]')).to_be_checked()
+    expect(back).not_to_be_checked()
+    expect(page.locator("#pose strong")).to_have_text("Body1")
+
+
+def test_ellipsoid_picking_and_framing_use_rotated_diameters(page):
+    center, picked, distance = page.evaluate("""async () => {
+        const {Camera, poses} = await import('/static/build/mechanism-scene.js');
+        const camera = new Camera();
+        camera.pitch = camera.yaw = 0;
+        // Rotate 90 degrees around Z so the longest diameter runs across the screen.
+        const q = Math.SQRT1_2;
+        const body = {name: 'Ball', shape: 'sphere', size: [4, 2, 1],
+                      position: [1, -2, -0.5], quaternion: [q, 0, 0, q]};
+        const scene = {bodies: [body], time: [], frames: []};
+        const bodies = poses(scene, 0);
+        const scale = camera.distance * camera.tangent;
+        const pick = (x, y) => camera.pick(bodies, x / scale, y / scale);
+        const picked = [pick(0, 0), pick(1.8, 0), pick(0, 0.6), pick(1.8, 0.45)];
+        camera.fit(scene);
+        return [bodies[0].center, picked, camera.distance];
+    }""")
+    assert center == pytest.approx([0, 0, 0])
+    # The last ray passes through a corner of the bounding box outside the ellipsoid.
+    assert picked == ["Ball", "Ball", "", ""]
+    assert distance == pytest.approx(1 + 4 * 0.65 / math.tan(math.pi / 8))
+
+
+def test_camera_flight_follows_view_direction(page):
+    down, back, up, right, vertical = page.evaluate("""async () => {
+        const {Camera} = await import('/static/build/mechanism-scene.js');
+        const camera = new Camera();
+        function move(forward, right, up) {
+            const before = camera.eye;
+            camera.fly(forward, right, up, 2);
+            return camera.eye.map((v, i) => v - before[i]);
+        }
+        camera.yaw = Math.PI / 2;
+        camera.pitch = -Math.PI / 6;
+        const down = move(1, 0, 0), back = move(-1, 0, 0);
+        camera.pitch = Math.PI / 6;
+        return [down, back, move(1, 0, 0), move(0, 1, 0), move(0, 0, 1)];
+    }""")
+    # Facing +Y at 30 degrees below horizontal, a 2 m advance descends 1 m.
+    assert down == pytest.approx([0, math.sqrt(3), -1])
+    assert back == pytest.approx([0, -math.sqrt(3), 1])
+    assert up == pytest.approx([0, math.sqrt(3), 1])
+    assert right == pytest.approx([2, 0, 0])
+    assert vertical == pytest.approx([0, 0, 2])
+
+
+def test_world_axis_views_preserve_eye_and_zoom(page):
+    views = page.evaluate("""async () => {
+        const {Camera} = await import('/static/build/mechanism-scene.js');
+        const camera = new Camera();
+        camera.target = [3, -2, 7];
+        camera.distance = 13;
+        camera.turn(20, -30, false);
+        const eye = camera.eye;
+        return ['X', 'Y', 'Z'].flatMap(axis => [1, -1].map(sign => {
+            camera.lookAlong(axis, sign);
+            const [right, up, forward] = camera.basis;
+            const shift = camera.eye.map((v, i) => v - eye[i]);
+            return {forward, right, up, shift, distance: camera.distance};
+        }));
+    }""")
+    directions = ([1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1])
+    for view, axis in zip(views, directions, strict=True):
+        assert view["forward"] == axis
+        assert view["shift"] == pytest.approx([0, 0, 0])
+        assert view["distance"] == 13
+    # Both vertical views keep the preceding horizontal heading and a valid up vector.
+    assert views[4]["right"] == views[5]["right"] == views[3]["right"]
+    assert views[4]["up"] == [0, 1, 0]
+    assert views[5]["up"] == [0, -1, 0]
+
+
+def test_world_axis_buttons_turn_off_follow_and_redraw_compass(page, server):
+    ProjectStore(server[0]).create("", "axis-view", circuit("Body1"))
+    page.goto(server[3] + "?path=axis-view")
+    page.set_viewport_size({"width": 390, "height": 740})
+    follow = page.locator("#follow")
+    views = set()
+    for label in ("+X", "−X", "+Y", "−Y", "+Z", "−Z"):
+        follow.click()
+        expect(follow).to_have_attribute("aria-pressed", "true")
+        button = page.get_by_role("button", name=f"ワールド座標系の {label} 方向を向く")
+        expect(button).to_have_text(label)
+        expect(button).to_be_in_viewport(ratio=1)
+        button.click()
+        expect(follow).to_have_attribute("aria-pressed", "false")
+        views.add(page.locator("#compass").evaluate("canvas => canvas.toDataURL()"))
+    assert len(views) == 6
+
+
+def markers(page):
+    return page.locator("#joint-markers").evaluate("canvas => canvas.toDataURL()")
+
+
+def test_nested_subsystem_checkboxes_control_only_their_descendants(page, server):
+    def subsystem(name, diagram):
+        del diagram["settings"]
+        return dict(id=name, name=name, type="Subsystem", parameters={}, diagram=diagram,
+                    x=0, y=0, rotation=0)
+
+    axis = circuit("Body1", "Revolute1", "WorldForce1", wires=[
+        ("Revolute1.frame_b", "Body1.frame_a"), ("Body1.frame_a", "WorldForce1.frame_b"),
+    ])
+    # Reuse the same local name at three locations, including a sibling with a common prefix.
+    arm, other = circuit("Body2"), circuit("Body3")
+    arm["blocks"][0].update(name="Body1", initial={"x": -2})
+    other["blocks"][0].update(name="Body1", initial={"x": 2})
+    arm["blocks"].append(subsystem("Axis", axis))
+    data = circuit()
+    data["settings"].update(time_step=.01, end_time=.1, gravity=0)
+    data["blocks"] = [subsystem("Arm", arm), subsystem("Arm2", other)]
+    ProjectStore(server[0]).create("", "parts-tree", data)
+    page.goto(server[3] + "?path=parts-tree")
+
+    parent = page.locator('details.part-subsystem[data-path="Arm"]')
+    child = parent.locator('details.part-subsystem[data-path="Arm.Axis"]')
+    sibling = page.locator('details.part-subsystem[data-path="Arm2"]')
+    parent_box = parent.locator(":scope > summary input")
+    heading = child.locator(":scope > summary")
+    child_box = heading.locator("input")
+    body = parent.locator('input[value="Arm.Body1"]')
+    link = child.locator('input[value="Arm.Axis.Body1"]')
+    joint = child.locator('input[value="Arm.Axis.Revolute1"]')
+    force = child.locator('input[value="Arm.Axis.WorldForce1"]')
+    independent = sibling.locator('input[value="Arm2.Body1"]')
+    expect(heading).to_contain_text("Axis")
+    expect(heading).not_to_contain_text("Arm.Axis")
+    expect(child.get_by_text("Body1", exact=True)).to_be_visible()
+    for box in (body, link, independent):
+        expect(box).to_be_checked()
+    expect(joint).not_to_be_checked()
+    expect(force).not_to_be_checked()
+    expect(child_box).to_have_js_property("indeterminate", True)
+    expect(parent_box).to_have_js_property("indeterminate", True)
+    expect(sibling.locator(":scope > summary input")).to_be_checked()
+    empty = markers(page)
+
+    # Folding is independent of selection. A parent still controls hidden rows.
+    expect(link).to_be_visible()
+    heading.press("Enter")
+    expect(link).to_be_hidden()
+    expect(link).to_be_checked()
+    parent_box.click()
+    for box in (parent_box, child_box, body, link, joint, force):
+        expect(box).to_be_checked()
+    expect(page.locator("#part-details .part-pose")).to_have_count(5)
+    assert markers(page) != empty
+
+    # The same project receives new results without resetting the tree.
+    runner.run(server[0] / "parts-tree")
+    expect(page.locator("#play")).to_be_enabled()
+    expect(parent_box).to_be_checked()
+    expect(link).to_be_hidden()
+    heading.press("Space")
+    expect(link).to_be_visible()
+    expect(page.locator("#time")).to_have_text("0.000 s")
+
+    child_box.uncheck()
+    expect(body).to_be_checked()
+    expect(parent_box).to_have_js_property("indeterminate", True)
+    assert markers(page) == empty
+    child_box.check()
+    expect(parent_box).to_be_checked()
+    parent_box.uncheck()
+    for box in (body, link, joint, force, child_box):
+        expect(box).not_to_be_checked()
+    expect(independent).to_be_checked()
+    expect(page.locator("#part-details .part-pose")).to_have_count(1)
+    link.check()
+    expect(child_box).to_have_js_property("indeterminate", True)
+    expect(parent_box).to_have_js_property("indeterminate", True)
+
+    # A pick in the 3D view reveals the selected body's full path.
+    page.click("#focus-body")
+    heading.click()
+    parent.locator(":scope > summary").click()
+    expect(link).to_be_hidden()
+    page.click("#viewport")
+    expect(link).to_be_visible()
+    expect(page.locator("#pose strong")).to_have_text("Arm.Axis.Body1")
+
+
+def test_joint_selection_and_world_poses_follow_playback(page, server):
+    data = json.loads((ROOT / "src/python_modelica/examples/double_pendulum.json").read_bytes())
+    data["settings"]["end_time"] = 0.5
+    ProjectStore(server[0]).create("", "joint-preview", data)
+    page.goto(server[3] + "?path=joint-preview")
+    parts = page.locator("#parts")
+    body = parts.locator('input[value="Body1"]')
+    first = parts.locator('input[value="Revolute1"]')
+    second = parts.locator('input[value="Revolute2"]')
+    name = parts.locator("#pose strong")
+    position = parts.locator("#pose .position")
+    quaternion = parts.locator("#pose .quaternion")
+    details = parts.locator("#part-details .part-pose")
+    expect(body).to_be_checked()
+    expect(name).to_have_text("Body1")
+    parts.locator('input[value="Body2"]').uncheck()
+
+    empty = markers(page)
+    first.check()
+    expect(name).to_have_text("Revolute1")
+    expect(position).to_have_text("0.0000, 0.0000, 1.5000 m")
+    expect(quaternion).to_have_text("0.8660, 0.0000, -0.5000, 0.0000")
+    assert markers(page) != empty
+    second.check()
+    expect(body).to_be_checked()
+    expect(first).to_be_checked()
+    expect(name).to_have_text("Revolute2")
+    expect(details).to_have_count(3)
+    expect(details.first).to_have_attribute("aria-current", "true")
+    # The second frame is downstream of the first rotation and upstream of its rod's mount.
+    expect(position).to_have_text("0.5196, 0.0000, 1.2000 m")
+    expect(quaternion).to_have_text("0.9659, 0.0000, 0.2588, 0.0000")
+    both = markers(page)
+    first.uncheck()
+    expect(name).to_have_text("Revolute2")
+    assert markers(page) != both
+    first.check()
+    parts.locator(".part-name").filter(has_text="Revolute2").click()
+    expect(second).to_be_checked()
+    expect(name).to_have_text("Revolute2")
+
+    runner.run(server[0] / "joint-preview")
+    expect(page.locator("#play")).to_be_enabled()
+    expect(parts.locator('input[value="Body2"]')).not_to_be_checked()
+    expect(first).to_be_checked()
+    expect(second).to_be_checked()
+    expect(name).to_have_text("Revolute2")
+    before_seek = markers(page)
+    page.locator("#seek").fill("0.25")
+    expect(position).not_to_have_text("0.5196, 0.0000, 1.2000 m")
+    expect(quaternion).not_to_have_text("0.9659, 0.0000, 0.2588, 0.0000")
+    assert markers(page) != before_seek
+    page.click("#follow")
+    expect(page.locator("#follow")).to_have_attribute("aria-pressed", "true")
+    # Tracking puts the selected joint's origin at the center of the viewport.
+    # The projection must stay aligned when the parts pane changes the aspect ratio.
+    for expanded in (False, True):
+        page.click("#toggle-parts")
+        expect(page.locator("#toggle-parts")).to_have_attribute("aria-expanded", str(expanded).lower())
+        page.wait_for_function("""() => {
+            const canvas = document.querySelector('#joint-markers');
+            const viewport = document.querySelector('#viewport');
+            const width = viewport.clientWidth * Math.min(2, devicePixelRatio);
+            const center = canvas.getContext('2d').getImageData(canvas.width/2, canvas.height/2, 1, 1);
+            return canvas.width === Math.round(width) && center.data[3] === 255;
+        }""")
+    expect(name).to_have_text("Revolute2")
+    second.uncheck()
+    first.uncheck()
+    expect(name).to_have_text("Body1")
+    assert markers(page) == empty
+    body.uncheck()
+    expect(details).to_have_count(0)
+    expect(page.locator("#focus-body")).to_be_disabled()
+    expect(page.locator("#follow")).to_be_disabled()
+
+
+def test_force_and_torque_application_points_follow_playback(page, server):
+    data = json.loads((ROOT / "documents/guides/multibody.json").read_bytes())
+    data["settings"]["end_time"] = 0.5
+    ProjectStore(server[0]).create("", "source-preview", data)
+    page.goto(server[3] + "?path=source-preview")
+    parts = page.locator("#parts")
+    force = parts.locator('#source-list input[value="WorldForce1"]')
+    torque = parts.locator('#source-list input[value="WorldTorque1"]')
+    hinge = parts.locator('input[value="Revolute1"]')
+    position = parts.locator("#pose .position")
+    vector = parts.locator("#pose .vector")
+    parts.locator('input[value="Body1"]').uncheck()
+    parts.locator('input[value="Body2"]').uncheck()
+    empty = markers(page)
+    force.check()
+    expect(position).to_have_text("-1.5000, -0.4000, 1.8000 m")
+    expect(vector).to_have_text("1.1000, 0.0000, 0.0000 N")
+    assert markers(page) != empty
+    torque.check()
+    expect(force).to_be_checked()
+    expect(position).to_have_text("-0.9000, -0.1600, 1.8000 m")
+    expect(vector).to_have_text("0.0000, 0.2200, 0.0000 N·m")
+
+    runner.run(server[0] / "source-preview")
+    expect(page.locator("#play")).to_be_enabled()
+    before_seek = markers(page)
+    page.locator("#seek").fill("0.25")
+    expect(position).not_to_have_text("-0.9000, -0.1600, 1.8000 m")
+    expect(vector).to_have_text("0.0000, 0.2200, 0.0000 N·m")
+    assert markers(page) != before_seek
+
+    # The hinge and torque share frame_b. Showing the hinge must keep the torque visible.
+    torque_position = position.text_content()
+    hinge.check()
+    expect(position).to_have_text(torque_position)
+    shared = markers(page)
+    torque.uncheck()
+    expect(hinge).to_be_checked()
+    assert markers(page) != shared
+    hinge.uncheck()
+    expect(position).not_to_have_text("-1.5000, -0.4000, 1.8000 m")
+    force.uncheck()
+    assert markers(page) == empty
+    expect(page.locator("#focus-body")).to_be_disabled()
+
+
+def test_source_marker_at_zero_load_and_held_controller_values(page, server):
+    data = circuit("Body1", "WorldForce1", wires=[("Body1.frame_a", "WorldForce1.frame_b")])
+    data["blocks"][1]["controller"] = {"write": ["fx"]}
+    data["controller_code"] = "WorldForce1_fx = time * 100"
+    data["settings"].update(time_step=.01, end_time=.02, gravity=0)
+    ProjectStore(server[0]).create("", "variable-load", data)
+    runner.run(server[0] / "variable-load")
+    page.goto(server[3] + "?path=variable-load")
+    expect(page.locator("#play")).to_be_enabled()
+    empty = markers(page)
+    page.check('#source-list input[value="WorldForce1"]')
+    vector = page.locator("#pose .vector")
+    expect(vector).to_have_text("0.0000, 0.0000, 0.0000 N")
+    assert markers(page) != empty
+    # The mounting frame moves continuously, the commanded force changes only at samples.
+    page.locator("#seek").fill("0.015")
+    expect(vector).to_have_text("1.0000, 0.0000, 0.0000 N")
+    page.locator("#seek").fill("0.02")
+    expect(vector).to_have_text("2.0000, 0.0000, 0.0000 N")
+
+
+def test_live_mechanism_and_camera(page, server):
+    store = ProjectStore(server[0])
+    data = json.loads((ROOT / "documents/guides/multibody.json").read_bytes())
+    saved = store.create("", "motion-preview", data)
+    page.goto(server[3] + "?path=motion-preview")
+    expect(page.locator("#status")).to_contain_text("初期姿勢")
+    expect(page.locator("#empty-model")).to_be_hidden()
+    expect(page.locator("#play")).to_be_disabled()
+    parts = page.locator("#parts #part-list")
+    expect(parts.locator('input[value="Body1"]')).to_be_checked()
+    expect(parts.locator('input[value="Body2"]')).to_be_checked()
+    viewport = page.locator("#viewport")
+    parts.locator(".part-name").filter(has_text="Body2").click()
+    expect(parts.locator("input:checked")).to_have_count(2)
+    active = page.locator("#parts #pose")
+    expect(active.locator("strong")).to_have_text("Body2")
+    original = viewport.screenshot()
+    page.keyboard.press("f")
+    focused = viewport.screenshot()
+    assert focused != original
+    page.keyboard.press("o")
+    assert viewport.screenshot() != focused
+    speed = page.locator("#camera-speed")
+    expect(speed).to_have_value("2")
+    viewport.hover()
+    page.mouse.down(button="right")
+    page.mouse.wheel(0, -100)
+    expect(speed).to_have_value("5")
+    page.keyboard.down("w")
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    page.keyboard.up("w")
+    page.mouse.up(button="right")
+    moved = viewport.screenshot()
+    page.keyboard.press("o")
+    assert viewport.screenshot() != moved
+
+    # Use a patch of the world grid away from the bodies to detect camera jumps.
+    def grid_view():
+        rect = viewport.bounding_box()
+        return page.screenshot(clip={"x": rect["x"] + 20, "y": rect["y"] + rect["height"] / 2,
+                                     "width": 150, "height": 100})
+
+    # Save a change in another client while the 3D viewer remains open.
+    parts.locator('input[value="Body1"]').uncheck()
+    before_save = grid_view()
+    data["blocks"][-1]["parameters"].update(shape=2, lengthZ=1.6, red=100)
+    saved = store.save("motion-preview", data, saved["revision"])
+    expect(active.locator(".dimensions")).to_contain_text("1.6")
+    expect(parts.locator('input[value="Body1"]')).not_to_be_checked()
+    expect(active.locator(".swatch")).to_have_css("background-color", "rgb(100, 124, 40)")
+    assert grid_view() == before_save
+    quaternion = active.locator(".quaternion")
+    initial = quaternion.text_content()
+    runner.run(server[0] / "motion-preview")
+    expect(page.locator("#play")).to_be_enabled()
+    page.locator("#seek").fill("1")
+    expect(page.locator("#time")).to_have_text("1.000 s")
+    expect(quaternion).not_to_have_text(initial)
+    page.click("#play")
+    expect(page.locator("#time")).not_to_have_text("1.000 s")
+    page.click("#stop")
+    expect(page.locator("#time")).to_have_text("0.000 s")
+    expect(quaternion).to_have_text(initial)
+
+    # A save also keeps the camera steady when the tracked body's center changes.
+    page.click("#follow")
+    before_save = grid_view()
+    data["blocks"][-1]["parameters"].update(shape=0, lengthZ=1.1)
+    store.save("motion-preview", data, saved["revision"])
+    expect(page.locator("#play")).to_be_disabled()
+    expect(page.locator("#status")).to_contain_text("初期姿勢")
+    expect(active.locator(".dimensions")).to_contain_text("1.1")
+    expect(page.locator("#follow")).to_have_attribute("aria-pressed", "true")
+    assert grid_view() == before_save
+    page.click("#fit")
+    assert grid_view() != before_save

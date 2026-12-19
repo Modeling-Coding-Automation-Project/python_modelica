@@ -1,0 +1,96 @@
+"""Choose independent 1D motions before rendering the standalone SymPy model."""
+
+from collections import Counter, defaultdict
+
+
+def plan_motions(parts):
+    """Build a spanning tree from fixed and rigid joints, drives and compliant links.
+
+    Each edge stores (position, speed) of one block, or zero for a rigid
+    connection. A second path between two nodes is a measurement of the
+    same motion, not an additional pair of independently integrated states.
+    """
+    parent = {}
+    tree = defaultdict(list)
+    origin = None
+
+    def root(node):
+        parent.setdefault(node, node)
+        while parent[node] != node:
+            parent[node] = parent[parent[node]]
+            node = parent[node]
+        return node
+
+    def connect(p, n, motion=None):
+        a, b = root(p), root(n)
+        if a == b:
+            return False
+        parent[a] = b
+        tree[n].append((p, motion, 1))
+        tree[p].append((n, motion, -1))
+        return True
+
+    edges = []
+    terminals = Counter(node for part in parts for node in part["pins"].values())
+    for part in parts:
+        kind, pins = part["type"], part["pins"]
+        fields = ("s", "v", "f") if part["domain"] == "translational" else ("phi", "w", "tau")
+        part["position"], part["speed"], part["effort"] = fields
+        part["rigid"] = kind in ("Mass", "Inertia")
+        if kind == "DCMotor":
+            # An unconnected mount is fixed, including behind a dangling routing port.
+            support = pins["support"]
+            if terminals[support] == 1:
+                connect(support, origin)
+                part["implicit_reference"] = support
+            edges.append((1, pins["flange"], support, part))
+            continue
+        p, n = pins["p"], pins.get("n")
+        if kind.endswith("Reference"):
+            connect(p, origin)
+        elif kind.endswith("FreeEnd"):
+            root(p)
+        else:
+            if part["rigid"]:
+                connect(p, n)
+                n = origin  # A mass accelerates in the inertial frame.
+            if kind.endswith("VelocitySource"):
+                priority = 0  # Prescribed speeds override initial velocities.
+            elif part["rigid"] or kind.endswith("MultibodyInterface"):
+                priority = 1
+            elif kind.endswith("Inerter"):
+                priority = 2
+            elif kind.endswith("Spring"):
+                priority = 3
+            else:
+                priority = 4
+            edges.append((priority, p, n, part))
+
+    for _, p, n, part in sorted(edges, key=lambda edge: edge[0]):
+        connect(p, n, part)
+
+    # Choose one datum on each floating interface network. Its ground supplies
+    # the reaction, just as an explicit reference on this node would.
+    for part in parts:
+        if part["type"].endswith("MultibodyInterface") and connect(part["pins"]["n"], origin):
+            part["implicit_reference"] = part["pins"]["n"]
+
+    # Emit each node after its predecessor. A floating assembly without a
+    # reference or mass retains a free coordinate for the solver to diagnose.
+    motions = []
+    seen = set()
+    for start in (origin, *parent):
+        if start in seen:
+            continue
+        seen.add(start)
+        if start is not origin:
+            motions.append((start, None, None, 0))
+        todo = [start]
+        while todo:
+            node = todo.pop()
+            for child, motion, sign in tree[node]:
+                if child not in seen:
+                    seen.add(child)
+                    motions.append((child, node, motion, sign))
+                    todo.append(child)
+    return motions

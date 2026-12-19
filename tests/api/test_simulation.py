@@ -1,7 +1,8 @@
 """Exercise Python execution through the same project endpoint as the editor."""
 
-import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from time import monotonic, sleep
 
 import numpy as np
 import pytest
@@ -43,6 +44,8 @@ def test_run_grounded_project(project):
 def test_progress_is_scoped_to_running_project_and_removed_on_failure(project, monkeypatch):
     client, folder, body = project
     (folder.parent / "other").mkdir()
+    (folder / "run.py").write_text("raise SystemExit('Failed')")
+    spawn = projects.subprocess.Popen
     snapshot = None
 
     def read(path=body["path"]):
@@ -57,14 +60,57 @@ def test_progress_is_scoped_to_running_project_and_removed_on_failure(project, m
         progress.RunProgress(snapshot).report(25, 100)
         assert read() == {"completed": 25, "total": 100}
         assert read("other") is None
-        return subprocess.CompletedProcess(args, 1, "", "Failed")
+        return spawn(args, env=env, **kwargs)
 
-    monkeypatch.setattr(projects.subprocess, "run", failed_run)
+    monkeypatch.setattr(projects.subprocess, "Popen", failed_run)
     assert read() is None
     assert client.post("/api/projects/run", json=body).status_code == 422
     assert read() is None
     assert snapshot is not None and not snapshot.exists()
     assert client.get("/api/projects/progress?path=..").status_code == 400
+
+
+def test_cancel_stops_only_the_matching_run_and_keeps_previous_result(project):
+    client, folder, body = project
+    cancel = "/api/projects/cancel"
+    target = {"path": body["path"], "runId": "current"}
+    assert client.post(cancel, json=target).json == {"cancelled": False}
+    (folder.parent / "other").mkdir()
+    archive = folder / "result.npz"
+    archive.write_bytes(b"previous")
+    (folder / "run.py").write_text(
+        "from pathlib import Path\n"
+        "import os, time\n"
+        f"Path(os.environ[{progress.RESULT_ENV!r}]).write_bytes(b'partial')\n"
+        "Path('running').touch()\n"
+        "time.sleep(10)\n"
+    )
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        worker = client.application.test_client()
+        pending = pool.submit(worker.post, "/api/projects/run", json={**body, **target})
+        deadline = monotonic() + 5
+        while not (folder / "running").exists():
+            assert not pending.done() and monotonic() < deadline
+            sleep(.01)
+        assert client.get("/api/folders", query_string={"path": body["path"]}).json["folders"] == []
+        for other in ({**target, "path": "other"}, {**target, "runId": "previous"}):
+            assert client.post(cancel, json=other).json == {"cancelled": False}
+        response = client.post(cancel, json=target)
+        assert response.status_code == 200 and response.json == {"cancelled": True}
+        result = pending.result(timeout=3)
+        assert result.status_code == 200 and result.json == {"cancelled": True}
+
+    assert archive.read_bytes() == b"previous"
+    assert not list(folder.glob(".pm-run-*"))
+    assert client.post(cancel, json=target).json == {"cancelled": False}
+    current = client.get("/api/projects", query_string={"path": body["path"]}).json
+    assert client.put("/api/projects", json=current).status_code == 200
+
+
+def test_cancel_requires_project_and_run_id(project):
+    client, _, body = project
+    for invalid in ({"runId": "current"}, body, {**body, "runId": ""}, {**body, "runId": 1}):
+        assert client.post("/api/projects/cancel", json=invalid).status_code == 400
 
 
 def test_progress_throttles_updates_and_always_reports_the_last_step(tmp_path, monkeypatch):
@@ -88,7 +134,7 @@ def test_run_rejects_stale_revisions_and_invalid_paths(project, monkeypatch):
     def unexpected_run(*args, **kwargs):
         pytest.fail("Invalid project reached the Python process")
 
-    monkeypatch.setattr(projects.subprocess, "run", unexpected_run)
+    monkeypatch.setattr(projects.subprocess, "Popen", unexpected_run)
     url = "/api/projects/run"
     assert client.post(url, json={**body, "revision": "old"}).status_code == 409
     (folder.parent / "alias").symlink_to(folder, target_is_directory=True)
@@ -107,15 +153,17 @@ def test_run_reports_stderr_and_releases_project(project, monkeypatch):
     client, folder, body = project
     url = "/api/projects/run"
     message = "Traceback ...\nValueError: 電圧を確認してください"
+    (folder / "run.py").write_text(f"raise SystemExit({message!r})", encoding="utf-8")
+    spawn = projects.subprocess.Popen
 
     def fail_run(args, *, cwd, **kwargs):
         assert args[-1] == "run.py" and cwd == folder
         assert client.post(url, json=body).status_code == 409
         current = client.get("/api/projects", query_string={"path": body["path"]}).json
         assert client.put("/api/projects", json=current).status_code == 409
-        return subprocess.CompletedProcess(args, 1, "", message + "\n")
+        return spawn(args, cwd=cwd, **kwargs)
 
-    monkeypatch.setattr(projects.subprocess, "run", fail_run)
+    monkeypatch.setattr(projects.subprocess, "Popen", fail_run)
     response = client.post(url, json=body)
     assert response.status_code == 422 and response.json == {"error": message}
     current = client.get("/api/projects", query_string={"path": body["path"]}).json

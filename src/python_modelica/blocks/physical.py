@@ -1,22 +1,48 @@
 """Translate a multi-domain connection graph to a standalone SymPy module."""
 
 import builtins
+from collections import defaultdict
 import keyword
 import unicodedata
 
 from ..codegen import render_module
-from .electrical import COMPONENTS, validate_diagram
+from .electrical import COMPONENTS, PORT, active_blocks, physical_blocks, python_paths, validate_diagram
+from .mechanics import plan_motions
 
 
-def _components(vertices, edges):
-    """Label each connected component in vertex order, including isolated vertices."""
-    neighbors = {vertex: [] for vertex in vertices}
-    for a, b in edges:
+def _edges(diagram):
+    # Wires remain in the editable diagram. Never let several wires on an
+    # inactive terminal join otherwise independent physical nodes.
+    terminals = set()
+    for block in active_blocks(diagram):
+        if block["type"] != "Subsystem":
+            spec = PORT if block["type"] == "Port" else COMPONENTS[block["type"]]
+            terminals.update((block["id"], pin) for pin in spec["pins"])
+            continue
+        child = block["diagram"]
+        # An external pin and its corresponding internal Port are one node.
+        for port in active_blocks(child):
+            if port["type"] == "Port":
+                external = (block["id"], port["id"])
+                terminals.add(external)
+                yield external, (port["id"], "p")
+        yield from _edges(child)
+    for wire in diagram["connections"]:
+        a, b = ((wire[key]["block"], wire[key]["pin"]) for key in ("from", "to"))
+        if a in terminals and b in terminals:
+            yield a, b
+
+
+def _topology(blocks, diagram):
+    """Traverse ports as wires, numbering only nodes that have physical pins."""
+    neighbors = defaultdict(list)
+    for a, b in _edges(diagram):
         neighbors[a].append(b)
         neighbors[b].append(a)
     labels = {}
     index = 0
-    for start in neighbors:
+    pins = ((b["id"], pin) for b in blocks for pin in COMPONENTS[b["type"]]["pins"])
+    for start in pins:
         if start in labels:
             continue
         stack = [start]
@@ -28,17 +54,6 @@ def _components(vertices, edges):
                     stack.append(other)
         index += 1
     return labels
-
-
-def _topology(blocks, connections):
-    pins = [(b["id"], pin) for b in blocks for pin in COMPONENTS[b["type"]]["pins"]]
-    wires = (
-        ((w["from"]["block"], w["from"]["pin"]),
-         (w["to"]["block"], w["to"]["pin"]))
-        for w in connections
-    )
-    # Wiring determines which pins share a node. Component laws set potentials.
-    return _components(pins, wires)
 
 
 def _class_name(name: str) -> str:
@@ -63,37 +78,81 @@ def _available_name(candidate: str, used: set[str]) -> str:
     return candidate
 
 
-def render_physical_module(diagram: dict, project_name: str = "project") -> str:
-    """Render validated blocks and numbers, with a safe class name for the folder."""
-    validate_diagram(diagram)
-    blocks = diagram["blocks"]
-    node = _topology(blocks, diagram["connections"])
+def _structures(diagram, parts, project_name):
+    """Prepare matching dataclasses for the component and parameter trees."""
+    paths = python_paths(diagram)
+    # A field such as R1_parameters must not hide another field's factory.
+    used = {path.rsplit(".", 1)[-1] for path in paths.values()}
+    project = _project_identifier(project_name)
+    root = {
+        "class_name": _available_name(project + "_components", used),
+        "parameter_class": _available_name(project + "_parameters", used),
+    }
+    by_name = {part["name"]: part for part in parts}
+    groups = []
+
+    def visit(level, group, prefix):
+        children = []
+        for block in active_blocks(level):
+            kind = block["type"]
+            if kind == "Port":
+                continue
+            name = prefix + block["name"]
+            item = {"name": name, "type": kind} if kind == "Subsystem" else by_name[name]
+            # Full dotted names identify blocks. Only Python class names need
+            # flattening and disambiguation (e.g. A_B.C versus A.B_C).
+            stem = name.replace(".", "_")
+            cls = _class_name(stem)
+            item["class_name"] = cls if cls == name else _available_name(cls, used)
+            item["parameter_class"] = _available_name(stem + "_parameters", used)
+            item["path"] = paths[name]
+            item["field_name"] = paths[name].rsplit(".", 1)[-1]
+            children.append(item)
+            if kind == "Subsystem":
+                visit(block["diagram"], item, name + ".")
+        group["children"] = children
+        groups.append(group)  # Emit children before their parents' default factories.
+
+    visit(diagram, root, "")
+    return groups
+
+
+def physical_parts(diagram):
+    """Resolve the same validated node topology for code generation and 3D previews."""
+    blocks = list(physical_blocks(diagram))
+    node = _topology(blocks, diagram)
     nodes = {}
     parts = []
-    field_names = {b["name"] for b in blocks}
     for block in blocks:
         spec = COMPONENTS[block["type"]]
         pins = {pin: node[block["id"], pin] for pin in spec["pins"]}
         for pin, index in pins.items():
             nodes[index] = spec["pinDomains"][pin]
-        params = {key["name"]: block["parameters"][key["name"]]
+        params = {key["name"]: block["parameters"].get(key["name"], key["default"])
                   for key in spec["parameters"]}
-        name = block["name"]
-        field_name = name
-        if keyword.iskeyword(name) or name.startswith("__") or name == "_field":
-            field_name = _available_name("_Block_" + name, field_names)
         initial = spec["initial"] | block.get("initial", {})
         parts.append({
-            "name": name, "class_name": _class_name(name),
-            "field_name": field_name,
+            "name": block["name"],
             "type": block["type"], "modelica_class": spec["modelicaClass"],
-            "p": pins["p"], "n": pins.get("n"), "heat": pins.get("heatPort"),
-            "electrical": spec["pinDomains"]["p"] == "electrical",
+            "pins": pins,
+            "domain": next(iter(spec["pinDomains"].values())),
             "parameters": params, "initial": {k: float(v) for k, v in initial.items()},
         })
-    # A field named R1_parameters would otherwise mask R1's default factory.
-    used = {p[key] for p in parts for key in ("field_name", "class_name")}
-    aggregate = _available_name(_project_identifier(project_name) + "_parameters", used)
-    for part in parts:
-        part["parameter_class"] = _available_name(part["name"] + "_parameters", used)
-    return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, aggregate=aggregate)
+    return parts, nodes
+
+
+def mechanical_plan(parts, nodes):
+    """Include multi-domain devices in the same 1D coordinate tree as the flanges."""
+    mechanical = [part for part in parts
+                  if any(nodes[n] in ("translational", "rotational") for n in part["pins"].values())]
+    return mechanical, plan_motions(mechanical)
+
+
+def render_physical_module(diagram: dict, project_name: str = "project") -> str:
+    """Render validated blocks and numbers, with a safe class name for the folder."""
+    validate_diagram(diagram)
+    parts, nodes = physical_parts(diagram)
+    groups = _structures(diagram, parts, project_name)
+    mechanical, motions = mechanical_plan(parts, nodes)
+    return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups,
+                         mechanical=mechanical, motions=motions)

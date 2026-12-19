@@ -4,10 +4,11 @@ import pytest
 from flask import Flask
 
 from src.python_modelica import projects
+from tests.support.circuits import circuit
 
 MODULE = "diagram_to_sympy_physical.py"
 RUNNER = "run.py"
-EMPTY = {"version": 1, "blocks": [], "connections": []}
+EMPTY = circuit()
 CIRCUIT = {
     **EMPTY,
     "blocks": [
@@ -49,9 +50,12 @@ def test_round_trip_and_stale_revision(client, tmp_path):
     folder = tmp_path / "work/lab/回路 A"
     assert_project_files(folder, EMPTY)
     assert client.get("/api/folders?path=lab").json == {
-        "path": "lab", "root": str(tmp_path / "work"),
+        "path": "lab", "root": str(tmp_path / "work"), "project": False,
         "folders": [{"name": "回路 A", "project": True}],
     }
+    listing = client.get("/api/folders", query_string={"path": created.json["path"]})
+    assert listing.json["project"] is True
+    assert listing.cache_control.no_store
 
     (folder / RUNNER).write_bytes(b"")
     update = {**created.json, "diagram": CIRCUIT}
@@ -177,16 +181,33 @@ def test_generation_failure_and_read_only_operations(tmp_path, monkeypatch):
     assert attempts == ["new", "demo"]
 
 
-@pytest.mark.parametrize("has_module", [False, True])
-def test_legacy_project_generates_missing_files_only_on_save(tmp_path, has_module):
+def test_missing_settings_rejected_without_changing_files(tmp_path):
     store = projects.ProjectStore(tmp_path)
-    folder = tmp_path / "legacy"
+    diagram = CIRCUIT.copy()
+    del diagram["settings"]
+    folder = tmp_path / "incomplete"
+    folder.mkdir()
+    (folder / "diagram.json").write_text(json.dumps(diagram))
+    before = contents(folder)
+    with pytest.raises(ValueError, match="settings"):
+        store.load("incomplete")
+    assert contents(folder) == before
+    with pytest.raises(ValueError, match="settings"):
+        store.create("", "new", diagram)
+    assert not (tmp_path / "new").exists()
+    saved = store.create("", "valid", CIRCUIT)
+    with pytest.raises(ValueError, match="settings"):
+        store.save("valid", diagram, saved["revision"])
+    assert_project_files(tmp_path / "valid", CIRCUIT)
+
+
+def test_loading_a_current_diagram_does_not_generate_files_until_save(tmp_path):
+    store = projects.ProjectStore(tmp_path)
+    folder = tmp_path / "demo"
     folder.mkdir()
     (folder / "diagram.json").write_text(json.dumps(CIRCUIT))
-    if has_module:
-        (folder / MODULE).write_text("# legacy module")
     before = contents(folder)
-    loaded = store.load("legacy")
+    loaded = store.load("demo")
     assert contents(folder) == before
     store.save(**loaded)
     assert_project_files(folder, CIRCUIT)

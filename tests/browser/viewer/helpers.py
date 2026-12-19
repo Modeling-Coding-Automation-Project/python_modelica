@@ -6,3 +6,12 @@ PLOTS = "#graphs .js-plotly-plot"
 
 def signal(page, key):
     return page.locator(f'#list input[type="checkbox"][value="{key}"]')
+
+
+def plot_bounds(page, selector, index=0):
+    # The first ResizeObserver callback replaces the original SVG rect. Measure
+    # the attached plot in one frame so the drag cannot land on the header.
+    return page.wait_for_function("""([selector, index]) => {
+        const rect = document.querySelectorAll(selector)[index]?.getBoundingClientRect()
+        return rect?.width && rect.height && rect.toJSON()
+    }""", arg=[selector, index]).json_value()
