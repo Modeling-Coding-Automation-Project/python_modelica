@@ -313,8 +313,12 @@ events.addEventListener('result-request', e => {
   }).catch(error => console.warn(t('editor.viewerError'), error));
 });
 events.onmessage = e => {
-  if (dialog.open || activeField() || model.closed || files.running) return;
   const command = JSON.parse(e.data);
+  if (command.action === 'camera') {
+    if (command.path === model.path) model.camera = command.camera;
+    return;
+  }
+  if (dialog.open || activeField() || model.closed || files.running) return;
   if (command.action === 'fit') view.fit();
   if (command.action === 'tool') view.cancel(command.tool);
   if (command.action === 'select') {

@@ -460,7 +460,7 @@ function blockFields(b: Block) {
     ? quantity('param', 'k', parameterLabel(b.type, 'k') + ' (k)', dividerRatio(b.parameters), '', { readOnly: true })
     : '';
   const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'ResistorWithHeatTransfer',
-    'PulseGenerator', 'TriangleGenerator', 'MOSFET', 'DCMotor', 'Mass', 'Inertia', 'TranslationalInerter', 'RotationalInerter',
+    'PulseGenerator', 'TriangleGenerator', 'MOSFET', 'IGBT', 'DCMotor', 'Mass', 'Inertia', 'TranslationalInerter', 'RotationalInerter',
     'ForceSource', 'TorqueSource', 'TranslationalVelocitySource', 'AngularVelocitySource'].includes(b.type)
     ? `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>` : '';
   return (params ? section('editor.parameters', params + ratio + note) : '') + initialFields(b);

@@ -129,6 +129,20 @@ def test_late_reply_cannot_replace_the_next_result():
         assert pending.result(timeout=2)["path"] == PROJECT
 
 
+def test_camera_selection_is_scoped_to_the_saved_project():
+    cameras = EditorBridge().cameras
+    with ExitStack() as stack, ThreadPoolExecutor(max_workers=1) as pool:
+        tabs = [cameras.stream() for _ in range(3)]
+        for tab in tabs:
+            stack.callback(tab.close)
+            next(tab)
+        pending = pool.submit(cameras.latest, "camera-request", path="model")
+        for tab, path, active in zip(tabs, ["model", "other", "model"], [10, 30, 20], strict=True):
+            token = json.loads(next(tab).split("data: ", 1)[1])["id"]
+            cameras.reply(dict(id=token, path=path, active=active))
+        assert pending.result(timeout=2)["active"] == 20
+
+
 @pytest.mark.parametrize("latest_first", [False, True])
 def test_last_active_tab_wins_independently_of_reply_order(clients, tmp_path, latest_first):
     project(tmp_path / "other")

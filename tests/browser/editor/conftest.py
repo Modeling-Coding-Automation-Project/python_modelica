@@ -15,7 +15,7 @@ def server(tmp_path_factory):
     (root / "作業").mkdir()
     bridge = EditorBridge()
     viewer_app = create_viewer_app(root, build=False, bridge=bridge)
-    mechanism_app = create_mechanism_app(root, build=False)
+    mechanism_app = create_mechanism_app(root, build=False, bridge=bridge)
     with make_server("127.0.0.1", 0, viewer_app, threaded=True) as viewer, \
             make_server("127.0.0.1", 0, mechanism_app, threaded=True) as mechanism:
         app = create_app(root, viewer_port=viewer.server_port,

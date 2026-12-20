@@ -159,7 +159,7 @@ python work/my_elec/run.py
 
 プロジェクトフォルダ内からは `python run.py` で実行できます。`run.py` は自身のあるフォルダを [`simulations/runner.py`](../../src/python_modelica/simulations/runner.py) に渡します。ブラウザの **実行** も同じ処理を通ります。コマンドでの実行時は Flask サーバーを起動する必要はありません。
 
-`runner` は `sympy_physical_simulator.py` がないとき、または `diagram.json` と `diagram_to_sympy_physical.py` のどちらかが変わったときに数値モデルを自動生成します。同じ入力で再実行するときは生成済みの数値式を使います。[設定した間隔](#結果の記録)で結果を記録し、`result.npz` に保存します。コマンドで実行すると終了時刻、計算点数、各変数の最終値も表示します。
+`runner` は `sympy_physical_simulator.py` がないとき、または `diagram.json` のモデル情報や `diagram_to_sympy_physical.py` が変わったときに数値モデルを自動生成します。[機構ビューアの視点](diagram-format.md#機構ビューアの視点)だけを変更した場合は、生成済みの数値式を再利用します。[設定した間隔](#結果の記録)で結果を記録し、`result.npz` に保存します。コマンドで実行すると終了時刻、計算点数、各変数の最終値も表示します。
 
 内部の部品の計算結果にはサブシステム名が付きます。例えば可視化画面での `LoadA.R1.i` は、Python では `result.variables["LoadA.R1_i"]`、`result.npz` ではキー `LoadA.R1_i` に対応します。可視化には図の階層と一致する信号名が必要です。
 

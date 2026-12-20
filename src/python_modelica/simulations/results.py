@@ -2,6 +2,7 @@
 
 import stat
 from collections import OrderedDict
+from functools import lru_cache
 from pathlib import Path
 from threading import Lock
 from zipfile import BadZipFile
@@ -14,11 +15,18 @@ from ..blocks.electrical import COMPONENTS, VARIABLE_UNITS, physical_blocks, wri
 from ..blocks.multibody import QUATERNION, VARIABLES, signal_keys
 from ..editor import EditorBridge, event_response
 from ..i18n import tr
-from ..projects import ProjectStore, RevisionConflict
+from ..projects import ProjectStore, RevisionConflict, _load
 
 CHUNK_SAMPLES = 65_536  # 512 KiB of Float64 data
 _CACHE_BYTES = 256 * 1024 * 1024
 _CACHE_ENTRIES = 256
+
+
+@lru_cache(maxsize=256)
+def _model_revision(folder, file_version):
+    # A view-only save replaces diagram.json but leaves signal data valid.
+    # Recompute the model revision only when the file itself changes.
+    return _load(folder, "")["revision"]
 
 
 def _metadata(path, folder):
@@ -26,10 +34,11 @@ def _metadata(path, folder):
     diagram = (folder / "diagram.json").lstat()
     if not stat.S_ISREG(result.st_mode) or not stat.S_ISREG(diagram.st_mode):
         raise FileNotFoundError
+    model = _model_revision(folder, (diagram.st_mtime_ns, diagram.st_ino, diagram.st_size))
     return result.st_mtime_ns, {
         "path": path,
         "revision": (f"{result.st_mtime_ns}-{result.st_ino}-{result.st_size}-"
-                     f"{diagram.st_mtime_ns}-{diagram.st_ino}-{diagram.st_size}"),
+                     f"{diagram.st_mtime_ns}-{model}"),
         "stale": diagram.st_mtime_ns > result.st_mtime_ns,
     }
 
@@ -193,7 +202,7 @@ def create_results_blueprint(root: Path | ProjectStore, bridge: EditorBridge | N
         for path, folder in store.result_folders():
             try:
                 entries.append(_metadata(path, folder))
-            except OSError:
+            except (OSError, ValueError):
                 # Ignore incomplete projects and temporary files during publication.
                 continue
         entries.sort(key=lambda item: (-item[0], item[1]["path"]))

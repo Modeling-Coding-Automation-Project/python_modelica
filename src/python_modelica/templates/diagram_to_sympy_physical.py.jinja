@@ -16,6 +16,7 @@ t = sp.Symbol("t", real=True)
 {% set pulses = parts | selectattr("type", "equalto", "PulseGenerator") | list %}
 {% set triangles = parts | selectattr("type", "equalto", "TriangleGenerator") | list %}
 {% set comparators = parts | selectattr("type", "equalto", "Comparator") | list %}
+{% set igbts = parts | selectattr("type", "equalto", "IGBT") | list %}
 {% for node, domain in nodes.items() if domain in ("electrical", "thermal") %}
 {% if node in grounded %}
 _u{{ node }} = sp.S.Zero  # {{ "Ground.p.v = 0" if domain == "electrical" else "ThermalReference.p.T = 0 K" }}
@@ -25,6 +26,31 @@ _u{{ node }} = sp.Function("{{ 'u' if domain == 'electrical' else 'theta' }}{{ n
 {% endfor %}
 {% if mechanical %}
 {% include "mechanical_nodes.py.jinja" %}
+{% endif %}
+{% if igbts %}
+
+
+class _IGBTCurrent(sp.Function):
+    """Collector current of the N-channel IGBT."""
+
+    @classmethod
+    def eval(cls, voltage, gate, threshold, leakage):
+        if all(x.is_number for x in (voltage, gate, threshold, leakage)):
+            return cls._curve(voltage, gate, threshold, leakage)
+
+    @staticmethod
+    def _curve(voltage, gate, threshold, leakage):
+        # Interpolate the on-state data; use the final slope above the table.
+        curve = {{ igbt_curve }}
+        branches = [(leakage * voltage, (gate <= threshold) | (voltage <= 0))]
+        for (v0, i0), (v1, i1) in zip(curve, curve[1:]):
+            lo, hi = sp.Rational(str(v0)), sp.Rational(str(v1))
+            current = i0 + (voltage - lo) * (i1 - i0) / (hi - lo)
+            branches.append((current, voltage <= hi if i1 != curve[-1][1] else True))
+        return sp.Piecewise(*branches)
+
+    def _eval_rewrite_as_Piecewise(self, *args, **hints):
+        return self._curve(*args)
 {% endif %}
 {% if pulses or triangles %}
 
@@ -171,6 +197,11 @@ class {{ part.class_name }}:
     G: _Pin = _Pin(_u{{ part.pins.G }}, sp.S.Zero, {{ part.pins.G }})
     S: _Pin = _Pin(_u{{ part.pins.S }}, -i, {{ part.pins.S }})
     potential = (v, D.v - S.v)
+{% elif part.type == "IGBT" %}
+    C: _Pin = _Pin(_u{{ part.pins.C }}, i, {{ part.pins.C }})
+    G: _Pin = _Pin(_u{{ part.pins.G }}, sp.S.Zero, {{ part.pins.G }})
+    E: _Pin = _Pin(_u{{ part.pins.E }}, -i, {{ part.pins.E }})
+    potential = (v, C.v - E.v)
 {% elif part.type in ("IdealOpAmp", "Comparator") %}
     p: _Pin = _Pin(_u{{ part.pins.p }}, sp.S.Zero, {{ part.pins.p }})
 {% if part.type == "IdealOpAmp" %}
@@ -242,6 +273,8 @@ class {{ part.class_name }}:
         conducting = self.G.v - self.S.v > self.Vth
         conductance = sp.Piecewise((1 / self.Ron, conducting), (self.Goff, True))
         return self.i, conductance * self.v
+{% elif part.type == "IGBT" %}
+        return self.i, _IGBTCurrent(self.v, self.G.v - self.E.v, self.Vth, self.Goff)
 {% elif part.type == "IdealOpAmp" %}
         # Infinite gain in linear operation. Feedback determines the output.
         return self.p.v, self.n.v

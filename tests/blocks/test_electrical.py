@@ -68,6 +68,7 @@ def test_library_order_types_and_units():
         ]
     ] + [
         ("Modelica.Electrical.SemiconductorsAndConverters.MOSFET", "Q"),
+        ("Modelica.Electrical.SemiconductorsAndConverters.IGBT", "IGBT"),
         ("Modelica.Electrical.Servomechanisms.DCMotor", "Motor"),
     ] + [
         ("Modelica.Thermal.HeatTransfer." + path, prefix) for path, prefix in [
@@ -110,6 +111,7 @@ def test_library_order_types_and_units():
     assert units["SW"] == ["", "Ω", "S"] and units["I"] == ["A"]
     assert units["Vac"] == ["V", "Hz", "rad"] and units["Iac"] == ["A", "Hz", "rad"]
     assert units["Pulse"] == ["V", "Hz", ""] and units["Q"] == ["V", "Ω", "S"]
+    assert units["IGBT"] == ["V", "S"]
     assert units["Triangle"] == ["V", "V", "Hz"]
     assert units["OpAmp"] == [] and units["Cmp"] == ["V", "V", "V", "Ω", "V", "Hz"]
     assert units["Motor"] == ["Ω", "H", "N·m/A", "kg·m²", "s", ""]
@@ -157,6 +159,7 @@ def test_one_port_branch_and_bends(diagram):
         "IdealOpAmp": {},
         "Comparator": {"Vref": 0, "Vps": 15, "Vns": -15, "R": 1000, "Vin": 5, "f": 10},
         "MOSFET": {"Vth": 2.5, "Ron": 0.01, "Goff": 1e-8},
+        "IGBT": {"Vth": 6, "Goff": 1e-5},
         "DCMotor": {"R": 10, "L": 0.2, "k": 1, "J": 1, "timeConstant": 0, "delaySteps": 0},
         "IdealDiode": {},
         "IdealClosingSwitch": {"control": 0, "Ron": 1e-5, "Goff": 1e-5},
@@ -250,6 +253,9 @@ def test_pin_domains_and_initial_defaults():
             initial = {"v": 0, "i": 0, "T": 0, "Q_flow": 0}
         elif prefix == "Q":
             pins = {"D": "electrical", "G": "electrical", "S": "electrical"}
+            initial = {"v": 0, "i": 0}
+        elif prefix == "IGBT":
+            pins = {"C": "electrical", "G": "electrical", "E": "electrical"}
             initial = {"v": 0, "i": 0}
         elif prefix in ("OpAmp", "Cmp"):
             pins = dict.fromkeys(("p", "n", "out") if prefix == "OpAmp" else ("p", "out"), "electrical")
@@ -351,6 +357,14 @@ def test_pulse_duty_range_includes_endpoints(diagram, duty):
 ])
 def test_invalid_comparator_parameters(diagram, invalid):
     block = next(b for b in diagram["blocks"] if b["id"] == "Cmp")
+    block["parameters"].update(invalid)
+    with pytest.raises(ValueError, match=block["name"]):
+        validate_diagram(diagram)
+
+
+@pytest.mark.parametrize("invalid", [{"Vth": -1}, {"Goff": -1}, {"Ron": 1}])
+def test_invalid_igbt_parameters(diagram, invalid):
+    block = next(b for b in diagram["blocks"] if b["id"] == "IGBT")
     block["parameters"].update(invalid)
     with pytest.raises(ValueError, match=block["name"]):
         validate_diagram(diagram)

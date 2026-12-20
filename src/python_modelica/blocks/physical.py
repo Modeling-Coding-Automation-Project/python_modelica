@@ -7,6 +7,7 @@ import unicodedata
 
 from ..codegen import render_module
 from .electrical import COMPONENTS, PORT, active_blocks, physical_blocks, python_paths, validate_diagram
+from .igbt import IC, VCE
 from .mechanics import plan_motions
 
 
@@ -160,4 +161,4 @@ def render_physical_module(diagram: dict, project_name: str = "project") -> str:
     groups = _structures(diagram, parts, project_name)
     mechanical, motions = mechanical_plan(parts, nodes)
     return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups,
-                         mechanical=mechanical, motions=motions)
+                         mechanical=mechanical, motions=motions, igbt_curve=tuple(zip(VCE, IC)))

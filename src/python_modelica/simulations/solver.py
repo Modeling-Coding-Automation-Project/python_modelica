@@ -22,6 +22,7 @@ from ..blocks.diode_symbolic import (
     _IdealDiodeGap, _InverseExp, _LimitedExp, _diode_laws, _inverse_exp, _limited_exp,
 )
 from ..blocks.electrical import COMPONENTS, validate_diagram, validate_parameters
+from ..blocks.igbt import igbt_current, igbt_gaps
 from ..blocks.multibody import INTERFACES, VARIABLES as FRAME_VARIABLES, interface_joint
 from ..blocks.radiation import radiation_temperatures
 from ..blocks.radiation_symbolic import _RadiationTemperatures, isolate_radiation
@@ -38,6 +39,17 @@ _ROOT = Path(__file__).resolve().parents[3]
 
 class NonExplicitSystemError(ValueError):
     """Derivatives or algebraic variables could not be determined uniquely."""
+
+
+class _IGBTGaps(sp.Function):
+    """Values of i - v in coupled IGBT and ideal diode branches."""
+
+
+class _GapAt(sp.Function):
+    """Index a shared piecewise-linear solve after common subexpression elimination."""
+
+    def _numpycode(self, printer):
+        return f"{printer._print(self.args[0])}[{self.args[1]}]"
 
 
 class _StepCoefficient(sp.Function):
@@ -154,6 +166,36 @@ def _parameter_values(parameters):
     return values, initial
 
 
+def _switching_gaps(gaps, igbts, solution, free):
+    """Resolve i - v for the semiconductor branches of the linear network."""
+    if igbts:
+        # Gate voltages must be known independently of the active segments.
+        # Keep them symbolic so the controller can switch them at runtime.
+        switches = []
+        for op in igbts:
+            _, gate, threshold, leakage = op.args
+            drive = (gate - threshold).xreplace(solution)
+            if drive.has(*free):
+                raise NonExplicitSystemError(tr("server.nonlinearConstraints"))
+            switches.extend((drive, leakage))
+        # x = A*d + b. The second argument is y = d - x for each device.
+        matrix, rhs = sp.linear_eq_to_matrix([x.xreplace(solution) for x, _ in gaps.values()], list(gaps))
+        shared = _IGBTGaps(len(igbts), len(gaps), *switches, *matrix.row_join(-rhs))
+        return {d: _GapAt(shared, j) for j, d in enumerate(gaps)}
+
+    # Independent ideal diodes have a closed-form scalar solution.
+    arguments = {}
+    for d, (x, y) in gaps.items():
+        # x = a*d + b and y = c*d - b since x+y=d.
+        x, y = x.xreplace(solution), y.xreplace(solution)
+        b = x.xreplace({d: sp.S.Zero})
+        a, c = x.diff(d), y.diff(d)
+        if b.has(*free) or a.has(*free) or c.has(*free):
+            raise NonExplicitSystemError(tr("server.idealDiodeConstraint"))
+        arguments[d] = _IdealDiodeGap(b, a, c)
+    return arguments
+
+
 def _isolate(residuals, unknowns, values, *, thermal=False):
     """Solve simultaneously for first derivatives and algebraic variables."""
     if not unknowns:
@@ -171,15 +213,26 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
     z = {law: sp.Dummy(real=True) for law in laws}
     rows = [row.xreplace(q) for row in rows]
     rows.extend(law.args[0] - z[law] for law in laws)
+    # In a switching network, lift each IGBT current and solve the linear
+    # part once. Its on-state segment is chosen at each integration stage.
+    devices = {op for row in rows for op in row.atoms(sp.Function)
+               if op.func.__name__ == "_IGBTCurrent" and op.has(*symbols.values())}
+    igbts = {op: sp.Dummy(real=True) for op in sorted(devices, key=sp.default_sort_key)}
+    gaps = {}
+    if igbts:
+        rows = [row.xreplace(igbts) for row in rows]
+        for op, current in igbts.items():
+            d = sp.Dummy(real=True)
+            gaps[d] = (-op.args[0], current)
+            rows.append(current - op.args[0] - d)
     # For an ideal diode min(i, -v) = 0, leave d = i - v free. Unlike
     # choosing i or v, this works with both voltage and current clamps.
-    gaps = {}
     for index, row in enumerate(rows):
         if isinstance(row, sp.Min) and len(row.args) == 2:
             d = sp.Dummy(real=True)
             gaps[d] = row.args
             rows[index] = sum(row.args) - d
-    targets = [*symbols.values(), *q.values(), *z.values(), *gaps]
+    targets = [*symbols.values(), *q.values(), *z.values(), *igbts.values(), *gaps]
     try:
         solutions = sp.linsolve(rows, targets)
     except NonlinearError as exc:
@@ -222,19 +275,10 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
         raise NonExplicitSystemError(tr("server.missingThermalReference"))
     if gaps.keys() - free:
         raise NonExplicitSystemError(tr("server.idealDiodeConstraint"))
-    if free.intersection(symbols.values()):
+    if free.intersection(symbols.values()) or free.intersection(igbts.values()):
         raise NonExplicitSystemError(tr("server.undeterminedVariables"))
 
-    arguments = {}
-    for d, (x, y) in gaps.items():
-        # x = a*d + b and y = c*d - b since x+y=d. Only independent
-        # scalar constraints are supported, never coupled diode modes.
-        x, y = x.xreplace(solution), y.xreplace(solution)
-        b = x.xreplace({d: sp.S.Zero})
-        a, c = x.diff(d), y.diff(d)
-        if b.has(*free) or a.has(*free) or c.has(*free):
-            raise NonExplicitSystemError(tr("server.idealDiodeConstraint"))
-        arguments[d] = _IdealDiodeGap(b, a, c)
+    arguments = _switching_gaps(gaps, igbts, solution, free)
     for law in laws:
         argument = z[law]
         if q[law] in free and not solution[argument].has(*free):
@@ -409,6 +453,7 @@ def _compile(equations, parameters, ports, motors):
     # Give CSE plain symbols, including where a state appears in several outputs.
     inputs = {state: sp.Dummy(real=True) for state in (*states, *drives, *ports, *_motor_inputs(motors))}
     modules = [{"_Pulse": pulse_level, "_Triangle": triangle_level, "_ComparatorInput": comparator_input,
+                "_IGBTCurrent": igbt_current, "_IGBTGaps": igbt_gaps, "_GapAt": getitem,
                 "_LimitedExp": _limited_exp, "_InverseExp": _inverse_exp,
                 "_IdealDiodeGap": ideal_diode_gap,
                 "_RadiationTemperatures": radiation_temperatures, "_TemperatureAt": getitem}, "numpy"]
@@ -600,6 +645,7 @@ def _numpy_code(expressions, substitutions):
         "_Pulse": "pulse_level",
         "_Triangle": "triangle_level",
         "_ComparatorInput": "comparator_input",
+        "_IGBTCurrent": "igbt_current", "_IGBTGaps": "igbt_gaps",
         "_LimitedExp": "limited_exp", "_InverseExp": "inverse_exp",
         "_IdealDiodeGap": "ideal_diode_gap",
         "_RadiationTemperatures": "radiation_temperatures",
@@ -737,6 +783,8 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
                           for op in clocks),
         pulse_outputs="_Pulse" in output_pulses, comparator_input="_ComparatorInput" in output_pulses,
         triangle_outputs="_Triangle" in output_pulses,
+        igbt=any(op.func.__name__ in ("_IGBTCurrent", "_IGBTGaps")
+                 for expr in expressions for op in expr.atoms(sp.Function)),
         namespaces=namespaces, components=components,
         parameters=[(_member(p.name, paths), int(value) if p.name.endswith("_delaySteps") else float(value))
                     for p, value in values.items()],

@@ -185,7 +185,7 @@ export class Files {
       case 'import': input.click(); break;
       case 'export': {
         const a = document.createElement('a');
-        const url = URL.createObjectURL(new Blob([JSON.stringify(model.root, null, 2)], { type: 'application/json' }));
+        const url = URL.createObjectURL(new Blob([JSON.stringify(model.document, null, 2)], { type: 'application/json' }));
         a.href = url;
         a.download = model.title + '.json';
         a.click();
@@ -233,8 +233,7 @@ export class Files {
       model.name = basename(result.path);
     }
     // Keep newer, unsaved edits visible and dirty.
-    model.saved = JSON.stringify(result.diagram);
-    model.revision = result.revision;
+    model.markSaved(result.diagram, result.revision);
     return result.path;
   }
 
@@ -417,7 +416,7 @@ export class Files {
         const result = open
           ? await api<Project>('projects?path=' + encodeURIComponent(selected!))
           : await api<Project>('projects', 'POST', {
-            parent: location, name: name.value.trim(), diagram: mode === 'new' ? emptyDiagram() : model.root,
+            parent: location, name: name.value.trim(), diagram: mode === 'new' ? emptyDiagram() : model.document,
             sourcePath: mode === 'saveAs' ? model.path : null,
           });
         if (!form.isConnected || !dialog.open) return;
@@ -425,9 +424,8 @@ export class Files {
         this.view.cancel();
         if (mode === 'saveAs') {
           model.path = result.path;
-          model.revision = result.revision;
           model.name = basename(result.path);
-          model.saved = JSON.stringify(result.diagram);
+          model.markSaved(result.diagram, result.revision);
           model.onChange();
         } else {
           model.load(result.diagram, basename(result.path), result.path, result.revision);

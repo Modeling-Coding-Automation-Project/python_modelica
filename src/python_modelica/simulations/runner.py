@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from hashlib import sha256
+import json
 import math
 import os
 from pathlib import Path
@@ -23,7 +24,8 @@ def project_signature(folder: Path) -> str:
     if codegen.EMBEDDED:
         # Rebuild a simulator that still refers to a source checkout.
         digest.update(b"embedded\0")
-    digest.update((folder / "diagram.json").read_bytes())
+    diagram = json.loads((folder / "diagram.json").read_bytes())
+    digest.update(codegen.diagram_bytes(diagram, include_camera=False))
     digest.update(b"\0")
     digest.update((folder / "diagram_to_sympy_physical.py").read_bytes())
     return digest.hexdigest()

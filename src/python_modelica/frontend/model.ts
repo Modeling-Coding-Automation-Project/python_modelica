@@ -1,5 +1,6 @@
 import { bindPorts, connectedTerminals, hierarchyLinks } from './connectivity.js';
 import { t } from './i18n.js';
+import type { CameraView } from './mechanism-scene.js';
 import { $, toast } from './ui.js';
 import type { Kind } from './symbols.js';
 
@@ -50,6 +51,7 @@ export interface Diagram {
 export interface RootDiagram extends Diagram {
   settings: Settings;
   controller_code?: string;
+  camera?: CameraView;
 }
 export interface Component {
   type: Kind;
@@ -136,6 +138,9 @@ export function nextName(source: string, names: Set<string>) {
 
 class Model {
   root = emptyDiagram();
+  // A saved view stays independent of model edits and undo history.
+  camera?: CameraView;
+  get document(): RootDiagram { return { ...this.root, camera: this.camera }; }
   trail: Block[] = [];
   get diagram() { return this.trail.at(-1)?.diagram ?? this.root; }
   get parent() { return this.trail.at(-2)?.diagram ?? this.root; }
@@ -176,17 +181,22 @@ class Model {
     this.onChange();
   }
 
+  markSaved({ camera, ...diagram }: RootDiagram, revision: string) {
+    this.camera = camera;
+    this.revision = revision;
+    this.saved = JSON.stringify(diagram);
+    return diagram;
+  }
+
   load(diagram: RootDiagram, name: string, path: string | null = null, revision = '') {
     this.path = path;
     this.name = name;
-    this.revision = revision;
-    this.root = diagram;
+    this.root = this.markSaved(diagram, revision);
     this.trail = [];
     this.selected = new Set();
     this.past = [];
     this.future = [];
     this.closed = !name;
-    this.saved = JSON.stringify(this.root);
     this.onChange();
   }
 

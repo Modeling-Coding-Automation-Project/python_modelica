@@ -6,7 +6,7 @@ from textwrap import dedent, indent
 
 from ..i18n import tr
 from ..simulations.settings import validate_settings
-from ..validation import check_fields, check_number
+from ..validation import check_fields, check_number, validate_camera
 from . import multibody
 
 
@@ -107,6 +107,9 @@ CATALOG = [
     _component("Electrical.SemiconductorsAndConverters", "MOSFET", "Q",
                ("Vth", "V", 2.5, "nonnegative"), ("Ron", "Ω", 0.01, "positive"),
                ("Goff", "S", 1e-8, "nonnegative"), pins=("D", "G", "S")),
+    _component("Electrical.SemiconductorsAndConverters", "IGBT", "IGBT",
+               ("Vth", "V", 6, "nonnegative"), ("Goff", "S", 1e-5, "nonnegative"),
+               pins=("C", "G", "E")),
     _component("Electrical.Servomechanisms", "DCMotor", "Motor",
                ("R", "Ω", 10, "nonnegative"), ("L", "H", 0.2, "positive"),
                ("k", "N·m/A", 1), ("J", "kg·m²", 1, "positive")),
@@ -396,13 +399,15 @@ def _validate_level(data, used_ids, *, root=False):
     required = {"version", "blocks", "connections"}
     if root:
         required.add("settings")
-    check_fields(data, required, tr("server.diagram"), optional={"controller_code"} if root else set())
+    check_fields(data, required, tr("server.diagram"), optional={"controller_code", "camera"} if root else set())
     if type(data["version"]) is not int or data["version"] != 1:
         raise ValueError(tr("server.diagramVersion"))
     if not isinstance(data["blocks"], list) or not isinstance(data["connections"], list):
         raise ValueError(tr("server.diagramArrays"))
     if root:
         validate_settings(data["settings"])
+        if "camera" in data:
+            validate_camera(data["camera"])
     if "controller_code" in data:
         _validate_controller_code(controller_body(data))
 

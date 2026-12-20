@@ -127,6 +127,44 @@ def test_pulse_generator_drives_mosfet_gate(page, server, place):
         np.testing.assert_allclose(result["Q1_v"], np.where(high, 0.5, 5.5))
 
 
+def test_pulse_generator_drives_igbt_gate(page, server, place):
+    page.fill("[data-setting=end_time]", "0.009")
+    supply = place("ConstantVoltage", 100, 250, rotate=True)
+    page.fill("[data-param=V]", "11.1")
+    load = place("Resistor", 280, 110)
+    pulse = place("PulseGenerator", 320, 310, rotate=True)
+    page.fill("[data-param=V]", "10")
+    igbt = place("IGBT", 475, 250)
+    expect(page.locator("#block-name")).to_have_value("IGBT1")
+    expect(igbt.locator(".block-value")).to_have_text("Vth = 6 V")
+    for pin, offset in [("C", "0 -60"), ("G", "-60 0"), ("E", "0 60")]:
+        terminal = igbt.locator(f"[data-pin={pin}][data-domain=electrical]")
+        expect(terminal).to_have_attribute("transform", f"translate({offset})")
+        expect(terminal.locator(".pin-label")).to_have_text(pin)
+    field = page.locator("[data-param=Goff]")
+    field.fill("-1")
+    field.press("Enter")
+    expect(field).to_have_attribute("data-error", "editor.invalid.nonnegative")
+    field.fill("0")
+    ground = place("Ground", 475, 470)
+    for a, pin, b, target in [
+        (supply, "p", load, "p"), (load, "n", igbt, "C"),
+        (pulse, "p", igbt, "G"), (pulse, "n", igbt, "E"),
+        (igbt, "E", ground, "p"), (supply, "n", ground, "p"),
+    ]:
+        a.locator(f"[data-pin={pin}]").drag_to(b.locator(f"[data-pin={target}]"))
+    page.click("#run")
+    page.fill("#dirname", "igbt")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "igbt/result.npz", allow_pickle=False) as result:
+        # At 10 A the 1 Ω resistor drops 10 V and the IGBT drops 1.1 V.
+        on = result["time"] < 0.005
+        np.testing.assert_allclose(result["IGBT1_v"], np.where(on, 1.1, 11.1))
+        np.testing.assert_allclose(result["IGBT1_i"], np.where(on, 10, 0), atol=1e-12)
+        np.testing.assert_allclose(result["Pulse1_i"], 0, atol=1e-12)
+
+
 def test_triangle_generator_voltage_limits_and_waveform(page, server, place):
     page.fill("[data-setting=end_time]", "0.008")
     source = place("TriangleGenerator", 240, 250, rotate=True)

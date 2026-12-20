@@ -17,6 +17,9 @@ from src.python_modelica.simulations.pulse import triangle_level
 {% if comparator_input %}
 from src.python_modelica.simulations.pulse import comparator_input
 {% endif %}
+{% if igbt %}
+from src.python_modelica.blocks.igbt import igbt_current, igbt_gaps
+{% endif %}
 {% if diode_functions %}
 from src.python_modelica.blocks.diode import {{ diode_functions | join(', ') }}
 {% endif %}

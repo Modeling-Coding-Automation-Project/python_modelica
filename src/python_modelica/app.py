@@ -150,12 +150,13 @@ def create_viewer_app(root: Path | ProjectStore = DEFAULT_ROOT, *, build: bool =
     return app
 
 
-def create_mechanism_app(root: Path | ProjectStore = DEFAULT_ROOT, *, build: bool = True) -> Flask:
+def create_mechanism_app(root: Path | ProjectStore = DEFAULT_ROOT, *, build: bool = True,
+                         bridge: EditorBridge | None = None) -> Flask:
     """Display saved rigid-body models before and after simulation."""
     if build:
         build_frontend()
     app = _local_app()
-    app.register_blueprint(create_mechanism_blueprint(root))
+    app.register_blueprint(create_mechanism_blueprint(root, bridge))
 
     @app.get("/")
     def mechanism():
@@ -178,9 +179,10 @@ def main():
         parser.error(tr("app.ports"))
 
     bridge = EditorBridge()
-    editor = create_app(args.root, args.viewer_port, mechanism_port=args.mechanism_port, bridge=bridge)
-    viewer = create_viewer_app(args.root, build=False, bridge=bridge)
-    mechanism = create_mechanism_app(args.root, build=False)
+    store = ProjectStore(args.root)
+    editor = create_app(store, args.viewer_port, mechanism_port=args.mechanism_port, bridge=bridge)
+    viewer = create_viewer_app(store, build=False, bridge=bridge)
+    mechanism = create_mechanism_app(store, build=False, bridge=bridge)
     with make_server(args.host, args.port, editor, threaded=True) as main_server, \
             make_server(args.host, args.viewer_port, viewer, threaded=True) as plot_server, \
             make_server(args.host, args.mechanism_port, mechanism, threaded=True) as motion_server:

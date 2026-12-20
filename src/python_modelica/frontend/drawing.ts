@@ -8,6 +8,7 @@ import { escape } from './ui.js';
 const offsets: Record<string, Point> = {
   p: { x: -60, y: 0 }, n: { x: 60, y: 0 }, out: { x: 60, y: 0 }, heatPort: { x: 0, y: 60 },
   D: { x: 0, y: 60 }, G: { x: -60, y: 0 }, S: { x: 0, y: -60 },
+  C: { x: 0, y: 60 }, E: { x: 0, y: -60 },
   frame_a: { x: -60, y: 0 }, frame_b: { x: 60, y: 0 },
 };
 
@@ -101,7 +102,7 @@ function valueLabel(b: Block) {
   if (b.type === 'PulseGenerator') {
     return `${amplitude} · ${b.parameters.f} Hz · ${+(100 * b.parameters.duty).toPrecision(6)}%`;
   }
-  if (b.type === 'MOSFET') return 'Vth = ' + amplitude;
+  if (b.type === 'MOSFET' || b.type === 'IGBT') return 'Vth = ' + amplitude;
   if (b.type === 'Comparator') return 'Vref = ' + amplitude;
   if (b.type === 'DCMotor') return 'R = ' + amplitude;
   return name === 'Vt' ? 'Vt = ' + amplitude : amplitude;
@@ -219,8 +220,9 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
     designation = pinLabel(`${-Math.sign(x) * 13} ${Math.sign(y) * 13}`, names[pin]);
   } else if (b.type === 'ContactForce') {
     designation = pin === 'frame_a' ? pinLabel('15 10', 'A') : pinLabel('-15 -10', 'B');
-  } else if (b.type === 'MOSFET') {
-    designation = pinLabel(pin === 'G' ? '14 -11' : '11 ' + y / 3, pin);
+  } else if (b.type === 'MOSFET' || b.type === 'IGBT') {
+    const gate = b.type === 'IGBT' ? '10 -11' : '14 -11';
+    designation = pinLabel(pin === 'G' ? gate : '11 ' + y / 3, pin);
   }
   return `<g data-pin="${escape(pin)}" data-domain="${kind ?? ''}" transform="translate(${x} ${-y})">
     <title>${title}</title>${designation}
@@ -231,7 +233,7 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
 const portSpacing = 21;
 const portGap = (b: Block) => b.type === 'IdealOpAmp' ? 44 : 24;
 const sidePins: Partial<Record<Kind, string>> = {
-  ResistorWithHeatTransfer: 'heatPort', MOSFET: 'G',
+  ResistorWithHeatTransfer: 'heatPort', MOSFET: 'G', IGBT: 'G',
 };
 
 function labelPosition(b: Block, label: string, value: string) {
@@ -245,7 +247,7 @@ function labelPosition(b: Block, label: string, value: string) {
   if (sidePin) {
     // Keep captions opposite the third terminal as the component rotates.
     const side = terminalDirection(b, sidePin);
-    const gap = 26;
+    const gap = b.type === 'IGBT' ? 30 : 26;
     if (b.rotation % 180 === 0) {
       const left = side.x > 0;
       return { anchor: left ? 'end' : 'start', dx: left ? -gap : gap, nameY: -4, valueY: 18 };
@@ -281,7 +283,7 @@ function controllerPorts(b: Block, sideLabels: boolean) {
   const gap = isFourPort(b.type) ? (sideLabels ? 40 : 51) : sideLabels ? 35 : portGap(b);
   const edge = isFourPort(b.type) ? (sideLabels ? 72 : 83)
     : b.type === 'IdealOpAmp' ? 55
-    : sideLabels && !isReference(b.type) && b.type !== 'Comparator' ? 23 : 48;
+    : sideLabels && !isReference(b.type) && !['Comparator', 'IGBT'].includes(b.type) ? 23 : 48;
   return (['write', 'read'] as const).map(mode => {
     const keys = ports[mode] ?? [];
     const above = Math.ceil(keys.length / 2);

@@ -62,6 +62,8 @@
 | `Triangle1.v` | `Triangle1_v` | 三角波生成器の端子電圧 [V] |
 | `Q1.v` | `Q1_v` | MOSFET のドレイン・ソース間電圧 [V] |
 | `Q1.i` | `Q1_i` | MOSFET のドレインからソースに流れる電流 [A] |
+| `IGBT1.v` | `IGBT1_v` | IGBT のコレクタ・エミッタ間電圧 [V] |
+| `IGBT1.i` | `IGBT1_i` | IGBT のコレクタからエミッタに流れる電流 [A] |
 | `Body1.x` | `Body1_x` | [マルチボディ](multibody.md)のボディ原点の X 座標 [m] |
 | `Body1.q` | `Body1_qw`、`Body1_qx`、`Body1_qy`、`Body1_qz` | ワールド座標系での姿勢クオータニオン |
 | `Revolute1.phi` | `Revolute1_phi` | 回転ジョイントの角度 [rad] |

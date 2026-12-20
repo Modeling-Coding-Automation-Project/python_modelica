@@ -38,6 +38,30 @@
 
 既定値と検証条件は [simulations/settings.py](../../src/python_modelica/simulations/settings.py) にあります。`solver` の値から固定・可変の区別が決まり、固定ステップでは `time_step` ごとに計算結果を記録し、`output_interval`、`max_step`、`rtol`、`atol` は使いません。設定を変更して保存すると、次の [`run.py` の実行時](simulation.md#runpy-で実行する)にモデルが更新されます。
 
+## 機構ビューアの視点
+
+[機構ビューアで保存した視点](../guides/multibody.md#カメラと再生)は、`diagram.json` のルートに `settings` と並ぶ任意項目 `camera` として記録します。`camera` を省略すると、初めて表示するときに機構全体が画面に収まるように視点を決めます。
+
+```json
+{
+  "camera": {
+    "target": [0, 0, 0],
+    "distance": 5,
+    "yaw": 0.96,
+    "pitch": -0.45
+  }
+}
+```
+
+`camera` を指定する場合は次の 4 項目が必要です。すべての数値は有限値です。
+
+| 項目 | 意味 |
+| --- | --- |
+| `target` | 注視点のワールド座標 [m]。X、Y、Z の順に並べた 3 要素の配列 |
+| `distance` | カメラから注視点までの距離 [m]。0 より大きい値 |
+| `yaw` | 視線の方位角 [rad]。+X 方向を 0 として +Y 方向に向かう回転が正 |
+| `pitch` | 視線の仰角 [rad]。水平が 0、真下が −π/2、真上が π/2 |
+
 ## 制御コード
 
 ルートの任意項目 `controller_code` に、`Controller.step()` の制御処理を Python のコード文字列で記録できます。改行は JSON で `\n` と表します。生成時に各行共通のインデントを `step()` 内の深さに合わせ、`if` などの内側の字下げは維持します。引数と戻り値は各ブロックの [Read・Write](#コントローラの信号) から生成されます。
@@ -179,10 +203,13 @@ DCモータと並進・回転運動インターフェースの `parameters` で�
 | 部品 | `type` | パラメータと初期値 | 値の制約 |
 | --- | --- | --- | --- |
 | MOSFET | `MOSFET` | Vth = 2.5 V、Ron = 0.01 Ω、Goff = 1e-8 S | Vth ≥ 0、Ron > 0、Goff ≥ 0 |
+| [IGBT](physical-equations.md#igbt) | `IGBT` | Vth = 6 V、Goff = 1e-5 S | Vth ≥ 0、Goff ≥ 0 |
 
 MOSFET の回転前の端子は、上がドレイン `D`、左がゲート `G`、下がソース `S` です。配線には大文字の端子名を使います。昇圧コンバータではパルス生成器の正端子 `{"block": "pulse", "pin": "p"}` をゲート `{"block": "q", "pin": "G"}` に接続し、負端子 `n` をソース `S` に接続します。
 
 `v` はドレインとソースの電位差、`i` はドレインから流れ込む電流です。ゲートとソースの電位差がしきい値電圧 `Vth` を超えるとオン抵抗 `Ron`、しきい値以下ではオフコンダクタンス `Goff` が[ドレイン電流を決めます](physical-equations.md#mosfet)。
+
+IGBT の回転前の端子は、上がコレクタ `C`、左がゲート `G`、下がエミッタ `E` です。`controller` ではしきい値電圧 `Vth` とオフコンダクタンス `Goff` を読み書きできます。コレクタ・エミッタ間電圧 `v` とコレクタ電流 `i` は読み取り専用です。
 
 #### 電気 → サーボ機構
 

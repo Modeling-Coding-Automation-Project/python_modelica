@@ -91,7 +91,11 @@ Python では [i18n.py](../../src/python_modelica/i18n.py) の `tr()`、TypeScri
 
 ## エディターと可視化画面の通信
 
-`run_python_modelica.py` で 3 つの Flask アプリが起動し、エディターと波形の可視化画面は同じプロセス内で `EditorBridge` を共有します。各タブは自分のポートの API とだけ通信します。
+`run_python_modelica.py` で 3 つの Flask アプリが起動し、エディター、波形の可視化画面、機構ビューアは同じプロセス内で `EditorBridge` を共有します。各タブは自分のポートの API とだけ通信します。
+
+機構ビューアの **Ctrl+S** は `PUT /api/mechanism/camera` で `diagram.json` のルートにある [`camera` 項目](../reference/diagram-format.md#機構ビューアの視点)だけを更新します。視点だけを保存しても、エディターの未保存状態や計算結果の有効性は変わりません。エディターの JSON 書き出しにも保存した視点が反映されます。
+
+エディターからのプロジェクト保存時は `GET /api/mechanism/events` に接続中のタブへ `camera-request` を送り、`POST /api/mechanism/camera/reply` に届いた応答のうち、同じプロジェクトで最後に操作されたタブの視点を使います。
 
 [機構ビューア](../guides/multibody.md)はポート 5002 の `GET /api/mechanism/projects` から保存済みのボディを含むプロジェクトの一覧を取得します。`GET /api/mechanism` には対象の `path` と取得済みの `revision` を渡します。図や結果に変更がなければ HTTP 204 を返し、変更があれば初期姿勢と利用できる時系列を JSON で返します。接触力ブロックがある場合は、対象のボディのインデックスや固定平面の位置と座標軸を `proxies` に含めます。
 

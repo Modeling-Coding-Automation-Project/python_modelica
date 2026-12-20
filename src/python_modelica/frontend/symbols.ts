@@ -9,6 +9,7 @@ export const labels = {
   get IdealOpAmp() { return t('editor.block.IdealOpAmp'); },
   get Comparator() { return t('editor.block.Comparator'); },
   get MOSFET() { return t('editor.block.MOSFET'); },
+  get IGBT() { return t('editor.block.IGBT'); },
   get DCMotor() { return t('editor.block.DCMotor'); },
   get SineCurrent() { return t('editor.block.SineCurrent'); },
   get IdealDiode() { return t('editor.block.IdealDiode'); },
@@ -125,6 +126,8 @@ const symbols: Record<Kind, string> = {
   Comparator: amplifier + 'M-60 0H-30M-20 8H-8V-8H4',
   MOSFET: 'M0 -60V-19H-20M0 60V0H-20M-10 -5L-20 0L-10 5M0 19H-20' +
     'M-20 -24V-14M-20 -5V5M-20 14V24M-29 -21V21M-60 0H-29',
+  IGBT: 'M-41 0a30 30 0 1 0 60 0a30 30 0 1 0 -60 0M-60 0H-29M-29 -15V15M-20 -18V18' +
+    'M0 -60V-22L-20 -5M-20 5L0 22V60M-14 17L-2 20L-7 9',
   DCMotor: leftFrame + 'M-26 0a26 26 0 1 0 52 0a26 26 0 1 0 -52 0',
   SineCurrent: current + sine,
   IdealClosingSwitch: 'M-60 0H-28a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M60 0H28a4 4 0 1 0 -8 0a4 4 0 1 0 8 0',
@@ -195,7 +198,7 @@ export function symbolRotation(type: Kind, angle = 0) {
 export function symbolViewBox(type: Kind) {
   if (isFourPort(type)) return '-66 -80 132 160';
   if (type === 'ResistorWithHeatTransfer') return '-40 -68 132 136';
-  if (type === 'MOSFET') return '-86 -68 132 136';
+  if (type === 'MOSFET' || type === 'IGBT') return '-86 -68 132 136';
   return isReference(type) ? '-66 -68 132 72' : '-66 -36 132 72';
 }
 
