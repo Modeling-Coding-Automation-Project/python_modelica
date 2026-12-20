@@ -338,6 +338,7 @@
   "editor.example.rlc": {"ja": "交流電源の直列RLC回路", "en": "AC Series RLC Circuit"},
   "editor.example.boost": {"ja": "昇圧コンバータ", "en": "Boost Converter"},
   "editor.example.three_phase_inverter": {"ja": "三相電圧形インバータ", "en": "Three-Phase Voltage Source Inverter"},
+  "editor.example.pmsm_speed_control": {"ja": "PMSMの回転数制御", "en": "PMSM Speed Control"},
   "editor.example.cooling": {"ja": "物体の冷却", "en": "Cooling an Object"},
   "editor.example.heatsink": {"ja": "ヒートシンク", "en": "Heat Sink"},
   "editor.example.rotary_inverted_pendulum": {"ja": "回転型倒立振子", "en": "Rotary Inverted Pendulum"},

@@ -205,7 +205,7 @@ python -m pytest -q -ra tests/browser --splits 3 --group 1
 | [tests/blocks/](../../tests/blocks/) | 部品の定義、回路図の検証、サブシステム、電気・熱回路の方程式 |
 | [tests/simulations/](../../tests/simulations/) | 固定・可変ステップの積分、数値モデルの生成、ジョイントの拘束、接触力 |
 | [tests/simulations/controller/](../../tests/simulations/controller/) | `controller.py` の生成と更新、制御周期、Read・Write |
-| [tests/examples/](../../tests/examples/) | 交流電源の直列RLC回路、昇圧コンバータ、三相電圧形インバータ、物体の冷却、ヒートシンク、減衰振動、台車とアーム、四節リンク、直方体の落下と衝突、二重振子、回転型倒立振子の計算結果 |
+| [tests/examples/](../../tests/examples/) | 交流電源の直列RLC回路、昇圧コンバータ、三相電圧形インバータ、PMSMの回転数制御、物体の冷却、ヒートシンク、減衰振動、台車とアーム、四節リンク、直方体の落下と衝突、二重振子、回転型倒立振子の計算結果 |
 | [tests/api/](../../tests/api/) | プロジェクトの保存と読み込み、エディターの操作、実行と結果取得の API |
 | [tests/i18n/](../../tests/i18n/) | 日英の翻訳データ、言語選択、エラーメッセージ |
 | [tests/browser/](../../tests/browser/) | [エディター](../../tests/browser/editor/)、[機構ビューア](../../tests/browser/editor/test_mechanism.py)、[波形の可視化画面](../../tests/browser/viewer/)、デスクトップ版のブラウザ操作 |
