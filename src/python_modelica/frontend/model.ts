@@ -346,8 +346,20 @@ class Model {
     if (next !== this.diagram) this.commit(next);
   }
 
-  commitWires(connections: Wire[]) {
-    this.commit({ ...this.diagram, connections });
+  commitWires(connections: Wire[], bindings: { port: Terminal; domain: Domain }[] = []) {
+    let root = this.withLevel({ ...this.diagram, connections });
+    for (const { port, domain } of bindings) {
+      // A previous pair may already have bound this Port through another level.
+      const level = this.trail.reduce<Diagram>((parent, b) =>
+        parent.blocks.find(child => child.id === b.id)!.diagram!, root);
+      const current = pinDomain(level.blocks.find(b => b.id === port.block)!, port.pin);
+      if (current && current !== domain) {
+        toast(t('editor.wire.incompatible', { from: t('editor.domain.' + current), to: t('editor.domain.' + domain) }), true);
+        return;
+      }
+      if (!current) root = bindPorts(root, port, domain);
+    }
+    this.commitRoot(root);
   }
 
   updateSettings(change: Partial<Settings>) {

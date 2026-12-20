@@ -90,6 +90,8 @@
         {{ action('select', 'pointer', 'ui.select') }}
         {{ action('hand', 'hand', 'ui.hand') }}
         {{ action('wire', 'wire', 'ui.wire') }}
+        <button type="button" data-action="connect-nearest" aria-keyshortcuts="L"
+                {{ tip('ui.connectNearest') }}><i data-icon="link"></i></button>
         <div class="divider"></div>
         {{ action('undo', 'undo', 'ui.undo') }}
         {{ action('redo', 'redo', 'ui.redo') }}
