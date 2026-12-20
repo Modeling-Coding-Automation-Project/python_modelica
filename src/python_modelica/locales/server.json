@@ -60,6 +60,7 @@
   "server.nonnegativeParameter": {"ja": "{name} の {field} は 0 以上にしてください。", "en": "{name}.{field} must be at least 0."},
   "server.positiveParameter": {"ja": "{name} の {field} は 0 より大きくしてください。", "en": "{name}.{field} must be greater than 0."},
   "server.hardStopBounds": {"ja": "{name} の下限 lower は上限 upper より小さくしてください。", "en": "{name}.lower must be less than {name}.upper."},
+  "server.comparatorVoltages": {"ja": "{name} の電圧は Vns < Vps かつ Vns ≤ Vref ≤ Vps となるように指定してください。", "en": "Set the voltages of {name} so that Vns < Vps and Vns ≤ Vref ≤ Vps."},
   "server.emissivity": {"ja": "{name} の放射率 epsilon は 0 以上 1 以下にしてください。", "en": "The emissivity {name}.epsilon must be between 0 and 1 inclusive."},
   "server.duty": {"ja": "{name} のデューティー比 duty は 0 以上 1 以下にしてください。", "en": "The duty cycle {name}.duty must be between 0 and 1 inclusive."},
   "server.delaySteps": {"ja": "{name} の delaySteps には 0 以上の整数を指定してください。", "en": "Set {name}.delaySteps to a nonnegative integer."},

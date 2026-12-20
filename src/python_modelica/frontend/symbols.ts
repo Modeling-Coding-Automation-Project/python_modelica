@@ -5,6 +5,8 @@ export const labels = {
   get ConstantCurrent() { return t('editor.block.ConstantCurrent'); },
   get SineVoltage() { return t('editor.block.SineVoltage'); },
   get PulseGenerator() { return t('editor.block.PulseGenerator'); },
+  get IdealOpAmp() { return t('editor.block.IdealOpAmp'); },
+  get Comparator() { return t('editor.block.Comparator'); },
   get MOSFET() { return t('editor.block.MOSFET'); },
   get DCMotor() { return t('editor.block.DCMotor'); },
   get SineCurrent() { return t('editor.block.SineCurrent'); },
@@ -90,6 +92,7 @@ const sine = 'M-19 0C-14 -19 -5 -19 0 0S14 19 19 0';
 const current = source + 'M0 -27V27M35 -7L50 0L35 7';
 const resistor = 'M-60 0h24M-36-14h72v28h-72ZM36 0h24';
 const diode = 'M-60 0H-17M-17-21 17 0-17 21ZM17-21V21M17 0H60';
+const amplifier = 'M-30 -32V32L30 0ZM30 0H60';
 const heatLead = 'M0 -14V-60M-6 -37l6 -8 6 8';
 const transfer = 'M-60 0H-34M34 0H60M-34 -22V22M34 -22V22';
 const shaft = 'M-60 0H-34M34 0H60';
@@ -115,6 +118,8 @@ const symbols: Record<Kind, string> = {
   ConstantCurrent: current,
   SineVoltage: source + sine + 'M-48 -14h12m-6-6v12',
   PulseGenerator: source + 'M-48 -14h12m-6-6v12',
+  IdealOpAmp: amplifier + 'M-60 -20H-30M-60 20H-30M-24 -16H-14M-19 -21V-11',
+  Comparator: amplifier + 'M-60 0H-30M-20 8H-8V-8H4',
   MOSFET: 'M0 -60V-19H-20M0 60V0H-20M-10 -5L-20 0L-10 5M0 19H-20' +
     'M-20 -24V-14M-20 -5V5M-20 14V24M-29 -21V21M-60 0H-29',
   DCMotor: leftFrame + 'M-26 0a26 26 0 1 0 52 0a26 26 0 1 0 -52 0',
@@ -194,6 +199,7 @@ export function symbolViewBox(type: Kind) {
 export function symbol(type: Kind, vertical = false, closed = false) {
   const path = symbols[type];
   if (type === 'IdealClosingSwitch') return path + (closed ? 'M-20 0H20' : 'M-21 -2L24 -25');
+  if (type === 'IdealOpAmp') return path + (vertical ? 'M-19 11V21' : 'M-24 16H-14');
   if (type === 'ConstantVoltage') return path + (vertical ? 'M26-22v12' : 'M20-16h12');
   if (type === 'SineVoltage') return path + (vertical ? 'M42 -20v12' : 'M36 -14h12');
   if (type === 'PulseGenerator') return path + (vertical

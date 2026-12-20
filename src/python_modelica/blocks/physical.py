@@ -1,7 +1,7 @@
 """Translate a multi-domain connection graph to a standalone SymPy module."""
 
 import builtins
-from collections import defaultdict
+from collections import Counter, defaultdict
 import keyword
 import unicodedata
 
@@ -152,6 +152,11 @@ def render_physical_module(diagram: dict, project_name: str = "project") -> str:
     """Render validated blocks and numbers, with a safe class name for the folder."""
     validate_diagram(diagram)
     parts, nodes = physical_parts(diagram)
+    # Only physical terminals count, even when the input crosses subsystem ports.
+    terminals = Counter(node for part in parts for node in part["pins"].values())
+    for part in parts:
+        if part["type"] == "Comparator":
+            part["internal_input"] = terminals[part["pins"]["p"]] == 1
     groups = _structures(diagram, parts, project_name)
     mechanical, motions = mechanical_plan(parts, nodes)
     return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups,

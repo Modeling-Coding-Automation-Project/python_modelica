@@ -59,11 +59,12 @@ def test_library_order_types_and_units():
             ("Basic.Ground", "GND"), ("Basic.Resistor", "R"),
             ("Basic.Capacitor", "C"), ("Basic.Inductor", "L"),
             ("Basic.ResistorWithHeatTransfer", "Rheat"),
-            ("Ideal.IdealDiode", "Did"),
-            ("Ideal.IdealClosingSwitch", "SW"), ("Semiconductors.Diode", "D"),
+            ("Basic.IdealDiode", "Did"), ("Basic.IdealClosingSwitch", "SW"),
+            ("Basic.Diode", "D"), ("Basic.IdealOpAmp", "OpAmp"),
             ("Sources.ConstantVoltage", "V"), ("Sources.SineVoltage", "Vac"),
             ("Sources.PulseGenerator", "Pulse"),
             ("Sources.ConstantCurrent", "I"), ("Sources.SineCurrent", "Iac"),
+            ("Circuits.Comparator", "Cmp"),
         ]
     ] + [
         ("Modelica.Electrical.SemiconductorsAndConverters.MOSFET", "Q"),
@@ -109,6 +110,7 @@ def test_library_order_types_and_units():
     assert units["SW"] == ["", "Ω", "S"] and units["I"] == ["A"]
     assert units["Vac"] == ["V", "Hz", "rad"] and units["Iac"] == ["A", "Hz", "rad"]
     assert units["Pulse"] == ["V", "Hz", ""] and units["Q"] == ["V", "Ω", "S"]
+    assert units["OpAmp"] == [] and units["Cmp"] == ["V", "V", "V", "Ω", "V", "Hz"]
     assert units["Motor"] == ["Ω", "H", "N·m/A", "kg·m²", "s", ""]
     assert units["TInterface"] == units["RInterface"] == ["", "", "", "s", ""]
     assert units["Fixed"] == []
@@ -150,6 +152,8 @@ def test_one_port_branch_and_bends(diagram):
         "SineVoltage": {"V": 1, "f": 1, "phase": 0},
         "SineCurrent": {"I": 1, "f": 1, "phase": 0},
         "PulseGenerator": {"V": 5, "f": 100, "duty": 0.5},
+        "IdealOpAmp": {},
+        "Comparator": {"Vref": 0, "Vps": 15, "Vns": -15, "R": 1000, "Vin": 5, "f": 10},
         "MOSFET": {"Vth": 2.5, "Ron": 0.01, "Goff": 1e-8},
         "DCMotor": {"R": 10, "L": 0.2, "k": 1, "J": 1, "timeConstant": 0, "delaySteps": 0},
         "IdealDiode": {},
@@ -245,6 +249,9 @@ def test_pin_domains_and_initial_defaults():
         elif prefix == "Q":
             pins = {"D": "electrical", "G": "electrical", "S": "electrical"}
             initial = {"v": 0, "i": 0}
+        elif prefix in ("OpAmp", "Cmp"):
+            pins = dict.fromkeys(("p", "n", "out") if prefix == "OpAmp" else ("p", "out"), "electrical")
+            initial = {"v": 0, "i": 0}
         elif prefix == "Motor":
             pins = {"p": "electrical", "n": "electrical", "flange": "rotational", "support": "rotational"}
             initial = {"v": 0, "i": 0, "phi": 0, "w": 0, "tau": 0}
@@ -334,6 +341,17 @@ def test_pulse_duty_range_includes_endpoints(diagram, duty):
     source = next(b for b in diagram["blocks"] if b["id"] == "Pulse")
     source["parameters"].update(V=0, f=0.25, duty=duty)
     assert validate_diagram(diagram) == diagram
+
+
+@pytest.mark.parametrize("invalid", [
+    {"Vns": 0, "Vps": 0}, {"Vns": 3, "Vps": -3}, {"Vref": -16}, {"Vref": 16},
+    {"Vin": -1}, {"f": 0}, {"R": 0}, {"k": 0.5},
+])
+def test_invalid_comparator_parameters(diagram, invalid):
+    block = next(b for b in diagram["blocks"] if b["id"] == "Cmp")
+    block["parameters"].update(invalid)
+    with pytest.raises(ValueError, match=block["name"]):
+        validate_diagram(diagram)
 
 
 def test_mosfet_accepts_drain_gate_source_pins(diagram):

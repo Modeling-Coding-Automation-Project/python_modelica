@@ -430,6 +430,10 @@ function initialFields(b: Block) {
   return section('editor.initial', `<div class="initial">${initial}</div><p class="initial-note">${caption(hint)}</p>`);
 }
 
+function dividerRatio({ Vref, Vns, Vps }: Block['parameters']) {
+  return Number(((Vref - Vns) / (Vps - Vns)).toPrecision(12));
+}
+
 function blockFields(b: Block) {
   if (multibodyKinds.has(b.type) || isMultibodyInterface(b.type)) return multibodyFields(b);
   if (b.type === 'Ground') return section('editor.reference', '<p>0 V</p>');
@@ -452,11 +456,14 @@ function blockFields(b: Block) {
     }
     return quantity('param', p.name, label, b.parameters[p.name] ?? p.default, p.unit, { displayUnit: p.displayUnit });
   }).join('');
+  const ratio = b.type === 'Comparator'
+    ? quantity('param', 'k', parameterLabel(b.type, 'k') + ' (k)', dividerRatio(b.parameters), '', { readOnly: true })
+    : '';
   const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'ResistorWithHeatTransfer',
     'PulseGenerator', 'MOSFET', 'DCMotor', 'Mass', 'Inertia', 'TranslationalInerter', 'RotationalInerter',
     'ForceSource', 'TorqueSource', 'TranslationalVelocitySource', 'AngularVelocitySource'].includes(b.type)
     ? `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>` : '';
-  return (params ? section('editor.parameters', params + note) : '') + initialFields(b);
+  return (params ? section('editor.parameters', params + ratio + note) : '') + initialFields(b);
 }
 
 function sourceAlias(type: Kind) {
@@ -551,6 +558,8 @@ function fields(b: Block) {
   const entry = catalog.get(b.type);
   const links = connected(b);
   const comment = b.commented ? 'editor.commentHint' : model.insideComment ? 'editor.parentCommentHint' : '';
+  const pinHint = b.type === 'IdealOpAmp' || b.type === 'Comparator'
+    ? `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>` : '';
   return `<section>
     <div class="component" data-domain="${symbolDomain(b.type, b.domain) ?? ''}" title="${entry?.modelicaClass ?? labels.Subsystem}">
       <div>${preview(b)}</div>
@@ -558,6 +567,7 @@ function fields(b: Block) {
     </div>
     ${comment ? `<p class="comment-note">${caption(comment)}</p>` : ''}
     <label>${caption('editor.name')}<input id="block-name" type="text" autocomplete="off" spellcheck="false" value="${b.name}"></label>
+    ${pinHint}
   </section>` + details(b)
     + section('editor.position', `<div class="position">
         <label><span class="input"><span>X</span><input type="number" step="any" data-pos="x" value="${b.x}"></span></label>
@@ -706,6 +716,10 @@ export function renderInspector() {
         else if (current && current.id === block?.id) {
           const next = edited(current, input);
           const param = input.dataset.param;
+          if (current.type === 'Comparator' && param) {
+            const ratio = $<HTMLInputElement>('#inspector [data-param=k]');
+            ratio.value = ratio.title = String(dividerRatio(next.parameters));
+          }
           if (current.type === 'Body' && param && dimensions.includes(param)) {
             recenter(next.parameters);
             for (const key of center) {
@@ -815,5 +829,10 @@ function edited(block: Block, input: HTMLInputElement): Block {
     if (lower >= upper || shown(lower) >= shown(upper)) throw new InputError('editor.invalid.limits');
   }
   if (rule === 'delaySteps' && (!Number.isSafeInteger(value) || value < 0)) throw new InputError('editor.invalid.delaySteps');
-  return { ...block, parameters: { ...block.parameters, [param!]: value } };
+  const parameters = { ...block.parameters, [param!]: value };
+  if (block.type === 'Comparator') {
+    const { Vns, Vref, Vps } = parameters;
+    if (Vns >= Vps || Vref < Vns || Vref > Vps) throw new InputError('editor.invalid.comparatorVoltages');
+  }
+  return { ...block, parameters };
 }

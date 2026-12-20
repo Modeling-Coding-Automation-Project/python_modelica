@@ -318,8 +318,10 @@ export class Charts {
     card.append(el);
     this.container.append(card);
     // Hold discrete signals until the next sample when plotting against time.
-    const samples = lines.map(s => new PlotSamples(this.x.values, s.values,
-      !this.x.key && (s.parameter || (s.type === 'PulseGenerator' && s.quantity === 'v'))));
+    const samples = lines.map(s => {
+      const switched = s.quantity === 'v' && (s.type === 'PulseGenerator' || s.type === 'Comparator');
+      return new PlotSamples(this.x.values, s.values, !this.x.key && (s.parameter || switched));
+    });
     const traces = lines.map((s, i) => trace(s, samples[i], mixed && isFlow(s)));
     const layout: Options = {
       autosize: true, showlegend: false, dragmode: this.mode,

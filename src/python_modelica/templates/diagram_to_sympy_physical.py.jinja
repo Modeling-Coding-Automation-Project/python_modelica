@@ -14,6 +14,7 @@ t = sp.Symbol("t", real=True)
 {% set interfaces = mechanical | selectattr("pins.frame_b", "defined") | list %}
 {% set heaters = parts | selectattr("type", "equalto", "ResistorWithHeatTransfer") | list %}
 {% set pulses = parts | selectattr("type", "equalto", "PulseGenerator") | list %}
+{% set comparators = parts | selectattr("type", "equalto", "Comparator") | list %}
 {% for node, domain in nodes.items() if domain in ("electrical", "thermal") %}
 {% if node in grounded %}
 _u{{ node }} = sp.S.Zero  # {{ "Ground.p.v = 0" if domain == "electrical" else "ThermalReference.p.T = 0 K" }}
@@ -39,6 +40,27 @@ class _Pulse(sp.Function):
 
     def _eval_rewrite_as_Piecewise(self, time, frequency, duty, **hints):
         return sp.Piecewise((1, sp.Mod(time * frequency, 1) < duty), (0, True))
+{% endif %}
+{% if comparators | selectattr("internal_input") | list %}
+
+
+class _ComparatorInput(sp.Function):
+    """Symmetric trapezoid. The reference only helps round numerical crossings."""
+
+    @staticmethod
+    def _wave(time, frequency, amplitude):
+        # High at t=0, falling from 15% to 35%, rising from 65% to 85%.
+        distance = sp.Abs(sp.Mod(time * frequency, 1) - sp.Rational(1, 2))
+        ramp = 10 * distance - sp.Rational(5, 2)
+        return amplitude * sp.Piecewise((1, ramp >= 1), (-1, ramp <= -1), (ramp, True))
+
+    @classmethod
+    def eval(cls, time, frequency, amplitude, reference):
+        if time.is_number and frequency.is_number:
+            return cls._wave(time, frequency, amplitude)
+
+    def _eval_rewrite_as_Piecewise(self, time, frequency, amplitude, reference, **hints):
+        return self._wave(time, frequency, amplitude)
 {% endif %}
 {% if heaters %}
 
@@ -123,6 +145,18 @@ class {{ part.class_name }}:
     G: _Pin = _Pin(_u{{ part.pins.G }}, sp.S.Zero, {{ part.pins.G }})
     S: _Pin = _Pin(_u{{ part.pins.S }}, -i, {{ part.pins.S }})
     potential = (v, D.v - S.v)
+{% elif part.type in ("IdealOpAmp", "Comparator") %}
+    p: _Pin = _Pin(_u{{ part.pins.p }}, sp.S.Zero, {{ part.pins.p }})
+{% if part.type == "IdealOpAmp" %}
+    n: _Pin = _Pin(_u{{ part.pins.n }}, sp.S.Zero, {{ part.pins.n }})
+{% else %}
+    vIn = sp.Function("{{ part.name }}_vIn", real=True)(t)
+    iDivider = sp.Function("{{ part.name }}_iDivider", real=True)(t)
+    k = (Vref - Vns) / (Vps - Vns)
+    R1, R2 = (1 - k) * R, k * R
+{% endif %}
+    out: _Pin = _Pin(_u{{ part.pins.out }}, i, {{ part.pins.out }})
+    potential = (v, out.v)
 {% elif part.domain == "electrical" %}
     p: _Pin = _Pin(_u{{ part.pins.p }}, i, {{ part.pins.p }})
 {% if "n" in part.pins %}
@@ -180,6 +214,20 @@ class {{ part.class_name }}:
         conducting = self.G.v - self.S.v > self.Vth
         conductance = sp.Piecewise((1 / self.Ron, conducting), (self.Goff, True))
         return self.i, conductance * self.v
+{% elif part.type == "IdealOpAmp" %}
+        # Infinite gain in linear operation. Feedback determines the output.
+        return self.p.v, self.n.v
+{% elif part.type == "Comparator" %}
+        # With no input current, the divider tap is exactly Vref.
+        reference = self.Vns + self.R2 * (self.Vps - self.Vns) / self.R
+        return self.v, sp.Piecewise((self.Vps, self.p.v > reference), (self.Vns, True))
+
+    def input_laws(self):
+        pairs = [(self.vIn, self.p.v), (self.iDivider, (self.Vps - self.Vns) / self.R)]
+{% if part.internal_input %}
+        pairs.append((self.p.v, _ComparatorInput(t, self.f, self.Vin, self.Vref)))
+{% endif %}
+        return pairs
 {% elif part.type == "SineCurrent" %}
         return self.i, self.I * sp.sin(2 * sp.pi * self.f * t + self.phase)
 {% elif part.type == "IdealDiode" %}
@@ -401,6 +449,10 @@ class DiagramToSympyPhysical:
             if hasattr(block, "heatPort"):
                 laws.extend(block.heat_laws())
 {% endif %}
+{% if comparators %}
+            if hasattr(block, "input_laws"):
+                laws.extend(block.input_laws())
+{% endif %}
             for pin in block.pins:
                 flows[pin.node] = flows.get(pin.node, sp.S.Zero) + pin.flow
 {% for part in mechanical if "implicit_reference" in part %}
@@ -427,6 +479,9 @@ class DiagramToSympyPhysical:
             pairs = [(a.xreplace(direct), b.xreplace(direct)) for a, b in pairs]
 {% endif %}
         variables = [
+{% for part in comparators %}
+            self.components.{{ part.path }}.vIn, self.components.{{ part.path }}.iDivider,
+{% endfor %}
 {% for part in electrical if part.type == "Ground" %}
             self.components.{{ part.path }}.i,
 {% endfor %}

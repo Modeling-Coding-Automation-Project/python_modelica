@@ -28,7 +28,7 @@ from ..blocks.radiation_symbolic import _RadiationTemperatures, isolate_radiatio
 from ..codegen import render_module
 from ..i18n import tr
 from .controller import ControllerSpec, controller_spec
-from .pulse import advance_pulsed, pulse_level
+from .pulse import advance_pulsed, comparator_input, pulse_level
 from .runner import SimulationResult, project_signature, record
 from .settings import ADAPTIVE_SOLVERS, SimulationSettings, count_steps
 from .simulator import INTEGRATORS, AdaptiveIntegrator, PhysicalSimulator, StepDelay
@@ -189,6 +189,22 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
             except (NonlinearError, ValueError) as error:
                 raise NonExplicitSystemError(tr("server.radiationConstraint")) from error
             return {var: solution[symbol] for var, symbol in symbols.items()}
+        # A comparator can sense an algebraic voltage, e.g. a resistive
+        # divider. Solve the circuit with its switched level held symbolic,
+        # then evaluate each selector once its input has been determined.
+        switches = {pw: sp.Dummy(real=True) for row in residuals for pw in row.atoms(sp.Piecewise)
+                    if pw.has(*unknowns) and not any(branch.expr.has(*unknowns) for branch in pw.args)}
+        if switches:
+            held = [row.xreplace(switches) for row in residuals]
+            solved = _isolate(held, unknowns, values)
+            pending = {key: pw.xreplace(solved) for pw, key in switches.items()}
+            while pending:
+                ready = {k: v for k, v in pending.items() if not v.has(*pending)}
+                if not ready:  # Algebraic feedback would require choosing a branch.
+                    raise NonExplicitSystemError(tr("server.nonlinearConstraints")) from exc
+                solved = {k: v.xreplace(ready) for k, v in solved.items()}
+                pending = {k: v.xreplace(ready) for k, v in pending.items() if k not in ready}
+            return solved
         raise NonExplicitSystemError(tr("server.nonlinearConstraints")) from exc
     if not solutions:
         raise NonExplicitSystemError(tr("server.inconsistentEquations"))
@@ -381,7 +397,7 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
 def _pulses(expressions):
     """Find the switching clocks in the standalone model's SymPy expressions."""
     return sorted({op for expr in expressions for op in expr.atoms(sp.Function)
-                   if op.func.__name__ == "_Pulse"}, key=sp.default_sort_key)
+                   if op.func.__name__ in ("_Pulse", "_ComparatorInput")}, key=sp.default_sort_key)
 
 
 def _compile(equations, parameters, ports, motors):
@@ -392,7 +408,8 @@ def _compile(equations, parameters, ports, motors):
     time = sp.Symbol("t", real=True)
     # Give CSE plain symbols, including where a state appears in several outputs.
     inputs = {state: sp.Dummy(real=True) for state in (*states, *drives, *ports, *_motor_inputs(motors))}
-    modules = [{"_Pulse": pulse_level, "_LimitedExp": _limited_exp, "_InverseExp": _inverse_exp,
+    modules = [{"_Pulse": pulse_level, "_ComparatorInput": comparator_input,
+                "_LimitedExp": _limited_exp, "_InverseExp": _inverse_exp,
                 "_IdealDiodeGap": ideal_diode_gap,
                 "_RadiationTemperatures": radiation_temperatures, "_TemperatureAt": getitem}, "numpy"]
 
@@ -404,7 +421,7 @@ def _compile(equations, parameters, ports, motors):
     delays = [StepDelay(steps) for steps, _ in drives.values()]
     drive = compile_numpy(expr for _, expr in drives.values()) if delays else None
     clocks = _pulses(rates)
-    pulses = [(float(op.args[1]), float(op.args[2])) for op in clocks]
+    pulses = [tuple(map(float, op.args[1:])) for op in clocks]
     table = _interface_values(ports, outputs)
     interface = compile_numpy(table) if ports else None
     coordinates = _interface_coordinates(ports, table, states, values)
@@ -565,6 +582,8 @@ def _component_members(parameters):
                 keys.append("load")  # Effort at p, distinct from the body's net load
             if kind == "DCMotor":
                 keys.append("shaftSpeed")
+            if kind == "Comparator":
+                keys.extend(("vIn", "iDivider"))
             if kind == "ResistorWithHeatTransfer":
                 keys.append("filtered")
                 if data.delaySteps:
@@ -579,6 +598,7 @@ def _numpy_code(expressions, substitutions):
     """Print NumPy assignments, sharing terms within each evaluation stage."""
     printer = NumPyPrinter({"user_functions": {
         "_Pulse": "pulse_level",
+        "_ComparatorInput": "comparator_input",
         "_LimitedExp": "limited_exp", "_InverseExp": "inverse_exp",
         "_IdealDiodeGap": "ideal_diode_gap",
         "_RadiationTemperatures": "radiation_temperatures",
@@ -680,6 +700,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     delays = tuple((key.name, steps) for key, (steps, _) in drives.items())
     samples = [expr for _, expr in drives.values()]
     clocks = _pulses(rates)
+    output_pulses = {op.func.__name__ for op in _pulses([*outputs.values(), *samples])}
     stage.update({op: sp.Symbol(f"levels[{i}]") for i, op in enumerate(clocks)})
     rate_groups = _rate_groups(states, rates, ports, interface, motors, outputs)
     rate_functions = [("_rates", *_numpy_code(rates, stage))]
@@ -711,8 +732,8 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         motor_specs=motors, rate_groups=rate_groups, rate_functions=rate_functions,
         required_nonzero=tuple(_required_nonzero(controller, equations, values, initial, expressions, ports, motors))
         if controller else (),
-        pulse_names=tuple((op.args[1].name, op.args[2].name) for op in clocks),
-        pulse_outputs=bool(_pulses([*outputs.values(), *samples])),
+        pulse_names=tuple(tuple(arg.name for arg in op.args[1:]) for op in clocks),
+        pulse_outputs="_Pulse" in output_pulses, comparator_input="_ComparatorInput" in output_pulses,
         namespaces=namespaces, components=components,
         parameters=[(_member(p.name, paths), int(value) if p.name.endswith("_delaySteps") else float(value))
                     for p, value in values.items()],

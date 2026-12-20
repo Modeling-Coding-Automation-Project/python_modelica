@@ -116,6 +116,8 @@ def _signals(blocks):
         for domain in dict.fromkeys(domains):
             relative = domain != "electrical" and domains.count(domain) == 2 and kind not in ("Mass", "Inertia")
             units = VARIABLES.get(kind, VARIABLE_UNITS[domain])
+            if kind == "Comparator":
+                units = {**units, "vIn": "V", "iDivider": "A"}
             for quantity in signal_keys(units):
                 if domain == "multibody" and quantity == "q":
                     yield {"key": f"{name}_q", "block": name, "type": kind,

@@ -6,14 +6,15 @@ import { escape } from './ui.js';
 
 // Pin locations in the unrotated symbol, in diagram coordinates.
 const offsets: Record<string, Point> = {
-  p: { x: -60, y: 0 }, n: { x: 60, y: 0 }, heatPort: { x: 0, y: 60 },
+  p: { x: -60, y: 0 }, n: { x: 60, y: 0 }, out: { x: 60, y: 0 }, heatPort: { x: 0, y: 60 },
   D: { x: 0, y: 60 }, G: { x: -60, y: 0 }, S: { x: 0, y: -60 },
   frame_a: { x: -60, y: 0 }, frame_b: { x: 60, y: 0 },
 };
 
-// Each column has a positive or moving terminal above and its return below.
 function pinOffset(type: Kind, pin: string): Point {
+  if (type === 'IdealOpAmp' && pin !== 'out') return { x: -60, y: pin === 'p' ? 20 : -20 };
   if (!isFourPort(type)) return offsets[pin];
+  // Each column has a positive or moving terminal above and its return below.
   const left = pin === 'p' || pin === 'n';
   const upper = pin === 'p' || pin === 'flange' || pin === 'frame_b';
   return { x: left ? -30 : 30, y: upper ? 70 : -70 };
@@ -55,7 +56,7 @@ function valueLabel(b: Block) {
   if (b.type === 'TranslationalFreeEnd') return '0 N';
   if (b.type === 'RotationalFreeEnd') return '0 N·m';
   if (b.type === 'PerfectInsulator') return '0 W';
-  if (b.type === 'IdealDiode') return labels.IdealDiode;
+  if (b.type === 'IdealDiode' || b.type === 'IdealOpAmp') return labels[b.type];
   if (b.type === 'RadiativeHeatTransfer') return 'ε = ' + b.parameters.epsilon;
   if (b.type === 'Body') return b.parameters.m + ' kg';
   if (b.type === 'ContactForce') return 'k = ' + b.parameters.k + ' N/m';
@@ -98,6 +99,7 @@ function valueLabel(b: Block) {
     return `${amplitude} · ${b.parameters.f} Hz · ${+(100 * b.parameters.duty).toPrecision(6)}%`;
   }
   if (b.type === 'MOSFET') return 'Vth = ' + amplitude;
+  if (b.type === 'Comparator') return 'Vref = ' + amplitude;
   if (b.type === 'DCMotor') return 'R = ' + amplitude;
   return name === 'Vt' ? 'Vt = ' + amplitude : amplitude;
 }
@@ -190,10 +192,11 @@ export function terminal(b: Block, pin: string): Point {
   return { x: b.x + at.x, y: b.y + at.y };
 }
 
-// The four-port blocks have vertical leads at zero rotation.
+// On fixed-size symbols the larger offset determines the lead's axis,
+// including the off-centre op amp inputs and the four-port terminals.
 const horizontalPin = (b: Block, at: Point) => b.type === 'Subsystem'
   ? Math.abs(at.x - b.x) > subsystemLayout(b).width / 2
-  : isFourPort(b.type) ? b.rotation % 180 !== 0 : b.y === at.y;
+  : Math.abs(at.x - b.x) > Math.abs(at.y - b.y);
 
 export function terminalDirection(b: Block, pin: string): Point {
   const at = terminal(b, pin);
@@ -223,7 +226,7 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
 }
 
 const portSpacing = 21;
-const portGap = 24;
+const portGap = (b: Block) => b.type === 'IdealOpAmp' ? 44 : 24;
 const sidePins: Partial<Record<Kind, string>> = {
   ResistorWithHeatTransfer: 'heatPort', MOSFET: 'G',
 };
@@ -248,15 +251,17 @@ function labelPosition(b: Block, label: string, value: string) {
     return { anchor: 'middle', dx: 0, nameY, valueY: nameY + 21 };
   }
   if (b.rotation % 180 !== 0) {
-    const defaultLeft = reference ? b.rotation === 270 : ['ConstantVoltage', 'SineVoltage', 'PulseGenerator'].includes(b.type);
+    // Keep the inverting input side clear for feedback around a vertical op amp.
+    const defaultLeft = reference ? b.rotation === 270 : b.type === 'IdealOpAmp' ? b.rotation === 90
+      : ['ConstantVoltage', 'SineVoltage', 'PulseGenerator'].includes(b.type);
     const left = b.flipped ? !defaultLeft : defaultLeft;
     const gap = reference ? 8 : 43;
     return { anchor: left ? 'end' : 'start', dx: left ? -gap : gap, nameY: -4, valueY: 18 };
   }
   // Wide centred captions need a separate row beyond the outermost indicator.
   const rows = Math.ceil(Math.max(b.controller?.read?.length ?? 0, b.controller?.write?.length ?? 0) / 2);
-  const extent = portGap + (rows - 1) * portSpacing + 9;
-  const wide = rows && label.length > 5;
+  const extent = portGap(b) + (rows - 1) * portSpacing + 9;
+  const wide = rows && label.length > (b.type === 'IdealOpAmp' ? 7 : 5);
   if (reference) {
     const nameY = b.rotation === 0 ? (wide ? extent + 20 : 18) : (wide ? -extent - 9 : -31);
     return { anchor: 'middle', dx: 0, nameY, valueY: nameY + 22 };
@@ -270,8 +275,10 @@ function controllerPorts(b: Block, sideLabels: boolean) {
   const ports = b.controller;
   if (!ports) return '';
   // Leave the centre free for the terminals and the component labels.
-  const gap = isFourPort(b.type) ? (sideLabels ? 40 : 51) : sideLabels ? 35 : portGap;
-  const edge = isFourPort(b.type) ? (sideLabels ? 72 : 83) : sideLabels && !isReference(b.type) ? 23 : 48;
+  const gap = isFourPort(b.type) ? (sideLabels ? 40 : 51) : sideLabels ? 35 : portGap(b);
+  const edge = isFourPort(b.type) ? (sideLabels ? 72 : 83)
+    : b.type === 'IdealOpAmp' ? 55
+    : sideLabels && !isReference(b.type) && b.type !== 'Comparator' ? 23 : 48;
   return (['write', 'read'] as const).map(mode => {
     const keys = ports[mode] ?? [];
     const above = Math.ceil(keys.length / 2);
@@ -412,6 +419,11 @@ function autoRoute(a: Point, b: Point, from: Block, to: Block | Axis | null) {
     const end = { ...b, [axis]: b[axis] + dirB * 30 };
     let lane = Math.abs(a[cross] - b[cross]) > 120
       ? (a[cross] + b[cross]) / 2 : Math.max(a[cross], b[cross]) + 70;
+    // Route an op amp's feedback loop around its connected input, clear of the other input.
+    if (to === from && from.type === 'IdealOpAmp') {
+      const input = a[cross] === from[cross] ? b : a;
+      lane = input[cross] + Math.sign(input[cross] - from[cross]) * 70;
+    }
     if (behindA) lane = clearBox(from, cross, lane, Math.sign(b[cross] - from[cross]) || 1);
     if (behindB) lane = clearBox(to, cross, lane, Math.sign(a[cross] - to[cross]) || 1);
     return [a, start, { ...start, [cross]: lane }, { ...end, [cross]: lane }, end, b];

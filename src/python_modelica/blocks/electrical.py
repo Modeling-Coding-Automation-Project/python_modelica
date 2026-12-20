@@ -75,19 +75,20 @@ CATALOG = [
         ("R", "Ω", 1, "nonnegative"), ("tau", "s", 0, "nonnegative"),
         ("delaySteps", "", 0, "delaySteps"),
     ),
-    _component("Electrical.Analog.Ideal", "IdealDiode", "Did"),
+    _component("Electrical.Analog.Basic", "IdealDiode", "Did"),
     _component(
-        "Electrical.Analog.Ideal", "IdealClosingSwitch", "SW",
+        "Electrical.Analog.Basic", "IdealClosingSwitch", "SW",
         ("control", "", 0, "control"), ("Ron", "Ω", 1e-5, "nonnegative"),
         ("Goff", "S", 1e-5, "nonnegative"),
     ),
     _component(
-        "Electrical.Analog.Semiconductors", "Diode", "D",
+        "Electrical.Analog.Basic", "Diode", "D",
         ("Ids", "A", 1e-6, "nonnegative"),
         ("Vt", "V", 0.04, "positive"),
         ("Maxexp", "", 15, "positive"),
         ("R", "Ω", 1e8, "positive"),
     ),
+    _component("Electrical.Analog.Basic", "IdealOpAmp", "OpAmp", pins=("p", "n", "out")),
     _component("Electrical.Analog.Sources", "ConstantVoltage", "V", ("V", "V", 1)),
     _component("Electrical.Analog.Sources", "SineVoltage", "Vac",
                ("V", "V", 1), ("f", "Hz", 1), ("phase", "rad", 0)),
@@ -97,6 +98,10 @@ CATALOG = [
     _component("Electrical.Analog.Sources", "ConstantCurrent", "I", ("I", "A", 1)),
     _component("Electrical.Analog.Sources", "SineCurrent", "Iac",
                ("I", "A", 1), ("f", "Hz", 1), ("phase", "rad", 0)),
+    _component("Electrical.Analog.Circuits", "Comparator", "Cmp",
+               ("Vref", "V", 0), ("Vps", "V", 15), ("Vns", "V", -15),
+               ("R", "Ω", 1000, "positive"), ("Vin", "V", 5, "nonnegative"),
+               ("f", "Hz", 10, "positive"), pins=("p", "out")),
     _component("Electrical.SemiconductorsAndConverters", "MOSFET", "Q",
                ("Vth", "V", 2.5, "nonnegative"), ("Ron", "Ω", 0.01, "positive"),
                ("Goff", "S", 1e-8, "nonnegative"), pins=("D", "G", "S")),
@@ -214,6 +219,8 @@ def validate_parameters(kind, name, params):
         validate_parameter(kind, name, key, value)
     if kind in HARD_STOPS:
         validate_stop_bounds(name, params["lower"], params["upper"])
+    if kind == "Comparator":
+        validate_comparator_voltages(name, params["Vns"], params["Vref"], params["Vps"])
     if kind in multibody.VARIABLES or kind in multibody.INTERFACES:
         multibody.validate_geometry(kind, name, params)
 
@@ -221,6 +228,11 @@ def validate_parameters(kind, name, params):
 def validate_stop_bounds(name, lower, upper):
     if lower >= upper:
         raise ValueError(tr("server.hardStopBounds", name=name))
+
+
+def validate_comparator_voltages(name, negative, reference, positive):
+    if negative >= positive or not negative <= reference <= positive:
+        raise ValueError(tr("server.comparatorVoltages", name=name))
 
 
 def validate_parameter(kind, name, key, value):

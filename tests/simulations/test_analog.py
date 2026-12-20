@@ -1,0 +1,139 @@
+"""Ideal feedback and threshold switching in both simulation paths."""
+
+import numpy as np
+from numpy.testing import assert_allclose
+import pytest
+import sympy as sp
+
+from src.python_modelica.app import create_viewer_app
+from src.python_modelica.simulations import runner
+from src.python_modelica.simulations.settings import SimulationSettings
+from src.python_modelica.simulations.solver import NonExplicitSystemError
+from tests.support.circuits import circuit
+from tests.support.models import load_model, solve
+
+
+def simulate(tmp_path, diagram):
+    model = load_model(tmp_path, diagram)
+    direct = solve(model, SimulationSettings(**diagram["settings"]))
+    generated = runner.run(tmp_path / "project")
+    assert_allclose(generated.time, direct.time)
+    for key, values in direct.variables.items():
+        assert_allclose(generated.variables[key], values, atol=1e-12, err_msg=key)
+    return model, generated.variables
+
+
+def test_inverting_amplifier_with_load(tmp_path):
+    data = circuit("V1", "OpAmp1", "R1", "R2", "R3", "GND1", wires=[
+        ("V1.n", "GND1.p"), ("V1.p", "R1.p"), ("R1.n", "OpAmp1.n"),
+        ("OpAmp1.p", "GND1.p"), ("OpAmp1.n", "R2.p"), ("R2.n", "OpAmp1.out"),
+        ("OpAmp1.out", "R3.p"), ("R3.n", "GND1.p"),
+    ])
+    data["blocks"][3]["parameters"]["R"] = 300
+    data["settings"]["end_time"] = 0
+    model, values = simulate(tmp_path, data)
+    amp = model.components.OpAmp1
+    assert amp.p.i == amp.n.i == 0
+    assert amp.law() == (amp.p.v, amp.n.v)
+    assert amp.out.i == amp.i
+    # Gain -3, unlimited swing. Both the load and feedback supply current to out.
+    assert_allclose(values["OpAmp1_v"], -36)
+    assert_allclose(values["OpAmp1_i"], 0.48)
+    assert_allclose(values["R1_i"], values["R2_i"])
+
+
+@pytest.mark.parametrize("reference", [0, 1, -5])
+def test_standalone_comparator_waveform_and_threshold_crossings(tmp_path, reference):
+    data = circuit("Cmp1")
+    data["blocks"][0]["parameters"]["Vref"] = reference
+    model, values = simulate(tmp_path, data)
+    assert list(model.blocks) == ["Cmp1"]
+    cmp = model.components.Cmp1
+    assert cmp.p.i == 0 and cmp.out.i == cmp.i
+    assert cmp.law()[1] == sp.Piecewise((cmp.Vps, cmp.p.v > cmp.Vref), (cmp.Vns, True))
+    assert cmp.k.xreplace(model.parameter_values) == sp.Rational(reference + 15, 30)
+    assert sp.simplify(cmp.R1 + cmp.R2) == cmp.R
+    # One 100 ms period, with a 20 ms ramp on either side of the low plateau.
+    ms = np.arange(1001) % 100
+    voltage = np.interp(ms, [0, 15, 35, 65, 85, 100], [5, 5, -5, -5, 5, 5])
+    assert_allclose(values["Cmp1_vIn"], voltage, atol=1e-12)
+    assert_allclose(values["Cmp1_v"], np.where(voltage > reference, 15, -15))
+    assert_allclose(values["Cmp1_i"], 0)
+    assert_allclose(values["Cmp1_iDivider"], 0.03)
+
+
+@pytest.mark.parametrize("method", ["euler", "rk4", "rk45", "radau"])
+@pytest.mark.parametrize("reference", [0, 1, -5, 5])
+def test_internal_switching_splits_steps_at_both_crossings(tmp_path, method, reference):
+    data = circuit("Cmp1", "L1", "GND1", wires=[("Cmp1.out", "L1.p"), ("L1.n", "GND1.p")])
+    data["blocks"][0]["parameters"]["Vref"] = reference
+    data["settings"].update(solver=method, time_step=0.04, end_time=0.3)
+    _, values = simulate(tmp_path, data)
+    # Integrate the two constant levels over three periods, crossing step boundaries.
+    high_fraction = 0 if reference == 5 else (0.5 - 0.2 * reference / 5)
+    assert_allclose(values["L1_i"][-1], 0.3 * 15 * (2 * high_fraction - 1) / 0.01, atol=1e-10)
+
+
+def test_comparator_senses_divider_without_loading_it(tmp_path):
+    data = circuit("Pulse1", "R1", "R2", "Cmp1", "R3", "GND1", wires=[
+        ("Pulse1.n", "GND1.p"), ("Pulse1.p", "R1.p"), ("R1.n", "R2.p"),
+        ("R2.n", "GND1.p"), ("R2.p", "Cmp1.p"), ("Cmp1.out", "R3.p"), ("R3.n", "GND1.p"),
+    ])
+    data["blocks"][3]["parameters"].update(Vps=3.3, Vns=-2, Vref=2, R=530)
+    data["settings"]["end_time"] = 0.01
+    model, values = simulate(tmp_path, data)
+    assert model.components.Cmp1.k.xreplace(model.parameter_values) == sp.Rational(40, 53)
+    high = np.arange(11) % 10 < 5
+    assert_allclose(values["Cmp1_vIn"], 2.5 * high)
+    assert_allclose(values["R1_i"], values["R2_i"])
+    assert_allclose(values["Cmp1_iDivider"], 0.01)
+    output = np.where(high, 3.3, -2)
+    assert_allclose(values["Cmp1_v"], output)
+    assert_allclose(values["Cmp1_i"], -output / 100)
+    assert_allclose(values["R3_v"], output)
+
+
+def test_comparator_does_not_guess_an_algebraic_feedback_state(tmp_path):
+    model = load_model(tmp_path, circuit("Cmp1", wires=[("Cmp1.out", "Cmp1.p")]))
+    with pytest.raises(NonExplicitSystemError):
+        solve(model, SimulationSettings(end_time=0))
+
+
+def test_nested_comparator_uses_external_pin_and_reports_measurements(tmp_path):
+    child = circuit("Cmp1", wires=[("input.p", "Cmp1.p")])
+    del child["settings"]
+    child["connections"][0]["id"] = "internal"
+    child["blocks"].append(dict(type="Port", id="input", name="Input", parameters={},
+                                x=0, y=0, rotation=0, domain="electrical"))
+    data = circuit("V1", "GND1", wires=[("V1.p", "Stage.input"), ("V1.n", "GND1.p")])
+    data["blocks"].append(dict(type="Subsystem", id="Stage", name="Stage", parameters={},
+                               x=0, y=0, rotation=0, diagram=child))
+    data["settings"]["end_time"] = 0
+    _, values = simulate(tmp_path, data)
+    assert_allclose(values["Stage.Cmp1_vIn"], 12)
+    assert_allclose(values["V1_i"], 0)
+    viewer = create_viewer_app(tmp_path, build=False).test_client()
+    info = viewer.get("/api/results/data?path=project").json
+    assert {s["quantity"]: s["unit"] for s in info["signals"] if s["block"] == "Stage.Cmp1"} == {
+        "v": "V", "i": "A", "vIn": "V", "iDivider": "A",
+    }
+
+
+def test_comparator_validates_simultaneous_controller_writes(tmp_path):
+    data = circuit("Cmp1")
+    data["blocks"][0]["controller"] = {"write": ["Vns", "Vref", "Vps"]}
+    data["settings"]["end_time"] = 0.001
+    data["controller_code"] = """
+        if time == 0:
+            Cmp1_Vns, Cmp1_Vref, Cmp1_Vps = 2, 2, 6
+        else:
+            Cmp1_Vns, Cmp1_Vref, Cmp1_Vps = 0, 5, 5
+    """
+    load_model(tmp_path, data)
+    values = runner.run(tmp_path / "project").variables
+    assert_allclose(values["Cmp1_v"], [6, 0])
+    assert_allclose(values["Cmp1_iDivider"], [0.004, 0.005])
+    data["controller_code"] = "Cmp1_Vref = Cmp1_Vps + 1"
+    load_model(tmp_path, data, "invalid")
+    with pytest.raises(ValueError, match="Cmp1.*Vref"):
+        runner.run(tmp_path / "invalid")

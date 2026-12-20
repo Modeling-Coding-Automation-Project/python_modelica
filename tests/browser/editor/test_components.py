@@ -127,6 +127,52 @@ def test_pulse_generator_drives_mosfet_gate(page, server, place):
         np.testing.assert_allclose(result["Q1_v"], np.where(high, 0.5, 5.5))
 
 
+def test_voltage_follower_drives_comparator(page, server, place):
+    page.fill("[data-setting=end_time]", "0.009")
+    source = place("PulseGenerator", 100, 290, rotate=True)
+    ground = place("Ground", 100, 475)
+    amp = place("IdealOpAmp", 300, 220)
+    expect(amp.locator("[data-pin][data-domain=electrical]")).to_have_count(3)
+    expect(amp.locator("[data-pin=p]")).to_have_attribute("transform", "translate(-60 -20)")
+    expect(amp.locator("[data-pin=n]")).to_have_attribute("transform", "translate(-60 20)")
+    comparator = place("Comparator", 510, 220)
+    expect(comparator.locator("[data-pin][data-domain=electrical]")).to_have_count(2)
+    ratio = page.locator("[data-param=k]")
+    expect(ratio).not_to_be_editable()
+    expect(ratio).to_have_value("0.5")
+    page.fill("[data-param=Vref]", "16")
+    page.press("[data-param=Vref]", "Enter")
+    expect(page.locator("[data-param=Vref]")).to_have_attribute("data-error", "editor.invalid.comparatorVoltages")
+    expect(ratio).to_have_value("0.5")
+    page.fill("[data-param=Vref]", "2.5")
+    page.press("[data-param=Vref]", "Enter")
+    assert float(ratio.input_value()) == pytest.approx(17.5 / 30)
+    expect(comparator.locator(".block-value")).to_have_text("Vref = 2.5 V")
+    load = place("Resistor", 510, 440)
+    for a, pin, b, target in [
+        (source, "p", amp, "p"), (amp, "out", amp, "n"), (amp, "out", comparator, "p"),
+        (comparator, "out", load, "p"), (load, "n", ground, "p"), (source, "n", ground, "p"),
+    ]:
+        a.locator(f"[data-pin={pin}]").drag_to(b.locator(f"[data-pin={target}]"))
+    expect(page.locator("#drawing .wire")).to_have_count(6)
+    wires = page.locator("#drawing .wire .hit")
+    # Negative feedback turns below the amp, away from the positive input.
+    feedback = wires.nth(1).get_attribute("points").split()
+    assert max(float(p.split(",")[1]) for p in feedback) > float(feedback[-1].split(",")[1])
+    amp.locator(".block-name").click()
+    for axis in (1, 0):
+        bend, endpoint = wires.first.get_attribute("points").split()[-2:]
+        assert bend.split(",")[axis] == endpoint.split(",")[axis]
+        page.keyboard.press("r")
+    page.click("#run")
+    page.fill("#dirname", "follower")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "follower/result.npz", allow_pickle=False) as result:
+        np.testing.assert_allclose(result["OpAmp1_v"], result["Pulse1_v"])
+        np.testing.assert_allclose(result["R1_v"], np.where(result["Pulse1_v"] > 2.5, 15, -15))
+
+
 def test_four_port_side_captions_fit_between_blocks(page):
     page.set_viewport_size({"width": 1560, "height": 820})
     for kind in ("DCMotor", "TranslationalMultibodyInterface", "RotationalMultibodyInterface"):

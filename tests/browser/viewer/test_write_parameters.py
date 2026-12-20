@@ -8,6 +8,7 @@ import pytest
 from tests import ROOT
 from tests.browser.helpers import expect
 from tests.browser.viewer.helpers import PLOTS, signal
+from tests.support.circuits import circuit
 
 EXAMPLES = ROOT / "src/python_modelica/examples"
 
@@ -82,6 +83,22 @@ def test_pulse_voltage_is_stepped_on_the_time_axis(page, boost):
     page.select_option("#x-axis", "Q1_i")
     expect(plot).to_be_visible()
     assert plot.evaluate("p => p.data[0].line.shape") == "linear"
+
+
+def test_comparator_shows_trapezoid_and_stepped_output(page, server):
+    url, store = server
+    diagram = circuit("Cmp1")
+    diagram["settings"]["end_time"] = 0.1
+    project = store.create("", "comparator", diagram)
+    store.run(project["path"], project["revision"])
+    page.goto(url + "?path=comparator")
+    signal(page, "Cmp1_v").check()
+    signal(page, "Cmp1_vIn").check()
+    plots = page.locator(PLOTS)
+    expect(plots).to_have_count(2)
+    assert plots.evaluate_all("plots => plots.map(p => [p.data[0].name, p.data[0].line.shape])") == [
+        ["Cmp1.v", "hv"], ["Cmp1.vIn", "linear"],
+    ]
 
 
 def test_write_groups_separate_electrical_and_thermal_resistance(page, server):
