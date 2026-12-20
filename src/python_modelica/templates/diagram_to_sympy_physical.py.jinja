@@ -5,11 +5,14 @@ from dataclasses import dataclass, field as _field
 import sympy as sp
 
 t = sp.Symbol("t", real=True)
-{% set grounded = parts | selectattr("type", "in", ["Ground", "ThermalReference"]) | map(attribute="pins.p") | list %}
+{% set references = parts | selectattr("type", "in", ["Ground", "ThermalReference"]) | map(attribute="pins.p") | list %}
+{% set grounded = references + grounded_phases %}
 {% set electrical = parts | selectattr("domain", "equalto", "electrical") | list %}
 {% set thermal = parts | selectattr("domain", "equalto", "thermal") | list %}
 {% set motors = parts | selectattr("type", "equalto", "DCMotor") | list %}
+{% set pmsms = parts | selectattr("type", "equalto", "PMSM") | list %}
 {% set mounted_motors = motors | rejectattr("implicit_reference", "defined") | list %}
+{% set mounted_pmsms = pmsms | rejectattr("implicit_reference", "defined") | list %}
 {% set multibody = parts | selectattr("domain", "equalto", "multibody") | list %}
 {% set interfaces = mechanical | selectattr("pins.frame_b", "defined") | list %}
 {% set heaters = parts | selectattr("type", "equalto", "ResistorWithHeatTransfer") | list %}
@@ -192,6 +195,8 @@ class {{ part.class_name }}:
 {% if "frame_b" in part.pins %}
     frame_a, frame_b = {{ part.pins.frame_a }}, {{ part.pins.frame_b }}
 {% endif %}
+{% elif part.type == "PMSM" %}
+{% include "pmsm_component.py.jinja" %}
 {% elif part.type == "MOSFET" %}
     D: _Pin = _Pin(_u{{ part.pins.D }}, i, {{ part.pins.D }})
     G: _Pin = _Pin(_u{{ part.pins.G }}, sp.S.Zero, {{ part.pins.G }})
@@ -329,6 +334,9 @@ class {{ part.class_name }}:
         return self.i, self.C * sp.diff(self.v, t)
 {% elif part.type == "Inductor" %}
         return self.v, self.L * sp.diff(self.i, t)
+{% elif part.type == "PMSM" %}
+        # R carries the external shaft torque. C receives the stator reaction.
+        return self.J * sp.diff(self.R.w, t), self.R.tau + self.C.tau
 {% elif part.type == "DCMotor" %}
         # The same SI constant converts shaft speed to back EMF and current to torque.
         return self.v, self.R * self.i + self.L * sp.diff(self.i, t) + self.k * self.feedbackSpeed
@@ -522,10 +530,17 @@ class DiagramToSympyPhysical:
             if hasattr(block, "input_laws"):
                 laws.extend(block.input_laws())
 {% endif %}
+{% if pmsms %}
+            if hasattr(block, "winding_laws"):
+                laws.extend(block.winding_laws())
+{% endif %}
             for pin in block.pins:
                 flows[pin.node] = flows.get(pin.node, sp.S.Zero) + pin.flow
 {% for part in mechanical if "implicit_reference" in part %}
         del flows[{{ part.implicit_reference }}]  # The internal reference on {{ part.name }} absorbs the reaction.
+{% endfor %}
+{% for node in grounded_phases if node not in references %}
+        del flows[{{ node }}]  # GroundedNeutral supplies the return current.
 {% endfor %}
 
         pairs = [(total, sp.S.Zero) for total in flows.values()] + laws + potentials
@@ -548,6 +563,17 @@ class DiagramToSympyPhysical:
             pairs = [(a.xreplace(direct), b.xreplace(direct)) for a, b in pairs]
 {% endif %}
         variables = [
+{% for part in pmsms %}
+{% for key in pmsm_measurements %}
+            self.components.{{ part.path }}.{{ key }},
+{% endfor %}
+{% if part.open_circuit %}
+            self.components.{{ part.path }}.id, self.components.{{ part.path }}.iq,
+{% endif %}
+{% if part.floating_neutral or part.open_circuit %}
+            self.components.{{ part.path }}.i0,
+{% endif %}
+{% endfor %}
 {% for part in comparators %}
             self.components.{{ part.path }}.vIn, self.components.{{ part.path }}.iDivider,
 {% endfor %}
@@ -600,10 +626,14 @@ class DiagramToSympyPhysical:
 {% if mechanical %}
         dae, auxiliary = _reduce(pairs, variables, states)
         dae += _kinematics(dae, speeds)
-{% if mounted_motors %}
+{% if mounted_motors or mounted_pmsms %}
         dae, auxiliary = _support_accelerations(dae, auxiliary, [
 {% for part in mounted_motors %}
             self.components.{{ part.path }},
+{% endfor %}
+        ], [
+{% for part in mounted_pmsms %}
+            self.components.{{ part.path }}.C.w,
 {% endfor %}
         ])
 {% endif %}

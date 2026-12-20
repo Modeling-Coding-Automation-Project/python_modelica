@@ -63,6 +63,23 @@ def test_nested_spherical_and_body_quaternion_reads_keep_scalar_result_channels(
                 assert_allclose(result[name + axis], expected.variables[name + axis], atol=1e-12)
 
 
+def test_nested_pmsm_controller_reads_winding_signals_and_sets_drag(tmp_path):
+    motor = circuit("PMSM1")
+    motor["blocks"][0].update(initial={"w": 10}, controller={"read": ["vq", "ia", "Te"], "write": ["B"]})
+    data = circuit()
+    data["blocks"].append(branch("Drive", motor, "drive"))
+    data["settings"].update(time_step=0.001, end_time=0.002)
+    data["controller_code"] = """
+        motor = components.Drive.PMSM1
+        assert motor.ia == motor.Te == 0
+        motor.B = motor.vq * 0.01
+    """
+    ProjectStore(tmp_path).create("", "project", data)
+    y = runner.run(tmp_path / "project").variables
+    assert_allclose(y["Drive.PMSM1_B"], 0.0018 * y["Drive.PMSM1_w"])
+    assert y["Drive.PMSM1_w"][-1] < 10
+
+
 def test_scoped_state_and_live_parameter_access_in_both_solvers(tmp_path):
     data = series("R1", "C1")
     data["settings"] = dict(time_step=0.001, end_time=0.003, solver="euler")

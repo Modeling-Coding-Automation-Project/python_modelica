@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "settings": {"time_step": 2e-05, "end_time": 0.1, "solver": "rk4"},
+  "blocks": [
+    {"id": "Neutral", "name": "Neutral", "type": "GroundedNeutral", "x": -730, "y": -60, "rotation": 0, "parameters": {}},
+    {"id": "Return", "name": "Return", "type": "PhaseSplitter", "x": -550, "y": 0, "rotation": 0, "parameters": {}},
+    {"id": "VA", "name": "VA", "type": "SineVoltage", "x": -300, "y": 180, "rotation": 180, "parameters": {"V": 11.4, "f": 60, "phase": 3.141592653589793}},
+    {"id": "VB", "name": "VB", "type": "SineVoltage", "x": -300, "y": 0, "rotation": 180, "parameters": {"V": 11.4, "f": 60, "phase": 1.0471975511965976}},
+    {"id": "VC", "name": "VC", "type": "SineVoltage", "x": -300, "y": -180, "rotation": 180, "parameters": {"V": 11.4, "f": 60, "phase": -1.0471975511965976}},
+    {"id": "Supply", "name": "Supply", "type": "PhaseSplitter", "x": -50, "y": 0, "rotation": 0, "parameters": {}, "flipped": true},
+    {"id": "Order", "name": "Order", "type": "PhasePermute", "x": 150, "y": 0, "rotation": 0, "parameters": {"order": 123}},
+    {"id": "PMSM1", "name": "PMSM1", "type": "PMSM", "x": 380, "y": -70, "rotation": 0, "parameters": {"N": 6, "psiM": 0.03, "Ld": 0.00022, "Lq": 0.00022, "L0": 0.00016, "Rs": 0.013, "J": 0.01, "B": 0, "theta0": 0}, "initial": {"w": 62.83185307179586}},
+    {"id": "Load", "name": "Load", "type": "RotationalDamper", "x": 590, "y": 120, "rotation": 0, "parameters": {"d": 0.01}},
+    {"id": "Case", "name": "Case", "type": "RotationalReference", "x": 590, "y": -260, "rotation": 0, "parameters": {}}
+  ],
+  "connections": [
+    {"id": "w1", "from": {"block": "Neutral", "pin": "abc"}, "to": {"block": "Return", "pin": "abc"}, "points": [{"x": -730, "y": 0}]},
+    {"id": "w2", "from": {"block": "VA", "pin": "n"}, "to": {"block": "Return", "pin": "a"}, "points": [{"x": -430, "y": 180}, {"x": -430, "y": 30}]},
+    {"id": "w3", "from": {"block": "VA", "pin": "p"}, "to": {"block": "Supply", "pin": "a"}, "points": [{"x": -170, "y": 180}, {"x": -170, "y": 30}]},
+    {"id": "w4", "from": {"block": "VB", "pin": "n"}, "to": {"block": "Return", "pin": "b"}},
+    {"id": "w5", "from": {"block": "VB", "pin": "p"}, "to": {"block": "Supply", "pin": "b"}},
+    {"id": "w6", "from": {"block": "VC", "pin": "n"}, "to": {"block": "Return", "pin": "c"}, "points": [{"x": -430, "y": -180}, {"x": -430, "y": -30}]},
+    {"id": "w7", "from": {"block": "VC", "pin": "p"}, "to": {"block": "Supply", "pin": "c"}, "points": [{"x": -170, "y": -180}, {"x": -170, "y": -30}]},
+    {"id": "w8", "from": {"block": "Supply", "pin": "abc"}, "to": {"block": "Order", "pin": "abc"}},
+    {"id": "w9", "from": {"block": "Order", "pin": "out"}, "to": {"block": "PMSM1", "pin": "abc"}},
+    {"id": "w10", "from": {"block": "PMSM1", "pin": "R"}, "to": {"block": "Load", "pin": "p"}, "points": [{"x": 410, "y": 120}]},
+    {"id": "w11", "from": {"block": "PMSM1", "pin": "C"}, "to": {"block": "Case", "pin": "p"}, "points": [{"x": 410, "y": -200}]},
+    {"id": "w12", "from": {"block": "Load", "pin": "n"}, "to": {"block": "Case", "pin": "p"}, "points": [{"x": 710, "y": 120}, {"x": 710, "y": -200}]}
+  ]
+}

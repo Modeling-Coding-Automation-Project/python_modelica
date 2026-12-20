@@ -80,7 +80,7 @@ function panelName(lines: Series[]) {
     return t(pairTitles[quantities[first.unit].domain]);
   }
   if (!first.parameter && lines.some(s => s.quantity !== first.quantity)
-      && lines.some(s => s.type === 'ContactForce')) {
+      && lines.some(s => s.type === 'ContactForce' || s.type === 'PMSM')) {
     return withUnit(t(quantities[first.unit].label), first.unit);
   }
   const both = lines.some(s => s.difference !== first.difference);

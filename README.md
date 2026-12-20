@@ -1,6 +1,6 @@
 # Python Modelica
 
-Python Modelica は、[Windows アプリ](documents/guides/windows.md)と[ブラウザ](documents/guides/getting-started.md)で使えるプラントモデリングツールです。OpenModelica の表現を参考に、電気回路、熱回路、[並進・回転の機械系](documents/guides/mechanics.md)、[3 次元のマルチボディ機構](documents/guides/multibody.md)を作図できます。部品の端子を接続するときに信号の向きを指定する必要はありません。
+Python Modelica は、[Windows アプリ](documents/guides/windows.md)と[ブラウザ](documents/guides/getting-started.md)で使えるプラントモデリングツールです。OpenModelica の表現を参考に、電気回路、[三相交流と PMSM](documents/guides/editor.md#三相交流で-pmsm-を駆動する)、熱回路、[並進・回転の機械系](documents/guides/mechanics.md)、[3 次元のマルチボディ機構](documents/guides/multibody.md)を作図できます。部品の端子を接続するときに信号の向きを指定する必要はありません。
 
 [部品ライブラリ](documents/guides/editor.md#ライブラリから部品を探す)には、電源、抵抗、理想スイッチ、熱源、熱質量、並進質量、回転慣性、バネなどがあります。メニューバーの **Example** から [昇圧コンバータの PI 制御](documents/guides/controller.md)、[三相電圧形インバータの PWM 制御](documents/guides/editor.md#三相電圧形インバータの-pwm-制御)、[物体の冷却とヒートシンクの温度変化](documents/guides/thermal.md)、[並進と回転の減衰振動](documents/guides/mechanics.md)、[直方体の落下と衝突](documents/guides/multibody.md#傾けた直方体を水平な床に落とす)、[二重振子の減衰振動](documents/guides/multibody.md#二重振子の減衰振動を見る)、[四節リンクの閉ループ運動](documents/guides/multibody.md#閉ループを組む)、[回転型倒立振子の直立制御](documents/guides/controller.md#回転型倒立振子を直立させる) を試せます。
 

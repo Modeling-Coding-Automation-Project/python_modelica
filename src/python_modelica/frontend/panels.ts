@@ -41,6 +41,7 @@ export function renderLevel() {
 
 const libraryRoots: Record<string, { id: string; icon: string; group: string }> = {
   Electrical: { id: 'electric', icon: 'bolt', group: 'blocks' },
+  ThreePhase: { id: 'three-phase', icon: 'threePhase', group: 'three-phase-blocks' },
   Thermal: { id: 'thermal', icon: 'thermometer', group: 'thermal-blocks' },
   Mechanics: { id: 'mechanics', icon: 'gear', group: 'mechanics-blocks' },
   MultiBody: { id: 'multibody', icon: 'box', group: 'multibody-blocks' },
@@ -117,7 +118,7 @@ function initLibrary(view: Canvas) {
   function filter() {
     const query = search.value.trim().toLowerCase();
     const hidden = query ? searchCollapsed : collapsed;
-    // Prefer a full term so AC matches the two AC sources and R the resistor.
+    // Prefer full terms, so R finds the resistor.
     const exact = entries.filter(entry => entry.terms.split(/[ .]/).includes(query));
     const visible = exact.length ? exact : entries.filter(entry => entry.terms.includes(query));
     groups.clear();
@@ -301,9 +302,10 @@ function signals(type: Kind) {
     ['v', relative ? 'relativeVelocity' : 'velocity', 'm/s'], ['f', 'force', 'N'],
   ];
   // A motor measures shaft motion relative to the support.
-  const relativeRotation = type === 'DCMotor' || (negativeDomain === 'rotational' && type !== 'Inertia');
+  const relativeRotation = type === 'DCMotor' || type === 'PMSM' || (negativeDomain === 'rotational' && type !== 'Inertia');
   return [
     ['v', 'voltage', 'V'], ['i', 'current', 'A'],
+    ['id', 'id', 'A'], ['iq', 'iq', 'A'], ['i0', 'i0', 'A'],
     ['T', negativeDomain === 'thermal' ? 'difference' : 'temperature', 'K'], ['Q_flow', 'heatFlow', 'W'],
     ['phi', relativeRotation ? 'relativeAngle' : 'angle', 'rad'],
     ['w', relativeRotation ? 'relativeAngularVelocity' : 'angularVelocity', 'rad/s'], ['tau', 'torque', 'N·m'],
@@ -424,6 +426,7 @@ function multibodyFields(b: Block) {
 
 function initialFields(b: Block) {
   const entry = catalog.get(b.type)!;
+  if (!Object.keys(entry.initial).length) return '';
   const initial = signals(b.type).map(([key, label, unit]) => quantity('initial', key, caption('editor.initial.' + label),
     b.initial?.[key] ?? entry.initial[key], unit)).join('');
   const hint = b.type === 'ResistorWithHeatTransfer' ? 'editor.initial.heatHint' : 'editor.initial.hint';
@@ -446,6 +449,15 @@ function blockFields(b: Block) {
   const entry = catalog.get(b.type)!;
   const params = entry.parameters.map(p => {
     const label = `${parameterLabel(b.type, p.name)} <span class="alias">(${p.name})</span>`;
+    if (p.validation === 'phaseOrder') {
+      const choices = ['123', '132', '213', '231', '312', '321'].map(order => {
+        const phases = Array.from(order, n => 'abc'[Number(n) - 1]).join('');
+        return `<option value="${order}">${order} · abc → ${phases}</option>`;
+      });
+      return `<label>${label}<span class="input solver">
+        <select data-param="order">${choices.join('')}</select>${icon('down')}
+      </span></label>`;
+    }
     if (p.name === 'control') {
       return `<label>${label}<span class="input solver">
         <select data-param="control">
@@ -472,9 +484,16 @@ function sourceAlias(type: Kind) {
 }
 
 function controllerFields(b: Block) {
+  if (b.type === 'PhasePermute') return '';
   const alias = sourceAlias(b.type);
   const entry = catalog.get(b.type)!;
   const outputs = signals(b.type);
+  if (b.type === 'PMSM') {
+    // Derived measurements are readable but cannot be set as initial states.
+    for (const key of ['ia', 'ib', 'ic', 'va', 'vb', 'vc', 'vd', 'vq', 'v0', 'Te']) {
+      outputs.push([key, key, key === 'Te' ? 'N·m' : key.startsWith('i') ? 'A' : 'V']);
+    }
+  }
   if (!entry.parameters.length && !outputs.length) return '';
   const hasUnit = (unit: string) => entry.parameters.some(p => p.unit === unit) || outputs.some(([, , u]) => u === unit);
   const readOnly = isMultibodyInterface(b.type)
@@ -558,7 +577,7 @@ function fields(b: Block) {
   const entry = catalog.get(b.type);
   const links = connected(b);
   const comment = b.commented ? 'editor.commentHint' : model.insideComment ? 'editor.parentCommentHint' : '';
-  const pinHint = b.type === 'IdealOpAmp' || b.type === 'Comparator'
+  const pinHint = ['IdealOpAmp', 'Comparator', 'GroundedNeutral', 'PhasePermute', 'PhaseSplitter', 'PMSM'].includes(b.type)
     ? `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>` : '';
   return `<section>
     <div class="component" data-domain="${symbolDomain(b.type, b.domain) ?? ''}" title="${entry?.modelicaClass ?? labels.Subsystem}">
@@ -636,13 +655,14 @@ export function renderInspector() {
         model.update({ ...current, parameters });
       };
     }
-    const control = el.querySelector<HTMLSelectElement>('select[data-param=control]');
-    if (control) {
-      control.value = String(block.parameters.control);
-      control.onchange = () => {
+    const choice = el.querySelector<HTMLSelectElement>('select[data-param=control], select[data-param=order]');
+    if (choice) {
+      const key = choice.dataset.param!;
+      choice.value = String(block.parameters[key]);
+      choice.onchange = () => {
         const current = model.block;
         if (current?.id === block.id) {
-          const next = { ...current, parameters: { ...current.parameters, control: Number(control.value) } };
+          const next = { ...current, parameters: { ...current.parameters, [key]: Number(choice.value) } };
           model.update(next, false);
           el.querySelector('.component > div')!.innerHTML = preview(next);
         }
@@ -818,6 +838,9 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (rule === 'rgb' && (!Number.isInteger(value) || value < 0 || value > 255)) throw new InputError('editor.invalid.rgb');
   if (rule === 'nonnegative' && value < 0) throw new InputError('editor.invalid.nonnegative');
   if (rule === 'positive' && value <= 0) throw new InputError('editor.invalid.positive');
+  if (rule === 'positiveInteger' && (!Number.isSafeInteger(value) || value <= 0)) {
+    throw new InputError('editor.invalid.positiveInteger');
+  }
   if (rule === 'epsilon' && (value < 0 || value > 1)) throw new InputError('editor.invalid.epsilon');
   if (rule === 'duty' && (value < 0 || value > 1)) throw new InputError('editor.invalid.duty');
   if (param === 'lower' || param === 'upper') {

@@ -274,13 +274,16 @@ def test_four_port_side_captions_fit_between_blocks(page):
     assert boxes[-1]["x"] + boxes[-1]["width"] <= viewport["x"] + viewport["width"]
 
 
-def test_four_port_leads_follow_rotation_and_flip(page):
+def test_split_frame_leads_follow_rotation_and_flip(page):
     failures = page.evaluate("""async () => {
         const {terminalDirection} = await import('/static/build/drawing.js');
         const failures = [];
-        for (const type of ['DCMotor', 'TranslationalMultibodyInterface', 'RotationalMultibodyInterface']) {
-            const top = ['p', type === 'DCMotor' ? 'flange' : 'frame_b'];
-            const bottom = ['n', type === 'DCMotor' ? 'support' : 'frame_a'];
+        for (const [type, top, bottom] of [
+            ['DCMotor', ['p', 'flange'], ['n', 'support']],
+            ['PMSM', ['abc', 'R'], ['abc2', 'n', 'C']],
+            ['TranslationalMultibodyInterface', ['p', 'frame_b'], ['n', 'frame_a']],
+            ['RotationalMultibodyInterface', ['p', 'frame_b'], ['n', 'frame_a']],
+        ]) {
             for (const [rotation, dx, dy] of [[0, 0, 1], [90, -1, 0], [180, 0, -1], [270, 1, 0]]) {
                 for (const flipped of [false, true]) {
                     const block = {type, rotation, flipped, x: 20, y: -40};
@@ -296,6 +299,113 @@ def test_four_port_leads_follow_rotation_and_flip(page):
         return failures;
     }""")
     assert not failures
+
+
+def test_three_phase_routing_order_and_subsystem_ports(page, place):
+    ground = place("GroundedNeutral", 110, 330)
+    permute = place("PhasePermute", 315, 185)
+    order = page.locator("select[data-param=order]")
+    expect(order).to_have_value("231")
+    assert order.locator("option").evaluate_all("options => options.map(o => o.value)") == [
+        "123", "132", "213", "231", "312", "321"]
+    expect(permute.locator(".pin-label")).to_have_text(["~123", "~231"])
+    paths = permute.locator(".symbol").last
+    original = paths.get_attribute("d")
+    order.select_option("312")
+    expect(permute.locator(".pin-label")).to_have_text(["~123", "~312"])
+    assert paths.get_attribute("d") != original
+    expect(page.locator("#inspector [data-initial], .controller-io")).to_have_count(0)
+    splitter = place("PhaseSplitter", 530, 185)
+    expect(splitter.locator("[data-pin][data-domain=electrical] .pin-label")).to_have_text(["a", "b", "c"])
+    expect(page.locator("#inspector [data-param], #inspector [data-initial], .controller-io")).to_have_count(0)
+    out = permute.locator("[data-pin=out]")
+    out.drag_to(splitter.locator("[data-pin=a]"))
+    expect(page.locator("#toast")).to_contain_text("直接接続できません")
+    expect(page.locator("#drawing .wire")).to_have_count(0)
+    out.drag_to(splitter.locator("[data-pin=abc]"))
+    ground.locator("[data-pin=abc]").drag_to(permute.locator("[data-pin=abc]"))
+    wires = page.locator("#drawing .wire[data-domain=threePhase]")
+    expect(wires).to_have_count(2)
+    color = wires.first.locator("polyline").last.evaluate("e => getComputedStyle(e).stroke")
+    expect(out.locator(".pin")).to_have_css("stroke", color)
+    expect(splitter.locator("[data-pin=a] .pin")).not_to_have_css("stroke", color)
+
+    permute.locator(".block-name").click()
+    splitter.locator(".block-name").click(modifiers=["Shift"])
+    page.keyboard.press("g")
+    group = page.locator("#drawing .subsystem")
+    expect(group.locator("[data-pin][data-domain=electrical]")).to_have_count(3)
+    expect(group.locator("[data-pin][data-domain=threePhase] .pin")).to_have_css("stroke", color)
+    expect(wires).to_have_count(1)
+    group.dblclick()
+    expect(wires).to_have_count(2)
+    page.locator("#drawing .port[data-domain=threePhase] .block-name").click()
+    expect(page.locator("[data-port-domain]")).to_have_value("threePhase")
+    with page.expect_download() as download:
+        file_command(page, "export")
+    data = json.loads(download.value.path().read_bytes())
+    inside = next(b["diagram"] for b in data["blocks"] if b["type"] == "Subsystem")
+    permute = next(b for b in inside["blocks"] if b["type"] == "PhasePermute")
+    assert permute["parameters"] == {"order": 312}
+
+
+def test_pmsm_wiring_measurements_and_waveforms(page, server, place):
+    page.fill("[data-setting=end_time]", "0.002")
+    supply = place("GroundedNeutral", 105, 255)
+    ground = place("Ground", 315, 465)
+    case = place("RotationalReference", 525, 465)
+    motor = place("PMSM", 315, 250)
+    expect(page.locator("#block-name")).to_have_value("PMSM1")
+    expect(motor.locator("[data-domain=threePhase][data-pin] .pin-label")).to_have_text(["~1", "~2"])
+    expect(motor.locator("[data-domain=rotational][data-pin] .pin-label")).to_have_text(["R", "C"])
+    expect(motor.locator("[data-domain=electrical][data-pin] .pin-label")).to_have_text("n")
+    poles = page.locator("[data-param=N]")
+    expect(poles).to_have_value("6")
+    poles.fill("1.5")
+    poles.press("Enter")
+    expect(poles).to_have_attribute("data-error", "editor.invalid.positiveInteger")
+    poles.fill("4")
+    page.fill("[data-param=theta0]", "30")
+    expect(page.locator("[data-param=theta0] + span")).to_have_text("deg")
+    expect(page.locator("[data-initial] + span")).to_have_text(["A", "A", "A", "deg", "deg/s", "N·m"])
+    page.fill("[data-initial=iq]", "2")
+    for key in ["iq", "ia", "vd", "Te"]:
+        page.check(f"[data-read={key}]")
+        expect(page.locator(f"[data-write={key}]")).to_have_count(0)
+    expect(motor.locator(".block-value")).to_have_text("N = 4")
+    motor.locator("[data-pin=abc]").drag_to(supply.locator("[data-pin=abc]"))
+    motor.locator("[data-pin=n]").drag_to(ground.locator("[data-pin=p]"))
+    motor.locator("[data-pin=C]").drag_to(case.locator("[data-pin=p]"))
+    for domain in ("threePhase", "electrical", "rotational"):
+        expect(page.locator(f"#drawing .wire[data-domain={domain}]")).to_have_count(1)
+    page.click("#run")
+    page.fill("#dirname", "pmsm")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "pmsm/result.npz", allow_pickle=False) as result:
+        assert result["PMSM1_ia"][0] == pytest.approx(-1)
+        assert result["PMSM1_Te"][0] == pytest.approx(0.36)
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    block = viewer.locator('#list [data-block="PMSM1"]')
+    expect(block).to_have_attribute("data-domain", "threePhase")
+    expect(block.locator(".signal small")).to_have_text([
+        "d 軸電流 [A]", "q 軸電流 [A]", "零相電流 [A]", "a 相電流 [A]", "b 相電流 [A]", "c 相電流 [A]",
+        "a 相電圧 [V]", "b 相電圧 [V]", "c 相電圧 [V]", "d 軸電圧 [V]", "q 軸電圧 [V]", "零相電圧 [V]",
+        "電磁トルク [N·m]", "相対角度 [rad]", "相対角速度 [rad/s]", "トルク [N·m]",
+    ])
+    viewer.click("#stack")
+    viewer.check('#list input[value="PMSM1_ia"]')
+    viewer.check('#list input[value="PMSM1_ib"]')
+    expect(viewer.locator(".plot-heading h3")).to_have_text("電流 [A]")
+    viewer.uncheck('#list input[value="PMSM1_ia"]')
+    viewer.uncheck('#list input[value="PMSM1_ib"]')
+    viewer.fill("#filter", "電磁トルク")
+    expect(block.locator(".signal:visible small")).to_have_text("電磁トルク [N·m]")
+    viewer.check('#list input[value="PMSM1_Te"]')
+    expect(viewer.locator(".legend")).to_have_text("PMSM1.Te")
+    viewer.close()
 
 
 def test_edit_drive_delays_in_legacy_diagram(page, server):

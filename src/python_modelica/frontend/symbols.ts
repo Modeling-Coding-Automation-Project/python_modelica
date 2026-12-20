@@ -11,6 +11,10 @@ export const labels = {
   get MOSFET() { return t('editor.block.MOSFET'); },
   get IGBT() { return t('editor.block.IGBT'); },
   get DCMotor() { return t('editor.block.DCMotor'); },
+  get PMSM() { return t('editor.block.PMSM'); },
+  get GroundedNeutral() { return t('editor.block.GroundedNeutral'); },
+  get PhasePermute() { return t('editor.block.PhasePermute'); },
+  get PhaseSplitter() { return t('editor.block.PhaseSplitter'); },
   get SineCurrent() { return t('editor.block.SineCurrent'); },
   get IdealDiode() { return t('editor.block.IdealDiode'); },
   get IdealClosingSwitch() { return t('editor.block.IdealClosingSwitch'); },
@@ -73,8 +77,8 @@ export function isMultibodyInterface(type: Kind) {
   return type === 'TranslationalMultibodyInterface' || type === 'RotationalMultibodyInterface';
 }
 
-export function isFourPort(type: Kind) {
-  return type === 'DCMotor' || isMultibodyInterface(type);
+export function hasSplitFrame(type: Kind) {
+  return type === 'DCMotor' || type === 'PMSM' || isMultibodyInterface(type);
 }
 
 export const multibodyKinds = new Set<Kind>([
@@ -91,6 +95,7 @@ export function blockNames(type: Kind) {
 const source = 'M-60 0H-27M27 0H60M-27 0a27 27 0 1 0 54 0a27 27 0 1 0 -54 0';
 const voltageSource = source + 'M-48 -14h12m-6-6v12';
 const sine = 'M-19 0C-14 -19 -5 -19 0 0S14 19 19 0';
+const ground = 'M-60 0H-30M-30-36V36M-18-24V24M-6-12V12';
 // Positive current enters p (on the left before rotation) and exits n.
 const current = source + 'M0 -27V27M35 -7L50 0L35 7';
 const resistor = 'M-60 0h24M-36-14h72v28h-72ZM36 0h24';
@@ -105,6 +110,7 @@ const rotation = 'M-14 -2a14 14 0 1 1 8 15M-22 -9l8 9 8 -9';
 // Each domain occupies one column with a lead above and below the enclosure.
 const leftFrame = 'M-30 -70V-40M-30 70V40M0 -40H-60V40H0';
 const rightFrame = 'M30 -70V-40M30 70V40M0 -40H60V40H0';
+const motor = leftFrame + 'M-26 0a26 26 0 1 0 52 0a26 26 0 1 0 -52 0';
 const interfaceRight = rightFrame + 'Z' +
   'M30 -20L48 -10V10L30 20L12 10V-10ZM12 -10L30 0L48 -10M30 0V20';
 // Array indices are the Body.shape values in diagram.json.
@@ -128,7 +134,11 @@ const symbols: Record<Kind, string> = {
     'M-20 -24V-14M-20 -5V5M-20 14V24M-29 -21V21M-60 0H-29',
   IGBT: 'M-41 0a30 30 0 1 0 60 0a30 30 0 1 0 -60 0M-60 0H-29M-29 -15V15M-20 -18V18' +
     'M0 -60V-22L-20 -5M-20 5L0 22V60M-14 17L-2 20L-7 9',
-  DCMotor: leftFrame + 'M-26 0a26 26 0 1 0 52 0a26 26 0 1 0 -52 0',
+  DCMotor: motor,
+  PMSM: motor,
+  GroundedNeutral: ground,
+  PhasePermute: 'M-60 0H-27M27 0H60M-27 -24H27V24H-27Z',
+  PhaseSplitter: 'M-60 0H20M-22 0L20 -30M-22 0L20 30',
   SineCurrent: current + sine,
   IdealClosingSwitch: 'M-60 0H-28a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M60 0H28a4 4 0 1 0 -8 0a4 4 0 1 0 8 0',
   Resistor: resistor,
@@ -137,7 +147,7 @@ const symbols: Record<Kind, string> = {
   Inductor: 'M-60 0H-40a10 11 0 0 1 20 0a10 11 0 0 1 20 0a10 11 0 0 1 20 0a10 11 0 0 1 20 0H60',
   Diode: diode,
   IdealDiode: diode,
-  Ground: 'M-60 0H-30M-30-36V36M-18-24V24M-6-12V12',
+  Ground: ground,
   TemperatureSource: source + 'M-5 4V-12a5 5 0 0 1 10 0V4a8 8 0 1 1 -10 0M0 -4V11M9 -11h6M9 -5h4M-47 -14h12m-6 -6v12M36 -14h12',
   HeatFlowRateSource: source + 'M-17 0H17M4 -12L17 0 4 12',
   ConductiveHeatTransfer: transfer + 'M-22 -22V22M-10 -22V22M2 -22V22M14 -22V22M26 -22V22',
@@ -187,7 +197,8 @@ const symbols: Record<Kind, string> = {
 };
 
 export function isReference(type: Kind) {
-  return type === 'Ground' || type === 'ThermalReference' || type === 'TranslationalReference' || type === 'RotationalReference';
+  return type === 'Ground' || type === 'GroundedNeutral' || type === 'ThermalReference'
+    || type === 'TranslationalReference' || type === 'RotationalReference';
 }
 
 // Reference pins and the heated resistor's p pin face up at 0°.
@@ -196,7 +207,7 @@ export function symbolRotation(type: Kind, angle = 0) {
 }
 
 export function symbolViewBox(type: Kind) {
-  if (isFourPort(type)) return '-66 -80 132 160';
+  if (hasSplitFrame(type)) return '-66 -80 132 160';
   if (type === 'ResistorWithHeatTransfer') return '-40 -68 132 136';
   if (type === 'Comparator') return '-66 -36 132 104';
   if (type === 'MOSFET' || type === 'IGBT') return '-86 -68 132 136';
@@ -225,12 +236,24 @@ export function shape(type: Kind, angle: number, { mini, parameters }: { mini?: 
     : symbol(type, angle % 180 !== 0, parameters?.control === 1);
   const body = `<path${cls} d="${path}"/>`;
   if (type === 'ResistorWithHeatTransfer') return body + `<path class="heat-lead" d="${heatLead}"/>`;
+  if (type === 'PhaseSplitter') {
+    return body + `<path${cls} data-domain="electrical" stroke="var(--wire)" d="M20 -30H60M20 0H60M20 30H60"/>`;
+  }
+  if (type === 'PhasePermute') {
+    const lines = Array.from(String(parameters?.order ?? 231), (phase, i) => {
+      const from = (Number(phase) - 2) * 14, to = (i - 1) * 14;
+      return `M-20 ${from}H-14L14 ${to}H20`;
+    }).join('');
+    return body + `<path${cls} d="${lines}"/>`;
+  }
   if (isMultibodyInterface(type)) {
     return body + `<path${cls} data-domain="multibody" stroke="var(--wire)" d="${interfaceRight}"/>`;
   }
-  if (type === 'DCMotor') {
+  if (type === 'DCMotor' || type === 'PMSM') {
     // Keep the M upright as the housing rotates.
-    return body + `<path${cls} transform="rotate(${angle})" d="M-11 12V-12L0 5L11 -12V12"/>
+    const mark = type === 'PMSM' ? 'M-10 5V-15L0 0L10 -15V5M-11 13q5 -7 11 0t11 0' : 'M-11 12V-12L0 5L11 -12V12';
+    const neutral = type === 'PMSM' ? `<path${cls} data-domain="electrical" stroke="var(--wire)" d="M0 40V70"/>` : '';
+    return body + neutral + `<path${cls} transform="rotate(${angle})" d="${mark}"/>
       <path${cls} data-domain="rotational" stroke="var(--wire)" d="${rightFrame}"/>`;
   }
   return body;

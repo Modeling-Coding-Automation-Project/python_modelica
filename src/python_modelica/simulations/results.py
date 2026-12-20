@@ -11,7 +11,10 @@ from zlib import error as CompressionError
 import numpy as np
 from flask import Blueprint, Response, request
 
-from ..blocks.electrical import COMPONENTS, VARIABLE_UNITS, physical_blocks, write_parameter
+from ..blocks.electrical import (
+    COMPONENTS, PMSM_CURRENTS, PMSM_MEASUREMENTS, THREE_PHASE_ROUTING, VARIABLE_UNITS,
+    physical_blocks, write_parameter,
+)
 from ..blocks.multibody import QUATERNION, VARIABLES, signal_keys
 from ..editor import EditorBridge, event_response
 from ..i18n import tr
@@ -118,6 +121,8 @@ def _sample_slice(samples):
 def _signals(blocks):
     for block in blocks:
         name, kind = block["name"], block["type"]
+        if kind in THREE_PHASE_ROUTING:
+            continue
         component = COMPONENTS[kind]
         domains = tuple(component["pinDomains"].values())
         # The name v denotes voltage or velocity, depending on the terminals.
@@ -127,6 +132,11 @@ def _signals(blocks):
             units = VARIABLES.get(kind, VARIABLE_UNITS[domain])
             if kind == "Comparator":
                 units = {**units, "vIn": "V", "iDivider": "A"}
+            elif kind == "PMSM":
+                if domain == "electrical":  # The neutral pin has no separate branch.
+                    continue
+                if domain == "threePhase":
+                    units = PMSM_CURRENTS | PMSM_MEASUREMENTS
             for quantity in signal_keys(units):
                 if domain == "multibody" and quantity == "q":
                     yield {"key": f"{name}_q", "block": name, "type": kind,

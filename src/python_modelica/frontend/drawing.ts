@@ -1,12 +1,13 @@
 import { commentedWire, terminalKey } from './connectivity.js';
 import { t } from './i18n.js';
 import { Block, catalog, Diagram, displayQuantity, Domain, domain, Kind, labels, pinDomain, pins, Point, symbolDomain, Terminal, Wire } from './model.js';
-import { isFourPort, isReference, multibodyKinds, shape, symbolRotation, symbolViewBox } from './symbols.js';
+import { hasSplitFrame, isReference, multibodyKinds, shape, symbolRotation, symbolViewBox } from './symbols.js';
 import { escape } from './ui.js';
 
 // Pin locations in the unrotated symbol, in diagram coordinates.
 const offsets: Record<string, Point> = {
   p: { x: -60, y: 0 }, n: { x: 60, y: 0 }, out: { x: 60, y: 0 },
+  abc: { x: -60, y: 0 }, a: { x: 60, y: 30 }, b: { x: 60, y: 0 }, c: { x: 60, y: -30 },
   ref: { x: 0, y: -60 }, heatPort: { x: 0, y: 60 },
   D: { x: 0, y: 60 }, G: { x: -60, y: 0 }, S: { x: 0, y: -60 },
   C: { x: 0, y: 60 }, E: { x: 0, y: -60 },
@@ -15,16 +16,18 @@ const offsets: Record<string, Point> = {
 
 function pinOffset(type: Kind, pin: string): Point {
   if (type === 'IdealOpAmp' && pin !== 'out') return { x: -60, y: pin === 'p' ? 20 : -20 };
-  if (!isFourPort(type)) return offsets[pin];
-  // Each column has a positive or moving terminal above and its return below.
-  const left = pin === 'p' || pin === 'n';
-  const upper = pin === 'p' || pin === 'flange' || pin === 'frame_b';
+  if (!hasSplitFrame(type)) return offsets[pin];
+  // The motor neutral sits between the two columns of terminals.
+  if (type === 'PMSM' && pin === 'n') return { x: 0, y: -70 };
+  const left = pin === 'p' || pin === 'n' || pin === 'abc' || pin === 'abc2';
+  const upper = pin === 'p' || pin === 'flange' || pin === 'frame_b' || pin === 'abc' || pin === 'R';
   return { x: left ? -30 : 30, y: upper ? 70 : -70 };
 }
 
 function socket(kind: Domain | undefined, pin: string) {
   const cls = `class="pin ${pin}" data-domain="${kind ?? ''}"`;
   if (!kind || kind === 'multibody') return `<path ${cls} d="M0 -6L6 0 0 6 -6 0Z"/>`;
+  if (kind === 'threePhase') return `<path ${cls} d="M-5 -5H5V5H-5ZM-5 -1.7H5M-5 1.7H5"/>`;
   if (kind === 'translational') return `<path ${cls} d="M0 -6L6 5H-6Z"/>`;
   if (kind === 'rotational') return `<path ${cls} d="M-3 -5H3L6 0 3 5H-3L-6 0Z"/>`;
   return kind === 'thermal' ? `<circle ${cls} r="5"/>`
@@ -40,7 +43,7 @@ export function preview(item: Kind | Block) {
     const { x, y } = pinOffset(type, pin);
     return `<g transform="translate(${x} ${-y})">${socket(type === 'Port' ? kind : domain(type, pin), pin)}</g>`;
   }).join('');
-  return `<svg class="preview${isFourPort(type) ? ' four-port' : ''}${block?.flipped ? ' flipped' : ''}"
+  return `<svg class="preview${hasSplitFrame(type) ? ' split-frame' : ''}${block?.flipped ? ' flipped' : ''}"
     data-domain="${kind ?? ''}" viewBox="${symbolViewBox(type)}" aria-hidden="true">
     <g transform="rotate(${-angle})">${shape(type, angle, { mini: true, parameters: block?.parameters })}${sockets}</g></svg>`;
 }
@@ -50,8 +53,9 @@ function degrees(radians: number) {
 }
 
 function valueLabel(b: Block) {
-  if (b.type === 'Port' || b.type === 'Fixed') return '';
-  if (b.type === 'Ground') return '0 V';
+  if (b.type === 'Port' || b.type === 'Fixed' || b.type === 'PhaseSplitter' || b.type === 'PhasePermute') return '';
+  if (b.type === 'Ground' || b.type === 'GroundedNeutral') return '0 V';
+  if (b.type === 'PMSM') return 'N = ' + b.parameters.N;
   if (b.type === 'ThermalReference') return '0 K';
   if (b.type === 'TranslationalReference') return '0 m';
   if (b.type === 'RotationalReference') return '0 deg';
@@ -198,7 +202,7 @@ export function terminal(b: Block, pin: string): Point {
 }
 
 // On fixed-size symbols the larger offset determines the lead's axis,
-// including the off-centre op amp inputs and the four-port terminals.
+// including the off-centre op amp inputs and the split-frame terminals.
 const horizontalPin = (b: Block, at: Point) => b.type === 'Subsystem'
   ? Math.abs(at.x - b.x) > subsystemLayout(b).width / 2
   : Math.abs(at.x - b.x) > Math.abs(at.y - b.y);
@@ -215,7 +219,15 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
     `<text class="pin-label" transform="translate(${at}) rotate(${b.rotation}) ${mirror(b)}">${text}</text>`;
   const title = `${escape(b.name)}.${escape(name)} · ${label}`;
   let designation = '';
-  if (isFourPort(b.type)) {
+  if (b.type === 'PMSM') {
+    const names: Record<string, string> = { abc: '~1', abc2: '~2', R: 'R', C: 'C', n: 'n' };
+    designation = pinLabel(`${x < 0 ? -14 : 13} ${Math.sign(y) * 14}`, names[pin]);
+  } else if (b.type === 'PhaseSplitter') {
+    designation = pin === 'abc' ? pinLabel('15 -12', '~') : pinLabel(b.rotation === 180 ? '-15 -11' : '-15 11', pin);
+  } else if (b.type === 'PhasePermute') {
+    const dy = b.rotation % 180 ? -19 : -13;
+    designation = pinLabel(`${-Math.sign(x) * 15} ${dy}`, pin === 'abc' ? '~123' : '~' + b.parameters.order);
+  } else if (hasSplitFrame(b.type)) {
     const names: Record<string, string> = b.type === 'DCMotor'
       ? { p: '+', n: '−', flange: 'F', support: 'S' } : { p: 'p', n: 'n', frame_b: 'B', frame_a: 'A' };
     designation = pinLabel(`${-Math.sign(x) * 13} ${Math.sign(y) * 13}`, names[pin]);
@@ -240,7 +252,7 @@ const sidePins: Partial<Record<Kind, string>> = {
 };
 
 function labelPosition(b: Block, label: string, value: string) {
-  if (isFourPort(b.type)) {
+  if (hasSplitFrame(b.type)) {
     if (b.rotation % 180 !== 0) return { anchor: 'middle', dx: 0, nameY: -72, valueY: 82 };
     // Captions stay in the same column when two adjacent blocks face each other.
     return { anchor: 'start', dx: 72, nameY: -4, valueY: 18 };
@@ -283,8 +295,8 @@ function controllerPorts(b: Block, sideLabels: boolean) {
   const ports = b.controller;
   if (!ports) return '';
   // Leave the centre free for the terminals and the component labels.
-  const gap = isFourPort(b.type) ? (sideLabels ? 40 : 51) : sideLabels ? 35 : portGap(b);
-  const edge = isFourPort(b.type) ? (sideLabels ? 72 : 83)
+  const gap = hasSplitFrame(b.type) ? (sideLabels ? 40 : 51) : sideLabels ? 35 : portGap(b);
+  const edge = hasSplitFrame(b.type) ? (sideLabels ? 72 : 83)
     : b.type === 'IdealOpAmp' || b.type === 'Comparator' ? 55
     : sideLabels && !isReference(b.type) && b.type !== 'IGBT' ? 23 : 48;
   return (['write', 'read'] as const).map(mode => {
@@ -349,7 +361,7 @@ function blockShape(b: Block, selected: ReadonlySet<string> | null, mini: boolea
   if (b.type === 'Subsystem') return subsystemShape(b, active, mini, active && selected?.size === 1);
   const angle = symbolRotation(b.type, b.rotation);
   const vertical = angle % 180 !== 0;
-  const [x, y, width, height] = isFourPort(b.type) ? (vertical ? [-86, -94, 172, 188] : [-66, -86, 132, 172])
+  const [x, y, width, height] = hasSplitFrame(b.type) ? (vertical ? [-86, -94, 172, 188] : [-66, -86, 132, 172])
     : sidePins[b.type] ? [-76, -76, 152, 152]
     : vertical ? [-44, -76, 88, 152] : b.type === 'Port' ? [-76, -52, 152, 84] : [-76, -56, 152, 112];
   const name = escape(b.name);
@@ -365,7 +377,7 @@ function blockShape(b: Block, selected: ReadonlySet<string> | null, mini: boolea
     <title>${name} · ${labels[b.type]}</title>
     ${mini ? '' : `<rect class="body${active ? ' selected' : ''}" x="${x}" y="${y}" width="${width}" height="${height}" rx="6"/>
       <text text-anchor="${anchor}" x="${dx}" y="${nameY}" class="block-name" ${fit}>${label}</text>`}
-    ${value && (!mini || b.type === 'Ground') ? `<text text-anchor="${anchor}" class="block-value"
+    ${value && (!mini || b.type === 'Ground' || b.type === 'GroundedNeutral') ? `<text text-anchor="${anchor}" class="block-value"
       transform="translate(${dx} ${valueY}) scale(${mini ? 2.5 : 1})">${value}</text>` : ''}
     <g transform="${mirror(b)}rotate(${-angle})">
       ${shape(b.type, angle, { parameters: b.parameters })}
@@ -746,7 +758,7 @@ export function bounds(diagram: Diagram) {
   }
   const margin = diagram.blocks.some(b => b.controller) ? 240 : 200;
   for (const block of diagram.blocks) {
-    if (isFourPort(block.type)) {
+    if (hasSplitFrame(block.type)) {
       // Include side captions and the first bend beyond the vertical leads.
       if (block.rotation % 180 === 0) right = Math.max(right, block.x + 200 - margin / 2);
       top = Math.max(top, block.y + 20);

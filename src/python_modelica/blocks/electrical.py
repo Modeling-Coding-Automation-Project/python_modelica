@@ -12,10 +12,18 @@ from . import multibody
 
 VARIABLE_UNITS = {
     "electrical": {"v": "V", "i": "A"},
+    "threePhase": {},  # A bundle of electrical pins has no scalar branch variables.
     "thermal": {"T": "K", "Q_flow": "W"},
     "translational": {"s": "m", "v": "m/s", "f": "N"},
     "rotational": {"phi": "rad", "w": "rad/s", "tau": "N·m"},
     "multibody": {},  # A 3D frame's coordinates depend on the component.
+}
+THREE_PHASE_ROUTING = ("GroundedNeutral", "PhasePermute", "PhaseSplitter")
+PMSM_CURRENTS = dict.fromkeys(("id", "iq", "i0"), "A")
+PMSM_MEASUREMENTS = {
+    "ia": "A", "ib": "A", "ic": "A",
+    "va": "V", "vb": "V", "vc": "V", "vd": "V", "vq": "V", "v0": "V",
+    "Te": "N·m",
 }
 HARD_STOPS = ("TranslationalHardStop", "RotationalHardStop")
 DISPLAY_UNITS = {"rad": "deg", "rad/s": "deg/s"}
@@ -35,22 +43,32 @@ def _parameter(kind, name, unit, default, validation=None):
 
 def _component(package, kind, prefix, *parameters, pins=("p", "n")):
     # Translational and rotational flanges are distinct connection domains.
-    domain = package.removeprefix("Mechanics.").partition(".")[0].lower()
+    category = package.removeprefix("Mechanics.").partition(".")[0]
+    domain = "threePhase" if category == "ThreePhase" else category.lower()
     domains = dict.fromkeys(pins, domain)
     if kind == "ResistorWithHeatTransfer":
         domains["heatPort"] = "thermal"
     elif kind == "DCMotor":
         domains.update(flange="rotational", support="rotational")
+    elif kind == "PMSM":
+        domains.update(abc="threePhase", R="rotational", C="rotational", abc2="threePhase")
+    elif kind == "PhaseSplitter":
+        domains.update(a="electrical", b="electrical", c="electrical")
     elif kind in multibody.INTERFACES:
         domains.update(frame_b="multibody", frame_a="multibody")
     if kind in _DRIVES:
         # tau is already the mechanical torque signal.
         parameters += (("timeConstant", "s", 0, "nonnegative"), ("delaySteps", "", 0, "delaySteps"))
-    initial = {key: 0 for d in domains.values() for key in VARIABLE_UNITS[d]}
-    if domain == "multibody":
+    if kind in THREE_PHASE_ROUTING:
+        initial = {}
+    elif kind == "PMSM":
+        initial = dict.fromkeys((*PMSM_CURRENTS, *VARIABLE_UNITS["rotational"]), 0)
+    elif domain == "multibody":
         initial = dict.fromkeys(multibody.VARIABLES[kind], 0)
         if "qw" in initial:
             initial["qw"] = 1
+    else:
+        initial = {key: 0 for d in domains.values() for key in VARIABLE_UNITS[d]}
     if kind == "ThermalMass":
         initial["T"] = 293.15
     return {
@@ -113,6 +131,16 @@ CATALOG = [
     _component("Electrical.Servomechanisms", "DCMotor", "Motor",
                ("R", "Ω", 10, "nonnegative"), ("L", "H", 0.2, "positive"),
                ("k", "N·m/A", 1), ("J", "kg·m²", 1, "positive")),
+    _component("Electrical.Electromechanical", "PMSM", "PMSM",
+               ("N", "", 6, "positiveInteger"), ("psiM", "Wb", 0.03, "nonnegative"),
+               ("Ld", "H", 0.00022, "positive"), ("Lq", "H", 0.00022, "positive"),
+               ("L0", "H", 0.00016, "positive"), ("Rs", "Ω", 0.013, "nonnegative"),
+               ("J", "kg·m²", 0.01, "nonnegative"), ("B", "N·m·s/rad", 0, "nonnegative"),
+               ("theta0", "rad", 0), pins=("abc", "n")),
+    _component("ThreePhase", "GroundedNeutral", "GroundedNeutral", pins=("abc",)),
+    _component("ThreePhase", "PhasePermute", "PhasePermute",
+               ("order", "", 231, "phaseOrder"), pins=("abc", "out")),
+    _component("ThreePhase", "PhaseSplitter", "PhaseSplitter", pins=("abc",)),
     _component("Thermal.HeatTransfer.Sources", "TemperatureSource", "Tsrc", ("T0", "K", 293.15)),
     _component("Thermal.HeatTransfer.Sources", "HeatFlowRateSource", "Qsrc", ("Q0", "W", 1)),
     _component("Thermal.HeatTransfer.Components", "ConductiveHeatTransfer", "Cond",
@@ -263,6 +291,10 @@ def validate_parameter(kind, name, key, value):
         raise ValueError(tr("server.duty", name=name))
     if rule == "delaySteps" and (type(value) is not int or value < 0):
         raise ValueError(tr("server.delaySteps", name=name))
+    if rule == "phaseOrder" and value not in (123, 132, 213, 231, 312, 321):
+        raise ValueError(tr("server.phaseOrder", name=name))
+    if rule == "positiveInteger" and (value <= 0 or int(value) != value):
+        raise ValueError(tr("server.positiveIntegerParameter", name=name, field=key))
     if rule == "nonnegative" and value < 0:
         raise ValueError(tr("server.nonnegativeParameter", name=name, field=key))
     if rule == "positive" and value <= 0:
@@ -279,7 +311,7 @@ def _validate_initial(block, component):
         keys = tr("server.listSeparator").join(allowed)
         raise ValueError(tr("server.initialFields", name=name, keys=keys))
     for key, value in initial.items():
-        if block["type"] in multibody.VARIABLES:
+        if block["type"] in multibody.VARIABLES or key in PMSM_CURRENTS:
             check_number(value, tr("server.initialField", name=name, key=key))
             continue
         label = "server.initialVelocity" if key == "v" and "s" in allowed else _INITIAL_LABELS[key]
@@ -301,10 +333,12 @@ def _validate_controller(block):
     options = block["controller"]
     if not isinstance(options, dict) or not options.keys() <= {"read", "write"}:
         raise ValueError(tr("server.controllerKeys", name=name))
-    parameters = _PARAMETERS[kind].keys()
+    parameters = set() if kind in THREE_PHASE_ROUTING else _PARAMETERS[kind].keys()
     for direction, keys in options.items():
         if direction == "read":
             allowed = parameters | set(multibody.signal_keys(COMPONENTS[kind]["initial"]))
+            if kind == "PMSM":
+                allowed.update(PMSM_MEASUREMENTS)
         elif "multibody" in COMPONENTS[kind]["pinDomains"].values() and kind not in ("WorldForce", "WorldTorque"):
             allowed = set()
         else:
@@ -450,7 +484,8 @@ def _validate_connections(connections, block_pins, used_ids):
         if None in domains and len(domains) > 1:
             raise ValueError(tr("server.portDomain"))
         if len(domains) != 1:
-            left, right = (tr("editor.category." + ("MultiBody" if d == "multibody" else d.title()))
+            categories = {"multibody": "MultiBody", "threePhase": "ThreePhase"}
+            left, right = (tr("editor.category." + categories.get(d, d.title()))
                            for d in sorted(domains))
             raise ValueError(tr("server.incompatiblePins", left=left, right=right))
         if link in links:

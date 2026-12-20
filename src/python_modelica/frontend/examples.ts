@@ -96,6 +96,7 @@ export function openExamples(insert: (diagram: RootDiagram) => void) {
   search.value = '';
   modal(t('editor.example.title'), `<div id="examples">
     ${section('electrical', 'bolt', 'editor.category.Electrical')}
+    ${section('threePhase', 'threePhase', 'editor.category.ThreePhase')}
     ${section('thermal', 'thermometer', 'editor.category.Thermal')}
     ${section('translational', 'translation', 'editor.category.Translational')}
     ${section('rotational', 'rotate', 'editor.category.Rotational')}

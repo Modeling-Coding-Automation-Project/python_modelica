@@ -72,15 +72,16 @@ def _kinematics(dae, speeds):
         return ([sp.Eq(d, v) for d, v in rates.items()] +
                 [sp.Eq(sp.diff(row, t).xreplace(derivatives), 0) for row in constraints])
     return [sp.Eq(d, v) for d, v in rates.items()]
-{% if mounted_motors %}
+{% if mounted_motors or mounted_pmsms %}
 
 
-def _support_accelerations(dae, auxiliary, motors):
-    """Recover the acceleration of a massless DC motor mount from its balance."""
+def _support_accelerations(dae, auxiliary, motors, case_speeds):
+    """Recover the acceleration of a massless motor mount from its balance."""
     # A damped mount can impose d*w_support + k*i = 0. Its velocity is then
     # algebraic even though the rotor equation contains its derivative.
     states = {d.expr for eq in dae for d in eq.atoms(sp.Derivative)}
-    mounts = {v for motor in motors for v in motor.support.w.atoms(sp.Function)}
+    supports = [motor.support.w for motor in motors] + case_speeds
+    mounts = {v for support in supports for v in support.atoms(sp.Function)}
     zero_drive = {motor.driveTorque: sp.S.Zero for motor in motors}
     relative = {}
     for speed in sorted(mounts & states, key=str):

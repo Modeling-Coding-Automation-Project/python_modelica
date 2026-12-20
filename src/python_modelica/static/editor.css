@@ -8,7 +8,9 @@
   --hover: #f0f4fa;
   --blue: #285deb;
   --soft: #eaf1ff;
-  --wire: #245be3;
+  --electric: #245be3;
+  --wire: var(--electric);
+  --three-phase: #80b4d5;
   --heat: #bf412a;
   --translation: #104d32;
   --rotation: #12bf38;
@@ -137,6 +139,10 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 [data-category] small { font-weight: 400; font-size: 11px; color: var(--muted) }
 [data-category] .icon:first-child { width: 14px; stroke-width: 2.3; color: #53617a }
 [data-category][aria-expanded=false] .icon:first-child { transform: rotate(-90deg) }
+[data-domain=electrical] { --wire: var(--electric) }
+[data-domain=threePhase], #three-phase {
+  --wire: var(--three-phase); --wire-text: #046f9e; --tint: #e7f7fe;
+}
 [data-domain=thermal], #thermal { --wire: var(--heat) }
 [data-domain=multibody], #multibody { --wire: var(--multibody); --tint: #f7f0e7 }
 [data-domain=translational], [data-category=Translational], #mechanics { --wire: var(--translation); --tint: #e8f4ed }
@@ -145,7 +151,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 }
 #library-tree > [data-category] { font-size: 14px; background: #f3f6fc }
 #library-tree #thermal { background: #fff3ee }
-#library-tree :is(#mechanics, #multibody) { background: var(--tint) }
+#library-tree :is(#three-phase, #mechanics, #multibody) { background: var(--tint) }
 #mechanics-blocks > [data-category] { color: var(--wire-text, var(--wire)) }
 [data-category] .icon + .icon { width: 16px; color: var(--wire) }
 .package { margin-left: 10px; border-left: 1px solid var(--line) }
@@ -162,12 +168,12 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .grip { width: 9px; height: 15px; margin-left: auto; background: radial-gradient(#aab5c5 1.1px, transparent 1.3px) 0 0/5px 5px }
 .preview { color: var(--wire); width: 42px; flex: none; stroke: currentColor; fill: none; stroke-width: 4.2; stroke-linejoin: round; stroke-linecap: round }
 .tile:is([data-type=ResistorWithHeatTransfer], [data-type=MOSFET], [data-type=IGBT], [data-type=Comparator]) .preview,
-.tile .four-port { height: var(--row) }
+.tile .split-frame { height: var(--row) }
 .preview .pin { stroke-width: 3 }
 .preview.flipped { transform: scaleX(-1) }
 #ghost { position: fixed; top: -36px; left: -66px; pointer-events: none; opacity: .8; z-index: 8 }
 #ghost:has(.heat-lead) { top: -68px; left: -40px }
-#ghost:has(.four-port) { top: -80px }
+#ghost:has(.split-frame) { top: -80px }
 #ghost:has(.pin.G) { top: -68px; left: -86px }
 #ghost .preview { width: 132px; stroke-width: 2.5 }
 #library.inactive .tile { opacity: .5; cursor: default }
@@ -230,8 +236,11 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .controller-port.write rect { fill: #fff2e4 }
 .controller-port text { font: 600 12px ui-monospace, Consolas, monospace }
 .pin { fill: white; stroke: var(--wire); stroke-width: 2 }
-.pin.p, .pin.heatPort, .pin.flange, .pin.D, .pin.C, .pin.frame_a { fill: var(--wire) }
+.pin.p, .pin.heatPort, .pin.flange, .pin.D, .pin.C[data-domain=electrical], .pin.R, .pin.frame_a { fill: var(--wire) }
+.pin[data-domain=threePhase] { fill: white; stroke-width: 1.8 }
+.preview .pin[data-domain=threePhase] { stroke-width: 2.4 }
 .pin-label { fill: var(--wire); font-size: 11px; font-weight: 600; dominant-baseline: central; text-anchor: middle }
+[data-pin][data-domain=threePhase] .pin-label { fill: var(--wire-text) }
 .target { fill: transparent }
 [data-pin] { cursor: crosshair }
 [data-pin]:hover .target { fill: var(--wire); fill-opacity: .15; stroke: var(--wire); stroke-opacity: .52 }
@@ -242,6 +251,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .wire .hit { stroke: transparent; stroke-width: 16 }
 .wire:hover .hit, .wire.selected .hit { stroke: var(--wire); stroke-opacity: .15; stroke-width: 12 }
 .wire.selected polyline:last-child { stroke: #103bbe; stroke-width: 3 }
+.wire[data-domain=threePhase].selected polyline:last-child { stroke: var(--wire-text) }
 .wire[data-domain=thermal].selected polyline:last-child { stroke: #952d18 }
 .wire[data-domain=translational].selected polyline:last-child { stroke: #082f20 }
 .wire[data-domain=rotational].selected polyline:last-child { stroke: #04952a }
@@ -254,6 +264,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 [data-tool=hand].panning #canvas, [data-tool=hand].panning #canvas * { cursor: grabbing }
 [data-tool=wire] #canvas, [data-tool=wire] #canvas *, .selecting #canvas, .selecting #canvas * { cursor: crosshair }
 [data-connecting=electrical] #canvas :is([data-pin], .wire):not([data-domain=electrical], [data-domain=""]),
+[data-connecting=threePhase] #canvas :is([data-pin], .wire):not([data-domain=threePhase], [data-domain=""]),
 [data-connecting=thermal] #canvas :is([data-pin], .wire):not([data-domain=thermal], [data-domain=""]),
 [data-connecting=translational] #canvas :is([data-pin], .wire):not([data-domain=translational], [data-domain=""]),
 [data-connecting=multibody] #canvas :is([data-pin], .wire):not([data-domain=multibody], [data-domain=""]),
@@ -373,6 +384,9 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .connection { gap: 10px; min-height: 32px; margin: 3px 0; font-weight: 500; padding-left: 2px }
 .pin-mark { width: 10px; height: 10px; border: 2px solid var(--wire); flex: none; margin-right: 1px }
 .pin-mark.p, .pin-mark.heatPort, .pin-mark.D, .pin-mark.frame_a { background: var(--wire) }
+[data-domain=threePhase] .pin-mark {
+  width: 12px; height: 12px; background: repeating-linear-gradient(white 0 2px, var(--wire) 2px 3px);
+}
 [data-domain=multibody] .pin-mark { transform: rotate(45deg) }
 [data-domain=thermal] .pin-mark { border-radius: 50% }
 [data-domain=translational] .pin-mark { clip-path: polygon(50% 0, 100% 100%, 0 100%) }
@@ -380,7 +394,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 :is([data-domain=translational], [data-domain=rotational]) .pin-mark {
   width: 12px; height: 11px; background: var(--wire); border: none;
 }
-:is([data-domain=translational], [data-domain=rotational]) .pin-mark:is(.n, .support)::after {
+:is([data-domain=translational], [data-domain=rotational]) .pin-mark:is(.n, .support, .C)::after {
   content: ""; display: block; width: 100%; height: 100%; background: white; clip-path: inherit; transform: scale(.55);
 }
 .connection .icon { color: var(--light); width: 15px; margin: 0 8px }
@@ -389,8 +403,8 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .target-link:hover:not(:disabled) { background: #dce8ff }
 [data-domain=thermal] .target-link { background: #fff3ee; color: var(--wire) }
 [data-domain=thermal] .target-link:hover:not(:disabled) { background: #ffe5dc }
-.connection:is([data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link { background: var(--tint); color: var(--wire-text, var(--wire)) }
-.connection:is([data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link:hover { text-decoration: underline }
+.connection:is([data-domain=threePhase], [data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link { background: var(--tint); color: var(--wire-text, var(--wire)) }
+.connection:is([data-domain=threePhase], [data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link:hover { text-decoration: underline }
 .no-selection { text-align: center; margin: 35px 0; font-size: 13px; line-height: 1.9; color: var(--muted) }
 .no-selection .icon { color: #9eacc2; width: 26px; height: 26px; margin-bottom: 10px }
 .wire-info { display: flex; align-items: center; gap: 14px; font-weight: 500; margin-bottom: 20px; overflow-wrap: anywhere }
@@ -582,6 +596,7 @@ dialog:has(#examples) .dialog-heading .search { display: flex; max-width: 360px;
 #examples .thermal-examples { --accent: var(--heat) }
 #examples .translational-examples { --accent: var(--translation) }
 #examples .rotational-examples { --accent: var(--rotation) }
+#examples .threePhase-examples { --accent: var(--three-phase) }
 #examples .multibody-examples { --accent: var(--multibody) }
 #examples .composite-examples { --accent: #6751ac }
 #examples h3 { display: flex; align-items: center; font-size: 15px; gap: 8px; margin-bottom: 9px }

@@ -43,7 +43,9 @@ export const nameOf = (s: Signal) => s.block + '.' + s.quantity;
 export const withUnit = (label: string, unit: string) => unit ? label + ' [' + unit + ']' : label;
 export function quantityKey(s: Signal, relative = s.difference) {
   if (s.parameter) return `editor.parameter.${s.type}.${s.quantity}`;
-  if (s.type === 'ContactForce') return 'editor.controller.' + s.quantity;
+  if (s.type === 'ContactForce' || (s.type === 'PMSM' && !['phi', 'w', 'tau'].includes(s.quantity))) {
+    return 'editor.controller.' + s.quantity;
+  }
   const q = quantities[s.unit];
   return relative && 'relative' in q ? q.relative : q.label;
 }

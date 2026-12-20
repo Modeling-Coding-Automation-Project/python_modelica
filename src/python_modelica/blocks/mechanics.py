@@ -37,13 +37,13 @@ def plan_motions(parts):
         fields = ("s", "v", "f") if part["domain"] == "translational" else ("phi", "w", "tau")
         part["position"], part["speed"], part["effort"] = fields
         part["rigid"] = kind in ("Mass", "Inertia")
-        if kind == "DCMotor":
+        if kind in ("DCMotor", "PMSM"):
             # An unconnected mount is fixed, including behind a dangling routing port.
-            support = pins["support"]
+            shaft, support = (pins["R"], pins["C"]) if kind == "PMSM" else (pins["flange"], pins["support"])
             if terminals[support] == 1:
                 connect(support, origin)
                 part["implicit_reference"] = support
-            edges.append((1, pins["flange"], support, part))
+            edges.append((1, shaft, support, part))
             continue
         p, n = pins["p"], pins.get("n")
         if kind.endswith("Reference"):

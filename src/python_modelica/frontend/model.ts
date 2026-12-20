@@ -25,8 +25,8 @@ export interface Block extends Point {
 }
 export interface Terminal { block: string; pin: string }
 export const domainCategories = {
-  electrical: 'Electrical', thermal: 'Thermal', translational: 'Translational', rotational: 'Rotational',
-  multibody: 'MultiBody',
+  electrical: 'Electrical', threePhase: 'ThreePhase', thermal: 'Thermal',
+  translational: 'Translational', rotational: 'Rotational', multibody: 'MultiBody',
 };
 export type Domain = keyof typeof domainCategories;
 export type ExampleCategory = Domain | 'composite';
@@ -61,7 +61,8 @@ export interface Component {
   pinDomains: Record<string, Domain>;
   initial: Record<string, number>;
   parameters: { name: string; unit: string; displayUnit: string; label: string; default: number;
-    validation?: 'positive' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' | 'duty' | 'shape' | 'rgb' }[];
+    validation?: 'positive' | 'positiveInteger' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' | 'duty'
+      | 'shape' | 'rgb' | 'phaseOrder' }[];
 }
 export const config: {
   catalog: Component[];

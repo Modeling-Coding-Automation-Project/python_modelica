@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { Block, Diagram, Kind, model, pinDomain, Point, Terminal, Tool, Wire } from './model.js';
 import { bounds, branchAt, Draft, draftPoints, draw, resizeSubsystem, subsystemLayout, terminal, WireDrag, wireDrag } from './drawing.js';
-import { isFourPort } from './symbols.js';
+import { hasSplitFrame } from './symbols.js';
 import { $ } from './ui.js';
 
 const canvas = $<SVGSVGElement>('#canvas');
@@ -221,8 +221,8 @@ export class Canvas {
     const signals = model.diagram.blocks.some(b => b.controller);
     const footprint = (kind: Kind, angle: number) => {
       // Side captions shift the centre of the occupied space to the right.
-      if (isFourPort(kind) && angle % 180 === 0) return { width: 270, height: 200, shift: 60 };
-      if (signals || isFourPort(kind)) return { width: 240, height: 200, shift: 0 };
+      if (hasSplitFrame(kind) && angle % 180 === 0) return { width: 270, height: 200, shift: 60 };
+      if (signals || hasSplitFrame(kind)) return { width: 240, height: 200, shift: 0 };
       return { width: 160, height: 150, shift: 0 };
     };
     const { width, height, shift } = group
