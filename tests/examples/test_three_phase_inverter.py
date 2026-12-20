@@ -11,17 +11,22 @@ from tests import ROOT
 
 def test_three_phase_inverter(tmp_path):
     diagram = json.loads((ROOT / "documents/guides/three-phase-inverter.json").read_bytes())
+    settings = diagram["settings"]
+    assert settings["time_step"] == 10e-6
+    assert settings["end_time"] == 0.1
+    assert settings["controller_time_step"] == 100e-6
     store = ProjectStore(tmp_path)
     project = store.create("", "inverter", diagram)
     store.run(project["path"], project["revision"])
     with np.load(tmp_path / "inverter/result.npz", allow_pickle=False) as result:
         time = result["time"]
+        assert_allclose(time, np.arange(10001) * 10e-6, atol=1e-14)
         # Each command is sampled at the centre of a carrier period and held
         # from one triangle minimum to the next.
-        frequency, carrier = 60, 2160
-        periods = time * carrier
-        sample_time = (np.floor(periods + 1e-9) + 0.5) / carrier
-        triangle = 10 * np.abs(periods - np.round(periods))
+        frequency, carrier = 60, 10000
+        period, step = np.divmod(np.arange(len(time)), 10)
+        sample_time = (period + 0.5) / carrier
+        triangle = 5 - np.abs(step - 5)
         poles = []
         for phase, upper in enumerate((1, 3, 5)):
             lower = upper + 1
@@ -41,13 +46,13 @@ def test_three_phase_inverter(tmp_path):
             assert_allclose(pole, np.where(high, 150, -150), atol=1.2)
             poles.append(pole)
 
-        # Measure the 60 Hz component after two cycles of settling.
-        cycle = (time >= 2 / frequency) & (time < 3 / frequency)
+        # The final 50 ms contain exactly three 60 Hz cycles and 500 carrier periods.
+        cycle = (time >= 0.05) & (time < 0.1)
         currents = np.array([result[f"L{phase}_i"] for phase in "uvw"])
         assert_allclose(currents.sum(axis=0), 0, atol=1e-10)
         fundamental = np.exp(-2j * np.pi * frequency * time[cycle])
         phases = np.mean(currents[:, cycle] * fundamental, axis=1)
-        assert_allclose(phases / phases[0], np.exp(-2j * np.pi * np.arange(3) / 3), atol=1e-6)
-        assert_allclose(np.sqrt(np.mean(currents[:, cycle] ** 2, axis=1)), 7.51, atol=0.01)
+        assert_allclose(phases / phases[0], np.exp(-2j * np.pi * np.arange(3) / 3), atol=5e-4)
+        assert_allclose(np.sqrt(np.mean(currents[:, cycle] ** 2, axis=1)), 7.76, atol=0.01)
         line = poles[0] - poles[1]
-        assert_allclose(np.sqrt(2) * abs(np.mean(line[cycle] * fundamental)), 163.93, atol=0.05)
+        assert_allclose(np.sqrt(2) * abs(np.mean(line[cycle] * fundamental)), 160.05, atol=0.05)

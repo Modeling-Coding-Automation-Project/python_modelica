@@ -88,7 +88,8 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             "diagram": validate_diagram(json.loads((HERE / "examples" / f"{name}.json").read_bytes())),
         }
         for name, domain in (
-            ("rlc", "electrical"), ("boost", "electrical"), ("cooling", "thermal"),
+            ("rlc", "electrical"), ("boost", "electrical"), ("three_phase_inverter", "electrical"),
+            ("cooling", "thermal"),
             ("mass_spring", "translational"), ("torsional_spring", "rotational"),
             ("box_drop", "multibody"), ("double_pendulum", "multibody"), ("four_bar", "multibody"),
             ("heatsink", "composite"), ("rotary_inverted_pendulum", "composite"),

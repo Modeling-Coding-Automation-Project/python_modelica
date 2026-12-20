@@ -8,6 +8,7 @@ import pytest
 
 from src.python_modelica.editor import Editor
 from src.python_modelica.simulations.settings import DEFAULT_SETTINGS
+from tests import ROOT
 from tests.browser.editor.helpers import MODULE
 from tests.browser.helpers import choose_example, expect, file_command
 
@@ -21,13 +22,14 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(dialog.locator("h3")).to_have_text(
         ["電気", "熱", "並進運動", "回転運動", "マルチボディ", "複合"])
     expect(dialog.locator(".electrical-examples strong")).to_have_text(
-        ["交流電源の直列RLC回路", "昇圧コンバータ"])
+        ["交流電源の直列RLC回路", "昇圧コンバータ", "三相電圧形インバータ"])
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却"])
     expect(dialog.locator(".composite-examples strong")
            ).to_have_text(["ヒートシンク", "回転型倒立振子"])
     expect(dialog.locator(".example-nav:visible")).to_have_count(0)
     for name, title, count in [
         ("rlc", "交流電源の直列RLC回路", 5), ("boost", "昇圧コンバータ", 8),
+        ("three_phase_inverter", "三相電圧形インバータ", 27),
         ("cooling", "物体の冷却", 4),
         ("mass_spring", "質量とバネの振動", 5), ("torsional_spring", "回転軸のねじり振動", 5),
         ("box_drop", "直方体の落下と衝突", None), ("double_pendulum", "二重振子", None),
@@ -52,8 +54,8 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     dialog.locator("[data-lang=en]").click()
     expect(page.locator("#dialog-title")).to_have_text("Choose an example")
     expect(page.locator("#examples strong")).to_have_text([
-        "AC Series RLC Circuit", "Boost Converter", "Cooling an Object",
-        "Mass–Spring Oscillator", "Torsional Oscillator",
+        "AC Series RLC Circuit", "Boost Converter", "Three-Phase Voltage Source Inverter",
+        "Cooling an Object", "Mass–Spring Oscillator", "Torsional Oscillator",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Heat Sink", "Rotary Inverted Pendulum",
     ])
     page.keyboard.press("Escape")
@@ -116,7 +118,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
     expect(headings).to_have_count(6)
-    expect(titles).to_have_count(10)
+    expect(titles).to_have_count(11)
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
     titles.click()
@@ -199,6 +201,25 @@ def test_rlc_example_loads_the_ac_source_and_series_components(page):
     expect(page.locator("[data-setting=end_time]")).to_have_value("0.2")
     page.locator("#drawing .block-name", has_text="Vac1").click()
     expect(page.locator("[data-param=f]")).to_have_value("50")
+
+
+def test_three_phase_inverter_example_preserves_pwm_drives_and_controller(page, server):
+    page.click("[data-action=examples]")
+    page.fill("#example-search", "インバータ")
+    page.locator(".electrical-examples .example-card:visible").click()
+    expect(page.locator("#drawing .subsystem .block-name")).to_have_text(
+        [f"PWM{i}" for i in range(1, 7)])
+    expect(page.locator("[data-setting=time_step]")).to_have_value("0.00001")
+    expect(page.locator("[data-setting=controller_time_step]")).to_have_value("0.0001")
+    expect(page.locator("[data-setting=end_time]")).to_have_value("0.05")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "three_phase_inverter")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    folder = server[0] / "three_phase_inverter"
+    sample = json.loads((ROOT / "src/python_modelica/examples/three_phase_inverter.json").read_bytes())
+    assert json.loads((folder / "diagram.json").read_bytes()) == sample
+    assert indent(sample["controller_code"], " " * 8) in (folder / "controller.py").read_text(encoding="utf-8")
 
 
 @pytest.mark.parametrize("example, domain", [
