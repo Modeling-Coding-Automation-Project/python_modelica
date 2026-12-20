@@ -18,15 +18,6 @@ appendix/
 
 # Local projects and test artifacts
 /work/*
-!/work/.gitkeep
-!/work/my_model/
-/work/my_model/*
-!/work/my_model/README.md
-!/work/my_model/diagram.json
-!/work/my_model/diagram_to_sympy_physical.py
-!/work/my_model/controller.py
-!/work/my_model/run.py
-.pytest_cache/
 
 # Generated Windows distribution and extracted runtime
 /bin/python_modelica.exe
