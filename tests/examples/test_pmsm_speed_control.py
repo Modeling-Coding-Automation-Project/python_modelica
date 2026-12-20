@@ -67,11 +67,11 @@ def test_controller_compensates_measured_phase_voltage_error(tmp_path):
     ProjectStore(tmp_path).create("", "motor", data)
     controller = run_path(str(tmp_path / "motor/controller.py"))["Controller"]()
     spec = controller_spec(data)
+    assert set(spec.reads) == {
+        "Vac1_v", "Vac1_i", "Vac2_v", "Vac2_i", "Vac3_v", "Vac3_i",
+        "PMSM1_phi", "PMSM1_w",
+    }
     inputs = {key: 0.0 for key in spec.reads}
-    motor = next(b for b in data["blocks"] if b["name"] == "PMSM1")
-    for key, value in motor["parameters"].items():
-        if f"PMSM1_{key}" in inputs:
-            inputs[f"PMSM1_{key}"] = value
     # At rest, with zero speed and current errors, only voltage feedback acts.
     error = np.array([1.0, -0.25, -0.75])
     for n, value in enumerate(error, 1):

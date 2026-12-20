@@ -236,6 +236,8 @@ def test_pmsm_speed_control_example_preserves_wiring_and_controller(page, server
     page.click("[data-action=examples]")
     page.fill("#example-search", "回転数制御")
     page.locator(".threePhase-examples .example-card:visible").click()
+    motor = page.locator('#drawing .block:has(.block-name:text-is("PMSM1"))')
+    expect(motor.locator(".controller-port.read text")).to_have_text(["phi", "w"])
     expect(page.locator("#drawing .wire[data-domain=threePhase]")).to_have_count(2)
     expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(3)
     expect(page.locator("[data-setting=time_step]")).to_have_value("0.0001")
