@@ -127,6 +127,38 @@ def test_pulse_generator_drives_mosfet_gate(page, server, place):
         np.testing.assert_allclose(result["Q1_v"], np.where(high, 0.5, 5.5))
 
 
+def test_triangle_generator_voltage_limits_and_waveform(page, server, place):
+    page.fill("[data-setting=end_time]", "0.008")
+    source = place("TriangleGenerator", 240, 250, rotate=True)
+    expect(page.locator("#block-name")).to_have_value("Triangle1")
+    expect(source.locator(".block-value")).to_have_text("0 … 5 V · 100 Hz")
+    for key, invalid, error in [("Vmax", "0", "voltageLimits"), ("Vmin", "6", "voltageLimits"),
+                                ("f", "0", "positive")]:
+        field = page.locator(f"[data-param={key}]")
+        field.fill(invalid)
+        field.press("Enter")
+        expect(field).to_have_attribute("data-error", f"editor.invalid.{error}")
+        field.press("Escape")
+    for key, value in [("Vmax", 6), ("Vmin", -2), ("f", 125)]:
+        page.fill(f"[data-param={key}]", str(value))
+        page.check(f"[data-write={key}]")
+    expect(source.locator(".block-value")).to_have_text("-2 … 6 V · 125 Hz")
+    load = place("Resistor", 475, 250, rotate=True)
+    page.fill("[data-param=R]", "2")
+    ground = place("Ground", 240, 470)
+    for pin in ("p", "n"):
+        source.locator(f"[data-pin={pin}]").drag_to(load.locator(f"[data-pin={pin}]"))
+    source.locator("[data-pin=n]").drag_to(ground.locator("[data-pin=p]"))
+    page.click("#run")
+    page.fill("#dirname", "triangle")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "triangle/result.npz", allow_pickle=False) as result:
+        voltage = np.array([-2, 0, 2, 4, 6, 4, 2, 0, -2])
+        np.testing.assert_allclose(result["Triangle1_v"], voltage, atol=1e-12)
+        np.testing.assert_allclose(result["R1_i"], voltage / 2, atol=1e-12)
+
+
 def test_voltage_follower_drives_comparator(page, server, place):
     page.fill("[data-setting=end_time]", "0.009")
     source = place("PulseGenerator", 100, 290, rotate=True)

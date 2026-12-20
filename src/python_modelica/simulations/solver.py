@@ -28,7 +28,7 @@ from ..blocks.radiation_symbolic import _RadiationTemperatures, isolate_radiatio
 from ..codegen import render_module
 from ..i18n import tr
 from .controller import ControllerSpec, controller_spec
-from .pulse import advance_pulsed, comparator_input, pulse_level
+from .pulse import advance_pulsed, comparator_input, pulse_level, triangle_level
 from .runner import SimulationResult, project_signature, record
 from .settings import ADAPTIVE_SOLVERS, SimulationSettings, count_steps
 from .simulator import INTEGRATORS, AdaptiveIntegrator, PhysicalSimulator, StepDelay
@@ -397,7 +397,7 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
 def _pulses(expressions):
     """Find the switching clocks in the standalone model's SymPy expressions."""
     return sorted({op for expr in expressions for op in expr.atoms(sp.Function)
-                   if op.func.__name__ in ("_Pulse", "_ComparatorInput")}, key=sp.default_sort_key)
+                   if op.func.__name__ in ("_Pulse", "_Triangle", "_ComparatorInput")}, key=sp.default_sort_key)
 
 
 def _compile(equations, parameters, ports, motors):
@@ -408,7 +408,7 @@ def _compile(equations, parameters, ports, motors):
     time = sp.Symbol("t", real=True)
     # Give CSE plain symbols, including where a state appears in several outputs.
     inputs = {state: sp.Dummy(real=True) for state in (*states, *drives, *ports, *_motor_inputs(motors))}
-    modules = [{"_Pulse": pulse_level, "_ComparatorInput": comparator_input,
+    modules = [{"_Pulse": pulse_level, "_Triangle": triangle_level, "_ComparatorInput": comparator_input,
                 "_LimitedExp": _limited_exp, "_InverseExp": _inverse_exp,
                 "_IdealDiodeGap": ideal_diode_gap,
                 "_RadiationTemperatures": radiation_temperatures, "_TemperatureAt": getitem}, "numpy"]
@@ -598,6 +598,7 @@ def _numpy_code(expressions, substitutions):
     """Print NumPy assignments, sharing terms within each evaluation stage."""
     printer = NumPyPrinter({"user_functions": {
         "_Pulse": "pulse_level",
+        "_Triangle": "triangle_level",
         "_ComparatorInput": "comparator_input",
         "_LimitedExp": "limited_exp", "_InverseExp": "inverse_exp",
         "_IdealDiodeGap": "ideal_diode_gap",
@@ -732,8 +733,10 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         motor_specs=motors, rate_groups=rate_groups, rate_functions=rate_functions,
         required_nonzero=tuple(_required_nonzero(controller, equations, values, initial, expressions, ports, motors))
         if controller else (),
-        pulse_names=tuple(tuple(arg.name for arg in op.args[1:]) for op in clocks),
+        pulse_names=tuple(tuple(arg.name if arg.is_Symbol else float(arg) for arg in op.args[1:])
+                          for op in clocks),
         pulse_outputs="_Pulse" in output_pulses, comparator_input="_ComparatorInput" in output_pulses,
+        triangle_outputs="_Triangle" in output_pulses,
         namespaces=namespaces, components=components,
         parameters=[(_member(p.name, paths), int(value) if p.name.endswith("_delaySteps") else float(value))
                     for p, value in values.items()],

@@ -119,8 +119,10 @@ class PhysicalSimulator:
 
     state_names: tuple[str, ...] = ()
     output_names: tuple[str, ...] = ()
-    # (frequency, duty) for pulses or (frequency, amplitude, reference) for comparators.
-    pulse_names: tuple[tuple[str, str] | tuple[str, str, str], ...] = ()
+    # (frequency,) for triangles, (frequency, duty) for pulses,
+    # (frequency, amplitude, reference) for comparators.
+    # The slope of a triangle has a fixed duty of 0.5.
+    pulse_names: tuple[tuple[str] | tuple[str, str | float] | tuple[str, str, str], ...] = ()
     fixed_zeros: tuple[str, ...] = ()
     delays: tuple[tuple[str, int], ...] = ()
     motor_specs: tuple[tuple[str, int, float, float], ...] = ()
@@ -222,7 +224,8 @@ class PhysicalSimulator:
         """Generated models with dependent variables override this method."""
 
     def _pulse_values(self):
-        return [tuple(getattr(self, key) for key in names) for names in self.pulse_names]
+        return [tuple(getattr(self, key) if isinstance(key, str) else key for key in names)
+                for names in self.pulse_names]
 
     def _refresh(self):
         if self._coupling:

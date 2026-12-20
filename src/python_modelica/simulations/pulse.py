@@ -1,4 +1,4 @@
-"""Periodic input voltages and integration across pulse edges."""
+"""Periodic input voltages and integration across edges and turning points."""
 
 import math
 
@@ -28,7 +28,19 @@ def pulse_level(time, frequency, duty):
     return 1.0 * ((phase <= tolerance) | (phase + tolerance < duty))
 
 
+def triangle_level(time, frequency):
+    """Unit triangle at a scalar stage time or a vector of output times."""
+    cycles = time * frequency
+    # Twice the distance to the nearest whole cycle, with rounded grid
+    # timestamps snapped to the exact minimum or maximum.
+    level = 2 * np.abs(cycles - np.rint(cycles))
+    nearest = np.rint(level)
+    return np.where(np.abs(level - nearest) <= 8 * np.spacing(cycles), nearest, level)
+
+
 def _switching_phases(pulse):
+    if len(pulse) == 1:
+        return (0.5, 1)
     if len(pulse) == 2:
         _, duty = pulse
         return (duty, 1) if 0 < duty < 1 else ()
@@ -41,7 +53,16 @@ def _switching_phases(pulse):
 
 
 def advance_pulsed(advance, rate, start, state, stop, pulses):
-    """Split a base step at pulse edges without adding controller ticks or samples."""
+    """Split at waveform boundaries without adding controller ticks or samples."""
+    levels = [None] * len(pulses)
+    triangles = [(i, pulse[0]) for i, pulse in enumerate(pulses) if len(pulse) == 1]
+
+    def stage_rate(t, y):
+        # Unlike a switch, a ramp varies within the integration interval.
+        for i, frequency in triangles:
+            levels[i] = triangle_level(t, frequency)
+        return rate(t, y, levels)
+
     while start < stop:
         end = stop
         for pulse in pulses:
@@ -60,8 +81,11 @@ def advance_pulsed(advance, rate, start, state, stop, pulses):
         # Use a single switch position for all RK stages in this interval,
         # including k4 at the left limit of the next switching instant.
         midpoint = start + (end - start) / 2
-        levels = tuple(pulse_level(midpoint, *pulse) if len(pulse) == 2
-                       else comparator_input(midpoint, *pulse) for pulse in pulses)
-        state = advance(lambda t, y: rate(t, y, levels), start, state, end)
+        for i, pulse in enumerate(pulses):
+            if len(pulse) == 2:
+                levels[i] = pulse_level(midpoint, *pulse)
+            elif len(pulse) == 3:
+                levels[i] = comparator_input(midpoint, *pulse)
+        state = advance(stage_rate, start, state, end)
         start = end
     return state

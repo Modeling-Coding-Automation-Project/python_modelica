@@ -80,6 +80,9 @@ function valueLabel(b: Block) {
   if (b.type === 'TranslationalHardStop') {
     return `${b.parameters.lower} … ${b.parameters.upper} ${unit}`;
   }
+  if (b.type === 'TriangleGenerator') {
+    return `${b.parameters.Vmin} … ${b.parameters.Vmax} ${unit} · ${b.parameters.f} Hz`;
+  }
   if (displayUnit !== unit) {
     const { shown } = displayQuantity(b.parameters[name], unit, displayUnit);
     return `${+shown.toPrecision(6)} ${displayUnit}`;
@@ -253,7 +256,7 @@ function labelPosition(b: Block, label: string, value: string) {
   if (b.rotation % 180 !== 0) {
     // Keep the inverting input side clear for feedback around a vertical op amp.
     const defaultLeft = reference ? b.rotation === 270 : b.type === 'IdealOpAmp' ? b.rotation === 90
-      : ['ConstantVoltage', 'SineVoltage', 'PulseGenerator'].includes(b.type);
+      : ['ConstantVoltage', 'SineVoltage', 'PulseGenerator', 'TriangleGenerator'].includes(b.type);
     const left = b.flipped ? !defaultLeft : defaultLeft;
     const gap = reference ? 8 : 43;
     return { anchor: left ? 'end' : 'start', dx: left ? -gap : gap, nameY: -4, valueY: 18 };

@@ -9,7 +9,7 @@ import numpy as np
 
 from ..blocks.electrical import (
     HARD_STOPS, controller_body, physical_blocks, python_paths, validate_parameter,
-    validate_comparator_voltages, validate_stop_bounds, write_parameter,
+    validate_comparator_voltages, validate_stop_bounds, validate_voltage_limits, write_parameter,
 )
 from ..i18n import tr
 from .settings import controller_stride
@@ -71,6 +71,8 @@ class ControllerRuntime:
         self.write_names = tuple(f"{name}_{key}" for _, name, key in targets)
         self._stop_bounds = {name for kind, name, key in targets
                              if kind in HARD_STOPS and key in ("lower", "upper")}
+        self._triangles = {name for kind, name, key in targets
+                           if kind == "TriangleGenerator" and key in ("Vmin", "Vmax")}
         self._comparators = {name for kind, name, key in targets
                              if kind == "Comparator" and key in ("Vns", "Vref", "Vps")}
         self._period = period
@@ -110,6 +112,10 @@ class ControllerRuntime:
             lower, upper = f"{name}_lower", f"{name}_upper"
             validate_stop_bounds(name, updates.get(lower, getattr(simulator, lower)),
                                  updates.get(upper, getattr(simulator, upper)))
+        for name in self._triangles:
+            lower, upper = f"{name}_Vmin", f"{name}_Vmax"
+            validate_voltage_limits(name, updates.get(lower, getattr(simulator, lower)),
+                                    updates.get(upper, getattr(simulator, upper)))
         for name in self._comparators:
             voltages = (f"{name}_{key}" for key in ("Vns", "Vref", "Vps"))
             validate_comparator_voltages(name, *(updates.get(k, getattr(simulator, k)) for k in voltages))

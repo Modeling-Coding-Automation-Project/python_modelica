@@ -162,7 +162,8 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
         ("Electrical", "Analog", {
             "Basic": ["Ground", "Resistor", "Capacitor", "Inductor", "ResistorWithHeatTransfer",
                       "IdealDiode", "IdealClosingSwitch", "Diode", "IdealOpAmp"],
-            "Sources": ["ConstantVoltage", "SineVoltage", "PulseGenerator", "ConstantCurrent", "SineCurrent"],
+            "Sources": ["ConstantVoltage", "SineVoltage", "PulseGenerator", "TriangleGenerator",
+                        "ConstantCurrent", "SineCurrent"],
             "Circuits": ["Comparator"],
         }),
         ("Thermal", "HeatTransfer", {
@@ -197,14 +198,14 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
     page.fill("#search", "回路")
     expect(page.locator("#blocks .tile:visible")).to_have_text(["コンパレータ"])
     page.fill("#search", "Sources")
-    expect(page.locator("#blocks .tile:visible")).to_have_count(5)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(6)
     expect(page.locator("#thermal-blocks .tile:visible")).to_have_count(2)
     page.fill("#search", "AC Current Source")
     expect(page.locator("#blocks .tile:visible")).to_have_text(["交流電流源"])
     page.fill("#search", "")
     expect(category("Sources")).to_have_attribute("aria-expanded", "false")
     category("Sources").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(17)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(18)
     category("Analog").click()
     expect(page.locator("#blocks .tile:visible")).to_have_text(["MOSFET", "DCモータ"])
     category("SemiconductorsAndConverters").click()
@@ -214,7 +215,7 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
     category("Servomechanisms").click()
     category("SemiconductorsAndConverters").click()
     category("Analog").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(17)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(18)
 
 
 def test_editor_language_preserves_edits_and_localizes_messages(page):
@@ -225,7 +226,7 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
     expect(page.locator("#lang-menu [data-lang=ja]")).to_have_attribute("aria-checked", "true")
     expect(page.locator("#blocks .tile")).to_have_text(
         ["グラウンド", "抵抗", "キャパシタ", "インダクタ", "熱出力抵抗", "理想ダイオード", "理想スイッチ", "ダイオード",
-         "理想オペアンプ", "直流電圧源", "交流電圧源", "パルス生成器", "直流電流源", "交流電流源",
+         "理想オペアンプ", "直流電圧源", "交流電圧源", "パルス生成器", "三角波生成器", "直流電流源", "交流電流源",
          "コンパレータ", "MOSFET", "DCモータ"])
     expect(page.locator("#thermal-blocks .tile")).to_have_text(
         ["温度源", "熱流量源", "熱伝導", "熱対流", "熱放射", "熱絶縁", "熱質量", "熱抵抗", "熱基準点"])
@@ -235,7 +236,7 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
     switch_language(page, "en")
     expect(page.locator("#blocks .tile")).to_have_text(
         ["Ground", "Resistor", "Capacitor", "Inductor", "Resistor with Heat Transfer", "Ideal Diode", "Ideal Switch", "Diode",
-         "Ideal Op Amp", "DC Voltage Source", "AC Voltage Source", "Pulse Generator", "DC Current Source",
+         "Ideal Op Amp", "DC Voltage Source", "AC Voltage Source", "Pulse Generator", "Triangle Generator", "DC Current Source",
          "AC Current Source", "Comparator", "MOSFET", "DC Motor"])
     expect(page.locator("[data-category=Circuits]")).to_have_text("Circuits")
     expect(page.locator("[data-category=SemiconductorsAndConverters]")).to_contain_text("Semiconductors and Converters")

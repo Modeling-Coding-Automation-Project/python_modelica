@@ -460,7 +460,7 @@ function blockFields(b: Block) {
     ? quantity('param', 'k', parameterLabel(b.type, 'k') + ' (k)', dividerRatio(b.parameters), '', { readOnly: true })
     : '';
   const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'ResistorWithHeatTransfer',
-    'PulseGenerator', 'MOSFET', 'DCMotor', 'Mass', 'Inertia', 'TranslationalInerter', 'RotationalInerter',
+    'PulseGenerator', 'TriangleGenerator', 'MOSFET', 'DCMotor', 'Mass', 'Inertia', 'TranslationalInerter', 'RotationalInerter',
     'ForceSource', 'TorqueSource', 'TranslationalVelocitySource', 'AngularVelocitySource'].includes(b.type)
     ? `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>` : '';
   return (params ? section('editor.parameters', params + ratio + note) : '') + initialFields(b);
@@ -830,6 +830,9 @@ function edited(block: Block, input: HTMLInputElement): Block {
   }
   if (rule === 'delaySteps' && (!Number.isSafeInteger(value) || value < 0)) throw new InputError('editor.invalid.delaySteps');
   const parameters = { ...block.parameters, [param!]: value };
+  if (block.type === 'TriangleGenerator' && parameters.Vmin >= parameters.Vmax) {
+    throw new InputError('editor.invalid.voltageLimits');
+  }
   if (block.type === 'Comparator') {
     const { Vns, Vref, Vps } = parameters;
     if (Vns >= Vps || Vref < Vns || Vref > Vps) throw new InputError('editor.invalid.comparatorVoltages');

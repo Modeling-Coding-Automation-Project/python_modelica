@@ -14,6 +14,7 @@ t = sp.Symbol("t", real=True)
 {% set interfaces = mechanical | selectattr("pins.frame_b", "defined") | list %}
 {% set heaters = parts | selectattr("type", "equalto", "ResistorWithHeatTransfer") | list %}
 {% set pulses = parts | selectattr("type", "equalto", "PulseGenerator") | list %}
+{% set triangles = parts | selectattr("type", "equalto", "TriangleGenerator") | list %}
 {% set comparators = parts | selectattr("type", "equalto", "Comparator") | list %}
 {% for node, domain in nodes.items() if domain in ("electrical", "thermal") %}
 {% if node in grounded %}
@@ -25,7 +26,7 @@ _u{{ node }} = sp.Function("{{ 'u' if domain == 'electrical' else 'theta' }}{{ n
 {% if mechanical %}
 {% include "mechanical_nodes.py.jinja" %}
 {% endif %}
-{% if pulses %}
+{% if pulses or triangles %}
 
 
 class _Pulse(sp.Function):
@@ -40,6 +41,31 @@ class _Pulse(sp.Function):
 
     def _eval_rewrite_as_Piecewise(self, time, frequency, duty, **hints):
         return sp.Piecewise((1, sp.Mod(time * frequency, 1) < duty), (0, True))
+{% endif %}
+{% if triangles %}
+
+
+class _Triangle(sp.Function):
+    """Unit triangle, rising from zero to one in the first half cycle."""
+
+    @classmethod
+    def eval(cls, time, frequency):
+        if time.is_number and frequency.is_number:
+            return 1 - sp.Abs(2 * sp.Mod(time * frequency, 1) - 1)
+
+    def _eval_rewrite_as_Piecewise(self, time, frequency, **hints):
+        phase = sp.Mod(time * frequency, 1)
+        return sp.Piecewise((2 * phase, phase < sp.S.Half), (2 * (1 - phase), True))
+
+    def fdiff(self, argindex=1):
+        # A directly connected capacitor uses the slope after each turn.
+        time, frequency = self.args
+        slope = 2 * (2 * _Pulse(time, frequency, sp.S.Half) - 1)
+        if argindex == 1:
+            return frequency * slope
+        if argindex == 2:
+            return time * slope
+        raise sp.core.function.ArgumentIndexError(self, argindex)
 {% endif %}
 {% if comparators | selectattr("internal_input") | list %}
 
@@ -209,6 +235,8 @@ class {{ part.class_name }}:
         return self.v, self.V * sp.sin(2 * sp.pi * self.f * t + self.phase)
 {% elif part.type == "PulseGenerator" %}
         return self.v, self.V * _Pulse(t, self.f, self.duty)
+{% elif part.type == "TriangleGenerator" %}
+        return self.v, self.Vmin + (self.Vmax - self.Vmin) * _Triangle(t, self.f)
 {% elif part.type == "MOSFET" %}
         # Enhancement-mode NMOS with insulated gate. v = Vds, i = Id.
         conducting = self.G.v - self.S.v > self.Vth

@@ -123,7 +123,7 @@ DCモータと並進・回転運動インターフェースの `parameters` で�
 }
 ```
 
-パルス生成器の `V`、`f`、`duty` と MOSFET の `Vth`、`Ron`、`Goff` はいずれも読み書きできます。両部品の電圧 `v` と電流 `i` は読み取り専用です。昇圧コンバータではパルス生成器 `Pulse1` に `"controller": {"write": ["duty"]}` を設定し、制御コードから `Pulse1_duty` を指定します。これにより、指定値 `Pulse1.duty` と実際の出力電圧 `Pulse1.v` の両方を[可視化](../guides/viewer.md)できます。
+パルス生成器の `V`、`f`、`duty`、三角波生成器の `Vmax`、`Vmin`、`f`、MOSFET の `Vth`、`Ron`、`Goff` はいずれも読み書きできます。各部品の電圧 `v` と電流 `i` は読み取り専用です。昇圧コンバータではパルス生成器 `Pulse1` に `"controller": {"write": ["duty"]}` を設定し、制御コードから `Pulse1_duty` を指定します。これにより、指定値 `Pulse1.duty` と実際の出力電圧 `Pulse1.v` の両方を[可視化](../guides/viewer.md)できます。
 
 機械の駆動源では、並進力源の `F`、並進速度源の `v0`、回転トルク源の `tau0`、回転角速度源の `w0` が指令値です。例えば次の並進力源では、端子間の相対速度 `F1_v` を読み、力の指令値 `F1_F` を書き込みます。並進力源が端子 `p` につながる相手に力 `F` を加えると、力源が受ける反作用は `f = -F` です。回転トルク源も同様に `tau = -tau0` です。
 
@@ -157,6 +157,7 @@ DCモータと並進・回転運動インターフェースの `parameters` で�
 | 直流電圧源 | `ConstantVoltage` | V = 1 V | 正負ともに可 |
 | 交流電圧源 | `SineVoltage` | V = 1 V、f = 1 Hz、phase = 0 rad | いずれも有限値 |
 | パルス生成器 | `PulseGenerator` | V = 5 V、f = 100 Hz、duty = 0.5 | V ≥ 0、f > 0、0 ≤ duty ≤ 1 |
+| [三角波生成器](physical-equations.md#三角波生成器) | `TriangleGenerator` | Vmax = 5 V、Vmin = 0 V、f = 100 Hz | Vmin < Vmax（どちらも負の値を指定可）、f > 0 |
 | 直流電流源 | `ConstantCurrent` | I = 1 A | 正負ともに可 |
 | 交流電流源 | `SineCurrent` | I = 1 A、f = 1 Hz、phase = 0 rad | いずれも有限値 |
 | [コンパレータ](physical-equations.md#コンパレータ) | `Comparator` | Vref = 0 V、Vps = 15 V、Vns = −15 V、R = 1000 Ω、Vin = 5 V、f = 10 Hz | Vns < Vps、Vns ≤ Vref ≤ Vps、R > 0、Vin ≥ 0、f > 0 |

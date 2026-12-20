@@ -62,7 +62,7 @@ def test_library_order_types_and_units():
             ("Basic.IdealDiode", "Did"), ("Basic.IdealClosingSwitch", "SW"),
             ("Basic.Diode", "D"), ("Basic.IdealOpAmp", "OpAmp"),
             ("Sources.ConstantVoltage", "V"), ("Sources.SineVoltage", "Vac"),
-            ("Sources.PulseGenerator", "Pulse"),
+            ("Sources.PulseGenerator", "Pulse"), ("Sources.TriangleGenerator", "Triangle"),
             ("Sources.ConstantCurrent", "I"), ("Sources.SineCurrent", "Iac"),
             ("Circuits.Comparator", "Cmp"),
         ]
@@ -110,6 +110,7 @@ def test_library_order_types_and_units():
     assert units["SW"] == ["", "Ω", "S"] and units["I"] == ["A"]
     assert units["Vac"] == ["V", "Hz", "rad"] and units["Iac"] == ["A", "Hz", "rad"]
     assert units["Pulse"] == ["V", "Hz", ""] and units["Q"] == ["V", "Ω", "S"]
+    assert units["Triangle"] == ["V", "V", "Hz"]
     assert units["OpAmp"] == [] and units["Cmp"] == ["V", "V", "V", "Ω", "V", "Hz"]
     assert units["Motor"] == ["Ω", "H", "N·m/A", "kg·m²", "s", ""]
     assert units["TInterface"] == units["RInterface"] == ["", "", "", "s", ""]
@@ -152,6 +153,7 @@ def test_one_port_branch_and_bends(diagram):
         "SineVoltage": {"V": 1, "f": 1, "phase": 0},
         "SineCurrent": {"I": 1, "f": 1, "phase": 0},
         "PulseGenerator": {"V": 5, "f": 100, "duty": 0.5},
+        "TriangleGenerator": {"Vmax": 5, "Vmin": 0, "f": 100},
         "IdealOpAmp": {},
         "Comparator": {"Vref": 0, "Vps": 15, "Vns": -15, "R": 1000, "Vin": 5, "f": 10},
         "MOSFET": {"Vth": 2.5, "Ron": 0.01, "Goff": 1e-8},
@@ -535,6 +537,8 @@ def test_invalid_block(diagram, change):
     ("SW", "control", True), ("SW", "Ron", -1e-6), ("SW", "Goff", -1e-6),
     ("Pulse", "V", -0.1), ("Pulse", "f", 0), ("Pulse", "f", -1),
     ("Pulse", "duty", -0.01), ("Pulse", "duty", 1.01), ("Pulse", "duty", True),
+    ("Triangle", "Vmax", 0), ("Triangle", "Vmin", 6), ("Triangle", "Vmin", float("-inf")),
+    ("Triangle", "f", 0), ("Triangle", "f", -1),
     ("Pulse", "duty", float("nan")), ("Q", "Vth", -0.1), ("Q", "Ron", 0),
     ("Q", "Ron", -0.01), ("Q", "Goff", -1e-6),
     ("Motor", "R", -1), ("Motor", "L", 0), ("Motor", "J", 0),

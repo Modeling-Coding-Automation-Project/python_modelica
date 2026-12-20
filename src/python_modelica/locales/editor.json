@@ -119,6 +119,7 @@
   "editor.block.ConstantVoltage": {"ja": "直流電圧源", "en": "DC Voltage Source"},
   "editor.block.SineVoltage": {"ja": "交流電圧源", "en": "AC Voltage Source"},
   "editor.block.PulseGenerator": {"ja": "パルス生成器", "en": "Pulse Generator"},
+  "editor.block.TriangleGenerator": {"ja": "三角波生成器", "en": "Triangle Generator"},
   "editor.block.MOSFET": {"ja": "MOSFET", "en": "MOSFET"},
   "editor.block.DCMotor": {"ja": "DCモータ", "en": "DC Motor"},
   "editor.block.TranslationalMultibodyInterface": {"ja": "並進運動インターフェース", "en": "Translational Multibody Interface"},
@@ -213,6 +214,9 @@
   "editor.parameter.PulseGenerator.V": {"ja": "電圧の大きさ", "en": "Voltage amplitude"},
   "editor.parameter.PulseGenerator.f": {"ja": "周波数", "en": "Frequency"},
   "editor.parameter.PulseGenerator.duty": {"ja": "デューティー比", "en": "Duty cycle"},
+  "editor.parameter.TriangleGenerator.Vmax": {"ja": "上限電圧", "en": "Upper voltage limit"},
+  "editor.parameter.TriangleGenerator.Vmin": {"ja": "下限電圧", "en": "Lower voltage limit"},
+  "editor.parameter.TriangleGenerator.f": {"ja": "周波数", "en": "Frequency"},
   "editor.parameter.Comparator.Vref": {"ja": "基準電圧", "en": "Reference voltage"},
   "editor.parameter.Comparator.Vps": {"ja": "正側電源電圧", "en": "Positive supply voltage"},
   "editor.parameter.Comparator.Vns": {"ja": "負側電源電圧", "en": "Negative supply voltage"},
@@ -540,6 +544,7 @@
   "editor.hint.TranslationalVelocitySource": {"ja": "端子 p と n の速度差（p − n）を指定します。n を並進の基準につなぐと p の速度は v0 になります。", "en": "Sets the velocity difference (p − n). Connect n to Translational Reference to set the velocity at p to v0."},
   "editor.hint.AngularVelocitySource": {"ja": "端子 p と n の角速度差（p − n）を指定します。n を回転の基準につなぐと p の角速度は w0 になります。", "en": "Sets the angular velocity difference (p − n). Connect n to Rotational Reference to set the angular velocity at p to w0."},
   "editor.hint.PulseGenerator": {"ja": "デューティー比は 0 から 1 で指定します。例えば 0.4 では 1 周期の 40% の間に設定電圧を出力し、残りの間は 0 V になります。", "en": "Enter a duty cycle from 0 to 1. For example, 0.4 outputs the set voltage for 40% of each cycle and 0 V for the rest."},
+  "editor.hint.TriangleGenerator": {"ja": "下限電圧から半周期で上限電圧まで直線的に上がり、残りの半周期で下限電圧に戻ります。", "en": "The voltage rises linearly from the lower limit to the upper limit in half a cycle, then falls linearly back to the lower limit."},
   "editor.hint.IdealOpAmp": {"ja": "入力 p（＋）と n（−）の電位が等しく、入力電流は 0 A です。出力 out から n に負帰還をかけて使います。v は出力電圧、i は out に流れ込む電流です。", "en": "Inputs p (+) and n (−) have equal potential and draw no current. Use negative feedback from out to n. The voltage v is the output potential and i flows into out."},
   "editor.hint.Comparator": {"ja": "入力 p の電圧が Vref を上回ると out は Vps、それ以外は Vns になります。p が未接続のときは振幅 Vin、周波数 f の台形波を使います。分圧比 k は (Vref − Vns) / (Vps − Vns) です。", "en": "Output out equals Vps when the voltage at p exceeds Vref and Vns otherwise. An unconnected p uses a trapezoid of amplitude Vin and frequency f. The divider ratio k is (Vref − Vns) / (Vps − Vns)."},
   "editor.hint.MOSFET": {"ja": "ゲート G とソース S の電位差でオン・オフを切り替えます。v はドレイン D と S の電位差、i は D から S に流れる電流です。", "en": "The gate (G) to source (S) voltage controls switching. The voltage v is measured from drain (D) to source, and positive i flows from D to S."},
@@ -622,5 +627,6 @@
   "editor.invalid.duty": {"ja": "デューティー比は 0 から 1 の範囲で指定してください。", "en": "Duty cycle must be between 0 and 1."},
   "editor.invalid.limits": {"ja": "下限は上限より小さくしてください。", "en": "The lower limit must be less than the upper limit."},
   "editor.invalid.comparatorVoltages": {"ja": "Vns < Vps かつ Vns ≤ Vref ≤ Vps となるように指定してください。", "en": "Set Vns < Vps and Vns ≤ Vref ≤ Vps."},
+  "editor.invalid.voltageLimits": {"ja": "上限電圧 Vmax は下限電圧 Vmin より大きくしてください。", "en": "Set the upper voltage limit Vmax above the lower limit Vmin."},
   "editor.invalid.temperature": {"ja": "初期温度は 0 K 以上にしてください。", "en": "Initial temperature must be at least 0 K."}
 }

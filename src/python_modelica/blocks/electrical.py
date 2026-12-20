@@ -95,6 +95,8 @@ CATALOG = [
     _component("Electrical.Analog.Sources", "PulseGenerator", "Pulse",
                ("V", "V", 5, "nonnegative"), ("f", "Hz", 100, "positive"),
                ("duty", "", 0.5, "duty")),
+    _component("Electrical.Analog.Sources", "TriangleGenerator", "Triangle",
+               ("Vmax", "V", 5), ("Vmin", "V", 0), ("f", "Hz", 100, "positive")),
     _component("Electrical.Analog.Sources", "ConstantCurrent", "I", ("I", "A", 1)),
     _component("Electrical.Analog.Sources", "SineCurrent", "Iac",
                ("I", "A", 1), ("f", "Hz", 1), ("phase", "rad", 0)),
@@ -219,6 +221,8 @@ def validate_parameters(kind, name, params):
         validate_parameter(kind, name, key, value)
     if kind in HARD_STOPS:
         validate_stop_bounds(name, params["lower"], params["upper"])
+    if kind == "TriangleGenerator":
+        validate_voltage_limits(name, params["Vmin"], params["Vmax"])
     if kind == "Comparator":
         validate_comparator_voltages(name, params["Vns"], params["Vref"], params["Vps"])
     if kind in multibody.VARIABLES or kind in multibody.INTERFACES:
@@ -228,6 +232,11 @@ def validate_parameters(kind, name, params):
 def validate_stop_bounds(name, lower, upper):
     if lower >= upper:
         raise ValueError(tr("server.hardStopBounds", name=name))
+
+
+def validate_voltage_limits(name, lower, upper):
+    if lower >= upper:
+        raise ValueError(tr("server.voltageLimits", name=name))
 
 
 def validate_comparator_voltages(name, negative, reference, positive):

@@ -5,6 +5,7 @@ export const labels = {
   get ConstantCurrent() { return t('editor.block.ConstantCurrent'); },
   get SineVoltage() { return t('editor.block.SineVoltage'); },
   get PulseGenerator() { return t('editor.block.PulseGenerator'); },
+  get TriangleGenerator() { return t('editor.block.TriangleGenerator'); },
   get IdealOpAmp() { return t('editor.block.IdealOpAmp'); },
   get Comparator() { return t('editor.block.Comparator'); },
   get MOSFET() { return t('editor.block.MOSFET'); },
@@ -87,6 +88,7 @@ export function blockNames(type: Kind) {
 }
 
 const source = 'M-60 0H-27M27 0H60M-27 0a27 27 0 1 0 54 0a27 27 0 1 0 -54 0';
+const voltageSource = source + 'M-48 -14h12m-6-6v12';
 const sine = 'M-19 0C-14 -19 -5 -19 0 0S14 19 19 0';
 // Positive current enters p (on the left before rotation) and exits n.
 const current = source + 'M0 -27V27M35 -7L50 0L35 7';
@@ -116,8 +118,9 @@ export const bodyShapes = [
 const symbols: Record<Kind, string> = {
   ConstantVoltage: 'M-60 0H-6M-6-30V30M6-16V16M6 0H60M-32-16h12m-6-6v12',
   ConstantCurrent: current,
-  SineVoltage: source + sine + 'M-48 -14h12m-6-6v12',
-  PulseGenerator: source + 'M-48 -14h12m-6-6v12',
+  SineVoltage: voltageSource + sine,
+  PulseGenerator: voltageSource,
+  TriangleGenerator: voltageSource,
   IdealOpAmp: amplifier + 'M-60 -20H-30M-60 20H-30M-24 -16H-14M-19 -21V-11',
   Comparator: amplifier + 'M-60 0H-30M-20 8H-8V-8H4',
   MOSFET: 'M0 -60V-19H-20M0 60V0H-20M-10 -5L-20 0L-10 5M0 19H-20' +
@@ -201,10 +204,14 @@ export function symbol(type: Kind, vertical = false, closed = false) {
   if (type === 'IdealClosingSwitch') return path + (closed ? 'M-20 0H20' : 'M-21 -2L24 -25');
   if (type === 'IdealOpAmp') return path + (vertical ? 'M-19 11V21' : 'M-24 16H-14');
   if (type === 'ConstantVoltage') return path + (vertical ? 'M26-22v12' : 'M20-16h12');
-  if (type === 'SineVoltage') return path + (vertical ? 'M42 -20v12' : 'M36 -14h12');
-  if (type === 'PulseGenerator') return path + (vertical
-    ? 'M42 -20v12M10 18V9H-10V-9H10V-18'
-    : 'M36 -14h12M-18 10H-9V-10H9V10H18');
+  const minus = vertical ? 'M42 -20v12' : 'M36 -14h12';
+  if (type === 'SineVoltage') return path + minus;
+  if (type === 'PulseGenerator') return path + minus + (vertical
+    ? 'M10 18V9H-10V-9H10V-18'
+    : 'M-18 10H-9V-10H9V10H18');
+  if (type === 'TriangleGenerator') return path + minus + (vertical
+    ? 'M0 -20L12 -10L-12 10L0 20'
+    : 'M-20 0L-10 -12L10 12L20 0');
   return path;
 }
 
