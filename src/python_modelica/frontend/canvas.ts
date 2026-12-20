@@ -24,7 +24,7 @@ type SelectionDrag =
   | { kind: 'marquee'; start: Point; additive: boolean; box?: SelectionBox };
 
 type Gesture =
-  | { kind: 'pan'; x: number; y: number; start: Point }
+  | { kind: 'pan'; x: number; y: number; start: Point; right: boolean; moved: boolean }
   | SelectionDrag
   | { kind: 'connect'; start: Point };
 
@@ -48,7 +48,10 @@ export class Canvas {
     canvas.onpointermove = e => this.move(e);
     canvas.onpointerup = e => this.up(e);
     canvas.onpointercancel = () => this.cancel();
-    canvas.oncontextmenu = e => { e.preventDefault(); this.cancel(); };
+    canvas.oncontextmenu = e => {
+      e.preventDefault();
+      if (e.button !== 2 || (this.gesture && this.gesture.kind !== 'pan')) this.cancel();
+    };
     canvas.ondblclick = e => {
       if (!this.idle) return;
       const target = document.elementFromPoint(e.clientX, e.clientY);
@@ -275,7 +278,7 @@ export class Canvas {
   }
 
   private down(e: PointerEvent) {
-    if (model.closed || !e.isPrimary || e.button > 1) return;
+    if (model.closed || !e.isPrimary || e.button > 2) return;
     const start = this.toWorld(e);
     const id = (e.target as Element).closest<SVGGElement>('[data-id]')?.dataset.id;
     const corner = (e.target as Element).closest<SVGGElement>('[data-resize]')?.dataset.resize;
@@ -283,10 +286,10 @@ export class Canvas {
     // Flush the inspector before selection or a drag can replace the current block.
     if (document.activeElement instanceof HTMLInputElement) document.activeElement.blur();
     canvas.setPointerCapture(e.pointerId);
-    if (e.button === 1 || this.space || this.tool === 'hand') {
+    if (e.button === 1 || e.button === 2 || this.space || this.tool === 'hand') {
       // Releasing Space after panning must not undo the new viewport.
       if (this.space) this.space = 'pan';
-      this.gesture = { kind: 'pan', x: e.clientX, y: e.clientY, start: this.center };
+      this.gesture = { kind: 'pan', x: e.clientX, y: e.clientY, start: this.center, right: e.button === 2, moved: false };
       this.updateTools();
     } else if (this.draft) {
       if (!this.finish(e.target as Element, start)) {
@@ -364,6 +367,7 @@ export class Canvas {
     $('#coordinates').textContent = `X: ${Math.round(pos.x)}   Y: ${Math.round(pos.y)}`;
     const g = this.gesture;
     if (g?.kind === 'pan') {
+      if (Math.hypot(e.clientX - g.x, e.clientY - g.y) >= 3) g.moved = true;
       this.center = {
         x: g.start.x - (e.clientX - g.x) / this.zoom,
         y: g.start.y + (e.clientY - g.y) / this.zoom,
@@ -392,7 +396,10 @@ export class Canvas {
     if (!e.isPrimary) return;
     const g = this.gesture;
     this.gesture = null;
-    if (g?.kind === 'move') {
+    if (g?.kind === 'pan' && g.right && !g.moved) {
+      this.cancel();
+      return;
+    } else if (g?.kind === 'move') {
       this.drag(g, this.toWorld(e));
       if (g.delta) {
         if (g.delta.x || g.delta.y) model.moveSelected(g.delta);

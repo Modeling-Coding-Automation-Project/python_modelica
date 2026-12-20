@@ -369,7 +369,7 @@
   "editor.guide.window": {"ja": "別ウィンドウ", "en": "a new window"},
   "editor.guide.tab": {"ja": "別タブ", "en": "a new tab"},
   "editor.guide.pan": {"ja": "移動と拡大", "en": "Pan and zoom"},
-  "editor.guide.panText": {"ja": "Space で図全体を表示します。Space を押しながらドラッグで移動、ホイールで拡大・縮小します。", "en": "Tap Space to fit the diagram. Hold Space and drag to pan. Use the mouse wheel to zoom."},
+  "editor.guide.panText": {"ja": "Space で図全体を表示します。Space を押しながら、またはマウスの中ボタン・右ボタンでドラッグすると表示位置を移動できます。ホイールで拡大・縮小します。", "en": "Tap Space to fit the diagram. Hold Space and drag, or drag with the middle or right mouse button, to pan. Use the mouse wheel to zoom."},
   "editor.guide.findText": {"ja": "F で全階層のブロックを一覧表示します。名前やパラメータの値で絞り込み、「種類」で並べ替えられます。同名のブロックは Filter.R1 のように階層名を付けて検索できます。行をクリックするとその階層に移動します。Esc で検索を閉じます。", "en": "Press F to list blocks at all levels. Filter by name or parameter value and click Type to sort. Include the subsystem name, as in Filter.R1, to distinguish blocks with the same name. Click a row to navigate to the block. Press Esc to close search."},
   "editor.guide.example": {"ja": "サンプル", "en": "Examples"},
   "editor.guide.exampleText": {"ja": "Example では表示中の言語で例のタイトルを検索できます。例を選ぶと計算条件と制御コードも読み込まれます。すでに図がある場合は、置き換える前に確認します。", "en": "Search example titles in the current language. Select a model to load its simulation settings and controller code. You can confirm or cancel replacing an existing diagram."},

@@ -2,8 +2,54 @@
 
 import json
 
+import pytest
+
 from tests.browser.editor.helpers import switch_language
 from tests.browser.helpers import choose_example, expect, file_command
+
+
+@pytest.mark.parametrize("button", ["middle", "right"])
+def test_mouse_button_drag_pans_without_changing_selection(page, button):
+    choose_example(page, "boost")
+    block = page.locator('#canvas [data-id="r"]')
+    block.click()
+    before_block = block.get_attribute("transform")
+    drawing = page.locator("#drawing")
+    before = drawing.evaluate("node => [node.getScreenCTM().e, node.getScreenCTM().f]")
+    box = block.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down(button=button)
+    page.mouse.move(x + 80, y + 40, steps=4)
+    page.mouse.up(button=button)
+    after = drawing.evaluate("node => [node.getScreenCTM().e, node.getScreenCTM().f]")
+    assert after == pytest.approx([before[0] + 80, before[1] + 40])
+    expect(block).to_have_attribute("transform", before_block)
+    expect(block.locator(".body.selected")).to_have_count(1)
+    assert not page.locator("#workspace").evaluate("node => node.classList.contains('panning')")
+
+
+def test_right_drag_preserves_wire_draft_but_right_click_cancels(page):
+    choose_example(page, "boost")
+    page.locator('#canvas [data-id="l"] [data-pin=p]').click()
+    draft = page.locator("#drawing .draft")
+    expect(draft).to_have_count(1)
+    canvas = page.locator("#canvas").bounding_box()
+    x, y = canvas["x"] + 80, canvas["y"] + 80
+    page.mouse.move(x, y)
+    page.mouse.down(button="right")
+    page.mouse.move(x + 80, y + 40, steps=4)
+    page.mouse.up(button="right")
+    expect(draft).to_have_count(1)
+    expect(page.locator("#workspace")).to_have_attribute("data-tool", "wire")
+    # Some platforms dispatch the context menu after releasing the button.
+    assert not page.locator("#canvas").evaluate("""node => node.dispatchEvent(
+        new MouseEvent('contextmenu', {button: 2, bubbles: true, cancelable: true})
+    )""")
+    expect(draft).to_have_count(1)
+    page.mouse.click(x + 80, y + 40, button="right")
+    expect(draft).to_have_count(0)
+    expect(page.locator("#workspace")).to_have_attribute("data-tool", "select")
 
 
 def test_shift_selection_toggle_and_group_arrow_keys(page):
