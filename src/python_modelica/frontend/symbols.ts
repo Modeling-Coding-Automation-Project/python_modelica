@@ -123,7 +123,7 @@ const symbols: Record<Kind, string> = {
   PulseGenerator: voltageSource,
   TriangleGenerator: voltageSource,
   IdealOpAmp: amplifier + 'M-60 -20H-30M-60 20H-30M-24 -16H-14M-19 -21V-11',
-  Comparator: amplifier + 'M-60 0H-30M-20 8H-8V-8H4',
+  Comparator: amplifier + 'M-60 0H-30M-20 8H-8V-8H4M0 16V60',
   MOSFET: 'M0 -60V-19H-20M0 60V0H-20M-10 -5L-20 0L-10 5M0 19H-20' +
     'M-20 -24V-14M-20 -5V5M-20 14V24M-29 -21V21M-60 0H-29',
   IGBT: 'M-41 0a30 30 0 1 0 60 0a30 30 0 1 0 -60 0M-60 0H-29M-29 -15V15M-20 -18V18' +
@@ -198,6 +198,7 @@ export function symbolRotation(type: Kind, angle = 0) {
 export function symbolViewBox(type: Kind) {
   if (isFourPort(type)) return '-66 -80 132 160';
   if (type === 'ResistorWithHeatTransfer') return '-40 -68 132 136';
+  if (type === 'Comparator') return '-66 -36 132 104';
   if (type === 'MOSFET' || type === 'IGBT') return '-86 -68 132 136';
   return isReference(type) ? '-66 -68 132 72' : '-66 -36 132 72';
 }

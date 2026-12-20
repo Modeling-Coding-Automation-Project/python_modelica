@@ -258,7 +258,7 @@ def test_pin_domains_and_initial_defaults():
             pins = {"C": "electrical", "G": "electrical", "E": "electrical"}
             initial = {"v": 0, "i": 0}
         elif prefix in ("OpAmp", "Cmp"):
-            pins = dict.fromkeys(("p", "n", "out") if prefix == "OpAmp" else ("p", "out"), "electrical")
+            pins = dict.fromkeys(("p", "n", "out") if prefix == "OpAmp" else ("p", "out", "ref"), "electrical")
             initial = {"v": 0, "i": 0}
         elif prefix == "Motor":
             pins = {"p": "electrical", "n": "electrical", "flange": "rotational", "support": "rotational"}

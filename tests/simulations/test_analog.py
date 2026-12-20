@@ -93,6 +93,24 @@ def test_comparator_senses_divider_without_loading_it(tmp_path):
     assert_allclose(values["R3_v"], output)
 
 
+@pytest.mark.parametrize("external", [False, True])
+def test_comparator_input_and_output_share_the_reference_pin(tmp_path, external):
+    wires = [("V1.n", "GND1.p"), ("V1.p", "Cmp1.ref"),
+             ("Cmp1.out", "R1.p"), ("R1.n", "GND1.p")]
+    if external:
+        wires.append(("Cmp1.p", "GND1.p"))
+    data = circuit("V1", "Cmp1", "R1", "GND1", wires=wires)
+    data["settings"]["end_time"] = 0
+    _, values = simulate(tmp_path, data)
+    # With a 12 V bias, the grounded input is below the threshold. The
+    # built-in waveform starts 5 V above the same reference.
+    output = -15 if external else 15
+    assert_allclose(values["Cmp1_vIn"], -12 if external else 5)
+    assert_allclose(values["Cmp1_v"], output)
+    assert_allclose(values["R1_v"], 12 + output)
+    assert_allclose(values["V1_i"], -(12 + output) / 100)
+
+
 def test_comparator_does_not_guess_an_algebraic_feedback_state(tmp_path):
     model = load_model(tmp_path, circuit("Cmp1", wires=[("Cmp1.out", "Cmp1.p")]))
     with pytest.raises(NonExplicitSystemError):

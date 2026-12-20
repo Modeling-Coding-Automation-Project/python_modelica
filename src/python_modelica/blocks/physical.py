@@ -158,6 +158,9 @@ def render_physical_module(diagram: dict, project_name: str = "project") -> str:
     for part in parts:
         if part["type"] == "Comparator":
             part["internal_input"] = terminals[part["pins"]["p"]] == 1
+            # An open reference retains the original ground-referenced output.
+            if terminals[part["pins"]["ref"]] == 1:
+                del nodes[part["pins"].pop("ref")]
     groups = _structures(diagram, parts, project_name)
     mechanical, motions = mechanical_plan(parts, nodes)
     return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups,

@@ -204,16 +204,24 @@ class {{ part.class_name }}:
     potential = (v, C.v - E.v)
 {% elif part.type in ("IdealOpAmp", "Comparator") %}
     p: _Pin = _Pin(_u{{ part.pins.p }}, sp.S.Zero, {{ part.pins.p }})
+    out: _Pin = _Pin(_u{{ part.pins.out }}, i, {{ part.pins.out }})
 {% if part.type == "IdealOpAmp" %}
     n: _Pin = _Pin(_u{{ part.pins.n }}, sp.S.Zero, {{ part.pins.n }})
+    potential = (v, out.v)
 {% else %}
+{% if "ref" in part.pins %}
+    ref: _Pin = _Pin(_u{{ part.pins.ref }}, -i, {{ part.pins.ref }})
+    input_voltage = p.v - ref.v
+    potential = (v, out.v - ref.v)
+{% else %}
+    input_voltage = p.v
+    potential = (v, out.v)
+{% endif %}
     vIn = sp.Function("{{ part.name }}_vIn", real=True)(t)
     iDivider = sp.Function("{{ part.name }}_iDivider", real=True)(t)
     k = (Vref - Vns) / (Vps - Vns)
     R1, R2 = (1 - k) * R, k * R
 {% endif %}
-    out: _Pin = _Pin(_u{{ part.pins.out }}, i, {{ part.pins.out }})
-    potential = (v, out.v)
 {% elif part.domain == "electrical" %}
     p: _Pin = _Pin(_u{{ part.pins.p }}, i, {{ part.pins.p }})
 {% if "n" in part.pins %}
@@ -281,12 +289,12 @@ class {{ part.class_name }}:
 {% elif part.type == "Comparator" %}
         # With no input current, the divider tap is exactly Vref.
         reference = self.Vns + self.R2 * (self.Vps - self.Vns) / self.R
-        return self.v, sp.Piecewise((self.Vps, self.p.v > reference), (self.Vns, True))
+        return self.v, sp.Piecewise((self.Vps, self.input_voltage > reference), (self.Vns, True))
 
     def input_laws(self):
-        pairs = [(self.vIn, self.p.v), (self.iDivider, (self.Vps - self.Vns) / self.R)]
+        pairs = [(self.vIn, self.input_voltage), (self.iDivider, (self.Vps - self.Vns) / self.R)]
 {% if part.internal_input %}
-        pairs.append((self.p.v, _ComparatorInput(t, self.f, self.Vin, self.Vref)))
+        pairs.append((self.input_voltage, _ComparatorInput(t, self.f, self.Vin, self.Vref)))
 {% endif %}
         return pairs
 {% elif part.type == "SineCurrent" %}

@@ -103,7 +103,7 @@ CATALOG = [
     _component("Electrical.Analog.Circuits", "Comparator", "Cmp",
                ("Vref", "V", 0), ("Vps", "V", 15), ("Vns", "V", -15),
                ("R", "Ω", 1000, "positive"), ("Vin", "V", 5, "nonnegative"),
-               ("f", "Hz", 10, "positive"), pins=("p", "out")),
+               ("f", "Hz", 10, "positive"), pins=("p", "out", "ref")),
     _component("Electrical.SemiconductorsAndConverters", "MOSFET", "Q",
                ("Vth", "V", 2.5, "nonnegative"), ("Ron", "Ω", 0.01, "positive"),
                ("Goff", "S", 1e-8, "nonnegative"), pins=("D", "G", "S")),

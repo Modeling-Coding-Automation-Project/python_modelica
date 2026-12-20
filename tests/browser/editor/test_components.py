@@ -206,7 +206,7 @@ def test_voltage_follower_drives_comparator(page, server, place):
     expect(amp.locator("[data-pin=p]")).to_have_attribute("transform", "translate(-60 -20)")
     expect(amp.locator("[data-pin=n]")).to_have_attribute("transform", "translate(-60 20)")
     comparator = place("Comparator", 510, 220)
-    expect(comparator.locator("[data-pin][data-domain=electrical]")).to_have_count(2)
+    expect(comparator.locator("[data-pin][data-domain=electrical]")).to_have_count(3)
     ratio = page.locator("[data-param=k]")
     expect(ratio).not_to_be_editable()
     expect(ratio).to_have_value("0.5")
@@ -241,6 +241,23 @@ def test_voltage_follower_drives_comparator(page, server, place):
     with np.load(server[0] / "follower/result.npz", allow_pickle=False) as result:
         np.testing.assert_allclose(result["OpAmp1_v"], result["Pulse1_v"])
         np.testing.assert_allclose(result["R1_v"], np.where(result["Pulse1_v"] > 2.5, 15, -15))
+
+
+def test_comparator_reference_wire_follows_rotation(page, place):
+    comparator = place("Comparator", 300, 225)
+    ground = place("Ground", 300, 460)
+    ref = comparator.locator("[data-pin=ref]")
+    expect(ref).to_have_attribute("transform", "translate(0 60)")
+    expect(ref.locator(".pin-label")).to_have_text("ref")
+    ref.drag_to(ground.locator("[data-pin=p]"))
+    wire = page.locator("#drawing .wire[data-domain=electrical] .hit")
+    expect(wire).to_have_count(1)
+    comparator.locator(".block-name").click()
+    # The reference lead starts at the bottom and rotates with the other pins.
+    for axis in (0, 1, 0, 1):
+        start, turn = wire.get_attribute("points").split()[:2]
+        assert start.split(",")[axis] == turn.split(",")[axis]
+        page.keyboard.press("r")
 
 
 def test_four_port_side_captions_fit_between_blocks(page):

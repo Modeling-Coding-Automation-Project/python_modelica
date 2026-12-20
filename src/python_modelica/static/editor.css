@@ -161,7 +161,8 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 :lang(en) .alternate-name { display: none }
 .grip { width: 9px; height: 15px; margin-left: auto; background: radial-gradient(#aab5c5 1.1px, transparent 1.3px) 0 0/5px 5px }
 .preview { color: var(--wire); width: 42px; flex: none; stroke: currentColor; fill: none; stroke-width: 4.2; stroke-linejoin: round; stroke-linecap: round }
-.tile:is([data-type=ResistorWithHeatTransfer], [data-type=MOSFET], [data-type=IGBT]) .preview, .tile .four-port { height: var(--row) }
+.tile:is([data-type=ResistorWithHeatTransfer], [data-type=MOSFET], [data-type=IGBT], [data-type=Comparator]) .preview,
+.tile .four-port { height: var(--row) }
 .preview .pin { stroke-width: 3 }
 .preview.flipped { transform: scaleX(-1) }
 #ghost { position: fixed; top: -36px; left: -66px; pointer-events: none; opacity: .8; z-index: 8 }
