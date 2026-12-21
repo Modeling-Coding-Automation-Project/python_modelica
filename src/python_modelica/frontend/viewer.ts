@@ -19,17 +19,17 @@ const palette = ['#285deb', '#009987', '#e57022', '#9453d5', '#d84468', '#3286ba
 const project = $<HTMLSelectElement>('#project');
 const search = $<HTMLInputElement>('#filter');
 const xAxis = $<HTMLSelectElement>('#x-axis');
+const quantityToggle = $('#quantity-toggle');
 const quantityFilter = $('#quantity');
-const writeFilter = $('#quantity [data-kind=write]');
-for (const { filter, label, domain } of Object.values(quantities)) {
-  const button = document.createElement('button');
-  button.dataset.kind = filter;
-  button.dataset.domain = domain;
-  button.dataset.i18n = label;
-  button.textContent = t(label);
-  writeFilter.before(button);
+const allQuantities = $<HTMLInputElement>('#quantity [data-kind=""]');
+const writeFilter = $('#quantity [data-kind=write]').parentElement!;
+for (const { filter, label } of Object.values(quantities)) {
+  const option = document.createElement('label');
+  option.innerHTML = `<input type="checkbox" data-kind="${filter}"><span data-i18n="${label}">${t(label)}</span>`;
+  writeFilter.before(option);
 }
-const quantityButtons = quantityFilter.querySelectorAll('button');
+const quantityOptions = quantityFilter.querySelectorAll<HTMLInputElement>('input:not([data-kind=""])');
+const selectedKinds = new Set<string>();
 const list = $('#list');
 // Tree order can differ from the result columns, e.g. a root block after a subsystem.
 const signalRows = new Map<Signal, HTMLLabelElement>();
@@ -40,7 +40,6 @@ let result: Waveforms | undefined;
 let plotVersion = 0;
 let displayed: { sheet: Sheet; x: string; keys: string[] } | undefined;
 let path = new URLSearchParams(location.search).get('path') || '';
-let quantity = '';
 let request: AbortController | undefined;
 let retryMetadata = false;
 const charts = new Charts(editStyle);
@@ -152,12 +151,12 @@ function buildList(signals: Signal[]) {
   list.replaceChildren();
   xAxis.replaceChildren(new Option('', 'time'));
   const kinds = new Set<string>(signals.map(filterKind));
-  quantityFilter.hidden = !kinds.size;
-  quantityFilter.classList.toggle('mixed', kinds.has('v') && kinds.has('T'));
-  quantityFilter.classList.toggle('mechanics', kinds.has('s') || kinds.has('phi'));
-  for (const button of quantityButtons) {
-    const kind = button.dataset.kind!;
-    button.hidden = !!kind && !kinds.has(kind);
+  quantityToggle.hidden = !kinds.size;
+  if (!kinds.size) quantityFilter.hidePopover();
+  for (const input of quantityOptions) {
+    const kind = input.dataset.kind!;
+    input.parentElement!.hidden = !kinds.has(kind);
+    if (!kinds.has(kind)) selectedKinds.delete(kind);
   }
   for (const s of signals) {
     const name = nameOf(s);
@@ -172,7 +171,7 @@ function buildList(signals: Signal[]) {
   appendSignals(list, subsystemTree(signals, s => s.block));
   for (const group of list.querySelectorAll('details')) group.open = !closed.has(groupPath(group));
   translateList();
-  selectQuantity(kinds.has(quantity) ? quantity : '');
+  updateQuantities();
 }
 
 function translateList() {
@@ -192,7 +191,7 @@ function translateList() {
 }
 
 function visible(s: Signal) {
-  if (quantity && quantity !== filterKind(s)) return false;
+  if (selectedKinds.size && !selectedKinds.has(filterKind(s))) return false;
   const term = search.value.toLowerCase().trim();
   return !term || [s.key, nameOf(s), s.unit && '[' + s.unit + ']', s.type, blockNames(s.type),
     ...(s.components ? traces(s).flatMap(c => [c.key, nameOf(c)]) : []),
@@ -200,14 +199,21 @@ function visible(s: Signal) {
     t(quantityKey(s), {}, 'ja'), t(quantityKey(s), {}, 'en')].some(value => value.toLowerCase().includes(term));
 }
 
-function selectQuantity(kind: string) {
-  quantity = kind;
-  for (const button of quantityButtons) button.setAttribute('aria-pressed', String(button.dataset.kind === kind));
+function updateQuantities() {
+  const names = [];
+  allQuantities.checked = !selectedKinds.size;
+  for (const input of quantityOptions) {
+    input.checked = selectedKinds.has(input.dataset.kind!);
+    if (input.checked) names.push(input.parentElement!.textContent!);
+  }
+  quantityToggle.title = names.length ? names.join(language() === 'ja' ? '、' : ', ') : t('ui.all');
+  $('#quantity-summary').textContent = names.length > 2
+    ? t('viewer.selectedTypes', { count: names.length }) : quantityToggle.title;
   filterList();
 }
 
 function filterList() {
-  const filtering = search.value.trim() || quantity;
+  const filtering = search.value.trim() || selectedKinds.size;
   let matches = false;
   for (const [signal, row] of signalRows) {
     row.hidden = !visible(signal);
@@ -519,7 +525,29 @@ function selectProject(next: string) {
 project.onchange = () => selectProject(project.value);
 $('#refresh').onclick = () => void refresh('reload');
 search.oninput = filterList;
-for (const button of quantityButtons) button.onclick = () => selectQuantity(button.dataset.kind!);
+quantityFilter.onchange = event => {
+  const input = event.target as HTMLInputElement;
+  const kind = input.dataset.kind!;
+  if (!kind) selectedKinds.clear();
+  else if (input.checked) selectedKinds.add(kind);
+  else selectedKinds.delete(kind);
+  updateQuantities();
+};
+function positionQuantities() {
+  const { left, bottom, width } = quantityToggle.getBoundingClientRect();
+  quantityFilter.style.left = left + 'px';
+  quantityFilter.style.top = bottom + 4 + 'px';
+  quantityFilter.style.width = width + 'px';
+  quantityFilter.style.maxHeight = Math.max(0, innerHeight - bottom - 12) + 'px';
+}
+quantityFilter.addEventListener('beforetoggle', event => {
+  if (event.newState === 'open') positionQuantities();
+});
+window.addEventListener('resize', () => {
+  if (!quantityFilter.matches(':popover-open')) return;
+  if (quantityToggle.offsetWidth) positionQuantities();
+  else quantityFilter.hidePopover();
+});
 $('#clear').onclick = () => { sheet.selected.clear(); plot(); };
 $('#check-all').onclick = () => {
   for (const [signal, row] of signalRows) if (!row.hidden) select(signal, true);
@@ -575,6 +603,7 @@ $('#guide').onclick = () => {
 };
 window.addEventListener('keydown', e => {
   if (dialog.open || e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey) return;
+  if (quantityFilter.matches(':popover-open')) return;
   if (e.key === '/') {
     e.preventDefault();
     $('#show-list').click();
@@ -588,6 +617,7 @@ narrow.onchange = () => $('main').classList.toggle('collapsed', narrow.matches);
 onLanguageChange(() => {
   $('#toast').hidden = true;
   translateList();
+  updateQuantities();
   if (result) renderTabs();
   counts();
   $('#connection span').textContent = t(connection.key) + connection.progress;

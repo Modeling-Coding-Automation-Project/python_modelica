@@ -7,7 +7,7 @@ import pytest
 
 from tests import ROOT
 from tests.browser.helpers import expect
-from tests.browser.viewer.helpers import PLOTS, signal
+from tests.browser.viewer.helpers import PLOTS, filter_quantity, signal
 from tests.support.circuits import circuit
 
 EXAMPLES = ROOT / "src/python_modelica/examples"
@@ -23,10 +23,10 @@ def boost(server):
 
 
 def test_write_filter_and_step_plot_match_saved_duty_cycle(page, boost, server):
-    write = page.locator('#quantity [data-kind="write"]')
-    expect(write).to_be_hidden()
+    page.click("#quantity-toggle")
+    expect(page.locator('#quantity [data-kind="write"]')).to_be_hidden()
     page.goto(boost)
-    write.click()
+    filter_quantity(page, "write")
     expect(page.locator("#list .signal:visible small")).to_have_text(["デューティー比"])
     expect(signal(page, "Pulse1_duty")).to_be_visible()
     expect(signal(page, "Pulse1_f")).to_have_count(0)
@@ -47,7 +47,7 @@ def test_write_filter_and_step_plot_match_saved_duty_cycle(page, boost, server):
         np.testing.assert_array_equal(np.loadtxt(csv, delimiter=",", skiprows=1, unpack=True),
                                       [archive["time"], archive["Pulse1_duty"]])
 
-    page.click('#quantity [data-kind=""]')
+    filter_quantity(page)
     page.fill("#filter", "duty cycle")
     expect(page.locator("#list .signal:visible input")).to_have_value("Pulse1_duty")
     page.click("#lang-toggle")
@@ -110,7 +110,7 @@ def test_write_groups_separate_electrical_and_thermal_resistance(page, server):
     project = store.create("", "resistances", diagram)
     store.run(project["path"], project["revision"])
     page.goto(url + "?path=resistances")
-    page.click('#quantity [data-kind="write"]')
+    filter_quantity(page, "write")
     expect(page.locator("#list .signal:visible small")).to_have_text(
         ["抵抗値 [Ω]", "熱抵抗 [K/W]", "熱抵抗 [K/W]"])
     page.click("#check-all")

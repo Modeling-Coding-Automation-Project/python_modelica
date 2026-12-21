@@ -7,6 +7,7 @@ import pytest
 
 from tests.browser.editor.helpers import load_rc, open_diagram, switch_language
 from tests.browser.helpers import expect, file_command
+from tests.browser.viewer.helpers import filter_quantity
 from tests.support.circuits import circuit
 
 
@@ -444,7 +445,7 @@ def test_induction_motor_initial_states_and_flux_waveforms(page, server, place):
     viewer = opened.value
     block = viewer.locator('#list [data-block="IM1"]')
     expect(block).to_have_attribute("data-domain", "threePhase")
-    viewer.click("#quantity [data-kind=flux]")
+    filter_quantity(viewer, "flux")
     expect(block.locator(".signal:visible")).to_have_count(2)
     viewer.click("#stack")
     for key in ("psiAlpha", "psiBeta"):

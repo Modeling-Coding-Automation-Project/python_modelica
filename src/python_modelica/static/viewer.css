@@ -27,20 +27,27 @@ select:hover { border-color: #a6b8d5 }
 .segment button { height: 28px; flex: 1; font-size: 13px; color: #5a687d; border-radius: 5px }
 .segment button[aria-pressed=true] { background: white; color: var(--blue); font-weight: 600; box-shadow: 0 1px 4px #1f304521 }
 .segment button:hover:not([aria-pressed=true]) { background: #e7ecf5 }
-#quantity { margin-top: 12px }
-#quantity:not(.mechanics):has([data-kind=T]:not([hidden])) {
-  display: grid; grid-template-columns: 48px 1fr 1fr;
+#quantity-toggle {
+  margin-top: 10px; width: 100%; height: 34px; padding: 0 10px; font-size: 13px; color: var(--muted);
+  border: 1px solid var(--edge); border-radius: 7px;
 }
-#quantity.mixed:not(.mechanics):has([data-kind=write][hidden]) button:first-child { grid-row: span 2; height: 100% }
-#quantity.mixed:not(.mechanics) [data-kind=write] { grid-area: 2 / 1 }
-#quantity:not(.mixed,.mechanics):has([data-kind=write]:not([hidden])) { grid-template-columns: 1fr 1fr }
-/* Each physical domain gets a row, with two or three quantities. */
-#quantity.mechanics { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: stretch }
-#quantity.mechanics button { grid-column: span 3; height: auto; min-height: 28px; white-space: normal }
-#quantity.mechanics :is([data-domain=translational], [data-domain=rotational]) { grid-column: span 2 }
-#quantity.mechanics:has([data-kind=write][hidden]) button:first-child { grid-column: 1 / -1 }
-#quantity.mechanics [data-kind=write] { grid-area: 1 / 4 / 2 / -1 }
-:lang(en) #quantity button { font-size: 12px }
+#quantity-summary { margin-left: auto; color: var(--blue); font-weight: 600; overflow: hidden; text-overflow: ellipsis }
+#quantity-toggle .icon { width: 15px; height: 15px }
+#quantity-toggle:has(+ :popover-open) { border-color: #6392ff; box-shadow: 0 0 0 3px #2a61ff12 }
+#quantity-toggle:has(+ :popover-open) .icon { transform: rotate(180deg) }
+#quantity {
+  margin: 0; inset: auto; padding: 5px; font-size: 13px; color: inherit; border: 1px solid var(--edge);
+  border-radius: 9px; box-shadow: 0 8px 26px #21334d1f; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain;
+}
+#quantity label { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 5px 9px; cursor: pointer; border-radius: 5px }
+#quantity label:hover { background: var(--hover) }
+#quantity label:has(:checked) { background: var(--soft); color: var(--blue); font-weight: 600 }
+#quantity label:first-child {
+  position: sticky; top: -5px; padding-block: 8px; margin: -5px -5px 5px; padding-inline: 14px;
+  border-bottom: 1px solid var(--line); border-radius: 0; background: white;
+}
+#quantity label:first-child:hover { background: var(--hover) }
+#quantity label + label { margin-top: 1px; scroll-margin-top: 40px }
 #list { flex: 1; overflow-y: auto; min-height: 0; padding: 0 13px 12px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent }
 #list.no-match::before { content: attr(data-no-match); display: block; padding: 18px 5px; color: var(--muted); font-size: 13px }
 #list details { padding: 6px 0 }
@@ -67,8 +74,8 @@ summary strong { flex-shrink: 0; max-width: 46% }
 .signal .description { display: flex; flex: 1; min-width: 0; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: 6px }
 .signal em { display: inline-block; margin-left: 5px; padding: 1px 5px; border-radius: 4px;
   background: #fff2e3; color: #a84806; font-size: 11px; font-style: normal; font-weight: 600 }
-.signal input { accent-color: var(--blue); cursor: pointer; flex: none; width: 15px; height: 15px; margin: 0 }
-summary:focus-visible, .signal input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
+#quantity input, .signal input { accent-color: var(--blue); cursor: pointer; flex: none; width: 15px; height: 15px; margin: 0 }
+summary:focus-visible, #quantity input:focus-visible, .signal input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
 .signal i { width: 17px; flex: none; height: 3px; border-radius: 2px; background: var(--color) }
 .signal:has(:checked) { background: #eff5ff; font-weight: 600; color: #173b7e }
 .signal:has(:checked) small { color: #536b94; font-weight: 400 }
@@ -197,7 +204,7 @@ dialog:has(.guide) { width: min(680px, 95vw); max-height: 90dvh }
   summary { min-height: 31px }
   #list details { padding: 4px 0 }
   .filters { padding: 12px 16px 7px }
-  #quantity { margin-top: 8px }
+  #quantity-toggle { margin-top: 8px }
 }
 @media (min-width: 761px) and (max-width: 860px) {
   #signals { position: static; box-shadow: none }

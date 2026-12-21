@@ -7,6 +7,7 @@ import numpy as np
 from tests import ROOT
 from tests.browser.editor.helpers import switch_language
 from tests.browser.helpers import expect, file_command
+from tests.browser.viewer.helpers import filter_quantity
 
 
 def pitch_body_90_degrees(page):
@@ -319,7 +320,7 @@ def test_multibody_prismatic_drive_and_quaternion_plot(page, place, server):
     with page.context.expect_page() as opened:
         page.click("#viewer-link")
     viewer = opened.value
-    viewer.click("#quantity [data-kind=quaternion]")
+    filter_quantity(viewer, "quaternion")
     expect(viewer.locator("#list .signal:visible")).to_have_count(1)
     viewer.check('#list input[value="Body1_q"]')
     expect(viewer.locator(".plot-card")).to_have_count(1)
@@ -384,7 +385,7 @@ def test_drop_example_with_rk45_and_contact_plots(page, server):
     viewer.get_by_label("Contact.fn 法線力").check()
     expect(viewer.locator(".legend")).to_have_text("Contact.fn")
     expect(viewer.get_by_label("Contact.gap 最小隙間")).to_be_visible()
-    viewer.click('#quantity [data-kind="f"]')
+    filter_quantity(viewer, "f")
     expect(viewer.locator("#list .signal:visible small")).to_have_text([
         "法線力 [N]", "接線力の大きさ [N]", "A 側の接触力 X [N]", "A 側の接触力 Y [N]", "A 側の接触力 Z [N]",
     ])
