@@ -1,5 +1,5 @@
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
-import { blockNames, labels, multibodyKinds, shape, symbolRotation, symbolViewBox } from './symbols.js';
+import { blockNames, isThreePhaseMotor, labels, multibodyKinds, shape, symbolRotation, symbolViewBox } from './symbols.js';
 import { language, onLanguageChange, t } from './i18n.js';
 import { Arrangement, Charts, number, Style } from './charts.js';
 import { SubsystemNode, subsystemTree } from './subsystem-tree.js';
@@ -112,7 +112,7 @@ function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
       group = document.createElement('details');
       group.dataset.block = s.block;
       if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
-      else if (s.type === 'PMSM') group.dataset.domain = 'threePhase';
+      else if (isThreePhaseMotor(s.type)) group.dataset.domain = 'threePhase';
       else if (!s.parameter) group.dataset.domain = quantities[s.unit].domain;
       group.innerHTML = `<summary title="${escape(s.block)}">${icon('down')}
         <svg viewBox="${symbolViewBox(s.type)}" aria-hidden="true">
@@ -184,7 +184,8 @@ function translateList() {
     row.querySelector('small')!.textContent = s.components
       ? description + ' (WXYZ)' : withUnit(description, s.unit);
     const label = nameOf(s) + ' ' + description;
-    const kind = s.parameter ? 'viewer.writeParameter' : isFlow(s) ? 'viewer.through' : 'viewer.across';
+    const kind = s.parameter ? 'viewer.writeParameter' : s.unit === 'Wb' ? 'viewer.fluxLinkage'
+      : isFlow(s) ? 'viewer.through' : 'viewer.across';
     row.querySelector('input')!.setAttribute('aria-label', s.parameter ? label + ' ' + t(kind) : label);
     row.title = s.components ? traces(s).map(nameOf).join(', ') : s.key + '  ' + t(kind);
   }

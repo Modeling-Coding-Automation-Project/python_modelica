@@ -8,7 +8,7 @@ import unicodedata
 from ..codegen import render_module
 from ..i18n import tr
 from .electrical import (
-    COMPONENTS, PMSM_MEASUREMENTS, THREE_PHASE_ROUTING, active_blocks, physical_blocks,
+    AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, physical_blocks,
     python_paths, validate_diagram,
 )
 from .igbt import IC, VCE
@@ -179,12 +179,12 @@ def _physical_parts(diagram):
     terminals.update(grounded)
     for part in parts:
         pins = part["pins"]
-        if part["type"] == "PMSM":
+        if part["type"] in AC_MOTOR_MEASUREMENTS:
             # An exposed second end replaces the internal star connection.
             ends = ("a2", "b2", "c2")
             exposed = any(terminals[pins[p]] > 1 for p in ends)
             if exposed and terminals[pins["n"]] > 1:
-                raise ValueError(tr("server.pmsmNeutral", name=part["name"]))
+                raise ValueError(tr("server.motorNeutral", name=part["name"]))
             part["floating_neutral"] = not exposed and terminals[pins["n"]] == 1
             part["open_circuit"] = not exposed and all(terminals[pins[p]] == 1 for p in "abc")
             for pin in (("n",) if exposed else ends):
@@ -211,4 +211,4 @@ def render_physical_module(diagram: dict, project_name: str = "project") -> str:
     mechanical, motions = mechanical_plan(parts, nodes)
     return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups,
                          mechanical=mechanical, motions=motions, grounded_phases=grounded,
-                         pmsm_measurements=PMSM_MEASUREMENTS, igbt_curve=tuple(zip(VCE, IC)))
+                         motor_measurements=AC_MOTOR_MEASUREMENTS, igbt_curve=tuple(zip(VCE, IC)))

@@ -10,9 +10,9 @@ t = sp.Symbol("t", real=True)
 {% set electrical = parts | selectattr("domain", "equalto", "electrical") | list %}
 {% set thermal = parts | selectattr("domain", "equalto", "thermal") | list %}
 {% set motors = parts | selectattr("type", "equalto", "DCMotor") | list %}
-{% set pmsms = parts | selectattr("type", "equalto", "PMSM") | list %}
+{% set ac_motors = parts | selectattr("type", "in", motor_measurements) | list %}
 {% set mounted_motors = motors | rejectattr("implicit_reference", "defined") | list %}
-{% set mounted_pmsms = pmsms | rejectattr("implicit_reference", "defined") | list %}
+{% set mounted_ac_motors = ac_motors | rejectattr("implicit_reference", "defined") | list %}
 {% set multibody = parts | selectattr("domain", "equalto", "multibody") | list %}
 {% set interfaces = mechanical | selectattr("pins.frame_b", "defined") | list %}
 {% set heaters = parts | selectattr("type", "equalto", "ResistorWithHeatTransfer") | list %}
@@ -195,8 +195,8 @@ class {{ part.class_name }}:
 {% if "frame_b" in part.pins %}
     frame_a, frame_b = {{ part.pins.frame_a }}, {{ part.pins.frame_b }}
 {% endif %}
-{% elif part.type == "PMSM" %}
-{% include "pmsm_component.py.jinja" %}
+{% elif part.type in motor_measurements %}
+{% include "ac_motor_component.py.jinja" %}
 {% elif part.type == "MOSFET" %}
     D: _Pin = _Pin(_u{{ part.pins.D }}, i, {{ part.pins.D }})
     G: _Pin = _Pin(_u{{ part.pins.G }}, sp.S.Zero, {{ part.pins.G }})
@@ -334,7 +334,7 @@ class {{ part.class_name }}:
         return self.i, self.C * sp.diff(self.v, t)
 {% elif part.type == "Inductor" %}
         return self.v, self.L * sp.diff(self.i, t)
-{% elif part.type == "PMSM" %}
+{% elif part.type in motor_measurements %}
         # R carries the external shaft torque. C receives the stator reaction.
         return self.J * sp.diff(self.R.w, t), self.R.tau + self.C.tau
 {% elif part.type == "DCMotor" %}
@@ -530,7 +530,7 @@ class DiagramToSympyPhysical:
             if hasattr(block, "input_laws"):
                 laws.extend(block.input_laws())
 {% endif %}
-{% if pmsms %}
+{% if ac_motors %}
             if hasattr(block, "winding_laws"):
                 laws.extend(block.winding_laws())
 {% endif %}
@@ -563,12 +563,16 @@ class DiagramToSympyPhysical:
             pairs = [(a.xreplace(direct), b.xreplace(direct)) for a, b in pairs]
 {% endif %}
         variables = [
-{% for part in pmsms %}
-{% for key in pmsm_measurements %}
+{% for part in ac_motors %}
+{% for key in motor_measurements[part.type] %}
             self.components.{{ part.path }}.{{ key }},
 {% endfor %}
 {% if part.open_circuit %}
+{% if part.type == "InductionMotor" %}
+            self.components.{{ part.path }}.iAlpha, self.components.{{ part.path }}.iBeta,
+{% else %}
             self.components.{{ part.path }}.id, self.components.{{ part.path }}.iq,
+{% endif %}
 {% endif %}
 {% if part.floating_neutral or part.open_circuit %}
             self.components.{{ part.path }}.i0,
@@ -626,13 +630,13 @@ class DiagramToSympyPhysical:
 {% if mechanical %}
         dae, auxiliary = _reduce(pairs, variables, states)
         dae += _kinematics(dae, speeds)
-{% if mounted_motors or mounted_pmsms %}
+{% if mounted_motors or mounted_ac_motors %}
         dae, auxiliary = _support_accelerations(dae, auxiliary, [
 {% for part in mounted_motors %}
             self.components.{{ part.path }},
 {% endfor %}
         ], [
-{% for part in mounted_pmsms %}
+{% for part in mounted_ac_motors %}
             self.components.{{ part.path }}.C.w,
 {% endfor %}
         ])

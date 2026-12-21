@@ -74,6 +74,7 @@ def test_library_order_types_and_units():
         ("Modelica.ThreePhase.GroundedNeutral", "GroundedNeutral"),
         ("Modelica.ThreePhase.PhasePermute", "PhasePermute"),
         ("Modelica.ThreePhase.PhaseSplitter", "PhaseSplitter"),
+        ("Modelica.ThreePhase.InductionMotor", "IM"),
     ] + [
         ("Modelica.Thermal.HeatTransfer." + path, prefix) for path, prefix in [
             ("Sources.TemperatureSource", "Tsrc"), ("Sources.HeatFlowRateSource", "Qsrc"),
@@ -120,6 +121,7 @@ def test_library_order_types_and_units():
     assert units["OpAmp"] == [] and units["Cmp"] == ["V", "V", "V", "Ω", "V", "Hz"]
     assert units["Motor"] == ["Ω", "H", "N·m/A", "kg·m²", "s", ""]
     assert units["PMSM"] == ["", "Wb", "H", "H", "H", "Ω", "kg·m²", "N·m·s/rad", "rad"]
+    assert units["IM"] == ["", "Ω", "Ω", "H", "H", "H", "kg·m²", "N·m·s/rad"]
     assert units["GroundedNeutral"] == units["PhaseSplitter"] == []
     assert units["PhasePermute"] == [""]
     assert units["TInterface"] == units["RInterface"] == ["", "", "", "s", ""]
@@ -172,6 +174,8 @@ def test_one_port_branch_and_bends(diagram):
         "PMSM": {"N": 6, "psiM": 0.03, "Ld": 0.00022, "Lq": 0.00022, "L0": 0.00016,
                  "Rs": 0.013, "J": 0.01, "B": 0, "theta0": 0},
         "GroundedNeutral": {}, "PhasePermute": {"order": 231}, "PhaseSplitter": {},
+        "InductionMotor": {"N": 2, "Rs": 1.2, "Rr": 1, "Lls": 0.005, "Llr": 0.005,
+                           "Lm": 0.12, "J": 0.01, "B": 0.001},
         "IdealDiode": {},
         "IdealClosingSwitch": {"control": 0, "Ron": 1e-5, "Goff": 1e-5},
         "Resistor": {"R": 1},
@@ -275,10 +279,14 @@ def test_pin_domains_and_initial_defaults():
         elif prefix == "Motor":
             pins = {"p": "electrical", "n": "electrical", "flange": "rotational", "support": "rotational"}
             initial = {"v": 0, "i": 0, "phi": 0, "w": 0, "tau": 0}
-        elif prefix == "PMSM":
+        elif prefix in ("PMSM", "IM"):
             pins = {"abc": "threePhase", "n": "electrical", "R": "rotational",
                     "C": "rotational", "abc2": "threePhase"}
-            initial = dict(id=0, iq=0, i0=0, phi=0, w=0, tau=0)
+            initial = dict(i0=0, phi=0, w=0, tau=0)
+            if prefix == "PMSM":
+                initial.update(id=0, iq=0)
+            else:
+                initial.update(iAlpha=0, iBeta=0, psiAlpha=0, psiBeta=0)
         elif prefix in ("GroundedNeutral", "PhasePermute", "PhaseSplitter"):
             pins, initial = {"abc": "threePhase"}, {}
             if prefix == "PhasePermute":
@@ -439,6 +447,7 @@ def test_three_phase_connections_and_motor_initials(diagram):
 
 @pytest.mark.parametrize("block, initial", [
     ("PMSM", {"id": True}), ("PMSM", {"i0": float("nan")}), ("PMSM", {"ia": 1}),
+    ("IM", {"psiAlpha": True}), ("IM", {"iBeta": float("nan")}), ("IM", {"ia": 1}),
     ("PMSM", {"v": 1}), ("PMSM", {"Te": 0}), ("PhaseSplitter", {"i": 1}),
 ])
 def test_invalid_three_phase_initials(diagram, block, initial):
@@ -484,6 +493,8 @@ def test_controller_signals_and_decimal_period(diagram):
             variables = [v for v in variables if v not in ("qw", "qx", "qy", "qz")] + ["q"]
         if block["type"] == "PMSM":
             variables = [*variables, "ia", "ib", "ic", "va", "vb", "vc", "vd", "vq", "v0", "Te"]
+        if block["type"] == "InductionMotor":
+            variables = [*variables, "ia", "ib", "ic", "va", "vb", "vc", "vAlpha", "vBeta", "v0", "Te"]
         block["controller"] = {"read": [*params, *variables],
                                "write": [p for p in params if p not in ("timeConstant", "delaySteps")]}
         if ("multibody" in COMPONENTS[block["type"]]["pinDomains"].values()
@@ -514,6 +525,7 @@ def test_invalid_controller_period(diagram, period):
     ("Rheat", {"write": ["delaySteps"]}), ("Rheat", {"write": ["Q_flow"]}),
     ("Motor", {"write": ["timeConstant"]}), ("Motor", {"write": ["delaySteps"]}),
     ("PMSM", {"write": ["id"]}), ("PMSM", {"write": ["Te"]}), ("PMSM", {"read": ["v"]}),
+    ("IM", {"write": ["psiBeta"]}), ("IM", {"write": ["Te"]}), ("IM", {"read": ["iq"]}),
     ("PhasePermute", {"read": ["order"]}), ("PhasePermute", {"write": ["order"]}),
     ("PhaseSplitter", {"read": ["i"]}), ("GroundedNeutral", {"read": ["v"]}),
     ("TInterface", {"write": ["timeConstant"]}), ("RInterface", {"write": ["delaySteps"]}),
@@ -619,6 +631,8 @@ def test_invalid_block(diagram, change):
     ("PMSM", "N", 0), ("PMSM", "N", 1.5), ("PMSM", "N", True),
     ("PMSM", "psiM", -0.1), ("PMSM", "Ld", 0), ("PMSM", "Lq", -1), ("PMSM", "L0", 0),
     ("PMSM", "Rs", -1), ("PMSM", "J", -1), ("PMSM", "B", -1), ("PMSM", "theta0", float("nan")),
+    ("IM", "N", 1.5), ("IM", "Rs", -1), ("IM", "Rr", 0), ("IM", "Lls", 0),
+    ("IM", "Llr", -1), ("IM", "Lm", 0), ("IM", "J", -1), ("IM", "B", -1),
     ("PhasePermute", "order", 112), ("PhasePermute", "order", 234),
     ("PhasePermute", "order", 123.4), ("PhasePermute", "order", "231"),
     ("I", "I", None), ("Vac", "V", True), ("Vac", "f", float("inf")),

@@ -3,7 +3,7 @@ import { Canvas, coordinates } from './canvas.js';
 import { activeConnections, connectedTerminals } from './connectivity.js';
 import { preview } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
-import { blockNames, bodyShapes, isMultibodyInterface, multibodyKinds } from './symbols.js';
+import { blockNames, bodyShapes, isMultibodyInterface, isThreePhaseMotor, multibodyKinds } from './symbols.js';
 import { Block, catalog, config, displayQuantity, domain, domainCategories, Kind, labels, model, pinDomain, pins, propertyUnit, symbolDomain, Terminal } from './model.js';
 import { $, escape, icon, toast } from './ui.js';
 
@@ -317,10 +317,11 @@ function signals(type: Kind) {
     ['v', relative ? 'relativeVelocity' : 'velocity', 'm/s'], ['f', 'force', 'N'],
   ];
   // A motor measures shaft motion relative to the support.
-  const relativeRotation = type === 'DCMotor' || type === 'PMSM' || (negativeDomain === 'rotational' && type !== 'Inertia');
+  const relativeRotation = type === 'DCMotor' || isThreePhaseMotor(type) || (negativeDomain === 'rotational' && type !== 'Inertia');
   return [
     ['v', 'voltage', 'V'], ['i', 'current', 'A'],
-    ['id', 'id', 'A'], ['iq', 'iq', 'A'], ['i0', 'i0', 'A'],
+    ['id', 'id', 'A'], ['iq', 'iq', 'A'], ['iAlpha', 'iAlpha', 'A'], ['iBeta', 'iBeta', 'A'],
+    ['psiAlpha', 'psiAlpha', 'Wb'], ['psiBeta', 'psiBeta', 'Wb'], ['i0', 'i0', 'A'],
     ['T', negativeDomain === 'thermal' ? 'difference' : 'temperature', 'K'], ['Q_flow', 'heatFlow', 'W'],
     ['phi', relativeRotation ? 'relativeAngle' : 'angle', 'rad'],
     ['w', relativeRotation ? 'relativeAngularVelocity' : 'angularVelocity', 'rad/s'], ['tau', 'torque', 'N·m'],
@@ -503,9 +504,10 @@ function controllerFields(b: Block) {
   const alias = sourceAlias(b.type);
   const entry = catalog.get(b.type)!;
   const outputs = signals(b.type);
-  if (b.type === 'PMSM') {
+  if (isThreePhaseMotor(b.type)) {
     // Derived measurements are readable but cannot be set as initial states.
-    for (const key of ['ia', 'ib', 'ic', 'va', 'vb', 'vc', 'vd', 'vq', 'v0', 'Te']) {
+    const voltageAxes = b.type === 'InductionMotor' ? ['vAlpha', 'vBeta'] : ['vd', 'vq'];
+    for (const key of ['ia', 'ib', 'ic', 'va', 'vb', 'vc', ...voltageAxes, 'v0', 'Te']) {
       outputs.push([key, key, key === 'Te' ? 'N·m' : key.startsWith('i') ? 'A' : 'V']);
     }
   }
@@ -592,7 +594,7 @@ function fields(b: Block) {
   const entry = catalog.get(b.type);
   const links = connected(b);
   const comment = b.commented ? 'editor.commentHint' : model.insideComment ? 'editor.parentCommentHint' : '';
-  const pinHint = ['IdealOpAmp', 'Comparator', 'GroundedNeutral', 'PhasePermute', 'PhaseSplitter', 'PMSM'].includes(b.type)
+  const pinHint = isThreePhaseMotor(b.type) || ['IdealOpAmp', 'Comparator', 'GroundedNeutral', 'PhasePermute', 'PhaseSplitter'].includes(b.type)
     ? `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>` : '';
   return `<section>
     <div class="component" data-domain="${symbolDomain(b.type, b.domain) ?? ''}" title="${entry?.modelicaClass ?? labels.Subsystem}">

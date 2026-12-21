@@ -19,11 +19,17 @@ VARIABLE_UNITS = {
     "multibody": {},  # A 3D frame's coordinates depend on the component.
 }
 THREE_PHASE_ROUTING = ("GroundedNeutral", "PhasePermute", "PhaseSplitter")
-PMSM_CURRENTS = dict.fromkeys(("id", "iq", "i0"), "A")
-PMSM_MEASUREMENTS = {
+AC_MOTOR_STATES = {
+    "PMSM": dict.fromkeys(("id", "iq", "i0"), "A"),
+    "InductionMotor": {"iAlpha": "A", "iBeta": "A", "i0": "A", "psiAlpha": "Wb", "psiBeta": "Wb"},
+}
+_PHASE_SIGNALS = {
     "ia": "A", "ib": "A", "ic": "A",
-    "va": "V", "vb": "V", "vc": "V", "vd": "V", "vq": "V", "v0": "V",
-    "Te": "N·m",
+    "va": "V", "vb": "V", "vc": "V",
+}
+AC_MOTOR_MEASUREMENTS = {
+    "PMSM": {**_PHASE_SIGNALS, "vd": "V", "vq": "V", "v0": "V", "Te": "N·m"},
+    "InductionMotor": {**_PHASE_SIGNALS, "vAlpha": "V", "vBeta": "V", "v0": "V", "Te": "N·m"},
 }
 HARD_STOPS = ("TranslationalHardStop", "RotationalHardStop")
 DISPLAY_UNITS = {"rad": "deg", "rad/s": "deg/s"}
@@ -50,8 +56,8 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n")):
         domains["heatPort"] = "thermal"
     elif kind == "DCMotor":
         domains.update(flange="rotational", support="rotational")
-    elif kind == "PMSM":
-        domains.update(abc="threePhase", R="rotational", C="rotational", abc2="threePhase")
+    elif kind in AC_MOTOR_STATES:
+        domains.update(abc="threePhase", n="electrical", R="rotational", C="rotational", abc2="threePhase")
     elif kind == "PhaseSplitter":
         domains.update(a="electrical", b="electrical", c="electrical")
     elif kind in multibody.INTERFACES:
@@ -61,8 +67,8 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n")):
         parameters += (("timeConstant", "s", 0, "nonnegative"), ("delaySteps", "", 0, "delaySteps"))
     if kind in THREE_PHASE_ROUTING:
         initial = {}
-    elif kind == "PMSM":
-        initial = dict.fromkeys((*PMSM_CURRENTS, *VARIABLE_UNITS["rotational"]), 0)
+    elif kind in AC_MOTOR_STATES:
+        initial = dict.fromkeys((*AC_MOTOR_STATES[kind], *VARIABLE_UNITS["rotational"]), 0)
     elif domain == "multibody":
         initial = dict.fromkeys(multibody.VARIABLES[kind], 0)
         if "qw" in initial:
@@ -141,6 +147,12 @@ CATALOG = [
     _component("ThreePhase", "PhasePermute", "PhasePermute",
                ("order", "", 231, "phaseOrder"), pins=("abc", "out")),
     _component("ThreePhase", "PhaseSplitter", "PhaseSplitter", pins=("abc",)),
+    _component("ThreePhase", "InductionMotor", "IM",
+               ("N", "", 2, "positiveInteger"), ("Rs", "Ω", 1.2, "nonnegative"),
+               ("Rr", "Ω", 1, "positive"), ("Lls", "H", 0.005, "positive"),
+               ("Llr", "H", 0.005, "positive"), ("Lm", "H", 0.12, "positive"),
+               ("J", "kg·m²", 0.01, "nonnegative"), ("B", "N·m·s/rad", 0.001, "nonnegative"),
+               pins=("abc", "n")),
     _component("Thermal.HeatTransfer.Sources", "TemperatureSource", "Tsrc", ("T0", "K", 293.15)),
     _component("Thermal.HeatTransfer.Sources", "HeatFlowRateSource", "Qsrc", ("Q0", "W", 1)),
     _component("Thermal.HeatTransfer.Components", "ConductiveHeatTransfer", "Cond",
@@ -311,7 +323,7 @@ def _validate_initial(block, component):
         keys = tr("server.listSeparator").join(allowed)
         raise ValueError(tr("server.initialFields", name=name, keys=keys))
     for key, value in initial.items():
-        if block["type"] in multibody.VARIABLES or key in PMSM_CURRENTS:
+        if block["type"] in multibody.VARIABLES or key in AC_MOTOR_STATES.get(block["type"], ()):
             check_number(value, tr("server.initialField", name=name, key=key))
             continue
         label = "server.initialVelocity" if key == "v" and "s" in allowed else _INITIAL_LABELS[key]
@@ -337,8 +349,7 @@ def _validate_controller(block):
     for direction, keys in options.items():
         if direction == "read":
             allowed = parameters | set(multibody.signal_keys(COMPONENTS[kind]["initial"]))
-            if kind == "PMSM":
-                allowed.update(PMSM_MEASUREMENTS)
+            allowed.update(AC_MOTOR_MEASUREMENTS.get(kind, ()))
         elif "multibody" in COMPONENTS[kind]["pinDomains"].values() and kind not in ("WorldForce", "WorldTorque"):
             allowed = set()
         else:

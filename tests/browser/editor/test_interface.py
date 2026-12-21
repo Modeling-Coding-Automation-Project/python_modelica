@@ -194,7 +194,7 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
         expect(tile).to_have_text(name)
         assert f"Modelica.Electrical.{group}.{kind}" in tile.get_attribute("title")
     expect(page.locator("#library-tree > [data-category=ThreePhase]")).to_contain_text("三相交流")
-    for kind in ("GroundedNeutral", "PhasePermute", "PhaseSplitter"):
+    for kind in ("GroundedNeutral", "PhasePermute", "PhaseSplitter", "InductionMotor"):
         tile = page.locator(f"#three-phase-blocks > .tile[data-type={kind}]")
         assert f"Modelica.ThreePhase.{kind}" in tile.get_attribute("title")
         expect(tile.locator(".preview")).to_have_attribute("data-domain", "threePhase")
@@ -237,7 +237,7 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
         ["グラウンド", "抵抗", "キャパシタ", "インダクタ", "熱出力抵抗", "理想ダイオード", "理想スイッチ", "ダイオード",
          "理想オペアンプ", "直流電圧源", "交流電圧源", "パルス生成器", "三角波生成器", "直流電流源", "交流電流源",
          "コンパレータ", "MOSFET", "IGBT", "DCモータ", "PMSM"])
-    expect(page.locator("#three-phase-blocks .tile")).to_have_text(["三相接地", "相順変換", "相分離"])
+    expect(page.locator("#three-phase-blocks .tile")).to_have_text(["三相接地", "相順変換", "相分離", "誘導電動機"])
     expect(page.locator("#thermal-blocks .tile")).to_have_text(
         ["温度源", "熱流量源", "熱伝導", "熱対流", "熱放射", "熱絶縁", "熱質量", "熱抵抗", "熱基準点"])
     page.click("[data-type=ConstantVoltage]")
@@ -251,7 +251,7 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
     expect(page.locator("[data-category=Electromechanical]")).to_have_text("Electromechanical")
     expect(page.locator("[data-category=ThreePhase]")).to_contain_text("Three-Phase AC")
     expect(page.locator("#three-phase-blocks .tile")).to_have_text(
-        ["Grounded Neutral (Three-Phase)", "Phase Permute", "Phase Splitter"])
+        ["Grounded Neutral (Three-Phase)", "Phase Permute", "Phase Splitter", "Induction Motor"])
     expect(page.locator("[data-category=Circuits]")).to_have_text("Circuits")
     expect(page.locator("[data-category=SemiconductorsAndConverters]")).to_contain_text("Semiconductors and Converters")
     expect(page.locator("[data-category=Servomechanisms]")).to_contain_text("Servomechanisms")

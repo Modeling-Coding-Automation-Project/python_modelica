@@ -1,24 +1,3 @@
-{% for key in pmsm_measurements %}
-    {{ key }} = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
-{% endfor %}
-{% for phase in "abc" %}
-    {{ phase }} = _Pin(_u{{ part.pins[phase] }}, i{{ phase }}, {{ part.pins[phase] }})
-{% endfor %}
-{% if "n" in part.pins %}
-    n = _Pin(_u{{ part.pins.n }}, -3 * i0, {{ part.pins.n }})
-    phase_voltages = (a.v - n.v, b.v - n.v, c.v - n.v)
-{% else %}
-{% for phase in "abc" %}
-    {{ phase }}2 = _Pin(_u{{ part.pins[phase ~ "2"] }}, -i{{ phase }}, {{ part.pins[phase ~ "2"] }})
-{% endfor %}
-    phase_voltages = (a.v - a2.v, b.v - b2.v, c.v - c2.v)
-{% endif %}
-    R = _RotationalFlange(_q{{ part.pins.R }}, _vel{{ part.pins.R }}, tau, {{ part.pins.R }})
-    C = _RotationalFlange(_q{{ part.pins.C }}, _vel{{ part.pins.C }}, Te - B * (R.w - _vel{{ part.pins.C }}), {{ part.pins.C }})
-    motion = (R.phi - C.phi, R.w - C.w)
-    coordinates = (phi, w)
-
-    def winding_laws(self):
         # Amplitude-invariant Park transform, A aligned with d at zero angle.
         theta = self.N * self.motion[0] + self.theta0
         omega = self.N * self.motion[1]

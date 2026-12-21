@@ -21,7 +21,7 @@ from ..blocks.diode import ideal_diode_gap
 from ..blocks.diode_symbolic import (
     _IdealDiodeGap, _InverseExp, _LimitedExp, _diode_laws, _inverse_exp, _limited_exp,
 )
-from ..blocks.electrical import COMPONENTS, PMSM_MEASUREMENTS, validate_diagram, validate_parameters
+from ..blocks.electrical import AC_MOTOR_MEASUREMENTS, COMPONENTS, validate_diagram, validate_parameters
 from ..blocks.igbt import igbt_current, igbt_gaps
 from ..blocks.multibody import INTERFACES, VARIABLES as FRAME_VARIABLES, interface_joint
 from ..blocks.radiation import radiation_temperatures
@@ -627,8 +627,7 @@ def _component_members(parameters):
                 keys.append("load")  # Effort at p, distinct from the body's net load
             if kind == "DCMotor":
                 keys.append("shaftSpeed")
-            if kind == "PMSM":
-                keys.extend(PMSM_MEASUREMENTS)
+            keys.extend(AC_MOTOR_MEASUREMENTS.get(kind, ()))
             if kind == "Comparator":
                 keys.extend(("vIn", "iDivider"))
             if kind == "ResistorWithHeatTransfer":

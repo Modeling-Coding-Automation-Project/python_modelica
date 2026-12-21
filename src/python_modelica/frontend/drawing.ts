@@ -1,7 +1,7 @@
 import { commentedWire, terminalKey } from './connectivity.js';
 import { t } from './i18n.js';
 import { Block, catalog, Diagram, displayQuantity, Domain, domain, Kind, labels, pinDomain, pins, Point, symbolDomain, Terminal, Wire } from './model.js';
-import { hasSplitFrame, isReference, multibodyKinds, shape, symbolRotation, symbolViewBox } from './symbols.js';
+import { hasSplitFrame, isReference, isThreePhaseMotor, multibodyKinds, shape, symbolRotation, symbolViewBox } from './symbols.js';
 import { escape } from './ui.js';
 
 // Pin locations in the unrotated symbol, in diagram coordinates.
@@ -18,7 +18,7 @@ function pinOffset(type: Kind, pin: string): Point {
   if (type === 'IdealOpAmp' && pin !== 'out') return { x: -60, y: pin === 'p' ? 20 : -20 };
   if (!hasSplitFrame(type)) return offsets[pin];
   // The motor neutral sits between the two columns of terminals.
-  if (type === 'PMSM' && pin === 'n') return { x: 0, y: -70 };
+  if (isThreePhaseMotor(type) && pin === 'n') return { x: 0, y: -70 };
   const left = pin === 'p' || pin === 'n' || pin === 'abc' || pin === 'abc2';
   const upper = pin === 'p' || pin === 'flange' || pin === 'frame_b' || pin === 'abc' || pin === 'R';
   return { x: left ? -30 : 30, y: upper ? 70 : -70 };
@@ -45,7 +45,7 @@ export function preview(item: Kind | Block) {
   }).join('');
   return `<svg class="preview${hasSplitFrame(type) ? ' split-frame' : ''}${block?.flipped ? ' flipped' : ''}"
     data-domain="${kind ?? ''}" viewBox="${symbolViewBox(type)}" aria-hidden="true">
-    <g transform="rotate(${-angle})">${shape(type, angle, { mini: true, parameters: block?.parameters })}${sockets}</g></svg>`;
+    <g transform="rotate(${-angle})">${shape(type, angle, { mini: true, parameters: block?.parameters, flipped: block?.flipped })}${sockets}</g></svg>`;
 }
 
 function degrees(radians: number) {
@@ -55,7 +55,7 @@ function degrees(radians: number) {
 function valueLabel(b: Block) {
   if (b.type === 'Port' || b.type === 'Fixed' || b.type === 'PhaseSplitter' || b.type === 'PhasePermute') return '';
   if (b.type === 'Ground' || b.type === 'GroundedNeutral') return '0 V';
-  if (b.type === 'PMSM') return 'N = ' + b.parameters.N;
+  if (isThreePhaseMotor(b.type)) return 'N = ' + b.parameters.N;
   if (b.type === 'ThermalReference') return '0 K';
   if (b.type === 'TranslationalReference') return '0 m';
   if (b.type === 'RotationalReference') return '0 deg';
@@ -219,7 +219,7 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
     `<text class="pin-label" transform="translate(${at}) rotate(${b.rotation}) ${mirror(b)}">${text}</text>`;
   const title = `${escape(b.name)}.${escape(name)} · ${label}`;
   let designation = '';
-  if (b.type === 'PMSM') {
+  if (isThreePhaseMotor(b.type)) {
     const names: Record<string, string> = { abc: '~1', abc2: '~2', R: 'R', C: 'C', n: 'n' };
     designation = pinLabel(`${x < 0 ? -14 : 13} ${Math.sign(y) * 14}`, names[pin]);
   } else if (b.type === 'PhaseSplitter') {
@@ -380,7 +380,7 @@ function blockShape(b: Block, selected: ReadonlySet<string> | null, mini: boolea
     ${value && (!mini || b.type === 'Ground' || b.type === 'GroundedNeutral') ? `<text text-anchor="${anchor}" class="block-value"
       transform="translate(${dx} ${valueY}) scale(${mini ? 2.5 : 1})">${value}</text>` : ''}
     <g transform="${mirror(b)}rotate(${-angle})">
-      ${shape(b.type, angle, { parameters: b.parameters })}
+      ${shape(b.type, angle, { parameters: b.parameters, flipped: b.flipped })}
       ${mini ? '' : pins(b).map(pin => pinShape(b, pin)).join('')}
     </g>
     ${mini ? '' : controllerPorts(b, anchor !== 'middle')}

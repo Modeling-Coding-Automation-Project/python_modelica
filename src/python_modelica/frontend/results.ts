@@ -1,11 +1,12 @@
 import { quaternionKeys } from './attitude-math.js';
-import type { Kind } from './symbols.js';
+import { isThreePhaseMotor, Kind } from './symbols.js';
 
 // Physical variables have distinct SI units, but can share a symbol (e.g. v).
 // Keep controller parameters separate even if both symbol and unit match.
 export const quantities = {
   V: { domain: 'electrical', filter: 'v', label: 'viewer.voltage' },
   A: { domain: 'electrical', filter: 'i', label: 'viewer.current' },
+  Wb: { domain: 'electrical', filter: 'flux', label: 'viewer.fluxLinkage' },
   K: { domain: 'thermal', filter: 'T', label: 'viewer.temperature', relative: 'viewer.temperatureDifference' },
   W: { domain: 'thermal', filter: 'Q_flow', label: 'viewer.heatFlow' },
   m: { domain: 'translational', filter: 's', label: 'editor.controller.position',
@@ -43,7 +44,7 @@ export const nameOf = (s: Signal) => s.block + '.' + s.quantity;
 export const withUnit = (label: string, unit: string) => unit ? label + ' [' + unit + ']' : label;
 export function quantityKey(s: Signal, relative = s.difference) {
   if (s.parameter) return `editor.parameter.${s.type}.${s.quantity}`;
-  if (s.type === 'ContactForce' || (s.type === 'PMSM' && !['phi', 'w', 'tau'].includes(s.quantity))) {
+  if (s.type === 'ContactForce' || (isThreePhaseMotor(s.type) && !['phi', 'w', 'tau'].includes(s.quantity))) {
     return 'editor.controller.' + s.quantity;
   }
   const q = quantities[s.unit];

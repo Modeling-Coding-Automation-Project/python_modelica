@@ -1,4 +1,5 @@
 import { isFlow, nameOf, quantities, quantityKey, Signal, withUnit } from './results.js';
+import { isThreePhaseMotor } from './symbols.js';
 import { Axes, NativePlot, nearestIndex, Scale } from './native-plot.js';
 import { PlotSamples } from './plot-samples.js';
 import { plotlySource, recovery } from './plotly-loader.js';
@@ -42,7 +43,7 @@ function plotPosition(el: Graph, event: MouseEvent) {
 
 // The right-hand axis carries the through variable. Position and angle
 // keep their own panels so that neither shares an axis with velocity.
-const overlays = [['V', 'A'], ['K', 'W'], ['m'], ['m/s', 'N'], ['rad'], ['rad/s', 'N·m'], ['']];
+const overlays = [['V', 'A'], ['Wb'], ['K', 'W'], ['m'], ['m/s', 'N'], ['rad'], ['rad/s', 'N·m'], ['']];
 const pairTitles = {
   electrical: 'viewer.mixed', thermal: 'viewer.thermalPair',
   translational: 'viewer.translationalPair', rotational: 'viewer.rotationalPair',
@@ -80,7 +81,7 @@ function panelName(lines: Series[]) {
     return t(pairTitles[quantities[first.unit].domain]);
   }
   if (!first.parameter && lines.some(s => s.quantity !== first.quantity)
-      && lines.some(s => s.type === 'ContactForce' || s.type === 'PMSM')) {
+      && lines.some(s => s.type === 'ContactForce' || isThreePhaseMotor(s.type))) {
     return withUnit(t(quantities[first.unit].label), first.unit);
   }
   const both = lines.some(s => s.difference !== first.difference);

@@ -12,7 +12,7 @@ import numpy as np
 from flask import Blueprint, Response, request
 
 from ..blocks.electrical import (
-    COMPONENTS, PMSM_CURRENTS, PMSM_MEASUREMENTS, THREE_PHASE_ROUTING, VARIABLE_UNITS,
+    AC_MOTOR_MEASUREMENTS, AC_MOTOR_STATES, COMPONENTS, THREE_PHASE_ROUTING, VARIABLE_UNITS,
     physical_blocks, write_parameter,
 )
 from ..blocks.multibody import QUATERNION, VARIABLES, signal_keys
@@ -132,11 +132,11 @@ def _signals(blocks):
             units = VARIABLES.get(kind, VARIABLE_UNITS[domain])
             if kind == "Comparator":
                 units = {**units, "vIn": "V", "iDivider": "A"}
-            elif kind == "PMSM":
+            elif kind in AC_MOTOR_STATES:
                 if domain == "electrical":  # The neutral pin has no separate branch.
                     continue
                 if domain == "threePhase":
-                    units = PMSM_CURRENTS | PMSM_MEASUREMENTS
+                    units = AC_MOTOR_STATES[kind] | AC_MOTOR_MEASUREMENTS[kind]
             for quantity in signal_keys(units):
                 if domain == "multibody" and quantity == "q":
                     yield {"key": f"{name}_q", "block": name, "type": kind,

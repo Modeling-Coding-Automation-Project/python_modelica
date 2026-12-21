@@ -281,6 +281,7 @@ def test_split_frame_leads_follow_rotation_and_flip(page):
         for (const [type, top, bottom] of [
             ['DCMotor', ['p', 'flange'], ['n', 'support']],
             ['PMSM', ['abc', 'R'], ['abc2', 'n', 'C']],
+            ['InductionMotor', ['abc', 'R'], ['abc2', 'n', 'C']],
             ['TranslationalMultibodyInterface', ['p', 'frame_b'], ['n', 'frame_a']],
             ['RotationalMultibodyInterface', ['p', 'frame_b'], ['n', 'frame_a']],
         ]) {
@@ -405,6 +406,50 @@ def test_pmsm_wiring_measurements_and_waveforms(page, server, place):
     expect(block.locator(".signal:visible small")).to_have_text("電磁トルク [N·m]")
     viewer.check('#list input[value="PMSM1_Te"]')
     expect(viewer.locator(".legend")).to_have_text("PMSM1.Te")
+    viewer.close()
+
+
+def test_induction_motor_initial_states_and_flux_waveforms(page, server, place):
+    page.fill("[data-setting=end_time]", "0.002")
+    supply = place("GroundedNeutral", 105, 255)
+    ground = place("Ground", 315, 465)
+    case = place("RotationalReference", 525, 465)
+    motor = place("InductionMotor", 315, 250)
+    expect(page.locator("#block-name")).to_have_value("IM1")
+    expect(motor.locator("[data-domain=threePhase][data-pin] .pin-label")).to_have_text(["~1", "~2"])
+    expect(motor.locator("[data-domain=rotational][data-pin] .pin-label")).to_have_text(["R", "C"])
+    expect(motor.locator("[data-domain=electrical][data-pin] .pin-label")).to_have_text("n")
+    for key, unit in {"Rs": "Ω", "Rr": "Ω", "Lls": "H", "Llr": "H", "Lm": "H"}.items():
+        expect(page.locator(f"[data-param={key}] + span")).to_have_text(unit)
+    for key in ("psiAlpha", "psiBeta"):
+        expect(page.locator(f"[data-initial={key}] + span")).to_have_text("Wb")
+    page.fill("[data-initial=iBeta]", "2")
+    page.fill("[data-initial=psiAlpha]", "0.12")
+    for key in ("iBeta", "psiAlpha", "ia", "vAlpha", "Te"):
+        page.check(f"[data-read={key}]")
+        expect(page.locator(f"[data-write={key}]")).to_have_count(0)
+    motor.locator("[data-pin=abc]").drag_to(supply.locator("[data-pin=abc]"))
+    motor.locator("[data-pin=n]").drag_to(ground.locator("[data-pin=p]"))
+    motor.locator("[data-pin=C]").drag_to(case.locator("[data-pin=p]"))
+    page.click("#run")
+    page.fill("#dirname", "induction")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "induction/result.npz", allow_pickle=False) as result:
+        assert result["IM1_psiAlpha"][0] == pytest.approx(0.12)
+        assert result["IM1_iBeta"][0] == pytest.approx(2)
+        assert result["IM1_Te"][0] > 0
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    block = viewer.locator('#list [data-block="IM1"]')
+    expect(block).to_have_attribute("data-domain", "threePhase")
+    viewer.click("#quantity [data-kind=flux]")
+    expect(block.locator(".signal:visible")).to_have_count(2)
+    viewer.click("#stack")
+    for key in ("psiAlpha", "psiBeta"):
+        block.locator(f'input[value="IM1_{key}"]').check()
+    expect(viewer.locator(".plot-heading h3")).to_have_text("鎖交磁束 [Wb]")
     viewer.close()
 
 

@@ -1,6 +1,7 @@
 {
   "viewer.voltage": {"ja": "電圧", "en": "Voltage"},
   "viewer.current": {"ja": "電流", "en": "Current"},
+  "viewer.fluxLinkage": {"ja": "鎖交磁束", "en": "Flux linkage"},
   "viewer.temperature": {"ja": "温度", "en": "Temperature"},
   "viewer.temperatureDifference": {"ja": "温度差", "en": "Temperature difference"},
   "viewer.temperatures": {"ja": "温度・温度差", "en": "Temperature and ΔT"},

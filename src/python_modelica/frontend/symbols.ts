@@ -12,6 +12,7 @@ export const labels = {
   get IGBT() { return t('editor.block.IGBT'); },
   get DCMotor() { return t('editor.block.DCMotor'); },
   get PMSM() { return t('editor.block.PMSM'); },
+  get InductionMotor() { return t('editor.block.InductionMotor'); },
   get GroundedNeutral() { return t('editor.block.GroundedNeutral'); },
   get PhasePermute() { return t('editor.block.PhasePermute'); },
   get PhaseSplitter() { return t('editor.block.PhaseSplitter'); },
@@ -77,8 +78,12 @@ export function isMultibodyInterface(type: Kind) {
   return type === 'TranslationalMultibodyInterface' || type === 'RotationalMultibodyInterface';
 }
 
+export function isThreePhaseMotor(type: Kind) {
+  return type === 'PMSM' || type === 'InductionMotor';
+}
+
 export function hasSplitFrame(type: Kind) {
-  return type === 'DCMotor' || type === 'PMSM' || isMultibodyInterface(type);
+  return type === 'DCMotor' || isThreePhaseMotor(type) || isMultibodyInterface(type);
 }
 
 export const multibodyKinds = new Set<Kind>([
@@ -136,6 +141,7 @@ const symbols: Record<Kind, string> = {
     'M0 -60V-22L-20 -5M-20 5L0 22V60M-14 17L-2 20L-7 9',
   DCMotor: motor,
   PMSM: motor,
+  InductionMotor: motor,
   GroundedNeutral: ground,
   PhasePermute: 'M-60 0H-27M27 0H60M-27 -24H27V24H-27Z',
   PhaseSplitter: 'M-60 0H20M-22 0L20 -30M-22 0L20 30',
@@ -230,7 +236,9 @@ export function symbol(type: Kind, vertical = false, closed = false) {
   return path;
 }
 
-export function shape(type: Kind, angle: number, { mini, parameters }: { mini?: boolean; parameters?: Record<string, number> }) {
+export function shape(type: Kind, angle: number, { mini, parameters, flipped }: {
+  mini?: boolean; parameters?: Record<string, number>; flipped?: boolean;
+}) {
   const cls = mini ? '' : ' class="symbol"';
   const path = type === 'Body' ? bodyShapes[parameters?.shape ?? 0].path
     : symbol(type, angle % 180 !== 0, parameters?.control === 1);
@@ -249,11 +257,12 @@ export function shape(type: Kind, angle: number, { mini, parameters }: { mini?: 
   if (isMultibodyInterface(type)) {
     return body + `<path${cls} data-domain="multibody" stroke="var(--wire)" d="${interfaceRight}"/>`;
   }
-  if (type === 'DCMotor' || type === 'PMSM') {
-    // Keep the M upright as the housing rotates.
-    const mark = type === 'PMSM' ? 'M-10 5V-15L0 0L10 -15V5M-11 13q5 -7 11 0t11 0' : 'M-11 12V-12L0 5L11 -12V12';
-    const neutral = type === 'PMSM' ? `<path${cls} data-domain="electrical" stroke="var(--wire)" d="M0 40V70"/>` : '';
-    return body + neutral + `<path${cls} transform="rotate(${angle})" d="${mark}"/>
+  if (type === 'DCMotor' || isThreePhaseMotor(type)) {
+    // Keep the letters upright as the housing rotates or flips.
+    const mark = type === 'InductionMotor' ? 'M-13 -15V5M-5 5V-15L4 0L13 -15V5M-11 13q5 -7 11 0t11 0'
+      : type === 'PMSM' ? 'M-10 5V-15L0 0L10 -15V5M-11 13q5 -7 11 0t11 0' : 'M-11 12V-12L0 5L11 -12V12';
+    const neutral = isThreePhaseMotor(type) ? `<path${cls} data-domain="electrical" stroke="var(--wire)" d="M0 40V70"/>` : '';
+    return body + neutral + `<path${cls} transform="rotate(${angle})${flipped ? ' scale(-1 1)' : ''}" d="${mark}"/>
       <path${cls} data-domain="rotational" stroke="var(--wire)" d="${rightFrame}"/>`;
   }
   return body;

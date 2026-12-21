@@ -299,6 +299,7 @@ $k$ は接触剛性、$c$ は減衰係数、$\mu$ は摩擦係数、$v_{\rm smal
 | [MOSFET](#mosfet) | $i=g_Q(v_{GS})\,v_{DS}$ |
 | [IGBT](#igbt) | オン時の順方向電流は特性表から補間。それ以外は $i=G_{\mathrm{off}}v_{CE}$ |
 | [PMSM](#pmsm) | dq0 座標で巻線電流と回転子の運動を連成し、$T_e=\tfrac32 N i_q [\psi_m+(L_d-L_q)i_d]$ |
+| [誘導電動機](#誘導電動機) | 固定子電流と回転子鎖交磁束の過渡応答から電磁トルクと軸の運動を計算 |
 | [DCモータ](#dcモータ) | $v=Ri+L\dot i+k\omega$、$J\dot\omega_{\mathrm{flange}}=ki+\tau$ |
 
 交流電源では $f$ は周波数 [Hz]、$t$ は時刻 [s]、`phase` は位相 [rad] です。振幅は電圧源の `V`、電流源の `I` で指定します。オフセットと開始時刻はどちらも 0 です。電流源も[電気端子](#電気端子)の符号規約に従うので、電流源と抵抗の `p` 同士、`n` 同士を結ぶと、抵抗には電流源の電流と逆符号の電流が流れます。
@@ -440,6 +441,35 @@ $$
 $\omega_R$ は回転軸の絶対角速度、$\tau$ は外部から軸に加わるトルクです。ケースには $T_e-B\omega$ と逆向きの反作用が働きます。表面磁石型では $L_d=L_q$、埋込磁石型では異なる値を設定してリラクタンストルクを含められます。鉄損、磁気飽和、温度依存性は含めていません。
 
 Y 結線では中性点に流れ込む電流は $-3i_0$ です。中性点が浮いていれば $i_0=v_0=0$ となり、中性点電位は三相の端子電位の平均になります。固定子を開放したときは各巻線電流が 0 で、回転により $v_q=\omega_e\psi_m$ の逆起電力が生じます。デルタ結線では巻線電流と線電流が異なります。例えば相順 `231` で巻線を閉じたとき、A 相の線電流は $i_a-i_c$ です。
+
+### 誘導電動機
+
+[かご形誘導電動機](../guides/editor.md#三相交流で誘導電動機を駆動する)を、固定子座標系の二軸と零相で表します。[PMSM](#pmsm) と同じ振幅保存形の $\alpha,\beta,0$ 変換を使います。固定子の巻線電流を $\boldsymbol i$、巻線電圧を $\boldsymbol v$、固定子側に換算した回転子鎖交磁束を $\boldsymbol\psi_r$ とします。これらはすべて $\alpha,\beta$ 成分の列ベクトルです。
+
+[定数](diagram-format.md#三相交流)は相ごとの T 形等価回路に対応します。$L_{\ell s}, L_{\ell r}$ は固定子と回転子の漏れインダクタンス、$L_m$ は励磁インダクタンスです。$N$ は極対数、$\omega=\omega_R-\omega_C$ は軸とケースの相対角速度です。
+
+$$
+L_r=L_{\ell r}+L_m,\qquad k=\frac{L_m}{L_r},\qquad L_\sigma=L_{\ell s}+kL_{\ell r}
+$$
+
+$$
+\begin{aligned}
+\dot{\boldsymbol\psi}_r &=
+\frac{R_r}{L_r}(L_m\boldsymbol i-\boldsymbol\psi_r)
++N\omega\begin{bmatrix}-\psi_{r\beta}\\\psi_{r\alpha}\end{bmatrix},\\
+\boldsymbol\psi_s &= L_\sigma\boldsymbol i+k\boldsymbol\psi_r,\\
+\boldsymbol v &= R_s\boldsymbol i+L_\sigma\dot{\boldsymbol i}+k\dot{\boldsymbol\psi}_r,\\
+v_0 &= R_s i_0 + L_{\ell s}\dot i_0,\\
+T_e &= \tfrac32 Nk(\psi_{r\alpha}i_\beta-\psi_{r\beta}i_\alpha),\\
+J\dot\omega_R &= T_e-B\omega+\tau .
+\end{aligned}
+$$
+
+$\tau$ は外部から軸に加わるトルクです。ケースには電磁トルクと粘性減衰に対する反作用が働きます。中性点が浮いた Y 結線では $i_0=v_0=0$ です。固定子を開放すると巻線電流が 0 になり、回転子の残留磁束が時定数 $L_r/R_r$ で減衰しながら回転して巻線電圧を誘起します。鉄損、磁気飽和、温度による定数の変化は含めていません。
+
+平衡三相の正弦波で定常運転するとき、電源周波数 $f>0$ に対する同期回転数は $60f/N$ [rpm]、すべりは $s=(2\pi f-N\omega)/(2\pi f)$ です。回転子枝のインピーダンスは $R_r/s+j2\pi f L_{\ell r}$ に相当します。過渡計算では上記の微分方程式を使うため、同期速度でもすべりによる除算は生じません。
+
+参考資料は [『誘導電動機の可変速制御に関する基礎実験』第 2 章・第 8 章](../../appendix/A3.pdf) と [『誘導電動機の等価回路・V/F制御・ベクトル制御を解説』](../../appendix/誘導電動機の等価回路・VF制御・ベクトル制御を解説.pdf) です。
 
 ### DCモータ
 

@@ -23,7 +23,8 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ["電気", "三相交流", "熱", "並進運動", "回転運動", "マルチボディ", "複合"])
     expect(dialog.locator(".electrical-examples strong")).to_have_text(
         ["交流電源の直列RLC回路", "昇圧コンバータ", "三相電圧形インバータ"])
-    expect(dialog.locator(".threePhase-examples strong")).to_have_text(["PMSMの回転数制御"])
+    expect(dialog.locator(".threePhase-examples strong")).to_have_text(
+        ["PMSMの回転数制御", "誘導電動機の回転数制御"])
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却"])
     expect(dialog.locator(".composite-examples strong")
            ).to_have_text(["ヒートシンク", "回転型倒立振子"])
@@ -32,6 +33,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("rlc", "交流電源の直列RLC回路", 5), ("boost", "昇圧コンバータ", 8),
         ("three_phase_inverter", "三相電圧形インバータ", 27),
         ("pmsm_speed_control", "PMSMの回転数制御", 10),
+        ("induction_motor_speed_control", "誘導電動機の回転数制御", 10),
         ("cooling", "物体の冷却", 4),
         ("mass_spring", "質量とバネの振動", 5), ("torsional_spring", "回転軸のねじり振動", 5),
         ("box_drop", "直方体の落下と衝突", None), ("double_pendulum", "二重振子", None),
@@ -57,7 +59,8 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(page.locator("#dialog-title")).to_have_text("Choose an example")
     expect(page.locator("#examples strong")).to_have_text([
         "AC Series RLC Circuit", "Boost Converter", "Three-Phase Voltage Source Inverter",
-        "PMSM Speed Control", "Cooling an Object", "Mass–Spring Oscillator", "Torsional Oscillator",
+        "PMSM Speed Control", "Induction Motor Speed Control", "Cooling an Object",
+        "Mass–Spring Oscillator", "Torsional Oscillator",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Heat Sink", "Rotary Inverted Pendulum",
     ])
     page.keyboard.press("Escape")
@@ -117,13 +120,13 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(titles).to_have_text(["Mass–Spring Oscillator"])
     search.fill("speed control")
     expect(headings).to_have_text(["Three-Phase AC"])
-    expect(titles).to_have_text(["PMSM Speed Control"])
+    expect(titles).to_have_text(["PMSM Speed Control", "Induction Motor Speed Control"])
     search.fill("ヒートシンク")
     expect(headings).to_have_count(0)
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
     expect(headings).to_have_count(7)
-    expect(titles).to_have_count(12)
+    expect(titles).to_have_count(13)
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
     titles.click()
@@ -234,7 +237,7 @@ def test_three_phase_inverter_example_preserves_pwm_drives_and_controller(page, 
 
 def test_pmsm_speed_control_example_preserves_wiring_and_controller(page, server):
     page.click("[data-action=examples]")
-    page.fill("#example-search", "回転数制御")
+    page.fill("#example-search", "PMSM")
     page.locator(".threePhase-examples .example-card:visible").click()
     motor = page.locator('#drawing .block:has(.block-name:text-is("PMSM1"))')
     expect(motor.locator(".controller-port.read text")).to_have_text(["phi", "w"])
@@ -244,6 +247,20 @@ def test_pmsm_speed_control_example_preserves_wiring_and_controller(page, server
     expect(page.locator("[data-setting=controller_time_step]")).to_have_value("0.0002")
     expect(page.locator("[data-setting=end_time]")).to_have_value("0.1")
     save_and_check_controller_example(page, server, "pmsm_speed_control")
+
+
+def test_induction_motor_speed_control_example_uses_three_ideal_sources(page, server):
+    page.click("[data-action=examples]")
+    page.fill("#example-search", "誘導電動機")
+    page.locator(".threePhase-examples .example-card:visible").click()
+    motor = page.locator('#drawing .block:has(.block-name:text-is("IM1"))')
+    expect(motor.locator(".controller-port.read text")).to_have_text(["w", "iAlpha", "iBeta"])
+    for phase in ("Vac1", "Vac2", "Vac3"):
+        source = page.locator(f'#drawing .block:has(.block-name:text-is("{phase}"))')
+        expect(source.locator(".controller-port.write text")).to_have_text(["V", "f", "phase"])
+    expect(page.locator("#drawing .wire[data-domain=threePhase]")).to_have_count(2)
+    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(3)
+    save_and_check_controller_example(page, server, "induction_motor_speed_control")
 
 
 @pytest.mark.parametrize("example, domain", [

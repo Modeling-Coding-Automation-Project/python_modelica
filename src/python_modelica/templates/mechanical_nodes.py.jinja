@@ -72,7 +72,7 @@ def _kinematics(dae, speeds):
         return ([sp.Eq(d, v) for d, v in rates.items()] +
                 [sp.Eq(sp.diff(row, t).xreplace(derivatives), 0) for row in constraints])
     return [sp.Eq(d, v) for d, v in rates.items()]
-{% if mounted_motors or mounted_pmsms %}
+{% if mounted_motors or mounted_ac_motors %}
 
 
 def _support_accelerations(dae, auxiliary, motors, case_speeds):
