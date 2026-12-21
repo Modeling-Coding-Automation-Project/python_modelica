@@ -368,16 +368,26 @@ class Model {
     this.commitRoot({ ...this.root, settings }, false);
   }
 
-  add(type: Kind, position: Point) {
+  createBlock(type: Kind, position: Point): Block | undefined {
     if (this.closed || type === 'Subsystem' || (type === 'Port' && !this.trail.length)) return;
     const component = catalog.get(type)!;
     const names = this.names;
-    const block = {
+    return {
       ...position, type, id: uniqueId(), name: nextName(component.prefix, names), rotation: 0,
       parameters: Object.fromEntries(component.parameters.map(p => [p.name, p.default])),
     };
+  }
+
+  previewDrop(block: Block, connections = this.diagram.connections): Diagram {
+    const blocks = this.diagram.blocks.some(b => b.id === block.id)
+      ? this.previewUpdate(block).blocks : [...this.diagram.blocks, block];
+    return { ...this.diagram, blocks, connections };
+  }
+
+  // The move (or library placement) and any wire splits share one history entry.
+  dropBlock(block: Block, connections?: Wire[]) {
     this.selected = new Set([block.id]);
-    this.commit({ ...this.diagram, blocks: [...this.diagram.blocks, block] });
+    this.commit(this.previewDrop(block, connections));
   }
 
   copy(): Diagram {

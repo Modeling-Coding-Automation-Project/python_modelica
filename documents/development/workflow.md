@@ -184,18 +184,19 @@ python -m playwright install --only-shell chromium
 python -m pytest -q -ra tests
 ```
 
-[GitHub Actions のテスト](../../.github/workflows/tests.yml) は `develop` ブランチへのプッシュ時に、次の4ジョブを並列実行します。
+[GitHub Actions のテスト](../../.github/workflows/tests.yml) は `develop` ブランチへのプッシュ時に、最大8ジョブを並列実行します。`pytest-split` で各グループの件数がほぼ均等になるように分けます。いずれかのジョブが失敗しても、ほかのジョブは最後まで実行します。
 
-- **Python** は `tests/` から `tests/browser/` を除いたテストを実行します。
-- **Browser 1～3** は `pytest-split` で `tests/browser/` のテストを件数がほぼ均等になるように分け、別々のランナーで実行します。いずれかのジョブが失敗しても、ほかのジョブは最後まで実行します。
+- **Python 1～2** は `tests/` から `tests/browser/` を除いたテストを2分割して実行します。
+- **Browser 1～6** は `tests/browser/` のテストを6分割して実行します。
 
 新しいテストは `tests/` 以下に `test_*.py` として追加すると自動で収集されます。依存関係を追加するときは `tests.yml` の `Install test dependencies`（共通）または `Install browser dependencies`（ブラウザ専用）を更新し、実行ログで意図しないスキップがないか確認してください。
 
-ローカルで特定のブラウザジョブを再現するには、上記のブラウザ環境に `pytest-split` を追加し、`--group` にジョブの番号を指定します。
+ローカルで特定のジョブを再現するには、上記のテスト環境に `pytest-split` を追加し、`--group` にジョブの番号を指定します。
 
 ```sh
 python -m pip install pytest-split==0.11.0
-python -m pytest -q -ra tests/browser --splits 3 --group 1
+python -m pytest -q -ra tests --ignore=tests/browser --splits 2 --group 1
+python -m pytest -q -ra tests/browser --splits 6 --group 1
 ```
 
 対象を絞るときは、確認したい機能のフォルダやテストファイルを指定します。フォルダを指定すると、その下のサブフォルダも対象になります。

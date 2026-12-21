@@ -167,26 +167,41 @@ function initLibrary(view: Canvas) {
     const type = tile.dataset.type as Kind;
     tile.setPointerCapture(e.pointerId);
     let ghost: HTMLElement | null = null;
+    const overCanvas = (ev: PointerEvent) => {
+      const { left, top, width, height } = coordinates();
+      return ev.clientX > left && ev.clientX < left + width && ev.clientY > top && ev.clientY < top + height;
+    };
+    const clearDrag = () => {
+      window.removeEventListener('keydown', cancelDrag, true);
+      if (ghost?.hidden) view.render();
+      ghost?.remove();
+      tile.onpointermove = tile.onpointerup = tile.onlostpointercapture = null;
+    };
+    const cancelDrag = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      clearDrag();
+      if (tile.hasPointerCapture(e.pointerId)) tile.releasePointerCapture(e.pointerId);
+    };
     tile.onpointermove = ev => {
       if (!ghost && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 4) {
         ghost = document.createElement('div');
         ghost.id = 'ghost';
         ghost.innerHTML = preview(type);
         document.body.append(ghost);
+        window.addEventListener('keydown', cancelDrag, true);
       }
-      if (ghost) ghost.style.transform = `translate(${ev.clientX}px, ${ev.clientY}px)`;
+      if (!ghost) return;
+      const inserting = overCanvas(ev) && view.previewPlacement(type, ev);
+      if (!inserting && ghost.hidden) view.render();
+      ghost.hidden = inserting;
+      ghost.style.transform = `translate(${ev.clientX}px, ${ev.clientY}px)`;
     };
-    tile.onlostpointercapture = () => {
-      ghost?.remove();
-      tile.onpointermove = null;
-      tile.onpointerup = null;
-    };
+    tile.onlostpointercapture = clearDrag;
     tile.onpointerup = ev => {
-      const { left, top, width, height } = coordinates();
       if (!ghost) view.place(type);
-      else if (ev.clientX > left && ev.clientX < left + width && ev.clientY > top && ev.clientY < top + height) {
-        view.place(type, ev);
-      }
+      else if (overCanvas(ev)) view.place(type, ev);
     };
   };
   tree.onclick = e => {

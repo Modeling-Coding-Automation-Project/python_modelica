@@ -244,6 +244,10 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .target { fill: transparent }
 [data-pin] { cursor: crosshair }
 [data-pin]:hover .target { fill: var(--wire); fill-opacity: .15; stroke: var(--wire); stroke-opacity: .52 }
+#canvas .insertion-target .target {
+  fill: #ffeb3b; fill-opacity: .6; stroke: #d9a400; stroke-opacity: 1; stroke-width: 1.4;
+}
+#canvas .insertion-target .pin { fill: #ffe100 }
 .wire { cursor: pointer }
 [data-tool=select] #canvas .wire { cursor: move }
 #canvas[data-wire-axis=x], #canvas[data-wire-axis=x] * { cursor: ew-resize }

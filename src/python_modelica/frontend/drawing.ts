@@ -556,6 +556,14 @@ function wirePath(w: Wire, from: Block, to: Block, shared: Set<string>, blocks: 
   return route;
 }
 
+// Hit tests and edits must use the same bends as the rendered polylines.
+export function wireRoutes(diagram: Diagram) {
+  const blocks = new Map(diagram.blocks.map(b => [b.id, b]));
+  const shared = sharedWaypoints(diagram.connections);
+  const route = (w: Wire) => wirePath(w, blocks.get(w.from.block)!, blocks.get(w.to.block)!, shared, diagram.blocks);
+  return { blocks, route };
+}
+
 // Hit-test the displayed route, including automatic bends missing from the JSON.
 function projectToWire(path: Point[], cursor: Point, snapped = cursor) {
   const clamp = (n: number, a: number, b: number) => Math.min(Math.max(a, b), Math.max(Math.min(a, b), n));
@@ -580,8 +588,9 @@ function projectToWire(path: Point[], cursor: Point, snapped = cursor) {
 // Both paths keep the junction as a waypoint. The branch follows the shorter
 // side of the existing wire to a real pin, so the saved graph stays pin-to-pin.
 export function branchAt(diagram: Diagram, wire: Wire, draft: Draft, cursor: Point, snapped: Point) {
-  const block = (pin: Terminal) => diagram.blocks.find(b => b.id === pin.block)!;
-  const path = wirePath(wire, block(wire.from), block(wire.to), sharedWaypoints(diagram.connections), diagram.blocks);
+  const { blocks, route } = wireRoutes(diagram);
+  const block = (pin: Terminal) => blocks.get(pin.block)!;
+  const path = route(wire);
   if (path.length < 2) return;
   const { segment, at, first } = projectToWire(path, cursor, snapped);
   const before = path.slice(1, segment), after = path.slice(segment, -1);
@@ -607,9 +616,7 @@ export interface WireDrag {
 // A branch is stored as two pin-to-pin paths with a common run. Move all
 // copies of that run together. A crossing on another net has no shared pin.
 export function wireDrag(diagram: Diagram, selected: Wire, cursor: Point): WireDrag | undefined {
-  const blocks = new Map(diagram.blocks.map(b => [b.id, b]));
-  const shared = sharedWaypoints(diagram.connections);
-  const route = (w: Wire) => wirePath(w, blocks.get(w.from.block)!, blocks.get(w.to.block)!, shared, diagram.blocks);
+  const { blocks, route } = wireRoutes(diagram);
   const path = route(selected);
   if (path.length < 2) return;
   const { segment, at } = projectToWire(path, cursor);
@@ -707,16 +714,14 @@ export function draftPoints(diagram: Diagram, draft: Draft) {
 }
 
 export function draw(diagram: Diagram, selected: ReadonlySet<string> | null, draft: Draft | null = null, mini = false) {
-  const index = new Map(diagram.blocks.map(b => [b.id, b]));
-  const shared = sharedWaypoints(diagram.connections);
+  const { blocks: index, route } = wireRoutes(diagram);
   const pathsByPin = new Map<string, Point[][]>();
   const junctions = new Map<string, string>();
   const wires = diagram.connections.map(w => {
     const from = index.get(w.from.block)!;
-    const to = index.get(w.to.block)!;
     const kind = pinDomain(from, w.from.pin) ?? '';
     const commented = commentedWire(w, index);
-    const path = wirePath(w, from, to, shared, diagram.blocks);
+    const path = route(w);
     for (const pin of commented ? [] : [w.from, w.to]) {
       const key = terminalKey(pin);
       const paths = pathsByPin.get(key) ?? [];
