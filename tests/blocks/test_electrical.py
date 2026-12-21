@@ -70,11 +70,11 @@ def test_library_order_types_and_units():
         ("Modelica.Electrical.SemiconductorsAndConverters.MOSFET", "Q"),
         ("Modelica.Electrical.SemiconductorsAndConverters.IGBT", "IGBT"),
         ("Modelica.Electrical.Servomechanisms.DCMotor", "Motor"),
-        ("Modelica.Electrical.Electromechanical.PMSM", "PMSM"),
-        ("Modelica.ThreePhase.GroundedNeutral", "GroundedNeutral"),
-        ("Modelica.ThreePhase.PhasePermute", "PhasePermute"),
-        ("Modelica.ThreePhase.PhaseSplitter", "PhaseSplitter"),
-        ("Modelica.ThreePhase.InductionMotor", "IM"),
+        ("Modelica.ThreePhase.Basic.GroundedNeutral", "GroundedNeutral"),
+        ("Modelica.ThreePhase.Basic.PhasePermute", "PhasePermute"),
+        ("Modelica.ThreePhase.Basic.PhaseSplitter", "PhaseSplitter"),
+        ("Modelica.ThreePhase.Electromechanical.PMSM", "PMSM"),
+        ("Modelica.ThreePhase.Electromechanical.InductionMotor", "IM"),
     ] + [
         ("Modelica.Thermal.HeatTransfer." + path, prefix) for path, prefix in [
             ("Sources.TemperatureSource", "Tsrc"), ("Sources.HeatFlowRateSource", "Qsrc"),

@@ -187,17 +187,11 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
         ("SemiconductorsAndConverters", "半導体とコンバータ", "MOSFET", "MOSFET"),
         ("SemiconductorsAndConverters", "半導体とコンバータ", "IGBT", "IGBT"),
         ("Servomechanisms", "サーボ機構", "DCMotor", "DCモータ"),
-        ("Electromechanical", "電気機械", "PMSM", "PMSM"),
     ]:
         expect(category(group)).to_contain_text(label)
         tile = children(group).locator(f".tile[data-type={kind}]")
         expect(tile).to_have_text(name)
         assert f"Modelica.Electrical.{group}.{kind}" in tile.get_attribute("title")
-    expect(page.locator("#library-tree > [data-category=ThreePhase]")).to_contain_text("三相交流")
-    for kind in ("GroundedNeutral", "PhasePermute", "PhaseSplitter", "InductionMotor"):
-        tile = page.locator(f"#three-phase-blocks > .tile[data-type={kind}]")
-        assert f"Modelica.ThreePhase.{kind}" in tile.get_attribute("title")
-        expect(tile.locator(".preview")).to_have_attribute("data-domain", "threePhase")
     category("Sources").click()
     expect(category("Sources")).to_have_attribute("aria-expanded", "false")
     expect(page.locator("[data-type=SineCurrent]")).not_to_be_visible()
@@ -212,19 +206,48 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
     page.fill("#search", "")
     expect(category("Sources")).to_have_attribute("aria-expanded", "false")
     category("Sources").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(20)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(19)
     category("Analog").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_text(["MOSFET", "IGBT", "DCモータ", "PMSM"])
+    expect(page.locator("#blocks .tile:visible")).to_have_text(["MOSFET", "IGBT", "DCモータ"])
     category("SemiconductorsAndConverters").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_text(["DCモータ", "PMSM"])
+    expect(page.locator("#blocks .tile:visible")).to_have_text(["DCモータ"])
     category("Servomechanisms").click()
-    category("Electromechanical").click()
     expect(page.locator("#blocks .tile:visible")).to_have_count(0)
-    category("Electromechanical").click()
     category("Servomechanisms").click()
     category("SemiconductorsAndConverters").click()
     category("Analog").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(20)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(19)
+
+
+def test_three_phase_library_groups_and_search(page):
+    expect(page.locator("#electric .count")).to_have_text("19")
+    expect(page.locator("#three-phase")).to_contain_text("三相交流")
+    expect(page.locator("#three-phase .count")).to_have_text("5")
+    tree = page.locator("#three-phase-blocks")
+    expect(tree.locator(":scope > .tile")).to_have_count(0)
+    for group, label, kinds in [
+        ("Basic", "基本素子", ["GroundedNeutral", "PhasePermute", "PhaseSplitter"]),
+        ("Electromechanical", "電気機械", ["PMSM", "InductionMotor"]),
+    ]:
+        category = tree.locator(f":scope > [data-category={group}]")
+        expect(category).to_contain_text(label)
+        tiles = tree.locator("#" + category.get_attribute("aria-controls") + " > .tile").all()
+        assert [tile.get_attribute("data-type") for tile in tiles] == kinds
+        for tile, kind in zip(tiles, kinds, strict=True):
+            assert f"Modelica.ThreePhase.{group}.{kind}" in tile.get_attribute("title")
+            expect(tile.locator(".preview")).to_have_attribute("data-domain", "threePhase")
+
+    tree.locator("[data-category=Basic]").click()
+    expect(page.locator("#blocks [data-category=Basic]")).to_have_attribute("aria-expanded", "true")
+    expect(tree.locator(".tile:visible")).to_have_text(["PMSM", "誘導電動機"])
+    tree.locator("[data-category=Electromechanical]").click()
+    expect(tree.locator(".tile:visible")).to_have_count(0)
+    page.fill("#search", "電気機械")
+    expect(tree.locator(".tile:visible")).to_have_text(["PMSM", "誘導電動機"])
+    page.fill("#search", "ThreePhase.Basic")
+    expect(tree.locator(".tile:visible")).to_have_text(["三相接地", "相順変換", "相分離"])
+    page.fill("#search", "")
+    expect(tree.locator(".tile:visible")).to_have_count(0)
 
 
 def test_editor_language_preserves_edits_and_localizes_messages(page):
@@ -236,8 +259,8 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
     expect(page.locator("#blocks .tile")).to_have_text(
         ["グラウンド", "抵抗", "キャパシタ", "インダクタ", "熱出力抵抗", "理想ダイオード", "理想スイッチ", "ダイオード",
          "理想オペアンプ", "直流電圧源", "交流電圧源", "パルス生成器", "三角波生成器", "直流電流源", "交流電流源",
-         "コンパレータ", "MOSFET", "IGBT", "DCモータ", "PMSM"])
-    expect(page.locator("#three-phase-blocks .tile")).to_have_text(["三相接地", "相順変換", "相分離", "誘導電動機"])
+         "コンパレータ", "MOSFET", "IGBT", "DCモータ"])
+    expect(page.locator("#three-phase-blocks .tile")).to_have_text(["三相接地", "相順変換", "相分離", "PMSM", "誘導電動機"])
     expect(page.locator("#thermal-blocks .tile")).to_have_text(
         ["温度源", "熱流量源", "熱伝導", "熱対流", "熱放射", "熱絶縁", "熱質量", "熱抵抗", "熱基準点"])
     page.click("[data-type=ConstantVoltage]")
@@ -247,11 +270,11 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
     expect(page.locator("#blocks .tile")).to_have_text(
         ["Ground", "Resistor", "Capacitor", "Inductor", "Resistor with Heat Transfer", "Ideal Diode", "Ideal Switch", "Diode",
          "Ideal Op Amp", "DC Voltage Source", "AC Voltage Source", "Pulse Generator", "Triangle Generator", "DC Current Source",
-         "AC Current Source", "Comparator", "MOSFET", "IGBT", "DC Motor", "PMSM"])
-    expect(page.locator("[data-category=Electromechanical]")).to_have_text("Electromechanical")
+         "AC Current Source", "Comparator", "MOSFET", "IGBT", "DC Motor"])
+    expect(page.locator("#three-phase-blocks > [data-category]")).to_have_text(["Basic", "Electromechanical"])
     expect(page.locator("[data-category=ThreePhase]")).to_contain_text("Three-Phase AC")
     expect(page.locator("#three-phase-blocks .tile")).to_have_text(
-        ["Grounded Neutral (Three-Phase)", "Phase Permute", "Phase Splitter", "Induction Motor"])
+        ["Grounded Neutral (Three-Phase)", "Phase Permute", "Phase Splitter", "PMSM", "Induction Motor"])
     expect(page.locator("[data-category=Circuits]")).to_have_text("Circuits")
     expect(page.locator("[data-category=SemiconductorsAndConverters]")).to_contain_text("Semiconductors and Converters")
     expect(page.locator("[data-category=Servomechanisms]")).to_contain_text("Servomechanisms")
