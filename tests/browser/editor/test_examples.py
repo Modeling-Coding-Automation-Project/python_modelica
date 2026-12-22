@@ -217,10 +217,13 @@ def save_and_check_controller_example(page, server, name):
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
     folder = server[0] / name
-    sample = json.loads((ROOT / "src/python_modelica/examples" / f"{name}.json").read_bytes())
+    example = ROOT / "src/python_modelica/examples" / name
+    source = example / "diagram.json" if example.is_dir() else example.with_suffix(".json")
+    sample = json.loads(source.read_bytes())
     assert json.loads((folder / "diagram.json").read_bytes()) == sample
     assert sample["controller_code"].strip()
     assert indent(sample["controller_code"], " " * 8) in (folder / "controller.py").read_text(encoding="utf-8")
+    return folder, sample
 
 
 def test_three_phase_inverter_example_preserves_pwm_drives_and_controller(page, server):
@@ -229,10 +232,31 @@ def test_three_phase_inverter_example_preserves_pwm_drives_and_controller(page, 
     page.locator(".electrical-examples .example-card:visible").click()
     expect(page.locator("#drawing .subsystem .block-name")).to_have_text(
         [f"PWM{i}" for i in range(1, 7)])
+    expect(page.locator("#drawing .subsystem .library-mark")).to_have_count(6)
     expect(page.locator("[data-setting=time_step]")).to_have_value("0.00001")
     expect(page.locator("[data-setting=controller_time_step]")).to_have_value("0.0001")
     expect(page.locator("[data-setting=end_time]")).to_have_value("0.05")
-    save_and_check_controller_example(page, server, "three_phase_inverter")
+    example = ROOT / "src/python_modelica/examples/three_phase_inverter"
+    folder, sample = save_and_check_controller_example(page, server, example.name)
+    drives = [b for b in sample["blocks"] if b["type"] == "Subsystem"]
+    assert [b["library"] for b in drives] == ["./PMW_High", "./PWM_Low"] * 3
+    assert all("diagram" not in b for b in drives)
+    assert {p.parent for p in folder.rglob("diagram.json")} == {folder, folder / "PMW_High", folder / "PWM_Low"}
+    for library in ("PMW_High", "PWM_Low"):
+        expected = json.loads((example / library / "diagram.json").read_bytes())
+        assert json.loads((folder / library / "diagram.json").read_bytes()) == expected
+
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text=example.name).click()
+    page.click("#submit")
+    for drive, library in (("PWM5", "./PMW_High"), ("PWM6", "./PWM_Low")):
+        page.locator("#drawing .subsystem .block-name", has_text=drive).click()
+        expect(page.locator("#library-name")).to_have_value(library)
+        page.click("#inspector [data-action=enter-subsystem]")
+        expect(page.locator("#drawing .block-name")).to_contain_text(["DC", "Triangle", "Cmp"])
+        expect(page.locator("#drawing .wire")).to_have_count(5)
+        page.click("#subsystem-up")
 
 
 def test_pmsm_speed_control_example_preserves_wiring_and_controller(page, server):

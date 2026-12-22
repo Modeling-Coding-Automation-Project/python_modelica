@@ -278,7 +278,9 @@
 
 ### 三相電圧形インバータの PWM 制御
 
-**Example → 電気** から [**三相電圧形インバータ**](../../src/python_modelica/examples/three_phase_inverter.json) を選びます。既定の終了時刻は 0.05 秒で、60 Hz の 3 周期分を計算します。6 周期分を確認するには、終了時刻を 0.1 秒に変更するか、**File → JSON を読み込む** から [0.1 秒版](three-phase-inverter.json) を開きます。
+**Example → 電気** から [**三相電圧形インバータ**](../../src/python_modelica/examples/three_phase_inverter/diagram.json) を選びます。既定の終了時刻は 0.05 秒で、60 Hz の 3 周期分を計算します。6 周期分を確認するには、終了時刻を 0.1 秒に変更するか、**File → JSON を読み込む** から [0.1 秒版](three-phase-inverter.json) を開きます。
+
+この Example をプロジェクトに保存すると、親の `diagram.json` と一緒に、上アーム（`PWM1`、`PWM3`、`PWM5`）の [`PMW_High/diagram.json`](../../src/python_modelica/examples/three_phase_inverter/PMW_High/diagram.json) と下アーム（`PWM2`、`PWM4`、`PWM6`）の [`PWM_Low/diagram.json`](../../src/python_modelica/examples/three_phase_inverter/PWM_Low/diagram.json) が作成されます。[ライブラリ](#サブシステムの内部をライブラリで共有する)の内部を編集すると、同じアームの3相に反映されます。
 
 1. `PWM1` をダブルクリックします。直流電圧源 `DC` と三角波生成器 `Triangle` の電圧差をコンパレータ `Cmp` に入力しています。端子 `ref` は IGBT のエミッタにつながっています。
 2. **実行** 後、[可視化画面](viewer.md)で `PWM1.DC.V` と `PWM1.Triangle.v` を重ねます。三角波は 0～5 V、10 kHz（周期 100 µs）です。コントローラは三角波の谷に合わせて 100 µs ごとに、60 Hz の正弦波に沿って直流電圧を更新します。時間刻みは 10 µs で、三角波 1 周期に 10 ステップ進みます。

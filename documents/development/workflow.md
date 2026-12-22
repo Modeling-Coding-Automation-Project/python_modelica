@@ -60,7 +60,9 @@
 | [templates/](../../src/python_modelica/templates/)・[static/](../../src/python_modelica/static/) | 画面の HTML、スタイル、アイコン |
 | [tests/](../../tests/) | [機能別のテストと共通処理](#テスト) |
 
-### Example のサムネイル
+### Example のブロック図とサムネイル
+
+単一ファイルの例は `src/python_modelica/examples/<例名>.json` に置きます。ライブラリを使う例は [三相電圧形インバータ](../../src/python_modelica/examples/three_phase_inverter/) のように `examples/<例名>/diagram.json` と、そこから参照する各ライブラリの `diagram.json` を相対パスのまま配置します。エディターが参照を展開し、プロジェクト保存時に各ライブラリを保存先に書き出します。
 
 機構ビューアの 3D 表示部分を撮影し、例の JSON と同じファイル名で `src/python_modelica/static/examples/` に PNG 画像を置きます。例えば `four_bar.json` には `four_bar.png` を使います。画像の表示領域は約 16 対 9 です。画面幅によって周囲が少し切れるため、機構の端に余白を残して撮影します。
 

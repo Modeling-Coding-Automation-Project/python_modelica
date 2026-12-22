@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "id": "PWM2DC",
+      "type": "ConstantVoltage",
+      "name": "DC",
+      "x": -20,
+      "y": 60,
+      "rotation": 0,
+      "parameters": {
+        "V": 2.5
+      },
+      "controller": {
+        "write": [
+          "V"
+        ]
+      }
+    },
+    {
+      "id": "PWM2Triangle",
+      "type": "TriangleGenerator",
+      "name": "Triangle",
+      "x": -220,
+      "y": 0,
+      "rotation": 270,
+      "parameters": {
+        "Vmax": 5,
+        "Vmin": 0,
+        "f": 10000
+      }
+    },
+    {
+      "id": "PWM2Cmp",
+      "type": "Comparator",
+      "name": "Cmp",
+      "x": 180,
+      "y": 60,
+      "rotation": 0,
+      "parameters": {
+        "Vref": 0,
+        "Vps": 15,
+        "Vns": 0,
+        "R": 1000,
+        "Vin": 5,
+        "f": 10
+      }
+    },
+    {
+      "id": "PWM2G",
+      "type": "Port",
+      "name": "G",
+      "x": 360,
+      "y": 60,
+      "rotation": 0,
+      "parameters": {},
+      "domain": "electrical"
+    },
+    {
+      "id": "PWM2E",
+      "type": "Port",
+      "name": "E",
+      "x": 360,
+      "y": -60,
+      "rotation": 0,
+      "parameters": {},
+      "domain": "electrical"
+    }
+  ],
+  "connections": [
+    {
+      "id": "PWM2w1",
+      "from": {
+        "block": "PWM2Triangle",
+        "pin": "p"
+      },
+      "to": {
+        "block": "PWM2DC",
+        "pin": "p"
+      }
+    },
+    {
+      "id": "PWM2w2",
+      "from": {
+        "block": "PWM2DC",
+        "pin": "n"
+      },
+      "to": {
+        "block": "PWM2Cmp",
+        "pin": "p"
+      }
+    },
+    {
+      "id": "PWM2w3",
+      "from": {
+        "block": "PWM2Cmp",
+        "pin": "out"
+      },
+      "to": {
+        "block": "PWM2G",
+        "pin": "p"
+      }
+    },
+    {
+      "id": "PWM2w5",
+      "from": {
+        "block": "PWM2Cmp",
+        "pin": "ref"
+      },
+      "to": {
+        "block": "PWM2E",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 180,
+          "y": -60
+        }
+      ]
+    },
+    {
+      "id": "bdf48acc-5a075577-86ac797a",
+      "from": {
+        "block": "PWM2Triangle",
+        "pin": "n"
+      },
+      "to": {
+        "block": "PWM2Cmp",
+        "pin": "ref"
+      },
+      "points": [
+        {
+          "x": 180,
+          "y": -60
+        }
+      ]
+    }
+  ]
+}

@@ -17,6 +17,7 @@ from werkzeug.serving import make_server
 from .editor import EditorBridge, create_editor_blueprint
 from .blocks.electrical import CATALOG, KEYWORDS, PORT, validate_diagram
 from .i18n import COOKIE, DEFAULT, current_language, language, messages, tr
+from .libraries import load_diagram
 from .mechanism import create_mechanism_blueprint
 from .projects import DesktopProjectStore, MAX_DIAGRAM_BYTES, ProjectStore, create_projects_blueprint
 from .simulations.results import create_results_blueprint
@@ -71,6 +72,13 @@ def _local_app() -> Flask:
     return app
 
 
+def _load_example(name: str) -> dict:
+    """Resolve a bundled project's libraries before inserting it into the editor."""
+    path = HERE / "examples" / name
+    diagram = load_diagram(path) if path.is_dir() else json.loads(path.with_suffix(".json").read_bytes())
+    return validate_diagram(diagram)
+
+
 def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001,
                *, mechanism_port: int = 5002, bridge: EditorBridge | None = None) -> Flask:
     desktop = isinstance(root, DesktopProjectStore)
@@ -85,7 +93,7 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
         name: {
             "domain": domain,
             "hasScreenshot": (HERE / "static" / "examples" / f"{name}.png").is_file(),
-            "diagram": validate_diagram(json.loads((HERE / "examples" / f"{name}.json").read_bytes())),
+            "diagram": _load_example(name),
         }
         for name, domain in (
             ("rlc", "electrical"), ("boost", "electrical"), ("three_phase_inverter", "electrical"),

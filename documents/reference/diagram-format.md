@@ -2,7 +2,7 @@
 
 [ドキュメント一覧](../README.md) · [Python API](python-api.md)
 
-プロジェクト直下の `diagram.json` に最上位の図を保存します。[ライブラリ](#サブシステムとポート)を使う場合は、内部の図をライブラリごとに保存します。ライブラリを展開した図のサイズ上限は 8 MiB です。**Example** から挿入できる [交流電源の直列RLC回路](../../src/python_modelica/examples/rlc.json)、[昇圧コンバータ](../../src/python_modelica/examples/boost.json)、[三相電圧形インバータ](../../src/python_modelica/examples/three_phase_inverter.json)、[物体の冷却](../../src/python_modelica/examples/cooling.json)、[ヒートシンク](../../src/python_modelica/examples/heatsink.json)、[質量とバネの振動](../../src/python_modelica/examples/mass_spring.json)、[回転軸のねじり振動](../../src/python_modelica/examples/torsional_spring.json)、[直方体の落下と衝突](../../src/python_modelica/examples/box_drop.json)、[二重振子](../../src/python_modelica/examples/double_pendulum.json)、[四節リンク](../../src/python_modelica/examples/four_bar.json)、[回転型倒立振子](../../src/python_modelica/examples/rotary_inverted_pendulum.json) も同じ形式です。
+プロジェクト直下の `diagram.json` に最上位の図を保存します。[ライブラリ](#サブシステムとポート)を使う場合は、内部の図をライブラリごとに保存します。ライブラリを展開した図のサイズ上限は 8 MiB です。**Example** から挿入できる [交流電源の直列RLC回路](../../src/python_modelica/examples/rlc.json)、[昇圧コンバータ](../../src/python_modelica/examples/boost.json)、[三相電圧形インバータ](../../src/python_modelica/examples/three_phase_inverter/diagram.json)、[物体の冷却](../../src/python_modelica/examples/cooling.json)、[ヒートシンク](../../src/python_modelica/examples/heatsink.json)、[質量とバネの振動](../../src/python_modelica/examples/mass_spring.json)、[回転軸のねじり振動](../../src/python_modelica/examples/torsional_spring.json)、[直方体の落下と衝突](../../src/python_modelica/examples/box_drop.json)、[二重振子](../../src/python_modelica/examples/double_pendulum.json)、[四節リンク](../../src/python_modelica/examples/four_bar.json)、[回転型倒立振子](../../src/python_modelica/examples/rotary_inverted_pendulum.json) も同じ形式です。
 
 ## バージョン 1 の構造
 

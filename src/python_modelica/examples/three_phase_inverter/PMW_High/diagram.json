@@ -1,0 +1,139 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "id": "22f3a627-bd79fece-f50bb384",
+      "type": "ConstantVoltage",
+      "name": "DC",
+      "x": -220,
+      "y": 0,
+      "rotation": 270,
+      "parameters": {
+        "V": 2.5
+      },
+      "controller": {
+        "write": [
+          "V"
+        ]
+      }
+    },
+    {
+      "id": "a72e8f89-1a7c13-e72a73b8",
+      "type": "TriangleGenerator",
+      "name": "Triangle",
+      "x": -20,
+      "y": 60,
+      "rotation": 0,
+      "parameters": {
+        "Vmax": 5,
+        "Vmin": 0,
+        "f": 10000
+      }
+    },
+    {
+      "id": "62713d4e-f85e7e0c-d317fa4e",
+      "type": "Comparator",
+      "name": "Cmp",
+      "x": 180,
+      "y": 60,
+      "rotation": 0,
+      "parameters": {
+        "Vref": 0,
+        "Vps": 15,
+        "Vns": 0,
+        "R": 1000,
+        "Vin": 5,
+        "f": 10
+      }
+    },
+    {
+      "id": "PWM1G",
+      "type": "Port",
+      "name": "G",
+      "x": 360,
+      "y": 60,
+      "rotation": 0,
+      "parameters": {},
+      "domain": "electrical"
+    },
+    {
+      "id": "PWM1E",
+      "type": "Port",
+      "name": "E",
+      "x": 360,
+      "y": -60,
+      "rotation": 0,
+      "parameters": {},
+      "domain": "electrical"
+    }
+  ],
+  "connections": [
+    {
+      "id": "729623e3-c0a5440f-a63b7d26",
+      "from": {
+        "block": "22f3a627-bd79fece-f50bb384",
+        "pin": "p"
+      },
+      "to": {
+        "block": "a72e8f89-1a7c13-e72a73b8",
+        "pin": "p"
+      }
+    },
+    {
+      "id": "f4636b08-6759ac2d-d459a4cf",
+      "from": {
+        "block": "a72e8f89-1a7c13-e72a73b8",
+        "pin": "n"
+      },
+      "to": {
+        "block": "62713d4e-f85e7e0c-d317fa4e",
+        "pin": "p"
+      }
+    },
+    {
+      "id": "8947daaf-e0589f7b-c9b41e2b",
+      "from": {
+        "block": "62713d4e-f85e7e0c-d317fa4e",
+        "pin": "out"
+      },
+      "to": {
+        "block": "PWM1G",
+        "pin": "p"
+      }
+    },
+    {
+      "id": "3d1ca89d-f911e03-5ee7b6d6",
+      "from": {
+        "block": "62713d4e-f85e7e0c-d317fa4e",
+        "pin": "ref"
+      },
+      "to": {
+        "block": "PWM1E",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 180,
+          "y": -60
+        }
+      ]
+    },
+    {
+      "id": "2bc70552-1204f070-6206f55b",
+      "from": {
+        "block": "22f3a627-bd79fece-f50bb384",
+        "pin": "n"
+      },
+      "to": {
+        "block": "62713d4e-f85e7e0c-d317fa4e",
+        "pin": "ref"
+      },
+      "points": [
+        {
+          "x": 180,
+          "y": -60
+        }
+      ]
+    }
+  ]
+}
