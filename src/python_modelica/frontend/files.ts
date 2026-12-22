@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { Canvas } from './canvas.js';
-import { config, emptyDiagram, model, RootDiagram, uniqueId } from './model.js';
+import { config, Diagram, emptyDiagram, model, RootDiagram, uniqueId } from './model.js';
 import { setPanelVisible } from './panels.js';
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
 
@@ -100,6 +100,10 @@ export class Files {
   get saveQueued() { return !!this.queuedSave; }
 
   constructor(private view: Canvas) {
+    model.fetchLibrary = async (path, name) => {
+      const result = await api<{ diagram: Diagram | null }>('projects/library?' + new URLSearchParams({ path, name }));
+      return result.diagram;
+    };
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file || this.pending) return;
@@ -153,6 +157,11 @@ export class Files {
     const queueRun = action === 'run' && this.pending === 'save' && !this.running;
     if (this.pending && !queueRun && !(this.running && ['save', 'saveAs', 'export'].includes(action))) return;
     document.querySelector<HTMLInputElement>('#inspector input:focus')?.blur();
+    // Ctrl+S may have just committed a path whose definition is still loading.
+    if (model.pendingLibrary) {
+      void model.pendingLibrary.then(ok => { if (ok) this.command(action); });
+      return;
+    }
     const invalid = document.querySelector<HTMLInputElement>('#inspector input:invalid');
     if (invalid && ['save', 'saveAs', 'export', 'run'].includes(action)) {
       setPanelVisible('properties', true);

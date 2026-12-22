@@ -34,6 +34,9 @@ function socket(kind: Domain | undefined, pin: string) {
     : `<rect ${cls} x="-4" y="-4" width="8" height="8"/>`;
 }
 
+const subsystemMark = 'M-10-9h9v9h-9ZM1 0h9v9H1ZM-1-4H5V0';
+const libraryMark = 'M-10-9h4V9h-4ZM-10-5h4M-4-6h4V9h-4ZM-4 5h4M1-8l4-1 5 17-4 1ZM5 5l4-1';
+
 export function preview(item: Kind | Block) {
   const type = typeof item === 'string' ? item : item.type;
   const block = typeof item === 'string' ? undefined : item;
@@ -43,9 +46,11 @@ export function preview(item: Kind | Block) {
     const { x, y } = pinOffset(type, pin);
     return `<g transform="translate(${x} ${-y})">${socket(type === 'Port' ? kind : domain(type, pin), pin)}</g>`;
   }).join('');
+  const image = block?.library ? `<path class="library-mark" transform="scale(3.4)" d="${libraryMark}"/>`
+    : shape(type, angle, { mini: true, parameters: block?.parameters, flipped: block?.flipped });
   return `<svg class="preview${hasSplitFrame(type) ? ' split-frame' : ''}${block?.flipped ? ' flipped' : ''}"
     data-domain="${kind ?? ''}" viewBox="${symbolViewBox(type)}" aria-hidden="true">
-    <g transform="rotate(${-angle})">${shape(type, angle, { mini: true, parameters: block?.parameters, flipped: block?.flipped })}${sockets}</g></svg>`;
+    <g transform="rotate(${-angle})">${image}${sockets}</g></svg>`;
 }
 
 function degrees(radians: number) {
@@ -132,6 +137,7 @@ interface Layout {
   minWidth: number;
   minHeight: number;
   hasTop: boolean;
+  markY: number;
   ports: Map<string, { port: Block; at: Point; direction: Point }>;
 }
 const layouts = new WeakMap<Block, Layout>();
@@ -176,7 +182,9 @@ export function subsystemLayout(block: Block): Layout {
       ports.set(port.id, { port, at: reflect(block, at), direction: reflect(block, direction) });
     });
   }
-  const layout = { width, height, minWidth, minHeight, hasTop: !!top.length, ports };
+  // Centre the symbol between the title and any top/bottom port labels.
+  const markY = (insetTop - insetBottom) / 2;
+  const layout = { width, height, minWidth, minHeight, hasTop: !!top.length, markY, ports };
   layouts.set(block, layout);
   return layout;
 }
@@ -328,13 +336,14 @@ function resizeHandles(width: number, height: number) {
 }
 
 function subsystemShape(b: Block, active: boolean, mini: boolean, handles: boolean) {
-  const { width, height, ports, hasTop } = subsystemLayout(b);
+  const { width, height, ports, hasTop, markY } = subsystemLayout(b);
   const nameLimit = Math.min(15, Math.floor((width - 12) / 10));
   const name = b.name.length > nameLimit ? b.name.slice(0, nameLimit - 1) + '…' : b.name;
   const connectors = Array.from(ports.values(), ({ port, at, direction }) => {
     const { x, y } = at;
     const dx = direction.x * leadLength, dy = direction.y * leadLength;
-    const labelLimit = direction.x ? Math.min(8, Math.floor((width / 2 - 14) / 7.5)) : 8;
+    const margin = Math.abs(-y - markY) < 18 ? 22 : 14;
+    const labelLimit = direction.x ? Math.min(8, Math.floor((width / 2 - margin) / 7.5)) : 8;
     const label = port.name.length > labelLimit ? port.name.slice(0, labelLimit - 1) + '…' : port.name;
     const anchor = direction.y ? 'middle' : x < 0 ? 'start' : 'end';
     const line = `<path class="symbol" d="M${x} ${-y}l${-dx} ${dy}"/>`;
@@ -344,10 +353,11 @@ function subsystemShape(b: Block, active: boolean, mini: boolean, handles: boole
     </g>`;
   }).join('');
   return `<g transform="translate(${b.x} ${-b.y})" class="block subsystem${b.commented ? ' commented' : ''}" data-id="${escape(b.id)}">
-    <title>${escape(b.name)} · ${labels.Subsystem}</title>
+    <title>${escape(b.name)} · ${labels.Subsystem}${b.library ? ' · ' + t('editor.library') + ' · ' + escape(b.library) : ''}</title>
     <rect class="subsystem-box" x="${-width / 2}" y="${-height / 2}" width="${width}" height="${height}" rx="8"/>
     ${mini ? '' : `
-      ${hasTop || width < 160 || height < 80 ? '' : `<path class="subsystem-mark" transform="${mirror(b)}" d="M-10-9h9v9h-9ZM1 0h9v9H1ZM-1-4H5V0"/>`}
+      <path class="${b.library ? 'library-mark' : 'subsystem-mark'}" transform="${mirror(b)}translate(0 ${markY})"
+            d="${b.library ? libraryMark : subsystemMark}"/>
       <rect class="body${active ? ' selected' : ''}" x="${-width / 2 - 5}" y="${-height / 2 - 5}"
             width="${width + 10}" height="${height + 10}" rx="10"/>
       <text class="block-name" text-anchor="middle" y="${-height / 2 + (hasTop ? 44 : -16)}">${escape(name)}</text>`}

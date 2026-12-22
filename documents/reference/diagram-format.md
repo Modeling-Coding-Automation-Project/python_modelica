@@ -2,7 +2,7 @@
 
 [ドキュメント一覧](../README.md) · [Python API](python-api.md)
 
-プロジェクトごとに1つの `diagram.json` にブロック図を保存します。1ファイルの上限は 8 MiB です。**Example** から挿入できる [交流電源の直列RLC回路](../../src/python_modelica/examples/rlc.json)、[昇圧コンバータ](../../src/python_modelica/examples/boost.json)、[三相電圧形インバータ](../../src/python_modelica/examples/three_phase_inverter.json)、[物体の冷却](../../src/python_modelica/examples/cooling.json)、[ヒートシンク](../../src/python_modelica/examples/heatsink.json)、[質量とバネの振動](../../src/python_modelica/examples/mass_spring.json)、[回転軸のねじり振動](../../src/python_modelica/examples/torsional_spring.json)、[直方体の落下と衝突](../../src/python_modelica/examples/box_drop.json)、[二重振子](../../src/python_modelica/examples/double_pendulum.json)、[四節リンク](../../src/python_modelica/examples/four_bar.json)、[回転型倒立振子](../../src/python_modelica/examples/rotary_inverted_pendulum.json) も同じ形式です。
+プロジェクト直下の `diagram.json` に最上位の図を保存します。[ライブラリ](#サブシステムとポート)を使う場合は、内部の図をライブラリごとに保存します。ライブラリを展開した図のサイズ上限は 8 MiB です。**Example** から挿入できる [交流電源の直列RLC回路](../../src/python_modelica/examples/rlc.json)、[昇圧コンバータ](../../src/python_modelica/examples/boost.json)、[三相電圧形インバータ](../../src/python_modelica/examples/three_phase_inverter.json)、[物体の冷却](../../src/python_modelica/examples/cooling.json)、[ヒートシンク](../../src/python_modelica/examples/heatsink.json)、[質量とバネの振動](../../src/python_modelica/examples/mass_spring.json)、[回転軸のねじり振動](../../src/python_modelica/examples/torsional_spring.json)、[直方体の落下と衝突](../../src/python_modelica/examples/box_drop.json)、[二重振子](../../src/python_modelica/examples/double_pendulum.json)、[四節リンク](../../src/python_modelica/examples/four_bar.json)、[回転型倒立振子](../../src/python_modelica/examples/rotary_inverted_pendulum.json) も同じ形式です。
 
 ## バージョン 1 の構造
 
@@ -17,7 +17,7 @@
 }
 ```
 
-ブロックと配線の `id` には、空白以外の文字を含む印字可能な文字列を使います。サブシステム内部も含め、プロジェクト全体でブロックと配線の `id` を一意にします。ブロック名は同じ `blocks` 配列の中で、物理部品、サブシステム、ポートを通じて一意にします。
+ブロックと配線の `id` には、空白以外の文字を含む印字可能な文字列を使います。各ファイル内で、サブシステム内部も含めてブロックと配線の `id` を一意にします。読み込み時にライブラリを展開し、プロジェクト全体で `id` が重複しないように割り当てます。ブロック名は同じ `blocks` 配列の中で、物理部品、サブシステム、ポートを通じて一意にします。
 
 ## シミュレーション設定
 
@@ -376,11 +376,24 @@ IGBT の回転前の端子は、上がコレクタ `C`、左がゲート `G`、�
 
 ## サブシステムとポート
 
-`Subsystem` は内部の図を `diagram` に持ちます。内部の図は `version`、`blocks`、`connections` の3項目で構成し、さらにサブシステムを含められます。`settings` と `controller_code` はルートでのみ指定します。
+`Subsystem` の内部の図は `version`、`blocks`、`connections` の3項目で構成し、さらにサブシステムを含められます。`settings` と `controller_code` はルートでのみ指定します。[タイプの選択](../guides/editor.md#サブシステムの内部をライブラリで共有する)によって保存先が決まります。
+
+| タイプ | プロジェクトに保存する `Subsystem` の項目 |
+| --- | --- |
+| ノーマル | `diagram` に内部の図を保存します。 |
+| ライブラリ | `library` に参照先のフォルダの相対パスを保存し、`diagram` は省略します。例えば `"name": "PWM6", "library": "./PWM_Low"` は `PWM_Low/diagram.json` を参照します。 |
+
+ライブラリの中から参照する場合も、相対パスの起点はプロジェクト直下です。`PWM_Low` と `./PWM_Low` は同じ定義を参照します。区切りには `/` または `\`（JSON 内では `\\`）を使えます。フォルダ名は日本語、途中の空白、ハイフン、数字で始まる名前にも対応します。
+
+各フォルダ名に [Windows の禁止文字・予約名](https://learn.microsoft.com/ja-jp/windows/win32/fileio/naming-a-file) や末尾の空白・ピリオドは使えません。絶対パス、親ディレクトリへの移動、空の階層、`__pycache__`、シンボリックリンク、ライブラリの循環参照も禁止しています。
+
+**File → JSON を書き出す** で作成したファイルや Python API の `ProjectStore.load()` が返す図には、各参照元の `library` と展開済みの `diagram` が両方入ります。同じライブラリを参照する内部の図は、ブロックと配線の ID を除いて同じ内容にします。
 
 サイズを手動で変更した場合は、`Subsystem` に `width` と `height` を対で保存します。どちらも `x`、`y` と同じ座標系の正の有限値で、本体を回転する前の幅と高さです。両方を省略すると自動でサイズが決まります。表示時には端子の数や向きに応じて最小サイズが適用されます。
 
-`Port`（`Modelica.Blocks.Routing.Port`）はサブシステム内にのみ配置できます。下位ではポートの端子 `p`、上位ではサブシステムの端子としてそのポートの `id` を参照します。ポートの `domain` は `electrical`（電気）、`threePhase`（三相交流）、`thermal`（熱）、`translational`（並進運動）、`rotational`（回転運動）、`multibody`（マルチボディ）のいずれかです。未接続のときや未確定のポート同士だけをつないでいる間は省略できます。物理部品の端子につなぐと、階層をまたいでつながっているポートすべてに同じドメインを設定します。
+`Port`（`Modelica.Blocks.Routing.Port`）はサブシステム内にのみ配置できます。下位ではポートの端子 `p` を使います。上位の配線では `block` にサブシステムの `id`、`pin` に内部の `Port` の `id` を指定します。ライブラリを参照する場合、プロジェクトに保存する `pin` は参照先の `diagram.json` にある `Port` の `id` です。
+
+ポートの `domain` は `electrical`（電気）、`threePhase`（三相交流）、`thermal`（熱）、`translational`（並進運動）、`rotational`（回転運動）、`multibody`（マルチボディ）のいずれかです。未接続のときや未確定のポート同士だけをつないでいる間は省略できます。物理部品の端子につなぐと、階層をまたいでつながっているポートすべてに同じドメインを設定します。
 
 外部端子の向きは `Port` の回転と左右反転に、親の `Subsystem` の回転と左右反転を順に適用して決めます。左右反転は角度 $a$ を $180°-a$ に写します。角度は 360° 周期です。0° は右辺、90° は上辺、180° は左辺、270° は下辺です。
 

@@ -15,17 +15,19 @@ from tempfile import TemporaryDirectory
 
 from flask import Blueprint, request
 
-from .blocks.electrical import validate_diagram
+from .blocks.electrical import validate_diagram, validate_subsystem
 from .blocks.physical import render_physical_module
 from .codegen import diagram_bytes, render_runner
 from .controller_codegen import render_controller
 from .editor import EditorBridge
 from .i18n import language, tr
+from .libraries import (
+    MAX_DIAGRAM_BYTES, is_library, library_path, load_diagram, read_diagrams, read_library, split_diagram,
+)
 from .simulations.controller import controller_spec
 from .simulations.progress import PROGRESS_ENV, RESULT_ENV, RunProgress
 from .validation import validate_camera
 
-MAX_DIAGRAM_BYTES = 8 * 1024 * 1024
 _FILENAME = "diagram.json"
 _MODULE = "diagram_to_sympy_physical.py"
 _RUNNER = "run.py"
@@ -58,28 +60,18 @@ def _encode(diagram: dict) -> bytes:
     return raw
 
 
-def _snapshot(path: str, diagram: dict) -> dict:
-    raw = diagram_bytes(diagram, include_camera=False)
-    return {"path": path, "diagram": diagram, "revision": hashlib.sha256(raw).hexdigest()}
-
-
-def _read(folder: Path) -> bytes:
-    path = folder / _FILENAME
-    if path.is_symlink() or not path.is_file():
-        raise FileNotFoundError(path)
-    with path.open("rb") as file:
-        raw = file.read(MAX_DIAGRAM_BYTES + 1)
-    _check_size(raw)
-    return raw
+def _snapshot(path: str, diagram: dict, packed=None) -> dict:
+    # Hash the stored graph. Per-instance IDs in the editor can differ after reopening.
+    root, definitions = packed if packed is not None else split_diagram(diagram)
+    digest = hashlib.sha256(diagram_bytes(root, include_camera=False))
+    if definitions:
+        digest.update(diagram_bytes(dict(sorted(definitions.items()))))
+    return {"path": path, "diagram": diagram, "revision": digest.hexdigest()}
 
 
 def _load(folder: Path, path: str) -> dict:
-    raw = _read(folder)
-    try:
-        data = json.loads(raw)
-    except (ValueError, RecursionError) as error:
-        raise ValueError(tr("server.diagramRead")) from error
-    return _snapshot(path, validate_diagram(data))
+    data, root, definitions = read_diagrams(folder, max_bytes=MAX_DIAGRAM_BYTES)
+    return _snapshot(path, validate_diagram(data), (root, definitions))
 
 
 def _read_controller(folder: Path) -> str | None:
@@ -111,6 +103,7 @@ def _write(folder: Path, raw: bytes, source_folder: Path | None = None, *, view_
         if path.is_symlink() or (path.exists() and not path.is_file()):
             raise ValueError(tr("server.targetNotFile", name=name))
     diagram = json.loads(raw)
+    root, definitions = split_diagram(diagram)
     spec = controller_spec(diagram)
     original = _read_controller(folder) if spec is not None else None
     if source_folder is not None and original is not None:
@@ -133,26 +126,50 @@ def _write(folder: Path, raw: bytes, source_folder: Path | None = None, *, view_
         stage = Path(staging)
         previous = stage / "previous"
         previous.mkdir()
-        _stage_diagram(stage, raw, folder / _FILENAME if view_only else None)
-        for name, source in generated.items():
-            (stage / name).write_bytes(source.encode("utf-8"))
-            (stage / name).chmod(0o700 if name == _RUNNER else 0o600)
-            if (folder / name).exists():
-                shutil.copy2(folder / name, previous / name, follow_symlinks=False)
-        replaced = []
+        _stage_diagram(stage, _encode(root), folder / _FILENAME if view_only else None)
+        files = {Path(name): source.encode("utf-8") for name, source in generated.items()}
+        for name, definition in definitions.items():
+            target = library_path(folder, name)
+            content = _encode(definition)
+            if target.exists():
+                # Never replace a nested project or an unrelated JSON document.
+                current, _ = read_library(folder, name)
+                if diagram_bytes(current) == content:
+                    continue
+            files[target.relative_to(folder)] = content
+        pending = stage / "pending"
+        pending.mkdir()
+        for relative, content in files.items():
+            temporary = pending / relative
+            temporary.parent.mkdir(parents=True, exist_ok=True)
+            temporary.write_bytes(content)
+            temporary.chmod(0o700 if relative == Path(_RUNNER) else 0o600)
+            if (folder / relative).exists():
+                (previous / relative).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(folder / relative, previous / relative, follow_symlinks=False)
+        replaced, created = [], []
         try:
-            for name in generated:
-                if name == _CONTROLLER and _read_controller(folder) != original:
+            for relative in files:
+                if relative == Path(_CONTROLLER) and _read_controller(folder) != original:
                     raise RevisionConflict(tr("server.controllerModified"))
-                os.replace(stage / name, folder / name)
-                replaced.append(name)
+                target = folder / relative
+                directory = folder
+                for part in relative.parts[:-1]:
+                    directory /= part
+                    if not directory.exists():
+                        directory.mkdir()
+                        created.append(directory)
+                os.replace(pending / relative, target)
+                replaced.append(relative)
             os.replace(stage / _FILENAME, folder / _FILENAME)
         except (OSError, RevisionConflict, ValueError):
-            for name in reversed(replaced):
-                if (previous / name).exists():
-                    os.replace(previous / name, folder / name)
+            for relative in reversed(replaced):
+                if (previous / relative).exists():
+                    os.replace(previous / relative, folder / relative)
                 else:
-                    (folder / name).unlink()
+                    (folder / relative).unlink()
+            for directory in reversed(created):
+                directory.rmdir()
             raise
 
 
@@ -191,7 +208,7 @@ class ProjectStore:
     def folders(self, path: str = "") -> dict:
         def is_project(folder: Path) -> bool:
             file = folder / _FILENAME
-            return not file.is_symlink() and file.is_file()
+            return not file.is_symlink() and file.is_file() and not is_library(folder)
 
         current = self._directory(path)
         with self._lock:
@@ -209,7 +226,7 @@ class ProjectStore:
         return self._project_folders(_RESULT)
 
     def diagram_folders(self):
-        return self._project_folders(_FILENAME)
+        return ((path, folder) for path, folder in self._project_folders(_FILENAME) if not is_library(folder))
 
     def _project_folders(self, filename):
         for entry in self.root.rglob(filename):
@@ -251,7 +268,22 @@ class ProjectStore:
             return _snapshot(self._created_path(folder), diagram)
 
     def load(self, path: str) -> dict:
-        return _load(self._directory(path), path)
+        with self._lock:
+            return _load(self._directory(path), path)
+
+    def library_names(self, path: str) -> list[str]:
+        with self._lock:
+            folder = self._directory(path)
+            return sorted(f.parent.relative_to(folder).as_posix() for f in folder.rglob(_FILENAME)
+                          if f.parent != folder and is_library(f.parent))
+
+    def load_library(self, path: str, name: str) -> dict | None:
+        with self._lock:
+            folder = self._directory(path)
+            self.load(path)
+            if not library_path(folder, name).exists():
+                return None
+            return validate_subsystem(load_diagram(folder, library=name))
 
     def save(self, path: str, diagram: dict, revision: str, *, camera: dict | None = None) -> dict:
         folder = self._directory(path)
@@ -276,10 +308,11 @@ class ProjectStore:
             raise ValueError(tr("server.chooseProject"))
         folder = self._directory(path)
         with self._lock:
-            diagram = _load(folder, path)["diagram"]
-            if diagram.get("camera") == camera:
+            data, root, _ = read_diagrams(folder, max_bytes=MAX_DIAGRAM_BYTES)
+            validate_diagram(data)
+            if root.get("camera") == camera:
                 return
-            raw = _encode({**diagram, "camera": camera})
+            raw = _encode({**root, "camera": camera})
             with TemporaryDirectory(dir=folder) as staging:
                 stage = Path(staging)
                 _stage_diagram(stage, raw, folder / _FILENAME)
@@ -451,6 +484,11 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
     def folders():
         return store.folders(request.args.get("path", "")), 200, {"Cache-Control": "no-store"}
 
+    @api.get("/projects/library")
+    def library():
+        diagram = store.load_library(request.args.get("path"), request.args.get("name", ""))
+        return {"diagram": diagram}, 200, {"Cache-Control": "no-store"}
+
     @api.get("/projects")
     def load():
         return store.load(request.args.get("path"))
@@ -464,8 +502,9 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
         view = bridge.cameras.latest("camera-request", path=path) if bridge and path else None
         camera = view["camera"] if view else None
         if request.method == "POST":
-            return store.create(body.get("parent"), body.get("name"), body.get("diagram"),
-                                source_path=path, camera=camera), 201
+            created = store.create(body.get("parent"), body.get("name"), body.get("diagram"),
+                                   source_path=path, camera=camera)
+            return created, 201
         return store.save(path, body.get("diagram"), body.get("revision"), camera=camera)
 
     @api.get("/projects/progress")

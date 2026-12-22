@@ -5,6 +5,7 @@ import re
 from textwrap import dedent, indent
 
 from ..i18n import tr
+from ..libraries import check_library_name, split_diagram
 from ..simulations.settings import validate_settings
 from ..validation import check_fields, check_number, validate_camera
 from . import multibody
@@ -403,7 +404,9 @@ def _validate_block(block, used_ids, names):
     if kind == "Subsystem":
         # Automatic sizing omits both dimensions. A resized box stores both.
         size = {"width", "height"} if "width" in block or "height" in block else set()
-        check_fields(block, required | {"diagram"} | size, tr("server.block"), optional=flags)
+        check_fields(block, required | {"diagram"} | size, tr("server.block"), optional=flags | {"library"})
+        if "library" in block:
+            check_library_name(block["library"])
         for field in size:
             check_number(block[field], tr("server.parameter", name=block["name"], field=field))
             if block[field] <= 0:
@@ -513,6 +516,16 @@ def _validate_connections(connections, block_pins, used_ids):
 def validate_diagram(data: object) -> dict:
     """Return a validated diagram unchanged, or raise ValueError."""
     _validate_level(data, set(), root=True)
+    if any("diagram" in b for b in data["blocks"]):
+        # Imported diagrams may include several expanded copies of one definition.
+        split_diagram(data)
+    return data
+
+
+def validate_subsystem(data: object) -> dict:
+    """Check a project-local definition, allowing Port blocks at its boundary."""
+    _validate_level(data, set())
+    split_diagram(data)
     return data
 
 

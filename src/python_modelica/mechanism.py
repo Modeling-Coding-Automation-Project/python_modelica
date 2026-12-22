@@ -2,7 +2,6 @@
 
 from functools import lru_cache
 import hashlib
-import stat
 
 from flask import Blueprint, request
 import numpy as np
@@ -16,7 +15,7 @@ from .projects import ProjectStore
 from .validation import validate_camera
 from .simulations.contact import contact_shapes
 from .simulations.multibody import MultibodySystem
-from .simulations.results import _metadata, _SeriesCache
+from .simulations.results import _diagram_version, _metadata, _SeriesCache
 from .simulations.settings import DEFAULT_GRAVITY
 from .simulations.spatial import _rotation
 
@@ -194,12 +193,11 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
         entries = []
         for path, folder in store.diagram_folders():
             try:
-                info = (folder / "diagram.json").lstat()
-                version = (info.st_mtime_ns, info.st_ino, info.st_size)
-                if stat.S_ISREG(info.st_mode) and has_body(path, version):
+                version = _diagram_version(folder)
+                if has_body(path, version):
                     result = _results(path, folder)
-                    updated = (folder / "result.npz").lstat() if result else info
-                    entries.append((updated.st_mtime_ns, path))
+                    updated = (folder / "result.npz").lstat().st_mtime_ns if result else max(version)[0]
+                    entries.append((updated, path))
             except (OSError, ValueError):
                 continue
         return [path for _, path in sorted(entries, reverse=True)]

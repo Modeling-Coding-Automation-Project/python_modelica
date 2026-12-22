@@ -161,6 +161,8 @@ python work/my_elec/run.py
 
 `runner` は `sympy_physical_simulator.py` がないとき、または `diagram.json` のモデル情報や `diagram_to_sympy_physical.py` が変わったときに数値モデルを自動生成します。[機構ビューアの視点](diagram-format.md#機構ビューアの視点)だけを変更した場合は、生成済みの数値式を再利用します。[設定した間隔](#結果の記録)で結果を記録し、`result.npz` に保存します。コマンドで実行すると終了時刻、計算点数、各変数の最終値も表示します。
 
+[ライブラリ](diagram-format.md#サブシステムとポート)を参照するプロジェクトでは、参照先の `diagram.json` の変更も自動生成の対象です。数値モデルの生成時に、展開した図から物理式を一時生成するため、保存済みの `diagram_to_sympy_physical.py` に加えた手編集は反映されません。JSON を直接編集して Controller の入出力を変えた場合は、実行前にエディターでプロジェクトを開いて保存し、`controller.py` を更新してください。
+
 内部の部品の計算結果にはサブシステム名が付きます。例えば可視化画面での `LoadA.R1.i` は、Python では `result.variables["LoadA.R1_i"]`、`result.npz` ではキー `LoadA.R1_i` に対応します。可視化には図の階層と一致する信号名が必要です。
 
 全時刻の結果を使う場合は、リポジトリのルートで次のコードを実行します。

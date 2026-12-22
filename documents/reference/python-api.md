@@ -88,3 +88,5 @@ sample = Path("src/python_modelica/examples/boost.json")
 diagram = validate_diagram(json.loads(sample.read_text(encoding="utf-8")))
 print(len(diagram["connections"]))  # 11
 ```
+
+サブシステムを[ライブラリ化](diagram-format.md#サブシステムとポート)したプロジェクトでは、`ProjectStore(Path("work")).load("my_model")["diagram"]` で参照先まで展開・検証した図を取得できます。`ProjectStore` は `src.python_modelica` からインポートします。直下の `diagram.json` 単体には参照先の内部配線は含まれません。

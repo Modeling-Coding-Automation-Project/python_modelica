@@ -2,7 +2,6 @@
 
 from dataclasses import dataclass
 from hashlib import sha256
-import json
 import math
 import os
 from pathlib import Path
@@ -13,18 +12,21 @@ import numpy as np
 
 from .. import codegen
 from ..i18n import tr
+from ..libraries import load_diagram
 from .progress import PROGRESS_ENV, RESULT_ENV, RunProgress
 from .sampling import IntervalSamples
 from .settings import count_steps
 
 
-def project_signature(folder: Path) -> str:
+def project_signature(folder: Path, *, diagram: dict | None = None) -> str:
     """Identify the saved equations and settings, independently of file timestamps."""
     digest = sha256(b"python-modelica-simulator-v4\0")
     if codegen.EMBEDDED:
         # Rebuild a simulator that still refers to a source checkout.
         digest.update(b"embedded\0")
-    diagram = json.loads((folder / "diagram.json").read_bytes())
+    # Referenced subsystem definitions can change without touching the root.
+    if diagram is None:
+        diagram = load_diagram(folder)
     digest.update(codegen.diagram_bytes(diagram, include_camera=False))
     digest.update(b"\0")
     digest.update((folder / "diagram_to_sympy_physical.py").read_bytes())

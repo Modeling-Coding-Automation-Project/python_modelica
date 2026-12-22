@@ -18,11 +18,23 @@ from ..blocks.electrical import (
 from ..blocks.multibody import QUATERNION, VARIABLES, signal_keys
 from ..editor import EditorBridge, event_response
 from ..i18n import tr
+from ..libraries import library_files
 from ..projects import ProjectStore, RevisionConflict, _load
 
 CHUNK_SAMPLES = 65_536  # 512 KiB of Float64 data
 _CACHE_BYTES = 256 * 1024 * 1024
 _CACHE_ENTRIES = 256
+
+
+def _diagram_version(folder):
+    """Track the files contributing to the model, including nested libraries."""
+    def version(file):
+        info = file.lstat()
+        if not stat.S_ISREG(info.st_mode):
+            raise FileNotFoundError(file)
+        return info.st_mtime_ns, info.st_ino, info.st_size
+
+    return (version(folder / "diagram.json"), *(version(file) for file in library_files(folder)))
 
 
 @lru_cache(maxsize=256)
@@ -34,15 +46,15 @@ def _model_revision(folder, file_version):
 
 def _metadata(path, folder):
     result = (folder / "result.npz").lstat()
-    diagram = (folder / "diagram.json").lstat()
-    if not stat.S_ISREG(result.st_mode) or not stat.S_ISREG(diagram.st_mode):
+    if not stat.S_ISREG(result.st_mode):
         raise FileNotFoundError
-    model = _model_revision(folder, (diagram.st_mtime_ns, diagram.st_ino, diagram.st_size))
+    version = _diagram_version(folder)
+    updated = max(version)[0]
+    model = _model_revision(folder, version)
     return result.st_mtime_ns, {
         "path": path,
-        "revision": (f"{result.st_mtime_ns}-{result.st_ino}-{result.st_size}-"
-                     f"{diagram.st_mtime_ns}-{model}"),
-        "stale": diagram.st_mtime_ns > result.st_mtime_ns,
+        "revision": f"{result.st_mtime_ns}-{result.st_ino}-{result.st_size}-{updated}-{model}",
+        "stale": updated > result.st_mtime_ns,
     }
 
 

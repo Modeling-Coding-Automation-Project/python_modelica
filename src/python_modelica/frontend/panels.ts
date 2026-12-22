@@ -3,6 +3,7 @@ import { Canvas, coordinates } from './canvas.js';
 import { activeConnections, connectedTerminals } from './connectivity.js';
 import { preview } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
+import { validLibraryPath } from './subsystem-libraries.js';
 import { blockNames, bodyShapes, isMultibodyInterface, isThreePhaseMotor, multibodyKinds } from './symbols.js';
 import { Block, catalog, config, displayQuantity, domain, domainCategories, Kind, labels, model, pinDomain, pins, propertyUnit, symbolDomain, Terminal } from './model.js';
 import { $, escape, icon, toast } from './ui.js';
@@ -572,6 +573,23 @@ function editController(block: Block, input: HTMLInputElement) {
   model.update(next, false);
 }
 
+function subsystemFields(block: Block) {
+  const libraryName = block.library ? `
+    <label>${caption('editor.subsystem.libraryName')}
+      <span class="input"><input id="library-name" type="text" autocomplete="off" spellcheck="false"
+        placeholder="./PWM_Low" value="${escape(block.library)}" title="${escape(block.library)}/diagram.json"></span>
+    </label>
+    <p class="initial-note">${caption('editor.subsystem.shared')}</p>` : '';
+  return `<label>${caption('editor.subsystem.type')}
+    <span class="input solver">
+      <select id="subsystem-type">
+        <option value="normal" data-i18n="editor.normal">${t('editor.normal')}</option>
+        <option value="library" data-i18n="editor.library">${t('editor.library')}</option>
+      </select>${icon('down')}
+    </span>
+  </label>${libraryName}`;
+}
+
 function details(b: Block) {
   if (b.diagram) {
     return `<button class="secondary open-subsystem" data-action="enter-subsystem">
@@ -603,6 +621,7 @@ function fields(b: Block) {
     </div>
     ${comment ? `<p class="comment-note">${caption(comment)}</p>` : ''}
     <label>${caption('editor.name')}<input id="block-name" type="text" autocomplete="off" spellcheck="false" value="${b.name}"></label>
+    ${b.diagram ? subsystemFields(b) : ''}
     ${pinHint}
   </section>` + details(b)
     + section('editor.position', `<div class="position">
@@ -656,6 +675,16 @@ export function renderInspector() {
     </section>`;
   } else if (block) {
     el.innerHTML = fields(block);
+    if (block.diagram) {
+      const type = $<HTMLSelectElement>('#subsystem-type');
+      type.value = block.library ? 'library' : 'normal';
+      type.onchange = () => {
+        const current = model.block;
+        if (current?.id !== block.id) return;
+        const name = validLibraryPath(current.name) ? current.name : current.name + '_';
+        model.setLibrary(type.value === 'library' ? name : undefined);
+      };
+    }
     const port = el.querySelector<HTMLSelectElement>('[data-port-domain]');
     if (port) {
       port.value = block.domain ?? '';
@@ -750,7 +779,10 @@ export function renderInspector() {
       try {
         const current = model.block;
         if (input.dataset.setting) editSetting(input);
-        else if (current && current.id === block?.id) {
+        else if (input.id === 'library-name' && current?.id === block?.id) {
+          if (!validLibraryPath(input.value)) throw new InputError('editor.invalid.libraryPath');
+          model.setLibrary(input.value);
+        } else if (current && current.id === block?.id) {
           const next = edited(current, input);
           const param = input.dataset.param;
           if (current.type === 'Comparator' && param) {

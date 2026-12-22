@@ -3,7 +3,6 @@
 import argparse
 from dataclasses import asdict, fields
 from functools import partial
-import json
 import math
 from operator import getitem
 from pathlib import Path
@@ -24,10 +23,12 @@ from ..blocks.diode_symbolic import (
 from ..blocks.electrical import AC_MOTOR_MEASUREMENTS, COMPONENTS, validate_diagram, validate_parameters
 from ..blocks.igbt import igbt_current, igbt_gaps
 from ..blocks.multibody import INTERFACES, VARIABLES as FRAME_VARIABLES, interface_joint
+from ..blocks.physical import render_physical_module
 from ..blocks.radiation import radiation_temperatures
 from ..blocks.radiation_symbolic import _RadiationTemperatures, isolate_radiation
 from ..codegen import render_module
 from ..i18n import tr
+from ..libraries import library_files, load_diagram
 from .controller import ControllerSpec, controller_spec
 from .pulse import advance_pulsed, comparator_input, pulse_level, triangle_level
 from .runner import SimulationResult, project_signature, record
@@ -807,12 +808,17 @@ def generate_simulator(project: str | Path) -> Path:
     for file in (module, diagram, target):
         if file.is_symlink() or (file.exists() and not file.is_file()):
             raise ValueError(tr("server.regularFile", name=file.name))
-    signature = project_signature(folder)
-    data = validate_diagram(json.loads(diagram.read_text(encoding="utf-8")))
+    data = validate_diagram(load_diagram(folder))
+    signature = project_signature(folder, diagram=data)
     settings = SimulationSettings(**data["settings"])
-    model = runpy.run_path(str(module))["DiagramToSympyPhysical"]()
-    source = _simulator_source(folder, model, settings, signature, controller_spec(data))
     with TemporaryDirectory(dir=folder) as staging:
+        if library_files(folder):
+            # A library may have been edited since the project was saved. Build
+            # from the same expanded snapshot as the controller and signature.
+            module = Path(staging) / module.name
+            module.write_text(render_physical_module(data, project_name=folder.name), encoding="utf-8")
+        model = runpy.run_path(str(module))["DiagramToSympyPhysical"]()
+        source = _simulator_source(folder, model, settings, signature, controller_spec(data))
         temporary = Path(staging) / target.name
         temporary.write_bytes(source.encode("utf-8"))
         temporary.chmod(0o600)
