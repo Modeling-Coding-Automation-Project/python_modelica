@@ -69,6 +69,7 @@ def test_library_order_types_and_units():
     ] + [
         ("Modelica.Electrical.SemiconductorsAndConverters.MOSFET", "Q"),
         ("Modelica.Electrical.SemiconductorsAndConverters.IGBT", "IGBT"),
+        ("Modelica.Electrical.SemiconductorsAndConverters.Thyristor", "Th"),
         ("Modelica.Electrical.Servomechanisms.DCMotor", "Motor"),
         ("Modelica.ThreePhase.Basic.GroundedNeutral", "GroundedNeutral"),
         ("Modelica.ThreePhase.Basic.PhasePermute", "PhasePermute"),
@@ -118,6 +119,7 @@ def test_library_order_types_and_units():
     assert units["Vac"] == ["V", "Hz", "rad"] and units["Iac"] == ["A", "Hz", "rad"]
     assert units["Pulse"] == ["V", "Hz", ""] and units["Q"] == ["V", "Ω", "S"]
     assert units["IGBT"] == ["V", "S"]
+    assert units["Th"] == ["V", "V", "V", "A", "A", "V", "A", "s", "s", "V", "", "V"]
     assert units["Triangle"] == ["V", "V", "Hz"]
     assert units["OpAmp"] == [] and units["Cmp"] == ["V", "V", "V", "Ω", "V", "Hz"]
     assert units["Motor"] == ["Ω", "H", "N·m/A", "kg·m²", "s", ""]
@@ -171,6 +173,9 @@ def test_one_port_branch_and_bends(diagram):
         "Comparator": {"Vref": 0, "Vps": 15, "Vns": -15, "R": 1000, "Vin": 5, "f": 10},
         "MOSFET": {"Vth": 2.5, "Ron": 0.01, "Goff": 1e-8},
         "IGBT": {"Vth": 6, "Goff": 1e-5},
+        "Thyristor": {"VDRM": 100, "VRRM": 100, "VTM": 1.7, "IH": 6e-3, "ITM": 25,
+                      "VGT": 0.7, "IGT": 5e-3, "TON": 1e-6, "TOFF": 15e-6,
+                      "Vt": 0.04, "Nbv": 0.74, "vRef": 0.65},
         "DCMotor": {"R": 10, "L": 0.2, "k": 1, "J": 1, "timeConstant": 0, "delaySteps": 0},
         "PMSM": {"N": 6, "psiM": 0.03, "Ld": 0.00022, "Lq": 0.00022, "L0": 0.00016,
                  "Rs": 0.013, "J": 0.01, "B": 0, "theta0": 0},
@@ -278,6 +283,9 @@ def test_pin_domains_and_initial_defaults():
         elif prefix == "IGBT":
             pins = {"C": "electrical", "G": "electrical", "E": "electrical"}
             initial = {"v": 0, "i": 0}
+        elif prefix == "Th":
+            pins = dict.fromkeys(("A", "G", "K"), "electrical")
+            initial = dict(v=0, i=0, vGK=0, iGK=0, vControl=0)
         elif prefix in ("OpAmp", "Cmp"):
             pins = dict.fromkeys(("p", "n", "out") if prefix == "OpAmp" else ("p", "out", "ref"), "electrical")
             initial = {"v": 0, "i": 0}
@@ -400,6 +408,17 @@ def test_invalid_comparator_parameters(diagram, invalid):
 @pytest.mark.parametrize("invalid", [{"Vth": -1}, {"Goff": -1}, {"Ron": 1}])
 def test_invalid_igbt_parameters(diagram, invalid):
     block = next(b for b in diagram["blocks"] if b["id"] == "IGBT")
+    block["parameters"].update(invalid)
+    with pytest.raises(ValueError, match=block["name"]):
+        validate_diagram(diagram)
+
+
+@pytest.mark.parametrize("invalid", [
+    {"VDRM": 0}, {"VRRM": 0}, {"VTM": 0.7}, {"IH": 0}, {"ITM": 0}, {"IGT": 0},
+    {"VGT": 0.65}, {"vRef": 0}, {"vRef": 0.8}, {"TON": 0}, {"TOFF": 0}, {"Vt": 0}, {"Nbv": 0},
+])
+def test_invalid_thyristor_parameters(diagram, invalid):
+    block = next(b for b in diagram["blocks"] if b["id"] == "Th")
     block["parameters"].update(invalid)
     with pytest.raises(ValueError, match=block["name"]):
         validate_diagram(diagram)

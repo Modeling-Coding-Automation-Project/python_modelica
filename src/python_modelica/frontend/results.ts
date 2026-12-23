@@ -43,11 +43,11 @@ export function traces(signal: Signal): Signal[] {
 export const nameOf = (s: Signal) => s.block + '.' + s.quantity;
 export const withUnit = (label: string, unit: string) => unit ? label + ' [' + unit + ']' : label;
 export function hasNamedSignals(s: Signal) {
-  return s.type === 'Transformer' || s.type === 'ContactForce' || isThreePhaseMotor(s.type);
+  return s.type === 'Transformer' || s.type === 'Thyristor' || s.type === 'ContactForce' || isThreePhaseMotor(s.type);
 }
 export function quantityKey(s: Signal, relative = s.difference) {
   if (s.parameter) return `editor.parameter.${s.type}.${s.quantity}`;
-  if (hasNamedSignals(s) && !['phi', 'w', 'tau'].includes(s.quantity)) return 'editor.controller.' + s.quantity;
+  if (hasNamedSignals(s) && !['v', 'i', 'phi', 'w', 'tau'].includes(s.quantity)) return 'editor.controller.' + s.quantity;
   const q = quantities[s.unit];
   return relative && 'relative' in q ? q.relative : q.label;
 }

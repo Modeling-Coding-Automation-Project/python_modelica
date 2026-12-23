@@ -323,6 +323,7 @@ function signals(type: Kind) {
   const relativeRotation = type === 'DCMotor' || isThreePhaseMotor(type) || (negativeDomain === 'rotational' && type !== 'Inertia');
   return [
     ['v', 'voltage', 'V'], ['i', 'current', 'A'],
+    ['vGK', 'vGK', 'V'], ['iGK', 'iGK', 'A'], ['vControl', 'vControl', 'V'],
     ['id', 'id', 'A'], ['iq', 'iq', 'A'], ['iAlpha', 'iAlpha', 'A'], ['iBeta', 'iBeta', 'A'],
     ['psiAlpha', 'psiAlpha', 'Wb'], ['psiBeta', 'psiBeta', 'Wb'], ['i0', 'i0', 'A'],
     ['T', negativeDomain === 'thermal' ? 'difference' : 'temperature', 'K'], ['Q_flow', 'heatFlow', 'W'],
@@ -491,8 +492,9 @@ function blockFields(b: Block) {
     ? quantity('param', 'k', parameterLabel(b.type, 'k') + ' (k)', dividerRatio(b.parameters), '', { readOnly: true })
     : '';
   const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'ResistorWithHeatTransfer', 'Transformer',
-    'PulseGenerator', 'TriangleGenerator', 'MOSFET', 'IGBT', 'DCMotor', 'Mass', 'Inertia', 'TranslationalInerter', 'RotationalInerter',
-    'ForceSource', 'TorqueSource', 'TranslationalVelocitySource', 'AngularVelocitySource'].includes(b.type)
+    'PulseGenerator', 'TriangleGenerator', 'MOSFET', 'IGBT', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
+    'TranslationalInerter', 'RotationalInerter', 'ForceSource', 'TorqueSource',
+    'TranslationalVelocitySource', 'AngularVelocitySource'].includes(b.type)
     ? `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>` : '';
   return (params ? section('editor.parameters', params + ratio + note) : '') + initialFields(b);
 }
@@ -886,6 +888,7 @@ function edited(block: Block, input: HTMLInputElement): Block {
     return { ...block, initial: { ...entry.initial, ...block.initial, [initial]: value } };
   }
   const { validation: rule, unit, displayUnit } = entry.parameters.find(p => p.name === param)!;
+  if (block.type === 'Thyristor' && param === 'VTM' && value <= 0.7) throw new InputError('editor.invalid.thyristorOnVoltage');
   if (rule === 'rgb' && (!Number.isInteger(value) || value < 0 || value > 255)) throw new InputError('editor.invalid.rgb');
   if (rule === 'nonnegative' && value < 0) throw new InputError('editor.invalid.nonnegative');
   if (rule === 'positive' && value <= 0) throw new InputError('editor.invalid.positive');
@@ -906,6 +909,9 @@ function edited(block: Block, input: HTMLInputElement): Block {
   const parameters = { ...block.parameters, [param!]: value };
   if (block.type === 'TriangleGenerator' && parameters.Vmin >= parameters.Vmax) {
     throw new InputError('editor.invalid.voltageLimits');
+  }
+  if (block.type === 'Thyristor' && parameters.vRef >= parameters.VGT) {
+    throw new InputError('editor.invalid.thyristorGateVoltage');
   }
   if (block.type === 'Comparator') {
     const { Vns, Vref, Vps } = parameters;

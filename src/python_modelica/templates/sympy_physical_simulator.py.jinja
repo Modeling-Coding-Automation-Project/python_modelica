@@ -18,7 +18,13 @@ from src.python_modelica.simulations.pulse import triangle_level
 from src.python_modelica.simulations.pulse import comparator_input
 {% endif %}
 {% if igbt %}
-from src.python_modelica.blocks.igbt import igbt_current, igbt_gaps
+from src.python_modelica.blocks.igbt import igbt_current
+{% endif %}
+{% if switching %}
+from src.python_modelica.blocks.igbt import switching_gaps
+{% endif %}
+{% if thyristor %}
+from src.python_modelica.blocks.thyristor import thyristor_current, thyristor_gate, thyristor_rate
 {% endif %}
 {% if diode_functions %}
 from src.python_modelica.blocks.diode import {{ diode_functions | join(', ') }}

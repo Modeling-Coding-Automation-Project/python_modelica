@@ -20,6 +20,7 @@ VARIABLE_UNITS = {
     "multibody": {},  # A 3D frame's coordinates depend on the component.
 }
 TRANSFORMER_SIGNALS = {"v1": "V", "i1": "A", "v2": "V", "i2": "A", "iCT": "A"}
+THYRISTOR_SIGNALS = {"v": "V", "i": "A", "vGK": "V", "iGK": "A", "vControl": "V"}
 THREE_PHASE_ROUTING = ("GroundedNeutral", "PhasePermute", "PhaseSplitter")
 AC_MOTOR_STATES = {
     "PMSM": dict.fromkeys(("id", "iq", "i0"), "A"),
@@ -71,6 +72,8 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n")):
         initial = {}
     elif kind == "Transformer":
         initial = dict.fromkeys(TRANSFORMER_SIGNALS, 0)
+    elif kind == "Thyristor":
+        initial = dict.fromkeys(THYRISTOR_SIGNALS, 0)
     elif kind in AC_MOTOR_STATES:
         initial = dict.fromkeys((*AC_MOTOR_STATES[kind], *VARIABLE_UNITS["rotational"]), 0)
     elif domain == "multibody":
@@ -140,6 +143,14 @@ CATALOG = [
     _component("Electrical.SemiconductorsAndConverters", "IGBT", "IGBT",
                ("Vth", "V", 6, "nonnegative"), ("Goff", "S", 1e-5, "nonnegative"),
                pins=("C", "G", "E")),
+    _component("Electrical.SemiconductorsAndConverters", "Thyristor", "Th",
+               ("VDRM", "V", 100, "positive"), ("VRRM", "V", 100, "positive"),
+               ("VTM", "V", 1.7, "positive"), ("IH", "A", 0.006, "positive"),
+               ("ITM", "A", 25, "positive"), ("VGT", "V", 0.7, "positive"),
+               ("IGT", "A", 0.005, "positive"), ("TON", "s", 1e-6, "positive"),
+               ("TOFF", "s", 15e-6, "positive"), ("Vt", "V", 0.04, "positive"),
+               ("Nbv", "", 0.74, "positive"), ("vRef", "V", 0.65, "positive"),
+               pins=("A", "G", "K")),
     _component("Electrical.Servomechanisms", "DCMotor", "Motor",
                ("R", "Ω", 10, "nonnegative"), ("L", "H", 0.2, "positive"),
                ("k", "N·m/A", 1), ("J", "kg·m²", 1, "positive")),
@@ -274,6 +285,8 @@ def validate_parameters(kind, name, params):
         validate_voltage_limits(name, params["Vmin"], params["Vmax"])
     if kind == "Comparator":
         validate_comparator_voltages(name, params["Vns"], params["Vref"], params["Vps"])
+    if kind == "Thyristor":
+        validate_gate_voltages(name, params["vRef"], params["VGT"])
     if kind in multibody.VARIABLES or kind in multibody.INTERFACES:
         multibody.validate_geometry(kind, name, params)
 
@@ -293,10 +306,17 @@ def validate_comparator_voltages(name, negative, reference, positive):
         raise ValueError(tr("server.comparatorVoltages", name=name))
 
 
+def validate_gate_voltages(name, reference, trigger):
+    if reference >= trigger:
+        raise ValueError(tr("server.gateVoltages", name=name))
+
+
 def validate_parameter(kind, name, key, value):
     """Apply the same limits on save and on controller writes."""
     check_number(value, tr("server.parameter", name=name, field=key))
     rule = _PARAMETERS[kind][key]
+    if kind == "Thyristor" and key == "VTM" and value <= 0.7:
+        raise ValueError(tr("server.thyristorVoltage", name=name))
     if rule == "rgb" and (not 0 <= value <= 255 or int(value) != value):
         raise ValueError(tr("server.rgbChannel", name=name, key=key))
     if rule == "shape" and value not in multibody.SHAPES:
@@ -329,7 +349,7 @@ def _validate_initial(block, component):
         keys = tr("server.listSeparator").join(allowed)
         raise ValueError(tr("server.initialFields", name=name, keys=keys))
     for key, value in initial.items():
-        if (block["type"] in multibody.VARIABLES or block["type"] == "Transformer"
+        if (block["type"] in multibody.VARIABLES or block["type"] in ("Transformer", "Thyristor")
                 or key in AC_MOTOR_STATES.get(block["type"], ())):
             check_number(value, tr("server.initialField", name=name, key=key))
             continue

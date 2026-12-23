@@ -22,7 +22,8 @@ from ..blocks.diode_symbolic import (
     opposed_diodes,
 )
 from ..blocks.electrical import AC_MOTOR_MEASUREMENTS, COMPONENTS, validate_diagram, validate_parameters
-from ..blocks.igbt import igbt_current, igbt_gaps
+from ..blocks.igbt import igbt_current, switching_gaps
+from ..blocks.thyristor import thyristor_current, thyristor_gate, thyristor_rate
 from ..blocks.multibody import INTERFACES, VARIABLES as FRAME_VARIABLES, interface_joint
 from ..blocks.physical import render_physical_module
 from ..blocks.radiation import radiation_temperatures
@@ -43,8 +44,8 @@ class NonExplicitSystemError(ValueError):
     """Derivatives or algebraic variables could not be determined uniquely."""
 
 
-class _IGBTGaps(sp.Function):
-    """Values of i - v in coupled IGBT and ideal diode branches."""
+class _SwitchingGaps(sp.Function):
+    """Values of i - v in coupled semiconductor branches."""
 
 
 class _GapAt(sp.Function):
@@ -168,21 +169,31 @@ def _parameter_values(parameters):
     return values, initial
 
 
-def _switching_gaps(gaps, igbts, solution, free):
+_SWITCHES = ("_IGBTCurrent", "_ThyristorCurrent", "_ThyristorGate")
+
+
+def _switching_gaps(gaps, devices, solution, free):
     """Resolve i - v for the semiconductor branches of the linear network."""
-    if igbts:
-        # Gate voltages must be known independently of the active segments.
-        # Keep them symbolic so the controller can switch them at runtime.
+    if devices:
+        # The IGBT drive and SCR state must be independent of the active
+        # segments. The SCR gate junction has its own row in the balance.
         switches = []
-        for op in igbts:
-            _, gate, threshold, leakage = op.args
-            drive = (gate - threshold).xreplace(solution)
-            if drive.has(*free):
-                raise NonExplicitSystemError(tr("server.nonlinearConstraints"))
-            switches.extend((drive, leakage))
+        counts = [0] * len(_SWITCHES)
+        for op in devices:
+            mode = _SWITCHES.index(op.func.__name__)
+            counts[mode] += 1
+            _, *parameters = op.args
+            if op.func.__name__ == "_IGBTCurrent":
+                gate, threshold, leakage = parameters
+                parameters = [gate - threshold, leakage]
+            for param in parameters:
+                drive = param.xreplace(solution)
+                if drive.has(*free):
+                    raise NonExplicitSystemError(tr("server.nonlinearConstraints"))
+                switches.append(drive)
         # x = A*d + b. The second argument is y = d - x for each device.
         matrix, rhs = sp.linear_eq_to_matrix([x.xreplace(solution) for x, _ in gaps.values()], list(gaps))
-        shared = _IGBTGaps(len(igbts), len(gaps), *switches, *matrix.row_join(-rhs))
+        shared = _SwitchingGaps(*counts, len(gaps), *switches, *matrix.row_join(-rhs))
         return {d: _GapAt(shared, j) for j, d in enumerate(gaps)}
 
     # Solve independent diodes and pairs such as a center-tapped rectifier.
@@ -214,6 +225,15 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
             raise NonExplicitSystemError(tr("server.inconsistentCircuit"))
         return {}
 
+    # The thyristor control derivative depends on the instantaneous branch
+    # solution, but never feeds back into it until the integrator advances.
+    rates = {op: sp.Dummy(real=True) for row in residuals for op in row.atoms(sp.Function)
+             if op.func.__name__ == "_ThyristorRate"}
+    if rates:
+        solved = _isolate([row.xreplace(rates) for row in residuals], unknowns, values)
+        restore = {token: op.xreplace(solved) for op, token in rates.items()}
+        return {var: expr.xreplace(restore) for var, expr in solved.items()}
+
     # Replace each unknown diode exponential by q and retain its argument z.
     # The linear system then gives q = b - k*z and all other unknowns in z.
     symbols = {var: sp.Dummy(real=True) for var in unknowns}
@@ -224,18 +244,22 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
     z = {law: sp.Dummy(real=True) for law in laws}
     rows = [row.xreplace(q) for row in rows]
     rows.extend(law.args[0] - z[law] for law in laws)
-    # In a switching network, lift each IGBT current and solve the linear
+    # In a switching network, lift each unknown device current and solve the linear
     # part once. Its on-state segment is chosen at each integration stage.
     devices = {op for row in rows for op in row.atoms(sp.Function)
-               if op.func.__name__ == "_IGBTCurrent" and op.has(*symbols.values())}
-    igbts = {op: sp.Dummy(real=True) for op in sorted(devices, key=sp.default_sort_key)}
+               if op.func.__name__ in _SWITCHES and op.has(*symbols.values())}
+    order = sorted(devices, key=lambda op: (_SWITCHES.index(op.func.__name__), sp.default_sort_key(op)))
+    devices = {op: sp.Dummy(real=True) for op in order}
     gaps = {}
-    if igbts:
-        rows = [row.xreplace(igbts) for row in rows]
-        for op, current in igbts.items():
+    if devices:
+        rows = [row.xreplace(devices) for row in rows]
+        for op, current in devices.items():
             d = sp.Dummy(real=True)
-            gaps[d] = (-op.args[0], current)
-            rows.append(current - op.args[0] - d)
+            # Node elimination may already have substituted another
+            # device's current into this branch's voltage (e.g. series R).
+            voltage = op.args[0].xreplace(devices)
+            gaps[d] = (-voltage, current)
+            rows.append(current - voltage - d)
     # For an ideal diode min(i, -v) = 0, leave d = i - v free. Unlike
     # choosing i or v, this works with both voltage and current clamps.
     for index, row in enumerate(rows):
@@ -243,7 +267,7 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
             d = sp.Dummy(real=True)
             gaps[d] = row.args
             rows[index] = sum(row.args) - d
-    targets = [*symbols.values(), *q.values(), *z.values(), *igbts.values(), *gaps]
+    targets = [*symbols.values(), *q.values(), *z.values(), *devices.values(), *gaps]
     try:
         solutions = sp.linsolve(rows, targets)
     except NonlinearError as exc:
@@ -286,10 +310,10 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
         raise NonExplicitSystemError(tr("server.missingThermalReference"))
     if gaps.keys() - free:
         raise NonExplicitSystemError(tr("server.idealDiodeConstraint"))
-    if free.intersection(symbols.values()) or free.intersection(igbts.values()):
+    if free.intersection(symbols.values()) or free.intersection(devices.values()):
         raise NonExplicitSystemError(tr("server.undeterminedVariables"))
 
-    arguments = _switching_gaps(gaps, igbts, solution, free)
+    arguments = _switching_gaps(gaps, devices, solution, free)
     for law in laws:
         argument = z[law]
         if q[law] in free and not solution[argument].has(*free):
@@ -464,7 +488,9 @@ def _compile(equations, parameters, ports, motors):
     # Give CSE plain symbols, including where a state appears in several outputs.
     inputs = {state: sp.Dummy(real=True) for state in (*states, *drives, *ports, *_motor_inputs(motors))}
     modules = [{"_Pulse": pulse_level, "_Triangle": triangle_level, "_ComparatorInput": comparator_input,
-                "_IGBTCurrent": igbt_current, "_IGBTGaps": igbt_gaps, "_GapAt": getitem,
+                "_IGBTCurrent": igbt_current, "_SwitchingGaps": switching_gaps, "_GapAt": getitem,
+                "_ThyristorCurrent": thyristor_current, "_ThyristorGate": thyristor_gate,
+                "_ThyristorRate": thyristor_rate,
                 "_LimitedExp": _limited_exp, "_InverseExp": _inverse_exp,
                 "_IdealDiodeGap": ideal_diode_gap, "_IdealDiodePair": ideal_diode_pair,
                 "_RadiationTemperatures": radiation_temperatures, "_TemperatureAt": getitem}, "numpy"]
@@ -657,7 +683,9 @@ def _numpy_code(expressions, substitutions):
         "_Pulse": "pulse_level",
         "_Triangle": "triangle_level",
         "_ComparatorInput": "comparator_input",
-        "_IGBTCurrent": "igbt_current", "_IGBTGaps": "igbt_gaps",
+        "_IGBTCurrent": "igbt_current", "_SwitchingGaps": "switching_gaps",
+        "_ThyristorCurrent": "thyristor_current", "_ThyristorGate": "thyristor_gate",
+        "_ThyristorRate": "thyristor_rate",
         "_LimitedExp": "limited_exp", "_InverseExp": "inverse_exp",
         "_IdealDiodeGap": "ideal_diode_gap", "_IdealDiodePair": "ideal_diode_pair",
         "_RadiationTemperatures": "radiation_temperatures",
@@ -772,6 +800,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     output_temps, formulas = _numpy_code(outputs.values(), members)
     delay_temps, inputs = _numpy_code(samples, members)
     expressions = (*rates, *outputs.values(), *samples)
+    functions = {op.func.__name__ for expr in expressions for op in expr.atoms(sp.Function)}
     diode_functions = [name for func, name in ((_LimitedExp, "limited_exp"), (_InverseExp, "inverse_exp"),
                                               (_IdealDiodeGap, "ideal_diode_gap"),
                                               (_IdealDiodePair, "ideal_diode_pair"))
@@ -796,8 +825,8 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
                           for op in clocks),
         pulse_outputs="_Pulse" in output_pulses, comparator_input="_ComparatorInput" in output_pulses,
         triangle_outputs="_Triangle" in output_pulses,
-        igbt=any(op.func.__name__ in ("_IGBTCurrent", "_IGBTGaps")
-                 for expr in expressions for op in expr.atoms(sp.Function)),
+        thyristor="_ThyristorRate" in functions, igbt="_IGBTCurrent" in functions,
+        switching="_SwitchingGaps" in functions,
         namespaces=namespaces, components=components,
         parameters=[(_member(p.name, paths), int(value) if p.name.endswith("_delaySteps") else float(value))
                     for p, value in values.items()],

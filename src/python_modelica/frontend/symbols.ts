@@ -10,6 +10,7 @@ export const labels = {
   get Comparator() { return t('editor.block.Comparator'); },
   get MOSFET() { return t('editor.block.MOSFET'); },
   get IGBT() { return t('editor.block.IGBT'); },
+  get Thyristor() { return t('editor.block.Thyristor'); },
   get DCMotor() { return t('editor.block.DCMotor'); },
   get PMSM() { return t('editor.block.PMSM'); },
   get InductionMotor() { return t('editor.block.InductionMotor'); },
@@ -146,6 +147,7 @@ const symbols: Record<Kind, string> = {
     'M-20 -24V-14M-20 -5V5M-20 14V24M-29 -21V21M-60 0H-29',
   IGBT: 'M-41 0a30 30 0 1 0 60 0a30 30 0 1 0 -60 0M-60 0H-29M-29 -15V15M-20 -18V18' +
     'M0 -60V-22L-20 -5M-20 5L0 22V60M-14 17L-2 20L-7 9',
+  Thyristor: diode + 'M17 -11L30 -24V-60',
   DCMotor: motor,
   PMSM: motor,
   InductionMotor: motor,
@@ -226,6 +228,7 @@ export function symbolViewBox(type: Kind) {
   if (type === 'Transformer') return '-66 -66 132 132';
   if (type === 'ResistorWithHeatTransfer') return '-40 -68 132 136';
   if (type === 'Comparator') return '-66 -36 132 104';
+  if (type === 'Thyristor') return '-66 -68 132 104';
   if (type === 'MOSFET' || type === 'IGBT') return '-86 -68 132 136';
   return isReference(type) ? '-66 -68 132 72' : '-66 -36 132 72';
 }

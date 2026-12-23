@@ -167,7 +167,8 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 :lang(en) .alternate-name { display: none }
 .grip { width: 9px; height: 15px; margin-left: auto; background: radial-gradient(#aab5c5 1.1px, transparent 1.3px) 0 0/5px 5px }
 .preview { color: var(--wire); width: 42px; flex: none; stroke: currentColor; fill: none; stroke-width: 4.2; stroke-linejoin: round; stroke-linecap: round }
-.tile:is([data-type=ResistorWithHeatTransfer], [data-type=MOSFET], [data-type=IGBT], [data-type=Comparator], [data-type=Transformer]) .preview,
+.tile:is([data-type=ResistorWithHeatTransfer], [data-type=MOSFET], [data-type=IGBT], [data-type=Thyristor],
+  [data-type=Comparator], [data-type=Transformer]) .preview,
 .tile .split-frame { height: var(--row) }
 .preview .pin { stroke-width: 3 }
 .preview.flipped { transform: scaleX(-1) }
@@ -175,7 +176,8 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 #ghost:has(.heat-lead) { top: -68px; left: -40px }
 #ghost:has(.split-frame) { top: -80px }
 #ghost:has(.pin.ct) { top: -66px }
-#ghost:has(.pin.G) { top: -68px; left: -86px }
+#ghost:has(.pin.G) { top: -68px }
+#ghost:has(.pin.D, .pin.E) { left: -86px }
 #ghost .preview { width: 132px; stroke-width: 2.5 }
 #library.inactive .tile { opacity: .5; cursor: default }
 .navigator { border-top: 1px solid var(--line); padding: 11px 16px 16px }
@@ -237,7 +239,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .controller-port.write rect { fill: #fff2e4 }
 .controller-port text { font: 600 12px ui-monospace, Consolas, monospace }
 .pin { fill: white; stroke: var(--wire); stroke-width: 2 }
-.pin.p, .pin.p1, .pin.p2, .pin.heatPort, .pin.flange, .pin.D, .pin.C[data-domain=electrical], .pin.R, .pin.frame_a { fill: var(--wire) }
+.pin.p, .pin.p1, .pin.p2, .pin.heatPort, .pin.flange, .pin.A, .pin.D, .pin.C[data-domain=electrical], .pin.R, .pin.frame_a { fill: var(--wire) }
 .pin[data-domain=threePhase] { fill: white; stroke-width: 1.8 }
 .preview .pin[data-domain=threePhase] { stroke-width: 2.4 }
 .pin-label { fill: var(--wire); font-size: 11px; font-weight: 600; dominant-baseline: central; text-anchor: middle }
@@ -388,7 +390,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .rotation > div span { flex: 1; text-align: center; font-variant-numeric: tabular-nums; font-size: 14px }
 .connection { gap: 10px; min-height: 32px; margin: 3px 0; font-weight: 500; padding-left: 2px }
 .pin-mark { width: 10px; height: 10px; border: 2px solid var(--wire); flex: none; margin-right: 1px }
-.pin-mark.p, .pin-mark.p1, .pin-mark.p2, .pin-mark.heatPort, .pin-mark.D, .pin-mark.frame_a { background: var(--wire) }
+.pin-mark.p, .pin-mark.p1, .pin-mark.p2, .pin-mark.heatPort, .pin-mark.A, .pin-mark.D, .pin-mark.frame_a { background: var(--wire) }
 [data-domain=threePhase] .pin-mark {
   width: 12px; height: 12px; background: repeating-linear-gradient(white 0 2px, var(--wire) 2px 3px);
 }

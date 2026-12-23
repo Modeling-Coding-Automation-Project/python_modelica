@@ -13,11 +13,13 @@ const offsets: Record<string, Point> = {
   ref: { x: 0, y: -60 }, heatPort: { x: 0, y: 60 },
   D: { x: 0, y: 60 }, G: { x: -60, y: 0 }, S: { x: 0, y: -60 },
   C: { x: 0, y: 60 }, E: { x: 0, y: -60 },
+  A: { x: -60, y: 0 }, K: { x: 60, y: 0 },
   frame_a: { x: -60, y: 0 }, frame_b: { x: 60, y: 0 },
 };
 
 function pinOffset(type: Kind, pin: string): Point {
   if (type === 'IdealOpAmp' && pin !== 'out') return { x: -60, y: pin === 'p' ? 20 : -20 };
+  if (type === 'Thyristor' && pin === 'G') return { x: 30, y: 60 };
   if (!hasSplitFrame(type)) return offsets[pin];
   // The motor neutral sits between the two columns of terminals.
   if (isThreePhaseMotor(type) && pin === 'n') return { x: 0, y: -70 };
@@ -116,6 +118,7 @@ function valueLabel(b: Block) {
     return `${amplitude} · ${b.parameters.f} Hz · ${+(100 * b.parameters.duty).toPrecision(6)}%`;
   }
   if (b.type === 'MOSFET' || b.type === 'IGBT') return 'Vth = ' + amplitude;
+  if (b.type === 'Thyristor') return 'VDRM = ' + amplitude;
   if (b.type === 'Comparator') return 'Vref = ' + amplitude;
   if (b.type === 'DCMotor') return 'R = ' + amplitude;
   return name === 'Vt' ? 'Vt = ' + amplitude : amplitude;
@@ -249,6 +252,8 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
     designation = pin === 'frame_a' ? pinLabel('15 10', 'A') : pinLabel('-15 -10', 'B');
   } else if (b.type === 'Comparator' && pin === 'ref') {
     designation = pinLabel('16 -18', pin);
+  } else if (b.type === 'Thyristor') {
+    designation = pinLabel(pin === 'G' ? '-11 16' : `${-Math.sign(x) * 16} -11`, pin);
   } else if (b.type === 'MOSFET' || b.type === 'IGBT') {
     const gate = b.type === 'IGBT' ? '10 -11' : '14 -11';
     designation = pinLabel(pin === 'G' ? gate : '11 ' + y / 3, pin);
@@ -262,7 +267,7 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
 const portSpacing = 21;
 const portGap = (b: Block) => b.type === 'IdealOpAmp' ? 44 : 24;
 const sidePins: Partial<Record<Kind, string>> = {
-  ResistorWithHeatTransfer: 'heatPort', MOSFET: 'G', IGBT: 'G', Comparator: 'ref',
+  ResistorWithHeatTransfer: 'heatPort', MOSFET: 'G', IGBT: 'G', Thyristor: 'G', Comparator: 'ref',
 };
 
 function labelPosition(b: Block, label: string, value: string) {
@@ -277,7 +282,7 @@ function labelPosition(b: Block, label: string, value: string) {
   if (sidePin) {
     // Keep captions opposite the third terminal as the component rotates.
     const side = terminalDirection(b, sidePin);
-    const gap = b.type === 'Comparator' ? 42 : b.type === 'IGBT' ? 30 : 26;
+    const gap = b.type === 'Comparator' ? 42 : b.type === 'Thyristor' ? 34 : b.type === 'IGBT' ? 30 : 26;
     if (side.x) {
       const left = side.x > 0;
       return { anchor: left ? 'end' : 'start', dx: left ? -gap : gap, nameY: -4, valueY: 18 };
@@ -311,8 +316,9 @@ function controllerPorts(b: Block, sideLabels: boolean) {
   if (!ports) return '';
   // Leave the centre free for the terminals and the component labels.
   const gap = b.type === 'Transformer' ? (sideLabels ? 35 : 79)
+    : b.type === 'Thyristor' && sideLabels ? 48 // The horizontal gate wire is 30 units off-centre.
     : hasSplitFrame(b.type) ? (sideLabels ? 40 : 51) : sideLabels ? 35 : portGap(b);
-  const edge = b.type === 'Transformer' ? 76
+  const edge = b.type === 'Transformer' || b.type === 'Thyristor' ? 76
     : hasSplitFrame(b.type) ? (sideLabels ? 72 : 83)
     : b.type === 'IdealOpAmp' || b.type === 'Comparator' ? 55
     : sideLabels && !isReference(b.type) && b.type !== 'IGBT' ? 23 : 48;

@@ -5,6 +5,7 @@ from bisect import bisect_right
 import numpy as np
 
 from ..i18n import tr
+from .thyristor import anode_line, gate_line
 
 
 # Default on-state I-V data, simplified N-channel IGBT (IGBT.pdf, p. 17).
@@ -31,24 +32,35 @@ def igbt_current(voltage, gate, threshold, leakage):
                     _SLOPE[segment] * voltage + _OFFSET[segment], leakage * voltage)
 
 
-def _solve(count, size, data):
+def _solve(count, anodes, gates, size, data):
     # d = i - v for each semiconductor. The linear network gives x = A*d + b
     # and y = d - x. For an IGBT (x,y) = (-v,i), for an ideal diode the two
     # arguments of min(i,-v) can occur in either order.
     switches = data[:2 * count].reshape(count, 2)
-    rows = data[2 * count:].reshape(size, size + 1)
+    start = 2 * count
+    main = data[start:start + 5 * anodes].reshape(anodes, 5)
+    start += 5 * anodes
+    gate_data = data[start:start + 3 * gates].reshape(gates, 3)
+    rows = data[start + 3 * gates:].reshape(size, size + 1)
+    first_diode = count + anodes + gates
     a, b = rows[:, :-1], rows[:, -1]
     identity = np.eye(size)
     x, y = b, -b
-    clamps = x[count:] < y[count:]
+    clamps = x[first_diode:] < y[first_diode:]
     # Each active I-V segment has an exact linear solution. Re-select
     # segments until that solution also satisfies all branch conditions.
     previous = None
     d = None
-    for _ in range(32):
+    # Reverse breakdown can need one Newton step per thermal voltage
+    # across the SCR's exponential region (up to 30 extra iterations).
+    for _ in range(64 if anodes else 32):
         modes = tuple(_segment(-x[j]) if gate > 0 else 0
                       for j, (gate, _) in enumerate(switches))
-        active = modes, tuple(clamps)
+        # The SCR's control voltage is a state. Only reverse breakdown
+        # and the gate knee can require a new tangent within this stage.
+        lines = [anode_line(-x[j], *params) for j, params in enumerate(main, count)]
+        lines.extend(gate_line(-x[j], *params) for j, params in enumerate(gate_data, count + anodes))
+        active = modes, tuple(clamps), lines
         if previous == active:
             return d
         previous = active
@@ -61,7 +73,10 @@ def _solve(count, size, data):
             offset = _OFFSET[mode - 1] if mode else 0
             matrix[j] += gain * a[j]
             load[j] += offset - gain * b[j]
-        for j, clamp in enumerate(clamps, count):
+        for j, (gain, offset) in enumerate(lines, count):
+            matrix[j] += gain * a[j]
+            load[j] += offset - gain * b[j]
+        for j, clamp in enumerate(clamps, first_diode):
             if clamp:
                 matrix[j], load[j] = a[j], -b[j]
         try:
@@ -73,7 +88,7 @@ def _solve(count, size, data):
             # circuit solution.
             if len(clamps):
                 trial = np.linalg.lstsq(matrix, load, rcond=None)[0]
-                error = (matrix @ trial - load)[count:]
+                error = (matrix @ trial - load)[first_diode:]
                 k = np.argmax(error)
                 if error[k] > 1e-12 * max(1, np.max(np.abs(load))):
                     clamps[k] = not clamps[k]
@@ -87,13 +102,17 @@ def _solve(count, size, data):
         d = updated
         x = a @ d + b
         y = d - x
-        clamps = x[count:] < y[count:]
+        clamps = x[first_diode:] < y[first_diode:]
     raise ValueError(tr("server.nonlinearConstraints"))
 
 
-def igbt_gaps(count, size, *coefficients):
+def switching_gaps(count, anodes, gates, size, *coefficients):
     """Solve one integration stage or the vector of recorded time samples."""
     if all(np.isscalar(value) or np.ndim(value) == 0 for value in coefficients):
-        return _solve(count, size, np.asarray(coefficients, dtype=float))
+        return _solve(count, anodes, gates, size, np.asarray(coefficients, dtype=float))
     rows = np.stack(np.broadcast_arrays(*coefficients), axis=-1)
-    return np.asarray([_solve(count, size, row) for row in rows]).T
+    return np.asarray([_solve(count, anodes, gates, size, row) for row in rows]).T
+
+
+def igbt_gaps(count, size, *coefficients):
+    return switching_gaps(count, 0, 0, size, *coefficients)

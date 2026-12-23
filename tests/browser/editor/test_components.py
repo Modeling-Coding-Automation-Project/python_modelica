@@ -239,6 +239,41 @@ def test_pulse_generator_drives_igbt_gate(page, server, place):
         np.testing.assert_allclose(result["Pulse1_i"], 0, atol=1e-12)
 
 
+def test_thyristor_properties_and_gate_wire_follow_rotation(page, place):
+    pulse = place("PulseGenerator", 130, 130)
+    page.fill("#search", "thyristor")
+    expect(page.locator("#blocks .tile:visible")).to_have_text("サイリスタ")
+    thyristor = place("Thyristor", 380, 320)
+    expect(page.locator("#block-name")).to_have_value("Th1")
+    expect(thyristor.locator(".block-value")).to_have_text("VDRM = 100 V")
+    for pin, offset in [("A", "-60 0"), ("K", "60 0"), ("G", "30 -60")]:
+        terminal = thyristor.locator(f"[data-pin={pin}][data-domain=electrical]")
+        expect(terminal).to_have_attribute("transform", f"translate({offset})")
+        expect(terminal.locator(".pin-label")).to_have_text(pin)
+    for key, value, error in [("VTM", "0.7", "thyristorOnVoltage"), ("IGT", "0", "positive"),
+                              ("VGT", "0.65", "thyristorGateVoltage"), ("vRef", "0.7", "thyristorGateVoltage")]:
+        field = page.locator(f"[data-param={key}]")
+        field.fill(value)
+        field.press("Enter")
+        expect(field).to_have_attribute("data-error", f"editor.invalid.{error}")
+        field.press("Escape")
+    for key, unit in [("v", "V"), ("i", "A"), ("vGK", "V"), ("iGK", "A"), ("vControl", "V")]:
+        expect(page.locator(f"[data-initial={key}] + span")).to_have_text(unit)
+        expect(page.locator(f"[data-read={key}]")).to_have_count(1)
+        expect(page.locator(f"[data-write={key}]")).to_have_count(0)
+    page.check("[data-write=IH]")
+    page.check("[data-read=iGK]")
+    expect(thyristor.locator(".controller-port.read")).to_have_attribute("data-signal", "iGK")
+    expect(thyristor.locator(".controller-port.write")).to_have_attribute("data-signal", "IH")
+    thyristor.locator("[data-pin=G]").drag_to(pulse.locator("[data-pin=p]"))
+    wire = page.locator("#drawing .wire[data-domain=electrical] .hit")
+    thyristor.locator(".block-name").click()
+    for axis in (0, 1, 0, 1):
+        start, bend = wire.get_attribute("points").split()[:2]
+        assert start.split(",")[axis] == bend.split(",")[axis]
+        page.keyboard.press("r")
+
+
 def test_triangle_generator_voltage_limits_and_waveform(page, server, place):
     page.fill("[data-setting=end_time]", "0.008")
     source = place("TriangleGenerator", 240, 250, rotate=True)

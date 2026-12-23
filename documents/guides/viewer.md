@@ -71,6 +71,11 @@
 | `Q1.i` | `Q1_i` | MOSFET のドレインからソースに流れる電流 [A] |
 | `IGBT1.v` | `IGBT1_v` | IGBT のコレクタ・エミッタ間電圧 [V] |
 | `IGBT1.i` | `IGBT1_i` | IGBT のコレクタからエミッタに流れる電流 [A] |
+| `Th1.v` | `Th1_v` | サイリスタのアノード・カソード間電圧 [V] |
+| `Th1.i` | `Th1_i` | サイリスタのアノードに流れ込む電流 [A] |
+| `Th1.vGK` | `Th1_vGK` | サイリスタのゲート・カソード間電圧 [V] |
+| `Th1.iGK` | `Th1_iGK` | サイリスタのゲートに流れ込む電流 [A] |
+| `Th1.vControl` | `Th1_vControl` | サイリスタの導通状態を決める[内部制御電圧](../reference/physical-equations.md#サイリスタ) [V] |
 | `Body1.x` | `Body1_x` | [マルチボディ](multibody.md)のボディ原点の X 座標 [m] |
 | `Body1.q` | `Body1_qw`、`Body1_qx`、`Body1_qy`、`Body1_qz` | ワールド座標系での姿勢クオータニオン |
 | `Revolute1.phi` | `Revolute1_phi` | 回転ジョイントの角度 [rad] |

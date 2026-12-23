@@ -9,7 +9,8 @@ import numpy as np
 
 from ..blocks.electrical import (
     HARD_STOPS, controller_body, physical_blocks, python_paths, validate_parameter,
-    validate_comparator_voltages, validate_stop_bounds, validate_voltage_limits, write_parameter,
+    validate_comparator_voltages, validate_gate_voltages, validate_stop_bounds, validate_voltage_limits,
+    write_parameter,
 )
 from ..i18n import tr
 from .settings import controller_stride
@@ -75,6 +76,8 @@ class ControllerRuntime:
                            if kind == "TriangleGenerator" and key in ("Vmin", "Vmax")}
         self._comparators = {name for kind, name, key in targets
                              if kind == "Comparator" and key in ("Vns", "Vref", "Vps")}
+        self._thyristors = {name for kind, name, key in targets
+                            if kind == "Thyristor" and key in ("vRef", "VGT")}
         self._period = period
         self._required_nonzero = required_nonzero
 
@@ -119,6 +122,9 @@ class ControllerRuntime:
         for name in self._comparators:
             voltages = (f"{name}_{key}" for key in ("Vns", "Vref", "Vps"))
             validate_comparator_voltages(name, *(updates.get(k, getattr(simulator, k)) for k in voltages))
+        for name in self._thyristors:
+            voltages = (f"{name}_{key}" for key in ("vRef", "VGT"))
+            validate_gate_voltages(name, *(updates.get(k, getattr(simulator, k)) for k in voltages))
         for member in self._required_nonzero:
             if updates.get(member, getattr(simulator, member)) != 0:
                 continue

@@ -22,17 +22,18 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(dialog.locator("h3")).to_have_text(
         ["電気", "三相交流", "熱", "並進運動", "回転運動", "マルチボディ", "複合"])
     expect(dialog.locator(".electrical-examples strong")).to_have_text(
-        ["交流電源の直列RLC回路", "昇圧コンバータ", "三相電圧形インバータ", "LLC共振コンバータ"])
+        ["交流電源の直列RLC回路", "昇圧コンバータ", "三相電圧形インバータ", "LLC共振コンバータ", "サイリスタによるAC-DC変換"])
     expect(dialog.locator(".threePhase-examples strong")).to_have_text(
         ["PMSMの回転数制御", "誘導電動機の回転数制御"])
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却"])
     expect(dialog.locator(".composite-examples strong")
            ).to_have_text(["ヒートシンク", "回転型倒立振子"])
-    expect(dialog.locator(".example-nav:visible")).to_have_count(0)
+    expect(dialog.locator(".example-nav:visible")).to_have_count(1)
     for name, title, count in [
         ("rlc", "交流電源の直列RLC回路", 5), ("boost", "昇圧コンバータ", 8),
         ("three_phase_inverter", "三相電圧形インバータ", 27),
         ("llc", "LLC共振コンバータ", 22),
+        ("thyristor_ac_dc", "サイリスタによるAC-DC変換", 15),
         ("pmsm_speed_control", "PMSMの回転数制御", 10),
         ("induction_motor_speed_control", "誘導電動機の回転数制御", 10),
         ("cooling", "物体の冷却", 4),
@@ -55,12 +56,15 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
             expect(card.locator("svg .block")).to_have_count(count)
         size = card.bounding_box()
         assert size["width"] / size["height"] == pytest.approx(4 / 3, rel=0.01)
+    thyristor = page.locator("#dialog [data-example=thyristor_ac_dc]")
+    expect(thyristor).to_have_attribute("title", "サイリスタによるAC-DC変換")
     dialog.locator("#examples-lang-toggle").click()
     dialog.locator("[data-lang=en]").click()
+    expect(thyristor).to_have_attribute("title", "Thyristor AC-DC Converter")
     expect(page.locator("#dialog-title")).to_have_text("Choose an example")
     expect(page.locator("#examples strong")).to_have_text([
         "AC Series RLC Circuit", "Boost Converter", "Three-Phase Voltage Source Inverter", "LLC Resonant Converter",
-        "PMSM Speed Control", "Induction Motor Speed Control", "Cooling an Object",
+        "Thyristor AC-DC Converter", "PMSM Speed Control", "Induction Motor Speed Control", "Cooling an Object",
         "Mass–Spring Oscillator", "Torsional Oscillator",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Heat Sink", "Rotary Inverted Pendulum",
     ])
@@ -127,7 +131,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
     expect(headings).to_have_count(7)
-    expect(titles).to_have_count(14)
+    expect(titles).to_have_count(15)
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
     titles.click()
@@ -235,6 +239,22 @@ def test_llc_example_preserves_center_tap_and_gate_drives(page, server):
     page.locator("#drawing .block-name", has_text="Tr1").click()
     expect(page.locator("[data-param=n]")).to_have_value("4")
     save_and_check_controller_example(page, server, "llc")
+
+
+def test_thyristor_example_preserves_bridge_and_gate_drives(page, server):
+    page.click("[data-action=examples]")
+    row = page.locator(".electrical-examples")
+    card = row.locator("[data-example=thyristor_ac_dc]")
+    expect(card).not_to_be_in_viewport()
+    row.locator("[data-slide=next]").click()
+    expect(card).to_be_in_viewport(ratio=0.99)
+    card.click()
+    expect(page.locator("#drawing .wire[data-domain=electrical]")).to_have_count(24)
+    expect(page.locator("#drawing .controller-port.write text")).to_have_text(["I"] * 4)
+    for i in range(1, 5):
+        page.locator("#drawing .block-name", has_text=f"Th{i}").click()
+        expect(page.locator("#inspector .target-link", has_text=f"Gate{i}.n")).to_have_count(1)
+    save_and_check_controller_example(page, server, "thyristor_ac_dc")
 
 
 def test_three_phase_inverter_example_preserves_pwm_drives_and_controller(page, server):

@@ -21,6 +21,7 @@ t = sp.Symbol("t", real=True)
 {% set triangles = parts | selectattr("type", "equalto", "TriangleGenerator") | list %}
 {% set comparators = parts | selectattr("type", "equalto", "Comparator") | list %}
 {% set igbts = parts | selectattr("type", "equalto", "IGBT") | list %}
+{% set thyristors = electrical | selectattr("type", "equalto", "Thyristor") | list %}
 {% for node, domain in nodes.items() if domain in ("electrical", "thermal") %}
 {% if node in grounded %}
 _u{{ node }} = sp.S.Zero  # {{ "Ground.p.v = 0" if domain == "electrical" else "ThermalReference.p.T = 0 K" }}
@@ -30,6 +31,58 @@ _u{{ node }} = sp.Function("{{ 'u' if domain == 'electrical' else 'theta' }}{{ n
 {% endfor %}
 {% if mechanical %}
 {% include "mechanical_nodes.py.jinja" %}
+{% endif %}
+{% if thyristors %}
+
+# Keep the constitutive laws separate during elimination. Use
+# .rewrite(sp.Piecewise) to inspect their explicit characteristics.
+class _ThyristorLaw(sp.Function):
+    @classmethod
+    def eval(cls, *args):
+        if all(x.is_number for x in args):
+            return cls._curve(*args)
+
+    def _eval_rewrite_as_Piecewise(self, *args, **hints):
+        return self._curve(*args)
+
+
+class _ThyristorCurrent(_ThyristorLaw):
+    """Anode current including reverse breakdown."""
+
+    @staticmethod
+    def _curve(v, control, ron, roff, breakdown, width):
+        x = (2 * control - 3) / 7
+        z = -(v + breakdown) / width
+        reverse = -breakdown / roff
+        return sp.Piecewise(
+            (reverse * sp.exp(30) * (1 + z - 30), z > 30),
+            (reverse * sp.exp(z), v < -breakdown),
+            (v / roff, control <= sp.Rational(3, 2)),
+            (v / roff * (roff / ron)**(x**2 * (3 - 2*x)), control < 5),
+            (v / ron, True),
+        )
+
+
+class _ThyristorGate(_ThyristorLaw):
+    """Gate current as a function of gate-cathode voltage."""
+
+    @staticmethod
+    def _curve(v, vgt, igt, ref):
+        return sp.Piecewise((v * igt / vgt, v < ref),
+                            ((v - ref**2 / vgt) * igt / (vgt - ref), True))
+
+
+class _ThyristorRate(_ThyristorLaw):
+    """Rate of change of the internal control voltage."""
+
+    @staticmethod
+    def _curve(control, v, i, gate, breakover, holding, trigger, ton, toff):
+        main = sp.Piecewise((5, (i > holding) | (v > breakover)), (0, True))
+        gain = sp.Min(10, sp.Max(0, 10000 * gate - 9500 * trigger))
+        delta = main + gain * v - control
+        tau = sp.Piecewise((sp.Rational(187, 100) * ton, delta > 0),
+                           (sp.Rational(638, 1000) * toff, True))
+        return delta / tau
 {% endif %}
 {% if igbts %}
 
@@ -215,6 +268,11 @@ class {{ part.class_name }}:
     G: _Pin = _Pin(_u{{ part.pins.G }}, sp.S.Zero, {{ part.pins.G }})
     E: _Pin = _Pin(_u{{ part.pins.E }}, -i, {{ part.pins.E }})
     potential = (v, C.v - E.v)
+{% elif part.type == "Thyristor" %}
+    A: _Pin = _Pin(_u{{ part.pins.A }}, i, {{ part.pins.A }})
+    G: _Pin = _Pin(_u{{ part.pins.G }}, iGK, {{ part.pins.G }})
+    K: _Pin = _Pin(_u{{ part.pins.K }}, -i - iGK, {{ part.pins.K }})
+    potential = (v, A.v - K.v)
 {% elif part.type in ("IdealOpAmp", "Comparator") %}
     p: _Pin = _Pin(_u{{ part.pins.p }}, sp.S.Zero, {{ part.pins.p }})
     out: _Pin = _Pin(_u{{ part.pins.out }}, i, {{ part.pins.out }})
@@ -296,6 +354,18 @@ class {{ part.class_name }}:
         return self.i, conductance * self.v
 {% elif part.type == "IGBT" %}
         return self.i, _IGBTCurrent(self.v, self.G.v - self.E.v, self.Vth, self.Goff)
+{% elif part.type == "Thyristor" %}
+        ron = (self.VTM - sp.Rational(7, 10)) / self.ITM
+        roff = self.VDRM**2 / (self.VTM * self.IH)
+        return self.i, _ThyristorCurrent(self.v, self.vControl, ron, roff, self.VRRM, self.Nbv * self.Vt)
+
+    def gate_laws(self):
+        return [
+            (self.vGK, self.G.v - self.K.v),
+            (self.iGK, _ThyristorGate(self.vGK, self.VGT, self.IGT, self.vRef)),
+            (sp.diff(self.vControl, t), _ThyristorRate(
+                self.vControl, self.v, self.i, self.iGK, self.VDRM, self.IH, self.IGT, self.TON, self.TOFF)),
+        ]
 {% elif part.type == "IdealOpAmp" %}
         # Infinite gain in linear operation. Feedback determines the output.
         return self.p.v, self.n.v
@@ -418,7 +488,7 @@ class {{ group.class_name }}:
 
 def _simplify(expr):
     # Keep independent diode branches from expanding into all combinations.
-    switches = {pw: sp.Dummy() for pw in expr.atoms(sp.Piecewise, sp.Min)}
+    switches = {pw: sp.Dummy() for pw in expr.atoms(sp.Piecewise, sp.Min{% if thyristors %}, _ThyristorLaw{% endif %})}
     result = sp.simplify(expr.xreplace(switches), ratio=1)
     return result.xreplace({symbol: pw for pw, symbol in switches.items()})
 
@@ -436,7 +506,7 @@ def _reduce(pairs, variables, states):
             if rest.has(var):
                 continue
             # Prefer simple substitutions to copying a diode law or a derivative.
-            nonlinear = rest.has(sp.Piecewise, sp.Min)
+            nonlinear = rest.has(sp.Piecewise, sp.Min{% if thyristors %}, _ThyristorLaw{% endif %})
             differential = rest.has(sp.Derivative)
             # Do not turn a resistor current into a state by differentiating
             # it in place of a capacitor voltage.
@@ -549,6 +619,10 @@ class DiagramToSympyPhysical:
             if hasattr(block, "input_laws"):
                 laws.extend(block.input_laws())
 {% endif %}
+{% if thyristors %}
+            if hasattr(block, "gate_laws"):
+                laws.extend(block.gate_laws())
+{% endif %}
 {% if ac_motors or transformers %}
             if hasattr(block, "winding_laws"):
                 laws.extend(block.winding_laws())
@@ -600,6 +674,9 @@ class DiagramToSympyPhysical:
 {% for part in comparators %}
             self.components.{{ part.path }}.vIn, self.components.{{ part.path }}.iDivider,
 {% endfor %}
+{% for part in thyristors %}
+            self.components.{{ part.path }}.iGK, self.components.{{ part.path }}.vGK,
+{% endfor %}
 {% for part in electrical if part.type == "Ground" %}
             self.components.{{ part.path }}.i,
 {% endfor %}
@@ -634,6 +711,9 @@ class DiagramToSympyPhysical:
         ]
         # Prefer capacitor voltages and inductor currents over diode voltages.
         states = [
+{% for part in thyristors %}
+            self.components.{{ part.path }}.vControl,
+{% endfor %}
 {% for part in parts if part.type in ("Diode", "IdealDiode") %}
             self.components.{{ part.path }}.v,
 {% endfor %}
