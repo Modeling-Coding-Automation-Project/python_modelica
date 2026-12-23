@@ -78,7 +78,8 @@ export const config: {
   desktop: boolean;
 } = JSON.parse($('#config').textContent!);
 export const catalog = new Map(config.catalog.map(c => [c.type, c]));
-export const emptyDiagram = (): RootDiagram => ({ version: 1, blocks: [], connections: [], settings: config.settings });
+const emptyLevel = (): Diagram => ({ version: 1, blocks: [], connections: [] });
+export const emptyDiagram = (): RootDiagram => ({ ...emptyLevel(), settings: config.settings });
 export const same = (a: Terminal, b: Terminal) => a.block === b.block && a.pin === b.pin;
 export const domain = (type: Kind, pin: Terminal['pin']) => catalog.get(type)!.pinDomains[pin];
 
@@ -151,13 +152,19 @@ class Model {
   fetchLibrary!: (path: string, name: string) => Promise<Diagram | null>;
   pendingLibrary?: Promise<boolean>;
 
-  setLibrary(name?: string) {
+  setLibrary(name?: string, requireExisting = false) {
     const block = this.block;
     if (!block?.diagram || block.library === name) return;
     // Blurring the input can also select a different block before lookup completes.
     const before = this.root, parent = this.diagram, trail = this.trail;
     this.pendingLibrary = undefined;
     const apply = (source?: Diagram | null) => {
+      // An omitted source keeps the current diagram. Null means the lookup failed.
+      if (requireExisting && name && source === null) {
+        toast(t('editor.subsystem.missing', { name }), true);
+        this.onChange();
+        return false;
+      }
       const next = { ...block };
       if (source) {
         const diagram = linkDiagram(block, source, parent);
@@ -177,10 +184,10 @@ class Model {
     const key = libraryKey(name);
     if (!name || key === libraryKey(block.library)) return apply();
     const current = [...walk(this.root)].find(item => libraryKey(item.block.library) === key);
-    if (current || !this.path) return apply(current?.block.diagram);
+    if (current || !this.path) return apply(current?.block.diagram ?? null);
 
     // Look up the typed path even if the file was added after opening the project.
-    // A missing definition starts with a copy of the current diagram.
+    // A new folder starts with a copy of the current diagram.
     const pending: Promise<boolean> = this.fetchLibrary(this.path, name).then(source =>
       this.pendingLibrary === pending && this.root === before && apply(source)
     ).catch(error => {
@@ -423,12 +430,13 @@ class Model {
   }
 
   createBlock(type: Kind, position: Point): Block | undefined {
-    if (this.closed || type === 'Subsystem' || (type === 'Port' && !this.trail.length)) return;
+    if (this.closed || (type === 'Port' && !this.trail.length)) return;
     const component = catalog.get(type)!;
     const names = this.names;
     return {
       ...position, type, id: uniqueId(), name: nextName(component.prefix, names), rotation: 0,
       parameters: Object.fromEntries(component.parameters.map(p => [p.name, p.default])),
+      ...(type === 'Subsystem' ? { diagram: emptyLevel() } : {}),
     };
   }
 

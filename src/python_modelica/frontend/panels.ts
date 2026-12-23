@@ -638,7 +638,7 @@ function subsystemFields(block: Block) {
   const libraryName = block.library ? `
     <label>${caption('editor.subsystem.libraryName')}
       <span class="input"><input id="library-name" type="text" autocomplete="off" spellcheck="false"
-        placeholder="./PWM_Low" value="${escape(block.library)}" title="${escape(block.library)}/diagram.json"></span>
+        placeholder="./PWM_Low/diagram.json" value="${escape(block.library)}" title="${escape(block.library)}/diagram.json"></span>
     </label>
     <p class="initial-note">${caption('editor.subsystem.shared')}</p>` : '';
   return `<label>${caption('editor.subsystem.type')}
@@ -670,14 +670,14 @@ function details(b: Block) {
 }
 
 function fields(b: Block) {
-  const entry = catalog.get(b.type);
+  const entry = catalog.get(b.type)!;
   const links = connected(b);
   const comment = b.commented ? 'editor.commentHint' : model.insideComment ? 'editor.parentCommentHint' : '';
   const pinHint = isThreePhaseMotor(b.type) || b.type === 'StepperMotor' || isThreePhasePower(b.type) || b.type === 'TransmissionLine'
     || ['IdealOpAmp', 'Comparator', 'GroundedNeutral', 'PhasePermute', 'PhaseSplitter'].includes(b.type)
     ? `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>` : '';
   return `<section>
-    <div class="component" data-domain="${symbolDomain(b.type, b.domain) ?? ''}" title="${entry?.modelicaClass ?? labels.Subsystem}">
+    <div class="component" data-domain="${symbolDomain(b.type, b.domain) ?? ''}" title="${entry.modelicaClass}">
       <div>${preview(b)}</div>
       <strong>${caption('editor.block.' + b.type)}${alternateName(b.type)}</strong>
     </div>
@@ -850,8 +850,11 @@ export function renderInspector() {
         const current = model.block;
         if (input.dataset.setting) editSetting(input);
         else if (input.id === 'library-name' && current?.id === block?.id) {
-          if (!validLibraryPath(input.value)) throw new InputError('editor.invalid.libraryPath');
-          model.setLibrary(input.value);
+          // References store the folder. An explicit filename requests an existing definition.
+          const folder = input.value.replace(/(?:^|[\\/])diagram\.json$/i, '');
+          if (!validLibraryPath(folder)) throw new InputError('editor.invalid.libraryPath');
+          model.setLibrary(folder, folder !== input.value);
+          input.value = folder;
         } else if (current && current.id === block?.id) {
           const next = edited(current, input);
           const param = input.dataset.param;

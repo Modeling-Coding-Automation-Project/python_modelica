@@ -76,15 +76,18 @@ def test_flip_selection_is_one_edit_and_typing_does_not_flip(page):
 
 
 def test_every_component_reflects_its_pins_and_keeps_labels_upright(page):
+    # Work inside a subsystem so every catalog entry, including Port, can be created.
+    page.click("#library [data-type=Subsystem]")
+    page.locator("#drawing .subsystem").dblclick()
     failures = page.evaluate("""async () => {
-        const {catalog} = await import('/static/build/model.js');
+        const {catalog, model} = await import('/static/build/model.js');
         const {draw, terminal} = await import('/static/build/drawing.js');
         const canvas = document.getElementById('drawing');
         const failures = [];
-        for (const {type, pins, parameters} of catalog.values()) {
+        for (const {type, pins} of catalog.values()) {
+            const block = model.createBlock(type, {x: 37, y: 24});
             for (const rotation of [0, 90, 180, 270]) {
-                const b = {type, name: type, id: type, x: 37, y: 24, rotation,
-                    parameters: Object.fromEntries(parameters.map(p => [p.name, p.default]))};
+                const b = {...block, rotation};
                 const flipped = {...b, flipped: true};
                 canvas.innerHTML = draw({blocks: [flipped], connections: []}, null);
                 for (const pin of pins) {

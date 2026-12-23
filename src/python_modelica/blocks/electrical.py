@@ -264,11 +264,15 @@ CATALOG = [
 
 COMPONENTS = {entry["type"]: entry for entry in CATALOG}
 
-# Routing entries are available in the editor but have no physical equations.
-# A Port's domain is determined per instance by the connected terminal.
+# These editor blocks have no physical equations. Subsystem pins come from
+# the Ports in its diagram, whose domains are determined per instance.
 PORT = {
     "type": "Port", "prefix": "Port", "modelicaClass": "Modelica.Blocks.Routing.Port",
     "pins": ["p"], "pinDomains": {}, "initial": {}, "parameters": [],
+}
+SUBSYSTEM = {
+    "type": "Subsystem", "prefix": "Subsystem", "modelicaClass": "Modelica.Blocks.Subsystems.Subsystem",
+    "pins": [], "pinDomains": {}, "initial": {}, "parameters": [],
 }
 
 _PARAMETERS = {

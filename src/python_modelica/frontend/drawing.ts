@@ -54,7 +54,7 @@ export function preview(item: Kind | Block) {
   const block = typeof item === 'string' ? undefined : item;
   const kind = symbolDomain(type, block?.domain);
   const angle = symbolRotation(type);
-  const sockets = type === 'Subsystem' ? '' : catalog.get(type)!.pins.map(pin => {
+  const sockets = catalog.get(type)!.pins.map(pin => {
     const { x, y } = pinOffset(type, pin);
     return `<g transform="translate(${x} ${-y})">${socket(type === 'Port' ? kind : domain(type, pin), pin)}</g>`;
   }).join('');
