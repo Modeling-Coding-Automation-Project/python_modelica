@@ -7,6 +7,7 @@ import unicodedata
 
 from ..codegen import render_module
 from ..i18n import tr
+from . import power
 from .electrical import (
     AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, electrical_model,
     physical_blocks, python_paths, validate_diagram,
@@ -37,6 +38,9 @@ def _edges(diagram, grounded):
         domains = {"p": block.get("domain")} if kind == "Port" else COMPONENTS[kind]["pinDomains"]
         for pin, domain in domains.items():
             terminals[key, pin] = _conductors(key, pin, domain)
+        if kind == "TransmissionLine":
+            # Both ends share the shielding conductor.
+            yield (key, "n1"), (key, "n2")
         if kind == "PhaseSplitter":
             for phase, conductor in zip("abc", terminals[key, "abc"], strict=True):
                 terminals[key, phase] = (conductor,)
@@ -217,8 +221,13 @@ def render_physical_module(diagram: dict, project_name: str = "project") -> str:
     parts, nodes, grounded = _physical_parts(diagram)
     for part in parts:
         part["model"] = electrical_model(part["type"])
+    steady = power.steady_buses(parts, grounded)
+    if steady is None and any(p["type"] == power.SOURCE for p in parts):
+        power.reference_nodes(parts, nodes, grounded)
     groups = _structures(diagram, parts, project_name)
     mechanical, motions = mechanical_plan(parts, nodes)
     return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups,
                          mechanical=mechanical, motions=motions, grounded_phases=grounded,
+                         power_measurements=power.MEASUREMENTS, steady=steady,
+                         singular_grid=repr(tr("server.singularGrid")), invalid_grid=repr(tr("server.steadyGrid")),
                          motor_measurements=AC_MOTOR_MEASUREMENTS, igbt_curve=tuple(zip(VCE, IC)))

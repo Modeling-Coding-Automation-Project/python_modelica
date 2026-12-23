@@ -159,7 +159,7 @@ python work/my_elec/run.py
 
 プロジェクトフォルダ内からは `python run.py` で実行できます。`run.py` は自身のあるフォルダを [`simulations/runner.py`](../../src/python_modelica/simulations/runner.py) に渡します。ブラウザの **実行** も同じ処理を通ります。コマンドでの実行時は Flask サーバーを起動する必要はありません。
 
-`runner` は `sympy_physical_simulator.py` がないとき、または `diagram.json` のモデル情報や `diagram_to_sympy_physical.py` が変わったときに数値モデルを自動生成します。[機構ビューアの視点](diagram-format.md#機構ビューアの視点)だけを変更した場合は、生成済みの数値式を再利用します。[設定した間隔](#結果の記録)で結果を記録し、`result.npz` に保存します。コマンドで実行すると終了時刻、計算点数、各変数の最終値も表示します。
+`runner` は `sympy_physical_simulator.py` がないとき、または `diagram.json` のモデル情報や `diagram_to_sympy_physical.py` が変わったときに数値モデルを自動生成します。[機構ビューアの視点](diagram-format.md#機構ビューアの視点)だけを変更した場合は、生成済みの数値式を再利用します。計算結果は `result.npz` に保存します。コマンドで実行すると、終了時刻と点数に加えて、過渡解析では各変数の最終値、[フェーザ解析](#フェーザ解析の結果)では各変数の振幅と位相 [°] を表示します。
 
 [ライブラリ](diagram-format.md#サブシステムとポート)を参照するプロジェクトでは、参照先の `diagram.json` の変更も自動生成の対象です。数値モデルの生成時に、展開した図から物理式を一時生成するため、保存済みの `diagram_to_sympy_physical.py` に加えた手編集は反映されません。JSON を直接編集して Controller の入出力を変えた場合は、実行前にエディターでプロジェクトを開いて保存し、`controller.py` を更新してください。
 
@@ -189,6 +189,8 @@ result = runner.run("work/my_elec")
 
 ブラウザの **実行**、コマンドでの `run.py` の実行、Python からの `run()` は、いずれもプロジェクトフォルダに `result.npz` を保存します。[可視化画面](../guides/viewer.md)で電気・熱・機械・マルチボディの物理変数と、Write を設定したパラメータをグラフ表示できます。Python では時刻を `time`、各変数を `C1_v` のような変数名で取得できます。グラウンド `GND1` の電位と電流は `GND1_v`、`GND1_i`、熱質量 `Mass1` の温度と流入する熱流量は `Mass1_T`、`Mass1_Q_flow` です。
 
+### 過渡解析の結果
+
 各記録時刻の Write 対象パラメータには、その時刻までに最後に書き込まれた値を記録します。制御時刻と一致した場合は、その時刻の制御を反映した値です。時刻 0 と終了時刻を必ず含み、各配列の長さは `time` と同じです。Read だけを設定したパラメータや未指定のパラメータは記録しません。
 
 キーには書き込み先のパラメータ名を使います。例えば直流電圧源 `V1` の `v` を Write に指定した場合、設定値 `V1_V` と端子電圧 `V1_v` が両方保存されます。直流電流源も同様に `I1_I` と `I1_i` を区別します。交流源の位相 `phase` は rad で記録します。
@@ -211,6 +213,24 @@ with np.load("work/my_elec/result.npz", allow_pickle=False) as data:
 PWM によって瞬時電圧が変動するため、40～50 ms と 90～100 ms の各区間で 10 ms（1.9 kHz の PWM で19周期）の平均を取ります。デューティー比の指令値には `Pulse1_duty`、実際のゲート電圧には `Pulse1_v` を使います。
 
 次の計算に成功するとファイルが置き換わります。回路図を保存しただけの場合や、計算またはファイルの書き込みに失敗した場合は、直前に成功した結果が残ります。
+
+### フェーザ解析の結果
+
+[フェーザ解析](physical-equations.md#平衡三相のフェーザ解析)の `result.npz` は、電圧・電流を変数ごとに 1 個の複素数（`complex128` の 0 次元配列）で保存します。`frequency` は共通の周波数 [Hz] を表すスカラー、`time` は瞬時波形の表示時刻を表す 1 次元配列です。時間刻みや終了時刻を変えても、フェーザの値は変わりません。
+
+例えば [IEEE 39 母線システム](../guides/editor.md#ieee-39-母線システム)を `work/ieee_39_bus` に保存して実行すると、次のように電源 `Gen31` の B 相電圧を確認できます。
+
+```python
+import numpy as np
+
+with np.load("work/ieee_39_bus/result.npz", allow_pickle=False) as data:
+    v = data["Gen31_vb"].item()
+    f = data["frequency"].item()
+    print(abs(v))                # 振幅 [V]  約 17639.6
+    print(np.angle(v, deg=True))  # 位相 [°]  −120
+    print(abs(v) / np.sqrt(2))   # 実効値 [V]  約 12473.1
+    waveform = np.imag(v * np.exp(2j * np.pi * f * data["time"]))
+```
 
 ## Python でソルバーを直接呼び出す
 
@@ -265,7 +285,9 @@ print(second.variables["C1_v"][0])  # 0.25
 | フィールド | 内容 |
 | --- | --- |
 | `time` | 0 秒から終了時刻までの1次元 NumPy 配列。終了時刻が[記録間隔](#結果の記録)の整数倍でなければ最後の出力区間を短くします。終了時刻が 0 のときは初期値の1点です。 |
-| `variables` | 変数名から `time` と同じ長さの1次元 NumPy 配列を取得する辞書。部品の電圧と電流は `R1_v`、`R1_i`、温度と熱流量は `Mass1_T`、`Mass1_Q_flow` などです。接続点の電位や温度には `u0`、`theta2` などの名前が付きます。 |
+| `variables` | 変数名を指定すると、`time` と同じ長さの実数の 1 次元 NumPy 配列を取得できます。部品の電圧と電流は `R1_v`、`R1_i`、温度と熱流量は `Mass1_T`、`Mass1_Q_flow` などです。接続点の電位や温度には `u0`、`theta2` などの名前が付きます。フェーザ解析では参照時に瞬時波形を再構成します。 |
+| `phasors` | フェーザ解析の変数名と複素数の対応を持つ辞書。例えば `result.phasors["Gen31_vb"]` は B 相電圧のフェーザです。過渡解析では `None` です。 |
+| `frequency` | フェーザ解析の周波数 [Hz]。過渡解析では `None` です。 |
 
 各配列の同じ添字が同じ時刻に対応します。`solve()` に `model.generate()` の戻り値をそのまま渡すと、補助式から復元した変数も取得できます。`dae, auxiliary = model.generate()` と分けて `dae` だけを渡した場合は、補助式からの復元を省きます。マルチボディの計算結果は、どちらの場合も `parameters` の部品とフレームの接続情報から求めます。
 

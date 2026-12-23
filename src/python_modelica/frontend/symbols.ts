@@ -22,6 +22,11 @@ export const labels = {
   get GroundedNeutral() { return t('editor.block.GroundedNeutral'); },
   get PhasePermute() { return t('editor.block.PhasePermute'); },
   get PhaseSplitter() { return t('editor.block.PhaseSplitter'); },
+  get DeltaConnectedLoad() { return t('editor.block.DeltaConnectedLoad'); },
+  get WyeConnectedLoad() { return t('editor.block.WyeConnectedLoad'); },
+  get ThreePhaseRLC() { return t('editor.block.ThreePhaseRLC'); },
+  get ThreePhaseTransmissionLine() { return t('editor.block.ThreePhaseTransmissionLine'); },
+  get ThreePhaseVoltageSource() { return t('editor.block.ThreePhaseVoltageSource'); },
   get SineCurrent() { return t('editor.block.SineCurrent'); },
   get IdealDiode() { return t('editor.block.IdealDiode'); },
   get IdealClosingSwitch() { return t('editor.block.IdealClosingSwitch'); },
@@ -29,6 +34,7 @@ export const labels = {
   get Capacitor() { return t('editor.block.Capacitor'); },
   get Inductor() { return t('editor.block.Inductor'); },
   get Transformer() { return t('editor.block.Transformer'); },
+  get TransmissionLine() { return t('editor.block.TransmissionLine'); },
   get Diode() { return t('editor.block.Diode'); },
   get DiodeWithHeat() { return t('editor.block.DiodeWithHeat'); },
   get ZenerDiode() { return t('editor.block.ZenerDiode'); },
@@ -126,6 +132,23 @@ export function isThreePhaseMotor(type: Kind): type is keyof typeof threePhaseMa
   return type in threePhaseMarks;
 }
 
+export function isRLC(type: Kind) {
+  return type === 'DeltaConnectedLoad' || type === 'WyeConnectedLoad' || type === 'ThreePhaseRLC';
+}
+
+export function isThreePhasePower(type: Kind) {
+  return isRLC(type) || type === 'ThreePhaseVoltageSource' || type === 'ThreePhaseTransmissionLine';
+}
+
+// Controller and waveform labels distinguish line-to-line voltages and line ends.
+export function signalLabel(type: Kind, key: string) {
+  if (type === 'DeltaConnectedLoad' && /^v[abc]$/.test(key)) return 'delta_' + key;
+  if (type === 'TransmissionLine' || (type === 'ThreePhaseTransmissionLine' && !key.endsWith('2'))) {
+    return 'line_' + key;
+  }
+  return key;
+}
+
 export function hasSplitFrame(type: Kind) {
   return type === 'DCMotor' || isThreePhaseMotor(type) || isMultibodyInterface(type);
 }
@@ -150,10 +173,17 @@ export const multibodyKinds = new Set<Kind>([
 export function blockNames(type: Kind) {
   const key = 'editor.block.' + type;
   const ja = t(key, {}, 'ja');
-  return ja + ' ' + t(key, {}, 'en') + (ja.includes(' ') ? ' ' + ja.replaceAll(' ', '') : '');
+  const alias = type === 'ThreePhaseVoltageSource' ? ' Three-Phase Voltage Source' : '';
+  return ja + ' ' + t(key, {}, 'en') + (ja.includes(' ') ? ' ' + ja.replaceAll(' ', '') : '') + alias;
 }
 
 const source = 'M-60 0H-27M27 0H60M-27 0a27 27 0 1 0 54 0a27 27 0 1 0 -54 0';
+const loadBox = 'M-60 0H-27M-27 -24H27V24H-27Z';
+const powerMarks: Partial<Record<Kind, string>> = {
+  DeltaConnectedLoad: 'M0 -16L17 13H-17Z',
+  WyeConnectedLoad: 'M-15 -14L0 0L15 -14M0 0V16',
+  ThreePhaseVoltageSource: 'M-15 -10q7.5 -10 15 0t15 0M-15 0q7.5 -10 15 0t15 0M-15 10q7.5 -10 15 0t15 0',
+};
 const voltageSource = source + 'M-48 -14h12m-6-6v12';
 const sine = 'M-19 0C-14 -19 -5 -19 0 0S14 19 19 0';
 const ground = 'M-60 0H-30M-30-36V36M-18-24V24M-6-12V12';
@@ -203,8 +233,14 @@ const symbols: Record<ReturnType<typeof baseDevice>, string> = {
   BLDC: motor,
   InductionMotor: motor,
   GroundedNeutral: ground,
-  PhasePermute: 'M-60 0H-27M27 0H60M-27 -24H27V24H-27Z',
+  PhasePermute: loadBox + 'M27 0H60',
   PhaseSplitter: 'M-60 0H20M-22 0L20 -30M-22 0L20 30',
+  DeltaConnectedLoad: loadBox,
+  WyeConnectedLoad: loadBox,
+  ThreePhaseRLC: 'M-60 0H-38M-38 -20H38V20H-38ZM38 0H60M-32 0h5v-7h14V7h-14V0M-13 0h6' +
+    'a5 7 0 0 1 10 0a5 7 0 0 1 10 0H19M19 -10V10M26 -10V10M26 0H32',
+  ThreePhaseTransmissionLine: loadBox + 'M27 0H60',
+  ThreePhaseVoltageSource: 'M60 0H27a27 27 0 1 0 -54 0a27 27 0 1 0 54 0',
   SineCurrent: current + sine,
   IdealClosingSwitch: 'M-60 0H-28a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M60 0H28a4 4 0 1 0 -8 0a4 4 0 1 0 8 0',
   Resistor: resistor,
@@ -212,6 +248,8 @@ const symbols: Record<ReturnType<typeof baseDevice>, string> = {
   Inductor: 'M-60 0H-40a10 11 0 0 1 20 0a10 11 0 0 1 20 0a10 11 0 0 1 20 0a10 11 0 0 1 20 0H60',
   Transformer: 'M-60 -60H-24V-48' + 'a13 12 0 0 1 0 24'.repeat(4) + 'V60H-60' +
     'M60 -60H24V-48' + 'a13 12 0 0 0 0 24'.repeat(4) + 'V60H60M24 0H60M-4 -48V48M4 -48V48',
+  TransmissionLine: 'M-60 -30H-18V-16' + 'a6 7 0 0 1 12 0'.repeat(3) +
+    'V-30H60M-60 30H60M30 -30V-4M22 -4H38M22 4H38M30 4V30',
   Diode: diode,
   ZenerDiode: diode + 'M17 -21l11 -6M17 21l-11 6',
   IdealDiode: diode,
@@ -305,13 +343,22 @@ export function shape(type: Kind, angle: number, { mini, parameters, flipped }: 
   mini?: boolean; parameters?: Record<string, number>; flipped?: boolean;
 }) {
   const cls = mini ? '' : ' class="symbol"';
-  const path = type === 'Body' ? bodyShapes[parameters?.shape ?? 0].path
+  let path = type === 'Body' ? bodyShapes[parameters?.shape ?? 0].path
     : symbol(type, angle % 180 !== 0, parameters?.control === 1);
+  if (type === 'TransmissionLine' && parameters?.model !== 1) path += 'M-30 -30V-4M-38 -4H-22M-38 4H-22M-30 4V30';
   const body = `<path${cls} d="${path}"/>`;
   if (type === 'Transformer') {
     return body + '<g fill="var(--wire)" stroke="none"><circle cx="-31" cy="-36" r="4"/><circle cx="31" cy="-36" r="4"/></g>';
   }
   if (hasHeatPort(type)) return body + `<path class="heat-lead" d="${heatDevices[type].lead}"/>`;
+  const powerMark = type === 'ThreePhaseTransmissionLine'
+    ? (parameters?.model === 1 ? 'M-10 -14V14H12' : 'M-18 -12H18M-11 -12V14M11 -12V14')
+    : powerMarks[type];
+  if (powerMark) {
+    const neutral = type === 'ThreePhaseVoltageSource' ? 'M-27 0H-60' : type === 'WyeConnectedLoad' ? 'M27 0H60' : '';
+    return body + `<path${cls} transform="rotate(${angle})${flipped ? ' scale(-1 1)' : ''}" d="${powerMark}"/>`
+      + (neutral ? `<path${cls} data-domain="electrical" stroke="var(--wire)" d="${neutral}"/>` : '');
+  }
   if (type === 'PhaseSplitter') {
     return body + `<path${cls} data-domain="electrical" stroke="var(--wire)" d="M20 -30H60M20 0H60M20 30H60"/>`;
   }

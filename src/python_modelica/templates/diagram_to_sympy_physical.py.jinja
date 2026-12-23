@@ -7,7 +7,8 @@ import sympy as sp
 t = sp.Symbol("t", real=True)
 {% set references = parts | selectattr("type", "in", ["Ground", "ThermalReference"]) | map(attribute="pins.p") | list %}
 {% set grounded = references + grounded_phases %}
-{% set electrical = parts | selectattr("domain", "equalto", "electrical") | rejectattr("type", "in", motor_measurements) | list %}
+{% set power = parts | selectattr("type", "in", power_measurements) | list %}
+{% set electrical = parts | selectattr("domain", "equalto", "electrical") | rejectattr("type", "in", motor_measurements) | rejectattr("type", "in", power_measurements) | list %}
 {% set transformers = electrical | selectattr("type", "equalto", "Transformer") | list %}
 {% set thermal = parts | selectattr("domain", "equalto", "thermal") | list %}
 {% set motors = parts | selectattr("type", "equalto", "DCMotor") | list %}
@@ -230,6 +231,9 @@ class _Pin:
     @property
     def flow(self):
         return self.i
+{% if power %}
+{% include "power_network.py.jinja" %}
+{% endif %}
 {% for part in parts %}
 
 
@@ -252,7 +256,7 @@ class {{ part.class_name }}:
     """{{ part.modelica_class }}"""
 
 {% for key in part.initial %}
-    {{ key }}: sp.Expr = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
+    {{ key }}: sp.Expr = sp.Function("{{ part.name }}_{{ key }}", {{ "complex" if steady else "real" }}=True)(t)
 {% endfor %}
 {% for key in part.parameters %}
     {{ key }}: sp.Symbol = sp.Symbol("{{ part.name }}_{{ key }}", real=True)
@@ -267,6 +271,8 @@ class {{ part.class_name }}:
 {% if "frame_b" in part.pins %}
     frame_a, frame_b = {{ part.pins.frame_a }}, {{ part.pins.frame_b }}
 {% endif %}
+{% elif part.type in power_measurements %}
+{% include "power_component.py.jinja" %}
 {% elif part.type in motor_measurements %}
 {% include "ac_motor_component.py.jinja" %}
 {% elif part.type == "Transformer" %}
@@ -350,7 +356,7 @@ class {{ part.class_name }}:
     pins = ({{ part.pins | join(", ") }}{{ "," if part.pins | length == 1 }})
 {% endif %}
 
-{% if part.domain != "multibody" %}
+{% if part.domain != "multibody" and part.type not in power_measurements %}
     def law(self):
 {% if part.domain in ("translational", "rotational") %}
 {% include "mechanical_law.py.jinja" %}
@@ -616,17 +622,41 @@ class DiagramToSympyPhysical:
 {% endif %}
     def generate(self) -> tuple[list[sp.Equality], list[sp.Equality]]:
         """Return the reduced DAE and direct equations for eliminated variables."""
+{% if power and steady is not sameas false %}
+        elements = [
+{% for part in power %}
+            (self.components.{{ part.path }}, self.parameters.{{ part.path }}),
+{% endfor %}
+        ]
+{% endif %}
+{% if steady is sameas false %}
+        raise ValueError({{ invalid_grid }})
+{% elif steady %}
+        grounds = [
+{% for part in electrical if part.type == "Ground" %}
+            self.components.{{ part.path }},
+{% endfor %}
+        ]
+        return _steady_network(elements, grounds)
+{% else %}
         flows = {}
         laws = []
+{% if power %}
+        power_variables, power_states = [], []
+        for block, params in elements:
+            _power_laws(block, params, laws, power_variables, power_states)
+            for pin in block.pins:
+                flows[pin.node] = flows.get(pin.node, sp.S.Zero) + pin.flow
+{% endif %}
         potentials = []
 {% if mechanical %}
         measurements = []
         speeds = {}
 {% endif %}
         for block in self.blocks.values():
-{% if multibody %}
+{% if multibody or power %}
             if not hasattr(block, "law"):
-                continue  # Spatial dynamics use the frame topology and parameter dataclasses.
+                continue  # Other components have separate groups of equations.
 {% endif %}
             left, right = block.law()
 {% if mechanical %}
@@ -690,6 +720,9 @@ class DiagramToSympyPhysical:
             pairs = [(a.xreplace(direct), b.xreplace(direct)) for a, b in pairs]
 {% endif %}
         variables = [
+{% if power %}
+            *power_variables,
+{% endif %}
 {% for part in ac_motors %}
 {% for key in motor_measurements[part.type] %}
             self.components.{{ part.path }}.{{ key }},
@@ -751,6 +784,9 @@ class DiagramToSympyPhysical:
         ]
         # Prefer capacitor voltages and inductor currents over diode voltages.
         states = [
+{% if power %}
+            *power_states,
+{% endif %}
 {% for part in thyristors %}
             self.components.{{ part.path }}.vControl,
 {% endfor %}
@@ -802,6 +838,7 @@ class DiagramToSympyPhysical:
         return dae, auxiliary
 {% else %}
         return _reduce(pairs, variables, states)
+{% endif %}
 {% endif %}
 
 

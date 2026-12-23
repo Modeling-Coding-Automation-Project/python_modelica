@@ -25,11 +25,11 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ["交流電源の直列RLC回路", "昇圧コンバータ", "三相電圧形インバータ", "LLC共振コンバータ", "サイリスタによるAC-DC変換",
          "ステッピングモーターの制御"])
     expect(dialog.locator(".threePhase-examples strong")).to_have_text(
-        ["PMSMの回転数制御", "BLDC 速度制御", "誘導電動機の回転数制御", "三相マトリックスコンバータ"])
+        ["PMSMの回転数制御", "BLDC 速度制御", "誘導電動機の回転数制御", "三相マトリックスコンバータ", "IEEE 39 母線システム"])
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却"])
     expect(dialog.locator(".composite-examples strong")
            ).to_have_text(["ヒートシンク", "回転型倒立振子"])
-    expect(dialog.locator(".example-nav:visible")).to_have_count(1)
+    expect(dialog.locator(".example-nav:visible")).to_have_count(2)
     for name, title, count in [
         ("rlc", "交流電源の直列RLC回路", 5), ("boost", "昇圧コンバータ", 8),
         ("three_phase_inverter", "三相電圧形インバータ", 27),
@@ -40,6 +40,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("bldc_speed_control", "BLDC 速度制御", 18),
         ("induction_motor_speed_control", "誘導電動機の回転数制御", 10),
         ("three_phase_matrix_converter", "三相マトリックスコンバータ", 28),
+        ("ieee_39_bus", "IEEE 39 母線システム", 75),
         ("cooling", "物体の冷却", 4),
         ("mass_spring", "質量とバネの振動", 5), ("torsional_spring", "回転軸のねじり振動", 5),
         ("box_drop", "直方体の落下と衝突", None), ("double_pendulum", "二重振子", None),
@@ -70,7 +71,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "AC Series RLC Circuit", "Boost Converter", "Three-Phase Voltage Source Inverter", "LLC Resonant Converter",
         "Thyristor AC-DC Converter", "Stepper Motor Control",
         "PMSM Speed Control", "BLDC Speed Control", "Induction Motor Speed Control", "Three-Phase Matrix Converter",
-        "Cooling an Object",
+        "IEEE 39-Bus System", "Cooling an Object",
         "Mass–Spring Oscillator", "Torsional Oscillator",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Heat Sink", "Rotary Inverted Pendulum",
     ])
@@ -137,7 +138,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
     expect(headings).to_have_count(7)
-    expect(titles).to_have_count(18)
+    expect(titles).to_have_count(19)
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
     titles.click()

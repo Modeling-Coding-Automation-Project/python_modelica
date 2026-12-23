@@ -9,7 +9,7 @@ from ..i18n import tr
 from ..libraries import check_library_name, split_diagram
 from ..simulations.settings import validate_settings
 from ..validation import check_fields, check_number, validate_camera
-from . import multibody
+from . import multibody, power
 
 
 VARIABLE_UNITS = {
@@ -72,6 +72,8 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         domains.update(R="rotational", C="rotational")
     elif kind in AC_MOTOR_STATES:
         domains.update(abc="threePhase", n="electrical", R="rotational", C="rotational", abc2="threePhase")
+    elif kind in (power.SOURCE, "WyeConnectedLoad"):
+        domains.update(n="electrical")
     elif kind == "PhaseSplitter":
         domains.update(a="electrical", b="electrical", c="electrical")
     elif kind in multibody.INTERFACES:
@@ -79,8 +81,8 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
     if kind in _DRIVES:
         # tau is already the mechanical torque signal.
         parameters += (("timeConstant", "s", 0, "nonnegative"), ("delaySteps", "", 0, "delaySteps"))
-    if kind in THREE_PHASE_ROUTING:
-        initial = {}
+    if kind in THREE_PHASE_ROUTING or kind in power.MEASUREMENTS:
+        initial = power.INITIAL.copy() if kind in power.RLC else {}
     elif kind == "Transformer":
         initial = dict.fromkeys(TRANSFORMER_SIGNALS, 0)
     elif kind == "Thyristor":
@@ -113,6 +115,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         "pinDomains": domains,
         "initial": initial,
         "parameters": fields,
+        **({"measurements": power.MEASUREMENTS[kind]} if kind in power.MEASUREMENTS else {}),
     }
 
 
@@ -129,6 +132,7 @@ CATALOG = [
     _component("Electrical.Analog.Basic", "Resistor", "R", ("R", "Ω", 1)),
     _component("Electrical.Analog.Basic", "Capacitor", "C", ("C", "F", 1, "nonnegative")),
     _component("Electrical.Analog.Basic", "Inductor", "L", ("L", "H", 1, "nonnegative")),
+    power.line(_component, False),
     _component("Electrical.Analog.Basic", "Transformer", "Tr", ("n", "", 1, "positive"),
                pins=("p1", "n1", "p2", "n2", "ct")),
     _component("Electrical.Analog.Basic", "Resistor", "R", ("R", "Ω", 1, "nonnegative"), with_heat=True),
@@ -188,6 +192,7 @@ CATALOG = [
     _component("ThreePhase.Basic", "PhasePermute", "PhasePermute",
                ("order", "", 231, "phaseOrder"), pins=("abc", "out")),
     _component("ThreePhase.Basic", "PhaseSplitter", "PhaseSplitter", pins=("abc",)),
+    *power.components(_component),
     _component("ThreePhase.Electromechanical", "PMSM", "PMSM",
                ("N", "", 6, "positiveInteger"), ("psiM", "Wb", 0.03, "nonnegative"),
                ("Ld", "H", 0.00022, "positive"), ("Lq", "H", 0.00022, "positive"),
@@ -314,6 +319,8 @@ def validate_parameters(kind, name, params):
                  optional=optional)
     for key, value in params.items():
         validate_parameter(kind, name, key, value)
+    if kind in power.MEASUREMENTS:
+        power.validate(kind, name, params)
     if kind in HARD_STOPS:
         validate_stop_bounds(name, params["lower"], params["upper"])
     if kind == "TriangleGenerator":
@@ -376,6 +383,10 @@ def validate_parameter(kind, name, key, value):
         raise ValueError(tr("server.duty", name=name))
     if rule == "delaySteps" and (type(value) is not int or value < 0):
         raise ValueError(tr("server.delaySteps", name=name))
+    if rule in power.OPTIONS and value not in power.OPTIONS[rule]:
+        raise ValueError(tr("server.powerOption", name=name, field=key))
+    if rule == "lineSections" and (int(value) != value or not 1 <= value <= 32):
+        raise ValueError(tr("server.lineSections", name=name))
     if rule == "phaseOrder" and value not in (123, 132, 213, 231, 312, 321):
         raise ValueError(tr("server.phaseOrder", name=name))
     if rule == "positiveInteger" and (value <= 0 or int(value) != value):
@@ -397,7 +408,7 @@ def _validate_initial(block, component):
         raise ValueError(tr("server.initialFields", name=name, keys=keys))
     model = electrical_model(block["type"])
     for key, value in initial.items():
-        if (model in multibody.VARIABLES or model in ("Transformer", "Thyristor")
+        if (model in multibody.VARIABLES or model in power.RLC or model in ("Transformer", "Thyristor")
                 or key in AC_MOTOR_STATES.get(model, ())):
             check_number(value, tr("server.initialField", name=name, key=key))
             continue
@@ -425,6 +436,9 @@ def _validate_controller(block):
         if direction == "read":
             allowed = parameters | set(multibody.signal_keys(COMPONENTS[kind]["initial"]))
             allowed.update(AC_MOTOR_MEASUREMENTS.get(kind, ()))
+            allowed.update(power.MEASUREMENTS.get(kind, ()))
+        elif kind in power.MEASUREMENTS:
+            allowed = {"V", "f", "phase"} if kind == power.SOURCE and not block["parameters"]["steadyState"] else set()
         elif "multibody" in COMPONENTS[kind]["pinDomains"].values() and kind not in ("WorldForce", "WorldTorque"):
             allowed = set()
         else:

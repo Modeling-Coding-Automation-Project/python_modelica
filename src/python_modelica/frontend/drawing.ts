@@ -2,7 +2,7 @@ import { commentedWire, terminalKey } from './connectivity.js';
 import { t } from './i18n.js';
 import { Block, catalog, Diagram, displayQuantity, Domain, domain, Kind, labels, pinDomain, pins, Point, symbolDomain, Terminal, Wire } from './model.js';
 import {
-  baseDevice, hasCornerPins, hasHeatPort, hasSplitFrame, heatDevices, isReference, isThreePhaseMotor, largeSymbolCaption,
+  baseDevice, hasCornerPins, hasHeatPort, hasSplitFrame, heatDevices, isReference, isRLC, isThreePhaseMotor, largeSymbolCaption,
   multibodyKinds, shape, symbolRotation, symbolViewBox,
 } from './symbols.js';
 import { escape } from './ui.js';
@@ -22,6 +22,8 @@ const offsets: Record<string, Point> = {
 };
 
 function pinOffset(type: Kind, pin: string): Point {
+  if (type === 'ThreePhaseVoltageSource') return { x: pin === 'abc' ? 60 : -60, y: 0 };
+  if (type === 'TransmissionLine') return { x: offsets[pin].x, y: offsets[pin].y / 2 };
   if (type === 'StepperMotor' && (pin === 'R' || pin === 'C')) return { x: 60, y: pin === 'R' ? 30 : -30 };
   if (type === 'IdealOpAmp' && pin !== 'out') return { x: -60, y: pin === 'p' ? 20 : -20 };
   if (baseDevice(type) === 'Thyristor' && pin === 'G') return { x: 30, y: 60 };
@@ -67,12 +69,29 @@ function degrees(radians: number) {
   return Number(displayQuantity(radians, 'rad').shown.toPrecision(6));
 }
 
+function compactValue(value: number, unit: string) {
+  const exponent = Math.abs(value) >= 1e6 ? 6 : Math.abs(value) >= 1e3 ? 3 : 0;
+  return `${+(value / 10 ** exponent).toPrecision(5)} ${exponent === 6 ? 'M' : exponent === 3 ? 'k' : ''}${unit}`;
+}
+
 function valueLabel(b: Block) {
   if (b.type === 'Port' || b.type === 'Fixed' || b.type === 'PhaseSplitter' || b.type === 'PhasePermute') return '';
   if (b.type === 'Ground' || b.type === 'GroundedNeutral') return '0 V';
   if (isThreePhaseMotor(b.type)) return 'N = ' + b.parameters.N;
   if (b.type === 'StepperMotor') return degrees(b.parameters.stepAngle) + ' deg';
   if (b.type === 'Transformer') return 'n = ' + b.parameters.n;
+  if (b.type === 'ThreePhaseVoltageSource') return compactValue(b.parameters.V, 'V');
+  if (b.type === 'TransmissionLine' || b.type === 'ThreePhaseTransmissionLine') {
+    const { R, L, length, tap = 1 } = b.parameters;
+    if (tap !== 1) return 'n = ' + +tap.toPrecision(4);
+    return R ? compactValue(R * length, 'Ω') : compactValue(L * length * 1000, 'mH');
+  }
+  if (isRLC(b.type)) {
+    const { mode, P, Q } = b.parameters;
+    if (mode === 2) return P ? compactValue(P, 'W') : compactValue(Q, 'var');
+    if (!b.parameters.L && !b.parameters.C) return compactValue(b.parameters.R, 'Ω');
+    return ['R', 'L', 'C'].filter(key => b.parameters[key]).join(mode === 1 ? ' ∥ ' : ' – ');
+  }
   if (b.type === 'ThermalReference') return '0 K';
   if (b.type === 'TranslationalReference') return '0 m';
   if (b.type === 'RotationalReference') return '0 deg';
@@ -243,8 +262,12 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
   const title = `${escape(b.name)}.${escape(name)} · ${label}`;
   const device = baseDevice(b.type);
   let designation = '';
-  if (b.type === 'Transformer') {
+  if (b.type === 'Transformer' || b.type === 'TransmissionLine') {
     designation = pinLabel(`${-Math.sign(x) * 13} ${y > 0 ? 14 : -14}`, pin);
+  } else if (b.type === 'ThreePhaseVoltageSource' || b.type === 'WyeConnectedLoad') {
+    designation = pinLabel(`${-Math.sign(x) * 14} -12`, pin === 'abc' ? '~' : 'n');
+  } else if (b.type === 'ThreePhaseTransmissionLine' || b.type === 'ThreePhaseRLC') {
+    designation = pinLabel(`${-Math.sign(x) * 11} -13`, pin === 'abc' ? '~1' : '~2');
   } else if (b.type === 'StepperMotor') {
     const names: Record<string, string> = { ap: 'A+', an: 'A−', bp: 'B+', bn: 'B−', R: 'R', C: 'C' };
     designation = pinLabel(x < 0 ? `15 ${pin.endsWith('p') ? 10 : -10}` : `-12 ${Math.sign(y) * 12}`, names[pin]);
@@ -277,7 +300,7 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
 }
 
 const portSpacing = 21;
-const portGap = (b: Block) => b.type === 'IdealOpAmp' ? 44 : 24;
+const portGap = (b: Block) => b.type === 'TransmissionLine' ? 50 : b.type === 'IdealOpAmp' ? 44 : 24;
 const sidePins: Partial<Record<Kind, string>> = {
   ResistorWithHeatTransfer: 'heatPort', DiodeWithHeat: 'heatPort', ZenerDiodeWithHeat: 'heatPort',
   MOSFET: 'G', IGBT: 'G', Thyristor: 'G', Comparator: 'ref',
@@ -349,6 +372,7 @@ function controllerPorts(b: Block, sideLabels: boolean) {
     : b.type === 'Thyristor' && sideLabels ? 48 // The horizontal gate wire is 30 units off-centre.
     : hasSplitFrame(b.type) ? (sideLabels ? 40 : 51) : sideLabels ? 35 : portGap(b);
   const edge = hasCornerPins(b.type) || b.type === 'Thyristor' || hasGateAndHeat(b.type) ? 76
+    : b.type === 'TransmissionLine' && sideLabels ? 48
     : hasSplitFrame(b.type) ? (sideLabels ? 72 : 83)
     : b.type === 'IdealOpAmp' || b.type === 'Comparator' ? 55
     : sideLabels && !isReference(b.type) && b.type !== 'IGBT' ? 23 : 48;

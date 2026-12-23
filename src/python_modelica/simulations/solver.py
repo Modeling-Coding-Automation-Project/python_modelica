@@ -16,6 +16,7 @@ from sympy.core.function import AppliedUndef
 from sympy.printing.numpy import NumPyPrinter
 from sympy.solvers.solveset import NonlinearError
 
+from ..blocks import power
 from ..blocks.diode import ideal_diode_gap, ideal_diode_pair, zener_current
 from ..blocks.diode_symbolic import (
     _IdealDiodeGap, _IdealDiodePair, _InverseExp, _LimitedExp, _diode_laws, _inverse_exp, _limited_exp,
@@ -33,8 +34,8 @@ from ..i18n import tr
 from ..libraries import library_files, load_diagram
 from .controller import ControllerSpec, controller_spec
 from .pulse import advance_pulsed, comparator_input, pulse_level, triangle_level
-from .runner import SimulationResult, project_signature, record
-from .settings import ADAPTIVE_SOLVERS, SimulationSettings, count_steps
+from .runner import SimulationResult, project_signature, record, sample_times
+from .settings import ADAPTIVE_SOLVERS, SimulationSettings
 from .simulator import INTEGRATORS, AdaptiveIntegrator, PhysicalSimulator, StepDelay
 
 _ROOT = Path(__file__).resolve().parents[3]
@@ -170,8 +171,22 @@ def _interface_coordinates(ports, table, states, values):
     return tuple(rows)
 
 
+def _phasor_frequency(parameters):
+    return next((float(data.f) for _, _, kind, data in _parameter_fields(parameters)
+                 if kind == power.SOURCE and data.steadyState), None)
+
+
+def _peak_values(outputs):
+    # The solved auxiliary equations contain constant complex peak values.
+    result = {var.func.__name__: complex(value) for var, value in outputs.items()}
+    if not all(math.isfinite(abs(value)) for value in result.values()):
+        raise FloatingPointError(tr("server.nonfiniteResult"))
+    return result
+
+
 def _parameter_values(parameters):
     values, initial = {}, {}
+    steady = _phasor_frequency(parameters) is not None
     for name, _, kind, data in _parameter_fields(parameters):
         if kind == "Subsystem":
             continue
@@ -187,6 +202,11 @@ def _parameter_values(parameters):
         if "heatPort" in COMPONENTS[kind]["pins"]:
             initial[f"{name}_filtered"] = initial[f"{name}_Q_flow"]
         validate_parameters(kind, name, part)
+        if kind in power.LINES and not steady:
+            # A transient line starts unenergized. Directly imposed terminal
+            # voltages are eliminated and follow their sources from t=0.
+            for key in (*power.MEASUREMENTS[kind], *power.line_internals(kind, data.sections)):
+                initial[f"{name}_{key}"] = 0.
         for key, value in part.items():
             values[sp.Symbol(f"{name}_{key}", real=True)] = sp.Rational(str(value))
     return values, initial
@@ -545,13 +565,6 @@ def _compile(equations, parameters, ports, motors):
             delays, drive, pulses, interface, coordinates, grouped)
 
 
-def _times(settings):
-    count = count_steps(0, settings.end_time, settings.time_step)
-    time = np.arange(count + 1, dtype=float) * settings.time_step
-    time[-1] = settings.end_time
-    return time
-
-
 def _adaptive(settings):
     method = ADAPTIVE_SOLVERS.get(settings.solver)
     if method:
@@ -646,12 +659,19 @@ class SympyPhiscalSolver:
         """Return states, algebraic variables and reconstructed variables at each time."""
         ports = _interfaces(parameters)
         motors = _motor_specs(parameters)
+        frequency = _phasor_frequency(parameters)
+        if frequency is not None:
+            values, initial = _parameter_values(parameters)
+            _, _, outputs, *_ = _explicit(equations, values, initial)
+            interval = settings.output_interval if settings.solver in ADAPTIVE_SOLVERS else None
+            time = sample_times(0., settings.end_time, settings.time_step, interval)
+            return SimulationResult.from_phasors(time, frequency, _peak_values(outputs))
         compiled = _compile(equations, parameters, ports, motors)
         method = _adaptive(settings) or settings.solver
         with np.errstate(over="raise", invalid="raise", divide="raise"):
             if ports or motors or callable(method):
                 return _solve_coupled(parameters, settings, method, ports, motors, compiled)
-            time = _times(settings)
+            time = sample_times(0., settings.end_time, settings.time_step)
             names, start, rhs, output_names, evaluate, delays, drive, pulses, *_ = compiled
             states, history = _integrate(time, start, rhs, method, delays, drive, pulses)
             variables = dict(zip(names, states))
@@ -697,6 +717,9 @@ def _component_members(parameters):
             if kind == "DCMotor":
                 keys.append("shaftSpeed")
             keys.extend(AC_MOTOR_MEASUREMENTS.get(kind, ()))
+            keys.extend(COMPONENTS[kind].get("measurements", ()))
+            if kind in power.LINES:
+                keys.extend(power.line_internals(kind, data.sections))
             if kind == "Comparator":
                 keys.extend(("vIn", "iDivider"))
             if "heatPort" in COMPONENTS[kind]["pins"]:
@@ -846,7 +869,9 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         **params, **_motor_members(motors, "self.time"), time: sp.Symbol("self.time"),
         **{state: sp.Symbol(member) for state, member in zip(states, state_members)},
     }
-    output_temps, formulas = _numpy_code(outputs.values(), members, network)
+    frequency = _phasor_frequency(model.parameters)
+    peaks = _peak_values(outputs) if frequency is not None else {}
+    output_temps, formulas = ([], []) if peaks else _numpy_code(outputs.values(), members, network)
     delay_temps, inputs = _numpy_code(samples, members, network)
     expressions = (*rates, *outputs.values(), *samples, *coefficients)
     functions = {op.func.__name__ for expr in expressions for op in expr.atoms(sp.Function)}
@@ -886,6 +911,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         fixed_zeros=tuple(p.name for p in fixed), diode_functions=diode_functions,
         states=list(zip(state_members, start.tolist())), state_names=tuple(state_names),
         output_names=tuple(output_names),
+        phasor_frequency=frequency, phasors=[(_member(name, paths), repr(value)) for name, value in peaks.items()],
         output_temps=output_temps, outputs=zip((_member(name, paths) for name in output_names), formulas),
     )
 

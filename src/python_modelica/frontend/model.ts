@@ -62,9 +62,10 @@ export interface Component {
   pins: Terminal['pin'][];
   pinDomains: Record<string, Domain>;
   initial: Record<string, number>;
+  measurements?: Record<string, string>;
   parameters: { name: string; unit: string; displayUnit: string; label: string; default: number;
     validation?: 'positive' | 'positiveInteger' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' | 'duty'
-      | 'shape' | 'rgb' | 'phaseOrder' }[];
+      | 'shape' | 'rgb' | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
 }
 export const config: {
   catalog: Component[];

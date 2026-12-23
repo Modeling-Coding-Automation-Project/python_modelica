@@ -12,6 +12,7 @@ import numpy as np
 
 from ..blocks.multibody import QUATERNION, signal_keys
 from ..i18n import tr
+from .phasors import format_phasor
 from .pulse import advance_pulsed
 from .settings import count_steps
 
@@ -128,6 +129,7 @@ class PhysicalSimulator:
     motor_specs: tuple[tuple[str, int, float, float], ...] = ()
     rate_groups: tuple[tuple[int, ...], ...] = ()
     output_interval: float | None = None
+    phasor_frequency: float | None = None
     _mechanism = None
     _coupling = None
 
@@ -228,6 +230,11 @@ class PhysicalSimulator:
                 for names in self.pulse_names]
 
     def _refresh(self):
+        if self.phasor_frequency is not None:
+            # Immutable phasors have already been assigned by the generated model.
+            if self._index == 0 and not all(math.isfinite(abs(getattr(self, name))) for name in self.output_names):
+                raise FloatingPointError(tr("server.nonfiniteResult"))
+            return
         if self._coupling:
             self._coupling.sample(self)
         if self._mechanism is not None:
@@ -347,4 +354,6 @@ def show_final(simulator: PhysicalSimulator) -> None:
         pass
     print(f"time = {simulator.time:g} s")
     for name in simulator.variable_names:
-        print(f"{name} = {getattr(simulator, name):.12g}")
+        value = getattr(simulator, name)
+        text = format_phasor(value) if simulator.phasor_frequency is not None else f"{value:.12g}"
+        print(f"{name} = {text}")

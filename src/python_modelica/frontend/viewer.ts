@@ -1,7 +1,8 @@
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
-import { blockNames, isThreePhaseMotor, labels, multibodyKinds, shape, symbolRotation, symbolViewBox } from './symbols.js';
+import { blockNames, isThreePhaseMotor, isThreePhasePower, labels, multibodyKinds, shape, symbolRotation, symbolViewBox } from './symbols.js';
 import { language, onLanguageChange, t } from './i18n.js';
 import { Arrangement, Charts, number, Style } from './charts.js';
+import { PhasorRow, renderPhasors, savePhasors } from './phasors.js';
 import { SubsystemNode, subsystemTree } from './subsystem-tree.js';
 import {
   isFlow, nameOf, Project, quantities, quantityKey, Result, ResultChanged, Signal, traces, WaveformError, Waveforms, withUnit,
@@ -39,6 +40,7 @@ let sheet: Sheet;
 let result: Waveforms | undefined;
 let plotVersion = 0;
 let displayed: { sheet: Sheet; x: string; keys: string[] } | undefined;
+let phasors: PhasorRow[] | undefined;
 let path = new URLSearchParams(location.search).get('path') || '';
 let request: AbortController | undefined;
 let retryMetadata = false;
@@ -111,7 +113,7 @@ function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
       group = document.createElement('details');
       group.dataset.block = s.block;
       if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
-      else if (isThreePhaseMotor(s.type)) group.dataset.domain = 'threePhase';
+      else if (isThreePhaseMotor(s.type) || isThreePhasePower(s.type)) group.dataset.domain = 'threePhase';
       else if (!s.parameter) group.dataset.domain = quantities[s.unit].domain;
       group.innerHTML = `<summary title="${escape(s.block)}">${icon('down')}
         <svg viewBox="${symbolViewBox(s.type)}" aria-hidden="true">
@@ -231,6 +233,7 @@ function filterList() {
   }
   list.classList.toggle('no-match', signalRows.size > 0 && !matches);
   $<HTMLButtonElement>('#check-all').disabled = !matches;
+  if (phasors) updatePhasors();
 }
 
 function placeholder(title: string, message = '', detail = '') {
@@ -253,13 +256,42 @@ function requestError(error: unknown) {
 }
 
 function counts() {
-  const count = displayed?.keys.length ?? 0;
+  const count = phasors?.length ?? displayed?.keys.length ?? 0;
   $('#chosen').textContent = t(count === 1 ? 'viewer.oneShown' : 'viewer.shown', { count });
   if (result) {
     const samples = result.info.samples;
     $('#samples').textContent = t(samples === 1 ? 'viewer.oneSample' : 'viewer.samples',
       { count: samples.toLocaleString(language()) });
   }
+}
+
+function setView(preferPhasors: boolean) {
+  const info = result?.info;
+  const available = !!info?.signals.some(s => s.phasor);
+  const active = available && preferPhasors;
+  phasors = active ? [] : undefined;
+  $('#result-mode').hidden = !available;
+  $('#show-phasors').setAttribute('aria-pressed', String(active));
+  $('#show-waveforms').setAttribute('aria-pressed', String(!active));
+  $('#plots').classList.toggle('phasor-mode', active);
+  $('#phasors').hidden = $('#phasor-hint').hidden = !active;
+  $('#phasor-frequency').hidden = !active || info?.frequency === undefined;
+  if (info?.frequency !== undefined) $('#phasor-frequency').textContent = number(info.frequency) + ' Hz';
+  $('#workspace-results').hidden = $('#wheel-hint').hidden = $('#html').hidden = active;
+  $('#duration').hidden = $('#samples').hidden = active || !info;
+  const label = $('#csv [data-i18n]');
+  label.dataset.i18n = active ? 'viewer.savePhasors' : 'ui.saveData';
+  label.textContent = t(label.dataset.i18n);
+  if (!active) $('#phasor-table tbody').replaceChildren();
+}
+
+function updatePhasors() {
+  // Keep checked signals across searches, just as the waveform plot does.
+  const selected = sheet.selected;
+  const visible = [...signalRows.keys()].filter(s => selected.size ? selected.has(s.key) : !signalRows.get(s)!.hidden);
+  phasors = renderPhasors(visible);
+  $<HTMLButtonElement>('#export').disabled = !phasors.length;
+  counts();
 }
 
 function clearPlot() {
@@ -301,6 +333,13 @@ async function updatePlot(version: number) {
     tool.setAttribute('aria-pressed', String(tool.id === sheet.layout));
   }
   xAxis.value = sheet.x;
+  if (result && phasors) {
+    result.cancelExcept();
+    if (displayed) clearPlot();
+    updatePhasors();
+    ready(result.info);
+    return;
+  }
   const keys = selected.size ? new Set(['time', sheet.x]) : new Set<string>();
   for (const styles of selected.values()) for (const key of styles.keys()) keys.add(key);
   const loading = result?.load(keys, percent => {
@@ -392,6 +431,7 @@ function renderTabs() {
 
 function show(data: Result) {
   const previous = result?.info.path === data.path ? sheet : undefined;
+  const preferPhasors = !previous || $('#result-mode').hidden || !!phasors;
   if (!previous || result?.info.revision !== data.revision) {
     result?.cancelExcept();
     result = new Waveforms(data);
@@ -408,10 +448,10 @@ function show(data: Result) {
     }
   }
   buildList(data.signals);
+  setView(preferPhasors);
   activate(previous ?? pages.get(path)![0]);
   counts();
   $('#duration').textContent = number(data.start) + ' – ' + number(data.end) + ' s';
-  $('#duration').hidden = $('#samples').hidden = false;
   xAxis.disabled = $<HTMLButtonElement>('#new-sheet').disabled = false;
   if (!data.signals.length) placeholder('viewer.noSignals', 'viewer.noSignalsHelp');
 }
@@ -420,9 +460,9 @@ function empty(reason: string, help = '', detail = '') {
   result?.cancelExcept();
   result = undefined;
   sheet = newSheet(1);
+  setView(false);
   buildList([]);
   $('#tabs').replaceChildren();
-  $('#duration').hidden = $('#samples').hidden = true;
   xAxis.disabled = $<HTMLButtonElement>('#new-sheet').disabled = true;
   plot();
   placeholder(reason, help, detail);
@@ -554,6 +594,8 @@ $('#check-all').onclick = () => {
   plot();
 };
 xAxis.onchange = () => { sheet.x = xAxis.value; plot(); };
+$('#show-phasors').onclick = () => { setView(true); plot(); };
+$('#show-waveforms').onclick = () => { setView(false); plot(); };
 for (const button of document.querySelectorAll<HTMLButtonElement>('#layout button')) {
   button.onclick = () => { sheet.layout = button.id as Arrangement; plot(); };
 }
@@ -569,6 +611,7 @@ $('#hide-list').onclick = () => $('main').classList.add('collapsed');
 $('#show-list').onclick = () => $('main').classList.remove('collapsed');
 $('#csv').onclick = () => {
   $('#formats').hidePopover();
+  if (phasors) return savePhasors(phasors, result?.info.frequency);
   const time = result?.get('time');
   if (time) charts.csv('result', time);
 };
@@ -581,6 +624,7 @@ $('#guide').onclick = () => {
     `<tr><th scope="row">${shift ? '<kbd>Shift</kbd> + ' : ''}${t(action)}</th><td>${t(help)}</td></tr>`;
   const more = (title: string, help: string) => `<p><b>${t(title)}</b> ${t(help)}</p>`;
   modal(t('viewer.guide'), `<div class="guide">
+    ${$('#result-mode').hidden ? '' : more('viewer.phasors', 'viewer.guide.phasorHelp')}
     <table>
       <caption>${t('viewer.guide.controls')}</caption>
       <thead><tr><th scope="col">${t('viewer.guide.action')}</th><th scope="col">${t('viewer.guide.effect')}</th></tr></thead>

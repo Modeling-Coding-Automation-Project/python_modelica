@@ -1,5 +1,6 @@
 """Shared project execution and NPZ output for generated run.py scripts."""
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from hashlib import sha256
 import math
@@ -13,6 +14,7 @@ import numpy as np
 from .. import codegen
 from ..i18n import tr
 from ..libraries import load_diagram
+from .phasors import Waveforms, format_phasor
 from .progress import PROGRESS_ENV, RESULT_ENV, RunProgress
 from .sampling import IntervalSamples
 from .settings import count_steps
@@ -35,17 +37,28 @@ def project_signature(folder: Path, *, diagram: dict | None = None) -> str:
 
 @dataclass
 class SimulationResult:
-    """Physical variables and controller-written parameters sampled at time (seconds)."""
+    """Sampled variables or peak phasors with on-demand instantaneous waveforms."""
 
     time: np.ndarray
-    variables: dict[str, np.ndarray]
+    variables: Mapping[str, np.ndarray]
+    frequency: float | None = None
+    phasors: dict[str, complex] | None = None
+
+    @classmethod
+    def from_phasors(cls, time, frequency, phasors):
+        if not all(math.isfinite(abs(value)) for value in phasors.values()):
+            raise FloatingPointError(tr("server.nonfiniteResult"))
+        return cls(time, Waveforms(time, frequency, phasors), frequency, phasors)
 
     def save_npz(self, path: str | Path) -> None:
         """Publish one numeric array per variable, preserving prior results on failure."""
         path = Path(path)
         with TemporaryDirectory(dir=path.parent) as staging:
             archive = Path(staging) / "output.npz"
-            np.savez_compressed(archive, time=self.time, **self.variables)
+            if self.phasors is None:
+                np.savez_compressed(archive, time=self.time, **self.variables)
+            else:
+                np.savez_compressed(archive, time=self.time, frequency=self.frequency, **self.phasors)
             archive.chmod(0o600)
             archive.replace(path)
 
@@ -76,15 +89,33 @@ def _same_time(a, b):
     return math.isclose(a, b, rel_tol=4 * math.ulp(1.))
 
 
+def sample_times(start, end, time_step, output_interval=None):
+    """Use the same observation grid for numerical results and phasor waveforms."""
+    interval = output_interval or time_step
+    count = count_steps(start, end, interval)
+    time = start + np.arange(count + 1, dtype=float) * interval
+    if interval != time_step and count > 1 and _same_time(time[-2], end):
+        time = time[:-1]
+    time[-1] = end
+    return time
+
+
 def record(simulator, progress: RunProgress | None = None) -> SimulationResult:
     """Record at independent log times, including both simulation endpoints."""
-    interval = simulator.output_interval or simulator.time_step
-    every_step = interval == simulator.time_step
-    count = count_steps(simulator.time, simulator.end_time, interval)
-    time = simulator.time + np.arange(count + 1, dtype=float) * interval
-    if not every_step and count > 1 and _same_time(time[-2], simulator.end_time):
-        time = time[:-1]
-    time[-1] = simulator.end_time
+    time = sample_times(simulator.time, simulator.end_time, simulator.time_step, simulator.output_interval)
+    if getattr(simulator, "phasor_frequency", None) is not None:
+        # Only controller reads need discrete ticks. The phasors themselves
+        # are independent of the observation grid and have no write targets.
+        if simulator._controller is not None:
+            for index in range(simulator.step_count):
+                simulator.step()
+                if progress is not None:
+                    progress.report(index + 1, simulator.step_count)
+        elif progress is not None:
+            progress.report(simulator.step_count, simulator.step_count)
+        peaks = {name: getattr(simulator, name) for name in simulator.output_names}
+        return SimulationResult.from_phasors(time, simulator.phasor_frequency, peaks)
+    every_step = simulator.output_interval in (None, simulator.time_step)
     variables = {name: np.empty_like(time) for name in simulator.variable_names}
     cursor = 0
     for index in range(simulator.step_count + 1):
@@ -132,5 +163,9 @@ def main(project: str | Path) -> None:
     print(tr("server.simulationComplete", name=folder.name))
     print(tr("server.simulationStats", end=format(result.time[-1], "g"), samples=len(result.time)))
     print(tr("server.resultLocation", path=folder / "result.npz"))
-    for name, values in result.variables.items():
-        print(f"{name} = {values[-1]:.12g}")
+    if result.phasors is None:
+        for name, values in result.variables.items():
+            print(f"{name} = {values[-1]:.12g}")
+    else:
+        for name, peak in result.phasors.items():
+            print(f"{name} = {format_phasor(peak)}")

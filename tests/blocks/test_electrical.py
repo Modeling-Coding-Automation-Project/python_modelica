@@ -60,7 +60,8 @@ def test_library_order_types_and_units():
         ("Modelica.Electrical.Analog." + path, prefix) for path, prefix in [
             ("Basic.Ground", "GND"), ("Basic.Resistor", "R"),
             ("Basic.Capacitor", "C"), ("Basic.Inductor", "L"),
-            ("Basic.Transformer", "Tr"), ("Basic.ResistorWithHeatTransfer", "Rheat"),
+            ("Basic.TransmissionLine", "TL"), ("Basic.Transformer", "Tr"),
+            ("Basic.ResistorWithHeatTransfer", "Rheat"),
             ("Basic.IdealDiode", "Did"), ("Basic.IdealClosingSwitch", "SW"),
             ("Basic.IdealOpAmp", "OpAmp"),
             ("Sources.ConstantVoltage", "V"), ("Sources.SineVoltage", "Vac"),
@@ -83,6 +84,11 @@ def test_library_order_types_and_units():
         ("Modelica.ThreePhase.Basic.GroundedNeutral", "GroundedNeutral"),
         ("Modelica.ThreePhase.Basic.PhasePermute", "PhasePermute"),
         ("Modelica.ThreePhase.Basic.PhaseSplitter", "PhaseSplitter"),
+        ("Modelica.ThreePhase.Basic.DeltaConnectedLoad", "DeltaLoad"),
+        ("Modelica.ThreePhase.Basic.WyeConnectedLoad", "YLoad"),
+        ("Modelica.ThreePhase.Basic.ThreePhaseRLC", "RLC"),
+        ("Modelica.ThreePhase.Basic.ThreePhaseTransmissionLine", "TL3ph"),
+        ("Modelica.ThreePhase.Sources.ThreePhaseVoltageSource", "Vac3ph"),
         ("Modelica.ThreePhase.Electromechanical.PMSM", "PMSM"),
         ("Modelica.ThreePhase.Electromechanical.BLDC", "BLDC"),
         ("Modelica.ThreePhase.Electromechanical.InductionMotor", "IM"),
@@ -140,6 +146,11 @@ def test_library_order_types_and_units():
     assert units["IM"] == ["", "Ω", "Ω", "H", "H", "H", "kg·m²", "N·m·s/rad"]
     assert units["GroundedNeutral"] == units["PhaseSplitter"] == []
     assert units["PhasePermute"] == [""]
+    assert units["TL"] == ["", "m", "", "Ω/m", "H/m", "F/m", "S/m"]
+    assert units["TL3ph"] == [*units["TL"], ""]
+    assert units["RLC"] == ["", "Ω", "H", "F"]
+    assert units["DeltaLoad"] == units["YLoad"] == [*units["RLC"], "V", "Hz", "W", "var"]
+    assert units["Vac3ph"] == ["V", "Hz", "rad", ""]
     assert units["TInterface"] == units["RInterface"] == ["", "", "", "s", ""]
     assert units["Fixed"] == []
     assert units["ContactForce"] == ["N/m", "N·s/m", "", "m/s"]
@@ -165,6 +176,7 @@ def test_library_order_types_and_units():
             for part in CATALOG for p in part["parameters"] if p["unit"] != p["displayUnit"]] == [
         ("SineVoltage", "phase", "deg"), ("SineCurrent", "phase", "deg"),
         ("StepperMotor", "stepAngle", "deg"),
+        ("ThreePhaseVoltageSource", "phase", "deg"),
         ("PMSM", "theta0", "deg"),
         ("BLDC", "theta0", "deg"),
         ("RotationalSpring", "phi0", "deg"),
@@ -179,6 +191,8 @@ def test_one_port_branch_and_bends(diagram):
     params = {block["type"]: block["parameters"]
               for block in diagram["blocks"]}
     offset = dict(offset_x=0, offset_y=0, offset_z=0)
+    line = dict(model=0, length=50000, sections=1, R=1e-4, L=1e-6, C=0, G=0)
+    rlc = dict(mode=0, R=10, L=0, C=0)
     assert params == {
         **{kind + "WithHeat": dict(params[kind], tau=0, delaySteps=0)
            for kind in ("Diode", "ZenerDiode", "MOSFET", "IGBT", "Thyristor")},
@@ -200,6 +214,11 @@ def test_one_port_branch_and_bends(diagram):
         "PMSM": {"N": 6, "psiM": 0.03, "Ld": 0.00022, "Lq": 0.00022, "L0": 0.00016,
                  "Rs": 0.013, "J": 0.01, "B": 0, "theta0": 0},
         "GroundedNeutral": {}, "PhasePermute": {"order": 231}, "PhaseSplitter": {},
+        "TransmissionLine": line, "ThreePhaseTransmissionLine": dict(line, tap=1),
+        "ThreePhaseVoltageSource": dict(V=400, f=60, phase=0, steadyState=0),
+        "ThreePhaseRLC": rlc,
+        "DeltaConnectedLoad": dict(rlc, V=400, f=60, P=1000, Q=0),
+        "WyeConnectedLoad": dict(rlc, V=400, f=60, P=1000, Q=0),
         "BLDC": dict(N=2, Rs=0.5, L=0.001, k=0.05, J=0.0002, B=0.0002, theta0=0),
         "InductionMotor": {"N": 2, "Rs": 1.2, "Rr": 1, "Lls": 0.005, "Llr": 0.005,
                            "Lm": 0.12, "J": 0.01, "B": 0.001},
@@ -296,6 +315,18 @@ def test_pin_domains_and_initial_defaults():
         if prefix == "Tr":
             pins = dict.fromkeys(("p1", "n1", "p2", "n2", "ct"), "electrical")
             initial = dict(v1=0, i1=0, v2=0, i2=0, iCT=0)
+        elif prefix == "TL":
+            pins = dict.fromkeys(("p1", "n1", "p2", "n2"), "electrical")
+            initial = {}
+        elif prefix in ("Vac3ph", "YLoad", "DeltaLoad", "RLC", "TL3ph"):
+            pins = {"abc": "threePhase"}
+            if prefix in ("Vac3ph", "YLoad"):
+                pins["n"] = "electrical"
+            if prefix in ("TL3ph", "RLC"):
+                pins["out"] = "threePhase"
+            initial = {}
+            if prefix in ("YLoad", "DeltaLoad", "RLC"):
+                initial = dict(iLa=0, iLb=0, iLc=0, vCa=0, vCb=0, vCc=0)
         elif prefix in ("Q", "Qheat"):
             pins = {"D": "electrical", "G": "electrical", "S": "electrical"}
             initial = {"v": 0, "i": 0}
@@ -433,6 +464,32 @@ def test_invalid_comparator_parameters(diagram, invalid):
         validate_diagram(diagram)
 
 
+@pytest.mark.parametrize("prefix,invalid", [
+    ("Vac3ph", {"steadyState": 2}), ("Vac3ph", {"V": -1}), ("Vac3ph", {"f": 0}),
+    ("YLoad", {"mode": -1}), ("YLoad", {"mode": 2, "P": 0, "Q": 0}),
+    ("DeltaLoad", {"mode": 3}), ("DeltaLoad", {"R": 0, "L": 0, "C": 0}),
+    ("RLC", {"mode": 2}), ("RLC", {"mode": 1, "R": 0, "L": 0, "C": 0}),
+    ("TL", {"model": 2}), ("TL", {"length": 0}), ("TL", {"sections": 0}),
+    ("TL3ph", {"sections": 1.5}), ("TL3ph", {"sections": 33}), ("TL3ph", {"tap": 0}),
+    ("TL3ph", {"R": 0, "L": 0}), ("TL3ph", {"G": -1}),
+])
+def test_invalid_power_network_parameters(diagram, prefix, invalid):
+    block = next(b for b in diagram["blocks"] if b["id"] == prefix)
+    block["parameters"].update(invalid)
+    with pytest.raises(ValueError, match=block["name"]):
+        validate_diagram(diagram)
+
+
+def test_steady_state_source_cannot_be_changed_by_controller(diagram):
+    source = next(b for b in diagram["blocks"] if b["id"] == "Vac3ph")
+    source["parameters"]["steadyState"] = 1
+    source["controller"] = {"read": ["va", "ia", "f"]}
+    assert validate_diagram(diagram) == diagram
+    source["controller"]["write"] = ["V"]
+    with pytest.raises(ValueError, match=source["name"]):
+        validate_diagram(diagram)
+
+
 @pytest.mark.parametrize("prefix", ["ZD", "ZDheat"])
 @pytest.mark.parametrize("invalid", [
     {"VZ": 0}, {"IZ": 0}, {"ZZ": 0}, {"Tj": -1}, {"Goff": -1}, {"Vf": -1}, {"Ron": 0},
@@ -519,6 +576,7 @@ def test_three_phase_connections_and_motor_initials(diagram):
 
 
 @pytest.mark.parametrize("block, initial", [
+    ("YLoad", {"iLa": True}), ("DeltaLoad", {"vCb": float("inf")}), ("RLC", {"va": 1}),
     ("PMSM", {"id": True}), ("PMSM", {"i0": float("nan")}), ("PMSM", {"ia": 1}),
     ("BLDC", {"ea": 1}), ("BLDC", {"iBeta": True}),
     ("IM", {"psiAlpha": True}), ("IM", {"iBeta": float("nan")}), ("IM", {"ia": 1}),
@@ -574,8 +632,18 @@ def test_controller_signals_and_decimal_period(diagram):
             variables = [*variables, "ia", "ib", "ic", "va", "vb", "vc", "vAlpha", "vBeta", "v0", "Te"]
             if block["type"] == "BLDC":
                 variables.extend(("ea", "eb", "ec"))
+        if block["id"] == "TL":
+            variables = ["v1", "i1", "v2", "i2"]
+        if block["id"] in ("Vac3ph", "YLoad", "DeltaLoad", "TL3ph", "RLC"):
+            variables = [*variables, "va", "vb", "vc", "ia", "ib", "ic"]
+            if block["id"] == "TL3ph":
+                variables.extend(("va2", "vb2", "vc2", "ia2", "ib2", "ic2"))
         block["controller"] = {"read": [*params, *variables],
                                "write": [p for p in params if p not in ("timeConstant", "delaySteps")]}
+        if block["id"] == "Vac3ph":
+            block["controller"]["write"] = ["V", "f", "phase"]
+        if block["id"] in ("TL", "YLoad", "DeltaLoad", "TL3ph", "RLC"):
+            block["controller"]["write"] = []
         if ("multibody" in COMPONENTS[block["type"]]["pinDomains"].values()
                 and block["type"] not in ("WorldForce", "WorldTorque")):
             block["controller"]["write"] = []
@@ -609,6 +677,9 @@ def test_invalid_controller_period(diagram, period):
     ("IM", {"write": ["psiBeta"]}), ("IM", {"write": ["Te"]}), ("IM", {"read": ["iq"]}),
     ("PhasePermute", {"read": ["order"]}), ("PhasePermute", {"write": ["order"]}),
     ("PhaseSplitter", {"read": ["i"]}), ("GroundedNeutral", {"read": ["v"]}),
+    ("Vac3ph", {"write": ["steadyState"]}), ("TL", {"write": ["length"]}),
+    ("YLoad", {"write": ["P"]}), ("DeltaLoad", {"write": ["R"]}),
+    ("RLC", {"write": ["C"]}), ("TL3ph", {"write": ["tap"]}),
     ("TInterface", {"write": ["timeConstant"]}), ("RInterface", {"write": ["delaySteps"]}),
     ("Qsrc", {"write": ["Q_flow"]}), ("Mass", {"write": ["T"]}),
     ("Mass", {"read": ["i"]}), ("R", {"read": ["T"]}),

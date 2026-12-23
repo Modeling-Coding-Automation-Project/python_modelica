@@ -144,6 +144,17 @@ rotation_z = Body1_q.z    # Z 成分だけを参照
 
 引数と戻り値は [diagram.json](../reference/diagram-format.md) のブロック順、同じブロック内では各信号の配列順です。Write がなければ `None`、1件ならその値、複数なら `return V1_v, R1_R` のようなタプルを返します。書き込む数値には保存時と同じパラメータの制約が適用されます。数値式の導出で固定されたゼロ値など、方程式の形が変わる設定への切り替えには制約があります。
 
+### フェーザ解析の電圧と電流を読む
+
+[フェーザ解析](editor.md#フェーザ解析)で電圧・電流を **Read** にすると、`step` に各相のフェーザが複素数で渡されます。例えば [IEEE 39 母線システム](editor.md#ieee-39-母線システム)の `Load16` で `va` を選ぶと、次のように振幅と位相を読み取れます。フェーザ解析では **Write** は使えません。
+
+```python
+import cmath
+
+peak = abs(Load16_va)  # 振幅 [V]
+phase = cmath.phase(Load16_va) if peak else None  # 位相 [rad]
+```
+
 ## サブシステム内の信号を使う
 
 サブシステム内の信号に Read または Write を設定すると、生成される `step` の中で `components` から階層をたどれます。例えば `LoadA` 内の抵抗 `R1` の電圧 `v` を Read、`LoadB` 内の抵抗 `R1` の抵抗値 `R` を Write にした場合、次のように書けます。

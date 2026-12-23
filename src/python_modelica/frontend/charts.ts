@@ -106,7 +106,7 @@ function trace(line: Series, samples: PlotSamples, secondary: boolean): Options 
   };
 }
 
-function saveFile(filename: string, content: string | BlobPart[], type: string) {
+export function saveFile(filename: string, content: string | BlobPart[], type: string) {
   const link = document.createElement('a');
   link.download = filename;
   link.href = URL.createObjectURL(new Blob(typeof content === 'string' ? [content] : content, { type }));

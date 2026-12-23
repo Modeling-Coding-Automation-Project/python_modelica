@@ -63,6 +63,9 @@ class SympyPhysicalSimulator(PhysicalSimulator):
     _integrate = staticmethod({{ method }})
 {% endif %}
     output_names = {{ output_names }}
+{% if phasor_frequency %}
+    phasor_frequency = {{ phasor_frequency }}
+{% endif %}
 {% if pulse_names %}
     pulse_names = {{ pulse_names }}
 {% endif %}
@@ -92,6 +95,12 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% for target, value in parameters %}
         {{ target }} = {{ value }}
 {% endfor %}
+{% if phasor_frequency %}
+        # Complex peak phasors on a sine reference. The angle is in radians.
+{% for target, value in phasors %}
+        {{ target }} = {{ value }}
+{% endfor %}
+{% endif %}
 {% for target, value in states %}
         {{ target }} = {{ value }}
 {% endfor %}
@@ -161,7 +170,7 @@ class SympyPhysicalSimulator(PhysicalSimulator):
         ], dtype=float)
 {% endfor %}
 {% endif %}
-{% if output_names %}
+{% if output_names and not phasor_frequency %}
 
     def _update_outputs(self):
 {% for target, expr in output_temps %}

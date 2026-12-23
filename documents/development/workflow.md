@@ -126,6 +126,8 @@ Flask はプロジェクト内に実行ごとの一時ディレクトリを作�
 
 ### 選択した波形の取得
 
+[フェーザ解析](../reference/simulation.md#フェーザ解析の結果)では、`GET /api/results/data` が共通の `frequency` [Hz] と、各信号の `phasor` に `amplitude`（波高値）、`phase` [rad]、`rms`（実効値）を返します。振幅 0 の位相は API では 0、[画面](../guides/viewer.md#フェーザを確認する)では「—」です。`GET /api/results/series` は指定したフェーザから瞬時波形を再構成します。
+
 グラフに変数を追加すると、ブラウザは `GET /api/results/series` にプロジェクトの相対パス `path`、一覧で取得した版を示す `revision`、系列名 `key` を渡します。時刻には `time`、スカラー変数には `GET /api/results/data` の `signals` にある `key` を指定します。電気・熱・機械の物理量（`C1_v`、`Mass1_T`、`M1_s`）、マルチボディの運動や接触力（`Body1_z`、`Contact_fn`）、Write に設定したパラメータ（`Pulse1_duty`）も[波形として取得](../guides/viewer.md)できます。横軸に選んだ変数も必要に応じて取得します。
 
 クオータニオンは `signals` にブロックごとに1件入ります。例えば `Body1_q` は一覧の選択に使うキーです。系列の取得には `components` の各値（`Body1_qw`、`Body1_qx`、`Body1_qy`、`Body1_qz`）を使い、4系列をそろえて1枠に描画します。

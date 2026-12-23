@@ -5,9 +5,13 @@ import { preview } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
 import { validLibraryPath } from './subsystem-libraries.js';
 import {
-  baseDevice, blockNames, bodyShapes, hasHeatPort, isMultibodyInterface, isThreePhaseMotor, multibodyKinds, parameterKey,
+  baseDevice, blockNames, bodyShapes, hasHeatPort, isMultibodyInterface, isRLC, isThreePhaseMotor, isThreePhasePower,
+  multibodyKinds, parameterKey, signalLabel,
 } from './symbols.js';
-import { Block, catalog, config, displayQuantity, domain, domainCategories, Kind, labels, model, pinDomain, pins, propertyUnit, symbolDomain, Terminal } from './model.js';
+import {
+  Block, catalog, config, displayQuantity, domain, domainCategories, Kind, labels, model, pinDomain, pins,
+  propertyUnit, symbolDomain, Terminal, walk,
+} from './model.js';
 import { $, escape, icon, toast } from './ui.js';
 
 export const smallScreen = matchMedia('(max-width: 860px)');
@@ -254,6 +258,11 @@ function settingChoice(name: string, label: string, choices: string[]) {
   </label>`;
 }
 
+function phasorAnalysis() {
+  return [...walk(model.root)].some(({ block, path }) => block.type === 'ThreePhaseVoltageSource'
+    && block.parameters.steadyState === 1 && !block.commented && !path.some(b => b.commented));
+}
+
 function simulationSettings() {
   const { time_step, end_time, controller_time_step } = model.settings;
   const { max_step, rtol, atol, output_interval } = adaptiveOptions();
@@ -267,6 +276,7 @@ function simulationSettings() {
     ${quantity('setting', 'output_interval', caption('editor.outputInterval'), output_interval, 's')}
     <p class="initial-note">${caption('editor.samplingHint')}</p>`) : '';
   return section('editor.settings', `
+    ${phasorAnalysis() ? `<p class="initial-note">${caption('editor.power.steadySampling')}</p>` : ''}
     ${variable ? '' : quantity('setting', 'time_step', caption('editor.timeStep'), time_step, 's')}
     ${quantity('setting', 'end_time', caption('editor.endTime'), end_time, 's')}
     ${settingChoice('simulation_mode', 'editor.simulationMode', ['normal', 'numba'])}
@@ -305,6 +315,7 @@ function parameterLabel(type: Kind, name: string) {
 // Signal order and units depend on the domain (v can mean voltage or velocity).
 function signals(type: Kind) {
   const { initial } = catalog.get(type)!;
+  if (isRLC(type)) return Object.keys(initial).map(key => [key, key, key.startsWith('i') ? 'A' : 'V']);
   if (type === 'Transformer') return ['v1', 'i1', 'v2', 'i2', 'iCT']
     .map(key => [key, key, key.startsWith('v') ? 'V' : 'A']);
   if (type === 'ContactForce') return ['gap', 'fn', 'ft', 'fx', 'fy', 'fz']
@@ -457,12 +468,24 @@ function initialFields(b: Block) {
   if (!Object.keys(entry.initial).length) return '';
   const initial = signals(b.type).map(([key, label, unit]) => quantity('initial', key, caption('editor.initial.' + label),
     b.initial?.[key] ?? entry.initial[key], unit)).join('');
-  const hint = hasHeatPort(b.type) ? 'editor.initial.heatHint' : 'editor.initial.hint';
+  const hint = hasHeatPort(b.type) ? 'editor.initial.heatHint' : isRLC(b.type) ? 'editor.power.initialHint' : 'editor.initial.hint';
   return section('editor.initial', `<div class="initial">${initial}</div><p class="initial-note">${caption(hint)}</p>`);
 }
 
 function dividerRatio({ Vref, Vns, Vps }: Block['parameters']) {
   return Number(((Vref - Vns) / (Vps - Vns)).toPrecision(12));
+}
+
+const powerChoices: Record<string, string[]> = {
+  loadMode: ['series', 'parallel', 'rated'],
+  rlcMode: ['series', 'parallel'],
+  lineModel: ['pi', 'l'],
+  steadyState: ['transient', 'steady'],
+};
+
+function activeParameter(b: Block, key: string) {
+  if (!isRLC(b.type) || key === 'mode') return true;
+  return b.parameters.mode === 2 ? ['V', 'f', 'P', 'Q'].includes(key) : ['R', 'L', 'C'].includes(key);
 }
 
 function blockFields(b: Block) {
@@ -476,7 +499,16 @@ function blockFields(b: Block) {
   if (b.type === 'RotationalFreeEnd') return section('editor.controller.torque', '<p>0 N·m</p>');
   const entry = catalog.get(b.type)!;
   const params = entry.parameters.map(p => {
+    if (!activeParameter(b, p.name)) return '';
     const label = `${parameterLabel(b.type, p.name)} <span class="alias">(${p.name})</span>`;
+    const choices = p.validation && powerChoices[p.validation];
+    if (choices) {
+      const options = choices.map((mode, i) =>
+        `<option value="${i}" data-i18n="editor.power.${mode}">${t('editor.power.' + mode)}</option>`);
+      return `<label>${label}<span class="input solver">
+        <select data-param="${p.name}">${options.join('')}</select>${icon('down')}
+      </span></label>`;
+    }
     if (p.validation === 'phaseOrder') {
       const choices = ['123', '132', '213', '231', '312', '321'].map(order => {
         const phases = Array.from(order, n => 'abc'[Number(n) - 1]).join('');
@@ -500,6 +532,9 @@ function blockFields(b: Block) {
     ? quantity('param', 'k', parameterLabel(b.type, 'k') + ' (k)', dividerRatio(b.parameters), '', { readOnly: true })
     : '';
   const device = baseDevice(b.type);
+  const powerNote = isRLC(b.type) ? (b.parameters.mode === 2 ? 'ratedHint' : 'valuesHint')
+    : b.type === 'ThreePhaseVoltageSource' && b.parameters.steadyState ? 'steadyHint' : '';
+  const power = powerNote ? `<p class="initial-note">${caption('editor.power.' + powerNote)}</p>` : '';
   const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'Transformer',
     'PulseGenerator', 'TriangleGenerator', 'ZenerDiode', 'MOSFET', 'IGBT', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
     'TranslationalInerter', 'RotationalInerter', 'ForceSource', 'TorqueSource',
@@ -508,7 +543,7 @@ function blockFields(b: Block) {
   const heatKey = device === 'Resistor' ? 'editor.hint.ResistorWithHeatTransfer'
     : device === 'Thyristor' ? 'editor.hint.thyristorHeat' : 'editor.hint.semiconductorHeat';
   const heat = hasHeatPort(b.type) ? `<p class="initial-note">${caption(heatKey)}</p>` : '';
-  return (params ? section('editor.parameters', params + ratio + note + heat) : '') + initialFields(b);
+  return (params ? section('editor.parameters', params + ratio + note + heat + power) : '') + initialFields(b);
 }
 
 function sourceAlias(type: Kind) {
@@ -521,6 +556,9 @@ function controllerFields(b: Block) {
   const alias = sourceAlias(b.type);
   const entry = catalog.get(b.type)!;
   const outputs = signals(b.type);
+  for (const [key, unit] of Object.entries(entry.measurements ?? {})) {
+    outputs.push([key, signalLabel(b.type, key), unit]);
+  }
   if (b.type === 'StepperMotor') {
     outputs.push(['va', 'va', 'V'], ['vb', 'vb', 'V'], ['Te', 'Te', 'N·m']);
   } else if (isThreePhaseMotor(b.type)) {
@@ -534,6 +572,8 @@ function controllerFields(b: Block) {
   if (!entry.parameters.length && !outputs.length) return '';
   const hasUnit = (unit: string) => entry.parameters.some(p => p.unit === unit) || outputs.some(([, , u]) => u === unit);
   const readOnly = isMultibodyInterface(b.type)
+    || b.type === 'TransmissionLine' || (isThreePhasePower(b.type)
+      && (b.type !== 'ThreePhaseVoltageSource' || b.parameters.steadyState === 1))
     || (multibodyKinds.has(b.type) && b.type !== 'WorldForce' && b.type !== 'WorldTorque');
   const hint = alias === 'v' ? 'editor.controller.voltageHint' : alias === 'i' ? 'editor.controller.currentHint'
     : b.type === 'Body' || b.type === 'Spherical' ? 'editor.controller.quaternionHint'
@@ -542,6 +582,7 @@ function controllerFields(b: Block) {
     : hasHeatPort(b.type) ? 'editor.controller.delayHint'
     : hasUnit('rad') ? 'editor.controller.angleHint' : '';
   const hints = [b.flipped ? 'editor.controller.flippedHint' : 'editor.controller.hint', hint];
+  if ((isThreePhasePower(b.type) || b.type === 'Ground') && phasorAnalysis()) hints.push('editor.power.phasorRead');
   if (entry.parameters.some(p => p.name === 'timeConstant')) hints.push('editor.controller.driveDelayHint');
   if (hasUnit('rad/s')) hints.push('editor.controller.angularVelocityHint');
   function checkbox(mode: 'read' | 'write', key: string) {
@@ -561,8 +602,9 @@ function controllerFields(b: Block) {
       <thead><tr><th scope="col">${caption('editor.controller.signal')}</th><th scope="col" class="read">${caption('editor.controller.read')}</th>
         <th scope="col" class="write">${caption('editor.controller.write')}</th></tr></thead>
       <tbody>
-        ${entry.parameters.map(p => row(p.name, parameterLabel(b.type, p.name),
-          !readOnly && p.name !== 'delaySteps' && p.name !== 'timeConstant')).join('')}
+        ${entry.parameters.filter(p => activeParameter(b, p.name) || b.controller?.read?.includes(p.name))
+          .map(p => row(p.name, parameterLabel(b.type, p.name),
+            !readOnly && !['delaySteps', 'timeConstant', 'steadyState'].includes(p.name))).join('')}
         ${outputs.map(([key, label]) => row(key, caption('editor.controller.' + label),
           key === alias)).join('')}
       </tbody>
@@ -631,7 +673,7 @@ function fields(b: Block) {
   const entry = catalog.get(b.type);
   const links = connected(b);
   const comment = b.commented ? 'editor.commentHint' : model.insideComment ? 'editor.parentCommentHint' : '';
-  const pinHint = isThreePhaseMotor(b.type) || b.type === 'StepperMotor'
+  const pinHint = isThreePhaseMotor(b.type) || b.type === 'StepperMotor' || isThreePhasePower(b.type) || b.type === 'TransmissionLine'
     || ['IdealOpAmp', 'Comparator', 'GroundedNeutral', 'PhasePermute', 'PhaseSplitter'].includes(b.type)
     ? `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>` : '';
   return `<section>
@@ -721,14 +763,22 @@ export function renderInspector() {
         model.update({ ...current, parameters });
       };
     }
-    const choice = el.querySelector<HTMLSelectElement>('select[data-param=control], select[data-param=order]');
-    if (choice) {
+    for (const choice of el.querySelectorAll<HTMLSelectElement>('select[data-param]:not([data-param=shape])')) {
       const key = choice.dataset.param!;
       choice.value = String(block.parameters[key]);
       choice.onchange = () => {
         const current = model.block;
         if (current?.id === block.id) {
+          if (key === 'steadyState' && choice.value === '1' && current.controller?.write?.length) {
+            choice.value = '0';
+            toast(t('editor.invalid.steadyWrite'), true);
+            return;
+          }
           const next = { ...current, parameters: { ...current.parameters, [key]: Number(choice.value) } };
+          if (key === 'mode' || key === 'steadyState') {
+            model.update(next);
+            return;
+          }
           model.update(next, false);
           el.querySelector('.component > div')!.innerHTML = preview(next);
         }
@@ -912,6 +962,9 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (rule === 'positiveInteger' && (!Number.isSafeInteger(value) || value <= 0)) {
     throw new InputError('editor.invalid.positiveInteger');
   }
+  if (rule === 'lineSections' && (!Number.isInteger(value) || value < 1 || value > 32)) {
+    throw new InputError('editor.invalid.lineSections');
+  }
   if (rule === 'epsilon' && (value < 0 || value > 1)) throw new InputError('editor.invalid.epsilon');
   if (rule === 'duty' && (value < 0 || value > 1)) throw new InputError('editor.invalid.duty');
   if (param === 'lower' || param === 'upper') {
@@ -924,6 +977,14 @@ function edited(block: Block, input: HTMLInputElement): Block {
   }
   if (rule === 'delaySteps' && (!Number.isSafeInteger(value) || value < 0)) throw new InputError('editor.invalid.delaySteps');
   const parameters = { ...block.parameters, [param!]: value };
+  if (isRLC(block.type)) {
+    const { R, L, C, P, Q, mode } = parameters;
+    if (mode === 2 ? !(P || Q) : !(R || L || C)) {
+      throw new InputError(mode === 2 ? 'editor.invalid.emptyPower' : 'editor.invalid.emptyRLC');
+    }
+  }
+  if ((block.type === 'TransmissionLine' || block.type === 'ThreePhaseTransmissionLine')
+      && !(parameters.R || parameters.L)) throw new InputError('editor.invalid.emptyLine');
   if (block.type === 'TriangleGenerator' && parameters.Vmin >= parameters.Vmax) {
     throw new InputError('editor.invalid.voltageLimits');
   }

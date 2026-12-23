@@ -160,7 +160,7 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
 
     for domain, group, packages in [
         ("Electrical", "Analog", {
-            "Basic": ["Ground", "Resistor", "Capacitor", "Inductor", "Transformer", "ResistorWithHeatTransfer",
+            "Basic": ["Ground", "Resistor", "Capacitor", "Inductor", "TransmissionLine", "Transformer", "ResistorWithHeatTransfer",
                       "IdealDiode", "IdealClosingSwitch", "IdealOpAmp"],
             "Sources": ["ConstantVoltage", "SineVoltage", "PulseGenerator", "TriangleGenerator",
                         "ConstantCurrent", "SineCurrent"],
@@ -215,7 +215,7 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
     page.fill("#search", "")
     expect(category("Sources")).to_have_attribute("aria-expanded", "false")
     category("Sources").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(28)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(29)
     category("Analog").click()
     expect(page.locator("#blocks .tile:visible")).to_have_text([
         "ダイオード", "熱出力ダイオード", "ツェナーダイオード", "熱出力ツェナーダイオード", "MOSFET", "熱出力MOSFET",
@@ -227,20 +227,22 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
     category("Servomechanisms").click()
     category("SemiconductorsAndConverters").click()
     category("Analog").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(28)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(29)
     page.fill("#search", "withHeat")
     expect(page.locator("#blocks .tile:visible")).to_have_text(
         ["熱出力抵抗", "熱出力ダイオード", "熱出力ツェナーダイオード", "熱出力MOSFET", "熱出力IGBT", "熱出力サイリスタ"])
 
 
 def test_three_phase_library_groups_and_search(page):
-    expect(page.locator("#electric .count")).to_have_text("28")
+    expect(page.locator("#electric .count")).to_have_text("29")
     expect(page.locator("#three-phase")).to_contain_text("三相交流")
-    expect(page.locator("#three-phase .count")).to_have_text("6")
+    expect(page.locator("#three-phase .count")).to_have_text("11")
     tree = page.locator("#three-phase-blocks")
     expect(tree.locator(":scope > .tile")).to_have_count(0)
     for group, label, kinds in [
-        ("Basic", "基本素子", ["GroundedNeutral", "PhasePermute", "PhaseSplitter"]),
+        ("Basic", "基本素子", ["GroundedNeutral", "PhasePermute", "PhaseSplitter", "DeltaConnectedLoad",
+                            "WyeConnectedLoad", "ThreePhaseRLC", "ThreePhaseTransmissionLine"]),
+        ("Sources", "電源", ["ThreePhaseVoltageSource"]),
         ("Electromechanical", "電気機械", ["PMSM", "BLDC", "InductionMotor"]),
     ]:
         category = tree.locator(f":scope > [data-category={group}]")
@@ -253,13 +255,15 @@ def test_three_phase_library_groups_and_search(page):
 
     tree.locator("[data-category=Basic]").click()
     expect(page.locator("#blocks [data-category=Basic]")).to_have_attribute("aria-expanded", "true")
-    expect(tree.locator(".tile:visible")).to_have_text(["PMSM", "BLDC", "誘導電動機"])
+    expect(tree.locator(".tile:visible")).to_have_text(["三相交流電圧源", "PMSM", "BLDC", "誘導電動機"])
     tree.locator("[data-category=Electromechanical]").click()
+    expect(tree.locator(".tile:visible")).to_have_text(["三相交流電圧源"])
+    tree.locator("[data-category=Sources]").click()
     expect(tree.locator(".tile:visible")).to_have_count(0)
     page.fill("#search", "電気機械")
     expect(tree.locator(".tile:visible")).to_have_text(["PMSM", "BLDC", "誘導電動機"])
     page.fill("#search", "ThreePhase.Basic")
-    expect(tree.locator(".tile:visible")).to_have_text(["三相接地", "相順変換", "相分離"])
+    expect(tree.locator(".tile:visible")).to_have_text(["三相接地", "相順変換", "相分離", "Δ結線負荷", "Y結線負荷", "RLC回路", "送電路"])
     page.fill("#search", "")
     expect(tree.locator(".tile:visible")).to_have_count(0)
 
@@ -271,13 +275,13 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
     expect(page.locator("#lang-menu button")).to_have_text(["English", "Japanese"])
     expect(page.locator("#lang-menu [data-lang=ja]")).to_have_attribute("aria-checked", "true")
     expect(page.locator("#blocks .tile")).to_have_text(
-        ["グラウンド", "抵抗", "キャパシタ", "インダクタ", "変圧器", "熱出力抵抗", "理想ダイオード", "理想スイッチ",
+        ["グラウンド", "抵抗", "キャパシタ", "インダクタ", "送電路", "変圧器", "熱出力抵抗", "理想ダイオード", "理想スイッチ",
          "理想オペアンプ", "直流電圧源", "交流電圧源", "パルス生成器", "三角波生成器", "直流電流源", "交流電流源",
          "コンパレータ", "ダイオード", "熱出力ダイオード", "ツェナーダイオード", "熱出力ツェナーダイオード",
          "MOSFET", "熱出力MOSFET", "IGBT", "熱出力IGBT", "サイリスタ", "熱出力サイリスタ",
          "DCモータ", "ステッピング モーター"])
     expect(page.locator("#three-phase-blocks .tile")).to_have_text(
-        ["三相接地", "相順変換", "相分離", "PMSM", "BLDC", "誘導電動機"])
+        ["三相接地", "相順変換", "相分離", "Δ結線負荷", "Y結線負荷", "RLC回路", "送電路", "三相交流電圧源", "PMSM", "BLDC", "誘導電動機"])
     expect(page.locator("#thermal-blocks .tile")).to_have_text(
         ["温度源", "熱流量源", "熱伝導", "熱対流", "熱放射", "熱絶縁", "熱質量", "熱抵抗", "熱基準点"])
     page.click("[data-type=ConstantVoltage]")
@@ -285,15 +289,16 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
     page.press("[data-param=V]", "Enter")
     switch_language(page, "en")
     expect(page.locator("#blocks .tile")).to_have_text(
-        ["Ground", "Resistor", "Capacitor", "Inductor", "Transformer", "ResistorwithHeat", "Ideal Diode", "Ideal Switch",
+        ["Ground", "Resistor", "Capacitor", "Inductor", "Transmission Line", "Transformer", "ResistorwithHeat", "Ideal Diode", "Ideal Switch",
          "Ideal Op Amp", "DC Voltage Source", "AC Voltage Source", "Pulse Generator", "Triangle Generator", "DC Current Source",
          "AC Current Source", "Comparator", "Diode", "DiodewithHeat", "Zener Diode", "Zener DiodewithHeat",
          "MOSFET", "MOSFETwithHeat", "IGBT", "IGBTwithHeat", "Thyristor", "ThyristorwithHeat",
          "DC Motor", "Stepper Motor"])
-    expect(page.locator("#three-phase-blocks > [data-category]")).to_have_text(["Basic", "Electromechanical"])
+    expect(page.locator("#three-phase-blocks > [data-category]")).to_have_text(["Basic", "Sources", "Electromechanical"])
     expect(page.locator("[data-category=ThreePhase]")).to_contain_text("Three-Phase AC")
     expect(page.locator("#three-phase-blocks .tile")).to_have_text(
-        ["Grounded Neutral (Three-Phase)", "Phase Permute", "Phase Splitter", "PMSM", "BLDC", "Induction Motor"])
+        ["Grounded Neutral (Three-Phase)", "Phase Permute", "Phase Splitter", "Delta-Connected Load", "Wye-Connected Load",
+         "RLC circuit", "Transmission Line", "Three-PhaseVoltageSource", "PMSM", "BLDC", "Induction Motor"])
     expect(page.locator("[data-category=Circuits]")).to_have_text("Circuits")
     expect(page.locator("[data-category=SemiconductorsAndConverters]")).to_contain_text("Semiconductors and Converters")
     expect(page.locator("[data-category=Servomechanisms]")).to_contain_text("Servomechanisms")

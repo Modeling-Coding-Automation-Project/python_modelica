@@ -1,7 +1,9 @@
 """Read saved simulation results without importing the project's Python files."""
 
+import math
 import stat
 from collections import OrderedDict
+from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
 from threading import Lock
@@ -20,6 +22,7 @@ from ..editor import EditorBridge, event_response
 from ..i18n import tr
 from ..libraries import library_files
 from ..projects import ProjectStore, RevisionConflict, _load
+from .phasors import instantaneous, polar
 
 CHUNK_SAMPLES = 65_536  # 512 KiB of Float64 data
 _CACHE_BYTES = 256 * 1024 * 1024
@@ -70,6 +73,25 @@ def _series(archive, key, length=None):
     return values
 
 
+@dataclass
+class _Member:
+    values: np.ndarray
+    frequency: float | None = None
+    phasors: dict[str, complex] | None = None
+
+    @property
+    def nbytes(self):
+        return self.values.nbytes + (16 * len(self.phasors) if self.phasors else 0)
+
+
+def _scalar(archive, key, kinds):
+    value = archive[key]
+    if (not isinstance(value, np.ndarray) or value.ndim != 0
+            or value.dtype.kind not in kinds or not np.isfinite(value)):
+        raise ValueError
+    return value.item()
+
+
 def _read_archive(file, keys, key, length):
     try:
         archive = np.load(file, allow_pickle=False)
@@ -82,7 +104,16 @@ def _read_archive(file, keys, key, length):
             values = _series(archive, key, length)
             if key == "time" and np.any(values[1:] <= values[:-1]):
                 raise ValueError
-            return values
+            # Cache the small complex scalars with the observation grid. A wave
+            # request then needs only the samples in the requested time slice.
+            if key == "time" and "frequency" in archive.files:
+                frequency = float(_scalar(archive, "frequency", "iuf"))
+                peaks = {k: complex(_scalar(archive, k, "c")) for k in keys}
+                if (not math.isfinite(frequency) or frequency <= 0
+                        or not all(math.isfinite(abs(z)) for z in peaks.values())):
+                    raise ValueError
+                return _Member(values, frequency, peaks)
+            return _Member(values)
     except KeyError as error:
         raise ValueError(tr("server.resultSignals")) from error
     except (ValueError, TypeError, EOFError, BadZipFile, CompressionError,
@@ -99,22 +130,25 @@ class _SeriesCache:
         self._lock = Lock()
 
     def get(self, file, revision, keys, key, length=None):
+        return self.read(file, revision, keys, key, length).values
+
+    def read(self, file, revision, keys, key, length=None):
         token = (file, revision, key)
         # Also serialize cache misses so simultaneous chunks inflate a member once.
         with self._lock:
             if token in self._arrays:
                 self._arrays.move_to_end(token)
                 return self._arrays[token]
-            values = _read_archive(file, keys, key, length)
-            values.flags.writeable = False
-            if values.nbytes <= _CACHE_BYTES:
-                while (self._bytes + values.nbytes > _CACHE_BYTES
+            member = _read_archive(file, keys, key, length)
+            member.values.flags.writeable = False
+            if member.nbytes <= _CACHE_BYTES:
+                while (self._bytes + member.nbytes > _CACHE_BYTES
                        or len(self._arrays) >= _CACHE_ENTRIES):
                     _, evicted = self._arrays.popitem(last=False)
                     self._bytes -= evicted.nbytes
-                self._arrays[token] = values
-                self._bytes += values.nbytes
-            return values
+                self._arrays[token] = member
+                self._bytes += member.nbytes
+            return member
 
 
 def _sample_slice(samples):
@@ -142,7 +176,13 @@ def _signals(blocks):
         for domain in dict.fromkeys(domains):
             relative = domain != "electrical" and domains.count(domain) == 2 and kind not in ("Mass", "Inertia")
             units = VARIABLES.get(kind, VARIABLE_UNITS[domain])
-            if kind == "Comparator":
+            if "measurements" in component:
+                if domain != domains[0]:
+                    continue  # The single neutral pin has no independent branch.
+                units = component["measurements"] | {
+                    key: "A" if key.startswith("i") else "V" for key in component["initial"]
+                }
+            elif kind == "Comparator":
                 units = {**units, "vIn": "V", "iDivider": "A"}
             elif kind == "Transformer":
                 units = TRANSFORMER_SIGNALS
@@ -179,11 +219,22 @@ def _payload(cache, folder, revision, blocks, key):
     if key not in (None, "time") and key not in keys:
         raise ValueError(tr("server.resultSignal"))
     file = folder / "result.npz"
-    time = cache.get(file, revision, keys, "time")
+    grid = cache.read(file, revision, keys, "time")
+    time = grid.values
     if key is None:
-        return {"samples": len(time), "start": float(time[0]), "end": float(time[-1]),
+        data = {"samples": len(time), "start": float(time[0]), "end": float(time[-1]),
                 "chunkSamples": CHUNK_SAMPLES, "signals": signals}
+        if grid.phasors is not None:
+            data["frequency"] = grid.frequency
+            for signal in signals:
+                if signal["key"] not in grid.phasors:
+                    raise ValueError(tr("server.resultSignals"))
+                signal["phasor"] = polar(grid.phasors[signal["key"]])
+        return data
     region = _sample_slice(len(time))
+    if grid.phasors is not None and key != "time":
+        values = instantaneous(time[region], grid.frequency, grid.phasors[key])
+        return values.astype("<f8", copy=False).tobytes()
     values = time if key == "time" else cache.get(file, revision, keys, key, len(time))
     return values[region].tobytes()
 

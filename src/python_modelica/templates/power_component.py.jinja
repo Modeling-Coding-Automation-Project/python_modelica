@@ -1,0 +1,21 @@
+    _kind = "{{ part.type }}"
+    _name = "{{ part.name }}"
+{% for key in power_measurements[part.type] %}
+    {{ key }} = sp.Function("{{ part.name }}_{{ key }}", {{ "complex" if steady else "real" }}=True)(t)
+{% endfor %}
+{% if part.type == "TransmissionLine" %}
+{% for side in ("1", "2") %}
+    p{{ side }} = _Pin(_u{{ part.pins["p" ~ side] }}, i{{ side }}, {{ part.pins["p" ~ side] }})
+    n{{ side }} = _Pin(_u{{ part.pins["n" ~ side] }}, -i{{ side }}, {{ part.pins["n" ~ side] }})
+{% endfor %}
+{% else %}
+{% for phase in "abc" %}
+    {{ phase }} = _Pin(_u{{ part.pins[phase] }}, i{{ phase }}, {{ part.pins[phase] }})
+{% if "aout" in part.pins %}
+    {{ phase }}out = _Pin(_u{{ part.pins[phase ~ "out"] }}, {{ "-" if part.type == "ThreePhaseRLC" }}i{{ phase }}{{ "2" if part.type != "ThreePhaseRLC" }}, {{ part.pins[phase ~ "out"] }})
+{% endif %}
+{% endfor %}
+{% if "n" in part.pins %}
+    n = _Pin(_u{{ part.pins.n }}, -ia - ib - ic, {{ part.pins.n }})
+{% endif %}
+{% endif %}
