@@ -56,13 +56,87 @@ class Editor:
             return json.load(response)["recipients"]
 
 
-class EditorBridge:
-    """Share the editor's event streams with the viewer in this server process."""
+class TabChannel:
+    """Request a snapshot from open tabs over their event streams."""
 
     def __init__(self):
         self._clients: set[Queue[str]] = set()
         self._pending: dict[str, Queue[dict]] = {}
         self._lock = threading.Lock()
+
+    def stream(self):
+        events = Queue(maxsize=32)
+        with self._lock:
+            self._clients.add(events)
+        try:
+            yield ": connected\n\n"
+            while True:
+                try:
+                    yield events.get(timeout=15)
+                except Empty:
+                    yield ": keepalive\n\n"
+        finally:
+            with self._lock:
+                self._clients.remove(events)
+
+    def broadcast(self, command: dict) -> int:
+        event = f"data: {json.dumps(command)}\n\n"
+        recipients = 0
+        with self._lock:
+            for events in self._clients:
+                try:
+                    events.put_nowait(event)
+                except Full:
+                    continue
+                recipients += 1
+        return recipients
+
+    def latest(self, event: str, timeout: float = 1.0, *, path: str | None = None) -> dict | None:
+        """Query each tab once, bounded by one deadline even if a tab was closed."""
+        replies: Queue[dict] = Queue()
+        ids = []
+        with self._lock:
+            for events in self._clients:
+                token = secrets.token_hex(16)
+                try:
+                    events.put_nowait(f'event: {event}\ndata: ' + json.dumps({"id": token}) + '\n\n')
+                except Full:
+                    continue
+                self._pending[token] = replies
+                ids.append(token)
+
+        latest = None
+        deadline = time.monotonic() + timeout
+        try:
+            for _ in ids:
+                try:
+                    reply = replies.get(timeout=max(0, deadline - time.monotonic()))
+                except Empty:
+                    break
+                if path is not None and reply["path"] != path:
+                    continue
+                if latest is None or reply["active"] > latest["active"]:
+                    latest = reply
+        finally:
+            with self._lock:
+                for token in ids:
+                    self._pending.pop(token, None)
+        return latest
+
+    def reply(self, data: dict) -> None:
+        # Expired and duplicate replies cannot affect a different reload.
+        with self._lock:
+            replies = self._pending.pop(data["id"], None)
+            if replies is not None:
+                replies.put_nowait(data)
+
+
+class EditorBridge(TabChannel):
+    """Share the editor's event streams with both viewers in this server process."""
+
+    def __init__(self):
+        super().__init__()
+        self.cameras = TabChannel()
         self._completed = threading.Condition()
         self._result_id = "0"
         self._result_path: str | None = None
@@ -92,69 +166,8 @@ class EditorBridge:
             else:
                 yield ": keepalive\n\n"
 
-    def stream(self):
-        events = Queue(maxsize=32)
-        with self._lock:
-            self._clients.add(events)
-        try:
-            yield ": connected\n\n"
-            while True:
-                try:
-                    yield events.get(timeout=15)
-                except Empty:
-                    yield ": keepalive\n\n"
-        finally:
-            with self._lock:
-                self._clients.remove(events)
-
-    def broadcast(self, command: dict) -> int:
-        event = f"data: {json.dumps(command)}\n\n"
-        recipients = 0
-        with self._lock:
-            for events in self._clients:
-                try:
-                    events.put_nowait(event)
-                except Full:
-                    continue
-                recipients += 1
-        return recipients
-
     def current_project(self, timeout: float = 1.0) -> dict | None:
-        """Query each tab once, bounded by one deadline even if a tab was closed."""
-        replies: Queue[dict] = Queue()
-        ids = []
-        with self._lock:
-            for events in self._clients:
-                token = secrets.token_hex(16)
-                try:
-                    events.put_nowait('event: result-request\ndata: ' + json.dumps({"id": token}) + '\n\n')
-                except Full:
-                    continue
-                self._pending[token] = replies
-                ids.append(token)
-
-        latest = None
-        deadline = time.monotonic() + timeout
-        try:
-            for _ in ids:
-                try:
-                    reply = replies.get(timeout=max(0, deadline - time.monotonic()))
-                except Empty:
-                    break
-                if latest is None or reply["active"] > latest["active"]:
-                    latest = reply
-        finally:
-            with self._lock:
-                for token in ids:
-                    self._pending.pop(token, None)
-        return latest
-
-    def reply(self, data: dict) -> None:
-        # Expired and duplicate replies cannot affect a different reload.
-        with self._lock:
-            replies = self._pending.pop(data["id"], None)
-            if replies is not None:
-                replies.put_nowait(data)
+        return self.latest("result-request", timeout)
 
 
 def create_editor_blueprint(bridge: EditorBridge | None = None) -> Blueprint:

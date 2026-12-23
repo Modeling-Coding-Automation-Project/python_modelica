@@ -3,8 +3,15 @@ import { Canvas, coordinates } from './canvas.js';
 import { activeConnections, connectedTerminals } from './connectivity.js';
 import { preview } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
-import { blockNames, bodyShapes, isMultibodyInterface, multibodyKinds } from './symbols.js';
-import { Block, catalog, config, displayQuantity, domain, domainCategories, Kind, labels, model, pinDomain, pins, propertyUnit, symbolDomain, Terminal } from './model.js';
+import { validLibraryPath } from './subsystem-libraries.js';
+import {
+  baseDevice, blockNames, bodyShapes, hasHeatPort, isMultibodyInterface, isRLC, isThreePhaseMotor, isThreePhasePower,
+  multibodyKinds, parameterKey, signalLabel,
+} from './symbols.js';
+import {
+  Block, catalog, config, displayQuantity, domain, domainCategories, Kind, labels, model, pinDomain, pins,
+  propertyUnit, symbolDomain, Terminal, walk,
+} from './model.js';
 import { $, escape, icon, toast } from './ui.js';
 
 export const smallScreen = matchMedia('(max-width: 860px)');
@@ -41,6 +48,7 @@ export function renderLevel() {
 
 const libraryRoots: Record<string, { id: string; icon: string; group: string }> = {
   Electrical: { id: 'electric', icon: 'bolt', group: 'blocks' },
+  ThreePhase: { id: 'three-phase', icon: 'threePhase', group: 'three-phase-blocks' },
   Thermal: { id: 'thermal', icon: 'thermometer', group: 'thermal-blocks' },
   Mechanics: { id: 'mechanics', icon: 'gear', group: 'mechanics-blocks' },
   MultiBody: { id: 'multibody', icon: 'box', group: 'multibody-blocks' },
@@ -117,7 +125,7 @@ function initLibrary(view: Canvas) {
   function filter() {
     const query = search.value.trim().toLowerCase();
     const hidden = query ? searchCollapsed : collapsed;
-    // Prefer a full term so AC matches the two AC sources and R the resistor.
+    // Prefer full terms, so R finds the resistor.
     const exact = entries.filter(entry => entry.terms.split(/[ .]/).includes(query));
     const visible = exact.length ? exact : entries.filter(entry => entry.terms.includes(query));
     groups.clear();
@@ -166,26 +174,45 @@ function initLibrary(view: Canvas) {
     const type = tile.dataset.type as Kind;
     tile.setPointerCapture(e.pointerId);
     let ghost: HTMLElement | null = null;
+    const overCanvas = (ev: PointerEvent) => {
+      const { left, top, width, height } = coordinates();
+      return ev.clientX > left && ev.clientX < left + width && ev.clientY > top && ev.clientY < top + height;
+    };
+    const clearDrag = () => {
+      window.removeEventListener('keydown', cancelDrag, true);
+      if (ghost?.hidden) view.render();
+      ghost?.remove();
+      tile.onpointermove = tile.onpointerup = tile.onlostpointercapture = null;
+    };
+    const cancelDrag = (ev: KeyboardEvent) => {
+      if (ev.key !== 'Escape') return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      clearDrag();
+      if (tile.hasPointerCapture(e.pointerId)) tile.releasePointerCapture(e.pointerId);
+    };
     tile.onpointermove = ev => {
       if (!ghost && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) > 4) {
         ghost = document.createElement('div');
         ghost.id = 'ghost';
         ghost.innerHTML = preview(type);
+        // The full-size preview uses diagram units. Align its origin with the pointer.
+        const { x, y } = ghost.querySelector('svg')!.viewBox.baseVal;
+        ghost.style.left = x + 'px';
+        ghost.style.top = y + 'px';
         document.body.append(ghost);
+        window.addEventListener('keydown', cancelDrag, true);
       }
-      if (ghost) ghost.style.transform = `translate(${ev.clientX}px, ${ev.clientY}px)`;
+      if (!ghost) return;
+      const inserting = overCanvas(ev) && view.previewPlacement(type, ev);
+      if (!inserting && ghost.hidden) view.render();
+      ghost.hidden = inserting;
+      ghost.style.transform = `translate(${ev.clientX}px, ${ev.clientY}px)`;
     };
-    tile.onlostpointercapture = () => {
-      ghost?.remove();
-      tile.onpointermove = null;
-      tile.onpointerup = null;
-    };
+    tile.onlostpointercapture = clearDrag;
     tile.onpointerup = ev => {
-      const { left, top, width, height } = coordinates();
       if (!ghost) view.place(type);
-      else if (ev.clientX > left && ev.clientX < left + width && ev.clientY > top && ev.clientY < top + height) {
-        view.place(type, ev);
-      }
+      else if (overCanvas(ev)) view.place(type, ev);
     };
   };
   tree.onclick = e => {
@@ -231,6 +258,11 @@ function settingChoice(name: string, label: string, choices: string[]) {
   </label>`;
 }
 
+function phasorAnalysis() {
+  return [...walk(model.root)].some(({ block, path }) => block.type === 'ThreePhaseVoltageSource'
+    && block.parameters.steadyState === 1 && !block.commented && !path.some(b => b.commented));
+}
+
 function simulationSettings() {
   const { time_step, end_time, controller_time_step } = model.settings;
   const { max_step, rtol, atol, output_interval } = adaptiveOptions();
@@ -244,6 +276,7 @@ function simulationSettings() {
     ${quantity('setting', 'output_interval', caption('editor.outputInterval'), output_interval, 's')}
     <p class="initial-note">${caption('editor.samplingHint')}</p>`) : '';
   return section('editor.settings', `
+    ${phasorAnalysis() ? `<p class="initial-note">${caption('editor.power.steadySampling')}</p>` : ''}
     ${variable ? '' : quantity('setting', 'time_step', caption('editor.timeStep'), time_step, 's')}
     ${quantity('setting', 'end_time', caption('editor.endTime'), end_time, 's')}
     ${settingChoice('simulation_mode', 'editor.simulationMode', ['normal', 'numba'])}
@@ -276,12 +309,15 @@ function connected(b: Block) {
 }
 
 function parameterLabel(type: Kind, name: string) {
-  return caption(`editor.parameter.${type}.${name}`);
+  return caption(parameterKey(type, name));
 }
 
 // Signal order and units depend on the domain (v can mean voltage or velocity).
 function signals(type: Kind) {
   const { initial } = catalog.get(type)!;
+  if (isRLC(type)) return Object.keys(initial).map(key => [key, key, key.startsWith('i') ? 'A' : 'V']);
+  if (type === 'Transformer') return ['v1', 'i1', 'v2', 'i2', 'iCT']
+    .map(key => [key, key, key.startsWith('v') ? 'V' : 'A']);
   if (type === 'ContactForce') return ['gap', 'fn', 'ft', 'fx', 'fy', 'fz']
     .map(key => [key, key, key === 'gap' ? 'm' : 'N']);
   if (type === 'Body' || type === 'Spherical') {
@@ -301,9 +337,14 @@ function signals(type: Kind) {
     ['v', relative ? 'relativeVelocity' : 'velocity', 'm/s'], ['f', 'force', 'N'],
   ];
   // A motor measures shaft motion relative to the support.
-  const relativeRotation = type === 'DCMotor' || (negativeDomain === 'rotational' && type !== 'Inertia');
+  const relativeRotation = type === 'DCMotor' || type === 'StepperMotor' || isThreePhaseMotor(type)
+    || (negativeDomain === 'rotational' && type !== 'Inertia');
   return [
     ['v', 'voltage', 'V'], ['i', 'current', 'A'],
+    ['ia', 'ia', 'A'], ['ib', 'ib', 'A'],
+    ['vGK', 'vGK', 'V'], ['iGK', 'iGK', 'A'], ['vControl', 'vControl', 'V'],
+    ['id', 'id', 'A'], ['iq', 'iq', 'A'], ['iAlpha', 'iAlpha', 'A'], ['iBeta', 'iBeta', 'A'],
+    ['psiAlpha', 'psiAlpha', 'Wb'], ['psiBeta', 'psiBeta', 'Wb'], ['i0', 'i0', 'A'],
     ['T', negativeDomain === 'thermal' ? 'difference' : 'temperature', 'K'], ['Q_flow', 'heatFlow', 'W'],
     ['phi', relativeRotation ? 'relativeAngle' : 'angle', 'rad'],
     ['w', relativeRotation ? 'relativeAngularVelocity' : 'angularVelocity', 'rad/s'], ['tau', 'torque', 'N·m'],
@@ -424,10 +465,27 @@ function multibodyFields(b: Block) {
 
 function initialFields(b: Block) {
   const entry = catalog.get(b.type)!;
+  if (!Object.keys(entry.initial).length) return '';
   const initial = signals(b.type).map(([key, label, unit]) => quantity('initial', key, caption('editor.initial.' + label),
     b.initial?.[key] ?? entry.initial[key], unit)).join('');
-  const hint = b.type === 'ResistorWithHeatTransfer' ? 'editor.initial.heatHint' : 'editor.initial.hint';
+  const hint = hasHeatPort(b.type) ? 'editor.initial.heatHint' : isRLC(b.type) ? 'editor.power.initialHint' : 'editor.initial.hint';
   return section('editor.initial', `<div class="initial">${initial}</div><p class="initial-note">${caption(hint)}</p>`);
+}
+
+function dividerRatio({ Vref, Vns, Vps }: Block['parameters']) {
+  return Number(((Vref - Vns) / (Vps - Vns)).toPrecision(12));
+}
+
+const powerChoices: Record<string, string[]> = {
+  loadMode: ['series', 'parallel', 'rated'],
+  rlcMode: ['series', 'parallel'],
+  lineModel: ['pi', 'l'],
+  steadyState: ['transient', 'steady'],
+};
+
+function activeParameter(b: Block, key: string) {
+  if (!isRLC(b.type) || key === 'mode') return true;
+  return b.parameters.mode === 2 ? ['V', 'f', 'P', 'Q'].includes(key) : ['R', 'L', 'C'].includes(key);
 }
 
 function blockFields(b: Block) {
@@ -441,7 +499,25 @@ function blockFields(b: Block) {
   if (b.type === 'RotationalFreeEnd') return section('editor.controller.torque', '<p>0 N·m</p>');
   const entry = catalog.get(b.type)!;
   const params = entry.parameters.map(p => {
+    if (!activeParameter(b, p.name)) return '';
     const label = `${parameterLabel(b.type, p.name)} <span class="alias">(${p.name})</span>`;
+    const choices = p.validation && powerChoices[p.validation];
+    if (choices) {
+      const options = choices.map((mode, i) =>
+        `<option value="${i}" data-i18n="editor.power.${mode}">${t('editor.power.' + mode)}</option>`);
+      return `<label>${label}<span class="input solver">
+        <select data-param="${p.name}">${options.join('')}</select>${icon('down')}
+      </span></label>`;
+    }
+    if (p.validation === 'phaseOrder') {
+      const choices = ['123', '132', '213', '231', '312', '321'].map(order => {
+        const phases = Array.from(order, n => 'abc'[Number(n) - 1]).join('');
+        return `<option value="${order}">${order} · abc → ${phases}</option>`;
+      });
+      return `<label>${label}<span class="input solver">
+        <select data-param="order">${choices.join('')}</select>${icon('down')}
+      </span></label>`;
+    }
     if (p.name === 'control') {
       return `<label>${label}<span class="input solver">
         <select data-param="control">
@@ -452,11 +528,22 @@ function blockFields(b: Block) {
     }
     return quantity('param', p.name, label, b.parameters[p.name] ?? p.default, p.unit, { displayUnit: p.displayUnit });
   }).join('');
-  const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'ResistorWithHeatTransfer',
-    'PulseGenerator', 'MOSFET', 'DCMotor', 'Mass', 'Inertia', 'TranslationalInerter', 'RotationalInerter',
-    'ForceSource', 'TorqueSource', 'TranslationalVelocitySource', 'AngularVelocitySource'].includes(b.type)
-    ? `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>` : '';
-  return (params ? section('editor.parameters', params + note) : '') + initialFields(b);
+  const ratio = b.type === 'Comparator'
+    ? quantity('param', 'k', parameterLabel(b.type, 'k') + ' (k)', dividerRatio(b.parameters), '', { readOnly: true })
+    : '';
+  const device = baseDevice(b.type);
+  const powerNote = isRLC(b.type) ? (b.parameters.mode === 2 ? 'ratedHint' : 'valuesHint')
+    : b.type === 'ThreePhaseVoltageSource' && b.parameters.steadyState ? 'steadyHint' : '';
+  const power = powerNote ? `<p class="initial-note">${caption('editor.power.' + powerNote)}</p>` : '';
+  const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'Transformer',
+    'PulseGenerator', 'TriangleGenerator', 'ZenerDiode', 'MOSFET', 'IGBT', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
+    'TranslationalInerter', 'RotationalInerter', 'ForceSource', 'TorqueSource',
+    'TranslationalVelocitySource', 'AngularVelocitySource'].includes(device)
+    ? `<p class="initial-note">${caption('editor.hint.' + device)}</p>` : '';
+  const heatKey = device === 'Resistor' ? 'editor.hint.ResistorWithHeatTransfer'
+    : device === 'Thyristor' ? 'editor.hint.thyristorHeat' : 'editor.hint.semiconductorHeat';
+  const heat = hasHeatPort(b.type) ? `<p class="initial-note">${caption(heatKey)}</p>` : '';
+  return (params ? section('editor.parameters', params + ratio + note + heat + power) : '') + initialFields(b);
 }
 
 function sourceAlias(type: Kind) {
@@ -465,20 +552,37 @@ function sourceAlias(type: Kind) {
 }
 
 function controllerFields(b: Block) {
+  if (b.type === 'PhasePermute') return '';
   const alias = sourceAlias(b.type);
   const entry = catalog.get(b.type)!;
   const outputs = signals(b.type);
+  for (const [key, unit] of Object.entries(entry.measurements ?? {})) {
+    outputs.push([key, signalLabel(b.type, key), unit]);
+  }
+  if (b.type === 'StepperMotor') {
+    outputs.push(['va', 'va', 'V'], ['vb', 'vb', 'V'], ['Te', 'Te', 'N·m']);
+  } else if (isThreePhaseMotor(b.type)) {
+    // Derived measurements are readable but cannot be set as initial states.
+    const voltageAxes = b.type === 'PMSM' ? ['vd', 'vq'] : ['vAlpha', 'vBeta'];
+    const backEmf = b.type === 'BLDC' ? ['ea', 'eb', 'ec'] : [];
+    for (const key of ['ia', 'ib', 'ic', 'va', 'vb', 'vc', ...voltageAxes, 'v0', 'Te', ...backEmf]) {
+      outputs.push([key, key, key === 'Te' ? 'N·m' : key.startsWith('i') ? 'A' : 'V']);
+    }
+  }
   if (!entry.parameters.length && !outputs.length) return '';
   const hasUnit = (unit: string) => entry.parameters.some(p => p.unit === unit) || outputs.some(([, , u]) => u === unit);
   const readOnly = isMultibodyInterface(b.type)
+    || b.type === 'TransmissionLine' || (isThreePhasePower(b.type)
+      && (b.type !== 'ThreePhaseVoltageSource' || b.parameters.steadyState === 1))
     || (multibodyKinds.has(b.type) && b.type !== 'WorldForce' && b.type !== 'WorldTorque');
   const hint = alias === 'v' ? 'editor.controller.voltageHint' : alias === 'i' ? 'editor.controller.currentHint'
     : b.type === 'Body' || b.type === 'Spherical' ? 'editor.controller.quaternionHint'
     : b.type === 'ContactForce' ? 'editor.controller.contactHint'
     : b.type === 'IdealClosingSwitch' ? 'editor.controller.switchHint'
-    : b.type === 'ResistorWithHeatTransfer' ? 'editor.controller.delayHint'
+    : hasHeatPort(b.type) ? 'editor.controller.delayHint'
     : hasUnit('rad') ? 'editor.controller.angleHint' : '';
   const hints = [b.flipped ? 'editor.controller.flippedHint' : 'editor.controller.hint', hint];
+  if ((isThreePhasePower(b.type) || b.type === 'Ground') && phasorAnalysis()) hints.push('editor.power.phasorRead');
   if (entry.parameters.some(p => p.name === 'timeConstant')) hints.push('editor.controller.driveDelayHint');
   if (hasUnit('rad/s')) hints.push('editor.controller.angularVelocityHint');
   function checkbox(mode: 'read' | 'write', key: string) {
@@ -498,8 +602,9 @@ function controllerFields(b: Block) {
       <thead><tr><th scope="col">${caption('editor.controller.signal')}</th><th scope="col" class="read">${caption('editor.controller.read')}</th>
         <th scope="col" class="write">${caption('editor.controller.write')}</th></tr></thead>
       <tbody>
-        ${entry.parameters.map(p => row(p.name, parameterLabel(b.type, p.name),
-          !readOnly && p.name !== 'delaySteps' && p.name !== 'timeConstant')).join('')}
+        ${entry.parameters.filter(p => activeParameter(b, p.name) || b.controller?.read?.includes(p.name))
+          .map(p => row(p.name, parameterLabel(b.type, p.name),
+            !readOnly && !['delaySteps', 'timeConstant', 'steadyState'].includes(p.name))).join('')}
         ${outputs.map(([key, label]) => row(key, caption('editor.controller.' + label),
           key === alias)).join('')}
       </tbody>
@@ -529,6 +634,23 @@ function editController(block: Block, input: HTMLInputElement) {
   model.update(next, false);
 }
 
+function subsystemFields(block: Block) {
+  const libraryName = block.library ? `
+    <label>${caption('editor.subsystem.libraryName')}
+      <span class="input"><input id="library-name" type="text" autocomplete="off" spellcheck="false"
+        placeholder="./PWM_Low" value="${escape(block.library)}" title="${escape(block.library)}/diagram.json"></span>
+    </label>
+    <p class="initial-note">${caption('editor.subsystem.shared')}</p>` : '';
+  return `<label>${caption('editor.subsystem.type')}
+    <span class="input solver">
+      <select id="subsystem-type">
+        <option value="normal" data-i18n="editor.normal">${t('editor.normal')}</option>
+        <option value="library" data-i18n="editor.library">${t('editor.library')}</option>
+      </select>${icon('down')}
+    </span>
+  </label>${libraryName}`;
+}
+
 function details(b: Block) {
   if (b.diagram) {
     return `<button class="secondary open-subsystem" data-action="enter-subsystem">
@@ -551,6 +673,9 @@ function fields(b: Block) {
   const entry = catalog.get(b.type);
   const links = connected(b);
   const comment = b.commented ? 'editor.commentHint' : model.insideComment ? 'editor.parentCommentHint' : '';
+  const pinHint = isThreePhaseMotor(b.type) || b.type === 'StepperMotor' || isThreePhasePower(b.type) || b.type === 'TransmissionLine'
+    || ['IdealOpAmp', 'Comparator', 'GroundedNeutral', 'PhasePermute', 'PhaseSplitter'].includes(b.type)
+    ? `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>` : '';
   return `<section>
     <div class="component" data-domain="${symbolDomain(b.type, b.domain) ?? ''}" title="${entry?.modelicaClass ?? labels.Subsystem}">
       <div>${preview(b)}</div>
@@ -558,6 +683,8 @@ function fields(b: Block) {
     </div>
     ${comment ? `<p class="comment-note">${caption(comment)}</p>` : ''}
     <label>${caption('editor.name')}<input id="block-name" type="text" autocomplete="off" spellcheck="false" value="${b.name}"></label>
+    ${b.diagram ? subsystemFields(b) : ''}
+    ${pinHint}
   </section>` + details(b)
     + section('editor.position', `<div class="position">
         <label><span class="input"><span>X</span><input type="number" step="any" data-pos="x" value="${b.x}"></span></label>
@@ -610,6 +737,16 @@ export function renderInspector() {
     </section>`;
   } else if (block) {
     el.innerHTML = fields(block);
+    if (block.diagram) {
+      const type = $<HTMLSelectElement>('#subsystem-type');
+      type.value = block.library ? 'library' : 'normal';
+      type.onchange = () => {
+        const current = model.block;
+        if (current?.id !== block.id) return;
+        const name = validLibraryPath(current.name) ? current.name : current.name + '_';
+        model.setLibrary(type.value === 'library' ? name : undefined);
+      };
+    }
     const port = el.querySelector<HTMLSelectElement>('[data-port-domain]');
     if (port) {
       port.value = block.domain ?? '';
@@ -626,13 +763,22 @@ export function renderInspector() {
         model.update({ ...current, parameters });
       };
     }
-    const control = el.querySelector<HTMLSelectElement>('select[data-param=control]');
-    if (control) {
-      control.value = String(block.parameters.control);
-      control.onchange = () => {
+    for (const choice of el.querySelectorAll<HTMLSelectElement>('select[data-param]:not([data-param=shape])')) {
+      const key = choice.dataset.param!;
+      choice.value = String(block.parameters[key]);
+      choice.onchange = () => {
         const current = model.block;
         if (current?.id === block.id) {
-          const next = { ...current, parameters: { ...current.parameters, control: Number(control.value) } };
+          if (key === 'steadyState' && choice.value === '1' && current.controller?.write?.length) {
+            choice.value = '0';
+            toast(t('editor.invalid.steadyWrite'), true);
+            return;
+          }
+          const next = { ...current, parameters: { ...current.parameters, [key]: Number(choice.value) } };
+          if (key === 'mode' || key === 'steadyState') {
+            model.update(next);
+            return;
+          }
           model.update(next, false);
           el.querySelector('.component > div')!.innerHTML = preview(next);
         }
@@ -703,9 +849,16 @@ export function renderInspector() {
       try {
         const current = model.block;
         if (input.dataset.setting) editSetting(input);
-        else if (current && current.id === block?.id) {
+        else if (input.id === 'library-name' && current?.id === block?.id) {
+          if (!validLibraryPath(input.value)) throw new InputError('editor.invalid.libraryPath');
+          model.setLibrary(input.value);
+        } else if (current && current.id === block?.id) {
           const next = edited(current, input);
           const param = input.dataset.param;
+          if (current.type === 'Comparator' && param) {
+            const ratio = $<HTMLInputElement>('#inspector [data-param=k]');
+            ratio.value = ratio.title = String(dividerRatio(next.parameters));
+          }
           if (current.type === 'Body' && param && dimensions.includes(param)) {
             recenter(next.parameters);
             for (const key of center) {
@@ -801,9 +954,17 @@ function edited(block: Block, input: HTMLInputElement): Block {
     return { ...block, initial: { ...entry.initial, ...block.initial, [initial]: value } };
   }
   const { validation: rule, unit, displayUnit } = entry.parameters.find(p => p.name === param)!;
+  const device = baseDevice(block.type);
+  if (device === 'Thyristor' && param === 'VTM' && value <= 0.7) throw new InputError('editor.invalid.thyristorOnVoltage');
   if (rule === 'rgb' && (!Number.isInteger(value) || value < 0 || value > 255)) throw new InputError('editor.invalid.rgb');
   if (rule === 'nonnegative' && value < 0) throw new InputError('editor.invalid.nonnegative');
   if (rule === 'positive' && value <= 0) throw new InputError('editor.invalid.positive');
+  if (rule === 'positiveInteger' && (!Number.isSafeInteger(value) || value <= 0)) {
+    throw new InputError('editor.invalid.positiveInteger');
+  }
+  if (rule === 'lineSections' && (!Number.isInteger(value) || value < 1 || value > 32)) {
+    throw new InputError('editor.invalid.lineSections');
+  }
   if (rule === 'epsilon' && (value < 0 || value > 1)) throw new InputError('editor.invalid.epsilon');
   if (rule === 'duty' && (value < 0 || value > 1)) throw new InputError('editor.invalid.duty');
   if (param === 'lower' || param === 'upper') {
@@ -815,5 +976,31 @@ function edited(block: Block, input: HTMLInputElement): Block {
     if (lower >= upper || shown(lower) >= shown(upper)) throw new InputError('editor.invalid.limits');
   }
   if (rule === 'delaySteps' && (!Number.isSafeInteger(value) || value < 0)) throw new InputError('editor.invalid.delaySteps');
-  return { ...block, parameters: { ...block.parameters, [param!]: value } };
+  const parameters = { ...block.parameters, [param!]: value };
+  if (isRLC(block.type)) {
+    const { R, L, C, P, Q, mode } = parameters;
+    if (mode === 2 ? !(P || Q) : !(R || L || C)) {
+      throw new InputError(mode === 2 ? 'editor.invalid.emptyPower' : 'editor.invalid.emptyRLC');
+    }
+  }
+  if ((block.type === 'TransmissionLine' || block.type === 'ThreePhaseTransmissionLine')
+      && !(parameters.R || parameters.L)) throw new InputError('editor.invalid.emptyLine');
+  if (block.type === 'TriangleGenerator' && parameters.Vmin >= parameters.Vmax) {
+    throw new InputError('editor.invalid.voltageLimits');
+  }
+  if (device === 'ZenerDiode') {
+    const { VZ, IZ, ZZ, SZ, Tj, Goff } = parameters;
+    const voltage = VZ + SZ * (Tj - 298.15);
+    if (!Number.isFinite(voltage) || voltage <= IZ * ZZ || IZ <= Goff * voltage) {
+      throw new InputError('editor.invalid.zenerKnee');
+    }
+  }
+  if (device === 'Thyristor' && parameters.vRef >= parameters.VGT) {
+    throw new InputError('editor.invalid.thyristorGateVoltage');
+  }
+  if (block.type === 'Comparator') {
+    const { Vns, Vref, Vps } = parameters;
+    if (Vns >= Vps || Vref < Vns || Vref > Vps) throw new InputError('editor.invalid.comparatorVoltages');
+  }
+  return { ...block, parameters };
 }

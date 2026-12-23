@@ -67,7 +67,7 @@ def serve(store, token):
 
     with ExitStack() as stack:
         viewer_port = start(stack, create_viewer_app(store, build=False, bridge=bridge))
-        mechanism_port = start(stack, create_mechanism_app(store, build=False))
+        mechanism_port = start(stack, create_mechanism_app(store, build=False, bridge=bridge))
         editor_port = start(stack, create_app(store, viewer_port, mechanism_port=mechanism_port, bridge=bridge))
         yield editor_port, viewer_port, mechanism_port
 

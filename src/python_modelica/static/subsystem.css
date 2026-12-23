@@ -2,6 +2,7 @@
 .preview[data-domain=""], #drawing [data-domain=""], #minimap [data-domain=""] { --wire: #697b94 }
 .subsystem-box { fill: white; stroke: #5274b3; stroke-width: 2 }
 .subsystem-mark { stroke: #809dd2; fill: #eef4ff; stroke-width: 1.7; stroke-linejoin: round }
+.library-mark { stroke: #4265bf; fill: #dce8ff; stroke-width: 1.6; stroke-linejoin: round }
 .port-label { fill: var(--wire-text, var(--wire)); font: 600 12px ui-monospace, Consolas, monospace }
 .port .symbol { fill: white }
 #minimap .subsystem-box { stroke-width: 6 }

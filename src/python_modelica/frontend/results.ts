@@ -1,11 +1,12 @@
 import { quaternionKeys } from './attitude-math.js';
-import type { Kind } from './symbols.js';
+import { baseDevice, isThreePhaseMotor, isThreePhasePower, Kind, parameterKey, signalLabel } from './symbols.js';
 
 // Physical variables have distinct SI units, but can share a symbol (e.g. v).
 // Keep controller parameters separate even if both symbol and unit match.
 export const quantities = {
   V: { domain: 'electrical', filter: 'v', label: 'viewer.voltage' },
   A: { domain: 'electrical', filter: 'i', label: 'viewer.current' },
+  Wb: { domain: 'electrical', filter: 'flux', label: 'viewer.fluxLinkage' },
   K: { domain: 'thermal', filter: 'T', label: 'viewer.temperature', relative: 'viewer.temperatureDifference' },
   W: { domain: 'thermal', filter: 'Q_flow', label: 'viewer.heatFlow' },
   m: { domain: 'translational', filter: 's', label: 'editor.controller.position',
@@ -25,6 +26,7 @@ export type Signal = {
   key: string;
   block: string;
   type: Kind;
+  phasor?: { amplitude: number; phase: number; rms: number };
   components?: Record<typeof quaternionKeys[number], string>;
   difference?: boolean;
 } & (
@@ -41,9 +43,15 @@ export function traces(signal: Signal): Signal[] {
 
 export const nameOf = (s: Signal) => s.block + '.' + s.quantity;
 export const withUnit = (label: string, unit: string) => unit ? label + ' [' + unit + ']' : label;
+export function hasNamedSignals(s: Signal) {
+  return s.type === 'Transformer' || baseDevice(s.type) === 'Thyristor' || s.type === 'ContactForce'
+    || s.type === 'StepperMotor' || isThreePhaseMotor(s.type) || s.type === 'TransmissionLine' || isThreePhasePower(s.type);
+}
 export function quantityKey(s: Signal, relative = s.difference) {
-  if (s.parameter) return `editor.parameter.${s.type}.${s.quantity}`;
-  if (s.type === 'ContactForce') return 'editor.controller.' + s.quantity;
+  if (s.parameter) return parameterKey(s.type, s.quantity);
+  if (hasNamedSignals(s) && !['v', 'i', 'phi', 'w', 'tau', 'T', 'Q_flow'].includes(s.quantity)) {
+    return 'editor.controller.' + signalLabel(s.type, s.quantity);
+  }
   const q = quantities[s.unit];
   return relative && 'relative' in q ? q.relative : q.label;
 }
@@ -51,6 +59,7 @@ export const isFlow = (s: Signal) => !s.parameter && ['A', 'W', 'N', 'N·m'].inc
 
 export interface Project { path: string; revision: string; stale: boolean }
 export interface Result extends Project {
+  frequency?: number;
   samples: number;
   chunkSamples: number;
   start: number;

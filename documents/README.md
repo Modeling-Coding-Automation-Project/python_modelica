@@ -7,7 +7,7 @@
 - [Windows アプリの起動と使い方](guides/windows.md) — 配布ファイルの入手、プロジェクトの保存先、計算と可視化
 - [環境構築と起動](guides/getting-started.md) — Docker Compose、Dev Container、ローカル環境での起動と保存先の設定
 - [エディターの操作](guides/editor.md) — プロジェクトの作成、部品の配置、配線、保存・復元、ショートカット
-- [熱回路と抵抗の発熱](guides/thermal.md) — 物体の冷却、ヒートシンクの温度上昇、熱端子の接続、熱出力抵抗の発熱と遅れ
+- [熱回路と電気部品の発熱](guides/thermal.md) — 物体の冷却、ヒートシンクの温度上昇、熱端子の接続、抵抗や半導体の発熱と遅れ
 - [並進運動と回転運動](guides/mechanics.md) — 質量と回転慣性を駆動するモデルの組み方、端子の向き、摩擦と接触
 - [マルチボディと機構ビューア](guides/multibody.md) — 剛体の配置、ジョイント、閉ループ、接触力、カメラ操作と再生
 - [Python でコントローラを実装する](guides/controller.md) — Read・Write、制御周期、`Controller.step()` の記述例と更新方法

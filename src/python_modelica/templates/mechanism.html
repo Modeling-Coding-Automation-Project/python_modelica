@@ -25,6 +25,11 @@
         </select>
       </label>
       <button id="refresh" {{ tip('mechanism.reload') }}><i data-icon="refresh"></i></button>
+      <button id="save-camera" {{ tip('mechanism.saveCamera') }} disabled>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M4 3h12l5 5v13H3V3h1M7 3v6h9V3M7 21v-8h10v8"/>
+        </svg>
+      </button>
     </div>
     <div class="actions">
       {{ picker(lang) }}
@@ -100,6 +105,7 @@
       <canvas id="compass" width="208" height="208" aria-hidden="true"></canvas>
       <div id="empty-model" role="status"><i data-icon="box"></i><h2>{{ tr('ui.loading') }}</h2><p></p></div>
       <div id="warning" role="alert" hidden></div>
+      <div id="toast" role="status" hidden></div>
     </div>
     <section class="transport" {{ attr('aria-label', 'mechanism.play') }}>
       <button id="play" class="primary" {{ tip('mechanism.play') }} disabled>
@@ -130,7 +136,7 @@
       <button id="cancel-x" {{ tip('ui.close') }}><i data-icon="x"></i></button>
     </div>
     <section class="guide">
-      {% for key in ['move', 'zoom', 'look', 'select', 'subsystems', 'axes', 'loads', 'timeline'] %}
+      {% for key in ['move', 'zoom', 'look', 'cameraHelp', 'select', 'subsystems', 'axes', 'loads', 'timeline'] %}
       <p>{{ label('mechanism.' + key) }}</p>
       {% endfor %}
     </section>

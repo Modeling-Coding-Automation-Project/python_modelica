@@ -12,6 +12,7 @@ import numpy as np
 
 from ..blocks.multibody import QUATERNION, signal_keys
 from ..i18n import tr
+from .phasors import format_phasor
 from .pulse import advance_pulsed
 from .settings import count_steps
 
@@ -119,12 +120,16 @@ class PhysicalSimulator:
 
     state_names: tuple[str, ...] = ()
     output_names: tuple[str, ...] = ()
-    pulse_names: tuple[tuple[str, str], ...] = ()
+    # (frequency,) for triangles, (frequency, duty) for pulses,
+    # (frequency, amplitude, reference) for comparators.
+    # The slope of a triangle has a fixed duty of 0.5.
+    pulse_names: tuple[tuple[str] | tuple[str, str | float] | tuple[str, str, str], ...] = ()
     fixed_zeros: tuple[str, ...] = ()
     delays: tuple[tuple[str, int], ...] = ()
     motor_specs: tuple[tuple[str, int, float, float], ...] = ()
     rate_groups: tuple[tuple[int, ...], ...] = ()
     output_interval: float | None = None
+    phasor_frequency: float | None = None
     _mechanism = None
     _coupling = None
 
@@ -221,9 +226,15 @@ class PhysicalSimulator:
         """Generated models with dependent variables override this method."""
 
     def _pulse_values(self):
-        return [(getattr(self, f), getattr(self, duty)) for f, duty in self.pulse_names]
+        return [tuple(getattr(self, key) if isinstance(key, str) else key for key in names)
+                for names in self.pulse_names]
 
     def _refresh(self):
+        if self.phasor_frequency is not None:
+            # Immutable phasors have already been assigned by the generated model.
+            if self._index == 0 and not all(math.isfinite(abs(getattr(self, name))) for name in self.output_names):
+                raise FloatingPointError(tr("server.nonfiniteResult"))
+            return
         if self._coupling:
             self._coupling.sample(self)
         if self._mechanism is not None:
@@ -343,4 +354,6 @@ def show_final(simulator: PhysicalSimulator) -> None:
         pass
     print(f"time = {simulator.time:g} s")
     for name in simulator.variable_names:
-        print(f"{name} = {getattr(simulator, name):.12g}")
+        value = getattr(simulator, name)
+        text = format_phasor(value) if simulator.phasor_frequency is not None else f"{value:.12g}"
+        print(f"{name} = {text}")

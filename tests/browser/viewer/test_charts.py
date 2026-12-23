@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 
 from tests.browser.helpers import expect
-from tests.browser.viewer.helpers import PLOTS, plot_bounds, signal
+from tests.browser.viewer.helpers import PLOTS, filter_quantity, plot_bounds, signal
 from tests.support.circuits import circuit
 
 
@@ -56,6 +56,26 @@ def test_filter_select_and_overlay(page):
     expect(plots).to_have_count(1)
     page.wait_for_function("selector => document.querySelector(selector)?.data?.length === 2",
                            arg=PLOTS)
+
+
+def test_thyristor_gate_and_control_signals_group_by_unit(page, server):
+    base, store = server
+    store.create("", "thyristor", circuit("Th1"))
+    np.savez_compressed(store.root / "thyristor/result.npz", time=[0, 1e-5], Th1_v=[12, 0.04],
+                        Th1_i=[0, 1], Th1_vGK=[0, 0.7], Th1_iGK=[0, 0.00964], Th1_vControl=[0, 5])
+    page.goto(base + "?path=thyristor")
+    labels = page.locator("#list .signal:visible small")
+    filter_quantity(page, "i")
+    expect(labels).to_have_text(["電流 [A]", "ゲート電流 [A]"])
+    filter_quantity(page, "v")
+    expect(labels).to_have_text(["電圧 [V]", "ゲート・カソード間電圧 [V]", "内部制御電圧 [V]"])
+    page.click("#lang-toggle")
+    page.click('[data-lang="en"]')
+    signal(page, "Th1_vControl").check()
+    expect(page.locator(".plot-heading h3")).to_have_text("Internal control voltage [V]")
+    signal(page, "Th1_vGK").check()
+    page.click("#stack")
+    expect(page.locator(".plot-heading h3")).to_have_text("Voltage [V]")
 
 
 def test_same_local_name_in_subsystems_has_distinct_signals(page, server):

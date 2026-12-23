@@ -71,6 +71,158 @@ def group_rc(page):
     page.keyboard.press("g")
 
 
+def test_subsystem_library_saves_separately_reopens_and_detaches(page, server):
+    group_rc(page)
+    kind = page.locator("#subsystem-type")
+    library = page.locator("#library-name")
+    expect(kind.locator("option")).to_have_text(["ノーマル", "ライブラリ"])
+    expect(kind).to_have_value("normal")
+    expect(library).to_be_hidden()
+    expect(page.locator("#drawing .subsystem .subsystem-mark")).to_be_visible()
+    page.fill("#block-name", "Sub_T")
+    page.press("#block-name", "Enter")
+    kind.select_option("library")
+    expect(library).to_have_value("Sub_T")
+    expect(library).to_have_attribute("type", "text")
+    expect(page.locator("#drawing .subsystem .library-mark")).to_be_visible()
+    expect(page.locator("#inspector .component .library-mark")).to_be_visible()
+    switch_language(page, "en")
+    expect(kind.locator("option")).to_have_text(["Normal", "Library"])
+    expect(page.get_by_label("Library name")).to_have_value("Sub_T")
+    switch_language(page, "ja")
+
+    parts = save_model(page, server, "library-rc")
+    assert parts["V1"].p.node == parts["Sub_T.R1"].p.node
+    assert parts["V1"].n.node == parts["Sub_T.C1"].n.node
+    root = server[0] / "library-rc"
+    diagram = json.loads((root / "diagram.json").read_bytes())
+    reference = next(b for b in diagram["blocks"] if b["name"] == "Sub_T")
+    assert reference["library"] == "Sub_T" and "diagram" not in reference
+    child = json.loads((root / "Sub_T/diagram.json").read_bytes())
+    assert set(child) == {"version", "blocks", "connections"}
+    assert len(child["blocks"]) == 4 and len(child["connections"]) == 3
+
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="library-rc").click()
+    page.click("#submit")
+    page.locator("#drawing .block-name", has_text="Sub_T").click()
+    expect(kind).to_have_value("library")
+    expect(library).to_have_value("Sub_T")
+    expect(library).to_have_attribute("title", "Sub_T/diagram.json")
+    page.click("#inspector [data-action=enter-subsystem]")
+    expect(page.locator("#drawing .wire")).to_have_count(3)
+    page.click("#subsystem-up")
+    kind.select_option("normal")
+    expect(library).to_be_hidden()
+    expect(page.locator("#drawing .subsystem .subsystem-mark")).to_be_visible()
+    page.keyboard.press("Control+s")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    diagram = json.loads((root / "diagram.json").read_bytes())
+    inline = next(b for b in diagram["blocks"] if b["name"] == "Sub_T")
+    assert "library" not in inline and len(inline["diagram"]["blocks"]) == 4
+    # A detached file is still selectable even after the instance changes name.
+    page.fill("#block-name", "Other")
+    page.press("#block-name", "Enter")
+    kind.select_option("library")
+    expect(library).to_have_value("Other")
+    library.fill("Sub_T")
+    library.press("Enter")
+    expect(library).to_have_value("Sub_T")
+    expect(library).to_have_attribute("title", "Sub_T/diagram.json")
+    page.keyboard.press("Control+s")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    diagram = json.loads((root / "diagram.json").read_bytes())
+    assert next(b for b in diagram["blocks"] if b["name"] == "Other")["library"] == "Sub_T"
+
+
+def test_shared_library_preserves_wiring_and_propagates_edits(page, server):
+    group_rc(page)
+    page.keyboard.press("Control+a")
+    page.keyboard.press("Control+c")
+    page.keyboard.press("Control+v")
+    editor = Editor(server[1])
+    for name in ("Subsystem1", "Subsystem2"):
+        editor.select(name)
+        expect(page.locator("#block-name")).to_have_value(name)
+        page.select_option("#subsystem-type", "library")
+        expect(page.locator("#library-name")).to_have_value(name)
+    page.fill("#library-name", "./Subsystem1")
+    page.press("#library-name", "Enter")
+    editor.select("Subsystem2.R1")
+    expect(page.locator("#level-name")).to_contain_text("Subsystem2")
+    page.fill("[data-param=R]", "220")
+    page.press("[data-param=R]", "Enter")
+    editor.select("Subsystem1.R1")
+    expect(page.locator("#level-name")).to_contain_text("Subsystem1")
+    expect(page.locator("[data-param=R]")).to_have_value("220")
+    parts = save_model(page, server, "shared-rc")
+    for i in (1, 2):
+        assert parts[f"V{i}"].p.node == parts[f"Subsystem{i}.R1"].p.node
+        assert parts[f"V{i}"].n.node == parts[f"Subsystem{i}.C1"].n.node
+    assert parts["V1"].p.node != parts["V2"].p.node
+    root = server[0] / "shared-rc"
+    assert (root / "Subsystem1/diagram.json").is_file() and not (root / "Subsystem2").exists()
+
+
+def test_edit_relative_library_path_independently_of_name(page, server):
+    group_rc(page)
+    page.select_option("#subsystem-type", "library")
+    field = page.locator("#library-name")
+    field.fill("./部品 1/PWM_Low")
+    field.press("Enter")
+    expect(page.locator("#block-name")).to_have_value("Subsystem1")
+    page.fill("#block-name", "PWM5")
+    page.press("#block-name", "Enter")
+    expect(field).to_have_value("./部品 1/PWM_Low")
+    save_model(page, server, "relative-pwm")
+    root = server[0] / "relative-pwm"
+    assert (root / "部品 1/PWM_Low/diagram.json").is_file()
+    assert not (root / "PWM5").exists()
+    for path in ("", "./NUL.txt", "./PWM*/bad", "../other", "./nested/invalid.", "C:/outside"):
+        field.fill(path)
+        field.press("Enter")
+        expect(page.locator("#library-name:invalid")).to_have_count(1)
+        expect(page.locator("#toast")).to_contain_text("相対パス")
+    field.fill("./PWM_High")
+    field.press("Control+s")
+    expect(field).to_have_attribute("title", "./PWM_High/diagram.json")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    assert (root / "PWM_High/diagram.json").is_file()
+    saved = json.loads((root / "diagram.json").read_bytes())
+    block = next(b for b in saved["blocks"] if b["name"] == "PWM5")
+    assert block["library"] == "./PWM_High" and "diagram" not in block
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="relative-pwm").click()
+    page.click("#submit")
+    page.locator("#drawing .block-name", has_text="PWM5").click()
+    expect(field).to_have_value("./PWM_High")
+    page.click("#inspector [data-action=enter-subsystem]")
+    expect(page.locator("#drawing .wire")).to_have_count(3)
+
+
+def test_paste_uses_updated_library_and_rejects_recursive_reference(page, server):
+    group_rc(page)
+    page.select_option("#subsystem-type", "library")
+    page.focus("#canvas")
+    page.keyboard.press("Control+c")
+    page.click("#inspector [data-action=enter-subsystem]")
+    page.keyboard.press("Control+v")
+    expect(page.locator("#toast")).to_contain_text("循環参照")
+    expect(page.locator("#drawing .subsystem")).to_have_count(0)
+    editor = Editor(server[1])
+    editor.select("Subsystem1.R1")
+    page.fill("[data-param=R]", "330")
+    page.press("[data-param=R]", "Enter")
+    page.click("#subsystem-up")
+    page.keyboard.press("Control+v")
+    expect(page.locator("#block-name")).to_have_value("Subsystem2")
+    expect(page.locator("#library-name")).to_have_value("Subsystem1")
+    editor.select("Subsystem2.R1")
+    expect(page.locator("[data-param=R]")).to_have_value("330")
+
+
 def test_editor_select_needs_the_full_path_even_for_a_unique_child(page, server):
     group_rc(page)
     editor = Editor(server[1])

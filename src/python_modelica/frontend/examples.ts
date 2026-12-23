@@ -1,7 +1,7 @@
 import { bounds, draw } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
 import { config, Diagram, ExampleCategory, RootDiagram } from './model.js';
-import { $, dialog, icon, modal } from './ui.js';
+import { $, dialog, escape, icon, modal } from './ui.js';
 
 function diagramThumbnail(diagram: Diagram) {
   const { x, y, width, height } = bounds(diagram);
@@ -16,9 +16,10 @@ function thumbnail(name: string) {
     ? `<img src="/static/examples/${name}.png" alt="" draggable="false">`
     : diagramThumbnail(diagram);
   const key = 'editor.example.' + name;
-  return `<button type="button" class="example-card" data-example="${name}">
+  const title = escape(t(key));
+  return `<button type="button" class="example-card" data-example="${name}" title="${title}" data-i18n-title="${key}">
     ${preview}
-    <strong data-i18n="${key}">${t(key)}</strong>
+    <strong data-i18n="${key}">${title}</strong>
   </button>`;
 }
 
@@ -96,6 +97,7 @@ export function openExamples(insert: (diagram: RootDiagram) => void) {
   search.value = '';
   modal(t('editor.example.title'), `<div id="examples">
     ${section('electrical', 'bolt', 'editor.category.Electrical')}
+    ${section('threePhase', 'threePhase', 'editor.category.ThreePhase')}
     ${section('thermal', 'thermometer', 'editor.category.Thermal')}
     ${section('translational', 'translation', 'editor.category.Translational')}
     ${section('rotational', 'rotate', 'editor.category.Rotational')}

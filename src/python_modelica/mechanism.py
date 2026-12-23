@@ -1,8 +1,7 @@
-"""Read-only 3D previews from saved diagrams and time histories from result.npz."""
+"""3D previews and playback with a project-specific camera view."""
 
 from functools import lru_cache
 import hashlib
-import stat
 
 from flask import Blueprint, request
 import numpy as np
@@ -10,11 +9,13 @@ import numpy as np
 from .blocks.electrical import physical_blocks
 from .blocks.multibody import INTERFACES, JOINT_COEFFICIENTS, POSE, SHAPES, interface_joint, quaternion
 from .blocks.physical import mechanical_plan, physical_parts
+from .editor import EditorBridge, TabChannel, event_response
 from .i18n import tr
 from .projects import ProjectStore
+from .validation import validate_camera
 from .simulations.contact import contact_shapes
 from .simulations.multibody import MultibodySystem
-from .simulations.results import _metadata, _SeriesCache
+from .simulations.results import _diagram_version, _metadata, _SeriesCache
 from .simulations.settings import DEFAULT_GRAVITY
 from .simulations.spatial import _rotation
 
@@ -178,8 +179,9 @@ def _results(path, folder):
     return None
 
 
-def create_mechanism_blueprint(root):
+def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
     store = root if isinstance(root, ProjectStore) else ProjectStore(root)
+    cameras = bridge.cameras if bridge else TabChannel()
     api = Blueprint("mechanism", __name__, url_prefix="/api/mechanism")
     cache = _SeriesCache()
 
@@ -191,12 +193,11 @@ def create_mechanism_blueprint(root):
         entries = []
         for path, folder in store.diagram_folders():
             try:
-                info = (folder / "diagram.json").lstat()
-                version = (info.st_mtime_ns, info.st_ino, info.st_size)
-                if stat.S_ISREG(info.st_mode) and has_body(path, version):
+                version = _diagram_version(folder)
+                if has_body(path, version):
                     result = _results(path, folder)
-                    updated = (folder / "result.npz").lstat() if result else info
-                    entries.append((updated.st_mtime_ns, path))
+                    updated = (folder / "result.npz").lstat().st_mtime_ns if result else max(version)[0]
+                    entries.append((updated, path))
             except (OSError, ValueError):
                 continue
         return [path for _, path in sorted(entries, reverse=True)]
@@ -204,6 +205,32 @@ def create_mechanism_blueprint(root):
     @api.get("/projects")
     def project_list():
         return {"projects": projects()}
+
+    @api.get("/events")
+    def events():
+        return event_response(cameras.stream())
+
+    @api.post("/camera/reply")
+    def camera_reply():
+        body = request.get_json(silent=True)
+        if (not isinstance(body, dict) or body.keys() != {"id", "path", "active", "camera"}
+                or not isinstance(body["id"], str) or not isinstance(body["path"], str)
+                or type(body["active"]) is not int or body["active"] < 0):
+            raise ValueError(tr("mechanism.invalidCamera"))
+        validate_camera(body["camera"])
+        cameras.reply(body)
+        return "", 204
+
+    @api.put("/camera")
+    def save_camera():
+        body = request.get_json(silent=True)
+        if (not isinstance(body, dict) or body.keys() != {"path", "camera"}
+                or not isinstance(body["path"], str)):
+            raise ValueError(tr("mechanism.invalidCamera"))
+        store.save_camera(body["path"], body["camera"])
+        if bridge:
+            bridge.broadcast({"action": "camera", **body})
+        return "", 204
 
     @api.get("")
     def scene():
@@ -221,6 +248,7 @@ def create_mechanism_blueprint(root):
         if token == revision:
             return "", 204
         data = _scene(path, token)
+        data["camera"] = snapshot["diagram"].get("camera")
         system = _preview(data, snapshot["diagram"])
         if result and data["bodies"]:
             _playback(data, system, snapshot["diagram"], folder / "result.npz", result, cache)

@@ -5,15 +5,25 @@ from dataclasses import dataclass, field as _field
 import sympy as sp
 
 t = sp.Symbol("t", real=True)
-{% set grounded = parts | selectattr("type", "in", ["Ground", "ThermalReference"]) | map(attribute="pins.p") | list %}
-{% set electrical = parts | selectattr("domain", "equalto", "electrical") | list %}
+{% set references = parts | selectattr("type", "in", ["Ground", "ThermalReference"]) | map(attribute="pins.p") | list %}
+{% set grounded = references + grounded_phases %}
+{% set power = parts | selectattr("type", "in", power_measurements) | list %}
+{% set electrical = parts | selectattr("domain", "equalto", "electrical") | rejectattr("type", "in", motor_measurements) | rejectattr("type", "in", power_measurements) | list %}
+{% set transformers = electrical | selectattr("type", "equalto", "Transformer") | list %}
 {% set thermal = parts | selectattr("domain", "equalto", "thermal") | list %}
 {% set motors = parts | selectattr("type", "equalto", "DCMotor") | list %}
+{% set ac_motors = parts | selectattr("type", "in", motor_measurements) | list %}
 {% set mounted_motors = motors | rejectattr("implicit_reference", "defined") | list %}
+{% set mounted_ac_motors = ac_motors | rejectattr("implicit_reference", "defined") | list %}
 {% set multibody = parts | selectattr("domain", "equalto", "multibody") | list %}
 {% set interfaces = mechanical | selectattr("pins.frame_b", "defined") | list %}
-{% set heaters = parts | selectattr("type", "equalto", "ResistorWithHeatTransfer") | list %}
+{% set heaters = parts | selectattr("pins.heatPort", "defined") | list %}
 {% set pulses = parts | selectattr("type", "equalto", "PulseGenerator") | list %}
+{% set triangles = parts | selectattr("type", "equalto", "TriangleGenerator") | list %}
+{% set comparators = parts | selectattr("type", "equalto", "Comparator") | list %}
+{% set igbts = parts | selectattr("model", "equalto", "IGBT") | list %}
+{% set zeners = electrical | selectattr("model", "equalto", "ZenerDiode") | list %}
+{% set thyristors = electrical | selectattr("model", "equalto", "Thyristor") | list %}
 {% for node, domain in nodes.items() if domain in ("electrical", "thermal") %}
 {% if node in grounded %}
 _u{{ node }} = sp.S.Zero  # {{ "Ground.p.v = 0" if domain == "electrical" else "ThermalReference.p.T = 0 K" }}
@@ -24,7 +34,101 @@ _u{{ node }} = sp.Function("{{ 'u' if domain == 'electrical' else 'theta' }}{{ n
 {% if mechanical %}
 {% include "mechanical_nodes.py.jinja" %}
 {% endif %}
-{% if pulses %}
+{% if thyristors or zeners %}
+
+# Keep the constitutive laws separate during elimination. Use
+# .rewrite(sp.Piecewise) to inspect their explicit characteristics.
+class _SemiconductorLaw(sp.Function):
+    @classmethod
+    def eval(cls, *args):
+        if all(x.is_number for x in args):
+            return cls._curve(*args)
+
+    def _eval_rewrite_as_Piecewise(self, *args, **hints):
+        return self._curve(*args)
+{% endif %}
+{% if zeners %}
+
+
+class _ZenerCurrent(_SemiconductorLaw):
+    """The reverse line passes through (-breakdown, -iz) with slope 1/zz."""
+
+    @staticmethod
+    def _curve(v, breakdown, iz, zz, leakage, vf, ron):
+        reverse = (v + breakdown) / zz - iz
+        return sp.Piecewise(
+            (reverse, reverse < leakage * v),
+            (leakage * v, v <= vf),
+            (leakage * vf + (v - vf) / ron, True),
+        )
+{% endif %}
+{% if thyristors %}
+
+
+class _ThyristorCurrent(_SemiconductorLaw):
+    """Anode current including reverse breakdown."""
+
+    @staticmethod
+    def _curve(v, control, ron, roff, breakdown, width):
+        x = (2 * control - 3) / 7
+        z = -(v + breakdown) / width
+        reverse = -breakdown / roff
+        return sp.Piecewise(
+            (reverse * sp.exp(30) * (1 + z - 30), z > 30),
+            (reverse * sp.exp(z), v < -breakdown),
+            (v / roff, control <= sp.Rational(3, 2)),
+            (v / roff * (roff / ron)**(x**2 * (3 - 2*x)), control < 5),
+            (v / ron, True),
+        )
+
+
+class _ThyristorGate(_SemiconductorLaw):
+    """Gate current as a function of gate-cathode voltage."""
+
+    @staticmethod
+    def _curve(v, vgt, igt, ref):
+        return sp.Piecewise((v * igt / vgt, v < ref),
+                            ((v - ref**2 / vgt) * igt / (vgt - ref), True))
+
+
+class _ThyristorRate(_SemiconductorLaw):
+    """Rate of change of the internal control voltage."""
+
+    @staticmethod
+    def _curve(control, v, i, gate, breakover, holding, trigger, ton, toff):
+        main = sp.Piecewise((5, (i > holding) | (v > breakover)), (0, True))
+        gain = sp.Min(10, sp.Max(0, 10000 * gate - 9500 * trigger))
+        delta = main + gain * v - control
+        tau = sp.Piecewise((sp.Rational(187, 100) * ton, delta > 0),
+                           (sp.Rational(638, 1000) * toff, True))
+        return delta / tau
+{% endif %}
+{% if igbts %}
+
+
+class _IGBTCurrent(sp.Function):
+    """Collector current of the N-channel IGBT."""
+
+    @classmethod
+    def eval(cls, voltage, gate, threshold, leakage):
+        if all(x.is_number for x in (voltage, gate, threshold, leakage)):
+            return cls._curve(voltage, gate, threshold, leakage)
+
+    @staticmethod
+    def _curve(voltage, gate, threshold, leakage):
+        # Interpolate the on-state data; use the final slope above the table.
+        curve = {{ igbt_curve }}
+        branches = [(leakage * voltage, (gate <= threshold) | (voltage <= 0))]
+        for (v0, i0), (v1, i1) in zip(curve, curve[1:]):
+            lo, hi = sp.Rational(str(v0)), sp.Rational(str(v1))
+            current = i0 + (voltage - lo) * (i1 - i0) / (hi - lo)
+            branches.append((current, voltage <= hi if i1 != curve[-1][1] else True))
+        return sp.Piecewise(*branches)
+
+    def _eval_rewrite_as_Piecewise(self, *args, **hints):
+        return self._curve(*args)
+{% endif %}
+{% if pulses or triangles %}
 
 
 class _Pulse(sp.Function):
@@ -39,6 +143,52 @@ class _Pulse(sp.Function):
 
     def _eval_rewrite_as_Piecewise(self, time, frequency, duty, **hints):
         return sp.Piecewise((1, sp.Mod(time * frequency, 1) < duty), (0, True))
+{% endif %}
+{% if triangles %}
+
+
+class _Triangle(sp.Function):
+    """Unit triangle, rising from zero to one in the first half cycle."""
+
+    @classmethod
+    def eval(cls, time, frequency):
+        if time.is_number and frequency.is_number:
+            return 1 - sp.Abs(2 * sp.Mod(time * frequency, 1) - 1)
+
+    def _eval_rewrite_as_Piecewise(self, time, frequency, **hints):
+        phase = sp.Mod(time * frequency, 1)
+        return sp.Piecewise((2 * phase, phase < sp.S.Half), (2 * (1 - phase), True))
+
+    def fdiff(self, argindex=1):
+        # A directly connected capacitor uses the slope after each turn.
+        time, frequency = self.args
+        slope = 2 * (2 * _Pulse(time, frequency, sp.S.Half) - 1)
+        if argindex == 1:
+            return frequency * slope
+        if argindex == 2:
+            return time * slope
+        raise sp.core.function.ArgumentIndexError(self, argindex)
+{% endif %}
+{% if comparators | selectattr("internal_input") | list %}
+
+
+class _ComparatorInput(sp.Function):
+    """Symmetric trapezoid. The reference only helps round numerical crossings."""
+
+    @staticmethod
+    def _wave(time, frequency, amplitude):
+        # High at t=0, falling from 15% to 35%, rising from 65% to 85%.
+        distance = sp.Abs(sp.Mod(time * frequency, 1) - sp.Rational(1, 2))
+        ramp = 10 * distance - sp.Rational(5, 2)
+        return amplitude * sp.Piecewise((1, ramp >= 1), (-1, ramp <= -1), (ramp, True))
+
+    @classmethod
+    def eval(cls, time, frequency, amplitude, reference):
+        if time.is_number and frequency.is_number:
+            return cls._wave(time, frequency, amplitude)
+
+    def _eval_rewrite_as_Piecewise(self, time, frequency, amplitude, reference, **hints):
+        return self._wave(time, frequency, amplitude)
 {% endif %}
 {% if heaters %}
 
@@ -81,6 +231,9 @@ class _Pin:
     @property
     def flow(self):
         return self.i
+{% if power %}
+{% include "power_network.py.jinja" %}
+{% endif %}
 {% for part in parts %}
 
 
@@ -103,7 +256,7 @@ class {{ part.class_name }}:
     """{{ part.modelica_class }}"""
 
 {% for key in part.initial %}
-    {{ key }}: sp.Expr = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
+    {{ key }}: sp.Expr = sp.Function("{{ part.name }}_{{ key }}", {{ "complex" if steady else "real" }}=True)(t)
 {% endfor %}
 {% for key in part.parameters %}
     {{ key }}: sp.Symbol = sp.Symbol("{{ part.name }}_{{ key }}", real=True)
@@ -118,11 +271,52 @@ class {{ part.class_name }}:
 {% if "frame_b" in part.pins %}
     frame_a, frame_b = {{ part.pins.frame_a }}, {{ part.pins.frame_b }}
 {% endif %}
-{% elif part.type == "MOSFET" %}
+{% elif part.type in power_measurements %}
+{% include "power_component.py.jinja" %}
+{% elif part.type in motor_measurements %}
+{% include "ac_motor_component.py.jinja" %}
+{% elif part.type == "Transformer" %}
+    p1: _Pin = _Pin(_u{{ part.pins.p1 }}, i1, {{ part.pins.p1 }})
+    n1: _Pin = _Pin(_u{{ part.pins.n1 }}, -i1, {{ part.pins.n1 }})
+    p2: _Pin = _Pin(_u{{ part.pins.p2 }}, i2, {{ part.pins.p2 }})
+    n2: _Pin = _Pin(_u{{ part.pins.n2 }}, -i2 - iCT, {{ part.pins.n2 }})
+    ct: _Pin = _Pin(_u{{ part.pins.ct }}, iCT, {{ part.pins.ct }})
+    potential = (v1, p1.v - n1.v)
+{% elif part.model == "MOSFET" %}
     D: _Pin = _Pin(_u{{ part.pins.D }}, i, {{ part.pins.D }})
     G: _Pin = _Pin(_u{{ part.pins.G }}, sp.S.Zero, {{ part.pins.G }})
     S: _Pin = _Pin(_u{{ part.pins.S }}, -i, {{ part.pins.S }})
     potential = (v, D.v - S.v)
+{% elif part.model == "IGBT" %}
+    C: _Pin = _Pin(_u{{ part.pins.C }}, i, {{ part.pins.C }})
+    G: _Pin = _Pin(_u{{ part.pins.G }}, sp.S.Zero, {{ part.pins.G }})
+    E: _Pin = _Pin(_u{{ part.pins.E }}, -i, {{ part.pins.E }})
+    potential = (v, C.v - E.v)
+{% elif part.model == "Thyristor" %}
+    A: _Pin = _Pin(_u{{ part.pins.A }}, i, {{ part.pins.A }})
+    G: _Pin = _Pin(_u{{ part.pins.G }}, iGK, {{ part.pins.G }})
+    K: _Pin = _Pin(_u{{ part.pins.K }}, -i - iGK, {{ part.pins.K }})
+    potential = (v, A.v - K.v)
+{% elif part.type in ("IdealOpAmp", "Comparator") %}
+    p: _Pin = _Pin(_u{{ part.pins.p }}, sp.S.Zero, {{ part.pins.p }})
+    out: _Pin = _Pin(_u{{ part.pins.out }}, i, {{ part.pins.out }})
+{% if part.type == "IdealOpAmp" %}
+    n: _Pin = _Pin(_u{{ part.pins.n }}, sp.S.Zero, {{ part.pins.n }})
+    potential = (v, out.v)
+{% else %}
+{% if "ref" in part.pins %}
+    ref: _Pin = _Pin(_u{{ part.pins.ref }}, -i, {{ part.pins.ref }})
+    input_voltage = p.v - ref.v
+    potential = (v, out.v - ref.v)
+{% else %}
+    input_voltage = p.v
+    potential = (v, out.v)
+{% endif %}
+    vIn = sp.Function("{{ part.name }}_vIn", real=True)(t)
+    iDivider = sp.Function("{{ part.name }}_iDivider", real=True)(t)
+    k = (Vref - Vns) / (Vps - Vns)
+    R1, R2 = (1 - k) * R, k * R
+{% endif %}
 {% elif part.domain == "electrical" %}
     p: _Pin = _Pin(_u{{ part.pins.p }}, i, {{ part.pins.p }})
 {% if "n" in part.pins %}
@@ -131,10 +325,7 @@ class {{ part.class_name }}:
 {% else %}
     potential = None  # Ground fixes its own voltage in law().
 {% endif %}
-{% if "heatPort" in part.pins %}
-    filtered: sp.Expr = sp.Function("{{ part.name }}_filtered", real=True)(t)
-    heatPort: _HeatPort = _HeatPort(_u{{ part.pins.heatPort }}, -Q_flow, {{ part.pins.heatPort }})
-{% elif part.type == "DCMotor" %}
+{% if part.type == "DCMotor" %}
     # A sampled drive uses the same filtered torque at both mechanical ports.
     driveTorque = sp.Symbol("{{ part.name }}_driveTorque", real=True)
     feedbackSpeed = sp.Symbol("{{ part.name }}_feedbackSpeed", real=True)
@@ -155,13 +346,17 @@ class {{ part.class_name }}:
     potential = (T, p.T)
 {% endif %}
 {% endif %}
+{% if "heatPort" in part.pins %}
+    filtered: sp.Expr = sp.Function("{{ part.name }}_filtered", real=True)(t)
+    heatPort: _HeatPort = _HeatPort(_u{{ part.pins.heatPort }}, -Q_flow, {{ part.pins.heatPort }})
+{% endif %}
 {% if part.type.endswith("MultibodyInterface") %}
     pins = (p, n)  # The two frame pins enter the spatial balance.
 {% else %}
     pins = ({{ part.pins | join(", ") }}{{ "," if part.pins | length == 1 }})
 {% endif %}
 
-{% if part.domain != "multibody" %}
+{% if part.domain != "multibody" and part.type not in power_measurements %}
     def law(self):
 {% if part.domain in ("translational", "rotational") %}
 {% include "mechanical_law.py.jinja" %}
@@ -175,11 +370,41 @@ class {{ part.class_name }}:
         return self.v, self.V * sp.sin(2 * sp.pi * self.f * t + self.phase)
 {% elif part.type == "PulseGenerator" %}
         return self.v, self.V * _Pulse(t, self.f, self.duty)
-{% elif part.type == "MOSFET" %}
+{% elif part.type == "TriangleGenerator" %}
+        return self.v, self.Vmin + (self.Vmax - self.Vmin) * _Triangle(t, self.f)
+{% elif part.model == "MOSFET" %}
         # Enhancement-mode NMOS with insulated gate. v = Vds, i = Id.
         conducting = self.G.v - self.S.v > self.Vth
         conductance = sp.Piecewise((1 / self.Ron, conducting), (self.Goff, True))
         return self.i, conductance * self.v
+{% elif part.model == "IGBT" %}
+        return self.i, _IGBTCurrent(self.v, self.G.v - self.E.v, self.Vth, self.Goff)
+{% elif part.model == "Thyristor" %}
+        ron = (self.VTM - sp.Rational(7, 10)) / self.ITM
+        roff = self.VDRM**2 / (self.VTM * self.IH)
+        return self.i, _ThyristorCurrent(self.v, self.vControl, ron, roff, self.VRRM, self.Nbv * self.Vt)
+
+    def gate_laws(self):
+        return [
+            (self.vGK, self.G.v - self.K.v),
+            (self.iGK, _ThyristorGate(self.vGK, self.VGT, self.IGT, self.vRef)),
+            (sp.diff(self.vControl, t), _ThyristorRate(
+                self.vControl, self.v, self.i, self.iGK, self.VDRM, self.IH, self.IGT, self.TON, self.TOFF)),
+        ]
+{% elif part.type == "IdealOpAmp" %}
+        # Infinite gain in linear operation. Feedback determines the output.
+        return self.p.v, self.n.v
+{% elif part.type == "Comparator" %}
+        # With no input current, the divider tap is exactly Vref.
+        reference = self.Vns + self.R2 * (self.Vps - self.Vns) / self.R
+        return self.v, sp.Piecewise((self.Vps, self.input_voltage > reference), (self.Vns, True))
+
+    def input_laws(self):
+        pairs = [(self.vIn, self.input_voltage), (self.iDivider, (self.Vps - self.Vns) / self.R)]
+{% if part.internal_input %}
+        pairs.append((self.input_voltage, _ComparatorInput(t, self.f, self.Vin, self.Vref)))
+{% endif %}
+        return pairs
 {% elif part.type == "SineCurrent" %}
         return self.i, self.I * sp.sin(2 * sp.pi * self.f * t + self.phase)
 {% elif part.type == "IdealDiode" %}
@@ -192,26 +417,26 @@ class {{ part.class_name }}:
         conductance = sp.Piecewise((1, closed), (self.Goff, True))
         resistance = sp.Piecewise((self.Ron, closed), (1, True))
         return conductance * self.v, resistance * self.i
-{% elif part.type in ("Resistor", "ResistorWithHeatTransfer") %}
+{% elif part.model == "Resistor" %}
         return self.v, self.R * self.i
-{% if "heatPort" in part.pins %}
-
-    def heat_laws(self):
-        # A zero time constant bypasses the filter without dividing by zero.
-        power = self.R * self.i**2
-        enabled = sp.Piecewise((1, self.tau > 0), (0, True))
-        rate = sp.Piecewise((1 / self.tau, self.tau > 0), (0, True))
-        drive = enabled * self.filtered + (1 - enabled) * power
-        return [
-            (self.T, self.heatPort.T),
-            (sp.diff(self.filtered, t), rate * (power - self.filtered)),
-            (self.Q_flow, DelaySteps(drive, self.delaySteps)),
-        ]
-{% endif %}
 {% elif part.type == "Capacitor" %}
         return self.i, self.C * sp.diff(self.v, t)
 {% elif part.type == "Inductor" %}
         return self.v, self.L * sp.diff(self.i, t)
+{% elif part.type == "Transformer" %}
+        # n = primary turns / full secondary turns. p1 and p2 are dotted.
+        return self.v1, self.n * self.v2
+
+    def winding_laws(self):
+        # Each half carries its own current. KCL sets iCT = 0 for an open tap.
+        return [
+            (self.v2, self.p2.v - self.n2.v),
+            (2 * self.ct.v, self.p2.v + self.n2.v),
+            (self.n * self.i1 + self.i2 + self.iCT / 2, sp.S.Zero),
+        ]
+{% elif part.type in motor_measurements %}
+        # R carries the external shaft torque. C receives the stator reaction.
+        return self.J * sp.diff(self.R.w, t), self.R.tau + self.C.tau
 {% elif part.type == "DCMotor" %}
         # The same SI constant converts shaft speed to back EMF and current to torque.
         return self.v, self.R * self.i + self.L * sp.diff(self.i, t) + self.k * self.feedbackSpeed
@@ -219,7 +444,11 @@ class {{ part.class_name }}:
     def rotor_law(self):
         # Rotor inertia depends on absolute shaft acceleration, even on a moving mount.
         return self.J * sp.diff(self.flange.w, t), self.driveTorque + self.flange.tau
-{% elif part.type == "Diode" %}
+{% elif part.model == "ZenerDiode" %}
+        # TI JADA026, equations (1) and (4). Tj is specified in kelvin.
+        breakdown = self.VZ + self.SZ * (self.Tj - sp.Rational(29815, 100))
+        return self.i, _ZenerCurrent(self.v, breakdown, self.IZ, self.ZZ, self.Goff, self.Vf, self.Ron)
+{% elif part.model == "Diode" %}
         z = self.v / self.Vt
         m = self.Maxexp
         limited_exp = sp.Piecewise(
@@ -248,6 +477,26 @@ class {{ part.class_name }}:
         return self.T, sp.S.Zero
 {% endif %}
 {% endif %}
+{% if "heatPort" in part.pins %}
+
+    def heat_laws(self):
+        # A zero time constant bypasses the filter without dividing by zero.
+{% if part.model == "Resistor" %}
+        power = self.R * self.i**2
+{% elif part.model == "Thyristor" %}
+        power = self.v * self.i + self.vGK * self.iGK
+{% else %}
+        power = self.v * self.i
+{% endif %}
+        enabled = sp.Piecewise((1, self.tau > 0), (0, True))
+        rate = sp.Piecewise((1 / self.tau, self.tau > 0), (0, True))
+        drive = enabled * self.filtered + (1 - enabled) * power
+        return [
+            (self.T, self.heatPort.T),
+            (sp.diff(self.filtered, t), rate * (power - self.filtered)),
+            (self.Q_flow, DelaySteps(drive, self.delaySteps)),
+        ]
+{% endif %}
 {% endfor %}
 {% for group in groups %}
 
@@ -274,7 +523,12 @@ class {{ group.class_name }}:
 
 def _simplify(expr):
     # Keep independent diode branches from expanding into all combinations.
-    switches = {pw: sp.Dummy() for pw in expr.atoms(sp.Piecewise, sp.Min)}
+    branches = expr.atoms(sp.Piecewise, sp.Min{% if thyristors or zeners %}, _SemiconductorLaw{% endif %})
+{% if ac_motors | selectattr("type", "equalto", "BLDC") | list %}
+    # Keep the clipped, periodic back-EMF functions intact during elimination.
+    branches.update(expr.atoms(sp.Abs))
+{% endif %}
+    switches = {pw: sp.Dummy() for pw in branches}
     result = sp.simplify(expr.xreplace(switches), ratio=1)
     return result.xreplace({symbol: pw for pw, symbol in switches.items()})
 
@@ -292,7 +546,7 @@ def _reduce(pairs, variables, states):
             if rest.has(var):
                 continue
             # Prefer simple substitutions to copying a diode law or a derivative.
-            nonlinear = rest.has(sp.Piecewise, sp.Min)
+            nonlinear = rest.has(sp.Piecewise, sp.Min{% if thyristors or zeners %}, _SemiconductorLaw{% endif %})
             differential = rest.has(sp.Derivative)
             # Do not turn a resistor current into a state by differentiating
             # it in place of a capacitor voltage.
@@ -368,17 +622,41 @@ class DiagramToSympyPhysical:
 {% endif %}
     def generate(self) -> tuple[list[sp.Equality], list[sp.Equality]]:
         """Return the reduced DAE and direct equations for eliminated variables."""
+{% if power and steady is not sameas false %}
+        elements = [
+{% for part in power %}
+            (self.components.{{ part.path }}, self.parameters.{{ part.path }}),
+{% endfor %}
+        ]
+{% endif %}
+{% if steady is sameas false %}
+        raise ValueError({{ invalid_grid }})
+{% elif steady %}
+        grounds = [
+{% for part in electrical if part.type == "Ground" %}
+            self.components.{{ part.path }},
+{% endfor %}
+        ]
+        return _steady_network(elements, grounds)
+{% else %}
         flows = {}
         laws = []
+{% if power %}
+        power_variables, power_states = [], []
+        for block, params in elements:
+            _power_laws(block, params, laws, power_variables, power_states)
+            for pin in block.pins:
+                flows[pin.node] = flows.get(pin.node, sp.S.Zero) + pin.flow
+{% endif %}
         potentials = []
 {% if mechanical %}
         measurements = []
         speeds = {}
 {% endif %}
         for block in self.blocks.values():
-{% if multibody %}
+{% if multibody or power %}
             if not hasattr(block, "law"):
-                continue  # Spatial dynamics use the frame topology and parameter dataclasses.
+                continue  # Other components have separate groups of equations.
 {% endif %}
             left, right = block.law()
 {% if mechanical %}
@@ -401,10 +679,25 @@ class DiagramToSympyPhysical:
             if hasattr(block, "heatPort"):
                 laws.extend(block.heat_laws())
 {% endif %}
+{% if comparators %}
+            if hasattr(block, "input_laws"):
+                laws.extend(block.input_laws())
+{% endif %}
+{% if thyristors %}
+            if hasattr(block, "gate_laws"):
+                laws.extend(block.gate_laws())
+{% endif %}
+{% if ac_motors or transformers %}
+            if hasattr(block, "winding_laws"):
+                laws.extend(block.winding_laws())
+{% endif %}
             for pin in block.pins:
                 flows[pin.node] = flows.get(pin.node, sp.S.Zero) + pin.flow
 {% for part in mechanical if "implicit_reference" in part %}
         del flows[{{ part.implicit_reference }}]  # The internal reference on {{ part.name }} absorbs the reaction.
+{% endfor %}
+{% for node in grounded_phases if node not in references %}
+        del flows[{{ node }}]  # GroundedNeutral supplies the return current.
 {% endfor %}
 
         pairs = [(total, sp.S.Zero) for total in flows.values()] + laws + potentials
@@ -427,13 +720,47 @@ class DiagramToSympyPhysical:
             pairs = [(a.xreplace(direct), b.xreplace(direct)) for a, b in pairs]
 {% endif %}
         variables = [
+{% if power %}
+            *power_variables,
+{% endif %}
+{% for part in ac_motors %}
+{% for key in motor_measurements[part.type] %}
+            self.components.{{ part.path }}.{{ key }},
+{% endfor %}
+{% if part.type == "StepperMotor" %}
+{% for phase in part.open_phases %}
+            self.components.{{ part.path }}.i{{ phase }},
+{% endfor %}
+{% else %}
+{% if part.open_circuit %}
+{% if part.type in ("InductionMotor", "BLDC") %}
+            self.components.{{ part.path }}.iAlpha, self.components.{{ part.path }}.iBeta,
+{% else %}
+            self.components.{{ part.path }}.id, self.components.{{ part.path }}.iq,
+{% endif %}
+{% endif %}
+{% if part.floating_neutral or part.open_circuit %}
+            self.components.{{ part.path }}.i0,
+{% endif %}
+{% endif %}
+{% endfor %}
+{% for part in comparators %}
+            self.components.{{ part.path }}.vIn, self.components.{{ part.path }}.iDivider,
+{% endfor %}
+{% for part in thyristors %}
+            self.components.{{ part.path }}.iGK, self.components.{{ part.path }}.vGK,
+{% endfor %}
 {% for part in electrical if part.type == "Ground" %}
             self.components.{{ part.path }}.i,
 {% endfor %}
-{% for part in electrical if part.type not in ("Inductor", "DCMotor", "Ground") %}
+{% for part in transformers %}
+            self.components.{{ part.path }}.i1, self.components.{{ part.path }}.i2, self.components.{{ part.path }}.iCT,
+            self.components.{{ part.path }}.v1, self.components.{{ part.path }}.v2,
+{% endfor %}
+{% for part in electrical if part.type not in ("Inductor", "DCMotor", "Ground", "Transformer") %}
             self.components.{{ part.path }}.i,
 {% endfor %}
-{% for part in electrical if part.type not in ("Capacitor", "Diode", "IdealDiode") %}
+{% for part in electrical if part.model not in ("Capacitor", "Diode", "ZenerDiode", "IdealDiode", "Transformer") %}
             self.components.{{ part.path }}.v,
 {% endfor %}
 {% for part in thermal + heaters %}
@@ -457,7 +784,13 @@ class DiagramToSympyPhysical:
         ]
         # Prefer capacitor voltages and inductor currents over diode voltages.
         states = [
-{% for part in parts if part.type in ("Diode", "IdealDiode") %}
+{% if power %}
+            *power_states,
+{% endif %}
+{% for part in thyristors %}
+            self.components.{{ part.path }}.vControl,
+{% endfor %}
+{% for part in parts if part.model in ("Diode", "ZenerDiode", "IdealDiode") %}
             self.components.{{ part.path }}.v,
 {% endfor %}
 {% for part in parts if part.type == "Capacitor" %}
@@ -476,10 +809,14 @@ class DiagramToSympyPhysical:
 {% if mechanical %}
         dae, auxiliary = _reduce(pairs, variables, states)
         dae += _kinematics(dae, speeds)
-{% if mounted_motors %}
+{% if mounted_motors or mounted_ac_motors %}
         dae, auxiliary = _support_accelerations(dae, auxiliary, [
 {% for part in mounted_motors %}
             self.components.{{ part.path }},
+{% endfor %}
+        ], [
+{% for part in mounted_ac_motors %}
+            self.components.{{ part.path }}.C.w,
 {% endfor %}
         ])
 {% endif %}
@@ -501,6 +838,7 @@ class DiagramToSympyPhysical:
         return dae, auxiliary
 {% else %}
         return _reduce(pairs, variables, states)
+{% endif %}
 {% endif %}
 
 

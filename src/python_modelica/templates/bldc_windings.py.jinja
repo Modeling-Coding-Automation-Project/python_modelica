@@ -1,0 +1,46 @@
+        # One unit of angle here is 30 electrical degrees. Clip a triangle
+        # to ±1 for a 120° plateau and a 60° ramp, falling at the A-axis zero.
+        def trapezoid(angle):
+            triangle = sp.Abs(sp.Mod(angle + 3, 12) - 6) - 3
+            return (sp.Abs(triangle + 1) - sp.Abs(triangle - 1)) / 2
+
+        phi, w = self.motion
+        angle = 6 * (self.N * phi + self.theta0) / sp.pi
+        ka, kb, kc = (self.k * trapezoid(angle + offset) for offset in (0, -4, 4))
+        va, vb, vc = self.phase_voltages
+        root3 = sp.sqrt(3)
+        pairs = [
+            (self.va, va), (self.vb, vb), (self.vc, vc),
+            (self.vAlpha, (2 * va - vb - vc) / 3),
+            (self.vBeta, (vb - vc) / root3),
+            (self.v0, (va + vb + vc) / 3),
+            (self.ia, self.iAlpha + self.i0),
+            (self.ib, (root3 * self.iBeta - self.iAlpha) / 2 + self.i0),
+            (self.ic, (-root3 * self.iBeta - self.iAlpha) / 2 + self.i0),
+            (self.ea, ka * w), (self.eb, kb * w), (self.ec, kc * w),
+            # Use the same phase constants at standstill as at speed.
+            (self.Te, ka * self.ia + kb * self.ib + kc * self.ic),
+        ]
+{% if part.open_circuit %}
+        pairs.extend([
+            (self.iAlpha, sp.S.Zero), (self.iBeta, sp.S.Zero), (self.i0, sp.S.Zero),
+            (va, self.ea), (vb, self.eb), (vc, self.ec),
+        ])
+{% if part.floating_neutral %}
+        pairs.append((self.n.v, sp.S.Zero))  # Voltage datum for the isolated stator.
+{% endif %}
+{% else %}
+        # Trapezoidal back EMFs include a zero-sequence component even
+        # when the floating star point prevents zero-sequence current.
+        e0 = (self.ea + self.eb + self.ec) / 3
+        pairs.extend([
+            (self.vAlpha, self.Rs * self.iAlpha + self.L * sp.diff(self.iAlpha, t) + self.ea - e0),
+            (self.vBeta, self.Rs * self.iBeta + self.L * sp.diff(self.iBeta, t) + (self.eb - self.ec) / root3),
+{% if part.floating_neutral %}
+            (self.i0, sp.S.Zero), (self.v0, e0),
+{% else %}
+            (self.v0, self.Rs * self.i0 + self.L * sp.diff(self.i0, t) + e0),
+{% endif %}
+        ])
+{% endif %}
+        return pairs

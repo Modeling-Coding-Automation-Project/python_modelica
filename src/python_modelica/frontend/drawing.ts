@@ -1,32 +1,53 @@
 import { commentedWire, terminalKey } from './connectivity.js';
 import { t } from './i18n.js';
 import { Block, catalog, Diagram, displayQuantity, Domain, domain, Kind, labels, pinDomain, pins, Point, symbolDomain, Terminal, Wire } from './model.js';
-import { isFourPort, isReference, multibodyKinds, shape, symbolRotation, symbolViewBox } from './symbols.js';
+import {
+  baseDevice, hasCornerPins, hasHeatPort, hasSplitFrame, heatDevices, isReference, isRLC, isThreePhaseMotor, largeSymbolCaption,
+  multibodyKinds, shape, symbolRotation, symbolViewBox,
+} from './symbols.js';
 import { escape } from './ui.js';
 
 // Pin locations in the unrotated symbol, in diagram coordinates.
 const offsets: Record<string, Point> = {
-  p: { x: -60, y: 0 }, n: { x: 60, y: 0 }, heatPort: { x: 0, y: 60 },
+  p: { x: -60, y: 0 }, n: { x: 60, y: 0 }, out: { x: 60, y: 0 },
+  p1: { x: -60, y: 60 }, n1: { x: -60, y: -60 },
+  p2: { x: 60, y: 60 }, n2: { x: 60, y: -60 }, ct: { x: 60, y: 0 },
+  ap: { x: -60, y: 60 }, an: { x: -60, y: 20 }, bp: { x: -60, y: -20 }, bn: { x: -60, y: -60 },
+  abc: { x: -60, y: 0 }, a: { x: 60, y: 30 }, b: { x: 60, y: 0 }, c: { x: 60, y: -30 },
+  ref: { x: 0, y: -60 },
   D: { x: 0, y: 60 }, G: { x: -60, y: 0 }, S: { x: 0, y: -60 },
+  C: { x: 0, y: 60 }, E: { x: 0, y: -60 },
+  A: { x: -60, y: 0 }, K: { x: 60, y: 0 },
   frame_a: { x: -60, y: 0 }, frame_b: { x: 60, y: 0 },
 };
 
-// Each column has a positive or moving terminal above and its return below.
 function pinOffset(type: Kind, pin: string): Point {
-  if (!isFourPort(type)) return offsets[pin];
-  const left = pin === 'p' || pin === 'n';
-  const upper = pin === 'p' || pin === 'flange' || pin === 'frame_b';
+  if (type === 'ThreePhaseVoltageSource') return { x: pin === 'abc' ? 60 : -60, y: 0 };
+  if (type === 'TransmissionLine') return { x: offsets[pin].x, y: offsets[pin].y / 2 };
+  if (type === 'StepperMotor' && (pin === 'R' || pin === 'C')) return { x: 60, y: pin === 'R' ? 30 : -30 };
+  if (type === 'IdealOpAmp' && pin !== 'out') return { x: -60, y: pin === 'p' ? 20 : -20 };
+  if (baseDevice(type) === 'Thyristor' && pin === 'G') return { x: 30, y: 60 };
+  if (pin === 'heatPort' && hasHeatPort(type)) return heatDevices[type].port;
+  if (!hasSplitFrame(type)) return offsets[pin];
+  // The motor neutral sits between the two columns of terminals.
+  if (isThreePhaseMotor(type) && pin === 'n') return { x: 0, y: -70 };
+  const left = pin === 'p' || pin === 'n' || pin === 'abc' || pin === 'abc2';
+  const upper = pin === 'p' || pin === 'flange' || pin === 'frame_b' || pin === 'abc' || pin === 'R';
   return { x: left ? -30 : 30, y: upper ? 70 : -70 };
 }
 
 function socket(kind: Domain | undefined, pin: string) {
   const cls = `class="pin ${pin}" data-domain="${kind ?? ''}"`;
   if (!kind || kind === 'multibody') return `<path ${cls} d="M0 -6L6 0 0 6 -6 0Z"/>`;
+  if (kind === 'threePhase') return `<path ${cls} d="M-5 -5H5V5H-5ZM-5 -1.7H5M-5 1.7H5"/>`;
   if (kind === 'translational') return `<path ${cls} d="M0 -6L6 5H-6Z"/>`;
   if (kind === 'rotational') return `<path ${cls} d="M-3 -5H3L6 0 3 5H-3L-6 0Z"/>`;
   return kind === 'thermal' ? `<circle ${cls} r="5"/>`
     : `<rect ${cls} x="-4" y="-4" width="8" height="8"/>`;
 }
+
+const subsystemMark = 'M-10-9h9v9h-9ZM1 0h9v9H1ZM-1-4H5V0';
+const libraryMark = 'M-10-9h4V9h-4ZM-10-5h4M-4-6h4V9h-4ZM-4 5h4M1-8l4-1 5 17-4 1ZM5 5l4-1';
 
 export function preview(item: Kind | Block) {
   const type = typeof item === 'string' ? item : item.type;
@@ -37,25 +58,47 @@ export function preview(item: Kind | Block) {
     const { x, y } = pinOffset(type, pin);
     return `<g transform="translate(${x} ${-y})">${socket(type === 'Port' ? kind : domain(type, pin), pin)}</g>`;
   }).join('');
-  return `<svg class="preview${isFourPort(type) ? ' four-port' : ''}${block?.flipped ? ' flipped' : ''}"
+  const image = block?.library ? `<path class="library-mark" transform="scale(3.4)" d="${libraryMark}"/>`
+    : shape(type, angle, { mini: true, parameters: block?.parameters, flipped: block?.flipped });
+  return `<svg class="preview${hasSplitFrame(type) ? ' split-frame' : ''}${block?.flipped ? ' flipped' : ''}"
     data-domain="${kind ?? ''}" viewBox="${symbolViewBox(type)}" aria-hidden="true">
-    <g transform="rotate(${-angle})">${shape(type, angle, { mini: true, parameters: block?.parameters })}${sockets}</g></svg>`;
+    <g transform="rotate(${-angle})">${image}${sockets}</g></svg>`;
 }
 
 function degrees(radians: number) {
   return Number(displayQuantity(radians, 'rad').shown.toPrecision(6));
 }
 
+function compactValue(value: number, unit: string) {
+  const exponent = Math.abs(value) >= 1e6 ? 6 : Math.abs(value) >= 1e3 ? 3 : 0;
+  return `${+(value / 10 ** exponent).toPrecision(5)} ${exponent === 6 ? 'M' : exponent === 3 ? 'k' : ''}${unit}`;
+}
+
 function valueLabel(b: Block) {
-  if (b.type === 'Port' || b.type === 'Fixed') return '';
-  if (b.type === 'Ground') return '0 V';
+  if (b.type === 'Port' || b.type === 'Fixed' || b.type === 'PhaseSplitter' || b.type === 'PhasePermute') return '';
+  if (b.type === 'Ground' || b.type === 'GroundedNeutral') return '0 V';
+  if (isThreePhaseMotor(b.type)) return 'N = ' + b.parameters.N;
+  if (b.type === 'StepperMotor') return degrees(b.parameters.stepAngle) + ' deg';
+  if (b.type === 'Transformer') return 'n = ' + b.parameters.n;
+  if (b.type === 'ThreePhaseVoltageSource') return compactValue(b.parameters.V, 'V');
+  if (b.type === 'TransmissionLine' || b.type === 'ThreePhaseTransmissionLine') {
+    const { R, L, length, tap = 1 } = b.parameters;
+    if (tap !== 1) return 'n = ' + +tap.toPrecision(4);
+    return R ? compactValue(R * length, 'Ω') : compactValue(L * length * 1000, 'mH');
+  }
+  if (isRLC(b.type)) {
+    const { mode, P, Q } = b.parameters;
+    if (mode === 2) return P ? compactValue(P, 'W') : compactValue(Q, 'var');
+    if (!b.parameters.L && !b.parameters.C) return compactValue(b.parameters.R, 'Ω');
+    return ['R', 'L', 'C'].filter(key => b.parameters[key]).join(mode === 1 ? ' ∥ ' : ' – ');
+  }
   if (b.type === 'ThermalReference') return '0 K';
   if (b.type === 'TranslationalReference') return '0 m';
   if (b.type === 'RotationalReference') return '0 deg';
   if (b.type === 'TranslationalFreeEnd') return '0 N';
   if (b.type === 'RotationalFreeEnd') return '0 N·m';
   if (b.type === 'PerfectInsulator') return '0 W';
-  if (b.type === 'IdealDiode') return labels.IdealDiode;
+  if (b.type === 'IdealDiode' || b.type === 'IdealOpAmp') return labels[b.type];
   if (b.type === 'RadiativeHeatTransfer') return 'ε = ' + b.parameters.epsilon;
   if (b.type === 'Body') return b.parameters.m + ' kg';
   if (b.type === 'ContactForce') return 'k = ' + b.parameters.k + ' N/m';
@@ -72,12 +115,16 @@ function valueLabel(b: Block) {
   }
   if (b.type === 'IdealClosingSwitch') return t(b.parameters.control === 1 ? 'editor.switch.closed' : 'editor.switch.open');
   const params = catalog.get(b.type)!.parameters;
-  const { name, unit, displayUnit } = b.type === 'Diode' ? params[1] : params[0];
+  const device = baseDevice(b.type);
+  const { name, unit, displayUnit } = device === 'Diode' ? params[1] : params[0];
   if (b.type === 'RotationalHardStop') {
     return `${degrees(b.parameters.lower)} … ${degrees(b.parameters.upper)} deg`;
   }
   if (b.type === 'TranslationalHardStop') {
     return `${b.parameters.lower} … ${b.parameters.upper} ${unit}`;
+  }
+  if (b.type === 'TriangleGenerator') {
+    return `${b.parameters.Vmin} … ${b.parameters.Vmax} ${unit} · ${b.parameters.f} Hz`;
   }
   if (displayUnit !== unit) {
     const { shown } = displayQuantity(b.parameters[name], unit, displayUnit);
@@ -97,7 +144,10 @@ function valueLabel(b: Block) {
   if (b.type === 'PulseGenerator') {
     return `${amplitude} · ${b.parameters.f} Hz · ${+(100 * b.parameters.duty).toPrecision(6)}%`;
   }
-  if (b.type === 'MOSFET') return 'Vth = ' + amplitude;
+  if (device === 'ZenerDiode') return 'VZ = ' + amplitude;
+  if (device === 'MOSFET' || device === 'IGBT') return 'Vth = ' + amplitude;
+  if (device === 'Thyristor') return 'VDRM = ' + amplitude;
+  if (b.type === 'Comparator') return 'Vref = ' + amplitude;
   if (b.type === 'DCMotor') return 'R = ' + amplitude;
   return name === 'Vt' ? 'Vt = ' + amplitude : amplitude;
 }
@@ -121,6 +171,7 @@ interface Layout {
   minWidth: number;
   minHeight: number;
   hasTop: boolean;
+  markY: number;
   ports: Map<string, { port: Block; at: Point; direction: Point }>;
 }
 const layouts = new WeakMap<Block, Layout>();
@@ -165,7 +216,9 @@ export function subsystemLayout(block: Block): Layout {
       ports.set(port.id, { port, at: reflect(block, at), direction: reflect(block, direction) });
     });
   }
-  const layout = { width, height, minWidth, minHeight, hasTop: !!top.length, ports };
+  // Centre the symbol between the title and any top/bottom port labels.
+  const markY = (insetTop - insetBottom) / 2;
+  const layout = { width, height, minWidth, minHeight, hasTop: !!top.length, markY, ports };
   layouts.set(block, layout);
   return layout;
 }
@@ -190,10 +243,11 @@ export function terminal(b: Block, pin: string): Point {
   return { x: b.x + at.x, y: b.y + at.y };
 }
 
-// The four-port blocks have vertical leads at zero rotation.
+// Corner pins have equal offsets. Other symbols use the larger offset.
 const horizontalPin = (b: Block, at: Point) => b.type === 'Subsystem'
   ? Math.abs(at.x - b.x) > subsystemLayout(b).width / 2
-  : isFourPort(b.type) ? b.rotation % 180 !== 0 : b.y === at.y;
+  : hasCornerPins(b.type) ? b.rotation % 180 === 0
+  : Math.abs(at.x - b.x) > Math.abs(at.y - b.y);
 
 export function terminalDirection(b: Block, pin: string): Point {
   const at = terminal(b, pin);
@@ -206,15 +260,38 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
   const pinLabel = (at: string, text: string) =>
     `<text class="pin-label" transform="translate(${at}) rotate(${b.rotation}) ${mirror(b)}">${text}</text>`;
   const title = `${escape(b.name)}.${escape(name)} · ${label}`;
+  const device = baseDevice(b.type);
   let designation = '';
-  if (isFourPort(b.type)) {
+  if (b.type === 'Transformer' || b.type === 'TransmissionLine') {
+    designation = pinLabel(`${-Math.sign(x) * 13} ${y > 0 ? 14 : -14}`, pin);
+  } else if (b.type === 'ThreePhaseVoltageSource' || b.type === 'WyeConnectedLoad') {
+    designation = pinLabel(`${-Math.sign(x) * 14} -12`, pin === 'abc' ? '~' : 'n');
+  } else if (b.type === 'ThreePhaseTransmissionLine' || b.type === 'ThreePhaseRLC') {
+    designation = pinLabel(`${-Math.sign(x) * 11} -13`, pin === 'abc' ? '~1' : '~2');
+  } else if (b.type === 'StepperMotor') {
+    const names: Record<string, string> = { ap: 'A+', an: 'A−', bp: 'B+', bn: 'B−', R: 'R', C: 'C' };
+    designation = pinLabel(x < 0 ? `15 ${pin.endsWith('p') ? 10 : -10}` : `-12 ${Math.sign(y) * 12}`, names[pin]);
+  } else if (isThreePhaseMotor(b.type)) {
+    const names: Record<string, string> = { abc: '~1', abc2: '~2', R: 'R', C: 'C', n: 'n' };
+    designation = pinLabel(`${x < 0 ? -14 : 13} ${Math.sign(y) * 14}`, names[pin]);
+  } else if (b.type === 'PhaseSplitter') {
+    designation = pin === 'abc' ? pinLabel('15 -12', '~') : pinLabel(b.rotation === 180 ? '-15 -11' : '-15 11', pin);
+  } else if (b.type === 'PhasePermute') {
+    const dy = b.rotation % 180 ? -19 : -13;
+    designation = pinLabel(`${-Math.sign(x) * 15} ${dy}`, pin === 'abc' ? '~123' : '~' + b.parameters.order);
+  } else if (hasSplitFrame(b.type)) {
     const names: Record<string, string> = b.type === 'DCMotor'
       ? { p: '+', n: '−', flange: 'F', support: 'S' } : { p: 'p', n: 'n', frame_b: 'B', frame_a: 'A' };
     designation = pinLabel(`${-Math.sign(x) * 13} ${Math.sign(y) * 13}`, names[pin]);
   } else if (b.type === 'ContactForce') {
     designation = pin === 'frame_a' ? pinLabel('15 10', 'A') : pinLabel('-15 -10', 'B');
-  } else if (b.type === 'MOSFET') {
-    designation = pinLabel(pin === 'G' ? '14 -11' : '11 ' + y / 3, pin);
+  } else if (b.type === 'Comparator' && pin === 'ref') {
+    designation = pinLabel('16 -18', pin);
+  } else if (device === 'Thyristor' && pin !== 'heatPort') {
+    designation = pinLabel(pin === 'G' ? '-11 16' : `${-Math.sign(x) * 16} -11`, pin);
+  } else if ((device === 'MOSFET' || device === 'IGBT') && pin !== 'heatPort') {
+    const gate = device === 'IGBT' ? '10 -11' : '14 -11';
+    designation = pinLabel(pin === 'G' ? gate : '11 ' + y / 3, pin);
   }
   return `<g data-pin="${escape(pin)}" data-domain="${kind ?? ''}" transform="translate(${x} ${-y})">
     <title>${title}</title>${designation}
@@ -223,24 +300,42 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
 }
 
 const portSpacing = 21;
-const portGap = 24;
+const portGap = (b: Block) => b.type === 'TransmissionLine' ? 50 : b.type === 'IdealOpAmp' ? 44 : 24;
 const sidePins: Partial<Record<Kind, string>> = {
-  ResistorWithHeatTransfer: 'heatPort', MOSFET: 'G',
+  ResistorWithHeatTransfer: 'heatPort', DiodeWithHeat: 'heatPort', ZenerDiodeWithHeat: 'heatPort',
+  MOSFET: 'G', IGBT: 'G', Thyristor: 'G', Comparator: 'ref',
 };
 
+// With both a gate and a heat port all four sides carry wires.
+function hasGateAndHeat(type: Kind) {
+  return hasHeatPort(type) && catalog.get(type)!.pins.includes('G');
+}
+
 function labelPosition(b: Block, label: string, value: string) {
-  if (isFourPort(b.type)) {
-    if (b.rotation % 180 !== 0) return { anchor: 'middle', dx: 0, nameY: -72, valueY: 82 };
+  const caption = largeSymbolCaption(b.type, b.rotation);
+  if (caption) {
+    if (caption === 'center') return { anchor: 'middle', dx: 0, nameY: -72, valueY: 82 };
     // Captions stay in the same column when two adjacent blocks face each other.
     return { anchor: 'start', dx: 72, nameY: -4, valueY: 18 };
+  }
+  if (hasGateAndHeat(b.type)) {
+    const gate = terminalDirection(b, 'G');
+    const left = gate.x > 0;
+    // A vertical transistor gate leaves the main pin labels on the heat
+    // side. The thyristor's gate and main labels occupy the same side.
+    const below = b.type === 'ThyristorWithHeat' ? gate.y > 0 : gate.y < 0;
+    const nameY = below ? 24 : -36;
+    return { anchor: left ? 'end' : 'start', dx: left ? -36 : 36, nameY, valueY: nameY + 21 };
   }
   const reference = isReference(b.type);
   const sidePin = sidePins[b.type];
   if (sidePin) {
     // Keep captions opposite the third terminal as the component rotates.
     const side = terminalDirection(b, sidePin);
-    const gap = 26;
-    if (b.rotation % 180 === 0) {
+    const gap = b.type === 'Comparator' ? 42 : b.type === 'ZenerDiodeWithHeat' ? 40
+      : b.type === 'Thyristor' || b.type === 'DiodeWithHeat' ? 34
+      : b.type === 'IGBT' ? 30 : 26;
+    if (side.x) {
       const left = side.x > 0;
       return { anchor: left ? 'end' : 'start', dx: left ? -gap : gap, nameY: -4, valueY: 18 };
     }
@@ -248,15 +343,17 @@ function labelPosition(b: Block, label: string, value: string) {
     return { anchor: 'middle', dx: 0, nameY, valueY: nameY + 21 };
   }
   if (b.rotation % 180 !== 0) {
-    const defaultLeft = reference ? b.rotation === 270 : ['ConstantVoltage', 'SineVoltage', 'PulseGenerator'].includes(b.type);
+    // Keep the inverting input side clear for feedback around a vertical op amp.
+    const defaultLeft = reference ? b.rotation === 270 : b.type === 'IdealOpAmp' ? b.rotation === 90
+      : ['ConstantVoltage', 'SineVoltage', 'PulseGenerator', 'TriangleGenerator'].includes(b.type);
     const left = b.flipped ? !defaultLeft : defaultLeft;
     const gap = reference ? 8 : 43;
     return { anchor: left ? 'end' : 'start', dx: left ? -gap : gap, nameY: -4, valueY: 18 };
   }
   // Wide centred captions need a separate row beyond the outermost indicator.
   const rows = Math.ceil(Math.max(b.controller?.read?.length ?? 0, b.controller?.write?.length ?? 0) / 2);
-  const extent = portGap + (rows - 1) * portSpacing + 9;
-  const wide = rows && label.length > 5;
+  const extent = portGap(b) + (rows - 1) * portSpacing + 9;
+  const wide = rows && label.length > (b.type === 'IdealOpAmp' ? 7 : 5);
   if (reference) {
     const nameY = b.rotation === 0 ? (wide ? extent + 20 : 18) : (wide ? -extent - 9 : -31);
     return { anchor: 'middle', dx: 0, nameY, valueY: nameY + 22 };
@@ -270,8 +367,15 @@ function controllerPorts(b: Block, sideLabels: boolean) {
   const ports = b.controller;
   if (!ports) return '';
   // Leave the centre free for the terminals and the component labels.
-  const gap = isFourPort(b.type) ? (sideLabels ? 40 : 51) : sideLabels ? 35 : portGap;
-  const edge = isFourPort(b.type) ? (sideLabels ? 72 : 83) : sideLabels && !isReference(b.type) ? 23 : 48;
+  const gap = hasGateAndHeat(b.type) ? 62
+    : hasCornerPins(b.type) ? (sideLabels ? 35 : 79)
+    : b.type === 'Thyristor' && sideLabels ? 48 // The horizontal gate wire is 30 units off-centre.
+    : hasSplitFrame(b.type) ? (sideLabels ? 40 : 51) : sideLabels ? 35 : portGap(b);
+  const edge = hasCornerPins(b.type) || b.type === 'Thyristor' || hasGateAndHeat(b.type) ? 76
+    : b.type === 'TransmissionLine' && sideLabels ? 48
+    : hasSplitFrame(b.type) ? (sideLabels ? 72 : 83)
+    : b.type === 'IdealOpAmp' || b.type === 'Comparator' ? 55
+    : sideLabels && !isReference(b.type) && b.type !== 'IGBT' ? 23 : 48;
   return (['write', 'read'] as const).map(mode => {
     const keys = ports[mode] ?? [];
     const above = Math.ceil(keys.length / 2);
@@ -301,13 +405,14 @@ function resizeHandles(width: number, height: number) {
 }
 
 function subsystemShape(b: Block, active: boolean, mini: boolean, handles: boolean) {
-  const { width, height, ports, hasTop } = subsystemLayout(b);
+  const { width, height, ports, hasTop, markY } = subsystemLayout(b);
   const nameLimit = Math.min(15, Math.floor((width - 12) / 10));
   const name = b.name.length > nameLimit ? b.name.slice(0, nameLimit - 1) + '…' : b.name;
   const connectors = Array.from(ports.values(), ({ port, at, direction }) => {
     const { x, y } = at;
     const dx = direction.x * leadLength, dy = direction.y * leadLength;
-    const labelLimit = direction.x ? Math.min(8, Math.floor((width / 2 - 14) / 7.5)) : 8;
+    const margin = Math.abs(-y - markY) < 18 ? 22 : 14;
+    const labelLimit = direction.x ? Math.min(8, Math.floor((width / 2 - margin) / 7.5)) : 8;
     const label = port.name.length > labelLimit ? port.name.slice(0, labelLimit - 1) + '…' : port.name;
     const anchor = direction.y ? 'middle' : x < 0 ? 'start' : 'end';
     const line = `<path class="symbol" d="M${x} ${-y}l${-dx} ${dy}"/>`;
@@ -317,10 +422,11 @@ function subsystemShape(b: Block, active: boolean, mini: boolean, handles: boole
     </g>`;
   }).join('');
   return `<g transform="translate(${b.x} ${-b.y})" class="block subsystem${b.commented ? ' commented' : ''}" data-id="${escape(b.id)}">
-    <title>${escape(b.name)} · ${labels.Subsystem}</title>
+    <title>${escape(b.name)} · ${labels.Subsystem}${b.library ? ' · ' + t('editor.library') + ' · ' + escape(b.library) : ''}</title>
     <rect class="subsystem-box" x="${-width / 2}" y="${-height / 2}" width="${width}" height="${height}" rx="8"/>
     ${mini ? '' : `
-      ${hasTop || width < 160 || height < 80 ? '' : `<path class="subsystem-mark" transform="${mirror(b)}" d="M-10-9h9v9h-9ZM1 0h9v9H1ZM-1-4H5V0"/>`}
+      <path class="${b.library ? 'library-mark' : 'subsystem-mark'}" transform="${mirror(b)}translate(0 ${markY})"
+            d="${b.library ? libraryMark : subsystemMark}"/>
       <rect class="body${active ? ' selected' : ''}" x="${-width / 2 - 5}" y="${-height / 2 - 5}"
             width="${width + 10}" height="${height + 10}" rx="10"/>
       <text class="block-name" text-anchor="middle" y="${-height / 2 + (hasTop ? 44 : -16)}">${escape(name)}</text>`}
@@ -334,8 +440,9 @@ function blockShape(b: Block, selected: ReadonlySet<string> | null, mini: boolea
   if (b.type === 'Subsystem') return subsystemShape(b, active, mini, active && selected?.size === 1);
   const angle = symbolRotation(b.type, b.rotation);
   const vertical = angle % 180 !== 0;
-  const [x, y, width, height] = isFourPort(b.type) ? (vertical ? [-86, -94, 172, 188] : [-66, -86, 132, 172])
-    : sidePins[b.type] ? [-76, -76, 152, 152]
+  const [x, y, width, height] = hasSplitFrame(b.type) ? (vertical ? [-86, -94, 172, 188] : [-66, -86, 132, 172])
+    : hasCornerPins(b.type) ? (vertical ? [-76, -76, 152, 152] : [-76, -94, 152, 188])
+    : sidePins[b.type] || hasHeatPort(b.type) ? [-76, -76, 152, 152]
     : vertical ? [-44, -76, 88, 152] : b.type === 'Port' ? [-76, -52, 152, 84] : [-76, -56, 152, 112];
   const name = escape(b.name);
   // Keep the number visible even for names like FixedTranslation12.
@@ -350,10 +457,10 @@ function blockShape(b: Block, selected: ReadonlySet<string> | null, mini: boolea
     <title>${name} · ${labels[b.type]}</title>
     ${mini ? '' : `<rect class="body${active ? ' selected' : ''}" x="${x}" y="${y}" width="${width}" height="${height}" rx="6"/>
       <text text-anchor="${anchor}" x="${dx}" y="${nameY}" class="block-name" ${fit}>${label}</text>`}
-    ${value && (!mini || b.type === 'Ground') ? `<text text-anchor="${anchor}" class="block-value"
+    ${value && (!mini || b.type === 'Ground' || b.type === 'GroundedNeutral') ? `<text text-anchor="${anchor}" class="block-value"
       transform="translate(${dx} ${valueY}) scale(${mini ? 2.5 : 1})">${value}</text>` : ''}
     <g transform="${mirror(b)}rotate(${-angle})">
-      ${shape(b.type, angle, { parameters: b.parameters })}
+      ${shape(b.type, angle, { parameters: b.parameters, flipped: b.flipped })}
       ${mini ? '' : pins(b).map(pin => pinShape(b, pin)).join('')}
     </g>
     ${mini ? '' : controllerPorts(b, anchor !== 'middle')}
@@ -412,6 +519,11 @@ function autoRoute(a: Point, b: Point, from: Block, to: Block | Axis | null) {
     const end = { ...b, [axis]: b[axis] + dirB * 30 };
     let lane = Math.abs(a[cross] - b[cross]) > 120
       ? (a[cross] + b[cross]) / 2 : Math.max(a[cross], b[cross]) + 70;
+    // Route an op amp's feedback loop around its connected input, clear of the other input.
+    if (to === from && from.type === 'IdealOpAmp') {
+      const input = a[cross] === from[cross] ? b : a;
+      lane = input[cross] + Math.sign(input[cross] - from[cross]) * 70;
+    }
     if (behindA) lane = clearBox(from, cross, lane, Math.sign(b[cross] - from[cross]) || 1);
     if (behindB) lane = clearBox(to, cross, lane, Math.sign(a[cross] - to[cross]) || 1);
     return [a, start, { ...start, [cross]: lane }, { ...end, [cross]: lane }, end, b];
@@ -524,6 +636,14 @@ function wirePath(w: Wire, from: Block, to: Block, shared: Set<string>, blocks: 
   return route;
 }
 
+// Hit tests and edits must use the same bends as the rendered polylines.
+export function wireRoutes(diagram: Diagram) {
+  const blocks = new Map(diagram.blocks.map(b => [b.id, b]));
+  const shared = sharedWaypoints(diagram.connections);
+  const route = (w: Wire) => wirePath(w, blocks.get(w.from.block)!, blocks.get(w.to.block)!, shared, diagram.blocks);
+  return { blocks, route };
+}
+
 // Hit-test the displayed route, including automatic bends missing from the JSON.
 function projectToWire(path: Point[], cursor: Point, snapped = cursor) {
   const clamp = (n: number, a: number, b: number) => Math.min(Math.max(a, b), Math.max(Math.min(a, b), n));
@@ -548,8 +668,9 @@ function projectToWire(path: Point[], cursor: Point, snapped = cursor) {
 // Both paths keep the junction as a waypoint. The branch follows the shorter
 // side of the existing wire to a real pin, so the saved graph stays pin-to-pin.
 export function branchAt(diagram: Diagram, wire: Wire, draft: Draft, cursor: Point, snapped: Point) {
-  const block = (pin: Terminal) => diagram.blocks.find(b => b.id === pin.block)!;
-  const path = wirePath(wire, block(wire.from), block(wire.to), sharedWaypoints(diagram.connections), diagram.blocks);
+  const { blocks, route } = wireRoutes(diagram);
+  const block = (pin: Terminal) => blocks.get(pin.block)!;
+  const path = route(wire);
   if (path.length < 2) return;
   const { segment, at, first } = projectToWire(path, cursor, snapped);
   const before = path.slice(1, segment), after = path.slice(segment, -1);
@@ -575,9 +696,7 @@ export interface WireDrag {
 // A branch is stored as two pin-to-pin paths with a common run. Move all
 // copies of that run together. A crossing on another net has no shared pin.
 export function wireDrag(diagram: Diagram, selected: Wire, cursor: Point): WireDrag | undefined {
-  const blocks = new Map(diagram.blocks.map(b => [b.id, b]));
-  const shared = sharedWaypoints(diagram.connections);
-  const route = (w: Wire) => wirePath(w, blocks.get(w.from.block)!, blocks.get(w.to.block)!, shared, diagram.blocks);
+  const { blocks, route } = wireRoutes(diagram);
   const path = route(selected);
   if (path.length < 2) return;
   const { segment, at } = projectToWire(path, cursor);
@@ -675,16 +794,14 @@ export function draftPoints(diagram: Diagram, draft: Draft) {
 }
 
 export function draw(diagram: Diagram, selected: ReadonlySet<string> | null, draft: Draft | null = null, mini = false) {
-  const index = new Map(diagram.blocks.map(b => [b.id, b]));
-  const shared = sharedWaypoints(diagram.connections);
+  const { blocks: index, route } = wireRoutes(diagram);
   const pathsByPin = new Map<string, Point[][]>();
   const junctions = new Map<string, string>();
   const wires = diagram.connections.map(w => {
     const from = index.get(w.from.block)!;
-    const to = index.get(w.to.block)!;
     const kind = pinDomain(from, w.from.pin) ?? '';
     const commented = commentedWire(w, index);
-    const path = wirePath(w, from, to, shared, diagram.blocks);
+    const path = route(w);
     for (const pin of commented ? [] : [w.from, w.to]) {
       const key = terminalKey(pin);
       const paths = pathsByPin.get(key) ?? [];
@@ -726,9 +843,10 @@ export function bounds(diagram: Diagram) {
   }
   const margin = diagram.blocks.some(b => b.controller) ? 240 : 200;
   for (const block of diagram.blocks) {
-    if (isFourPort(block.type)) {
+    const caption = largeSymbolCaption(block.type, block.rotation);
+    if (caption) {
       // Include side captions and the first bend beyond the vertical leads.
-      if (block.rotation % 180 === 0) right = Math.max(right, block.x + 200 - margin / 2);
+      if (caption === 'side') right = Math.max(right, block.x + 200 - margin / 2);
       top = Math.max(top, block.y + 20);
       bottom = Math.min(bottom, block.y - 20);
     }

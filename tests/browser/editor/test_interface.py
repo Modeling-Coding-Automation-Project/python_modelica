@@ -160,10 +160,11 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
 
     for domain, group, packages in [
         ("Electrical", "Analog", {
-            "Basic": ["Ground", "Resistor", "Capacitor", "Inductor", "ResistorWithHeatTransfer"],
-            "Ideal": ["IdealDiode", "IdealClosingSwitch"],
-            "Semiconductors": ["Diode"],
-            "Sources": ["ConstantVoltage", "SineVoltage", "PulseGenerator", "ConstantCurrent", "SineCurrent"],
+            "Basic": ["Ground", "Resistor", "Capacitor", "Inductor", "TransmissionLine", "Transformer", "ResistorWithHeatTransfer",
+                      "IdealDiode", "IdealClosingSwitch", "IdealOpAmp"],
+            "Sources": ["ConstantVoltage", "SineVoltage", "PulseGenerator", "TriangleGenerator",
+                        "ConstantCurrent", "SineCurrent"],
+            "Circuits": ["Comparator"],
         }),
         ("Thermal", "HeatTransfer", {
             "Sources": ["TemperatureSource", "HeatFlowRateSource"],
@@ -180,37 +181,91 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
             for tile, kind in zip(tiles, kinds, strict=True):
                 assert f"Modelica.{domain}.{group}.{package}.{kind}" in tile.get_attribute("title")
 
+    expect(children("Analog").locator(":scope > .tile")).to_have_count(0)
+    expect(category("Circuits")).to_contain_text("回路")
     for group, label, kind, name in [
+        ("SemiconductorsAndConverters", "半導体とコンバータ", "Diode", "ダイオード"),
+        ("SemiconductorsAndConverters", "半導体とコンバータ", "DiodeWithHeat", "熱出力ダイオード"),
+        ("SemiconductorsAndConverters", "半導体とコンバータ", "ZenerDiode", "ツェナーダイオード"),
+        ("SemiconductorsAndConverters", "半導体とコンバータ", "ZenerDiodeWithHeat", "熱出力ツェナーダイオード"),
         ("SemiconductorsAndConverters", "半導体とコンバータ", "MOSFET", "MOSFET"),
+        ("SemiconductorsAndConverters", "半導体とコンバータ", "MOSFETWithHeat", "熱出力MOSFET"),
+        ("SemiconductorsAndConverters", "半導体とコンバータ", "IGBT", "IGBT"),
+        ("SemiconductorsAndConverters", "半導体とコンバータ", "IGBTWithHeat", "熱出力IGBT"),
+        ("SemiconductorsAndConverters", "半導体とコンバータ", "Thyristor", "サイリスタ"),
+        ("SemiconductorsAndConverters", "半導体とコンバータ", "ThyristorWithHeat", "熱出力サイリスタ"),
         ("Servomechanisms", "サーボ機構", "DCMotor", "DCモータ"),
+        ("Servomechanisms", "サーボ機構", "StepperMotor", "ステッピング モーター"),
     ]:
         expect(category(group)).to_contain_text(label)
-        tile = children(group).locator(".tile")
+        tile = children(group).locator(f".tile[data-type={kind}]")
         expect(tile).to_have_text(name)
         assert f"Modelica.Electrical.{group}.{kind}" in tile.get_attribute("title")
     category("Sources").click()
     expect(category("Sources")).to_have_attribute("aria-expanded", "false")
     expect(page.locator("[data-type=SineCurrent]")).not_to_be_visible()
     expect(page.locator("[data-type=Diode]")).to_be_visible()
+    page.fill("#search", "回路")
+    expect(page.locator("#blocks .tile:visible")).to_have_text(["コンパレータ"])
     page.fill("#search", "Sources")
-    expect(page.locator("#blocks .tile:visible")).to_have_count(5)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(6)
     expect(page.locator("#thermal-blocks .tile:visible")).to_have_count(2)
     page.fill("#search", "AC Current Source")
     expect(page.locator("#blocks .tile:visible")).to_have_text(["交流電流源"])
     page.fill("#search", "")
     expect(category("Sources")).to_have_attribute("aria-expanded", "false")
     category("Sources").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(15)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(29)
     category("Analog").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_text(["MOSFET", "DCモータ"])
+    expect(page.locator("#blocks .tile:visible")).to_have_text([
+        "ダイオード", "熱出力ダイオード", "ツェナーダイオード", "熱出力ツェナーダイオード", "MOSFET", "熱出力MOSFET",
+        "IGBT", "熱出力IGBT", "サイリスタ", "熱出力サイリスタ", "DCモータ", "ステッピング モーター"])
     category("SemiconductorsAndConverters").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_text(["DCモータ"])
+    expect(page.locator("#blocks .tile:visible")).to_have_text(["DCモータ", "ステッピング モーター"])
     category("Servomechanisms").click()
     expect(page.locator("#blocks .tile:visible")).to_have_count(0)
     category("Servomechanisms").click()
     category("SemiconductorsAndConverters").click()
     category("Analog").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(15)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(29)
+    page.fill("#search", "withHeat")
+    expect(page.locator("#blocks .tile:visible")).to_have_text(
+        ["熱出力抵抗", "熱出力ダイオード", "熱出力ツェナーダイオード", "熱出力MOSFET", "熱出力IGBT", "熱出力サイリスタ"])
+
+
+def test_three_phase_library_groups_and_search(page):
+    expect(page.locator("#electric .count")).to_have_text("29")
+    expect(page.locator("#three-phase")).to_contain_text("三相交流")
+    expect(page.locator("#three-phase .count")).to_have_text("11")
+    tree = page.locator("#three-phase-blocks")
+    expect(tree.locator(":scope > .tile")).to_have_count(0)
+    for group, label, kinds in [
+        ("Basic", "基本素子", ["GroundedNeutral", "PhasePermute", "PhaseSplitter", "DeltaConnectedLoad",
+                            "WyeConnectedLoad", "ThreePhaseRLC", "ThreePhaseTransmissionLine"]),
+        ("Sources", "電源", ["ThreePhaseVoltageSource"]),
+        ("Electromechanical", "電気機械", ["PMSM", "BLDC", "InductionMotor"]),
+    ]:
+        category = tree.locator(f":scope > [data-category={group}]")
+        expect(category).to_contain_text(label)
+        tiles = tree.locator("#" + category.get_attribute("aria-controls") + " > .tile").all()
+        assert [tile.get_attribute("data-type") for tile in tiles] == kinds
+        for tile, kind in zip(tiles, kinds, strict=True):
+            assert f"Modelica.ThreePhase.{group}.{kind}" in tile.get_attribute("title")
+            expect(tile.locator(".preview")).to_have_attribute("data-domain", "threePhase")
+
+    tree.locator("[data-category=Basic]").click()
+    expect(page.locator("#blocks [data-category=Basic]")).to_have_attribute("aria-expanded", "true")
+    expect(tree.locator(".tile:visible")).to_have_text(["三相交流電圧源", "PMSM", "BLDC", "誘導電動機"])
+    tree.locator("[data-category=Electromechanical]").click()
+    expect(tree.locator(".tile:visible")).to_have_text(["三相交流電圧源"])
+    tree.locator("[data-category=Sources]").click()
+    expect(tree.locator(".tile:visible")).to_have_count(0)
+    page.fill("#search", "電気機械")
+    expect(tree.locator(".tile:visible")).to_have_text(["PMSM", "BLDC", "誘導電動機"])
+    page.fill("#search", "ThreePhase.Basic")
+    expect(tree.locator(".tile:visible")).to_have_text(["三相接地", "相順変換", "相分離", "Δ結線負荷", "Y結線負荷", "RLC回路", "送電路"])
+    page.fill("#search", "")
+    expect(tree.locator(".tile:visible")).to_have_count(0)
 
 
 def test_editor_language_preserves_edits_and_localizes_messages(page):
@@ -220,8 +275,13 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
     expect(page.locator("#lang-menu button")).to_have_text(["English", "Japanese"])
     expect(page.locator("#lang-menu [data-lang=ja]")).to_have_attribute("aria-checked", "true")
     expect(page.locator("#blocks .tile")).to_have_text(
-        ["グラウンド", "抵抗", "キャパシタ", "インダクタ", "熱出力抵抗", "理想ダイオード", "理想スイッチ", "ダイオード",
-         "直流電圧源", "交流電圧源", "パルス生成器", "直流電流源", "交流電流源", "MOSFET", "DCモータ"])
+        ["グラウンド", "抵抗", "キャパシタ", "インダクタ", "送電路", "変圧器", "熱出力抵抗", "理想ダイオード", "理想スイッチ",
+         "理想オペアンプ", "直流電圧源", "交流電圧源", "パルス生成器", "三角波生成器", "直流電流源", "交流電流源",
+         "コンパレータ", "ダイオード", "熱出力ダイオード", "ツェナーダイオード", "熱出力ツェナーダイオード",
+         "MOSFET", "熱出力MOSFET", "IGBT", "熱出力IGBT", "サイリスタ", "熱出力サイリスタ",
+         "DCモータ", "ステッピング モーター"])
+    expect(page.locator("#three-phase-blocks .tile")).to_have_text(
+        ["三相接地", "相順変換", "相分離", "Δ結線負荷", "Y結線負荷", "RLC回路", "送電路", "三相交流電圧源", "PMSM", "BLDC", "誘導電動機"])
     expect(page.locator("#thermal-blocks .tile")).to_have_text(
         ["温度源", "熱流量源", "熱伝導", "熱対流", "熱放射", "熱絶縁", "熱質量", "熱抵抗", "熱基準点"])
     page.click("[data-type=ConstantVoltage]")
@@ -229,9 +289,17 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
     page.press("[data-param=V]", "Enter")
     switch_language(page, "en")
     expect(page.locator("#blocks .tile")).to_have_text(
-        ["Ground", "Resistor", "Capacitor", "Inductor", "Resistor with Heat Transfer", "Ideal Diode", "Ideal Switch", "Diode",
-         "DC Voltage Source", "AC Voltage Source", "Pulse Generator", "DC Current Source", "AC Current Source",
-         "MOSFET", "DC Motor"])
+        ["Ground", "Resistor", "Capacitor", "Inductor", "Transmission Line", "Transformer", "ResistorwithHeat", "Ideal Diode", "Ideal Switch",
+         "Ideal Op Amp", "DC Voltage Source", "AC Voltage Source", "Pulse Generator", "Triangle Generator", "DC Current Source",
+         "AC Current Source", "Comparator", "Diode", "DiodewithHeat", "Zener Diode", "Zener DiodewithHeat",
+         "MOSFET", "MOSFETwithHeat", "IGBT", "IGBTwithHeat", "Thyristor", "ThyristorwithHeat",
+         "DC Motor", "Stepper Motor"])
+    expect(page.locator("#three-phase-blocks > [data-category]")).to_have_text(["Basic", "Sources", "Electromechanical"])
+    expect(page.locator("[data-category=ThreePhase]")).to_contain_text("Three-Phase AC")
+    expect(page.locator("#three-phase-blocks .tile")).to_have_text(
+        ["Grounded Neutral (Three-Phase)", "Phase Permute", "Phase Splitter", "Delta-Connected Load", "Wye-Connected Load",
+         "RLC circuit", "Transmission Line", "Three-PhaseVoltageSource", "PMSM", "BLDC", "Induction Motor"])
+    expect(page.locator("[data-category=Circuits]")).to_have_text("Circuits")
     expect(page.locator("[data-category=SemiconductorsAndConverters]")).to_contain_text("Semiconductors and Converters")
     expect(page.locator("[data-category=Servomechanisms]")).to_contain_text("Servomechanisms")
     expect(page.locator("#thermal-blocks .tile")).to_have_text(

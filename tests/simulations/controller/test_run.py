@@ -8,6 +8,7 @@ import pytest
 from numpy.testing import assert_allclose
 
 from src.python_modelica import ProjectStore
+from src.python_modelica.simulations.pulse import PulsePattern
 from tests.support.circuits import circuit, series
 
 
@@ -177,6 +178,38 @@ class Controller:
         assert_allclose(archive["V1_V"], supply)
         assert_allclose(archive["V1_v"], supply)
         assert_allclose(archive["C1_v"], capacitor_voltage)
+
+
+def test_pwm_carrier_runs_between_control_ticks_and_stops_on_scalar_write(tmp_path):
+    diagram = series("R1")
+    diagram["settings"].update(time_step=10e-6, controller_time_step=100e-6, end_time=295e-6)
+    diagram["blocks"][0]["controller"] = {"write": ["V"]}
+    diagram["blocks"][-1]["controller"] = {"write": ["R"]}
+    diagram["controller_code"] = """
+from src.python_modelica.simulations.pulse import PulsePattern
+self.calls = getattr(self, "calls", 0) + 1
+R1_R = self.calls
+V1_V = PulsePattern(5000, 12, ((0.1, 0.3), (0.65, 0.8))) if self.calls <= 2 else 7
+""".strip()
+    _, run = create_project(tmp_path, diagram)
+    result = run().variables
+    # Reissuing the command at 100 µs must not reset the 200 µs carrier.
+    voltage = np.zeros(31)
+    voltage[2:6] = voltage[13:16] = 12
+    voltage[20:] = 7
+    calls = np.repeat([1, 2, 3], [10, 10, 11])
+    assert_allclose(result["R1_R"], calls)
+    assert_allclose(result["V1_V"], voltage)
+    assert_allclose(result["R1_i"], voltage / calls)
+
+
+@pytest.mark.parametrize("frequency, high, window", [
+    (0, 1, (0, 1)), (1, np.inf, (0, 1)), (1, 1, (-0.1, 0.4)),
+    (1, 1, (0.7, 0.2)), (1, 1, (0.3, 1.1)),
+])
+def test_invalid_pulse_pattern(frequency, high, window):
+    with pytest.raises(ValueError, match="PulsePattern"):
+        PulsePattern(frequency, high, (window,))
 
 
 def test_tuple_writes_at_default_period_and_controller_reload(tmp_path):

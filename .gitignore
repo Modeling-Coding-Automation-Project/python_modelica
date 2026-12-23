@@ -18,8 +18,6 @@ appendix/
 
 # Local projects and test artifacts
 /work/*
-!/work/.gitkeep
-.pytest_cache/
 
 # Generated Windows distribution and extracted runtime
 /bin/python_modelica.exe

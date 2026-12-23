@@ -1,5 +1,7 @@
 import { bindPorts, connectedTerminals, hierarchyLinks } from './connectivity.js';
 import { t } from './i18n.js';
+import { copyDiagram, libraryKey, linkDiagram, refreshReferences, syncLibraries } from './subsystem-libraries.js';
+import type { CameraView } from './mechanism-scene.js';
 import { $, toast } from './ui.js';
 import type { Kind } from './symbols.js';
 
@@ -18,14 +20,15 @@ export interface Block extends Point {
   initial?: Record<string, number>;
   controller?: { read?: string[]; write?: string[] };
   diagram?: Diagram;
+  library?: string;
   width?: number;
   height?: number;
   domain?: Domain;
 }
 export interface Terminal { block: string; pin: string }
 export const domainCategories = {
-  electrical: 'Electrical', thermal: 'Thermal', translational: 'Translational', rotational: 'Rotational',
-  multibody: 'MultiBody',
+  electrical: 'Electrical', threePhase: 'ThreePhase', thermal: 'Thermal',
+  translational: 'Translational', rotational: 'Rotational', multibody: 'MultiBody',
 };
 export type Domain = keyof typeof domainCategories;
 export type ExampleCategory = Domain | 'composite';
@@ -50,6 +53,7 @@ export interface Diagram {
 export interface RootDiagram extends Diagram {
   settings: Settings;
   controller_code?: string;
+  camera?: CameraView;
 }
 export interface Component {
   type: Kind;
@@ -58,8 +62,10 @@ export interface Component {
   pins: Terminal['pin'][];
   pinDomains: Record<string, Domain>;
   initial: Record<string, number>;
+  measurements?: Record<string, string>;
   parameters: { name: string; unit: string; displayUnit: string; label: string; default: number;
-    validation?: 'positive' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' | 'duty' | 'shape' | 'rgb' }[];
+    validation?: 'positive' | 'positiveInteger' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' | 'duty'
+      | 'shape' | 'rgb' | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
 }
 export const config: {
   catalog: Component[];
@@ -136,9 +142,57 @@ export function nextName(source: string, names: Set<string>) {
 
 class Model {
   root = emptyDiagram();
+  // A saved view stays independent of model edits and undo history.
+  camera?: CameraView;
+  get document(): RootDiagram { return { ...this.root, camera: this.camera }; }
   trail: Block[] = [];
   get diagram() { return this.trail.at(-1)?.diagram ?? this.root; }
   get parent() { return this.trail.at(-2)?.diagram ?? this.root; }
+  fetchLibrary!: (path: string, name: string) => Promise<Diagram | null>;
+  pendingLibrary?: Promise<boolean>;
+
+  setLibrary(name?: string) {
+    const block = this.block;
+    if (!block?.diagram || block.library === name) return;
+    // Blurring the input can also select a different block before lookup completes.
+    const before = this.root, parent = this.diagram, trail = this.trail;
+    this.pendingLibrary = undefined;
+    const apply = (source?: Diagram | null) => {
+      const next = { ...block };
+      if (source) {
+        const diagram = linkDiagram(block, source, parent);
+        if (!diagram || !refreshReferences(diagram, this.root)) {
+          toast(t('editor.subsystem.ports'), true);
+          this.onChange();
+          return false;
+        }
+        next.diagram = diagram;
+      }
+      if (name) next.library = name;
+      else delete next.library;
+      const blocks = parent.blocks.map(b => b.id === block.id ? next : b);
+      this.commitRoot(this.withLevel({ ...parent, blocks }, trail));
+      return this.root !== before;
+    };
+    const key = libraryKey(name);
+    if (!name || key === libraryKey(block.library)) return apply();
+    const current = [...walk(this.root)].find(item => libraryKey(item.block.library) === key);
+    if (current || !this.path) return apply(current?.block.diagram);
+
+    // Look up the typed path even if the file was added after opening the project.
+    // A missing definition starts with a copy of the current diagram.
+    const pending: Promise<boolean> = this.fetchLibrary(this.path, name).then(source =>
+      this.pendingLibrary === pending && this.root === before && apply(source)
+    ).catch(error => {
+      toast((error as Error).message, true);
+      this.onChange();
+      return false;
+    }).finally(() => {
+      if (this.pendingLibrary === pending) this.pendingLibrary = undefined;
+    });
+    this.pendingLibrary = pending;
+  }
+
   get names() { return new Set(this.diagram.blocks.map(b => b.name)); }
   // A selection contains either blocks or a single wire, never both.
   selected: ReadonlySet<string> = new Set();
@@ -176,17 +230,22 @@ class Model {
     this.onChange();
   }
 
+  markSaved({ camera, ...diagram }: RootDiagram, revision: string) {
+    this.camera = camera;
+    this.revision = revision;
+    this.saved = JSON.stringify(diagram);
+    return diagram;
+  }
+
   load(diagram: RootDiagram, name: string, path: string | null = null, revision = '') {
     this.path = path;
     this.name = name;
-    this.revision = revision;
-    this.root = diagram;
+    this.root = this.markSaved(diagram, revision);
     this.trail = [];
     this.selected = new Set();
     this.past = [];
     this.future = [];
     this.closed = !name;
-    this.saved = JSON.stringify(this.root);
     this.onChange();
   }
 
@@ -231,17 +290,23 @@ class Model {
   }
 
   private commitRoot(root: RootDiagram, refreshFields = true) {
+    const synced = syncLibraries(this.root, root);
+    if (!synced) {
+      toast(t('editor.subsystem.invalid'), true);
+      this.onChange();
+      return;
+    }
     this.past.push(this.root);
     if (this.past.length > 100) this.past.shift();
     this.future = [];
-    this.replace(root, refreshFields);
+    this.replace(synced, refreshFields);
   }
 
-  private withLevel(diagram: Diagram): RootDiagram {
+  private withLevel(diagram: Diagram, trail = this.trail): RootDiagram {
     // Copy only the edited branch. Each history entry is a complete project.
-    for (let i = this.trail.length - 1; i >= 0; i--) {
-      const parent = this.trail[i - 1]?.diagram ?? this.root;
-      const subsystem = { ...this.trail[i], diagram };
+    for (let i = trail.length - 1; i >= 0; i--) {
+      const parent = trail[i - 1]?.diagram ?? this.root;
+      const subsystem = { ...trail[i], diagram };
       const exposed = new Set(pins(subsystem));
       const valid = (t: Terminal) => t.block !== subsystem.id || exposed.has(t.pin);
       diagram = {
@@ -335,8 +400,20 @@ class Model {
     if (next !== this.diagram) this.commit(next);
   }
 
-  commitWires(connections: Wire[]) {
-    this.commit({ ...this.diagram, connections });
+  commitWires(connections: Wire[], bindings: { port: Terminal; domain: Domain }[] = []) {
+    let root = this.withLevel({ ...this.diagram, connections });
+    for (const { port, domain } of bindings) {
+      // A previous pair may already have bound this Port through another level.
+      const level = this.trail.reduce<Diagram>((parent, b) =>
+        parent.blocks.find(child => child.id === b.id)!.diagram!, root);
+      const current = pinDomain(level.blocks.find(b => b.id === port.block)!, port.pin);
+      if (current && current !== domain) {
+        toast(t('editor.wire.incompatible', { from: t('editor.domain.' + current), to: t('editor.domain.' + domain) }), true);
+        return;
+      }
+      if (!current) root = bindPorts(root, port, domain);
+    }
+    this.commitRoot(root);
   }
 
   updateSettings(change: Partial<Settings>) {
@@ -345,16 +422,26 @@ class Model {
     this.commitRoot({ ...this.root, settings }, false);
   }
 
-  add(type: Kind, position: Point) {
+  createBlock(type: Kind, position: Point): Block | undefined {
     if (this.closed || type === 'Subsystem' || (type === 'Port' && !this.trail.length)) return;
     const component = catalog.get(type)!;
     const names = this.names;
-    const block = {
+    return {
       ...position, type, id: uniqueId(), name: nextName(component.prefix, names), rotation: 0,
       parameters: Object.fromEntries(component.parameters.map(p => [p.name, p.default])),
     };
+  }
+
+  previewDrop(block: Block, connections = this.diagram.connections): Diagram {
+    const blocks = this.diagram.blocks.some(b => b.id === block.id)
+      ? this.previewUpdate(block).blocks : [...this.diagram.blocks, block];
+    return { ...this.diagram, blocks, connections };
+  }
+
+  // The move (or library placement) and any wire splits share one history entry.
+  dropBlock(block: Block, connections?: Wire[]) {
     this.selected = new Set([block.id]);
-    this.commit({ ...this.diagram, blocks: [...this.diagram.blocks, block] });
+    this.commit(this.previewDrop(block, connections));
   }
 
   copy(): Diagram {
@@ -367,27 +454,13 @@ class Model {
     if (this.closed || !source.blocks.length || (!this.trail.length && source.blocks.some(b => b.type === 'Port'))) return;
     const translate = translation(delta);
     const names = this.names;
-    const ids = new Map(Array.from(walk(source), ({ block }) => [block.id, uniqueId()]));
-    function duplicate(level: Diagram): Diagram {
-      const subsystems = new Set(level.blocks.filter(b => b.diagram).map(b => b.id));
-      const remap = (t: Terminal) => ({
-        block: ids.get(t.block)!, pin: subsystems.has(t.block) ? ids.get(t.pin)! : t.pin,
-      });
-      const blocks = level.blocks.map(block => {
-        const b = level === source ? translate(block) : block;
-        // Descendants live in a new scope. Only the pasted siblings need new names.
-        const name = level === source ? nextName(b.name, names) : b.name;
-        const copy = { ...b, id: ids.get(b.id)!, name };
-        if (b.diagram) copy.diagram = duplicate(b.diagram);
-        return copy;
-      });
-      const connections = level.connections.map(w => ({
-        id: uniqueId(), from: remap(w.from), to: remap(w.to),
-        points: level === source ? w.points?.map(translate) : w.points,
-      }));
-      return { version: 1, blocks, connections };
+    const copy = copyDiagram(source);
+    if (!refreshReferences(copy, this.root)) {
+      toast(t('editor.subsystem.ports'), true);
+      return;
     }
-    const { blocks, connections } = duplicate(source);
+    const blocks = copy.blocks.map(b => ({ ...translate(b), name: nextName(b.name, names) }));
+    const connections = copy.connections.map(w => ({ ...w, points: w.points?.map(translate) }));
     this.selected = new Set(blocks.map(b => b.id));
     this.commit({
       ...this.diagram,

@@ -1,4 +1,4 @@
-"""Read-only 3D project discovery, initial poses and time-aligned results."""
+"""3D project discovery, camera persistence, initial poses and time-aligned results."""
 
 import json
 
@@ -8,10 +8,70 @@ import pytest
 
 from src.python_modelica.app import create_mechanism_app
 from src.python_modelica.blocks.electrical import validate_diagram
-from src.python_modelica.projects import ProjectStore
+from src.python_modelica.projects import ProjectStore, RevisionConflict
 from src.python_modelica.simulations import runner
 from tests import ROOT
 from tests.support.circuits import circuit
+
+
+def test_camera_is_independent_of_model_revision_and_results(tmp_path):
+    store = ProjectStore(tmp_path)
+    saved = store.create("", "view", circuit("Body1"))
+    folder = tmp_path / "view"
+    runner.run(folder)
+    signature = runner.project_signature(folder)
+    scripts = {p: p.stat().st_mtime_ns for p in folder.glob("*.py")}
+    client = create_mechanism_app(store, build=False).test_client()
+    scene = client.get("/api/mechanism").json
+    assert scene["camera"] is None and scene["time"]
+    camera = dict(target=[3, 2, -1], yaw=0.7, pitch=-np.pi / 2, distance=5)
+    response = client.put("/api/mechanism/camera", json=dict(path="view", camera=camera))
+    assert response.status_code == 204
+    assert not (folder / "camera.json").exists()
+    diagram = {**saved["diagram"], "camera": camera}
+    assert json.loads((folder / "diagram.json").read_bytes()) == diagram
+    assert store.load("view") == {**saved, "diagram": diagram}
+    assert runner.project_signature(folder) == signature
+    assert scripts == {p: p.stat().st_mtime_ns for p in folder.glob("*.py")}
+    assert client.get("/api/mechanism").json == {**scene, "camera": camera}
+    store.create("", "copy", saved["diagram"], source_path="view")
+    assert client.get("/api/mechanism?path=copy").json["camera"] == camera
+    store.save(**saved, camera={**camera, "distance": 2})
+    assert client.get("/api/mechanism?path=view").json["time"] == scene["time"]
+    # An editor opened before the camera save can still save model edits.
+    saved["diagram"]["blocks"][0]["parameters"]["m"] = 7
+    edited = store.save(**saved)
+    assert edited["diagram"]["camera"]["distance"] == 2
+    assert client.get("/api/mechanism?path=view").json["time"] == []
+    store.save_camera("view", camera)
+    assert store.load("view")["diagram"]["blocks"][0]["parameters"]["m"] == 7
+    with pytest.raises(RevisionConflict):
+        store.save(**saved)
+
+
+def test_invalid_camera_cannot_overwrite_view_or_break_preview(tmp_path):
+    store = ProjectStore(tmp_path)
+    store.create("", "view", circuit("Body1"))
+    client = create_mechanism_app(store, build=False).test_client()
+    file = tmp_path / "view" / "diagram.json"
+    original = file.read_bytes()
+    assert client.get("/api/mechanism").json["camera"] is None
+    camera = dict(target=[1, 2, 3], yaw=0, pitch=0, distance=1)
+    for bad in [dict(target=[0]), dict(target=[0, True, 4]), dict(distance=0),
+                dict(pitch=2), dict(yaw=float("nan")), dict(aspect=2)]:
+        body = dict(path="view", camera={**camera, **bad})
+        assert client.put("/api/mechanism/camera", json=body).status_code == 400
+        with pytest.raises(ValueError):
+            validate_diagram({**circuit("Body1"), "camera": body["camera"]})
+    assert file.read_bytes() == original
+    assert not (file.parent / "camera.json").exists()
+    file.unlink()
+    other = tmp_path / "outside.json"
+    other.write_text("unchanged")
+    file.symlink_to(other)
+    for path, status in [("view", 404), ("../view", 400), ("", 400)]:
+        assert client.put("/api/mechanism/camera", json=dict(path=path, camera=camera)).status_code == status
+    assert file.is_symlink() and other.read_text() == "unchanged"
 
 
 @pytest.mark.parametrize("field,value", [

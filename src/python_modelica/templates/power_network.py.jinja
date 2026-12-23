@@ -1,0 +1,17 @@
+
+
+def _limb(kind, p, pi, symbols=None):
+    """Impedances of one limb. Rated P and Q are totals for all three phases."""
+    b = symbols or p
+    if p.mode != 2:
+        return (b.R if p.R else 0, b.L if p.L else 0, b.C if p.C else 0)
+    scale = b.V**2 * (3 if kind == "DeltaConnectedLoad" else 1)
+    omega = 2*pi*b.f
+    return (scale/b.P if p.P else 0,
+            scale/(omega*b.Q) if p.Q > 0 else 0,
+            -b.Q/(omega*scale) if p.Q < 0 else 0)
+{% if steady %}
+{% include "power_steady.py.jinja" %}
+{% else %}
+{% include "power_transient.py.jinja" %}
+{% endif %}

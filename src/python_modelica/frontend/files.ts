@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { Canvas } from './canvas.js';
-import { config, emptyDiagram, model, RootDiagram, uniqueId } from './model.js';
+import { config, Diagram, emptyDiagram, model, RootDiagram, uniqueId } from './model.js';
 import { setPanelVisible } from './panels.js';
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
 
@@ -100,6 +100,10 @@ export class Files {
   get saveQueued() { return !!this.queuedSave; }
 
   constructor(private view: Canvas) {
+    model.fetchLibrary = async (path, name) => {
+      const result = await api<{ diagram: Diagram | null }>('projects/library?' + new URLSearchParams({ path, name }));
+      return result.diagram;
+    };
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file || this.pending) return;
@@ -153,6 +157,11 @@ export class Files {
     const queueRun = action === 'run' && this.pending === 'save' && !this.running;
     if (this.pending && !queueRun && !(this.running && ['save', 'saveAs', 'export'].includes(action))) return;
     document.querySelector<HTMLInputElement>('#inspector input:focus')?.blur();
+    // Ctrl+S may have just committed a path whose definition is still loading.
+    if (model.pendingLibrary) {
+      void model.pendingLibrary.then(ok => { if (ok) this.command(action); });
+      return;
+    }
     const invalid = document.querySelector<HTMLInputElement>('#inspector input:invalid');
     if (invalid && ['save', 'saveAs', 'export', 'run'].includes(action)) {
       setPanelVisible('properties', true);
@@ -185,7 +194,7 @@ export class Files {
       case 'import': input.click(); break;
       case 'export': {
         const a = document.createElement('a');
-        const url = URL.createObjectURL(new Blob([JSON.stringify(model.root, null, 2)], { type: 'application/json' }));
+        const url = URL.createObjectURL(new Blob([JSON.stringify(model.document, null, 2)], { type: 'application/json' }));
         a.href = url;
         a.download = model.title + '.json';
         a.click();
@@ -233,8 +242,7 @@ export class Files {
       model.name = basename(result.path);
     }
     // Keep newer, unsaved edits visible and dirty.
-    model.saved = JSON.stringify(result.diagram);
-    model.revision = result.revision;
+    model.markSaved(result.diagram, result.revision);
     return result.path;
   }
 
@@ -417,7 +425,7 @@ export class Files {
         const result = open
           ? await api<Project>('projects?path=' + encodeURIComponent(selected!))
           : await api<Project>('projects', 'POST', {
-            parent: location, name: name.value.trim(), diagram: mode === 'new' ? emptyDiagram() : model.root,
+            parent: location, name: name.value.trim(), diagram: mode === 'new' ? emptyDiagram() : model.document,
             sourcePath: mode === 'saveAs' ? model.path : null,
           });
         if (!form.isConnected || !dialog.open) return;
@@ -425,9 +433,8 @@ export class Files {
         this.view.cancel();
         if (mode === 'saveAs') {
           model.path = result.path;
-          model.revision = result.revision;
           model.name = basename(result.path);
-          model.saved = JSON.stringify(result.diagram);
+          model.markSaved(result.diagram, result.revision);
           model.onChange();
         } else {
           model.load(result.diagram, basename(result.path), result.path, result.revision);

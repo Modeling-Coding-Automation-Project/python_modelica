@@ -8,10 +8,12 @@ import runpy
 import numpy as np
 
 from ..blocks.electrical import (
-    HARD_STOPS, controller_body, physical_blocks, python_paths, validate_parameter,
-    validate_stop_bounds, write_parameter,
+    HARD_STOPS, ZENER_LIMIT_KEYS, controller_body, electrical_model, physical_blocks, python_paths, validate_parameter,
+    validate_comparator_voltages, validate_gate_voltages, validate_stop_bounds, validate_voltage_limits,
+    validate_zener, write_parameter,
 )
 from ..i18n import tr
+from .pulse import PulsePattern
 from .settings import controller_stride
 
 
@@ -71,8 +73,17 @@ class ControllerRuntime:
         self.write_names = tuple(f"{name}_{key}" for _, name, key in targets)
         self._stop_bounds = {name for kind, name, key in targets
                              if kind in HARD_STOPS and key in ("lower", "upper")}
+        self._triangles = {name for kind, name, key in targets
+                           if kind == "TriangleGenerator" and key in ("Vmin", "Vmax")}
+        self._comparators = {name for kind, name, key in targets
+                             if kind == "Comparator" and key in ("Vns", "Vref", "Vps")}
+        self._thyristors = {name for kind, name, key in targets
+                            if electrical_model(kind) == "Thyristor" and key in ("vRef", "VGT")}
+        self._zeners = {name for kind, name, key in targets
+                        if electrical_model(kind) == "ZenerDiode" and key in ZENER_LIMIT_KEYS}
         self._period = period
         self._required_nonzero = required_nonzero
+        self._patterns = ()
 
     def set_grid(self, start, time_step, end_time):
         period = self._period if self._period is not None else time_step
@@ -83,15 +94,23 @@ class ControllerRuntime:
     def apply(self, simulator, index) -> bool:
         """Validate all writes before changing any parameter. Report whether outputs need updating."""
         if index % self._stride or (self._partial and index == simulator.step_count):
-            return False
-        result = self._step(simulator.time, *(getattr(simulator, key) for key in self._reads))
-        if not self._targets and result is None:
-            return False
-        values = result if isinstance(result, (tuple, list)) else (result,)
-        if len(values) != len(self._targets):
-            raise ValueError(tr("server.controllerOutputs", count=len(self._targets)))
+            # Between control ticks only the carrier advances. No reads or step() calls.
+            if not self._patterns:
+                return False
+            writes = self._patterns
+        else:
+            result = self._step(simulator.time, *(getattr(simulator, key) for key in self._reads))
+            if not self._targets and result is None:
+                return False
+            values = result if isinstance(result, (tuple, list)) else (result,)
+            if len(values) != len(self._targets):
+                raise ValueError(tr("server.controllerOutputs", count=len(self._targets)))
+            writes = tuple(zip(self._targets, self.write_names, values, strict=True))
+            self._patterns = tuple(write for write in writes if isinstance(write[2], PulsePattern))
         updates = {}
-        for (kind, name, key), member, value in zip(self._targets, self.write_names, values, strict=True):
+        for (kind, name, key), member, value in writes:
+            if isinstance(value, PulsePattern):
+                value = value.value_at(simulator.time)
             if key == "control" and isinstance(value, (bool, np.bool_)):
                 value = int(value)
             if isinstance(value, bool) or not isinstance(value, Real):
@@ -108,6 +127,19 @@ class ControllerRuntime:
             lower, upper = f"{name}_lower", f"{name}_upper"
             validate_stop_bounds(name, updates.get(lower, getattr(simulator, lower)),
                                  updates.get(upper, getattr(simulator, upper)))
+        for name in self._triangles:
+            lower, upper = f"{name}_Vmin", f"{name}_Vmax"
+            validate_voltage_limits(name, updates.get(lower, getattr(simulator, lower)),
+                                    updates.get(upper, getattr(simulator, upper)))
+        for name in self._comparators:
+            voltages = (f"{name}_{key}" for key in ("Vns", "Vref", "Vps"))
+            validate_comparator_voltages(name, *(updates.get(k, getattr(simulator, k)) for k in voltages))
+        for name in self._zeners:
+            members = (f"{name}_{key}" for key in ZENER_LIMIT_KEYS)
+            validate_zener(name, *(updates.get(k, getattr(simulator, k)) for k in members))
+        for name in self._thyristors:
+            voltages = (f"{name}_{key}" for key in ("vRef", "VGT"))
+            validate_gate_voltages(name, *(updates.get(k, getattr(simulator, k)) for k in voltages))
         for member in self._required_nonzero:
             if updates.get(member, getattr(simulator, member)) != 0:
                 continue

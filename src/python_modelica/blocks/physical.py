@@ -1,47 +1,81 @@
 """Translate a multi-domain connection graph to a standalone SymPy module."""
 
 import builtins
-from collections import defaultdict
+from collections import Counter, defaultdict
 import keyword
 import unicodedata
 
 from ..codegen import render_module
-from .electrical import COMPONENTS, PORT, active_blocks, physical_blocks, python_paths, validate_diagram
+from ..i18n import tr
+from . import power
+from .electrical import (
+    AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, electrical_model,
+    physical_blocks, python_paths, validate_diagram,
+)
+from .igbt import IC, VCE
 from .mechanics import plan_motions
 
 
-def _edges(diagram):
+def _conductors(identifier, pin, domain):
+    if domain == "threePhase":
+        return tuple((identifier, pin, phase) for phase in "abc")
+    return ((identifier, pin),)
+
+
+def _edges(diagram, grounded):
     # Wires remain in the editable diagram. Never let several wires on an
     # inactive terminal join otherwise independent physical nodes.
-    terminals = set()
+    terminals = {}
     for block in active_blocks(diagram):
-        if block["type"] != "Subsystem":
-            spec = PORT if block["type"] == "Port" else COMPONENTS[block["type"]]
-            terminals.update((block["id"], pin) for pin in spec["pins"])
+        key, kind = block["id"], block["type"]
+        if kind == "Subsystem":
+            # Each external pin aliases the conductors of its inner Port.
+            for port in active_blocks(block["diagram"]):
+                if port["type"] == "Port":
+                    terminals[key, port["id"]] = _conductors(port["id"], "p", port.get("domain"))
+            yield from _edges(block["diagram"], grounded)
             continue
-        child = block["diagram"]
-        # An external pin and its corresponding internal Port are one node.
-        for port in active_blocks(child):
-            if port["type"] == "Port":
-                external = (block["id"], port["id"])
-                terminals.add(external)
-                yield external, (port["id"], "p")
-        yield from _edges(child)
+        domains = {"p": block.get("domain")} if kind == "Port" else COMPONENTS[kind]["pinDomains"]
+        for pin, domain in domains.items():
+            terminals[key, pin] = _conductors(key, pin, domain)
+        if kind == "TransmissionLine":
+            # Both ends share the shielding conductor.
+            yield (key, "n1"), (key, "n2")
+        if kind == "PhaseSplitter":
+            for phase, conductor in zip("abc", terminals[key, "abc"], strict=True):
+                terminals[key, phase] = (conductor,)
+        elif kind == "PhasePermute":
+            # 231 connects output a,b,c to input b,c,a, in either flow direction.
+            order = str(int(block["parameters"]["order"]))
+            terminals[key, "out"] = tuple(terminals[key, "abc"][int(i) - 1] for i in order)
+        elif kind == "GroundedNeutral":
+            grounded.update(terminals[key, "abc"])
     for wire in diagram["connections"]:
         a, b = ((wire[key]["block"], wire[key]["pin"]) for key in ("from", "to"))
         if a in terminals and b in terminals:
-            yield a, b
+            yield from zip(terminals[a], terminals[b], strict=True)
+
+
+def _physical_pins(block):
+    for pin, domain in COMPONENTS[block["type"]]["pinDomains"].items():
+        for conductor in _conductors(block["id"], pin, domain):
+            if domain == "threePhase":
+                # The two ends of a winding use a,b,c and a2,b2,c2.
+                yield conductor, conductor[-1] + pin.removeprefix("abc"), "electrical"
+            else:
+                yield conductor, pin, domain
 
 
 def _topology(blocks, diagram):
     """Traverse ports as wires, numbering only nodes that have physical pins."""
     neighbors = defaultdict(list)
-    for a, b in _edges(diagram):
+    grounded = set()
+    for a, b in _edges(diagram, grounded):
         neighbors[a].append(b)
         neighbors[b].append(a)
     labels = {}
     index = 0
-    pins = ((b["id"], pin) for b in blocks for pin in COMPONENTS[b["type"]]["pins"])
+    pins = (conductor for block in blocks for conductor, _, _ in _physical_pins(block))
     for start in pins:
         if start in labels:
             continue
@@ -53,7 +87,7 @@ def _topology(blocks, diagram):
                     labels[other] = index
                     stack.append(other)
         index += 1
-    return labels
+    return labels, sorted({labels[pin] for pin in grounded if pin in labels})
 
 
 def _class_name(name: str) -> str:
@@ -95,7 +129,7 @@ def _structures(diagram, parts, project_name):
         children = []
         for block in active_blocks(level):
             kind = block["type"]
-            if kind == "Port":
+            if kind == "Port" or kind in THREE_PHASE_ROUTING:
                 continue
             name = prefix + block["name"]
             item = {"name": name, "type": kind} if kind == "Subsystem" else by_name[name]
@@ -119,15 +153,21 @@ def _structures(diagram, parts, project_name):
 
 def physical_parts(diagram):
     """Resolve the same validated node topology for code generation and 3D previews."""
-    blocks = list(physical_blocks(diagram))
-    node = _topology(blocks, diagram)
+    parts, nodes, _ = _physical_parts(diagram)
+    return parts, nodes
+
+
+def _physical_parts(diagram):
+    blocks = [block for block in physical_blocks(diagram) if block["type"] not in THREE_PHASE_ROUTING]
+    node, grounded = _topology(blocks, diagram)
     nodes = {}
     parts = []
     for block in blocks:
         spec = COMPONENTS[block["type"]]
-        pins = {pin: node[block["id"], pin] for pin in spec["pins"]}
-        for pin, index in pins.items():
-            nodes[index] = spec["pinDomains"][pin]
+        pins = {}
+        for conductor, pin, domain in _physical_pins(block):
+            pins[pin] = node[conductor]
+            nodes[pins[pin]] = domain
         params = {key["name"]: block["parameters"].get(key["name"], key["default"])
                   for key in spec["parameters"]}
         initial = spec["initial"] | block.get("initial", {})
@@ -138,7 +178,34 @@ def physical_parts(diagram):
             "domain": next(iter(spec["pinDomains"].values())),
             "parameters": params, "initial": {k: float(v) for k, v in initial.items()},
         })
-    return parts, nodes
+    # A dangling Port or unused splitter does not terminate a circuit.
+    terminals = Counter(index for part in parts for index in part["pins"].values())
+    terminals.update(grounded)
+    for part in parts:
+        pins = part["pins"]
+        if part["type"] == "StepperMotor":
+            part["open_phases"] = []
+            for phase in "ab":
+                p, n = pins[phase + "p"], pins[phase + "n"]
+                if terminals[p] == 1 or terminals[n] == 1:
+                    part["open_phases"].append(phase)
+                if terminals[p] == terminals[n] == 1:
+                    grounded.append(n)  # Local voltage datum for an isolated winding.
+        elif part["type"] in AC_MOTOR_MEASUREMENTS:
+            # An exposed second end replaces the internal star connection.
+            ends = ("a2", "b2", "c2")
+            exposed = any(terminals[pins[p]] > 1 for p in ends)
+            if exposed and terminals[pins["n"]] > 1:
+                raise ValueError(tr("server.motorNeutral", name=part["name"]))
+            part["floating_neutral"] = not exposed and terminals[pins["n"]] == 1
+            part["open_circuit"] = not exposed and all(terminals[pins[p]] == 1 for p in "abc")
+            for pin in (("n",) if exposed else ends):
+                del nodes[pins.pop(pin)]
+        elif part["type"] == "Comparator":
+            part["internal_input"] = terminals[pins["p"]] == 1
+            if terminals[pins["ref"]] == 1:
+                del nodes[pins.pop("ref")]
+    return parts, nodes, grounded
 
 
 def mechanical_plan(parts, nodes):
@@ -151,8 +218,16 @@ def mechanical_plan(parts, nodes):
 def render_physical_module(diagram: dict, project_name: str = "project") -> str:
     """Render validated blocks and numbers, with a safe class name for the folder."""
     validate_diagram(diagram)
-    parts, nodes = physical_parts(diagram)
+    parts, nodes, grounded = _physical_parts(diagram)
+    for part in parts:
+        part["model"] = electrical_model(part["type"])
+    steady = power.steady_buses(parts, grounded)
+    if steady is None and any(p["type"] == power.SOURCE for p in parts):
+        power.reference_nodes(parts, nodes, grounded)
     groups = _structures(diagram, parts, project_name)
     mechanical, motions = mechanical_plan(parts, nodes)
     return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups,
-                         mechanical=mechanical, motions=motions)
+                         mechanical=mechanical, motions=motions, grounded_phases=grounded,
+                         power_measurements=power.MEASUREMENTS, steady=steady,
+                         singular_grid=repr(tr("server.singularGrid")), invalid_grid=repr(tr("server.steadyGrid")),
+                         motor_measurements=AC_MOTOR_MEASUREMENTS, igbt_curve=tuple(zip(VCE, IC)))

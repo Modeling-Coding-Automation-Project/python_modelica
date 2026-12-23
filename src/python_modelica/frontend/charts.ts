@@ -1,4 +1,4 @@
-import { isFlow, nameOf, quantities, quantityKey, Signal, withUnit } from './results.js';
+import { hasNamedSignals, isFlow, nameOf, quantities, quantityKey, Signal, withUnit } from './results.js';
 import { Axes, NativePlot, nearestIndex, Scale } from './native-plot.js';
 import { PlotSamples } from './plot-samples.js';
 import { plotlySource, recovery } from './plotly-loader.js';
@@ -42,7 +42,7 @@ function plotPosition(el: Graph, event: MouseEvent) {
 
 // The right-hand axis carries the through variable. Position and angle
 // keep their own panels so that neither shares an axis with velocity.
-const overlays = [['V', 'A'], ['K', 'W'], ['m'], ['m/s', 'N'], ['rad'], ['rad/s', 'N·m'], ['']];
+const overlays = [['V', 'A'], ['Wb'], ['K', 'W'], ['m'], ['m/s', 'N'], ['rad'], ['rad/s', 'N·m'], ['']];
 const pairTitles = {
   electrical: 'viewer.mixed', thermal: 'viewer.thermalPair',
   translational: 'viewer.translationalPair', rotational: 'viewer.rotationalPair',
@@ -79,8 +79,7 @@ function panelName(lines: Series[]) {
   if (!first.parameter && lines.some(s => s.unit !== first.unit)) {
     return t(pairTitles[quantities[first.unit].domain]);
   }
-  if (!first.parameter && lines.some(s => s.quantity !== first.quantity)
-      && lines.some(s => s.type === 'ContactForce')) {
+  if (!first.parameter && lines.some(s => s.quantity !== first.quantity) && lines.some(hasNamedSignals)) {
     return withUnit(t(quantities[first.unit].label), first.unit);
   }
   const both = lines.some(s => s.difference !== first.difference);
@@ -107,7 +106,7 @@ function trace(line: Series, samples: PlotSamples, secondary: boolean): Options 
   };
 }
 
-function saveFile(filename: string, content: string | BlobPart[], type: string) {
+export function saveFile(filename: string, content: string | BlobPart[], type: string) {
   const link = document.createElement('a');
   link.download = filename;
   link.href = URL.createObjectURL(new Blob(typeof content === 'string' ? [content] : content, { type }));
@@ -318,8 +317,10 @@ export class Charts {
     card.append(el);
     this.container.append(card);
     // Hold discrete signals until the next sample when plotting against time.
-    const samples = lines.map(s => new PlotSamples(this.x.values, s.values,
-      !this.x.key && (s.parameter || (s.type === 'PulseGenerator' && s.quantity === 'v'))));
+    const samples = lines.map(s => {
+      const switched = s.quantity === 'v' && (s.type === 'PulseGenerator' || s.type === 'Comparator');
+      return new PlotSamples(this.x.values, s.values, !this.x.key && (s.parameter || switched));
+    });
     const traces = lines.map((s, i) => trace(s, samples[i], mixed && isFlow(s)));
     const layout: Options = {
       autosize: true, showlegend: false, dragmode: this.mode,

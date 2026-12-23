@@ -135,7 +135,8 @@ def test_disk_size_limit(client, tmp_path, monkeypatch):
 @pytest.mark.parametrize("failed_target", [MODULE, RUNNER, "diagram.json"])
 def test_failed_replace_preserves_project(tmp_path, monkeypatch, failed_target):
     store = projects.ProjectStore(tmp_path)
-    created = store.create("", "demo", EMPTY)
+    camera = dict(target=[1, 2, 3], distance=5, yaw=1.5, pitch=0.3)
+    created = store.create("", "demo", EMPTY, camera=camera)
     folder = tmp_path / "demo"
     (folder / RUNNER).write_text("# previous version")
     before = contents(folder)
@@ -148,11 +149,11 @@ def test_failed_replace_preserves_project(tmp_path, monkeypatch, failed_target):
 
     monkeypatch.setattr(projects.os, "replace", fail_replace)
     with pytest.raises(OSError, match="disk failure"):
-        store.save("demo", CIRCUIT, created["revision"])
+        store.save("demo", CIRCUIT, created["revision"], camera={**camera, "yaw": 0})
     assert store.load("demo") == created
     assert contents(folder) == before
     with pytest.raises(OSError, match="disk failure"):
-        store.create("", "new", CIRCUIT)
+        store.create("", "new", CIRCUIT, camera=camera)
     assert not (tmp_path / "new").exists()
 
 

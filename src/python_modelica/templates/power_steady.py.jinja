@@ -1,0 +1,103 @@
+
+
+def _line_admittance(p, jw):
+    """Cascade series R-L and shunt G-C sections, with both currents entering."""
+    import numpy as np
+
+    length = p.length / p.sections
+    z = (p.R + jw*p.L) * length
+    y = (p.G + jw*p.C) * length
+    left = y/2 if p.model == 0 else 0
+    right = y - left
+    section = [[1 + z*right, z], [y + left*z*right, 1 + z*left]]
+    (a, b), (_, d) = np.linalg.matrix_power(section, int(p.sections))
+    if b == 0:
+        raise ValueError({{ singular_grid }})
+    return np.array([[d/p.tap**2, -1/p.tap], [-1/p.tap, a]]) / b
+
+
+def _steady_network(elements, grounds):
+    """Solve the positive-sequence network and emit complex peak phasors for ABC."""
+    import numpy as np
+
+    buses = {{ steady.ports }}
+    grounded = {{ steady.grounded }}
+    sources = {buses[b._name][0]: p for b, p in elements if b._kind == "ThreePhaseVoltageSource"}
+    if len(sources) != sum(b._kind == "ThreePhaseVoltageSource" for b, _ in elements):
+        raise ValueError({{ singular_grid }})
+    frequency = next(iter(sources.values())).f
+    jw = 2j * np.pi * frequency
+    size = 1 + max(max(ends) for ends in buses.values())
+    matrix = np.zeros((size, size), dtype=complex)
+    admittances = {}
+    for b, p in elements:
+        ends = buses[b._name]
+        if b._kind == "ThreePhaseVoltageSource":
+            continue
+        if b._kind == "ThreePhaseTransmissionLine":
+            y = _line_admittance(p, jw)
+        else:
+            r, l, c = _limb(b._kind, p, np.pi)
+            if p.mode == 0:
+                impedance = r + jw*l + (1/(jw*c) if c else 0)
+                if impedance == 0:
+                    raise ValueError({{ singular_grid }})
+                limb = 1 / impedance
+            else:
+                limb = (1/r if r else 0) + (1/(jw*l) if l else 0) + jw*c
+            if b._kind == "ThreePhaseRLC":
+                y = np.array([[limb, -limb], [-limb, limb]])
+            else:
+                y = np.array([[3*limb if b._kind == "DeltaConnectedLoad" else limb]])
+        admittances[b._name] = y
+        for i, node in enumerate(ends):
+            for j, other in enumerate(ends):
+                matrix[node, other] += y[i, j]
+
+    # RMS phase voltages at the source buses are the Dirichlet boundary data.
+    voltage = np.zeros(size, dtype=complex)
+    for node, source in sources.items():
+        voltage[node] = source.V / np.sqrt(3) * np.exp(1j * source.phase)
+    free = [i for i in range(size) if i not in sources and i not in grounded]
+    if free:
+        try:
+            voltage[free] = np.linalg.solve(matrix[np.ix_(free, free)], -matrix[free] @ voltage)
+        except np.linalg.LinAlgError as error:
+            raise ValueError({{ singular_grid }}) from error
+    injected = matrix @ voltage
+    shift = np.exp(-2j * np.pi / 3)
+    auxiliary = []
+
+    def phases(block, key, phasor, suffix=""):
+        for phase, factor in zip("abc", (1, shift, shift.conjugate())):
+            # The network uses RMS. A block exposes the peak A∠φ, with
+            # instantaneous value Im((A∠φ) exp(jωt)) on the sine reference.
+            peak = complex(np.sqrt(2) * phasor * factor)
+            auxiliary.append(sp.Eq(getattr(block, key + phase + suffix), peak, evaluate=False))
+
+    for b, p in elements:
+        ends = buses[b._name]
+        v = voltage[ends[0]]
+        if b._kind == "ThreePhaseVoltageSource":
+            current = -injected[ends[0]]
+        else:
+            currents = admittances[b._name] @ voltage[list(ends)]
+            current = currents[0]
+            if b._kind == "ThreePhaseTransmissionLine":
+                phases(b, "v", voltage[ends[1]], "2")
+                phases(b, "i", currents[1], "2")
+            else:
+                branch = current
+                if b._kind == "ThreePhaseRLC":
+                    v -= voltage[ends[1]]
+                elif b._kind == "DeltaConnectedLoad":
+                    v *= 1 - shift
+                    branch /= 1 - shift.conjugate()
+                _, l, c = _limb(b._kind, p, np.pi)
+                phases(b, "iL", (branch if p.mode == 0 else v/(jw*l)) if l else 0)
+                phases(b, "vC", (branch/(jw*c) if p.mode == 0 else v) if c else 0)
+        phases(b, "v", v)
+        phases(b, "i", current)
+    for ground in grounds:
+        auxiliary.extend(sp.Eq(x, 0, evaluate=False) for x in (ground.v, ground.i))
+    return [], auxiliary

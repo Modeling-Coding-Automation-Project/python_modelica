@@ -17,6 +17,7 @@ from werkzeug.serving import make_server
 from .editor import EditorBridge, create_editor_blueprint
 from .blocks.electrical import CATALOG, KEYWORDS, PORT, validate_diagram
 from .i18n import COOKIE, DEFAULT, current_language, language, messages, tr
+from .libraries import load_diagram
 from .mechanism import create_mechanism_blueprint
 from .projects import DesktopProjectStore, MAX_DIAGRAM_BYTES, ProjectStore, create_projects_blueprint
 from .simulations.results import create_results_blueprint
@@ -71,6 +72,13 @@ def _local_app() -> Flask:
     return app
 
 
+def _load_example(name: str) -> dict:
+    """Resolve a bundled project's libraries before inserting it into the editor."""
+    path = HERE / "examples" / name
+    diagram = load_diagram(path) if path.is_dir() else json.loads(path.with_suffix(".json").read_bytes())
+    return validate_diagram(diagram)
+
+
 def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001,
                *, mechanism_port: int = 5002, bridge: EditorBridge | None = None) -> Flask:
     desktop = isinstance(root, DesktopProjectStore)
@@ -85,10 +93,18 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
         name: {
             "domain": domain,
             "hasScreenshot": (HERE / "static" / "examples" / f"{name}.png").is_file(),
-            "diagram": validate_diagram(json.loads((HERE / "examples" / f"{name}.json").read_bytes())),
+            "diagram": _load_example(name),
         }
         for name, domain in (
-            ("rlc", "electrical"), ("boost", "electrical"), ("cooling", "thermal"),
+            ("rlc", "electrical"), ("boost", "electrical"), ("three_phase_inverter", "electrical"),
+            ("llc", "electrical"), ("thyristor_ac_dc", "electrical"),
+            ("stepper_motor_control", "electrical"),
+            ("pmsm_speed_control", "threePhase"),
+            ("bldc_speed_control", "threePhase"),
+            ("induction_motor_speed_control", "threePhase"),
+            ("three_phase_matrix_converter", "threePhase"),
+            ("ieee_39_bus", "threePhase"),
+            ("cooling", "thermal"),
             ("mass_spring", "translational"), ("torsional_spring", "rotational"),
             ("box_drop", "multibody"), ("double_pendulum", "multibody"), ("four_bar", "multibody"),
             ("heatsink", "composite"), ("rotary_inverted_pendulum", "composite"),
@@ -150,12 +166,13 @@ def create_viewer_app(root: Path | ProjectStore = DEFAULT_ROOT, *, build: bool =
     return app
 
 
-def create_mechanism_app(root: Path | ProjectStore = DEFAULT_ROOT, *, build: bool = True) -> Flask:
+def create_mechanism_app(root: Path | ProjectStore = DEFAULT_ROOT, *, build: bool = True,
+                         bridge: EditorBridge | None = None) -> Flask:
     """Display saved rigid-body models before and after simulation."""
     if build:
         build_frontend()
     app = _local_app()
-    app.register_blueprint(create_mechanism_blueprint(root))
+    app.register_blueprint(create_mechanism_blueprint(root, bridge))
 
     @app.get("/")
     def mechanism():
@@ -178,9 +195,10 @@ def main():
         parser.error(tr("app.ports"))
 
     bridge = EditorBridge()
-    editor = create_app(args.root, args.viewer_port, mechanism_port=args.mechanism_port, bridge=bridge)
-    viewer = create_viewer_app(args.root, build=False, bridge=bridge)
-    mechanism = create_mechanism_app(args.root, build=False)
+    store = ProjectStore(args.root)
+    editor = create_app(store, args.viewer_port, mechanism_port=args.mechanism_port, bridge=bridge)
+    viewer = create_viewer_app(store, build=False, bridge=bridge)
+    mechanism = create_mechanism_app(store, build=False, bridge=bridge)
     with make_server(args.host, args.port, editor, threaded=True) as main_server, \
             make_server(args.host, args.viewer_port, viewer, threaded=True) as plot_server, \
             make_server(args.host, args.mechanism_port, mechanism, threaded=True) as motion_server:

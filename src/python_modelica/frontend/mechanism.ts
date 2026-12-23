@@ -3,12 +3,13 @@ import { drawMarkers } from './mechanism-markers.js';
 import { PartsPane } from './mechanism-parts.js';
 import { compass, renderer } from './mechanism-render.js';
 import { add, Camera, MarkerPose, markerPoses, Pose, poses, Scene } from './mechanism-scene.js';
-import { $, dialog } from './ui.js';
+import { $, dialog, toast } from './ui.js';
 
 const viewport = $<HTMLCanvasElement>('#viewport');
 const markers = $<HTMLCanvasElement>('#joint-markers');
 const triad = $<HTMLCanvasElement>('#compass').getContext('2d')!;
 const project = $<HTMLSelectElement>('#project');
+const saveCamera = $<HTMLButtonElement>('#save-camera');
 const speed = $<HTMLSelectElement>('#camera-speed');
 const playback = $<HTMLSelectElement>('#playback-speed');
 const seek = $<HTMLInputElement>('#seek');
@@ -219,7 +220,40 @@ viewport.onwheel = event => {
   camera.distance = Math.max(1e-6, Math.min(1e12, camera.distance * Math.exp(0.15 * ticks)));
   paint();
 };
+saveCamera.onclick = async () => {
+  const path = scene.path;
+  try {
+    const response = await fetch('/api/mechanism/camera', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, camera: camera.view }),
+    });
+    if (!response.ok) throw Error((await response.json()).error);
+    if (path === scene.path) toast(t('mechanism.cameraSaved'));
+  } catch (error) {
+    toast(t('mechanism.cameraSaveError') + ' ' + (error as Error).message, true);
+  }
+};
+
+// Editor saves request a live snapshot, including while playback follows a part.
+let lastActive = Date.now();
+for (const action of ['focus', 'pointerdown', 'wheel', 'keydown']) {
+  window.addEventListener(action, () => lastActive = Date.now());
+}
+const events = new EventSource('/api/mechanism/events');
+events.addEventListener('camera-request', event => {
+  const { id } = JSON.parse(event.data);
+  void fetch('/api/mechanism/camera/reply', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, path: bodies.length ? scene.path : '', camera: camera.view, active: lastActive }),
+  }).catch(error => console.warn(t('mechanism.cameraSaveError'), error));
+});
+
 window.addEventListener('keydown', event => {
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+    event.preventDefault();
+    if (!event.repeat) saveCamera.click();
+    return;
+  }
   if (event.ctrlKey || event.metaKey || dialog.open || event.isComposing) return;
   const key = event.key.toLowerCase();
   if (flying && ['w', 'a', 's', 'd', 'q', 'e'].includes(key)) {
@@ -264,7 +298,8 @@ function load(data: Scene) {
   if (!keep || parts.active !== keep) set(follow, false);
   // Saving can move the body's center. Resume tracking only on playback or seek.
   sample(0, false);
-  if (!keepView && data.bodies.length) camera.fit(data);
+  saveCamera.disabled = !data.path || !data.bodies.length;
+  if (!keepView && data.bodies.length) camera.restore(data);
   labels();
   paint();
 }

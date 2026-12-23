@@ -8,7 +8,7 @@ import pytest
 from src.python_modelica.projects import ProjectStore
 from src.python_modelica.simulations import runner
 from tests import ROOT
-from tests.browser.helpers import expect
+from tests.browser.helpers import expect, file_command
 from tests.support.circuits import circuit
 
 
@@ -412,6 +412,99 @@ def test_source_marker_at_zero_load_and_held_controller_values(page, server):
     expect(vector).to_have_text("1.0000, 0.0000, 0.0000 N")
     page.locator("#seek").fill("0.02")
     expect(vector).to_have_text("2.0000, 0.0000, 0.0000 N")
+
+
+def test_save_and_restore_camera_from_viewer_and_editor(page, server):
+    root, _, _, url = server
+    path = "camera-roundtrip"
+
+    def saved_camera(project):
+        folder = root / project
+        assert not (folder / "camera.json").exists()
+        return json.loads((folder / "diagram.json").read_bytes())["camera"]
+
+    store = ProjectStore(root)
+    store.create("", path, circuit("Body1"))
+    file_command(page, "open")
+    page.locator("#folders button", has_text=path).dblclick()
+    expect(page.locator("#dialog")).not_to_be_visible()
+    viewer = page.context.new_page()
+    viewer.goto(url + "?path=" + path)
+    viewport = viewer.locator("#viewport")
+    expect(viewer.locator("#save-camera")).to_be_enabled()
+    viewer.click("#look-negative-z")
+    viewer.click("#focus-body")
+    viewport.hover()
+    viewer.mouse.wheel(0, 100)
+    first = viewport.screenshot()
+    viewer.keyboard.press("Control+s")
+    expect(viewer.locator("#toast")).to_contain_text("保存しました")
+    camera = saved_camera(path)
+    assert camera.keys() == {"target", "distance", "yaw", "pitch"}
+    assert camera["pitch"] == -math.pi / 2
+    # A viewer save must reach the already-open editor without making it dirty.
+    with page.expect_download() as download:
+        file_command(page, "export")
+    assert json.loads(download.value.path().read_bytes())["camera"] == camera
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    viewer.reload()
+    expect(viewer.locator("#save-camera")).to_be_enabled()
+    assert viewport.screenshot() == first
+
+    viewer.click("#look-x")
+    viewer.click("#focus-origin")
+    second = viewport.screenshot()
+    assert second != first
+    with page.expect_response(lambda r: r.url.endswith("/api/projects") and r.request.method == "PUT") as saved:
+        page.keyboard.press("Control+s")
+    assert saved.value.ok
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    assert saved_camera(path) == {**camera, "pitch": 0, "yaw": 0, "target": [0, 0, 0]}
+    viewer.reload()
+    expect(viewer.locator("#save-camera")).to_be_enabled()
+    assert viewport.screenshot() == second
+    viewer.click("#look-y")
+    file_command(page, "saveAs")
+    page.fill("#dirname", "camera-copy")
+    page.click("#submit")
+    expect(page.locator("#dialog")).not_to_be_visible()
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    assert saved_camera("camera-copy")["yaw"] == math.pi / 2
+    assert saved_camera(path)["yaw"] == 0
+
+
+def test_imported_camera_and_unsaved_model_edits_survive_viewer_save(page, server):
+    root, _, _, url = server
+    data = circuit("Body1")
+    data["camera"] = dict(target=[1, 2, 3], distance=5, pitch=0, yaw=1)
+    page.set_input_files("#import-input", {
+        "name": "imported-view.json", "mimeType": "application/json", "buffer": json.dumps(data).encode(),
+    })
+    expect(page.locator("#canvas .block")).to_have_count(1)
+    page.keyboard.press("Control+s")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    file = root / "imported-view/diagram.json"
+    assert json.loads(file.read_bytes()) == data
+    page.fill("[data-setting=end_time]", "7")
+    page.press("[data-setting=end_time]", "Enter")
+    expect(page.locator("#status")).to_contain_text("未保存")
+    viewer = page.context.new_page()
+    viewer.goto(url + "?path=imported-view")
+    expect(viewer.locator("#save-camera")).to_be_enabled()
+    viewer.click("#look-negative-y")
+    viewer.click("#save-camera")
+    expect(viewer.locator("#toast")).to_contain_text("保存しました")
+    viewer.close()
+    current = json.loads(file.read_bytes())
+    assert current["settings"] == data["settings"]
+    assert current["camera"]["yaw"] == -math.pi / 2
+    expect(page.locator("#status")).to_contain_text("未保存")
+    page.keyboard.press("Control+s")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    saved = json.loads(file.read_bytes())
+    assert saved["settings"]["end_time"] == 7 and saved["camera"] == current["camera"]
+    assert not (file.parent / "camera.json").exists()
 
 
 def test_live_mechanism_and_camera(page, server):

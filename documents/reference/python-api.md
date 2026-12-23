@@ -69,6 +69,7 @@ print(result.time[-1], result.variables["R1_v"][-1])  # 0.1 秒時点の瞬時�
 print(result.variables["Pulse1_duty"][-1])  # 同じ時刻のデューティー比は約 0.397
 ```
 
+- [フェーザ解析](simulation.md#フェーザ解析の結果)では `result.phasors` で電圧・電流の複素数、`result.frequency` で周波数 [Hz] を取得できます。`result.variables` は参照した変数の瞬時波形を返します。
 - 1ステップずつ実行する場合は、[`generate_simulator()` で数値モデルを生成](simulation.md#数値計算用の-python-ファイルを生成する)し、[`SympyPhysicalSimulator.step()`](simulation.md#生成したモデルを1ステップずつ実行する) を呼び出します。
 - 方程式を直接解く場合は、[`src.python_modelica.simulations.solver` の `SympyPhiscalSolver.solve()`](simulation.md#python-でソルバーを直接呼び出す) に方程式、計算条件、部品パラメータを渡します。この方法ではコントローラを実行しないため、パルス生成器は例に保存された一定のデューティー比 0.4 で動作します。
 
@@ -88,3 +89,5 @@ sample = Path("src/python_modelica/examples/boost.json")
 diagram = validate_diagram(json.loads(sample.read_text(encoding="utf-8")))
 print(len(diagram["connections"]))  # 11
 ```
+
+サブシステムを[ライブラリ化](diagram-format.md#サブシステムとポート)したプロジェクトでは、`ProjectStore(Path("work")).load("my_model")["diagram"]` で参照先まで展開・検証した図を取得できます。`ProjectStore` は `src.python_modelica` からインポートします。直下の `diagram.json` 単体には参照先の内部配線は含まれません。

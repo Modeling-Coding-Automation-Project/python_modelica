@@ -11,7 +11,7 @@ select {
 }
 select:hover:not(:disabled) { border-color: #adbed6 }
 #project { padding-left: 34px; font-weight: 600; color: #1b2b48; width: 100% }
-#guide, #refresh { color: #52647f; width: 32px; height: 32px; flex: none }
+#guide, #refresh, #save-camera { color: #52647f; width: 32px; height: 32px; flex: none }
 #guide .icon { width: 20px; height: 20px }
 main { grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) }
 .toolbar, .transport { grid-column: 1 / -1; padding: 10px 20px; font-size: 13px; font-weight: 500; color: #425577 }

@@ -1,0 +1,312 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "x": -750,
+      "y": 50,
+      "type": "SineVoltage",
+      "id": "dcb8b67a-5b888458-5708387",
+      "name": "Vac1",
+      "rotation": 180,
+      "parameters": {
+        "V": 0,
+        "f": 0,
+        "phase": 0
+      },
+      "controller": {
+        "write": [
+          "V",
+          "f",
+          "phase"
+        ]
+      }
+    },
+    {
+      "x": -750,
+      "y": -80,
+      "type": "SineVoltage",
+      "id": "a28e459f-1107b80c-7e0e1ff1",
+      "name": "Vac2",
+      "rotation": 180,
+      "parameters": {
+        "V": 0,
+        "f": 0,
+        "phase": -2.0943951023931953
+      },
+      "controller": {
+        "write": [
+          "V",
+          "f",
+          "phase"
+        ]
+      }
+    },
+    {
+      "x": -750,
+      "y": -210,
+      "type": "SineVoltage",
+      "id": "e9835a02-40cef68b-9eaa14d4",
+      "name": "Vac3",
+      "rotation": 180,
+      "parameters": {
+        "V": 0,
+        "f": 0,
+        "phase": 2.0943951023931953
+      },
+      "controller": {
+        "write": [
+          "V",
+          "f",
+          "phase"
+        ]
+      }
+    },
+    {
+      "x": -990,
+      "y": -80,
+      "type": "Ground",
+      "id": "a6f36fe5-885d96e3-f987ce7a",
+      "name": "GND1",
+      "rotation": 270,
+      "parameters": {}
+    },
+    {
+      "x": -430,
+      "y": -80,
+      "type": "PhaseSplitter",
+      "id": "dd4545b0-8baf4e1e-4613e7a3",
+      "name": "PhaseSplitter1",
+      "rotation": 0,
+      "parameters": {},
+      "flipped": true
+    },
+    {
+      "x": -210,
+      "y": -190,
+      "type": "InductionMotor",
+      "id": "a8fef69b-fa440ac2-d860dc6a",
+      "name": "IM1",
+      "rotation": 0,
+      "parameters": {
+        "N": 2,
+        "Rs": 1.2,
+        "Rr": 1,
+        "Lls": 0.005,
+        "Llr": 0.005,
+        "Lm": 0.12,
+        "J": 0.01,
+        "B": 0.001
+      },
+      "controller": {
+        "read": [
+          "w",
+          "iAlpha",
+          "iBeta"
+        ]
+      }
+    },
+    {
+      "x": -240,
+      "y": -470,
+      "type": "GroundedNeutral",
+      "id": "cdb0ce7c-748234b-c7c25fe4",
+      "name": "GroundedNeutral1",
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "x": 40,
+      "y": -30,
+      "type": "RotationalDamper",
+      "id": "f705b995-a6bf1198-ee924b5c",
+      "name": "RDamp1",
+      "rotation": 0,
+      "parameters": {
+        "d": 0.02
+      }
+    },
+    {
+      "x": -60,
+      "y": -510,
+      "type": "RotationalReference",
+      "id": "1948492a-6c3e6c22-3a890c87",
+      "name": "RRef1",
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "x": 250,
+      "y": -30,
+      "type": "RotationalReference",
+      "id": "27f16a92-9ca2bed8-53c5a79b",
+      "name": "RRef2",
+      "rotation": 90,
+      "parameters": {}
+    }
+  ],
+  "connections": [
+    {
+      "id": "2cea4bcb-84321fd9-e5fef45f",
+      "from": {
+        "block": "dcb8b67a-5b888458-5708387",
+        "pin": "n"
+      },
+      "to": {
+        "block": "a28e459f-1107b80c-7e0e1ff1",
+        "pin": "n"
+      },
+      "points": [
+        {
+          "x": -900,
+          "y": 50
+        },
+        {
+          "x": -900,
+          "y": -80
+        }
+      ]
+    },
+    {
+      "id": "f319e22c-d5b9800b-b1f78047",
+      "from": {
+        "block": "e9835a02-40cef68b-9eaa14d4",
+        "pin": "n"
+      },
+      "to": {
+        "block": "a28e459f-1107b80c-7e0e1ff1",
+        "pin": "n"
+      },
+      "points": [
+        {
+          "x": -900,
+          "y": -210
+        },
+        {
+          "x": -900,
+          "y": -80
+        }
+      ]
+    },
+    {
+      "id": "eb3b4783-3c645278-a2d7a892",
+      "from": {
+        "block": "a6f36fe5-885d96e3-f987ce7a",
+        "pin": "p"
+      },
+      "to": {
+        "block": "a28e459f-1107b80c-7e0e1ff1",
+        "pin": "n"
+      },
+      "points": [
+        {
+          "x": -900,
+          "y": -80
+        }
+      ]
+    },
+    {
+      "id": "6dc7e84c-dfa3f37c-7aed329f",
+      "from": {
+        "block": "dd4545b0-8baf4e1e-4613e7a3",
+        "pin": "a"
+      },
+      "to": {
+        "block": "dcb8b67a-5b888458-5708387",
+        "pin": "p"
+      },
+      "points": []
+    },
+    {
+      "id": "b592bf08-9348d18f-28f99465",
+      "from": {
+        "block": "dd4545b0-8baf4e1e-4613e7a3",
+        "pin": "b"
+      },
+      "to": {
+        "block": "a28e459f-1107b80c-7e0e1ff1",
+        "pin": "p"
+      },
+      "points": []
+    },
+    {
+      "id": "82366a74-146bda22-3a582e6f",
+      "from": {
+        "block": "dd4545b0-8baf4e1e-4613e7a3",
+        "pin": "c"
+      },
+      "to": {
+        "block": "e9835a02-40cef68b-9eaa14d4",
+        "pin": "p"
+      },
+      "points": []
+    },
+    {
+      "id": "46a47597-84057295-8a14e076",
+      "from": {
+        "block": "a8fef69b-fa440ac2-d860dc6a",
+        "pin": "abc"
+      },
+      "to": {
+        "block": "dd4545b0-8baf4e1e-4613e7a3",
+        "pin": "abc"
+      },
+      "points": []
+    },
+    {
+      "id": "61f9e01e-977e713f-947c21bd",
+      "from": {
+        "block": "cdb0ce7c-748234b-c7c25fe4",
+        "pin": "abc"
+      },
+      "to": {
+        "block": "a8fef69b-fa440ac2-d860dc6a",
+        "pin": "abc2"
+      },
+      "points": []
+    },
+    {
+      "id": "323cacb6-9397b4c8-d8433cec",
+      "from": {
+        "block": "f705b995-a6bf1198-ee924b5c",
+        "pin": "p"
+      },
+      "to": {
+        "block": "a8fef69b-fa440ac2-d860dc6a",
+        "pin": "R"
+      },
+      "points": []
+    },
+    {
+      "id": "dd717d95-6a222fc0-47eaf237",
+      "from": {
+        "block": "1948492a-6c3e6c22-3a890c87",
+        "pin": "p"
+      },
+      "to": {
+        "block": "a8fef69b-fa440ac2-d860dc6a",
+        "pin": "C"
+      },
+      "points": []
+    },
+    {
+      "id": "8e714fc8-b2e1fc46-d5c15cf4",
+      "from": {
+        "block": "27f16a92-9ca2bed8-53c5a79b",
+        "pin": "p"
+      },
+      "to": {
+        "block": "f705b995-a6bf1198-ee924b5c",
+        "pin": "n"
+      },
+      "points": []
+    }
+  ],
+  "settings": {
+    "time_step": 0.00025,
+    "end_time": 1.6,
+    "solver": "rk4",
+    "simulation_mode": "normal",
+    "controller_time_step": 0.001
+  },
+  "controller_code": "from math import atan2, cos, expm1, hypot, pi, sin, sqrt\n\n# 制御器に設定するモータ定数。回転子の値は固定子側に換算する。\nN = 2         # 極対数\nRs = 1.2      # 固定子の相抵抗 [Ω]\nRr = 1.0      # 回転子の相抵抗 [Ω]\nLls = 0.005   # 固定子の漏れインダクタンス [H]\nLlr = 0.005   # 回転子の漏れインダクタンス [H]\nLm = 0.12     # 励磁インダクタンス [H]\nLr = Lm + Llr\n\n# 速度指令 [rpm]。停止中に励磁し、500 rpm、1000 rpm の順に加速する。\ndef ramp(start):\n    u = min(1.0, max(0.0, (time - start) / 0.30))\n    return (1 - cos(pi * u)) / 2\n\ntarget_rpm = 500 * ramp(0.10) + 500 * ramp(0.85)\ntarget_w = target_rpm * pi / 30\nif time == 0:\n    self.last_time = 0.0\n    self.integral = 0.0\n    self.angle = 0.0\n    self.omega = 0.0\n    self.rotor_flux = 0j\n    self.prev_current = 0j\n    self.prev_w = IM1_w\ndt = time - self.last_time\nself.last_time = time\n\n# 電流モデルで回転子鎖交磁束を推定する。複素数の実部は α 軸、虚部は β 軸。\n# 前回の磁束と電流を今回の回転子位置まで回し、回転子座標で電流を線形補間する。\ncurrent = complex(IM1_iAlpha, IM1_iBeta)\nangle_step = N * (self.prev_w + IM1_w) * dt / 2\nrotation = complex(cos(angle_step), sin(angle_step))\nif dt > 0:\n    # dψ/dt = (Rr/Lr) (Lm i - ψ) を制御周期にわたり積分する。\n    x = Rr * dt / Lr\n    gain = -expm1(-x)\n    new_weight = 1 - gain / x\n    old_weight = gain - new_weight\n    self.rotor_flux = ((1 - gain) * rotation * self.rotor_flux\n                       + Lm * (old_weight * rotation * self.prev_current + new_weight * current))\nself.prev_current = current\nself.prev_w = IM1_w\n\n# 速度 PI の出力は電気角のすべり角周波数 [rad/s]。\nerror = target_w - IM1_w\nself.integral = min(25.0, max(-25.0, self.integral + 200.0 * error * dt))\nslip = 5.0 * error + self.integral\nomega = min(2 * pi * 50, max(0.0, N * IM1_w + slip))\nself.angle += self.omega * dt\nself.omega = omega\n\n# V/f 制御。停止中に 0.1 s かけて励磁し、その後は誘起電圧 / 周波数を一定にする。\nflux = 0.44  # 固定子の鎖交磁束の波高値 [Wb]\nreference = flux * min(1.0, time / 0.1)\nexcitation = flux / 0.1 if time < 0.1 else 0.0\nemf = omega * reference\nc, s = cos(self.angle), sin(self.angle)\n\n# 推定した回転子磁束から固定子磁束を求め、過渡時のずれと抵抗降下を補償する。\nk = Lm / Lr\nleakage = Lls + k * Llr\nstator_flux = leakage * current + k * self.rotor_flux\nalpha = excitation * c - emf * s + Rs * IM1_iAlpha + 150 * (reference * c - stator_flux.real)\nbeta = excitation * s + emf * c + Rs * IM1_iBeta + 150 * (reference * s - stator_flux.imag)\n\n# sin(2π f t + phase) を使う理想交流電圧源 3 個に、120°ずつずらして指令する。\nlimit = 180 * sqrt(2 / 3)  # 線間実効値 180 V に対応する相電圧の波高値 [V]\nVac1_V = Vac2_V = Vac3_V = min(limit, hypot(alpha, beta))\nVac1_f = Vac2_f = Vac3_f = omega / (2 * pi)\n# 回転磁界に対する電圧の進み角を求め、電源が内部で加える ωt を差し引く。\nadvance = atan2(beta * c - alpha * s, alpha * c + beta * s)\nVac1_phase = self.angle + advance + pi / 2 - omega * time\nVac2_phase = Vac1_phase - 2 * pi / 3\nVac3_phase = Vac1_phase + 2 * pi / 3"
+}

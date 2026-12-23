@@ -1,7 +1,8 @@
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
-import { blockNames, labels, multibodyKinds, shape, symbolRotation, symbolViewBox } from './symbols.js';
+import { blockNames, isThreePhaseMotor, isThreePhasePower, labels, multibodyKinds, shape, symbolRotation, symbolViewBox } from './symbols.js';
 import { language, onLanguageChange, t } from './i18n.js';
 import { Arrangement, Charts, number, Style } from './charts.js';
+import { PhasorRow, renderPhasors, savePhasors } from './phasors.js';
 import { SubsystemNode, subsystemTree } from './subsystem-tree.js';
 import {
   isFlow, nameOf, Project, quantities, quantityKey, Result, ResultChanged, Signal, traces, WaveformError, Waveforms, withUnit,
@@ -19,17 +20,17 @@ const palette = ['#285deb', '#009987', '#e57022', '#9453d5', '#d84468', '#3286ba
 const project = $<HTMLSelectElement>('#project');
 const search = $<HTMLInputElement>('#filter');
 const xAxis = $<HTMLSelectElement>('#x-axis');
+const quantityToggle = $('#quantity-toggle');
 const quantityFilter = $('#quantity');
-const writeFilter = $('#quantity [data-kind=write]');
-for (const { filter, label, domain } of Object.values(quantities)) {
-  const button = document.createElement('button');
-  button.dataset.kind = filter;
-  button.dataset.domain = domain;
-  button.dataset.i18n = label;
-  button.textContent = t(label);
-  writeFilter.before(button);
+const allQuantities = $<HTMLInputElement>('#quantity [data-kind=""]');
+const writeFilter = $('#quantity [data-kind=write]').parentElement!;
+for (const { filter, label } of Object.values(quantities)) {
+  const option = document.createElement('label');
+  option.innerHTML = `<input type="checkbox" data-kind="${filter}"><span data-i18n="${label}">${t(label)}</span>`;
+  writeFilter.before(option);
 }
-const quantityButtons = quantityFilter.querySelectorAll('button');
+const quantityOptions = quantityFilter.querySelectorAll<HTMLInputElement>('input:not([data-kind=""])');
+const selectedKinds = new Set<string>();
 const list = $('#list');
 // Tree order can differ from the result columns, e.g. a root block after a subsystem.
 const signalRows = new Map<Signal, HTMLLabelElement>();
@@ -39,8 +40,8 @@ let sheet: Sheet;
 let result: Waveforms | undefined;
 let plotVersion = 0;
 let displayed: { sheet: Sheet; x: string; keys: string[] } | undefined;
+let phasors: PhasorRow[] | undefined;
 let path = new URLSearchParams(location.search).get('path') || '';
-let quantity = '';
 let request: AbortController | undefined;
 let retryMetadata = false;
 const charts = new Charts(editStyle);
@@ -112,6 +113,7 @@ function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
       group = document.createElement('details');
       group.dataset.block = s.block;
       if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
+      else if (isThreePhaseMotor(s.type) || isThreePhasePower(s.type)) group.dataset.domain = 'threePhase';
       else if (!s.parameter) group.dataset.domain = quantities[s.unit].domain;
       group.innerHTML = `<summary title="${escape(s.block)}">${icon('down')}
         <svg viewBox="${symbolViewBox(s.type)}" aria-hidden="true">
@@ -151,12 +153,12 @@ function buildList(signals: Signal[]) {
   list.replaceChildren();
   xAxis.replaceChildren(new Option('', 'time'));
   const kinds = new Set<string>(signals.map(filterKind));
-  quantityFilter.hidden = !kinds.size;
-  quantityFilter.classList.toggle('mixed', kinds.has('v') && kinds.has('T'));
-  quantityFilter.classList.toggle('mechanics', kinds.has('s') || kinds.has('phi'));
-  for (const button of quantityButtons) {
-    const kind = button.dataset.kind!;
-    button.hidden = !!kind && !kinds.has(kind);
+  quantityToggle.hidden = !kinds.size;
+  if (!kinds.size) quantityFilter.hidePopover();
+  for (const input of quantityOptions) {
+    const kind = input.dataset.kind!;
+    input.parentElement!.hidden = !kinds.has(kind);
+    if (!kinds.has(kind)) selectedKinds.delete(kind);
   }
   for (const s of signals) {
     const name = nameOf(s);
@@ -171,7 +173,7 @@ function buildList(signals: Signal[]) {
   appendSignals(list, subsystemTree(signals, s => s.block));
   for (const group of list.querySelectorAll('details')) group.open = !closed.has(groupPath(group));
   translateList();
-  selectQuantity(kinds.has(quantity) ? quantity : '');
+  updateQuantities();
 }
 
 function translateList() {
@@ -183,14 +185,15 @@ function translateList() {
     row.querySelector('small')!.textContent = s.components
       ? description + ' (WXYZ)' : withUnit(description, s.unit);
     const label = nameOf(s) + ' ' + description;
-    const kind = s.parameter ? 'viewer.writeParameter' : isFlow(s) ? 'viewer.through' : 'viewer.across';
+    const kind = s.parameter ? 'viewer.writeParameter' : s.unit === 'Wb' ? 'viewer.fluxLinkage'
+      : isFlow(s) ? 'viewer.through' : 'viewer.across';
     row.querySelector('input')!.setAttribute('aria-label', s.parameter ? label + ' ' + t(kind) : label);
     row.title = s.components ? traces(s).map(nameOf).join(', ') : s.key + '  ' + t(kind);
   }
 }
 
 function visible(s: Signal) {
-  if (quantity && quantity !== filterKind(s)) return false;
+  if (selectedKinds.size && !selectedKinds.has(filterKind(s))) return false;
   const term = search.value.toLowerCase().trim();
   return !term || [s.key, nameOf(s), s.unit && '[' + s.unit + ']', s.type, blockNames(s.type),
     ...(s.components ? traces(s).flatMap(c => [c.key, nameOf(c)]) : []),
@@ -198,14 +201,21 @@ function visible(s: Signal) {
     t(quantityKey(s), {}, 'ja'), t(quantityKey(s), {}, 'en')].some(value => value.toLowerCase().includes(term));
 }
 
-function selectQuantity(kind: string) {
-  quantity = kind;
-  for (const button of quantityButtons) button.setAttribute('aria-pressed', String(button.dataset.kind === kind));
+function updateQuantities() {
+  const names = [];
+  allQuantities.checked = !selectedKinds.size;
+  for (const input of quantityOptions) {
+    input.checked = selectedKinds.has(input.dataset.kind!);
+    if (input.checked) names.push(input.parentElement!.textContent!);
+  }
+  quantityToggle.title = names.length ? names.join(language() === 'ja' ? '、' : ', ') : t('ui.all');
+  $('#quantity-summary').textContent = names.length > 2
+    ? t('viewer.selectedTypes', { count: names.length }) : quantityToggle.title;
   filterList();
 }
 
 function filterList() {
-  const filtering = search.value.trim() || quantity;
+  const filtering = search.value.trim() || selectedKinds.size;
   let matches = false;
   for (const [signal, row] of signalRows) {
     row.hidden = !visible(signal);
@@ -223,6 +233,7 @@ function filterList() {
   }
   list.classList.toggle('no-match', signalRows.size > 0 && !matches);
   $<HTMLButtonElement>('#check-all').disabled = !matches;
+  if (phasors) updatePhasors();
 }
 
 function placeholder(title: string, message = '', detail = '') {
@@ -245,13 +256,42 @@ function requestError(error: unknown) {
 }
 
 function counts() {
-  const count = displayed?.keys.length ?? 0;
+  const count = phasors?.length ?? displayed?.keys.length ?? 0;
   $('#chosen').textContent = t(count === 1 ? 'viewer.oneShown' : 'viewer.shown', { count });
   if (result) {
     const samples = result.info.samples;
     $('#samples').textContent = t(samples === 1 ? 'viewer.oneSample' : 'viewer.samples',
       { count: samples.toLocaleString(language()) });
   }
+}
+
+function setView(preferPhasors: boolean) {
+  const info = result?.info;
+  const available = !!info?.signals.some(s => s.phasor);
+  const active = available && preferPhasors;
+  phasors = active ? [] : undefined;
+  $('#result-mode').hidden = !available;
+  $('#show-phasors').setAttribute('aria-pressed', String(active));
+  $('#show-waveforms').setAttribute('aria-pressed', String(!active));
+  $('#plots').classList.toggle('phasor-mode', active);
+  $('#phasors').hidden = $('#phasor-hint').hidden = !active;
+  $('#phasor-frequency').hidden = !active || info?.frequency === undefined;
+  if (info?.frequency !== undefined) $('#phasor-frequency').textContent = number(info.frequency) + ' Hz';
+  $('#workspace-results').hidden = $('#wheel-hint').hidden = $('#html').hidden = active;
+  $('#duration').hidden = $('#samples').hidden = active || !info;
+  const label = $('#csv [data-i18n]');
+  label.dataset.i18n = active ? 'viewer.savePhasors' : 'ui.saveData';
+  label.textContent = t(label.dataset.i18n);
+  if (!active) $('#phasor-table tbody').replaceChildren();
+}
+
+function updatePhasors() {
+  // Keep checked signals across searches, just as the waveform plot does.
+  const selected = sheet.selected;
+  const visible = [...signalRows.keys()].filter(s => selected.size ? selected.has(s.key) : !signalRows.get(s)!.hidden);
+  phasors = renderPhasors(visible);
+  $<HTMLButtonElement>('#export').disabled = !phasors.length;
+  counts();
 }
 
 function clearPlot() {
@@ -293,6 +333,13 @@ async function updatePlot(version: number) {
     tool.setAttribute('aria-pressed', String(tool.id === sheet.layout));
   }
   xAxis.value = sheet.x;
+  if (result && phasors) {
+    result.cancelExcept();
+    if (displayed) clearPlot();
+    updatePhasors();
+    ready(result.info);
+    return;
+  }
   const keys = selected.size ? new Set(['time', sheet.x]) : new Set<string>();
   for (const styles of selected.values()) for (const key of styles.keys()) keys.add(key);
   const loading = result?.load(keys, percent => {
@@ -384,6 +431,7 @@ function renderTabs() {
 
 function show(data: Result) {
   const previous = result?.info.path === data.path ? sheet : undefined;
+  const preferPhasors = !previous || $('#result-mode').hidden || !!phasors;
   if (!previous || result?.info.revision !== data.revision) {
     result?.cancelExcept();
     result = new Waveforms(data);
@@ -400,10 +448,10 @@ function show(data: Result) {
     }
   }
   buildList(data.signals);
+  setView(preferPhasors);
   activate(previous ?? pages.get(path)![0]);
   counts();
   $('#duration').textContent = number(data.start) + ' – ' + number(data.end) + ' s';
-  $('#duration').hidden = $('#samples').hidden = false;
   xAxis.disabled = $<HTMLButtonElement>('#new-sheet').disabled = false;
   if (!data.signals.length) placeholder('viewer.noSignals', 'viewer.noSignalsHelp');
 }
@@ -412,9 +460,9 @@ function empty(reason: string, help = '', detail = '') {
   result?.cancelExcept();
   result = undefined;
   sheet = newSheet(1);
+  setView(false);
   buildList([]);
   $('#tabs').replaceChildren();
-  $('#duration').hidden = $('#samples').hidden = true;
   xAxis.disabled = $<HTMLButtonElement>('#new-sheet').disabled = true;
   plot();
   placeholder(reason, help, detail);
@@ -517,13 +565,37 @@ function selectProject(next: string) {
 project.onchange = () => selectProject(project.value);
 $('#refresh').onclick = () => void refresh('reload');
 search.oninput = filterList;
-for (const button of quantityButtons) button.onclick = () => selectQuantity(button.dataset.kind!);
+quantityFilter.onchange = event => {
+  const input = event.target as HTMLInputElement;
+  const kind = input.dataset.kind!;
+  if (!kind) selectedKinds.clear();
+  else if (input.checked) selectedKinds.add(kind);
+  else selectedKinds.delete(kind);
+  updateQuantities();
+};
+function positionQuantities() {
+  const { left, bottom, width } = quantityToggle.getBoundingClientRect();
+  quantityFilter.style.left = left + 'px';
+  quantityFilter.style.top = bottom + 4 + 'px';
+  quantityFilter.style.width = width + 'px';
+  quantityFilter.style.maxHeight = Math.max(0, innerHeight - bottom - 12) + 'px';
+}
+quantityFilter.addEventListener('beforetoggle', event => {
+  if (event.newState === 'open') positionQuantities();
+});
+window.addEventListener('resize', () => {
+  if (!quantityFilter.matches(':popover-open')) return;
+  if (quantityToggle.offsetWidth) positionQuantities();
+  else quantityFilter.hidePopover();
+});
 $('#clear').onclick = () => { sheet.selected.clear(); plot(); };
 $('#check-all').onclick = () => {
   for (const [signal, row] of signalRows) if (!row.hidden) select(signal, true);
   plot();
 };
 xAxis.onchange = () => { sheet.x = xAxis.value; plot(); };
+$('#show-phasors').onclick = () => { setView(true); plot(); };
+$('#show-waveforms').onclick = () => { setView(false); plot(); };
 for (const button of document.querySelectorAll<HTMLButtonElement>('#layout button')) {
   button.onclick = () => { sheet.layout = button.id as Arrangement; plot(); };
 }
@@ -539,6 +611,7 @@ $('#hide-list').onclick = () => $('main').classList.add('collapsed');
 $('#show-list').onclick = () => $('main').classList.remove('collapsed');
 $('#csv').onclick = () => {
   $('#formats').hidePopover();
+  if (phasors) return savePhasors(phasors, result?.info.frequency);
   const time = result?.get('time');
   if (time) charts.csv('result', time);
 };
@@ -551,6 +624,7 @@ $('#guide').onclick = () => {
     `<tr><th scope="row">${shift ? '<kbd>Shift</kbd> + ' : ''}${t(action)}</th><td>${t(help)}</td></tr>`;
   const more = (title: string, help: string) => `<p><b>${t(title)}</b> ${t(help)}</p>`;
   modal(t('viewer.guide'), `<div class="guide">
+    ${$('#result-mode').hidden ? '' : more('viewer.phasors', 'viewer.guide.phasorHelp')}
     <table>
       <caption>${t('viewer.guide.controls')}</caption>
       <thead><tr><th scope="col">${t('viewer.guide.action')}</th><th scope="col">${t('viewer.guide.effect')}</th></tr></thead>
@@ -573,6 +647,7 @@ $('#guide').onclick = () => {
 };
 window.addEventListener('keydown', e => {
   if (dialog.open || e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey) return;
+  if (quantityFilter.matches(':popover-open')) return;
   if (e.key === '/') {
     e.preventDefault();
     $('#show-list').click();
@@ -586,6 +661,7 @@ narrow.onchange = () => $('main').classList.toggle('collapsed', narrow.matches);
 onLanguageChange(() => {
   $('#toast').hidden = true;
   translateList();
+  updateQuantities();
   if (result) renderTabs();
   counts();
   $('#connection span').textContent = t(connection.key) + connection.progress;

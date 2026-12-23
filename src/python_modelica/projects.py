@@ -15,16 +15,19 @@ from tempfile import TemporaryDirectory
 
 from flask import Blueprint, request
 
-from .blocks.electrical import validate_diagram
+from .blocks.electrical import validate_diagram, validate_subsystem
 from .blocks.physical import render_physical_module
-from .codegen import render_runner
+from .codegen import diagram_bytes, render_runner
 from .controller_codegen import render_controller
 from .editor import EditorBridge
 from .i18n import language, tr
+from .libraries import (
+    MAX_DIAGRAM_BYTES, is_library, library_path, load_diagram, read_diagrams, read_library, split_diagram,
+)
 from .simulations.controller import controller_spec
 from .simulations.progress import PROGRESS_ENV, RESULT_ENV, RunProgress
+from .validation import validate_camera
 
-MAX_DIAGRAM_BYTES = 8 * 1024 * 1024
 _FILENAME = "diagram.json"
 _MODULE = "diagram_to_sympy_physical.py"
 _RUNNER = "run.py"
@@ -52,33 +55,23 @@ def _check_size(raw: bytes) -> None:
 
 
 def _encode(diagram: dict) -> bytes:
-    raw = (json.dumps(diagram, ensure_ascii=False,
-           indent=2, allow_nan=False) + "\n").encode()
+    raw = diagram_bytes(diagram)
     _check_size(raw)
     return raw
 
 
-def _snapshot(path: str, diagram: dict, raw: bytes) -> dict:
-    return {"path": path, "diagram": diagram, "revision": hashlib.sha256(raw).hexdigest()}
-
-
-def _read(folder: Path) -> bytes:
-    path = folder / _FILENAME
-    if path.is_symlink() or not path.is_file():
-        raise FileNotFoundError(path)
-    with path.open("rb") as file:
-        raw = file.read(MAX_DIAGRAM_BYTES + 1)
-    _check_size(raw)
-    return raw
+def _snapshot(path: str, diagram: dict, packed=None) -> dict:
+    # Hash the stored graph. Per-instance IDs in the editor can differ after reopening.
+    root, definitions = packed if packed is not None else split_diagram(diagram)
+    digest = hashlib.sha256(diagram_bytes(root, include_camera=False))
+    if definitions:
+        digest.update(diagram_bytes(dict(sorted(definitions.items()))))
+    return {"path": path, "diagram": diagram, "revision": digest.hexdigest()}
 
 
 def _load(folder: Path, path: str) -> dict:
-    raw = _read(folder)
-    try:
-        data = json.loads(raw)
-    except (ValueError, RecursionError) as error:
-        raise ValueError(tr("server.diagramRead")) from error
-    return _snapshot(path, validate_diagram(data), raw)
+    data, root, definitions = read_diagrams(folder, max_bytes=MAX_DIAGRAM_BYTES)
+    return _snapshot(path, validate_diagram(data), (root, definitions))
 
 
 def _read_controller(folder: Path) -> str | None:
@@ -94,12 +87,23 @@ def _read_controller(folder: Path) -> str | None:
         raise ValueError(tr("server.controllerEncoding")) from error
 
 
-def _write(folder: Path, raw: bytes, source_folder: Path | None = None) -> None:
+def _stage_diagram(stage: Path, raw: bytes, preserve_time: Path | None = None) -> None:
+    target = stage / _FILENAME
+    target.write_bytes(raw)
+    target.chmod(0o600)
+    if preserve_time is not None:
+        # The result viewer uses the diagram timestamp to detect model edits.
+        info = preserve_time.stat()
+        os.utime(target, ns=(info.st_atime_ns, info.st_mtime_ns))
+
+
+def _write(folder: Path, raw: bytes, source_folder: Path | None = None, *, view_only=False) -> None:
     for name in (_MODULE, _RUNNER):
         path = folder / name
         if path.is_symlink() or (path.exists() and not path.is_file()):
             raise ValueError(tr("server.targetNotFile", name=name))
     diagram = json.loads(raw)
+    root, definitions = split_diagram(diagram)
     spec = controller_spec(diagram)
     original = _read_controller(folder) if spec is not None else None
     if source_folder is not None and original is not None:
@@ -122,27 +126,50 @@ def _write(folder: Path, raw: bytes, source_folder: Path | None = None) -> None:
         stage = Path(staging)
         previous = stage / "previous"
         previous.mkdir()
-        (stage / _FILENAME).write_bytes(raw)
-        (stage / _FILENAME).chmod(0o600)
-        for name, source in generated.items():
-            (stage / name).write_bytes(source.encode("utf-8"))
-            (stage / name).chmod(0o700 if name == _RUNNER else 0o600)
-            if (folder / name).exists():
-                shutil.copy2(folder / name, previous / name, follow_symlinks=False)
-        replaced = []
+        _stage_diagram(stage, _encode(root), folder / _FILENAME if view_only else None)
+        files = {Path(name): source.encode("utf-8") for name, source in generated.items()}
+        for name, definition in definitions.items():
+            target = library_path(folder, name)
+            content = _encode(definition)
+            if target.exists():
+                # Never replace a nested project or an unrelated JSON document.
+                current, _ = read_library(folder, name)
+                if diagram_bytes(current) == content:
+                    continue
+            files[target.relative_to(folder)] = content
+        pending = stage / "pending"
+        pending.mkdir()
+        for relative, content in files.items():
+            temporary = pending / relative
+            temporary.parent.mkdir(parents=True, exist_ok=True)
+            temporary.write_bytes(content)
+            temporary.chmod(0o700 if relative == Path(_RUNNER) else 0o600)
+            if (folder / relative).exists():
+                (previous / relative).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(folder / relative, previous / relative, follow_symlinks=False)
+        replaced, created = [], []
         try:
-            for name in generated:
-                if name == _CONTROLLER and _read_controller(folder) != original:
+            for relative in files:
+                if relative == Path(_CONTROLLER) and _read_controller(folder) != original:
                     raise RevisionConflict(tr("server.controllerModified"))
-                os.replace(stage / name, folder / name)
-                replaced.append(name)
+                target = folder / relative
+                directory = folder
+                for part in relative.parts[:-1]:
+                    directory /= part
+                    if not directory.exists():
+                        directory.mkdir()
+                        created.append(directory)
+                os.replace(pending / relative, target)
+                replaced.append(relative)
             os.replace(stage / _FILENAME, folder / _FILENAME)
         except (OSError, RevisionConflict, ValueError):
-            for name in reversed(replaced):
-                if (previous / name).exists():
-                    os.replace(previous / name, folder / name)
+            for relative in reversed(replaced):
+                if (previous / relative).exists():
+                    os.replace(previous / relative, folder / relative)
                 else:
-                    (folder / name).unlink()
+                    (folder / relative).unlink()
+            for directory in reversed(created):
+                directory.rmdir()
             raise
 
 
@@ -181,7 +208,7 @@ class ProjectStore:
     def folders(self, path: str = "") -> dict:
         def is_project(folder: Path) -> bool:
             file = folder / _FILENAME
-            return not file.is_symlink() and file.is_file()
+            return not file.is_symlink() and file.is_file() and not is_library(folder)
 
         current = self._directory(path)
         with self._lock:
@@ -199,7 +226,7 @@ class ProjectStore:
         return self._project_folders(_RESULT)
 
     def diagram_folders(self):
-        return self._project_folders(_FILENAME)
+        return ((path, folder) for path, folder in self._project_folders(_FILENAME) if not is_library(folder))
 
     def _project_folders(self, filename):
         for entry in self.root.rglob(filename):
@@ -212,47 +239,92 @@ class ProjectStore:
     def _created_path(self, folder: Path) -> str:
         return folder.relative_to(self.root).as_posix()
 
-    def create(self, parent: str, name: str, diagram: dict, *, source_path: str | None = None) -> dict:
+    def create(self, parent: str, name: str, diagram: dict, *, source_path: str | None = None,
+               camera: dict | None = None) -> dict:
         _check_name(name)
         folder = self._destination(parent, name)
         diagram = validate_diagram(diagram)
-        raw = _encode(diagram)
         with self._lock:
             source_folder = None
             if source_path is not None:
                 if not source_path:
                     raise ValueError(tr("server.chooseSource"))
                 source = self.load(source_path)["diagram"]
+                if camera is None:
+                    camera = source.get("camera")
                 # A replacement example supplies its own program. Save As
                 # leaves any conflicting local edits in the original project.
                 if source.get("controller_code") == diagram.get("controller_code"):
                     source_folder = self._directory(source_path)
+            if camera is not None:
+                diagram = {**diagram, "camera": validate_camera(camera)}
+            raw = _encode(diagram)
             folder.mkdir()
             try:
                 _write(folder, raw, source_folder)
             except Exception:
                 folder.rmdir()
                 raise
-            return _snapshot(self._created_path(folder), diagram, raw)
+            return _snapshot(self._created_path(folder), diagram)
 
     def load(self, path: str) -> dict:
-        return _load(self._directory(path), path)
+        with self._lock:
+            return _load(self._directory(path), path)
 
-    def save(self, path: str, diagram: dict, revision: str) -> dict:
+    def library_names(self, path: str) -> list[str]:
+        with self._lock:
+            folder = self._directory(path)
+            return sorted(f.parent.relative_to(folder).as_posix() for f in folder.rglob(_FILENAME)
+                          if f.parent != folder and is_library(f.parent))
+
+    def load_library(self, path: str, name: str) -> dict | None:
+        with self._lock:
+            folder = self._directory(path)
+            self.load(path)
+            if not library_path(folder, name).exists():
+                return None
+            return validate_subsystem(load_diagram(folder, library=name))
+
+    def save(self, path: str, diagram: dict, revision: str, *, camera: dict | None = None) -> dict:
         folder = self._directory(path)
         diagram = validate_diagram(diagram)
-        raw = _encode(diagram)
-        # Flask can handle two saves from different tabs concurrently.
+        # A viewer can save while the editor has unsaved model changes. Keep
+        # the latest saved view unless the open viewer supplied a live one.
         with self._lock:
-            self._check_revision(folder, revision)
-            _write(folder, raw)
-        return _snapshot(path, diagram, raw)
+            previous = self._check_revision(folder, revision)
+            if camera is None:
+                camera = previous.get("camera")
+            if camera is not None:
+                diagram = {**diagram, "camera": validate_camera(camera)}
+            saved = _snapshot(path, diagram)
+            view_only = "camera" in diagram and saved["revision"] == revision
+            _write(folder, _encode(diagram), view_only=view_only)
+        return saved
 
-    def _check_revision(self, folder: Path, revision: str) -> None:
+    def save_camera(self, path: str, camera: dict) -> None:
+        """Merge a view into the latest saved diagram without rewriting model scripts."""
+        validate_camera(camera)
+        if not path:
+            raise ValueError(tr("server.chooseProject"))
+        folder = self._directory(path)
+        with self._lock:
+            data, root, _ = read_diagrams(folder, max_bytes=MAX_DIAGRAM_BYTES)
+            validate_diagram(data)
+            if root.get("camera") == camera:
+                return
+            raw = _encode({**root, "camera": camera})
+            with TemporaryDirectory(dir=folder) as staging:
+                stage = Path(staging)
+                _stage_diagram(stage, raw, folder / _FILENAME)
+                os.replace(stage / _FILENAME, folder / _FILENAME)
+
+    def _check_revision(self, folder: Path, revision: str) -> dict:
         if folder in self._running:
             raise RevisionConflict(tr("server.alreadyRunning"))
-        if hashlib.sha256(_read(folder)).hexdigest() != revision:
+        current = _load(folder, "")
+        if current["revision"] != revision:
             raise RevisionConflict(tr("server.revisionConflict"))
+        return current["diagram"]
 
     def progress(self, path: str) -> dict | None:
         folder = self._directory(path)
@@ -412,6 +484,11 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
     def folders():
         return store.folders(request.args.get("path", "")), 200, {"Cache-Control": "no-store"}
 
+    @api.get("/projects/library")
+    def library():
+        diagram = store.load_library(request.args.get("path"), request.args.get("name", ""))
+        return {"diagram": diagram}, 200, {"Cache-Control": "no-store"}
+
     @api.get("/projects")
     def load():
         return store.load(request.args.get("path"))
@@ -421,10 +498,14 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
         body = request.get_json(silent=True)
         if not isinstance(body, dict):
             raise ValueError(tr("server.projectBody"))
+        path = body.get("sourcePath" if request.method == "POST" else "path")
+        view = bridge.cameras.latest("camera-request", path=path) if bridge and path else None
+        camera = view["camera"] if view else None
         if request.method == "POST":
-            return store.create(body.get("parent"), body.get("name"), body.get("diagram"),
-                                source_path=body.get("sourcePath")), 201
-        return store.save(body.get("path"), body.get("diagram"), body.get("revision"))
+            created = store.create(body.get("parent"), body.get("name"), body.get("diagram"),
+                                   source_path=path, camera=camera)
+            return created, 201
+        return store.save(path, body.get("diagram"), body.get("revision"), camera=camera)
 
     @api.get("/projects/progress")
     def progress():

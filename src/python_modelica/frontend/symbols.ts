@@ -5,15 +5,40 @@ export const labels = {
   get ConstantCurrent() { return t('editor.block.ConstantCurrent'); },
   get SineVoltage() { return t('editor.block.SineVoltage'); },
   get PulseGenerator() { return t('editor.block.PulseGenerator'); },
+  get TriangleGenerator() { return t('editor.block.TriangleGenerator'); },
+  get IdealOpAmp() { return t('editor.block.IdealOpAmp'); },
+  get Comparator() { return t('editor.block.Comparator'); },
   get MOSFET() { return t('editor.block.MOSFET'); },
+  get MOSFETWithHeat() { return t('editor.block.MOSFETWithHeat'); },
+  get IGBT() { return t('editor.block.IGBT'); },
+  get IGBTWithHeat() { return t('editor.block.IGBTWithHeat'); },
+  get Thyristor() { return t('editor.block.Thyristor'); },
+  get ThyristorWithHeat() { return t('editor.block.ThyristorWithHeat'); },
   get DCMotor() { return t('editor.block.DCMotor'); },
+  get StepperMotor() { return t('editor.block.StepperMotor'); },
+  get PMSM() { return t('editor.block.PMSM'); },
+  get BLDC() { return t('editor.block.BLDC'); },
+  get InductionMotor() { return t('editor.block.InductionMotor'); },
+  get GroundedNeutral() { return t('editor.block.GroundedNeutral'); },
+  get PhasePermute() { return t('editor.block.PhasePermute'); },
+  get PhaseSplitter() { return t('editor.block.PhaseSplitter'); },
+  get DeltaConnectedLoad() { return t('editor.block.DeltaConnectedLoad'); },
+  get WyeConnectedLoad() { return t('editor.block.WyeConnectedLoad'); },
+  get ThreePhaseRLC() { return t('editor.block.ThreePhaseRLC'); },
+  get ThreePhaseTransmissionLine() { return t('editor.block.ThreePhaseTransmissionLine'); },
+  get ThreePhaseVoltageSource() { return t('editor.block.ThreePhaseVoltageSource'); },
   get SineCurrent() { return t('editor.block.SineCurrent'); },
   get IdealDiode() { return t('editor.block.IdealDiode'); },
   get IdealClosingSwitch() { return t('editor.block.IdealClosingSwitch'); },
   get Resistor() { return t('editor.block.Resistor'); },
   get Capacitor() { return t('editor.block.Capacitor'); },
   get Inductor() { return t('editor.block.Inductor'); },
+  get Transformer() { return t('editor.block.Transformer'); },
+  get TransmissionLine() { return t('editor.block.TransmissionLine'); },
   get Diode() { return t('editor.block.Diode'); },
+  get DiodeWithHeat() { return t('editor.block.DiodeWithHeat'); },
+  get ZenerDiode() { return t('editor.block.ZenerDiode'); },
+  get ZenerDiodeWithHeat() { return t('editor.block.ZenerDiodeWithHeat'); },
   get Ground() { return t('editor.block.Ground'); },
   get ResistorWithHeatTransfer() { return t('editor.block.ResistorWithHeatTransfer'); },
   get TemperatureSource() { return t('editor.block.TemperatureSource'); },
@@ -65,12 +90,78 @@ export const labels = {
 };
 export type Kind = keyof typeof labels;
 
+// Each thermal variant reuses the electrical symbol. The port coordinates
+// follow the diagram (+Y up), while the lead is drawn in SVG (+Y down).
+const diodeHeat = { port: { x: 0, y: 60 }, lead: 'M0 -11V-60M-6 -37l6 -8 6 8' } as const;
+export const heatDevices = {
+  ResistorWithHeatTransfer: { base: 'Resistor', port: { x: 0, y: 60 }, lead: 'M0 -14V-60M-6 -37l6 -8 6 8' },
+  DiodeWithHeat: { base: 'Diode', ...diodeHeat },
+  ZenerDiodeWithHeat: { base: 'ZenerDiode', ...diodeHeat },
+  MOSFETWithHeat: { base: 'MOSFET', port: { x: 60, y: 0 }, lead: 'M0 0H60M37 -6l8 6 -8 6' },
+  IGBTWithHeat: { base: 'IGBT', port: { x: 60, y: 0 }, lead: 'M19 0H60M37 -6l8 6 -8 6' },
+  ThyristorWithHeat: { base: 'Thyristor', port: { x: 0, y: -60 }, lead: 'M0 11V60M-6 37l6 8 6 -8' },
+} as const;
+
+export function hasHeatPort(type: Kind): type is keyof typeof heatDevices {
+  return type in heatDevices;
+}
+
+export function baseDevice(type: Kind) {
+  return hasHeatPort(type) ? heatDevices[type].base : type;
+}
+
+export function parameterKey(type: Kind, name: string) {
+  const source = hasHeatPort(type) && (name === 'tau' || name === 'delaySteps')
+    ? 'ResistorWithHeatTransfer' : baseDevice(type);
+  return `editor.parameter.${source}.${name}`;
+}
+
 export function isMultibodyInterface(type: Kind) {
   return type === 'TranslationalMultibodyInterface' || type === 'RotationalMultibodyInterface';
 }
 
-export function isFourPort(type: Kind) {
-  return type === 'DCMotor' || isMultibodyInterface(type);
+const motorM = 'M-10 5V-15L0 0L10 -15V5';
+const motorSine = 'M-11 13q5 -7 11 0t11 0';
+const threePhaseMarks = {
+  PMSM: motorM + motorSine,
+  BLDC: motorM + 'M-13 13l2 4h9l4 -8h9l2 4',
+  InductionMotor: 'M-13 -15V5M-5 5V-15L4 0L13 -15V5' + motorSine,
+};
+
+export function isThreePhaseMotor(type: Kind): type is keyof typeof threePhaseMarks {
+  return type in threePhaseMarks;
+}
+
+export function isRLC(type: Kind) {
+  return type === 'DeltaConnectedLoad' || type === 'WyeConnectedLoad' || type === 'ThreePhaseRLC';
+}
+
+export function isThreePhasePower(type: Kind) {
+  return isRLC(type) || type === 'ThreePhaseVoltageSource' || type === 'ThreePhaseTransmissionLine';
+}
+
+// Controller and waveform labels distinguish line-to-line voltages and line ends.
+export function signalLabel(type: Kind, key: string) {
+  if (type === 'DeltaConnectedLoad' && /^v[abc]$/.test(key)) return 'delta_' + key;
+  if (type === 'TransmissionLine' || (type === 'ThreePhaseTransmissionLine' && !key.endsWith('2'))) {
+    return 'line_' + key;
+  }
+  return key;
+}
+
+export function hasSplitFrame(type: Kind) {
+  return type === 'DCMotor' || isThreePhaseMotor(type) || isMultibodyInterface(type);
+}
+
+// These symbols use the same square footprint with horizontal leads at the corners.
+export function hasCornerPins(type: Kind) {
+  return type === 'Transformer' || type === 'StepperMotor';
+}
+
+// Large symbols keep both captions clear of the leads.
+export function largeSymbolCaption(type: Kind, angle: number) {
+  if (hasCornerPins(type)) return angle % 180 ? 'side' : 'center';
+  if (hasSplitFrame(type)) return angle % 180 ? 'center' : 'side';
 }
 
 export const multibodyKinds = new Set<Kind>([
@@ -81,16 +172,26 @@ export const multibodyKinds = new Set<Kind>([
 // Keep both names searchable regardless of the current display language.
 export function blockNames(type: Kind) {
   const key = 'editor.block.' + type;
-  return t(key, {}, 'ja') + ' ' + t(key, {}, 'en');
+  const ja = t(key, {}, 'ja');
+  const alias = type === 'ThreePhaseVoltageSource' ? ' Three-Phase Voltage Source' : '';
+  return ja + ' ' + t(key, {}, 'en') + (ja.includes(' ') ? ' ' + ja.replaceAll(' ', '') : '') + alias;
 }
 
 const source = 'M-60 0H-27M27 0H60M-27 0a27 27 0 1 0 54 0a27 27 0 1 0 -54 0';
+const loadBox = 'M-60 0H-27M-27 -24H27V24H-27Z';
+const powerMarks: Partial<Record<Kind, string>> = {
+  DeltaConnectedLoad: 'M0 -16L17 13H-17Z',
+  WyeConnectedLoad: 'M-15 -14L0 0L15 -14M0 0V16',
+  ThreePhaseVoltageSource: 'M-15 -10q7.5 -10 15 0t15 0M-15 0q7.5 -10 15 0t15 0M-15 10q7.5 -10 15 0t15 0',
+};
+const voltageSource = source + 'M-48 -14h12m-6-6v12';
 const sine = 'M-19 0C-14 -19 -5 -19 0 0S14 19 19 0';
+const ground = 'M-60 0H-30M-30-36V36M-18-24V24M-6-12V12';
 // Positive current enters p (on the left before rotation) and exits n.
 const current = source + 'M0 -27V27M35 -7L50 0L35 7';
 const resistor = 'M-60 0h24M-36-14h72v28h-72ZM36 0h24';
 const diode = 'M-60 0H-17M-17-21 17 0-17 21ZM17-21V21M17 0H60';
-const heatLead = 'M0 -14V-60M-6 -37l6 -8 6 8';
+const amplifier = 'M-30 -32V32L30 0ZM30 0H60';
 const transfer = 'M-60 0H-34M34 0H60M-34 -22V22M34 -22V22';
 const shaft = 'M-60 0H-34M34 0H60';
 const support = 'M-60 0H-26M-26 -29V29M-26 -28l14 10m-14 2 14 10m-14 2 14 10m-14 2 14 10m-14 2 14 10';
@@ -99,6 +200,8 @@ const rotation = 'M-14 -2a14 14 0 1 1 8 15M-22 -9l8 9 8 -9';
 // Each domain occupies one column with a lead above and below the enclosure.
 const leftFrame = 'M-30 -70V-40M-30 70V40M0 -40H-60V40H0';
 const rightFrame = 'M30 -70V-40M30 70V40M0 -40H60V40H0';
+const motor = leftFrame + 'M-26 0a26 26 0 1 0 52 0a26 26 0 1 0 -52 0';
+const stepperWinding = 'h36v2' + 'a8 6 0 0 1 0 12'.repeat(3) + 'v2h-36';
 const interfaceRight = rightFrame + 'Z' +
   'M30 -20L48 -10V10L30 20L12 10V-10ZM12 -10L30 0L48 -10M30 0V20';
 // Array indices are the Body.shape values in diagram.json.
@@ -110,23 +213,47 @@ export const bodyShapes = [
   { label: 'editor.mb.sphere', size: 'editor.mb.sphereSize', hint: 'editor.mb.sphereHint',
     path: 'M-60 0H-27a27 27 0 1 0 54 0a27 27 0 1 0 -54 0M-27 0a27 9 0 0 0 54 0M0 -27a11 27 0 0 1 0 54' },
 ];
-const symbols: Record<Kind, string> = {
+const symbols: Record<ReturnType<typeof baseDevice>, string> = {
   ConstantVoltage: 'M-60 0H-6M-6-30V30M6-16V16M6 0H60M-32-16h12m-6-6v12',
   ConstantCurrent: current,
-  SineVoltage: source + sine + 'M-48 -14h12m-6-6v12',
-  PulseGenerator: source + 'M-48 -14h12m-6-6v12',
+  SineVoltage: voltageSource + sine,
+  PulseGenerator: voltageSource,
+  TriangleGenerator: voltageSource,
+  IdealOpAmp: amplifier + 'M-60 -20H-30M-60 20H-30M-24 -16H-14M-19 -21V-11',
+  Comparator: amplifier + 'M-60 0H-30M-20 8H-8V-8H4M0 16V60',
   MOSFET: 'M0 -60V-19H-20M0 60V0H-20M-10 -5L-20 0L-10 5M0 19H-20' +
     'M-20 -24V-14M-20 -5V5M-20 14V24M-29 -21V21M-60 0H-29',
-  DCMotor: leftFrame + 'M-26 0a26 26 0 1 0 52 0a26 26 0 1 0 -52 0',
+  IGBT: 'M-41 0a30 30 0 1 0 60 0a30 30 0 1 0 -60 0M-60 0H-29M-29 -15V15M-20 -18V18' +
+    'M0 -60V-22L-20 -5M-20 5L0 22V60M-14 17L-2 20L-7 9',
+  Thyristor: diode + 'M17 -11L30 -24V-60',
+  DCMotor: motor,
+  StepperMotor: 'M-60 -60' + stepperWinding + 'M-60 20' + stepperWinding +
+    'M-14 0a23 23 0 1 0 46 0a23 23 0 1 0 -46 0',
+  PMSM: motor,
+  BLDC: motor,
+  InductionMotor: motor,
+  GroundedNeutral: ground,
+  PhasePermute: loadBox + 'M27 0H60',
+  PhaseSplitter: 'M-60 0H20M-22 0L20 -30M-22 0L20 30',
+  DeltaConnectedLoad: loadBox,
+  WyeConnectedLoad: loadBox,
+  ThreePhaseRLC: 'M-60 0H-38M-38 -20H38V20H-38ZM38 0H60M-32 0h5v-7h14V7h-14V0M-13 0h6' +
+    'a5 7 0 0 1 10 0a5 7 0 0 1 10 0H19M19 -10V10M26 -10V10M26 0H32',
+  ThreePhaseTransmissionLine: loadBox + 'M27 0H60',
+  ThreePhaseVoltageSource: 'M60 0H27a27 27 0 1 0 -54 0a27 27 0 1 0 54 0',
   SineCurrent: current + sine,
   IdealClosingSwitch: 'M-60 0H-28a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M60 0H28a4 4 0 1 0 -8 0a4 4 0 1 0 8 0',
   Resistor: resistor,
-  ResistorWithHeatTransfer: resistor,
   Capacitor: 'M-60 0H-7M-7-26V26M7-26V26M7 0H60',
   Inductor: 'M-60 0H-40a10 11 0 0 1 20 0a10 11 0 0 1 20 0a10 11 0 0 1 20 0a10 11 0 0 1 20 0H60',
+  Transformer: 'M-60 -60H-24V-48' + 'a13 12 0 0 1 0 24'.repeat(4) + 'V60H-60' +
+    'M60 -60H24V-48' + 'a13 12 0 0 0 0 24'.repeat(4) + 'V60H60M24 0H60M-4 -48V48M4 -48V48',
+  TransmissionLine: 'M-60 -30H-18V-16' + 'a6 7 0 0 1 12 0'.repeat(3) +
+    'V-30H60M-60 30H60M30 -30V-4M22 -4H38M22 4H38M30 4V30',
   Diode: diode,
+  ZenerDiode: diode + 'M17 -21l11 -6M17 21l-11 6',
   IdealDiode: diode,
-  Ground: 'M-60 0H-30M-30-36V36M-18-24V24M-6-12V12',
+  Ground: ground,
   TemperatureSource: source + 'M-5 4V-12a5 5 0 0 1 10 0V4a8 8 0 1 1 -10 0M0 -4V11M9 -11h6M9 -5h4M-47 -14h12m-6 -6v12M36 -14h12',
   HeatFlowRateSource: source + 'M-17 0H17M4 -12L17 0 4 12',
   ConductiveHeatTransfer: transfer + 'M-22 -22V22M-10 -22V22M2 -22V22M14 -22V22M26 -22V22',
@@ -176,7 +303,8 @@ const symbols: Record<Kind, string> = {
 };
 
 export function isReference(type: Kind) {
-  return type === 'Ground' || type === 'ThermalReference' || type === 'TranslationalReference' || type === 'RotationalReference';
+  return type === 'Ground' || type === 'GroundedNeutral' || type === 'ThermalReference'
+    || type === 'TranslationalReference' || type === 'RotationalReference';
 }
 
 // Reference pins and the heated resistor's p pin face up at 0°.
@@ -185,35 +313,75 @@ export function symbolRotation(type: Kind, angle = 0) {
 }
 
 export function symbolViewBox(type: Kind) {
-  if (isFourPort(type)) return '-66 -80 132 160';
+  if (hasSplitFrame(type)) return '-66 -80 132 160';
+  if (hasCornerPins(type)) return '-66 -66 132 132';
   if (type === 'ResistorWithHeatTransfer') return '-40 -68 132 136';
-  if (type === 'MOSFET') return '-86 -68 132 136';
+  if (type === 'DiodeWithHeat' || type === 'ZenerDiodeWithHeat' || type === 'Thyristor') return '-66 -68 132 104';
+  if (hasHeatPort(type)) return '-66 -68 132 136';
+  if (type === 'Comparator') return '-66 -36 132 104';
+  if (type === 'MOSFET' || type === 'IGBT') return '-86 -68 132 136';
   return isReference(type) ? '-66 -68 132 72' : '-66 -36 132 72';
 }
 
 export function symbol(type: Kind, vertical = false, closed = false) {
-  const path = symbols[type];
+  const path = symbols[baseDevice(type)];
   if (type === 'IdealClosingSwitch') return path + (closed ? 'M-20 0H20' : 'M-21 -2L24 -25');
+  if (type === 'IdealOpAmp') return path + (vertical ? 'M-19 11V21' : 'M-24 16H-14');
   if (type === 'ConstantVoltage') return path + (vertical ? 'M26-22v12' : 'M20-16h12');
-  if (type === 'SineVoltage') return path + (vertical ? 'M42 -20v12' : 'M36 -14h12');
-  if (type === 'PulseGenerator') return path + (vertical
-    ? 'M42 -20v12M10 18V9H-10V-9H10V-18'
-    : 'M36 -14h12M-18 10H-9V-10H9V10H18');
+  const minus = vertical ? 'M42 -20v12' : 'M36 -14h12';
+  if (type === 'SineVoltage') return path + minus;
+  if (type === 'PulseGenerator') return path + minus + (vertical
+    ? 'M10 18V9H-10V-9H10V-18'
+    : 'M-18 10H-9V-10H9V10H18');
+  if (type === 'TriangleGenerator') return path + minus + (vertical
+    ? 'M0 -20L12 -10L-12 10L0 20'
+    : 'M-20 0L-10 -12L10 12L20 0');
   return path;
 }
 
-export function shape(type: Kind, angle: number, { mini, parameters }: { mini?: boolean; parameters?: Record<string, number> }) {
+export function shape(type: Kind, angle: number, { mini, parameters, flipped }: {
+  mini?: boolean; parameters?: Record<string, number>; flipped?: boolean;
+}) {
   const cls = mini ? '' : ' class="symbol"';
-  const path = type === 'Body' ? bodyShapes[parameters?.shape ?? 0].path
+  let path = type === 'Body' ? bodyShapes[parameters?.shape ?? 0].path
     : symbol(type, angle % 180 !== 0, parameters?.control === 1);
+  if (type === 'TransmissionLine' && parameters?.model !== 1) path += 'M-30 -30V-4M-38 -4H-22M-38 4H-22M-30 4V30';
   const body = `<path${cls} d="${path}"/>`;
-  if (type === 'ResistorWithHeatTransfer') return body + `<path class="heat-lead" d="${heatLead}"/>`;
+  if (type === 'Transformer') {
+    return body + '<g fill="var(--wire)" stroke="none"><circle cx="-31" cy="-36" r="4"/><circle cx="31" cy="-36" r="4"/></g>';
+  }
+  if (hasHeatPort(type)) return body + `<path class="heat-lead" d="${heatDevices[type].lead}"/>`;
+  const powerMark = type === 'ThreePhaseTransmissionLine'
+    ? (parameters?.model === 1 ? 'M-10 -14V14H12' : 'M-18 -12H18M-11 -12V14M11 -12V14')
+    : powerMarks[type];
+  if (powerMark) {
+    const neutral = type === 'ThreePhaseVoltageSource' ? 'M-27 0H-60' : type === 'WyeConnectedLoad' ? 'M27 0H60' : '';
+    return body + `<path${cls} transform="rotate(${angle})${flipped ? ' scale(-1 1)' : ''}" d="${powerMark}"/>`
+      + (neutral ? `<path${cls} data-domain="electrical" stroke="var(--wire)" d="${neutral}"/>` : '');
+  }
+  if (type === 'PhaseSplitter') {
+    return body + `<path${cls} data-domain="electrical" stroke="var(--wire)" d="M20 -30H60M20 0H60M20 30H60"/>`;
+  }
+  if (type === 'PhasePermute') {
+    const lines = Array.from(String(parameters?.order ?? 231), (phase, i) => {
+      const from = (Number(phase) - 2) * 14, to = (i - 1) * 14;
+      return `M-20 ${from}H-14L14 ${to}H20`;
+    }).join('');
+    return body + `<path${cls} d="${lines}"/>`;
+  }
   if (isMultibodyInterface(type)) {
     return body + `<path${cls} data-domain="multibody" stroke="var(--wire)" d="${interfaceRight}"/>`;
   }
-  if (type === 'DCMotor') {
-    // Keep the M upright as the housing rotates.
-    return body + `<path${cls} transform="rotate(${angle})" d="M-11 12V-12L0 5L11 -12V12"/>
+  if (type === 'StepperMotor') {
+    const mark = 'M-9 4V-13L0 0L9 -13V4M-10 14H-3V11H4V8H10';
+    return body + `<path${cls} transform="translate(9 0) rotate(${angle})${flipped ? ' scale(-1 1)' : ''}" d="${mark}"/>
+      <path${cls} data-domain="rotational" stroke="var(--wire)" d="M25 -16L39 -30H60M25 16L39 30H60"/>`;
+  }
+  if (type === 'DCMotor' || isThreePhaseMotor(type)) {
+    // Keep the letters upright as the housing rotates or flips.
+    const mark = type === 'DCMotor' ? 'M-11 12V-12L0 5L11 -12V12' : threePhaseMarks[type];
+    const neutral = isThreePhaseMotor(type) ? `<path${cls} data-domain="electrical" stroke="var(--wire)" d="M0 40V70"/>` : '';
+    return body + neutral + `<path${cls} transform="rotate(${angle})${flipped ? ' scale(-1 1)' : ''}" d="${mark}"/>
       <path${cls} data-domain="rotational" stroke="var(--wire)" d="${rightFrame}"/>`;
   }
   return body;

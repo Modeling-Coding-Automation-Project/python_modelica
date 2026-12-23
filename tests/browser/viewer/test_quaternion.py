@@ -3,7 +3,7 @@
 import numpy as np
 
 from tests.browser.helpers import expect
-from tests.browser.viewer.helpers import PLOTS, signal
+from tests.browser.viewer.helpers import PLOTS, filter_quantity, signal
 from tests.support.circuits import circuit
 
 
@@ -64,7 +64,7 @@ def test_quaternions_stay_together_in_every_layout(page, server):
     project = store.create("", "quaternions", data)
     store.run(project["path"], project["revision"])
     page.goto(url + "?path=quaternions")
-    page.click("#quantity [data-kind=quaternion]")
+    filter_quantity(page, "quaternion")
     expect(page.locator("#list .signal:visible")).to_have_count(2)
     page.fill("#filter", "Body1.qx")
     expect(page.locator("#list .signal:visible")).to_have_count(1)

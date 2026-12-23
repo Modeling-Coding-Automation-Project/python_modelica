@@ -45,17 +45,25 @@
       <h2><i data-icon="sliders"></i>{{ label('ui.variables') }}<span id="count"></span>{{ tool('hide-list', 'leftPanel', 'ui.hideVariables') }}</h2>
       <div class="filters">
         <label class="search"><i data-icon="search"></i><input id="filter" type="search" {{ attr('placeholder', 'ui.filter') }} {{ attr('aria-label', 'ui.filter') }} autocomplete="off"><kbd>/</kbd></label>
-        <div class="segment" id="quantity" role="group" hidden {{ attr('aria-label', 'ui.quantity') }}>
-          <button data-kind="" aria-pressed="true">{{ label('ui.all') }}</button>
-          <button data-kind="write" aria-pressed="false" {{ attr('title', 'viewer.writeParameter') }}>{{ label('editor.controller.write') }}</button>
+        <button type="button" id="quantity-toggle" popovertarget="quantity" hidden>
+          {{ label('ui.quantity') }}<strong id="quantity-summary"></strong><i data-icon="down"></i>
+        </button>
+        <div id="quantity" popover role="group" {{ attr('aria-label', 'ui.quantity') }}>
+          <label><input type="checkbox" data-kind="" checked>{{ label('ui.all') }}</label>
+          <label {{ attr('title', 'viewer.writeParameter') }}><input type="checkbox" data-kind="write">{{ label('editor.controller.write') }}</label>
         </div>
       </div>
       <div id="list"></div>
       <div class="bulk"><button id="check-all">{{ label('ui.selectVisible') }}</button><button id="clear">{{ label('ui.clearSelection') }}</button></div>
     </aside>
-    <section id="plots" {{ attr('aria-label', 'ui.waveforms') }}>
+    <section id="plots" {{ attr('aria-label', 'ui.results') }}>
       <div class="bar">
         {{ tool('show-list', 'leftPanel', 'ui.showVariables') }}
+        <div id="result-mode" class="segment" role="group" {{ attr('aria-label', 'ui.results') }} hidden>
+          <button id="show-phasors" aria-controls="phasors">{{ label('viewer.phasors') }}</button>
+          <button id="show-waveforms" aria-controls="workspace-results">{{ label('viewer.instantaneous') }}</button>
+        </div>
+        <strong id="phasor-frequency" hidden></strong>
         <label class="axis">{{ label('ui.axis') }}<select id="x-axis" {{ attr('aria-label', 'ui.axis') }}></select></label>
         <div class="divider"></div>
         <div id="layout" class="segment" role="group" {{ attr('aria-label', 'ui.layout') }}>
@@ -72,7 +80,19 @@
           <button id="measure" aria-pressed="false" {{ attr('title', 'viewer.measure') }}><i data-icon="measure"></i>{{ label('viewer.measure') }}</button>
         </div>
       </div>
-      <div id="workspace-results">
+      <section id="phasors" {{ attr('aria-label', 'viewer.phasors') }} hidden>
+        <table id="phasor-table">
+          <thead><tr>
+            <th scope="col">{{ label('viewer.block') }}</th>
+            <th scope="col">{{ label('viewer.variable') }}</th>
+            <th scope="col">{{ label('viewer.polar') }}</th>
+            <th scope="col">{{ label('viewer.rms') }}</th>
+          </tr></thead>
+          <tbody></tbody>
+        </table>
+        <p hidden>{{ label('viewer.noMatch') }}</p>
+      </section>
+      <div id="workspace-results" role="region" {{ attr('aria-label', 'ui.waveforms') }}>
         <div id="no-plot" role="status"><i data-icon="wave"></i><h2>{{ tr('ui.loadingResults') }}</h2><p></p></div>
         <div id="graphs" hidden></div>
       </div>
@@ -95,6 +115,7 @@
     <div class="divider"></div>
     <span id="duration"></span><span id="samples"></span><span id="chosen"></span>
     <span id="wheel-hint">{{ label('ui.wheel') }}</span>
+    <span id="phasor-hint" hidden>{{ label('viewer.phasorHint') }}</span>
   </footer>
   <dialog id="dialog">
     <div class="dialog-heading"><h2></h2>{{ tool('cancel-x', 'x', 'ui.close') }}</div>

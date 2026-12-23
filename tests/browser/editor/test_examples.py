@@ -8,6 +8,7 @@ import pytest
 
 from src.python_modelica.editor import Editor
 from src.python_modelica.simulations.settings import DEFAULT_SETTINGS
+from tests import ROOT
 from tests.browser.editor.helpers import MODULE
 from tests.browser.helpers import choose_example, expect, file_command
 
@@ -19,15 +20,27 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     assert page.context.pages == [page]
     expect(page.locator("#menu")).to_be_hidden()
     expect(dialog.locator("h3")).to_have_text(
-        ["電気", "熱", "並進運動", "回転運動", "マルチボディ", "複合"])
+        ["電気", "三相交流", "熱", "並進運動", "回転運動", "マルチボディ", "複合"])
     expect(dialog.locator(".electrical-examples strong")).to_have_text(
-        ["交流電源の直列RLC回路", "昇圧コンバータ"])
+        ["交流電源の直列RLC回路", "昇圧コンバータ", "三相電圧形インバータ", "LLC共振コンバータ", "サイリスタによるAC-DC変換",
+         "ステッピングモーターの制御"])
+    expect(dialog.locator(".threePhase-examples strong")).to_have_text(
+        ["PMSMの回転数制御", "BLDC 速度制御", "誘導電動機の回転数制御", "三相マトリックスコンバータ", "IEEE 39 母線システム"])
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却"])
     expect(dialog.locator(".composite-examples strong")
            ).to_have_text(["ヒートシンク", "回転型倒立振子"])
-    expect(dialog.locator(".example-nav:visible")).to_have_count(0)
+    expect(dialog.locator(".example-nav:visible")).to_have_count(2)
     for name, title, count in [
         ("rlc", "交流電源の直列RLC回路", 5), ("boost", "昇圧コンバータ", 8),
+        ("three_phase_inverter", "三相電圧形インバータ", 27),
+        ("llc", "LLC共振コンバータ", 22),
+        ("thyristor_ac_dc", "サイリスタによるAC-DC変換", 15),
+        ("stepper_motor_control", "ステッピングモーターの制御", 7),
+        ("pmsm_speed_control", "PMSMの回転数制御", 10),
+        ("bldc_speed_control", "BLDC 速度制御", 18),
+        ("induction_motor_speed_control", "誘導電動機の回転数制御", 10),
+        ("three_phase_matrix_converter", "三相マトリックスコンバータ", 28),
+        ("ieee_39_bus", "IEEE 39 母線システム", 75),
         ("cooling", "物体の冷却", 4),
         ("mass_spring", "質量とバネの振動", 5), ("torsional_spring", "回転軸のねじり振動", 5),
         ("box_drop", "直方体の落下と衝突", None), ("double_pendulum", "二重振子", None),
@@ -48,11 +61,17 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
             expect(card.locator("svg .block")).to_have_count(count)
         size = card.bounding_box()
         assert size["width"] / size["height"] == pytest.approx(4 / 3, rel=0.01)
+    thyristor = page.locator("#dialog [data-example=thyristor_ac_dc]")
+    expect(thyristor).to_have_attribute("title", "サイリスタによるAC-DC変換")
     dialog.locator("#examples-lang-toggle").click()
     dialog.locator("[data-lang=en]").click()
+    expect(thyristor).to_have_attribute("title", "Thyristor AC-DC Converter")
     expect(page.locator("#dialog-title")).to_have_text("Choose an example")
     expect(page.locator("#examples strong")).to_have_text([
-        "AC Series RLC Circuit", "Boost Converter", "Cooling an Object",
+        "AC Series RLC Circuit", "Boost Converter", "Three-Phase Voltage Source Inverter", "LLC Resonant Converter",
+        "Thyristor AC-DC Converter", "Stepper Motor Control",
+        "PMSM Speed Control", "BLDC Speed Control", "Induction Motor Speed Control", "Three-Phase Matrix Converter",
+        "IEEE 39-Bus System", "Cooling an Object",
         "Mass–Spring Oscillator", "Torsional Oscillator",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Heat Sink", "Rotary Inverted Pendulum",
     ])
@@ -111,12 +130,15 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(dialog.get_by_role("status")).to_be_hidden()
     search.fill("mass-spring")
     expect(titles).to_have_text(["Mass–Spring Oscillator"])
+    search.fill("speed control")
+    expect(headings).to_have_text(["Three-Phase AC"])
+    expect(titles).to_have_text(["PMSM Speed Control", "BLDC Speed Control", "Induction Motor Speed Control"])
     search.fill("ヒートシンク")
     expect(headings).to_have_count(0)
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
-    expect(headings).to_have_count(6)
-    expect(titles).to_have_count(10)
+    expect(headings).to_have_count(7)
+    expect(titles).to_have_count(19)
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
     titles.click()
@@ -126,7 +148,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(page.locator("[data-setting=end_time]")).to_have_value("60")
     page.click("[data-action=examples]")
     expect(search).to_have_value("")
-    expect(headings).to_have_count(6)
+    expect(headings).to_have_count(7)
 
 
 def test_example_search_resets_the_scrolled_row_and_recalculates_arrows(page):
@@ -199,6 +221,150 @@ def test_rlc_example_loads_the_ac_source_and_series_components(page):
     expect(page.locator("[data-setting=end_time]")).to_have_value("0.2")
     page.locator("#drawing .block-name", has_text="Vac1").click()
     expect(page.locator("[data-param=f]")).to_have_value("50")
+
+
+def save_and_check_controller_example(page, server, name):
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", name)
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    folder = server[0] / name
+    example = ROOT / "src/python_modelica/examples" / name
+    source = example / "diagram.json" if example.is_dir() else example.with_suffix(".json")
+    sample = json.loads(source.read_bytes())
+    assert json.loads((folder / "diagram.json").read_bytes()) == sample
+    assert sample["controller_code"].strip()
+    assert indent(sample["controller_code"], " " * 8) in (folder / "controller.py").read_text(encoding="utf-8")
+    return folder, sample
+
+
+def test_llc_example_preserves_center_tap_and_gate_drives(page, server):
+    page.click("[data-action=examples]")
+    page.fill("#example-search", "llc")
+    page.locator(".electrical-examples .example-card:visible").click()
+    expect(page.locator("#drawing .wire[data-domain=electrical]")).to_have_count(34)
+    page.locator("#drawing .block-name", has_text="Tr1").click()
+    expect(page.locator("[data-param=n]")).to_have_value("4")
+    save_and_check_controller_example(page, server, "llc")
+
+
+def test_thyristor_example_preserves_bridge_and_gate_drives(page, server):
+    page.click("[data-action=examples]")
+    row = page.locator(".electrical-examples")
+    card = row.locator("[data-example=thyristor_ac_dc]")
+    expect(card).not_to_be_in_viewport()
+    row.locator("[data-slide=next]").click()
+    expect(card).to_be_in_viewport(ratio=0.99)
+    card.click()
+    expect(page.locator("#drawing .wire[data-domain=electrical]")).to_have_count(24)
+    expect(page.locator("#drawing .controller-port.write text")).to_have_text(["I"] * 4)
+    for i in range(1, 5):
+        page.locator("#drawing .block-name", has_text=f"Th{i}").click()
+        expect(page.locator("#inspector .target-link", has_text=f"Gate{i}.n")).to_have_count(1)
+    save_and_check_controller_example(page, server, "thyristor_ac_dc")
+
+
+def test_stepper_example_has_two_independent_phase_drives(page, server):
+    page.click("[data-action=examples]")
+    page.fill("#example-search", "ステッピング")
+    page.locator(".electrical-examples .example-card:visible").click()
+    expect(page.locator("#drawing .wire[data-domain=electrical]")).to_have_count(6)
+    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(2)
+    expect(page.locator("#drawing .controller-port.write text")).to_have_text(["V", "V"])
+    page.locator("#drawing .block-name", has_text="Stepper1").click()
+    expect(page.locator("[data-param=stepAngle]")).to_have_value("1.8")
+    save_and_check_controller_example(page, server, "stepper_motor_control")
+
+
+def test_three_phase_inverter_example_preserves_pwm_drives_and_controller(page, server):
+    page.click("[data-action=examples]")
+    page.fill("#example-search", "インバータ")
+    page.locator(".electrical-examples .example-card:visible").click()
+    expect(page.locator("#drawing .subsystem .block-name")).to_have_text(
+        [f"PWM{i}" for i in range(1, 7)])
+    expect(page.locator("#drawing .subsystem .library-mark")).to_have_count(6)
+    expect(page.locator("[data-setting=time_step]")).to_have_value("0.00001")
+    expect(page.locator("[data-setting=controller_time_step]")).to_have_value("0.0001")
+    expect(page.locator("[data-setting=end_time]")).to_have_value("0.05")
+    example = ROOT / "src/python_modelica/examples/three_phase_inverter"
+    folder, sample = save_and_check_controller_example(page, server, example.name)
+    drives = [b for b in sample["blocks"] if b["type"] == "Subsystem"]
+    assert [b["library"] for b in drives] == ["./PMW_High", "./PWM_Low"] * 3
+    assert all("diagram" not in b for b in drives)
+    assert {p.parent for p in folder.rglob("diagram.json")} == {folder, folder / "PMW_High", folder / "PWM_Low"}
+    for library in ("PMW_High", "PWM_Low"):
+        expected = json.loads((example / library / "diagram.json").read_bytes())
+        assert json.loads((folder / library / "diagram.json").read_bytes()) == expected
+
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text=example.name).click()
+    page.click("#submit")
+    for drive, library in (("PWM5", "./PMW_High"), ("PWM6", "./PWM_Low")):
+        page.locator("#drawing .subsystem .block-name", has_text=drive).click()
+        expect(page.locator("#library-name")).to_have_value(library)
+        page.click("#inspector [data-action=enter-subsystem]")
+        expect(page.locator("#drawing .block-name")).to_contain_text(["DC", "Triangle", "Cmp"])
+        expect(page.locator("#drawing .wire")).to_have_count(5)
+        page.click("#subsystem-up")
+
+
+def test_matrix_converter_example_saves_one_shared_switch_library(page, server):
+    page.click("[data-action=examples]")
+    page.fill("#example-search", "マトリックス")
+    page.locator(".threePhase-examples .example-card:visible").click()
+    expect(page.locator("#drawing .subsystem .library-mark")).to_have_count(9)
+    expect(page.locator("#drawing .wire")).to_have_count(41)
+    expect(page.locator("[data-setting=controller_time_step]")).to_have_value("0.0001")
+    example = ROOT / "src/python_modelica/examples/three_phase_matrix_converter"
+    folder, sample = save_and_check_controller_example(page, server, example.name)
+    switches = [b for b in sample["blocks"] if b["type"] == "Subsystem"]
+    assert [b["library"] for b in switches] == ["./Bidirectional"] * 9
+    library = "Bidirectional/diagram.json"
+    assert json.loads((folder / library).read_bytes()) == json.loads((example / library).read_bytes())
+    page.locator("#drawing .subsystem", has_text="Sru").dblclick()
+    expect(page.locator("#drawing .wire[data-domain=thermal]")).to_have_count(2)
+    expect(page.locator("#drawing .block-name")).to_contain_text(["Q1", "Q2", "Gate", "Chip"])
+
+
+def test_pmsm_speed_control_example_preserves_wiring_and_controller(page, server):
+    page.click("[data-action=examples]")
+    page.fill("#example-search", "PMSM")
+    page.locator(".threePhase-examples .example-card:visible").click()
+    motor = page.locator('#drawing .block:has(.block-name:text-is("PMSM1"))')
+    expect(motor.locator(".controller-port.read text")).to_have_text(["phi", "w"])
+    expect(page.locator("#drawing .wire[data-domain=threePhase]")).to_have_count(2)
+    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(3)
+    expect(page.locator("[data-setting=time_step]")).to_have_value("0.0001")
+    expect(page.locator("[data-setting=controller_time_step]")).to_have_value("0.0002")
+    expect(page.locator("[data-setting=end_time]")).to_have_value("0.1")
+    save_and_check_controller_example(page, server, "pmsm_speed_control")
+
+
+def test_bldc_example_saves_bridge_and_speed_controller(page, server):
+    page.click("[data-action=examples]")
+    page.fill("#example-search", "bldc")
+    page.locator(".threePhase-examples .example-card:visible").click()
+    expect(page.locator("#drawing .controller-port.read text")).to_have_text(["phi", "w"])
+    expect(page.locator("#drawing .controller-port.write text")).to_have_text(["V", *(["control"] * 6)])
+    expect(page.locator("#drawing .wire[data-domain=threePhase]")).to_have_count(1)
+    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(3)
+    expect(page.locator("[data-setting=controller_time_step]")).to_have_value("0.0001")
+    save_and_check_controller_example(page, server, "bldc_speed_control")
+
+
+def test_induction_motor_speed_control_example_uses_three_ideal_sources(page, server):
+    page.click("[data-action=examples]")
+    page.fill("#example-search", "誘導電動機")
+    page.locator(".threePhase-examples .example-card:visible").click()
+    motor = page.locator('#drawing .block:has(.block-name:text-is("IM1"))')
+    expect(motor.locator(".controller-port.read text")).to_have_text(["w", "iAlpha", "iBeta"])
+    for phase in ("Vac1", "Vac2", "Vac3"):
+        source = page.locator(f'#drawing .block:has(.block-name:text-is("{phase}"))')
+        expect(source.locator(".controller-port.write text")).to_have_text(["V", "f", "phase"])
+    expect(page.locator("#drawing .wire[data-domain=threePhase]")).to_have_count(2)
+    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(3)
+    save_and_check_controller_example(page, server, "induction_motor_speed_control")
 
 
 @pytest.mark.parametrize("example, domain", [

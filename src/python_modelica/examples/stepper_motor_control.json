@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.0001, "end_time": 2, "controller_time_step": 0.001, "solver": "rk4"},
+  "controller_code": "# 位置指令はステップ数、速度指令はステップ毎秒で指定する。\nmode = \"position\"  # \"speed\" に変えると速度制御\nif mode == \"position\":\n    target = 10 if time < 1.0 else 0\n    rate = 20  # 1秒あたりの最大ステップ数\n    if time == 0:\n        self.position = 0\n        self.last_pulse = 0\n    pulse = int(round(time * rate, 9) + 0.5)\n    if pulse != self.last_pulse:\n        self.position += max(-1, min(1, target - self.position))\n        self.last_pulse = pulse\n    step = self.position\nelse:\n    # 10 ステップ/秒で 1 秒間進めた後、励磁を保持する。\n    rate = 10\n    step = int(round(min(time, 1.0) * rate, 9) + 0.5)\n\n# 1相励磁のフルステップ駆動。逆転時は同じ表を逆順にたどる。\nphases = ((5, 0), (0, 5), (-5, 0), (0, -5))\nPhaseA_V, PhaseB_V = phases[step % 4]",
+  "blocks": [
+    {"id":"PhaseA", "name":"PhaseA", "type":"ConstantVoltage", "x":-280, "y":80, "rotation":270, "parameters":{"V":5}, "controller":{"write":["V"]}},
+    {"id":"PhaseB", "name":"PhaseB", "type":"ConstantVoltage", "x":-280, "y":-80, "rotation":270, "parameters":{"V":0}, "controller":{"write":["V"]}},
+    {"id":"GND1", "name":"GND1", "type":"Ground", "x":-420, "y":20, "rotation":270, "parameters":{}},
+    {"id":"GND2", "name":"GND2", "type":"Ground", "x":-420, "y":-140, "rotation":270, "parameters":{}},
+    {"id":"Stepper1", "name":"Stepper1", "type":"StepperMotor", "x":0, "y":0, "rotation":0,
+      "parameters":{"Rs":5, "L":0.005, "k":0.05, "J":0.00001, "B":0.001, "stepAngle":0.031415926535897934}},
+    {"id":"RFree1", "name":"RFree1", "type":"RotationalFreeEnd", "x":250, "y":30, "rotation":0, "parameters":{}},
+    {"id":"RRef1", "name":"RRef1", "type":"RotationalReference", "x":190, "y":-130, "rotation":0, "parameters":{}}
+  ],
+  "connections": [
+    {"id":"w1", "from":{"block":"PhaseA", "pin":"p"}, "to":{"block":"Stepper1", "pin":"ap"}, "points":[{"x":-130, "y":140},{"x":-130, "y":60}]},
+    {"id":"w2", "from":{"block":"PhaseA", "pin":"n"}, "to":{"block":"Stepper1", "pin":"an"}},
+    {"id":"w3", "from":{"block":"PhaseB", "pin":"p"}, "to":{"block":"Stepper1", "pin":"bp"}},
+    {"id":"w4", "from":{"block":"PhaseB", "pin":"n"}, "to":{"block":"Stepper1", "pin":"bn"}, "points":[{"x":-130, "y":-140},{"x":-130, "y":-60}]},
+    {"id":"w5", "from":{"block":"PhaseA", "pin":"n"}, "to":{"block":"GND1", "pin":"p"}},
+    {"id":"w6", "from":{"block":"PhaseB", "pin":"n"}, "to":{"block":"GND2", "pin":"p"}},
+    {"id":"w7", "from":{"block":"Stepper1", "pin":"R"}, "to":{"block":"RFree1", "pin":"p"}},
+    {"id":"w8", "from":{"block":"Stepper1", "pin":"C"}, "to":{"block":"RRef1", "pin":"p"}, "points":[{"x":190,"y":-30}]}
+  ]
+}

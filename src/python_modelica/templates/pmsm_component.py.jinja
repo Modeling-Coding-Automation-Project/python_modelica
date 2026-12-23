@@ -1,0 +1,46 @@
+        # Amplitude-invariant Park transform, A aligned with d at zero angle.
+        theta = self.N * self.motion[0] + self.theta0
+        omega = self.N * self.motion[1]
+        c, s = sp.cos(theta), sp.sin(theta)
+        root3 = sp.sqrt(3)
+        va, vb, vc = self.phase_voltages
+        alpha_v, beta_v = (2 * va - vb - vc) / 3, (vb - vc) / root3
+        alpha_i = c * self.id - s * self.iq
+        beta_i = s * self.id + c * self.iq
+        flux_d = self.Ld * self.id + self.psiM
+        flux_q = self.Lq * self.iq
+        pairs = [
+            (self.va, va), (self.vb, vb), (self.vc, vc),
+            (self.vd, c * alpha_v + s * beta_v),
+            (self.vq, c * beta_v - s * alpha_v),
+            (self.v0, (va + vb + vc) / 3),
+            (self.ia, alpha_i + self.i0),
+            (self.ib, (root3 * beta_i - alpha_i) / 2 + self.i0),
+            (self.ic, (-root3 * beta_i - alpha_i) / 2 + self.i0),
+            (self.Te, sp.Rational(3, 2) * self.N * (self.iq * flux_d - self.id * flux_q)),
+        ]
+{% if part.open_circuit %}
+        # Open stator: the terminal voltages are the induced phase EMFs.
+        emf = omega * self.psiM
+        pairs.extend([
+            (self.id, sp.S.Zero), (self.iq, sp.S.Zero), (self.i0, sp.S.Zero),
+            (va, -s * emf),
+            (vb, (s + root3 * c) * emf / 2),
+            (vc, (s - root3 * c) * emf / 2),
+        ])
+{% if part.floating_neutral %}
+        pairs.append((self.n.v, sp.S.Zero))  # Voltage datum for the isolated stator.
+{% endif %}
+{% else %}
+        pairs.extend([
+            (self.vd, self.Rs * self.id + self.Ld * sp.diff(self.id, t) - omega * flux_q),
+            (self.vq, self.Rs * self.iq + self.Lq * sp.diff(self.iq, t) + omega * flux_d),
+{% if part.floating_neutral %}
+            # An isolated star point carries no zero-sequence current.
+            (self.i0, sp.S.Zero), (self.v0, sp.S.Zero),
+{% else %}
+            (self.v0, self.Rs * self.i0 + self.L0 * sp.diff(self.i0, t)),
+{% endif %}
+        ])
+{% endif %}
+        return pairs

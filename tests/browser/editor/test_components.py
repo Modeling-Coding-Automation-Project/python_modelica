@@ -7,6 +7,7 @@ import pytest
 
 from tests.browser.editor.helpers import load_rc, open_diagram, switch_language
 from tests.browser.helpers import expect, file_command
+from tests.browser.viewer.helpers import filter_quantity
 from tests.support.circuits import circuit
 
 
@@ -78,6 +79,79 @@ def test_controller_signals_save_as_and_run(page, server):
         np.testing.assert_allclose(result["V1_v"], [10, 10, 3, 3])
 
 
+def test_transformer_windings_center_tap_and_waveforms(page, server, place):
+    page.fill("[data-setting=end_time]", "0.002")
+    supply = place("ConstantVoltage", 110, 260, rotate=True)
+    page.fill("[data-param=V]", "12")
+    load = place("Resistor", 540, 240, rotate=True)
+    primary_ground = place("Ground", 110, 430)
+    secondary_ground = place("Ground", 435, 430)
+
+    page.fill("#search", "transformer")
+    tile = page.locator("#blocks .tile:visible")
+    expect(tile).to_have_text("変圧器")
+    expect(tile.locator(".preview .pin")).to_have_count(5)
+    expect(tile.locator(".preview circle")).to_have_count(2)  # Polarity dots
+    transformer = place("Transformer", 320, 230)
+    expect(transformer.locator(".block-name")).to_have_text("Tr1")
+    expect(transformer.locator(".block-value")).to_have_text("n = 1")
+    expect(page.locator("#inspector")).to_contain_text("センタータップ")
+    for key, location in [("p1", "-60 -60"), ("n1", "-60 60"), ("p2", "60 -60"), ("n2", "60 60"), ("ct", "60 0")]:
+        pin = transformer.locator(f"[data-pin={key}][data-domain=electrical]")
+        expect(pin).to_have_attribute("transform", f"translate({location})")
+        expect(pin.locator(".pin-label")).to_have_text(key)
+    ratio = page.locator("[data-param=n]")
+    ratio.fill("0")
+    ratio.press("Enter")
+    expect(ratio).to_have_attribute("data-error", "editor.invalid.positive")
+    ratio.fill("2")
+    ratio.press("Enter")
+    expect(transformer.locator(".block-value")).to_have_text("n = 2")
+    for key, unit in [("v1", "V"), ("i1", "A"), ("v2", "V"), ("i2", "A"), ("iCT", "A")]:
+        expect(page.locator(f"[data-initial={key}] + span")).to_have_text(unit)
+        expect(page.locator(f"[data-read={key}]")).to_have_count(1)
+        expect(page.locator(f"[data-write={key}]")).to_have_count(0)
+    page.check("[data-read=iCT]")
+    page.check("[data-write=n]")
+
+    for pin, block, target in [
+        ("p1", supply, "p"), ("n1", supply, "n"), ("n1", primary_ground, "p"),
+        ("p2", load, "p"), ("n2", load, "n"), ("ct", secondary_ground, "p"),
+    ]:
+        transformer.locator(f"[data-pin={pin}]").drag_to(block.locator(f"[data-pin={target}]"))
+    wires = page.locator("#drawing .wire .hit")
+    expect(wires).to_have_count(6)
+    transformer.locator(".block-name").click()
+    # Even at the corners, leads start horizontally before rotating.
+    for axis in (1, 0, 1, 0):
+        start, bend = wires.first.get_attribute("points").split()[:2]
+        assert start.split(",")[axis] == bend.split(",")[axis]
+        page.keyboard.press("r")
+
+    page.click("#run")
+    page.fill("#dirname", "transformer")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "transformer/result.npz", allow_pickle=False) as result:
+        np.testing.assert_allclose(result["Tr1_v2"], 6)
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    block = viewer.locator('#list [data-block="Tr1"]')
+    expect(block).to_have_attribute("data-domain", "electrical")
+    filter_quantity(viewer, "v")
+    expect(block.locator(".signal:visible small")).to_have_text(["一次電圧 [V]", "二次電圧 [V]"])
+    viewer.click("#stack")
+    for key in ("v1", "v2"):
+        block.locator(f'input[value="Tr1_{key}"]').check()
+    expect(viewer.locator(".plot-heading h3")).to_have_text("電圧 [V]")
+    filter_quantity(viewer, "i")
+    expect(block.locator(".signal:visible small")).to_have_text(["一次電流 [A]", "二次電流 [A]", "センタータップ電流 [A]"])
+    filter_quantity(viewer, "write")
+    expect(block.locator(".signal:visible small")).to_have_text("巻数比")
+    viewer.close()
+
+
 def test_pulse_generator_drives_mosfet_gate(page, server, place):
     canvas = page.locator("#canvas")
     page.fill("[data-setting=end_time]", "0.02")
@@ -127,6 +201,208 @@ def test_pulse_generator_drives_mosfet_gate(page, server, place):
         np.testing.assert_allclose(result["Q1_v"], np.where(high, 0.5, 5.5))
 
 
+def test_pulse_generator_drives_igbt_gate(page, server, place):
+    page.fill("[data-setting=end_time]", "0.009")
+    supply = place("ConstantVoltage", 100, 250, rotate=True)
+    page.fill("[data-param=V]", "11.1")
+    load = place("Resistor", 280, 110)
+    pulse = place("PulseGenerator", 320, 310, rotate=True)
+    page.fill("[data-param=V]", "10")
+    igbt = place("IGBT", 475, 250)
+    expect(page.locator("#block-name")).to_have_value("IGBT1")
+    expect(igbt.locator(".block-value")).to_have_text("Vth = 6 V")
+    for pin, offset in [("C", "0 -60"), ("G", "-60 0"), ("E", "0 60")]:
+        terminal = igbt.locator(f"[data-pin={pin}][data-domain=electrical]")
+        expect(terminal).to_have_attribute("transform", f"translate({offset})")
+        expect(terminal.locator(".pin-label")).to_have_text(pin)
+    field = page.locator("[data-param=Goff]")
+    field.fill("-1")
+    field.press("Enter")
+    expect(field).to_have_attribute("data-error", "editor.invalid.nonnegative")
+    field.fill("0")
+    ground = place("Ground", 475, 470)
+    for a, pin, b, target in [
+        (supply, "p", load, "p"), (load, "n", igbt, "C"),
+        (pulse, "p", igbt, "G"), (pulse, "n", igbt, "E"),
+        (igbt, "E", ground, "p"), (supply, "n", ground, "p"),
+    ]:
+        a.locator(f"[data-pin={pin}]").drag_to(b.locator(f"[data-pin={target}]"))
+    page.click("#run")
+    page.fill("#dirname", "igbt")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "igbt/result.npz", allow_pickle=False) as result:
+        # At 10 A the 1 Ω resistor drops 10 V and the IGBT drops 1.1 V.
+        on = result["time"] < 0.005
+        np.testing.assert_allclose(result["IGBT1_v"], np.where(on, 1.1, 11.1))
+        np.testing.assert_allclose(result["IGBT1_i"], np.where(on, 10, 0), atol=1e-12)
+        np.testing.assert_allclose(result["Pulse1_i"], 0, atol=1e-12)
+
+
+def test_zener_diode_properties_and_limits(page, place):
+    page.fill("#search", "zener")
+    expect(page.locator("#blocks .tile:visible")).to_have_text(["ツェナーダイオード", "熱出力ツェナーダイオード"])
+    device = place("ZenerDiode", 320, 250)
+    expect(device.locator(".block-name")).to_have_text("ZD1")
+    expect(device.locator(".block-value")).to_have_text("VZ = 15 V")
+    for pin, x in [("p", -60), ("n", 60)]:
+        expect(device.locator(f"[data-pin={pin}]")).to_have_attribute("transform", f"translate({x} 0)")
+    for key, unit in [("VZ", "V"), ("IZ", "A"), ("ZZ", "Ω"), ("SZ", "V/K"),
+                      ("Tj", "K"), ("Goff", "S"), ("Vf", "V"), ("Ron", "Ω")]:
+        expect(page.locator(f"[data-param={key}] + span")).to_have_text(unit)
+    for key, value, error in [("IZ", "0", "positive"), ("VZ", "0.05", "zenerKnee"),
+                              ("Goff", "0.001", "zenerKnee")]:
+        field = page.locator(f"[data-param={key}]")
+        field.fill(value)
+        field.press("Enter")
+        expect(field).to_have_attribute("data-error", f"editor.invalid.{error}")
+        field.press("Escape")
+    page.fill("[data-param=VZ]", "5.1")
+    page.press("[data-param=VZ]", "Enter")
+    expect(device.locator(".block-value")).to_have_text("VZ = 5.1 V")
+    page.fill("[data-param=SZ]", "-0.02")
+    page.press("[data-param=SZ]", "Enter")
+    temperature = page.locator("[data-param=Tj]")
+    temperature.fill("560")
+    temperature.press("Enter")
+    expect(temperature).to_have_attribute("data-error", "editor.invalid.zenerKnee")
+    temperature.press("Escape")
+    page.check("[data-read=i]")
+    page.check("[data-write=Tj]")
+    expect(device.locator(".controller-port.read")).to_have_attribute("data-signal", "i")
+    expect(device.locator(".controller-port.write")).to_have_attribute("data-signal", "Tj")
+
+
+def test_thyristor_properties_and_gate_wire_follow_rotation(page, place):
+    pulse = place("PulseGenerator", 130, 130)
+    page.fill("#search", "thyristor")
+    expect(page.locator("#blocks .tile:visible")).to_have_text("サイリスタ")
+    thyristor = place("Thyristor", 380, 320)
+    expect(page.locator("#block-name")).to_have_value("Th1")
+    expect(thyristor.locator(".block-value")).to_have_text("VDRM = 100 V")
+    for pin, offset in [("A", "-60 0"), ("K", "60 0"), ("G", "30 -60")]:
+        terminal = thyristor.locator(f"[data-pin={pin}][data-domain=electrical]")
+        expect(terminal).to_have_attribute("transform", f"translate({offset})")
+        expect(terminal.locator(".pin-label")).to_have_text(pin)
+    for key, value, error in [("VTM", "0.7", "thyristorOnVoltage"), ("IGT", "0", "positive"),
+                              ("VGT", "0.65", "thyristorGateVoltage"), ("vRef", "0.7", "thyristorGateVoltage")]:
+        field = page.locator(f"[data-param={key}]")
+        field.fill(value)
+        field.press("Enter")
+        expect(field).to_have_attribute("data-error", f"editor.invalid.{error}")
+        field.press("Escape")
+    for key, unit in [("v", "V"), ("i", "A"), ("vGK", "V"), ("iGK", "A"), ("vControl", "V")]:
+        expect(page.locator(f"[data-initial={key}] + span")).to_have_text(unit)
+        expect(page.locator(f"[data-read={key}]")).to_have_count(1)
+        expect(page.locator(f"[data-write={key}]")).to_have_count(0)
+    page.check("[data-write=IH]")
+    page.check("[data-read=iGK]")
+    expect(thyristor.locator(".controller-port.read")).to_have_attribute("data-signal", "iGK")
+    expect(thyristor.locator(".controller-port.write")).to_have_attribute("data-signal", "IH")
+    thyristor.locator("[data-pin=G]").drag_to(pulse.locator("[data-pin=p]"))
+    wire = page.locator("#drawing .wire[data-domain=electrical] .hit")
+    thyristor.locator(".block-name").click()
+    for axis in (0, 1, 0, 1):
+        start, bend = wire.get_attribute("points").split()[:2]
+        assert start.split(",")[axis] == bend.split(",")[axis]
+        page.keyboard.press("r")
+
+
+def test_triangle_generator_voltage_limits_and_waveform(page, server, place):
+    page.fill("[data-setting=end_time]", "0.008")
+    source = place("TriangleGenerator", 240, 250, rotate=True)
+    expect(page.locator("#block-name")).to_have_value("Triangle1")
+    expect(source.locator(".block-value")).to_have_text("0 … 5 V · 100 Hz")
+    for key, invalid, error in [("Vmax", "0", "voltageLimits"), ("Vmin", "6", "voltageLimits"),
+                                ("f", "0", "positive")]:
+        field = page.locator(f"[data-param={key}]")
+        field.fill(invalid)
+        field.press("Enter")
+        expect(field).to_have_attribute("data-error", f"editor.invalid.{error}")
+        field.press("Escape")
+    for key, value in [("Vmax", 6), ("Vmin", -2), ("f", 125)]:
+        page.fill(f"[data-param={key}]", str(value))
+        page.check(f"[data-write={key}]")
+    expect(source.locator(".block-value")).to_have_text("-2 … 6 V · 125 Hz")
+    load = place("Resistor", 475, 250, rotate=True)
+    page.fill("[data-param=R]", "2")
+    ground = place("Ground", 240, 470)
+    for pin in ("p", "n"):
+        source.locator(f"[data-pin={pin}]").drag_to(load.locator(f"[data-pin={pin}]"))
+    source.locator("[data-pin=n]").drag_to(ground.locator("[data-pin=p]"))
+    page.click("#run")
+    page.fill("#dirname", "triangle")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "triangle/result.npz", allow_pickle=False) as result:
+        voltage = np.array([-2, 0, 2, 4, 6, 4, 2, 0, -2])
+        np.testing.assert_allclose(result["Triangle1_v"], voltage, atol=1e-12)
+        np.testing.assert_allclose(result["R1_i"], voltage / 2, atol=1e-12)
+
+
+def test_voltage_follower_drives_comparator(page, server, place):
+    page.fill("[data-setting=end_time]", "0.009")
+    source = place("PulseGenerator", 100, 290, rotate=True)
+    ground = place("Ground", 100, 475)
+    amp = place("IdealOpAmp", 300, 220)
+    expect(amp.locator("[data-pin][data-domain=electrical]")).to_have_count(3)
+    expect(amp.locator("[data-pin=p]")).to_have_attribute("transform", "translate(-60 -20)")
+    expect(amp.locator("[data-pin=n]")).to_have_attribute("transform", "translate(-60 20)")
+    comparator = place("Comparator", 510, 220)
+    expect(comparator.locator("[data-pin][data-domain=electrical]")).to_have_count(3)
+    ratio = page.locator("[data-param=k]")
+    expect(ratio).not_to_be_editable()
+    expect(ratio).to_have_value("0.5")
+    page.fill("[data-param=Vref]", "16")
+    page.press("[data-param=Vref]", "Enter")
+    expect(page.locator("[data-param=Vref]")).to_have_attribute("data-error", "editor.invalid.comparatorVoltages")
+    expect(ratio).to_have_value("0.5")
+    page.fill("[data-param=Vref]", "2.5")
+    page.press("[data-param=Vref]", "Enter")
+    assert float(ratio.input_value()) == pytest.approx(17.5 / 30)
+    expect(comparator.locator(".block-value")).to_have_text("Vref = 2.5 V")
+    load = place("Resistor", 510, 440)
+    for a, pin, b, target in [
+        (source, "p", amp, "p"), (amp, "out", amp, "n"), (amp, "out", comparator, "p"),
+        (comparator, "out", load, "p"), (load, "n", ground, "p"), (source, "n", ground, "p"),
+    ]:
+        a.locator(f"[data-pin={pin}]").drag_to(b.locator(f"[data-pin={target}]"))
+    expect(page.locator("#drawing .wire")).to_have_count(6)
+    wires = page.locator("#drawing .wire .hit")
+    # Negative feedback turns below the amp, away from the positive input.
+    feedback = wires.nth(1).get_attribute("points").split()
+    assert max(float(p.split(",")[1]) for p in feedback) > float(feedback[-1].split(",")[1])
+    amp.locator(".block-name").click()
+    for axis in (1, 0):
+        bend, endpoint = wires.first.get_attribute("points").split()[-2:]
+        assert bend.split(",")[axis] == endpoint.split(",")[axis]
+        page.keyboard.press("r")
+    page.click("#run")
+    page.fill("#dirname", "follower")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "follower/result.npz", allow_pickle=False) as result:
+        np.testing.assert_allclose(result["OpAmp1_v"], result["Pulse1_v"])
+        np.testing.assert_allclose(result["R1_v"], np.where(result["Pulse1_v"] > 2.5, 15, -15))
+
+
+def test_comparator_reference_wire_follows_rotation(page, place):
+    comparator = place("Comparator", 300, 225)
+    ground = place("Ground", 300, 460)
+    ref = comparator.locator("[data-pin=ref]")
+    expect(ref).to_have_attribute("transform", "translate(0 60)")
+    expect(ref.locator(".pin-label")).to_have_text("ref")
+    ref.drag_to(ground.locator("[data-pin=p]"))
+    wire = page.locator("#drawing .wire[data-domain=electrical] .hit")
+    expect(wire).to_have_count(1)
+    comparator.locator(".block-name").click()
+    # The reference lead starts at the bottom and rotates with the other pins.
+    for axis in (0, 1, 0, 1):
+        start, turn = wire.get_attribute("points").split()[:2]
+        assert start.split(",")[axis] == turn.split(",")[axis]
+        page.keyboard.press("r")
+
+
 def test_four_port_side_captions_fit_between_blocks(page):
     page.set_viewport_size({"width": 1560, "height": 820})
     for kind in ("DCMotor", "TranslationalMultibodyInterface", "RotationalMultibodyInterface"):
@@ -141,13 +417,18 @@ def test_four_port_side_captions_fit_between_blocks(page):
     assert boxes[-1]["x"] + boxes[-1]["width"] <= viewport["x"] + viewport["width"]
 
 
-def test_four_port_leads_follow_rotation_and_flip(page):
+def test_split_frame_leads_follow_rotation_and_flip(page):
     failures = page.evaluate("""async () => {
         const {terminalDirection} = await import('/static/build/drawing.js');
         const failures = [];
-        for (const type of ['DCMotor', 'TranslationalMultibodyInterface', 'RotationalMultibodyInterface']) {
-            const top = ['p', type === 'DCMotor' ? 'flange' : 'frame_b'];
-            const bottom = ['n', type === 'DCMotor' ? 'support' : 'frame_a'];
+        for (const [type, top, bottom] of [
+            ['DCMotor', ['p', 'flange'], ['n', 'support']],
+            ['PMSM', ['abc', 'R'], ['abc2', 'n', 'C']],
+            ['BLDC', ['abc', 'R'], ['abc2', 'n', 'C']],
+            ['InductionMotor', ['abc', 'R'], ['abc2', 'n', 'C']],
+            ['TranslationalMultibodyInterface', ['p', 'frame_b'], ['n', 'frame_a']],
+            ['RotationalMultibodyInterface', ['p', 'frame_b'], ['n', 'frame_a']],
+        ]) {
             for (const [rotation, dx, dy] of [[0, 0, 1], [90, -1, 0], [180, 0, -1], [270, 1, 0]]) {
                 for (const flipped of [false, true]) {
                     const block = {type, rotation, flipped, x: 20, y: -40};
@@ -163,6 +444,200 @@ def test_four_port_leads_follow_rotation_and_flip(page):
         return failures;
     }""")
     assert not failures
+
+
+def test_three_phase_routing_order_and_subsystem_ports(page, place):
+    ground = place("GroundedNeutral", 110, 330)
+    permute = place("PhasePermute", 315, 185)
+    order = page.locator("select[data-param=order]")
+    expect(order).to_have_value("231")
+    assert order.locator("option").evaluate_all("options => options.map(o => o.value)") == [
+        "123", "132", "213", "231", "312", "321"]
+    expect(permute.locator(".pin-label")).to_have_text(["~123", "~231"])
+    paths = permute.locator(".symbol").last
+    original = paths.get_attribute("d")
+    order.select_option("312")
+    expect(permute.locator(".pin-label")).to_have_text(["~123", "~312"])
+    assert paths.get_attribute("d") != original
+    expect(page.locator("#inspector [data-initial], .controller-io")).to_have_count(0)
+    splitter = place("PhaseSplitter", 530, 185)
+    expect(splitter.locator("[data-pin][data-domain=electrical] .pin-label")).to_have_text(["a", "b", "c"])
+    expect(page.locator("#inspector [data-param], #inspector [data-initial], .controller-io")).to_have_count(0)
+    out = permute.locator("[data-pin=out]")
+    out.drag_to(splitter.locator("[data-pin=a]"))
+    expect(page.locator("#toast")).to_contain_text("直接接続できません")
+    expect(page.locator("#drawing .wire")).to_have_count(0)
+    out.drag_to(splitter.locator("[data-pin=abc]"))
+    ground.locator("[data-pin=abc]").drag_to(permute.locator("[data-pin=abc]"))
+    wires = page.locator("#drawing .wire[data-domain=threePhase]")
+    expect(wires).to_have_count(2)
+    color = wires.first.locator("polyline").last.evaluate("e => getComputedStyle(e).stroke")
+    expect(out.locator(".pin")).to_have_css("stroke", color)
+    expect(splitter.locator("[data-pin=a] .pin")).not_to_have_css("stroke", color)
+
+    permute.locator(".block-name").click()
+    splitter.locator(".block-name").click(modifiers=["Shift"])
+    page.keyboard.press("g")
+    group = page.locator("#drawing .subsystem")
+    expect(group.locator("[data-pin][data-domain=electrical]")).to_have_count(3)
+    expect(group.locator("[data-pin][data-domain=threePhase] .pin")).to_have_css("stroke", color)
+    expect(wires).to_have_count(1)
+    group.dblclick()
+    expect(wires).to_have_count(2)
+    page.locator("#drawing .port[data-domain=threePhase] .block-name").click()
+    expect(page.locator("[data-port-domain]")).to_have_value("threePhase")
+    with page.expect_download() as download:
+        file_command(page, "export")
+    data = json.loads(download.value.path().read_bytes())
+    inside = next(b["diagram"] for b in data["blocks"] if b["type"] == "Subsystem")
+    permute = next(b for b in inside["blocks"] if b["type"] == "PhasePermute")
+    assert permute["parameters"] == {"order": 312}
+
+
+def test_pmsm_wiring_measurements_and_waveforms(page, server, place):
+    page.fill("[data-setting=end_time]", "0.002")
+    supply = place("GroundedNeutral", 105, 255)
+    ground = place("Ground", 315, 465)
+    case = place("RotationalReference", 525, 465)
+    motor = place("PMSM", 315, 250)
+    expect(page.locator("#block-name")).to_have_value("PMSM1")
+    expect(motor.locator("[data-domain=threePhase][data-pin] .pin-label")).to_have_text(["~1", "~2"])
+    expect(motor.locator("[data-domain=rotational][data-pin] .pin-label")).to_have_text(["R", "C"])
+    expect(motor.locator("[data-domain=electrical][data-pin] .pin-label")).to_have_text("n")
+    poles = page.locator("[data-param=N]")
+    expect(poles).to_have_value("6")
+    poles.fill("1.5")
+    poles.press("Enter")
+    expect(poles).to_have_attribute("data-error", "editor.invalid.positiveInteger")
+    poles.fill("4")
+    page.fill("[data-param=theta0]", "30")
+    expect(page.locator("[data-param=theta0] + span")).to_have_text("deg")
+    expect(page.locator("[data-initial] + span")).to_have_text(["A", "A", "A", "deg", "deg/s", "N·m"])
+    page.fill("[data-initial=iq]", "2")
+    for key in ["iq", "ia", "vd", "Te"]:
+        page.check(f"[data-read={key}]")
+        expect(page.locator(f"[data-write={key}]")).to_have_count(0)
+    expect(motor.locator(".block-value")).to_have_text("N = 4")
+    motor.locator("[data-pin=abc]").drag_to(supply.locator("[data-pin=abc]"))
+    motor.locator("[data-pin=n]").drag_to(ground.locator("[data-pin=p]"))
+    motor.locator("[data-pin=C]").drag_to(case.locator("[data-pin=p]"))
+    for domain in ("threePhase", "electrical", "rotational"):
+        expect(page.locator(f"#drawing .wire[data-domain={domain}]")).to_have_count(1)
+    page.click("#run")
+    page.fill("#dirname", "pmsm")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "pmsm/result.npz", allow_pickle=False) as result:
+        assert result["PMSM1_ia"][0] == pytest.approx(-1)
+        assert result["PMSM1_Te"][0] == pytest.approx(0.36)
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    block = viewer.locator('#list [data-block="PMSM1"]')
+    expect(block).to_have_attribute("data-domain", "threePhase")
+    expect(block.locator(".signal small")).to_have_text([
+        "d 軸電流 [A]", "q 軸電流 [A]", "零相電流 [A]", "a 相電流 [A]", "b 相電流 [A]", "c 相電流 [A]",
+        "a 相電圧 [V]", "b 相電圧 [V]", "c 相電圧 [V]", "d 軸電圧 [V]", "q 軸電圧 [V]", "零相電圧 [V]",
+        "電磁トルク [N·m]", "相対角度 [rad]", "相対角速度 [rad/s]", "トルク [N·m]",
+    ])
+    viewer.click("#stack")
+    viewer.check('#list input[value="PMSM1_ia"]')
+    viewer.check('#list input[value="PMSM1_ib"]')
+    expect(viewer.locator(".plot-heading h3")).to_have_text("電流 [A]")
+    viewer.uncheck('#list input[value="PMSM1_ia"]')
+    viewer.uncheck('#list input[value="PMSM1_ib"]')
+    viewer.fill("#filter", "電磁トルク")
+    expect(block.locator(".signal:visible small")).to_have_text("電磁トルク [N·m]")
+    viewer.check('#list input[value="PMSM1_Te"]')
+    expect(viewer.locator(".legend")).to_have_text("PMSM1.Te")
+    viewer.close()
+
+
+def test_bldc_back_emf_measurements_and_waveforms(page, server, place):
+    page.fill("[data-setting=end_time]", "0.002")
+    supply = place("GroundedNeutral", 105, 255)
+    ground = place("Ground", 315, 465)
+    case = place("RotationalReference", 525, 465)
+    motor = place("BLDC", 315, 250)
+    expect(page.locator("#block-name")).to_have_value("BLDC1")
+    expect(motor.locator(".block-value")).to_have_text("N = 2")
+    expect(motor.locator("[data-domain=threePhase][data-pin] .pin-label")).to_have_text(["~1", "~2"])
+    expect(motor.locator("[data-domain=rotational][data-pin] .pin-label")).to_have_text(["R", "C"])
+    expect(page.locator("[data-param=k] + span")).to_have_text("N·m/A")
+    expect(page.locator("[data-param=theta0] + span")).to_have_text("deg")
+    expect(page.locator("[data-initial] + span")).to_have_text(["A", "A", "A", "deg", "deg/s", "N·m"])
+    page.fill("[data-param=theta0]", "30")
+    page.fill("[data-initial=w]", "180")
+    for key in ("iAlpha", "iBeta", "i0", "vAlpha", "vBeta", "v0", "Te", "ea", "eb", "ec"):
+        expect(page.locator(f"[data-read={key}]")).to_have_count(1)
+        expect(page.locator(f"[data-write={key}]")).to_have_count(0)
+    page.check("[data-read=ea]")
+    motor.locator("[data-pin=abc]").drag_to(supply.locator("[data-pin=abc]"))
+    motor.locator("[data-pin=n]").drag_to(ground.locator("[data-pin=p]"))
+    motor.locator("[data-pin=C]").drag_to(case.locator("[data-pin=p]"))
+    page.click("#run")
+    page.fill("#dirname", "bldc")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "bldc/result.npz", allow_pickle=False) as result:
+        peak = max(abs(result[f"BLDC1_e{phase}"][0]) for phase in "abc")
+        assert peak == pytest.approx(0.05 * np.pi)
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    block = viewer.locator('#list [data-block="BLDC1"]')
+    expect(block).to_have_attribute("data-domain", "threePhase")
+    viewer.fill("#filter", "逆起電力")
+    expect(block.locator(".signal:visible small")).to_have_text(["a 相逆起電力 [V]", "b 相逆起電力 [V]", "c 相逆起電力 [V]"])
+    viewer.click("#stack")
+    for phase in "abc":
+        block.locator(f'input[value="BLDC1_e{phase}"]').check()
+    expect(viewer.locator(".plot-heading h3")).to_have_text("電圧 [V]")
+    viewer.close()
+
+
+def test_induction_motor_initial_states_and_flux_waveforms(page, server, place):
+    page.fill("[data-setting=end_time]", "0.002")
+    supply = place("GroundedNeutral", 105, 255)
+    ground = place("Ground", 315, 465)
+    case = place("RotationalReference", 525, 465)
+    motor = place("InductionMotor", 315, 250)
+    expect(page.locator("#block-name")).to_have_value("IM1")
+    expect(motor.locator("[data-domain=threePhase][data-pin] .pin-label")).to_have_text(["~1", "~2"])
+    expect(motor.locator("[data-domain=rotational][data-pin] .pin-label")).to_have_text(["R", "C"])
+    expect(motor.locator("[data-domain=electrical][data-pin] .pin-label")).to_have_text("n")
+    for key, unit in {"Rs": "Ω", "Rr": "Ω", "Lls": "H", "Llr": "H", "Lm": "H"}.items():
+        expect(page.locator(f"[data-param={key}] + span")).to_have_text(unit)
+    for key in ("psiAlpha", "psiBeta"):
+        expect(page.locator(f"[data-initial={key}] + span")).to_have_text("Wb")
+    page.fill("[data-initial=iBeta]", "2")
+    page.fill("[data-initial=psiAlpha]", "0.12")
+    for key in ("iBeta", "psiAlpha", "ia", "vAlpha", "Te"):
+        page.check(f"[data-read={key}]")
+        expect(page.locator(f"[data-write={key}]")).to_have_count(0)
+    motor.locator("[data-pin=abc]").drag_to(supply.locator("[data-pin=abc]"))
+    motor.locator("[data-pin=n]").drag_to(ground.locator("[data-pin=p]"))
+    motor.locator("[data-pin=C]").drag_to(case.locator("[data-pin=p]"))
+    page.click("#run")
+    page.fill("#dirname", "induction")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "induction/result.npz", allow_pickle=False) as result:
+        assert result["IM1_psiAlpha"][0] == pytest.approx(0.12)
+        assert result["IM1_iBeta"][0] == pytest.approx(2)
+        assert result["IM1_Te"][0] > 0
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    block = viewer.locator('#list [data-block="IM1"]')
+    expect(block).to_have_attribute("data-domain", "threePhase")
+    filter_quantity(viewer, "flux")
+    expect(block.locator(".signal:visible")).to_have_count(2)
+    viewer.click("#stack")
+    for key in ("psiAlpha", "psiBeta"):
+        block.locator(f'input[value="IM1_{key}"]').check()
+    expect(viewer.locator(".plot-heading h3")).to_have_text("鎖交磁束 [Wb]")
+    viewer.close()
 
 
 def test_edit_drive_delays_in_legacy_diagram(page, server):
@@ -211,6 +686,55 @@ def test_edit_drive_delays_in_legacy_diagram(page, server):
         page.click(f'#drawing [data-id="{block["id"]}"] .block-name')
         expect(page.locator("[data-param=timeConstant]")).to_have_value("0.025")
         expect(page.locator("[data-param=delaySteps]")).to_have_value("2")
+
+
+def test_stepper_motor_wiring_step_angle_and_waveforms(page, server, place):
+    page.fill("[data-setting=time_step]", "0.0001")
+    page.fill("[data-setting=end_time]", "0.002")
+    supply = place("ConstantVoltage", 110, 300, rotate=True)
+    ground = place("Ground", 110, 470)
+    case = place("RotationalReference", 525, 465)
+    page.fill("#search", "ステッピングモータ")
+    expect(page.locator("#blocks .tile:visible")).to_have_text("ステッピング モーター")
+    motor = place("StepperMotor", 325, 250)
+    expect(motor.locator(".block-name")).to_have_text("Stepper1")
+    expect(motor.locator(".block-value")).to_have_text("1.8 deg")
+    expect(motor.locator("[data-domain=electrical][data-pin] .pin-label")).to_have_text(["A+", "A−", "B+", "B−"])
+    expect(motor.locator("[data-domain=rotational][data-pin] .pin-label")).to_have_text(["R", "C"])
+    angle = page.locator("[data-param=stepAngle]")
+    expect(angle).to_have_value("1.8")
+    expect(page.locator("[data-param=stepAngle] + span")).to_have_text("deg")
+    angle.fill("0.9")
+    angle.press("Enter")
+    expect(motor.locator(".block-value")).to_have_text("0.9 deg")
+    expect(page.locator("[data-initial] + span")).to_have_text(["A", "A", "deg", "deg/s", "N·m"])
+    for key in ("ia", "ib", "va", "vb", "Te", "phi", "w", "tau"):
+        expect(page.locator(f"[data-read={key}]")).to_have_count(1)
+        expect(page.locator(f"[data-write={key}]")).to_have_count(0)
+    page.check("[data-read=Te]")
+    page.check("[data-read=phi]")
+    motor.locator("[data-pin=C]").drag_to(case.locator("[data-pin=p]"))
+    for pin in ("p", "n"):
+        motor.locator(f"[data-pin=b{pin}]").drag_to(supply.locator(f"[data-pin={pin}]"))
+    supply.locator("[data-pin=n]").drag_to(ground.locator("[data-pin=p]"))
+    page.click("#run")
+    page.fill("#dirname", "stepper")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    diagram = json.loads((server[0] / "stepper/diagram.json").read_bytes())
+    assert diagram["blocks"][-1]["parameters"]["stepAngle"] == pytest.approx(np.deg2rad(0.9))
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    block = viewer.locator('#list [data-block="Stepper1"]')
+    expect(block).to_have_attribute("data-domain", "electrical")
+    expect(block.locator(".signal small")).to_have_text([
+        "a 相電流 [A]", "b 相電流 [A]", "a 相電圧 [V]", "b 相電圧 [V]", "電磁トルク [N·m]",
+        "相対角度 [rad]", "相対角速度 [rad/s]", "トルク [N·m]",
+    ])
+    viewer.check('#list input[value="Stepper1_Te"]')
+    expect(viewer.locator(".legend")).to_have_text("Stepper1.Te")
+    viewer.close()
 
 
 def test_dc_motor_locked_shaft_and_reaction_torque(page, server, place):
@@ -351,6 +875,44 @@ def test_sources_and_switch_round_trip_and_control(page, server, place):
     viewer.check('#list input[value="Iac1_i"]')
     expect(viewer.locator(".legend")).to_have_text("Iac1.i")
     viewer.close()
+
+
+@pytest.mark.parametrize("kind,pins,value,heat_offset", [
+    ("DiodeWithHeat", ["p", "n"], "Vt = 0.04 V", "0 -60"),
+    ("ZenerDiodeWithHeat", ["p", "n"], "VZ = 15 V", "0 -60"),
+    ("MOSFETWithHeat", ["D", "G", "S"], "Vth = 2.5 V", "60 0"),
+    ("IGBTWithHeat", ["C", "G", "E"], "Vth = 6 V", "60 0"),
+    ("ThyristorWithHeat", ["A", "G", "K"], "VDRM = 100 V", "0 60"),
+])
+def test_semiconductor_heat_port(page, place, kind, pins, value, heat_offset):
+    mass = place("ThermalMass", 520, 340)
+    device = place(kind, 180, 260)
+    expect(device.locator(".block-value")).to_have_text(value)
+    contacts = device.locator("[data-pin][data-domain=electrical]")
+    assert [pin.get_attribute("data-pin") for pin in contacts.all()] == pins
+    heat = device.locator("[data-pin=heatPort][data-domain=thermal]")
+    expect(heat).to_have_attribute("transform", f"translate({heat_offset})")
+    expect(device.locator(".heat-lead")).to_have_count(1)
+    expect(page.locator("[data-initial=Q_flow] + span")).to_have_text("W")
+    expect(page.locator("[data-initial=T] + span")).to_have_text("K")
+    expect(page.locator("[data-write=delaySteps]")).to_have_count(0)
+    page.fill("[data-param=delaySteps]", "3")
+    page.check("[data-read=T]")
+    page.check("[data-write=tau]")
+    if kind == "ThyristorWithHeat":
+        field = page.locator("[data-param=VGT]")
+        field.fill("0.65")
+        field.press("Enter")
+        expect(field).to_have_attribute("data-error", "editor.invalid.thyristorGateVoltage")
+        field.press("Escape")
+    heat.drag_to(mass.locator("[data-pin=p]"))
+    wire = page.locator("#drawing .wire[data-domain=thermal] .hit")
+    device.locator(".block-name").click()
+    expect(page.locator(".connection[data-domain=thermal] .target-link")).to_have_text("Mass1.p")
+    expect(page.locator("[data-param=delaySteps]")).to_have_value("3")
+    start = wire.get_attribute("points").split()[0]
+    page.keyboard.press("r")
+    assert wire.get_attribute("points").split()[0] != start
 
 
 def test_thermal_connections_rotation_and_round_trip(page, server):

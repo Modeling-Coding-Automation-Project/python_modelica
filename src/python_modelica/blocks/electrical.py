@@ -1,26 +1,54 @@
 """Physical component catalog and the version 1 diagram format."""
 
 import keyword
+import math
 import re
 from textwrap import dedent, indent
 
 from ..i18n import tr
+from ..libraries import check_library_name, split_diagram
 from ..simulations.settings import validate_settings
-from ..validation import check_fields, check_number
-from . import multibody
+from ..validation import check_fields, check_number, validate_camera
+from . import multibody, power
 
 
 VARIABLE_UNITS = {
     "electrical": {"v": "V", "i": "A"},
+    "threePhase": {},  # A bundle of electrical pins has no scalar branch variables.
     "thermal": {"T": "K", "Q_flow": "W"},
     "translational": {"s": "m", "v": "m/s", "f": "N"},
     "rotational": {"phi": "rad", "w": "rad/s", "tau": "N·m"},
     "multibody": {},  # A 3D frame's coordinates depend on the component.
 }
+TRANSFORMER_SIGNALS = {"v1": "V", "i1": "A", "v2": "V", "i2": "A", "iCT": "A"}
+THYRISTOR_SIGNALS = {"v": "V", "i": "A", "vGK": "V", "iGK": "A", "vControl": "V"}
+THREE_PHASE_ROUTING = ("GroundedNeutral", "PhasePermute", "PhaseSplitter")
+AC_MOTOR_STATES = {
+    "StepperMotor": {"ia": "A", "ib": "A"},
+    "PMSM": dict.fromkeys(("id", "iq", "i0"), "A"),
+    "BLDC": dict.fromkeys(("iAlpha", "iBeta", "i0"), "A"),
+    "InductionMotor": {"iAlpha": "A", "iBeta": "A", "i0": "A", "psiAlpha": "Wb", "psiBeta": "Wb"},
+}
+_PHASE_SIGNALS = {
+    "ia": "A", "ib": "A", "ic": "A",
+    "va": "V", "vb": "V", "vc": "V",
+}
+AC_MOTOR_MEASUREMENTS = {
+    "StepperMotor": {"va": "V", "vb": "V", "Te": "N·m"},
+    "PMSM": {**_PHASE_SIGNALS, "vd": "V", "vq": "V", "v0": "V", "Te": "N·m"},
+    "BLDC": {**_PHASE_SIGNALS, "vAlpha": "V", "vBeta": "V", "v0": "V", "Te": "N·m",
+             "ea": "V", "eb": "V", "ec": "V"},
+    "InductionMotor": {**_PHASE_SIGNALS, "vAlpha": "V", "vBeta": "V", "v0": "V", "Te": "N·m"},
+}
 HARD_STOPS = ("TranslationalHardStop", "RotationalHardStop")
 DISPLAY_UNITS = {"rad": "deg", "rad/s": "deg/s"}
 _DRIVES = {"DCMotor", *multibody.INTERFACES}
 _DELAY_KEYS = {"timeConstant", "delaySteps"}
+
+
+def electrical_model(kind):
+    """The optional thermal output does not change a device's electrical law."""
+    return "Resistor" if kind == "ResistorWithHeatTransfer" else kind.removesuffix("WithHeat")
 
 
 def _parameter(kind, name, unit, default, validation=None):
@@ -33,26 +61,52 @@ def _parameter(kind, name, unit, default, validation=None):
     return parameter
 
 
-def _component(package, kind, prefix, *parameters, pins=("p", "n")):
+def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=False):
     # Translational and rotational flanges are distinct connection domains.
-    domain = package.removeprefix("Mechanics.").partition(".")[0].lower()
+    category = package.removeprefix("Mechanics.").partition(".")[0]
+    domain = "threePhase" if category == "ThreePhase" else category.lower()
     domains = dict.fromkeys(pins, domain)
-    if kind == "ResistorWithHeatTransfer":
-        domains["heatPort"] = "thermal"
-    elif kind == "DCMotor":
+    if kind == "DCMotor":
         domains.update(flange="rotational", support="rotational")
+    elif kind == "StepperMotor":
+        domains.update(R="rotational", C="rotational")
+    elif kind in AC_MOTOR_STATES:
+        domains.update(abc="threePhase", n="electrical", R="rotational", C="rotational", abc2="threePhase")
+    elif kind in (power.SOURCE, "WyeConnectedLoad"):
+        domains.update(n="electrical")
+    elif kind == "PhaseSplitter":
+        domains.update(a="electrical", b="electrical", c="electrical")
     elif kind in multibody.INTERFACES:
         domains.update(frame_b="multibody", frame_a="multibody")
     if kind in _DRIVES:
         # tau is already the mechanical torque signal.
         parameters += (("timeConstant", "s", 0, "nonnegative"), ("delaySteps", "", 0, "delaySteps"))
-    initial = {key: 0 for d in domains.values() for key in VARIABLE_UNITS[d]}
-    if domain == "multibody":
+    if kind in THREE_PHASE_ROUTING or kind in power.MEASUREMENTS:
+        initial = power.INITIAL.copy() if kind in power.RLC else {}
+    elif kind == "Transformer":
+        initial = dict.fromkeys(TRANSFORMER_SIGNALS, 0)
+    elif kind == "Thyristor":
+        initial = dict.fromkeys(THYRISTOR_SIGNALS, 0)
+    elif kind in AC_MOTOR_STATES:
+        initial = dict.fromkeys((*AC_MOTOR_STATES[kind], *VARIABLE_UNITS["rotational"]), 0)
+    elif domain == "multibody":
         initial = dict.fromkeys(multibody.VARIABLES[kind], 0)
         if "qw" in initial:
             initial["qw"] = 1
+    else:
+        initial = {key: 0 for d in domains.values() for key in VARIABLE_UNITS[d]}
     if kind == "ThermalMass":
         initial["T"] = 293.15
+    fields = [_parameter(kind, *parameter) for parameter in parameters]
+    if with_heat:
+        domains["heatPort"] = "thermal"
+        initial.update(dict.fromkeys(VARIABLE_UNITS["thermal"], 0))
+        fields.extend((
+            _parameter("ResistorWithHeatTransfer", "tau", "s", 0, "nonnegative"),
+            _parameter("ResistorWithHeatTransfer", "delaySteps", "", 0, "delaySteps"),
+        ))
+        kind = "ResistorWithHeatTransfer" if kind == "Resistor" else kind + "WithHeat"
+        prefix += "heat"
     return {
         "type": kind,
         "modelicaClass": f"Modelica.{package}.{kind}",
@@ -60,8 +114,16 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n")):
         "pins": list(domains),
         "pinDomains": domains,
         "initial": initial,
-        "parameters": [_parameter(kind, *parameter) for parameter in parameters],
+        "parameters": fields,
+        **({"measurements": power.MEASUREMENTS[kind]} if kind in power.MEASUREMENTS else {}),
     }
+
+
+def _semiconductor(kind, prefix, *parameters, pins=("p", "n")):
+    """Share the electrical terminals, characteristics and limits of each pair."""
+    for with_heat in (False, True):
+        yield _component("Electrical.SemiconductorsAndConverters", kind, prefix, *parameters,
+                         pins=pins, with_heat=with_heat)
 
 
 # The editor uses this order for the library tree.
@@ -70,39 +132,84 @@ CATALOG = [
     _component("Electrical.Analog.Basic", "Resistor", "R", ("R", "Ω", 1)),
     _component("Electrical.Analog.Basic", "Capacitor", "C", ("C", "F", 1, "nonnegative")),
     _component("Electrical.Analog.Basic", "Inductor", "L", ("L", "H", 1, "nonnegative")),
+    power.line(_component, False),
+    _component("Electrical.Analog.Basic", "Transformer", "Tr", ("n", "", 1, "positive"),
+               pins=("p1", "n1", "p2", "n2", "ct")),
+    _component("Electrical.Analog.Basic", "Resistor", "R", ("R", "Ω", 1, "nonnegative"), with_heat=True),
+    _component("Electrical.Analog.Basic", "IdealDiode", "Did"),
     _component(
-        "Electrical.Analog.Basic", "ResistorWithHeatTransfer", "Rheat",
-        ("R", "Ω", 1, "nonnegative"), ("tau", "s", 0, "nonnegative"),
-        ("delaySteps", "", 0, "delaySteps"),
-    ),
-    _component("Electrical.Analog.Ideal", "IdealDiode", "Did"),
-    _component(
-        "Electrical.Analog.Ideal", "IdealClosingSwitch", "SW",
+        "Electrical.Analog.Basic", "IdealClosingSwitch", "SW",
         ("control", "", 0, "control"), ("Ron", "Ω", 1e-5, "nonnegative"),
         ("Goff", "S", 1e-5, "nonnegative"),
     ),
-    _component(
-        "Electrical.Analog.Semiconductors", "Diode", "D",
-        ("Ids", "A", 1e-6, "nonnegative"),
-        ("Vt", "V", 0.04, "positive"),
-        ("Maxexp", "", 15, "positive"),
-        ("R", "Ω", 1e8, "positive"),
-    ),
+    _component("Electrical.Analog.Basic", "IdealOpAmp", "OpAmp", pins=("p", "n", "out")),
     _component("Electrical.Analog.Sources", "ConstantVoltage", "V", ("V", "V", 1)),
     _component("Electrical.Analog.Sources", "SineVoltage", "Vac",
                ("V", "V", 1), ("f", "Hz", 1), ("phase", "rad", 0)),
     _component("Electrical.Analog.Sources", "PulseGenerator", "Pulse",
                ("V", "V", 5, "nonnegative"), ("f", "Hz", 100, "positive"),
                ("duty", "", 0.5, "duty")),
+    _component("Electrical.Analog.Sources", "TriangleGenerator", "Triangle",
+               ("Vmax", "V", 5), ("Vmin", "V", 0), ("f", "Hz", 100, "positive")),
     _component("Electrical.Analog.Sources", "ConstantCurrent", "I", ("I", "A", 1)),
     _component("Electrical.Analog.Sources", "SineCurrent", "Iac",
                ("I", "A", 1), ("f", "Hz", 1), ("phase", "rad", 0)),
-    _component("Electrical.SemiconductorsAndConverters", "MOSFET", "Q",
-               ("Vth", "V", 2.5, "nonnegative"), ("Ron", "Ω", 0.01, "positive"),
-               ("Goff", "S", 1e-8, "nonnegative"), pins=("D", "G", "S")),
+    _component("Electrical.Analog.Circuits", "Comparator", "Cmp",
+               ("Vref", "V", 0), ("Vps", "V", 15), ("Vns", "V", -15),
+               ("R", "Ω", 1000, "positive"), ("Vin", "V", 5, "nonnegative"),
+               ("f", "Hz", 10, "positive"), pins=("p", "out", "ref")),
+    *_semiconductor("Diode", "D",
+                    ("Ids", "A", 1e-6, "nonnegative"), ("Vt", "V", 0.04, "positive"),
+                    ("Maxexp", "", 15, "positive"), ("R", "Ω", 1e8, "positive")),
+    *_semiconductor("ZenerDiode", "ZD",
+                    ("VZ", "V", 15, "positive"), ("IZ", "A", 0.005, "positive"),
+                    ("ZZ", "Ω", 10, "positive"), ("SZ", "V/K", 0.013),
+                    ("Tj", "K", 298.15, "nonnegative"), ("Goff", "S", 3e-9, "nonnegative"),
+                    ("Vf", "V", 0.7, "nonnegative"), ("Ron", "Ω", 1, "positive")),
+    *_semiconductor("MOSFET", "Q",
+                    ("Vth", "V", 2.5, "nonnegative"), ("Ron", "Ω", 0.01, "positive"),
+                    ("Goff", "S", 1e-8, "nonnegative"), pins=("D", "G", "S")),
+    *_semiconductor("IGBT", "IGBT",
+                    ("Vth", "V", 6, "nonnegative"), ("Goff", "S", 1e-5, "nonnegative"),
+                    pins=("C", "G", "E")),
+    *_semiconductor("Thyristor", "Th",
+                    ("VDRM", "V", 100, "positive"), ("VRRM", "V", 100, "positive"),
+                    ("VTM", "V", 1.7, "positive"), ("IH", "A", 0.006, "positive"),
+                    ("ITM", "A", 25, "positive"), ("VGT", "V", 0.7, "positive"),
+                    ("IGT", "A", 0.005, "positive"), ("TON", "s", 1e-6, "positive"),
+                    ("TOFF", "s", 15e-6, "positive"), ("Vt", "V", 0.04, "positive"),
+                    ("Nbv", "", 0.74, "positive"), ("vRef", "V", 0.65, "positive"),
+                    pins=("A", "G", "K")),
     _component("Electrical.Servomechanisms", "DCMotor", "Motor",
                ("R", "Ω", 10, "nonnegative"), ("L", "H", 0.2, "positive"),
                ("k", "N·m/A", 1), ("J", "kg·m²", 1, "positive")),
+    _component("Electrical.Servomechanisms", "StepperMotor", "Stepper",
+               ("Rs", "Ω", 5, "nonnegative"), ("L", "H", 0.005, "positive"),
+               ("k", "N·m/A", 0.05, "nonnegative"), ("J", "kg·m²", 1e-5, "positive"),
+               ("B", "N·m·s/rad", 0.001, "nonnegative"), ("stepAngle", "rad", math.pi / 100, "positive"),
+               pins=("ap", "an", "bp", "bn")),
+    _component("ThreePhase.Basic", "GroundedNeutral", "GroundedNeutral", pins=("abc",)),
+    _component("ThreePhase.Basic", "PhasePermute", "PhasePermute",
+               ("order", "", 231, "phaseOrder"), pins=("abc", "out")),
+    _component("ThreePhase.Basic", "PhaseSplitter", "PhaseSplitter", pins=("abc",)),
+    *power.components(_component),
+    _component("ThreePhase.Electromechanical", "PMSM", "PMSM",
+               ("N", "", 6, "positiveInteger"), ("psiM", "Wb", 0.03, "nonnegative"),
+               ("Ld", "H", 0.00022, "positive"), ("Lq", "H", 0.00022, "positive"),
+               ("L0", "H", 0.00016, "positive"), ("Rs", "Ω", 0.013, "nonnegative"),
+               ("J", "kg·m²", 0.01, "nonnegative"), ("B", "N·m·s/rad", 0, "nonnegative"),
+               ("theta0", "rad", 0), pins=("abc", "n")),
+    _component("ThreePhase.Electromechanical", "BLDC", "BLDC",
+               ("N", "", 2, "positiveInteger"), ("Rs", "Ω", 0.5, "nonnegative"),
+               ("L", "H", 0.001, "positive"), ("k", "N·m/A", 0.05, "nonnegative"),
+               ("J", "kg·m²", 0.0002, "positive"), ("B", "N·m·s/rad", 0.0002, "nonnegative"),
+               ("theta0", "rad", 0), pins=("abc", "n")),
+    _component("ThreePhase.Electromechanical", "InductionMotor", "IM",
+               ("N", "", 2, "positiveInteger"), ("Rs", "Ω", 1.2, "nonnegative"),
+               ("Rr", "Ω", 1, "positive"), ("Lls", "H", 0.005, "positive"),
+               ("Llr", "H", 0.005, "positive"), ("Lm", "H", 0.12, "positive"),
+               ("J", "kg·m²", 0.01, "nonnegative"), ("B", "N·m·s/rad", 0.001, "nonnegative"),
+               pins=("abc", "n")),
     _component("Thermal.HeatTransfer.Sources", "TemperatureSource", "Tsrc", ("T0", "K", 293.15)),
     _component("Thermal.HeatTransfer.Sources", "HeatFlowRateSource", "Qsrc", ("Q0", "W", 1)),
     _component("Thermal.HeatTransfer.Components", "ConductiveHeatTransfer", "Cond",
@@ -212,8 +319,18 @@ def validate_parameters(kind, name, params):
                  optional=optional)
     for key, value in params.items():
         validate_parameter(kind, name, key, value)
+    if kind in power.MEASUREMENTS:
+        power.validate(kind, name, params)
     if kind in HARD_STOPS:
         validate_stop_bounds(name, params["lower"], params["upper"])
+    if kind == "TriangleGenerator":
+        validate_voltage_limits(name, params["Vmin"], params["Vmax"])
+    if kind == "Comparator":
+        validate_comparator_voltages(name, params["Vns"], params["Vref"], params["Vps"])
+    if electrical_model(kind) == "ZenerDiode":
+        validate_zener(name, *(params[key] for key in ZENER_LIMIT_KEYS))
+    if electrical_model(kind) == "Thyristor":
+        validate_gate_voltages(name, params["vRef"], params["VGT"])
     if kind in multibody.VARIABLES or kind in multibody.INTERFACES:
         multibody.validate_geometry(kind, name, params)
 
@@ -223,10 +340,37 @@ def validate_stop_bounds(name, lower, upper):
         raise ValueError(tr("server.hardStopBounds", name=name))
 
 
+def validate_voltage_limits(name, lower, upper):
+    if lower >= upper:
+        raise ValueError(tr("server.voltageLimits", name=name))
+
+
+def validate_comparator_voltages(name, negative, reference, positive):
+    if negative >= positive or not negative <= reference <= positive:
+        raise ValueError(tr("server.comparatorVoltages", name=name))
+
+
+ZENER_LIMIT_KEYS = ("VZ", "IZ", "ZZ", "SZ", "Tj", "Goff")
+
+
+def validate_zener(name, vz, iz, zz, sz, temperature, leakage):
+    # The leakage and breakdown lines must intersect between zero and the test voltage.
+    voltage = vz + sz * (temperature - 298.15)
+    if not (math.isfinite(voltage) and voltage > iz * zz and iz > leakage * voltage):
+        raise ValueError(tr("server.zenerKnee", name=name))
+
+
+def validate_gate_voltages(name, reference, trigger):
+    if reference >= trigger:
+        raise ValueError(tr("server.gateVoltages", name=name))
+
+
 def validate_parameter(kind, name, key, value):
     """Apply the same limits on save and on controller writes."""
     check_number(value, tr("server.parameter", name=name, field=key))
     rule = _PARAMETERS[kind][key]
+    if electrical_model(kind) == "Thyristor" and key == "VTM" and value <= 0.7:
+        raise ValueError(tr("server.thyristorVoltage", name=name))
     if rule == "rgb" and (not 0 <= value <= 255 or int(value) != value):
         raise ValueError(tr("server.rgbChannel", name=name, key=key))
     if rule == "shape" and value not in multibody.SHAPES:
@@ -239,6 +383,14 @@ def validate_parameter(kind, name, key, value):
         raise ValueError(tr("server.duty", name=name))
     if rule == "delaySteps" and (type(value) is not int or value < 0):
         raise ValueError(tr("server.delaySteps", name=name))
+    if rule in power.OPTIONS and value not in power.OPTIONS[rule]:
+        raise ValueError(tr("server.powerOption", name=name, field=key))
+    if rule == "lineSections" and (int(value) != value or not 1 <= value <= 32):
+        raise ValueError(tr("server.lineSections", name=name))
+    if rule == "phaseOrder" and value not in (123, 132, 213, 231, 312, 321):
+        raise ValueError(tr("server.phaseOrder", name=name))
+    if rule == "positiveInteger" and (value <= 0 or int(value) != value):
+        raise ValueError(tr("server.positiveIntegerParameter", name=name, field=key))
     if rule == "nonnegative" and value < 0:
         raise ValueError(tr("server.nonnegativeParameter", name=name, field=key))
     if rule == "positive" and value <= 0:
@@ -254,8 +406,10 @@ def _validate_initial(block, component):
     elif not isinstance(initial, dict) or not initial.keys() <= allowed:
         keys = tr("server.listSeparator").join(allowed)
         raise ValueError(tr("server.initialFields", name=name, keys=keys))
+    model = electrical_model(block["type"])
     for key, value in initial.items():
-        if block["type"] in multibody.VARIABLES:
+        if (model in multibody.VARIABLES or model in power.RLC or model in ("Transformer", "Thyristor")
+                or key in AC_MOTOR_STATES.get(model, ())):
             check_number(value, tr("server.initialField", name=name, key=key))
             continue
         label = "server.initialVelocity" if key == "v" and "s" in allowed else _INITIAL_LABELS[key]
@@ -277,10 +431,14 @@ def _validate_controller(block):
     options = block["controller"]
     if not isinstance(options, dict) or not options.keys() <= {"read", "write"}:
         raise ValueError(tr("server.controllerKeys", name=name))
-    parameters = _PARAMETERS[kind].keys()
+    parameters = set() if kind in THREE_PHASE_ROUTING else _PARAMETERS[kind].keys()
     for direction, keys in options.items():
         if direction == "read":
             allowed = parameters | set(multibody.signal_keys(COMPONENTS[kind]["initial"]))
+            allowed.update(AC_MOTOR_MEASUREMENTS.get(kind, ()))
+            allowed.update(power.MEASUREMENTS.get(kind, ()))
+        elif kind in power.MEASUREMENTS:
+            allowed = {"V", "f", "phase"} if kind == power.SOURCE and not block["parameters"]["steadyState"] else set()
         elif "multibody" in COMPONENTS[kind]["pinDomains"].values() and kind not in ("WorldForce", "WorldTorque"):
             allowed = set()
         else:
@@ -334,7 +492,9 @@ def _validate_block(block, used_ids, names):
     if kind == "Subsystem":
         # Automatic sizing omits both dimensions. A resized box stores both.
         size = {"width", "height"} if "width" in block or "height" in block else set()
-        check_fields(block, required | {"diagram"} | size, tr("server.block"), optional=flags)
+        check_fields(block, required | {"diagram"} | size, tr("server.block"), optional=flags | {"library"})
+        if "library" in block:
+            check_library_name(block["library"])
         for field in size:
             check_number(block[field], tr("server.parameter", name=block["name"], field=field))
             if block[field] <= 0:
@@ -375,13 +535,15 @@ def _validate_level(data, used_ids, *, root=False):
     required = {"version", "blocks", "connections"}
     if root:
         required.add("settings")
-    check_fields(data, required, tr("server.diagram"), optional={"controller_code"} if root else set())
+    check_fields(data, required, tr("server.diagram"), optional={"controller_code", "camera"} if root else set())
     if type(data["version"]) is not int or data["version"] != 1:
         raise ValueError(tr("server.diagramVersion"))
     if not isinstance(data["blocks"], list) or not isinstance(data["connections"], list):
         raise ValueError(tr("server.diagramArrays"))
     if root:
         validate_settings(data["settings"])
+        if "camera" in data:
+            validate_camera(data["camera"])
     if "controller_code" in data:
         _validate_controller_code(controller_body(data))
 
@@ -424,7 +586,8 @@ def _validate_connections(connections, block_pins, used_ids):
         if None in domains and len(domains) > 1:
             raise ValueError(tr("server.portDomain"))
         if len(domains) != 1:
-            left, right = (tr("editor.category." + ("MultiBody" if d == "multibody" else d.title()))
+            categories = {"multibody": "MultiBody", "threePhase": "ThreePhase"}
+            left, right = (tr("editor.category." + categories.get(d, d.title()))
                            for d in sorted(domains))
             raise ValueError(tr("server.incompatiblePins", left=left, right=right))
         if link in links:
@@ -441,6 +604,16 @@ def _validate_connections(connections, block_pins, used_ids):
 def validate_diagram(data: object) -> dict:
     """Return a validated diagram unchanged, or raise ValueError."""
     _validate_level(data, set(), root=True)
+    if any("diagram" in b for b in data["blocks"]):
+        # Imported diagrams may include several expanded copies of one definition.
+        split_diagram(data)
+    return data
+
+
+def validate_subsystem(data: object) -> dict:
+    """Check a project-local definition, allowing Port blocks at its boundary."""
+    _validate_level(data, set())
+    split_diagram(data)
     return data
 
 

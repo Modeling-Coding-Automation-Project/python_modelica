@@ -1,6 +1,7 @@
 import { editAttitude } from './attitude.js';
 import { BlockSearch } from './block-search.js';
 import { Canvas } from './canvas.js';
+import { connectNearest } from './connect-nearest.js';
 import { openExamples } from './examples.js';
 import { Files } from './files.js';
 import { onLanguageChange, t } from './i18n.js';
@@ -18,7 +19,7 @@ const menus: Record<string, Menu> = {
   Edit: [
     ['undo', 'Ctrl+Z'], ['redo', 'Ctrl+Y'], ['-'],
     ['find', 'F'], ['selectAll', 'Ctrl+A'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'], ['-'],
-    ['group', 'G'], ['rotate', 'R'], ['flip', 'T'], ['comment', 'Ctrl+Shift+X'], ['duplicate', 'Ctrl+D'], ['delete', 'Delete'],
+    ['connect-nearest', 'L'], ['group', 'G'], ['rotate', 'R'], ['flip', 'T'], ['comment', 'Ctrl+Shift+X'], ['duplicate', 'Ctrl+D'], ['delete', 'Delete'],
   ],
   View: [
     ['in', '+'], ['out', '−'], ['reset', '1'], ['fit', 'Space'],
@@ -39,6 +40,7 @@ function disabled(action: string) {
   if (['save', 'saveAs', 'run', 'close', 'export', 'select', 'wire', 'hand', 'find'].includes(action)) return model.closed;
   if (['rotate', 'rotate-left', 'duplicate'].includes(action)) return !model.block;
   if (action === 'selectAll') return model.closed || !model.diagram.blocks.length;
+  if (action === 'connect-nearest') return model.closed || model.insideComment || model.diagram.blocks.length < 2;
   if (action === 'group') return model.selected.size < 2;
   if (['copy', 'flip', 'comment'].includes(action)) return !model.selectedBlocks.length;
   if (action === 'paste') return model.closed || !clipboard || (!model.trail.length && clipboard.blocks.some(b => b.type === 'Port'));
@@ -136,14 +138,15 @@ function insertExample(diagram: RootDiagram) {
 function help() {
   const topics = [
     ['guide.place', 'place'], ['find', 'find'], ['select', 'selection'], ['copy', 'copy'], ['wire', 'wire'],
-    ['comment', 'comment'], ['group', 'group'], ['block.Ground', 'ground'], ['category.Thermal', 'thermal'], ['category.Mechanics', 'mechanics'],
+    ['comment', 'comment'], ['group', 'group'], ['block.Ground', 'ground'], ['category.ThreePhase', 'threePhase'],
+    ['category.Thermal', 'thermal'], ['category.Mechanics', 'mechanics'],
     ['category.MultiBody', 'multibody'],
     ['settings', 'simulation'], ['guide.controller', 'controller'], ['run', 'run'],
     ['guide.results', 'results'], ['guide.pan', 'pan'], ['guide.example', 'example'], ['button.save', 'save'],
   ];
   const shortcuts = [
     ['select', 'V'], ['wire', 'W'], ['pan', 'H'], ['fit', 'Space'], ['find', 'F'], ['rotation', 'R'], ['flip', 'T'], ['cancel', 'Esc'],
-    ['selectAll', 'Ctrl+A'], ['group', 'G'], ['up', 'Esc'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'], ['duplicate', 'Ctrl+D'],
+    ['connect-nearest', 'L'], ['selectAll', 'Ctrl+A'], ['group', 'G'], ['up', 'Esc'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'], ['duplicate', 'Ctrl+D'],
     ['comment', 'Ctrl+Shift+X'], ['button.save', 'Ctrl+S'], ['button.open', 'Ctrl+O'], ['undo', 'Ctrl+Z'], ['redo', 'Ctrl+Y'], ['run', 'Ctrl+Enter'],
   ];
   const target = t(config.desktop ? 'editor.guide.window' : 'editor.guide.tab');
@@ -170,6 +173,11 @@ function execute(action: string) {
     case 'reset': view.scale(1); break;
     case 'fit': view.fit(); break;
     case 'find': search.open(); break;
+    case 'connect-nearest':
+      if (!view.idle) view.cancel();
+      connectNearest();
+      $('#canvas').focus();
+      break;
     case 'group': view.cancel(); groupSelection(); $('#canvas').focus(); break;
     case 'enter-subsystem': if (b?.diagram) view.openLevel([...model.trail, b]); break;
     case 'up': view.openLevel(model.trail.slice(0, -1), model.trail.at(-1)?.id); break;
@@ -248,6 +256,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (ctrl && ['a', 'c', 'v'].includes(key) && (e.shiftKey || e.altKey || field instanceof HTMLSelectElement)) return;
+  if (key === 'l' && (e.shiftKey || e.altKey)) return;
   if (key === ' ' && !ctrl && !e.altKey) {
     if (e.target instanceof HTMLElement && e.target.matches(
       '#run, .panel-toggle, .library-actions button, [aria-haspopup=dialog], #block-search button, #subsystem-up, [data-action=group], [data-action=enter-subsystem]')) return;
@@ -264,12 +273,12 @@ document.addEventListener('keydown', e => {
   const shortcuts: Record<string, string> = ctrl
     ? { s: e.shiftKey ? 'saveAs' : 'save', o: 'open', n: 'new', w: 'close', z: e.shiftKey ? 'redo' : 'undo', y: 'redo',
         a: 'selectAll', c: 'copy', v: 'paste', d: 'duplicate' }
-    : { v: 'select', h: 'hand', w: 'wire', g: model.selected.size > 1 ? 'group' : 'grid',
+    : { v: 'select', h: 'hand', w: 'wire', l: 'connect-nearest', g: model.selected.size > 1 ? 'group' : 'grid',
         s: 'snap', r: 'rotate', t: 'flip', f: 'find', '1': 'reset',
         '+': 'in', '=': 'in', '-': 'out', delete: 'delete', backspace: 'delete', '?': 'help' };
   if (shortcuts[key]) {
     e.preventDefault();
-    if ((key === 'g' || key === 't') && e.repeat) return;
+    if ((key === 'g' || key === 't' || key === 'l') && e.repeat) return;
     field?.blur();
     execute(shortcuts[key]);
   } else if (!ctrl && key.startsWith('arrow') && model.selectedBlocks.length) {
@@ -313,8 +322,12 @@ events.addEventListener('result-request', e => {
   }).catch(error => console.warn(t('editor.viewerError'), error));
 });
 events.onmessage = e => {
-  if (dialog.open || activeField() || model.closed || files.running) return;
   const command = JSON.parse(e.data);
+  if (command.action === 'camera') {
+    if (command.path === model.path) model.camera = command.camera;
+    return;
+  }
+  if (dialog.open || activeField() || model.closed || files.running) return;
   if (command.action === 'fit') view.fit();
   if (command.action === 'tool') view.cancel(command.tool);
   if (command.action === 'select') {

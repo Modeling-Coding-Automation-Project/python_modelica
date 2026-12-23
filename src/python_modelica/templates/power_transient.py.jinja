@@ -1,0 +1,101 @@
+
+
+def _line_laws(b, p, laws, variables, states):
+    """A separate R-L ladder with shunt G-C branches per conductor."""
+    count = int(p.sections)
+    dx = b.length / count
+    tap = getattr(b, "tap", sp.S.One)
+    for phase in ("abc" if hasattr(b, "a") else [""]):
+        if phase:
+            v1, v2 = (getattr(b, "v"+phase+s) for s in ("", "2"))
+            i1, i2 = (getattr(b, "i"+phase+s) for s in ("", "2"))
+            laws.extend([(v1, getattr(b, phase).v), (v2, getattr(b, phase+"out").v)])
+        else:
+            v1, v2, i1, i2 = b.v1, b.v2, b.i1, b.i2
+            laws.extend([(v1, b.p1.v - b.n1.v), (v2, b.p2.v - b.n2.v)])
+
+        def internal(key, j):
+            return sp.Function(f"{b._name}_{key}{phase}_{j}", real=True)(t)
+
+        current = [internal("iLine", j) for j in range(count)]
+        voltage = [v1] + [internal("vLine", j) for j in range(1, count)] + [v2]
+        variables.extend((i1, i2))
+        (states if p.L else variables).extend(current)
+        (states if p.C else variables).extend(voltage)
+        # Internal capacitors reference the shield (single-phase) or earth (three-phase).
+        for j, v in enumerate(voltage):
+            scale = tap if j == 0 else sp.S.One
+            if j < count:
+                drop = b.R * current[j] if p.R else sp.S.Zero
+                if p.L:
+                    drop += b.L * sp.diff(current[j], t)
+                laws.append((v / scale - voltage[j+1], dx * drop))
+            weight = (sp.S.Half if j in (0, count) else 1) if p.model == 0 else int(j > 0)
+            shunt = b.G * v if p.G else sp.S.Zero
+            if p.C and weight:
+                shunt += b.C * sp.diff(v, t)
+            incoming = i1 * scale if j == 0 else current[j-1]
+            outgoing = -i2 if j == count else current[j]
+            laws.append((incoming - outgoing, weight * dx * shunt / scale))
+
+
+def _power_laws(b, p, laws, variables, states):
+    """Phase voltages, incoming line currents and independent RLC state variables."""
+    if b._kind in ("TransmissionLine", "ThreePhaseTransmissionLine"):
+        _line_laws(b, p, laws, variables, states)
+        return
+    delta = b._kind == "DeltaConnectedLoad"
+    source = b._kind == "ThreePhaseVoltageSource"
+    if not source:
+        r, l, c = _limb(b._kind, p, sp.pi, b)
+    branches = []
+    for phase, after, shift in zip("abc", "bca", (0, -1, 1)):
+        v, i = getattr(b, "v"+phase), getattr(b, "i"+phase)
+        variables.extend((i, v))
+        terminal = getattr(b, phase).v
+        if delta:
+            other = getattr(b, after).v
+        elif b._kind == "ThreePhaseRLC":
+            other = getattr(b, phase+"out").v
+        else:
+            other = b.n.v
+        laws.append((v, terminal - other))
+        if source:
+            angle = 2*sp.pi*b.f*t + b.phase + shift*2*sp.pi/3
+            laws.append((v, sp.sqrt(sp.Rational(2, 3)) * b.V * sp.sin(angle)))
+            continue
+
+        il, vc = getattr(b, "iL"+phase), getattr(b, "vC"+phase)
+        for state, active in ((il, l), (vc, c)):
+            if active:
+                states.append(state)
+            else:
+                variables.append(state)
+                laws.append((state, sp.S.Zero))
+
+        branch = i
+        if delta:
+            branch = sp.Function(f"{b._name}_i{phase}{after}", real=True)(t)
+            variables.append(branch)
+            branches.append(branch)
+        if p.mode == 0:
+            drop = r * branch if r else sp.S.Zero
+            if l:
+                laws.append((il, branch))
+                drop += l * sp.diff(il, t)
+            if c:
+                laws.append((branch, c * sp.diff(vc, t)))
+                drop += vc
+            laws.append((v, drop))
+        else:
+            total = v / r if r else sp.S.Zero
+            if l:
+                laws.append((v, l * sp.diff(il, t)))
+                total += il
+            if c:
+                laws.append((vc, v))
+                total += c * sp.diff(vc, t)
+            laws.append((branch, total))
+    if delta:
+        for j, i in enumerate((b.ia, b.ib, b.ic)):
+            laws.append((i, branches[j] - branches[j-1]))
