@@ -1,8 +1,35 @@
 """Periodic input voltages and integration across edges and turning points."""
 
+from dataclasses import dataclass
 import math
+from numbers import Real
 
 import numpy as np
+
+from ..i18n import tr
+
+
+@dataclass(frozen=True)
+class PulsePattern:
+    """A held PWM command, sampled on the physical grid with a free-running carrier."""
+
+    frequency: float
+    high: float
+    intervals: tuple[tuple[float, float], ...]
+
+    def __post_init__(self):
+        def finite(value):
+            return isinstance(value, Real) and not isinstance(value, bool) and math.isfinite(value)
+
+        if not (finite(self.frequency) and self.frequency > 0 and finite(self.high)
+                and all(finite(a) and finite(b) and 0 <= a <= b <= 1 for a, b in self.intervals)):
+            raise ValueError(tr("server.pulsePattern"))
+
+    def value_at(self, time):
+        # Snap grid timestamps just below an edge to its right-hand value.
+        cycles = time * self.frequency
+        phase = (cycles + 4 * math.ulp(cycles)) % 1
+        return self.high if any(a <= phase < b for a, b in self.intervals) else 0.0
 
 
 def comparator_input(time, frequency, amplitude, reference):

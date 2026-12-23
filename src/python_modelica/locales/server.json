@@ -138,6 +138,7 @@
   "server.controllerClass": {"ja": "controller.py に Controller クラスと step メソッドを定義してください。", "en": "Define a Controller class with a step method in controller.py."},
   "server.controllerOutputs": {"ja": "controller.py の step の戻り値は Write の数（{count}）に合わせてください。", "en": "The number of values returned by step in controller.py must match the number of Write signals ({count})."},
   "server.controllerValue": {"ja": "controller.py の {name}.{field} には数値を返してください。", "en": "Return a number for {name}.{field} in controller.py."},
+  "server.pulsePattern": {"ja": "PulsePattern の周波数は正の数、高レベルは有限の数、オン区間は 0 ≦ 開始 ≦ 終了 ≦ 1 で指定してください。", "en": "PulsePattern requires a positive frequency, a finite high level and on intervals with 0 <= start <= end <= 1."},
   "server.controllerFixedZero": {"ja": "方程式の導出に使った {name}.{field} のゼロ値は変更できません。", "en": "The equations assume {name}.{field} is zero. The controller cannot change it."},
   "server.controllerSingular": {"ja": "{name}.{field} を 0 にすると回路の解が一意に定まりません。", "en": "Setting {name}.{field} to 0 leaves the circuit without a unique solution."},
   "server.resultSignals": {"ja": "result.npz に必要な時刻または信号がありません。シミュレーションを再実行してください。", "en": "Time or a required signal is missing from result.npz. Run the simulation again."},

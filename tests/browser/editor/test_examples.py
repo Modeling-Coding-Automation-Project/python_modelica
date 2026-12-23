@@ -298,6 +298,7 @@ def test_matrix_converter_example_saves_one_shared_switch_library(page, server):
     page.locator(".threePhase-examples .example-card:visible").click()
     expect(page.locator("#drawing .subsystem .library-mark")).to_have_count(9)
     expect(page.locator("#drawing .wire")).to_have_count(41)
+    expect(page.locator("[data-setting=controller_time_step]")).to_have_value("0.0001")
     example = ROOT / "src/python_modelica/examples/three_phase_matrix_converter"
     folder, sample = save_and_check_controller_example(page, server, example.name)
     switches = [b for b in sample["blocks"] if b["type"] == "Subsystem"]

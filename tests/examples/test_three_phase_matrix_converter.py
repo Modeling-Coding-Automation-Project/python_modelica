@@ -11,12 +11,17 @@ from tests import ROOT
 def test_three_phase_matrix_converter(tmp_path):
     example = ROOT / "src/python_modelica/examples/three_phase_matrix_converter"
     store = ProjectStore(tmp_path)
-    project = store.create("", "matrix", load_diagram(example))
+    diagram = load_diagram(example)
+    assert diagram["settings"]["controller_time_step"] == 100e-6
+    project = store.create("", "matrix", diagram)
     store.run(project["path"], project["revision"])
     with np.load(tmp_path / "matrix/result.npz", allow_pickle=False) as result:
         dt = 2e-6
         time = result["time"]
         assert_allclose(time, np.arange(40001) * dt)
+        # The first R→U pulse starts and ends inside the first 100 µs control tick.
+        edges = np.flatnonzero(np.diff(result["Sru.Gate_V"])) + 1
+        assert_allclose(time[edges[:2]], [14e-6, 18e-6])
         for out in "uvw":
             # Exactly one input per output, including the zero vectors.
             cells = [f"S{phase}{out}" for phase in "rst"]

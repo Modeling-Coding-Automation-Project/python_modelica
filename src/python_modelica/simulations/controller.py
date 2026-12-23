@@ -13,6 +13,7 @@ from ..blocks.electrical import (
     write_parameter,
 )
 from ..i18n import tr
+from .pulse import PulsePattern
 from .settings import controller_stride
 
 
@@ -80,6 +81,7 @@ class ControllerRuntime:
                             if electrical_model(kind) == "Thyristor" and key in ("vRef", "VGT")}
         self._period = period
         self._required_nonzero = required_nonzero
+        self._patterns = ()
 
     def set_grid(self, start, time_step, end_time):
         period = self._period if self._period is not None else time_step
@@ -90,15 +92,23 @@ class ControllerRuntime:
     def apply(self, simulator, index) -> bool:
         """Validate all writes before changing any parameter. Report whether outputs need updating."""
         if index % self._stride or (self._partial and index == simulator.step_count):
-            return False
-        result = self._step(simulator.time, *(getattr(simulator, key) for key in self._reads))
-        if not self._targets and result is None:
-            return False
-        values = result if isinstance(result, (tuple, list)) else (result,)
-        if len(values) != len(self._targets):
-            raise ValueError(tr("server.controllerOutputs", count=len(self._targets)))
+            # Between control ticks only the carrier advances. No reads or step() calls.
+            if not self._patterns:
+                return False
+            writes = self._patterns
+        else:
+            result = self._step(simulator.time, *(getattr(simulator, key) for key in self._reads))
+            if not self._targets and result is None:
+                return False
+            values = result if isinstance(result, (tuple, list)) else (result,)
+            if len(values) != len(self._targets):
+                raise ValueError(tr("server.controllerOutputs", count=len(self._targets)))
+            writes = tuple(zip(self._targets, self.write_names, values, strict=True))
+            self._patterns = tuple(write for write in writes if isinstance(write[2], PulsePattern))
         updates = {}
-        for (kind, name, key), member, value in zip(self._targets, self.write_names, values, strict=True):
+        for (kind, name, key), member, value in writes:
+            if isinstance(value, PulsePattern):
+                value = value.value_at(simulator.time)
             if key == "control" and isinstance(value, (bool, np.bool_)):
                 value = int(value)
             if isinstance(value, bool) or not isinstance(value, Real):
