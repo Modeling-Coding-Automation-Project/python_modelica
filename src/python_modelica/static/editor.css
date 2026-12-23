@@ -167,17 +167,12 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 :lang(en) .alternate-name { display: none }
 .grip { width: 9px; height: 15px; margin-left: auto; background: radial-gradient(#aab5c5 1.1px, transparent 1.3px) 0 0/5px 5px }
 .preview { color: var(--wire); width: 42px; flex: none; stroke: currentColor; fill: none; stroke-width: 4.2; stroke-linejoin: round; stroke-linecap: round }
-.tile:is([data-type=ResistorWithHeatTransfer], [data-type=MOSFET], [data-type=IGBT], [data-type=Thyristor],
+.tile:is([data-type=ResistorWithHeatTransfer], [data-type$=WithHeat], [data-type=MOSFET], [data-type=IGBT], [data-type=Thyristor],
   [data-type=Comparator], [data-type=Transformer]) .preview,
 .tile .split-frame { height: var(--row) }
 .preview .pin { stroke-width: 3 }
 .preview.flipped { transform: scaleX(-1) }
-#ghost { position: fixed; top: -36px; left: -66px; pointer-events: none; opacity: .8; z-index: 8 }
-#ghost:has(.heat-lead) { top: -68px; left: -40px }
-#ghost:has(.split-frame) { top: -80px }
-#ghost:has(.pin.ct) { top: -66px }
-#ghost:has(.pin.G) { top: -68px }
-#ghost:has(.pin.D, .pin.E) { left: -86px }
+#ghost { position: fixed; pointer-events: none; opacity: .8; z-index: 8 }
 #ghost .preview { width: 132px; stroke-width: 2.5 }
 #library.inactive .tile { opacity: .5; cursor: default }
 .navigator { border-top: 1px solid var(--line); padding: 11px 16px 16px }

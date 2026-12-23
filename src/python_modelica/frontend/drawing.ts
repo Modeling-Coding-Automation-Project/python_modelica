@@ -1,7 +1,10 @@
 import { commentedWire, terminalKey } from './connectivity.js';
 import { t } from './i18n.js';
 import { Block, catalog, Diagram, displayQuantity, Domain, domain, Kind, labels, pinDomain, pins, Point, symbolDomain, Terminal, Wire } from './model.js';
-import { hasSplitFrame, isReference, isThreePhaseMotor, largeSymbolCaption, multibodyKinds, shape, symbolRotation, symbolViewBox } from './symbols.js';
+import {
+  baseDevice, hasHeatPort, hasSplitFrame, heatDevices, isReference, isThreePhaseMotor, largeSymbolCaption,
+  multibodyKinds, shape, symbolRotation, symbolViewBox,
+} from './symbols.js';
 import { escape } from './ui.js';
 
 // Pin locations in the unrotated symbol, in diagram coordinates.
@@ -10,7 +13,7 @@ const offsets: Record<string, Point> = {
   p1: { x: -60, y: 60 }, n1: { x: -60, y: -60 },
   p2: { x: 60, y: 60 }, n2: { x: 60, y: -60 }, ct: { x: 60, y: 0 },
   abc: { x: -60, y: 0 }, a: { x: 60, y: 30 }, b: { x: 60, y: 0 }, c: { x: 60, y: -30 },
-  ref: { x: 0, y: -60 }, heatPort: { x: 0, y: 60 },
+  ref: { x: 0, y: -60 },
   D: { x: 0, y: 60 }, G: { x: -60, y: 0 }, S: { x: 0, y: -60 },
   C: { x: 0, y: 60 }, E: { x: 0, y: -60 },
   A: { x: -60, y: 0 }, K: { x: 60, y: 0 },
@@ -19,7 +22,8 @@ const offsets: Record<string, Point> = {
 
 function pinOffset(type: Kind, pin: string): Point {
   if (type === 'IdealOpAmp' && pin !== 'out') return { x: -60, y: pin === 'p' ? 20 : -20 };
-  if (type === 'Thyristor' && pin === 'G') return { x: 30, y: 60 };
+  if (baseDevice(type) === 'Thyristor' && pin === 'G') return { x: 30, y: 60 };
+  if (pin === 'heatPort' && hasHeatPort(type)) return heatDevices[type].port;
   if (!hasSplitFrame(type)) return offsets[pin];
   // The motor neutral sits between the two columns of terminals.
   if (isThreePhaseMotor(type) && pin === 'n') return { x: 0, y: -70 };
@@ -89,7 +93,8 @@ function valueLabel(b: Block) {
   }
   if (b.type === 'IdealClosingSwitch') return t(b.parameters.control === 1 ? 'editor.switch.closed' : 'editor.switch.open');
   const params = catalog.get(b.type)!.parameters;
-  const { name, unit, displayUnit } = b.type === 'Diode' ? params[1] : params[0];
+  const device = baseDevice(b.type);
+  const { name, unit, displayUnit } = device === 'Diode' ? params[1] : params[0];
   if (b.type === 'RotationalHardStop') {
     return `${degrees(b.parameters.lower)} … ${degrees(b.parameters.upper)} deg`;
   }
@@ -117,8 +122,8 @@ function valueLabel(b: Block) {
   if (b.type === 'PulseGenerator') {
     return `${amplitude} · ${b.parameters.f} Hz · ${+(100 * b.parameters.duty).toPrecision(6)}%`;
   }
-  if (b.type === 'MOSFET' || b.type === 'IGBT') return 'Vth = ' + amplitude;
-  if (b.type === 'Thyristor') return 'VDRM = ' + amplitude;
+  if (device === 'MOSFET' || device === 'IGBT') return 'Vth = ' + amplitude;
+  if (device === 'Thyristor') return 'VDRM = ' + amplitude;
   if (b.type === 'Comparator') return 'Vref = ' + amplitude;
   if (b.type === 'DCMotor') return 'R = ' + amplitude;
   return name === 'Vt' ? 'Vt = ' + amplitude : amplitude;
@@ -233,6 +238,7 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
   const pinLabel = (at: string, text: string) =>
     `<text class="pin-label" transform="translate(${at}) rotate(${b.rotation}) ${mirror(b)}">${text}</text>`;
   const title = `${escape(b.name)}.${escape(name)} · ${label}`;
+  const device = baseDevice(b.type);
   let designation = '';
   if (b.type === 'Transformer') {
     designation = pinLabel(`${-Math.sign(x) * 13} ${y > 0 ? 14 : -14}`, pin);
@@ -252,10 +258,10 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
     designation = pin === 'frame_a' ? pinLabel('15 10', 'A') : pinLabel('-15 -10', 'B');
   } else if (b.type === 'Comparator' && pin === 'ref') {
     designation = pinLabel('16 -18', pin);
-  } else if (b.type === 'Thyristor') {
+  } else if (device === 'Thyristor' && pin !== 'heatPort') {
     designation = pinLabel(pin === 'G' ? '-11 16' : `${-Math.sign(x) * 16} -11`, pin);
-  } else if (b.type === 'MOSFET' || b.type === 'IGBT') {
-    const gate = b.type === 'IGBT' ? '10 -11' : '14 -11';
+  } else if ((device === 'MOSFET' || device === 'IGBT') && pin !== 'heatPort') {
+    const gate = device === 'IGBT' ? '10 -11' : '14 -11';
     designation = pinLabel(pin === 'G' ? gate : '11 ' + y / 3, pin);
   }
   return `<g data-pin="${escape(pin)}" data-domain="${kind ?? ''}" transform="translate(${x} ${-y})">
@@ -267,8 +273,14 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
 const portSpacing = 21;
 const portGap = (b: Block) => b.type === 'IdealOpAmp' ? 44 : 24;
 const sidePins: Partial<Record<Kind, string>> = {
-  ResistorWithHeatTransfer: 'heatPort', MOSFET: 'G', IGBT: 'G', Thyristor: 'G', Comparator: 'ref',
+  ResistorWithHeatTransfer: 'heatPort', DiodeWithHeat: 'heatPort',
+  MOSFET: 'G', IGBT: 'G', Thyristor: 'G', Comparator: 'ref',
 };
+
+// With both a gate and a heat port all four sides carry wires.
+function hasGateAndHeat(type: Kind) {
+  return hasHeatPort(type) && catalog.get(type)!.pins.includes('G');
+}
 
 function labelPosition(b: Block, label: string, value: string) {
   const caption = largeSymbolCaption(b.type, b.rotation);
@@ -277,12 +289,22 @@ function labelPosition(b: Block, label: string, value: string) {
     // Captions stay in the same column when two adjacent blocks face each other.
     return { anchor: 'start', dx: 72, nameY: -4, valueY: 18 };
   }
+  if (hasGateAndHeat(b.type)) {
+    const gate = terminalDirection(b, 'G');
+    const left = gate.x > 0;
+    // A vertical transistor gate leaves the main pin labels on the heat
+    // side. The thyristor's gate and main labels occupy the same side.
+    const below = b.type === 'ThyristorWithHeat' ? gate.y > 0 : gate.y < 0;
+    const nameY = below ? 24 : -36;
+    return { anchor: left ? 'end' : 'start', dx: left ? -36 : 36, nameY, valueY: nameY + 21 };
+  }
   const reference = isReference(b.type);
   const sidePin = sidePins[b.type];
   if (sidePin) {
     // Keep captions opposite the third terminal as the component rotates.
     const side = terminalDirection(b, sidePin);
-    const gap = b.type === 'Comparator' ? 42 : b.type === 'Thyristor' ? 34 : b.type === 'IGBT' ? 30 : 26;
+    const gap = b.type === 'Comparator' ? 42 : b.type === 'Thyristor' || b.type === 'DiodeWithHeat' ? 34
+      : b.type === 'IGBT' ? 30 : 26;
     if (side.x) {
       const left = side.x > 0;
       return { anchor: left ? 'end' : 'start', dx: left ? -gap : gap, nameY: -4, valueY: 18 };
@@ -315,10 +337,11 @@ function controllerPorts(b: Block, sideLabels: boolean) {
   const ports = b.controller;
   if (!ports) return '';
   // Leave the centre free for the terminals and the component labels.
-  const gap = b.type === 'Transformer' ? (sideLabels ? 35 : 79)
+  const gap = hasGateAndHeat(b.type) ? 62
+    : b.type === 'Transformer' ? (sideLabels ? 35 : 79)
     : b.type === 'Thyristor' && sideLabels ? 48 // The horizontal gate wire is 30 units off-centre.
     : hasSplitFrame(b.type) ? (sideLabels ? 40 : 51) : sideLabels ? 35 : portGap(b);
-  const edge = b.type === 'Transformer' || b.type === 'Thyristor' ? 76
+  const edge = b.type === 'Transformer' || b.type === 'Thyristor' || hasGateAndHeat(b.type) ? 76
     : hasSplitFrame(b.type) ? (sideLabels ? 72 : 83)
     : b.type === 'IdealOpAmp' || b.type === 'Comparator' ? 55
     : sideLabels && !isReference(b.type) && b.type !== 'IGBT' ? 23 : 48;
@@ -388,7 +411,7 @@ function blockShape(b: Block, selected: ReadonlySet<string> | null, mini: boolea
   const vertical = angle % 180 !== 0;
   const [x, y, width, height] = hasSplitFrame(b.type) ? (vertical ? [-86, -94, 172, 188] : [-66, -86, 132, 172])
     : b.type === 'Transformer' ? (vertical ? [-76, -76, 152, 152] : [-76, -94, 152, 188])
-    : sidePins[b.type] ? [-76, -76, 152, 152]
+    : sidePins[b.type] || hasHeatPort(b.type) ? [-76, -76, 152, 152]
     : vertical ? [-44, -76, 88, 152] : b.type === 'Port' ? [-76, -52, 152, 84] : [-76, -56, 152, 112];
   const name = escape(b.name);
   // Keep the number visible even for names like FixedTranslation12.

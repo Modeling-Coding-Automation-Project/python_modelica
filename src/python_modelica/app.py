@@ -100,6 +100,7 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             ("llc", "electrical"), ("thyristor_ac_dc", "electrical"),
             ("pmsm_speed_control", "threePhase"),
             ("induction_motor_speed_control", "threePhase"),
+            ("three_phase_matrix_converter", "threePhase"),
             ("cooling", "thermal"),
             ("mass_spring", "translational"), ("torsional_spring", "rotational"),
             ("box_drop", "multibody"), ("double_pendulum", "multibody"), ("four_bar", "multibody"),

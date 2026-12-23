@@ -1,0 +1,21 @@
+{
+  "version": 1,
+  "blocks": [
+    {"id":"In", "name":"In", "type":"Port", "x":-440, "y":0, "rotation":180, "parameters":{}, "domain":"electrical"},
+    {"id":"Out", "name":"Out", "type":"Port", "x":440, "y":0, "rotation":0, "parameters":{}, "domain":"electrical"},
+    {"id":"Q1", "name":"Q1", "type":"MOSFETWithHeat", "x":-200, "y":0, "rotation":90, "parameters":{"Vth":2.5, "Ron":0.025, "Goff":1e-07, "tau":0, "delaySteps":0}},
+    {"id":"Q2", "name":"Q2", "type":"MOSFETWithHeat", "x":200, "y":0, "rotation":90, "parameters":{"Vth":2.5, "Ron":0.025, "Goff":1e-07, "tau":0, "delaySteps":0}, "flipped":true},
+    {"id":"Gate", "name":"Gate", "type":"ConstantVoltage", "x":0, "y":-180, "rotation":90, "parameters":{"V":0}, "controller":{"write":["V"]}},
+    {"id":"Chip", "name":"Chip", "type":"ThermalMass", "x":0, "y":240, "rotation":90, "parameters":{"m":0.002, "c":400}, "initial":{"T":298.15}}
+  ],
+  "connections": [
+    {"id":"cellWire1", "from":{"block":"In", "pin":"p"}, "to":{"block":"Q1", "pin":"D"}},
+    {"id":"cellWire2", "from":{"block":"Q1", "pin":"S"}, "to":{"block":"Q2", "pin":"S"}},
+    {"id":"cellWire3", "from":{"block":"Q2", "pin":"D"}, "to":{"block":"Out", "pin":"p"}},
+    {"id":"cellWire4", "from":{"block":"Gate", "pin":"n"}, "to":{"block":"Q1", "pin":"S"}, "points":[{"x":0, "y":0}]},
+    {"id":"cellWire5", "from":{"block":"Gate", "pin":"p"}, "to":{"block":"Q1", "pin":"G"}, "points":[{"x":0, "y":-280}, {"x":-200, "y":-280}]},
+    {"id":"cellWire6", "from":{"block":"Gate", "pin":"p"}, "to":{"block":"Q2", "pin":"G"}, "points":[{"x":0, "y":-280}, {"x":200, "y":-280}]},
+    {"id":"cellWire7", "from":{"block":"Q1", "pin":"heatPort"}, "to":{"block":"Chip", "pin":"p"}, "points":[{"x":-200, "y":140}, {"x":0, "y":140}]},
+    {"id":"cellWire8", "from":{"block":"Q2", "pin":"heatPort"}, "to":{"block":"Chip", "pin":"p"}, "points":[{"x":200, "y":140}, {"x":0, "y":140}]}
+  ]
+}

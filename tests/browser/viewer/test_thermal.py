@@ -18,6 +18,37 @@ def thermal_project(server):
     return base + "?path=thermal"
 
 
+def test_thyristor_heat_combines_gate_thermal_and_write_signals(page, server):
+    base, store = server
+    data = circuit("Thheat1", "V1", "V2", "Mass1", "GND1", wires=[
+        ("V1.p", "Thheat1.A"), ("V2.p", "Thheat1.G"), ("Thheat1.K", "GND1.p"),
+        ("V1.n", "GND1.p"), ("V2.n", "GND1.p"), ("Thheat1.heatPort", "Mass1.p"),
+    ])
+    device, supply, gate = data["blocks"][:3]
+    device.update(initial={"vControl": 5}, controller={"write": ["IGT", "tau"]})
+    supply["parameters"]["V"] = 0.2
+    gate["parameters"]["V"] = 0.7
+    data["controller_code"] = "Thheat1_IGT = 0.005\nThheat1_tau = 0.00001"
+    data["settings"].update(time_step=1e-6, end_time=20e-6)
+    project = store.create("", "thyristor-heat", data)
+    store.run(project["path"], project["revision"])
+    page.goto(base + "?path=thyristor-heat")
+    page.fill("#filter", "ThyristorwithHeat")
+    expect(page.locator("#list summary:visible span")).to_have_text("熱出力サイリスタ")
+    small = page.locator("#list .signal:visible small")
+    expect(small).to_have_text([
+        "電圧 [V]", "電流 [A]", "ゲート・カソード間電圧 [V]", "ゲート電流 [A]", "内部制御電圧 [V]",
+        "温度 [K]", "熱流量 [W]", "ゲートトリガ電流 [A]", "時定数 [s]",
+    ])
+    page.click("#lang-toggle")
+    page.click('[data-lang="en"]')
+    expect(page.locator("#list summary:visible span")).to_have_text("ThyristorwithHeat")
+    signal(page, "Thheat1_Q_flow").check()
+    expect(page.locator(".plot-heading h3")).to_have_text("Heat flow rate [W]")
+    filter_quantity(page, "write")
+    expect(small).to_have_text(["Gate trigger current [A]", "Time constant [s]"])
+
+
 def test_thermal_only_simulation_and_csv(page, server):
     base, store = server
     diagram = circuit("Tsrc1", "Tref1", "Rth1", wires=[

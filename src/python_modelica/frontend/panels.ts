@@ -4,7 +4,9 @@ import { activeConnections, connectedTerminals } from './connectivity.js';
 import { preview } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
 import { validLibraryPath } from './subsystem-libraries.js';
-import { blockNames, bodyShapes, isMultibodyInterface, isThreePhaseMotor, multibodyKinds } from './symbols.js';
+import {
+  baseDevice, blockNames, bodyShapes, hasHeatPort, isMultibodyInterface, isThreePhaseMotor, multibodyKinds, parameterKey,
+} from './symbols.js';
 import { Block, catalog, config, displayQuantity, domain, domainCategories, Kind, labels, model, pinDomain, pins, propertyUnit, symbolDomain, Terminal } from './model.js';
 import { $, escape, icon, toast } from './ui.js';
 
@@ -190,6 +192,10 @@ function initLibrary(view: Canvas) {
         ghost = document.createElement('div');
         ghost.id = 'ghost';
         ghost.innerHTML = preview(type);
+        // The full-size preview uses diagram units. Align its origin with the pointer.
+        const { x, y } = ghost.querySelector('svg')!.viewBox.baseVal;
+        ghost.style.left = x + 'px';
+        ghost.style.top = y + 'px';
         document.body.append(ghost);
         window.addEventListener('keydown', cancelDrag, true);
       }
@@ -293,7 +299,7 @@ function connected(b: Block) {
 }
 
 function parameterLabel(type: Kind, name: string) {
-  return caption(`editor.parameter.${type}.${name}`);
+  return caption(parameterKey(type, name));
 }
 
 // Signal order and units depend on the domain (v can mean voltage or velocity).
@@ -449,7 +455,7 @@ function initialFields(b: Block) {
   if (!Object.keys(entry.initial).length) return '';
   const initial = signals(b.type).map(([key, label, unit]) => quantity('initial', key, caption('editor.initial.' + label),
     b.initial?.[key] ?? entry.initial[key], unit)).join('');
-  const hint = b.type === 'ResistorWithHeatTransfer' ? 'editor.initial.heatHint' : 'editor.initial.hint';
+  const hint = hasHeatPort(b.type) ? 'editor.initial.heatHint' : 'editor.initial.hint';
   return section('editor.initial', `<div class="initial">${initial}</div><p class="initial-note">${caption(hint)}</p>`);
 }
 
@@ -491,12 +497,16 @@ function blockFields(b: Block) {
   const ratio = b.type === 'Comparator'
     ? quantity('param', 'k', parameterLabel(b.type, 'k') + ' (k)', dividerRatio(b.parameters), '', { readOnly: true })
     : '';
-  const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'ResistorWithHeatTransfer', 'Transformer',
+  const device = baseDevice(b.type);
+  const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'Transformer',
     'PulseGenerator', 'TriangleGenerator', 'MOSFET', 'IGBT', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
     'TranslationalInerter', 'RotationalInerter', 'ForceSource', 'TorqueSource',
-    'TranslationalVelocitySource', 'AngularVelocitySource'].includes(b.type)
-    ? `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>` : '';
-  return (params ? section('editor.parameters', params + ratio + note) : '') + initialFields(b);
+    'TranslationalVelocitySource', 'AngularVelocitySource'].includes(device)
+    ? `<p class="initial-note">${caption('editor.hint.' + device)}</p>` : '';
+  const heatKey = device === 'Resistor' ? 'editor.hint.ResistorWithHeatTransfer'
+    : device === 'Thyristor' ? 'editor.hint.thyristorHeat' : 'editor.hint.semiconductorHeat';
+  const heat = hasHeatPort(b.type) ? `<p class="initial-note">${caption(heatKey)}</p>` : '';
+  return (params ? section('editor.parameters', params + ratio + note + heat) : '') + initialFields(b);
 }
 
 function sourceAlias(type: Kind) {
@@ -524,7 +534,7 @@ function controllerFields(b: Block) {
     : b.type === 'Body' || b.type === 'Spherical' ? 'editor.controller.quaternionHint'
     : b.type === 'ContactForce' ? 'editor.controller.contactHint'
     : b.type === 'IdealClosingSwitch' ? 'editor.controller.switchHint'
-    : b.type === 'ResistorWithHeatTransfer' ? 'editor.controller.delayHint'
+    : hasHeatPort(b.type) ? 'editor.controller.delayHint'
     : hasUnit('rad') ? 'editor.controller.angleHint' : '';
   const hints = [b.flipped ? 'editor.controller.flippedHint' : 'editor.controller.hint', hint];
   if (entry.parameters.some(p => p.name === 'timeConstant')) hints.push('editor.controller.driveDelayHint');
@@ -888,7 +898,7 @@ function edited(block: Block, input: HTMLInputElement): Block {
     return { ...block, initial: { ...entry.initial, ...block.initial, [initial]: value } };
   }
   const { validation: rule, unit, displayUnit } = entry.parameters.find(p => p.name === param)!;
-  if (block.type === 'Thyristor' && param === 'VTM' && value <= 0.7) throw new InputError('editor.invalid.thyristorOnVoltage');
+  if (baseDevice(block.type) === 'Thyristor' && param === 'VTM' && value <= 0.7) throw new InputError('editor.invalid.thyristorOnVoltage');
   if (rule === 'rgb' && (!Number.isInteger(value) || value < 0 || value > 255)) throw new InputError('editor.invalid.rgb');
   if (rule === 'nonnegative' && value < 0) throw new InputError('editor.invalid.nonnegative');
   if (rule === 'positive' && value <= 0) throw new InputError('editor.invalid.positive');
@@ -910,7 +920,7 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (block.type === 'TriangleGenerator' && parameters.Vmin >= parameters.Vmax) {
     throw new InputError('editor.invalid.voltageLimits');
   }
-  if (block.type === 'Thyristor' && parameters.vRef >= parameters.VGT) {
+  if (baseDevice(block.type) === 'Thyristor' && parameters.vRef >= parameters.VGT) {
     throw new InputError('editor.invalid.thyristorGateVoltage');
   }
   if (block.type === 'Comparator') {

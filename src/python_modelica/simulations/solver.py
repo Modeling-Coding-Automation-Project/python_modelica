@@ -69,6 +69,29 @@ class _StepCoefficient(sp.Function):
         return sp.pycode(self.args[0])
 
 
+_NETWORK = sp.Dummy("network")
+
+
+def _switching_matrix(rows, variables):
+    """Keep a large linear switch network in the form A(t) x = b(t).
+
+    Expanding the symbolic inverse multiplies independent on/off coefficients
+    across branches. The numeric rank check still runs before code generation.
+    """
+    if len(rows) != len(variables):
+        return ()
+    # Keep small bridges on the cheaper explicit scalar path. Eight distinct
+    # binary coefficients can already give 256 combinations during expansion.
+    coefficients = {op for row in rows for op in row.atoms(_StepCoefficient)}
+    if len(coefficients) < 8:
+        return ()
+    try:
+        matrix, rhs = sp.linear_eq_to_matrix(rows, variables)
+    except NonlinearError:
+        return ()  # Nonlinear devices have their own branch solvers.
+    return tuple(matrix), tuple(rhs)
+
+
 def _parameter_fields(parameters, prefix=""):
     """Walk generated parameter dataclasses, retaining both names and Python paths."""
     for block in fields(parameters):
@@ -161,7 +184,7 @@ def _parameter_values(parameters):
                 raise ValueError(tr("server.absoluteTemperature", name=name))
             if kind not in FRAME_VARIABLES:
                 initial[f"{name}_{key}"] = float(value)
-        if kind == "ResistorWithHeatTransfer":
+        if "heatPort" in COMPONENTS[kind]["pins"]:
             initial[f"{name}_filtered"] = initial[f"{name}_Q_flow"]
         validate_parameters(kind, name, part)
         for key, value in part.items():
@@ -439,7 +462,12 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
         function = var.expr if isinstance(var, sp.Derivative) else var
         (thermal_vars if _is_thermal(function) else primary_vars).append(var)
     isolate = _isolate_components if motors else _isolate
-    solved = isolate([bind(r) for r in raw], primary_vars, values)
+    rows = [bind(r) for r in raw]
+    network = _switching_matrix(rows, primary_vars) if symbolic and not (motors or ports) else ()
+    if network:
+        solved = {var: _GapAt(_NETWORK, i) for i, var in enumerate(primary_vars)}
+    else:
+        solved = isolate(rows, primary_vars, values)
     if thermal:
         solved.update(_isolate([bind(r).xreplace(solved) for r in thermal], thermal_vars, values,
                                thermal=True))
@@ -451,7 +479,10 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
     allowed = {time, *delays, *ports, *_motor_inputs(motors)}
     if symbolic:
         allowed.update(values)
-    for expr in (*rates, *outputs.values(), *(expr for _, expr in drives.values())):
+    if network:
+        allowed.add(_NETWORK)
+    for expr in (*rates, *outputs.values(), *(expr for _, expr in drives.values()),
+                 *(x for row in network for x in row)):
         if (expr.free_symbols - allowed
                 or expr.has(sp.Derivative, sp.zoo, sp.nan, sp.oo, -sp.oo)
                 or expr.atoms(AppliedUndef).difference(states)):
@@ -470,7 +501,7 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
         if missing:
             variables = ", ".join(sorted(missing))
             raise NonExplicitSystemError(tr("server.missingVariables", variables=variables))
-    return states, rates, outputs, start, bindings, drives
+    return states, rates, outputs, start, bindings, drives, network
 
 
 def _pulses(expressions):
@@ -481,7 +512,7 @@ def _pulses(expressions):
 
 def _compile(equations, parameters, ports, motors):
     values, initial = _parameter_values(parameters)
-    states, rates, outputs, start, _, drives = _explicit(equations, values, initial, ports=ports, motors=motors)
+    states, rates, outputs, start, _, drives, _ = _explicit(equations, values, initial, ports=ports, motors=motors)
     names = [state.func.__name__ for state in states]
     output_names = [var.func.__name__ for var in outputs]
     time = sp.Symbol("t", real=True)
@@ -667,7 +698,7 @@ def _component_members(parameters):
             keys.extend(AC_MOTOR_MEASUREMENTS.get(kind, ()))
             if kind == "Comparator":
                 keys.extend(("vIn", "iDivider"))
-            if kind == "ResistorWithHeatTransfer":
+            if "heatPort" in COMPONENTS[kind]["pins"]:
                 keys.append("filtered")
                 if data.delaySteps:
                     keys.append("delayed")
@@ -677,7 +708,7 @@ def _component_members(parameters):
     return namespaces, components, members
 
 
-def _numpy_code(expressions, substitutions):
+def _numpy_code(expressions, substitutions, network=()):
     """Print NumPy assignments, sharing terms within each evaluation stage."""
     printer = NumPyPrinter({"user_functions": {
         "_Pulse": "pulse_level",
@@ -695,9 +726,24 @@ def _numpy_code(expressions, substitutions):
         # A subsystem may itself be called numpy.
         return re.sub(r"(?<![\w.])numpy\.", "np.", printer.doprint(expr))
 
+    symbols = sp.numbered_symbols("tmp")
+    assignments = []
+    if network and any(expr.has(_NETWORK) for expr in expressions):
+        # Compute the shared solve once per stage, before substituting its
+        # entries into currents, derivatives and semiconductor losses.
+        matrix, rhs = network
+        terms = [expr.xreplace(substitutions) for expr in (*matrix, *rhs)]
+        temps, entries = sp.cse(terms, symbols=symbols)
+        assignments.extend((str(symbol), code(expr)) for symbol, expr in temps)
+        n = len(rhs)
+        a = code(sp.ImmutableMatrix(n, n, entries[:-n]))
+        b = ", ".join(map(code, entries[-n:]))
+        assignments.append(("network", f"np.linalg.solve({a}, [{b}])"))
+        substitutions = {**substitutions, _NETWORK: sp.Symbol("network")}
     terms = [expr.xreplace(substitutions) for expr in expressions]
-    temps, results = sp.cse(terms, symbols=sp.numbered_symbols("tmp"), optimizations="basic")
-    return [(str(symbol), code(expr)) for symbol, expr in temps], [code(expr) for expr in results]
+    temps, results = sp.cse(terms, symbols=symbols, optimizations="basic")
+    assignments.extend((str(symbol), code(expr)) for symbol, expr in temps)
+    return assignments, [code(expr) for expr in results]
 
 
 def _motor_members(motors, time):
@@ -771,7 +817,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     # Check rank at the actual operating parameters before symbolic elimination
     # can cancel a zero coefficient and hide an undetermined variable.
     _explicit(equations, values, initial, ports=ports, motors=motors)
-    states, rates, outputs, start, fixed, drives = _explicit(
+    states, rates, outputs, start, fixed, drives, network = _explicit(
         equations, values, initial, symbolic=True, ports=ports, motors=motors)
     time = sp.Symbol("t", real=True)
     state_names = [state.func.__name__ for state in states]
@@ -786,20 +832,21 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     interface_temps, interface_values = _numpy_code(interface, stage)
     delays = tuple((key.name, steps) for key, (steps, _) in drives.items())
     samples = [expr for _, expr in drives.values()]
-    clocks = _pulses(rates)
-    output_pulses = {op.func.__name__ for op in _pulses([*outputs.values(), *samples])}
+    coefficients = [x for row in network for x in row]
+    clocks = _pulses([*rates, *coefficients])
+    output_pulses = {op.func.__name__ for op in _pulses([*outputs.values(), *samples, *coefficients])}
     stage.update({op: sp.Symbol(f"levels[{i}]") for i, op in enumerate(clocks)})
     rate_groups = _rate_groups(states, rates, ports, interface, motors, outputs)
-    rate_functions = [("_rates", *_numpy_code(rates, stage))]
+    rate_functions = [("_rates", *_numpy_code(rates, stage, network))]
     for i, group in enumerate(rate_groups):
         rate_functions.append((f"_rates_{i}", *_numpy_code([rates[j] for j in group], stage)))
     members = {
         **params, **_motor_members(motors, "self.time"), time: sp.Symbol("self.time"),
         **{state: sp.Symbol(member) for state, member in zip(states, state_members)},
     }
-    output_temps, formulas = _numpy_code(outputs.values(), members)
-    delay_temps, inputs = _numpy_code(samples, members)
-    expressions = (*rates, *outputs.values(), *samples)
+    output_temps, formulas = _numpy_code(outputs.values(), members, network)
+    delay_temps, inputs = _numpy_code(samples, members, network)
+    expressions = (*rates, *outputs.values(), *samples, *coefficients)
     functions = {op.func.__name__ for expr in expressions for op in expr.atoms(sp.Function)}
     diode_functions = [name for func, name in ((_LimitedExp, "limited_exp"), (_InverseExp, "inverse_exp"),
                                               (_IdealDiodeGap, "ideal_diode_gap"),

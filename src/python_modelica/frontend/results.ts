@@ -1,5 +1,5 @@
 import { quaternionKeys } from './attitude-math.js';
-import { isThreePhaseMotor, Kind } from './symbols.js';
+import { baseDevice, isThreePhaseMotor, Kind, parameterKey } from './symbols.js';
 
 // Physical variables have distinct SI units, but can share a symbol (e.g. v).
 // Keep controller parameters separate even if both symbol and unit match.
@@ -43,11 +43,11 @@ export function traces(signal: Signal): Signal[] {
 export const nameOf = (s: Signal) => s.block + '.' + s.quantity;
 export const withUnit = (label: string, unit: string) => unit ? label + ' [' + unit + ']' : label;
 export function hasNamedSignals(s: Signal) {
-  return s.type === 'Transformer' || s.type === 'Thyristor' || s.type === 'ContactForce' || isThreePhaseMotor(s.type);
+  return s.type === 'Transformer' || baseDevice(s.type) === 'Thyristor' || s.type === 'ContactForce' || isThreePhaseMotor(s.type);
 }
 export function quantityKey(s: Signal, relative = s.difference) {
-  if (s.parameter) return `editor.parameter.${s.type}.${s.quantity}`;
-  if (hasNamedSignals(s) && !['v', 'i', 'phi', 'w', 'tau'].includes(s.quantity)) return 'editor.controller.' + s.quantity;
+  if (s.parameter) return parameterKey(s.type, s.quantity);
+  if (hasNamedSignals(s) && !['v', 'i', 'phi', 'w', 'tau', 'T', 'Q_flow'].includes(s.quantity)) return 'editor.controller.' + s.quantity;
   const q = quantities[s.unit];
   return relative && 'relative' in q ? q.relative : q.label;
 }

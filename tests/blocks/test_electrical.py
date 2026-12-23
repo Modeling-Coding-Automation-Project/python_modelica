@@ -60,16 +60,21 @@ def test_library_order_types_and_units():
             ("Basic.Capacitor", "C"), ("Basic.Inductor", "L"),
             ("Basic.Transformer", "Tr"), ("Basic.ResistorWithHeatTransfer", "Rheat"),
             ("Basic.IdealDiode", "Did"), ("Basic.IdealClosingSwitch", "SW"),
-            ("Basic.Diode", "D"), ("Basic.IdealOpAmp", "OpAmp"),
+            ("Basic.IdealOpAmp", "OpAmp"),
             ("Sources.ConstantVoltage", "V"), ("Sources.SineVoltage", "Vac"),
             ("Sources.PulseGenerator", "Pulse"), ("Sources.TriangleGenerator", "Triangle"),
             ("Sources.ConstantCurrent", "I"), ("Sources.SineCurrent", "Iac"),
             ("Circuits.Comparator", "Cmp"),
         ]
     ] + [
-        ("Modelica.Electrical.SemiconductorsAndConverters.MOSFET", "Q"),
-        ("Modelica.Electrical.SemiconductorsAndConverters.IGBT", "IGBT"),
-        ("Modelica.Electrical.SemiconductorsAndConverters.Thyristor", "Th"),
+        ("Modelica.Electrical.SemiconductorsAndConverters." + kind, prefix)
+        for kind, prefix in [
+            ("Diode", "D"), ("DiodeWithHeat", "Dheat"),
+            ("MOSFET", "Q"), ("MOSFETWithHeat", "Qheat"),
+            ("IGBT", "IGBT"), ("IGBTWithHeat", "IGBTheat"),
+            ("Thyristor", "Th"), ("ThyristorWithHeat", "Thheat"),
+        ]
+    ] + [
         ("Modelica.Electrical.Servomechanisms.DCMotor", "Motor"),
         ("Modelica.ThreePhase.Basic.GroundedNeutral", "GroundedNeutral"),
         ("Modelica.ThreePhase.Basic.PhasePermute", "PhasePermute"),
@@ -136,6 +141,8 @@ def test_library_order_types_and_units():
     assert units["Cylindrical"][-4:] == units["Planar"][-4:] == linear + rotational
     assert units["Universal"][-4:] == rotational * 2
     assert units["Rheat"] == ["Ω", "s", ""]
+    for prefix in ("D", "Q", "IGBT", "Th"):
+        assert units[prefix + "heat"] == [*units[prefix], "s", ""]
     assert units["Tsrc"] == ["K"] and units["Qsrc"] == ["W"]
     assert units["Cond"] == ["W/(m·K)", "m²", "m"]
     assert units["Conv"] == ["W/(m²·K)", "m²"] and units["Rad"] == ["", "m²"]
@@ -163,6 +170,8 @@ def test_one_port_branch_and_bends(diagram):
               for block in diagram["blocks"]}
     offset = dict(offset_x=0, offset_y=0, offset_z=0)
     assert params == {
+        **{kind + "WithHeat": dict(params[kind], tau=0, delaySteps=0)
+           for kind in ("Diode", "MOSFET", "IGBT", "Thyristor")},
         "ConstantVoltage": {"V": 1},
         "ConstantCurrent": {"I": 1},
         "SineVoltage": {"V": 1, "f": 1, "phase": 0},
@@ -271,19 +280,16 @@ def test_legacy_drive_parameters(diagram, overrides):
 def test_pin_domains_and_initial_defaults():
     for entry in CATALOG:
         prefix = entry["prefix"]
-        if prefix == "Rheat":
-            pins = {"p": "electrical", "n": "electrical", "heatPort": "thermal"}
-            initial = {"v": 0, "i": 0, "T": 0, "Q_flow": 0}
-        elif prefix == "Tr":
+        if prefix == "Tr":
             pins = dict.fromkeys(("p1", "n1", "p2", "n2", "ct"), "electrical")
             initial = dict(v1=0, i1=0, v2=0, i2=0, iCT=0)
-        elif prefix == "Q":
+        elif prefix in ("Q", "Qheat"):
             pins = {"D": "electrical", "G": "electrical", "S": "electrical"}
             initial = {"v": 0, "i": 0}
-        elif prefix == "IGBT":
+        elif prefix in ("IGBT", "IGBTheat"):
             pins = {"C": "electrical", "G": "electrical", "E": "electrical"}
             initial = {"v": 0, "i": 0}
-        elif prefix == "Th":
+        elif prefix in ("Th", "Thheat"):
             pins = dict.fromkeys(("A", "G", "K"), "electrical")
             initial = dict(v=0, i=0, vGK=0, iGK=0, vControl=0)
         elif prefix in ("OpAmp", "Cmp"):
@@ -341,6 +347,9 @@ def test_pin_domains_and_initial_defaults():
         else:
             pins = {"p": "electrical"} if prefix == "GND" else {"p": "electrical", "n": "electrical"}
             initial = {"v": 0, "i": 0}
+        if prefix in ("Rheat", "Dheat", "Qheat", "IGBTheat", "Thheat"):
+            pins["heatPort"] = "thermal"
+            initial.update(T=0, Q_flow=0)
         assert entry["pins"] == list(pins)
         assert entry["pinDomains"] == pins
         assert entry["initial"] == initial
@@ -417,8 +426,9 @@ def test_invalid_igbt_parameters(diagram, invalid):
     {"VDRM": 0}, {"VRRM": 0}, {"VTM": 0.7}, {"IH": 0}, {"ITM": 0}, {"IGT": 0},
     {"VGT": 0.65}, {"vRef": 0}, {"vRef": 0.8}, {"TON": 0}, {"TOFF": 0}, {"Vt": 0}, {"Nbv": 0},
 ])
-def test_invalid_thyristor_parameters(diagram, invalid):
-    block = next(b for b in diagram["blocks"] if b["id"] == "Th")
+@pytest.mark.parametrize("prefix", ["Th", "Thheat"])
+def test_invalid_thyristor_parameters(diagram, invalid, prefix):
+    block = next(b for b in diagram["blocks"] if b["id"] == prefix)
     block["parameters"].update(invalid)
     with pytest.raises(ValueError, match=block["name"]):
         validate_diagram(diagram)
@@ -480,14 +490,17 @@ def test_invalid_three_phase_initials(diagram, block, initial):
         validate_diagram(diagram)
 
 
-def test_heat_port_connects_only_to_thermal_pins(diagram):
+@pytest.mark.parametrize("prefix, pin", [
+    ("Rheat", "n"), ("Dheat", "p"), ("Qheat", "D"), ("IGBTheat", "C"), ("Thheat", "K"),
+])
+def test_heat_port_connects_only_to_thermal_pins(diagram, prefix, pin):
     wire = diagram["connections"][0]
-    wire["to"] = {"block": "Rheat", "pin": "n"}
-    thermal_wire = {"id": "heat", "from": {"block": "Rheat", "pin": "heatPort"},
+    wire["to"] = {"block": prefix, "pin": pin}
+    thermal_wire = {"id": "heat", "from": {"block": prefix, "pin": "heatPort"},
                     "to": {"block": "Mass", "pin": "p"}}
     diagram["connections"].append(thermal_wire)
     assert validate_diagram(diagram) == diagram
-    thermal_wire["from"]["pin"] = "p"
+    thermal_wire["from"]["pin"] = pin
     with pytest.raises(ValueError, match="電気端子と熱端子"):
         validate_diagram(diagram)
     thermal_wire["from"]["pin"] = "heatPort"
@@ -690,6 +703,8 @@ def test_invalid_drive_delay(diagram, prefix, key, value):
     ("Mass", "m", 0), ("Mass", "c", -1), ("Rth", "R", 0),
     ("Rheat", "R", -1), ("Rheat", "tau", -1), ("Rheat", "delaySteps", -1),
     ("Rheat", "delaySteps", 0.5), ("Rheat", "delaySteps", True),
+    ("Dheat", "tau", -1), ("Qheat", "delaySteps", 0.5),
+    ("IGBTheat", "tau", -1), ("Thheat", "delaySteps", -1),
 ])
 def test_invalid_thermal_parameter(diagram, prefix, key, value):
     block = next(b for b in diagram["blocks"] if b["id"] == prefix)

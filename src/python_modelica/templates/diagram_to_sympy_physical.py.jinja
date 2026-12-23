@@ -16,12 +16,12 @@ t = sp.Symbol("t", real=True)
 {% set mounted_ac_motors = ac_motors | rejectattr("implicit_reference", "defined") | list %}
 {% set multibody = parts | selectattr("domain", "equalto", "multibody") | list %}
 {% set interfaces = mechanical | selectattr("pins.frame_b", "defined") | list %}
-{% set heaters = parts | selectattr("type", "equalto", "ResistorWithHeatTransfer") | list %}
+{% set heaters = parts | selectattr("pins.heatPort", "defined") | list %}
 {% set pulses = parts | selectattr("type", "equalto", "PulseGenerator") | list %}
 {% set triangles = parts | selectattr("type", "equalto", "TriangleGenerator") | list %}
 {% set comparators = parts | selectattr("type", "equalto", "Comparator") | list %}
-{% set igbts = parts | selectattr("type", "equalto", "IGBT") | list %}
-{% set thyristors = electrical | selectattr("type", "equalto", "Thyristor") | list %}
+{% set igbts = parts | selectattr("model", "equalto", "IGBT") | list %}
+{% set thyristors = electrical | selectattr("model", "equalto", "Thyristor") | list %}
 {% for node, domain in nodes.items() if domain in ("electrical", "thermal") %}
 {% if node in grounded %}
 _u{{ node }} = sp.S.Zero  # {{ "Ground.p.v = 0" if domain == "electrical" else "ThermalReference.p.T = 0 K" }}
@@ -258,17 +258,17 @@ class {{ part.class_name }}:
     n2: _Pin = _Pin(_u{{ part.pins.n2 }}, -i2 - iCT, {{ part.pins.n2 }})
     ct: _Pin = _Pin(_u{{ part.pins.ct }}, iCT, {{ part.pins.ct }})
     potential = (v1, p1.v - n1.v)
-{% elif part.type == "MOSFET" %}
+{% elif part.model == "MOSFET" %}
     D: _Pin = _Pin(_u{{ part.pins.D }}, i, {{ part.pins.D }})
     G: _Pin = _Pin(_u{{ part.pins.G }}, sp.S.Zero, {{ part.pins.G }})
     S: _Pin = _Pin(_u{{ part.pins.S }}, -i, {{ part.pins.S }})
     potential = (v, D.v - S.v)
-{% elif part.type == "IGBT" %}
+{% elif part.model == "IGBT" %}
     C: _Pin = _Pin(_u{{ part.pins.C }}, i, {{ part.pins.C }})
     G: _Pin = _Pin(_u{{ part.pins.G }}, sp.S.Zero, {{ part.pins.G }})
     E: _Pin = _Pin(_u{{ part.pins.E }}, -i, {{ part.pins.E }})
     potential = (v, C.v - E.v)
-{% elif part.type == "Thyristor" %}
+{% elif part.model == "Thyristor" %}
     A: _Pin = _Pin(_u{{ part.pins.A }}, i, {{ part.pins.A }})
     G: _Pin = _Pin(_u{{ part.pins.G }}, iGK, {{ part.pins.G }})
     K: _Pin = _Pin(_u{{ part.pins.K }}, -i - iGK, {{ part.pins.K }})
@@ -301,10 +301,7 @@ class {{ part.class_name }}:
 {% else %}
     potential = None  # Ground fixes its own voltage in law().
 {% endif %}
-{% if "heatPort" in part.pins %}
-    filtered: sp.Expr = sp.Function("{{ part.name }}_filtered", real=True)(t)
-    heatPort: _HeatPort = _HeatPort(_u{{ part.pins.heatPort }}, -Q_flow, {{ part.pins.heatPort }})
-{% elif part.type == "DCMotor" %}
+{% if part.type == "DCMotor" %}
     # A sampled drive uses the same filtered torque at both mechanical ports.
     driveTorque = sp.Symbol("{{ part.name }}_driveTorque", real=True)
     feedbackSpeed = sp.Symbol("{{ part.name }}_feedbackSpeed", real=True)
@@ -324,6 +321,10 @@ class {{ part.class_name }}:
 {% else %}
     potential = (T, p.T)
 {% endif %}
+{% endif %}
+{% if "heatPort" in part.pins %}
+    filtered: sp.Expr = sp.Function("{{ part.name }}_filtered", real=True)(t)
+    heatPort: _HeatPort = _HeatPort(_u{{ part.pins.heatPort }}, -Q_flow, {{ part.pins.heatPort }})
 {% endif %}
 {% if part.type.endswith("MultibodyInterface") %}
     pins = (p, n)  # The two frame pins enter the spatial balance.
@@ -347,14 +348,14 @@ class {{ part.class_name }}:
         return self.v, self.V * _Pulse(t, self.f, self.duty)
 {% elif part.type == "TriangleGenerator" %}
         return self.v, self.Vmin + (self.Vmax - self.Vmin) * _Triangle(t, self.f)
-{% elif part.type == "MOSFET" %}
+{% elif part.model == "MOSFET" %}
         # Enhancement-mode NMOS with insulated gate. v = Vds, i = Id.
         conducting = self.G.v - self.S.v > self.Vth
         conductance = sp.Piecewise((1 / self.Ron, conducting), (self.Goff, True))
         return self.i, conductance * self.v
-{% elif part.type == "IGBT" %}
+{% elif part.model == "IGBT" %}
         return self.i, _IGBTCurrent(self.v, self.G.v - self.E.v, self.Vth, self.Goff)
-{% elif part.type == "Thyristor" %}
+{% elif part.model == "Thyristor" %}
         ron = (self.VTM - sp.Rational(7, 10)) / self.ITM
         roff = self.VDRM**2 / (self.VTM * self.IH)
         return self.i, _ThyristorCurrent(self.v, self.vControl, ron, roff, self.VRRM, self.Nbv * self.Vt)
@@ -392,22 +393,8 @@ class {{ part.class_name }}:
         conductance = sp.Piecewise((1, closed), (self.Goff, True))
         resistance = sp.Piecewise((self.Ron, closed), (1, True))
         return conductance * self.v, resistance * self.i
-{% elif part.type in ("Resistor", "ResistorWithHeatTransfer") %}
+{% elif part.model == "Resistor" %}
         return self.v, self.R * self.i
-{% if "heatPort" in part.pins %}
-
-    def heat_laws(self):
-        # A zero time constant bypasses the filter without dividing by zero.
-        power = self.R * self.i**2
-        enabled = sp.Piecewise((1, self.tau > 0), (0, True))
-        rate = sp.Piecewise((1 / self.tau, self.tau > 0), (0, True))
-        drive = enabled * self.filtered + (1 - enabled) * power
-        return [
-            (self.T, self.heatPort.T),
-            (sp.diff(self.filtered, t), rate * (power - self.filtered)),
-            (self.Q_flow, DelaySteps(drive, self.delaySteps)),
-        ]
-{% endif %}
 {% elif part.type == "Capacitor" %}
         return self.i, self.C * sp.diff(self.v, t)
 {% elif part.type == "Inductor" %}
@@ -433,7 +420,7 @@ class {{ part.class_name }}:
     def rotor_law(self):
         # Rotor inertia depends on absolute shaft acceleration, even on a moving mount.
         return self.J * sp.diff(self.flange.w, t), self.driveTorque + self.flange.tau
-{% elif part.type == "Diode" %}
+{% elif part.model == "Diode" %}
         z = self.v / self.Vt
         m = self.Maxexp
         limited_exp = sp.Piecewise(
@@ -461,6 +448,26 @@ class {{ part.class_name }}:
 {% elif part.type == "ThermalReference" %}
         return self.T, sp.S.Zero
 {% endif %}
+{% endif %}
+{% if "heatPort" in part.pins %}
+
+    def heat_laws(self):
+        # A zero time constant bypasses the filter without dividing by zero.
+{% if part.model == "Resistor" %}
+        power = self.R * self.i**2
+{% elif part.model == "Thyristor" %}
+        power = self.v * self.i + self.vGK * self.iGK
+{% else %}
+        power = self.v * self.i
+{% endif %}
+        enabled = sp.Piecewise((1, self.tau > 0), (0, True))
+        rate = sp.Piecewise((1 / self.tau, self.tau > 0), (0, True))
+        drive = enabled * self.filtered + (1 - enabled) * power
+        return [
+            (self.T, self.heatPort.T),
+            (sp.diff(self.filtered, t), rate * (power - self.filtered)),
+            (self.Q_flow, DelaySteps(drive, self.delaySteps)),
+        ]
 {% endif %}
 {% endfor %}
 {% for group in groups %}
@@ -687,7 +694,7 @@ class DiagramToSympyPhysical:
 {% for part in electrical if part.type not in ("Inductor", "DCMotor", "Ground", "Transformer") %}
             self.components.{{ part.path }}.i,
 {% endfor %}
-{% for part in electrical if part.type not in ("Capacitor", "Diode", "IdealDiode", "Transformer") %}
+{% for part in electrical if part.model not in ("Capacitor", "Diode", "IdealDiode", "Transformer") %}
             self.components.{{ part.path }}.v,
 {% endfor %}
 {% for part in thermal + heaters %}
@@ -714,7 +721,7 @@ class DiagramToSympyPhysical:
 {% for part in thyristors %}
             self.components.{{ part.path }}.vControl,
 {% endfor %}
-{% for part in parts if part.type in ("Diode", "IdealDiode") %}
+{% for part in parts if part.model in ("Diode", "IdealDiode") %}
             self.components.{{ part.path }}.v,
 {% endfor %}
 {% for part in parts if part.type == "Capacitor" %}

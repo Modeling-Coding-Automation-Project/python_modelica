@@ -13,7 +13,7 @@ from flask import Blueprint, Response, request
 
 from ..blocks.electrical import (
     AC_MOTOR_MEASUREMENTS, AC_MOTOR_STATES, COMPONENTS, THREE_PHASE_ROUTING, VARIABLE_UNITS,
-    THYRISTOR_SIGNALS, TRANSFORMER_SIGNALS, physical_blocks, write_parameter,
+    THYRISTOR_SIGNALS, TRANSFORMER_SIGNALS, electrical_model, physical_blocks, write_parameter,
 )
 from ..blocks.multibody import QUATERNION, VARIABLES, signal_keys
 from ..editor import EditorBridge, event_response
@@ -146,7 +146,7 @@ def _signals(blocks):
                 units = {**units, "vIn": "V", "iDivider": "A"}
             elif kind == "Transformer":
                 units = TRANSFORMER_SIGNALS
-            elif kind == "Thyristor":
+            elif domain == "electrical" and electrical_model(kind) == "Thyristor":
                 units = THYRISTOR_SIGNALS
             elif kind in AC_MOTOR_STATES:
                 if domain == "electrical":  # The neutral pin has no separate branch.

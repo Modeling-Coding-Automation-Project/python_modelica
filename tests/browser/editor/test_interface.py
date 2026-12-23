@@ -161,7 +161,7 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
     for domain, group, packages in [
         ("Electrical", "Analog", {
             "Basic": ["Ground", "Resistor", "Capacitor", "Inductor", "Transformer", "ResistorWithHeatTransfer",
-                      "IdealDiode", "IdealClosingSwitch", "Diode", "IdealOpAmp"],
+                      "IdealDiode", "IdealClosingSwitch", "IdealOpAmp"],
             "Sources": ["ConstantVoltage", "SineVoltage", "PulseGenerator", "TriangleGenerator",
                         "ConstantCurrent", "SineCurrent"],
             "Circuits": ["Comparator"],
@@ -184,9 +184,14 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
     expect(children("Analog").locator(":scope > .tile")).to_have_count(0)
     expect(category("Circuits")).to_contain_text("回路")
     for group, label, kind, name in [
+        ("SemiconductorsAndConverters", "半導体とコンバータ", "Diode", "ダイオード"),
+        ("SemiconductorsAndConverters", "半導体とコンバータ", "DiodeWithHeat", "熱出力ダイオード"),
         ("SemiconductorsAndConverters", "半導体とコンバータ", "MOSFET", "MOSFET"),
+        ("SemiconductorsAndConverters", "半導体とコンバータ", "MOSFETWithHeat", "熱出力MOSFET"),
         ("SemiconductorsAndConverters", "半導体とコンバータ", "IGBT", "IGBT"),
+        ("SemiconductorsAndConverters", "半導体とコンバータ", "IGBTWithHeat", "熱出力IGBT"),
         ("SemiconductorsAndConverters", "半導体とコンバータ", "Thyristor", "サイリスタ"),
+        ("SemiconductorsAndConverters", "半導体とコンバータ", "ThyristorWithHeat", "熱出力サイリスタ"),
         ("Servomechanisms", "サーボ機構", "DCMotor", "DCモータ"),
     ]:
         expect(category(group)).to_contain_text(label)
@@ -207,9 +212,11 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
     page.fill("#search", "")
     expect(category("Sources")).to_have_attribute("aria-expanded", "false")
     category("Sources").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(21)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(25)
     category("Analog").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_text(["MOSFET", "IGBT", "サイリスタ", "DCモータ"])
+    expect(page.locator("#blocks .tile:visible")).to_have_text([
+        "ダイオード", "熱出力ダイオード", "MOSFET", "熱出力MOSFET",
+        "IGBT", "熱出力IGBT", "サイリスタ", "熱出力サイリスタ", "DCモータ"])
     category("SemiconductorsAndConverters").click()
     expect(page.locator("#blocks .tile:visible")).to_have_text(["DCモータ"])
     category("Servomechanisms").click()
@@ -217,11 +224,14 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
     category("Servomechanisms").click()
     category("SemiconductorsAndConverters").click()
     category("Analog").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(21)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(25)
+    page.fill("#search", "withHeat")
+    expect(page.locator("#blocks .tile:visible")).to_have_text(
+        ["熱出力抵抗", "熱出力ダイオード", "熱出力MOSFET", "熱出力IGBT", "熱出力サイリスタ"])
 
 
 def test_three_phase_library_groups_and_search(page):
-    expect(page.locator("#electric .count")).to_have_text("21")
+    expect(page.locator("#electric .count")).to_have_text("25")
     expect(page.locator("#three-phase")).to_contain_text("三相交流")
     expect(page.locator("#three-phase .count")).to_have_text("5")
     tree = page.locator("#three-phase-blocks")
@@ -258,9 +268,10 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
     expect(page.locator("#lang-menu button")).to_have_text(["English", "Japanese"])
     expect(page.locator("#lang-menu [data-lang=ja]")).to_have_attribute("aria-checked", "true")
     expect(page.locator("#blocks .tile")).to_have_text(
-        ["グラウンド", "抵抗", "キャパシタ", "インダクタ", "変圧器", "熱出力抵抗", "理想ダイオード", "理想スイッチ", "ダイオード",
+        ["グラウンド", "抵抗", "キャパシタ", "インダクタ", "変圧器", "熱出力抵抗", "理想ダイオード", "理想スイッチ",
          "理想オペアンプ", "直流電圧源", "交流電圧源", "パルス生成器", "三角波生成器", "直流電流源", "交流電流源",
-         "コンパレータ", "MOSFET", "IGBT", "サイリスタ", "DCモータ"])
+         "コンパレータ", "ダイオード", "熱出力ダイオード", "MOSFET", "熱出力MOSFET",
+         "IGBT", "熱出力IGBT", "サイリスタ", "熱出力サイリスタ", "DCモータ"])
     expect(page.locator("#three-phase-blocks .tile")).to_have_text(["三相接地", "相順変換", "相分離", "PMSM", "誘導電動機"])
     expect(page.locator("#thermal-blocks .tile")).to_have_text(
         ["温度源", "熱流量源", "熱伝導", "熱対流", "熱放射", "熱絶縁", "熱質量", "熱抵抗", "熱基準点"])
@@ -269,9 +280,10 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
     page.press("[data-param=V]", "Enter")
     switch_language(page, "en")
     expect(page.locator("#blocks .tile")).to_have_text(
-        ["Ground", "Resistor", "Capacitor", "Inductor", "Transformer", "Resistor with Heat Transfer", "Ideal Diode", "Ideal Switch", "Diode",
+        ["Ground", "Resistor", "Capacitor", "Inductor", "Transformer", "ResistorwithHeat", "Ideal Diode", "Ideal Switch",
          "Ideal Op Amp", "DC Voltage Source", "AC Voltage Source", "Pulse Generator", "Triangle Generator", "DC Current Source",
-         "AC Current Source", "Comparator", "MOSFET", "IGBT", "Thyristor", "DC Motor"])
+         "AC Current Source", "Comparator", "Diode", "DiodewithHeat", "MOSFET", "MOSFETwithHeat",
+         "IGBT", "IGBTwithHeat", "Thyristor", "ThyristorwithHeat", "DC Motor"])
     expect(page.locator("#three-phase-blocks > [data-category]")).to_have_text(["Basic", "Electromechanical"])
     expect(page.locator("[data-category=ThreePhase]")).to_contain_text("Three-Phase AC")
     expect(page.locator("#three-phase-blocks .tile")).to_have_text(

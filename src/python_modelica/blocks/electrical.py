@@ -40,6 +40,11 @@ _DRIVES = {"DCMotor", *multibody.INTERFACES}
 _DELAY_KEYS = {"timeConstant", "delaySteps"}
 
 
+def electrical_model(kind):
+    """The optional thermal output does not change a device's electrical law."""
+    return "Resistor" if kind == "ResistorWithHeatTransfer" else kind.removesuffix("WithHeat")
+
+
 def _parameter(kind, name, unit, default, validation=None):
     parameter = {
         "name": name, "label": tr(f"editor.parameter.{kind}.{name}"),
@@ -50,14 +55,12 @@ def _parameter(kind, name, unit, default, validation=None):
     return parameter
 
 
-def _component(package, kind, prefix, *parameters, pins=("p", "n")):
+def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=False):
     # Translational and rotational flanges are distinct connection domains.
     category = package.removeprefix("Mechanics.").partition(".")[0]
     domain = "threePhase" if category == "ThreePhase" else category.lower()
     domains = dict.fromkeys(pins, domain)
-    if kind == "ResistorWithHeatTransfer":
-        domains["heatPort"] = "thermal"
-    elif kind == "DCMotor":
+    if kind == "DCMotor":
         domains.update(flange="rotational", support="rotational")
     elif kind in AC_MOTOR_STATES:
         domains.update(abc="threePhase", n="electrical", R="rotational", C="rotational", abc2="threePhase")
@@ -84,6 +87,16 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n")):
         initial = {key: 0 for d in domains.values() for key in VARIABLE_UNITS[d]}
     if kind == "ThermalMass":
         initial["T"] = 293.15
+    fields = [_parameter(kind, *parameter) for parameter in parameters]
+    if with_heat:
+        domains["heatPort"] = "thermal"
+        initial.update(dict.fromkeys(VARIABLE_UNITS["thermal"], 0))
+        fields.extend((
+            _parameter("ResistorWithHeatTransfer", "tau", "s", 0, "nonnegative"),
+            _parameter("ResistorWithHeatTransfer", "delaySteps", "", 0, "delaySteps"),
+        ))
+        kind = "ResistorWithHeatTransfer" if kind == "Resistor" else kind + "WithHeat"
+        prefix += "heat"
     return {
         "type": kind,
         "modelicaClass": f"Modelica.{package}.{kind}",
@@ -91,8 +104,15 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n")):
         "pins": list(domains),
         "pinDomains": domains,
         "initial": initial,
-        "parameters": [_parameter(kind, *parameter) for parameter in parameters],
+        "parameters": fields,
     }
+
+
+def _semiconductor(kind, prefix, *parameters, pins=("p", "n")):
+    """Share the electrical terminals, characteristics and limits of each pair."""
+    for with_heat in (False, True):
+        yield _component("Electrical.SemiconductorsAndConverters", kind, prefix, *parameters,
+                         pins=pins, with_heat=with_heat)
 
 
 # The editor uses this order for the library tree.
@@ -103,23 +123,12 @@ CATALOG = [
     _component("Electrical.Analog.Basic", "Inductor", "L", ("L", "H", 1, "nonnegative")),
     _component("Electrical.Analog.Basic", "Transformer", "Tr", ("n", "", 1, "positive"),
                pins=("p1", "n1", "p2", "n2", "ct")),
-    _component(
-        "Electrical.Analog.Basic", "ResistorWithHeatTransfer", "Rheat",
-        ("R", "Ω", 1, "nonnegative"), ("tau", "s", 0, "nonnegative"),
-        ("delaySteps", "", 0, "delaySteps"),
-    ),
+    _component("Electrical.Analog.Basic", "Resistor", "R", ("R", "Ω", 1, "nonnegative"), with_heat=True),
     _component("Electrical.Analog.Basic", "IdealDiode", "Did"),
     _component(
         "Electrical.Analog.Basic", "IdealClosingSwitch", "SW",
         ("control", "", 0, "control"), ("Ron", "Ω", 1e-5, "nonnegative"),
         ("Goff", "S", 1e-5, "nonnegative"),
-    ),
-    _component(
-        "Electrical.Analog.Basic", "Diode", "D",
-        ("Ids", "A", 1e-6, "nonnegative"),
-        ("Vt", "V", 0.04, "positive"),
-        ("Maxexp", "", 15, "positive"),
-        ("R", "Ω", 1e8, "positive"),
     ),
     _component("Electrical.Analog.Basic", "IdealOpAmp", "OpAmp", pins=("p", "n", "out")),
     _component("Electrical.Analog.Sources", "ConstantVoltage", "V", ("V", "V", 1)),
@@ -137,20 +146,23 @@ CATALOG = [
                ("Vref", "V", 0), ("Vps", "V", 15), ("Vns", "V", -15),
                ("R", "Ω", 1000, "positive"), ("Vin", "V", 5, "nonnegative"),
                ("f", "Hz", 10, "positive"), pins=("p", "out", "ref")),
-    _component("Electrical.SemiconductorsAndConverters", "MOSFET", "Q",
-               ("Vth", "V", 2.5, "nonnegative"), ("Ron", "Ω", 0.01, "positive"),
-               ("Goff", "S", 1e-8, "nonnegative"), pins=("D", "G", "S")),
-    _component("Electrical.SemiconductorsAndConverters", "IGBT", "IGBT",
-               ("Vth", "V", 6, "nonnegative"), ("Goff", "S", 1e-5, "nonnegative"),
-               pins=("C", "G", "E")),
-    _component("Electrical.SemiconductorsAndConverters", "Thyristor", "Th",
-               ("VDRM", "V", 100, "positive"), ("VRRM", "V", 100, "positive"),
-               ("VTM", "V", 1.7, "positive"), ("IH", "A", 0.006, "positive"),
-               ("ITM", "A", 25, "positive"), ("VGT", "V", 0.7, "positive"),
-               ("IGT", "A", 0.005, "positive"), ("TON", "s", 1e-6, "positive"),
-               ("TOFF", "s", 15e-6, "positive"), ("Vt", "V", 0.04, "positive"),
-               ("Nbv", "", 0.74, "positive"), ("vRef", "V", 0.65, "positive"),
-               pins=("A", "G", "K")),
+    *_semiconductor("Diode", "D",
+                    ("Ids", "A", 1e-6, "nonnegative"), ("Vt", "V", 0.04, "positive"),
+                    ("Maxexp", "", 15, "positive"), ("R", "Ω", 1e8, "positive")),
+    *_semiconductor("MOSFET", "Q",
+                    ("Vth", "V", 2.5, "nonnegative"), ("Ron", "Ω", 0.01, "positive"),
+                    ("Goff", "S", 1e-8, "nonnegative"), pins=("D", "G", "S")),
+    *_semiconductor("IGBT", "IGBT",
+                    ("Vth", "V", 6, "nonnegative"), ("Goff", "S", 1e-5, "nonnegative"),
+                    pins=("C", "G", "E")),
+    *_semiconductor("Thyristor", "Th",
+                    ("VDRM", "V", 100, "positive"), ("VRRM", "V", 100, "positive"),
+                    ("VTM", "V", 1.7, "positive"), ("IH", "A", 0.006, "positive"),
+                    ("ITM", "A", 25, "positive"), ("VGT", "V", 0.7, "positive"),
+                    ("IGT", "A", 0.005, "positive"), ("TON", "s", 1e-6, "positive"),
+                    ("TOFF", "s", 15e-6, "positive"), ("Vt", "V", 0.04, "positive"),
+                    ("Nbv", "", 0.74, "positive"), ("vRef", "V", 0.65, "positive"),
+                    pins=("A", "G", "K")),
     _component("Electrical.Servomechanisms", "DCMotor", "Motor",
                ("R", "Ω", 10, "nonnegative"), ("L", "H", 0.2, "positive"),
                ("k", "N·m/A", 1), ("J", "kg·m²", 1, "positive")),
@@ -285,7 +297,7 @@ def validate_parameters(kind, name, params):
         validate_voltage_limits(name, params["Vmin"], params["Vmax"])
     if kind == "Comparator":
         validate_comparator_voltages(name, params["Vns"], params["Vref"], params["Vps"])
-    if kind == "Thyristor":
+    if electrical_model(kind) == "Thyristor":
         validate_gate_voltages(name, params["vRef"], params["VGT"])
     if kind in multibody.VARIABLES or kind in multibody.INTERFACES:
         multibody.validate_geometry(kind, name, params)
@@ -315,7 +327,7 @@ def validate_parameter(kind, name, key, value):
     """Apply the same limits on save and on controller writes."""
     check_number(value, tr("server.parameter", name=name, field=key))
     rule = _PARAMETERS[kind][key]
-    if kind == "Thyristor" and key == "VTM" and value <= 0.7:
+    if electrical_model(kind) == "Thyristor" and key == "VTM" and value <= 0.7:
         raise ValueError(tr("server.thyristorVoltage", name=name))
     if rule == "rgb" and (not 0 <= value <= 255 or int(value) != value):
         raise ValueError(tr("server.rgbChannel", name=name, key=key))
@@ -348,9 +360,10 @@ def _validate_initial(block, component):
     elif not isinstance(initial, dict) or not initial.keys() <= allowed:
         keys = tr("server.listSeparator").join(allowed)
         raise ValueError(tr("server.initialFields", name=name, keys=keys))
+    model = electrical_model(block["type"])
     for key, value in initial.items():
-        if (block["type"] in multibody.VARIABLES or block["type"] in ("Transformer", "Thyristor")
-                or key in AC_MOTOR_STATES.get(block["type"], ())):
+        if (model in multibody.VARIABLES or model in ("Transformer", "Thyristor")
+                or key in AC_MOTOR_STATES.get(model, ())):
             check_number(value, tr("server.initialField", name=name, key=key))
             continue
         label = "server.initialVelocity" if key == "v" and "s" in allowed else _INITIAL_LABELS[key]

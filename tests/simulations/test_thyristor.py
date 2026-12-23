@@ -167,17 +167,27 @@ def test_reverse_breakdown_with_series_load(tmp_path):
     assert_allclose(result.variables["R1_i"], current)
 
 
-def test_controller_validates_gate_voltages_together(tmp_path):
-    data = circuit("Th1", "I1", "GND1", wires=[
-        ("Th1.A", "GND1.p"), ("Th1.K", "GND1.p"), ("I1.p", "Th1.K"), ("I1.n", "Th1.G"),
-    ])
+@pytest.mark.parametrize("name", ["Th1", "Thheat1"])
+def test_controller_validates_gate_voltages_together(tmp_path, name):
+    wires = [
+        (f"{name}.A", "GND1.p"), (f"{name}.K", "GND1.p"), ("I1.p", f"{name}.K"), ("I1.n", f"{name}.G"),
+    ]
+    blocks = [name, "I1", "GND1"]
+    if name == "Thheat1":
+        blocks.append("Mass1")
+        wires.append((f"{name}.heatPort", "Mass1.p"))
+    data = circuit(*blocks, wires=wires)
     data["blocks"][0]["controller"] = {"write": ["vRef", "VGT"]}
     data["blocks"][1]["parameters"]["I"] = 2e-3
     data["settings"]["end_time"] = 0
-    data["controller_code"] = "Th1_vRef, Th1_VGT = 0.8, 0.9"
+    data["controller_code"] = f"{name}_vRef, {name}_VGT = 0.8, 0.9"
     load_model(tmp_path, data)
-    assert_allclose(run(tmp_path / "project").variables["Th1_vGK"], 0.9 * 2e-3 / 5e-3)
-    data["controller_code"] = "Th1_vRef = Th1_VGT"
+    result = run(tmp_path / "project").variables
+    assert_allclose(result[f"{name}_vGK"], 0.9 * 2e-3 / 5e-3)
+    if name == "Thheat1":
+        # No anode voltage, so the gate accounts for all dissipation.
+        assert_allclose(result["Thheat1_Q_flow"], 0.9 * (2e-3)**2 / 5e-3)
+    data["controller_code"] = f"{name}_vRef = {name}_VGT"
     load_model(tmp_path, data, "invalid")
-    with pytest.raises(ValueError, match="Th1.*vRef.*VGT"):
+    with pytest.raises(ValueError, match=f"{name}.*vRef.*VGT"):
         run(tmp_path / "invalid")

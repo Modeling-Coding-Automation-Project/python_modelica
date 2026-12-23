@@ -107,7 +107,7 @@ DCモータと並進・回転運動インターフェースの `parameters` で�
 | 変圧器 | 電圧 `v1`、`v2` [V] と電流 `i1`、`i2`、`iCT` [A] の一部または全部。いずれも回路の方程式から決まる | `{"iCT": 0}` |
 | サイリスタ | 電圧 `v`、`vGK`、`vControl` [V] と電流 `i`、`iGK` [A] の一部または全部。内部制御電圧 `vControl` が状態変数 | `{"vControl": 0}` |
 | 熱部品 | 温度または温度差 `T` [K] と熱流量 `Q_flow` [W]。一部だけ指定可能。熱質量の初期温度は 0 K 以上 | `{"T": 298.15}` |
-| 熱出力抵抗 | `v`、`i`、`T`、`Q_flow` の一部または全部。`Q_flow` はフィルタ出力の初期値 | `{"Q_flow": 0.2}` |
+| 熱出力付きの抵抗と半導体 | 電気側の初期値に加え `T`、`Q_flow` を指定可能。各項目を個別に省略でき、`Q_flow` はフィルタ出力の初期値 | `{"Q_flow": 0.2}` |
 | 誘導電動機 | `iAlpha`、`iBeta`、`i0` [A]、`psiAlpha`、`psiBeta` [Wb]、`phi` [rad]、`w` [rad/s]、`tau` [N·m] の一部または全部。省略時は 0 | `{"w": 52.36, "psiAlpha": 0.4}` |
 | PMSM | `id`、`iq`、`i0` [A]、`phi` [rad]、`w` [rad/s]、`tau` [N·m] の一部または全部。中性点が浮いた Y 結線では `i0` は 0 | `{"w": 62.83185307179586}` |
 | DCモータ | `v`、`i`、`phi`、`w`、`tau` の一部または全部。[無負荷での起動例](../guides/editor.md#dcモータを回す)では電流 `i`、角度 `phi`、角速度 `w` が状態変数 | `{"i": 0, "phi": 0, "w": 0.5}` |
@@ -119,7 +119,7 @@ DCモータと並進・回転運動インターフェースの `parameters` で�
 | 平面ジョイント | 変位 `s1, s2`、速度 `v1, v2`、角度 `phi` と角速度 `w` | `{"s2": 0.1, "w": 1}` |
 | 球面ジョイント | 相対姿勢 `qw, qx, qy, qz` と `frame_a` で表した相対角速度 `wx, wy, wz` | `{"qw": 1, "qz": 1, "wx": 0.3}` |
 
-熱端子が2つなら `T` は温度差 `p.T - n.T`、1つならその端子の絶対温度です。熱出力抵抗の `T` は `heatPort` の絶対温度です。
+熱端子が2つなら `T` は温度差 `p.T - n.T`、1つならその端子の絶対温度です。熱出力付きの抵抗と半導体の `T` は `heatPort` の絶対温度です。
 
 [機械部品](../guides/mechanics.md)の位置・速度・角度・角速度は、並進質量（`Mass`）、回転慣性（`Inertia`）、1端子の部品では基準から見た値です。その他の2端子部品では `p` の値から `n` の値を引いた相対値です。例えば並進バネの `s` は `p.s - n.s` です。並進質量と回転慣性（`Inertia`）の `p` と `n` は一緒に動き、部品に加わる力またはトルクは両端子からの合計です。その他の機械部品では `p` から部品に加わる力またはトルクを正とします。
 
@@ -182,7 +182,6 @@ DCモータと並進・回転運動インターフェースの `parameters` で�
 | 熱出力抵抗 | `ResistorWithHeatTransfer` | R = 1 Ω、tau = 0 s、delaySteps = 0 | R・tau は 0 以上、delaySteps は 0 以上の整数 |
 | 理想ダイオード | `IdealDiode` | `parameters` は `{}` | 導通時の電圧と遮断時の電流は 0 |
 | 理想スイッチ | `IdealClosingSwitch` | control = 0、Ron = 1e-5 Ω、Goff = 1e-5 S | control は 0（開）か 1（閉）、Ron・Goff は 0 以上 |
-| ダイオード | `Diode` | Ids = 1e-6 A、Vt = 0.04 V、Maxexp = 15、R = 1e8 Ω | Ids ≥ 0、Vt・Maxexp・R は正 |
 | [理想オペアンプ](physical-equations.md#理想オペアンプ) | `IdealOpAmp` | `parameters` は `{}` | 両入力の電位が等しく、入力電流はどちらも 0 |
 | 直流電圧源 | `ConstantVoltage` | V = 1 V | 正負ともに可 |
 | 交流電圧源 | `SineVoltage` | V = 1 V、f = 1 Hz、phase = 0 rad | いずれも有限値 |
@@ -210,9 +209,12 @@ DCモータと並進・回転運動インターフェースの `parameters` で�
 
 | 部品 | `type` | パラメータと初期値 | 値の制約 |
 | --- | --- | --- | --- |
+| ダイオード | `Diode` | Ids = 1e-6 A、Vt = 0.04 V、Maxexp = 15、R = 1e8 Ω | Ids ≥ 0、Vt・Maxexp・R は正 |
 | MOSFET | `MOSFET` | Vth = 2.5 V、Ron = 0.01 Ω、Goff = 1e-8 S | Vth ≥ 0、Ron > 0、Goff ≥ 0 |
 | [IGBT](physical-equations.md#igbt) | `IGBT` | Vth = 6 V、Goff = 1e-5 S | Vth ≥ 0、Goff ≥ 0 |
 | [サイリスタ](physical-equations.md#サイリスタ) | `Thyristor` | VDRM = 100 V、VRRM = 100 V、VTM = 1.7 V、IH = 0.006 A、ITM = 25 A、VGT = 0.7 V、IGT = 0.005 A、TON = 1e-6 s、TOFF = 15e-6 s、Vt = 0.04 V、Nbv = 0.74、vRef = 0.65 V | すべて正、VTM > 0.7 V、vRef < VGT |
+
+熱出力ダイオードは `DiodeWithHeat`、熱出力MOSFET は `MOSFETWithHeat`、熱出力IGBT は `IGBTWithHeat`、熱出力サイリスタは `ThyristorWithHeat` です。各部品は元の部品の電気端子とパラメータに加え、熱端子 `heatPort` と[一次遅れ・むだ時間](../guides/thermal.md#フィルタとむだ時間)のパラメータを持ちます。`tau`（0 以上、秒）と `delaySteps`（0 以上の整数）はどちらも初期値が 0 です。`controller` では `T`、`Q_flow`、`delaySteps` を読み取り、`tau` を読み書きできます。
 
 MOSFET の回転前の端子は、上がドレイン `D`、左がゲート `G`、下がソース `S` です。配線には大文字の端子名を使います。昇圧コンバータではパルス生成器の正端子 `{"block": "pulse", "pin": "p"}` をゲート `{"block": "q", "pin": "G"}` に接続し、負端子 `n` をソース `S` に接続します。
 
@@ -278,7 +280,7 @@ IGBT の回転前の端子は、上がコレクタ `C`、左がゲート `G`、�
 
 #### 熱 → 熱伝達
 
-熱絶縁・熱質量・熱基準点は熱端子 `p` が1つです。ほかの熱部品には熱端子 `p` と `n` があります。熱流量 `Q_flow` の正方向は `p` から `n` です。熱出力抵抗では `heatPort` から熱回路に出る向きを正とします。各部品の式と熱出力抵抗の `tau`、`delaySteps` の使い方は[熱回路のガイド](../guides/thermal.md)を参照してください。
+熱絶縁・熱質量・熱基準点は熱端子 `p` が1つです。ほかの熱部品には熱端子 `p` と `n` があります。熱流量 `Q_flow` の正方向は `p` から `n` です。熱出力付きの抵抗と半導体では `heatPort` から熱回路に出る向きを正とします。各部品の式と `tau`、`delaySteps` の使い方は[熱回路のガイド](../guides/thermal.md)を参照してください。
 
 | 部品 | `type` | パラメータと初期値 | 値の制約 |
 | --- | --- | --- | --- |

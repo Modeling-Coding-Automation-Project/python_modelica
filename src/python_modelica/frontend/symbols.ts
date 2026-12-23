@@ -9,8 +9,11 @@ export const labels = {
   get IdealOpAmp() { return t('editor.block.IdealOpAmp'); },
   get Comparator() { return t('editor.block.Comparator'); },
   get MOSFET() { return t('editor.block.MOSFET'); },
+  get MOSFETWithHeat() { return t('editor.block.MOSFETWithHeat'); },
   get IGBT() { return t('editor.block.IGBT'); },
+  get IGBTWithHeat() { return t('editor.block.IGBTWithHeat'); },
   get Thyristor() { return t('editor.block.Thyristor'); },
+  get ThyristorWithHeat() { return t('editor.block.ThyristorWithHeat'); },
   get DCMotor() { return t('editor.block.DCMotor'); },
   get PMSM() { return t('editor.block.PMSM'); },
   get InductionMotor() { return t('editor.block.InductionMotor'); },
@@ -25,6 +28,7 @@ export const labels = {
   get Inductor() { return t('editor.block.Inductor'); },
   get Transformer() { return t('editor.block.Transformer'); },
   get Diode() { return t('editor.block.Diode'); },
+  get DiodeWithHeat() { return t('editor.block.DiodeWithHeat'); },
   get Ground() { return t('editor.block.Ground'); },
   get ResistorWithHeatTransfer() { return t('editor.block.ResistorWithHeatTransfer'); },
   get TemperatureSource() { return t('editor.block.TemperatureSource'); },
@@ -76,6 +80,30 @@ export const labels = {
 };
 export type Kind = keyof typeof labels;
 
+// Each thermal variant reuses the electrical symbol. The port coordinates
+// follow the diagram (+Y up), while the lead is drawn in SVG (+Y down).
+export const heatDevices = {
+  ResistorWithHeatTransfer: { base: 'Resistor', port: { x: 0, y: 60 }, lead: 'M0 -14V-60M-6 -37l6 -8 6 8' },
+  DiodeWithHeat: { base: 'Diode', port: { x: 0, y: 60 }, lead: 'M0 -11V-60M-6 -37l6 -8 6 8' },
+  MOSFETWithHeat: { base: 'MOSFET', port: { x: 60, y: 0 }, lead: 'M0 0H60M37 -6l8 6 -8 6' },
+  IGBTWithHeat: { base: 'IGBT', port: { x: 60, y: 0 }, lead: 'M19 0H60M37 -6l8 6 -8 6' },
+  ThyristorWithHeat: { base: 'Thyristor', port: { x: 0, y: -60 }, lead: 'M0 11V60M-6 37l6 8 6 -8' },
+} as const;
+
+export function hasHeatPort(type: Kind): type is keyof typeof heatDevices {
+  return type in heatDevices;
+}
+
+export function baseDevice(type: Kind) {
+  return hasHeatPort(type) ? heatDevices[type].base : type;
+}
+
+export function parameterKey(type: Kind, name: string) {
+  const source = hasHeatPort(type) && (name === 'tau' || name === 'delaySteps')
+    ? 'ResistorWithHeatTransfer' : baseDevice(type);
+  return `editor.parameter.${source}.${name}`;
+}
+
 export function isMultibodyInterface(type: Kind) {
   return type === 'TranslationalMultibodyInterface' || type === 'RotationalMultibodyInterface';
 }
@@ -114,7 +142,6 @@ const current = source + 'M0 -27V27M35 -7L50 0L35 7';
 const resistor = 'M-60 0h24M-36-14h72v28h-72ZM36 0h24';
 const diode = 'M-60 0H-17M-17-21 17 0-17 21ZM17-21V21M17 0H60';
 const amplifier = 'M-30 -32V32L30 0ZM30 0H60';
-const heatLead = 'M0 -14V-60M-6 -37l6 -8 6 8';
 const transfer = 'M-60 0H-34M34 0H60M-34 -22V22M34 -22V22';
 const shaft = 'M-60 0H-34M34 0H60';
 const support = 'M-60 0H-26M-26 -29V29M-26 -28l14 10m-14 2 14 10m-14 2 14 10m-14 2 14 10m-14 2 14 10';
@@ -135,7 +162,7 @@ export const bodyShapes = [
   { label: 'editor.mb.sphere', size: 'editor.mb.sphereSize', hint: 'editor.mb.sphereHint',
     path: 'M-60 0H-27a27 27 0 1 0 54 0a27 27 0 1 0 -54 0M-27 0a27 9 0 0 0 54 0M0 -27a11 27 0 0 1 0 54' },
 ];
-const symbols: Record<Kind, string> = {
+const symbols: Record<ReturnType<typeof baseDevice>, string> = {
   ConstantVoltage: 'M-60 0H-6M-6-30V30M6-16V16M6 0H60M-32-16h12m-6-6v12',
   ConstantCurrent: current,
   SineVoltage: voltageSource + sine,
@@ -157,7 +184,6 @@ const symbols: Record<Kind, string> = {
   SineCurrent: current + sine,
   IdealClosingSwitch: 'M-60 0H-28a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M60 0H28a4 4 0 1 0 -8 0a4 4 0 1 0 8 0',
   Resistor: resistor,
-  ResistorWithHeatTransfer: resistor,
   Capacitor: 'M-60 0H-7M-7-26V26M7-26V26M7 0H60',
   Inductor: 'M-60 0H-40a10 11 0 0 1 20 0a10 11 0 0 1 20 0a10 11 0 0 1 20 0a10 11 0 0 1 20 0H60',
   Transformer: 'M-60 -60H-24V-48' + 'a13 12 0 0 1 0 24'.repeat(4) + 'V60H-60' +
@@ -227,14 +253,15 @@ export function symbolViewBox(type: Kind) {
   if (hasSplitFrame(type)) return '-66 -80 132 160';
   if (type === 'Transformer') return '-66 -66 132 132';
   if (type === 'ResistorWithHeatTransfer') return '-40 -68 132 136';
+  if (type === 'DiodeWithHeat' || type === 'Thyristor') return '-66 -68 132 104';
+  if (hasHeatPort(type)) return '-66 -68 132 136';
   if (type === 'Comparator') return '-66 -36 132 104';
-  if (type === 'Thyristor') return '-66 -68 132 104';
   if (type === 'MOSFET' || type === 'IGBT') return '-86 -68 132 136';
   return isReference(type) ? '-66 -68 132 72' : '-66 -36 132 72';
 }
 
 export function symbol(type: Kind, vertical = false, closed = false) {
-  const path = symbols[type];
+  const path = symbols[baseDevice(type)];
   if (type === 'IdealClosingSwitch') return path + (closed ? 'M-20 0H20' : 'M-21 -2L24 -25');
   if (type === 'IdealOpAmp') return path + (vertical ? 'M-19 11V21' : 'M-24 16H-14');
   if (type === 'ConstantVoltage') return path + (vertical ? 'M26-22v12' : 'M20-16h12');
@@ -259,7 +286,7 @@ export function shape(type: Kind, angle: number, { mini, parameters, flipped }: 
   if (type === 'Transformer') {
     return body + '<g fill="var(--wire)" stroke="none"><circle cx="-31" cy="-36" r="4"/><circle cx="31" cy="-36" r="4"/></g>';
   }
-  if (type === 'ResistorWithHeatTransfer') return body + `<path class="heat-lead" d="${heatLead}"/>`;
+  if (hasHeatPort(type)) return body + `<path class="heat-lead" d="${heatDevices[type].lead}"/>`;
   if (type === 'PhaseSplitter') {
     return body + `<path${cls} data-domain="electrical" stroke="var(--wire)" d="M20 -30H60M20 0H60M20 30H60"/>`;
   }

@@ -8,8 +8,8 @@ import unicodedata
 from ..codegen import render_module
 from ..i18n import tr
 from .electrical import (
-    AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, physical_blocks,
-    python_paths, validate_diagram,
+    AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, electrical_model,
+    physical_blocks, python_paths, validate_diagram,
 )
 from .igbt import IC, VCE
 from .mechanics import plan_motions
@@ -207,6 +207,8 @@ def render_physical_module(diagram: dict, project_name: str = "project") -> str:
     """Render validated blocks and numbers, with a safe class name for the folder."""
     validate_diagram(diagram)
     parts, nodes, grounded = _physical_parts(diagram)
+    for part in parts:
+        part["model"] = electrical_model(part["type"])
     groups = _structures(diagram, parts, project_name)
     mechanical, motions = mechanical_plan(parts, nodes)
     return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups,

@@ -750,6 +750,43 @@ def test_sources_and_switch_round_trip_and_control(page, server, place):
     viewer.close()
 
 
+@pytest.mark.parametrize("kind,pins,value,heat_offset", [
+    ("DiodeWithHeat", ["p", "n"], "Vt = 0.04 V", "0 -60"),
+    ("MOSFETWithHeat", ["D", "G", "S"], "Vth = 2.5 V", "60 0"),
+    ("IGBTWithHeat", ["C", "G", "E"], "Vth = 6 V", "60 0"),
+    ("ThyristorWithHeat", ["A", "G", "K"], "VDRM = 100 V", "0 60"),
+])
+def test_semiconductor_heat_port(page, place, kind, pins, value, heat_offset):
+    mass = place("ThermalMass", 520, 340)
+    device = place(kind, 180, 260)
+    expect(device.locator(".block-value")).to_have_text(value)
+    contacts = device.locator("[data-pin][data-domain=electrical]")
+    assert [pin.get_attribute("data-pin") for pin in contacts.all()] == pins
+    heat = device.locator("[data-pin=heatPort][data-domain=thermal]")
+    expect(heat).to_have_attribute("transform", f"translate({heat_offset})")
+    expect(device.locator(".heat-lead")).to_have_count(1)
+    expect(page.locator("[data-initial=Q_flow] + span")).to_have_text("W")
+    expect(page.locator("[data-initial=T] + span")).to_have_text("K")
+    expect(page.locator("[data-write=delaySteps]")).to_have_count(0)
+    page.fill("[data-param=delaySteps]", "3")
+    page.check("[data-read=T]")
+    page.check("[data-write=tau]")
+    if kind == "ThyristorWithHeat":
+        field = page.locator("[data-param=VGT]")
+        field.fill("0.65")
+        field.press("Enter")
+        expect(field).to_have_attribute("data-error", "editor.invalid.thyristorGateVoltage")
+        field.press("Escape")
+    heat.drag_to(mass.locator("[data-pin=p]"))
+    wire = page.locator("#drawing .wire[data-domain=thermal] .hit")
+    device.locator(".block-name").click()
+    expect(page.locator(".connection[data-domain=thermal] .target-link")).to_have_text("Mass1.p")
+    expect(page.locator("[data-param=delaySteps]")).to_have_value("3")
+    start = wire.get_attribute("points").split()[0]
+    page.keyboard.press("r")
+    assert wire.get_attribute("points").split()[0] != start
+
+
 def test_thermal_connections_rotation_and_round_trip(page, server):
     canvas = page.locator("#canvas")
     page.locator("[data-type=ResistorWithHeatTransfer]").drag_to(
