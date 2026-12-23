@@ -188,20 +188,25 @@ python -m playwright install --only-shell chromium
 python -m pytest -q -ra tests
 ```
 
-[GitHub Actions のテスト](../../.github/workflows/tests.yml) は `develop` ブランチへのプッシュ時に、最大8ジョブを並列実行します。`pytest-split` で各グループの件数がほぼ均等になるように分けます。いずれかのジョブが失敗しても、ほかのジョブは最後まで実行します。
+[GitHub Actions のテスト](../../.github/workflows/tests.yml) は `develop` ブランチへのプッシュ時に、最大8ジョブを並列実行します。`pytest-split` が[実行時間の記録](../../.github/test-durations.json)を使ってテストを振り分けます。未記録のテストには、同じ種類のジョブで収集した記録済みテストの平均時間を使います。いずれかのジョブが失敗しても、ほかのジョブは最後まで実行します。
 
-- **Python 1～2** は `tests/` から `tests/browser/` を除いたテストを2分割して実行します。
-- **Browser 1～6** は `tests/browser/` のテストを6分割して実行します。
+- **Python 1～2** では、`tests/` から `tests/browser/` を除いたテストを対象に、`least_duration` で時間がかかるテストから順に合計時間が短いジョブへ割り当てます。各ジョブでは `pytest-xdist` の2ワーカーがファイル単位で分担し、OpenBLAS は各ワーカーで1スレッドに制限します。
+- **Browser 1～6** では、`tests/browser/` のテストを収集順に並べ、予想実行時間の合計を目安に6分割します。同じパッケージ内のテストをまとめることで、テスト用サーバーの起動回数を抑えます。
 
 新しいテストは `tests/` 以下に `test_*.py` として追加すると自動で収集されます。依存関係を追加するときは `tests.yml` の `Install test dependencies`（共通）または `Install browser dependencies`（ブラウザ専用）を更新し、実行ログで意図しないスキップがないか確認してください。
 
-ローカルで特定のジョブを再現するには、上記のテスト環境に `pytest-split` を追加し、`--group` にジョブの番号を指定します。
+ローカルで特定のジョブを再現するには、リポジトリのルートで `--group` にジョブの番号を指定します。
 
 ```sh
-python -m pip install pytest-split==0.11.0
-python -m pytest -q -ra tests --ignore=tests/browser --splits 2 --group 1
-python -m pytest -q -ra tests/browser --splits 6 --group 1
+python -m pip install pytest-split==0.11.0 pytest-xdist==3.9.0
+OPENBLAS_NUM_THREADS=1 python -m pytest -q -ra tests --ignore=tests/browser --splits 2 --group 1 \
+  --splitting-algorithm least_duration --durations-path .github/test-durations.json \
+  -n 2 --dist=loadfile --no-loadscope-reorder --durations=10
+python -m pytest -q -ra tests/browser --splits 6 --group 1 \
+  --durations-path .github/test-durations.json --durations=10
 ```
+
+実行時間に偏りが出たら、各ジョブの末尾に表示される所要時間の上位10件を確認します。`test-durations.json` には、重いシミュレーションや特に短いブラウザテストなど、配分に影響するテストの ID と実測秒数を記録します。全ジョブで同じ記録を使うため、更新したファイルはリポジトリに含めます。
 
 対象を絞るときは、確認したい機能のフォルダやテストファイルを指定します。フォルダを指定すると、その下のサブフォルダも対象になります。
 
