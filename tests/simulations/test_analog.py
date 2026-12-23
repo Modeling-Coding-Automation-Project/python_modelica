@@ -1,4 +1,4 @@
-"""Ideal feedback and threshold switching in both simulation paths."""
+"""Analog components in both simulation paths."""
 
 import numpy as np
 from numpy.testing import assert_allclose
@@ -21,6 +21,95 @@ def simulate(tmp_path, diagram):
     for key, values in direct.variables.items():
         assert_allclose(generated.variables[key], values, atol=1e-12, err_msg=key)
     return model, generated.variables
+
+
+def test_transformer_steps_up_ac_with_open_center_tap(tmp_path):
+    data = circuit("Tr1", "Vac1", "R1", "GND1", "GND2", wires=[
+        ("Vac1.p", "Tr1.p1"), ("Vac1.n", "Tr1.n1"), ("Tr1.n1", "GND1.p"),
+        ("Tr1.p2", "R1.p"), ("Tr1.n2", "R1.n"), ("Tr1.p2", "GND2.p"),
+    ])
+    data["blocks"][0]["parameters"]["n"] = 0.5
+    data["blocks"][1]["parameters"].update(V=12, f=125)
+    data["settings"]["end_time"] = 0.008
+    model, values = simulate(tmp_path, data)
+    tr = model.components.Tr1
+    # Ground opposite ends of the two windings so their common-mode voltages differ.
+    assert tr.n1.node != tr.p2.node
+    assert tr.n1.v == tr.p2.v == 0
+    assert tr.p1.i == tr.i1 == -tr.n1.i
+    assert tr.p2.i == tr.i2 and tr.ct.i == tr.iCT
+    assert tr.n2.i == -tr.i2 - tr.iCT
+    assert_allclose(values["Tr1_v1"], values["Vac1_v"])
+    assert_allclose(values["Tr1_v2"], 2 * values["Vac1_v"])
+    assert_allclose(values[f"u{tr.ct.node}"], -values["Tr1_v2"] / 2)
+    assert_allclose(values["R1_v"], values["Tr1_v2"])
+    assert_allclose(values["Tr1_iCT"], 0)
+    assert_allclose(values["Tr1_i2"], -values["R1_i"])
+    # The 100 Ω secondary load reflects to 25 Ω on the primary.
+    assert_allclose(values["Tr1_i1"], values["Vac1_v"] / 25)
+    assert_allclose(values["Vac1_i"], -values["Tr1_i1"])
+
+
+def test_transformer_does_not_ground_the_secondary_through_the_primary(tmp_path):
+    data = circuit("Tr1", "V1", "R1", "GND1", wires=[
+        ("V1.p", "Tr1.p1"), ("V1.n", "Tr1.n1"), ("Tr1.n1", "GND1.p"),
+        ("Tr1.p2", "R1.p"), ("Tr1.n2", "R1.n"),
+    ])
+    model = load_model(tmp_path, data)
+    with pytest.raises(NonExplicitSystemError, match="GND"):
+        solve(model, SimulationSettings(end_time=0))
+
+
+@pytest.fixture()
+def center_tapped_transformer():
+    data = circuit("Tr1", "V1", "R1", "R2", "GND1", "GND2", wires=[
+        ("V1.p", "Tr1.p1"), ("V1.n", "Tr1.n1"), ("Tr1.n1", "GND1.p"),
+        ("Tr1.p2", "R1.p"), ("Tr1.n2", "R2.p"), ("Tr1.ct", "GND2.p"),
+        ("R1.n", "Tr1.ct"), ("R2.n", "Tr1.ct"),
+    ])
+    data["blocks"][0]["parameters"]["n"] = 2
+    data["blocks"][2]["parameters"]["R"] = 1
+    data["blocks"][3]["parameters"]["R"] = 2
+    data["settings"]["end_time"] = 0
+    return data
+
+
+def test_transformer_unbalanced_half_windings_conserve_power(tmp_path, center_tapped_transformer):
+    _, values = simulate(tmp_path, center_tapped_transformer)
+    assert_allclose(values["Tr1_v2"], 6)
+    assert_allclose(values["R1_v"], 3)
+    assert_allclose(values["R2_v"], -3)
+    assert_allclose(values["Tr1_i2"], -3)
+    assert_allclose(values["Tr1_iCT"], 1.5)
+    assert_allclose(values["Tr1_i1"], 1.125)
+    power = values["R1_v"] * values["R1_i"] + values["R2_v"] * values["R2_i"]
+    assert_allclose(values["Tr1_v1"] * values["Tr1_i1"], power)
+    assert_allclose(-values["V1_v"] * values["V1_i"], power)
+    viewer = create_viewer_app(tmp_path, build=False).test_client()
+    info = viewer.get("/api/results/data?path=project").json
+    assert {s["quantity"]: s["unit"] for s in info["signals"] if s["block"] == "Tr1"} == {
+        "v1": "V", "i1": "A", "v2": "V", "i2": "A", "iCT": "A",
+    }
+
+
+def test_transformer_controller_reads_windings_and_updates_ratio(tmp_path, center_tapped_transformer):
+    data = center_tapped_transformer
+    data["blocks"][0]["controller"] = {"read": ["n", "v1", "i1", "v2", "i2", "iCT"], "write": ["n"]}
+    data["settings"]["end_time"] = 0.001
+    data["controller_code"] = """
+        assert abs(Tr1_v1 - Tr1_n * Tr1_v2) < 1e-12
+        assert abs(Tr1_n * Tr1_i1 + Tr1_i2 + Tr1_iCT / 2) < 1e-12
+        Tr1_n += 1
+    """
+    load_model(tmp_path, data)
+    values = runner.run(tmp_path / "project").variables
+    assert_allclose(values["Tr1_n"], [3, 4])
+    assert_allclose(values["Tr1_v2"], [4, 3])
+    assert_allclose(values["Tr1_iCT"], [1, 0.75])
+    data["controller_code"] = "Tr1_n = 0"
+    load_model(tmp_path, data, "invalid")
+    with pytest.raises(ValueError, match="Tr1.*n"):
+        runner.run(tmp_path / "invalid")
 
 
 def test_inverting_amplifier_with_load(tmp_path):

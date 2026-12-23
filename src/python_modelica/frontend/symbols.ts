@@ -22,6 +22,7 @@ export const labels = {
   get Resistor() { return t('editor.block.Resistor'); },
   get Capacitor() { return t('editor.block.Capacitor'); },
   get Inductor() { return t('editor.block.Inductor'); },
+  get Transformer() { return t('editor.block.Transformer'); },
   get Diode() { return t('editor.block.Diode'); },
   get Ground() { return t('editor.block.Ground'); },
   get ResistorWithHeatTransfer() { return t('editor.block.ResistorWithHeatTransfer'); },
@@ -84,6 +85,12 @@ export function isThreePhaseMotor(type: Kind) {
 
 export function hasSplitFrame(type: Kind) {
   return type === 'DCMotor' || isThreePhaseMotor(type) || isMultibodyInterface(type);
+}
+
+// Large symbols keep both captions clear of the leads.
+export function largeSymbolCaption(type: Kind, angle: number) {
+  if (type === 'Transformer') return angle % 180 ? 'side' : 'center';
+  if (hasSplitFrame(type)) return angle % 180 ? 'center' : 'side';
 }
 
 export const multibodyKinds = new Set<Kind>([
@@ -151,6 +158,8 @@ const symbols: Record<Kind, string> = {
   ResistorWithHeatTransfer: resistor,
   Capacitor: 'M-60 0H-7M-7-26V26M7-26V26M7 0H60',
   Inductor: 'M-60 0H-40a10 11 0 0 1 20 0a10 11 0 0 1 20 0a10 11 0 0 1 20 0a10 11 0 0 1 20 0H60',
+  Transformer: 'M-60 -60H-24V-48' + 'a13 12 0 0 1 0 24'.repeat(4) + 'V60H-60' +
+    'M60 -60H24V-48' + 'a13 12 0 0 0 0 24'.repeat(4) + 'V60H60M24 0H60M-4 -48V48M4 -48V48',
   Diode: diode,
   IdealDiode: diode,
   Ground: ground,
@@ -214,6 +223,7 @@ export function symbolRotation(type: Kind, angle = 0) {
 
 export function symbolViewBox(type: Kind) {
   if (hasSplitFrame(type)) return '-66 -80 132 160';
+  if (type === 'Transformer') return '-66 -66 132 132';
   if (type === 'ResistorWithHeatTransfer') return '-40 -68 132 136';
   if (type === 'Comparator') return '-66 -36 132 104';
   if (type === 'MOSFET' || type === 'IGBT') return '-86 -68 132 136';
@@ -243,6 +253,9 @@ export function shape(type: Kind, angle: number, { mini, parameters, flipped }: 
   const path = type === 'Body' ? bodyShapes[parameters?.shape ?? 0].path
     : symbol(type, angle % 180 !== 0, parameters?.control === 1);
   const body = `<path${cls} d="${path}"/>`;
+  if (type === 'Transformer') {
+    return body + '<g fill="var(--wire)" stroke="none"><circle cx="-31" cy="-36" r="4"/><circle cx="31" cy="-36" r="4"/></g>';
+  }
   if (type === 'ResistorWithHeatTransfer') return body + `<path class="heat-lead" d="${heatLead}"/>`;
   if (type === 'PhaseSplitter') {
     return body + `<path${cls} data-domain="electrical" stroke="var(--wire)" d="M20 -30H60M20 0H60M20 30H60"/>`;

@@ -1,5 +1,4 @@
-import { isFlow, nameOf, quantities, quantityKey, Signal, withUnit } from './results.js';
-import { isThreePhaseMotor } from './symbols.js';
+import { hasNamedSignals, isFlow, nameOf, quantities, quantityKey, Signal, withUnit } from './results.js';
 import { Axes, NativePlot, nearestIndex, Scale } from './native-plot.js';
 import { PlotSamples } from './plot-samples.js';
 import { plotlySource, recovery } from './plotly-loader.js';
@@ -80,8 +79,7 @@ function panelName(lines: Series[]) {
   if (!first.parameter && lines.some(s => s.unit !== first.unit)) {
     return t(pairTitles[quantities[first.unit].domain]);
   }
-  if (!first.parameter && lines.some(s => s.quantity !== first.quantity)
-      && lines.some(s => s.type === 'ContactForce' || isThreePhaseMotor(s.type))) {
+  if (!first.parameter && lines.some(s => s.quantity !== first.quantity) && lines.some(hasNamedSignals)) {
     return withUnit(t(quantities[first.unit].label), first.unit);
   }
   const both = lines.some(s => s.difference !== first.difference);

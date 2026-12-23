@@ -299,6 +299,8 @@ function parameterLabel(type: Kind, name: string) {
 // Signal order and units depend on the domain (v can mean voltage or velocity).
 function signals(type: Kind) {
   const { initial } = catalog.get(type)!;
+  if (type === 'Transformer') return ['v1', 'i1', 'v2', 'i2', 'iCT']
+    .map(key => [key, key, key.startsWith('v') ? 'V' : 'A']);
   if (type === 'ContactForce') return ['gap', 'fn', 'ft', 'fx', 'fy', 'fz']
     .map(key => [key, key, key === 'gap' ? 'm' : 'N']);
   if (type === 'Body' || type === 'Spherical') {
@@ -488,7 +490,7 @@ function blockFields(b: Block) {
   const ratio = b.type === 'Comparator'
     ? quantity('param', 'k', parameterLabel(b.type, 'k') + ' (k)', dividerRatio(b.parameters), '', { readOnly: true })
     : '';
-  const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'ResistorWithHeatTransfer',
+  const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'ResistorWithHeatTransfer', 'Transformer',
     'PulseGenerator', 'TriangleGenerator', 'MOSFET', 'IGBT', 'DCMotor', 'Mass', 'Inertia', 'TranslationalInerter', 'RotationalInerter',
     'ForceSource', 'TorqueSource', 'TranslationalVelocitySource', 'AngularVelocitySource'].includes(b.type)
     ? `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>` : '';

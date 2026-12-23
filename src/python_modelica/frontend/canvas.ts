@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { Block, Diagram, Kind, model, pinDomain, Point, Terminal, Tool, Wire } from './model.js';
 import { bounds, branchAt, Draft, draftPoints, draw, resizeSubsystem, subsystemLayout, terminal, WireDrag, wireDrag } from './drawing.js';
-import { hasSplitFrame } from './symbols.js';
+import { largeSymbolCaption } from './symbols.js';
 import { $ } from './ui.js';
 import { BlockDrop, wireInsertion } from './wire-insertion.js';
 
@@ -231,8 +231,9 @@ export class Canvas {
     const signals = model.diagram.blocks.some(b => b.controller);
     const footprint = (kind: Kind, angle: number) => {
       // Side captions shift the centre of the occupied space to the right.
-      if (hasSplitFrame(kind) && angle % 180 === 0) return { width: 270, height: 200, shift: 60 };
-      if (signals || hasSplitFrame(kind)) return { width: 240, height: 200, shift: 0 };
+      const caption = largeSymbolCaption(kind, angle);
+      if (caption === 'side') return { width: 270, height: 200, shift: 60 };
+      if (signals || caption) return { width: 240, height: 200, shift: 0 };
       return { width: 160, height: 150, shift: 0 };
     };
     const { width, height, shift } = group

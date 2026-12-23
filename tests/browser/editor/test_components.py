@@ -79,6 +79,79 @@ def test_controller_signals_save_as_and_run(page, server):
         np.testing.assert_allclose(result["V1_v"], [10, 10, 3, 3])
 
 
+def test_transformer_windings_center_tap_and_waveforms(page, server, place):
+    page.fill("[data-setting=end_time]", "0.002")
+    supply = place("ConstantVoltage", 110, 260, rotate=True)
+    page.fill("[data-param=V]", "12")
+    load = place("Resistor", 540, 240, rotate=True)
+    primary_ground = place("Ground", 110, 430)
+    secondary_ground = place("Ground", 435, 430)
+
+    page.fill("#search", "transformer")
+    tile = page.locator("#blocks .tile:visible")
+    expect(tile).to_have_text("変圧器")
+    expect(tile.locator(".preview .pin")).to_have_count(5)
+    expect(tile.locator(".preview circle")).to_have_count(2)  # Polarity dots
+    transformer = place("Transformer", 320, 230)
+    expect(transformer.locator(".block-name")).to_have_text("Tr1")
+    expect(transformer.locator(".block-value")).to_have_text("n = 1")
+    expect(page.locator("#inspector")).to_contain_text("センタータップ")
+    for key, location in [("p1", "-60 -60"), ("n1", "-60 60"), ("p2", "60 -60"), ("n2", "60 60"), ("ct", "60 0")]:
+        pin = transformer.locator(f"[data-pin={key}][data-domain=electrical]")
+        expect(pin).to_have_attribute("transform", f"translate({location})")
+        expect(pin.locator(".pin-label")).to_have_text(key)
+    ratio = page.locator("[data-param=n]")
+    ratio.fill("0")
+    ratio.press("Enter")
+    expect(ratio).to_have_attribute("data-error", "editor.invalid.positive")
+    ratio.fill("2")
+    ratio.press("Enter")
+    expect(transformer.locator(".block-value")).to_have_text("n = 2")
+    for key, unit in [("v1", "V"), ("i1", "A"), ("v2", "V"), ("i2", "A"), ("iCT", "A")]:
+        expect(page.locator(f"[data-initial={key}] + span")).to_have_text(unit)
+        expect(page.locator(f"[data-read={key}]")).to_have_count(1)
+        expect(page.locator(f"[data-write={key}]")).to_have_count(0)
+    page.check("[data-read=iCT]")
+    page.check("[data-write=n]")
+
+    for pin, block, target in [
+        ("p1", supply, "p"), ("n1", supply, "n"), ("n1", primary_ground, "p"),
+        ("p2", load, "p"), ("n2", load, "n"), ("ct", secondary_ground, "p"),
+    ]:
+        transformer.locator(f"[data-pin={pin}]").drag_to(block.locator(f"[data-pin={target}]"))
+    wires = page.locator("#drawing .wire .hit")
+    expect(wires).to_have_count(6)
+    transformer.locator(".block-name").click()
+    # Even at the corners, leads start horizontally before rotating.
+    for axis in (1, 0, 1, 0):
+        start, bend = wires.first.get_attribute("points").split()[:2]
+        assert start.split(",")[axis] == bend.split(",")[axis]
+        page.keyboard.press("r")
+
+    page.click("#run")
+    page.fill("#dirname", "transformer")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "transformer/result.npz", allow_pickle=False) as result:
+        np.testing.assert_allclose(result["Tr1_v2"], 6)
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    block = viewer.locator('#list [data-block="Tr1"]')
+    expect(block).to_have_attribute("data-domain", "electrical")
+    filter_quantity(viewer, "v")
+    expect(block.locator(".signal:visible small")).to_have_text(["一次電圧 [V]", "二次電圧 [V]"])
+    viewer.click("#stack")
+    for key in ("v1", "v2"):
+        block.locator(f'input[value="Tr1_{key}"]').check()
+    expect(viewer.locator(".plot-heading h3")).to_have_text("電圧 [V]")
+    filter_quantity(viewer, "i")
+    expect(block.locator(".signal:visible small")).to_have_text(["一次電流 [A]", "二次電流 [A]", "センタータップ電流 [A]"])
+    filter_quantity(viewer, "write")
+    expect(block.locator(".signal:visible small")).to_have_text("巻数比")
+    viewer.close()
+
+
 def test_pulse_generator_drives_mosfet_gate(page, server, place):
     canvas = page.locator("#canvas")
     page.fill("[data-setting=end_time]", "0.02")

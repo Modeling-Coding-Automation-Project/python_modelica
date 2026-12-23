@@ -19,6 +19,7 @@ VARIABLE_UNITS = {
     "rotational": {"phi": "rad", "w": "rad/s", "tau": "N·m"},
     "multibody": {},  # A 3D frame's coordinates depend on the component.
 }
+TRANSFORMER_SIGNALS = {"v1": "V", "i1": "A", "v2": "V", "i2": "A", "iCT": "A"}
 THREE_PHASE_ROUTING = ("GroundedNeutral", "PhasePermute", "PhaseSplitter")
 AC_MOTOR_STATES = {
     "PMSM": dict.fromkeys(("id", "iq", "i0"), "A"),
@@ -68,6 +69,8 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n")):
         parameters += (("timeConstant", "s", 0, "nonnegative"), ("delaySteps", "", 0, "delaySteps"))
     if kind in THREE_PHASE_ROUTING:
         initial = {}
+    elif kind == "Transformer":
+        initial = dict.fromkeys(TRANSFORMER_SIGNALS, 0)
     elif kind in AC_MOTOR_STATES:
         initial = dict.fromkeys((*AC_MOTOR_STATES[kind], *VARIABLE_UNITS["rotational"]), 0)
     elif domain == "multibody":
@@ -95,6 +98,8 @@ CATALOG = [
     _component("Electrical.Analog.Basic", "Resistor", "R", ("R", "Ω", 1)),
     _component("Electrical.Analog.Basic", "Capacitor", "C", ("C", "F", 1, "nonnegative")),
     _component("Electrical.Analog.Basic", "Inductor", "L", ("L", "H", 1, "nonnegative")),
+    _component("Electrical.Analog.Basic", "Transformer", "Tr", ("n", "", 1, "positive"),
+               pins=("p1", "n1", "p2", "n2", "ct")),
     _component(
         "Electrical.Analog.Basic", "ResistorWithHeatTransfer", "Rheat",
         ("R", "Ω", 1, "nonnegative"), ("tau", "s", 0, "nonnegative"),
@@ -324,7 +329,8 @@ def _validate_initial(block, component):
         keys = tr("server.listSeparator").join(allowed)
         raise ValueError(tr("server.initialFields", name=name, keys=keys))
     for key, value in initial.items():
-        if block["type"] in multibody.VARIABLES or key in AC_MOTOR_STATES.get(block["type"], ()):
+        if (block["type"] in multibody.VARIABLES or block["type"] == "Transformer"
+                or key in AC_MOTOR_STATES.get(block["type"], ())):
             check_number(value, tr("server.initialField", name=name, key=key))
             continue
         label = "server.initialVelocity" if key == "v" and "s" in allowed else _INITIAL_LABELS[key]

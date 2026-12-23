@@ -16,9 +16,10 @@ from sympy.core.function import AppliedUndef
 from sympy.printing.numpy import NumPyPrinter
 from sympy.solvers.solveset import NonlinearError
 
-from ..blocks.diode import ideal_diode_gap
+from ..blocks.diode import ideal_diode_gap, ideal_diode_pair
 from ..blocks.diode_symbolic import (
-    _IdealDiodeGap, _InverseExp, _LimitedExp, _diode_laws, _inverse_exp, _limited_exp,
+    _IdealDiodeGap, _IdealDiodePair, _InverseExp, _LimitedExp, _diode_laws, _inverse_exp, _limited_exp,
+    opposed_diodes,
 )
 from ..blocks.electrical import AC_MOTOR_MEASUREMENTS, COMPONENTS, validate_diagram, validate_parameters
 from ..blocks.igbt import igbt_current, igbt_gaps
@@ -184,13 +185,22 @@ def _switching_gaps(gaps, igbts, solution, free):
         shared = _IGBTGaps(len(igbts), len(gaps), *switches, *matrix.row_join(-rhs))
         return {d: _GapAt(shared, j) for j, d in enumerate(gaps)}
 
-    # Independent ideal diodes have a closed-form scalar solution.
+    # Solve independent diodes and pairs such as a center-tapped rectifier.
+    branches = {d: (x.xreplace(solution), y.xreplace(solution)) for d, (x, y) in gaps.items()}
     arguments = {}
-    for d, (x, y) in gaps.items():
+    for d, (x, y) in branches.items():
+        if d in arguments:
+            continue
         # x = a*d + b and y = c*d - b since x+y=d.
-        x, y = x.xreplace(solution), y.xreplace(solution)
         b = x.xreplace({d: sp.S.Zero})
         a, c = x.diff(d), y.diff(d)
+        others = b.free_symbols & gaps.keys()
+        if len(others) == 1:
+            other, = others
+            pair = opposed_diodes(d, other, branches, free)
+            if pair is not None:
+                arguments[d], arguments[other] = _GapAt(pair, 0), _GapAt(pair, 1)
+                continue
         if b.has(*free) or a.has(*free) or c.has(*free):
             raise NonExplicitSystemError(tr("server.idealDiodeConstraint"))
         arguments[d] = _IdealDiodeGap(b, a, c)
@@ -456,7 +466,7 @@ def _compile(equations, parameters, ports, motors):
     modules = [{"_Pulse": pulse_level, "_Triangle": triangle_level, "_ComparatorInput": comparator_input,
                 "_IGBTCurrent": igbt_current, "_IGBTGaps": igbt_gaps, "_GapAt": getitem,
                 "_LimitedExp": _limited_exp, "_InverseExp": _inverse_exp,
-                "_IdealDiodeGap": ideal_diode_gap,
+                "_IdealDiodeGap": ideal_diode_gap, "_IdealDiodePair": ideal_diode_pair,
                 "_RadiationTemperatures": radiation_temperatures, "_TemperatureAt": getitem}, "numpy"]
 
     def compile_numpy(expressions, clocks=()):
@@ -649,7 +659,7 @@ def _numpy_code(expressions, substitutions):
         "_ComparatorInput": "comparator_input",
         "_IGBTCurrent": "igbt_current", "_IGBTGaps": "igbt_gaps",
         "_LimitedExp": "limited_exp", "_InverseExp": "inverse_exp",
-        "_IdealDiodeGap": "ideal_diode_gap",
+        "_IdealDiodeGap": "ideal_diode_gap", "_IdealDiodePair": "ideal_diode_pair",
         "_RadiationTemperatures": "radiation_temperatures",
     }})
 
@@ -763,7 +773,8 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     delay_temps, inputs = _numpy_code(samples, members)
     expressions = (*rates, *outputs.values(), *samples)
     diode_functions = [name for func, name in ((_LimitedExp, "limited_exp"), (_InverseExp, "inverse_exp"),
-                                              (_IdealDiodeGap, "ideal_diode_gap"))
+                                              (_IdealDiodeGap, "ideal_diode_gap"),
+                                              (_IdealDiodePair, "ideal_diode_pair"))
                        if any(expr.has(func) for expr in expressions)]
     multibody = _multibody_parts(model.parameters)
     spatial = []

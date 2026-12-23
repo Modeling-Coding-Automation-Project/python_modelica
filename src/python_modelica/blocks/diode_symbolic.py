@@ -11,6 +11,28 @@ class _IdealDiodeGap(sp.Function):
     """The sum of forward current and reverse voltage, normalized to 1 A and 1 V."""
 
 
+class _IdealDiodePair(sp.Function):
+    """Gaps for two diodes clamping opposite excursions of a common voltage."""
+
+
+def opposed_diodes(d1, d2, branches, free):
+    """Find the complementary clamp terms regardless of SymPy's Min argument order."""
+    # x1 = a*(d1-d2) + b1 and x2 = a*(d2-d1) + b2. Each other
+    # argument is di-xi by construction. No other free variable may enter.
+    for x1 in branches[d1]:
+        a = x1.diff(d1)
+        if a == 0 or x1.diff(d2) != -a:
+            continue
+        for x2 in branches[d2]:
+            if x2.diff(d2) != a or x2.diff(d1) != -a:
+                continue
+            zero = {d1: sp.S.Zero, d2: sp.S.Zero}
+            pair = _IdealDiodePair(a, x1.xreplace(zero), x2.xreplace(zero))
+            if not pair.has(*free):
+                return pair
+    return None
+
+
 class _LimitedExp(sp.Function):
     """The two branches of the generated diode characteristic."""
 

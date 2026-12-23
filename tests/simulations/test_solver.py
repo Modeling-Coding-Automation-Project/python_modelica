@@ -157,10 +157,28 @@ def test_ideal_diode_rejects_undetermined_or_inconsistent_clamp(tmp_path, voltag
         run(tmp_path / "project")
 
 
-def test_coupled_ideal_diodes_are_not_integrated(tmp_path):
+def test_series_ideal_diodes_with_indeterminate_reverse_voltage_are_not_integrated(tmp_path):
     model = load_model(tmp_path, series("Did1", "Did2", "R1"))
     with pytest.raises(NonExplicitSystemError, match="理想ダイオード"):
         solve(model, SimulationSettings(end_time=0))
+
+
+def test_opposed_ideal_diodes_clamp_both_polarities_and_release_between_rails(tmp_path):
+    diagram = circuit("Vac1", "V1", "R1", "Did1", "Did2", "GND1", wires=[
+        ("Vac1.n", "GND1.p"), ("V1.n", "GND1.p"), ("Vac1.p", "R1.p"),
+        ("R1.n", "Did1.p"), ("Did1.n", "V1.p"), ("Did2.p", "GND1.p"), ("Did2.n", "R1.n"),
+    ])
+    diagram["blocks"][0]["parameters"].update(V=20, f=50)
+    diagram["settings"] = {"time_step": 0.001, "end_time": 0.02, "solver": "rk4"}
+    model = load_model(tmp_path, diagram)
+    for result in (solve(model, SimulationSettings(**diagram["settings"])), run(tmp_path / "project")):
+        source = 20 * np.sin(2 * np.pi * 50 * result.time)
+        node = np.clip(source, 0, 12)
+        v = result.variables
+        assert_allclose(v["Did1_v"], node - 12, atol=1e-12)
+        assert_allclose(v["Did2_v"], -node, atol=1e-12)
+        assert_allclose(v["Did1_i"], np.maximum(source - 12, 0) / 100, atol=1e-12)
+        assert_allclose(v["Did2_i"], np.maximum(-source, 0) / 100, atol=1e-12)
 
 
 def test_independent_ideal_diodes_on_opposite_branches(tmp_path):

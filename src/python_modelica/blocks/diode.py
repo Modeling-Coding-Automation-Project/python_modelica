@@ -16,6 +16,27 @@ def ideal_diode_gap(b, a, c):
     return np.abs(b) / np.where(b > 0, c, a)
 
 
+def ideal_diode_pair(a, b1, b2):
+    """Solve two opposing ideal clamps, for stages or arrays of saved samples."""
+    # x1 + x2 = span. With both diodes blocking, d1=x1 and d2=x2,
+    # so (1-2a)*x1 = b1-a*span. Beyond either end of [0, span]
+    # one diode conducts and the other holds the entire reverse voltage.
+    span = b1 + b2
+    scale = 1 - 2 * a
+    left, right = b1 - a * span, b2 - a * span
+    if np.any((span < 0) | (a <= 0) | (scale < 0) | ((scale == 0) & (left == 0))):
+        raise ValueError(tr("server.idealDiodeSolution"))
+    if np.isscalar(span) and np.isscalar(a):
+        if left < 0:
+            return -left / a, span
+        if right < 0:
+            return span, -right / a
+        return left / scale, right / scale
+    divisor = np.where(scale == 0, 1, scale)
+    return (np.where(left < 0, -left / a, np.where(right < 0, span, left / divisor)),
+            np.where(right < 0, -right / a, np.where(left < 0, span, right / divisor)))
+
+
 def limited_exp(z, limit):
     """Evaluate exp(z) with a linear continuation above limit, also for arrays."""
     # Bound the exponent before evaluation to avoid overflow in the linear branch.

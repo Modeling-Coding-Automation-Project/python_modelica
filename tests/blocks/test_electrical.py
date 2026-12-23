@@ -58,7 +58,7 @@ def test_library_order_types_and_units():
         ("Modelica.Electrical.Analog." + path, prefix) for path, prefix in [
             ("Basic.Ground", "GND"), ("Basic.Resistor", "R"),
             ("Basic.Capacitor", "C"), ("Basic.Inductor", "L"),
-            ("Basic.ResistorWithHeatTransfer", "Rheat"),
+            ("Basic.Transformer", "Tr"), ("Basic.ResistorWithHeatTransfer", "Rheat"),
             ("Basic.IdealDiode", "Did"), ("Basic.IdealClosingSwitch", "SW"),
             ("Basic.Diode", "D"), ("Basic.IdealOpAmp", "OpAmp"),
             ("Sources.ConstantVoltage", "V"), ("Sources.SineVoltage", "Vac"),
@@ -113,6 +113,7 @@ def test_library_order_types_and_units():
         ]
     ]
     units = {part["prefix"]: [p["unit"] for p in part["parameters"]] for part in CATALOG}
+    assert units["Tr"] == [""]
     assert units["SW"] == ["", "Ω", "S"] and units["I"] == ["A"]
     assert units["Vac"] == ["V", "Hz", "rad"] and units["Iac"] == ["A", "Hz", "rad"]
     assert units["Pulse"] == ["V", "Hz", ""] and units["Q"] == ["V", "Ω", "S"]
@@ -181,6 +182,7 @@ def test_one_port_branch_and_bends(diagram):
         "Resistor": {"R": 1},
         "Capacitor": {"C": 1},
         "Inductor": {"L": 1},
+        "Transformer": {"n": 1},
         "Diode": {"Ids": 1e-6, "Vt": 0.04, "Maxexp": 15, "R": 1e8},
         "Ground": {},
         "ResistorWithHeatTransfer": {"R": 1, "tau": 0, "delaySteps": 0},
@@ -267,6 +269,9 @@ def test_pin_domains_and_initial_defaults():
         if prefix == "Rheat":
             pins = {"p": "electrical", "n": "electrical", "heatPort": "thermal"}
             initial = {"v": 0, "i": 0, "T": 0, "Q_flow": 0}
+        elif prefix == "Tr":
+            pins = dict.fromkeys(("p1", "n1", "p2", "n2", "ct"), "electrical")
+            initial = dict(v1=0, i1=0, v2=0, i2=0, iCT=0)
         elif prefix == "Q":
             pins = {"D": "electrical", "G": "electrical", "S": "electrical"}
             initial = {"v": 0, "i": 0}
@@ -522,6 +527,7 @@ def test_invalid_controller_period(diagram, period):
     ("I", {"write": ["v"]}), ("I", {"write": ["I", "i"]}),
     ("Vac", {"write": ["v"]}), ("Iac", {"write": ["i"]}), ("SW", {"write": ["i"]}),
     ("Pulse", {"write": ["v"]}), ("Q", {"write": ["control"]}),
+    ("Tr", {"read": ["v"]}), ("Tr", {"write": ["iCT"]}),
     ("Rheat", {"write": ["delaySteps"]}), ("Rheat", {"write": ["Q_flow"]}),
     ("Motor", {"write": ["timeConstant"]}), ("Motor", {"write": ["delaySteps"]}),
     ("PMSM", {"write": ["id"]}), ("PMSM", {"write": ["Te"]}), ("PMSM", {"read": ["v"]}),
@@ -605,7 +611,7 @@ def test_reversed_connection_is_duplicate(diagram):
 
 
 @pytest.mark.parametrize("change", [
-    {"type": "Transformer"}, {"type": "Ground"}, {"type": []},
+    {"type": "Unknown"}, {"type": "Ground"}, {"type": []},
     {"name": "R1"}, {"name": "equation"},
     {"name": "1source"}, {"id": "R"}, {"rotation": 45}, {"rotation": False},
     {"x": float("nan")}, {"y": 10**400}, {"parameters": {}},
@@ -619,6 +625,7 @@ def test_invalid_block(diagram, change):
 
 
 @pytest.mark.parametrize("prefix, key, value", [
+    ("Tr", "n", 0), ("Tr", "n", -1), ("Tr", "n", True), ("Tr", "n", float("inf")),
     ("SW", "control", -1), ("SW", "control", 0.5), ("SW", "control", 2),
     ("SW", "control", True), ("SW", "Ron", -1e-6), ("SW", "Goff", -1e-6),
     ("Pulse", "V", -0.1), ("Pulse", "f", 0), ("Pulse", "f", -1),

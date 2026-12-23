@@ -8,6 +8,7 @@ t = sp.Symbol("t", real=True)
 {% set references = parts | selectattr("type", "in", ["Ground", "ThermalReference"]) | map(attribute="pins.p") | list %}
 {% set grounded = references + grounded_phases %}
 {% set electrical = parts | selectattr("domain", "equalto", "electrical") | list %}
+{% set transformers = electrical | selectattr("type", "equalto", "Transformer") | list %}
 {% set thermal = parts | selectattr("domain", "equalto", "thermal") | list %}
 {% set motors = parts | selectattr("type", "equalto", "DCMotor") | list %}
 {% set ac_motors = parts | selectattr("type", "in", motor_measurements) | list %}
@@ -197,6 +198,13 @@ class {{ part.class_name }}:
 {% endif %}
 {% elif part.type in motor_measurements %}
 {% include "ac_motor_component.py.jinja" %}
+{% elif part.type == "Transformer" %}
+    p1: _Pin = _Pin(_u{{ part.pins.p1 }}, i1, {{ part.pins.p1 }})
+    n1: _Pin = _Pin(_u{{ part.pins.n1 }}, -i1, {{ part.pins.n1 }})
+    p2: _Pin = _Pin(_u{{ part.pins.p2 }}, i2, {{ part.pins.p2 }})
+    n2: _Pin = _Pin(_u{{ part.pins.n2 }}, -i2 - iCT, {{ part.pins.n2 }})
+    ct: _Pin = _Pin(_u{{ part.pins.ct }}, iCT, {{ part.pins.ct }})
+    potential = (v1, p1.v - n1.v)
 {% elif part.type == "MOSFET" %}
     D: _Pin = _Pin(_u{{ part.pins.D }}, i, {{ part.pins.D }})
     G: _Pin = _Pin(_u{{ part.pins.G }}, sp.S.Zero, {{ part.pins.G }})
@@ -334,6 +342,17 @@ class {{ part.class_name }}:
         return self.i, self.C * sp.diff(self.v, t)
 {% elif part.type == "Inductor" %}
         return self.v, self.L * sp.diff(self.i, t)
+{% elif part.type == "Transformer" %}
+        # n = primary turns / full secondary turns. p1 and p2 are dotted.
+        return self.v1, self.n * self.v2
+
+    def winding_laws(self):
+        # Each half carries its own current. KCL sets iCT = 0 for an open tap.
+        return [
+            (self.v2, self.p2.v - self.n2.v),
+            (2 * self.ct.v, self.p2.v + self.n2.v),
+            (self.n * self.i1 + self.i2 + self.iCT / 2, sp.S.Zero),
+        ]
 {% elif part.type in motor_measurements %}
         # R carries the external shaft torque. C receives the stator reaction.
         return self.J * sp.diff(self.R.w, t), self.R.tau + self.C.tau
@@ -530,7 +549,7 @@ class DiagramToSympyPhysical:
             if hasattr(block, "input_laws"):
                 laws.extend(block.input_laws())
 {% endif %}
-{% if ac_motors %}
+{% if ac_motors or transformers %}
             if hasattr(block, "winding_laws"):
                 laws.extend(block.winding_laws())
 {% endif %}
@@ -584,10 +603,14 @@ class DiagramToSympyPhysical:
 {% for part in electrical if part.type == "Ground" %}
             self.components.{{ part.path }}.i,
 {% endfor %}
-{% for part in electrical if part.type not in ("Inductor", "DCMotor", "Ground") %}
+{% for part in transformers %}
+            self.components.{{ part.path }}.i1, self.components.{{ part.path }}.i2, self.components.{{ part.path }}.iCT,
+            self.components.{{ part.path }}.v1, self.components.{{ part.path }}.v2,
+{% endfor %}
+{% for part in electrical if part.type not in ("Inductor", "DCMotor", "Ground", "Transformer") %}
             self.components.{{ part.path }}.i,
 {% endfor %}
-{% for part in electrical if part.type not in ("Capacitor", "Diode", "IdealDiode") %}
+{% for part in electrical if part.type not in ("Capacitor", "Diode", "IdealDiode", "Transformer") %}
             self.components.{{ part.path }}.v,
 {% endfor %}
 {% for part in thermal + heaters %}

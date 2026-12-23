@@ -281,10 +281,12 @@ print(second.variables["C1_v"][0])  # 0.25
 
 [熱出力抵抗](../guides/thermal.md)を含む場合、電気回路の電流から発熱を計算して熱回路の方程式に渡します。温度が一意に定まらない場合や、熱放射を含む非線形の連立方程式を陽的に解けない場合は、積分前に `NonExplicitSystemError` が発生します。
 
-[理想ダイオード](physical-equations.md#部品式)（`IdealDiode`）では、電流 [A] と逆電圧 [V] の数値を $x, y$ とし、合計 $d=x+y$ を使って線形式を解きます。$x=ad+b$、$y=cd-b$（$a,c\ge 0$、$a+c=1$）の形にできるとき、[`ideal_diode_gap()`](../../src/python_modelica/blocks/diode.py) が $\min(x,y)=0$ を満たす $d$ を求めます。ダイオードごとに独立して一意に解ける回路が対象です。積分中に電流や電圧が一意に決まらなくなったり、相補条件を満たせなくなったりすると計算を停止します。
+[理想ダイオード](physical-equations.md#部品式)（`IdealDiode`）では、電流 [A] と逆電圧 [V] の数値を $x, y$ とし、合計 $d=x+y$ を使って線形式を解きます。$x=ad+b$、$y=cd-b$（$a,c\ge 0$、$a+c=1$）の形にできるとき、[`ideal_diode_gap()`](../../src/python_modelica/blocks/diode.py) が $\min(x,y)=0$ を満たす $d$ を求めます。
+
+[LLC共振コンバータ](../guides/editor.md#llc共振コンバータ)の整流ダイオードのように、2 個の理想ダイオードが互いに逆向きの電圧変化を受ける場合は、[`ideal_diode_pair()`](../../src/python_modelica/blocks/diode.py) が両方の相補条件を同時に解きます。逆電圧を $y_1=a(d_1-d_2)+b_1$、$y_2=a(d_2-d_1)+b_2$ と表せる組が対象です。逆電圧の和 $s=b_1+b_2$ は導通状態に依存しません。両方がオフのときは $d_i=y_i$ なので $(1-2a)y_1=b_1-as$ となります。どちらかの逆電圧が負になる場合は、その素子を導通させて逆電圧を 0 にし、もう一方に $s$ をかけます。積分中に電流や電圧が一意に決まらなくなったり、相補条件を満たせなくなったりすると計算を停止します。
 
 [ダイオード](physical-equations.md#部品式)（`Diode`）は、電圧が既知の場合と、電圧を独立に逆算できる場合に対応します。後者では $f(z)+kz=b$（$k\ge 0$）の形に整理し、直線領域では一次式を使います。指数領域では、生成したモデルが [`blocks/diode.py`](../../src/python_modelica/blocks/diode.py) の対数変換とニュートン法を使います。`solve()` を直接呼ぶ場合は [`blocks/diode_symbolic.py`](../../src/python_modelica/blocks/diode_symbolic.py) を通じて SciPy の `wrightomega` を使います。
 
-グラウンドが未接続で[接続点の電位が一意に決まらない回路](physical-equations.md#端子と接続条件)は、SymPy の `linsolve` で解に自由変数が残るため、積分前に `NonExplicitSystemError` が発生します。電流の分担が一意に決まらない並列電圧源、矛盾する拘束条件、複数のダイオードの非線形拘束を個別に分離できない回路などでも同じ例外が発生します。
+グラウンドが未接続で[接続点の電位が一意に決まらない回路](physical-equations.md#端子と接続条件)は、SymPy の `linsolve` で解に自由変数が残るため、積分前に `NonExplicitSystemError` が発生します。電流の分担が一意に決まらない並列電圧源、矛盾する拘束条件、ダイオードの拘束を上記の形式で解けない回路などでも同じ例外が発生します。
 
 回路の変化に対して時間刻みが大きいと計算が不安定になるため、固定ステップでは時間刻みを半分にした結果と比較すると精度を確認できます。可変ステップでは最大ステップサイズや許容誤差を小さくして比較します。

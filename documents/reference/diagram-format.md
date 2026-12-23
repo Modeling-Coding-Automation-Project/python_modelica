@@ -103,7 +103,8 @@ DCモータと並進・回転運動インターフェースの `parameters` で�
 
 | 部品 | `initial` の項目 | 指定例 |
 | --- | --- | --- |
-| 電気端子のみの部品 | 指定する場合は電圧 `v` [V] と電流 `i` [A] の両方が必要 | `{"v": 1.5, "i": 0}` |
+| 電気端子のみの部品（変圧器を除く） | 指定する場合は電圧 `v` [V] と電流 `i` [A] の両方が必要 | `{"v": 1.5, "i": 0}` |
+| 変圧器 | 電圧 `v1`、`v2` [V] と電流 `i1`、`i2`、`iCT` [A] の一部または全部。いずれも回路の方程式から決まる | `{"iCT": 0}` |
 | 熱部品 | 温度または温度差 `T` [K] と熱流量 `Q_flow` [W]。一部だけ指定可能。熱質量の初期温度は 0 K 以上 | `{"T": 298.15}` |
 | 熱出力抵抗 | `v`、`i`、`T`、`Q_flow` の一部または全部。`Q_flow` はフィルタ出力の初期値 | `{"Q_flow": 0.2}` |
 | 誘導電動機 | `iAlpha`、`iBeta`、`i0` [A]、`psiAlpha`、`psiBeta` [Wb]、`phi` [rad]、`w` [rad/s]、`tau` [N·m] の一部または全部。省略時は 0 | `{"w": 52.36, "psiAlpha": 0.4}` |
@@ -176,6 +177,7 @@ DCモータと並進・回転運動インターフェースの `parameters` で�
 | 抵抗 | `Resistor` | R = 1 Ω | 正負ともに可 |
 | キャパシタ | `Capacitor` | C = 1 F | C ≥ 0 |
 | インダクタ | `Inductor` | L = 1 H | L ≥ 0 |
+| [変圧器](physical-equations.md#変圧器) | `Transformer` | n = 1 | 巻数比 n > 0（一次巻数 / 二次巻線全体の巻数） |
 | 熱出力抵抗 | `ResistorWithHeatTransfer` | R = 1 Ω、tau = 0 s、delaySteps = 0 | R・tau は 0 以上、delaySteps は 0 以上の整数 |
 | 理想ダイオード | `IdealDiode` | `parameters` は `{}` | 導通時の電圧と遮断時の電流は 0 |
 | 理想スイッチ | `IdealClosingSwitch` | control = 0、Ron = 1e-5 Ω、Goff = 1e-5 S | control は 0（開）か 1（閉）、Ron・Goff は 0 以上 |
@@ -188,6 +190,8 @@ DCモータと並進・回転運動インターフェースの `parameters` で�
 | 直流電流源 | `ConstantCurrent` | I = 1 A | 正負ともに可 |
 | 交流電流源 | `SineCurrent` | I = 1 A、f = 1 Hz、phase = 0 rad | いずれも有限値 |
 | [コンパレータ](physical-equations.md#コンパレータ) | `Comparator` | Vref = 0 V、Vps = 15 V、Vns = −15 V、R = 1000 Ω、Vin = 5 V、f = 10 Hz | Vns < Vps、Vns ≤ Vref ≤ Vps、R > 0、Vin ≥ 0、f > 0 |
+
+配置直後の[変圧器](../guides/editor.md#変圧器で交流電圧を下げる)は左側が一次巻線（上から `p1`、`n1`）、右側が二次巻線（上から `p2`、`ct`、`n2`）です。センタータップ `ct` を使わないときは `connections` にその端子を含めません。`controller` では巻数比 `n` を読み書きできます。`v1`、`i1`、`v2`、`i2`、`iCT` は読み取り専用です。
 
 パルス生成器は、周期 `1 / f` 秒のうち最初の `duty / f` 秒間だけ設定電圧 `V` を出力します。デューティー比 `duty` は 40% なら `0.4` と記録します。`0` で常に 0 V、`1` で常に設定電圧になります。
 
