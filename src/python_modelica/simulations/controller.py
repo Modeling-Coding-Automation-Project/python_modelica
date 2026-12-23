@@ -8,9 +8,9 @@ import runpy
 import numpy as np
 
 from ..blocks.electrical import (
-    HARD_STOPS, controller_body, electrical_model, physical_blocks, python_paths, validate_parameter,
+    HARD_STOPS, ZENER_LIMIT_KEYS, controller_body, electrical_model, physical_blocks, python_paths, validate_parameter,
     validate_comparator_voltages, validate_gate_voltages, validate_stop_bounds, validate_voltage_limits,
-    write_parameter,
+    validate_zener, write_parameter,
 )
 from ..i18n import tr
 from .pulse import PulsePattern
@@ -79,6 +79,8 @@ class ControllerRuntime:
                              if kind == "Comparator" and key in ("Vns", "Vref", "Vps")}
         self._thyristors = {name for kind, name, key in targets
                             if electrical_model(kind) == "Thyristor" and key in ("vRef", "VGT")}
+        self._zeners = {name for kind, name, key in targets
+                        if electrical_model(kind) == "ZenerDiode" and key in ZENER_LIMIT_KEYS}
         self._period = period
         self._required_nonzero = required_nonzero
         self._patterns = ()
@@ -132,6 +134,9 @@ class ControllerRuntime:
         for name in self._comparators:
             voltages = (f"{name}_{key}" for key in ("Vns", "Vref", "Vps"))
             validate_comparator_voltages(name, *(updates.get(k, getattr(simulator, k)) for k in voltages))
+        for name in self._zeners:
+            members = (f"{name}_{key}" for key in ZENER_LIMIT_KEYS)
+            validate_zener(name, *(updates.get(k, getattr(simulator, k)) for k in members))
         for name in self._thyristors:
             voltages = (f"{name}_{key}" for key in ("vRef", "VGT"))
             validate_gate_voltages(name, *(updates.get(k, getattr(simulator, k)) for k in voltages))

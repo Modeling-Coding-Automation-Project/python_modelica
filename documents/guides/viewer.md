@@ -67,6 +67,8 @@
 | `Tr1.v2` | `Tr1_v2` | 二次巻線全体の電圧 `p2.v - n2.v` [V] |
 | `Tr1.i2` | `Tr1_i2` | 変圧器の `p2` に流れ込む電流 [A] |
 | `Tr1.iCT` | `Tr1_iCT` | センタータップ `ct` に流れ込む電流 [A]。未接続なら 0 |
+| `ZD1.v` | `ZD1_v` | [ツェナーダイオード](editor.md#ツェナーダイオードで電圧を安定させる)のアノード・カソード間電圧 [V]。逆方向では負 |
+| `ZD1.i` | `ZD1_i` | ツェナーダイオードのアノードに流れ込む電流 [A]。降伏時は負 |
 | `Q1.v` | `Q1_v` | MOSFET のドレイン・ソース間電圧 [V] |
 | `Q1.i` | `Q1_i` | MOSFET のドレインからソースに流れる電流 [A] |
 | `IGBT1.v` | `IGBT1_v` | IGBT のコレクタ・エミッタ間電圧 [V] |
@@ -82,10 +84,14 @@
 | `Contact.gap` | `Contact_gap` | [球と床の最小隙間](multibody.md#球を床に落とす) [m]。負の値は食い込みを表す |
 | `Contact.fn` | `Contact_fn` | 法線力の合計 [N] |
 | `Contact.ft` | `Contact_ft` | 接線力の合力の大きさ [N] |
+| `BLDC1.ea` | `BLDC1_ea` | [BLDC](controller.md#bldc-速度制御) の A 相の逆起電力 [V]。`eb`、`ec` と重ねると、電気角で 120° ずつずれた台形波を確認できます。 |
+| `BLDC1.va` | `BLDC1_va` | A 相の巻線電圧 [V]。逆起電力に巻線抵抗とインダクタンスの電圧降下を加えた値です。 |
 | `IM1.w` | `IM1_w` | [誘導電動機](controller.md#誘導電動機の回転数制御)の相対角速度 [rad/s]。30/π を掛けると rpm になります。 |
 | `IM1.psiAlpha` | `IM1_psiAlpha` | 固定子側に換算した回転子鎖交磁束の α 成分 [Wb]。`psiBeta` と一緒に表示できます。 |
 | `Motor1.w` | `Motor1_w` | [DCモータ](editor.md#dcモータを回す)の筐体から見た回転軸の相対角速度 [rad/s] |
 | `Motor1.tau` | `Motor1_tau` | 回転軸からDCモータに加わるトルク [N·m]。無負荷では 0 |
+| `Stepper1.phi` | `Stepper1_phi` | [ステッピング モーター](controller.md#ステッピングモーターの制御)の相対角度 [rad]。基本ステップ角の既定値 π/100 rad で割るとステップ数になります。 |
+| `Stepper1.Te` | `Stepper1_Te` | 巻線電流と軸の角度から生じる電磁トルク [N·m] |
 | `SW1.i` | `SW1_i` | 理想スイッチを流れる電流 [A] |
 | `SW1.control` | `SW1_control` | Write を設定したスイッチ状態。0 は開、1 は閉 |
 | `Load.R1.R` | `Load.R1_R` | サブシステム `Load` 内で Write を設定した抵抗値 [Ω] |

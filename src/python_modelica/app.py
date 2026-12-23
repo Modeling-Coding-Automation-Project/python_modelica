@@ -98,7 +98,9 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
         for name, domain in (
             ("rlc", "electrical"), ("boost", "electrical"), ("three_phase_inverter", "electrical"),
             ("llc", "electrical"), ("thyristor_ac_dc", "electrical"),
+            ("stepper_motor_control", "electrical"),
             ("pmsm_speed_control", "threePhase"),
+            ("bldc_speed_control", "threePhase"),
             ("induction_motor_speed_control", "threePhase"),
             ("three_phase_matrix_converter", "threePhase"),
             ("cooling", "thermal"),

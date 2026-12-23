@@ -16,13 +16,13 @@ from sympy.core.function import AppliedUndef
 from sympy.printing.numpy import NumPyPrinter
 from sympy.solvers.solveset import NonlinearError
 
-from ..blocks.diode import ideal_diode_gap, ideal_diode_pair
+from ..blocks.diode import ideal_diode_gap, ideal_diode_pair, zener_current
 from ..blocks.diode_symbolic import (
     _IdealDiodeGap, _IdealDiodePair, _InverseExp, _LimitedExp, _diode_laws, _inverse_exp, _limited_exp,
     opposed_diodes,
 )
 from ..blocks.electrical import AC_MOTOR_MEASUREMENTS, COMPONENTS, validate_diagram, validate_parameters
-from ..blocks.igbt import igbt_current, switching_gaps
+from ..blocks.igbt import igbt_current, semiconductor_gaps
 from ..blocks.thyristor import thyristor_current, thyristor_gate, thyristor_rate
 from ..blocks.multibody import INTERFACES, VARIABLES as FRAME_VARIABLES, interface_joint
 from ..blocks.physical import render_physical_module
@@ -192,7 +192,7 @@ def _parameter_values(parameters):
     return values, initial
 
 
-_SWITCHES = ("_IGBTCurrent", "_ThyristorCurrent", "_ThyristorGate")
+_SWITCHES = ("_IGBTCurrent", "_ThyristorCurrent", "_ThyristorGate", "_ZenerCurrent")
 
 
 def _switching_gaps(gaps, devices, solution, free):
@@ -519,7 +519,8 @@ def _compile(equations, parameters, ports, motors):
     # Give CSE plain symbols, including where a state appears in several outputs.
     inputs = {state: sp.Dummy(real=True) for state in (*states, *drives, *ports, *_motor_inputs(motors))}
     modules = [{"_Pulse": pulse_level, "_Triangle": triangle_level, "_ComparatorInput": comparator_input,
-                "_IGBTCurrent": igbt_current, "_SwitchingGaps": switching_gaps, "_GapAt": getitem,
+                "_IGBTCurrent": igbt_current, "_SwitchingGaps": semiconductor_gaps, "_GapAt": getitem,
+                "_ZenerCurrent": zener_current,
                 "_ThyristorCurrent": thyristor_current, "_ThyristorGate": thyristor_gate,
                 "_ThyristorRate": thyristor_rate,
                 "_LimitedExp": _limited_exp, "_InverseExp": _inverse_exp,
@@ -714,7 +715,8 @@ def _numpy_code(expressions, substitutions, network=()):
         "_Pulse": "pulse_level",
         "_Triangle": "triangle_level",
         "_ComparatorInput": "comparator_input",
-        "_IGBTCurrent": "igbt_current", "_SwitchingGaps": "switching_gaps",
+        "_IGBTCurrent": "igbt_current", "_SwitchingGaps": "semiconductor_gaps",
+        "_ZenerCurrent": "zener_current",
         "_ThyristorCurrent": "thyristor_current", "_ThyristorGate": "thyristor_gate",
         "_ThyristorRate": "thyristor_rate",
         "_LimitedExp": "limited_exp", "_InverseExp": "inverse_exp",
@@ -852,6 +854,8 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
                                               (_IdealDiodeGap, "ideal_diode_gap"),
                                               (_IdealDiodePair, "ideal_diode_pair"))
                        if any(expr.has(func) for expr in expressions)]
+    if "_ZenerCurrent" in functions:
+        diode_functions.append("zener_current")
     multibody = _multibody_parts(model.parameters)
     spatial = []
     if multibody:

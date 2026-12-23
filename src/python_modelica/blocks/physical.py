@@ -179,7 +179,15 @@ def _physical_parts(diagram):
     terminals.update(grounded)
     for part in parts:
         pins = part["pins"]
-        if part["type"] in AC_MOTOR_MEASUREMENTS:
+        if part["type"] == "StepperMotor":
+            part["open_phases"] = []
+            for phase in "ab":
+                p, n = pins[phase + "p"], pins[phase + "n"]
+                if terminals[p] == 1 or terminals[n] == 1:
+                    part["open_phases"].append(phase)
+                if terminals[p] == terminals[n] == 1:
+                    grounded.append(n)  # Local voltage datum for an isolated winding.
+        elif part["type"] in AC_MOTOR_MEASUREMENTS:
             # An exposed second end replaces the internal star connection.
             ends = ("a2", "b2", "c2")
             exposed = any(terminals[pins[p]] > 1 for p in ends)

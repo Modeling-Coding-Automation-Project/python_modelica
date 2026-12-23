@@ -43,7 +43,8 @@ export function traces(signal: Signal): Signal[] {
 export const nameOf = (s: Signal) => s.block + '.' + s.quantity;
 export const withUnit = (label: string, unit: string) => unit ? label + ' [' + unit + ']' : label;
 export function hasNamedSignals(s: Signal) {
-  return s.type === 'Transformer' || baseDevice(s.type) === 'Thyristor' || s.type === 'ContactForce' || isThreePhaseMotor(s.type);
+  return s.type === 'Transformer' || baseDevice(s.type) === 'Thyristor' || s.type === 'ContactForce'
+    || s.type === 'StepperMotor' || isThreePhaseMotor(s.type);
 }
 export function quantityKey(s: Signal, relative = s.difference) {
   if (s.parameter) return parameterKey(s.type, s.quantity);

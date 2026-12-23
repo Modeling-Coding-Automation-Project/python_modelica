@@ -2,7 +2,7 @@ import { commentedWire, terminalKey } from './connectivity.js';
 import { t } from './i18n.js';
 import { Block, catalog, Diagram, displayQuantity, Domain, domain, Kind, labels, pinDomain, pins, Point, symbolDomain, Terminal, Wire } from './model.js';
 import {
-  baseDevice, hasHeatPort, hasSplitFrame, heatDevices, isReference, isThreePhaseMotor, largeSymbolCaption,
+  baseDevice, hasCornerPins, hasHeatPort, hasSplitFrame, heatDevices, isReference, isThreePhaseMotor, largeSymbolCaption,
   multibodyKinds, shape, symbolRotation, symbolViewBox,
 } from './symbols.js';
 import { escape } from './ui.js';
@@ -12,6 +12,7 @@ const offsets: Record<string, Point> = {
   p: { x: -60, y: 0 }, n: { x: 60, y: 0 }, out: { x: 60, y: 0 },
   p1: { x: -60, y: 60 }, n1: { x: -60, y: -60 },
   p2: { x: 60, y: 60 }, n2: { x: 60, y: -60 }, ct: { x: 60, y: 0 },
+  ap: { x: -60, y: 60 }, an: { x: -60, y: 20 }, bp: { x: -60, y: -20 }, bn: { x: -60, y: -60 },
   abc: { x: -60, y: 0 }, a: { x: 60, y: 30 }, b: { x: 60, y: 0 }, c: { x: 60, y: -30 },
   ref: { x: 0, y: -60 },
   D: { x: 0, y: 60 }, G: { x: -60, y: 0 }, S: { x: 0, y: -60 },
@@ -21,6 +22,7 @@ const offsets: Record<string, Point> = {
 };
 
 function pinOffset(type: Kind, pin: string): Point {
+  if (type === 'StepperMotor' && (pin === 'R' || pin === 'C')) return { x: 60, y: pin === 'R' ? 30 : -30 };
   if (type === 'IdealOpAmp' && pin !== 'out') return { x: -60, y: pin === 'p' ? 20 : -20 };
   if (baseDevice(type) === 'Thyristor' && pin === 'G') return { x: 30, y: 60 };
   if (pin === 'heatPort' && hasHeatPort(type)) return heatDevices[type].port;
@@ -69,6 +71,7 @@ function valueLabel(b: Block) {
   if (b.type === 'Port' || b.type === 'Fixed' || b.type === 'PhaseSplitter' || b.type === 'PhasePermute') return '';
   if (b.type === 'Ground' || b.type === 'GroundedNeutral') return '0 V';
   if (isThreePhaseMotor(b.type)) return 'N = ' + b.parameters.N;
+  if (b.type === 'StepperMotor') return degrees(b.parameters.stepAngle) + ' deg';
   if (b.type === 'Transformer') return 'n = ' + b.parameters.n;
   if (b.type === 'ThermalReference') return '0 K';
   if (b.type === 'TranslationalReference') return '0 m';
@@ -122,6 +125,7 @@ function valueLabel(b: Block) {
   if (b.type === 'PulseGenerator') {
     return `${amplitude} · ${b.parameters.f} Hz · ${+(100 * b.parameters.duty).toPrecision(6)}%`;
   }
+  if (device === 'ZenerDiode') return 'VZ = ' + amplitude;
   if (device === 'MOSFET' || device === 'IGBT') return 'Vth = ' + amplitude;
   if (device === 'Thyristor') return 'VDRM = ' + amplitude;
   if (b.type === 'Comparator') return 'Vref = ' + amplitude;
@@ -220,11 +224,10 @@ export function terminal(b: Block, pin: string): Point {
   return { x: b.x + at.x, y: b.y + at.y };
 }
 
-// The transformer has corner pins with equal offsets. All five leads
-// are horizontal before rotation. Other symbols use the larger offset.
+// Corner pins have equal offsets. Other symbols use the larger offset.
 const horizontalPin = (b: Block, at: Point) => b.type === 'Subsystem'
   ? Math.abs(at.x - b.x) > subsystemLayout(b).width / 2
-  : b.type === 'Transformer' ? b.rotation % 180 === 0
+  : hasCornerPins(b.type) ? b.rotation % 180 === 0
   : Math.abs(at.x - b.x) > Math.abs(at.y - b.y);
 
 export function terminalDirection(b: Block, pin: string): Point {
@@ -242,6 +245,9 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
   let designation = '';
   if (b.type === 'Transformer') {
     designation = pinLabel(`${-Math.sign(x) * 13} ${y > 0 ? 14 : -14}`, pin);
+  } else if (b.type === 'StepperMotor') {
+    const names: Record<string, string> = { ap: 'A+', an: 'A−', bp: 'B+', bn: 'B−', R: 'R', C: 'C' };
+    designation = pinLabel(x < 0 ? `15 ${pin.endsWith('p') ? 10 : -10}` : `-12 ${Math.sign(y) * 12}`, names[pin]);
   } else if (isThreePhaseMotor(b.type)) {
     const names: Record<string, string> = { abc: '~1', abc2: '~2', R: 'R', C: 'C', n: 'n' };
     designation = pinLabel(`${x < 0 ? -14 : 13} ${Math.sign(y) * 14}`, names[pin]);
@@ -273,7 +279,7 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
 const portSpacing = 21;
 const portGap = (b: Block) => b.type === 'IdealOpAmp' ? 44 : 24;
 const sidePins: Partial<Record<Kind, string>> = {
-  ResistorWithHeatTransfer: 'heatPort', DiodeWithHeat: 'heatPort',
+  ResistorWithHeatTransfer: 'heatPort', DiodeWithHeat: 'heatPort', ZenerDiodeWithHeat: 'heatPort',
   MOSFET: 'G', IGBT: 'G', Thyristor: 'G', Comparator: 'ref',
 };
 
@@ -303,7 +309,8 @@ function labelPosition(b: Block, label: string, value: string) {
   if (sidePin) {
     // Keep captions opposite the third terminal as the component rotates.
     const side = terminalDirection(b, sidePin);
-    const gap = b.type === 'Comparator' ? 42 : b.type === 'Thyristor' || b.type === 'DiodeWithHeat' ? 34
+    const gap = b.type === 'Comparator' ? 42 : b.type === 'ZenerDiodeWithHeat' ? 40
+      : b.type === 'Thyristor' || b.type === 'DiodeWithHeat' ? 34
       : b.type === 'IGBT' ? 30 : 26;
     if (side.x) {
       const left = side.x > 0;
@@ -338,10 +345,10 @@ function controllerPorts(b: Block, sideLabels: boolean) {
   if (!ports) return '';
   // Leave the centre free for the terminals and the component labels.
   const gap = hasGateAndHeat(b.type) ? 62
-    : b.type === 'Transformer' ? (sideLabels ? 35 : 79)
+    : hasCornerPins(b.type) ? (sideLabels ? 35 : 79)
     : b.type === 'Thyristor' && sideLabels ? 48 // The horizontal gate wire is 30 units off-centre.
     : hasSplitFrame(b.type) ? (sideLabels ? 40 : 51) : sideLabels ? 35 : portGap(b);
-  const edge = b.type === 'Transformer' || b.type === 'Thyristor' || hasGateAndHeat(b.type) ? 76
+  const edge = hasCornerPins(b.type) || b.type === 'Thyristor' || hasGateAndHeat(b.type) ? 76
     : hasSplitFrame(b.type) ? (sideLabels ? 72 : 83)
     : b.type === 'IdealOpAmp' || b.type === 'Comparator' ? 55
     : sideLabels && !isReference(b.type) && b.type !== 'IGBT' ? 23 : 48;
@@ -410,7 +417,7 @@ function blockShape(b: Block, selected: ReadonlySet<string> | null, mini: boolea
   const angle = symbolRotation(b.type, b.rotation);
   const vertical = angle % 180 !== 0;
   const [x, y, width, height] = hasSplitFrame(b.type) ? (vertical ? [-86, -94, 172, 188] : [-66, -86, 132, 172])
-    : b.type === 'Transformer' ? (vertical ? [-76, -76, 152, 152] : [-76, -94, 152, 188])
+    : hasCornerPins(b.type) ? (vertical ? [-76, -76, 152, 152] : [-76, -94, 152, 188])
     : sidePins[b.type] || hasHeatPort(b.type) ? [-76, -76, 152, 152]
     : vertical ? [-44, -76, 88, 152] : b.type === 'Port' ? [-76, -52, 152, 84] : [-76, -56, 152, 112];
   const name = escape(b.name);

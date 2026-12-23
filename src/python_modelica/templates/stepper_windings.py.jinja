@@ -1,0 +1,16 @@
+        # A full mechanical step advances the two-phase field by 90 electrical degrees.
+        phi, w = self.motion
+        theta = sp.pi * phi / (2 * self.stepAngle)
+        ka, kb = -self.k * sp.sin(theta), self.k * sp.cos(theta)
+        # The same coefficients give back EMF and torque, so e·i = Te*w.
+        return [
+            (self.Te, ka * self.ia + kb * self.ib),
+{% for phase in "ab" %}
+            (self.v{{ phase }}, self.{{ phase }}p.v - self.{{ phase }}n.v),
+{% if phase in part.open_phases %}
+            (self.v{{ phase }}, k{{ phase }} * w),  # KCL at the open pin enforces zero current.
+{% else %}
+            (self.v{{ phase }}, self.Rs * self.i{{ phase }} + self.L * sp.diff(self.i{{ phase }}, t) + k{{ phase }} * w),
+{% endif %}
+{% endfor %}
+        ]

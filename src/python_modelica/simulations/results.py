@@ -149,9 +149,9 @@ def _signals(blocks):
             elif domain == "electrical" and electrical_model(kind) == "Thyristor":
                 units = THYRISTOR_SIGNALS
             elif kind in AC_MOTOR_STATES:
-                if domain == "electrical":  # The neutral pin has no separate branch.
+                if domain == "electrical" and "threePhase" in domains:  # No separate neutral branch.
                     continue
-                if domain == "threePhase":
+                if domain in ("threePhase", "electrical"):
                     units = AC_MOTOR_STATES[kind] | AC_MOTOR_MEASUREMENTS[kind]
             for quantity in signal_keys(units):
                 if domain == "multibody" and quantity == "q":

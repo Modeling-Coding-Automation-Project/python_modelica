@@ -1,6 +1,12 @@
 {% for key in motor_measurements[part.type] %}
     {{ key }} = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
 {% endfor %}
+{% if part.type == "StepperMotor" %}
+{% for phase in "ab" %}
+    {{ phase }}p = _Pin(_u{{ part.pins[phase ~ "p"] }}, i{{ phase }}, {{ part.pins[phase ~ "p"] }})
+    {{ phase }}n = _Pin(_u{{ part.pins[phase ~ "n"] }}, -i{{ phase }}, {{ part.pins[phase ~ "n"] }})
+{% endfor %}
+{% else %}
 {% for phase in "abc" %}
     {{ phase }} = _Pin(_u{{ part.pins[phase] }}, i{{ phase }}, {{ part.pins[phase] }})
 {% endfor %}
@@ -13,13 +19,18 @@
 {% endfor %}
     phase_voltages = (a.v - a2.v, b.v - b2.v, c.v - c2.v)
 {% endif %}
+{% endif %}
     R = _RotationalFlange(_q{{ part.pins.R }}, _vel{{ part.pins.R }}, tau, {{ part.pins.R }})
     C = _RotationalFlange(_q{{ part.pins.C }}, _vel{{ part.pins.C }}, Te - B * (R.w - _vel{{ part.pins.C }}), {{ part.pins.C }})
     motion = (R.phi - C.phi, R.w - C.w)
     coordinates = (phi, w)
 
     def winding_laws(self):
-{% if part.type == "InductionMotor" %}
+{% if part.type == "StepperMotor" %}
+{% include "stepper_windings.py.jinja" %}
+{% elif part.type == "BLDC" %}
+{% include "bldc_windings.py.jinja" %}
+{% elif part.type == "InductionMotor" %}
 {% include "induction_windings.py.jinja" %}
 {% else %}
 {% include "pmsm_component.py.jinja" %}

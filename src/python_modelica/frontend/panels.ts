@@ -326,9 +326,11 @@ function signals(type: Kind) {
     ['v', relative ? 'relativeVelocity' : 'velocity', 'm/s'], ['f', 'force', 'N'],
   ];
   // A motor measures shaft motion relative to the support.
-  const relativeRotation = type === 'DCMotor' || isThreePhaseMotor(type) || (negativeDomain === 'rotational' && type !== 'Inertia');
+  const relativeRotation = type === 'DCMotor' || type === 'StepperMotor' || isThreePhaseMotor(type)
+    || (negativeDomain === 'rotational' && type !== 'Inertia');
   return [
     ['v', 'voltage', 'V'], ['i', 'current', 'A'],
+    ['ia', 'ia', 'A'], ['ib', 'ib', 'A'],
     ['vGK', 'vGK', 'V'], ['iGK', 'iGK', 'A'], ['vControl', 'vControl', 'V'],
     ['id', 'id', 'A'], ['iq', 'iq', 'A'], ['iAlpha', 'iAlpha', 'A'], ['iBeta', 'iBeta', 'A'],
     ['psiAlpha', 'psiAlpha', 'Wb'], ['psiBeta', 'psiBeta', 'Wb'], ['i0', 'i0', 'A'],
@@ -499,7 +501,7 @@ function blockFields(b: Block) {
     : '';
   const device = baseDevice(b.type);
   const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'Transformer',
-    'PulseGenerator', 'TriangleGenerator', 'MOSFET', 'IGBT', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
+    'PulseGenerator', 'TriangleGenerator', 'ZenerDiode', 'MOSFET', 'IGBT', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
     'TranslationalInerter', 'RotationalInerter', 'ForceSource', 'TorqueSource',
     'TranslationalVelocitySource', 'AngularVelocitySource'].includes(device)
     ? `<p class="initial-note">${caption('editor.hint.' + device)}</p>` : '';
@@ -519,10 +521,13 @@ function controllerFields(b: Block) {
   const alias = sourceAlias(b.type);
   const entry = catalog.get(b.type)!;
   const outputs = signals(b.type);
-  if (isThreePhaseMotor(b.type)) {
+  if (b.type === 'StepperMotor') {
+    outputs.push(['va', 'va', 'V'], ['vb', 'vb', 'V'], ['Te', 'Te', 'N·m']);
+  } else if (isThreePhaseMotor(b.type)) {
     // Derived measurements are readable but cannot be set as initial states.
-    const voltageAxes = b.type === 'InductionMotor' ? ['vAlpha', 'vBeta'] : ['vd', 'vq'];
-    for (const key of ['ia', 'ib', 'ic', 'va', 'vb', 'vc', ...voltageAxes, 'v0', 'Te']) {
+    const voltageAxes = b.type === 'PMSM' ? ['vd', 'vq'] : ['vAlpha', 'vBeta'];
+    const backEmf = b.type === 'BLDC' ? ['ea', 'eb', 'ec'] : [];
+    for (const key of ['ia', 'ib', 'ic', 'va', 'vb', 'vc', ...voltageAxes, 'v0', 'Te', ...backEmf]) {
       outputs.push([key, key, key === 'Te' ? 'N·m' : key.startsWith('i') ? 'A' : 'V']);
     }
   }
@@ -626,7 +631,8 @@ function fields(b: Block) {
   const entry = catalog.get(b.type);
   const links = connected(b);
   const comment = b.commented ? 'editor.commentHint' : model.insideComment ? 'editor.parentCommentHint' : '';
-  const pinHint = isThreePhaseMotor(b.type) || ['IdealOpAmp', 'Comparator', 'GroundedNeutral', 'PhasePermute', 'PhaseSplitter'].includes(b.type)
+  const pinHint = isThreePhaseMotor(b.type) || b.type === 'StepperMotor'
+    || ['IdealOpAmp', 'Comparator', 'GroundedNeutral', 'PhasePermute', 'PhaseSplitter'].includes(b.type)
     ? `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>` : '';
   return `<section>
     <div class="component" data-domain="${symbolDomain(b.type, b.domain) ?? ''}" title="${entry?.modelicaClass ?? labels.Subsystem}">
@@ -898,7 +904,8 @@ function edited(block: Block, input: HTMLInputElement): Block {
     return { ...block, initial: { ...entry.initial, ...block.initial, [initial]: value } };
   }
   const { validation: rule, unit, displayUnit } = entry.parameters.find(p => p.name === param)!;
-  if (baseDevice(block.type) === 'Thyristor' && param === 'VTM' && value <= 0.7) throw new InputError('editor.invalid.thyristorOnVoltage');
+  const device = baseDevice(block.type);
+  if (device === 'Thyristor' && param === 'VTM' && value <= 0.7) throw new InputError('editor.invalid.thyristorOnVoltage');
   if (rule === 'rgb' && (!Number.isInteger(value) || value < 0 || value > 255)) throw new InputError('editor.invalid.rgb');
   if (rule === 'nonnegative' && value < 0) throw new InputError('editor.invalid.nonnegative');
   if (rule === 'positive' && value <= 0) throw new InputError('editor.invalid.positive');
@@ -920,7 +927,14 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (block.type === 'TriangleGenerator' && parameters.Vmin >= parameters.Vmax) {
     throw new InputError('editor.invalid.voltageLimits');
   }
-  if (baseDevice(block.type) === 'Thyristor' && parameters.vRef >= parameters.VGT) {
+  if (device === 'ZenerDiode') {
+    const { VZ, IZ, ZZ, SZ, Tj, Goff } = parameters;
+    const voltage = VZ + SZ * (Tj - 298.15);
+    if (!Number.isFinite(voltage) || voltage <= IZ * ZZ || IZ <= Goff * voltage) {
+      throw new InputError('editor.invalid.zenerKnee');
+    }
+  }
+  if (device === 'Thyristor' && parameters.vRef >= parameters.VGT) {
     throw new InputError('editor.invalid.thyristorGateVoltage');
   }
   if (block.type === 'Comparator') {

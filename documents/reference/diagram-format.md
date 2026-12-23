@@ -110,7 +110,9 @@ DCモータと並進・回転運動インターフェースの `parameters` で�
 | 熱出力付きの抵抗と半導体 | 電気側の初期値に加え `T`、`Q_flow` を指定可能。各項目を個別に省略でき、`Q_flow` はフィルタ出力の初期値 | `{"Q_flow": 0.2}` |
 | 誘導電動機 | `iAlpha`、`iBeta`、`i0` [A]、`psiAlpha`、`psiBeta` [Wb]、`phi` [rad]、`w` [rad/s]、`tau` [N·m] の一部または全部。省略時は 0 | `{"w": 52.36, "psiAlpha": 0.4}` |
 | PMSM | `id`、`iq`、`i0` [A]、`phi` [rad]、`w` [rad/s]、`tau` [N·m] の一部または全部。中性点が浮いた Y 結線では `i0` は 0 | `{"w": 62.83185307179586}` |
+| BLDC | `iAlpha`、`iBeta`、`i0` [A]、`phi` [rad]、`w` [rad/s]、`tau` [N·m] の一部または全部。中性点が浮いた Y 結線では `i0` は 0 | `{"phi": 0, "w": 100}` |
 | DCモータ | `v`、`i`、`phi`、`w`、`tau` の一部または全部。[無負荷での起動例](../guides/editor.md#dcモータを回す)では電流 `i`、角度 `phi`、角速度 `w` が状態変数 | `{"i": 0, "phi": 0, "w": 0.5}` |
+| ステッピング モーター | `ia`、`ib` [A]、`phi` [rad]、`w` [rad/s]、`tau` [N·m] の一部または全部。省略時は 0 | `{"ia": 1, "ib": 0, "phi": 0}` |
 | 機械・並進運動 | 位置 `s` [m]、速度 `v` [m/s]、力 `f` [N] の一部または全部 | `{"s": 0.05, "v": -0.1}` |
 | 機械・回転運動 | 角度 `phi` [rad]、角速度 `w` [rad/s]、トルク `tau` [N·m] の一部または全部 | `{"phi": 0.1, "w": 2}` |
 | マルチボディ・ボディ | 原点 `x, y, z` [m]、姿勢 `qw, qx, qy, qz`、速度 `vx, vy, vz` [m/s]、角速度 `wx, wy, wz` [rad/s] の一部または全部 | `{"z": 2, "qw": 1, "qz": 1}` |
@@ -210,11 +212,14 @@ DCモータと並進・回転運動インターフェースの `parameters` で�
 | 部品 | `type` | パラメータと初期値 | 値の制約 |
 | --- | --- | --- | --- |
 | ダイオード | `Diode` | Ids = 1e-6 A、Vt = 0.04 V、Maxexp = 15、R = 1e8 Ω | Ids ≥ 0、Vt・Maxexp・R は正 |
+| [ツェナーダイオード](physical-equations.md#ツェナーダイオード) | `ZenerDiode` | VZ = 15 V、IZ = 0.005 A、ZZ = 10 Ω、SZ = 0.013 V/K、Tj = 298.15 K、Goff = 3e-9 S、Vf = 0.7 V、Ron = 1 Ω | VZ・IZ・ZZ・Ron は正、Tj・Goff・Vf は 0 以上、SZ は正負とも指定可 |
 | MOSFET | `MOSFET` | Vth = 2.5 V、Ron = 0.01 Ω、Goff = 1e-8 S | Vth ≥ 0、Ron > 0、Goff ≥ 0 |
 | [IGBT](physical-equations.md#igbt) | `IGBT` | Vth = 6 V、Goff = 1e-5 S | Vth ≥ 0、Goff ≥ 0 |
 | [サイリスタ](physical-equations.md#サイリスタ) | `Thyristor` | VDRM = 100 V、VRRM = 100 V、VTM = 1.7 V、IH = 0.006 A、ITM = 25 A、VGT = 0.7 V、IGT = 0.005 A、TON = 1e-6 s、TOFF = 15e-6 s、Vt = 0.04 V、Nbv = 0.74、vRef = 0.65 V | すべて正、VTM > 0.7 V、vRef < VGT |
 
-熱出力ダイオードは `DiodeWithHeat`、熱出力MOSFET は `MOSFETWithHeat`、熱出力IGBT は `IGBTWithHeat`、熱出力サイリスタは `ThyristorWithHeat` です。各部品は元の部品の電気端子とパラメータに加え、熱端子 `heatPort` と[一次遅れ・むだ時間](../guides/thermal.md#フィルタとむだ時間)のパラメータを持ちます。`tau`（0 以上、秒）と `delaySteps`（0 以上の整数）はどちらも初期値が 0 です。`controller` では `T`、`Q_flow`、`delaySteps` を読み取り、`tau` を読み書きできます。
+熱出力ダイオードは `DiodeWithHeat`、熱出力ツェナーダイオードは `ZenerDiodeWithHeat`、熱出力MOSFET は `MOSFETWithHeat`、熱出力IGBT は `IGBTWithHeat`、熱出力サイリスタは `ThyristorWithHeat` です。各部品は元の部品の電気端子とパラメータに加え、熱端子 `heatPort` と[一次遅れ・むだ時間](../guides/thermal.md#フィルタとむだ時間)のパラメータを持ちます。`tau`（0 以上、秒）と `delaySteps`（0 以上の整数）はどちらも初期値が 0 です。`controller` では `T`、`Q_flow`、`delaySteps` を読み取り、`tau` を読み書きできます。
+
+ツェナーダイオードの電気端子はアノード `p` とカソード `n` です。温度補正後のツェナー電圧 `B = VZ + SZ * (Tj - 298.15)` に対して `B > IZ * ZZ`、`IZ > Goff * B` を満たす値を指定します。`controller` では上表の 8 パラメータを読み書きでき、`v` と `i` は読み取り専用です。
 
 MOSFET の回転前の端子は、上がドレイン `D`、左がゲート `G`、下がソース `S` です。配線には大文字の端子名を使います。昇圧コンバータではパルス生成器の正端子 `{"block": "pulse", "pin": "p"}` をゲート `{"block": "q", "pin": "G"}` に接続し、負端子 `n` をソース `S` に接続します。
 
@@ -229,8 +234,11 @@ IGBT の回転前の端子は、上がコレクタ `C`、左がゲート `G`、�
 | 部品 | `type` | パラメータと初期値 | 値の制約 |
 | --- | --- | --- | --- |
 | DCモータ | `DCMotor` | R = 10 Ω、L = 0.2 H、k = 1 N·m/A、J = 1 kg·m²、timeConstant = 0 s、delaySteps = 0 | R ≥ 0、L > 0、k は有限の実数、J > 0、timeConstant ≥ 0、delaySteps は非負整数 |
+| [ステッピング モーター](physical-equations.md#ステッピング-モーター) | `StepperMotor` | Rs = 5 Ω、L = 0.005 H、k = 0.05 N·m/A、J = 1e-5 kg·m²、B = 0.001 N·m·s/rad、stepAngle = π/100 rad | Rs・k・B は 0 以上、L・J・stepAngle は正 |
 
-回転・左右反転前の上辺には左から電気端子 `p` と回転軸 F（`flange`）、下辺には左から電気端子 `n` と筐体 S（`support`）があります。`phi` と `w` は軸から筐体の値を引いた相対角度と相対角速度です。`support` が未接続の場合、筐体は固定されます。電機子抵抗 `R`、電機子インダクタンス `L`、トルク定数 `k`、ローターの慣性モーメント `J` を指定します。[逆起電力の計算](physical-equations.md#dcモータ)にも同じ `k` を使います。
+DCモータの回転・左右反転前の上辺には左から電気端子 `p` と回転軸 F（`flange`）、下辺には左から電気端子 `n` と筐体 S（`support`）があります。`phi` と `w` は軸から筐体の値を引いた相対角度と相対角速度です。`support` が未接続の場合、筐体は固定されます。電機子抵抗 `R`、電機子インダクタンス `L`、トルク定数 `k`、ローターの慣性モーメント `J` を指定します。[逆起電力の計算](physical-equations.md#dcモータ)にも同じ `k` を使います。
+
+ステッピング モーターの電気端子は A 相の `ap`（A+）と `an`（A−）、B 相の `bp`（B+）と `bn`（B−）です。回転端子は軸 `R` とケース `C` です。`Rs` と `L` は各巻線の値です。基本ステップ角 `stepAngle` はエディターで度、JSON で rad を使います。例えば 1.8° は `0.031415926535897934` です。巻線電圧 `va`、`vb` [V] と電磁トルク `Te` [N·m] は計算結果として読み取れます。
 
 #### 三相交流
 
@@ -244,7 +252,7 @@ IGBT の回転前の端子は、上がコレクタ `C`、左がゲート `G`、�
 
 ##### 電気機械
 
-[`PMSM`](physical-equations.md#pmsm) と [`InductionMotor`](physical-equations.md#誘導電動機) の三相端子は巻線の始端 `abc` と終端 `abc2`、単相の電気端子は中性点 `n`、回転端子は回転軸 `R` とケース `C` です。`abc2` が未接続なら巻線終端は内部で中性点 `n` にまとまり、Y 結線になります。`abc2` と `n` は同時に接続できません。
+[`PMSM`](physical-equations.md#pmsm)、[`BLDC`](physical-equations.md#bldc)、[`InductionMotor`](physical-equations.md#誘導電動機) の三相端子は巻線の始端 `abc` と終端 `abc2`、単相の電気端子は中性点 `n`、回転端子は回転軸 `R` とケース `C` です。`abc2` が未接続なら巻線終端は内部で中性点 `n` にまとまり、Y 結線になります。`abc2` と `n` は同時に接続できません。
 
 **永久磁石同期モータ（`PMSM`）**
 
@@ -259,6 +267,20 @@ IGBT の回転前の端子は、上がコレクタ `C`、左がゲート `G`、�
 | 電気角のオフセット `theta0` | 0 rad | 有限の実数 |
 
 初期値の変数に加え、各巻線の電流 `ia`、`ib`、`ic`、電圧 `va`、`vb`、`vc`、変換後の電圧 `vd`、`vq`、`v0`、電磁トルク `Te` を読み取れます。
+
+**ブラシレス DC モーター（`BLDC`）**
+
+| パラメータ | 既定値 | 制約 |
+| --- | --- | --- |
+| 極対数 `N` | 2 | 正の整数 |
+| 固定子の相抵抗 `Rs` | 0.5 Ω | 0 以上 |
+| 各相の巻線インダクタンス `L` | 0.001 H | 正 |
+| 各相のトルク定数 `k` | 0.05 N·m/A | 0 以上 |
+| 回転子の慣性モーメント `J` | 0.0002 kg·m² | 正 |
+| 粘性減衰係数 `B` | 0.0002 N·m·s/rad | 0 以上 |
+| 電気角のオフセット `theta0` | 0 rad | 有限の実数。エディターでは deg で入力 |
+
+初期値の変数に加え、各巻線の電流 `ia`、`ib`、`ic`、電圧 `va`、`vb`、`vc`、変換後の電圧 `vAlpha`、`vBeta`、`v0`、逆起電力 `ea`、`eb`、`ec`、電磁トルク `Te` を読み取れます。定数 `k` は機械角速度 1 rad/s 当たりの各相の逆起電力のピーク値 [V] にも対応します。
 
 **誘導電動機（`InductionMotor`）**
 

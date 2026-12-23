@@ -7,6 +7,24 @@ import numpy as np
 from ..i18n import tr
 
 
+def zener_current(v, breakdown, iz, zz, leakage, vf, ron):
+    """Continuous reverse breakdown, leakage and forward conduction."""
+    reverse = (v + breakdown) / zz - iz
+    off = leakage * v
+    if np.isscalar(reverse) and np.isscalar(off) and np.isscalar(vf) and np.isscalar(ron):
+        return min(reverse, off) if v <= vf else leakage * vf + (v - vf) / ron
+    return np.where(v <= vf, np.minimum(reverse, off), leakage * vf + (v - vf) / ron)
+
+
+def zener_line(v, breakdown, iz, zz, leakage, vf, ron):
+    """Slope and intercept for the active segment of the Zener characteristic."""
+    if (v + breakdown) / zz - iz < leakage * v:
+        return 1 / zz, breakdown / zz - iz
+    if v > vf:
+        return 1 / ron, vf * (leakage - 1 / ron)
+    return leakage, 0.0
+
+
 def ideal_diode_gap(b, a, c):
     """Solve min(a*d + b, c*d - b) = 0 for d, on scalars or arrays."""
     # A zero slope clamps the voltage or current. At the origin the other

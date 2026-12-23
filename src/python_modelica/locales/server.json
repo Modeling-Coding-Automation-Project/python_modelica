@@ -71,6 +71,7 @@
   "server.hardStopBounds": {"ja": "{name} の下限 lower は上限 upper より小さくしてください。", "en": "{name}.lower must be less than {name}.upper."},
   "server.comparatorVoltages": {"ja": "{name} の電圧は Vns < Vps かつ Vns ≤ Vref ≤ Vps となるように指定してください。", "en": "Set the voltages of {name} so that Vns < Vps and Vns ≤ Vref ≤ Vps."},
   "server.gateVoltages": {"ja": "{name} のゲート電圧は vRef < VGT となるように指定してください。", "en": "Set the gate voltages of {name} so that vRef < VGT."},
+  "server.zenerKnee": {"ja": "{name} の温度補正後のツェナー電圧 B = VZ + SZ × (Tj − 298.15) に対し、B > IZ × ZZ かつ IZ > Goff × B となるように指定してください。", "en": "For {name}, set B > IZ × ZZ and IZ > Goff × B, where B = VZ + SZ × (Tj − 298.15) is the temperature-adjusted Zener voltage."},
   "server.thyristorVoltage": {"ja": "{name} の VTM は 0.7 V より大きくしてください。", "en": "Set {name}.VTM to a value greater than 0.7 V."},
   "server.voltageLimits": {"ja": "{name} の上限電圧 Vmax は下限電圧 Vmin より大きくしてください。", "en": "Set the upper voltage limit Vmax of {name} above the lower limit Vmin."},
   "server.emissivity": {"ja": "{name} の放射率 epsilon は 0 以上 1 以下にしてください。", "en": "The emissivity {name}.epsilon must be between 0 and 1 inclusive."},

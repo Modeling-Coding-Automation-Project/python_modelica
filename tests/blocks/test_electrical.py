@@ -1,3 +1,5 @@
+from math import pi
+
 import pytest
 
 from src.python_modelica.blocks.electrical import CATALOG, COMPONENTS, validate_diagram
@@ -70,16 +72,19 @@ def test_library_order_types_and_units():
         ("Modelica.Electrical.SemiconductorsAndConverters." + kind, prefix)
         for kind, prefix in [
             ("Diode", "D"), ("DiodeWithHeat", "Dheat"),
+            ("ZenerDiode", "ZD"), ("ZenerDiodeWithHeat", "ZDheat"),
             ("MOSFET", "Q"), ("MOSFETWithHeat", "Qheat"),
             ("IGBT", "IGBT"), ("IGBTWithHeat", "IGBTheat"),
             ("Thyristor", "Th"), ("ThyristorWithHeat", "Thheat"),
         ]
     ] + [
         ("Modelica.Electrical.Servomechanisms.DCMotor", "Motor"),
+        ("Modelica.Electrical.Servomechanisms.StepperMotor", "Stepper"),
         ("Modelica.ThreePhase.Basic.GroundedNeutral", "GroundedNeutral"),
         ("Modelica.ThreePhase.Basic.PhasePermute", "PhasePermute"),
         ("Modelica.ThreePhase.Basic.PhaseSplitter", "PhaseSplitter"),
         ("Modelica.ThreePhase.Electromechanical.PMSM", "PMSM"),
+        ("Modelica.ThreePhase.Electromechanical.BLDC", "BLDC"),
         ("Modelica.ThreePhase.Electromechanical.InductionMotor", "IM"),
     ] + [
         ("Modelica.Thermal.HeatTransfer." + path, prefix) for path, prefix in [
@@ -124,11 +129,14 @@ def test_library_order_types_and_units():
     assert units["Vac"] == ["V", "Hz", "rad"] and units["Iac"] == ["A", "Hz", "rad"]
     assert units["Pulse"] == ["V", "Hz", ""] and units["Q"] == ["V", "Ω", "S"]
     assert units["IGBT"] == ["V", "S"]
+    assert units["ZD"] == ["V", "A", "Ω", "V/K", "K", "S", "V", "Ω"]
     assert units["Th"] == ["V", "V", "V", "A", "A", "V", "A", "s", "s", "V", "", "V"]
     assert units["Triangle"] == ["V", "V", "Hz"]
     assert units["OpAmp"] == [] and units["Cmp"] == ["V", "V", "V", "Ω", "V", "Hz"]
     assert units["Motor"] == ["Ω", "H", "N·m/A", "kg·m²", "s", ""]
+    assert units["Stepper"] == ["Ω", "H", "N·m/A", "kg·m²", "N·m·s/rad", "rad"]
     assert units["PMSM"] == ["", "Wb", "H", "H", "H", "Ω", "kg·m²", "N·m·s/rad", "rad"]
+    assert units["BLDC"] == ["", "Ω", "H", "N·m/A", "kg·m²", "N·m·s/rad", "rad"]
     assert units["IM"] == ["", "Ω", "Ω", "H", "H", "H", "kg·m²", "N·m·s/rad"]
     assert units["GroundedNeutral"] == units["PhaseSplitter"] == []
     assert units["PhasePermute"] == [""]
@@ -141,7 +149,7 @@ def test_library_order_types_and_units():
     assert units["Cylindrical"][-4:] == units["Planar"][-4:] == linear + rotational
     assert units["Universal"][-4:] == rotational * 2
     assert units["Rheat"] == ["Ω", "s", ""]
-    for prefix in ("D", "Q", "IGBT", "Th"):
+    for prefix in ("D", "ZD", "Q", "IGBT", "Th"):
         assert units[prefix + "heat"] == [*units[prefix], "s", ""]
     assert units["Tsrc"] == ["K"] and units["Qsrc"] == ["W"]
     assert units["Cond"] == ["W/(m·K)", "m²", "m"]
@@ -156,7 +164,9 @@ def test_library_order_types_and_units():
     assert [(part["type"], p["name"], p["displayUnit"])
             for part in CATALOG for p in part["parameters"] if p["unit"] != p["displayUnit"]] == [
         ("SineVoltage", "phase", "deg"), ("SineCurrent", "phase", "deg"),
+        ("StepperMotor", "stepAngle", "deg"),
         ("PMSM", "theta0", "deg"),
+        ("BLDC", "theta0", "deg"),
         ("RotationalSpring", "phi0", "deg"),
         ("RotationalHardStop", "lower", "deg"), ("RotationalHardStop", "upper", "deg"),
         ("RotationalFriction", "wSmall", "deg/s"),
@@ -171,7 +181,7 @@ def test_one_port_branch_and_bends(diagram):
     offset = dict(offset_x=0, offset_y=0, offset_z=0)
     assert params == {
         **{kind + "WithHeat": dict(params[kind], tau=0, delaySteps=0)
-           for kind in ("Diode", "MOSFET", "IGBT", "Thyristor")},
+           for kind in ("Diode", "ZenerDiode", "MOSFET", "IGBT", "Thyristor")},
         "ConstantVoltage": {"V": 1},
         "ConstantCurrent": {"I": 1},
         "SineVoltage": {"V": 1, "f": 1, "phase": 0},
@@ -186,9 +196,11 @@ def test_one_port_branch_and_bends(diagram):
                       "VGT": 0.7, "IGT": 5e-3, "TON": 1e-6, "TOFF": 15e-6,
                       "Vt": 0.04, "Nbv": 0.74, "vRef": 0.65},
         "DCMotor": {"R": 10, "L": 0.2, "k": 1, "J": 1, "timeConstant": 0, "delaySteps": 0},
+        "StepperMotor": dict(Rs=5, L=0.005, k=0.05, J=1e-5, B=0.001, stepAngle=pi / 100),
         "PMSM": {"N": 6, "psiM": 0.03, "Ld": 0.00022, "Lq": 0.00022, "L0": 0.00016,
                  "Rs": 0.013, "J": 0.01, "B": 0, "theta0": 0},
         "GroundedNeutral": {}, "PhasePermute": {"order": 231}, "PhaseSplitter": {},
+        "BLDC": dict(N=2, Rs=0.5, L=0.001, k=0.05, J=0.0002, B=0.0002, theta0=0),
         "InductionMotor": {"N": 2, "Rs": 1.2, "Rr": 1, "Lls": 0.005, "Llr": 0.005,
                            "Lm": 0.12, "J": 0.01, "B": 0.001},
         "IdealDiode": {},
@@ -198,6 +210,7 @@ def test_one_port_branch_and_bends(diagram):
         "Inductor": {"L": 1},
         "Transformer": {"n": 1},
         "Diode": {"Ids": 1e-6, "Vt": 0.04, "Maxexp": 15, "R": 1e8},
+        "ZenerDiode": dict(VZ=15, IZ=0.005, ZZ=10, SZ=0.013, Tj=298.15, Goff=3e-9, Vf=0.7, Ron=1),
         "Ground": {},
         "ResistorWithHeatTransfer": {"R": 1, "tau": 0, "delaySteps": 0},
         "TemperatureSource": {"T0": 293.15},
@@ -298,14 +311,20 @@ def test_pin_domains_and_initial_defaults():
         elif prefix == "Motor":
             pins = {"p": "electrical", "n": "electrical", "flange": "rotational", "support": "rotational"}
             initial = {"v": 0, "i": 0, "phi": 0, "w": 0, "tau": 0}
-        elif prefix in ("PMSM", "IM"):
+        elif prefix == "Stepper":
+            pins = dict(ap="electrical", an="electrical", bp="electrical", bn="electrical",
+                        R="rotational", C="rotational")
+            initial = dict(ia=0, ib=0, phi=0, w=0, tau=0)
+        elif prefix in ("PMSM", "BLDC", "IM"):
             pins = {"abc": "threePhase", "n": "electrical", "R": "rotational",
                     "C": "rotational", "abc2": "threePhase"}
             initial = dict(i0=0, phi=0, w=0, tau=0)
             if prefix == "PMSM":
                 initial.update(id=0, iq=0)
             else:
-                initial.update(iAlpha=0, iBeta=0, psiAlpha=0, psiBeta=0)
+                initial.update(iAlpha=0, iBeta=0)
+                if prefix == "IM":
+                    initial.update(psiAlpha=0, psiBeta=0)
         elif prefix in ("GroundedNeutral", "PhasePermute", "PhaseSplitter"):
             pins, initial = {"abc": "threePhase"}, {}
             if prefix == "PhasePermute":
@@ -347,7 +366,7 @@ def test_pin_domains_and_initial_defaults():
         else:
             pins = {"p": "electrical"} if prefix == "GND" else {"p": "electrical", "n": "electrical"}
             initial = {"v": 0, "i": 0}
-        if prefix in ("Rheat", "Dheat", "Qheat", "IGBTheat", "Thheat"):
+        if prefix in ("Rheat", "Dheat", "ZDheat", "Qheat", "IGBTheat", "Thheat"):
             pins["heatPort"] = "thermal"
             initial.update(T=0, Q_flow=0)
         assert entry["pins"] == list(pins)
@@ -410,6 +429,26 @@ def test_pulse_duty_range_includes_endpoints(diagram, duty):
 def test_invalid_comparator_parameters(diagram, invalid):
     block = next(b for b in diagram["blocks"] if b["id"] == "Cmp")
     block["parameters"].update(invalid)
+    with pytest.raises(ValueError, match=block["name"]):
+        validate_diagram(diagram)
+
+
+@pytest.mark.parametrize("prefix", ["ZD", "ZDheat"])
+@pytest.mark.parametrize("invalid", [
+    {"VZ": 0}, {"IZ": 0}, {"ZZ": 0}, {"Tj": -1}, {"Goff": -1}, {"Vf": -1}, {"Ron": 0},
+    {"VZ": 0.05}, {"VZ": 1, "Tj": 198.15}, {"Goff": 0.001},
+])
+def test_invalid_zener_parameters(diagram, prefix, invalid):
+    block = next(b for b in diagram["blocks"] if b["id"] == prefix)
+    block["parameters"].update(invalid)
+    with pytest.raises(ValueError, match=block["name"]):
+        validate_diagram(diagram)
+
+
+@pytest.mark.parametrize("key", ["Rs", "L", "k", "J", "B", "stepAngle"])
+def test_invalid_stepper_parameters(diagram, key):
+    block = next(b for b in diagram["blocks"] if b["type"] == "StepperMotor")
+    block["parameters"][key] = 0 if key in ("L", "J", "stepAngle") else -1
     with pytest.raises(ValueError, match=block["name"]):
         validate_diagram(diagram)
 
@@ -481,6 +520,7 @@ def test_three_phase_connections_and_motor_initials(diagram):
 
 @pytest.mark.parametrize("block, initial", [
     ("PMSM", {"id": True}), ("PMSM", {"i0": float("nan")}), ("PMSM", {"ia": 1}),
+    ("BLDC", {"ea": 1}), ("BLDC", {"iBeta": True}),
     ("IM", {"psiAlpha": True}), ("IM", {"iBeta": float("nan")}), ("IM", {"ia": 1}),
     ("PMSM", {"v": 1}), ("PMSM", {"Te": 0}), ("PhaseSplitter", {"i": 1}),
 ])
@@ -530,8 +570,10 @@ def test_controller_signals_and_decimal_period(diagram):
             variables = [v for v in variables if v not in ("qw", "qx", "qy", "qz")] + ["q"]
         if block["type"] == "PMSM":
             variables = [*variables, "ia", "ib", "ic", "va", "vb", "vc", "vd", "vq", "v0", "Te"]
-        if block["type"] == "InductionMotor":
+        if block["type"] in ("InductionMotor", "BLDC"):
             variables = [*variables, "ia", "ib", "ic", "va", "vb", "vc", "vAlpha", "vBeta", "v0", "Te"]
+            if block["type"] == "BLDC":
+                variables.extend(("ea", "eb", "ec"))
         block["controller"] = {"read": [*params, *variables],
                                "write": [p for p in params if p not in ("timeConstant", "delaySteps")]}
         if ("multibody" in COMPONENTS[block["type"]]["pinDomains"].values()
@@ -563,6 +605,7 @@ def test_invalid_controller_period(diagram, period):
     ("Rheat", {"write": ["delaySteps"]}), ("Rheat", {"write": ["Q_flow"]}),
     ("Motor", {"write": ["timeConstant"]}), ("Motor", {"write": ["delaySteps"]}),
     ("PMSM", {"write": ["id"]}), ("PMSM", {"write": ["Te"]}), ("PMSM", {"read": ["v"]}),
+    ("BLDC", {"write": ["ea"]}), ("BLDC", {"read": ["vd"]}),
     ("IM", {"write": ["psiBeta"]}), ("IM", {"write": ["Te"]}), ("IM", {"read": ["iq"]}),
     ("PhasePermute", {"read": ["order"]}), ("PhasePermute", {"write": ["order"]}),
     ("PhaseSplitter", {"read": ["i"]}), ("GroundedNeutral", {"read": ["v"]}),
@@ -670,6 +713,8 @@ def test_invalid_block(diagram, change):
     ("PMSM", "N", 0), ("PMSM", "N", 1.5), ("PMSM", "N", True),
     ("PMSM", "psiM", -0.1), ("PMSM", "Ld", 0), ("PMSM", "Lq", -1), ("PMSM", "L0", 0),
     ("PMSM", "Rs", -1), ("PMSM", "J", -1), ("PMSM", "B", -1), ("PMSM", "theta0", float("nan")),
+    ("BLDC", "N", 1.5), ("BLDC", "N", 0), ("BLDC", "Rs", -1), ("BLDC", "L", 0),
+    ("BLDC", "k", -1), ("BLDC", "J", 0), ("BLDC", "B", -1), ("BLDC", "theta0", float("inf")),
     ("IM", "N", 1.5), ("IM", "Rs", -1), ("IM", "Rr", 0), ("IM", "Lls", 0),
     ("IM", "Llr", -1), ("IM", "Lm", 0), ("IM", "J", -1), ("IM", "B", -1),
     ("PhasePermute", "order", 112), ("PhasePermute", "order", 234),

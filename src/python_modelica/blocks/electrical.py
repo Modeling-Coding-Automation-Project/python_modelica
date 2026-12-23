@@ -1,6 +1,7 @@
 """Physical component catalog and the version 1 diagram format."""
 
 import keyword
+import math
 import re
 from textwrap import dedent, indent
 
@@ -23,7 +24,9 @@ TRANSFORMER_SIGNALS = {"v1": "V", "i1": "A", "v2": "V", "i2": "A", "iCT": "A"}
 THYRISTOR_SIGNALS = {"v": "V", "i": "A", "vGK": "V", "iGK": "A", "vControl": "V"}
 THREE_PHASE_ROUTING = ("GroundedNeutral", "PhasePermute", "PhaseSplitter")
 AC_MOTOR_STATES = {
+    "StepperMotor": {"ia": "A", "ib": "A"},
     "PMSM": dict.fromkeys(("id", "iq", "i0"), "A"),
+    "BLDC": dict.fromkeys(("iAlpha", "iBeta", "i0"), "A"),
     "InductionMotor": {"iAlpha": "A", "iBeta": "A", "i0": "A", "psiAlpha": "Wb", "psiBeta": "Wb"},
 }
 _PHASE_SIGNALS = {
@@ -31,7 +34,10 @@ _PHASE_SIGNALS = {
     "va": "V", "vb": "V", "vc": "V",
 }
 AC_MOTOR_MEASUREMENTS = {
+    "StepperMotor": {"va": "V", "vb": "V", "Te": "N·m"},
     "PMSM": {**_PHASE_SIGNALS, "vd": "V", "vq": "V", "v0": "V", "Te": "N·m"},
+    "BLDC": {**_PHASE_SIGNALS, "vAlpha": "V", "vBeta": "V", "v0": "V", "Te": "N·m",
+             "ea": "V", "eb": "V", "ec": "V"},
     "InductionMotor": {**_PHASE_SIGNALS, "vAlpha": "V", "vBeta": "V", "v0": "V", "Te": "N·m"},
 }
 HARD_STOPS = ("TranslationalHardStop", "RotationalHardStop")
@@ -62,6 +68,8 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
     domains = dict.fromkeys(pins, domain)
     if kind == "DCMotor":
         domains.update(flange="rotational", support="rotational")
+    elif kind == "StepperMotor":
+        domains.update(R="rotational", C="rotational")
     elif kind in AC_MOTOR_STATES:
         domains.update(abc="threePhase", n="electrical", R="rotational", C="rotational", abc2="threePhase")
     elif kind == "PhaseSplitter":
@@ -149,6 +157,11 @@ CATALOG = [
     *_semiconductor("Diode", "D",
                     ("Ids", "A", 1e-6, "nonnegative"), ("Vt", "V", 0.04, "positive"),
                     ("Maxexp", "", 15, "positive"), ("R", "Ω", 1e8, "positive")),
+    *_semiconductor("ZenerDiode", "ZD",
+                    ("VZ", "V", 15, "positive"), ("IZ", "A", 0.005, "positive"),
+                    ("ZZ", "Ω", 10, "positive"), ("SZ", "V/K", 0.013),
+                    ("Tj", "K", 298.15, "nonnegative"), ("Goff", "S", 3e-9, "nonnegative"),
+                    ("Vf", "V", 0.7, "nonnegative"), ("Ron", "Ω", 1, "positive")),
     *_semiconductor("MOSFET", "Q",
                     ("Vth", "V", 2.5, "nonnegative"), ("Ron", "Ω", 0.01, "positive"),
                     ("Goff", "S", 1e-8, "nonnegative"), pins=("D", "G", "S")),
@@ -166,6 +179,11 @@ CATALOG = [
     _component("Electrical.Servomechanisms", "DCMotor", "Motor",
                ("R", "Ω", 10, "nonnegative"), ("L", "H", 0.2, "positive"),
                ("k", "N·m/A", 1), ("J", "kg·m²", 1, "positive")),
+    _component("Electrical.Servomechanisms", "StepperMotor", "Stepper",
+               ("Rs", "Ω", 5, "nonnegative"), ("L", "H", 0.005, "positive"),
+               ("k", "N·m/A", 0.05, "nonnegative"), ("J", "kg·m²", 1e-5, "positive"),
+               ("B", "N·m·s/rad", 0.001, "nonnegative"), ("stepAngle", "rad", math.pi / 100, "positive"),
+               pins=("ap", "an", "bp", "bn")),
     _component("ThreePhase.Basic", "GroundedNeutral", "GroundedNeutral", pins=("abc",)),
     _component("ThreePhase.Basic", "PhasePermute", "PhasePermute",
                ("order", "", 231, "phaseOrder"), pins=("abc", "out")),
@@ -175,6 +193,11 @@ CATALOG = [
                ("Ld", "H", 0.00022, "positive"), ("Lq", "H", 0.00022, "positive"),
                ("L0", "H", 0.00016, "positive"), ("Rs", "Ω", 0.013, "nonnegative"),
                ("J", "kg·m²", 0.01, "nonnegative"), ("B", "N·m·s/rad", 0, "nonnegative"),
+               ("theta0", "rad", 0), pins=("abc", "n")),
+    _component("ThreePhase.Electromechanical", "BLDC", "BLDC",
+               ("N", "", 2, "positiveInteger"), ("Rs", "Ω", 0.5, "nonnegative"),
+               ("L", "H", 0.001, "positive"), ("k", "N·m/A", 0.05, "nonnegative"),
+               ("J", "kg·m²", 0.0002, "positive"), ("B", "N·m·s/rad", 0.0002, "nonnegative"),
                ("theta0", "rad", 0), pins=("abc", "n")),
     _component("ThreePhase.Electromechanical", "InductionMotor", "IM",
                ("N", "", 2, "positiveInteger"), ("Rs", "Ω", 1.2, "nonnegative"),
@@ -297,6 +320,8 @@ def validate_parameters(kind, name, params):
         validate_voltage_limits(name, params["Vmin"], params["Vmax"])
     if kind == "Comparator":
         validate_comparator_voltages(name, params["Vns"], params["Vref"], params["Vps"])
+    if electrical_model(kind) == "ZenerDiode":
+        validate_zener(name, *(params[key] for key in ZENER_LIMIT_KEYS))
     if electrical_model(kind) == "Thyristor":
         validate_gate_voltages(name, params["vRef"], params["VGT"])
     if kind in multibody.VARIABLES or kind in multibody.INTERFACES:
@@ -316,6 +341,16 @@ def validate_voltage_limits(name, lower, upper):
 def validate_comparator_voltages(name, negative, reference, positive):
     if negative >= positive or not negative <= reference <= positive:
         raise ValueError(tr("server.comparatorVoltages", name=name))
+
+
+ZENER_LIMIT_KEYS = ("VZ", "IZ", "ZZ", "SZ", "Tj", "Goff")
+
+
+def validate_zener(name, vz, iz, zz, sz, temperature, leakage):
+    # The leakage and breakdown lines must intersect between zero and the test voltage.
+    voltage = vz + sz * (temperature - 298.15)
+    if not (math.isfinite(voltage) and voltage > iz * zz and iz > leakage * voltage):
+        raise ValueError(tr("server.zenerKnee", name=name))
 
 
 def validate_gate_voltages(name, reference, trigger):

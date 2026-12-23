@@ -162,13 +162,13 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .tile:hover:not(:disabled) { background: var(--soft); color: var(--blue) }
 .tile:active:not(:disabled) { cursor: grabbing; transform: none }
 .tile strong { font-size: 13px; font-weight: 500; line-height: 1.25; white-space: normal; padding: 2px 0 }
-:lang(ja) .tile[data-type$=MultibodyInterface] strong { font-size: 12px; letter-spacing: -.03em }
+:lang(ja) .tile:is([data-type$=MultibodyInterface], [data-type=StepperMotor]) strong { font-size: 12px; letter-spacing: -.03em }
 .alternate-name { display: block; font-size: 11px; color: var(--muted); font-weight: 400 }
 :lang(en) .alternate-name { display: none }
 .grip { width: 9px; height: 15px; margin-left: auto; background: radial-gradient(#aab5c5 1.1px, transparent 1.3px) 0 0/5px 5px }
 .preview { color: var(--wire); width: 42px; flex: none; stroke: currentColor; fill: none; stroke-width: 4.2; stroke-linejoin: round; stroke-linecap: round }
 .tile:is([data-type=ResistorWithHeatTransfer], [data-type$=WithHeat], [data-type=MOSFET], [data-type=IGBT], [data-type=Thyristor],
-  [data-type=Comparator], [data-type=Transformer]) .preview,
+  [data-type=Comparator], [data-type=Transformer], [data-type=StepperMotor]) .preview,
 .tile .split-frame { height: var(--row) }
 .preview .pin { stroke-width: 3 }
 .preview.flipped { transform: scaleX(-1) }
@@ -234,7 +234,8 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .controller-port.write rect { fill: #fff2e4 }
 .controller-port text { font: 600 12px ui-monospace, Consolas, monospace }
 .pin { fill: white; stroke: var(--wire); stroke-width: 2 }
-.pin.p, .pin.p1, .pin.p2, .pin.heatPort, .pin.flange, .pin.A, .pin.D, .pin.C[data-domain=electrical], .pin.R, .pin.frame_a { fill: var(--wire) }
+.pin.p, .pin.p1, .pin.p2, .pin.ap, .pin.bp, .pin.heatPort, .pin.flange,
+.pin.A, .pin.D, .pin.C[data-domain=electrical], .pin.R, .pin.frame_a { fill: var(--wire) }
 .pin[data-domain=threePhase] { fill: white; stroke-width: 1.8 }
 .preview .pin[data-domain=threePhase] { stroke-width: 2.4 }
 .pin-label { fill: var(--wire); font-size: 11px; font-weight: 600; dominant-baseline: central; text-anchor: middle }
@@ -339,6 +340,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .component[data-domain=thermal] > div:first-child { background: #fff3ee }
 .component .preview { width: 47px; stroke-width: 4.4 }
 .component strong { font-size: 15px }
+:lang(ja) .component[title$=".StepperMotor"] strong { word-break: keep-all }
 #inspector label, #picker label { display: block; font-size: 13px; color: #566379; font-weight: 500 }
 #inspector label + label, #inspector .vector + label { margin-top: 13px }
 #inspector .input, #block-name, #dirname { color: #1e2a42; margin-top: 7px; font-size: 14px; font-weight: 400 }

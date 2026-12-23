@@ -5,6 +5,7 @@ from bisect import bisect_right
 import numpy as np
 
 from ..i18n import tr
+from .diode import zener_line
 from .thyristor import anode_line, gate_line
 
 
@@ -32,7 +33,7 @@ def igbt_current(voltage, gate, threshold, leakage):
                     _SLOPE[segment] * voltage + _OFFSET[segment], leakage * voltage)
 
 
-def _solve(count, anodes, gates, size, data):
+def _solve(count, anodes, gates, zeners, size, data):
     # d = i - v for each semiconductor. The linear network gives x = A*d + b
     # and y = d - x. For an IGBT (x,y) = (-v,i), for an ideal diode the two
     # arguments of min(i,-v) can occur in either order.
@@ -41,8 +42,11 @@ def _solve(count, anodes, gates, size, data):
     main = data[start:start + 5 * anodes].reshape(anodes, 5)
     start += 5 * anodes
     gate_data = data[start:start + 3 * gates].reshape(gates, 3)
-    rows = data[start + 3 * gates:].reshape(size, size + 1)
-    first_diode = count + anodes + gates
+    start += 3 * gates
+    zener_data = data[start:start + 6 * zeners].reshape(zeners, 6)
+    rows = data[start + 6 * zeners:].reshape(size, size + 1)
+    first_zener = count + anodes + gates
+    first_diode = first_zener + zeners
     a, b = rows[:, :-1], rows[:, -1]
     identity = np.eye(size)
     x, y = b, -b
@@ -60,6 +64,7 @@ def _solve(count, anodes, gates, size, data):
         # and the gate knee can require a new tangent within this stage.
         lines = [anode_line(-x[j], *params) for j, params in enumerate(main, count)]
         lines.extend(gate_line(-x[j], *params) for j, params in enumerate(gate_data, count + anodes))
+        lines.extend(zener_line(-x[j], *params) for j, params in enumerate(zener_data, first_zener))
         active = modes, tuple(clamps), lines
         if previous == active:
             return d
@@ -86,14 +91,24 @@ def _solve(count, anodes, gates, size, data):
             # without a current path. Switch the diode whose current must
             # become positive. Never accept a least-squares result as the
             # circuit solution.
-            if len(clamps):
+            if len(clamps) or zeners:
                 trial = np.linalg.lstsq(matrix, load, rcond=None)[0]
-                error = (matrix @ trial - load)[first_diode:]
-                k = np.argmax(error)
-                if error[k] > 1e-12 * max(1, np.max(np.abs(load))):
+                error = matrix @ trial - load
+                tol = 1e-12 * max(1, np.max(np.abs(load)))
+                # A current-driven Zener with zero leakage cannot stay
+                # open. The residual gives the required current direction.
+                for j, (vz, _, _, goff, vf, ron) in enumerate(zener_data, first_zener):
+                    if goff == 0 and lines[j - count][0] == 0 and abs(error[j]) > tol:
+                        x = x.copy()
+                        x[j] = vz if error[j] < 0 else -vf - ron * error[j]
+                        break
+                else:
+                    if not len(clamps) or max(error[first_diode:]) <= tol:
+                        raise ValueError(tr("server.undeterminedVariables")) from exc
+                    k = np.argmax(error[first_diode:])
                     clamps[k] = not clamps[k]
-                    d = None
-                    continue
+                d = None
+                continue
             raise ValueError(tr("server.undeterminedVariables")) from exc
         # At a knot (notably v=0 on a conducting antiparallel diode),
         # roundoff can alternate between two equally valid segments.
@@ -106,12 +121,16 @@ def _solve(count, anodes, gates, size, data):
     raise ValueError(tr("server.nonlinearConstraints"))
 
 
-def switching_gaps(count, anodes, gates, size, *coefficients):
+def semiconductor_gaps(count, anodes, gates, zeners, size, *coefficients):
     """Solve one integration stage or the vector of recorded time samples."""
     if all(np.isscalar(value) or np.ndim(value) == 0 for value in coefficients):
-        return _solve(count, anodes, gates, size, np.asarray(coefficients, dtype=float))
+        return _solve(count, anodes, gates, zeners, size, np.asarray(coefficients, dtype=float))
     rows = np.stack(np.broadcast_arrays(*coefficients), axis=-1)
-    return np.asarray([_solve(count, anodes, gates, size, row) for row in rows]).T
+    return np.asarray([_solve(count, anodes, gates, zeners, size, row) for row in rows]).T
+
+
+def switching_gaps(count, anodes, gates, size, *coefficients):
+    return semiconductor_gaps(count, anodes, gates, 0, size, *coefficients)
 
 
 def igbt_gaps(count, size, *coefficients):

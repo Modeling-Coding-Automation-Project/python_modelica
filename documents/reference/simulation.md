@@ -289,7 +289,9 @@ print(second.variables["C1_v"][0])  # 0.25
 
 [ダイオード](physical-equations.md#部品式)（`Diode`）は、電圧が既知の場合と、電圧を独立に逆算できる場合に対応します。後者では $f(z)+kz=b$（$k\ge 0$）の形に整理し、直線領域では一次式を使います。指数領域では、生成したモデルが [`blocks/diode.py`](../../src/python_modelica/blocks/diode.py) の対数変換とニュートン法を使います。`solve()` を直接呼ぶ場合は [`blocks/diode_symbolic.py`](../../src/python_modelica/blocks/diode_symbolic.py) を通じて SciPy の `wrightomega` を使います。
 
-[サイリスタ](physical-equations.md#サイリスタ)のアノードやゲートの電圧が未知のときは、積分の各段で [`switching_gaps()`](../../src/python_modelica/blocks/igbt.py) が回路の電圧と電流を連立して求めます。内部制御電圧 `vControl` をその段の値に固定し、ゲート特性の区間や逆方向降伏域の接線を更新して反復します。確定した電圧と電流から `vControl` の時間微分を求めます。
+[ツェナーダイオード](physical-equations.md#ツェナーダイオード)の端子電圧が既知なら、その電圧に対応する区間の式から電流を計算します。端子電圧が未知なら、順方向導通、漏れ電流、逆方向降伏の各区間の条件を確認しながら、回路の電圧と電流を連立して求めます。
+
+[サイリスタ](physical-equations.md#サイリスタ)のアノードやゲートの電圧が未知のときは、積分の各段で [`semiconductor_gaps()`](../../src/python_modelica/blocks/igbt.py) が回路の電圧と電流を連立して求めます。内部制御電圧 `vControl` をその段の値に固定し、ゲート特性の区間や逆方向降伏域の接線を更新して反復します。確定した電圧と電流から `vControl` の時間微分を求めます。
 
 サイリスタの既定値はターンオン時間 `TON` が 1 µs、ターンオフ時間 `TOFF` が 15 µs です。固定ステップの 4 次ルンゲクッタ法では、まず時間刻みを **1 µs（0.000001 秒）** に設定し、さらに半分にして点弧・消弧時の電流波形を比較してください。回路の時定数が短い場合は、より細かい時間刻みが必要です。
 

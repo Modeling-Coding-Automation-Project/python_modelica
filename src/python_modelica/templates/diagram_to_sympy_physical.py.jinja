@@ -7,7 +7,7 @@ import sympy as sp
 t = sp.Symbol("t", real=True)
 {% set references = parts | selectattr("type", "in", ["Ground", "ThermalReference"]) | map(attribute="pins.p") | list %}
 {% set grounded = references + grounded_phases %}
-{% set electrical = parts | selectattr("domain", "equalto", "electrical") | list %}
+{% set electrical = parts | selectattr("domain", "equalto", "electrical") | rejectattr("type", "in", motor_measurements) | list %}
 {% set transformers = electrical | selectattr("type", "equalto", "Transformer") | list %}
 {% set thermal = parts | selectattr("domain", "equalto", "thermal") | list %}
 {% set motors = parts | selectattr("type", "equalto", "DCMotor") | list %}
@@ -21,6 +21,7 @@ t = sp.Symbol("t", real=True)
 {% set triangles = parts | selectattr("type", "equalto", "TriangleGenerator") | list %}
 {% set comparators = parts | selectattr("type", "equalto", "Comparator") | list %}
 {% set igbts = parts | selectattr("model", "equalto", "IGBT") | list %}
+{% set zeners = electrical | selectattr("model", "equalto", "ZenerDiode") | list %}
 {% set thyristors = electrical | selectattr("model", "equalto", "Thyristor") | list %}
 {% for node, domain in nodes.items() if domain in ("electrical", "thermal") %}
 {% if node in grounded %}
@@ -32,11 +33,11 @@ _u{{ node }} = sp.Function("{{ 'u' if domain == 'electrical' else 'theta' }}{{ n
 {% if mechanical %}
 {% include "mechanical_nodes.py.jinja" %}
 {% endif %}
-{% if thyristors %}
+{% if thyristors or zeners %}
 
 # Keep the constitutive laws separate during elimination. Use
 # .rewrite(sp.Piecewise) to inspect their explicit characteristics.
-class _ThyristorLaw(sp.Function):
+class _SemiconductorLaw(sp.Function):
     @classmethod
     def eval(cls, *args):
         if all(x.is_number for x in args):
@@ -44,9 +45,26 @@ class _ThyristorLaw(sp.Function):
 
     def _eval_rewrite_as_Piecewise(self, *args, **hints):
         return self._curve(*args)
+{% endif %}
+{% if zeners %}
 
 
-class _ThyristorCurrent(_ThyristorLaw):
+class _ZenerCurrent(_SemiconductorLaw):
+    """The reverse line passes through (-breakdown, -iz) with slope 1/zz."""
+
+    @staticmethod
+    def _curve(v, breakdown, iz, zz, leakage, vf, ron):
+        reverse = (v + breakdown) / zz - iz
+        return sp.Piecewise(
+            (reverse, reverse < leakage * v),
+            (leakage * v, v <= vf),
+            (leakage * vf + (v - vf) / ron, True),
+        )
+{% endif %}
+{% if thyristors %}
+
+
+class _ThyristorCurrent(_SemiconductorLaw):
     """Anode current including reverse breakdown."""
 
     @staticmethod
@@ -63,7 +81,7 @@ class _ThyristorCurrent(_ThyristorLaw):
         )
 
 
-class _ThyristorGate(_ThyristorLaw):
+class _ThyristorGate(_SemiconductorLaw):
     """Gate current as a function of gate-cathode voltage."""
 
     @staticmethod
@@ -72,7 +90,7 @@ class _ThyristorGate(_ThyristorLaw):
                             ((v - ref**2 / vgt) * igt / (vgt - ref), True))
 
 
-class _ThyristorRate(_ThyristorLaw):
+class _ThyristorRate(_SemiconductorLaw):
     """Rate of change of the internal control voltage."""
 
     @staticmethod
@@ -420,6 +438,10 @@ class {{ part.class_name }}:
     def rotor_law(self):
         # Rotor inertia depends on absolute shaft acceleration, even on a moving mount.
         return self.J * sp.diff(self.flange.w, t), self.driveTorque + self.flange.tau
+{% elif part.model == "ZenerDiode" %}
+        # TI JADA026, equations (1) and (4). Tj is specified in kelvin.
+        breakdown = self.VZ + self.SZ * (self.Tj - sp.Rational(29815, 100))
+        return self.i, _ZenerCurrent(self.v, breakdown, self.IZ, self.ZZ, self.Goff, self.Vf, self.Ron)
 {% elif part.model == "Diode" %}
         z = self.v / self.Vt
         m = self.Maxexp
@@ -495,7 +517,12 @@ class {{ group.class_name }}:
 
 def _simplify(expr):
     # Keep independent diode branches from expanding into all combinations.
-    switches = {pw: sp.Dummy() for pw in expr.atoms(sp.Piecewise, sp.Min{% if thyristors %}, _ThyristorLaw{% endif %})}
+    branches = expr.atoms(sp.Piecewise, sp.Min{% if thyristors or zeners %}, _SemiconductorLaw{% endif %})
+{% if ac_motors | selectattr("type", "equalto", "BLDC") | list %}
+    # Keep the clipped, periodic back-EMF functions intact during elimination.
+    branches.update(expr.atoms(sp.Abs))
+{% endif %}
+    switches = {pw: sp.Dummy() for pw in branches}
     result = sp.simplify(expr.xreplace(switches), ratio=1)
     return result.xreplace({symbol: pw for pw, symbol in switches.items()})
 
@@ -513,7 +540,7 @@ def _reduce(pairs, variables, states):
             if rest.has(var):
                 continue
             # Prefer simple substitutions to copying a diode law or a derivative.
-            nonlinear = rest.has(sp.Piecewise, sp.Min{% if thyristors %}, _ThyristorLaw{% endif %})
+            nonlinear = rest.has(sp.Piecewise, sp.Min{% if thyristors or zeners %}, _SemiconductorLaw{% endif %})
             differential = rest.has(sp.Derivative)
             # Do not turn a resistor current into a state by differentiating
             # it in place of a capacitor voltage.
@@ -667,8 +694,13 @@ class DiagramToSympyPhysical:
 {% for key in motor_measurements[part.type] %}
             self.components.{{ part.path }}.{{ key }},
 {% endfor %}
+{% if part.type == "StepperMotor" %}
+{% for phase in part.open_phases %}
+            self.components.{{ part.path }}.i{{ phase }},
+{% endfor %}
+{% else %}
 {% if part.open_circuit %}
-{% if part.type == "InductionMotor" %}
+{% if part.type in ("InductionMotor", "BLDC") %}
             self.components.{{ part.path }}.iAlpha, self.components.{{ part.path }}.iBeta,
 {% else %}
             self.components.{{ part.path }}.id, self.components.{{ part.path }}.iq,
@@ -676,6 +708,7 @@ class DiagramToSympyPhysical:
 {% endif %}
 {% if part.floating_neutral or part.open_circuit %}
             self.components.{{ part.path }}.i0,
+{% endif %}
 {% endif %}
 {% endfor %}
 {% for part in comparators %}
@@ -694,7 +727,7 @@ class DiagramToSympyPhysical:
 {% for part in electrical if part.type not in ("Inductor", "DCMotor", "Ground", "Transformer") %}
             self.components.{{ part.path }}.i,
 {% endfor %}
-{% for part in electrical if part.model not in ("Capacitor", "Diode", "IdealDiode", "Transformer") %}
+{% for part in electrical if part.model not in ("Capacitor", "Diode", "ZenerDiode", "IdealDiode", "Transformer") %}
             self.components.{{ part.path }}.v,
 {% endfor %}
 {% for part in thermal + heaters %}
@@ -721,7 +754,7 @@ class DiagramToSympyPhysical:
 {% for part in thyristors %}
             self.components.{{ part.path }}.vControl,
 {% endfor %}
-{% for part in parts if part.model in ("Diode", "IdealDiode") %}
+{% for part in parts if part.model in ("Diode", "ZenerDiode", "IdealDiode") %}
             self.components.{{ part.path }}.v,
 {% endfor %}
 {% for part in parts if part.type == "Capacitor" %}

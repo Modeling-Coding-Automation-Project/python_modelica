@@ -15,7 +15,9 @@ export const labels = {
   get Thyristor() { return t('editor.block.Thyristor'); },
   get ThyristorWithHeat() { return t('editor.block.ThyristorWithHeat'); },
   get DCMotor() { return t('editor.block.DCMotor'); },
+  get StepperMotor() { return t('editor.block.StepperMotor'); },
   get PMSM() { return t('editor.block.PMSM'); },
+  get BLDC() { return t('editor.block.BLDC'); },
   get InductionMotor() { return t('editor.block.InductionMotor'); },
   get GroundedNeutral() { return t('editor.block.GroundedNeutral'); },
   get PhasePermute() { return t('editor.block.PhasePermute'); },
@@ -29,6 +31,8 @@ export const labels = {
   get Transformer() { return t('editor.block.Transformer'); },
   get Diode() { return t('editor.block.Diode'); },
   get DiodeWithHeat() { return t('editor.block.DiodeWithHeat'); },
+  get ZenerDiode() { return t('editor.block.ZenerDiode'); },
+  get ZenerDiodeWithHeat() { return t('editor.block.ZenerDiodeWithHeat'); },
   get Ground() { return t('editor.block.Ground'); },
   get ResistorWithHeatTransfer() { return t('editor.block.ResistorWithHeatTransfer'); },
   get TemperatureSource() { return t('editor.block.TemperatureSource'); },
@@ -82,9 +86,11 @@ export type Kind = keyof typeof labels;
 
 // Each thermal variant reuses the electrical symbol. The port coordinates
 // follow the diagram (+Y up), while the lead is drawn in SVG (+Y down).
+const diodeHeat = { port: { x: 0, y: 60 }, lead: 'M0 -11V-60M-6 -37l6 -8 6 8' } as const;
 export const heatDevices = {
   ResistorWithHeatTransfer: { base: 'Resistor', port: { x: 0, y: 60 }, lead: 'M0 -14V-60M-6 -37l6 -8 6 8' },
-  DiodeWithHeat: { base: 'Diode', port: { x: 0, y: 60 }, lead: 'M0 -11V-60M-6 -37l6 -8 6 8' },
+  DiodeWithHeat: { base: 'Diode', ...diodeHeat },
+  ZenerDiodeWithHeat: { base: 'ZenerDiode', ...diodeHeat },
   MOSFETWithHeat: { base: 'MOSFET', port: { x: 60, y: 0 }, lead: 'M0 0H60M37 -6l8 6 -8 6' },
   IGBTWithHeat: { base: 'IGBT', port: { x: 60, y: 0 }, lead: 'M19 0H60M37 -6l8 6 -8 6' },
   ThyristorWithHeat: { base: 'Thyristor', port: { x: 0, y: -60 }, lead: 'M0 11V60M-6 37l6 8 6 -8' },
@@ -108,17 +114,30 @@ export function isMultibodyInterface(type: Kind) {
   return type === 'TranslationalMultibodyInterface' || type === 'RotationalMultibodyInterface';
 }
 
-export function isThreePhaseMotor(type: Kind) {
-  return type === 'PMSM' || type === 'InductionMotor';
+const motorM = 'M-10 5V-15L0 0L10 -15V5';
+const motorSine = 'M-11 13q5 -7 11 0t11 0';
+const threePhaseMarks = {
+  PMSM: motorM + motorSine,
+  BLDC: motorM + 'M-13 13l2 4h9l4 -8h9l2 4',
+  InductionMotor: 'M-13 -15V5M-5 5V-15L4 0L13 -15V5' + motorSine,
+};
+
+export function isThreePhaseMotor(type: Kind): type is keyof typeof threePhaseMarks {
+  return type in threePhaseMarks;
 }
 
 export function hasSplitFrame(type: Kind) {
   return type === 'DCMotor' || isThreePhaseMotor(type) || isMultibodyInterface(type);
 }
 
+// These symbols use the same square footprint with horizontal leads at the corners.
+export function hasCornerPins(type: Kind) {
+  return type === 'Transformer' || type === 'StepperMotor';
+}
+
 // Large symbols keep both captions clear of the leads.
 export function largeSymbolCaption(type: Kind, angle: number) {
-  if (type === 'Transformer') return angle % 180 ? 'side' : 'center';
+  if (hasCornerPins(type)) return angle % 180 ? 'side' : 'center';
   if (hasSplitFrame(type)) return angle % 180 ? 'center' : 'side';
 }
 
@@ -130,7 +149,8 @@ export const multibodyKinds = new Set<Kind>([
 // Keep both names searchable regardless of the current display language.
 export function blockNames(type: Kind) {
   const key = 'editor.block.' + type;
-  return t(key, {}, 'ja') + ' ' + t(key, {}, 'en');
+  const ja = t(key, {}, 'ja');
+  return ja + ' ' + t(key, {}, 'en') + (ja.includes(' ') ? ' ' + ja.replaceAll(' ', '') : '');
 }
 
 const source = 'M-60 0H-27M27 0H60M-27 0a27 27 0 1 0 54 0a27 27 0 1 0 -54 0';
@@ -151,6 +171,7 @@ const rotation = 'M-14 -2a14 14 0 1 1 8 15M-22 -9l8 9 8 -9';
 const leftFrame = 'M-30 -70V-40M-30 70V40M0 -40H-60V40H0';
 const rightFrame = 'M30 -70V-40M30 70V40M0 -40H60V40H0';
 const motor = leftFrame + 'M-26 0a26 26 0 1 0 52 0a26 26 0 1 0 -52 0';
+const stepperWinding = 'h36v2' + 'a8 6 0 0 1 0 12'.repeat(3) + 'v2h-36';
 const interfaceRight = rightFrame + 'Z' +
   'M30 -20L48 -10V10L30 20L12 10V-10ZM12 -10L30 0L48 -10M30 0V20';
 // Array indices are the Body.shape values in diagram.json.
@@ -176,7 +197,10 @@ const symbols: Record<ReturnType<typeof baseDevice>, string> = {
     'M0 -60V-22L-20 -5M-20 5L0 22V60M-14 17L-2 20L-7 9',
   Thyristor: diode + 'M17 -11L30 -24V-60',
   DCMotor: motor,
+  StepperMotor: 'M-60 -60' + stepperWinding + 'M-60 20' + stepperWinding +
+    'M-14 0a23 23 0 1 0 46 0a23 23 0 1 0 -46 0',
   PMSM: motor,
+  BLDC: motor,
   InductionMotor: motor,
   GroundedNeutral: ground,
   PhasePermute: 'M-60 0H-27M27 0H60M-27 -24H27V24H-27Z',
@@ -189,6 +213,7 @@ const symbols: Record<ReturnType<typeof baseDevice>, string> = {
   Transformer: 'M-60 -60H-24V-48' + 'a13 12 0 0 1 0 24'.repeat(4) + 'V60H-60' +
     'M60 -60H24V-48' + 'a13 12 0 0 0 0 24'.repeat(4) + 'V60H60M24 0H60M-4 -48V48M4 -48V48',
   Diode: diode,
+  ZenerDiode: diode + 'M17 -21l11 -6M17 21l-11 6',
   IdealDiode: diode,
   Ground: ground,
   TemperatureSource: source + 'M-5 4V-12a5 5 0 0 1 10 0V4a8 8 0 1 1 -10 0M0 -4V11M9 -11h6M9 -5h4M-47 -14h12m-6 -6v12M36 -14h12',
@@ -251,9 +276,9 @@ export function symbolRotation(type: Kind, angle = 0) {
 
 export function symbolViewBox(type: Kind) {
   if (hasSplitFrame(type)) return '-66 -80 132 160';
-  if (type === 'Transformer') return '-66 -66 132 132';
+  if (hasCornerPins(type)) return '-66 -66 132 132';
   if (type === 'ResistorWithHeatTransfer') return '-40 -68 132 136';
-  if (type === 'DiodeWithHeat' || type === 'Thyristor') return '-66 -68 132 104';
+  if (type === 'DiodeWithHeat' || type === 'ZenerDiodeWithHeat' || type === 'Thyristor') return '-66 -68 132 104';
   if (hasHeatPort(type)) return '-66 -68 132 136';
   if (type === 'Comparator') return '-66 -36 132 104';
   if (type === 'MOSFET' || type === 'IGBT') return '-86 -68 132 136';
@@ -300,10 +325,14 @@ export function shape(type: Kind, angle: number, { mini, parameters, flipped }: 
   if (isMultibodyInterface(type)) {
     return body + `<path${cls} data-domain="multibody" stroke="var(--wire)" d="${interfaceRight}"/>`;
   }
+  if (type === 'StepperMotor') {
+    const mark = 'M-9 4V-13L0 0L9 -13V4M-10 14H-3V11H4V8H10';
+    return body + `<path${cls} transform="translate(9 0) rotate(${angle})${flipped ? ' scale(-1 1)' : ''}" d="${mark}"/>
+      <path${cls} data-domain="rotational" stroke="var(--wire)" d="M25 -16L39 -30H60M25 16L39 30H60"/>`;
+  }
   if (type === 'DCMotor' || isThreePhaseMotor(type)) {
     // Keep the letters upright as the housing rotates or flips.
-    const mark = type === 'InductionMotor' ? 'M-13 -15V5M-5 5V-15L4 0L13 -15V5M-11 13q5 -7 11 0t11 0'
-      : type === 'PMSM' ? 'M-10 5V-15L0 0L10 -15V5M-11 13q5 -7 11 0t11 0' : 'M-11 12V-12L0 5L11 -12V12';
+    const mark = type === 'DCMotor' ? 'M-11 12V-12L0 5L11 -12V12' : threePhaseMarks[type];
     const neutral = isThreePhaseMotor(type) ? `<path${cls} data-domain="electrical" stroke="var(--wire)" d="M0 40V70"/>` : '';
     return body + neutral + `<path${cls} transform="rotate(${angle})${flipped ? ' scale(-1 1)' : ''}" d="${mark}"/>
       <path${cls} data-domain="rotational" stroke="var(--wire)" d="${rightFrame}"/>`;
