@@ -288,6 +288,26 @@ def test_edit_relative_library_path_independently_of_name(page, server):
     expect(page.locator("#drawing .wire")).to_have_count(3)
 
 
+def test_cut_from_subsystem_reserves_names_before_resolving_collisions(page):
+    page.click("[data-type=Resistor]")
+    page.click("[data-type=Subsystem]")
+    page.click("#inspector [data-action=enter-subsystem]")
+    page.click("[data-type=Resistor]")
+    page.click("[data-type=Resistor]")
+    page.keyboard.press("Control+a")
+    page.keyboard.press("Control+x")
+    expect(page.locator("#drawing .block")).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.keyboard.press("Control+v")
+    # R1 conflicts in the parent. Keep R2 for the second cut resistor.
+    expect(page.locator("#drawing .block-name")).to_have_text(["R1", "Subsystem1", "R3", "R2"])
+    page.keyboard.press("Control+z")
+    expect(page.locator("#drawing .block-name")).to_have_text(["R1", "Subsystem1"])
+    page.keyboard.press("Control+z")
+    page.locator("#drawing .subsystem").dblclick()
+    expect(page.locator("#drawing .block-name")).to_have_text(["R1", "R2"])
+
+
 def test_paste_uses_updated_library_and_rejects_recursive_reference(page, server):
     group_rc(page)
     page.select_option("#subsystem-type", "library")

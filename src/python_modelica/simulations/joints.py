@@ -57,6 +57,12 @@ class Joint:
             return
         self.n = _unit(np.array([p["n" + a] for a in "xyz"]), self.name)
         self.basis = _basis(self.n)
+        if self.interface == "PropellerForce":
+            # Convert joint speed (rad/s) to revolutions per second in both laws.
+            self.diameter = p["D"]
+            scale = p["rho"] * self.diameter**4 / tau**2
+            self.thrust_gain = p["CT"] * scale
+            self.drag_gain = p["CQ"] * scale * self.diameter
         if self.kind == "FixedRotation":
             self.fixed = _axis_angle(self.n, p["angle"])
             return
@@ -108,6 +114,11 @@ class Joint:
         """Force or torque along each free axis, conjugate to the joint speed."""
         displacement = _rotation_vector(q) if self.kind == "Spherical" else q
         return -self.stiffness * displacement - self.damping * speed
+
+    def propeller_load(self, speed):
+        """Thrust along the joint axis and the magnitude of aerodynamic drag torque."""
+        squared = speed * speed
+        return self.thrust_gain * squared, self.drag_gain * squared
 
     def cut_motion(self, relative, dt):
         """Recover coordinates and the Jacobian mapping tree speeds to cut speeds."""

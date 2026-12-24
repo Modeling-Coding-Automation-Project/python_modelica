@@ -74,6 +74,7 @@ export const labels = {
   get RotationalMultibodyInterface() { return t('editor.block.RotationalMultibodyInterface'); },
   get WorldForce() { return t('editor.block.WorldForce'); },
   get WorldTorque() { return t('editor.block.WorldTorque'); },
+  get PropellerForce() { return t('editor.block.PropellerForce'); },
   get Prismatic() { return t('editor.block.Prismatic'); },
   get Revolute() { return t('editor.block.Revolute'); },
   get Cylindrical() { return t('editor.block.Cylindrical'); },
@@ -117,7 +118,7 @@ export function parameterKey(type: Kind, name: string) {
 }
 
 export function isMultibodyInterface(type: Kind) {
-  return type === 'TranslationalMultibodyInterface' || type === 'RotationalMultibodyInterface';
+  return type === 'TranslationalMultibodyInterface' || type === 'RotationalMultibodyInterface' || type === 'PropellerForce';
 }
 
 const motorM = 'M-10 5V-15L0 0L10 -15V5';
@@ -202,8 +203,11 @@ const leftFrame = 'M-30 -70V-40M-30 70V40M0 -40H-60V40H0';
 const rightFrame = 'M30 -70V-40M30 70V40M0 -40H60V40H0';
 const motor = leftFrame + 'M-26 0a26 26 0 1 0 52 0a26 26 0 1 0 -52 0';
 const stepperWinding = 'h36v2' + 'a8 6 0 0 1 0 12'.repeat(3) + 'v2h-36';
+const rotationalDrive = leftFrame + 'M-45 0a15 15 0 1 1 9 14M-52 -7L-45 1L-38 -7';
 const interfaceRight = rightFrame + 'Z' +
   'M30 -20L48 -10V10L30 20L12 10V-10ZM12 -10L30 0L48 -10M30 0V20';
+const propellerRight = rightFrame + 'ZM25 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0' +
+  'M34 -3C40 -11 56 -12 54 -4Q52 -1 35 1M31 5C35 14 27 29 21 23Q20 20 27 4M25 -2C16 -3 7 -17 15 -19Q18 -19 29 -5';
 // Array indices are the Body.shape values in diagram.json.
 export const bodyShapes = [
   { label: 'editor.mb.box', size: 'editor.mb.size',
@@ -285,7 +289,8 @@ const symbols: Record<ReturnType<typeof baseDevice>, string> = {
   RotationalHardStop: 'M-60 0H-25M25 0H60M-18 -18a25 25 0 1 0 36 0M-18 -18l9 9m27 -9-9 9M0 -24V6M-6 0H6',
   RotationalFriction: 'M-60 0H-18M18 0H60M-18 -23H-4V23H-18ZM4 -23H18V23H4ZM-18 -10l14 -10m-14 26 14 -10m-14 26 14 -10',
   TorqueSource: source + rotation,
-  RotationalMultibodyInterface: leftFrame + 'M-45 0a15 15 0 1 1 9 14M-52 -7L-45 1L-38 -7',
+  RotationalMultibodyInterface: rotationalDrive,
+  PropellerForce: rotationalDrive,
   WorldForce: 'M-29 -25H28V25H-29ZM28 0H60M-17 0H16L5 -11M16 0L5 11',
   WorldTorque: 'M-29 -25H28V25H-29ZM28 0H60' + rotation,
   Prismatic: 'M-60 0H-34V-13H0V13H-34V0M0 -6H33V6H0M33 0H60M-14 -23H28M-8 -29L-14 -23L-8 -17M22 -29L28 -23L22 -17',
@@ -372,7 +377,8 @@ export function shape(type: Kind, angle: number, { mini, parameters, flipped }: 
     return body + `<path${cls} d="${lines}"/>`;
   }
   if (isMultibodyInterface(type)) {
-    return body + `<path${cls} data-domain="multibody" stroke="var(--wire)" d="${interfaceRight}"/>`;
+    const right = type === 'PropellerForce' ? propellerRight : interfaceRight;
+    return body + `<path${cls} data-domain="multibody" stroke="var(--wire)" d="${right}"/>`;
   }
   if (type === 'StepperMotor') {
     const mark = 'M-9 4V-13L0 0L9 -13V4M-10 14H-3V11H4V8H10';

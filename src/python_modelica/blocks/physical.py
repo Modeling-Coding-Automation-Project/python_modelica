@@ -8,7 +8,7 @@ import unicodedata
 from ..codegen import render_module
 from ..i18n import tr
 from ..meshes import load_mesh, mesh_file
-from . import power
+from . import power, propeller
 from .electrical import (
     AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, electrical_model,
     physical_blocks, python_paths, validate_diagram,
@@ -163,6 +163,7 @@ def _physical_parts(diagram, meshes):
     node, grounded = _topology(blocks, diagram)
     nodes = {}
     parts = []
+    models = {}
     for block in blocks:
         spec = COMPONENTS[block["type"]]
         pins = {}
@@ -188,6 +189,7 @@ def _physical_parts(diagram, meshes):
                 mesh = load_mesh(file)
             else:
                 mesh = meshes[name]
+            models[name] = mesh
             parts[-1].update(mesh=name, mesh_points=mesh.points)
             for axis, length in zip("XYZ", mesh.size):
                 params["length" + axis] = length
@@ -196,7 +198,9 @@ def _physical_parts(diagram, meshes):
     terminals.update(grounded)
     for part in parts:
         pins = part["pins"]
-        if part["type"] == "StepperMotor":
+        if part["type"] == "PropellerForce":
+            part["diameter"] = propeller.diameter(part, parts, models)
+        elif part["type"] == "StepperMotor":
             part["open_phases"] = []
             for phase in "ab":
                 p, n = pins[phase + "p"], pins[phase + "n"]

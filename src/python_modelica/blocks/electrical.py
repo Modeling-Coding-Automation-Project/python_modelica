@@ -62,10 +62,12 @@ def _parameter(kind, name, unit, default, validation=None):
     return parameter
 
 
-def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=False):
+def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=False, measurements=None):
     # Translational and rotational flanges are distinct connection domains.
     category = package.removeprefix("Mechanics.").partition(".")[0]
     domain = "threePhase" if category == "ThreePhase" else category.lower()
+    if kind == "PropellerForce":
+        domain = "rotational"  # Input flanges, independent of the library category.
     domains = dict.fromkeys(pins, domain)
     if kind == "DCMotor":
         domains.update(flange="rotational", support="rotational")
@@ -84,6 +86,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         parameters += (("timeConstant", "s", 0, "nonnegative"), ("delaySteps", "", 0, "delaySteps"))
     if kind in THREE_PHASE_ROUTING or kind in power.MEASUREMENTS:
         initial = power.INITIAL.copy() if kind in power.RLC else {}
+        measurements = power.MEASUREMENTS.get(kind)
     elif kind == "Transformer":
         initial = dict.fromkeys(TRANSFORMER_SIGNALS, 0)
     elif kind == "Thyristor":
@@ -116,7 +119,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         "pinDomains": domains,
         "initial": initial,
         "parameters": fields,
-        **({"measurements": power.MEASUREMENTS[kind]} if kind in power.MEASUREMENTS else {}),
+        **({"measurements": measurements} if measurements else {}),
     }
 
 
@@ -441,7 +444,7 @@ def _validate_controller(block):
         if direction == "read":
             allowed = parameters | set(multibody.signal_keys(COMPONENTS[kind]["initial"]))
             allowed.update(AC_MOTOR_MEASUREMENTS.get(kind, ()))
-            allowed.update(power.MEASUREMENTS.get(kind, ()))
+            allowed.update(COMPONENTS[kind].get("measurements", ()))
         elif kind in power.MEASUREMENTS:
             allowed = {"V", "f", "phase"} if kind == power.SOURCE and not block["parameters"]["steadyState"] else set()
         elif "multibody" in COMPONENTS[kind]["pinDomains"].values() and kind not in ("WorldForce", "WorldTorque"):

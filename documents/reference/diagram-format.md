@@ -93,7 +93,7 @@
 
 コメント化したブロックも `blocks` と `connections` に情報を残し、名前・ID・パラメータ・配線を通常どおり検証します。`Subsystem` の `commented` が `true` の場合、子孫の状態を変更せずに内部全体を除外します。`Port` では内部端子と対応する上位端子への配線が両方とも計算から外れます。
 
-DCモータと並進・回転運動インターフェースの `parameters` では、[駆動信号の1次遅れ](../guides/mechanics.md#ドメイン間の駆動に遅れを設定する)を `timeConstant` [s]、むだ時間を `delaySteps` [ステップ] で指定します。それぞれ省略時は 0 です。回転側の `tau` はトルク [N·m] を表します。
+DCモータ、並進・回転運動インターフェース、プロペラ力の `parameters` では、[駆動信号の1次遅れ](../guides/mechanics.md#ドメイン間の駆動に遅れを設定する)を `timeConstant` [s]、むだ時間を `delaySteps` [ステップ] で指定します。それぞれ省略時は 0 です。回転側の `tau` はトルク [N·m] を表します。
 
 `parameters` と `initial` では、角度・位相を rad（ラジアン）、角速度を rad/s で保存します。エディターはプロパティの入力・表示時にそれぞれ deg（度）、deg/s と相互変換します。例えば回転ジョイントの初期角度に 90 deg、初期角速度に 180 deg/s を入力すると、`initial.phi` は `1.5707963267948966`、`initial.w` は `3.141592653589793` です。
 
@@ -382,6 +382,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | --- | --- | --- | --- |
 | 力源 | `WorldForce` | `frame_b` | `fx, fy, fz` は各 0 N |
 | トルク源 | `WorldTorque` | `frame_b` | `tx, ty, tz` は各 0 N·m |
+| [プロペラ力](../guides/multibody.md#プロペラ力を接続する) | `PropellerForce` | `p, n, frame_b, frame_a` | `nx, ny, nz` は (0, 0, 1)、`CT` は 0.1、`CQ` は 0.01、`rho` は 1.225 kg/m³、`timeConstant` は 0 s、`delaySteps` は 0 |
 | 並進ジョイント | `Prismatic` | `frame_a, frame_b` | `nx, ny, nz` は (1, 0, 0)、`offset_x, offset_y, offset_z` は各 0 |
 | 回転ジョイント | `Revolute` | `frame_a, frame_b` | `nx, ny, nz` は (0, 0, 1)、`offset_x, offset_y, offset_z` は各 0 |
 | 円筒ジョイント | `Cylindrical` | `frame_a, frame_b` | 回転ジョイントと同じ |
@@ -393,6 +394,8 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | ボディ | `Body` | `frame_a` | 下表の全項目 |
 | 固定 | `Fixed` | `frame_b` | `parameters` は `{}` |
 | 接触力 | `ContactForce` | `frame_a, frame_b` | `k` は 10000 N/m、`c` は 100 N·s/m、`mu` は 0.4、`v_small` は 0.01 m/s |
+
+`PropellerForce` の `initial` は機械回転端子の `phi, w, tau` を使います。`CT` の符号で推力の向きを指定します。`CQ` と `rho` は 0 以上です。`D` は接続先のボディから求めます。`D, T, Q` は計算結果として記録し、Controller の Read に指定できます。
 
 ジョイントには上表の軸・支点に加え、次の[バネとダンパー](../guides/multibody.md#ジョイントのバネとダンパーを設定する)の係数を `parameters` に指定します。すべて 0 以上で、無効にする係数には既定値の 0 を指定します。並進の単位はバネ定数が N/m、減衰係数が N·s/m、回転の単位はそれぞれ N·m/rad、N·m·s/rad です。
 
@@ -416,7 +419,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 ブロック直下の `x, y, rotation` は作図用です。3D の初期位置は `initial` の `x, y, z` で指定します。姿勢は実部を先頭とするクオータニオンです。クオータニオンと軸方向のベクトルは長さが 0 にならない値を指定し、計算時に正規化します。機構全体の[初期位置と速度](../guides/multibody.md#初期位置と速度の決まり方)は、固定点または基準となるボディの初期値と、ジョイントの相対運動から求めます。
 
-`parameters.shape` が 3 のときだけ、`Body` のブロック直下に `"mesh": "./model.fbx"` のような相対パスを指定します。[マルチコプターの例](../../src/python_modelica/examples/multicopter.json)では機体と各プロペラが別のファイルを参照します。[対応形式と座標系](../guides/multibody.md#3d-ファイルを読み込む)に従い、表示と接触計算の両方でファイル内の原点を使います。絶対パス、親ディレクトリへの移動、シンボリックリンクは使えません。
+`parameters.shape` が 3 のときだけ、`Body` のブロック直下に `"mesh": "./model.fbx"` のような相対パスを指定します。[マルチコプターの例](../../src/python_modelica/examples/multicopter/diagram.json)では機体と各プロペラが別のファイルを参照します。[対応形式と座標系](../guides/multibody.md#3d-ファイルを読み込む)に従い、表示と接触計算の両方でファイル内の原点を使います。絶対パス、親ディレクトリへの移動、シンボリックリンクは使えません。
 
 `Fixed` はワールドの原点 (0, 0, 0) と単位回転を使います。[ボディと同じフレームに接続した場合](../guides/multibody.md#ボディを空間に固定する)は、最初のボディの `initial` にある位置とクオータニオンで固定します。`Fixed` 自身に `initial` は不要です。
 

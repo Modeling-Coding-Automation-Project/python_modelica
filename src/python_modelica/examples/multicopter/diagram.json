@@ -1,18 +1,19 @@
 {
   "version": 1,
   "settings": {
-    "time_step": 0.001,
-    "end_time": 1,
+    "time_step": 0.0002,
+    "end_time": 0.5,
     "solver": "rk4",
-    "gravity": 9.80665
+    "gravity": 9.80665,
+    "controller_time_step": 0.0002
   },
   "camera": {
     "target": [
       0,
       0,
-      0.04
+      0.09
     ],
-    "distance": 0.405,
+    "distance": 0.54,
     "yaw": -0.9,
     "pitch": -0.51
   },
@@ -21,8 +22,8 @@
       "id": "Airframe",
       "name": "Airframe",
       "type": "Body",
-      "x": -180,
-      "y": 160,
+      "x": 0,
+      "y": 190,
       "rotation": 90,
       "parameters": {
         "m": 0.48,
@@ -54,8 +55,8 @@
       "id": "Fixed1",
       "name": "Fixed1",
       "type": "Fixed",
-      "x": -570,
-      "y": 0,
+      "x": -170,
+      "y": -180,
       "rotation": 0,
       "parameters": {}
     },
@@ -63,8 +64,8 @@
       "id": "Floor",
       "name": "Floor",
       "type": "Body",
-      "x": -460,
-      "y": -160,
+      "x": 0,
+      "y": -300,
       "rotation": 270,
       "parameters": {
         "m": 1,
@@ -95,9 +96,9 @@
       "id": "GroundContact",
       "name": "GroundContact",
       "type": "ContactForce",
-      "x": -330,
-      "y": 0,
-      "rotation": 180,
+      "x": 0,
+      "y": -80,
+      "rotation": 270,
       "parameters": {
         "k": 25000,
         "c": 35,
@@ -106,46 +107,52 @@
       }
     },
     {
-      "id": "Rotor_FL",
-      "name": "Rotor_FL",
-      "type": "Revolute",
-      "x": 70,
-      "y": 240,
+      "id": "Mount_FL",
+      "name": "Mount_FL",
+      "type": "FixedTranslation",
+      "x": -370,
+      "y": 310,
       "rotation": 0,
       "parameters": {
-        "nx": 0,
-        "ny": 0,
-        "nz": -1,
         "offset_x": 0.0813173,
         "offset_y": -0.0813173,
-        "offset_z": 0.07,
-        "k": 0,
-        "d": 1e-05
+        "offset_z": 0.07
       },
-      "initial": {
-        "phi": 0,
-        "w": 0
-      }
+      "flipped": true
+    },
+    {
+      "id": "Drive_FL",
+      "name": "Drive_FL",
+      "type": "Subsystem",
+      "x": -610,
+      "y": 310,
+      "rotation": 0,
+      "parameters": {},
+      "library": "./Drive_CW",
+      "width": 160,
+      "height": 90,
+      "flipped": true
     },
     {
       "id": "Origin_FL",
       "name": "Origin_FL",
       "type": "FixedTranslation",
-      "x": 310,
-      "y": 240,
+      "x": -850,
+      "y": 310,
       "rotation": 0,
       "parameters": {
         "offset_x": -0.0813173,
         "offset_y": 0.0813173,
         "offset_z": -0.07
-      }
+      },
+      "flipped": true
     },
     {
       "id": "Prop_FL_CW",
       "name": "Prop_FL_CW",
       "type": "Body",
-      "x": 550,
-      "y": 240,
+      "x": -1070,
+      "y": 310,
       "rotation": 0,
       "parameters": {
         "m": 0.005,
@@ -166,36 +173,40 @@
         "green": 247,
         "blue": 248
       },
-      "mesh": "./Quadcopter_3D_model/Exports/Prop_FL_CW.fbx"
+      "mesh": "./Quadcopter_3D_model/Exports/Prop_FL_CW.fbx",
+      "flipped": true
     },
     {
-      "id": "Rotor_FR",
-      "name": "Rotor_FR",
-      "type": "Revolute",
-      "x": 70,
-      "y": 80,
+      "id": "Mount_FR",
+      "name": "Mount_FR",
+      "type": "FixedTranslation",
+      "x": 370,
+      "y": 310,
       "rotation": 0,
       "parameters": {
-        "nx": 0,
-        "ny": 0,
-        "nz": 1,
         "offset_x": -0.0813173,
         "offset_y": -0.0813173,
-        "offset_z": 0.07,
-        "k": 0,
-        "d": 1e-05
-      },
-      "initial": {
-        "phi": 0,
-        "w": 0
+        "offset_z": 0.07
       }
+    },
+    {
+      "id": "Drive_FR",
+      "name": "Drive_FR",
+      "type": "Subsystem",
+      "x": 610,
+      "y": 310,
+      "rotation": 0,
+      "parameters": {},
+      "library": "./Drive_CCW",
+      "width": 160,
+      "height": 90
     },
     {
       "id": "Origin_FR",
       "name": "Origin_FR",
       "type": "FixedTranslation",
-      "x": 310,
-      "y": 80,
+      "x": 850,
+      "y": 310,
       "rotation": 0,
       "parameters": {
         "offset_x": 0.0813173,
@@ -207,8 +218,8 @@
       "id": "Prop_FR_CCW",
       "name": "Prop_FR_CCW",
       "type": "Body",
-      "x": 550,
-      "y": 80,
+      "x": 1070,
+      "y": 310,
       "rotation": 0,
       "parameters": {
         "m": 0.005,
@@ -232,46 +243,52 @@
       "mesh": "./Quadcopter_3D_model/Exports/Prop_FR_CCW.fbx"
     },
     {
-      "id": "Rotor_RL",
-      "name": "Rotor_RL",
-      "type": "Revolute",
-      "x": 70,
-      "y": -80,
+      "id": "Mount_RL",
+      "name": "Mount_RL",
+      "type": "FixedTranslation",
+      "x": -370,
+      "y": -360,
       "rotation": 0,
       "parameters": {
-        "nx": 0,
-        "ny": 0,
-        "nz": 1,
         "offset_x": 0.0813173,
         "offset_y": 0.0813173,
-        "offset_z": 0.07,
-        "k": 0,
-        "d": 1e-05
+        "offset_z": 0.07
       },
-      "initial": {
-        "phi": 0,
-        "w": 0
-      }
+      "flipped": true
+    },
+    {
+      "id": "Drive_RL",
+      "name": "Drive_RL",
+      "type": "Subsystem",
+      "x": -610,
+      "y": -360,
+      "rotation": 0,
+      "parameters": {},
+      "library": "./Drive_CCW",
+      "width": 160,
+      "height": 90,
+      "flipped": true
     },
     {
       "id": "Origin_RL",
       "name": "Origin_RL",
       "type": "FixedTranslation",
-      "x": 310,
-      "y": -80,
+      "x": -850,
+      "y": -360,
       "rotation": 0,
       "parameters": {
         "offset_x": -0.0813173,
         "offset_y": -0.0813173,
         "offset_z": -0.07
-      }
+      },
+      "flipped": true
     },
     {
       "id": "Prop_RL_CCW",
       "name": "Prop_RL_CCW",
       "type": "Body",
-      "x": 550,
-      "y": -80,
+      "x": -1070,
+      "y": -360,
       "rotation": 0,
       "parameters": {
         "m": 0.005,
@@ -292,36 +309,40 @@
         "green": 44,
         "blue": 47
       },
-      "mesh": "./Quadcopter_3D_model/Exports/Prop_RL_CCW.fbx"
+      "mesh": "./Quadcopter_3D_model/Exports/Prop_RL_CCW.fbx",
+      "flipped": true
     },
     {
-      "id": "Rotor_RR",
-      "name": "Rotor_RR",
-      "type": "Revolute",
-      "x": 70,
-      "y": -240,
+      "id": "Mount_RR",
+      "name": "Mount_RR",
+      "type": "FixedTranslation",
+      "x": 370,
+      "y": -360,
       "rotation": 0,
       "parameters": {
-        "nx": 0,
-        "ny": 0,
-        "nz": -1,
         "offset_x": -0.0813173,
         "offset_y": 0.0813173,
-        "offset_z": 0.07,
-        "k": 0,
-        "d": 1e-05
-      },
-      "initial": {
-        "phi": 0,
-        "w": 0
+        "offset_z": 0.07
       }
+    },
+    {
+      "id": "Drive_RR",
+      "name": "Drive_RR",
+      "type": "Subsystem",
+      "x": 610,
+      "y": -360,
+      "rotation": 0,
+      "parameters": {},
+      "library": "./Drive_CW",
+      "width": 160,
+      "height": 90
     },
     {
       "id": "Origin_RR",
       "name": "Origin_RR",
       "type": "FixedTranslation",
-      "x": 310,
-      "y": -240,
+      "x": 850,
+      "y": -360,
       "rotation": 0,
       "parameters": {
         "offset_x": 0.0813173,
@@ -333,8 +354,8 @@
       "id": "Prop_RR_CW",
       "name": "Prop_RR_CW",
       "type": "Body",
-      "x": 550,
-      "y": -240,
+      "x": 1070,
+      "y": -360,
       "rotation": 0,
       "parameters": {
         "m": 0.005,
@@ -369,7 +390,12 @@
         "block": "GroundContact",
         "pin": "frame_b"
       },
-      "points": []
+      "points": [
+        {
+          "x": 0,
+          "y": -180
+        }
+      ]
     },
     {
       "id": "wire2",
@@ -383,8 +409,8 @@
       },
       "points": [
         {
-          "x": -460,
-          "y": 0
+          "x": 0,
+          "y": -180
         }
       ]
     },
@@ -398,12 +424,7 @@
         "block": "Airframe",
         "pin": "frame_a"
       },
-      "points": [
-        {
-          "x": -180,
-          "y": 0
-        }
-      ]
+      "points": []
     },
     {
       "id": "wire4",
@@ -412,29 +433,41 @@
         "pin": "frame_a"
       },
       "to": {
-        "block": "Rotor_FL",
+        "block": "Mount_FL",
         "pin": "frame_a"
       },
       "points": [
         {
-          "x": -180,
-          "y": 0
+          "x": 0,
+          "y": 30
         },
         {
-          "x": -40,
-          "y": 0
+          "x": -220,
+          "y": 30
         },
         {
-          "x": -40,
-          "y": 240
+          "x": -220,
+          "y": 310
         }
       ]
     },
     {
       "id": "wire5",
       "from": {
-        "block": "Rotor_FL",
+        "block": "Mount_FL",
         "pin": "frame_b"
+      },
+      "to": {
+        "block": "Drive_FL",
+        "pin": "CW_A"
+      },
+      "points": []
+    },
+    {
+      "id": "wire6",
+      "from": {
+        "block": "Drive_FL",
+        "pin": "CW_B"
       },
       "to": {
         "block": "Origin_FL",
@@ -443,7 +476,7 @@
       "points": []
     },
     {
-      "id": "wire6",
+      "id": "wire7",
       "from": {
         "block": "Origin_FL",
         "pin": "frame_b"
@@ -455,35 +488,47 @@
       "points": []
     },
     {
-      "id": "wire7",
+      "id": "wire8",
       "from": {
         "block": "Airframe",
         "pin": "frame_a"
       },
       "to": {
-        "block": "Rotor_FR",
+        "block": "Mount_FR",
         "pin": "frame_a"
       },
       "points": [
         {
-          "x": -180,
-          "y": 0
+          "x": 0,
+          "y": 30
         },
         {
-          "x": -40,
-          "y": 0
+          "x": 220,
+          "y": 30
         },
         {
-          "x": -40,
-          "y": 80
+          "x": 220,
+          "y": 310
         }
       ]
     },
     {
-      "id": "wire8",
+      "id": "wire9",
       "from": {
-        "block": "Rotor_FR",
+        "block": "Mount_FR",
         "pin": "frame_b"
+      },
+      "to": {
+        "block": "Drive_FR",
+        "pin": "CCW_A"
+      },
+      "points": []
+    },
+    {
+      "id": "wire10",
+      "from": {
+        "block": "Drive_FR",
+        "pin": "CCW_B"
       },
       "to": {
         "block": "Origin_FR",
@@ -492,7 +537,7 @@
       "points": []
     },
     {
-      "id": "wire9",
+      "id": "wire11",
       "from": {
         "block": "Origin_FR",
         "pin": "frame_b"
@@ -504,35 +549,47 @@
       "points": []
     },
     {
-      "id": "wire10",
+      "id": "wire12",
       "from": {
         "block": "Airframe",
         "pin": "frame_a"
       },
       "to": {
-        "block": "Rotor_RL",
+        "block": "Mount_RL",
         "pin": "frame_a"
       },
       "points": [
         {
-          "x": -180,
-          "y": 0
+          "x": 0,
+          "y": 30
         },
         {
-          "x": -40,
-          "y": 0
+          "x": -220,
+          "y": 30
         },
         {
-          "x": -40,
-          "y": -80
+          "x": -220,
+          "y": -360
         }
       ]
     },
     {
-      "id": "wire11",
+      "id": "wire13",
       "from": {
-        "block": "Rotor_RL",
+        "block": "Mount_RL",
         "pin": "frame_b"
+      },
+      "to": {
+        "block": "Drive_RL",
+        "pin": "CCW_A"
+      },
+      "points": []
+    },
+    {
+      "id": "wire14",
+      "from": {
+        "block": "Drive_RL",
+        "pin": "CCW_B"
       },
       "to": {
         "block": "Origin_RL",
@@ -541,7 +598,7 @@
       "points": []
     },
     {
-      "id": "wire12",
+      "id": "wire15",
       "from": {
         "block": "Origin_RL",
         "pin": "frame_b"
@@ -553,35 +610,47 @@
       "points": []
     },
     {
-      "id": "wire13",
+      "id": "wire16",
       "from": {
         "block": "Airframe",
         "pin": "frame_a"
       },
       "to": {
-        "block": "Rotor_RR",
+        "block": "Mount_RR",
         "pin": "frame_a"
       },
       "points": [
         {
-          "x": -180,
-          "y": 0
+          "x": 0,
+          "y": 30
         },
         {
-          "x": -40,
-          "y": 0
+          "x": 220,
+          "y": 30
         },
         {
-          "x": -40,
-          "y": -240
+          "x": 220,
+          "y": -360
         }
       ]
     },
     {
-      "id": "wire14",
+      "id": "wire17",
       "from": {
-        "block": "Rotor_RR",
+        "block": "Mount_RR",
         "pin": "frame_b"
+      },
+      "to": {
+        "block": "Drive_RR",
+        "pin": "CW_A"
+      },
+      "points": []
+    },
+    {
+      "id": "wire18",
+      "from": {
+        "block": "Drive_RR",
+        "pin": "CW_B"
       },
       "to": {
         "block": "Origin_RR",
@@ -590,7 +659,7 @@
       "points": []
     },
     {
-      "id": "wire15",
+      "id": "wire19",
       "from": {
         "block": "Origin_RR",
         "pin": "frame_b"
@@ -601,5 +670,6 @@
       },
       "points": []
     }
-  ]
+  ],
+  "controller_code": "from math import atan2, hypot, pi, sqrt\n\n# 回転数の指令値 [rpm]。各モーターを独立した PI 制御で駆動する。\ntarget_rpm = 9500\nif time == 0:\n    self.integral = [0.0] * 4\n\ndef drive(index, phi, w):\n    error = target_rpm * pi / 30 - w\n    kp, ki, dt = 0.12, 4.0, 0.0002\n    command = kp * error + self.integral[index]\n    iq = max(-9.0, min(9.0, command))  # 電流指令 [A]\n    if (command - iq) * error <= 0:\n        self.integral[index] += ki * dt * error\n\n    # 台形逆起電力の基本波と巻線の電圧降下を補償する。\n    pole_pairs, k, R, L = 1, 0.008, 0.13, 0.00012\n    omega = pole_pairs * w\n    vq = (12 / pi**2) * k * w + R * iq\n    vd = -omega * L * iq\n\n    # 三相電圧源は線間実効値と 2πft + phase を使う。\n    voltage = sqrt(1.5) * hypot(vq, vd)\n    frequency = max(0.1, omega / (2 * pi))\n    phase = pole_pairs * phi + pi + atan2(-vd, vq) - 2 * pi * frequency * time\n    return voltage, frequency, phase\n\ndrives = (components.Drive_FL, components.Drive_FR, components.Drive_RL, components.Drive_RR)\nfor index, unit in enumerate(drives):\n    unit.AC.V, unit.AC.f, unit.AC.phase = drive(index, unit.BLDC.phi, unit.BLDC.w)"
 }

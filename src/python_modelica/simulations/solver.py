@@ -119,7 +119,8 @@ def _multibody_parts(parameters):
             params = asdict(data)
             initial = {key: params.pop(key) for key in COMPONENTS[kind]["initial"]}
             parts.append(interface_joint(dict(name=name, type=kind, pins=data._frames,
-                                              parameters=params, initial=initial)))
+                                              parameters=params, initial=initial,
+                                              diameter=getattr(data, "_diameter", None))))
     return parts
 
 

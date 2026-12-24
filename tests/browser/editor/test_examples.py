@@ -424,6 +424,33 @@ def test_four_bar_example_loads_closed_linkage(page):
            has_text="FixedTranslation2.frame_b")).to_have_count(1)
 
 
+def test_multicopter_example_reopens_shared_propeller_drives(page, server):
+    choose_example(page, "multicopter")
+    expect(page.locator("#drawing .subsystem .library-mark")).to_have_count(4)
+    page.locator("#drawing .block-name", has_text="Mount_FL").click()
+    expect(page.locator("[data-param=offset_z]")).to_have_value("0.07")
+    folder, sample = save_and_check_controller_example(page, server, "multicopter")
+    drives = {b["name"]: b["library"] for b in sample["blocks"] if b["type"] == "Subsystem"}
+    assert drives == {"Drive_FL": "./Drive_CW", "Drive_RR": "./Drive_CW",
+                      "Drive_FR": "./Drive_CCW", "Drive_RL": "./Drive_CCW"}
+    assert {p.parent.name for p in folder.glob("*/diagram.json")} == {"Drive_CW", "Drive_CCW"}
+
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="multicopter").click()
+    page.click("#submit")
+    for name, library in drives.items():
+        page.locator("#drawing .subsystem .block-name", has_text=name).click()
+        expect(page.locator("#library-name")).to_have_value(library)
+        page.click("#inspector [data-action=enter-subsystem]")
+        expect(page.locator("#drawing .wire[data-domain=threePhase]")).to_have_count(1)
+        expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(2)
+        page.locator("#drawing .block-name", has_text="Rotor").click()
+        expect(page.locator("[data-param^=offset_]")).to_have_count(0)
+        expect(page.locator("[data-param=nz]")).to_have_value("-1" if library == "./Drive_CW" else "1")
+        page.click("#subsystem-up")
+
+
 def test_rotary_inverted_pendulum_preserves_subsystems_and_controller(page, server):
     page.click("[data-action=examples]")
     page.locator("#example-search").fill("倒立")

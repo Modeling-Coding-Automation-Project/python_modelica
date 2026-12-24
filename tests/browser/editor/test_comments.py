@@ -70,7 +70,7 @@ def test_comment_selection_is_one_edit_and_ignores_fields_and_auto_repeat(page):
     page.press("#block-name", "Control+Shift+x")
     expect(commented).to_have_count(0)
     page.focus("#canvas")
-    page.keyboard.press("Control+x")
+    page.keyboard.press("Control+Alt+x")
     expect(commented).to_have_count(0)
     for key in ("Control", "Shift", "x", "x"):
         page.keyboard.down(key)

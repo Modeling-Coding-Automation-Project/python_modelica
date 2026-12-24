@@ -3,6 +3,7 @@
 from collections import Counter, defaultdict
 
 from .electrical import AC_MOTOR_STATES
+from .multibody import INTERFACES
 
 
 def plan_motions(parts):
@@ -48,6 +49,15 @@ def plan_motions(parts):
             edges.append((1, shaft, support, part))
             continue
         p, n = pins["p"], pins.get("n")
+        if kind == "PropellerForce":
+            if terminals[n] == 1:
+                connect(n, origin)
+                part["implicit_reference"] = n
+            if not part["diameter"] and terminals[p] == 1:
+                # No rotor and no driving shaft: there is no independent
+                # inertia or external torque to determine a relative motion.
+                connect(p, n)
+                part["idle_shaft"] = True
         if kind.endswith("Reference"):
             connect(p, origin)
         elif kind.endswith("FreeEnd"):
@@ -58,7 +68,7 @@ def plan_motions(parts):
                 n = origin  # A mass accelerates in the inertial frame.
             if kind.endswith("VelocitySource"):
                 priority = 0  # Prescribed speeds override initial velocities.
-            elif part["rigid"] or kind.endswith("MultibodyInterface"):
+            elif part["rigid"] or kind in INTERFACES:
                 priority = 1
             elif kind.endswith("Inerter"):
                 priority = 2
@@ -74,7 +84,7 @@ def plan_motions(parts):
     # Choose one datum on each floating interface network. Its ground supplies
     # the reaction, just as an explicit reference on this node would.
     for part in parts:
-        if part["type"].endswith("MultibodyInterface") and connect(part["pins"]["n"], origin):
+        if part["type"] in INTERFACES and connect(part["pins"]["n"], origin):
             part["implicit_reference"] = part["pins"]["n"]
 
     # Emit each node after its predecessor. A floating assembly without a

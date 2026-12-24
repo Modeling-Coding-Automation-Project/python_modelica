@@ -45,11 +45,13 @@ export const nameOf = (s: Signal) => s.block + '.' + s.quantity;
 export const withUnit = (label: string, unit: string) => unit ? label + ' [' + unit + ']' : label;
 export function hasNamedSignals(s: Signal) {
   return s.type === 'Transformer' || baseDevice(s.type) === 'Thyristor' || s.type === 'ContactForce'
+    || s.type === 'PropellerForce'
     || s.type === 'StepperMotor' || isThreePhaseMotor(s.type) || s.type === 'TransmissionLine' || isThreePhasePower(s.type);
 }
 export function quantityKey(s: Signal, relative = s.difference) {
   if (s.parameter) return parameterKey(s.type, s.quantity);
-  if (hasNamedSignals(s) && !['v', 'i', 'phi', 'w', 'tau', 'T', 'Q_flow'].includes(s.quantity)) {
+  // T is thrust for a propeller, but temperature on a thermal port.
+  if (hasNamedSignals(s) && s.unit !== 'K' && !['v', 'i', 'phi', 'w', 'tau', 'Q_flow'].includes(s.quantity)) {
     return 'editor.controller.' + signalLabel(s.type, s.quantity);
   }
   const q = quantities[s.unit];

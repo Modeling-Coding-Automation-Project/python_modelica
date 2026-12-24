@@ -180,7 +180,11 @@ def _signals(blocks):
         for domain in dict.fromkeys(domains):
             relative = domain != "electrical" and domains.count(domain) == 2 and kind not in ("Mass", "Inertia")
             units = VARIABLES.get(kind, VARIABLE_UNITS[domain])
-            if "measurements" in component:
+            if kind == "PropellerForce":
+                if domain == "multibody":
+                    units = component["measurements"]
+                    relative = False  # Diameter, thrust and drag are not differences.
+            elif "measurements" in component:
                 if domain != domains[0]:
                     continue  # The single neutral pin has no independent branch.
                 units = component["measurements"] | {

@@ -486,16 +486,20 @@ class Model {
     return { version: 1, blocks: this.selectedBlocks, connections };
   }
 
-  paste(source: Diagram, delta: Point) {
+  paste(source: Diagram, delta: Point, keepNames: boolean) {
     if (this.closed || !source.blocks.length || (!this.trail.length && source.blocks.some(b => b.type === 'Port'))) return;
     const translate = translation(delta);
-    const names = this.names;
     const copy = copyDiagram(source);
     if (!refreshReferences(copy, this.root)) {
       toast(t('editor.subsystem.ports'), true);
       return;
     }
-    const blocks = copy.blocks.map(b => ({ ...translate(b), name: nextName(b.name, names) }));
+    // Reserve non-conflicting names before numbering any collisions in a cut group.
+    const existing = this.names;
+    const names = keepNames ? new Set([...existing, ...copy.blocks.map(b => b.name)]) : existing;
+    const blocks = copy.blocks.map(b => ({
+      ...translate(b), name: keepNames && !existing.has(b.name) ? b.name : nextName(b.name, names),
+    }));
     const connections = copy.connections.map(w => ({ ...w, points: w.points?.map(translate) }));
     this.selected = new Set(blocks.map(b => b.id));
     this.commit({

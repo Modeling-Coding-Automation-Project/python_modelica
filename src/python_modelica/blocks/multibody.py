@@ -50,15 +50,20 @@ JOINT_COEFFICIENTS = {
 INTERFACES = {
     "TranslationalMultibodyInterface": "Prismatic",
     "RotationalMultibodyInterface": "Revolute",
+    "PropellerForce": "Revolute",
 }
+PROPELLER_MEASUREMENTS = {"D": "m", "T": "N", "Q": "N·m"}
 
 
 def interface_joint(part):
     """Spatial side of an ideal, actuated one-axis joint."""
     kind = INTERFACES[part["type"]]
+    parameters = dict(part["parameters"], k=0, d=0)
+    if part["type"] == "PropellerForce":
+        parameters["D"] = part["diameter"]
     return dict(name=part["name"], type=kind, interface=part["type"],
                 pins={k: part["pins"][k] for k in ("frame_a", "frame_b")},
-                parameters=dict(part["parameters"], k=0, d=0),
+                parameters=parameters,
                 initial={k: part["initial"][k] for k in VARIABLES[kind]})
 
 
@@ -96,6 +101,9 @@ def components(component):
     for kind, prefix, unit in (("WorldForce", "f", "N"), ("WorldTorque", "t", "N·m")):
         yield component("MultiBody.Sources", kind, kind,
                         *((prefix + axis, unit, 0) for axis in "xyz"), pins=("frame_b",))
+    yield component("MultiBody.Sources", "PropellerForce", "PropellerForce", *_axis(),
+                    ("CT", "", 0.1), ("CQ", "", 0.01, "nonnegative"),
+                    ("rho", "kg/m³", 1.225, "nonnegative"), measurements=PROPELLER_MEASUREMENTS)
     frames = ("frame_a", "frame_b")
     for kind, axes in (
         ("Prismatic", _axis("x")), ("Revolute", _axis()), ("Cylindrical", _axis()),

@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict, deque
 from dataclasses import dataclass, field
+from math import copysign
 
 import numpy as np
 
@@ -84,6 +85,9 @@ def _topology(parts):
             frames[a] = _Frame(a)
             if degree[a] == 1:
                 frames[a].anchor()
+        # A propeller drive may run unloaded, with only the 1D shaft attached.
+        if joint.interface == "PropellerForce" and not joint.diameter:
+            continue
         if degree[b] == 1 and joint.ukeys:
             raise ValueError(tr("server.multibodyInertia", name=joint.name))
         if not has_body and b not in parents and joint.ukeys:
@@ -210,6 +214,7 @@ class MultibodySystem:
         self.contacts = [] if preview else contact_pairs(parts)
         self.roots, self.order, self.cuts = _forest(self.frames, joints)
         self.loaded_joints = [joint for joint in self.order if joint.has_spring_damper]
+        self.propellers = [joint for joint in self.order if joint.interface == "PropellerForce"]
         self.state = _State(self.frames, self.roots, self.order)
         self.n = len(self.state.y) - self.state.split
         self._tree_motions = revolute_tree(self.frames, self.roots, self.order, self.n) if NUMBA_ENABLED else None
@@ -412,6 +417,14 @@ class MultibodySystem:
             rhs += motion.linear.T @ force + motion.angular.T @ torque
         for joint in self.loaded_joints:
             rhs[joint.speeds] += joint.effort(y[joint.coordinates], u[joint.speeds])
+        for joint in self.propellers:
+            # Apply the external wrench at the moving hub. Its spatial Jacobian
+            # includes the arm moment and reflects drag back to the motor shaft.
+            hub = poses[joint.b]
+            axis = _rotation(poses[joint.a].quaternion) @ joint.n
+            speed = u[joint.speeds.start]
+            thrust, drag = joint.propeller_load(speed)
+            rhs += (hub.linear.T @ axis) * thrust - (hub.angular.T @ axis) * copysign(drag, speed)
         evaluate_contacts(self.contacts, poses, u, rhs)
         if self.cuts:
             _, jac, bias = self._constraints(poses, u, rhs=rhs, dt=dt)
@@ -463,6 +476,9 @@ class MultibodySystem:
         for joint in self.cuts:
             record(joint.name, joint.qkeys, joint.previous)
             record(joint.name, joint.ukeys, joint.velocity)
+        for joint in self.propellers:
+            thrust, drag = joint.propeller_load(u[joint.speeds.start])
+            record(joint.name, ("D", "T", "Q"), (joint.diameter, thrust, drag))
         evaluate_contacts(self.contacts, poses, u, None, output)
         return output
 

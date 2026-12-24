@@ -121,7 +121,7 @@ def test_library_order_types_and_units():
         ]
     ] + [
         ("Modelica.MultiBody." + package + "." + kind, kind) for package, kind in [
-            ("Sources", "WorldForce"), ("Sources", "WorldTorque"),
+            ("Sources", "WorldForce"), ("Sources", "WorldTorque"), ("Sources", "PropellerForce"),
             ("Joints", "Prismatic"), ("Joints", "Revolute"), ("Joints", "Cylindrical"),
             ("Joints", "Universal"), ("Joints", "Planar"), ("Joints", "Spherical"),
             ("Transforms", "FixedTranslation"), ("Transforms", "FixedRotation"),
@@ -152,6 +152,7 @@ def test_library_order_types_and_units():
     assert units["DeltaLoad"] == units["YLoad"] == [*units["RLC"], "V", "Hz", "W", "var"]
     assert units["Vac3ph"] == ["V", "Hz", "rad", ""]
     assert units["TInterface"] == units["RInterface"] == ["", "", "", "s", ""]
+    assert units["PropellerForce"] == ["", "", "", "", "", "kg/m³", "s", ""]
     assert units["Fixed"] == []
     assert units["ContactForce"] == ["N/m", "N·s/m", "", "m/s"]
     linear, rotational = ["N/m", "N·s/m"], ["N·m/rad", "N·m·s/rad"]
@@ -265,6 +266,8 @@ def test_one_port_branch_and_bends(diagram):
         "RotationalMultibodyInterface": dict(nx=0, ny=0, nz=1, timeConstant=0, delaySteps=0),
         "WorldForce": {"fx": 0, "fy": 0, "fz": 0},
         "WorldTorque": {"tx": 0, "ty": 0, "tz": 0},
+        "PropellerForce": dict(nx=0, ny=0, nz=1, CT=.1, CQ=.01, rho=1.225,
+                               timeConstant=0, delaySteps=0),
         "Prismatic": dict(offset, nx=1, ny=0, nz=0, k=0, d=0),
         "Revolute": dict(offset, nx=0, ny=0, nz=1, k=0, d=0),
         "Cylindrical": dict(offset, nx=0, ny=0, nz=1, k_s=0, d_s=0, k_phi=0, d_phi=0),
@@ -362,7 +365,7 @@ def test_pin_domains_and_initial_defaults():
                 pins["out"] = "threePhase"
             elif prefix == "PhaseSplitter":
                 pins.update(a="electrical", b="electrical", c="electrical")
-        elif prefix in ("TInterface", "RInterface"):
+        elif prefix in ("TInterface", "RInterface", "PropellerForce"):
             linear = prefix == "TInterface"
             domain = "translational" if linear else "rotational"
             pins = dict(p=domain, n=domain, frame_b="multibody", frame_a="multibody")
@@ -634,6 +637,8 @@ def test_controller_signals_and_decimal_period(diagram):
                 variables.extend(("ea", "eb", "ec"))
         if block["id"] == "TL":
             variables = ["v1", "i1", "v2", "i2"]
+        if block["id"] == "PropellerForce":
+            variables = [*variables, "D", "T", "Q"]
         if block["id"] in ("Vac3ph", "YLoad", "DeltaLoad", "TL3ph", "RLC"):
             variables = [*variables, "va", "vb", "vc", "ia", "ib", "ic"]
             if block["id"] == "TL3ph":

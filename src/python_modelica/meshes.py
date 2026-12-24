@@ -102,6 +102,11 @@ class Mesh:
     vertices: bytes
     version: str
 
+    @property
+    def positions(self):
+        """Read-only XYZ view of the interleaved WebGL triangles in metres."""
+        return np.frombuffer(self.vertices, dtype="<f4").reshape(-1, 9)[:, :3]
+
     def metadata(self):
         return {"size": self.size, "centerOffset": self.center, "points": self.points}
 

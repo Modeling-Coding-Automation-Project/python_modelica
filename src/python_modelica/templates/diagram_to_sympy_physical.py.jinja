@@ -245,6 +245,9 @@ class {{ part.parameter_class }}:
 {% if part.mesh_points is defined %}
     _mesh_points = {{ part.mesh_points }}
 {% endif %}
+{% if part.diameter is defined %}
+    _diameter = {{ part.diameter }}  # Propeller sweep in metres, derived from the attached Body.
+{% endif %}
 {% endif %}
 {% for key, value in part.parameters.items() %}
     {{ key }}: {{ 'int' if key == 'delaySteps' else 'float' }} = {{ value }}
@@ -353,7 +356,9 @@ class {{ part.class_name }}:
     filtered: sp.Expr = sp.Function("{{ part.name }}_filtered", real=True)(t)
     heatPort: _HeatPort = _HeatPort(_u{{ part.pins.heatPort }}, -Q_flow, {{ part.pins.heatPort }})
 {% endif %}
-{% if part.type.endswith("MultibodyInterface") %}
+{% if part.idle_shaft is defined %}
+    pins = (n,)  # Empty shaft at rest. Its p motion is already fixed to n.
+{% elif part.domain in ("translational", "rotational") and "frame_b" in part.pins %}
     pins = (p, n)  # The two frame pins enter the spatial balance.
 {% else %}
     pins = ({{ part.pins | join(", ") }}{{ "," if part.pins | length == 1 }})

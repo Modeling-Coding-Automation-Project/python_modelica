@@ -395,8 +395,11 @@ function multibodyFields(b: Block) {
     const values = group === 'initial' ? initial : p;
     const legend = label ? `<legend>${caption(label)}${unit ? `<small>[${propertyUnit(unit)}]</small>` : ''}</legend>` : '';
     const attitude = b.type === 'Body' && label === 'editor.controller.quaternion';
-    const readOnly = attitude || (keys === dimensions && bodyShapes[p.shape].imported);
-    return `<fieldset class="vector${keys.length === 4 ? ' quaternion' : ''}">${legend}
+    const meshSize = keys === dimensions && bodyShapes[p.shape].imported;
+    const readOnly = attitude || meshSize;
+    // Show the full precision of imported dimensions and mounting positions.
+    const stacked = meshSize || b.type === 'FixedTranslation';
+    return `<fieldset class="vector${keys.length === 4 ? ' quaternion' : stacked ? ' stacked' : ''}">${legend}
       ${keys.map((key, i) => quantity(group, key, names[i], values[key], unit, { vector: true, readOnly })).join('')}
       ${attitude ? `<button class="secondary" id="edit-attitude" data-action="edit-attitude"
         aria-haspopup="dialog" aria-controls="dialog">${icon('box')}${caption('editor.attitude.edit')}</button>` : ''}
@@ -425,8 +428,9 @@ function multibodyFields(b: Block) {
     return section('editor.parameters', fields + note('transformHint'));
   }
   if (isMultibodyInterface(b.type)) {
+    const propeller = b.type === 'PropellerForce' ? scalar('CT') + scalar('CQ') + scalar('rho') : '';
     return section('editor.parameters', vector('editor.mb.axis', '', ['nx', 'ny', 'nz'])
-      + scalar('timeConstant') + scalar('delaySteps')
+      + propeller + scalar('timeConstant') + scalar('delaySteps')
       + `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>`) + initialFields(b);
   }
   if (b.type !== 'Body') {

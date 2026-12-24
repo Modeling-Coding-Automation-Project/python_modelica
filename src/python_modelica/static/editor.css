@@ -361,11 +361,12 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 #mesh-path:not(:focus) { text-overflow: ellipsis }
 .mesh-caption { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; white-space: nowrap }
 .mesh-caption small { color: var(--muted); overflow: hidden; text-overflow: ellipsis }
-#inspector .vector:has([data-param=lengthX][readonly]) { grid-template-columns: 1fr; gap: 4px }
-#inspector .vector label:has([readonly][data-param^=length]) { display: flex; align-items: center; gap: 9px }
-#inspector .vector .input:has([readonly][data-param^=length]) {
-  margin: 0; height: 28px; background: var(--canvas); font-size: 13px; font-variant-numeric: tabular-nums;
+#inspector .vector.stacked { grid-template-columns: 1fr; gap: 4px }
+#inspector .vector.stacked label { display: flex; align-items: center; gap: 9px }
+#inspector .vector.stacked .input {
+  margin: 0; height: 28px; font-size: 13px; font-variant-numeric: tabular-nums;
 }
+#inspector .vector.stacked .input:has([readonly]) { background: var(--canvas) }
 #inspector .body-color { display: flex; align-items: center; justify-content: space-between; margin-top: 15px }
 #body-color { width: 45%; height: 32px; padding: 2px; cursor: pointer; border-radius: 6px; border: 1px solid var(--edge) }
 #body-color:focus-visible { outline: 2px solid var(--blue) }

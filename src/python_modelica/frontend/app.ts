@@ -18,7 +18,7 @@ const menus: Record<string, Menu> = {
   ],
   Edit: [
     ['undo', 'Ctrl+Z'], ['redo', 'Ctrl+Y'], ['-'],
-    ['find', 'F'], ['selectAll', 'Ctrl+A'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'], ['-'],
+    ['find', 'F'], ['selectAll', 'Ctrl+A'], ['cut', 'Ctrl+X'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'], ['-'],
     ['connect-nearest', 'L'], ['group', 'G'], ['rotate', 'R'], ['flip', 'T'], ['comment', 'Ctrl+Shift+X'], ['duplicate', 'Ctrl+D'], ['delete', 'Delete'],
   ],
   View: [
@@ -32,7 +32,7 @@ const search = new BlockSearch(view);
 const files = new Files(view);
 const menu = $('#menu');
 const main = $('main');
-let clipboard: Diagram | undefined;
+let clipboard: { diagram: Diagram; cut: boolean } | undefined;
 const activeField = () => document.querySelector<HTMLInputElement | HTMLSelectElement>('input:focus, select:focus');
 
 function disabled(action: string) {
@@ -42,8 +42,8 @@ function disabled(action: string) {
   if (action === 'selectAll') return model.closed || !model.diagram.blocks.length;
   if (action === 'connect-nearest') return model.closed || model.insideComment || model.diagram.blocks.length < 2;
   if (action === 'group') return model.selected.size < 2;
-  if (['copy', 'flip', 'comment'].includes(action)) return !model.selectedBlocks.length;
-  if (action === 'paste') return model.closed || !clipboard || (!model.trail.length && clipboard.blocks.some(b => b.type === 'Port'));
+  if (['cut', 'copy', 'flip', 'comment'].includes(action)) return !model.selectedBlocks.length;
+  if (action === 'paste') return model.closed || !clipboard || (!model.trail.length && clipboard.diagram.blocks.some(b => b.type === 'Port'));
   if (action === 'delete') return !model.selected.size;
   if (action === 'undo') return !model.past.length;
   if (action === 'redo') return !model.future.length;
@@ -146,7 +146,8 @@ function help() {
   ];
   const shortcuts = [
     ['select', 'V'], ['wire', 'W'], ['pan', 'H'], ['fit', 'Space'], ['find', 'F'], ['rotation', 'R'], ['flip', 'T'], ['cancel', 'Esc'],
-    ['connect-nearest', 'L'], ['selectAll', 'Ctrl+A'], ['group', 'G'], ['up', 'Esc'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'], ['duplicate', 'Ctrl+D'],
+    ['connect-nearest', 'L'], ['selectAll', 'Ctrl+A'], ['group', 'G'], ['up', 'Esc'],
+    ['cut', 'Ctrl+X'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'], ['duplicate', 'Ctrl+D'],
     ['comment', 'Ctrl+Shift+X'], ['button.save', 'Ctrl+S'], ['button.open', 'Ctrl+O'], ['undo', 'Ctrl+Z'], ['redo', 'Ctrl+Y'], ['run', 'Ctrl+Enter'],
   ];
   const target = t(config.desktop ? 'editor.guide.window' : 'editor.guide.tab');
@@ -191,8 +192,14 @@ function execute(action: string) {
     case 'flip': model.flipSelected(); break;
     case 'comment': view.cancel(); model.toggleComment(); $('#canvas').focus(); break;
     case 'selectAll': view.cancel(); model.selectBlocks(new Set(model.diagram.blocks.map(b => b.id))); break;
-    case 'copy': clipboard = model.copy(); break;
-    case 'paste': if (clipboard) view.paste(clipboard); break;
+    case 'cut': case 'copy':
+      clipboard = { diagram: model.copy(), cut: action === 'cut' };
+      if (clipboard.cut) {
+        view.cancel();
+        model.remove();
+      }
+      break;
+    case 'paste': if (clipboard) view.paste(clipboard.diagram, clipboard.cut); break;
     case 'duplicate': view.paste(model.copy()); break;
     case 'delete': view.cancel(); model.remove(); break;
     case 'undo': case 'redo': {
@@ -255,7 +262,7 @@ document.addEventListener('keydown', e => {
     if (!e.repeat) execute('comment');
     return;
   }
-  if (ctrl && ['a', 'c', 'v'].includes(key) && (e.shiftKey || e.altKey || field instanceof HTMLSelectElement)) return;
+  if (ctrl && ['a', 'x', 'c', 'v'].includes(key) && (e.shiftKey || e.altKey || field instanceof HTMLSelectElement)) return;
   if (key === 'l' && (e.shiftKey || e.altKey)) return;
   if (key === ' ' && !ctrl && !e.altKey) {
     if (e.target instanceof HTMLElement && e.target.matches(
@@ -272,7 +279,7 @@ document.addEventListener('keydown', e => {
   }
   const shortcuts: Record<string, string> = ctrl
     ? { s: e.shiftKey ? 'saveAs' : 'save', o: 'open', n: 'new', w: 'close', z: e.shiftKey ? 'redo' : 'undo', y: 'redo',
-        a: 'selectAll', c: 'copy', v: 'paste', d: 'duplicate' }
+        a: 'selectAll', x: 'cut', c: 'copy', v: 'paste', d: 'duplicate' }
     : { v: 'select', h: 'hand', w: 'wire', l: 'connect-nearest', g: model.selected.size > 1 ? 'group' : 'grid',
         s: 'snap', r: 'rotate', t: 'flip', f: 'find', '1': 'reset',
         '+': 'in', '=': 'in', '-': 'out', delete: 'delete', backspace: 'delete', '?': 'help' };
