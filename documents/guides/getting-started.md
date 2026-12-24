@@ -35,7 +35,7 @@ npm install -g typescript@5.9.3
 python run_python_modelica.py
 ```
 
-マルチボディの計算で [アクセラレータ（Numba）](../reference/simulation.md#numba-でマルチボディの計算を高速化する) を選ぶ場合は、同じ Python 環境に `python -m pip install numba` で Numba もインストールします。
+[アクセラレータ（Numba）](../reference/simulation.md#numba-で数値計算を高速化する) を選ぶ場合は、同じ Python 環境に `python -m pip install numba` で Numba もインストールします。
 
 ## 画面を開く
 

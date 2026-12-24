@@ -2,6 +2,8 @@
 
 from importlib.util import find_spec
 import json
+import subprocess
+import sys
 
 import numpy as np
 import pytest
@@ -87,3 +89,21 @@ def test_generated_loads_reload_and_follow_changed_body_parameters(tmp_path, mon
     second["parameters"]["m"] = 3
     project = store.save(**project)
     check(4)
+
+    # Inspect the actual dispatchers in an isolated process with Numba enabled.
+    monkeypatch.setenv("PYTHON_MODELICA_NUMBA", "1")
+    program = """
+import runpy
+import sys
+model = runpy.run_path(sys.argv[1])
+from src.python_modelica.simulations import contact_geometry, kinematics, spatial
+
+loads = [fn for name, fn in model.items() if name.startswith("_load_")]
+assert len(loads) == 2
+for kernel in (spatial._rotation, kinematics._traverse, contact_geometry._box_patch, *loads):
+    assert kernel.targetoptions["nogil"], kernel
+    assert kernel.targetoptions["nopython"], kernel
+"""
+    model = tmp_path / "loads/sympy_physical_simulator.py"
+    subprocess.run([sys.executable, "-I", "-B", "-c", program, model],
+                   cwd=tmp_path, check=True, timeout=20)

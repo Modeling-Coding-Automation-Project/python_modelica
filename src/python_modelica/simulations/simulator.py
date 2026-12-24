@@ -154,7 +154,7 @@ class _RateWindow:
 def _workers():
     # Share workers across ticks and model instances. No threads are created
     # for a sequential run or a model without a separable boundary.
-    return ThreadPoolExecutor(max_workers=2, thread_name_prefix="modelica")
+    return ThreadPoolExecutor(max_workers=8, thread_name_prefix="modelica")
 
 
 class PhysicalSimulator:
@@ -248,7 +248,7 @@ class PhysicalSimulator:
             self._init_multibody(**multibody)
         self._groups = tuple(self._independent_groups())
         # Run one solve on the caller thread. Additional groups can use workers.
-        jobs = len(self._groups) + int(self._coupling is not None)
+        jobs = len(self._groups) + int(self._mechanism is not None)
         self._parallel = jobs > 1 and os.environ.get("PYTHON_MODELICA_PARALLEL") == "1"
         self.variable_names = self.state_names + self.output_names
         if controller is not None:
@@ -402,7 +402,7 @@ class PhysicalSimulator:
                 jobs.append((view, initial, group, None))
         return jobs
 
-    def _advance_motion(self, end, samples):
+    def _advance_motion(self, end, samples, due):
         if self.motion_stride == 1:
             if self._coupling:
                 self._coupling.step(self, end, samples)
@@ -414,7 +414,7 @@ class PhysicalSimulator:
             dt = end - self.time
             for key in self._loads:
                 self._load_integrals[key] = self._load_integrals.get(key, 0.) + getattr(self, key) * dt
-            duration = end - self._motion_time if self._due(self.motion_stride) else None
+            duration = end - self._motion_time if due else None
             loads = {key: value / duration for key, value in self._load_integrals.items()} if duration else {}
             if self._coupling:
                 self._coupling.accumulate(dt, duration, self._motion_method, loads)
@@ -429,14 +429,17 @@ class PhysicalSimulator:
         # Each job reads the same start-of-step state. No controller writes
         # or delay updates may race with a trial stage, even on solver failure.
         active = self._scalar_jobs(end, samples)
+        motion_due = self._mechanism is not None and self._due(self.motion_stride)
         jobs = []
-        if self._parallel:
-            background = active if self._coupling else active[:-1]
-            jobs = [_workers().submit(view._scalar_step, y, end, group, log)
-                    for view, y, group, log in background]
         try:
+            if self._parallel:
+                # Between spatial solves the caller only accumulates inputs
+                # and advances delays, so keep one scalar solve here as well.
+                background = active if motion_due else active[:-1]
+                for view, y, group, log in background:
+                    jobs.append(_workers().submit(view._scalar_step, y, end, group, log))
             if self._mechanism is not None:
-                self._advance_motion(end, samples)
+                self._advance_motion(end, samples, motion_due)
             results = [view._scalar_step(y, end, group, log) for view, y, group, log in active[len(jobs):]]
         finally:
             if jobs:

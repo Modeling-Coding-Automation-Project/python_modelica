@@ -2,25 +2,12 @@
 
 from dataclasses import dataclass
 from math import cos, hypot, isfinite, sin
-import os
 
 import numpy as np
 
 from ..i18n import tr
-
-
-# Keep the default simulator and viewer independent of the optional JIT.
-NUMBA_ENABLED = os.environ.get("PYTHON_MODELICA_NUMBA") == "1"
-if NUMBA_ENABLED:
-    try:
-        from numba import njit
-    except ImportError as error:
-        raise ValueError(tr("server.numbaMissing")) from error
-
-    _kernel = njit(cache=True)
-else:
-    def _kernel(function):
-        return function
+from .acceleration import NUMBA_ENABLED, _kernel
+from .acceleration import generated_kernel as generated_load
 
 
 def _unit(vector, name):
@@ -104,16 +91,6 @@ def _body_frame(quaternion, linear, angular, omega, acceleration, alpha, gravity
 def _project_inertia(matrix, rhs, inertia, jac, bias, load):
     matrix += jac.T @ inertia @ jac
     rhs += jac.T @ (load - inertia @ bias)
-
-
-def generated_load(force):
-    """Cache a generated Newton-Euler load independently of the model loader."""
-    if NUMBA_ENABLED:
-        # run_path has no importable module when Numba restores the cache.
-        # These pure generated functions only use NumPy from this namespace.
-        force.__module__ = __name__
-        return _kernel(force)
-    return force
 
 
 @dataclass

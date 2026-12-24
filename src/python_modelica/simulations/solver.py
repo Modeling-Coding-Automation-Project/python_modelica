@@ -780,7 +780,30 @@ def _component_members(parameters):
     return namespaces, components, members
 
 
-def _numpy_code(expressions, substitutions, network=()):
+_SCALAR_FUNCTIONS = {
+    sp.Abs, sp.sin, sp.cos, sp.tan, sp.asin, sp.acos, sp.atan, sp.atan2,
+    sp.sinh, sp.cosh, sp.tanh, sp.sign, sp.exp, sp.log, sp.Mod, sp.floor, sp.ceiling,
+    _StepCoefficient, sp.Piecewise,
+}
+
+
+def _scalar_expression(term):
+    # Only _StepCoefficient prints a lazy scalar if/else. General piecewise
+    # expressions use np.select, which requires array-valued conditions.
+    if term.has(sp.Min, sp.Max) or any(f.func not in _SCALAR_FUNCTIONS for f in term.atoms(sp.Function)):
+        return False
+    return term.atoms(sp.Piecewise) <= {c.args[0] for c in term.atoms(_StepCoefficient)}
+
+
+@dataclass(frozen=True)
+class _ScalarKernel:
+    inputs: tuple[str, ...]
+    temps: list[tuple[str, str]]
+    formulas: list[str]
+    stage: bool
+
+
+def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=None, stage=False):
     """Print NumPy assignments, sharing terms within each evaluation stage."""
     printer = NumPyPrinter({"user_functions": {
         "_Pulse": "pulse_level",
@@ -816,6 +839,19 @@ def _numpy_code(expressions, substitutions, network=()):
         substitutions = {**substitutions, _NETWORK: sp.Symbol("network")}
     terms = [expr.xreplace(substitutions) for expr in expressions]
     temps, results = sp.cse(terms, symbols=symbols, optimizations="basic")
+    # Keep custom device solvers and vectorized piecewise laws in Python.
+    # Extract live component fields *after* CSE so both paths share the
+    # same arithmetic order, even when the controller changes a parameter.
+    if kernels is not None and terms and not assignments and all(map(_scalar_expression, terms)):
+        inputs = sorted({s for term in terms for s in term.free_symbols
+                         if s.name.startswith(("self.", "levels["))}, key=str)
+        local = {s: sp.Symbol(f"p[{i}]") for i, s in enumerate(inputs)}
+        kernel = _ScalarKernel(
+            tuple(s.name for s in inputs),
+            [(str(key), code(expr.xreplace(local))) for key, expr in temps],
+            [code(expr.xreplace(local)) for expr in results], stage)
+        kernels[name] = kernel
+        return kernel.temps, kernel.formulas
     assignments.extend((str(symbol), code(expr)) for symbol, expr in temps)
     return assignments, [code(expr) for expr in results]
 
@@ -1022,7 +1058,9 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     stage = {**params, **_motor_members(motors, "t"),
              **{state: sp.Symbol(f"y[{i}]") for i, state in enumerate(states)}}
     interface = _interface_values(ports, outputs)
-    interface_temps, interface_values = _numpy_code(interface, stage)
+    kernels = {} if settings.simulation_mode == "numba" else None
+    interface_temps, interface_values = _numpy_code(
+        interface, stage, kernels=kernels, name="_interface", stage=True)
     delays = tuple((key.name, steps) for key, (steps, _) in drives.items())
     samples = [expr for _, expr in drives.values()]
     coefficients = [x for row in network for x in row]
@@ -1031,9 +1069,12 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     stage.update({op: sp.Symbol(f"levels[{i}]") for i, op in enumerate(clocks)})
     plan = _rate_plan(settings, model.parameters, states, rates, ports, interface, motors, outputs,
                       clocks, controller)
-    rate_functions = [("_rates", *_numpy_code(rates, stage, network))]
-    for i, group in enumerate(plan.groups):
-        rate_functions.append((f"_rates_{i}", *_numpy_code([rates[j] for j in group], stage, network)))
+    rate_functions = []
+    rate_sets = {"_rates": rates}
+    rate_sets.update({f"_rates_{i}": [rates[j] for j in group] for i, group in enumerate(plan.groups)})
+    for name, equations_for_group in rate_sets.items():
+        rate_functions.append((name, *_numpy_code(
+            equations_for_group, stage, network, kernels=kernels, name=name, stage=True)))
     members = {
         **params, **_motor_members(motors, "self.time"), time: sp.Symbol("self.time"),
         **{state: sp.Symbol(member) for state, member in zip(states, state_members)},
@@ -1043,10 +1084,11 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     output_groups = []
     if not peaks:
         for stride, group in _output_groups(outputs, plan):
-            temps, formulas = _numpy_code(group.values(), members, network)
+            temps, formulas = _numpy_code(
+                group.values(), members, network, kernels=kernels, name=f"_outputs_{stride}")
             targets = (_member(name, paths) for name in group)
             output_groups.append((stride, temps, list(zip(targets, formulas, strict=True))))
-    delay_temps, inputs = _numpy_code(samples, members, network)
+    delay_temps, inputs = _numpy_code(samples, members, network, kernels=kernels, name="_delay")
     expressions = (*rates, *outputs.values(), *samples, *coefficients)
     functions = {op.func.__name__ for expr in expressions for op in expr.atoms(sp.Function)}
     diode_functions = [name for func, name in ((_LimitedExp, "limited_exp"), (_InverseExp, "inverse_exp"),
@@ -1068,7 +1110,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         controller=controller, controller_time_step=settings.controller_time_step,
         interface_temps=interface_temps, interface_values=interface_values,
         interface_coordinates=_interface_coordinates(ports, interface, states, values),
-        motor_specs=motors, plan=plan, rate_functions=rate_functions,
+        motor_specs=motors, plan=plan, rate_functions=rate_functions, kernels=kernels or {},
         required_nonzero=tuple(_required_nonzero(controller, equations, values, initial, expressions, ports, motors))
         if controller else (),
         pulse_names=tuple(tuple(arg.name if arg.is_Symbol else float(arg) for arg in op.args[1:])

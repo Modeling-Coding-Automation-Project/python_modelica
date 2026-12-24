@@ -6,7 +6,7 @@ import numpy as np
 from numpy.testing import assert_allclose
 import pytest
 
-from src.python_modelica.simulations import runner
+from src.python_modelica.simulations import runner, simulator
 from tests.simulations.test_multibody_interfaces import simulate
 from tests.support.circuits import circuit
 from tests.support.models import load_model
@@ -85,13 +85,16 @@ def test_velocity_drive_delays_and_filters_the_command_only(tmp_path, rotary, se
     assert_allclose(y[port + ("_tau" if rotary else "_f")], reaction, atol=1e-11)
 
 
-def test_delayed_and_direct_axes_in_the_same_model(tmp_path):
+def test_delayed_and_direct_axes_in_the_same_model(tmp_path, monkeypatch):
     data = circuit("F1", "TInterface1", "Body1", "Ref1", "Torque1", "RInterface1", "Body2", "RRef1", wires=[
         ("F1.p", "TInterface1.p"), ("F1.n", "Ref1.p"), ("Ref1.p", "TInterface1.n"),
         ("TInterface1.frame_b", "Body1.frame_a"), ("Torque1.p", "RInterface1.p"),
         ("Torque1.n", "RRef1.p"), ("RRef1.p", "RInterface1.n"), ("RInterface1.frame_b", "Body2.frame_a"),
     ])
-    data["settings"].update(time_step=.01, end_time=.06, gravity=0)
+    # One direct axis keeps both interfaces in a single base-rate solve.
+    data["settings"].update(time_step=.01, end_time=.06, gravity=0, domain_time_steps={"multibody": .04})
+    monkeypatch.setenv("PYTHON_MODELICA_PARALLEL", "1")
+    monkeypatch.setattr(simulator, "_workers", lambda: pytest.fail("No independent scalar solve"))
     force, port, _, _, torque, _, rotor, _ = data["blocks"]
     force["parameters"]["F"] = 3
     port["parameters"]["delaySteps"] = 1

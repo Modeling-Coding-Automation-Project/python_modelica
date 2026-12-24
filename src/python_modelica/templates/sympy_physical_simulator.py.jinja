@@ -41,6 +41,9 @@ from src.python_modelica.simulations.controller import ControllerRuntime
 {% if multibody %}
 from src.python_modelica.simulations.spatial import generated_load
 {% endif %}
+{% if kernels %}
+from src.python_modelica.simulations.acceleration import generated_kernel
+{% endif %}
 from src.python_modelica.simulations.simulator import PhysicalSimulator, show_final{% if adaptive %}, AdaptiveIntegrator{% elif states %}, {{ method }}{% endif %}
 
 
@@ -52,6 +55,35 @@ from src.python_modelica.simulations.simulator import PhysicalSimulator, show_fi
 
 
 {% endfor %}
+{% for name, kernel in kernels.items() %}
+@generated_kernel
+def _jit{{ name }}({% if kernel.stage %}t, y, {% endif %}p):
+{% for target, expr in kernel.temps %}
+    {{ target }} = {{ expr }}
+{% endfor %}
+{% if kernel.stage %}
+    return np.array([
+{% for expr in kernel.formulas %}
+        {{ expr }},
+{% endfor %}
+    ], dtype=np.float64)
+{% else %}
+    return (
+{% for expr in kernel.formulas %}
+        float({{ expr }}),
+{% endfor %}
+    )
+{% endif %}
+
+
+{% endfor %}
+{% macro inputs(name, indent="        ") -%}
+(
+{% for expr in kernels[name].inputs %}
+{{ indent }}    {{ expr }},  # p[{{ loop.index0 }}]
+{% endfor %}
+{{ indent }})
+{%- endmacro %}
 class SympyPhysicalSimulator(PhysicalSimulator):
 {% if states %}
     state_names = {{ state_names }}
@@ -146,6 +178,9 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% if delays %}
 
     def _delay_inputs(self):
+{% if "_delay" in kernels %}
+        return _jit_delay({{ inputs("_delay") }})
+{% else %}
 {% for target, expr in delay_temps %}
         {{ target }} = {{ expr }}
 {% endfor %}
@@ -155,10 +190,14 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% endfor %}
         )
 {% endif %}
+{% endif %}
 {% if interface_values %}
 
     def _interface_data(self, t, y):
         # Each row: position, speed, effort at zero transfer, transfer coefficients.
+{% if "_interface" in kernels %}
+        return _jit_interface(t, np.asarray(y, dtype=float), {{ inputs("_interface") }})
+{% else %}
 {% for target, expr in interface_temps %}
         {{ target }} = {{ expr }}
 {% endfor %}
@@ -168,10 +207,14 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% endfor %}
         ], dtype=float)
 {% endif %}
+{% endif %}
 {% if states %}
 {% for method_name, temps, expressions in rate_functions %}
 
     def {{ method_name }}(self, t, y, levels=()):
+{% if method_name in kernels %}
+        return _jit{{ method_name }}(t, y, {{ inputs(method_name) }})
+{% else %}
 {% for target, expr in temps %}
         {{ target }} = {{ expr }}
 {% endfor %}
@@ -180,6 +223,7 @@ class SympyPhysicalSimulator(PhysicalSimulator):
             {{ expr }},
 {% endfor %}
         ], dtype=float)
+{% endif %}
 {% endfor %}
 {% endif %}
 {% if output_names and not phasor_frequency %}
@@ -190,12 +234,21 @@ class SympyPhysicalSimulator(PhysicalSimulator):
         if self._output_due({{ stride }}):
 {% endif %}
 {% set indent = "            " if stride > 1 else "        " %}
+{% set name = "_outputs_" ~ stride %}
+{% if name in kernels %}
+{{ indent }}(
+{% for target, expr in outputs %}
+{{ indent }}    {{ target }},
+{% endfor %}
+{{ indent }}) = _jit{{ name }}({{ inputs(name, indent) }})
+{% else %}
 {% for target, expr in temps %}
 {{ indent }}{{ target }} = {{ expr }}
 {% endfor %}
 {% for target, expr in outputs %}
 {{ indent }}{{ target }} = float({{ expr }})
 {% endfor %}
+{% endif %}
 {% endfor %}
 {% endif %}
 {% if namespaces %}
