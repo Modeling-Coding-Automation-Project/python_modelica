@@ -1,6 +1,7 @@
 import { onLanguageChange, t } from './i18n.js';
 import { drawMarkers } from './mechanism-markers.js';
 import { PartsPane } from './mechanism-parts.js';
+import { Playback, PlaybackChanged } from './mechanism-playback.js';
 import { compass, renderer } from './mechanism-render.js';
 import { add, Camera, fetchMesh, MarkerPose, markerPoses, Pose, poses, Scene, Vec } from './mechanism-scene.js';
 import { $, dialog, toast } from './ui.js';
@@ -25,6 +26,8 @@ const proxies = $('#proxies');
 const camera = new Camera();
 const keys = new Set<string>();
 let scene: Scene = { path: '', revision: '', bodies: [], time: [], frames: [] };
+let pendingPlayback: Playback | undefined;
+let initialView: string | undefined;
 let bodies: Pose[] = [];
 let frames: MarkerPose[] = [];
 let following: { name: string; offset: Vec } | undefined;
@@ -304,36 +307,43 @@ $('#cancel-x').onclick = () => dialog.close();
 
 function labels() {
   const status = !scene.revision ? 'ui.loading' : !bodies.length ? 'mechanism.empty'
-    : scene.time.length ? 'mechanism.result' : 'mechanism.initial';
+    : pendingPlayback ? 'mechanism.loadingPlayback' : scene.time.length ? 'mechanism.result' : 'mechanism.initial';
   $('#status span').textContent = t(status);
   $('#empty-model').hidden = Boolean(draw && bodies.length);
   $('#empty-model h2').textContent = t(draw ? status : 'mechanism.graphicsError');
   $('#empty-model p').textContent = draw && scene.revision ? t('mechanism.emptyHint') : '';
-  $('#no-results').hidden = !bodies.length || Boolean(scene.time.length);
+  $('#no-results').hidden = !bodies.length || Boolean(pendingPlayback || scene.time.length);
   project.options[0].text = t('mechanism.latest') + (!path && scene.path ? ' · ' + scene.path : '');
   setPlaying(playing);
 }
 onLanguageChange(labels);
 
-function load(data: Scene) {
+function timeline() {
+  play.disabled = stop.disabled = playback.disabled = seek.disabled = !duration();
+  seek.max = String(duration());
+  $('#duration').textContent = timeText(duration());
+  // Saving can move the body's center. Resume tracking only on playback or seek.
+  sample(0, false);
+  labels();
+  paint();
+}
+
+function load(data: Scene & { playback?: boolean }) {
   setPlaying(false);
   const keepView = scene.path === data.path && scene.bodies.length > 0;
   if (!keepView) following = undefined;
   const keep = keepView ? parts.active : '';
   scene = data;
+  pendingPlayback = data.playback ? new Playback(data) : undefined;
   proxies.hidden = !data.proxies?.length;
   parts.load(data, keepView);
-  play.disabled = stop.disabled = playback.disabled = seek.disabled = !duration();
-  seek.max = String(duration());
-  $('#duration').textContent = timeText(duration());
   if (!keep || parts.active !== keep) set(follow, false);
   updateSelection();
-  // Saving can move the body's center. Resume tracking only on playback or seek.
-  sample(0, false);
   saveCamera.disabled = !data.path || !data.bodies.length;
   if (!keepView && data.bodies.length) camera.restore(data);
-  labels();
-  paint();
+  // Fit the trajectory only if the user has not moved the initial camera.
+  initialView = !keepView && !data.camera && pendingPlayback ? JSON.stringify(camera.view) : undefined;
+  timeline();
 }
 
 async function projects() {
@@ -379,7 +389,8 @@ async function poll() {
   clearTimeout(timer);
   active = new AbortController();
   const { signal } = active;
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ preview: '1' });
+  let failure = 'mechanism.loadError';
   if (path) params.set('path', path);
   if (scene.revision) params.set('revision', scene.revision);
   try {
@@ -389,15 +400,31 @@ async function poll() {
       const data = await response.json();
       if (signal.aborted) return;
       if (!response.ok) throw new Error(data.error || t('mechanism.loadError'));
+      failure = 'mechanism.meshError';
       await loadMeshes(data, signal);
       if (signal.aborted) return;
       load(data);
+      $('#warning').hidden = true;
       void projects();
+    }
+    if (pendingPlayback) {
+      failure = 'mechanism.playbackError';
+      const tracks = await pendingPlayback.download(signal);
+      if (signal.aborted) return;
+      Object.assign(scene, tracks);
+      pendingPlayback = undefined;
+      if (initialView && !following && initialView === JSON.stringify(camera.view)) camera.fit(scene);
+      timeline();
     }
     $('#warning').hidden = true;
   } catch (error) {
     if (signal.aborted) return;
-    $('#warning').textContent = error instanceof TypeError ? t('mechanism.loadError') : String(error);
+    if (error instanceof PlaybackChanged) {
+      pendingPlayback = undefined;
+      refreshPending = true;
+      return;
+    }
+    $('#warning').textContent = error instanceof TypeError ? t(failure) : String(error);
     $('#warning').hidden = false;
   } finally {
     if (!signal.aborted) {

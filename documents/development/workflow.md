@@ -102,9 +102,13 @@ Python では [i18n.py](../../src/python_modelica/i18n.py) の `tr()`、TypeScri
 
 エディターからのプロジェクト保存時は `GET /api/mechanism/events` に接続中のタブへ `camera-request` を送り、`POST /api/mechanism/camera/reply` に届いた応答のうち、同じプロジェクトで最後に操作されたタブの視点を使います。
 
-[機構ビューア](../guides/multibody.md)はポート 5002 の `GET /api/mechanism/projects` から保存済みのボディを含むプロジェクトの一覧を取得します。`GET /api/mechanism` には対象の `path` と取得済みの `revision` を渡します。図や結果に変更がなければ HTTP 204 を返し、変更があれば初期姿勢と利用できる時系列を JSON で返します。接触力ブロックがある場合は、対象のボディのインデックスや固定平面の位置と座標軸を `proxies` に含めます。
+[機構ビューア](../guides/multibody.md)はポート 5002 の `GET /api/mechanism/projects` から保存済みのボディを含むプロジェクトの一覧を取得します。`GET /api/mechanism` には対象の `path`、取得済みの `revision` と `preview=1` を渡します。図や結果に変更がなければ HTTP 204 を返し、変更があれば初期姿勢を JSON で返します。利用できる時系列がある場合は `playback` が `true` になります。接触力ブロックがある場合は、対象のボディのインデックスや固定平面の位置と座標軸を `proxies` に含めます。
 
-`bodies`、`joints`、`sources` はボディの `frame_a`、ジョイントと駆動源の `frame_b` の初期位置・姿勢をワールド座標で持ちます。`frames`、`jointFrames`、`sourceFrames` の各配列は対応するパーツと同順で、共通の `time` の各時刻に `x, y, z, qw, qx, qy, qz` の 7 値を並べます。ボディと同じフレームにはそのボディの記録を使えます。中間フレームが必要な場合は `result.npz` の浮動ベースの位置・姿勢とジョイントの一般化座標から `MultibodySystem.motions` で復元します。
+インポート形状は `GET /api/mechanism/mesh` で取得します。`X-Mesh-Bytes` は展開後のバイト数です。転送が途中で切れた場合、同じファイルのバージョン `v` を指定し、展開済みバイト数を `offset` に渡して続きから取得します。
+
+初期姿勢を表示後、`GET /api/mechanism/playback` に `path`、`revision`、先頭サンプル番号 `offset` を渡して時系列を分割取得します。`X-Playback-Samples` は全サンプル数、`X-Chunk-Samples` は 1 回の最大サンプル数です。各行は時刻、ボディ・ジョイント・駆動源の順の位置と姿勢、各駆動源の XYZ 成分をリトルエンディアンの Float64 で格納します。形状と時系列はブラウザが対応していれば gzip 圧縮します。取得中に版が変わった場合は HTTP 409 を返し、ビューアは最新の初期姿勢から読み直します。
+
+`preview=1` を省いた場合は時系列も JSON に含めます。`bodies`、`joints`、`sources` はボディの `frame_a`、ジョイントと駆動源の `frame_b` の初期位置・姿勢をワールド座標で持ちます。`frames`、`jointFrames`、`sourceFrames` の各配列は対応するパーツと同順で、共通の `time` の各時刻に `x, y, z, qw, qx, qy, qz` の 7 値を並べます。ボディと同じフレームにはそのボディの記録を使えます。中間フレームが必要な場合は `result.npz` の浮動ベースの位置・姿勢とジョイントの一般化座標から `MultibodySystem.motions` で復元します。
 
 `sources` の `vector` は力またはトルクのワールド座標成分です。Write 対象を含む駆動源は、計算結果から各記録時刻の XYZ 成分を取り出し、`sourceVectors` の対応する行に並べます。定数だけの駆動源は空の行を返し、表示には `vector` を使います。
 

@@ -164,8 +164,10 @@ def load_mesh(path: Path) -> Mesh:
         raise ValueError(tr("server.meshFile", name=path.name)) from error
 
 
-def viewer_vertices(path: Path, *, compress: bool) -> bytes:
-    mesh = load_mesh(path)
+def viewer_vertices(path: Path, *, compress: bool, mesh: Mesh | None = None) -> bytes:
+    """Use the same mesh snapshot when the caller has already checked its version."""
+    if mesh is None:
+        mesh = load_mesh(path)
     if not compress:
         return mesh.vertices
     with _mesh_lock(path):

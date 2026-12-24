@@ -135,6 +135,28 @@ def test_editor_prepares_compressed_geometry_for_saved_projects(tmp_path, monkey
     assert gzip.decompress(red) == load_mesh(obj).vertices
 
 
+def test_mesh_tail_is_versioned_and_offsets_use_decoded_bytes(tmp_path):
+    store = ProjectStore(tmp_path)
+    name = "./Quadcopter_3D_model/Exports/Prop_FL_CW.fbx"
+    store.create("", "blade", imported(name))
+    viewer = create_mechanism_app(store, build=False).test_client()
+    url = viewer.get("/api/mechanism?path=blade").json["bodies"][0]["mesh"]
+    vertices = load_mesh(tmp_path / "blade" / name).vertices
+    prefix = 113  # An interrupted transfer need not end at a vertex boundary.
+    tail = bytearray()
+    while prefix + len(tail) < len(vertices):
+        part = viewer.get(f"{url}&offset={prefix + len(tail)}", headers={"Accept-Encoding": "gzip"})
+        assert part.status_code == 200 and part.content_encoding == "gzip"
+        assert int(part.headers["X-Mesh-Bytes"]) == len(vertices)
+        piece = gzip.decompress(part.data)
+        assert 0 < len(piece) <= 512 * 1024
+        tail.extend(piece)
+    assert tail == vertices[prefix:]
+    for offset in ("", -1, len(vertices), "bad"):
+        assert viewer.get(f"{url}&offset={offset}").status_code == 400
+    assert viewer.get(url.replace("&v=", "&v=outdated-") + "&offset=113").status_code == 409
+
+
 def test_open_does_not_wait_for_import_and_viewer_joins_inflight_work(tmp_path, monkeypatch):
     store = ProjectStore(tmp_path)
     saved = store.create("", "model", circuit("Body1"))

@@ -19,13 +19,63 @@ export interface Body extends Part {
   vertices?: Float32Array;
 }
 
-// Each vertex contains a local position in metres, a normal and a material RGB.
-export async function fetchMesh(url: string, signal: AbortSignal) {
+async function meshRequest(url: string, signal: AbortSignal) {
   const response = await fetch(url, { signal, mode: 'same-origin' });
   if (!response.ok) throw new Error((await response.json()).error);
-  const data = await response.arrayBuffer();
-  if (!data.byteLength || data.byteLength % (3 * 9 * Float32Array.BYTES_PER_ELEMENT)) throw new TypeError();
-  return new Float32Array(data);
+  return response;
+}
+
+// Each vertex contains a local position in metres, a normal and a material RGB.
+const triangleBytes = 3 * 9 * Float32Array.BYTES_PER_ELEMENT;
+
+export async function fetchMesh(url: string, signal: AbortSignal) {
+  const response = await meshRequest(url, signal);
+  const size = response.headers.get('X-Mesh-Bytes');
+  if (size === null) {
+    // The editor's attitude preview uses the unversioned project endpoint.
+    const data = await response.arrayBuffer();
+    if (!data.byteLength || data.byteLength % triangleBytes) throw new TypeError();
+    return new Float32Array(data);
+  }
+  const length = Number(size);
+  if (!Number.isInteger(length) || length <= 0 || length % triangleBytes ||
+      length > 1_000_000 * triangleBytes) throw new TypeError();
+  const bytes = new Uint8Array(length);
+  let offset = 0;
+  // Keep the decoded prefix even when a forwarded connection drops mid-body.
+  const reader = response.body?.getReader();
+  try {
+    while (reader) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes.set(value, offset);
+      offset += value.byteLength;
+    }
+  } catch (error) {
+    if (signal.aborted || !(error instanceof TypeError)) throw error;
+  }
+
+  if (offset < length) {
+    const chunk = 512 * 1024;
+    const resume = async () => {
+      while (offset < length) {
+        const start = offset;
+        offset += chunk;
+        const part = await meshRequest(url + '&offset=' + start, signal);
+        const data = await part.arrayBuffer();
+        if (part.headers.get('X-Mesh-Bytes') !== size ||
+            data.byteLength !== Math.min(chunk, length - start)) throw new TypeError();
+        bytes.set(new Uint8Array(data), start);
+      }
+    };
+    try {
+      await Promise.all([resume(), resume(), resume()]);
+    } finally {
+      // Stop the other workers scheduling requests if the version changed.
+      offset = length;
+    }
+  }
+  return new Float32Array(bytes.buffer);
 }
 
 export interface Joint extends Part { type: string }
