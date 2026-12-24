@@ -16,15 +16,82 @@ class Shape:
     body: str | None
     kind: str
     half: np.ndarray
+    points: np.ndarray | None = None  # mesh vertices relative to the bounding-box center
+    offset: np.ndarray | None = None  # local position of that center, for imported meshes
+
+    @classmethod
+    def imported(cls, node, body, vertices):
+        vertices = np.asarray(vertices, dtype=float)
+        low, high = vertices.min(axis=0), vertices.max(axis=0)
+        center = (low + high) / 2
+        return cls(node, body, "import", (high - low) / 2, vertices - center, center)
+
+    @property
+    def center(self):
+        return self.half if self.offset is None else self.offset
 
     @property
     def order(self):
         # Put a plane or the larger box second for face contact.
-        return ("cylinder", "sphere", "box", "plane").index(self.kind), max(self.half), self.body
+        return ("import", "cylinder", "sphere", "box", "plane").index(self.kind), max(self.half), self.body
 
 
 _CORNERS = np.array(list(product((-1., 1.), repeat=3)))
 _RIM = np.array([[1., 0.], [0., 1.], [-1., 0.], [0., -1.]])
+
+
+def _missing_axis(points):
+    """Find a direction normal to a set of collinear or coplanar extrema."""
+    edges = np.diff(points, axis=0)
+    _, lengths, axes = np.linalg.svd(edges, full_matrices=len(edges) < edges.shape[1])
+    if len(lengths) < len(axes) or lengths[-1] <= 1e-12 * lengths[0]:
+        return axes[-1]
+    return None
+
+
+def _sample_extrema(hull, directions):
+    indices = np.unique([np.argmax(hull @ d) for d in directions])
+    # A very slender solid can present the same two tips to every sample.
+    for _ in range(hull.shape[1] - 1):
+        axis = _missing_axis(hull[indices])
+        if axis is None:
+            break
+        projection = hull @ axis
+        indices = np.union1d(indices, [projection.argmin(), projection.argmax()])
+    return indices
+
+
+def mesh_support_points(vertices: np.ndarray) -> np.ndarray:
+    """Build a bounded, convex proxy in file coordinates once per imported mesh."""
+    from scipy.spatial import ConvexHull, QhullError
+
+    vertices = np.asarray(vertices, dtype=float)
+    try:
+        hull = vertices[ConvexHull(vertices).vertices]
+    except QhullError:
+        # A surface has no volume. Give its planar hull a thin, two-sided
+        # collision skin so even two flat imports have a 3D Minkowski sum.
+        local = vertices - vertices.mean(axis=0)
+        _, axes = np.linalg.eigh(local.T @ local)
+        plane = local @ axes[:, 1:]
+        indices = ConvexHull(plane).vertices
+        if len(indices) > 64:
+            angles = np.arange(64) * (np.pi / 32)
+            directions = np.column_stack((np.cos(angles), np.sin(angles)))
+            indices = indices[_sample_extrema(plane[indices], directions)]
+        skin = axes[:, 0] * (5e-5 * np.ptp(vertices, axis=0).max())
+        return np.vstack((vertices[indices] - skin, vertices[indices] + skin))
+    if len(hull) <= 128:
+        return hull
+
+    # Sample 98 directions on a cube and four more close to each axis.
+    # Slightly tilted directions retain the corner supports of flat feet.
+    directions = [d for d in product(range(-2, 3), repeat=3) if max(map(abs, d)) == 2]
+    for axis in range(3):
+        near = 1e-3 * _CORNERS
+        near[:, axis] = _CORNERS[:, axis]
+        directions.extend(near)
+    return hull[_sample_extrema(hull, directions)]
 
 
 @_kernel
@@ -37,6 +104,8 @@ def _support(shape, direction):
     half = shape.half
     if shape.kind == "box":
         return _box_support(half, direction)
+    if shape.kind == "import":
+        return shape.points[np.argmax(shape.points @ direction)]
     scaled = half * direction
     if shape.kind == "sphere":
         return half * scaled / hypot(*scaled)
@@ -49,11 +118,37 @@ def _support(shape, direction):
     return point
 
 
+def _mesh_patch(points, local, distance):
+    """Retain the deepest point and spread the load over up to four supports."""
+    gaps = distance - points @ local
+    lowest = np.argmin(gaps)
+    if gaps[lowest] >= 0:
+        return points[[lowest]]
+    active = points[gaps < 0]
+    if len(active) <= 4:
+        return active
+    # Greedily maximize the distance to the nearest chosen point in the
+    # tangent plane. A densely triangulated foot must not get extra springs.
+    patch = [points[lowest]]
+    nearest = np.full(len(active), np.inf)
+    for _ in range(3):
+        delta = active - patch[-1]
+        lateral = delta - (delta @ local)[:, None] * local
+        nearest = np.minimum(nearest, np.sum(lateral * lateral, axis=1))
+        i = np.argmax(nearest)
+        if nearest[i] <= 1e-24:
+            break
+        patch.append(active[i])
+    return np.array(patch)
+
+
 def _on_plane(shape, center, rotation, surface, normal):
     """Sample a face at the corners or rim so tilting produces a moment."""
     local = rotation.T @ -normal
     if shape.kind == "box":
         offsets = _CORNERS * shape.half
+    elif shape.kind == "import":
+        offsets = _mesh_patch(shape.points, local, (center - surface) @ normal)
     elif shape.kind == "cylinder":
         # Include the lowest rim point and three quarter turns. A slight
         # tilt then loads the opposite sides of the cap continuously.
@@ -115,8 +210,16 @@ def _box_face(first, center, rotation, box, origin, axes, forces_only):
         points, normal, gaps = patch
         return ((point, normal, gap) for point, gap in zip(points, gaps))
     directions = axes.T @ rotation
-    extents = np.array([d @ _support(first, d) for d in directions])
-    plane = _face_plane(center, extents, box.half, origin, axes)
+    footprint = center
+    if first.kind == "import":
+        # An arbitrary hull can extend different distances along ±d.
+        projections = first.points @ directions.T
+        low, high = projections.min(axis=0), projections.max(axis=0)
+        footprint = center + axes @ ((low + high) / 2)
+        extents = (high - low) / 2
+    else:
+        extents = np.array([d @ _support(first, d) for d in directions])
+    plane = _face_plane(footprint, extents, box.half, origin, axes)
     if plane is None:
         return None
     return _on_plane(first, center, rotation, *plane)
@@ -212,8 +315,8 @@ def contact_points(first, a, second, b, name, *, forces_only=False):
                                  b.position, b.quaternion, second.half):
             return
     ra, rb = _rotation(a.quaternion), _rotation(b.quaternion)
-    ca = a.position + ra @ first.half
-    cb = b.position + rb @ second.half
+    ca = a.position + ra @ first.center
+    cb = b.position + rb @ second.center
     if second.kind == "plane":
         yield from _on_plane(first, ca, ra, cb, rb[:, 2])
         return
@@ -268,7 +371,7 @@ def contact_points(first, a, second, b, name, *, forces_only=False):
         distance = hypot(*delta)
         if distance:
             direction = delta / distance
-            u, v = ra.T @ direction, rb.T @ direction
+            u, v = ra.T @ -direction, rb.T @ direction
             if distance > u @ _support(first, u) + v @ _support(second, v):
                 return
     yield _convex_contact(first, ca, ra, second, cb, rb)
@@ -391,6 +494,17 @@ def _convex_contact(first, ca, ra, second, cb, rb):
         point, midpoint = support(direction)
         points.append(point)
         midpoints.append(midpoint)
+    if first.kind == "import":
+        # The six axial extrema of an irregular hull may all lie on one
+        # edge or face. Add extrema on missing axes before triangulation.
+        for _ in range(2):
+            axis = _missing_axis(points)
+            if axis is None:
+                break
+            for direction in (axis, -axis):
+                point, midpoint = support(direction)
+                points.append(point)
+                midpoints.append(midpoint)
     for _ in range(64):
         gap, direction, indices, weights = _nearest_facet(np.array(points))
         point, midpoint = support(direction)

@@ -161,13 +161,13 @@ def test_run_waits_for_manual_save(page, server, monkeypatch, case):
     started, release = Event(), Event()
     render = projects.render_physical_module
 
-    def delayed_render(diagram, *, project_name):
+    def delayed_render(diagram, *, project_name, meshes):
         started.set()
         if not release.wait(timeout=15):
             raise TimeoutError("Timed out waiting to release project save")
         if case == "failed":
             raise ValueError("generation failed")
-        return render(diagram, project_name=project_name)
+        return render(diagram, project_name=project_name, meshes=meshes)
 
     events = []
 

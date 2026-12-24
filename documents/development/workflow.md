@@ -172,7 +172,7 @@ tsc --project src/python_modelica --watch
 テストには pytest を使用します。[マルチボディの高速化](../reference/simulation.md#numba-でマルチボディの計算を高速化する)の比較テストは Numba があるときに実行します。
 
 ```sh
-python -m pip install pytest numba
+python -m pip install pytest numba assimp_py==1.2.0
 ```
 
 ブラウザテストも実行する場合は、同じ Python 環境に Playwright と Chromium を用意します。Playwright が未インストールの場合、ブラウザテストはスキップされます。

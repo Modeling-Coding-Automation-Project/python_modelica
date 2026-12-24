@@ -57,7 +57,7 @@ def test_editor_and_viewer_errors_follow_the_request_cookie(editor, tmp_path):
 
 def test_body_shape_error_names_the_box_in_both_languages():
     diagram = circuit("Body1")
-    diagram["blocks"][0]["parameters"]["shape"] = 3
+    diagram["blocks"][0]["parameters"]["shape"] = 4
     for code, label in [("ja", "直方体"), ("en", "box")]:
         with use_language(code), pytest.raises(ValueError, match=rf"{label} \(0\)"):
             validate_diagram(diagram)

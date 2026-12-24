@@ -2,7 +2,7 @@ import { onLanguageChange, t } from './i18n.js';
 import { drawMarkers } from './mechanism-markers.js';
 import { PartsPane } from './mechanism-parts.js';
 import { compass, renderer } from './mechanism-render.js';
-import { add, Camera, MarkerPose, markerPoses, Pose, poses, Scene } from './mechanism-scene.js';
+import { add, Camera, fetchMesh, MarkerPose, markerPoses, Pose, poses, Scene } from './mechanism-scene.js';
 import { $, dialog, toast } from './ui.js';
 
 const viewport = $<HTMLCanvasElement>('#viewport');
@@ -317,6 +317,22 @@ async function projects() {
   }
 }
 
+// URLs include the file version. Reuse unchanged meshes across saves, shared
+// bodies and playback updates without retaining geometry from older projects.
+async function loadMeshes(data: Scene, signal: AbortSignal) {
+  const meshes = new Map<string, Float32Array | Promise<Float32Array>>();
+  for (const body of scene.bodies) {
+    if (body.mesh && body.vertices) meshes.set(body.mesh, body.vertices);
+  }
+  await Promise.all(data.bodies.map(async body => {
+    if (body.shape !== 'import') return;
+    if (!body.mesh) throw new Error(t('mechanism.loadError'));
+    const vertices = meshes.get(body.mesh) ?? fetchMesh(body.mesh, signal);
+    meshes.set(body.mesh, vertices);
+    body.vertices = await vertices;
+  }));
+}
+
 let timer: number;
 let active: AbortController | undefined;
 async function poll() {
@@ -334,6 +350,8 @@ async function poll() {
       const data = await response.json();
       if (signal.aborted) return;
       if (!response.ok) throw new Error(data.error || t('mechanism.loadError'));
+      await loadMeshes(data, signal);
+      if (signal.aborted) return;
       load(data);
       void projects();
     }

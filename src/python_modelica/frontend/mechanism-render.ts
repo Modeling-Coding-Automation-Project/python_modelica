@@ -1,7 +1,7 @@
 import { add, Camera, ContactProxy, dot, Pose, Vec } from './mechanism-scene.js';
 
-// Each mesh vertex stores position and normal. Grid lines supply their RGB
-// instead of a normal. The meshes stay resident even while the model changes.
+// Each vertex stores position and normal, plus material RGB for imported meshes.
+// Grid lines supply their RGB instead of a normal.
 function box() {
   const vertices: number[] = [];
   for (let i = 0; i < 3; ++i) {
@@ -122,18 +122,21 @@ const worldAxes = [
 const vertex = `#version 300 es
 layout(location=0) in vec3 point;
 layout(location=1) in vec3 normal;
+layout(location=2) in vec3 material;
 uniform mat3 axes, camera;
 uniform vec3 size, offset;
 uniform vec2 tangent;
 uniform float nearPlane;
 uniform bool lines;
-out vec3 local, surface, towardEye;
+out vec3 local, surface, towardEye, tint;
 flat out int cap;
 void main() {
   vec3 world = axes * (point * size) + offset;
   vec3 view = transpose(camera) * world;
   // Perspective projection with a positive forward coordinate and infinite far plane.
   gl_Position = vec4(view.xy / tangent, view.z - 2.0 * nearPlane, view.z);
+  gl_PointSize = 6.0;
+  tint = material;
   local = point;
   cap = normal.z != 0.0 ? 1 : 0;
   towardEye = -world;
@@ -143,22 +146,33 @@ void main() {
 
 const fragment = `#version 300 es
 precision highp float;
-in vec3 local, surface, towardEye;
+in vec3 local, surface, towardEye, tint;
 flat in int cap;
 uniform vec3 color;
-uniform bool lines, cylinder, sphere, selected;
+uniform bool lines, cylinder, sphere, selected, imported;
 out vec4 pixel;
 void main() {
   if (lines) {
-    float fade = 1.0 - smoothstep(25.0, 80.0, length(local));
+    float fade = imported ? 1.0 : 1.0 - smoothstep(25.0, 80.0, length(local));
     pixel = vec4(surface, fade);
     return;
   }
   vec3 N = normalize(surface);
   vec3 V = normalize(towardEye);
+  if (imported && dot(N, V) < 0.0) N = -N;
   vec3 L = normalize(vec3(-0.5, -0.45, 0.85));
   float diffuse = max(0.0, dot(N, L));
   float specular = pow(max(0.0, dot(N, normalize(V+L))), 26.0);
+  if (imported) {
+    // Leave headroom for highlights on white materials against the sky.
+    vec3 base = tint.r >= 0.0 ? tint : color;
+    vec3 paint = base * (0.53 + 0.32 * diffuse + 0.07 * N.z)
+               + vec3(0.03 + 0.12 * specular);
+    vec3 edge = selected ? vec3(0.1, 0.32, 0.79) : paint * 0.6;
+    float rim = 0.6 * (1.0 - smoothstep(0.0, 0.25, dot(N, V)));
+    pixel = vec4(mix(paint, edge, rim), 1.0);
+    return;
+  }
   vec3 paint = color * (0.66 + 0.30 * diffuse + 0.12 * N.z)
              + vec3(0.03 + 0.16 * specular);
   // Screen-space antialiasing keeps edges legible independently of camera distance.
@@ -200,19 +214,26 @@ function program(gl: WebGL2RenderingContext) {
   return result;
 }
 
-function mesh(gl: WebGL2RenderingContext, vertices: number[], mode: number) {
+function mesh(gl: WebGL2RenderingContext, vertices: number[] | Float32Array, mode: number, attributes = 2) {
   const vao = gl.createVertexArray();
+  const buffer = gl.createBuffer();
   gl.bindVertexArray(vao);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vertices), gl.STATIC_DRAW);
-  for (const i of [0, 1]) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  const count = vertices.length / (3 * attributes);
+  gl.bufferData(gl.ARRAY_BUFFER, vertices instanceof Float32Array ? vertices : new Float32Array(vertices), gl.STATIC_DRAW);
+  for (let i = 0; i < attributes; i++) {
     gl.enableVertexAttribArray(i);
-    gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 24, i * 12);
+    gl.vertexAttribPointer(i, 3, gl.FLOAT, false, attributes * 12, i * 12);
   }
-  return () => {
+  const draw = () => {
     gl.bindVertexArray(vao);
-    gl.drawArrays(mode, 0, vertices.length / 6);
+    gl.drawArrays(mode, 0, count);
   };
+  draw.dispose = () => {
+    gl.deleteVertexArray(vao);
+    gl.deleteBuffer(buffer);
+  };
+  return draw;
 }
 
 interface PartSelection {
@@ -242,11 +263,26 @@ export function renderer(canvas: HTMLCanvasElement) {
   const camera = location('camera'), tangent = location('tangent'), nearPlane = location('nearPlane');
   const color = location('color'), selected = location('selected');
   const isCylinder = location('cylinder'), isSphere = location('sphere');
+  const isImported = location('imported');
   const lines = location('lines');
+  const geometry = new Map<Float32Array | Vec[], ReturnType<typeof mesh>>();
   gl.enable(gl.BLEND);
   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
   return (view: Camera, bodies: Pose[], parts: PartSelection, showGrid: boolean, proxies: ContactProxy[] = []) => {
+    // Reuse buffers while only the pose changes. Release them when a mesh
+    // disappears or is replaced and when the proxy overlay is turned off.
+    const unused = new Set(geometry.keys());
+    const render = (data: Float32Array | Vec[]) => {
+      unused.delete(data);
+      let draw = geometry.get(data);
+      if (!draw) {
+        draw = data instanceof Float32Array ? mesh(gl, data, gl.TRIANGLES, 3)
+          : mesh(gl, data.flatMap(point => [...point, 1, 0.44, 0.03]), gl.POINTS);
+        geometry.set(data, draw);
+      }
+      draw();
+    };
     const eye = view.eye;
     gl.viewport(0, 0, canvas.width, canvas.height);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -254,6 +290,7 @@ export function renderer(canvas: HTMLCanvasElement) {
     gl.uniform2f(tangent, view.tangent * view.aspect, view.tangent);
     gl.uniform1f(nearPlane, view.distance / 5000);
     if (showGrid) {
+      gl.uniform1i(isImported, 0);
       gl.uniform1i(lines, 1);
       gl.uniformMatrix3fv(axes, false, [1, 0, 0, 0, 1, 0, 0, 0, 1]);
       const spacing = 2 ** Math.round(Math.log2(view.distance / 25));
@@ -272,9 +309,15 @@ export function renderer(canvas: HTMLCanvasElement) {
     gl.enable(gl.DEPTH_TEST);
     gl.uniform1i(lines, 0);
     const place = (body: Pose) => {
+      gl.uniform1i(isImported, Number(body.shape === 'import'));
       gl.uniformMatrix3fv(axes, false, body.axes.flat());
-      gl.uniform3fv(size, body.size);
-      gl.uniform3fv(offset, add(body.center, eye, -1));
+      if (body.shape === 'import') {
+        gl.uniform3f(size, 1, 1, 1);
+        gl.uniform3fv(offset, add(body.position, eye, -1));
+      } else {
+        gl.uniform3fv(size, body.size);
+        gl.uniform3fv(offset, add(body.center, eye, -1));
+      }
     };
     // Proxies use indices into the full body array, even when a body is hidden.
     for (const body of bodies) {
@@ -284,7 +327,8 @@ export function renderer(canvas: HTMLCanvasElement) {
       gl.uniform1i(selected, Number(parts.active === body.name));
       place(body);
       gl.uniform3fv(color, body.color.map(channel => channel / 255));
-      objects[body.shape]();
+      if (body.shape === 'import') render(body.vertices!);
+      else objects[body.shape]();
     }
     gl.uniform1i(lines, 1);
     for (const proxy of proxies) {
@@ -308,8 +352,14 @@ export function renderer(canvas: HTMLCanvasElement) {
         // Keep the far side of the wireframe visible through the solid.
         gl.disable(gl.DEPTH_TEST);
         place(body);
-        outlines[body.shape]();
+        if (body.shape === 'import') {
+          if (proxy.points?.length) render(proxy.points);
+        } else outlines[body.shape]();
       }
+    }
+    for (const key of unused) {
+      geometry.get(key)!.dispose();
+      geometry.delete(key);
     }
   };
 }

@@ -32,6 +32,7 @@ from ..blocks.radiation_symbolic import _RadiationTemperatures, isolate_radiatio
 from ..codegen import render_module
 from ..i18n import tr
 from ..libraries import library_files, load_diagram
+from ..meshes import project_meshes
 from .controller import ControllerSpec, controller_spec
 from .pulse import advance_pulsed, comparator_input, pulse_level, triangle_level
 from .runner import SimulationResult, project_signature, record, sample_times
@@ -112,6 +113,8 @@ def _multibody_parts(parameters):
             params = asdict(data)
             initial = {key: params.pop(key) for key in FRAME_VARIABLES[kind]}
             parts.append(dict(name=name, type=kind, pins=data._frames, parameters=params, initial=initial))
+            if hasattr(data, "_mesh_points"):
+                parts[-1]["mesh_points"] = data._mesh_points
         elif kind in INTERFACES:
             params = asdict(data)
             initial = {key: params.pop(key) for key in COMPONENTS[kind]["initial"]}
@@ -929,11 +932,11 @@ def generate_simulator(project: str | Path) -> Path:
     signature = project_signature(folder, diagram=data)
     settings = SimulationSettings(**data["settings"])
     with TemporaryDirectory(dir=folder) as staging:
-        if library_files(folder):
-            # A library may have been edited since the project was saved. Build
-            # from the same expanded snapshot as the controller and signature.
+        meshes = project_meshes(data, folder)
+        if meshes or library_files(folder):
+            # Referenced meshes and libraries may have changed since the last save.
             module = Path(staging) / module.name
-            module.write_text(render_physical_module(data, project_name=folder.name), encoding="utf-8")
+            module.write_text(render_physical_module(data, project_name=folder.name, meshes=meshes), encoding="utf-8")
         model = runpy.run_path(str(module))["DiagramToSympyPhysical"]()
         source = _simulator_source(folder, model, settings, signature, controller_spec(data))
         temporary = Path(staging) / target.name

@@ -10,9 +10,22 @@ interface Part {
 }
 
 export interface Body extends Part {
-  shape: 'box' | 'cylinder' | 'sphere';
+  shape: 'box' | 'cylinder' | 'sphere' | 'import';
   size: Vec;
   color: Vec;
+  // A mesh retains its file origin. The bounding box may be far from it.
+  centerOffset?: Vec;
+  mesh?: string;
+  vertices?: Float32Array;
+}
+
+// Each vertex contains a local position in metres, a normal and a material RGB.
+export async function fetchMesh(url: string, signal: AbortSignal) {
+  const response = await fetch(url, { signal, mode: 'same-origin' });
+  if (!response.ok) throw new Error((await response.json()).error);
+  const data = await response.arrayBuffer();
+  if (!data.byteLength || data.byteLength % (3 * 9 * Float32Array.BYTES_PER_ELEMENT)) throw new TypeError();
+  return new Float32Array(data);
 }
 
 export interface Joint extends Part { type: string }
@@ -39,7 +52,7 @@ export interface Scene {
 
 // A body index follows the body's actual geometry and pose during playback.
 // A bare Fixed defines a world plane with normal axes[2].
-export type ContactProxy = { body: number } | { body: null; center: Vec; axes: Basis };
+export type ContactProxy = { body: number; points?: Vec[] } | { body: null; center: Vec; axes: Basis };
 
 export interface Pose extends Body {
   axes: Basis;
@@ -114,10 +127,34 @@ export function markerPoses(scene: Scene, seconds: number): MarkerPose[] {
 
 export function poses({ bodies, time, frames }: Scene, seconds: number): Pose[] {
   return samplePoses(bodies, frames, interval(time, seconds)).map(body => {
-    // Frame origin is the lower corner of the local bounding box, not the centre of mass.
-    const center = body.axes.reduce((point, axis, i) => add(point, axis, body.size[i] / 2), body.position);
+    const center = body.axes.reduce((point, axis, i) =>
+      add(point, axis, body.centerOffset?.[i] ?? body.size[i] / 2), body.position);
     return { ...body, center };
   });
+}
+
+// After the box test, intersect both sides of each triangle in file coordinates.
+// This leaves gaps (e.g. between rotor blades) available for picking other parts.
+function meshHit(vertices: Float32Array, origin: number[], direction: number[]) {
+  let nearest = Infinity;
+  const [dx, dy, dz] = direction;
+  for (let i = 0; i < vertices.length; i += 27) {
+    const x = vertices[i], y = vertices[i+1], z = vertices[i+2];
+    const ax = vertices[i+9]-x, ay = vertices[i+10]-y, az = vertices[i+11]-z;
+    const bx = vertices[i+18]-x, by = vertices[i+19]-y, bz = vertices[i+20]-z;
+    const px = dy*bz - dz*by, py = dz*bx - dx*bz, pz = dx*by - dy*bx;
+    const det = ax*px + ay*py + az*pz;
+    if (!det) continue;
+    const tx = origin[0]-x, ty = origin[1]-y, tz = origin[2]-z;
+    const u = (tx*px + ty*py + tz*pz) / det;
+    if (u < 0 || u > 1) continue;
+    const qx = ty*az - tz*ay, qy = tz*ax - tx*az, qz = tx*ay - ty*ax;
+    const v = (dx*qx + dy*qy + dz*qz) / det;
+    if (v < 0 || u + v > 1) continue;
+    const distance = (bx*qx + by*qy + bz*qz) / det;
+    if (distance >= 0 && distance < nearest) nearest = distance;
+  }
+  return nearest;
 }
 
 // Intersection in a centred unit shape. Keep the world ray parameter so hits
@@ -152,7 +189,12 @@ function hit(body: Pose, eye: Vec, ray: Vec) {
     near = Math.max(near, Math.min(first, last));
     far = Math.min(far, Math.max(first, last));
   }
-  return far >= near ? near : Infinity;
+  if (far < near) return Infinity;
+  if (body.vertices) {
+    const from = add(eye, body.position, -1);
+    return meshHit(body.vertices, body.axes.map(axis => dot(axis, from)), body.axes.map(axis => dot(axis, ray)));
+  }
+  return near;
 }
 
 // Keep axis-aligned views exact even when the camera is very far from the target.
@@ -251,8 +293,9 @@ export class Camera {
         for (let j = 0; j < 3; j++) {
           let center = dot(origin, basis[j]), extent = 0;
           for (let k = 0; k < 3; k++) {
-            const radius = dot(axes[k], basis[j]) * body.size[k] / 2;
-            center += radius;
+            const projection = dot(axes[k], basis[j]);
+            const radius = projection * body.size[k] / 2;
+            center += projection * (body.centerOffset?.[k] ?? body.size[k] / 2);
             extent += body.shape === 'sphere' ? radius * radius : Math.abs(radius);
           }
           // The projected radius of an ellipsoid is the norm of the projected semiaxes.

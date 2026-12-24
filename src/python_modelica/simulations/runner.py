@@ -14,6 +14,7 @@ import numpy as np
 from .. import codegen
 from ..i18n import tr
 from ..libraries import load_diagram
+from ..meshes import mesh_blocks, mesh_file
 from .phasors import Waveforms, format_phasor
 from .progress import PROGRESS_ENV, RESULT_ENV, RunProgress
 from .sampling import IntervalSamples
@@ -30,6 +31,8 @@ def project_signature(folder: Path, *, diagram: dict | None = None) -> str:
     if diagram is None:
         diagram = load_diagram(folder)
     digest.update(codegen.diagram_bytes(diagram, include_camera=False))
+    for name in sorted({b["mesh"] for b in mesh_blocks(diagram)}):
+        digest.update(sha256(mesh_file(folder, name).read_bytes()).digest())
     digest.update(b"\0")
     digest.update((folder / "diagram_to_sympy_physical.py").read_bytes())
     return digest.hexdigest()

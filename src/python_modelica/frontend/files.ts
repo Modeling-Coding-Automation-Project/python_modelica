@@ -104,6 +104,7 @@ export class Files {
       const result = await api<{ diagram: Diagram | null }>('projects/library?' + new URLSearchParams({ path, name }));
       return result.diagram;
     };
+    model.fetchMesh = (path, file) => api('projects/mesh?' + new URLSearchParams({ path, file }));
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file || this.pending) return;
@@ -158,8 +159,8 @@ export class Files {
     if (this.pending && !queueRun && !(this.running && ['save', 'saveAs', 'export'].includes(action))) return;
     document.querySelector<HTMLInputElement>('#inspector input:focus')?.blur();
     // Ctrl+S may have just committed a path whose definition is still loading.
-    if (model.pendingLibrary) {
-      void model.pendingLibrary.then(ok => { if (ok) this.command(action); });
+    if (model.pendingReference) {
+      void model.pendingReference.then(ok => { if (ok) this.command(action); });
       return;
     }
     const invalid = document.querySelector<HTMLInputElement>('#inspector input:invalid');
@@ -242,7 +243,7 @@ export class Files {
       model.name = basename(result.path);
     }
     // Keep newer, unsaved edits visible and dirty.
-    model.markSaved(result.diagram, result.revision);
+    model.markSaved(result.diagram, result.revision, diagram);
     return result.path;
   }
 
@@ -422,6 +423,7 @@ export class Files {
       this.pending = 'file';
       form.inert = true;
       try {
+        const submitted = model.root;
         const result = open
           ? await api<Project>('projects?path=' + encodeURIComponent(selected!))
           : await api<Project>('projects', 'POST', {
@@ -434,7 +436,7 @@ export class Files {
         if (mode === 'saveAs') {
           model.path = result.path;
           model.name = basename(result.path);
-          model.markSaved(result.diagram, result.revision);
+          model.markSaved(result.diagram, result.revision, submitted);
           model.onChange();
         } else {
           model.load(result.diagram, basename(result.path), result.path, result.revision);

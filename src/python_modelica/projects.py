@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from flask import Blueprint, request
+from flask import Blueprint, Response, jsonify, request
 
 from .blocks.electrical import validate_diagram, validate_subsystem
 from .blocks.physical import render_physical_module
@@ -24,6 +24,7 @@ from .i18n import language, tr
 from .libraries import (
     MAX_DIAGRAM_BYTES, is_library, library_path, load_diagram, read_diagrams, read_library, split_diagram,
 )
+from .meshes import load_mesh, mesh_file, project_meshes
 from .simulations.controller import controller_spec
 from .simulations.progress import PROGRESS_ENV, RESULT_ENV, RunProgress
 from .validation import validate_camera
@@ -97,12 +98,16 @@ def _stage_diagram(stage: Path, raw: bytes, preserve_time: Path | None = None) -
         os.utime(target, ns=(info.st_atime_ns, info.st_mtime_ns))
 
 
-def _write(folder: Path, raw: bytes, source_folder: Path | None = None, *, view_only=False) -> None:
+def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
+           asset_source=None, view_only=False) -> None:
     for name in (_MODULE, _RUNNER):
         path = folder / name
         if path.is_symlink() or (path.exists() and not path.is_file()):
             raise ValueError(tr("server.targetNotFile", name=name))
-    diagram = json.loads(raw)
+    copies = {}
+    meshes = project_meshes(diagram, folder, source=asset_source, copies=copies)
+    # Generate from the same bounded JSON representation that will be persisted.
+    diagram = json.loads(_encode(diagram))
     root, definitions = split_diagram(diagram)
     spec = controller_spec(diagram)
     original = _read_controller(folder) if spec is not None else None
@@ -110,7 +115,7 @@ def _write(folder: Path, raw: bytes, source_folder: Path | None = None, *, view_
         raise FileExistsError(folder / _CONTROLLER)
     try:
         generated = {
-            _MODULE: render_physical_module(diagram, project_name=folder.name),
+            _MODULE: render_physical_module(diagram, project_name=folder.name, meshes=meshes),
             _RUNNER: render_runner(folder),
         }
         if spec is not None:
@@ -139,6 +144,10 @@ def _write(folder: Path, raw: bytes, source_folder: Path | None = None, *, view_
             files[target.relative_to(folder)] = content
         pending = stage / "pending"
         pending.mkdir()
+        for relative, source in copies.items():
+            temporary = pending / relative
+            temporary.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, temporary)
         for relative, content in files.items():
             temporary = pending / relative
             temporary.parent.mkdir(parents=True, exist_ok=True)
@@ -149,10 +158,12 @@ def _write(folder: Path, raw: bytes, source_folder: Path | None = None, *, view_
                 shutil.copy2(folder / relative, previous / relative, follow_symlinks=False)
         replaced, created = [], []
         try:
-            for relative in files:
+            for relative in (*files, *copies):
                 if relative == Path(_CONTROLLER) and _read_controller(folder) != original:
                     raise RevisionConflict(tr("server.controllerModified"))
                 target = folder / relative
+                if relative in copies and target.exists():
+                    raise FileExistsError(target)
                 directory = folder
                 for part in relative.parts[:-1]:
                     directory /= part
@@ -246,22 +257,23 @@ class ProjectStore:
         diagram = validate_diagram(diagram)
         with self._lock:
             source_folder = None
+            asset_source = None
             if source_path is not None:
                 if not source_path:
                     raise ValueError(tr("server.chooseSource"))
                 source = self.load(source_path)["diagram"]
+                asset_source = self._directory(source_path)
                 if camera is None:
                     camera = source.get("camera")
                 # A replacement example supplies its own program. Save As
                 # leaves any conflicting local edits in the original project.
                 if source.get("controller_code") == diagram.get("controller_code"):
-                    source_folder = self._directory(source_path)
+                    source_folder = asset_source
             if camera is not None:
                 diagram = {**diagram, "camera": validate_camera(camera)}
-            raw = _encode(diagram)
             folder.mkdir()
             try:
-                _write(folder, raw, source_folder)
+                _write(folder, diagram, source_folder, asset_source=asset_source)
             except Exception:
                 folder.rmdir()
                 raise
@@ -296,10 +308,9 @@ class ProjectStore:
                 camera = previous.get("camera")
             if camera is not None:
                 diagram = {**diagram, "camera": validate_camera(camera)}
-            saved = _snapshot(path, diagram)
-            view_only = "camera" in diagram and saved["revision"] == revision
-            _write(folder, _encode(diagram), view_only=view_only)
-        return saved
+            view_only = "camera" in diagram and _snapshot(path, diagram)["revision"] == revision
+            _write(folder, diagram, view_only=view_only)
+            return _snapshot(path, diagram)
 
     def save_camera(self, path: str, camera: dict) -> None:
         """Merge a view into the latest saved diagram without rewriting model scripts."""
@@ -488,6 +499,18 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
     def library():
         diagram = store.load_library(request.args.get("path"), request.args.get("name", ""))
         return {"diagram": diagram}, 200, {"Cache-Control": "no-store"}
+
+    @api.get("/projects/mesh")
+    def mesh():
+        path = request.args.get("path")
+        folder = store._directory(path) if path else None
+        file = mesh_file(folder, request.args.get("file"), bundled=True)
+        if file is None:
+            return jsonify(None)
+        model = load_mesh(file)
+        if request.args.get("vertices") == "1":
+            return Response(model.vertices, mimetype="application/octet-stream", headers={"Cache-Control": "no-store"})
+        return model.metadata(), 200, {"Cache-Control": "no-store"}
 
     @api.get("/projects")
     def load():

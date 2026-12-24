@@ -233,9 +233,11 @@ function section(key: string, body: string) {
 function quantity(group: 'param' | 'setting' | 'initial', name: string, label: string, value: number,
                   unit: string, options: { displayUnit?: string; vector?: boolean; readOnly?: boolean } = {}) {
   const { scale, shown, displayUnit } = displayQuantity(value, unit, options.displayUnit);
+  // Display mesh bounds at the precision of their float32 vertices.
+  const text = options.readOnly && name.startsWith('length') ? Number(shown.toPrecision(7)) : shown;
   return `<label>${label}
     <span class="input"><input type="number" step="any" ${options.readOnly ? `readonly title="${shown}"` : 'required'} data-${group}="${name}"
-      data-scale="${scale}" value="${shown}"><span>${options.vector ? '' : displayUnit}</span></span>
+      data-scale="${scale}" value="${text}"><span>${options.vector ? '' : displayUnit}</span></span>
   </label>`;
 }
 
@@ -370,7 +372,8 @@ function hexColor(parameters: Block['parameters']) {
 }
 
 function recenter(parameters: Block['parameters']) {
-  dimensions.forEach((key, i) => { parameters[center[i]] = parameters[key] / 2; });
+  const imported = bodyShapes[parameters.shape].imported;
+  dimensions.forEach((key, i) => { parameters[center[i]] = imported ? 0 : parameters[key] / 2; });
 }
 
 function multibodyFields(b: Block) {
@@ -392,8 +395,9 @@ function multibodyFields(b: Block) {
     const values = group === 'initial' ? initial : p;
     const legend = label ? `<legend>${caption(label)}${unit ? `<small>[${propertyUnit(unit)}]</small>` : ''}</legend>` : '';
     const attitude = b.type === 'Body' && label === 'editor.controller.quaternion';
+    const readOnly = attitude || (keys === dimensions && bodyShapes[p.shape].imported);
     return `<fieldset class="vector${keys.length === 4 ? ' quaternion' : ''}">${legend}
-      ${keys.map((key, i) => quantity(group, key, names[i], values[key], unit, { vector: true, readOnly: attitude })).join('')}
+      ${keys.map((key, i) => quantity(group, key, names[i], values[key], unit, { vector: true, readOnly })).join('')}
       ${attitude ? `<button class="secondary" id="edit-attitude" data-action="edit-attitude"
         aria-haspopup="dialog" aria-controls="dialog">${icon('box')}${caption('editor.attitude.edit')}</button>` : ''}
     </fieldset>`;
@@ -444,20 +448,30 @@ function multibodyFields(b: Block) {
   }
   const inertia = ['I_11', 'I_22', 'I_33', 'I_21', 'I_31', 'I_32'];
   const shape = bodyShapes[p.shape];
+  const mesh = shape.imported ? `
+    <label><span class="mesh-caption">${caption('editor.mb.meshPath')}
+      <small aria-hidden="true">${escape(b.mesh?.split(/[\\/]/).at(-1) ?? '')}</small></span>
+      <span class="input"><input id="mesh-path" type="text" required autocomplete="off" spellcheck="false"
+        placeholder="./model.fbx" value="${escape(b.mesh ?? '')}" title="${escape(b.mesh ?? '')}"></span>
+    </label>
+    ${note('meshHint')}
+    ${!model.path ? note('meshSaveHint') : ''}` : '';
   return section('editor.mb.appearance', `
     <label>${parameterLabel(b.type, 'shape')}
       <span class="input solver"><select data-param="shape">
         ${bodyShapes.map(({ label }, i) => `<option value="${i}" data-i18n="${label}">${t(label)}</option>`).join('')}
       </select>${icon('down')}</span>
     </label>
-    ${vector(shape.size, 'm', dimensions)}
+    ${mesh}
+    ${!shape.imported || (model.path && b.mesh) ? vector(shape.size, 'm', dimensions) : ''}
     ${shape.hint ? `<p class="initial-note">${caption(shape.hint)}</p>` : ''}
-    ${note('bodyContactHint')}
-    <label class="body-color">${caption('editor.mb.color')}<input type="color" id="body-color" value="${hexColor(p)}"></label>
+    ${note(shape.imported ? 'meshContactHint' : 'bodyContactHint')}
+    <label class="body-color">${caption(shape.imported ? 'editor.mb.meshColor' : 'editor.mb.color')}
+      <input type="color" id="body-color" value="${hexColor(p)}"></label>
     ${vector('', '', channels, ['R', 'G', 'B'])}`)
     + section('editor.mb.massProperties', quantity('param', 'm', parameterLabel(b.type, 'm') + ' (m)', p.m, 'kg')
       + vector('editor.mb.center', 'm', center)
-      + `<p class="initial-note">${caption('editor.mb.centerHint')}</p>`
+      + note(shape.imported ? 'meshCenterHint' : 'centerHint')
       + vector('editor.mb.inertia', 'kg·m²', inertia, inertia))
     + section('editor.initial', initialVectors(bodyVectors)
       + `<p class="initial-note">${caption('editor.mb.poseHint')}</p>`);
@@ -760,7 +774,9 @@ export function renderInspector() {
         if (current?.id !== block.id) return;
         const parameters = { ...current.parameters, shape: Number(shape.value) };
         recenter(parameters);
-        model.update({ ...current, parameters });
+        const next = { ...current, parameters };
+        delete next.mesh;
+        model.update(next);
       };
     }
     for (const choice of el.querySelectorAll<HTMLSelectElement>('select[data-param]:not([data-param=shape])')) {
@@ -849,7 +865,12 @@ export function renderInspector() {
       try {
         const current = model.block;
         if (input.dataset.setting) editSetting(input);
-        else if (input.id === 'library-name' && current?.id === block?.id) {
+        else if (input.id === 'mesh-path' && current?.id === block?.id) {
+          if (!validLibraryPath(input.value) || !/\.(obj|stl|fbx|glb)$/i.test(input.value)) {
+            throw new InputError('editor.invalid.meshPath');
+          }
+          model.setMesh(input.value);
+        } else if (input.id === 'library-name' && current?.id === block?.id) {
           // References store the folder. An explicit filename requests an existing definition.
           const folder = input.value.replace(/(?:^|[\\/])diagram\.json$/i, '');
           if (!validLibraryPath(folder)) throw new InputError('editor.invalid.libraryPath');

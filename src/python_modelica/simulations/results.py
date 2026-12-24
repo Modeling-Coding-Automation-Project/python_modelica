@@ -21,6 +21,7 @@ from ..blocks.multibody import QUATERNION, VARIABLES, signal_keys
 from ..editor import EditorBridge, event_response
 from ..i18n import tr
 from ..libraries import library_files
+from ..meshes import mesh_blocks, mesh_file
 from ..projects import ProjectStore, RevisionConflict, _load
 from .phasors import instantaneous, polar
 
@@ -41,10 +42,11 @@ def _diagram_version(folder):
 
 
 @lru_cache(maxsize=256)
-def _model_revision(folder, file_version):
+def _model_info(folder, file_version):
     # A view-only save replaces diagram.json but leaves signal data valid.
     # Recompute the model revision only when the file itself changes.
-    return _load(folder, "")["revision"]
+    saved = _load(folder, "")
+    return saved["revision"], tuple(sorted({b["mesh"] for b in mesh_blocks(saved["diagram"])}))
 
 
 def _metadata(path, folder):
@@ -53,7 +55,9 @@ def _metadata(path, folder):
         raise FileNotFoundError
     version = _diagram_version(folder)
     updated = max(version)[0]
-    model = _model_revision(folder, version)
+    model, meshes = _model_info(folder, version)
+    for name in meshes:
+        updated = max(updated, mesh_file(folder, name).stat().st_mtime_ns)
     return result.st_mtime_ns, {
         "path": path,
         "revision": f"{result.st_mtime_ns}-{result.st_ino}-{result.st_size}-{updated}-{model}",

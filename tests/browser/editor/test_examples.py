@@ -44,7 +44,8 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("cooling", "物体の冷却", 4),
         ("mass_spring", "質量とバネの振動", 5), ("torsional_spring", "回転軸のねじり振動", 5),
         ("box_drop", "直方体の落下と衝突", None), ("double_pendulum", "二重振子", None),
-        ("four_bar", "四節リンク", None), ("heatsink", "ヒートシンク", 8),
+        ("four_bar", "四節リンク", None), ("multicopter", "マルチコプターの制御", None),
+        ("heatsink", "ヒートシンク", 8),
         ("rotary_inverted_pendulum", "回転型倒立振子", None),
     ]:
         card = dialog.locator(f"[data-example={name}]")
@@ -73,7 +74,8 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "PMSM Speed Control", "BLDC Speed Control", "Induction Motor Speed Control", "Three-Phase Matrix Converter",
         "IEEE 39-Bus System", "Cooling an Object",
         "Mass–Spring Oscillator", "Torsional Oscillator",
-        "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Heat Sink", "Rotary Inverted Pendulum",
+        "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control",
+        "Heat Sink", "Rotary Inverted Pendulum",
     ])
     page.keyboard.press("Escape")
     expect(page.locator("#dialog")).to_be_hidden()
@@ -138,7 +140,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
     expect(headings).to_have_count(7)
-    expect(titles).to_have_count(19)
+    expect(titles).to_have_count(20)
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
     titles.click()
@@ -177,7 +179,7 @@ def test_example_arrows_slide_only_when_the_row_overflows(page):
     cards = row.locator("[data-example]")
     previous = row.locator("[data-slide=previous]")
     following = row.locator("[data-slide=next]")
-    expect(cards).to_have_count(3)
+    expect(cards).to_have_count(4)
     expect(previous).to_be_hidden()
     expect(following).to_be_hidden()
     assert cards.first.bounding_box()["y"] == cards.last.bounding_box()["y"]
@@ -187,16 +189,15 @@ def test_example_arrows_slide_only_when_the_row_overflows(page):
     expect(following).to_be_visible()
     expect(previous).to_be_hidden()
     expect(cards.last).not_to_be_in_viewport()
-    following.click()
-    expect(cards.nth(1)).to_be_in_viewport(ratio=0.99)
-    expect(previous).to_be_visible()
-    expect(following).to_be_visible()
-    following.click()
+    for i in range(1, cards.count()):
+        following.click()
+        expect(cards.nth(i)).to_be_in_viewport(ratio=0.99)
+        expect(previous).to_be_visible()
     expect(following).to_be_hidden()
     expect(cards.last).to_be_in_viewport(ratio=0.99)
-    previous.click()
-    expect(cards.nth(1)).to_be_in_viewport(ratio=0.99)
-    previous.click()
+    for i in reversed(range(cards.count() - 1)):
+        previous.click()
+        expect(cards.nth(i)).to_be_in_viewport(ratio=0.99)
     expect(previous).to_be_hidden()
     expect(cards.first).to_be_in_viewport(ratio=0.99)
     page.set_viewport_size({"width": 1280, "height": 800})

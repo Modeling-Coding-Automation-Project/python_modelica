@@ -56,7 +56,8 @@ function branches(node: SubsystemNode<Part>, collapsed: Set<string>): string {
 
 function details(part: Part, current: boolean) {
   const name = escape(part.name);
-  const description = 'size' in part ? part.size.join(' × ') + ' m' : 'frame_b';
+  const description = 'size' in part
+    ? part.size.map(n => part.shape === 'import' ? +n.toPrecision(5) : n).join(' × ') + ' m' : 'frame_b';
   const source = 'vector' in part;
   const quantity = source ? (part.type === 'WorldForce' ? 'mechanism.force' : 'mechanism.torque') : 'mechanism.quaternion';
   return `<article class="part-pose" ${current ? 'id="pose" aria-current="true"' : ''}>

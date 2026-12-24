@@ -2,8 +2,9 @@
 
 from functools import lru_cache
 import hashlib
+from urllib.parse import urlencode
 
-from flask import Blueprint, request
+from flask import Blueprint, Response, request
 import numpy as np
 
 from .blocks.electrical import physical_blocks
@@ -11,6 +12,7 @@ from .blocks.multibody import INTERFACES, JOINT_COEFFICIENTS, POSE, SHAPES, inte
 from .blocks.physical import mechanical_plan, physical_parts
 from .editor import EditorBridge, TabChannel, event_response
 from .i18n import tr
+from .meshes import load_mesh, mesh_blocks, mesh_file, mesh_version, project_meshes
 from .projects import ProjectStore
 from .validation import validate_camera
 from .simulations.contact import contact_shapes
@@ -38,7 +40,9 @@ def _proxies(spatial, bodies, poses):
                 pose = poses[node]
                 planes.append(dict(body=None, center=pose.position.tolist(),
                                    axes=_rotation(pose.quaternion).T.tolist()))
-    return [dict(body=i) for i, body in enumerate(bodies) if body["name"] in names] + planes
+    points = {p["name"]: p["mesh_points"] for p in spatial if "mesh_points" in p}
+    return [dict(body=i, points=points[b["name"]]) if b["name"] in points else dict(body=i)
+            for i, b in enumerate(bodies) if b["name"] in names] + planes
 
 
 def _scene(path, revision):
@@ -46,9 +50,9 @@ def _scene(path, revision):
                 frames=[], jointFrames=[], sourceFrames=[], sourceVectors=[])
 
 
-def _preview(data, diagram):
+def _preview(data, diagram, meshes):
     # Only use validated data. Never import or execute a project's Python files here.
-    parts, nodes = physical_parts(diagram)
+    parts, nodes = physical_parts(diagram, meshes=meshes)
     if any(p["type"] in INTERFACES for p in parts):
         # A parallel velocity source or inertia can own the independent coordinate.
         mechanical, motions = mechanical_plan(parts, nodes)
@@ -98,6 +102,10 @@ def _preview(data, diagram):
             "color": [int(p[key]) for key in ("red", "green", "blue")],
             "position": position, "quaternion": orientation,
         })
+        if "mesh" in part:
+            model = meshes[part["mesh"]]
+            query = urlencode({"path": data["path"], "file": part["mesh"], "v": model.version})
+            data["bodies"][-1].update(centerOffset=model.center, mesh="/api/mechanism/mesh?" + query)
     proxies = _proxies(spatial, data["bodies"], poses)
     if proxies:
         data["proxies"] = proxies
@@ -232,6 +240,12 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
             bridge.broadcast({"action": "camera", **body})
         return "", 204
 
+    @api.get("/mesh")
+    def vertices():
+        folder = store._directory(request.args.get("path"))
+        file = mesh_file(folder, request.args.get("file"))
+        return Response(load_mesh(file).vertices, mimetype="application/octet-stream")
+
     @api.get("")
     def scene():
         path = request.args.get("path") or next(iter(projects()), "")
@@ -243,13 +257,15 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
         folder = store._directory(path)
         snapshot = store.load(path)
         result = _results(path, folder)
-        signature = (path, snapshot["revision"], result)
+        names = sorted({b["mesh"] for b in mesh_blocks(snapshot["diagram"])})
+        versions = tuple(mesh_version(mesh_file(folder, name))[1] for name in names)
+        signature = (path, snapshot["revision"], result, versions)
         token = hashlib.sha256(repr(signature).encode()).hexdigest()
         if token == revision:
             return "", 204
         data = _scene(path, token)
         data["camera"] = snapshot["diagram"].get("camera")
-        system = _preview(data, snapshot["diagram"])
+        system = _preview(data, snapshot["diagram"], project_meshes(snapshot["diagram"], folder))
         if result and data["bodies"]:
             _playback(data, system, snapshot["diagram"], folder / "result.npz", result, cache)
             if result != _results(path, folder):

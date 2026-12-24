@@ -111,6 +111,60 @@ def test_ellipsoid_picking_and_framing_use_rotated_diameters(page):
     assert distance == pytest.approx(1 + 4 * 0.65 / math.tan(math.pi / 8))
 
 
+def test_imported_body_uses_file_origin_and_triangle_picking(page):
+    result = page.evaluate("""async () => {
+        const {Camera, poses} = await import('/static/build/mechanism-scene.js');
+        const camera = new Camera();
+        camera.pitch = camera.yaw = 0;
+        const q = Math.SQRT1_2;
+        // A triangular vane in the local XZ plane rotates into the world YZ plane.
+        const triangle = [[1, 5, 3], [3, 5, 3], [2, 5, 5]];
+        const body = {name: 'Vane', shape: 'import', size: [2, .01, 2], centerOffset: [2, 5, 4],
+                      position: [1, 2, 3], quaternion: [q, 0, 0, q],
+                      vertices: new Float32Array(triangle.flatMap(p => [...p, 0, 1, 0, -1, -1, -1]))};
+        const scene = {bodies: [body], time: [], frames: []};
+        camera.fit(scene);
+        const bodies = poses(scene, 0);
+        const scale = camera.distance * camera.tangent;
+        return [bodies[0].center, camera.target, camera.pick(bodies, 0, 0),
+                camera.pick(bodies, .8 / scale, .8 / scale)];
+    }""")
+    center, target, inside, outside = result
+    assert center == pytest.approx([-4, 4, 7])
+    assert target == pytest.approx(center)
+    assert inside == "Vane" and outside == ""  # Inside the bounds but outside the triangle.
+
+
+def test_imported_body_geometry_and_contact_points_follow_visibility(page, server):
+    store = ProjectStore(server[0])
+    path = "mesh-view"
+    saved = store.create("", path, circuit("Body1"))
+    data = circuit("Body1", "Fixed1", "ContactForce1", wires=[
+        ("Body1.frame_a", "ContactForce1.frame_a"), ("Fixed1.frame_b", "ContactForce1.frame_b"),
+    ])
+    data["camera"] = dict(target=[0, 0, 0], distance=5, yaw=0, pitch=0)
+    # Off-centre tetrahedron with a large triangular face looking towards the camera.
+    (server[0] / path / "vane.obj").write_text(
+        "v 4 1 -4\nv 4 1 -2\nv 4 3 -3\nv 4.1 2 -3\nf 1 2 3\nf 1 4 2\nf 2 4 3\nf 3 4 1\n")
+    data["blocks"][0].update(mesh="./vane.obj")
+    data["blocks"][0]["parameters"]["shape"] = 3
+    store.save(path, data, saved["revision"])
+    page.goto(server[3] + "?path=" + path)
+    expect(page.locator("#body-list")).to_contain_text("インポート")
+    page.click("#grid")
+    page.click("#focus-body")
+    viewport = page.locator("#viewport")
+    body = page.locator('#body-list input[value="Body1"]')
+    visible = viewport.screenshot()
+    page.click("#proxies")
+    assert viewport.screenshot() != visible
+    page.click("#proxies")
+    body.uncheck()
+    assert viewport.screenshot() != visible
+    body.check()
+    assert viewport.screenshot() == visible
+
+
 def test_camera_flight_follows_view_direction(page):
     down, back, up, right, vertical = page.evaluate("""async () => {
         const {Camera} = await import('/static/build/mechanism-scene.js');

@@ -1,6 +1,6 @@
 import type { Quaternion } from './attitude-math.js';
-import { add, Camera, dot, rotation, Vec } from './mechanism-scene.js';
-import { compass } from './mechanism-render.js';
+import { add, Camera, dot, Pose, rotation, Vec } from './mechanism-scene.js';
+import { compass, renderer } from './mechanism-render.js';
 
 type Context = CanvasRenderingContext2D;
 const origin: Vec = [0, 0, 0];
@@ -126,11 +126,53 @@ function localAxes(ctx: Context, axes: Vec[], length: number) {
 export function attitudePreview(canvas: HTMLCanvasElement, parameters: Record<string, number>) {
   const ctx = canvas.getContext('2d')!;
   let camera = new Camera();
-  const color = [parameters.red, parameters.green, parameters.blue];
+  const color: Vec = [parameters.red, parameters.green, parameters.blue];
   const lengths = [parameters.lengthX, parameters.lengthY, parameters.lengthZ];
   const size = lengths.map(value => value / Math.max(...lengths));
-  const reference = rotation([1, 0, 0, 0]);
-  let current = reference;
+  const identity: Quaternion = [1, 0, 0, 0];
+  const reference = rotation(identity);
+  let orientation = identity;
+  let imported: ReturnType<typeof meshPreview> | undefined;
+
+  // Draw each pose with the mechanism viewer's renderer, then composite the
+  // translucent original and the opaque rotated solid in the same camera.
+  function meshPreview(size: Vec, centerOffset: Vec, vertices: Float32Array) {
+    const buffer = document.createElement('canvas');
+    const render = renderer(buffer);
+    if (!render) return;
+    const selection = { checked: new Set(['body']), active: '' };
+    function pose(quaternion: Quaternion): Pose {
+      const axes = rotation(quaternion);
+      const center = axes.reduce((p, axis, i) => add(p, axis, centerOffset[i]), origin);
+      return { name: 'body', shape: 'import', color, size, position: origin, quaternion, axes, center, vertices };
+    }
+    const base = pose(identity);
+    return {
+      draw(w: number, h: number, ratio: number) {
+        const body = pose(orientation);
+        if (buffer.width !== canvas.width) buffer.width = canvas.width;
+        const height = Math.round(h * ratio);
+        if (buffer.height !== height) buffer.height = height;
+        const target = scaled(add(base.center, body.center), .5);
+        const radius = Math.hypot(...size) / 2 + Math.hypot(...add(target, base.center, -1));
+        camera.aspect = w / h;
+        camera.focus(target, Math.max(radius, Math.hypot(...target)));
+        ctx.save();
+        for (const part of [base, body]) {
+          render!(camera, [part], selection, false);
+          ctx.globalAlpha = part === base ? .25 : 1;
+          ctx.drawImage(buffer, 0, 0, w, h);
+        }
+        const [right, up, forward] = camera.basis;
+        const delta = scaled(camera.eye, -1);
+        const scale = h / (2 * camera.tangent * dot(delta, forward));
+        ctx.translate(w/2 + scale*dot(delta, right), h/2 - scale*dot(delta, up));
+        localAxes(ctx, body.axes.map(axis => [dot(axis, right), -dot(axis, up), dot(axis, forward)]), Math.min(48, h*.16));
+        ctx.restore();
+      },
+      destroy() { buffer.getContext('webgl2')?.getExtension('WEBGL_lose_context')?.loseContext(); },
+    };
+  }
 
   function draw() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -143,9 +185,18 @@ export function attitudePreview(canvas: HTMLCanvasElement, parameters: Record<st
     }
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, w, h);
+    if (parameters.shape === 3) imported?.draw(w, Math.max(1, h - 40), ratio);
+    else drawPrimitive(w, h);
+    const compassSize = Math.min(82, w / 4, h / 3);
+    ctx.translate(w - compassSize - 8, h - compassSize - 8);
+    ctx.scale(compassSize / 208, compassSize / 208);
+    compass(ctx, camera);
+  }
+
+  function drawPrimitive(w: number, h: number) {
     const [right, up, forward] = camera.basis;
     const project = (axis: Vec): Vec => [dot(right, axis), -dot(up, axis), dot(forward, axis)];
-    const before = reference.map(project), after = current.map(project);
+    const before = reference.map(project), after = rotation(orientation).map(project);
     // Both bounding boxes share a frame origin. Include the colored axes
     // even when one side of the body is very thin.
     const bounds = [0, 1].map(k => {
@@ -169,9 +220,6 @@ export function attitudePreview(canvas: HTMLCanvasElement, parameters: Record<st
     drawShape(ctx, parameters.shape, after, pixels, color, false);
     localAxes(ctx, after, Math.min(.3*scale, .16*h, 48));
     ctx.restore();
-    ctx.translate(w - compassSize - 8, h - compassSize - 8);
-    ctx.scale(compassSize / 208, compassSize / 208);
-    compass(ctx, camera);
   }
 
   const resize = new ResizeObserver(draw);
@@ -191,10 +239,16 @@ export function attitudePreview(canvas: HTMLCanvasElement, parameters: Record<st
     draw();
   };
   return {
-    update(q: Quaternion) { current = rotation(q); draw(); },
+    update(q: Quaternion) { orientation = q; draw(); },
+    setMesh(bounds: { size: Vec; centerOffset: Vec }, vertices: Float32Array) {
+      imported = meshPreview(bounds.size, bounds.centerOffset, vertices);
+      draw();
+      return !!imported;
+    },
     resetView() { camera = new Camera(); draw(); },
     destroy() {
       resize.disconnect();
+      imported?.destroy();
       canvas.onpointerdown = canvas.onpointermove = null;
     },
   };

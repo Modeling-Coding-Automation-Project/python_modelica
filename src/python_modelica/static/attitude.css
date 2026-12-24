@@ -55,6 +55,10 @@ dialog:has(#attitude) h2 { display: block; overflow: hidden; white-space: nowrap
 .attitude-view p { bottom: 13px; color: var(--muted) }
 .attitude-view p .icon { width: 15px; height: 15px }
 .attitude-scene { position: absolute; inset: 38px 0 0 }
+#attitude-status {
+  position: absolute; inset: 40% 12% auto; color: var(--muted); font-size: 13px;
+  text-align: center; overflow-wrap: anywhere; pointer-events: none;
+}
 #attitude-preview { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab }
 #attitude-preview:active { cursor: grabbing }
 .attitude-buttons { margin-top: 21px; padding-top: 18px; border-top: 1px solid var(--line) }

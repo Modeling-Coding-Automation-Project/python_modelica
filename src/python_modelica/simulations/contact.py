@@ -35,8 +35,13 @@ def contact_shapes(parts):
         kind, pins = part["type"], part["pins"]
         if kind == "Body":
             node, p = pins["frame_a"], part["parameters"]
-            half = np.array([p["length" + axis] for axis in "XYZ"]) / 2
-            bodies[node].append(Shape(node, part["name"], SHAPES[p["shape"]], half))
+            geometry = SHAPES[p["shape"]]
+            if geometry == "import":
+                shape = Shape.imported(node, part["name"], part["mesh_points"])
+            else:
+                half = np.array([p["length" + axis] for axis in "XYZ"]) / 2
+                shape = Shape(node, part["name"], geometry, half)
+            bodies[node].append(shape)
         elif kind == "Fixed":
             fixed.add(pins["frame_b"])
         elif kind in ("FixedTranslation", "FixedRotation"):
@@ -142,8 +147,8 @@ def step_limit(contacts, poses, velocities, h):
             if second.kind == "plane":
                 continue
             speed = (hypot(*((a.linear - b.linear) @ velocities))
-                     + 2 * (hypot(*a.omega) * hypot(*first.half)
-                            + hypot(*b.omega) * hypot(*second.half)))
+                     + hypot(*a.omega) * (hypot(*first.center) + hypot(*first.half))
+                     + hypot(*b.omega) * (hypot(*second.center) + hypot(*second.half)))
             margin = min(min(first.half), min(second.half)) / 2
             if speed * h > margin:
                 points = contact_points(first, a, second, b, contact.name)

@@ -7,6 +7,7 @@ import unicodedata
 
 from ..codegen import render_module
 from ..i18n import tr
+from ..meshes import load_mesh, mesh_file
 from . import power
 from .electrical import (
     AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, electrical_model,
@@ -151,13 +152,13 @@ def _structures(diagram, parts, project_name):
     return groups
 
 
-def physical_parts(diagram):
+def physical_parts(diagram, *, meshes=None):
     """Resolve the same validated node topology for code generation and 3D previews."""
-    parts, nodes, _ = _physical_parts(diagram)
+    parts, nodes, _ = _physical_parts(diagram, meshes)
     return parts, nodes
 
 
-def _physical_parts(diagram):
+def _physical_parts(diagram, meshes):
     blocks = [block for block in physical_blocks(diagram) if block["type"] not in THREE_PHASE_ROUTING]
     node, grounded = _topology(blocks, diagram)
     nodes = {}
@@ -178,6 +179,18 @@ def _physical_parts(diagram):
             "domain": next(iter(spec["pinDomains"].values())),
             "parameters": params, "initial": {k: float(v) for k, v in initial.items()},
         })
+        if "mesh" in block:
+            name = block["mesh"]
+            if meshes is None:
+                file = mesh_file(None, name, bundled=True)
+                if file is None:
+                    raise ValueError(tr("server.meshMissing", name=name))
+                mesh = load_mesh(file)
+            else:
+                mesh = meshes[name]
+            parts[-1].update(mesh=name, mesh_points=mesh.points)
+            for axis, length in zip("XYZ", mesh.size):
+                params["length" + axis] = length
     # A dangling Port or unused splitter does not terminate a circuit.
     terminals = Counter(index for part in parts for index in part["pins"].values())
     terminals.update(grounded)
@@ -215,10 +228,10 @@ def mechanical_plan(parts, nodes):
     return mechanical, plan_motions(mechanical)
 
 
-def render_physical_module(diagram: dict, project_name: str = "project") -> str:
+def render_physical_module(diagram: dict, project_name: str = "project", *, meshes=None) -> str:
     """Render validated blocks and numbers, with a safe class name for the folder."""
     validate_diagram(diagram)
-    parts, nodes, grounded = _physical_parts(diagram)
+    parts, nodes, grounded = _physical_parts(diagram, meshes)
     for part in parts:
         part["model"] = electrical_model(part["type"])
     steady = power.steady_buses(parts, grounded)

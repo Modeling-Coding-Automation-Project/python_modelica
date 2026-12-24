@@ -7,6 +7,7 @@ from textwrap import dedent, indent
 
 from ..i18n import tr
 from ..libraries import check_library_name, split_diagram
+from ..meshes import mesh_key
 from ..simulations.settings import validate_settings
 from ..validation import check_fields, check_number, validate_camera
 from . import multibody, power
@@ -506,6 +507,8 @@ def _validate_block(block, used_ids, names):
     elif kind == "Port":
         check_fields(block, required, tr("server.block"), optional=flags | {"domain"})
     else:
+        if kind == "Body":
+            flags.add("mesh")
         check_fields(block, required, tr("server.block"), optional=flags | {"initial", "controller"})
     if type(block.get("flipped", False)) is not bool:
         raise ValueError(tr("server.flipped"))
@@ -528,6 +531,11 @@ def _validate_block(block, used_ids, names):
         check_fields(block["parameters"], set(), tr("server.parameters", name=name))
         return
     validate_parameters(kind, name, block["parameters"])
+    if kind == "Body":
+        if block["parameters"]["shape"] == 3:
+            mesh_key(block.get("mesh"))
+        elif "mesh" in block:
+            raise ValueError(tr("server.meshShape", name=name))
     if "controller" in block:
         _validate_controller(block)
     if "initial" in block:

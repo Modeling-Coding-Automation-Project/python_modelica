@@ -15,7 +15,7 @@ class Quaternion(NamedTuple):
     z: float
 
 
-SHAPES = {0: "box", 1: "cylinder", 2: "sphere"}
+SHAPES = {0: "box", 1: "cylinder", 2: "sphere", 3: "import"}
 QUATERNION = tuple("q" + axis for axis in Quaternion._fields)
 POSE = ("x", "y", "z", *QUATERNION)
 BODY_UNITS = {

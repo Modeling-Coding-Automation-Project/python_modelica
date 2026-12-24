@@ -1,7 +1,7 @@
 import { bindPorts, connectedTerminals, hierarchyLinks } from './connectivity.js';
 import { t } from './i18n.js';
 import { copyDiagram, libraryKey, linkDiagram, refreshReferences, syncLibraries } from './subsystem-libraries.js';
-import type { CameraView } from './mechanism-scene.js';
+import type { CameraView, Vec } from './mechanism-scene.js';
 import { $, toast } from './ui.js';
 import type { Kind } from './symbols.js';
 
@@ -17,6 +17,7 @@ export interface Block extends Point {
   flipped?: boolean;
   commented?: boolean;
   parameters: Record<string, number>;
+  mesh?: string;
   initial?: Record<string, number>;
   controller?: { read?: string[]; write?: string[] };
   diagram?: Diagram;
@@ -150,14 +151,46 @@ class Model {
   get diagram() { return this.trail.at(-1)?.diagram ?? this.root; }
   get parent() { return this.trail.at(-2)?.diagram ?? this.root; }
   fetchLibrary!: (path: string, name: string) => Promise<Diagram | null>;
-  pendingLibrary?: Promise<boolean>;
+  fetchMesh!: (path: string, file: string) => Promise<{ size: Vec; centerOffset: Vec } | null>;
+  pendingReference?: Promise<boolean>;
+
+  private resolveReference<T>(request: Promise<T>, apply: (source: T) => boolean) {
+    const before = this.root;
+    const pending: Promise<boolean> = request.then(source =>
+      this.pendingReference === pending && this.root === before && apply(source)
+    ).catch(error => {
+      if (this.pendingReference === pending && this.root === before) {
+        toast((error as Error).message, true);
+        this.onChange();
+      }
+      return false;
+    }).finally(() => {
+      if (this.pendingReference === pending) this.pendingReference = undefined;
+    });
+    this.pendingReference = pending;
+  }
+
+  setMesh(mesh: string) {
+    const block = this.block;
+    if (block?.type !== 'Body') return;
+    // Keep the file's own frame origin and the user's center of mass. Only
+    // the dimensions come from the mesh, possibly at the first project save.
+    const before = this.root, parent = this.diagram, trail = this.trail;
+    this.resolveReference(this.fetchMesh(this.path ?? '', mesh), data => {
+      const parameters = { ...block.parameters };
+      if (data) [parameters.lengthX, parameters.lengthY, parameters.lengthZ] = data.size;
+      const blocks = parent.blocks.map(b => b.id === block.id ? { ...b, mesh, parameters } : b);
+      this.commitRoot(this.withLevel({ ...parent, blocks }, trail));
+      return this.root !== before;
+    });
+  }
 
   setLibrary(name?: string, requireExisting = false) {
     const block = this.block;
     if (!block?.diagram || block.library === name) return;
     // Blurring the input can also select a different block before lookup completes.
     const before = this.root, parent = this.diagram, trail = this.trail;
-    this.pendingLibrary = undefined;
+    this.pendingReference = undefined;
     const apply = (source?: Diagram | null) => {
       // An omitted source keeps the current diagram. Null means the lookup failed.
       if (requireExisting && name && source === null) {
@@ -188,16 +221,7 @@ class Model {
 
     // Look up the typed path even if the file was added after opening the project.
     // A new folder starts with a copy of the current diagram.
-    const pending: Promise<boolean> = this.fetchLibrary(this.path, name).then(source =>
-      this.pendingLibrary === pending && this.root === before && apply(source)
-    ).catch(error => {
-      toast((error as Error).message, true);
-      this.onChange();
-      return false;
-    }).finally(() => {
-      if (this.pendingLibrary === pending) this.pendingLibrary = undefined;
-    });
-    this.pendingLibrary = pending;
+    this.resolveReference(this.fetchLibrary(this.path, name), apply);
   }
 
   get names() { return new Set(this.diagram.blocks.map(b => b.name)); }
@@ -237,10 +261,12 @@ class Model {
     this.onChange();
   }
 
-  markSaved({ camera, ...diagram }: RootDiagram, revision: string) {
+  markSaved({ camera, ...diagram }: RootDiagram, revision: string, submitted?: RootDiagram) {
     this.camera = camera;
     this.revision = revision;
     this.saved = JSON.stringify(diagram);
+    // A save can fill in measured mesh dimensions. Never replace newer edits.
+    if (this.root === submitted && this.dirty) this.replace(diagram);
     return diagram;
   }
 
@@ -260,7 +286,9 @@ class Model {
     this.closed = false;
     this.trail = [];
     this.selected = new Set();
-    this.commitRoot(structuredClone(diagram));
+    const { camera, ...example } = structuredClone(diagram);
+    if (!this.path && !this.camera) this.camera = camera;
+    this.commitRoot(example);
   }
 
   select(id: string) {

@@ -165,7 +165,7 @@ def test_generation_failure_and_read_only_operations(tmp_path, monkeypatch):
     before = contents(folder)
     attempts = []
 
-    def fail_generation(_, *, project_name):
+    def fail_generation(_, *, project_name, meshes):
         attempts.append(project_name)
         raise ValueError("generation failed")
 

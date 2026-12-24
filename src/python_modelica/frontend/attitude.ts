@@ -1,6 +1,7 @@
 import { normalizeAttitude, Quaternion, quaternionKeys, rotateAttitude, RotationMode } from './attitude-math.js';
 import { attitudePreview } from './attitude-preview.js';
 import { t } from './i18n.js';
+import { fetchMesh } from './mechanism-scene.js';
 import { Block, catalog, model } from './model.js';
 import { $, dialog, icon, modal } from './ui.js';
 
@@ -68,7 +69,10 @@ export function editAttitude(block: Block) {
       <button type="button" id="attitude-reset-view" aria-controls="attitude-preview">
         ${icon('camera')}${text('resetView')}
       </button>
-      <div class="attitude-scene"><canvas id="attitude-preview" aria-label="${text('preview')}"></canvas></div>
+      <div class="attitude-scene">
+        <canvas id="attitude-preview" aria-label="${text('preview')}"></canvas>
+        <span id="attitude-status" role="status" hidden></span>
+      </div>
       <p>${icon('hand')}${text('drag')}</p>
     </div>
   </div>
@@ -80,7 +84,31 @@ export function editAttitude(block: Block) {
 
   const preview = attitudePreview($<HTMLCanvasElement>('#attitude-preview'), block.parameters);
   $('#attitude-reset-view').onclick = preview.resetView;
-  dialog.addEventListener('close', () => preview.destroy(), { once: true });
+  const controller = new AbortController();
+  dialog.addEventListener('close', () => {
+    controller.abort();
+    preview.destroy();
+  }, { once: true });
+  if (block.parameters.shape === 3) {
+    const status = $('#attitude-status');
+    status.hidden = false;
+    status.textContent = t('editor.file.loading');
+    const path = model.path ?? '', file = block.mesh;
+    async function loadMesh() {
+      if (!file) throw Error(t('editor.invalid.meshPath'));
+      const bounds = await model.fetchMesh(path, file);
+      if (controller.signal.aborted) return;
+      if (!bounds) throw Error(t('editor.mb.meshSaveHint'));
+      const url = '/api/projects/mesh?' + new URLSearchParams({ path, file, vertices: '1' });
+      const vertices = await fetchMesh(url, controller.signal);
+      if (controller.signal.aborted) return;
+      if (!preview.setMesh(bounds, vertices)) throw Error(t('mechanism.graphicsError'));
+      status.hidden = true;
+    }
+    void loadMesh().catch(error => {
+      if (!controller.signal.aborted) status.textContent = error.message || t('editor.file.server');
+    });
+  }
   const mode = $<HTMLSelectElement>('#attitude-mode');
   const error = $('#attitude-error'), note = $('#attitude-note');
   const apply = $<HTMLButtonElement>('#attitude-apply');

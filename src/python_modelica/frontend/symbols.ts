@@ -212,6 +212,8 @@ export const bodyShapes = [
     path: 'M-60 0H-24M-24 -17a24 9 0 1 0 48 0a24 9 0 1 0 -48 0V17a24 9 0 0 0 48 0V-17' },
   { label: 'editor.mb.sphere', size: 'editor.mb.sphereSize', hint: 'editor.mb.sphereHint',
     path: 'M-60 0H-27a27 27 0 1 0 54 0a27 27 0 1 0 -54 0M-27 0a27 9 0 0 0 54 0M0 -27a11 27 0 0 1 0 54' },
+  { label: 'editor.mb.import', size: 'editor.mb.meshSize', imported: true,
+    path: 'M-60 0H-27M-27 12V-11L-5 -29L25 -17L29 10L2 28ZM-27 -11L0 0L25 -17M-5 -29L0 0L2 28M-27 12L0 0L29 10' },
 ];
 const symbols: Record<ReturnType<typeof baseDevice>, string> = {
   ConstantVoltage: 'M-60 0H-6M-6-30V30M6-16V16M6 0H60M-32-16h12m-6-6v12',

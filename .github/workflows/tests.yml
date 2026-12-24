@@ -31,7 +31,7 @@ jobs:
       - &install-dependencies
         name: Install test dependencies
         run: >-
-          python -m pip install "Flask>=3.0" sympy numpy scipy numba plotly
+          python -m pip install "Flask>=3.0" sympy numpy scipy numba plotly assimp_py==1.2.0
           pytest pytest-split==0.11.0 pytest-xdist==3.9.0
 
       - name: Run non-browser tests

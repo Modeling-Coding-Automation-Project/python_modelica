@@ -30,7 +30,7 @@ python run_python_modelica.py
 Python 3.10 以降、Node.js、npm を用意します。使用する Python 環境に Flask、SymPy、NumPy、SciPy、Plotly を、npm で TypeScript をインストールします。
 
 ```sh
-python -m pip install "Flask>=3.0" sympy numpy scipy plotly
+python -m pip install "Flask>=3.0" sympy numpy scipy plotly assimp_py==1.2.0
 npm install -g typescript@5.9.3
 python run_python_modelica.py
 ```

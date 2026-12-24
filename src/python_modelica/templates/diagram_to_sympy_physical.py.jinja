@@ -242,6 +242,9 @@ class {{ part.parameter_class }}:
 {% if "frame_b" in part.pins or "frame_a" in part.pins %}
     # Frame connectivity is integrated by the 3D rigid-body solver.
     _frames = {{ part.pins }}
+{% if part.mesh_points is defined %}
+    _mesh_points = {{ part.mesh_points }}
+{% endif %}
 {% endif %}
 {% for key, value in part.parameters.items() %}
     {{ key }}: {{ 'int' if key == 'delaySteps' else 'float' }} = {{ value }}
