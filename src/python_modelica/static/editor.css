@@ -13,6 +13,7 @@
   --three-phase: #80b4d5;
   --heat: #bf412a;
   --liquid: #00858c;
+  --thermal-liquid: #9740b5;
   --translation: #104d32;
   --rotation: #12bf38;
   --multibody: #875328;
@@ -148,6 +149,9 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 [data-domain=isothermalLiquid], #isothermal-liquid {
   --wire: var(--liquid); --wire-text: #00676d; --tint: #e4f7f6;
 }
+[data-domain=thermalLiquid], #thermal-liquid {
+  --wire: var(--thermal-liquid); --wire-text: #76318f; --tint: #f7edfc;
+}
 [data-domain=multibody], #multibody { --wire: var(--multibody); --tint: #f7f0e7 }
 [data-domain=translational], [data-category=Translational], #mechanics { --wire: var(--translation); --tint: #e8f4ed }
 [data-domain=rotational], [data-category=Rotational] {
@@ -155,7 +159,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 }
 #library-tree > [data-category] { font-size: 14px; background: #f3f6fc }
 #library-tree #thermal { background: #fff3ee }
-#library-tree :is(#three-phase, #isothermal-liquid, #mechanics, #multibody) { background: var(--tint) }
+#library-tree :is(#three-phase, #mechanics, #multibody, #isothermal-liquid, #thermal-liquid) { background: var(--tint) }
 #mechanics-blocks > [data-category] { color: var(--wire-text, var(--wire)) }
 [data-category] .icon + .icon { width: 16px; color: var(--wire) }
 .package { margin-left: 10px; border-left: 1px solid var(--line) }
@@ -244,7 +248,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .pin[data-domain=threePhase] { fill: white; stroke-width: 1.8 }
 .preview .pin[data-domain=threePhase] { stroke-width: 2.4 }
 .pin-label { fill: var(--wire); font-size: 11px; font-weight: 600; dominant-baseline: central; text-anchor: middle }
-[data-pin]:is([data-domain=threePhase], [data-domain=isothermalLiquid]) .pin-label { fill: var(--wire-text) }
+[data-pin]:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=thermalLiquid]) .pin-label { fill: var(--wire-text) }
 .target { fill: transparent }
 [data-pin] { cursor: crosshair }
 [data-pin]:hover .target { fill: var(--wire); fill-opacity: .15; stroke: var(--wire); stroke-opacity: .52 }
@@ -259,7 +263,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .wire .hit { stroke: transparent; stroke-width: 16 }
 .wire:hover .hit, .wire.selected .hit { stroke: var(--wire); stroke-opacity: .15; stroke-width: 12 }
 .wire.selected polyline:last-child { stroke: #103bbe; stroke-width: 3 }
-.wire:is([data-domain=threePhase], [data-domain=isothermalLiquid]).selected polyline:last-child { stroke: var(--wire-text) }
+.wire:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=thermalLiquid]).selected polyline:last-child { stroke: var(--wire-text) }
 .wire[data-domain=thermal].selected polyline:last-child { stroke: #952d18 }
 .wire[data-domain=translational].selected polyline:last-child { stroke: #082f20 }
 .wire[data-domain=rotational].selected polyline:last-child { stroke: #04952a }
@@ -275,6 +279,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 [data-connecting=threePhase] #canvas :is([data-pin], .wire):not([data-domain=threePhase], [data-domain=""]),
 [data-connecting=thermal] #canvas :is([data-pin], .wire):not([data-domain=thermal], [data-domain=""]),
 [data-connecting=isothermalLiquid] #canvas :is([data-pin], .wire):not([data-domain=isothermalLiquid], [data-domain=""]),
+[data-connecting=thermalLiquid] #canvas :is([data-pin], .wire):not([data-domain=thermalLiquid], [data-domain=""]),
 [data-connecting=translational] #canvas :is([data-pin], .wire):not([data-domain=translational], [data-domain=""]),
 [data-connecting=multibody] #canvas :is([data-pin], .wire):not([data-domain=multibody], [data-domain=""]),
 [data-connecting=rotational] #canvas :is([data-pin], .wire):not([data-domain=rotational], [data-domain=""]) {
@@ -409,13 +414,13 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 }
 [data-domain=multibody] .pin-mark { transform: rotate(45deg) }
 [data-domain=thermal] .pin-mark { border-radius: 50% }
-[data-domain=isothermalLiquid] .pin-mark { clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%) }
+:is([data-domain=isothermalLiquid], [data-domain=thermalLiquid]) .pin-mark { clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%) }
 [data-domain=translational] .pin-mark { clip-path: polygon(50% 0, 100% 100%, 0 100%) }
 [data-domain=rotational] .pin-mark { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%) }
-:is([data-domain=translational], [data-domain=rotational], [data-domain=isothermalLiquid]) .pin-mark {
+:is([data-domain=translational], [data-domain=rotational], [data-domain=isothermalLiquid], [data-domain=thermalLiquid]) .pin-mark {
   width: 12px; height: 11px; background: var(--wire); border: none;
 }
-[data-domain=isothermalLiquid] .pin-mark:not(.p, .A, .P, .P1, .P2, .P1in, .P2in)::after,
+:is([data-domain=isothermalLiquid], [data-domain=thermalLiquid]) .pin-mark:not(.p, .A, .P, .P1, .P2, .P1in, .P2in)::after,
 :is([data-domain=translational], [data-domain=rotational]) .pin-mark:is(.n, .support, .C)::after {
   content: ""; display: block; width: 100%; height: 100%; background: white; clip-path: inherit; transform: scale(.55);
 }
@@ -425,8 +430,8 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .target-link:hover:not(:disabled) { background: #dce8ff }
 [data-domain=thermal] .target-link { background: #fff3ee; color: var(--wire) }
 [data-domain=thermal] .target-link:hover:not(:disabled) { background: #ffe5dc }
-.connection:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link { background: var(--tint); color: var(--wire-text, var(--wire)) }
-.connection:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link:hover { text-decoration: underline }
+.connection:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link { background: var(--tint); color: var(--wire-text, var(--wire)) }
+.connection:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link:hover { text-decoration: underline }
 .no-selection { text-align: center; margin: 35px 0; font-size: 13px; line-height: 1.9; color: var(--muted) }
 .no-selection .icon { color: #9eacc2; width: 26px; height: 26px; margin-bottom: 10px }
 .wire-info { display: flex; align-items: center; gap: 14px; font-weight: 500; margin-bottom: 20px; overflow-wrap: anywhere }
@@ -617,6 +622,7 @@ dialog:has(#examples) .dialog-heading .search { display: flex; max-width: 360px;
 #examples section:not([hidden]) ~ section { border-top: 1px solid var(--line); padding-top: 18px; margin-top: 20px }
 #examples .thermal-examples { --accent: var(--heat) }
 #examples .isothermalLiquid-examples { --accent: var(--liquid) }
+#examples .thermalLiquid-examples { --accent: var(--thermal-liquid) }
 #examples .translational-examples { --accent: var(--translation) }
 #examples .rotational-examples { --accent: var(--rotation) }
 #examples .threePhase-examples { --accent: var(--three-phase) }
@@ -653,6 +659,9 @@ dialog:has(#examples) .dialog-heading .search { display: flex; max-width: 360px;
 }
 .isothermalLiquid-examples .example-card > svg {
   background: radial-gradient(#c4e3e2 .85px, transparent 1px) 50% 50%/14px 14px, #f3fbfa;
+}
+.thermalLiquid-examples .example-card > svg {
+  background: radial-gradient(#e6d0f1 .85px, transparent 1px) 50% 50%/14px 14px, #fcf8fe;
 }
 .translational-examples .example-card > svg {
   background: radial-gradient(#cce4d8 .85px, transparent 1px) 50% 50%/14px 14px, #f3faf7;

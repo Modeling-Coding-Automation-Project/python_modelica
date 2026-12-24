@@ -18,7 +18,9 @@ t = sp.Symbol("t", real=True)
 {% set mounted_ac_motors = ac_motors | rejectattr("implicit_reference", "defined") | list %}
 {% set multibody = parts | selectattr("domain", "equalto", "multibody") | list %}
 {% set interfaces = mechanical | selectattr("pins.frame_b", "defined") | list %}
-{% set heaters = parts | selectattr("pins.heatPort", "defined") | list %}
+{% set heaters = electrical | selectattr("pins.heatPort", "defined") | list %}
+{% set streams = parts | selectattr("domain", "equalto", "thermalLiquid") | list %}
+{% set tanks = streams | selectattr("type", "equalto", "TLChamber") | list %}
 {% set pulses = parts | selectattr("type", "equalto", "PulseGenerator") | list %}
 {% set triangles = parts | selectattr("type", "equalto", "TriangleGenerator") | list %}
 {% set comparators = parts | selectattr("type", "equalto", "Comparator") | list %}
@@ -208,7 +210,7 @@ class DelaySteps(sp.Function):
         past = sp.Subs(signal, t, grid[k - steps])
         return sp.Piecewise((0, k < steps), (past, True))
 {% endif %}
-{% if thermal or heaters %}
+{% if thermal or heaters or tanks %}
 
 
 @dataclass(frozen=True)
@@ -237,6 +239,12 @@ class _Pin:
 {% endif %}
 {% if liquid %}
 {% include "liquid_network.py.jinja" %}
+{% elif streams %}
+class _LiquidFlow(sp.Function):
+    """Pressure-dependent flow through an adjustable restriction."""
+{% endif %}
+{% if streams %}
+{% include "thermal_liquid_network.py.jinja" %}
 {% endif %}
 {% for part in parts %}
 
@@ -245,6 +253,9 @@ class _Pin:
 class {{ part.parameter_class }}:
 {% if not part.parameters and not part.initial %}
     pass
+{% endif %}
+{% if part.type == "TLChamber" %}
+    _heat_connected = {{ part.heat_connected }}
 {% endif %}
 {% if part.domain in ("electrical", "threePhase") %}
     _electrical_nodes = ({% for node in part.pins.values() if nodes[node] == "electrical" and node not in grounded %}{{ node }}, {% endfor %})
@@ -277,7 +288,16 @@ class {{ part.class_name }}:
 {% for key in part.parameters %}
     {{ key }}: sp.Symbol = sp.Symbol("{{ part.name }}_{{ key }}", real=True)
 {% endfor %}
-{% if part.liquid_ports is defined %}
+{% if part.fluid_ports is defined %}
+    _kind = "{{ part.type }}"
+{% for key in part.fluid_signals if key not in part.initial %}
+    {{ key }} = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
+{% endfor %}
+{% for pin in part.fluid_ports %}
+    {{ pin }} = _ThermalLiquidPort(p{{ pin }}, q{{ pin }}, T{{ pin }}, H{{ pin }}, {{ part.pins[pin] }})
+{% endfor %}
+    fluid_ports = ({% for pin in part.fluid_ports %}{{ pin }}, {% endfor %})
+{% elif part.liquid_ports is defined %}
     _kind = "{{ part.type }}"
 {% for key in part.liquid_signals if key not in part.initial %}
     {{ key }} = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
@@ -376,11 +396,15 @@ class {{ part.class_name }}:
     potential = (T, p.T)
 {% endif %}
 {% endif %}
-{% if "heatPort" in part.pins %}
+{% if part.type == "TLChamber" %}
+    heatPort: _HeatPort = _HeatPort(_u{{ part.pins.heatPort }}, Q_flow, {{ part.pins.heatPort }})
+{% elif "heatPort" in part.pins %}
     filtered: sp.Expr = sp.Function("{{ part.name }}_filtered", real=True)(t)
     heatPort: _HeatPort = _HeatPort(_u{{ part.pins.heatPort }}, -Q_flow, {{ part.pins.heatPort }})
 {% endif %}
-{% if part.liquid_ports is defined %}
+{% if part.fluid_ports is defined %}
+    pins = {{ "(heatPort,)" if part.type == "TLChamber" else "()" }}
+{% elif part.liquid_ports is defined %}
     pins = {{ "(p, n)" if "p" in part.pins else "()" }}  # Liquid ports are balanced separately.
 {% elif part.idle_shaft is defined %}
     pins = (n,)  # Empty shaft at rest. Its p motion is already fixed to n.
@@ -390,7 +414,7 @@ class {{ part.class_name }}:
     pins = ({{ part.pins | join(", ") }}{{ "," if part.pins | length == 1 }})
 {% endif %}
 
-{% if part.domain != "multibody" and part.type not in power_measurements and part.liquid_ports is not defined %}
+{% if part.domain not in ("multibody", "thermalLiquid") and part.type not in power_measurements and part.liquid_ports is not defined %}
     def law(self):
 {% if part.domain in ("translational", "rotational") %}
 {% include "mechanical_law.py.jinja" %}
@@ -511,7 +535,7 @@ class {{ part.class_name }}:
         return self.T, sp.S.Zero
 {% endif %}
 {% endif %}
-{% if "heatPort" in part.pins %}
+{% if part in heaters %}
 
     def heat_laws(self):
         # A zero time constant bypasses the filter without dividing by zero.
@@ -558,6 +582,9 @@ class {{ group.class_name }}:
 def _simplify(expr):
     # Keep independent diode branches from expanding into all combinations.
     branches = expr.atoms(sp.Piecewise, sp.Min{% if thyristors or zeners %}, _SemiconductorLaw{% endif %})
+{% if streams %}
+    branches.update(expr.atoms(_TLAt))
+{% endif %}
 {% if liquid %}
     # Preserve stroke limits and seal friction as single terms. Simplifying
     # their combination can expand the end stops into many sign cases.
@@ -679,6 +706,18 @@ class DiagramToSympyPhysical:
 {% else %}
         flows = {}
         laws = []
+{% if streams %}
+        stream_dae, stream_outputs, stream_laws = _thermal_liquid_network([
+{% for part in streams %}
+            self.components.{{ part.path }},
+{% endfor %}
+        ])
+        laws.extend(stream_laws)
+{% for part in tanks %}
+        pin = self.components.{{ part.path }}.heatPort
+        flows[pin.node] = flows.get(pin.node, sp.S.Zero) + pin.flow
+{% endfor %}
+{% endif %}
 {% if liquid %}
         fluid_dae, fluid_outputs, efforts = _liquid_network([
 {% for part in liquid %}
@@ -710,7 +749,7 @@ class DiagramToSympyPhysical:
             else:
                 continue
 {% else %}
-{% if multibody or power %}
+{% if multibody or power or streams %}
             if not hasattr(block, "law"):
                 continue  # Other components have separate groups of equations.
 {% endif %}
@@ -820,7 +859,7 @@ class DiagramToSympyPhysical:
 {% for part in electrical if part.model not in ("Capacitor", "Diode", "ZenerDiode", "IdealDiode", "Transformer") %}
             self.components.{{ part.path }}.v,
 {% endfor %}
-{% for part in thermal + heaters %}
+{% for part in thermal + heaters + tanks %}
             self.components.{{ part.path }}.Q_flow,
 {% endfor %}
 {% for part in thermal + heaters if part.type != "ThermalMass" %}
@@ -856,6 +895,9 @@ class DiagramToSympyPhysical:
 {% for part in parts if part.type in ("Inductor", "DCMotor") %}
             self.components.{{ part.path }}.i,
 {% endfor %}
+{% for part in streams if "T" in part.initial %}
+            self.components.{{ part.path }}.T,
+{% endfor %}
 {% for part in thermal if part.type == "ThermalMass" %}
             self.components.{{ part.path }}.T,
 {% endfor %}
@@ -863,8 +905,16 @@ class DiagramToSympyPhysical:
             self.components.{{ part.path }}.filtered,
 {% endfor %}
         ]
-{% if mechanical or liquid %}
+{% if mechanical or liquid or streams %}
         dae, auxiliary = _reduce(pairs, variables, states)
+{% if streams %}
+        dae += stream_dae
+        # A temperature source or a parallel heat capacity can determine a
+        # tank's T. Use its reduced expression in the transported enthalpies.
+        reduced = {eq.lhs: eq.rhs for eq in auxiliary}
+        auxiliary.extend(sp.Eq(eq.lhs, eq.rhs.xreplace(reduced), evaluate=False)
+                         for eq in stream_outputs)
+{% endif %}
 {% if liquid %}
         dae += fluid_dae
         auxiliary += fluid_outputs

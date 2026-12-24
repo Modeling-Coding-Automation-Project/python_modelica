@@ -26,7 +26,7 @@
 | 項目 | 意味 | 既定値 |
 | --- | --- | --- |
 | `time_step` | 固定ステップでは時間刻み、可変ステップでは基準周期（秒）。制御周期とむだ時間の基準になる、0 より大きい有限値 | `0.001` |
-| `domain_time_steps` | [ドメイン別のサンプル時間](simulation.md#ドメイン別のサンプル時間)（秒）。キーは `electrical`、`threePhase`、`thermal`、`isothermalLiquid`、`translational`、`rotational`、`multibody`。値は `time_step` の正の整数倍で、省略したドメインには `time_step` を使用 | 省略時は一括 |
+| `domain_time_steps` | [ドメイン別のサンプル時間](simulation.md#ドメイン別のサンプル時間)（秒）。キーは `electrical`、`threePhase`、`thermal`、`translational`、`rotational`、`multibody`、`isothermalLiquid`、`thermalLiquid`。値は `time_step` の正の整数倍で、省略したドメインには `time_step` を使用 | 省略時は一括 |
 | `output_interval` | 省略可能。可変ステップの[結果の記録](simulation.md#結果の記録)に使う出力間隔（秒）。0 より大きい有限値。基準周期の整数倍でなくても指定できます | 省略時は `time_step` |
 | `end_time` | 終了時刻（秒）。0 以上の有限値 | `1` |
 | `simulation_mode` | 省略可能。`"normal"` はノーマル、`"numba"` は[アクセラレータ（Numba）](simulation.md#numba-で数値計算を高速化する) | `"normal"` |
@@ -339,9 +339,9 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | 熱抵抗 | `ThermalResistance` | R = 1 K/W | R > 0 |
 | 熱基準点 | `ThermalReference` | `parameters` は `{}` | 端子の温度を 0 K に固定 |
 
-#### 等温流体
+#### 等温液体
 
-[等温流体と油圧リフト](../guides/isothermal-liquid.md)に各部品の型名、端子、パラメータの意味をまとめています。型名は `ConstPressureSource` や `DoubleActingCylinder` のように指定します。分類ごとのパラメータ名、単位、既定値は[部品定義](../../src/python_modelica/blocks/liquid.py)にあります。
+[等温液体と油圧リフト](../guides/isothermal-liquid.md)に各部品の型名、端子、パラメータの意味をまとめています。型名は `ConstPressureSource` や `DoubleActingCylinder` のように指定します。分類ごとのパラメータ名、単位、既定値は[部品定義](../../src/python_modelica/blocks/liquid.py)にあります。
 
 各液体端子の Read 信号名は `p` または `q` の後ろに端子名を付けます。例えば供給端子 `P` なら圧力 `pP` と流量 `qP` です。回転・並進端子を持つ部品には、対応する機械端子の初期値と Read 信号もあります。方向切換弁でスプール位置を測りながら指令を更新する例です。
 
@@ -353,6 +353,12 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
   "controller": {"read": ["spool", "pP", "qP"], "write": ["control"]}
 }
 ```
+
+#### 熱液体
+
+[熱液体の一覧](../guides/thermal-liquid.md#ブロックと端子)に各ブロックの型名とパラメータをまとめています。`TLReservoir` は `A`、ほかの部品は `A` と `B` が熱液体端子です。`TLChamber` の `heatPort` は熱端子です。`TLPipe` と `TLChamber` には `"initial": {"T": 293.15}` のように絶対温度 [K] を指定できます。省略時は 293.15 K です。
+
+各端子の変数は `pA` [Pa]、`qA` [m³/s]、`TA` [K]、`HA` [W] のように、末尾に端子名を付けます。配管と混合タンクは内部温度 `T`、混合タンクは熱端子の熱流量 `Q_flow` も持ちます。[温水によるタンクの加熱の JSON](../../src/python_modelica/examples/liquid_warming.json)を参照してください。
 
 #### 機械 → 並進運動
 
@@ -470,7 +476,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 `Port`（`Modelica.Blocks.Routing.Port`）はサブシステム内にのみ配置できます。下位ではポートの端子 `p` を使います。上位の配線では `block` にサブシステムの `id`、`pin` に内部の `Port` の `id` を指定します。ライブラリを参照する場合、プロジェクトに保存する `pin` は参照先の `diagram.json` にある `Port` の `id` です。
 
-ポートの `domain` は `electrical`（電気）、`threePhase`（三相交流）、`thermal`（熱）、`isothermalLiquid`（等温流体）、`translational`（並進運動）、`rotational`（回転運動）、`multibody`（マルチボディ）のいずれかです。未接続のときや未確定のポート同士だけをつないでいる間は省略できます。物理部品の端子につなぐと、階層をまたいでつながっているポートすべてに同じドメインを設定します。
+ポートの `domain` は `electrical`（電気）、`threePhase`（三相交流）、`thermal`（熱）、`translational`（並進運動）、`rotational`（回転運動）、`multibody`（マルチボディ）、`isothermalLiquid`（等温液体）、`thermalLiquid`（熱液体）のいずれかです。未接続のときや未確定のポート同士だけをつないでいる間は省略できます。物理部品の端子につなぐと、階層をまたいでつながっているポートすべてに同じドメインを設定します。
 
 外部端子の向きは `Port` の回転と左右反転に、親の `Subsystem` の回転と左右反転を順に適用して決めます。左右反転は角度 $a$ を $180°-a$ に写します。角度は 360° 周期です。0° は右辺、90° は上辺、180° は左辺、270° は下辺です。
 

@@ -8,7 +8,7 @@ import unicodedata
 from ..codegen import render_module
 from ..i18n import tr
 from ..meshes import load_mesh, mesh_file
-from . import liquid, power, propeller
+from . import liquid, power, propeller, thermal_liquid
 from .electrical import (
     AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, electrical_model,
     physical_blocks, python_paths, validate_diagram,
@@ -198,7 +198,9 @@ def _physical_parts(diagram, meshes):
     terminals.update(grounded)
     for part in parts:
         pins = part["pins"]
-        if part["type"] == "PropellerForce":
+        if part["type"] == "TLChamber":
+            part["heat_connected"] = terminals[pins["heatPort"]] > 1
+        elif part["type"] == "PropellerForce":
             part["diameter"] = propeller.diameter(part, parts, models)
         elif part["type"] == "StepperMotor":
             part["open_phases"] = []
@@ -238,6 +240,9 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
     parts, nodes, grounded = _physical_parts(diagram, meshes)
     for part in parts:
         part["model"] = electrical_model(part["type"])
+        if part["domain"] == thermal_liquid.DOMAIN:
+            part["fluid_ports"] = thermal_liquid.PORTS[part["type"]]
+            part["fluid_signals"] = thermal_liquid.SIGNALS[part["type"]]
         if part["type"] in liquid.SIGNALS:
             part["liquid_ports"] = liquid.PORTS[part["type"]]
             part["liquid_signals"] = liquid.SIGNALS[part["type"]]

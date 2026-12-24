@@ -1,5 +1,5 @@
 import { quaternionKeys } from './attitude-math.js';
-import { baseDevice, isThreePhaseMotor, isThreePhasePower, Kind, parameterKey, signalLabel } from './symbols.js';
+import { baseDevice, isThermalLiquid, isThreePhaseMotor, isThreePhasePower, Kind, parameterKey, signalLabel } from './symbols.js';
 
 // Group variables by SI unit because their symbols can overlap (e.g. v).
 // Keep controller parameters separate even if both symbol and unit match.
@@ -49,11 +49,14 @@ export const withUnit = (label: string, unit: string) => unit ? label + ' [' + u
 export function hasNamedSignals(s: Signal) {
   return s.type === 'Transformer' || baseDevice(s.type) === 'Thyristor' || s.type === 'ContactForce'
     || (!s.parameter && (quantities[s.unit].domain === 'isothermalLiquid' || s.quantity === 'spool'))
-    || s.type === 'PropellerForce'
+    || isThermalLiquid(s.type) || s.type === 'PropellerForce'
     || s.type === 'StepperMotor' || isThreePhaseMotor(s.type) || s.type === 'TransmissionLine' || isThreePhasePower(s.type);
 }
 export function quantityKey(s: Signal, relative = s.difference) {
   if (s.parameter) return parameterKey(s.type, s.quantity);
+  if (isThermalLiquid(s.type) && (s.quantity === 'TA' || s.quantity === 'TB')) {
+    return 'editor.controller.' + s.quantity;
+  }
   // T is thrust for a propeller, but temperature on a thermal port.
   if (hasNamedSignals(s) && s.unit !== 'K' && !['v', 'i', 'phi', 'w', 'tau', 'Q_flow'].includes(s.quantity)) {
     return 'editor.controller.' + signalLabel(s.type, s.quantity);
@@ -61,6 +64,7 @@ export function quantityKey(s: Signal, relative = s.difference) {
   const q = quantities[s.unit];
   return relative && 'relative' in q ? q.relative : q.label;
 }
+export const isEnthalpyFlow = (s: Signal) => !s.parameter && (s.quantity === 'HA' || s.quantity === 'HB');
 export const isFlow = (s: Signal) => !s.parameter && ['A', 'W', 'm³/s', 'N', 'N·m'].includes(s.unit);
 
 export interface Project { path: string; revision: string; stale: boolean }

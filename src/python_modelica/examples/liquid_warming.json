@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.1, "end_time": 60, "solver": "rk4", "simulation_mode": "normal"},
+  "blocks": [
+    {"id":"hot", "name":"Hot1", "type":"TLReservoir", "x":-300, "y":0, "rotation":0, "flipped":true, "parameters":{"pressure":100000, "temperature":333.15}},
+    {"id":"restriction", "name":"Restriction1", "type":"TLResistance", "x":-100, "y":0, "rotation":0, "parameters":{"R":1e9}},
+    {"id":"tank", "name":"Tank1", "type":"TLChamber", "x":100, "y":0, "rotation":0, "parameters":{"V":0.001}, "initial":{"T":293.15}},
+    {"id":"drain", "name":"Drain1", "type":"TLReservoir", "x":300, "y":0, "rotation":0, "parameters":{"pressure":0, "temperature":293.15}}
+  ],
+  "connections": [
+    {"id":"w1", "from":{"block":"hot", "pin":"A"}, "to":{"block":"restriction", "pin":"A"}},
+    {"id":"w2", "from":{"block":"restriction", "pin":"B"}, "to":{"block":"tank", "pin":"A"}},
+    {"id":"w3", "from":{"block":"tank", "pin":"B"}, "to":{"block":"drain", "pin":"A"}}
+  ]
+}

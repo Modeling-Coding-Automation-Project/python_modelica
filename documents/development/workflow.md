@@ -14,8 +14,10 @@
 | --- | --- |
 | [blocks/electrical.py](../../src/python_modelica/blocks/electrical.py) | 物理部品のカタログ、端子の接続可否・パラメータ・初期値と回路図の検証 |
 | [blocks/physical.py](../../src/python_modelica/blocks/physical.py) | 配線から接続点を特定し、[方程式の導出用テンプレート](../../src/python_modelica/templates/diagram_to_sympy_physical.py.jinja)からプロジェクトの `diagram_to_sympy_physical.py` を生成 |
-| [blocks/liquid.py](../../src/python_modelica/blocks/liquid.py) | 等温流体の部品定義、端子、初期値、測定信号とパラメータの検証 |
-| [liquid_network.py.jinja](../../src/python_modelica/templates/liquid_network.py.jinja) | 等温流体の部品式、圧力と流量の接続条件、機械端子との連成 |
+| [blocks/thermal_liquid.py](../../src/python_modelica/blocks/thermal_liquid.py) | 熱液体の部品定義、合流点での混合と流向に応じた温度の計算 |
+| [thermal_liquid_network.py.jinja](../../src/python_modelica/templates/thermal_liquid_network.py.jinja) | 熱液体の圧力と流量の接続条件、熱輸送、熱端子との連成 |
+| [blocks/liquid.py](../../src/python_modelica/blocks/liquid.py) | 等温液体の部品定義、端子、初期値、測定信号とパラメータの検証 |
+| [liquid_network.py.jinja](../../src/python_modelica/templates/liquid_network.py.jinja) | 等温液体の部品式、圧力と流量の接続条件、機械端子との連成 |
 | [blocks/liquid_symbolic.py](../../src/python_modelica/blocks/liquid_symbolic.py)・[blocks/liquid_flow.py](../../src/python_modelica/blocks/liquid_flow.py) | 非線形な流量特性の抽出、管路の摩擦、絞りの流量計算と接続点の流量収支 |
 | [blocks/diode.py](../../src/python_modelica/blocks/diode.py) | ダイオードの指数特性、直線近似と逆算に使う数値処理 |
 | [blocks/diode_symbolic.py](../../src/python_modelica/blocks/diode_symbolic.py) | ダイオードの SymPy 式の識別と配列計算用の関数 |
@@ -75,7 +77,7 @@
 
 エディターは [`CATALOG` と `PORT`](../../src/python_modelica/blocks/electrical.py) の `modelicaClass` と並び順を使って、[`panels.ts`](../../src/python_modelica/frontend/panels.ts) でライブラリのツリーを組み立てます。例えば `Modelica.Electrical.Analog.Basic.IdealClosingSwitch` は **Electrical → Analog → Basic** に、`Modelica.Electrical.Analog.Circuits.Comparator` は **Electrical → Analog → Circuits** に表示されます。
 
-マルチボディの部品は [`multibody.components()`](../../src/python_modelica/blocks/multibody.py)、等温流体の部品は [`liquid.components()`](../../src/python_modelica/blocks/liquid.py) で定義し、`CATALOG` に含めます。サブシステムの端子を表す `PORT` は [`app.py`](../../src/python_modelica/app.py) が表示用の一覧に加えます。カテゴリ、部品、パラメータの表示名は [`editor.json`](../../src/python_modelica/locales/editor.json)、エディターと可視化画面で使う図記号は [`symbols.ts`](../../src/python_modelica/frontend/symbols.ts) と [`liquid-symbols.ts`](../../src/python_modelica/frontend/liquid-symbols.ts) にあります。
+マルチボディの部品は [`multibody.components()`](../../src/python_modelica/blocks/multibody.py)、等温液体の部品は [`liquid.components()`](../../src/python_modelica/blocks/liquid.py)、熱液体の部品は [`thermal_liquid.components()`](../../src/python_modelica/blocks/thermal_liquid.py) で定義し、`CATALOG` に含めます。サブシステムの端子を表す `PORT` は [`app.py`](../../src/python_modelica/app.py) が表示用の一覧に加えます。カテゴリ、部品、パラメータの表示名は [`editor.json`](../../src/python_modelica/locales/editor.json)、エディターと可視化画面で使う図記号は [`symbols.ts`](../../src/python_modelica/frontend/symbols.ts) と [`liquid-symbols.ts`](../../src/python_modelica/frontend/liquid-symbols.ts) にあります。
 
 ## 表示文言とエラーメッセージ
 

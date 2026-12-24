@@ -1,4 +1,4 @@
-"""Isothermal-liquid symbols, port domains and controller I/O in the editor."""
+"""Liquid symbols, port domains and controller I/O in the editor."""
 
 import json
 
@@ -6,14 +6,7 @@ from tests.browser.editor.helpers import switch_language
 from tests.browser.helpers import expect
 
 
-def test_liquid_library_and_terminal_layout(page):
-    page.fill("#search", "等温流体")
-    library = page.locator("#isothermal-liquid-blocks")
-    expect(page.locator("#isothermal-liquid .count")).to_have_text("46")
-    expect(library).not_to_contain_text("可変")
-    assert library.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
-        "Sources", "Basic", "Lines", "Volumes", "MotorsPumps", "Cylinders", "Valves", "DirectionalValves"]
-
+def check_liquid_terminals(library):
     # Also exercise the larger sectional valves. Every connector needs a distinct
     # position on the editor grid and each signal must appear in the inspector.
     assert library.locator(".tile").evaluate_all("""tiles => {
@@ -33,10 +26,60 @@ def test_liquid_library_and_terminal_layout(page):
                 || /undefined|NaN|editor\\./.test(block.textContent + document.querySelector('#inspector').textContent);
         }).map(e => e.dataset.type);
     }""") == []
+
+
+def test_liquid_library_and_terminal_layout(page):
+    page.fill("#search", "等温液体")
+    library = page.locator("#isothermal-liquid-blocks")
+    expect(page.locator("#isothermal-liquid .count")).to_have_text("46")
+    expect(library).not_to_contain_text("可変")
+    assert library.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
+        "Sources", "Basic", "Lines", "Volumes", "MotorsPumps", "Cylinders", "Valves", "DirectionalValves"]
+    check_liquid_terminals(library)
     switch_language(page, "en")
     expect(page.locator("#isothermal-liquid")).to_contain_text("Isothermal Liquid")
     expect(library).not_to_contain_text("Variable")
     expect(library.locator("[data-type=DoubleActingCylinder]")).to_have_text("Double-Acting Cylinder")
+
+
+def test_thermal_liquid_library_and_terminal_layout(page):
+    page.fill("#search", "熱液体")
+    library = page.locator("#thermal-liquid-blocks")
+    expect(page.locator("#thermal-liquid .count")).to_have_text("7")
+    assert library.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
+        "Sources", "Basic", "Lines", "Volumes"]
+    expect(library.locator("[data-type=TLChamber]")).to_have_text("混合タンク")
+    check_liquid_terminals(library)
+    switch_language(page, "en")
+    expect(page.locator("#thermal-liquid")).to_contain_text("Thermal Liquid")
+    expect(library.locator("[data-type=TLChamber]")).to_have_text("Mixing Tank")
+
+
+def test_thermal_liquid_connections_and_heat_port(page, place, server):
+    supply = place("TLReservoir", 115, 170)
+    page.check("[data-write=temperature]")
+    chamber = place("TLChamber", 350, 170)
+    expect(chamber.locator("[data-pin][data-domain=thermalLiquid]")).to_have_count(2)
+    expect(chamber.locator("[data-pin=heatPort]")).to_have_attribute("data-domain", "thermal")
+    expect(page.locator("[data-initial=T] + span")).to_have_text("K")
+    for key in ("TA", "HB", "T", "Q_flow"):
+        page.check(f"[data-read={key}]")
+    insulator = place("PerfectInsulator", 350, 410)
+    tank = place("OpenTank", 570, 170)
+    chamber.locator("[data-pin=B]").drag_to(tank.locator("[data-pin=A]"))
+    expect(page.locator("#toast")).to_contain_text("直接接続できません")
+    expect(page.locator("#drawing .wire")).to_have_count(0)
+    supply.locator("[data-pin=A]").drag_to(chamber.locator("[data-pin=A]"))
+    chamber.locator("[data-pin=heatPort]").drag_to(insulator.locator("[data-pin=p]"))
+    expect(page.locator("#drawing .wire[data-domain=thermalLiquid]")).to_have_count(1)
+    expect(page.locator("#drawing .wire[data-domain=thermal]")).to_have_count(1)
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "thermal-liquid-controls")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    blocks = json.loads((server[0] / "thermal-liquid-controls/diagram.json").read_bytes())["blocks"]
+    assert blocks[0]["controller"]["write"] == ["temperature"]
+    assert blocks[1]["controller"]["read"] == ["TA", "HB", "T", "Q_flow"]
 
 
 def test_liquid_flow_source_and_controlled_orifice(page, place):
@@ -58,6 +101,10 @@ def test_liquid_flow_source_and_controlled_orifice(page, place):
 
 def test_liquid_limits_are_checked_before_saving(page):
     for kind, field, value, error in [
+        ("TLReservoir", "param=temperature", "-1", "nonnegative"),
+        ("TLPipe", "initial=T", "-1", "temperature"),
+        ("TLChamber", "initial=T", "-1", "temperature"),
+        ("TLValve", "param=opening", "1.1", "fraction"),
         ("CounterbalanceValve", "initial=spool", "-0.1", "fraction"),
         ("LaminarRestriction", "param=opening", "-0.1", "fraction"),
         ("SharpEdgedOrifice", "param=opening", "1.1", "fraction"),

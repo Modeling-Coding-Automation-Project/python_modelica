@@ -105,10 +105,10 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             ("three_phase_matrix_converter", "threePhase"),
             ("ieee_39_bus", "threePhase"),
             ("cooling", "thermal"), ("heatsink", "thermal"),
-            ("hydraulic_lift", "isothermalLiquid"),
             ("mass_spring", "translational"), ("torsional_spring", "rotational"),
             ("box_drop", "multibody"), ("double_pendulum", "multibody"), ("four_bar", "multibody"),
             ("multicopter", "multibody"), ("rotary_inverted_pendulum", "multibody"),
+            ("hydraulic_lift", "isothermalLiquid"), ("liquid_warming", "thermalLiquid"),
         )
     }
 

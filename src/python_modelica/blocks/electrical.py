@@ -10,13 +10,14 @@ from ..libraries import check_library_name, split_diagram
 from ..meshes import mesh_key
 from ..simulations.settings import validate_settings
 from ..validation import check_fields, check_number, validate_camera
-from . import liquid, multibody, power
+from . import liquid, multibody, power, thermal_liquid
 
 
 VARIABLE_UNITS = {
     "electrical": {"v": "V", "i": "A"},
     "threePhase": {},  # A bundle of electrical pins has no scalar branch variables.
     "thermal": {"T": "K", "Q_flow": "W"},
+    thermal_liquid.DOMAIN: {},
     liquid.DOMAIN: {},  # Each port contributes a separate pressure and volume flow.
     "translational": {"s": "m", "v": "m/s", "f": "N"},
     "rotational": {"phi": "rad", "w": "rad/s", "tau": "N·m"},
@@ -66,7 +67,8 @@ def _parameter(kind, name, unit, default, validation=None):
 def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=False, measurements=None):
     # Translational and rotational flanges are distinct connection domains.
     category = package.removeprefix("Mechanics.").partition(".")[0]
-    domain = {"ThreePhase": "threePhase", "IsothermalLiquid": liquid.DOMAIN}.get(category, category.lower())
+    domain = {"ThreePhase": "threePhase", "IsothermalLiquid": liquid.DOMAIN,
+              "ThermalLiquid": thermal_liquid.DOMAIN}.get(category, category.lower())
     if kind == "PropellerForce":
         domain = "rotational"  # Input flanges, independent of the library category.
     domains = dict.fromkeys(pins, domain)
@@ -87,7 +89,11 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
     if kind in _DRIVES:
         # tau is already the mechanical torque signal.
         parameters += (("timeConstant", "s", 0, "nonnegative"), ("delaySteps", "", 0, "delaySteps"))
-    if domain == liquid.DOMAIN:
+    if domain == thermal_liquid.DOMAIN:
+        initial = {"T": 293.15} if kind in thermal_liquid.STORAGE else {}
+        if kind == "TLChamber":
+            domains["heatPort"] = "thermal"
+    elif domain == liquid.DOMAIN:
         initial = liquid.INITIAL[kind].copy()
     elif kind in THREE_PHASE_ROUTING or kind in power.MEASUREMENTS:
         initial = power.INITIAL.copy() if kind in power.RLC else {}
@@ -106,7 +112,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         initial = {key: 0 for d in domains.values() for key in VARIABLE_UNITS[d]}
     if kind == "ThermalMass":
         initial["T"] = 293.15
-    label_group = category if domain == liquid.DOMAIN else kind
+    label_group = category if domain in (liquid.DOMAIN, thermal_liquid.DOMAIN) else kind
     fields = [_parameter(label_group, *parameter) for parameter in parameters]
     if with_heat:
         domains["heatPort"] = "thermal"
@@ -271,6 +277,7 @@ CATALOG = [
     multibody.interface(_component, "Rotational"),
     *multibody.components(_component),
     *liquid.components(_component),
+    *thermal_liquid.components(_component),
 ]
 
 COMPONENTS = {entry["type"]: entry for entry in CATALOG}
@@ -436,7 +443,7 @@ def _validate_initial(block, component):
         check_number(value, tr(label, name=name))
     if "qw" in allowed:
         multibody.quaternion(component["initial"] | initial, name)
-    if block["type"] == "ThermalMass" and initial.get("T", 0) < 0:
+    if (model == "ThermalMass" or model in thermal_liquid.STORAGE) and initial.get("T", 0) < 0:
         raise ValueError(tr("server.absoluteTemperature", name=name))
     if model in liquid.SIGNALS:
         liquid.validate_initial(model, name, block["parameters"], component["initial"] | initial)
@@ -618,7 +625,8 @@ def _validate_connections(connections, block_pins, used_ids):
         if None in domains and len(domains) > 1:
             raise ValueError(tr("server.portDomain"))
         if len(domains) != 1:
-            categories = {"multibody": "MultiBody", "threePhase": "ThreePhase", liquid.DOMAIN: "IsothermalLiquid"}
+            categories = {"multibody": "MultiBody", "threePhase": "ThreePhase", liquid.DOMAIN: "IsothermalLiquid",
+                          thermal_liquid.DOMAIN: "ThermalLiquid"}
             left, right = (tr("editor.category." + categories.get(d, d.title()))
                            for d in sorted(domains))
             raise ValueError(tr("server.incompatiblePins", left=left, right=right))

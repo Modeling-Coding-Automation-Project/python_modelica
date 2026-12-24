@@ -55,10 +55,12 @@ def test_domain_sample_times_validate_and_round_trip(page, server):
     fields = page.locator("#inspector [data-domain-step]")
     base = page.locator("[data-setting=time_step]")
     motion = page.locator("[data-domain-step=multibody]")
+    liquid = page.locator("[data-domain-step=thermalLiquid]")
     expect(mode.locator("option")).to_have_text(["一括", "ドメイン別"])
     expect(fields).to_have_count(0)
     mode.select_option(label="ドメイン別")
-    domains = ["electrical", "threePhase", "thermal", "isothermalLiquid", "translational", "rotational", "multibody"]
+    domains = ["electrical", "threePhase", "thermal", "translational", "rotational", "multibody",
+               "isothermalLiquid", "thermalLiquid"]
     expect(fields).to_have_count(len(domains))
     for domain in domains:
         expect(page.locator(f"[data-domain-step={domain}]")).to_have_value("0.001")
@@ -77,6 +79,8 @@ def test_domain_sample_times_validate_and_round_trip(page, server):
     base.press("Enter")
     expect(page.locator("[data-domain-step=electrical]")).to_have_value("0.0005")
     expect(motion).to_have_value("0.003")
+    liquid.fill("0.002")
+    liquid.press("Enter")
     page.locator("[data-setting=solver_type]").select_option("variable")
     expect(motion).to_have_value("0.003")
     page.keyboard.press("Control+s")
@@ -85,13 +89,14 @@ def test_domain_sample_times_validate_and_round_trip(page, server):
     expect(page.locator("#status")).to_contain_text("保存済み")
     path = server[0] / "domain-steps/diagram.json"
     settings = json.loads(path.read_bytes())["settings"]
-    assert settings["domain_time_steps"] == dict.fromkeys(domains, .0005) | {"multibody": .003}
+    assert settings["domain_time_steps"] == dict.fromkeys(domains, .0005) | {"multibody": .003, "thermalLiquid": .002}
 
     file_command(page, "close")
     file_command(page, "open")
     page.locator("#folders button", has_text="domain-steps").click()
     page.click("#submit")
     expect(motion).to_have_value("0.003")
+    expect(liquid).to_have_value("0.002")
     switch_language(page, "en")
     mode = page.get_by_label("Sampling mode")
     expect(mode.locator("option")).to_have_text(["Uniform", "Per domain"])

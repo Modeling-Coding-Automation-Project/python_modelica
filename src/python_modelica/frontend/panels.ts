@@ -50,14 +50,15 @@ const libraryRoots: Record<string, { id: string; icon: string; group: string }> 
   Electrical: { id: 'electric', icon: 'bolt', group: 'blocks' },
   ThreePhase: { id: 'three-phase', icon: 'threePhase', group: 'three-phase-blocks' },
   Thermal: { id: 'thermal', icon: 'thermometer', group: 'thermal-blocks' },
-  IsothermalLiquid: { id: 'isothermal-liquid', icon: 'liquid', group: 'isothermal-liquid-blocks' },
   Mechanics: { id: 'mechanics', icon: 'gear', group: 'mechanics-blocks' },
   MultiBody: { id: 'multibody', icon: 'box', group: 'multibody-blocks' },
+  IsothermalLiquid: { id: 'isothermal-liquid', icon: 'liquid', group: 'isothermal-liquid-blocks' },
+  ThermalLiquid: { id: 'thermal-liquid', icon: 'thermalLiquid', group: 'thermal-liquid-blocks' },
   Blocks: { id: 'routing', icon: 'blocks', group: 'routing-blocks' },
 };
 
 function categoryKey(name: string, family: string) {
-  if (family === 'IsothermalLiquid' && name === 'Sources') return 'editor.category.LiquidSources';
+  if ((family === 'IsothermalLiquid' || family === 'ThermalLiquid') && name === 'Sources') return 'editor.category.LiquidSources';
   if (family === 'MultiBody' && name === 'Sources') return 'editor.category.MechanicalSources';
   if (family === 'Mechanics' && (name === 'Components' || name === 'Sources')) return 'editor.category.Mechanical' + name;
   return 'editor.category.' + (family === 'Thermal' && name === 'Sources' ? 'ThermalSources' : name);
@@ -331,7 +332,7 @@ function parameterLabel(type: Kind, name: string) {
 }
 
 const liquidInitial: Record<string, [string, string]> = {
-  pA: ['pA', 'Pa'], pB: ['pB', 'Pa'], pMid: ['pMid', 'Pa'], volume: ['volume', 'm³'], spool: ['spool', ''],
+  T: ['temperature', 'K'], pA: ['pA', 'Pa'], pB: ['pB', 'Pa'], pMid: ['pMid', 'Pa'], volume: ['volume', 'm³'], spool: ['spool', ''],
   s: ['relativePosition', 'm'], v: ['relativeVelocity', 'm/s'], f: ['force', 'N'],
   phi: ['relativeAngle', 'rad'], w: ['relativeAngularVelocity', 'rad/s'], tau: ['torque', 'N·m'],
 };
@@ -579,7 +580,8 @@ function blockFields(b: Block) {
   const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'Transformer',
     'PulseGenerator', 'TriangleGenerator', 'ZenerDiode', 'MOSFET', 'IGBT', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
     'TranslationalInerter', 'RotationalInerter', 'ForceSource', 'TorqueSource',
-    'TranslationalVelocitySource', 'AngularVelocitySource', 'ConstVolumeSource', 'SharpEdgedOrifice'].includes(device)
+    'TranslationalVelocitySource', 'AngularVelocitySource', 'ConstVolumeSource', 'SharpEdgedOrifice',
+    'TLReservoir', 'TLFlowSource', 'TLPump', 'TLChamber', 'TLPipe', 'TLValve', 'TLResistance'].includes(device)
     ? `<p class="initial-note">${caption('editor.hint.' + device)}</p>` : '';
   const heatKey = device === 'Resistor' ? 'editor.hint.ResistorWithHeatTransfer'
     : device === 'Thyristor' ? 'editor.hint.thyristorHeat' : 'editor.hint.semiconductorHeat';
@@ -1042,7 +1044,9 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (pos) return { ...block, [pos]: value };
   const entry = catalog.get(block.type)!;
   if (initial) {
-    if (block.type === 'ThermalMass' && initial === 'T' && value < 0) throw new InputError('editor.invalid.temperature');
+    if (initial === 'T' && value < 0 && (block.type === 'ThermalMass' || isLiquid(block.type))) {
+      throw new InputError('editor.invalid.temperature');
+    }
     const values = { ...entry.initial, ...block.initial, [initial]: value };
     if (isLiquid(block.type)) validateLiquid(block.type, block.parameters, values);
     return { ...block, initial: values };

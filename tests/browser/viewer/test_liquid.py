@@ -1,7 +1,8 @@
-"""Per-port pressure and volumetric flow waveforms."""
+"""Per-port liquid pressure, flow, temperature and enthalpy waveforms."""
 
 import numpy as np
 
+from src.python_modelica.app import _load_example
 from tests.browser.helpers import expect
 from tests.browser.viewer.helpers import PLOTS, filter_quantity, signal
 from tests.support.circuits import circuit
@@ -44,3 +45,28 @@ def test_liquid_filters_and_pressure_flow_overlay(page, server):
     page.click("#lang-toggle")
     page.click('[data-lang="en"]')
     expect(page.locator(".plot-heading h3")).to_have_text("Pressure and volumetric flow rate")
+
+
+def test_thermal_liquid_example_temperature_and_distinct_energy_flows(page, server):
+    base, store = server
+    project = store.create("", "warming", _load_example("liquid_warming"))
+    store.run(project["path"], project["revision"])
+    page.goto(base + "?path=warming")
+    tank = page.locator('#list [data-block="Tank1"]')
+    expect(tank).to_have_attribute("data-domain", "thermalLiquid")
+    rows = tank.locator(".signal:visible input")
+    filter_quantity(page, "T")
+    expect(rows).to_have_count(3)
+    signal(page, "Tank1_T").check()
+    expect(page.locator(PLOTS)).to_have_count(1)
+    start, end = page.locator(PLOTS).evaluate("p => [p.data[0].y[0], p.data[0].y.at(-1)]")
+    assert start == 293.15 and 333 < end < 333.15
+
+    # Both enthalpy flow through a liquid port and heat transfer use watts.
+    filter_quantity(page, "enthalpyFlow")
+    expect(rows).to_have_count(2)
+    for key in ("Tank1_HA", "Tank1_HB"):
+        expect(signal(page, key)).to_be_visible()
+    filter_quantity(page, "Q_flow")
+    expect(rows).to_have_count(1)
+    expect(rows).to_have_value("Tank1_Q_flow")

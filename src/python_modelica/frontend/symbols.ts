@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
-import { isCylinder, isLiquid, isPump, liquidSymbols, liquidViewBox, mechanicalLeads, pressureMark } from './liquid-symbols.js';
+import { auxiliaryLeads, isCylinder, isLiquid, isPump, isThermalLiquid, liquidSymbols, liquidViewBox, pressureMark } from './liquid-symbols.js';
 
-export { isLiquid };
+export { isLiquid, isThermalLiquid };
 export type Kind = keyof typeof symbols | keyof typeof heatDevices;
 
 // Each thermal variant reuses the electrical symbol. The port coordinates
@@ -25,6 +25,7 @@ export function baseDevice(type: Kind) {
 }
 
 export function parameterKey(type: Kind, name: string) {
+  if (isThermalLiquid(type)) return 'editor.parameter.ThermalLiquid.' + name;
   if (isLiquid(type)) return 'editor.parameter.IsothermalLiquid.' + name;
   const source = hasHeatPort(type) && (name === 'tau' || name === 'delaySteps')
     ? 'ResistorWithHeatTransfer' : baseDevice(type);
@@ -57,6 +58,7 @@ export function isThreePhasePower(type: Kind) {
 
 // Controller and waveform labels distinguish line-to-line voltages and line ends.
 export function signalLabel(type: Kind, key: string) {
+  if (type === 'TLChamber' && key === 'Q_flow') return 'heatFlow';
   if (type === 'DeltaConnectedLoad' && /^v[abc]$/.test(key)) return 'delta_' + key;
   if (type === 'TransmissionLine' || (type === 'ThreePhaseTransmissionLine' && !key.endsWith('2'))) {
     return 'line_' + key;
@@ -284,7 +286,7 @@ export function shape(type: Kind, angle: number, { mini, parameters, flipped }: 
   if (type === 'ConstPressureSource') {
     return body + `<path${cls} transform="rotate(${angle})${flipped ? ' scale(-1 1)' : ''}" d="${pressureMark}"/>`;
   }
-  if (isLiquid(type)) return body + mechanicalLeads(type, cls);
+  if (isLiquid(type)) return body + auxiliaryLeads(type, cls);
   if (type === 'Transformer') {
     return body + '<g fill="var(--wire)" stroke="none"><circle cx="-31" cy="-36" r="4"/><circle cx="31" cy="-36" r="4"/></g>';
   }

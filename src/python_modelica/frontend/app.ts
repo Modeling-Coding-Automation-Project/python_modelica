@@ -139,9 +139,8 @@ function help() {
   const topics = [
     ['guide.place', 'place'], ['find', 'find'], ['select', 'selection'], ['copy', 'copy'], ['wire', 'wire'],
     ['comment', 'comment'], ['group', 'group'], ['block.Ground', 'ground'], ['category.ThreePhase', 'threePhase'],
-    ['category.Thermal', 'thermal'], ['category.IsothermalLiquid', 'isothermalLiquid'],
-    ['category.Mechanics', 'mechanics'],
-    ['category.MultiBody', 'multibody'],
+    ['category.Thermal', 'thermal'], ['category.Mechanics', 'mechanics'], ['category.MultiBody', 'multibody'],
+    ['category.IsothermalLiquid', 'isothermalLiquid'], ['category.ThermalLiquid', 'thermalLiquid'],
     ['settings', 'simulation'], ['guide.controller', 'controller'], ['run', 'run'],
     ['guide.results', 'results'], ['guide.pan', 'pan'], ['guide.example', 'example'], ['button.save', 'save'],
   ];

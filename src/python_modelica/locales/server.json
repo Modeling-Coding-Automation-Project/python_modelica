@@ -104,7 +104,7 @@
   "server.invalidPin": {"ja": "接続端子は {pins} を指定してください。", "en": "Select {pins} as the connection pin."},
   "server.noPorts": {"ja": "接続先のサブシステムにポートがありません。", "en": "The subsystem has no ports to connect to."},
   "server.portOutside": {"ja": "ポートはサブシステム内にのみ配置できます。", "en": "Ports can only be placed inside a subsystem."},
-  "server.portDomain": {"ja": "ポートのドメインには electrical、thermal、translational、rotational のいずれかを指定してください。", "en": "Set the port domain to electrical, thermal, translational or rotational."},
+  "server.portDomain": {"ja": "ポートに接続先と同じドメインを指定してください。", "en": "Set the port domain to match the connected terminal."},
   "server.incompatiblePins": {"ja": "{left}端子と{right}端子は直接接続できません。", "en": "Cannot directly connect terminals from the {left} and {right} domains."},
   "server.diagram": {"ja": "ブロック図", "en": "the diagram"},
   "server.diagramVersion": {"ja": "このブロック図のバージョンに対応していません。", "en": "This diagram version is unsupported."},

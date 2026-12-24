@@ -47,7 +47,22 @@ const section = spool + work + 'M-90 -30H-50M50 -30H90M-90 0H-48M48 0H90M-90 30H
 const sensing = 'M-80 0H-48';
 const loadLines = 'M-90 -60H-50M50 -60H90M-90 -20H-48V-16M48 -16V-20H90M-90 20H-48V16M48 16V20H90M-90 60H90';
 
+const thermalLiquidSymbols = {
+  TLReservoir: inlet + 'M-25 -22V22H25V-22M-18 -4q9 -8 18 0t18 0M-18 7q9 -8 18 0t18 0',
+  TLFlowSource: inlet + circle + outlet + flow,
+  TLPump: inlet + circle + outlet + 'M7 -10L24 0L7 10ZM-22 30L-12 22M22 30L12 22M-22 30H22',
+  TLResistance: 'M-60 0H-30M30 0H60M-30 -15L-12 -6H12L30 -15V15L12 6H-12L-30 15Z',
+  TLValve: inlet + outlet + 'M-25 -15L25 15V-15L-25 15ZM0 0V-21M-12 -21H12',
+  TLPipe: 'M-60 0H-31M31 0H60M-31 -11H31V11H-31ZM-23 -16V16M23 -16V16M-14 0H14',
+  TLChamber: inlet + outlet + 'M-25 -24H25V24H-25ZM-18 -9q9 -7 18 0t18 0M-12 7H12M-8 14H8',
+};
+
+export function isThermalLiquid(type: string): type is keyof typeof thermalLiquidSymbols {
+  return Object.hasOwn(thermalLiquidSymbols, type);
+}
+
 export const liquidSymbols = {
+  ...thermalLiquidSymbols,
   ConstPressureSource: inlet + circle,
   ConstVolumeSource: inlet + circle + outlet + 'M14 0H-14l9 -9m-9 9 9 9',
   GenericPressureLoss: inlet + outlet + 'M-25 -19H25V19H-25ZM-17 -12L-6 -3L4 3L16 12M7 12H16V3',
@@ -102,15 +117,16 @@ export function isLiquid(type: string): type is LiquidKind {
 }
 
 export function isPump(type: LiquidKind) {
-  return type.endsWith('Pump') || type === 'PCLSPumpSignalControlled' || type === 'HydraulicMotor'
-    || type === 'FluidPower2MechRotConst';
+  return type === 'ConstantDisplacementPump' || type === 'PCLSPump' || type === 'PCLSPumpSignalControlled'
+    || type === 'HydraulicMotor' || type === 'FluidPower2MechRotConst';
 }
 
 export function isCylinder(type: LiquidKind) {
   return type === 'FluidPower2MechTrans' || type === 'DoubleActingCylinder' || type === 'CylinderCushion';
 }
 
-export function mechanicalLeads(type: LiquidKind, cls: string) {
+export function auxiliaryLeads(type: LiquidKind, cls: string) {
+  if (type === 'TLChamber') return `<path${cls} data-domain="thermal" stroke="var(--wire)" d="M0 24V60"/>`;
   if (isPump(type) || type === 'MechanicalPumpLosses') {
     return `<path${cls} data-domain="rotational" stroke="var(--wire)" d="${inlet + outlet}"/>`;
   }
@@ -121,6 +137,7 @@ export function mechanicalLeads(type: LiquidKind, cls: string) {
 }
 
 export function liquidPin(type: LiquidKind, pin: string) {
+  if (pin === 'heatPort') return { x: 0, y: -60 };
   if (isPump(type)) {
     if (pin === 'LS') return { x: -60, y: 30 };
     if (pin === 'A' || pin === 'B') return { x: 0, y: pin === 'A' ? 60 : -60 };
@@ -146,6 +163,7 @@ export function liquidPin(type: LiquidKind, pin: string) {
 }
 
 export function liquidViewBox(type: LiquidKind) {
+  if (type === 'TLChamber') return '-66 -34 132 100';
   if (type.startsWith('SV6_')) return '-96 -78 192 144';
   if (type.startsWith('V6_') || type.startsWith('V4_')) return '-87 -78 174 166';
   if (isPump(type)) return '-66 -66 132 132';

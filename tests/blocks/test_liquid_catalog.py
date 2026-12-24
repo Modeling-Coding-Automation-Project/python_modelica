@@ -32,7 +32,7 @@ def test_fluid_and_shaft_connections_are_distinct():
         ("Pump1.A", "Cylinder1.A"), ("Pump1.p", "J1.p"), ("Cylinder1.p", "M1.p")])
     assert validate_diagram(diagram) is diagram
     diagram["connections"][0]["to"]["pin"] = "p"
-    with pytest.raises(ValueError, match="等温流体"):
+    with pytest.raises(ValueError, match="等温液体"):
         validate_diagram(diagram)
 
 

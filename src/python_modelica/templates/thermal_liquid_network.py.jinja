@@ -1,0 +1,120 @@
+
+
+@dataclass(frozen=True)
+class _ThermalLiquidPort:
+    p: sp.Expr  # Gauge pressure [Pa]
+    q: sp.Expr  # Volume flow into the block [m³/s]
+    T: sp.Expr  # Actual stream temperature [K]
+    H: sp.Expr  # Enthalpy flow into the block [W]
+    node: int
+
+
+class _TLStreams(sp.Function):
+    """Flow-weighted port temperatures, resolved after the hydraulic balance."""
+
+
+class _TLAt(sp.Function):
+    def _numpycode(self, printer):
+        return f"{printer._print(self.args[0])}[{self.args[1]}]"
+
+
+def _thermal_liquid_network(blocks):
+    # Water with constant density and specific heat. Gauge pressures and
+    # incompressible continuity use the same convention as Isothermal Liquid.
+    capacity = 1000 * 4180  # J/(m³ K)
+    reference = sp.Rational("273.15")
+    pressure, boundaries, neighbors = {}, {}, {}
+    for block in blocks:
+        for port in block.fluid_ports:
+            pressure.setdefault(port.node, port.p)
+            neighbors.setdefault(port.node, set())
+        if block._kind == "TLReservoir":
+            node = block.A.node
+            if node in boundaries:
+                raise ValueError({{ pressure_conflict }})
+            pressure[node] = block.pressure
+            boundaries[node] = block
+        else:
+            neighbors[block.A.node].add(block.B.node)
+            neighbors[block.B.node].add(block.A.node)
+
+    # A closed circuit only defines pressure differences. Omit one redundant
+    # continuity equation and use zero gauge pressure as the datum there.
+    visited, datum = set(), set()
+    for root in neighbors:
+        if root in visited:
+            continue
+        island = {root}
+        stack = [root]
+        while stack:
+            for node in neighbors[stack.pop()] - island:
+                island.add(node)
+                stack.append(node)
+        visited.update(island)
+        if island.isdisjoint(boundaries):
+            datum.add(root)
+            pressure[root] = sp.S.Zero
+
+    def eq(lhs, rhs):
+        return sp.Eq(lhs, rhs, evaluate=False)
+
+    dae, outputs, laws = [], [], []
+    balance = dict.fromkeys(pressure, sp.S.Zero)
+    flow = {}
+    for block in blocks:
+        kind = block._kind
+        if kind == "TLReservoir":
+            continue
+        a, b = block.A.node, block.B.node
+        drop = pressure[a] - pressure[b]
+        if kind in ("TLChamber", "TLPump"):
+            dae.append(eq(drop, -getattr(block, "pressureRise", 0)))
+            q = block.qA  # Ideal pressure constraint, flow from continuity.
+        elif kind == "TLFlowSource":
+            q = block.flowRate
+        elif kind == "TLPipe":
+            q = sp.pi * block.D**4 * drop / (128 * block.viscosity * block.L)
+        elif kind == "TLValve":
+            # Retain the conductance during elimination, even at zero opening.
+            q = _LiquidFlow(drop, 0, 6, block.opening / block.R, 0, 0)
+        else:
+            q = drop / block.R
+        flow[block.A] = q
+        flow[block.B] = -q
+        balance[a] += q
+        balance[b] -= q
+    for node, total in balance.items():
+        if node in boundaries:
+            flow[boundaries[node].A] = -total
+        elif node not in datum:
+            dae.append(eq(total, 0))
+
+    # One coupled mixing balance per stage. Each row describes A, B, the
+    # signed A flow, and whether the outlet carries a prescribed temperature.
+    indices = {node: i for i, node in enumerate(pressure)}
+    fields = []
+    for block in blocks:
+        outlet = getattr(block, "T", getattr(block, "temperature", None))
+        other = indices[block.B.node] if hasattr(block, "B") else -1
+        fields.extend((indices[block.A.node], other, flow[block.A],
+                       int(outlet is not None), outlet if outlet is not None else 0))
+    mix = _TLStreams(len(indices), *fields)
+    i = 0
+    for block in blocks:
+        heat = sp.S.Zero
+        for port in block.fluid_ports:
+            temp = _TLAt(mix, i)
+            i += 1
+            enthalpy = capacity * flow[port] * (temp - reference)
+            heat += enthalpy
+            for key, value in ((port.p, pressure[port.node]), (port.q, flow[port]),
+                               (port.T, temp), (port.H, enthalpy)):
+                if key != value:
+                    outputs.append(eq(key, value))
+        if block._kind == "TLPipe":
+            volume = sp.pi * block.D**2 * block.L / 4
+            laws.append((sp.diff(block.T, t), heat / (capacity * volume)))
+        elif block._kind == "TLChamber":
+            laws.append((block.T, block.heatPort.T))
+            laws.append((block.Q_flow, capacity * block.V * sp.diff(block.T, t) - heat))
+    return dae, outputs, laws

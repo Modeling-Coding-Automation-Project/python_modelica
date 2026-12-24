@@ -3,7 +3,7 @@ import { t } from './i18n.js';
 import { copyDiagram, libraryKey, linkDiagram, refreshReferences, syncLibraries } from './subsystem-libraries.js';
 import type { CameraView, Vec } from './mechanism-scene.js';
 import { $, toast } from './ui.js';
-import { isLiquid, type Kind } from './symbols.js';
+import { isLiquid, isThermalLiquid, type Kind } from './symbols.js';
 
 export { labels, type Kind } from './symbols.js';
 
@@ -28,8 +28,9 @@ export interface Block extends Point {
 }
 export interface Terminal { block: string; pin: string }
 export const domainCategories = {
-  electrical: 'Electrical', threePhase: 'ThreePhase', thermal: 'Thermal', isothermalLiquid: 'IsothermalLiquid',
+  electrical: 'Electrical', threePhase: 'ThreePhase', thermal: 'Thermal',
   translational: 'Translational', rotational: 'Rotational', multibody: 'MultiBody',
+  isothermalLiquid: 'IsothermalLiquid', thermalLiquid: 'ThermalLiquid',
 };
 export type Domain = keyof typeof domainCategories;
 export interface Wire { id: string; from: Terminal; to: Terminal; points?: Point[] }
@@ -100,7 +101,7 @@ export function displayQuantity(value: number, unit: string, displayUnit = prope
 
 export function symbolDomain(type: Kind, portDomain?: Domain) {
   if (type === 'Port' || type === 'Subsystem') return portDomain;
-  if (isLiquid(type)) return 'isothermalLiquid';
+  if (isLiquid(type)) return isThermalLiquid(type) ? 'thermalLiquid' : 'isothermalLiquid';
   return domain(type, catalog.get(type)!.pins[0]);
 }
 

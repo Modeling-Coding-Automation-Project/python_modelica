@@ -16,7 +16,7 @@ from sympy.core.function import AppliedUndef
 from sympy.printing.numpy import NumPyPrinter
 from sympy.solvers.solveset import NonlinearError
 
-from ..blocks import power
+from ..blocks import power, thermal_liquid
 from ..blocks.diode import ideal_diode_gap, ideal_diode_pair, zener_current
 from ..blocks.diode_symbolic import (
     _IdealDiodeGap, _IdealDiodePair, _InverseExp, _LimitedExp, _diode_laws, _inverse_exp, _limited_exp,
@@ -42,6 +42,10 @@ from .settings import ADAPTIVE_SOLVERS, SimulationSettings, domain_strides
 from .simulator import INTEGRATORS, AdaptiveIntegrator, PhysicalSimulator, StepDelay
 
 _ROOT = Path(__file__).resolve().parents[3]
+# Only electrical losses pass through a filter and an optional step delay.
+# A tank's heat port participates directly in the thermal energy balance.
+_HEAT_OUTPUTS = {kind for kind, spec in COMPONENTS.items()
+                 if "heatPort" in spec["pins"] and "electrical" in spec["pinDomains"].values()}
 
 
 class NonExplicitSystemError(ValueError):
@@ -201,11 +205,11 @@ def _parameter_values(parameters):
             value = part.pop(key)
             if type(value) not in (int, float) or not math.isfinite(value):
                 raise ValueError(tr("server.finiteVariable", name=name, field=key))
-            if kind == "ThermalMass" and key == "T" and value < 0:
+            if (kind == "ThermalMass" or kind in thermal_liquid.STORAGE) and key == "T" and value < 0:
                 raise ValueError(tr("server.absoluteTemperature", name=name))
             if kind not in FRAME_VARIABLES:
                 initial[f"{name}_{key}"] = float(value)
-        if "heatPort" in COMPONENTS[kind]["pins"]:
+        if kind in _HEAT_OUTPUTS:
             initial[f"{name}_filtered"] = initial[f"{name}_Q_flow"]
         validate_parameters(kind, name, part)
         if kind in power.LINES and not steady:
@@ -572,6 +576,7 @@ def _compile(equations, parameters, ports, motors, settings):
     # Give CSE plain symbols, including where a state appears in several outputs.
     inputs = {state: sp.Dummy(real=True) for state in (*states, *drives, *ports, *_motor_inputs(motors))}
     modules = [{"_Pulse": pulse_level, "_Triangle": triangle_level, "_ComparatorInput": comparator_input,
+                "_TLStreams": thermal_liquid.stream_temperatures, "_TLAt": getitem,
                 "_LiquidFlow": liquid_flow, "_LiquidBalance": liquid_balance, "_LiquidAt": getitem,
                 "_IGBTCurrent": igbt_current, "_SwitchingGaps": semiconductor_gaps, "_GapAt": getitem,
                 "_ZenerCurrent": zener_current,
@@ -758,7 +763,7 @@ def _component_keys(kind, data):
         keys.extend(power.line_internals(kind, data.sections))
     if kind == "Comparator":
         keys.extend(("vIn", "iDivider"))
-    if "heatPort" in COMPONENTS[kind]["pins"]:
+    if kind in _HEAT_OUTPUTS:
         keys.append("filtered")
         if data.delaySteps:
             keys.append("delayed")
@@ -808,6 +813,7 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
     printer = NumPyPrinter({"user_functions": {
         "_Pulse": "pulse_level",
         "_Triangle": "triangle_level",
+        "_TLStreams": "stream_temperatures",
         "_LiquidFlow": "liquid_flow", "_LiquidBalance": "liquid_balance",
         "_ComparatorInput": "comparator_input",
         "_IGBTCurrent": "igbt_current", "_SwitchingGaps": "semiconductor_gaps",
@@ -921,9 +927,11 @@ def _signal_domains(parameters, controller):
             coupled.update(pins.values())
         # Even a sampled bridge needs to exchange its inputs every base tick.
         motor = kind == "DCMotor" or kind in AC_MOTOR_MEASUREMENTS
-        if "heatPort" in pins or motor or kind in INTERFACES:
+        if kind in _HEAT_OUTPUTS or motor or kind in INTERFACES:
             bridges.update(signals)
-        if "heatPort" in pins:
+        if kind == "TLChamber" and data._heat_connected:
+            coupled.update(pins.values())
+        if kind in _HEAT_OUTPUTS:
             # The loss filter integrates the electrical power. With a lag or
             # delay the thermal solve can use its held output for one step.
             writable = controller and (kind, name, "tau") in controller.targets
@@ -1045,7 +1053,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         # so it does not pull electrical states or PWM edges into thermal rates.
         switches = {sp.Symbol(name + "_tau", real=True) > 0: sp.true
                     for name, _, kind, data in _parameter_fields(model.parameters)
-                    if kind != "Subsystem" and "heatPort" in COMPONENTS[kind]["pins"] and data.tau
+                    if kind in _HEAT_OUTPUTS and data.tau
                     and not (controller and (kind, name, "tau") in controller.targets)}
         rates = [rate.xreplace(switches) for rate in rates]
     time = sp.Symbol("t", real=True)
@@ -1125,6 +1133,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         delays=delays, delay_temps=delay_temps, delay_inputs=inputs,
         radiation=any(expr.has(_RadiationTemperatures) for expr in expressions),
         liquid=bool({"_LiquidFlow", "_LiquidBalance"} & functions),
+        streams="_TLStreams" in functions,
         fixed_zeros=tuple(p.name for p in fixed), diode_functions=diode_functions,
         states=list(zip(state_members, start.tolist())), state_names=tuple(state_names),
         output_names=tuple(output_names),

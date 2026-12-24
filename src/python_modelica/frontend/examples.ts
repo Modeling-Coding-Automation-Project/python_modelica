@@ -30,12 +30,25 @@ function arrow(direction: 'previous' | 'next', domain: Domain) {
     ${icon('right')}</button>`;
 }
 
-function section(domain: Domain, symbol: string) {
+const icons: Record<Domain, string> = {
+  electrical: 'bolt', threePhase: 'threePhase', thermal: 'thermometer', translational: 'translation',
+  rotational: 'rotate', multibody: 'box', isothermalLiquid: 'liquid', thermalLiquid: 'thermalLiquid',
+};
+
+// Follow the library's package order. Mechanics has one row per motion domain.
+const domains = Object.keys(domainCategories) as Domain[];
+const libraryOrder = [...new Set(config.catalog.map(({ modelicaClass }) => {
+  const [, family, category] = modelicaClass.split('.');
+  return family === 'Mechanics' ? category : family;
+}))];
+domains.sort((a, b) => libraryOrder.indexOf(domainCategories[a]) - libraryOrder.indexOf(domainCategories[b]));
+
+function section(domain: Domain) {
   const names = Object.keys(config.examples).filter(name => config.examples[name].domain === domain);
   if (!names.length) return '';
   const label = 'editor.category.' + domainCategories[domain];
   return `<section class="${domain}-examples" aria-labelledby="heading-${domain}">
-    <h3 id="heading-${domain}">${icon(symbol)}<span data-i18n="${label}">${t(label)}</span></h3>
+    <h3 id="heading-${domain}">${icon(icons[domain])}<span data-i18n="${label}">${t(label)}</span></h3>
     <div class="example-row">
       ${arrow('previous', domain)}
       <div class="example-strip" id="examples-${domain}">${names.map(thumbnail).join('')}</div>
@@ -97,13 +110,7 @@ export function openExamples(insert: (diagram: RootDiagram) => void) {
   const search = $<HTMLInputElement>('#example-search');
   search.value = '';
   modal(t('editor.example.title'), `<div id="examples">
-    ${section('electrical', 'bolt')}
-    ${section('threePhase', 'threePhase')}
-    ${section('thermal', 'thermometer')}
-    ${section('isothermalLiquid', 'liquid')}
-    ${section('translational', 'translation')}
-    ${section('rotational', 'rotate')}
-    ${section('multibody', 'box')}
+    ${domains.map(section).join('')}
     <p role="status" hidden data-i18n="editor.example.noResults">${t('editor.example.noResults')}</p>
   </div>`);
   const gallery = $('#examples');

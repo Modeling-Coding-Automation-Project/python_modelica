@@ -1,4 +1,4 @@
-import { hasNamedSignals, isFlow, nameOf, quantities, quantityKey, Signal, withUnit } from './results.js';
+import { hasNamedSignals, isEnthalpyFlow, isFlow, nameOf, quantities, quantityKey, Signal, withUnit } from './results.js';
 import { Axes, NativePlot, nearestIndex, Scale } from './native-plot.js';
 import { PlotSamples } from './plot-samples.js';
 import { plotlySource, recovery } from './plotly-loader.js';
@@ -80,9 +80,13 @@ function groupLines(lines: Series[], arrangement: Arrangement) {
 function panelName(lines: Series[]) {
   const [first] = lines;
   if (!first.parameter && lines.some(s => s.unit !== first.unit)) {
+    if (lines.some(isEnthalpyFlow)) return t('viewer.liquidEnergyPair');
     return t(pairTitles[quantities[first.unit].domain]);
   }
   if (!first.parameter && lines.some(s => s.quantity !== first.quantity) && lines.some(hasNamedSignals)) {
+    if (lines.some(isEnthalpyFlow)) {
+      return withUnit(t(lines.every(isEnthalpyFlow) ? 'viewer.enthalpyFlow' : 'viewer.energyFlow'), first.unit);
+    }
     return withUnit(t(quantities[first.unit].label), first.unit);
   }
   const both = lines.some(s => s.difference !== first.difference);
