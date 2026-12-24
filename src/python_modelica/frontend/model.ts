@@ -302,9 +302,12 @@ class Model {
       this.replaceWithHistory(example);
       return true;
     };
-    return this.path && meshes.length
-      ? this.resolveReference(this.fetchExampleMeshes(this.path), insert)
-      : insert({});
+    if (this.path && meshes.length) return this.resolveReference(this.fetchExampleMeshes(this.path), insert);
+    insert({});
+    // An unsaved example has no local name conflicts. Prepare the bundled
+    // files without making insertion or the next edit wait for the server.
+    if (meshes.length) void this.fetchExampleMeshes('').catch(() => {});
+    return true;
   }
 
   select(id: string) {

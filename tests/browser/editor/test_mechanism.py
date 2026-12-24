@@ -165,6 +165,48 @@ def test_imported_body_geometry_and_contact_points_follow_visibility(page, serve
     assert viewport.screenshot() == visible
 
 
+def test_refresh_reuses_meshes_when_one_download_fails(page, server):
+    store = ProjectStore(server[0])
+    path = "mesh-retry"
+    saved = store.create("", path, circuit("Body1"))
+    data = circuit("Body1", "Body2", "Body3")
+    for body, name in zip(data["blocks"], ("a.obj", "b.obj", "a.obj"), strict=True):
+        (server[0] / path / name).write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+        body["mesh"] = "./" + name
+        body["parameters"]["shape"] = 3
+    store.save(path, data, saved["revision"])
+
+    # Hold the first transfer open across refresh and a tab switch. The second
+    # transfer fails once. Only the failed URL should be downloaded again.
+    page.add_init_script("""
+        const send = window.fetch;
+        window.downloads = [];
+        window.fetch = async (url, options) => {
+            if (String(url).startsWith('/api/mechanism/mesh?')) {
+                const file = new URL(url, location.href).searchParams.get('file');
+                const attempt = window.downloads.push(file);
+                if (attempt === 1) await new Promise(resolve => window.resumeMesh = resolve);
+                if (attempt === 2) throw new TypeError();
+            }
+            return send(url, options);
+        };
+    """)
+    page.goto(server[3] + "?path=" + path)
+    page.wait_for_function("downloads.length >= 2")
+    page.click("#refresh")
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange')); resumeMesh()")
+    expect(page.locator("#body-list input")).to_have_count(3)
+    expect(page.locator("#warning")).to_be_hidden()
+    assert page.evaluate("downloads") == ["./a.obj", "./b.obj", "./b.obj"]
+
+    # Changing one file in place produces a new versioned URL.
+    with (server[0] / path / "a.obj").open("a") as file:
+        file.write("# new version\n")
+    page.click("#refresh")
+    page.wait_for_function("downloads.length >= 4")
+    assert page.evaluate("downloads")[-1] == "./a.obj"
+
+
 def test_camera_flight_follows_view_direction(page):
     down, back, up, right, vertical = page.evaluate("""async () => {
         const {Camera} = await import('/static/build/mechanism-scene.js');

@@ -349,27 +349,34 @@ async function projects() {
   }
 }
 
-// URLs include the file version. Reuse unchanged meshes across saves, shared
-// bodies and playback updates without retaining geometry from older projects.
+// URLs include the project and file version. Keep successful transfers even
+// when a different file fails and the scene cannot yet be displayed.
+const meshes = new Map<string, Float32Array>();
 async function loadMeshes(data: Scene, signal: AbortSignal) {
-  const meshes = new Map<string, Float32Array | Promise<Float32Array>>();
-  for (const body of scene.bodies) {
-    if (body.mesh && body.vertices) meshes.set(body.mesh, body.vertices);
-  }
-  await Promise.all(data.bodies.map(async body => {
-    if (body.shape !== 'import') return;
-    if (!body.mesh) throw new Error(t('mechanism.loadError'));
-    const vertices = meshes.get(body.mesh) ?? fetchMesh(body.mesh, signal);
-    meshes.set(body.mesh, vertices);
-    body.vertices = await vertices;
+  const imports = data.bodies.filter(body => body.shape === 'import');
+  const urls = new Set(imports.map(body => body.mesh));
+  for (const url of meshes.keys()) if (!urls.has(url)) meshes.delete(url);
+  const downloads = await Promise.allSettled(Array.from(urls, async url => {
+    if (!url) throw new Error(t('mechanism.loadError'));
+    if (meshes.has(url)) return;
+    const vertices = await fetchMesh(url, signal);
+    if (!signal.aborted) meshes.set(url, vertices);
   }));
+  for (const result of downloads) if (result.status === 'rejected') throw result.reason;
+  for (const body of imports) body.vertices = meshes.get(body.mesh!);
 }
 
 let timer: number;
 let active: AbortController | undefined;
+let refreshPending = false;
 async function poll() {
+  // Refreshing or returning to this tab must not restart a large download.
+  if (active) {
+    refreshPending = true;
+    return;
+  }
+  refreshPending = false;
   clearTimeout(timer);
-  active?.abort();
   active = new AbortController();
   const { signal } = active;
   const params = new URLSearchParams();
@@ -393,10 +400,16 @@ async function poll() {
     $('#warning').textContent = error instanceof TypeError ? t('mechanism.loadError') : String(error);
     $('#warning').hidden = false;
   } finally {
-    if (!signal.aborted) timer = window.setTimeout(poll, document.hidden ? 3000 : 800);
+    if (!signal.aborted) {
+      active = undefined;
+      timer = window.setTimeout(poll, refreshPending ? 0 : document.hidden ? 3000 : 800);
+    }
   }
 }
 project.onchange = () => {
+  active?.abort();
+  active = undefined;
+  meshes.clear();
   path = project.value;
   const url = new URL(location.href);
   if (path) url.searchParams.set('path', path);

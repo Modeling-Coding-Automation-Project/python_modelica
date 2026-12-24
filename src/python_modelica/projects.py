@@ -9,6 +9,7 @@ import subprocess
 import sys
 import threading
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -24,7 +25,7 @@ from .i18n import language, tr
 from .libraries import (
     MAX_DIAGRAM_BYTES, is_library, library_path, load_diagram, read_diagrams, read_library, split_diagram,
 )
-from .meshes import example_mesh_paths, load_mesh, mesh_file, project_meshes
+from .meshes import example_mesh_paths, load_mesh, mesh_blocks, mesh_file, project_meshes, viewer_vertices
 from .simulations.controller import controller_spec
 from .simulations.progress import PROGRESS_ENV, RESULT_ENV, RunProgress
 from .validation import validate_camera
@@ -482,6 +483,39 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
                               bridge: EditorBridge | None = None) -> Blueprint:
     store = root if isinstance(root, ProjectStore) else ProjectStore(root)
     api = Blueprint("projects", __name__, url_prefix="/api")
+    # The editor and mechanism viewer share the process-local mesh cache.
+    # Never start a worker for projects without imported geometry.
+    worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mesh-preview")
+    pending = None
+    preload_lock = threading.Lock()
+
+    def prepare(path, names, bundled):
+        try:
+            folder = None if bundled and not path else store._directory(path)
+        except (ValueError, OSError):
+            return  # The project may have moved since the editor opened it.
+        for name in names:
+            try:
+                file = mesh_file(folder, name, bundled=bundled)
+                if file is not None:
+                    viewer_vertices(file, compress=True)
+            except (ValueError, OSError):
+                # An incomplete import must still open for editing. The viewer
+                # checks the file again and reports errors in its own request.
+                continue
+
+    def preload(path, names, *, bundled=False):
+        nonlocal pending
+        unique = tuple(dict.fromkeys(names))
+        with preload_lock:
+            if pending is not None:
+                pending.cancel()  # Supersede queued work on rapid saves.
+            if unique:
+                pending = worker.submit(prepare, path, unique, bundled)
+
+    def opened(snapshot):
+        preload(snapshot["path"], (b["mesh"] for b in mesh_blocks(snapshot["diagram"])))
+        return snapshot
 
     if isinstance(store, DesktopProjectStore):
         @api.post("/desktop/pick")
@@ -502,8 +536,10 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
 
     @api.get("/projects/example-meshes")
     def example_meshes():
-        folder = store._directory(request.args.get("path"))
-        return example_mesh_paths(folder), 200, {"Cache-Control": "no-store"}
+        path = request.args.get("path")
+        paths = example_mesh_paths(None if path == "" else store._directory(path))
+        preload(path, paths.values(), bundled=True)
+        return paths, 200, {"Cache-Control": "no-store"}
 
     @api.get("/projects/mesh")
     def mesh():
@@ -519,7 +555,7 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
 
     @api.get("/projects")
     def load():
-        return store.load(request.args.get("path"))
+        return opened(store.load(request.args.get("path")))
 
     @api.route("/projects", methods=["POST", "PUT"])
     def write():
@@ -532,8 +568,8 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
         if request.method == "POST":
             created = store.create(body.get("parent"), body.get("name"), body.get("diagram"),
                                    source_path=path, camera=camera)
-            return created, 201
-        return store.save(path, body.get("diagram"), body.get("revision"), camera=camera)
+            return opened(created), 201
+        return opened(store.save(path, body.get("diagram"), body.get("revision"), camera=camera))
 
     @api.get("/projects/progress")
     def progress():

@@ -1,9 +1,16 @@
 """Body file boundaries, SI conversion and mesh transport to the 3D viewer."""
 
+from concurrent.futures import ThreadPoolExecutor
+import gzip
+from queue import Queue
+from threading import Event
+
+from flask import Flask
 import numpy as np
 from numpy.testing import assert_allclose
 import pytest
 
+from src.python_modelica import meshes, projects
 from src.python_modelica.app import create_mechanism_app
 from src.python_modelica.blocks.electrical import validate_diagram
 from src.python_modelica.meshes import load_mesh
@@ -83,6 +90,89 @@ def test_import_update_and_save_as(tmp_path):
     assert copy["diagram"]["blocks"][0]["parameters"]["lengthX"] == 3.5
     for file in obj.parent.iterdir():
         assert (tmp_path / "copy/形状" / file.name).read_bytes() == file.read_bytes()
+
+
+def test_editor_prepares_compressed_geometry_for_saved_projects(tmp_path, monkeypatch):
+    store = ProjectStore(tmp_path)
+    app = Flask(__name__)
+    app.register_blueprint(projects.create_projects_blueprint(store))
+    editor = app.test_client()
+    viewer = create_mechanism_app(store, build=False).test_client()
+    ready = Queue()
+
+    def record(file, *, compress):
+        ready.put((file, meshes.viewer_vertices(file, compress=compress)))
+
+    monkeypatch.setattr(projects, "viewer_vertices", record)
+    name = "./Quadcopter_3D_model/Exports/Prop_FL_CW.fbx"
+    created = editor.post("/api/projects", json=dict(parent="", name="rotor", diagram=imported(name)))
+    assert created.status_code == 201
+    file = tmp_path / "rotor" / name
+    path, payload = ready.get(timeout=10)
+    assert path == file
+    assert payload is load_mesh(file).compressed_vertices
+    body, = viewer.get("/api/mechanism?path=rotor").json["bodies"]
+    compressed = viewer.get(body["mesh"], headers={"Accept-Encoding": "gzip"})
+    assert compressed.content_encoding == "gzip" and "Accept-Encoding" in compressed.vary
+    assert compressed.data == payload
+    plain = viewer.get(body["mesh"], headers={"Accept-Encoding": "identity"})
+    assert len(payload) < len(plain.data)
+    assert gzip.decompress(payload) == plain.data
+
+    # Saving a new reference prepares the new geometry, including its material.
+    obj = tmp_path / "rotor" / "panel.obj"
+    obj.write_text("mtllib panel.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl paint\nf 1 2 3\n")
+    paint = obj.with_suffix(".mtl")
+    paint.write_text("newmtl paint\nKd 0 1 0\n")
+    saved = editor.put("/api/projects", json={**created.json, "diagram": imported("./panel.obj")})
+    assert saved.status_code == 200
+    path, green = ready.get(timeout=10)
+    assert path == obj
+    paint.write_text("newmtl paint\nKd 1 0 0\n# red\n")
+    assert editor.get("/api/projects?path=rotor").status_code == 200
+    path, red = ready.get(timeout=10)
+    assert path == obj and red != green
+    assert gzip.decompress(red) == load_mesh(obj).vertices
+
+
+def test_open_does_not_wait_for_import_and_viewer_joins_inflight_work(tmp_path, monkeypatch):
+    store = ProjectStore(tmp_path)
+    saved = store.create("", "model", circuit("Body1"))
+    file = tmp_path / "model" / "panel.obj"
+    file.write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+    store.save("model", imported("./panel.obj"), saved["revision"])
+    file.write_text("v 0 0 0\nv 3.5 0 0\nv 0 1 0\nf 1 2 3\n")
+    app = Flask(__name__)
+    app.register_blueprint(projects.create_projects_blueprint(store))
+    viewer = create_mechanism_app(store, build=False).test_client()
+    started, release, requested = Event(), Event(), Event()
+    imports = []
+    original = meshes._import
+
+    def delayed(path, material):
+        imports.append(path)
+        started.set()
+        assert release.wait(10)
+        return original(path, material)
+
+    def observe_load(path):
+        if started.is_set():
+            requested.set()
+        return load_mesh(path)
+
+    monkeypatch.setattr(meshes, "_import", delayed)
+    monkeypatch.setattr(meshes, "load_mesh", observe_load)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        try:
+            opening = pool.submit(app.test_client().get, "/api/projects?path=model")
+            assert opening.result(timeout=5).status_code == 200
+            assert started.wait(5)
+            viewing = pool.submit(viewer.get, "/api/mechanism?path=model")
+            assert requested.wait(5)
+        finally:
+            release.set()
+        assert viewing.result(timeout=5).json["bodies"][0]["size"][0] == 3.5
+    assert imports == [file]
 
 
 def test_failed_mesh_save_preserves_previous_revision(tmp_path):

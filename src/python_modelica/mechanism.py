@@ -12,7 +12,7 @@ from .blocks.multibody import INTERFACES, JOINT_COEFFICIENTS, POSE, SHAPES, inte
 from .blocks.physical import mechanical_plan, physical_parts
 from .editor import EditorBridge, TabChannel, event_response
 from .i18n import tr
-from .meshes import load_mesh, mesh_blocks, mesh_file, mesh_version, project_meshes
+from .meshes import mesh_blocks, mesh_file, mesh_version, project_meshes, viewer_vertices
 from .projects import ProjectStore
 from .validation import validate_camera
 from .simulations.contact import contact_shapes
@@ -244,7 +244,12 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
     def vertices():
         folder = store._directory(request.args.get("path"))
         file = mesh_file(folder, request.args.get("file"))
-        return Response(load_mesh(file).vertices, mimetype="application/octet-stream")
+        compress = request.accept_encodings.best_match(["gzip", "identity"]) == "gzip"
+        response = Response(viewer_vertices(file, compress=compress), mimetype="application/octet-stream")
+        if compress:
+            response.content_encoding = "gzip"
+        response.vary.add("Accept-Encoding")
+        return response
 
     @api.get("")
     def scene():

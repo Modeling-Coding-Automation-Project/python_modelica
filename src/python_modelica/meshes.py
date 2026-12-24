@@ -1,12 +1,14 @@
 """Project-local Body geometry in metres, with the model's frame origin preserved."""
 
 from dataclasses import dataclass
-from functools import lru_cache
+from functools import cached_property, lru_cache
+import gzip
 from itertools import count
 import json
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
+from threading import Lock
 
 import numpy as np
 
@@ -40,12 +42,14 @@ def _local(folder: Path, key: Path) -> Path:
     return path
 
 
-def example_mesh_paths(folder: Path) -> dict[str, str]:
+def example_mesh_paths(folder: Path | None) -> dict[str, str]:
     """Keep the aircraft and its four blades together without replacing local files."""
     assets = list((_EXAMPLES / _EXPORTS).glob("*.fbx"))
     for index in count(1):
         directory = _EXPORTS if index == 1 else _EXPORTS.with_name(f"Exports_{index}")
         for asset in assets:
+            if folder is None:
+                continue
             local = _local(folder, directory / asset.name)
             if local.exists() and (local.stat().st_size != asset.stat().st_size
                                    or local.read_bytes() != asset.read_bytes()):
@@ -119,6 +123,12 @@ class Mesh:
     vertices: bytes
     version: str
 
+    @cached_property
+    def compressed_vertices(self) -> bytes:
+        # Only the viewer needs this representation. Its lifetime follows
+        # the decoded mesh, including invalidation on OBJ material changes.
+        return gzip.compress(self.vertices, compresslevel=1, mtime=0)
+
     @property
     def positions(self):
         """Read-only XYZ view of the interleaved WebGL triangles in metres."""
@@ -138,13 +148,28 @@ def mesh_version(path: Path):
     return material, tuple(stamps)
 
 
+@lru_cache(maxsize=16)
+def _mesh_lock(path: Path):
+    # lru_cache alone permits concurrent misses for the same file.
+    return Lock()
+
+
 def load_mesh(path: Path) -> Mesh:
     try:
-        return _read_mesh(path, *mesh_version(path))
+        with _mesh_lock(path):
+            return _read_mesh(path, *mesh_version(path))
     except ImportError as error:
         raise ValueError(tr("server.meshDependency")) from error
     except (OSError, ValueError, RuntimeError, IndexError, OverflowError, TypeError, FloatingPointError) as error:
         raise ValueError(tr("server.meshFile", name=path.name)) from error
+
+
+def viewer_vertices(path: Path, *, compress: bool) -> bytes:
+    mesh = load_mesh(path)
+    if not compress:
+        return mesh.vertices
+    with _mesh_lock(path):
+        return mesh.compressed_vertices
 
 
 def _import(path, material):
