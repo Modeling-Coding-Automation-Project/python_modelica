@@ -20,16 +20,16 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     assert page.context.pages == [page]
     expect(page.locator("#menu")).to_be_hidden()
     expect(dialog.locator("h3")).to_have_text(
-        ["電気", "三相交流", "熱", "並進運動", "回転運動", "マルチボディ", "複合"])
+        ["電気", "三相交流", "熱", "並進運動", "回転運動", "マルチボディ"])
     expect(dialog.locator(".electrical-examples strong")).to_have_text(
         ["交流電源の直列RLC回路", "昇圧コンバータ", "三相電圧形インバータ", "LLC共振コンバータ", "サイリスタによるAC-DC変換",
          "ステッピングモーターの制御"])
     expect(dialog.locator(".threePhase-examples strong")).to_have_text(
         ["PMSMの回転数制御", "BLDC 速度制御", "誘導電動機の回転数制御", "三相マトリックスコンバータ", "IEEE 39 母線システム"])
-    expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却"])
-    expect(dialog.locator(".composite-examples strong")
-           ).to_have_text(["ヒートシンク", "回転型倒立振子"])
-    expect(dialog.locator(".example-nav:visible")).to_have_count(2)
+    expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却", "ヒートシンク"])
+    expect(dialog.locator(".multibody-examples strong")).to_have_text(
+        ["直方体の落下と衝突", "二重振子", "四節リンク", "マルチコプターの制御", "回転型倒立振子"])
+    expect(dialog.locator(".example-nav:visible")).to_have_count(3)
     for name, title, count in [
         ("rlc", "交流電源の直列RLC回路", 5), ("boost", "昇圧コンバータ", 8),
         ("three_phase_inverter", "三相電圧形インバータ", 27),
@@ -41,11 +41,10 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("induction_motor_speed_control", "誘導電動機の回転数制御", 10),
         ("three_phase_matrix_converter", "三相マトリックスコンバータ", 28),
         ("ieee_39_bus", "IEEE 39 母線システム", 75),
-        ("cooling", "物体の冷却", 4),
+        ("cooling", "物体の冷却", 4), ("heatsink", "ヒートシンク", 8),
         ("mass_spring", "質量とバネの振動", 5), ("torsional_spring", "回転軸のねじり振動", 5),
         ("box_drop", "直方体の落下と衝突", None), ("double_pendulum", "二重振子", None),
         ("four_bar", "四節リンク", None), ("multicopter", "マルチコプターの制御", None),
-        ("heatsink", "ヒートシンク", 8),
         ("rotary_inverted_pendulum", "回転型倒立振子", None),
     ]:
         card = dialog.locator(f"[data-example={name}]")
@@ -72,10 +71,10 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "AC Series RLC Circuit", "Boost Converter", "Three-Phase Voltage Source Inverter", "LLC Resonant Converter",
         "Thyristor AC-DC Converter", "Stepper Motor Control",
         "PMSM Speed Control", "BLDC Speed Control", "Induction Motor Speed Control", "Three-Phase Matrix Converter",
-        "IEEE 39-Bus System", "Cooling an Object",
+        "IEEE 39-Bus System", "Cooling an Object", "Heat Sink",
         "Mass–Spring Oscillator", "Torsional Oscillator",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control",
-        "Heat Sink", "Rotary Inverted Pendulum",
+        "Rotary Inverted Pendulum",
     ])
     page.keyboard.press("Escape")
     expect(page.locator("#dialog")).to_be_hidden()
@@ -96,7 +95,7 @@ def test_example_categories_stack_and_scroll_inside_the_dialog(page, width):
         assert below["y"] >= above["y"] + above["height"]
 
     first = dialog.locator("[data-example=rlc]")
-    last_row = dialog.locator(".composite-examples")
+    last_row = dialog.locator(".multibody-examples")
     expect(first).to_be_in_viewport(ratio=0.99)
     expect(last_row).not_to_be_in_viewport()
     first.hover()
@@ -127,7 +126,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     dialog.locator("#examples-lang-toggle").click()
     dialog.locator("[data-lang=en]").click()
     expect(search).to_have_accessible_name("Search example titles")
-    expect(headings).to_have_text(["composite"])
+    expect(headings).to_have_text(["Thermal"])
     expect(titles).to_have_text(["Heat Sink"])
     expect(dialog.get_by_role("status")).to_be_hidden()
     search.fill("mass-spring")
@@ -139,7 +138,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(headings).to_have_count(0)
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
-    expect(headings).to_have_count(7)
+    expect(headings).to_have_count(6)
     expect(titles).to_have_count(20)
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
@@ -150,7 +149,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(page.locator("[data-setting=end_time]")).to_have_value("60")
     page.click("[data-action=examples]")
     expect(search).to_have_value("")
-    expect(headings).to_have_count(7)
+    expect(headings).to_have_count(6)
 
 
 def test_example_search_resets_the_scrolled_row_and_recalculates_arrows(page):
@@ -179,9 +178,9 @@ def test_example_arrows_slide_only_when_the_row_overflows(page):
     cards = row.locator("[data-example]")
     previous = row.locator("[data-slide=previous]")
     following = row.locator("[data-slide=next]")
-    expect(cards).to_have_count(4)
+    expect(cards).to_have_count(5)
     expect(previous).to_be_hidden()
-    expect(following).to_be_hidden()
+    expect(following).to_be_visible()
     assert cards.first.bounding_box()["y"] == cards.last.bounding_box()["y"]
     page.set_viewport_size({"width": 414, "height": 740})
     row.scroll_into_view_if_needed()
@@ -200,7 +199,7 @@ def test_example_arrows_slide_only_when_the_row_overflows(page):
         expect(cards.nth(i)).to_be_in_viewport(ratio=0.99)
     expect(previous).to_be_hidden()
     expect(cards.first).to_be_in_viewport(ratio=0.99)
-    page.set_viewport_size({"width": 1280, "height": 800})
+    page.set_viewport_size({"width": 1600, "height": 800})
     expect(following).to_be_hidden()
     expect(cards.last).to_be_in_viewport(ratio=0.99)
     page.click("#cancel-x")
@@ -490,7 +489,7 @@ def test_multicopter_example_reopens_shared_propeller_drives(page, server):
 def test_rotary_inverted_pendulum_preserves_subsystems_and_controller(page, server):
     page.click("[data-action=examples]")
     page.locator("#example-search").fill("倒立")
-    card = page.locator(".composite-examples .example-card:visible")
+    card = page.locator(".multibody-examples .example-card:visible")
     expect(card.locator("strong")).to_have_text("回転型倒立振子")
     expect(card.locator("img")).to_be_visible()
     card.click()

@@ -612,7 +612,6 @@ dialog:has(#examples) .dialog-heading .search { display: flex; max-width: 360px;
 #examples .rotational-examples { --accent: var(--rotation) }
 #examples .threePhase-examples { --accent: var(--three-phase) }
 #examples .multibody-examples { --accent: var(--multibody) }
-#examples .composite-examples { --accent: #6751ac }
 #examples h3 { display: flex; align-items: center; font-size: 15px; gap: 8px; margin-bottom: 9px }
 #examples h3 .icon { color: var(--accent); stroke-width: 2 }
 .example-row { display: flex; align-items: center; gap: 4px }
@@ -651,9 +650,6 @@ dialog:has(#examples) .dialog-heading .search { display: flex; max-width: 360px;
 }
 .multibody-examples .example-card > svg {
   background: radial-gradient(#eadccb .85px, transparent 1px) 50% 50%/14px 14px, #fcf8f3;
-}
-.composite-examples .example-card > svg {
-  background: radial-gradient(#e4dcf4 .85px, transparent 1px) 50% 50%/14px 14px, #f9f7fd;
 }
 .example-card strong { padding: 11px 12px; overflow: hidden; text-overflow: ellipsis }
 .example-card .block-value { display: none }

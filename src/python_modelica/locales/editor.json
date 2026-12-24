@@ -451,7 +451,6 @@
   "editor.example.title": {"ja": "例を選択", "en": "Choose an example"},
   "editor.example.search": {"ja": "例のタイトルを検索", "en": "Search example titles"},
   "editor.example.noResults": {"ja": "該当する例がありません。", "en": "No matching examples."},
-  "editor.example.composite": {"ja": "複合", "en": "composite"},
   "editor.example.rlc": {"ja": "交流電源の直列RLC回路", "en": "AC Series RLC Circuit"},
   "editor.example.boost": {"ja": "昇圧コンバータ", "en": "Boost Converter"},
   "editor.example.llc": {"ja": "LLC共振コンバータ", "en": "LLC Resonant Converter"},

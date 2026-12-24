@@ -107,7 +107,7 @@
 
 ## 回転型倒立振子を直立させる
 
-**Example → 複合 → [回転型倒立振子](../../src/python_modelica/examples/rotary_inverted_pendulum.json)** を選びます。サブシステム `DCMotorModel` は電圧源と DC モータ、`PendulumModel` はアームと振子を含みます。振子は真上を 0° とし、回転ジョイント `Pivot` の初期角度は 10° です。
+**Example → マルチボディ → [回転型倒立振子](../../src/python_modelica/examples/rotary_inverted_pendulum.json)** を選びます。サブシステム `DCMotorModel` は電圧源と DC モータ、`PendulumModel` はアームと振子を含みます。振子は真上を 0° とし、回転ジョイント `Pivot` の初期角度は 10° です。
 
 5 ms ごとにアーム `Arm` と振子 `Pivot` の角度 `phi` と角速度 `w` を読み取ります。外側の PID がアームを 0° に戻すための振子の目標角度を ±12° の範囲で計算し、内側の PID が目標角度に追従するための電圧を ±12 V の範囲で `DCMotorModel.Drive.V` に書き込みます。
 

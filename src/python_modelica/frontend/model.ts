@@ -32,7 +32,6 @@ export const domainCategories = {
   translational: 'Translational', rotational: 'Rotational', multibody: 'MultiBody',
 };
 export type Domain = keyof typeof domainCategories;
-export type ExampleCategory = Domain | 'composite';
 export interface Wire { id: string; from: Terminal; to: Terminal; points?: Point[] }
 export interface Settings {
   time_step: number;
@@ -72,7 +71,7 @@ export interface Component {
 export const config: {
   catalog: Component[];
   keywords: string[];
-  examples: Record<string, { domain: ExampleCategory; diagram: RootDiagram; hasScreenshot: boolean }>;
+  examples: Record<string, { domain: Domain; diagram: RootDiagram; hasScreenshot: boolean }>;
   maxBytes: number;
   settings: Settings;
   viewerPort: number;

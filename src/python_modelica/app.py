@@ -104,11 +104,10 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             ("induction_motor_speed_control", "threePhase"),
             ("three_phase_matrix_converter", "threePhase"),
             ("ieee_39_bus", "threePhase"),
-            ("cooling", "thermal"),
+            ("cooling", "thermal"), ("heatsink", "thermal"),
             ("mass_spring", "translational"), ("torsional_spring", "rotational"),
             ("box_drop", "multibody"), ("double_pendulum", "multibody"), ("four_bar", "multibody"),
-            ("multicopter", "multibody"),
-            ("heatsink", "composite"), ("rotary_inverted_pendulum", "composite"),
+            ("multicopter", "multibody"), ("rotary_inverted_pendulum", "multibody"),
         )
     }
 

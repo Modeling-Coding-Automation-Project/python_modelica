@@ -1,6 +1,6 @@
 import { bounds, draw } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
-import { config, Diagram, ExampleCategory, RootDiagram } from './model.js';
+import { config, Diagram, Domain, domainCategories, RootDiagram } from './model.js';
 import { $, dialog, escape, icon, modal } from './ui.js';
 
 function diagramThumbnail(diagram: Diagram) {
@@ -23,16 +23,17 @@ function thumbnail(name: string) {
   </button>`;
 }
 
-function arrow(direction: 'previous' | 'next', domain: ExampleCategory) {
+function arrow(direction: 'previous' | 'next', domain: Domain) {
   const key = 'editor.example.' + direction;
   return `<button type="button" class="example-nav" data-slide="${direction}" hidden
     aria-controls="examples-${domain}" aria-label="${t(key)}" data-i18n-aria-label="${key}">
     ${icon('right')}</button>`;
 }
 
-function section(domain: ExampleCategory, symbol: string, label: string) {
+function section(domain: Domain, symbol: string) {
   const names = Object.keys(config.examples).filter(name => config.examples[name].domain === domain);
   if (!names.length) return '';
+  const label = 'editor.category.' + domainCategories[domain];
   return `<section class="${domain}-examples" aria-labelledby="heading-${domain}">
     <h3 id="heading-${domain}">${icon(symbol)}<span data-i18n="${label}">${t(label)}</span></h3>
     <div class="example-row">
@@ -96,13 +97,12 @@ export function openExamples(insert: (diagram: RootDiagram) => void) {
   const search = $<HTMLInputElement>('#example-search');
   search.value = '';
   modal(t('editor.example.title'), `<div id="examples">
-    ${section('electrical', 'bolt', 'editor.category.Electrical')}
-    ${section('threePhase', 'threePhase', 'editor.category.ThreePhase')}
-    ${section('thermal', 'thermometer', 'editor.category.Thermal')}
-    ${section('translational', 'translation', 'editor.category.Translational')}
-    ${section('rotational', 'rotate', 'editor.category.Rotational')}
-    ${section('multibody', 'box', 'editor.category.MultiBody')}
-    ${section('composite', 'blocks', 'editor.example.composite')}
+    ${section('electrical', 'bolt')}
+    ${section('threePhase', 'threePhase')}
+    ${section('thermal', 'thermometer')}
+    ${section('translational', 'translation')}
+    ${section('rotational', 'rotate')}
+    ${section('multibody', 'box')}
     <p role="status" hidden data-i18n="editor.example.noResults">${t('editor.example.noResults')}</p>
   </div>`);
   const gallery = $('#examples');
