@@ -1,0 +1,283 @@
+"""Refresh catalog tables in the Japanese block reference.
+
+Run python bin/block_reference.py from the repository. Each Markdown file's
+text after the equations heading is hand-written and stays intact. To add a
+block, create its Markdown file with that heading and its equations first.
+"""
+
+import argparse
+import os
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+os.environ["PYTHON_MODELICA_LANG"] = "ja"
+
+from src.python_modelica.blocks import liquid, multibody, power
+from src.python_modelica.blocks.electrical import (
+    AC_MOTOR_STATES, CATALOG, PORT, SUBSYSTEM, electrical_model,
+)
+from src.python_modelica.i18n import messages
+from src.python_modelica.simulations.results import _signals
+
+
+BASE = ROOT / "documents/reference"
+EQUATIONS = "## 内部の物理方程式"
+CATEGORIES = {
+    ("Thermal", "Sources"): "ThermalSources",
+    ("Mechanics", "Components"): "MechanicalComponents",
+    ("Mechanics", "Sources"): "MechanicalSources",
+    ("MultiBody", "Sources"): "MechanicalSources",
+    ("IsothermalLiquid", "Sources"): "LiquidSources",
+    ("ThermalLiquid", "Sources"): "LiquidSources",
+    ("TwoPhaseFluid", "Sources"): "LiquidSources",
+}
+# Connection variables belong to a port. Result keys often denote a difference
+# between two ports, a net effort, or a stream value and are listed separately.
+DOMAINS = {
+    "electrical": ("電気", "電位 [V]", "電流 [A]"),
+    "threePhase": ("三相交流", "各相の電位 [V]", "各相の電流 [A]"),
+    "thermal": ("熱", "温度 [K]", "熱流量 [W]"),
+    "translational": ("並進運動", "位置 [m]、速度 [m/s]", "力 [N]"),
+    "rotational": ("回転運動", "角度 [rad]、角速度 [rad/s]", "トルク [N·m]"),
+    "multibody": ("マルチボディ", "位置 [m]、姿勢（単位クオータニオン）", "力 [N]、トルク [N·m] の各3成分"),
+    "isothermalLiquid": ("等温液体", "ゲージ圧 [Pa]", "体積流量 [m³/s]"),
+    "thermalLiquid": ("熱液体", "ゲージ圧 [Pa]", "体積流量 [m³/s]、エンタルピー流量 [W]"),
+    "twoPhaseFluid": ("二相流体", "絶対圧 [Pa]、比内部エネルギー [J/kg]", "質量流量 [kg/s]、エネルギー流量 [W]"),
+}
+RULES = {
+    None: "有限の実数", "positive": "正", "nonnegative": "0 以上",
+    "positiveInteger": "正の整数", "delaySteps": "0 以上の整数",
+    "lineSections": "1～32 の整数", "phaseOrder": "123、132、213、231、312、321",
+    "loadMode": "0 直列、1 並列、2 定格電力", "rlcMode": "0 直列、1 並列",
+    "lineModel": "0 π 形、1 L 形", "steadyState": "0 過渡解析、1 フェーザ解析",
+    "shape": "0 直方体、1 円筒、2 球、3 インポート", "rgb": "0～255 の整数",
+    "control": "0 開、1 閉", "fraction": "0～1", "duty": "0～1", "epsilon": "0～1",
+    "signedFraction": "−1～1",
+    "waterPressure": "1,000～10,000,000 Pa",
+}
+BOUNDS = {
+    "TriangleGenerator": "`Vmin < Vmax`",
+    "Comparator": "`Vns < Vps`、`Vns ≤ Vref ≤ Vps`",
+    "Thyristor": "`vRef < VGT`、`VTM > 0.7 V`",
+    "ZenerDiode": "補正電圧 `B = VZ + SZ (Tj − 298.15)` に対し `B > IZ × ZZ`、`IZ > Goff × B`",
+    "TranslationalHardStop": "`lower < upper`",
+    "RotationalHardStop": "`lower < upper`",
+    **{kind: f"`{lo} < {hi}`" for kind, (lo, hi) in liquid.BOUNDS.items()},
+}
+INITIAL_LIMITS = {
+    "TPChamber": "比エンタルピー `h` は 0 以上です。",
+    "TPReceiverAccumulator": "質量 `M` は正、全内部エネルギー `U` は 0 以上です。",
+    "TLChamber": "絶対温度 `T` は 0 K 以上です。",
+    "TLPipe": "絶対温度 `T` は 0 K 以上です。",
+    "VolumeOpen": "液量は `0 ≤ volume ≤ Vmax` の範囲で指定します。",
+    "CircuitTank": "液量は `0 ≤ volume ≤ Vmax` の範囲で指定します。",
+    "DoubleActingCylinder": "初期位置は `0 ≤ s ≤ strokeLength` の範囲で指定します。",
+}
+
+
+def table(columns, rows):
+    return "\n".join("| " + " | ".join(row) + " |" for row in [columns, ["---"] * len(columns), *rows])
+
+
+def category_names(names):
+    return [messages()["editor.category." + CATEGORIES.get((names[0], name), name)]["ja"] for name in names]
+
+
+def ports(block):
+    kind = block["type"]
+    if kind in ("Port", "Subsystem"):
+        return ("内部端子 `p` と上位の対応端子は同一の接続点です。" if kind == "Port" else
+                "内部の `Port` ごとに外部端子が1つできます。空のサブシステムに端子はありません。") + (
+            "各端子のドメインは接続先に合わせます。同じ接続点ではアクロス変数を共有し、"
+            "スルー変数の和は 0 になります。例えば電気では電位 [V] と電流 [A] が対応します。"
+            "異なるドメインを変換する機能はありません。")
+    pins = block["pinDomains"]
+    groups = dict.fromkeys(pins.values())
+    result = [table(["端子", "ドメイン", "アクロス変数", "スルー変数"], (
+        [", ".join(f"`{pin}`" for pin in pins if pins[pin] == domain), *DOMAINS[domain]] for domain in groups))]
+    if "multibody" in groups:
+        result.append("直接つないだフレームの位置と姿勢は一致し、同じ座標系に換算した力とトルクは接続点で釣り合います。")
+    if "isothermalLiquid" in groups:
+        result.append("接続点で圧力は等しく、体積流量の和は 0 です。各端子で部品へ流れ込む向きを正とします。")
+    if "thermalLiquid" in groups:
+        result.append("接続点ごとに圧力を共有し、流入を正として体積流量とエンタルピー流量の各総和を 0 とします。"
+                      "温度は流れの向きで決まり、合流時は体積流量で重み付けした混合温度を使います。")
+    if "twoPhaseFluid" in groups:
+        result.append("接続点で圧力と混合後の比内部エネルギーを共有します。"
+                      "ブロックへの流入を正として、質量流量とエンタルピー流量はそれぞれ合計が 0 になります。")
+    if "threePhase" in groups:
+        result.append("三相端子は a、b、c の3本を束ねます。各相で接続点の電位を共有し、端子から流入する電流の和を 0 とします。")
+    if kind in AC_MOTOR_STATES and kind != "StepperMotor":
+        result.append("`abc` が各巻線の始端です。終端 `abc2` を開放すると各相の終端を中性点 `n` にまとめます。"
+                      "`abc2` と `n` は同時に接続できません。巻線電圧は始端から終端を引いた値、巻線電流は始端への流入が正です。")
+    if pins.get("p") == "electrical" and pins.get("n") == "electrical" and kind != "IdealOpAmp":
+        result.append("`v = p.v − n.v`、`i = p.i = −n.i` です。電流は `p` から部品に流入する向きが正です。")
+    if list(groups) == ["thermal"]:
+        result.append("`T = p.T − n.T` は温度差、`Q_flow` は `p` から `n` へ流れる向きが正です。" if "n" in pins
+                      else "`T` は `p` の絶対温度、`Q_flow` は `p` から部品に流入する向きが正です。")
+    for domain, pos, speed, force in (("translational", "s", "v", "f"), ("rotational", "phi", "w", "tau")):
+        if domain not in groups:
+            continue
+        if kind in ("Mass", "Inertia"):
+            result.append(f"両端は一体で動きます。`{pos}` と `{speed}` は両端に共通、`{force} = p.{force} + n.{force}` です。")
+        elif pins.get("n") == domain:
+            result.append(f"`{pos}` と `{speed}` は `p` から `n` の値を引いた相対量です。`{force} = p.{force} = −n.{force}` です。")
+        elif kind in AC_MOTOR_STATES or kind == "DCMotor":
+            rotor, case = ("flange", "support") if kind == "DCMotor" else ("R", "C")
+            result.append(f"`phi` と `w` はケース `{case}` に対する回転軸 `{rotor}` の角度と角速度です。"
+                          "`tau` は軸を通して外部からモータに作用するトルクです。")
+    return "\n\n".join(result)
+
+
+def parameters(block):
+    kind = block["type"]
+    if kind == "Subsystem":
+        return ("物理パラメータはありません。名前とタイプ（ノーマル／ライブラリ）を設定します。"
+                "ライブラリ名 `library` はプロジェクトからの相対パスです。例えば `./PWM_Low` は "
+                "`PWM_Low/diagram.json` を参照します。")
+    if kind == "Port":
+        return "物理パラメータはありません。名前と接続ドメインを設定できます。端子の向きは回転操作で変更します。"
+    if not block["parameters"]:
+        return "設定する物理パラメータはありません。"
+
+    def row(p):
+        unit = p["unit"] or "—"
+        if p["displayUnit"] != p["unit"]:
+            unit += f"（入力は {p['displayUnit']}）"
+        return [f"`{p['name']}`", p["label"], unit, str(p["default"]), RULES[p.get("validation")]]
+
+    result = [table(["キー", "意味", "内部単位", "既定値", "設定範囲"], map(row, block["parameters"]))]
+    if limits := BOUNDS.get(electrical_model(kind)):
+        result.append("組み合わせの条件は " + limits + " です。")
+    if kind in power.LINES:
+        result.append("`R` と `L` の少なくとも一方を正にします。")
+    if kind in power.RLC:
+        result.append("直列・並列では `R`、`L`、`C` のうち少なくとも1つを正にし、0 の素子を省きます。"
+                      + ("定格電力指定では `P` と `Q` の両方を 0 にはできません。" if kind in power.LOADS else ""))
+    if any(p["name"] == "nx" for p in block["parameters"]):
+        result.append("軸ベクトルはゼロ以外を指定します。" + ("2軸を平行にすることはできません。" if kind == "Universal" else ""))
+    if kind == "Body":
+        result.append("慣性テンソルは重心まわりの対称正定値行列です。直方体は各辺の長さ、円筒は底面の2直径と高さ、球は3軸の直径を指定します。"
+                      "インポート時は `mesh` にプロジェクトからの相対パス（OBJ、mm 単位の STL、FBX、GLB）を指定します。")
+    return "\n\n".join(result)
+
+
+def signal_label(kind, key, unit):
+    if unit == "m/s":
+        return "速度" + key[1:].upper()
+    if unit == "rad/s":
+        return "角速度" + key[1:].upper()
+    if unit == "rad":
+        return "角度" + key[3:]
+    if unit == "m" and key.startswith(("s", "x", "y", "z")):
+        return "位置" + key.lstrip("s").upper()
+    if key == "T" and unit == "K":
+        return "温度差" if kind in ("TemperatureSource", "HeatFlowRateSource", "ThermalResistance",
+                                    "ConductiveHeatTransfer", "ConvectiveHeatTransfer", "RadiativeHeatTransfer") else "温度"
+    special = {"i": "電流", "v": "電圧", "f": "力", "tau": "トルク", "q": "姿勢クオータニオン",
+               "vIn": "入力電圧", "iDivider": "分圧電流", "Q_flow": "熱流量"}
+    if key in special:
+        return special[key]
+    if kind == "TransmissionLine" or kind == "ThreePhaseTransmissionLine" and not key.endswith("2"):
+        key = "line_" + key
+    if kind == "DeltaConnectedLoad" and key in ("va", "vb", "vc"):
+        key = "delta_" + key
+    if kind.startswith("TP") and key in ("pA", "pB"):
+        key = "absolute_" + key
+    return messages()["editor.controller." + key]["ja"]
+
+
+def signals(block):
+    kind = block["type"]
+    if kind in ("Port", "Subsystem"):
+        return ""
+    initial = {} if kind == "ContactForce" else block["initial"]
+    rows = []
+    for signal in _signals([{"name": kind, "type": kind}]):
+        key = signal["quantity"]
+        label = signal_label(kind, key, signal["unit"])
+        if signal.get("difference") and signal["unit"] in ("m", "m/s", "rad", "rad/s"):
+            label = "相対" + label
+        if key == "q":
+            label += "（qw, qx, qy, qz）"
+            value = ", ".join(str(initial[k]) for k in multibody.QUATERNION)
+        else:
+            value = str(initial.get(key, "—"))
+        rows.append([f"`{key}`", label, signal["unit"] or "—", value])
+    if not rows:
+        return ""
+    result = ["## 記録する物理量と初期値",
+              table(["変数", "意味", "内部単位", "初期値の既定値"], rows)]
+    if initial:
+        result.append("初期値は独立な状態変数に使います。接続条件や代数式で決まる量は初期時刻にも計算されます。")
+    if kind in INITIAL_LIMITS:
+        result.append(INITIAL_LIMITS[kind])
+    if "qw" in initial:
+        result.append("姿勢 `q` はスカラー成分を先頭とする4成分の組です。長さが 0 の値は指定できません。計算時に単位長さに正規化します。")
+    return "\n\n".join(result)
+
+
+def references():
+    sections = ["# ブロックリファレンス", "[ドキュメント一覧](../README.md) · [回路図の JSON 形式](diagram-format.md) · "
+                "[方程式の導出](physical-equations.md)",
+                "ライブラリの順に並べています。名前を選ぶと、端子の役割、変数の符号と単位、パラメータ、内部の式を確認できます。"
+                "ファイル名は `diagram.json` の `type` と同じです。",
+                "アクロス変数は同じ接続点で共有する量、スルー変数は接続点で収支をとる量です。"
+                "表の既定値は内部単位で示します。プロパティ欄の角度と角速度には deg と deg/s を使います。"
+                "単位欄の「—」は無次元、初期値欄の「—」は初期値の指定がないことを表します。"]
+    current = None
+    links = []
+    for block in [*CATALOG, PORT, SUBSYSTEM]:
+        kind = block["type"]
+        parts = block["modelicaClass"].split(".")[1:-1]
+        family, *names = category_names(parts)
+        path = BASE.joinpath("blocks", *parts, kind + ".md")
+        label = messages()["editor.block." + kind]
+        title = label["ja"] + ("（" + label["en"] + "）" if label["ja"] != label["en"] else "")
+        if current != parts:
+            if links:
+                sections.append("\n".join(links))
+            if current is None or current[0] != parts[0]:
+                sections.append("## " + family)
+            sections.append("### " + " → ".join(names))
+            current, links = parts, []
+        links.append(f"- [{title}]({path.relative_to(BASE).as_posix()})")
+        up = "../" * (len(parts) + 1)
+        nav = f"[ブロック一覧]({up}blocks.md) → " + " → ".join([family, *names])
+        text = [f"# {title}", nav, f"`{block['modelicaClass']}`", "## ポートと変数",
+                ports(block), "## パラメータ", parameters(block), signals(block), EQUATIONS]
+        yield path, "\n\n".join(field for field in text if field)
+    sections.append("\n".join(links))
+    yield BASE / "blocks.md", "\n\n".join(sections)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="check coverage and tables without writing")
+    args = parser.parse_args()
+    obsolete = set((BASE / "blocks").rglob("*.md"))
+    failures = []
+    for path, text in references():
+        obsolete.discard(path)
+        previous = path.read_text(encoding="utf-8") if path.is_file() else ""
+        if path.parent != BASE:
+            equations = previous.partition(EQUATIONS)[2].strip()
+            if not equations:
+                failures.append(f"Missing equations in {path}")
+                continue
+            text += "\n\n" + equations
+        text += "\n"
+        if text != previous:
+            if args.check:
+                failures.append(f"Out of date: {path}")
+            else:
+                path.write_text(text, encoding="utf-8")
+    failures.extend(f"Unknown block: {path}" for path in sorted(obsolete))
+    if failures:
+        raise SystemExit("\n".join(failures))
+
+
+if __name__ == "__main__":
+    main()

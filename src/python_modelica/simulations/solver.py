@@ -16,7 +16,8 @@ from sympy.core.function import AppliedUndef
 from sympy.printing.numpy import NumPyPrinter
 from sympy.solvers.solveset import NonlinearError
 
-from ..blocks import power, thermal_liquid
+from ..blocks import power, thermal_liquid, two_phase
+from ..blocks.two_phase_flow import two_phase_network, two_phase_receiver
 from ..blocks.diode import ideal_diode_gap, ideal_diode_pair, zener_current
 from ..blocks.diode_symbolic import (
     _IdealDiodeGap, _IdealDiodePair, _InverseExp, _LimitedExp, _diode_laws, _inverse_exp, _limited_exp,
@@ -205,6 +206,8 @@ def _parameter_values(parameters):
             value = part.pop(key)
             if type(value) not in (int, float) or not math.isfinite(value):
                 raise ValueError(tr("server.finiteVariable", name=name, field=key))
+            if kind in two_phase.STORAGE:
+                two_phase.validate_initial(name, key, value)
             if (kind == "ThermalMass" or kind in thermal_liquid.STORAGE) and key == "T" and value < 0:
                 raise ValueError(tr("server.absoluteTemperature", name=name))
             if kind not in FRAME_VARIABLES:
@@ -415,7 +418,7 @@ def _lower_delays(equations, values):
 
 def _is_thermal(function):
     name = function.func.__name__
-    return name.endswith(("_T", "_Q_flow", "_filtered")) or bool(re.fullmatch(r"theta[0-9]+", name))
+    return name.endswith(("_T", "_Q_flow", "_filtered", "_h", "_U", "_M")) or bool(re.fullmatch(r"theta[0-9]+", name))
 
 
 def _components(variables, links):
@@ -576,6 +579,7 @@ def _compile(equations, parameters, ports, motors, settings):
     # Give CSE plain symbols, including where a state appears in several outputs.
     inputs = {state: sp.Dummy(real=True) for state in (*states, *drives, *ports, *_motor_inputs(motors))}
     modules = [{"_Pulse": pulse_level, "_Triangle": triangle_level, "_ComparatorInput": comparator_input,
+                "_TPNetwork": two_phase_network, "_TPReceiver": two_phase_receiver, "_TPAt": getitem,
                 "_TLStreams": thermal_liquid.stream_temperatures, "_TLAt": getitem,
                 "_LiquidFlow": liquid_flow, "_LiquidBalance": liquid_balance, "_LiquidAt": getitem,
                 "_IGBTCurrent": igbt_current, "_SwitchingGaps": semiconductor_gaps, "_GapAt": getitem,
@@ -813,6 +817,7 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
     printer = NumPyPrinter({"user_functions": {
         "_Pulse": "pulse_level",
         "_Triangle": "triangle_level",
+        "_TPNetwork": "two_phase_network", "_TPReceiver": "two_phase_receiver",
         "_TLStreams": "stream_temperatures",
         "_LiquidFlow": "liquid_flow", "_LiquidBalance": "liquid_balance",
         "_ComparatorInput": "comparator_input",
@@ -929,7 +934,7 @@ def _signal_domains(parameters, controller):
         motor = kind == "DCMotor" or kind in AC_MOTOR_MEASUREMENTS
         if kind in _HEAT_OUTPUTS or motor or kind in INTERFACES:
             bridges.update(signals)
-        if kind == "TLChamber" and data._heat_connected:
+        if (kind == "TLChamber" or kind in two_phase.STORAGE) and data._heat_connected:
             coupled.update(pins.values())
         if kind in _HEAT_OUTPUTS:
             # The loss filter integrates the electrical power. With a lag or
@@ -1133,7 +1138,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         delays=delays, delay_temps=delay_temps, delay_inputs=inputs,
         radiation=any(expr.has(_RadiationTemperatures) for expr in expressions),
         liquid=bool({"_LiquidFlow", "_LiquidBalance"} & functions),
-        streams="_TLStreams" in functions,
+        streams="_TLStreams" in functions, two_phase="_TPNetwork" in functions,
         fixed_zeros=tuple(p.name for p in fixed), diode_functions=diode_functions,
         states=list(zip(state_members, start.tolist())), state_names=tuple(state_names),
         output_names=tuple(output_names),

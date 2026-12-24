@@ -1,0 +1,291 @@
+# ブロックリファレンス
+
+[ドキュメント一覧](../README.md) · [回路図の JSON 形式](diagram-format.md) · [方程式の導出](physical-equations.md)
+
+ライブラリの順に並べています。名前を選ぶと、端子の役割、変数の符号と単位、パラメータ、内部の式を確認できます。ファイル名は `diagram.json` の `type` と同じです。
+
+アクロス変数は同じ接続点で共有する量、スルー変数は接続点で収支をとる量です。表の既定値は内部単位で示します。プロパティ欄の角度と角速度には deg と deg/s を使います。単位欄の「—」は無次元、初期値欄の「—」は初期値の指定がないことを表します。
+
+## 電気
+
+### アナログ → 基本素子
+
+- [グラウンド（Ground）](blocks/Electrical/Analog/Basic/Ground.md)
+- [抵抗（Resistor）](blocks/Electrical/Analog/Basic/Resistor.md)
+- [キャパシタ（Capacitor）](blocks/Electrical/Analog/Basic/Capacitor.md)
+- [インダクタ（Inductor）](blocks/Electrical/Analog/Basic/Inductor.md)
+- [送電路（Transmission Line）](blocks/Electrical/Analog/Basic/TransmissionLine.md)
+- [変圧器（Transformer）](blocks/Electrical/Analog/Basic/Transformer.md)
+- [熱出力抵抗（ResistorwithHeat）](blocks/Electrical/Analog/Basic/ResistorWithHeatTransfer.md)
+- [理想ダイオード（Ideal Diode）](blocks/Electrical/Analog/Basic/IdealDiode.md)
+- [理想スイッチ（Ideal Switch）](blocks/Electrical/Analog/Basic/IdealClosingSwitch.md)
+- [理想オペアンプ（Ideal Op Amp）](blocks/Electrical/Analog/Basic/IdealOpAmp.md)
+
+### アナログ → 電源
+
+- [直流電圧源（DC Voltage Source）](blocks/Electrical/Analog/Sources/ConstantVoltage.md)
+- [交流電圧源（AC Voltage Source）](blocks/Electrical/Analog/Sources/SineVoltage.md)
+- [パルス生成器（Pulse Generator）](blocks/Electrical/Analog/Sources/PulseGenerator.md)
+- [三角波生成器（Triangle Generator）](blocks/Electrical/Analog/Sources/TriangleGenerator.md)
+- [直流電流源（DC Current Source）](blocks/Electrical/Analog/Sources/ConstantCurrent.md)
+- [交流電流源（AC Current Source）](blocks/Electrical/Analog/Sources/SineCurrent.md)
+
+### アナログ → 回路
+
+- [コンパレータ（Comparator）](blocks/Electrical/Analog/Circuits/Comparator.md)
+
+### 半導体とコンバータ
+
+- [ダイオード（Diode）](blocks/Electrical/SemiconductorsAndConverters/Diode.md)
+- [熱出力ダイオード（DiodewithHeat）](blocks/Electrical/SemiconductorsAndConverters/DiodeWithHeat.md)
+- [ツェナーダイオード（Zener Diode）](blocks/Electrical/SemiconductorsAndConverters/ZenerDiode.md)
+- [熱出力ツェナーダイオード（Zener DiodewithHeat）](blocks/Electrical/SemiconductorsAndConverters/ZenerDiodeWithHeat.md)
+- [MOSFET](blocks/Electrical/SemiconductorsAndConverters/MOSFET.md)
+- [熱出力MOSFET（MOSFETwithHeat）](blocks/Electrical/SemiconductorsAndConverters/MOSFETWithHeat.md)
+- [IGBT](blocks/Electrical/SemiconductorsAndConverters/IGBT.md)
+- [熱出力IGBT（IGBTwithHeat）](blocks/Electrical/SemiconductorsAndConverters/IGBTWithHeat.md)
+- [サイリスタ（Thyristor）](blocks/Electrical/SemiconductorsAndConverters/Thyristor.md)
+- [熱出力サイリスタ（ThyristorwithHeat）](blocks/Electrical/SemiconductorsAndConverters/ThyristorWithHeat.md)
+
+### サーボ機構
+
+- [DCモータ（DC Motor）](blocks/Electrical/Servomechanisms/DCMotor.md)
+- [ステッピング モーター（Stepper Motor）](blocks/Electrical/Servomechanisms/StepperMotor.md)
+
+## 三相交流
+
+### 基本素子
+
+- [三相接地（Grounded Neutral (Three-Phase)）](blocks/ThreePhase/Basic/GroundedNeutral.md)
+- [相順変換（Phase Permute）](blocks/ThreePhase/Basic/PhasePermute.md)
+- [相分離（Phase Splitter）](blocks/ThreePhase/Basic/PhaseSplitter.md)
+- [Δ結線負荷（Delta-Connected Load）](blocks/ThreePhase/Basic/DeltaConnectedLoad.md)
+- [Y結線負荷（Wye-Connected Load）](blocks/ThreePhase/Basic/WyeConnectedLoad.md)
+- [RLC回路（RLC circuit）](blocks/ThreePhase/Basic/ThreePhaseRLC.md)
+- [送電路（Transmission Line）](blocks/ThreePhase/Basic/ThreePhaseTransmissionLine.md)
+
+### 電源
+
+- [三相交流電圧源（Three-PhaseVoltageSource）](blocks/ThreePhase/Sources/ThreePhaseVoltageSource.md)
+
+### 電気機械
+
+- [PMSM](blocks/ThreePhase/Electromechanical/PMSM.md)
+- [BLDC](blocks/ThreePhase/Electromechanical/BLDC.md)
+- [誘導電動機（Induction Motor）](blocks/ThreePhase/Electromechanical/InductionMotor.md)
+
+## 熱
+
+### 熱伝達 → 熱源
+
+- [温度源（Temperature Source）](blocks/Thermal/HeatTransfer/Sources/TemperatureSource.md)
+- [熱流量源（Heat Flow Rate Source）](blocks/Thermal/HeatTransfer/Sources/HeatFlowRateSource.md)
+
+### 熱伝達 → 熱素子
+
+- [熱伝導（Conductive Heat Transfer）](blocks/Thermal/HeatTransfer/Components/ConductiveHeatTransfer.md)
+- [熱対流（Convective Heat Transfer）](blocks/Thermal/HeatTransfer/Components/ConvectiveHeatTransfer.md)
+- [熱放射（Radiative Heat Transfer）](blocks/Thermal/HeatTransfer/Components/RadiativeHeatTransfer.md)
+- [熱絶縁（Perfect Insulator）](blocks/Thermal/HeatTransfer/Components/PerfectInsulator.md)
+- [熱質量（Thermal Mass）](blocks/Thermal/HeatTransfer/Components/ThermalMass.md)
+- [熱抵抗（Thermal Resistance）](blocks/Thermal/HeatTransfer/Components/ThermalResistance.md)
+- [熱基準点（Thermal Reference）](blocks/Thermal/HeatTransfer/Components/ThermalReference.md)
+
+## 機械
+
+### 並進運動 → 機械素子
+
+- [並進質量（Mass）](blocks/Mechanics/Translational/Components/Mass.md)
+- [並進バネ（Translational Spring）](blocks/Mechanics/Translational/Components/TranslationalSpring.md)
+- [並進ダンパー（Translational Damper）](blocks/Mechanics/Translational/Components/TranslationalDamper.md)
+- [並進慣性（Translational Inerter）](blocks/Mechanics/Translational/Components/TranslationalInerter.md)
+
+### 並進運動 → 拘束と摩擦
+
+- [並進の基準（Translational Reference）](blocks/Mechanics/Translational/Constraints/TranslationalReference.md)
+- [並進端子終端（Translational Free End）](blocks/Mechanics/Translational/Constraints/TranslationalFreeEnd.md)
+- [並進ハードストップ（Translational Hard Stop）](blocks/Mechanics/Translational/Constraints/TranslationalHardStop.md)
+- [並進接触摩擦（Translational Friction）](blocks/Mechanics/Translational/Constraints/TranslationalFriction.md)
+
+### 並進運動 → 駆動源
+
+- [並進力源（Force Source）](blocks/Mechanics/Translational/Sources/ForceSource.md)
+- [並進速度源（Translational Velocity Source）](blocks/Mechanics/Translational/Sources/TranslationalVelocitySource.md)
+
+### 並進運動 → インターフェース
+
+- [並進運動インターフェース（Translational Multibody Interface）](blocks/Mechanics/Translational/Interfaces/TranslationalMultibodyInterface.md)
+
+### 回転運動 → 機械素子
+
+- [回転慣性（Inertia）](blocks/Mechanics/Rotational/Components/Inertia.md)
+- [回転バネ（Rotational Spring）](blocks/Mechanics/Rotational/Components/RotationalSpring.md)
+- [回転ダンパー（Rotational Damper）](blocks/Mechanics/Rotational/Components/RotationalDamper.md)
+- [回転慣性（Rotational Inerter）](blocks/Mechanics/Rotational/Components/RotationalInerter.md)
+
+### 回転運動 → 拘束と摩擦
+
+- [回転の基準（Rotational Reference）](blocks/Mechanics/Rotational/Constraints/RotationalReference.md)
+- [回転端子終端（Rotational Free End）](blocks/Mechanics/Rotational/Constraints/RotationalFreeEnd.md)
+- [回転ハードストップ（Rotational Hard Stop）](blocks/Mechanics/Rotational/Constraints/RotationalHardStop.md)
+- [回転接触摩擦（Rotational Friction）](blocks/Mechanics/Rotational/Constraints/RotationalFriction.md)
+
+### 回転運動 → 駆動源
+
+- [回転トルク源（Torque Source）](blocks/Mechanics/Rotational/Sources/TorqueSource.md)
+- [回転角速度源（Angular Velocity Source）](blocks/Mechanics/Rotational/Sources/AngularVelocitySource.md)
+
+### 回転運動 → インターフェース
+
+- [回転運動インターフェース（Rotational Multibody Interface）](blocks/Mechanics/Rotational/Interfaces/RotationalMultibodyInterface.md)
+
+## マルチボディ
+
+### 駆動源
+
+- [力源（World Force）](blocks/MultiBody/Sources/WorldForce.md)
+- [トルク源（World Torque）](blocks/MultiBody/Sources/WorldTorque.md)
+- [プロペラ力（Propeller Force）](blocks/MultiBody/Sources/PropellerForce.md)
+
+### ジョイント
+
+- [並進ジョイント（Prismatic Joint）](blocks/MultiBody/Joints/Prismatic.md)
+- [回転ジョイント（Revolute Joint）](blocks/MultiBody/Joints/Revolute.md)
+- [円筒ジョイント（Cylindrical Joint）](blocks/MultiBody/Joints/Cylindrical.md)
+- [ユニバーサルジョイント（Universal Joint）](blocks/MultiBody/Joints/Universal.md)
+- [平面ジョイント（Planar Joint）](blocks/MultiBody/Joints/Planar.md)
+- [球面ジョイント（Spherical Joint）](blocks/MultiBody/Joints/Spherical.md)
+
+### 固定変換
+
+- [固定並進（Fixed Translation）](blocks/MultiBody/Transforms/FixedTranslation.md)
+- [固定回転（Fixed Rotation）](blocks/MultiBody/Transforms/FixedRotation.md)
+
+### ボディ
+
+- [ボディ（Body）](blocks/MultiBody/Body/Body.md)
+- [固定（Fixed）](blocks/MultiBody/Body/Fixed.md)
+
+### 接触力
+
+- [接触力（Contact Force）](blocks/MultiBody/ContactForces/ContactForce.md)
+
+## 等温液体
+
+### 圧力源・流量源
+
+- [定圧源（Constant Pressure Source）](blocks/IsothermalLiquid/Sources/ConstPressureSource.md)
+- [定流量源（Constant Volume Flow Source）](blocks/IsothermalLiquid/Sources/ConstVolumeSource.md)
+
+### 基本素子
+
+- [圧力損失（Generic Pressure Loss）](blocks/IsothermalLiquid/Basic/GenericPressureLoss.md)
+- [層流絞り（Laminar Restriction）](blocks/IsothermalLiquid/Basic/LaminarRestriction.md)
+- [薄刃オリフィス（Sharp-Edged Orifice）](blocks/IsothermalLiquid/Basic/SharpEdgedOrifice.md)
+- [急拡大管（Sudden Expansion）](blocks/IsothermalLiquid/Basic/SuddenExpansion.md)
+- [管壁摩擦（Wall Friction）](blocks/IsothermalLiquid/Basic/WallFriction.md)
+
+### 配管
+
+- [配管（Line）](blocks/IsothermalLiquid/Lines/Line.md)
+- [配管（容積なし）（Line Without Volume）](blocks/IsothermalLiquid/Lines/LineNoVolume.md)
+- [分岐・合流（N-Junction）](blocks/IsothermalLiquid/Lines/NJunction.md)
+
+### 容積・タンク
+
+- [開放タンク（Open Tank）](blocks/IsothermalLiquid/Volumes/OpenTank.md)
+- [タンク（Tank）](blocks/IsothermalLiquid/Volumes/Tank.md)
+- [密閉容積（Closed Volume）](blocks/IsothermalLiquid/Volumes/VolumeClosed.md)
+- [開放容積（Open Volume）](blocks/IsothermalLiquid/Volumes/VolumeOpen.md)
+- [回路タンク（Circuit Tank）](blocks/IsothermalLiquid/Volumes/CircuitTank.md)
+- [アキュムレータ（Accumulator）](blocks/IsothermalLiquid/Volumes/Accumulator.md)
+
+### モータ・ポンプ
+
+- [定容量回転変換器（Fixed Displacement Rotary Converter）](blocks/IsothermalLiquid/MotorsPumps/FluidPower2MechRotConst.md)
+- [定容量ポンプ（Constant Displacement Pump）](blocks/IsothermalLiquid/MotorsPumps/ConstantDisplacementPump.md)
+- [負荷感応式圧力補償ポンプ（Pressure-Compensated Load-Sensing Pump）](blocks/IsothermalLiquid/MotorsPumps/PCLSPump.md)
+- [負荷感応式ポンプ（信号制御）（Signal-Controlled Load-Sensing Pump）](blocks/IsothermalLiquid/MotorsPumps/PCLSPumpSignalControlled.md)
+- [油圧モータ（Hydraulic Motor）](blocks/IsothermalLiquid/MotorsPumps/HydraulicMotor.md)
+- [ポンプの機械損失（Mechanical Pump Losses）](blocks/IsothermalLiquid/MotorsPumps/MechanicalPumpLosses.md)
+
+### シリンダ
+
+- [油圧並進変換器（Translational Hydraulic Converter）](blocks/IsothermalLiquid/Cylinders/FluidPower2MechTrans.md)
+- [空気室（Air Chamber）](blocks/IsothermalLiquid/Cylinders/AirChamber.md)
+- [複動シリンダ（Double-Acting Cylinder）](blocks/IsothermalLiquid/Cylinders/DoubleActingCylinder.md)
+- [シリンダクッション（Cylinder Cushion）](blocks/IsothermalLiquid/Cylinders/CylinderCushion.md)
+
+### 弁
+
+- [逆止弁（Check Valve）](blocks/IsothermalLiquid/Valves/CheckValve.md)
+- [リリーフ弁（Relief Valve）](blocks/IsothermalLiquid/Valves/ReliefValve.md)
+- [流路遮断（Open Circuit）](blocks/IsothermalLiquid/Valves/OpenCircuit.md)
+- [シャトル弁（Shuttle Valve）](blocks/IsothermalLiquid/Valves/ShuttleValve.md)
+- [キャビテーション防止リリーフ弁（Anti-Cavitation Relief Valve）](blocks/IsothermalLiquid/Valves/Anticavitation_ReliefValve.md)
+- [後置形圧力補償弁（Post-Compensator Valve）](blocks/IsothermalLiquid/Valves/PostPCValve.md)
+- [カウンタバランス弁（Counterbalance Valve）](blocks/IsothermalLiquid/Valves/CounterbalanceValve.md)
+
+### 方向切換弁
+
+- [4ポート3位置弁（クローズド）（4/3 Closed Center Valve）](blocks/IsothermalLiquid/DirectionalValves/V4_3CC.md)
+- [4ポート3位置弁（回生）（4/3 Regenerative Valve）](blocks/IsothermalLiquid/DirectionalValves/V4_3CCRegenerative.md)
+- [4ポート3位置弁（負荷感応・キャビテーション防止）（4/3 Load-Sensing Anti-Cavitation Valve）](blocks/IsothermalLiquid/DirectionalValves/V4_3CCLSHydAntiCavitation.md)
+- [4ポート3位置弁（オープン）（4/3 Open Center Valve）](blocks/IsothermalLiquid/DirectionalValves/V4_3OC.md)
+- [4ポート3位置弁（中立時 P–T、A–B 接続）（4/3 Valve (P–T, A–B at Center)）](blocks/IsothermalLiquid/DirectionalValves/V4_3OCFloat.md)
+- [4ポート3位置弁（フロート）（4/3 Float Center Valve）](blocks/IsothermalLiquid/DirectionalValves/V4_3Float.md)
+- [4ポート3位置弁（タンデム）（4/3 Tandem Center Valve）](blocks/IsothermalLiquid/DirectionalValves/V4_3OCTandem.md)
+- [6ポート3位置弁（負荷感応）（6/3 Load-Sensing Closed Center Valve）](blocks/IsothermalLiquid/DirectionalValves/V6_3CCLS.md)
+- [6ポート3位置弁（オープン）（6/3 Open Center Valve）](blocks/IsothermalLiquid/DirectionalValves/V6_3OC.md)
+- [オープン式セクショナル弁（並列）（Parallel Open Center Sectional Valve）](blocks/IsothermalLiquid/DirectionalValves/SV6_3OCParallel.md)
+- [オープン式セクショナル弁（直列）（Series Open Center Sectional Valve）](blocks/IsothermalLiquid/DirectionalValves/SV6_3OCSeries.md)
+- [オープン式セクショナル弁（タンデム）（Tandem Open Center Sectional Valve）](blocks/IsothermalLiquid/DirectionalValves/SV6_3OCTandem.md)
+- [クローズド式セクショナル弁（並列）（Parallel Closed Center Sectional Valve）](blocks/IsothermalLiquid/DirectionalValves/SV6_3CCParallel.md)
+
+## 熱液体
+
+### 圧力源・流量源
+
+- [リザーバー（Reservoir）](blocks/ThermalLiquid/Sources/TLReservoir.md)
+- [体積流量源（Volumetric Flow Source）](blocks/ThermalLiquid/Sources/TLFlowSource.md)
+- [ポンプ（Pump）](blocks/ThermalLiquid/Sources/TLPump.md)
+
+### 基本素子
+
+- [流路抵抗（Flow Resistance）](blocks/ThermalLiquid/Basic/TLResistance.md)
+- [バルブ（Valve）](blocks/ThermalLiquid/Basic/TLValve.md)
+
+### 配管
+
+- [配管（Pipe）](blocks/ThermalLiquid/Lines/TLPipe.md)
+
+### 容積・タンク
+
+- [混合タンク（Mixing Tank）](blocks/ThermalLiquid/Volumes/TLChamber.md)
+
+## 二相流体
+
+### 圧力源・流量源
+
+- [リザーバー（Reservoir）](blocks/TwoPhaseFluid/Sources/TPReservoir.md)
+- [質量流量源（Mass Flow Rate Source）](blocks/TwoPhaseFluid/Sources/TPMassFlowSource.md)
+
+### 基本素子
+
+- [流路抵抗（Flow Resistance）](blocks/TwoPhaseFluid/Basic/TPResistance.md)
+- [バルブ（Valve）](blocks/TwoPhaseFluid/Basic/TPValve.md)
+
+### 容積・タンク
+
+- [定質量チャンバー（Constant-Mass Chamber）](blocks/TwoPhaseFluid/Volumes/TPChamber.md)
+- [気液分離タンク（Receiver Accumulator）](blocks/TwoPhaseFluid/Volumes/TPReceiverAccumulator.md)
+
+## ブロック
+
+### ルーティング
+
+- [ポート（Port）](blocks/Blocks/Routing/Port.md)
+
+### サブシステム
+
+- [サブシステム（Subsystem）](blocks/Blocks/Subsystems/Subsystem.md)

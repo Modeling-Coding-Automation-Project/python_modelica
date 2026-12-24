@@ -8,7 +8,7 @@ import unicodedata
 from ..codegen import render_module
 from ..i18n import tr
 from ..meshes import load_mesh, mesh_file
-from . import liquid, power, propeller, thermal_liquid
+from . import liquid, power, propeller, thermal_liquid, two_phase
 from .electrical import (
     AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, electrical_model,
     physical_blocks, python_paths, validate_diagram,
@@ -198,7 +198,7 @@ def _physical_parts(diagram, meshes):
     terminals.update(grounded)
     for part in parts:
         pins = part["pins"]
-        if part["type"] == "TLChamber":
+        if part["type"] == "TLChamber" or part["type"] in two_phase.STORAGE:
             part["heat_connected"] = terminals[pins["heatPort"]] > 1
         elif part["type"] == "PropellerForce":
             part["diameter"] = propeller.diameter(part, parts, models)
@@ -240,9 +240,10 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
     parts, nodes, grounded = _physical_parts(diagram, meshes)
     for part in parts:
         part["model"] = electrical_model(part["type"])
-        if part["domain"] == thermal_liquid.DOMAIN:
-            part["fluid_ports"] = thermal_liquid.PORTS[part["type"]]
-            part["fluid_signals"] = thermal_liquid.SIGNALS[part["type"]]
+        if part["domain"] in (thermal_liquid.DOMAIN, two_phase.DOMAIN):
+            fluid = two_phase if part["domain"] == two_phase.DOMAIN else thermal_liquid
+            part["fluid_ports"] = fluid.PORTS[part["type"]]
+            part["fluid_signals"] = fluid.SIGNALS[part["type"]]
         if part["type"] in liquid.SIGNALS:
             part["liquid_ports"] = liquid.PORTS[part["type"]]
             part["liquid_signals"] = liquid.SIGNALS[part["type"]]
@@ -251,7 +252,15 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
         power.reference_nodes(parts, nodes, grounded)
     groups = _structures(diagram, parts, project_name)
     mechanical, motions = mechanical_plan(parts, nodes)
+    # The heat-port temperature of a two-phase storage is a nonlinear
+    # function of its energy. Directly tying two storage temperatures
+    # together would require differentiating this algebraic constraint.
+    heat_stores = Counter(p["pins"]["heatPort"] for p in parts if "heat_connected" in p)
+    heat_stores.update(p["pins"]["p"] for p in parts if p["type"] == "ThermalMass")
+    heat_conflict = next((p for p in parts if p["type"] in two_phase.STORAGE
+                          and heat_stores[p["pins"]["heatPort"]] > 1), None)
     return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups,
+                         heat_conflict=heat_conflict and repr(tr("server.waterThermalLink", name=heat_conflict["name"])),
                          mechanical=mechanical, motions=motions, grounded_phases=grounded,
                          power_measurements=power.MEASUREMENTS, steady=steady,
                          pressure_conflict=repr(tr("server.liquidPressureConflict")),

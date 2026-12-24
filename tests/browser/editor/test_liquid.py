@@ -55,6 +55,41 @@ def test_thermal_liquid_library_and_terminal_layout(page):
     expect(library.locator("[data-type=TLChamber]")).to_have_text("Mixing Tank")
 
 
+def test_two_phase_fluid_library_and_terminal_layout(page):
+    page.fill("#search", "二相流体")
+    library = page.locator("#two-phase-fluid-blocks")
+    expect(page.locator("#two-phase-fluid .count")).to_have_text("6")
+    assert library.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
+        "Sources", "Basic", "Volumes"]
+    check_liquid_terminals(library)
+    expect(page.locator("[data-initial=M] + span")).to_have_text("kg")
+    expect(page.locator("[data-initial=U] + span")).to_have_text("J")
+    receiver = page.locator("#drawing .block:last-child")
+    for side in ("A", "B"):
+        liquid = receiver.locator(f"[data-pin={side}L]")
+        vapor = receiver.locator(f"[data-pin={side}V]")
+        assert vapor.bounding_box()["y"] < liquid.bounding_box()["y"]
+    expect(receiver.locator("[data-pin=heatPort]")).to_have_attribute("data-domain", "thermal")
+    switch_language(page, "en")
+    expect(page.locator("#two-phase-fluid")).to_contain_text("Two-Phase Fluid")
+    expect(library.locator("[data-type=TPReceiverAccumulator]")).to_have_text("Receiver Accumulator")
+
+
+def test_two_phase_fluid_rejects_thermal_liquid_port_but_connects_heat_port(page, place):
+    boiler = place("TPChamber", 350, 170)
+    expect(page.locator("[data-initial=h] + span")).to_have_text("J/kg")
+    reservoir = place("TLReservoir", 570, 170)
+    boiler.locator("[data-pin=B]").drag_to(reservoir.locator("[data-pin=A]"))
+    expect(page.locator("#toast")).to_contain_text("直接接続できません")
+    expect(page.locator("#drawing .wire")).to_have_count(0)
+    supply = place("TPMassFlowSource", 120, 170)
+    supply.locator("[data-pin=B]").drag_to(boiler.locator("[data-pin=A]"))
+    expect(page.locator("#drawing .wire[data-domain=twoPhaseFluid]")).to_have_count(1)
+    insulator = place("PerfectInsulator", 350, 400)
+    boiler.locator("[data-pin=heatPort]").drag_to(insulator.locator("[data-pin=p]"))
+    expect(page.locator("#drawing .wire[data-domain=thermal]")).to_have_count(1)
+
+
 def test_thermal_liquid_connections_and_heat_port(page, place, server):
     supply = place("TLReservoir", 115, 170)
     page.check("[data-write=temperature]")
@@ -101,6 +136,11 @@ def test_liquid_flow_source_and_controlled_orifice(page, place):
 
 def test_liquid_limits_are_checked_before_saving(page):
     for kind, field, value, error in [
+        ("TPReservoir", "param=pressure", "999", "twoPhasePressure"),
+        ("TPReservoir", "param=pressure", "10000001", "twoPhasePressure"),
+        ("TPChamber", "initial=h", "-1", "nonnegative"),
+        ("TPReceiverAccumulator", "initial=M", "0", "positive"),
+        ("TPReceiverAccumulator", "initial=U", "-1", "nonnegative"),
         ("TLReservoir", "param=temperature", "-1", "nonnegative"),
         ("TLPipe", "initial=T", "-1", "temperature"),
         ("TLChamber", "initial=T", "-1", "temperature"),

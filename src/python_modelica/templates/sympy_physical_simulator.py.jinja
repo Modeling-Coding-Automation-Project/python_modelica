@@ -32,6 +32,9 @@ from src.python_modelica.blocks.diode import {{ diode_functions | join(', ') }}
 {% if radiation %}
 from src.python_modelica.blocks.radiation import radiation_temperatures
 {% endif %}
+{% if two_phase %}
+from src.python_modelica.blocks.two_phase_flow import two_phase_network, two_phase_receiver
+{% endif %}
 {% if streams %}
 from src.python_modelica.blocks.thermal_liquid import stream_temperatures
 {% endif %}

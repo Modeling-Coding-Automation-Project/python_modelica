@@ -20,7 +20,8 @@ t = sp.Symbol("t", real=True)
 {% set interfaces = mechanical | selectattr("pins.frame_b", "defined") | list %}
 {% set heaters = electrical | selectattr("pins.heatPort", "defined") | list %}
 {% set streams = parts | selectattr("domain", "equalto", "thermalLiquid") | list %}
-{% set tanks = streams | selectattr("type", "equalto", "TLChamber") | list %}
+{% set two_phase = parts | selectattr("domain", "equalto", "twoPhaseFluid") | list %}
+{% set tanks = parts | selectattr("heat_connected", "defined") | list %}
 {% set pulses = parts | selectattr("type", "equalto", "PulseGenerator") | list %}
 {% set triangles = parts | selectattr("type", "equalto", "TriangleGenerator") | list %}
 {% set comparators = parts | selectattr("type", "equalto", "Comparator") | list %}
@@ -246,6 +247,9 @@ class _LiquidFlow(sp.Function):
 {% if streams %}
 {% include "thermal_liquid_network.py.jinja" %}
 {% endif %}
+{% if two_phase %}
+{% include "two_phase_network.py.jinja" %}
+{% endif %}
 {% for part in parts %}
 
 
@@ -254,7 +258,7 @@ class {{ part.parameter_class }}:
 {% if not part.parameters and not part.initial %}
     pass
 {% endif %}
-{% if part.type == "TLChamber" %}
+{% if part.heat_connected is defined %}
     _heat_connected = {{ part.heat_connected }}
 {% endif %}
 {% if part.domain in ("electrical", "threePhase") %}
@@ -294,7 +298,11 @@ class {{ part.class_name }}:
     {{ key }} = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
 {% endfor %}
 {% for pin in part.fluid_ports %}
+{% if part.domain == "twoPhaseFluid" %}
+    {{ pin }} = _TwoPhasePort(p{{ pin }}, u{{ pin }}, m{{ pin }}, H{{ pin }}, T{{ pin }}, x{{ pin }}, {{ part.pins[pin] }})
+{% else %}
     {{ pin }} = _ThermalLiquidPort(p{{ pin }}, q{{ pin }}, T{{ pin }}, H{{ pin }}, {{ part.pins[pin] }})
+{% endif %}
 {% endfor %}
     fluid_ports = ({% for pin in part.fluid_ports %}{{ pin }}, {% endfor %})
 {% elif part.liquid_ports is defined %}
@@ -396,14 +404,14 @@ class {{ part.class_name }}:
     potential = (T, p.T)
 {% endif %}
 {% endif %}
-{% if part.type == "TLChamber" %}
+{% if part.heat_connected is defined %}
     heatPort: _HeatPort = _HeatPort(_u{{ part.pins.heatPort }}, Q_flow, {{ part.pins.heatPort }})
 {% elif "heatPort" in part.pins %}
     filtered: sp.Expr = sp.Function("{{ part.name }}_filtered", real=True)(t)
     heatPort: _HeatPort = _HeatPort(_u{{ part.pins.heatPort }}, -Q_flow, {{ part.pins.heatPort }})
 {% endif %}
 {% if part.fluid_ports is defined %}
-    pins = {{ "(heatPort,)" if part.type == "TLChamber" else "()" }}
+    pins = {{ "(heatPort,)" if part.heat_connected is defined else "()" }}
 {% elif part.liquid_ports is defined %}
     pins = {{ "(p, n)" if "p" in part.pins else "()" }}  # Liquid ports are balanced separately.
 {% elif part.idle_shaft is defined %}
@@ -414,7 +422,7 @@ class {{ part.class_name }}:
     pins = ({{ part.pins | join(", ") }}{{ "," if part.pins | length == 1 }})
 {% endif %}
 
-{% if part.domain not in ("multibody", "thermalLiquid") and part.type not in power_measurements and part.liquid_ports is not defined %}
+{% if part.domain not in ("multibody", "thermalLiquid", "twoPhaseFluid") and part.type not in power_measurements and part.liquid_ports is not defined %}
     def law(self):
 {% if part.domain in ("translational", "rotational") %}
 {% include "mechanical_law.py.jinja" %}
@@ -585,6 +593,9 @@ def _simplify(expr):
 {% if streams %}
     branches.update(expr.atoms(_TLAt))
 {% endif %}
+{% if two_phase %}
+    branches.update(expr.atoms(_TPAt))
+{% endif %}
 {% if liquid %}
     # Preserve stroke limits and seal friction as single terms. Simplifying
     # their combination can expand the end stops into many sign cases.
@@ -611,7 +622,7 @@ def _reduce(pairs, variables, states):
             if rest.has(var):
                 continue
             # Prefer simple substitutions to copying a diode law or a derivative.
-            nonlinear = rest.has(sp.Piecewise, sp.Min{% if thyristors or zeners %}, _SemiconductorLaw{% endif %})
+            nonlinear = rest.has(sp.Piecewise, sp.Min{% if two_phase %}, _TPAt{% endif %}{% if thyristors or zeners %}, _SemiconductorLaw{% endif %})
             differential = rest.has(sp.Derivative)
             # Do not turn a resistor current into a state by differentiating
             # it in place of a capacitor voltage.
@@ -687,6 +698,9 @@ class DiagramToSympyPhysical:
 {% endif %}
     def generate(self) -> tuple[list[sp.Equality], list[sp.Equality]]:
         """Return the reduced DAE and direct equations for eliminated variables."""
+{% if heat_conflict %}
+        raise ValueError({{ heat_conflict }})
+{% endif %}
 {% if power and steady is not sameas false %}
         elements = [
 {% for part in power %}
@@ -713,11 +727,19 @@ class DiagramToSympyPhysical:
 {% endfor %}
         ])
         laws.extend(stream_laws)
+{% endif %}
+{% if two_phase %}
+        phase_laws, phase_outputs = _two_phase_network([
+{% for part in two_phase %}
+            self.components.{{ part.path }},
+{% endfor %}
+        ])
+        laws.extend(phase_laws)
+{% endif %}
 {% for part in tanks %}
         pin = self.components.{{ part.path }}.heatPort
         flows[pin.node] = flows.get(pin.node, sp.S.Zero) + pin.flow
 {% endfor %}
-{% endif %}
 {% if liquid %}
         fluid_dae, fluid_outputs, efforts = _liquid_network([
 {% for part in liquid %}
@@ -749,7 +771,7 @@ class DiagramToSympyPhysical:
             else:
                 continue
 {% else %}
-{% if multibody or power or streams %}
+{% if multibody or power or streams or two_phase %}
             if not hasattr(block, "law"):
                 continue  # Other components have separate groups of equations.
 {% endif %}
@@ -905,8 +927,11 @@ class DiagramToSympyPhysical:
             self.components.{{ part.path }}.filtered,
 {% endfor %}
         ]
-{% if mechanical or liquid or streams %}
+{% if mechanical or liquid or streams or two_phase %}
         dae, auxiliary = _reduce(pairs, variables, states)
+{% if two_phase %}
+        auxiliary += phase_outputs
+{% endif %}
 {% if streams %}
         dae += stream_dae
         # A temperature source or a parallel heat capacity can determine a

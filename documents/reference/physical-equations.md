@@ -79,7 +79,7 @@ print(model.components.LoadA.R1.i)  # LoadA.R1_i(t)
 
 ## 端子と接続条件
 
-配線でつながった端子は、電気回路では電位を、熱回路では温度を、等温液体と熱液体では圧力を、並進運動では位置・速度を、回転運動では角度・角速度を共有します。マルチボディではフレームの原点と姿勢を共有します。配線の向き、曲がり方、部品の表示位置は方程式に影響しません。
+配線でつながった端子は、電気回路では電位を、熱回路では温度を、等温液体と熱液体では圧力を、二相流体では絶対圧力と比内部エネルギーを、並進運動では位置・速度を、回転運動では角度・角速度を共有します。マルチボディではフレームの原点と姿勢を共有します。配線の向き、曲がり方、部品の表示位置は方程式に影響しません。
 
 ### 電気端子
 
@@ -145,6 +145,37 @@ $$
 $$
 
 [部品式と接続式](../../src/python_modelica/templates/thermal_liquid_network.py.jinja)から圧力と流量を求め、積分の各段で[混合温度](../../src/python_modelica/blocks/thermal_liquid.py)を解きます。水の密度は $\rho=1000$ kg/m³、比熱は $c_p=4180$ J/(kg·K) です。
+
+### 二相流体端子
+
+[二相流体の部品](../guides/two-phase-fluid.md)のアクロス変数は絶対圧力 $p$ と比内部エネルギー $u$、スルー変数は質量流量 $m$ とエンタルピー流量 $H$ です。各部品への流入を正とし、同じ接続点では次の条件を満たします。$v$ は比体積、$h$ は比エンタルピーです。
+
+$$
+\sum_i m_i=0,\qquad \sum_i H_i=0,\qquad u=h-pv.
+$$
+
+[流路の計算](../../src/python_modelica/blocks/two_phase_flow.py)では、流路抵抗の $m_A=(p_A-p_B)/R$、バルブの $m_A=\mathrm{opening}(p_A-p_B)/R$、質量流量源の指定値、定質量チャンバーの $p_A=p_B$ を使って圧力と流量を求めます。圧力境界のない連結部分は 1 点を 101,325 Pa に設定し、その点でも質量収支を検査します。圧力を直接指定する端子は 1 接続点につき 1 個です。
+
+接続点へ流れ込む各流れの上流側比エンタルピーを $h_i$ とし、流出元の部品で $m_i<0$ となることから、合流後の値は次式になります。
+
+$$
+h_{\mathrm{mix}}=\frac{\sum_{m_i<0}|m_i|h_i}{\sum_{m_i<0}|m_i|}.
+$$
+
+部品へ入る流れには $H_i=m_i h_{\mathrm{mix}}$、部品から出る流れには $H_i=m_i h_i$ を使います。流路は上流の比エンタルピーをそのまま出口へ渡し、流れが反転すると上流側も入れ替わります。流れのない点では接続する容器やリザーバーの値を使います。比エンタルピーが定まらない点や蓄熱要素のない閉じた循環流には 83,600 J/kg を用います。
+
+[定質量チャンバー](blocks/TwoPhaseFluid/Volumes/TPChamber.md)は圧力一定の近似で $M\,dh/dt=H_A+H_B+Q_{\mathrm{flow}}$ を積分し、圧力変化による仕事項 $V\,dp/dt$ を省きます。[気液分離タンク](blocks/TwoPhaseFluid/Volumes/TPReceiverAccumulator.md)は一定容積 $V$ で $dM/dt=\sum_i m_i$、$dU/dt=\sum_i H_i+Q_{\mathrm{flow}}$ を積分し、$v(p,(U+pV)/M)=V/M$ を満たす圧力を二分法で求めます。熱流量 $Q_{\mathrm{flow}}$ は容器に入る向きが正です。
+
+[水の物性計算](../../src/python_modelica/blocks/water.py)は、1 kPa ～ 10 MPa の IAPWS-IF97 飽和表の標本を対数圧力で補間します。蒸気の比体積は対数値を補間します。飽和液を $f$、飽和蒸気を $g$ と書くと、二相域 $h_f\le h\le h_g$ では
+
+$$
+T=T_{\mathrm{sat}}(p),\quad x=\frac{h-h_f}{h_g-h_f},\quad
+v=(1-x)v_f+xv_g.
+$$
+
+圧縮液では圧力差によるエンタルピー増分を引いた飽和液の状態から温度を求め、体積弾性率 2.2 GPa で比体積を補正します。過熱蒸気は定圧比熱を 2,010 J/(kg·K) とし、$T=T_{\mathrm{sat}}+(h-h_g)/2010$、$v=v_g T/T_{\mathrm{sat}}$ とします。
+
+端子と容器の参考資料は[二相流体のモデル化](../../appendix/二相流体のモデル化.pdf)と [Receiver Accumulator](../../appendix/Receiver%20Accumulator.pdf)、水の飽和物性の参考実装は [Modelica.Media.Water.IF97_Utilities](../../appendix/ModelicaStandardLibrary/Modelica/Media/Water/IF97_Utilities.mo) です。
 
 ### 機械端子
 

@@ -10,7 +10,7 @@ from ..libraries import check_library_name, split_diagram
 from ..meshes import mesh_key
 from ..simulations.settings import validate_settings
 from ..validation import check_fields, check_number, validate_camera
-from . import liquid, multibody, power, thermal_liquid
+from . import liquid, multibody, power, thermal_liquid, two_phase
 
 
 VARIABLE_UNITS = {
@@ -18,6 +18,7 @@ VARIABLE_UNITS = {
     "threePhase": {},  # A bundle of electrical pins has no scalar branch variables.
     "thermal": {"T": "K", "Q_flow": "W"},
     thermal_liquid.DOMAIN: {},
+    two_phase.DOMAIN: {},
     liquid.DOMAIN: {},  # Each port contributes a separate pressure and volume flow.
     "translational": {"s": "m", "v": "m/s", "f": "N"},
     "rotational": {"phi": "rad", "w": "rad/s", "tau": "N·m"},
@@ -68,7 +69,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
     # Translational and rotational flanges are distinct connection domains.
     category = package.removeprefix("Mechanics.").partition(".")[0]
     domain = {"ThreePhase": "threePhase", "IsothermalLiquid": liquid.DOMAIN,
-              "ThermalLiquid": thermal_liquid.DOMAIN}.get(category, category.lower())
+              "ThermalLiquid": thermal_liquid.DOMAIN, "TwoPhaseFluid": two_phase.DOMAIN}.get(category, category.lower())
     if kind == "PropellerForce":
         domain = "rotational"  # Input flanges, independent of the library category.
     domains = dict.fromkeys(pins, domain)
@@ -89,7 +90,11 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
     if kind in _DRIVES:
         # tau is already the mechanical torque signal.
         parameters += (("timeConstant", "s", 0, "nonnegative"), ("delaySteps", "", 0, "delaySteps"))
-    if domain == thermal_liquid.DOMAIN:
+    if domain == two_phase.DOMAIN:
+        initial = two_phase.STORAGE.get(kind, {}).copy()
+        if kind in two_phase.STORAGE:
+            domains["heatPort"] = "thermal"
+    elif domain == thermal_liquid.DOMAIN:
         initial = {"T": 293.15} if kind in thermal_liquid.STORAGE else {}
         if kind == "TLChamber":
             domains["heatPort"] = "thermal"
@@ -112,7 +117,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         initial = {key: 0 for d in domains.values() for key in VARIABLE_UNITS[d]}
     if kind == "ThermalMass":
         initial["T"] = 293.15
-    label_group = category if domain in (liquid.DOMAIN, thermal_liquid.DOMAIN) else kind
+    label_group = category if domain in (liquid.DOMAIN, thermal_liquid.DOMAIN, two_phase.DOMAIN) else kind
     fields = [_parameter(label_group, *parameter) for parameter in parameters]
     if with_heat:
         domains["heatPort"] = "thermal"
@@ -278,6 +283,7 @@ CATALOG = [
     *multibody.components(_component),
     *liquid.components(_component),
     *thermal_liquid.components(_component),
+    *two_phase.components(_component),
 ]
 
 COMPONENTS = {entry["type"]: entry for entry in CATALOG}
@@ -395,6 +401,8 @@ def validate_parameter(kind, name, key, value):
     rule = _PARAMETERS[kind][key]
     if electrical_model(kind) == "Thyristor" and key == "VTM" and value <= 0.7:
         raise ValueError(tr("server.thyristorVoltage", name=name))
+    if rule == "waterPressure" and not 1000 <= value <= 1e7:
+        raise ValueError(tr("server.waterPressure", pressure=value))
     if rule == "rgb" and (not 0 <= value <= 255 or int(value) != value):
         raise ValueError(tr("server.rgbChannel", name=name, key=key))
     if rule == "shape" and value not in multibody.SHAPES:
@@ -434,6 +442,10 @@ def _validate_initial(block, component):
         raise ValueError(tr("server.initialFields", name=name, keys=keys))
     model = electrical_model(block["type"])
     for key, value in initial.items():
+        if model in two_phase.STORAGE:
+            check_number(value, tr("server.initialField", name=name, key=key))
+            two_phase.validate_initial(name, key, value)
+            continue
         if (model in liquid.SIGNALS or model in multibody.VARIABLES
                 or model in power.RLC or model in ("Transformer", "Thyristor")
                 or key in AC_MOTOR_STATES.get(model, ())):
@@ -626,7 +638,7 @@ def _validate_connections(connections, block_pins, used_ids):
             raise ValueError(tr("server.portDomain"))
         if len(domains) != 1:
             categories = {"multibody": "MultiBody", "threePhase": "ThreePhase", liquid.DOMAIN: "IsothermalLiquid",
-                          thermal_liquid.DOMAIN: "ThermalLiquid"}
+                          thermal_liquid.DOMAIN: "ThermalLiquid", two_phase.DOMAIN: "TwoPhaseFluid"}
             left, right = (tr("editor.category." + categories.get(d, d.title()))
                            for d in sorted(domains))
             raise ValueError(tr("server.incompatiblePins", left=left, right=right))

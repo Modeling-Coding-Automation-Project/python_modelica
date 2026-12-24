@@ -98,3 +98,55 @@ def test_small_constant_flow_is_distinct_from_zero_on_both_axes(page, server):
     pressure, flow = plots.evaluate("p => [p._fullLayout.yaxis.range, p._fullLayout.yaxis2.range]")
     assert pressure[0] < 100000 < pressure[1]
     assert flow[0] <= 0 < 1e-4 < flow[1] < 2e-4
+
+
+def test_water_boiling_example_has_temperature_and_quality_traces(page, server):
+    base, store = server
+    project = store.create("", "boiling", _load_example("water_boiling"))
+    store.run(project["path"], project["revision"])
+    page.goto(base + "?path=boiling")
+    boiler = page.locator('#list [data-block="Boiler"]')
+    expect(boiler).to_have_attribute("data-domain", "twoPhaseFluid")
+    filter_quantity(page, "quality")
+    expect(boiler.locator(".signal:visible input")).to_have_count(3)
+    signal(page, "Boiler_x").check()
+    filter_quantity(page, "T")
+    signal(page, "Boiler_T").check()
+    expect(page.locator(".plot-heading h3")).to_have_text(["乾き度", "温度 [K]"])
+    quality, temperature = page.locator(PLOTS).evaluate_all("""plots => plots.map(plot => {
+        const {x, y} = plot.data[0]
+        return [y[0], y[x.indexOf(120)], y.at(-1)]
+    })""")
+    assert quality[0] == 0 and 0 < quality[1] < 1 and quality[2] == 1
+    assert 292 < temperature[0] < 294 and 373 < temperature[1] < 374 < temperature[2]
+    page.click("#lang-toggle")
+    page.click('[data-lang="en"]')
+    expect(page.locator(".plot-heading h3")).to_have_text(["Vapor quality", "Temperature [K]"])
+
+
+def test_receiver_port_filters_and_mass_flow_overlay(page, server):
+    base, store = server
+    diagram = circuit("TPRec1")
+    diagram["settings"]["end_time"] = .002
+    project = store.create("", "receiver", diagram)
+    store.run(project["path"], project["revision"])
+    page.goto(base + "?path=receiver")
+    rows = page.locator("#list .signal:visible input")
+    for kind, key in [("mass", "M"), ("energy", "U"), ("level", "level"), ("Q_flow", "Q_flow")]:
+        filter_quantity(page, kind)
+        expect(rows).to_have_count(1)
+        expect(rows).to_have_value("TPRec1_" + key)
+    for kind, key in [("enthalpyFlow", "H"), ("pressure", "p"), ("massFlow", "m")]:
+        filter_quantity(page, kind)
+        expect(rows).to_have_count(4)
+        for pin in ("AL", "BL", "AV", "BV"):
+            expect(signal(page, "TPRec1_" + key + pin)).to_be_visible()
+    signal(page, "TPRec1_mAL").check()
+    filter_quantity(page, "pressure")
+    signal(page, "TPRec1_pAL").check()
+    page.click("#overlay")
+    expect(page.locator(".plot-heading h3")).to_have_text("絶対圧力・質量流量")
+    expect(page.locator(PLOTS)).to_have_count(1)
+    assert page.locator(PLOTS).evaluate("""p => [
+        p.layout.yaxis.title.text, p.layout.yaxis2.title.text, p.data.map(s => s.yaxis)
+    ]""") == ["Pa", "kg/s", ["y", "y2"]]

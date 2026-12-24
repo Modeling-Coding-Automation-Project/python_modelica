@@ -139,6 +139,12 @@ def test_library_order_types_and_units():
             ("Basic.TLValve", "TLValve"), ("Lines.TLPipe", "TLPipe"),
             ("Volumes.TLChamber", "TLTank"),
         ]
+    ] + [
+        ("Modelica.TwoPhaseFluid." + path, prefix) for path, prefix in [
+            ("Sources.TPReservoir", "TPRes"), ("Sources.TPMassFlowSource", "TPFlow"),
+            ("Basic.TPResistance", "TPR"), ("Basic.TPValve", "TPValve"),
+            ("Volumes.TPChamber", "TPTank"), ("Volumes.TPReceiverAccumulator", "TPRec"),
+        ]
     ]
     units = {part["prefix"]: [p["unit"] for p in part["parameters"]] for part in CATALOG}
     assert units["Tr"] == [""]
@@ -189,6 +195,9 @@ def test_library_order_types_and_units():
     assert units["Orifice"] == ["m", "", "kg/m³", "", ""]
     assert units["Pump"] == units["HydMotor"] == ["m³/rev", "m³/(s·Pa)", "N·m·s/rad"]
     assert units["V4_3CC"] == ["m³/s", "Pa", "", "s"]
+    assert units["TPRes"] == ["Pa", "J/kg"] and units["TPFlow"] == ["kg/s"]
+    assert units["TPR"] == ["Pa·s/kg"] and units["TPValve"] == ["Pa·s/kg", ""]
+    assert units["TPTank"] == ["kg"] and units["TPRec"] == ["m³"]
     assert units["TLRes"] == ["Pa", "K"]
     assert units["TLFlow"] == ["m³/s"] and units["TLPump"] == ["Pa"]
     assert units["TLR"] == ["Pa·s/m³"] and units["TLValve"] == ["Pa·s/m³", ""]
@@ -311,6 +320,12 @@ def test_one_port_branch_and_bends(diagram):
         "TLValve": dict(R=1e9, opening=1),
         "TLPipe": dict(D=.01, L=1, viscosity=.001),
         "TLChamber": dict(V=.001),
+        "TPReservoir": dict(pressure=101325, specificEnthalpy=83600),
+        "TPMassFlowSource": dict(massFlowRate=.001),
+        "TPResistance": dict(R=1e7),
+        "TPValve": dict(R=1e7, opening=1),
+        "TPChamber": dict(mass=.1),
+        "TPReceiverAccumulator": dict(V=.01),
     }
     params["Resistor"]["R"] = -100
     params["Capacitor"]["C"] = 0
@@ -428,6 +443,12 @@ def test_pin_domains_and_initial_defaults():
             initial = {"s": 0, "v": 0, "f": 0} if domain == "translational" else {"phi": 0, "w": 0, "tau": 0}
         elif entry["modelicaClass"].startswith("Modelica.IsothermalLiquid."):
             pins, initial = liquid_pins_and_initial(entry)
+        elif entry["modelicaClass"].startswith("Modelica.TwoPhaseFluid."):
+            ports = {"TPRes": ("A",), "TPRec": ("AL", "BL", "AV", "BV")}.get(prefix, ("A", "B"))
+            pins = dict.fromkeys(ports, "twoPhaseFluid")
+            if prefix in ("TPTank", "TPRec"):
+                pins["heatPort"] = "thermal"
+            initial = {"TPRec": {"M": 1, "U": 430000}, "TPTank": {"h": 83600}}.get(prefix, {})
         elif entry["modelicaClass"].startswith("Modelica.ThermalLiquid."):
             pins = {"A": "thermalLiquid"}
             if prefix != "TLRes":

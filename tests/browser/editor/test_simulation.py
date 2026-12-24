@@ -60,7 +60,7 @@ def test_domain_sample_times_validate_and_round_trip(page, server):
     expect(fields).to_have_count(0)
     mode.select_option(label="ドメイン別")
     domains = ["electrical", "threePhase", "thermal", "translational", "rotational", "multibody",
-               "isothermalLiquid", "thermalLiquid"]
+               "isothermalLiquid", "thermalLiquid", "twoPhaseFluid"]
     expect(fields).to_have_count(len(domains))
     for domain in domains:
         expect(page.locator(f"[data-domain-step={domain}]")).to_have_value("0.001")

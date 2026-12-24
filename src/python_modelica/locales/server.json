@@ -1,4 +1,8 @@
 {
+  "server.waterPressure": {"ja": "二相流体の絶対圧力 {pressure} Pa が水の物性表の範囲（1 kPa～10 MPa）を外れています。", "en": "Two-phase pressure {pressure} Pa is outside the water table (1 kPa to 10 MPa)."},
+  "server.waterState": {"ja": "水の状態を計算できません。流体の質量、容積、エネルギーと時間刻みを確認してください。", "en": "No valid water state. Check fluid mass, volume, energy and step size."},
+  "server.waterThermalLink": {"ja": "{name} の熱端子とほかの蓄熱要素の間に熱抵抗を入れてください。", "en": "Insert a thermal resistance between the heat port of {name} and the other thermal storage."},
+  "server.twoPhaseBalance": {"ja": "二相流体の圧力・流量を決定できません。質量流量源の流路や圧力境界、チャンバー間の抵抗を確認してください。", "en": "Cannot determine two-phase pressures and flows. Check flow paths, pressure boundaries and resistance between chambers."},
   "server.liquidPressureConflict": {"ja": "同じ流体ノードに複数の圧力源やタンク端子が接続されています。", "en": "Multiple pressure sources or tank ports are connected to the same liquid node."},
   "server.liquidBalance": {"ja": "液体の流量収支を解けません。圧力の基準、バルブ開度、閉じた配管の容積を確認してください。", "en": "Could not balance the liquid flows. Check pressure references, valve openings and the volume of closed lines."},
   "server.liquidBounds": {"ja": "{name} の {lower} は {upper} より小さくしてください。", "en": "Set {lower} of {name} below {upper}."},

@@ -13,7 +13,7 @@ DEFAULT_SETTINGS = {"time_step": 0.001, "end_time": 1.0, "solver": "rk4", "simul
 ADAPTIVE_SOLVERS = {"rk45": "RK45", "radau": "Radau"}
 DEFAULT_GRAVITY = 9.80665
 DOMAINS = {"electrical", "threePhase", "thermal", "translational", "rotational", "multibody",
-           "isothermalLiquid", "thermalLiquid"}
+           "isothermalLiquid", "thermalLiquid", "twoPhaseFluid"}
 
 
 def _stride(base, period, error):

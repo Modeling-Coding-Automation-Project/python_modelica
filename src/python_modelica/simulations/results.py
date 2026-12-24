@@ -13,7 +13,7 @@ from zlib import error as CompressionError
 import numpy as np
 from flask import Blueprint, Response, request
 
-from ..blocks import liquid, thermal_liquid
+from ..blocks import liquid, thermal_liquid, two_phase
 from ..blocks.electrical import (
     AC_MOTOR_MEASUREMENTS, AC_MOTOR_STATES, COMPONENTS, THREE_PHASE_ROUTING, VARIABLE_UNITS,
     THYRISTOR_SIGNALS, TRANSFORMER_SIGNALS, electrical_model, physical_blocks, write_parameter,
@@ -181,10 +181,10 @@ def _signals(blocks):
         for domain in dict.fromkeys(domains):
             relative = domain != "electrical" and domains.count(domain) == 2 and kind not in ("Mass", "Inertia")
             units = VARIABLES.get(kind, VARIABLE_UNITS[domain])
-            if kind in thermal_liquid.SIGNALS:
-                if domain != thermal_liquid.DOMAIN:
+            if domains[0] in (two_phase.DOMAIN, thermal_liquid.DOMAIN):
+                if domain != domains[0]:
                     continue  # The tank already includes its thermal port's heat flow.
-                units = thermal_liquid.SIGNALS[kind]
+                units = (two_phase if domain == two_phase.DOMAIN else thermal_liquid).SIGNALS[kind]
                 relative = False
             elif kind in liquid.SIGNALS:
                 # The catalog includes every hydraulic port and the optional

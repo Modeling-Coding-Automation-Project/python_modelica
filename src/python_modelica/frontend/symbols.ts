@@ -1,7 +1,9 @@
 import { t } from './i18n.js';
-import { auxiliaryLeads, isCylinder, isLiquid, isPump, isThermalLiquid, liquidSymbols, liquidViewBox, pressureMark } from './liquid-symbols.js';
+import {
+  auxiliaryLeads, isCylinder, isLiquid, isPump, isThermalLiquid, isTwoPhaseFluid, liquidSymbols, liquidViewBox, pressureMark,
+} from './liquid-symbols.js';
 
-export { isLiquid, isThermalLiquid };
+export { isLiquid, isThermalLiquid, isTwoPhaseFluid, liquidDomain } from './liquid-symbols.js';
 export type Kind = keyof typeof symbols | keyof typeof heatDevices;
 
 // Each thermal variant reuses the electrical symbol. The port coordinates
@@ -25,6 +27,7 @@ export function baseDevice(type: Kind) {
 }
 
 export function parameterKey(type: Kind, name: string) {
+  if (isTwoPhaseFluid(type)) return 'editor.parameter.TwoPhaseFluid.' + name;
   if (isThermalLiquid(type)) return 'editor.parameter.ThermalLiquid.' + name;
   if (isLiquid(type)) return 'editor.parameter.IsothermalLiquid.' + name;
   const source = hasHeatPort(type) && (name === 'tau' || name === 'delaySteps')
@@ -58,7 +61,9 @@ export function isThreePhasePower(type: Kind) {
 
 // Controller and waveform labels distinguish line-to-line voltages and line ends.
 export function signalLabel(type: Kind, key: string) {
-  if (type === 'TLChamber' && key === 'Q_flow') return 'heatFlow';
+  if (isTwoPhaseFluid(type) && key === 'T') return 'temperature';
+  if (isTwoPhaseFluid(type) && (key === 'pA' || key === 'pB')) return 'absolute_' + key;
+  if (isLiquid(type) && key === 'Q_flow') return 'heatFlow';
   if (type === 'DeltaConnectedLoad' && /^v[abc]$/.test(key)) return 'delta_' + key;
   if (type === 'TransmissionLine' || (type === 'ThreePhaseTransmissionLine' && !key.endsWith('2'))) {
     return 'line_' + key;

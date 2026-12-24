@@ -1,6 +1,6 @@
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
 import {
-  blockNames, isLiquid, isThermalLiquid, isThreePhaseMotor, isThreePhasePower, labels, multibodyKinds, shape, symbolRotation, symbolViewBox,
+  blockNames, isLiquid, isThreePhaseMotor, isThreePhasePower, labels, liquidDomain, multibodyKinds, shape, symbolRotation, symbolViewBox,
 } from './symbols.js';
 import { language, onLanguageChange, t } from './i18n.js';
 import { Arrangement, Charts, number, Style } from './charts.js';
@@ -9,7 +9,7 @@ import { onThemeChange } from './theme.js';
 import { PhasorRow, renderPhasors, savePhasors } from './phasors.js';
 import { SubsystemNode, subsystemTree } from './subsystem-tree.js';
 import {
-  isEnthalpyFlow, isFlow, nameOf, Project, quantities, quantityKey, Result, ResultChanged, Signal, traces, WaveformError, Waveforms, withUnit,
+  isEnthalpyFlow, isFlow, isQuality, nameOf, Project, quantities, quantityKey, Result, ResultChanged, Signal, traces, WaveformError, Waveforms, withUnit,
 } from './results.js';
 
 interface EditorResult { path: string | null; result: string | null; dirty: boolean; running: boolean }
@@ -27,11 +27,13 @@ const quantityToggle = $('#quantity-toggle');
 const quantityFilter = $('#quantity');
 const allQuantities = $<HTMLInputElement>('#quantity [data-kind=""]');
 const writeFilter = $('#quantity [data-kind=write]').parentElement!;
-// Spool position and quaternion orientation are both dimensionless.
+// Dimensionless quantities need distinct filters.
 const spool = { filter: 'spool', label: 'editor.controller.spool' };
+const quality = { filter: 'quality', label: 'editor.controller.x' };
+const level = { filter: 'level', label: 'editor.controller.level' };
 // The liquid's enthalpy flow and heat exchanged at a thermal port both use W.
 const enthalpy = { filter: 'enthalpyFlow', label: 'viewer.enthalpyFlow' };
-for (const { filter, label } of [...Object.values(quantities), spool, enthalpy]) {
+for (const { filter, label } of [...Object.values(quantities), spool, quality, level, enthalpy]) {
   const option = document.createElement('label');
   option.innerHTML = `<input type="checkbox" data-kind="${filter}"><span data-i18n="${label}">${t(label)}</span>`;
   writeFilter.before(option);
@@ -113,6 +115,8 @@ function editStyle(signalKey: string, key: string) {
 function filterKind(s: Signal) {
   if (s.parameter) return 'write';
   if (s.quantity === 'spool') return spool.filter;
+  if (isQuality(s)) return quality.filter;
+  if (s.quantity === 'level') return level.filter;
   if (isEnthalpyFlow(s)) return enthalpy.filter;
   return quantities[s.unit].filter;
 }
@@ -127,7 +131,7 @@ function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
       group = document.createElement('details');
       group.dataset.block = s.block;
       if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
-      else if (isLiquid(s.type)) group.dataset.domain = isThermalLiquid(s.type) ? 'thermalLiquid' : 'isothermalLiquid';
+      else if (isLiquid(s.type)) group.dataset.domain = liquidDomain(s.type);
       else if (isThreePhaseMotor(s.type) || isThreePhasePower(s.type)) group.dataset.domain = 'threePhase';
       else if (!s.parameter) group.dataset.domain = quantities[s.unit].domain;
       group.innerHTML = `<summary title="${escape(s.block)}">${icon('down')}

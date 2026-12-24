@@ -26,7 +26,7 @@
 | 項目 | 意味 | 既定値 |
 | --- | --- | --- |
 | `time_step` | 固定ステップでは時間刻み、可変ステップでは基準周期（秒）。制御周期とむだ時間の基準になる、0 より大きい有限値 | `0.001` |
-| `domain_time_steps` | [ドメイン別のサンプル時間](simulation.md#ドメイン別のサンプル時間)（秒）。キーは `electrical`、`threePhase`、`thermal`、`translational`、`rotational`、`multibody`、`isothermalLiquid`、`thermalLiquid`。値は `time_step` の正の整数倍で、省略したドメインには `time_step` を使用 | 省略時は一括 |
+| `domain_time_steps` | [ドメイン別のサンプル時間](simulation.md#ドメイン別のサンプル時間)（秒）。キーは `electrical`、`threePhase`、`thermal`、`translational`、`rotational`、`multibody`、`isothermalLiquid`、`thermalLiquid`、`twoPhaseFluid`。値は `time_step` の正の整数倍で、省略したドメインには `time_step` を使用 | 省略時は一括 |
 | `output_interval` | 省略可能。可変ステップの[結果の記録](simulation.md#結果の記録)に使う出力間隔（秒）。0 より大きい有限値。基準周期の整数倍でなくても指定できます | 省略時は `time_step` |
 | `end_time` | 終了時刻（秒）。0 以上の有限値 | `1` |
 | `simulation_mode` | 省略可能。`"normal"` はノーマル、`"numba"` は[アクセラレータ（Numba）](simulation.md#numba-で数値計算を高速化する) | `"normal"` |
@@ -360,6 +360,21 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 各端子の変数は `pA` [Pa]、`qA` [m³/s]、`TA` [K]、`HA` [W] のように、末尾に端子名を付けます。配管と混合タンクは内部温度 `T`、混合タンクは熱端子の熱流量 `Q_flow` も持ちます。[温水によるタンクの加熱の JSON](../../src/python_modelica/examples/liquid_warming.json)を参照してください。
 
+#### 二相流体
+
+[二相流体の各ブロック](blocks.md#二相流体)のパラメータは SI 単位です。`TPReservoir` は `A`、`TPReceiverAccumulator` は液体側の `AL`・`BL` と蒸気側の `AV`・`BV`、ほかの部品は `A`・`B` を持ちます。容器には熱端子 `heatPort` があります。
+
+| `type` | `parameters` | `initial` の既定値 |
+| --- | --- | --- |
+| `TPReservoir` | `pressure`、`specificEnthalpy` | — |
+| `TPMassFlowSource` | `massFlowRate` | — |
+| `TPResistance` | `R` | — |
+| `TPValve` | `R`、`opening` | — |
+| `TPChamber` | `mass` | `{"h": 83600}` |
+| `TPReceiverAccumulator` | `V` | `{"M": 1, "U": 430000}` |
+
+端子名を末尾に付け、例えば `pA` [Pa]、`uA` [J/kg]、`mA` [kg/s]、`HA` [W]、`TA` [K]、`xA` [無次元] と表記します。容器の内部量は `T`、`x`、`h` [J/kg]、熱端子の熱流量は `Q_flow` [W] です。気液分離タンクでは質量 `M` [kg]、内部エネルギー `U` [J]、液体の体積割合 `level` も記録します。[水の加熱と蒸発の JSON](../../src/python_modelica/examples/water_boiling.json)を参照してください。
+
 #### 機械 → 並進運動
 
 並進の基準と並進端子終端の機械端子は `p` のみ、ほかの部品の機械端子は `p` と `n` です。並進質量の `type` は `Mass`、熱質量は `ThermalMass` です。
@@ -476,7 +491,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 `Port`（`Modelica.Blocks.Routing.Port`）はサブシステム内にのみ配置できます。下位ではポートの端子 `p` を使います。上位の配線では `block` にサブシステムの `id`、`pin` に内部の `Port` の `id` を指定します。ライブラリを参照する場合、プロジェクトに保存する `pin` は参照先の `diagram.json` にある `Port` の `id` です。
 
-ポートの `domain` は `electrical`（電気）、`threePhase`（三相交流）、`thermal`（熱）、`translational`（並進運動）、`rotational`（回転運動）、`multibody`（マルチボディ）、`isothermalLiquid`（等温液体）、`thermalLiquid`（熱液体）のいずれかです。未接続のときや未確定のポート同士だけをつないでいる間は省略できます。物理部品の端子につなぐと、階層をまたいでつながっているポートすべてに同じドメインを設定します。
+ポートの `domain` は `electrical`（電気）、`threePhase`（三相交流）、`thermal`（熱）、`translational`（並進運動）、`rotational`（回転運動）、`multibody`（マルチボディ）、`isothermalLiquid`（等温液体）、`thermalLiquid`（熱液体）、`twoPhaseFluid`（二相流体）のいずれかです。未接続のときや未確定のポート同士だけをつないでいる間は省略できます。物理部品の端子につなぐと、階層をまたいでつながっているポートすべてに同じドメインを設定します。
 
 外部端子の向きは `Port` の回転と左右反転に、親の `Subsystem` の回転と左右反転を順に適用して決めます。左右反転は角度 $a$ を $180°-a$ に写します。角度は 360° 周期です。0° は右辺、90° は上辺、180° は左辺、270° は下辺です。
 

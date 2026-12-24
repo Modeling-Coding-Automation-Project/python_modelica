@@ -61,8 +61,30 @@ export function isThermalLiquid(type: string): type is keyof typeof thermalLiqui
   return Object.hasOwn(thermalLiquidSymbols, type);
 }
 
+const bubbles = 'M-12 -9a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M6 -14a4 4 0 1 0 8 0a4 4 0 1 0 -8 0';
+const surface = 'M-18 2q9 -7 18 0t18 0';
+const twoPhaseSymbols = {
+  TPReservoir: inlet + 'M-25 -22V22H25V-22' + surface + bubbles,
+  TPMassFlowSource: thermalLiquidSymbols.TLFlowSource,
+  TPResistance: thermalLiquidSymbols.TLResistance,
+  TPValve: thermalLiquidSymbols.TLValve,
+  TPChamber: inlet + outlet + 'M-25 -24H25V24H-25ZM-13 14l4 -5 6 10 6 -10 6 10 4 -5' + surface + bubbles,
+  TPReceiverAccumulator: 'M-60 -20H-25M-60 20H-25M25 -20H60M25 20H60' +
+    'M-25 -20a25 12 0 1 1 50 0V20a25 12 0 1 1 -50 0ZM-14 13H14M-8 20H8' + surface + bubbles,
+};
+
+export function isTwoPhaseFluid(type: string): type is keyof typeof twoPhaseSymbols {
+  return Object.hasOwn(twoPhaseSymbols, type);
+}
+
+export function liquidDomain(type: LiquidKind) {
+  if (isTwoPhaseFluid(type)) return 'twoPhaseFluid';
+  return isThermalLiquid(type) ? 'thermalLiquid' : 'isothermalLiquid';
+}
+
 export const liquidSymbols = {
   ...thermalLiquidSymbols,
+  ...twoPhaseSymbols,
   ConstPressureSource: inlet + circle,
   ConstVolumeSource: inlet + circle + outlet + 'M14 0H-14l9 -9m-9 9 9 9',
   GenericPressureLoss: inlet + outlet + 'M-25 -19H25V19H-25ZM-17 -12L-6 -3L4 3L16 12M7 12H16V3',
@@ -126,7 +148,10 @@ export function isCylinder(type: LiquidKind) {
 }
 
 export function auxiliaryLeads(type: LiquidKind, cls: string) {
-  if (type === 'TLChamber') return `<path${cls} data-domain="thermal" stroke="var(--wire)" d="M0 24V60"/>`;
+  if (type === 'TLChamber' || type === 'TPChamber' || type === 'TPReceiverAccumulator') {
+    const base = type === 'TPReceiverAccumulator' ? 32 : 24;
+    return `<path${cls} data-domain="thermal" stroke="var(--wire)" d="M0 ${base}V60"/>`;
+  }
   if (isPump(type) || type === 'MechanicalPumpLosses') {
     return `<path${cls} data-domain="rotational" stroke="var(--wire)" d="${inlet + outlet}"/>`;
   }
@@ -138,6 +163,9 @@ export function auxiliaryLeads(type: LiquidKind, cls: string) {
 
 export function liquidPin(type: LiquidKind, pin: string) {
   if (pin === 'heatPort') return { x: 0, y: -60 };
+  if (type === 'TPReceiverAccumulator') {
+    return { x: pin.startsWith('A') ? -60 : 60, y: pin.endsWith('V') ? 20 : -20 };
+  }
   if (isPump(type)) {
     if (pin === 'LS') return { x: -60, y: 30 };
     if (pin === 'A' || pin === 'B') return { x: 0, y: pin === 'A' ? 60 : -60 };
@@ -163,7 +191,7 @@ export function liquidPin(type: LiquidKind, pin: string) {
 }
 
 export function liquidViewBox(type: LiquidKind) {
-  if (type === 'TLChamber') return '-66 -34 132 100';
+  if (type === 'TLChamber' || type === 'TPChamber' || type === 'TPReceiverAccumulator') return '-66 -38 132 104';
   if (type.startsWith('SV6_')) return '-96 -78 192 144';
   if (type.startsWith('V6_') || type.startsWith('V4_')) return '-87 -78 174 166';
   if (isPump(type)) return '-66 -66 132 132';

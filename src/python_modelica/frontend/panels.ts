@@ -6,7 +6,7 @@ import { onLanguageChange, t } from './i18n.js';
 import { validLibraryPath } from './subsystem-libraries.js';
 import {
   baseDevice, blockNames, bodyShapes, hasHeatPort, isLiquid, isMultibodyInterface, isRLC, isThreePhaseMotor, isThreePhasePower,
-  multibodyKinds, parameterKey, signalLabel,
+  isThermalLiquid, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
 } from './symbols.js';
 import {
   Block, catalog, config, displayQuantity, domain, Domain, domainCategories, Kind, labels, model, pinDomain, pins,
@@ -54,11 +54,14 @@ const libraryRoots: Record<string, { id: string; icon: string; group: string }> 
   MultiBody: { id: 'multibody', icon: 'box', group: 'multibody-blocks' },
   IsothermalLiquid: { id: 'isothermal-liquid', icon: 'liquid', group: 'isothermal-liquid-blocks' },
   ThermalLiquid: { id: 'thermal-liquid', icon: 'thermalLiquid', group: 'thermal-liquid-blocks' },
+  TwoPhaseFluid: { id: 'two-phase-fluid', icon: 'twoPhaseFluid', group: 'two-phase-fluid-blocks' },
   Blocks: { id: 'routing', icon: 'blocks', group: 'routing-blocks' },
 };
 
 function categoryKey(name: string, family: string) {
-  if ((family === 'IsothermalLiquid' || family === 'ThermalLiquid') && name === 'Sources') return 'editor.category.LiquidSources';
+  if (name === 'Sources' && ['IsothermalLiquid', 'ThermalLiquid', 'TwoPhaseFluid'].includes(family)) {
+    return 'editor.category.LiquidSources';
+  }
   if (family === 'MultiBody' && name === 'Sources') return 'editor.category.MechanicalSources';
   if (family === 'Mechanics' && (name === 'Components' || name === 'Sources')) return 'editor.category.Mechanical' + name;
   return 'editor.category.' + (family === 'Thermal' && name === 'Sources' ? 'ThermalSources' : name);
@@ -332,6 +335,7 @@ function parameterLabel(type: Kind, name: string) {
 }
 
 const liquidInitial: Record<string, [string, string]> = {
+  h: ['h', 'J/kg'], M: ['M', 'kg'], U: ['U', 'J'],
   T: ['temperature', 'K'], pA: ['pA', 'Pa'], pB: ['pB', 'Pa'], pMid: ['pMid', 'Pa'], volume: ['volume', 'm³'], spool: ['spool', ''],
   s: ['relativePosition', 'm'], v: ['relativeVelocity', 'm/s'], f: ['force', 'N'],
   phi: ['relativeAngle', 'rad'], w: ['relativeAngularVelocity', 'rad/s'], tau: ['torque', 'N·m'],
@@ -577,11 +581,10 @@ function blockFields(b: Block) {
   const powerNote = isRLC(b.type) ? (b.parameters.mode === 2 ? 'ratedHint' : 'valuesHint')
     : b.type === 'ThreePhaseVoltageSource' && b.parameters.steadyState ? 'steadyHint' : '';
   const power = powerNote ? `<p class="initial-note">${caption('editor.power.' + powerNote)}</p>` : '';
-  const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'Transformer',
+  const note = isTwoPhaseFluid(device) || isThermalLiquid(device) || ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'Transformer',
     'PulseGenerator', 'TriangleGenerator', 'ZenerDiode', 'MOSFET', 'IGBT', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
     'TranslationalInerter', 'RotationalInerter', 'ForceSource', 'TorqueSource',
-    'TranslationalVelocitySource', 'AngularVelocitySource', 'ConstVolumeSource', 'SharpEdgedOrifice',
-    'TLReservoir', 'TLFlowSource', 'TLPump', 'TLChamber', 'TLPipe', 'TLValve', 'TLResistance'].includes(device)
+    'TranslationalVelocitySource', 'AngularVelocitySource', 'ConstVolumeSource', 'SharpEdgedOrifice'].includes(device)
     ? `<p class="initial-note">${caption('editor.hint.' + device)}</p>` : '';
   const heatKey = device === 'Resistor' ? 'editor.hint.ResistorWithHeatTransfer'
     : device === 'Thyristor' ? 'editor.hint.thyristorHeat' : 'editor.hint.semiconductorHeat';
@@ -1054,6 +1057,10 @@ function editSetting(input: HTMLInputElement) {
 }
 
 function validateLiquid(type: Kind, p: Block['parameters'], initial: Record<string, number>) {
+  if (isTwoPhaseFluid(type)) {
+    if (initial.M <= 0) throw new InputError('editor.invalid.positive');
+    if (initial.h < 0 || initial.U < 0) throw new InputError('editor.invalid.nonnegative');
+  }
   if (p.dp_crack >= p.dp_open || p.Dmin >= p.Dmax || p.rodDiameter >= p.boreDiameter
       || (type === 'SuddenExpansion' && p.D_a >= p.D_b)) {
     throw new InputError('editor.invalid.limits');
@@ -1099,6 +1106,7 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (rule === 'rgb' && (!Number.isInteger(value) || value < 0 || value > 255)) throw new InputError('editor.invalid.rgb');
   if (rule === 'nonnegative' && value < 0) throw new InputError('editor.invalid.nonnegative');
   if (rule === 'positive' && value <= 0) throw new InputError('editor.invalid.positive');
+  if (rule === 'waterPressure' && (value < 1000 || value > 1e7)) throw new InputError('editor.invalid.twoPhasePressure');
   if (rule === 'positiveInteger' && (!Number.isSafeInteger(value) || value <= 0)) {
     throw new InputError('editor.invalid.positiveInteger');
   }

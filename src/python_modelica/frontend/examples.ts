@@ -33,6 +33,7 @@ function arrow(direction: 'previous' | 'next', domain: Domain) {
 const icons: Record<Domain, string> = {
   electrical: 'bolt', threePhase: 'threePhase', thermal: 'thermometer', translational: 'translation',
   rotational: 'rotate', multibody: 'box', isothermalLiquid: 'liquid', thermalLiquid: 'thermalLiquid',
+  twoPhaseFluid: 'twoPhaseFluid',
 };
 
 // Follow the library's package order. Mechanics has one row per motion domain.

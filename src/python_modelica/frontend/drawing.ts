@@ -42,7 +42,7 @@ function socket(kind: Domain | undefined, pin: string) {
   const cls = `class="pin ${pin}" data-domain="${kind ?? ''}"`;
   if (!kind || kind === 'multibody') return `<path ${cls} d="M0 -6L6 0 0 6 -6 0Z"/>`;
   if (kind === 'threePhase') return `<path ${cls} d="M-5 -5H5V5H-5ZM-5 -1.7H5M-5 1.7H5"/>`;
-  if (kind === 'isothermalLiquid' || kind === 'thermalLiquid') return `<path ${cls} d="M-2 -5H2L5 -2V2L2 5H-2L-5 2V-2Z"/>`;
+  if (kind === 'isothermalLiquid' || kind === 'thermalLiquid' || kind === 'twoPhaseFluid') return `<path ${cls} d="M-2 -5H2L5 -2V2L2 5H-2L-5 2V-2Z"/>`;
   if (kind === 'translational') return `<path ${cls} d="M0 -6L6 5H-6Z"/>`;
   if (kind === 'rotational') return `<path ${cls} d="M-3 -5H3L6 0 3 5H-3L-6 0Z"/>`;
   return kind === 'thermal' ? `<circle ${cls} r="5"/>`
@@ -125,8 +125,10 @@ function valueLabel(b: Block) {
     if (b.type === 'TLReservoir') return compactValue(p.pressure, 'Pa') + ' · ' + +p.temperature.toPrecision(6) + ' K';
     if (b.type === 'TLPump') return compactValue(p.pressureRise, 'Pa');
     if (b.type === 'TLResistance') return compactValue(p.R, 'Pa·s/m³');
+    if (b.type === 'TPResistance') return compactValue(p.R, 'Pa·s/kg');
+    if (b.type === 'TPMassFlowSource') return +p.massFlowRate.toPrecision(5) + ' kg/s';
     if ('control' in p) return 'u = ' + p.control;
-    if ('opening' in p && (p.opening < 1 || b.type === 'TLValve')) return +(p.opening * 100).toPrecision(5) + '%';
+    if ('opening' in p && (p.opening < 1 || b.type === 'TLValve' || b.type === 'TPValve')) return +(p.opening * 100).toPrecision(5) + '%';
     if ('dp_crack' in p) return compactValue(p.dp_crack, 'Pa');
     if ('pressure' in p) return compactValue(p.pressure, 'Pa');
     if ('Dmax' in p || 'Dconst' in p) return compactValue((p.Dmax ?? p.Dconst) * 1e6, 'cm³/rev');
@@ -330,7 +332,8 @@ const portGap = (b: Block) => b.type === 'TransmissionLine' ? 50 : b.type === 'I
 const sidePins: Partial<Record<Kind, string>> = {
   ResistorWithHeatTransfer: 'heatPort', DiodeWithHeat: 'heatPort', ZenerDiodeWithHeat: 'heatPort',
   MOSFET: 'G', IGBT: 'G', Thyristor: 'G', Comparator: 'ref',
-  TLChamber: 'heatPort', ShuttleValve: 'C', NJunction: 'C', CounterbalanceValve: 'LS', PostPCValve: 'LS',
+  TLChamber: 'heatPort', TPChamber: 'heatPort', TPReceiverAccumulator: 'heatPort',
+  ShuttleValve: 'C', NJunction: 'C', CounterbalanceValve: 'LS', PostPCValve: 'LS',
 };
 
 // With both a gate and a heat port all four sides carry wires.
@@ -374,7 +377,8 @@ function labelPosition(b: Block, label: string, value: string) {
     // Keep captions opposite the third terminal as the component rotates.
     const side = terminalDirection(b, sidePin);
     const gap = b.type === 'CounterbalanceValve' ? 51 : b.type === 'Comparator' ? 42 : b.type === 'ZenerDiodeWithHeat' ? 40
-      : b.type === 'Thyristor' || b.type === 'DiodeWithHeat' || b.type === 'TLChamber' ? 34
+      : b.type === 'TPReceiverAccumulator' ? 44
+      : b.type === 'Thyristor' || b.type === 'DiodeWithHeat' || b.type === 'TLChamber' || b.type === 'TPChamber' ? 34
       : b.type === 'IGBT' ? 30 : 26;
     if (side.x) {
       const left = side.x > 0;

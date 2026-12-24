@@ -10,6 +10,7 @@
 - [熱回路と電気部品の発熱](guides/thermal.md) — 物体の冷却、ヒートシンクの温度上昇、熱端子の接続、抵抗や半導体の発熱と遅れ
 - [等温液体と油圧リフト](guides/isothermal-liquid.md) — 圧力と体積流量、配管・弁の選択、ポンプやシリンダの軸の接続
 - [熱液体と温水によるタンクの加熱](guides/thermal-liquid.md) — 水の流れと温度変化、混合タンクと熱端子の使い方
+- [二相流体と水の加熱・蒸発](guides/two-phase-fluid.md) — 水が沸騰して蒸気になるまでの温度と乾き度の読み方
 - [並進運動と回転運動](guides/mechanics.md) — 質量と回転慣性を駆動するモデルの組み方、端子の向き、摩擦と接触
 - [マルチボディと機構ビューア](guides/multibody.md) — 剛体の配置、ジョイント、閉ループ、接触力、カメラ操作と再生
 - [Python でコントローラを実装する](guides/controller.md) — Read・Write、制御周期、`Controller.step()` の記述例と更新方法
@@ -29,6 +30,7 @@
 
 ## リファレンス
 
+- [ブロックリファレンス](reference/blocks.md) — ライブラリの分類から各ブロックのポート、アクロス変数、スルー変数、パラメータ、物理方程式を確認
 - [回路図の JSON 形式](reference/diagram-format.md) — ブロックと接続の構造、端子、座標、部品ごとのパラメータ
 - [SymPy による方程式の導出](reference/physical-equations.md) — 部品式、接続条件、微分代数方程式、剛体の運動方程式と拘束式
 - [時間シミュレーション](reference/simulation.md) — 数値モデルの生成、固定・可変ステップの設定、ステップ実行、NPZ の保存と読み込み

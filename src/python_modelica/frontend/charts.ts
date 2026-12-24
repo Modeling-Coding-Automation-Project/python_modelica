@@ -1,4 +1,5 @@
-import { hasNamedSignals, isEnthalpyFlow, isFlow, nameOf, quantities, quantityKey, Signal, withUnit } from './results.js';
+import { hasNamedSignals, isEnthalpyFlow, isFlow, isQuality, nameOf, quantities, quantityKey, Signal, withUnit } from './results.js';
+import { isTwoPhaseFluid } from './symbols.js';
 import { Axes, NativePlot, nearestIndex, Scale } from './native-plot.js';
 import { PlotSamples } from './plot-samples.js';
 import { lineColor, plotTheme } from './plot-theme.js';
@@ -44,11 +45,12 @@ function plotPosition(el: Graph, event: MouseEvent) {
 // The right-hand axis carries the through variable. Position and angle
 // keep their own panels so that neither shares an axis with velocity.
 const overlays = [
-  ['V', 'A'], ['Wb'], ['K', 'W'], ['Pa', 'm³/s'], ['m³'], ['m'], ['m/s', 'N'], ['rad'], ['rad/s', 'N·m'], [''],
+  ['V', 'A'], ['Wb'], ['K', 'W'], ['Pa', 'm³/s'], ['m³'], ['absolutePressure', 'kg/s'], ['J/kg'], ['kg'], ['J'],
+  ['m'], ['m/s', 'N'], ['rad'], ['rad/s', 'N·m'], [''],
 ];
 const pairTitles = {
   electrical: 'viewer.mixed', thermal: 'viewer.thermalPair',
-  isothermalLiquid: 'viewer.liquidPair',
+  isothermalLiquid: 'viewer.liquidPair', twoPhaseFluid: 'viewer.twoPhasePair',
   translational: 'viewer.translationalPair', rotational: 'viewer.rotationalPair',
   multibody: 'editor.controller.quaternion',
 };
@@ -64,7 +66,12 @@ function groupLines(lines: Series[], arrangement: Arrangement) {
   }
   if (arrangement === 'individual') return [...separate.values()];
   const groups = arrangement === 'overlay' ? overlays : Object.keys(quantities).map(unit => [unit]);
-  const panels = groups.map(group => lines.filter(s => !s.components && !s.parameter && group.includes(s.unit)));
+  // Pair absolute pressure with mass flow and gauge pressure with volume flow.
+  const panels = groups.map(group => lines.filter(s => {
+    if (s.components || s.parameter) return false;
+    const absolute = arrangement === 'overlay' && s.unit === 'Pa' && isTwoPhaseFluid(s.type);
+    return group.includes(absolute ? 'absolutePressure' : s.unit);
+  }));
   // A parameter symbol can have different meanings, even with the same unit
   // (e.g. voltage and amplitude). Group by a fixed locale across language changes.
   const parameters = new Map<string, Series[]>();
@@ -82,9 +89,11 @@ function panelName(lines: Series[]) {
   const [first] = lines;
   if (!first.parameter && lines.some(s => s.unit !== first.unit)) {
     if (lines.some(isEnthalpyFlow)) return t('viewer.liquidEnergyPair');
+    if (lines.some(s => s.unit === 'kg/s')) return t('viewer.twoPhasePair');
     return t(pairTitles[quantities[first.unit].domain]);
   }
   if (!first.parameter && lines.some(s => s.quantity !== first.quantity) && lines.some(hasNamedSignals)) {
+    if (first.unit === '') return t(lines.every(isQuality) ? 'editor.controller.x' : 'viewer.dimensionless');
     if (lines.some(isEnthalpyFlow)) {
       return withUnit(t(lines.every(isEnthalpyFlow) ? 'viewer.enthalpyFlow' : 'viewer.energyFlow'), first.unit);
     }

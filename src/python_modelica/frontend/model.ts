@@ -3,7 +3,7 @@ import { t } from './i18n.js';
 import { copyDiagram, libraryKey, linkDiagram, refreshReferences, syncLibraries } from './subsystem-libraries.js';
 import type { CameraView, Vec } from './mechanism-scene.js';
 import { $, toast } from './ui.js';
-import { isLiquid, isThermalLiquid, type Kind } from './symbols.js';
+import { isLiquid, liquidDomain, type Kind } from './symbols.js';
 
 export { labels, type Kind } from './symbols.js';
 
@@ -30,7 +30,7 @@ export interface Terminal { block: string; pin: string }
 export const domainCategories = {
   electrical: 'Electrical', threePhase: 'ThreePhase', thermal: 'Thermal',
   translational: 'Translational', rotational: 'Rotational', multibody: 'MultiBody',
-  isothermalLiquid: 'IsothermalLiquid', thermalLiquid: 'ThermalLiquid',
+  isothermalLiquid: 'IsothermalLiquid', thermalLiquid: 'ThermalLiquid', twoPhaseFluid: 'TwoPhaseFluid',
 };
 export type Domain = keyof typeof domainCategories;
 export interface Wire { id: string; from: Terminal; to: Terminal; points?: Point[] }
@@ -67,7 +67,7 @@ export interface Component {
   measurements?: Record<string, string>;
   parameters: { name: string; unit: string; displayUnit: string; label: string; default: number;
     validation?: 'positive' | 'positiveInteger' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' | 'duty'
-      | 'fraction' | 'signedFraction'
+      | 'fraction' | 'signedFraction' | 'waterPressure'
       | 'shape' | 'rgb' | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
 }
 export const config: {
@@ -101,7 +101,7 @@ export function displayQuantity(value: number, unit: string, displayUnit = prope
 
 export function symbolDomain(type: Kind, portDomain?: Domain) {
   if (type === 'Port' || type === 'Subsystem') return portDomain;
-  if (isLiquid(type)) return isThermalLiquid(type) ? 'thermalLiquid' : 'isothermalLiquid';
+  if (isLiquid(type)) return liquidDomain(type);
   return domain(type, catalog.get(type)!.pins[0]);
 }
 
