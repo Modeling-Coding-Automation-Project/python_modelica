@@ -363,6 +363,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .mesh-caption small { color: var(--muted); overflow: hidden; text-overflow: ellipsis }
 #inspector .vector.stacked { grid-template-columns: 1fr; gap: 4px }
 #inspector .vector.stacked label { display: flex; align-items: center; gap: 9px }
+#inspector .domain-steps label > [data-i18n] { flex: 0 0 44% }
 #inspector .vector.stacked .input {
   margin: 0; height: 28px; font-size: 13px; font-variant-numeric: tabular-nums;
 }

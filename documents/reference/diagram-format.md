@@ -26,6 +26,7 @@
 | 項目 | 意味 | 既定値 |
 | --- | --- | --- |
 | `time_step` | 固定ステップでは時間刻み、可変ステップでは基準周期（秒）。制御周期とむだ時間の基準になる、0 より大きい有限値 | `0.001` |
+| `domain_time_steps` | [ドメイン別のサンプル時間](simulation.md#ドメイン別のサンプル時間)（秒）。キーは `electrical`、`threePhase`、`thermal`、`translational`、`rotational`、`multibody`。値は `time_step` の正の整数倍で、省略したドメインには `time_step` を使用 | 省略時は一括 |
 | `output_interval` | 省略可能。可変ステップの[結果の記録](simulation.md#結果の記録)に使う出力間隔（秒）。0 より大きい有限値。基準周期の整数倍でなくても指定できます | 省略時は `time_step` |
 | `end_time` | 終了時刻（秒）。0 以上の有限値 | `1` |
 | `simulation_mode` | 省略可能。`"normal"` はノーマル、`"numba"` は[アクセラレータ（Numba）](simulation.md#numba-でマルチボディの計算を高速化する) | `"normal"` |

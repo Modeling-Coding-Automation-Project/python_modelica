@@ -4,7 +4,7 @@
   "blocks": [
     {"id": "V1", "name": "V1", "type": "ConstantVoltage", "x": -130, "y": 50, "rotation": 270, "parameters": {"V": 1}},
     {"id": "Motor1", "name": "Motor1", "type": "DCMotor", "x": 80, "y": 50, "rotation": 0,
-     "parameters": {"R": 10, "L": 0.2, "k": 1, "J": 1}},
+     "parameters": {"R": 10, "L": 0.2, "k": 1, "J": 1, "timeConstant": 0, "delaySteps": 0}},
     {"id": "GND1", "name": "GND1", "type": "Ground", "x": -130, "y": -160, "rotation": 0, "parameters": {}},
     {"id": "RRef1", "name": "RRef1", "type": "RotationalReference", "x": 110, "y": -160, "rotation": 0, "parameters": {}}
   ],

@@ -78,8 +78,17 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% if interface_coordinates %}
     interface_coordinates = {{ interface_coordinates }}
 {% endif %}
-{% if rate_groups %}
-    rate_groups = {{ rate_groups }}
+{% if plan.groups %}
+    rate_groups = {{ plan.groups }}
+{% endif %}
+{% if plan.strides %}
+    rate_strides = {{ plan.strides }}
+{% endif %}
+{% if plan.pulses %}
+    pulse_groups = {{ plan.pulses }}
+{% endif %}
+{% if plan.motion_stride > 1 %}
+    motion_stride = {{ plan.motion_stride }}
 {% endif %}
 {% if fixed_zeros %}
     fixed_zeros = {{ fixed_zeros }}
@@ -173,11 +182,17 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% if output_names and not phasor_frequency %}
 
     def _update_outputs(self):
-{% for target, expr in output_temps %}
-        {{ target }} = {{ expr }}
+{% for stride, temps, outputs in output_groups %}
+{% if stride > 1 %}
+        if self._output_due({{ stride }}):
+{% endif %}
+{% set indent = "            " if stride > 1 else "        " %}
+{% for target, expr in temps %}
+{{ indent }}{{ target }} = {{ expr }}
 {% endfor %}
 {% for target, expr in outputs %}
-        {{ target }} = float({{ expr }})
+{{ indent }}{{ target }} = float({{ expr }})
+{% endfor %}
 {% endfor %}
 {% endif %}
 {% if namespaces %}

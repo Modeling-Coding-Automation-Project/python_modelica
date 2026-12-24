@@ -450,6 +450,9 @@ def test_multicopter_example_keeps_local_meshes_and_loads_the_bundled_set(page, 
 
 def test_multicopter_example_reopens_shared_propeller_drives(page, server):
     choose_example(page, "multicopter")
+    expect(page.locator("[data-setting=time_step_mode]")).to_have_value("perDomain")
+    expect(page.locator("[data-domain-step=threePhase]")).to_have_value("0.0002")
+    expect(page.locator("[data-domain-step=multibody]")).to_have_value("0.002")
     expect(page.locator("#drawing .subsystem .library-mark")).to_have_count(4)
     expect(page.locator("#drawing .wire[data-domain=multibody]")).to_have_count(15)
     expect(page.locator("#drawing .block-name", has_text="Origin_")).to_have_count(0)

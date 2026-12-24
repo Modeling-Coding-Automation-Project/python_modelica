@@ -36,6 +36,7 @@ export type ExampleCategory = Domain | 'composite';
 export interface Wire { id: string; from: Terminal; to: Terminal; points?: Point[] }
 export interface Settings {
   time_step: number;
+  domain_time_steps?: Partial<Record<Domain, number>>;
   end_time: number;
   simulation_mode?: 'normal' | 'numba';
   solver: 'rk4' | 'euler' | 'rk45' | 'radau';
@@ -472,6 +473,7 @@ class Model {
   updateSettings(change: Partial<Settings>) {
     const settings = { ...this.settings, ...change };
     if (settings.controller_time_step === undefined) delete settings.controller_time_step;
+    if (settings.domain_time_steps === undefined) delete settings.domain_time_steps;
     this.commitRoot({ ...this.root, settings }, false);
   }
 

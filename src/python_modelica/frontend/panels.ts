@@ -9,7 +9,7 @@ import {
   multibodyKinds, parameterKey, signalLabel,
 } from './symbols.js';
 import {
-  Block, catalog, config, displayQuantity, domain, domainCategories, Kind, labels, model, pinDomain, pins,
+  Block, catalog, config, displayQuantity, domain, Domain, domainCategories, Kind, labels, model, pinDomain, pins,
   propertyUnit, symbolDomain, Terminal, walk,
 } from './model.js';
 import { $, escape, icon, toast } from './ui.js';
@@ -230,7 +230,7 @@ function section(key: string, body: string) {
   return `<section><h3>${caption(key)}</h3>${body}</section>`;
 }
 
-function quantity(group: 'param' | 'setting' | 'initial', name: string, label: string, value: number,
+function quantity(group: 'param' | 'setting' | 'domain-step' | 'initial', name: string, label: string, value: number,
                   unit: string, options: { displayUnit?: string; vector?: boolean; readOnly?: boolean } = {}) {
   const { scale, shown, displayUnit } = displayQuantity(value, unit, options.displayUnit);
   // Display mesh bounds at the precision of their float32 vertices.
@@ -265,6 +265,20 @@ function phasorAnalysis() {
     && block.parameters.steadyState === 1 && !block.commented && !path.some(b => b.commented));
 }
 
+const domains = Object.keys(domainCategories) as Domain[];
+
+function timeStepSettings(variable: boolean) {
+  const { time_step, domain_time_steps } = model.settings;
+  const fields = domain_time_steps ? `
+    <p class="initial-note">${caption('editor.domainStepHint')}</p>
+    <fieldset class="vector stacked domain-steps">
+      ${domains.map(key => quantity('domain-step', key, caption('editor.category.' + domainCategories[key]),
+        domain_time_steps[key] ?? time_step, 's')).join('')}
+    </fieldset>` : '';
+  return quantity('setting', 'time_step', caption(variable ? 'editor.controller.basePeriod' : 'editor.timeStep'), time_step, 's')
+    + settingChoice('time_step_mode', 'editor.timeStepMode', ['uniform', 'perDomain']) + fields;
+}
+
 function simulationSettings() {
   const { time_step, end_time, controller_time_step } = model.settings;
   const { max_step, rtol, atol, output_interval } = adaptiveOptions();
@@ -279,14 +293,14 @@ function simulationSettings() {
     <p class="initial-note">${caption('editor.samplingHint')}</p>`) : '';
   return section('editor.settings', `
     ${phasorAnalysis() ? `<p class="initial-note">${caption('editor.power.steadySampling')}</p>` : ''}
-    ${variable ? '' : quantity('setting', 'time_step', caption('editor.timeStep'), time_step, 's')}
+    ${variable ? '' : timeStepSettings(variable)}
     ${quantity('setting', 'end_time', caption('editor.endTime'), end_time, 's')}
     ${settingChoice('simulation_mode', 'editor.simulationMode', ['normal', 'numba'])}
     ${settingChoice('solver_type', 'editor.solverType', ['fixed', 'variable'])}
     ${settingChoice('solver', 'editor.solver', methods)}${adaptive}`) + samples + section('editor.category.MultiBody', `
     ${quantity('setting', 'gravity', caption('editor.gravity'), model.settings.gravity ?? 9.80665, 'm/s²')}
     <p class="initial-note">${caption('editor.worldAxes')}</p>`) + section('editor.controller.settings', `
-    ${variable ? quantity('setting', 'time_step', caption('editor.controller.basePeriod'), time_step, 's') : ''}
+    ${variable ? timeStepSettings(variable) : ''}
     ${quantity('setting', 'controller_time_step', caption('editor.controller.period'), controller_time_step ?? time_step, 's')}
     <p class="initial-note">${caption(variable ? 'editor.controller.sampleHint' : 'editor.controller.periodHint')}</p>`);
 }
@@ -812,6 +826,13 @@ export function renderInspector() {
   } else {
     el.innerHTML = simulationSettings()
       + `<div class="no-selection">${icon('pointer')}<p>${caption('editor.inspectHint')}</p></div>`;
+    const timeStepMode = el.querySelector<HTMLSelectElement>('[data-setting=time_step_mode]')!;
+    timeStepMode.value = model.settings.domain_time_steps ? 'perDomain' : 'uniform';
+    timeStepMode.onchange = () => {
+      model.updateSettings({ domain_time_steps: timeStepMode.value === 'perDomain'
+        ? Object.fromEntries(domains.map(key => [key, model.settings.time_step])) : undefined });
+      renderInspector();
+    };
     const mode = el.querySelector<HTMLSelectElement>('[data-setting=simulation_mode]')!;
     mode.value = model.settings.simulation_mode ?? 'normal';
     mode.onchange = () => {
@@ -868,7 +889,7 @@ export function renderInspector() {
       if (input.value === input.defaultValue) return;
       try {
         const current = model.block;
-        if (input.dataset.setting) editSetting(input);
+        if (input.dataset.setting || input.dataset.domainStep) editSetting(input);
         else if (input.id === 'mesh-path' && current?.id === block?.id) {
           if (!validLibraryPath(input.value) || !/\.(obj|stl|fbx|glb)$/i.test(input.value)) {
             throw new InputError('editor.invalid.meshPath');
@@ -953,9 +974,24 @@ function editSetting(input: HTMLInputElement) {
   if (period <= 0 || !isMultiple(period, step)) {
     throw new InputError(variableStep() ? 'editor.invalid.controlSample' : 'editor.invalid.period');
   }
+  const fields = document.querySelectorAll<HTMLInputElement>('#inspector [data-domain-step]');
+  const domainSteps: Record<string, number> = {};
+  for (const field of fields) {
+    // Entries at the previous global step follow it. Keep longer periods in seconds.
+    const followsBase = field.value === field.defaultValue && field.valueAsNumber === model.settings.time_step;
+    const value = followsBase ? step : field.valueAsNumber;
+    if (!Number.isFinite(value)) throw new InputError('editor.invalid.number');
+    if (value <= 0 || !isMultiple(value, step)) throw new InputError('editor.invalid.domainStep');
+    domainSteps[field.dataset.domainStep!] = value;
+  }
   // Preserve the displayed maximum step and log interval if either defaults to the old base period.
   model.updateSettings({ ...(variableStep() ? adaptiveOptions() : {}),
-    time_step: step, controller_time_step: automatic ? undefined : period });
+    time_step: step, domain_time_steps: fields.length ? domainSteps : undefined,
+    controller_time_step: automatic ? undefined : period });
+  for (const field of fields) {
+    field.defaultValue = field.value = String(domainSteps[field.dataset.domainStep!]);
+    field.setCustomValidity('');
+  }
   base.defaultValue = base.value;
   if (automatic) control.value = String(step);
   control.defaultValue = control.value;

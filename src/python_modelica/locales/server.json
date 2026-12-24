@@ -132,6 +132,8 @@
   "server.diodeVoltage": {"ja": "ダイオードの電圧を一意に求められません。", "en": "The diode voltage cannot be determined uniquely."},
   "server.controllerStep": {"ja": "コントローラの時間刻み", "en": "the controller time step"},
   "server.controllerStride": {"ja": "コントローラの時間刻みはベースの時間刻みの正の整数倍にしてください。", "en": "The controller time step must be a positive integer multiple of the base time step."},
+  "server.domainStride": {"ja": "ドメイン別の時間刻みは全体の時間刻みの正の整数倍にしてください。", "en": "Each domain time step must be a positive integer multiple of the base time step."},
+  "server.domainChoice": {"ja": "ドメイン別の時間刻みはドメイン名と秒数の組で指定してください。", "en": "Specify domain time steps as a mapping of known domain names to periods in seconds."},
   "server.settings": {"ja": "シミュレーション設定", "en": "the simulation settings"},
   "server.timeStep": {"ja": "時間刻み", "en": "the time step"},
   "server.endTime": {"ja": "終了時刻", "en": "the end time"},

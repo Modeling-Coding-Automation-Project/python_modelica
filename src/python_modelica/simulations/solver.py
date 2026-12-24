@@ -1,8 +1,8 @@
 """Convert physical equations to a NumPy time simulation or project source."""
 
 import argparse
-from dataclasses import asdict, fields
-from functools import partial
+from dataclasses import asdict, dataclass, fields
+from functools import partialmethod
 import math
 from operator import getitem
 from pathlib import Path
@@ -36,7 +36,7 @@ from ..meshes import project_meshes
 from .controller import ControllerSpec, controller_spec
 from .pulse import advance_pulsed, comparator_input, pulse_level, triangle_level
 from .runner import SimulationResult, project_signature, record, sample_times
-from .settings import ADAPTIVE_SOLVERS, SimulationSettings
+from .settings import ADAPTIVE_SOLVERS, SimulationSettings, domain_strides
 from .simulator import INTEGRATORS, AdaptiveIntegrator, PhysicalSimulator, StepDelay
 
 _ROOT = Path(__file__).resolve().parents[3]
@@ -534,7 +534,7 @@ def _pulses(expressions):
                    if op.func.__name__ in ("_Pulse", "_Triangle", "_ComparatorInput")}, key=sp.default_sort_key)
 
 
-def _compile(equations, parameters, ports, motors):
+def _compile(equations, parameters, ports, motors, settings):
     values, initial = _parameter_values(parameters)
     states, rates, outputs, start, _, drives, _ = _explicit(equations, values, initial, ports=ports, motors=motors)
     names = [state.func.__name__ for state in states]
@@ -563,10 +563,13 @@ def _compile(equations, parameters, ports, motors):
     table = _interface_values(ports, outputs)
     interface = compile_numpy(table) if ports else None
     coordinates = _interface_coordinates(ports, table, states, values)
-    groups = _rate_groups(states, rates, ports, table, motors, outputs)
-    grouped = {group: compile_numpy([rates[i] for i in group], clocks) for group in groups}
-    return (names, start, compile_numpy(rates, clocks), output_names, compile_numpy(outputs.values()),
-            delays, drive, pulses, interface, coordinates, grouped)
+    plan = _rate_plan(settings, parameters, states, rates, ports, table, motors, outputs, clocks)
+    grouped = [compile_numpy([rates[i] for i in group], clocks if not plan.pulses or plan.pulses[j] else ())
+               for j, group in enumerate(plan.groups)]
+    evaluators = [(stride, tuple(group), compile_numpy(group.values()))
+                  for stride, group in _output_groups(outputs, plan)]
+    return (names, start, compile_numpy(rates, clocks), output_names, evaluators,
+            delays, drive, pulses, interface, coordinates, plan, grouped)
 
 
 def _adaptive(settings):
@@ -604,7 +607,7 @@ def _integrate(time, start, rhs, method, delays, drive, pulses):
 
 def _solve_coupled(parameters, settings, method, ports, motors, compiled):
     """Use the same stage and sampling logic for lambdified and generated equations."""
-    names, start, rhs, outputs, evaluate, delays, drive, pulses, interface, coordinates, grouped = compiled
+    names, start, rhs, outputs, evaluators, delays, drive, pulses, interface, coordinates, plan, grouped = compiled
 
     class Model(PhysicalSimulator):
         def __init__(self):
@@ -613,9 +616,10 @@ def _solve_coupled(parameters, settings, method, ports, motors, compiled):
             self.delays = tuple((f"_held{i}", line.steps) for i, line in enumerate(delays))
             self.motor_specs = motors
             self.interface_coordinates = coordinates
-            self.rate_groups = tuple(grouped)
-            for i, function in enumerate(grouped.values()):
-                setattr(self, f"_rates_{i}", partial(self._rates, evaluate=function))
+            self.rate_groups = plan.groups
+            self.rate_strides = plan.strides
+            self.motion_stride = plan.motion_stride
+            self.pulse_groups = plan.pulses
             self._integrate = method if callable(method) else INTEGRATORS[method]
             self.output_interval = settings.output_interval if callable(method) else None
             self._transfer = np.zeros(len(ports))
@@ -630,7 +634,7 @@ def _solve_coupled(parameters, settings, method, ports, motors, compiled):
             super().__init__(settings.time_step, settings.end_time, multibody=multibody)
 
         def _args(self, t, y):
-            args = (*y, *(line.value for _, line in self._delays), *self._transfer)
+            args = (*y, *(getattr(self, target) for target, _ in self._delays), *self._transfer)
             if not motors:
                 return args
             return (*args, *(val for i in range(len(motors))
@@ -649,10 +653,14 @@ def _solve_coupled(parameters, settings, method, ports, motors, compiled):
             return drive(self.time, *self._args(self.time, (getattr(self, key) for key in names)))
 
         def _update_outputs(self):
-            values = evaluate(self.time, *self._args(self.time, (getattr(self, key) for key in names)))
-            for name, value in zip(outputs, values, strict=True):
-                setattr(self, name, float(value))
+            args = self._args(self.time, (getattr(self, key) for key in names))
+            for stride, keys, evaluate in evaluators:
+                if stride == 1 or self._output_due(stride):
+                    for name, value in zip(keys, evaluate(self.time, *args), strict=True):
+                        setattr(self, name, float(value))
 
+    for i, function in enumerate(grouped):
+        setattr(Model, f"_rates_{i}", partialmethod(Model._rates, evaluate=function))
     return record(Model())
 
 
@@ -670,17 +678,18 @@ class SympyPhiscalSolver:
             interval = settings.output_interval if settings.solver in ADAPTIVE_SOLVERS else None
             time = sample_times(0., settings.end_time, settings.time_step, interval)
             return SimulationResult.from_phasors(time, frequency, _peak_values(outputs))
-        compiled = _compile(equations, parameters, ports, motors)
+        compiled = _compile(equations, parameters, ports, motors, settings)
         method = _adaptive(settings) or settings.solver
         with np.errstate(over="raise", invalid="raise", divide="raise"):
-            if ports or motors or callable(method):
+            if ports or motors or callable(method) or settings.domain_time_steps:
                 return _solve_coupled(parameters, settings, method, ports, motors, compiled)
             time = sample_times(0., settings.end_time, settings.time_step)
-            names, start, rhs, output_names, evaluate, delays, drive, pulses, *_ = compiled
+            names, start, rhs, _, evaluators, delays, drive, pulses, *_ = compiled
             states, history = _integrate(time, start, rhs, method, delays, drive, pulses)
             variables = dict(zip(names, states))
-            for name, value in zip(output_names, evaluate(time, *states, *history)):
-                variables[name] = np.broadcast_to(np.asarray(value, dtype=float), time.shape).copy()
+            for _, keys, evaluate in evaluators:
+                for name, value in zip(keys, evaluate(time, *states, *history), strict=True):
+                    variables[name] = np.broadcast_to(np.asarray(value, dtype=float), time.shape).copy()
             parts = _multibody_parts(parameters)
             if parts:
                 from .multibody import MultibodySystem
@@ -707,6 +716,25 @@ def _member(name: str, members: dict) -> str:
     return f"self.__dict__[{name!r}]" if name.startswith("__") else f"self.{name}"
 
 
+def _component_keys(kind, data):
+    keys = [f.name for f in fields(data)]
+    if kind in ("Mass", "Inertia"):
+        keys.append("load")  # Effort at p, distinct from the body's net load
+    if kind == "DCMotor":
+        keys.append("shaftSpeed")
+    keys.extend(AC_MOTOR_MEASUREMENTS.get(kind, ()))
+    keys.extend(COMPONENTS[kind].get("measurements", ()))
+    if kind in power.LINES:
+        keys.extend(power.line_internals(kind, data.sections))
+    if kind == "Comparator":
+        keys.extend(("vIn", "iDivider"))
+    if "heatPort" in COMPONENTS[kind]["pins"]:
+        keys.append("filtered")
+        if data.delaySteps:
+            keys.append("delayed")
+    return keys
+
+
 def _component_members(parameters):
     """Use the same attribute paths in numerical equations and the symbolic model."""
     namespaces, components, members = [], [], {}
@@ -715,21 +743,7 @@ def _component_members(parameters):
             namespaces.append(path)
             if kind == "Subsystem":
                 continue
-            keys = [f.name for f in fields(data)]
-            if kind in ("Mass", "Inertia"):
-                keys.append("load")  # Effort at p, distinct from the body's net load
-            if kind == "DCMotor":
-                keys.append("shaftSpeed")
-            keys.extend(AC_MOTOR_MEASUREMENTS.get(kind, ()))
-            keys.extend(COMPONENTS[kind].get("measurements", ()))
-            if kind in power.LINES:
-                keys.extend(power.line_internals(kind, data.sections))
-            if kind == "Comparator":
-                keys.extend(("vIn", "iDivider"))
-            if "heatPort" in COMPONENTS[kind]["pins"]:
-                keys.append("filtered")
-                if data.delaySteps:
-                    keys.append("delayed")
+            keys = _component_keys(kind, data)
             components.append((name, path, tuple(keys)))
             for key in keys:
                 members[f"{name}_{key}"] = f"self.components.{path}.{key}"
@@ -808,6 +822,115 @@ def _rate_groups(states, rates, ports, interface, motors, outputs):
             tuple(i for i, state in enumerate(states) if state in winding))
 
 
+@dataclass(frozen=True)
+class _RatePlan:
+    groups: tuple[tuple[int, ...], ...]
+    strides: tuple[int, ...] = ()
+    motion_stride: int = 1
+    pulses: tuple[bool, ...] = ()
+    output_strides: tuple[int, ...] = ()
+
+
+def _output_groups(outputs, plan):
+    """Share subexpressions among observables on the same clock."""
+    groups = {}
+    for i, (var, expr) in enumerate(outputs.items()):
+        stride = plan.output_strides[i] if plan.output_strides else 1
+        groups.setdefault(stride, {})[var.func.__name__] = expr
+    return groups.items()
+
+
+def _signal_domains(parameters, controller):
+    """Identify scalar signal owners, bridge outputs and directly coupled domains."""
+    domains, bridges, coupled, interfaces = {}, set(), set(), set()
+    conductors = {"electrical": set(), "threePhase": set()}
+    for name, _, kind, data in _parameter_fields(parameters):
+        if kind == "Subsystem" or kind in FRAME_VARIABLES:
+            continue
+        pins = COMPONENTS[kind]["pinDomains"]
+        domain = next(iter(pins.values()))
+        signals = {f"{name}_{key}": domain for key in _component_keys(kind, data)}
+        # Even a sampled bridge needs to exchange its inputs every base tick.
+        motor = kind == "DCMotor" or kind in AC_MOTOR_MEASUREMENTS
+        if "heatPort" in pins or motor or kind in INTERFACES:
+            bridges.update(signals)
+        if "heatPort" in pins:
+            # The loss filter integrates the electrical power. With a lag or
+            # delay the thermal solve can use its held output for one step.
+            writable = controller and (kind, name, "tau") in controller.targets
+            if not data.delaySteps and (not data.tau or writable):
+                coupled.update((domain, "thermal"))
+        if motor:
+            if kind != "DCMotor" or not (data.delaySteps or data.timeConstant):
+                coupled.update((domain, "rotational"))
+            for key in ("w", "phi", "shaftSpeed", "tau"):
+                signals[f"{name}_{key}"] = "rotational"
+        if kind in INTERFACES:
+            interfaces.add(domain)
+            if not (data.delaySteps or data.timeConstant):
+                coupled.update((domain, "multibody"))
+        if domain in conductors:
+            conductors[domain].update(data._electrical_nodes)
+            domains.update({f"u{node}": domain for node in data._electrical_nodes})
+        domains.update(signals)
+    # A floating/grounded star point alone does not couple the AC and scalar
+    # electrical solvers. A shared live neutral or phase conductor does.
+    if not conductors["electrical"].isdisjoint(conductors["threePhase"]):
+        coupled.update(conductors)
+    if "multibody" in coupled:
+        # Mixed direct/sampled interfaces still share a single stage solve.
+        coupled.update(interfaces)
+    return domains, bridges, coupled
+
+
+def _rate_plan(settings, parameters, states, rates, ports, interface, motors, outputs, clocks, controller=None):
+    """Use the same integration groups for lambdified and generated equations."""
+    groups = _rate_groups(states, rates, ports, interface, motors, outputs)
+    strides = domain_strides(settings)
+    if not any(s > 1 for s in strides.values()):
+        return _RatePlan(groups)
+    names, bridges, coupled = _signal_domains(parameters, controller)
+    domains = {state: names.get(state.func.__name__) for state in states}
+    for state, rate in zip(states, rates, strict=True):
+        domain = domains[state]
+        for source in rate.atoms(AppliedUndef):
+            if domain == "thermal" and source.func.__name__.endswith("_filtered"):
+                continue  # The runtime averages the filter output over a thermal step.
+            if domains[source] != domain:
+                coupled.update((domain, domains[source]))
+    for domain in coupled:
+        strides.pop(domain, None)
+    motion = strides.get("multibody", 1)
+
+    def output_stride(var):
+        key = var.func.__name__
+        if key in bridges:
+            return 1
+        domain = names.get(key, "thermal" if _is_thermal(var) else None)
+        return strides.get(domain, 1)
+
+    output_steps = tuple(map(output_stride, outputs))
+    steps = [strides.get(domains[state], 1) for state in states]
+    if not any(s > 1 for s in steps):
+        return _RatePlan(groups, motion_stride=motion, output_strides=output_steps)
+
+    # Keep any independent motor winding group, splitting it only where
+    # rates differ. Direct 3D interfaces always integrate group zero.
+    parts = []
+    if "multibody" in coupled and 1 not in steps:
+        parts.append((1, ()))
+    for step in sorted(set(steps)):
+        for group in groups or (range(len(states)),):
+            indices = tuple(i for i in group if steps[i] == step)
+            if indices:
+                parts.append((step, indices))
+    periods, indices = zip(*parts)
+    if len(parts) == 1:
+        return _RatePlan((), periods, motion, output_strides=output_steps)
+    pulses = tuple(any(rates[i].has(*clocks, _NETWORK) for i in group) for group in indices) if clocks else ()
+    return _RatePlan(indices, periods, motion, pulses, output_steps)
+
+
 def _required_nonzero(controller, equations, values, initial, expressions, ports, motors):
     """Catch lost constraints such as R*i = 0 simplifying to i = 0."""
     used = set().union(*(expr.free_symbols for expr in expressions))
@@ -848,6 +971,14 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     _explicit(equations, values, initial, ports=ports, motors=motors)
     states, rates, outputs, start, fixed, drives, network = _explicit(
         equations, values, initial, symbolic=True, ports=ports, motors=motors)
+    if settings.domain_time_steps:
+        # A constant lag cannot be bypassed. Eliminate the inactive branch
+        # so it does not pull electrical states or PWM edges into thermal rates.
+        switches = {sp.Symbol(name + "_tau", real=True) > 0: sp.true
+                    for name, _, kind, data in _parameter_fields(model.parameters)
+                    if kind != "Subsystem" and "heatPort" in COMPONENTS[kind]["pins"] and data.tau
+                    and not (controller and (kind, name, "tau") in controller.targets)}
+        rates = [rate.xreplace(switches) for rate in rates]
     time = sp.Symbol("t", real=True)
     state_names = [state.func.__name__ for state in states]
     namespaces, components, paths = _component_members(model.parameters)
@@ -865,17 +996,23 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     clocks = _pulses([*rates, *coefficients])
     output_pulses = {op.func.__name__ for op in _pulses([*outputs.values(), *samples, *coefficients])}
     stage.update({op: sp.Symbol(f"levels[{i}]") for i, op in enumerate(clocks)})
-    rate_groups = _rate_groups(states, rates, ports, interface, motors, outputs)
+    plan = _rate_plan(settings, model.parameters, states, rates, ports, interface, motors, outputs,
+                      clocks, controller)
     rate_functions = [("_rates", *_numpy_code(rates, stage, network))]
-    for i, group in enumerate(rate_groups):
-        rate_functions.append((f"_rates_{i}", *_numpy_code([rates[j] for j in group], stage)))
+    for i, group in enumerate(plan.groups):
+        rate_functions.append((f"_rates_{i}", *_numpy_code([rates[j] for j in group], stage, network)))
     members = {
         **params, **_motor_members(motors, "self.time"), time: sp.Symbol("self.time"),
         **{state: sp.Symbol(member) for state, member in zip(states, state_members)},
     }
     frequency = _phasor_frequency(model.parameters)
     peaks = _peak_values(outputs) if frequency is not None else {}
-    output_temps, formulas = ([], []) if peaks else _numpy_code(outputs.values(), members, network)
+    output_groups = []
+    if not peaks:
+        for stride, group in _output_groups(outputs, plan):
+            temps, formulas = _numpy_code(group.values(), members, network)
+            targets = (_member(name, paths) for name in group)
+            output_groups.append((stride, temps, list(zip(targets, formulas, strict=True))))
     delay_temps, inputs = _numpy_code(samples, members, network)
     expressions = (*rates, *outputs.values(), *samples, *coefficients)
     functions = {op.func.__name__ for expr in expressions for op in expr.atoms(sp.Function)}
@@ -898,7 +1035,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         controller=controller, controller_time_step=settings.controller_time_step,
         interface_temps=interface_temps, interface_values=interface_values,
         interface_coordinates=_interface_coordinates(ports, interface, states, values),
-        motor_specs=motors, rate_groups=rate_groups, rate_functions=rate_functions,
+        motor_specs=motors, plan=plan, rate_functions=rate_functions,
         required_nonzero=tuple(_required_nonzero(controller, equations, values, initial, expressions, ports, motors))
         if controller else (),
         pulse_names=tuple(tuple(arg.name if arg.is_Symbol else float(arg) for arg in op.args[1:])
@@ -916,7 +1053,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         states=list(zip(state_members, start.tolist())), state_names=tuple(state_names),
         output_names=tuple(output_names),
         phasor_frequency=frequency, phasors=[(_member(name, paths), repr(value)) for name, value in peaks.items()],
-        output_temps=output_temps, outputs=zip((_member(name, paths) for name in output_names), formulas),
+        output_groups=output_groups,
     )
 
 

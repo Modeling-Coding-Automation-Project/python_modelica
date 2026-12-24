@@ -239,6 +239,9 @@ class _Pin:
 
 @dataclass
 class {{ part.parameter_class }}:
+{% if part.domain in ("electrical", "threePhase") %}
+    _electrical_nodes = ({% for node in part.pins.values() if nodes[node] == "electrical" and node not in grounded %}{{ node }}, {% endfor %})
+{% endif %}
 {% if "frame_b" in part.pins or "frame_a" in part.pins %}
     # Frame connectivity is integrated by the 3D rigid-body solver.
     _frames = {{ part.pins }}

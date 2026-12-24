@@ -83,7 +83,7 @@ class IntervalSamples:
             view.time = self.start
             for name, value in zip(view.state_names, self.states[i], strict=True):
                 setattr(view, name, float(value))
-            if system is not None:
+            if system is not None and view.motion_stride == 1:
                 system.state.y = self.motions[i]
                 system.state.normalize(system.state.y)
                 system.cuts = [copy(joint) for joint in self.cuts]

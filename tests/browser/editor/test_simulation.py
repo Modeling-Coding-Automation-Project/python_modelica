@@ -49,6 +49,63 @@ def test_simulation_mode_round_trip(page, server):
     assert json.loads(path.read_bytes())["settings"] == dict(settings, simulation_mode="normal")
 
 
+def test_domain_sample_times_validate_and_round_trip(page, server):
+    load_rc(page)
+    mode = page.get_by_label("サンプル時間の指定")
+    fields = page.locator("#inspector [data-domain-step]")
+    base = page.locator("[data-setting=time_step]")
+    motion = page.locator("[data-domain-step=multibody]")
+    expect(mode.locator("option")).to_have_text(["一括", "ドメイン別"])
+    expect(fields).to_have_count(0)
+    mode.select_option(label="ドメイン別")
+    domains = ["electrical", "threePhase", "thermal", "translational", "rotational", "multibody"]
+    expect(fields).to_have_count(len(domains))
+    for domain in domains:
+        expect(page.locator(f"[data-domain-step={domain}]")).to_have_value("0.001")
+
+    for value in ("0", "-0.001", "0.0015"):
+        motion.fill(value)
+        page.keyboard.press("Control+s")
+        expect(page.locator("#toast")).to_contain_text("正の整数倍")
+        expect(page.locator("#dialog")).to_be_hidden()
+    motion.fill("0.003")
+    motion.press("Enter")
+    base.fill("0.002")
+    base.press("Enter")
+    expect(base).to_have_attribute("data-error", "editor.invalid.domainStep")
+    base.fill("0.0005")
+    base.press("Enter")
+    expect(page.locator("[data-domain-step=electrical]")).to_have_value("0.0005")
+    expect(motion).to_have_value("0.003")
+    page.locator("[data-setting=solver_type]").select_option("variable")
+    expect(motion).to_have_value("0.003")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "domain-steps")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    path = server[0] / "domain-steps/diagram.json"
+    settings = json.loads(path.read_bytes())["settings"]
+    assert settings["domain_time_steps"] == dict.fromkeys(domains, .0005) | {"multibody": .003}
+
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="domain-steps").click()
+    page.click("#submit")
+    expect(motion).to_have_value("0.003")
+    switch_language(page, "en")
+    mode = page.get_by_label("Sampling mode")
+    expect(mode.locator("option")).to_have_text(["Uniform", "Per domain"])
+    mode.select_option(label="Uniform")
+    expect(fields).to_have_count(0)
+    page.keyboard.press("Control+z")
+    expect(motion).to_have_value("0.003")
+    page.keyboard.press("Control+y")
+    expect(fields).to_have_count(0)
+    page.keyboard.press("Control+s")
+    expect(page.locator("#status")).to_contain_text("Saved")
+    assert "domain_time_steps" not in json.loads(path.read_bytes())["settings"]
+
+
 def test_variable_solver_controls_round_trip_and_run(page, server):
     load_rc(page)
     mode = page.locator("[data-setting=solver_type]")

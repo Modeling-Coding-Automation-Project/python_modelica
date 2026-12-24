@@ -12,21 +12,41 @@ from ..validation import check_fields, check_number
 DEFAULT_SETTINGS = {"time_step": 0.001, "end_time": 1.0, "solver": "rk4", "simulation_mode": "normal"}
 ADAPTIVE_SOLVERS = {"rk45": "RK45", "radau": "Radau"}
 DEFAULT_GRAVITY = 9.80665
+DOMAINS = {"electrical", "threePhase", "thermal", "translational", "rotational", "multibody"}
+
+
+def _stride(base, period, error):
+    ratio = Fraction(str(period)) / Fraction(str(base))
+    if ratio <= 0 or ratio.denominator != 1:
+        raise ValueError(tr(error))
+    return ratio.numerator
 
 
 def controller_stride(time_step, controller_time_step):
     """Validate the decimal periods without rounding a floating-point ratio."""
     check_number(controller_time_step, tr("server.controllerStep"))
-    ratio = Fraction(str(controller_time_step)) / Fraction(str(time_step))
-    if ratio <= 0 or ratio.denominator != 1:
-        raise ValueError(tr("server.controllerStride"))
-    return ratio.numerator
+    return _stride(time_step, controller_time_step, "server.controllerStride")
+
+
+def _domain_strides(base, periods):
+    if not isinstance(periods, dict) or not periods.keys() <= DOMAINS:
+        raise ValueError(tr("server.domainChoice"))
+    strides = {}
+    for domain, period in periods.items():
+        check_number(period, domain)
+        strides[domain] = _stride(base, period, "server.domainStride")
+    return strides
+
+
+def domain_strides(settings):
+    """Unspecified domains use the base clock."""
+    return _domain_strides(settings.time_step, settings.domain_time_steps or {})
 
 
 def validate_settings(settings):
     check_fields(settings, {"time_step", "end_time", "solver"}, tr("server.settings"),
                  optional={"simulation_mode", "controller_time_step", "gravity", "max_step", "rtol", "atol",
-                           "output_interval"})
+                           "output_interval", "domain_time_steps"})
     if "simulation_mode" in settings and settings["simulation_mode"] not in ("normal", "numba"):
         raise ValueError(tr("server.simulationModeChoice"))
     if "gravity" in settings:
@@ -48,6 +68,8 @@ def validate_settings(settings):
                 raise ValueError(tr("server.positiveSolverOption", key=key))
     if "controller_time_step" in settings:
         controller_stride(settings["time_step"], settings["controller_time_step"])
+    if "domain_time_steps" in settings:
+        _domain_strides(settings["time_step"], settings["domain_time_steps"])
 
 
 @dataclass(frozen=True)
@@ -64,15 +86,15 @@ class SimulationSettings:
     atol: float = 1e-9
     simulation_mode: str = DEFAULT_SETTINGS["simulation_mode"]
     output_interval: float | None = None
+    domain_time_steps: dict[str, float] | None = None
 
     def __post_init__(self):
         if self.max_step is None:
             object.__setattr__(self, "max_step", self.time_step)
         values = asdict(self)
-        if self.controller_time_step is None:
-            del values["controller_time_step"]
-        if self.output_interval is None:
-            del values["output_interval"]
+        for key in ("controller_time_step", "output_interval", "domain_time_steps"):
+            if values[key] is None:
+                del values[key]
         validate_settings(values)
 
     @classmethod
