@@ -39,7 +39,7 @@ def test_request_language_uses_only_explicit_preference(viewer):
         if code:
             client.set_cookie(i18n.COOKIE, code)
         html = client.get("/", headers={"Accept-Language": "en-US"}).get_data(as_text=True)
-        assert f'<html lang="{expected}">' in html
+        assert f'<html lang="{expected}" data-theme="light">' in html
         assert f'data-lang="{expected}" aria-checked="true"' in html
         denied = client.post("/api/validate", headers={"Origin": "https://example.org"})
         assert denied.status_code == 403

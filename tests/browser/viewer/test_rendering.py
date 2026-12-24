@@ -105,6 +105,25 @@ def test_drag_preview_dims_outside_selection_only(page, renderer):
         page.wait_for_function("() => document.querySelector('#graphs .plot')._fullLayout.xaxis.range[0] > 0")
 
 
+def test_svg_recolors_on_focus_and_preserves_explicit_line_color(page):
+    page.route("**/plotly.min.js", lambda route: route.abort())
+    page.reload()
+    signal(page, "R1_v").check()
+    page.locator(".legend button").click()
+    page.fill("#color", "#df579a")
+    page.click("#style-form .primary")
+    curve = page.locator(".native-plot path.series")
+    expect(curve).to_have_attribute("stroke", "#df579a")
+    # Simulate returning to a tab after a preference change in the editor.
+    page.evaluate("""() => {
+        document.cookie = 'pm_theme=dark; Path=/'
+        window.dispatchEvent(new Event('focus'))
+    }""")
+    expect(page.locator(".native-plot > rect")).to_have_attribute("fill", "#171f2e")
+    expect(curve).to_have_attribute("stroke", "#df579a")
+    expect(page.locator(".legend i")).to_have_css("background-color", "rgb(223, 87, 154)")
+
+
 def test_svg_drag_preview_clears_on_cancel_and_skips_pan(page):
     page.route("**/plotly.min.js", lambda route: route.abort())
     page.reload()

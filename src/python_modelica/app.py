@@ -25,6 +25,7 @@ from .simulations.settings import DEFAULT_SETTINGS
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_ROOT = HERE.parents[1] / "work"
+THEME_COOKIE = "pm_theme"
 
 
 def build_frontend():
@@ -42,7 +43,9 @@ def _local_app() -> Flask:
 
     @app.context_processor
     def translations():
-        return {"lang": language(), "messages": {
+        # Render the saved palette before the first paint, even while loading Plotly.
+        theme = "dark" if request.cookies.get(THEME_COOKIE) == "dark" else "light"
+        return {"lang": language(), "theme": theme, "messages": {
             key: pair for key, pair in messages().items()
             if key.startswith(("ui.", "editor.", "viewer.", "mechanism."))
         }}

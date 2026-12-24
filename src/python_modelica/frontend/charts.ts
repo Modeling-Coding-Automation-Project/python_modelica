@@ -1,12 +1,13 @@
 import { hasNamedSignals, isEnthalpyFlow, isFlow, nameOf, quantities, quantityKey, Signal, withUnit } from './results.js';
 import { Axes, NativePlot, nearestIndex, Scale } from './native-plot.js';
 import { PlotSamples } from './plot-samples.js';
+import { lineColor, plotTheme } from './plot-theme.js';
 import { plotlySource, recovery } from './plotly-loader.js';
 import { $, escape, icon, toast } from './ui.js';
 import { language, t } from './i18n.js';
 
 export type Arrangement = 'stack' | 'side' | 'overlay' | 'individual';
-export interface Style { color: string; dash: string; marker: string; label: string }
+export interface Style { color: number | string; dash: string; marker: string; label: string }
 export type Series = Signal & Style & { signalKey: string; values: Float64Array };
 export interface Axis { title: string; values: Float64Array; key?: string }
 export const number = (n: number) => String(+n.toPrecision(7));
@@ -21,6 +22,7 @@ interface Graph extends HTMLDivElement {
 // Plotly.js is served by Flask from the installed Python package.
 declare const Plotly: {
   newPlot(el: Graph, data: Options[], layout: Options, config: Options): Promise<Graph>;
+  update(el: Graph, data: Options, layout: Options): Promise<Graph>;
   relayout(el: Graph, update: Options): Promise<Graph>;
   restyle(el: Graph, update: Options): Promise<Graph>;
   purge(el: Graph): void;
@@ -28,8 +30,7 @@ declare const Plotly: {
   downloadImage(el: Graph, options: Options): Promise<void>;
 };
 
-type Panel = { el: Graph; lines: Series[]; samples: PlotSamples[]; traces: Options[]; layout: Options; title: string };
-const colors = ['#e44255', '#2467e7'];
+type Panel = { el: Graph; lines: Series[]; samples: PlotSamples[]; traces: ReturnType<typeof trace>[]; layout: Options; title: string };
 
 function plotPosition(el: Graph, event: MouseEvent) {
   const axes = el.native?.axes ?? el._fullLayout;
@@ -96,19 +97,33 @@ function panelName(lines: Series[]) {
 
 const styleTitle = (line: Series) => t('viewer.editStyle', { name: nameOf(line) });
 const axisStyle = {
-  showgrid: true, gridcolor: '#e5eaf2', zerolinecolor: '#b1bfd3', linecolor: '#cbd5e3',
-  mirror: true, showline: true, ticks: 'outside', tickcolor: '#cbd5e3', ticklen: 4,
-  tickfont: { color: '#57677e', size: 12 }, automargin: true,
+  showgrid: true, mirror: true, showline: true, ticks: 'outside', ticklen: 4, automargin: true,
   showspikes: true, spikecolor: '#8491a6', spikedash: 'dot', spikethickness: 1, spikemode: 'across',
 };
 
+function plotStyle() {
+  const c = plotTheme();
+  return {
+    layout: {
+      paper_bgcolor: c.background, plot_bgcolor: c.background,
+      hoverlabel: { bgcolor: c.hover, bordercolor: c.border, font: { size: 12, color: c.text } },
+      font: { family: '"Segoe UI", Arial, "Noto Sans CJK JP", sans-serif', color: c.text, size: 12 },
+    },
+    axis: {
+      gridcolor: c.grid, zerolinecolor: c.zero, linecolor: c.axis, tickcolor: c.axis,
+      tickfont: { color: c.tick, size: 12 },
+    },
+  };
+}
+
 function trace(line: Series, samples: PlotSamples, secondary: boolean) {
   const markers = !!line.marker || line.values.length === 1;
+  const color = lineColor(line);
   return {
     type: 'scatter', ...samples.view(), name: escape(line.label),
     yaxis: secondary ? 'y2' : 'y', mode: markers ? 'lines+markers' : 'lines',
-    line: { color: line.color, width: 2.3, dash: line.dash, shape: samples.stepped ? 'hv' : 'linear' },
-    marker: { color: line.color, symbol: line.marker || 'circle', size: 6, maxdisplayed: 100 },
+    line: { color, width: 2.3, dash: line.dash, shape: samples.stepped ? 'hv' : 'linear' },
+    marker: { color, symbol: line.marker || 'circle', size: 6, maxdisplayed: 100 },
     hovertemplate: '%{y:.7~g}' + (line.unit ? ' ' + line.unit : '') + '<extra>%{fullData.name}</extra>',
   };
 }
@@ -238,6 +253,37 @@ export class Charts {
     this.readout();
   }
 
+  retheme() {
+    const style = plotStyle();
+    for (const { el, lines, traces, layout } of this.panels) {
+      const colors = lines.map(lineColor);
+      el.parentElement!.querySelectorAll<HTMLElement>('.legend i').forEach((swatch, i) => {
+        swatch.style.background = colors[i];
+      });
+      if (el.native) {
+        el.native.draw();
+        continue;
+      }
+      // Update just the colors, keeping zoom, drag mode and sampled data intact.
+      const changes: Options = { ...style.layout };
+      for (const name of ['xaxis', 'yaxis', 'yaxis2']) {
+        if (!layout[name]) continue;
+        for (const [key, value] of Object.entries(style.axis)) changes[name + '.' + key] = value;
+      }
+      if (el._fullLayout) {
+        void Plotly.update(el, { 'line.color': colors, 'marker.color': colors }, changes);
+      } else {
+        // Plotly may still be loading when the editor changes themes.
+        Object.assign(layout, style.layout);
+        for (const name of ['xaxis', 'yaxis', 'yaxis2']) {
+          if (layout[name]) Object.assign(layout[name], style.axis);
+        }
+        traces.forEach((s, i) => { s.line.color = s.marker.color = colors[i]; });
+      }
+    }
+    if (this.points.length) this.updatePoints();
+  }
+
   private async render({ el, lines, samples, traces, layout }: Panel) {
     try {
       if (recovery) {
@@ -326,7 +372,7 @@ export class Charts {
       button.title = styleTitle(line);
       const label = mixed ? withUnit(line.label, line.unit) : line.label;
       button.innerHTML = '<i></i><span>' + escape(label) + '</span>';
-      button.querySelector('i')!.style.background = line.color;
+      button.querySelector('i')!.style.background = lineColor(line);
       button.onclick = () => this.edit(line.signalKey, line.key);
       card.querySelector('.legend')!.append(button);
     }
@@ -340,17 +386,17 @@ export class Charts {
       return new PlotSamples(this.x.values, s.values, !this.x.key && (s.parameter || switched));
     });
     const traces = lines.map((s, i) => trace(s, samples[i], mixed && isFlow(s)));
+    const style = plotStyle();
     const layout: Options = {
+      ...style.layout,
       autosize: true, showlegend: false, dragmode: this.mode,
       margin: { l: 62, r: mixed ? 65 : 26, b: 51, t: 10 },
       hovermode: 'x unified', hoverdistance: -1,
-      hoverlabel: { bgcolor: '#ffffff', bordercolor: '#ced8e9', font: { size: 12 } },
-      font: { family: '"Segoe UI", Arial, "Noto Sans CJK JP", sans-serif', color: '#41516b', size: 12 },
-      xaxis: { ...axisStyle, title: { text: this.x.title, standoff: 8 }, hoverformat: '.7~g' },
-      yaxis: { ...verticalAxis(traces, 'y'), ...(mixed ? { title: { text: left.unit } } : { nticks: 7 }) },
+      xaxis: { ...axisStyle, ...style.axis, title: { text: this.x.title, standoff: 8 }, hoverformat: '.7~g' },
+      yaxis: { ...verticalAxis(traces, 'y'), ...style.axis, ...(mixed ? { title: { text: left.unit } } : { nticks: 7 }) },
     };
     if (mixed) {
-      layout.yaxis2 = { ...verticalAxis(traces, 'y2'), showgrid: false, overlaying: 'y', side: 'right', title: { text: right.unit } };
+      layout.yaxis2 = { ...verticalAxis(traces, 'y2'), ...style.axis, showgrid: false, overlaying: 'y', side: 'right', title: { text: right.unit } };
     }
     card.querySelector<HTMLButtonElement>('.camera')!.onclick = async () => {
       try {
@@ -414,6 +460,7 @@ export class Charts {
   }
 
   private updatePoints() {
+    const colors = plotTheme().cursors;
     const positions = this.points.flatMap((index, i) =>
       index === undefined ? [] : [{ x: this.x.values[index], color: colors[i] }]);
     const shapes = positions.map(({ x, color }) => ({
@@ -457,10 +504,11 @@ export class Charts {
 
   async html(filename: string) {
     // The exported file must continue working offline away from the local server.
-    const header = () => `<!doctype html><html lang="${language()}"><meta charset="utf-8"><title>${escape(filename)}</title>`;
+    const header = () => `<!doctype html><html lang="${language()}"><meta charset="utf-8"><title>${escape(filename)}</title>
+      <style>body{background:${plotTheme().background};color:${plotTheme().text}}</style>`;
     if (this.panels.some(p => p.el.native)) {
       const body = this.panels.map(({ el, lines, title }) => {
-        const labels = lines.map(s => `<span style="color:${s.color}">${escape(withUnit(s.label, s.unit))}</span>`);
+        const labels = lines.map(s => `<span style="color:${lineColor(s)}">${escape(withUnit(s.label, s.unit))}</span>`);
         return `<h3>${title} &nbsp; ${labels.join(' &nbsp; ')}</h3>` + el.querySelector('svg')!.outerHTML;
       }).join('');
       saveFile(filename + '.html', header() + '<style>svg{max-width:100%;height:auto}</style>' + body, 'text/html');

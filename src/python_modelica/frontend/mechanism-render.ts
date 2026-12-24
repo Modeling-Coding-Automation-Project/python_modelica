@@ -1,4 +1,5 @@
 import { add, Camera, ContactProxy, dot, Pose, Vec } from './mechanism-scene.js';
+import { isDark } from './theme.js';
 
 // Each vertex stores position and normal, plus material RGB for imported meshes.
 // Grid lines supply their RGB instead of a normal.
@@ -60,10 +61,12 @@ function sphere() {
 }
 
 const radius = 80;
-function grid() {
+function grid(dark: boolean) {
   const vertices: number[] = [];
+  const minor = dark ? [0.15, 0.20, 0.27] : [0.80, 0.85, 0.91];
+  const major = dark ? [0.23, 0.30, 0.40] : [0.66, 0.73, 0.82];
   for (let i = -radius; i <= radius; i++) {
-    const color = i % 5 ? [0.80, 0.85, 0.91] : [0.66, 0.73, 0.82];
+    const color = i % 5 ? minor : major;
     for (let j = -radius; j < radius; j += 8) {
       vertices.push(j, i, 0, ...color, j + 8, i, 0, ...color);
       vertices.push(i, j, 0, ...color, i, j + 8, 0, ...color);
@@ -148,7 +151,7 @@ const fragment = `#version 300 es
 precision highp float;
 in vec3 local, surface, towardEye, tint;
 flat in int cap;
-uniform vec3 color;
+uniform vec3 color, selectionColor;
 uniform bool lines, cylinder, sphere, selected, imported;
 out vec4 pixel;
 void main() {
@@ -168,7 +171,7 @@ void main() {
     vec3 base = tint.r >= 0.0 ? tint : color;
     vec3 paint = base * (0.53 + 0.32 * diffuse + 0.07 * N.z)
                + vec3(0.03 + 0.12 * specular);
-    vec3 edge = selected ? vec3(0.1, 0.32, 0.79) : paint * 0.6;
+    vec3 edge = selected ? selectionColor : paint * 0.6;
     float rim = 0.6 * (1.0 - smoothstep(0.0, 0.25, dot(N, V)));
     pixel = vec4(mix(paint, edge, rim), 1.0);
     return;
@@ -194,7 +197,7 @@ void main() {
   } else {
     edge = min(max(d.x,d.y), min(max(d.y,d.z), max(d.z,d.x)));
   }
-  vec3 outline = selected ? vec3(0.10, 0.32, 0.79) : paint * 0.45;
+  vec3 outline = selected ? selectionColor : paint * 0.45;
   pixel = vec4(mix(outline, paint, smoothstep(0.0, selected ? 2.4 : 1.45, edge)), 1.0);
 }`;
 
@@ -245,11 +248,12 @@ export function renderer(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext('webgl2', { antialias: true });
   if (!gl) return;
   const shaders = program(gl);
+  let dark = isDark();
   const objects = {
     box: mesh(gl, box(), gl.TRIANGLES),
     cylinder: mesh(gl, cylinder(), gl.TRIANGLES),
     sphere: mesh(gl, sphere(), gl.TRIANGLE_STRIP),
-    grid: mesh(gl, grid(), gl.LINES),
+    grid: mesh(gl, grid(dark), gl.LINES),
     axes: mesh(gl, worldAxes, gl.LINES),
     proxyPlane: mesh(gl, proxyPlane(), gl.LINES),
   };
@@ -262,6 +266,7 @@ export function renderer(canvas: HTMLCanvasElement) {
   const axes = location('axes'), size = location('size'), offset = location('offset');
   const camera = location('camera'), tangent = location('tangent'), nearPlane = location('nearPlane');
   const color = location('color'), selected = location('selected');
+  const selectionColor = location('selectionColor');
   const isCylinder = location('cylinder'), isSphere = location('sphere');
   const isImported = location('imported');
   const lines = location('lines');
@@ -270,6 +275,13 @@ export function renderer(canvas: HTMLCanvasElement) {
   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
   return (view: Camera, bodies: Pose[], parts: PartSelection, showGrid: boolean, proxies: ContactProxy[] = []) => {
+    // Only grid vertices contain theme-dependent colors. Keep body meshes on the GPU.
+    if (dark !== isDark()) {
+      dark = isDark();
+      objects.grid.dispose();
+      objects.grid = mesh(gl, grid(dark), gl.LINES);
+    }
+    gl.uniform3fv(selectionColor, dark ? [0.51, 0.68, 1] : [0.10, 0.32, 0.79]);
     // Reuse buffers while only the pose changes. Release them when a mesh
     // disappears or is replaced and when the proxy overlay is turned off.
     const unused = new Set(geometry.keys());
@@ -364,12 +376,20 @@ export function renderer(canvas: HTMLCanvasElement) {
   };
 }
 
-export const axisColors = ['#d43c41', '#03804b', '#2d63d8'];
-export const sourceColors = { WorldForce: '#007c78', WorldTorque: '#b74f0a' };
+export const lightMarkers = {
+  axes: ['#d43c41', '#03804b', '#2d63d8'], WorldForce: '#007c78', WorldTorque: '#b74f0a',
+  accent: '#2459dc', ink: '#20375b', backdrop: 'white',
+};
+export const darkMarkers = {
+  axes: ['#ff858a', '#67dfac', '#82adff'], WorldForce: '#59d7cc', WorldTorque: '#feb578',
+  accent: '#82adff', ink: '#e4ebf6', backdrop: '#101725',
+};
+export const markerColors = () => isDark() ? darkMarkers : lightMarkers;
 
 // Fixed-size world triad remains visible even when the origin is off screen.
 export function compass(ctx: CanvasRenderingContext2D, view: Camera) {
   const [right, up, front] = view.basis;
+  const colors = markerColors();
   ctx.clearRect(0, 0, 208, 208);
   ctx.font = 'bold 20px sans-serif';
   ctx.textAlign = 'center';
@@ -378,7 +398,7 @@ export function compass(ctx: CanvasRenderingContext2D, view: Camera) {
   ctx.lineCap = 'round';
   for (const axis of [0, 1, 2].sort((a, b) => front[b] - front[a])) {
     const x = 104 + right[axis] * 76, y = 104 - up[axis] * 76;
-    ctx.strokeStyle = ctx.fillStyle = axisColors[axis];
+    ctx.strokeStyle = ctx.fillStyle = colors.axes[axis];
     ctx.beginPath();
     ctx.moveTo(104, 104);
     ctx.lineTo(x, y);
@@ -386,7 +406,7 @@ export function compass(ctx: CanvasRenderingContext2D, view: Camera) {
     ctx.beginPath();
     ctx.arc(x, y, 19, 0, 2 * Math.PI);
     ctx.fill();
-    ctx.fillStyle = 'white';
+    ctx.fillStyle = colors.backdrop;
     ctx.fillText('XYZ'[axis], x, y + 1);
   }
 }

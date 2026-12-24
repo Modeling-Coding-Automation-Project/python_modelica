@@ -762,9 +762,9 @@ function focusProperty(field?: PropertyField) {
 }
 
 export function tabProperty(event: KeyboardEvent) {
-  if (event.target === $('#canvas') || event.target === document.body) {
+  const start = event.target === $('#canvas') || (event.target === document.body && model.block);
+  if (start) {
     if (event.shiftKey) return;
-    setPanelVisible('properties', true);
   } else if (event.target !== tabField) {
     // Outside a sequence started on the canvas, keep buttons and checkboxes in the tab order.
     return;
@@ -774,6 +774,7 @@ export function tabProperty(event: KeyboardEvent) {
   const next = index + (event.shiftKey ? -1 : 1);
   if (!fields[next]) return; // Keep native navigation at the ends of the panel.
   event.preventDefault();
+  if (start) setPanelVisible('properties', true);
   // Committing a library path can rebuild the inspector synchronously.
   fields[index]?.blur();
   focusProperty(fields[next].isConnected ? fields[next] : propertyFields()[next]);
@@ -803,6 +804,8 @@ export function renderInspector() {
   const count = model.selected.size;
   // A shape or mode change rebuilds the fields following the active selector.
   const focused = tabField && block && inspectedBlock === block.id ? propertyFields().indexOf(tabField) : -1;
+  // Switching between fixed and variable steps also reorders the selectors.
+  const setting = tabField?.dataset.setting;
   tabField = undefined;
   if (inspectedBlock !== block?.id || count > 1) {
     inspectedBlock = block?.id;
@@ -981,7 +984,8 @@ export function renderInspector() {
     const jump = (e.target as Element).closest<HTMLElement>('[data-jump]');
     if (jump) model.select(jump.dataset.jump!);
   };
-  if (focused >= 0) focusProperty(propertyFields()[focused]);
+  if (setting) focusProperty(propertyFields().find(field => field.dataset.setting === setting));
+  else if (focused >= 0) focusProperty(propertyFields()[focused]);
 }
 
 // Match the backend's decimal ratios, including 0.3 / 0.1 and scientific notation.

@@ -4,6 +4,7 @@ import { PartsPane } from './mechanism-parts.js';
 import { Playback, PlaybackChanged } from './mechanism-playback.js';
 import { compass, renderer } from './mechanism-render.js';
 import { add, Camera, fetchMesh, MarkerPose, markerPoses, Pose, poses, Scene, Vec } from './mechanism-scene.js';
+import { onThemeChange } from './theme.js';
 import { $, dialog, toast } from './ui.js';
 
 const viewport = $<HTMLCanvasElement>('#viewport');
@@ -51,6 +52,7 @@ function paint() {
   drawMarkers(markers, camera, frames.filter(item => parts.checked.has(item.name)), parts.active, triad.canvas);
   compass(triad, camera);
 }
+onThemeChange(paint);
 
 function updateSelection() {
   if (following && !parts.checked.has(following.name)) following = undefined;

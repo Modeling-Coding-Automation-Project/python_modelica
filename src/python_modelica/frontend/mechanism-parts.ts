@@ -1,5 +1,5 @@
 import { onLanguageChange, t } from './i18n.js';
-import { sourceColors } from './mechanism-render.js';
+import { darkMarkers, lightMarkers } from './mechanism-render.js';
 import type { Body, Joint, MarkerPose, Pose, Scene, Source } from './mechanism-scene.js';
 import { SubsystemNode, subsystemTree } from './subsystem-tree.js';
 import { $, escape, icon } from './ui.js';
@@ -22,7 +22,8 @@ const format = (n: number) => Math.abs(n) >= 1e5 || (n !== 0 && Math.abs(n) < 0.
 function symbol(part: Part) {
   if ('vector' in part) {
     const glyph = part.type === 'WorldForce' ? 'up' : 'rotate';
-    return `<i class="source-symbol" style="color:${sourceColors[part.type]}">${icon(glyph)}</i>`;
+    const color = `light-dark(${lightMarkers[part.type]}, ${darkMarkers[part.type]})`;
+    return `<i class="source-symbol" style="color:${color}">${icon(glyph)}</i>`;
   }
   return 'color' in part
     ? `<i class="swatch" style="background:rgb(${part.color.join(',')})"></i>`

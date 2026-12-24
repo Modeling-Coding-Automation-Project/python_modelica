@@ -20,6 +20,39 @@ def test_editor_leaves_new_tab_shortcuts_to_browser(page):
     expect(page.locator("#run")).to_have_attribute("aria-keyshortcuts", "Control+Enter Meta+Enter")
 
 
+def test_tab_from_blank_canvas_edits_settings_and_follows_solver_layout(page):
+    page.click("[data-type=Resistor]")
+    page.get_by_role("button", name="プロパティを折りたたむ").click()
+    page.click("#canvas", position={"x": 100, "y": 150})
+    page.keyboard.press("Tab")
+    step = page.locator("[data-setting=time_step]")
+    expect(step).to_be_focused()
+    page.keyboard.type("0.002")
+    page.keyboard.press("Tab")
+    expect(step).to_have_value("0.002")
+    mode = page.locator("[data-setting=time_step_mode]")
+    expect(mode).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Tab")
+    expect(page.locator("[data-domain-step=electrical]")).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    expect(mode).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    for name in ("end_time", "simulation_mode", "solver_type"):
+        page.keyboard.press("Tab")
+        expect(page.locator(f"[data-setting={name}]")).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(page.locator("[data-setting=solver_type]")).to_be_focused()
+    for name in ("solver", "max_step"):
+        page.keyboard.press("Tab")
+        expect(page.locator(f"[data-setting={name}]")).to_be_focused()
+
+    # In variable-step mode the base period moves below the other settings.
+    page.click("#canvas", position={"x": 100, "y": 150})
+    page.keyboard.press("Tab")
+    expect(page.locator("[data-setting=end_time]")).to_be_focused()
+
+
 def test_tab_selects_block_fields_and_commits_each_edit(page):
     page.click("[data-type=Resistor]")
     page.get_by_role("button", name="プロパティを折りたたむ").click()

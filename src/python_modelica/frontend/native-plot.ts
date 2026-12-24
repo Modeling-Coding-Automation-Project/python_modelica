@@ -1,6 +1,7 @@
 /** Local SVG rendering for browsers where the Plotly bundle cannot run. */
 import type { Axis, Series } from './charts.js';
 import type { PlotSamples } from './plot-samples.js';
+import { lineColor, plotTheme } from './plot-theme.js';
 import { isFlow } from './results.js';
 import { escape } from './ui.js';
 
@@ -115,8 +116,9 @@ export class NativePlot {
     this.svg.setAttribute('viewBox', '0 0 ' + width + ' ' + height);
     this.svg.setAttribute('width', String(width));
     this.svg.setAttribute('height', String(height));
-    const elements = [`<rect width="100%" height="100%" fill="white"/>
-      <g transform="translate(${left} ${top})" font-family="sans-serif" font-size="12" fill="#57677e">
+    const theme = plotTheme();
+    const elements = [`<rect width="100%" height="100%" fill="${theme.background}"/>
+      <g transform="translate(${left} ${top})" font-family="sans-serif" font-size="12" fill="${theme.tick}">
       <text x="${w/2}" y="${h+38}" text-anchor="middle">${escape(this.x.title)}</text>`];
     if (yaxis2) {
       // Long units such as rad/s need to run along the axis in the fixed margins.
@@ -128,16 +130,16 @@ export class NativePlot {
     const columns = Math.max(1, Math.min(10, Math.floor(w / 92)));
     const rows = Math.max(2, Math.min(6, Math.floor(h / 35)));
     for (const { position: t, label } of ticks(xaxis, columns)) {
-      elements.push(`<path d="M${w*t} 0v${h}" stroke="#e5eaf2"/>
+      elements.push(`<path d="M${w*t} 0v${h}" stroke="${theme.grid}"/>
         <text x="${w*t}" y="${h+19}" text-anchor="middle">${label}</text>`);
     }
     for (const { position: t, label } of ticks(yaxis, rows)) {
       const y = (1 - t) * h;
-      elements.push(`<path d="M0 ${y}h${w}" stroke="#e5eaf2"/>
+      elements.push(`<path d="M0 ${y}h${w}" stroke="${theme.grid}"/>
         <text x="-7" y="${y+4}" text-anchor="end">${label}</text>`);
       if (yaxis2) elements.push(`<text x="${w+7}" y="${y+4}">${format(valueAt(yaxis2, t))}</text>`);
     }
-    elements.push(`<rect width="${w}" height="${h}" fill="none" stroke="#cbd5e3"/>
+    elements.push(`<rect width="${w}" height="${h}" fill="none" stroke="${theme.axis}"/>
       <svg width="${w}" height="${h}" overflow="hidden">`);
     for (const [index, line] of this.lines.entries()) {
       const axis = yaxis2 && isFlow(line) ? yaxis2 : yaxis;
@@ -146,11 +148,12 @@ export class NativePlot {
       const y = (value: number) => +((1 - fraction(value, axis.range)) * h).toFixed(2);
       const points = Array.from(view.y, (v, i) => samples.stepped && i
         ? `H${x(view.x[i])}V${y(v)}` : `${x(view.x[i])},${y(v)}`);
-      elements.push(`<path class="series" d="M${points.join(' ')}" fill="none" stroke="${line.color}"
+      const color = lineColor(line);
+      elements.push(`<path class="series" d="M${points.join(' ')}" fill="none" stroke="${color}"
         stroke-width="2.3" stroke-linejoin="round" stroke-dasharray="${dashes[line.dash]}"/>`);
       if (line.marker || points.length === 1) {
         for (let i = 0; i < points.length; i += Math.ceil(points.length / 100)) {
-          elements.push(`<circle transform="translate(${x(view.x[i])},${y(view.y[i])})" r="3" fill="${line.color}"/>`);
+          elements.push(`<circle transform="translate(${x(view.x[i])},${y(view.y[i])})" r="3" fill="${color}"/>`);
         }
       }
     }

@@ -1,4 +1,4 @@
-import { axisColors, sourceColors } from './mechanism-render.js';
+import { markerColors } from './mechanism-render.js';
 import { add, Camera, dot, MarkerPose, Source, Vec } from './mechanism-scene.js';
 
 interface Marker {
@@ -66,9 +66,9 @@ function project(camera: Camera, parts: MarkerPose[], width: number, height: num
 }
 
 type Context = CanvasRenderingContext2D;
-const accent = '#2459dc', ink = '#20375b';
+type Colors = ReturnType<typeof markerColors>;
 
-function arrow(ctx: Context, { x, y, load }: Marker) {
+function arrow(ctx: Context, { x, y, load }: Marker, colors: Colors) {
   if (!load) return;
   const [dx, dy, depth] = load.direction;
   const length = Math.hypot(dx, dy);
@@ -99,15 +99,15 @@ function arrow(ctx: Context, { x, y, load }: Marker) {
     }
   }
   ctx.lineWidth = 7;
-  ctx.strokeStyle = 'white';
+  ctx.strokeStyle = colors.backdrop;
   ctx.stroke();
   ctx.lineWidth = 3.5;
-  ctx.strokeStyle = sourceColors[load.type];
+  ctx.strokeStyle = colors[load.type];
   ctx.stroke();
   ctx.restore();
 }
 
-function frame(ctx: Context, { x, y, axes, load }: Marker, active: boolean) {
+function frame(ctx: Context, { x, y, axes, load }: Marker, active: boolean, colors: Colors) {
   ctx.save();
   ctx.translate(x, y);
   ctx.font = 'bold 10px sans-serif';
@@ -118,10 +118,10 @@ function frame(ctx: Context, { x, y, axes, load }: Marker, active: boolean) {
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(dx, dy);
-    ctx.strokeStyle = 'white';
+    ctx.strokeStyle = colors.backdrop;
     ctx.lineWidth = 5;
     ctx.stroke();
-    ctx.strokeStyle = axisColors[i];
+    ctx.strokeStyle = colors.axes[i];
     ctx.lineWidth = 2.5;
     ctx.stroke();
   }
@@ -130,18 +130,18 @@ function frame(ctx: Context, { x, y, axes, load }: Marker, active: boolean) {
     const [dx, dy] = axes[i];
     ctx.beginPath();
     ctx.arc(dx, dy, 8, 0, 2 * Math.PI);
-    ctx.strokeStyle = 'white';
+    ctx.strokeStyle = colors.backdrop;
     ctx.stroke();
-    ctx.fillStyle = axisColors[i];
+    ctx.fillStyle = colors.axes[i];
     ctx.fill();
-    ctx.fillStyle = 'white';
+    ctx.fillStyle = colors.backdrop;
     ctx.fillText('XYZ'[i], dx, dy + .5);
   }
   ctx.beginPath();
   ctx.arc(0, 0, active ? 5.5 : 4, 0, 2 * Math.PI);
-  ctx.fillStyle = load ? sourceColors[load.type] : active ? accent : ink;
+  ctx.fillStyle = load ? colors[load.type] : active ? colors.accent : colors.ink;
   ctx.fill();
-  ctx.strokeStyle = 'white';
+  ctx.strokeStyle = colors.backdrop;
   ctx.lineWidth = 2;
   ctx.stroke();
   ctx.restore();
@@ -151,9 +151,10 @@ interface Box { x: number; y: number; w: number; h: number }
 
 // Prefer the same corner throughout playback, moving a tag only when it
 // would cover another tag, obscure a frame or extend past the viewport.
-function label(ctx: Context, marker: Marker, active: boolean, boxes: Box[], width: number, height: number) {
+function label(ctx: Context, marker: Marker, active: boolean, boxes: Box[], width: number, height: number,
+               colors: Colors) {
   const { x, y, name, load } = marker;
-  const color = load ? sourceColors[load.type] : accent;
+  const color = load ? colors[load.type] : colors.accent;
   const text = name.length > 26 ? '…' + name.slice(-25) : name;
   const w = Math.min(width - 12, ctx.measureText(text).width + 18), h = 24;
   const corners = [[1, -1], [-1, -1], [1, 1], [-1, 1], [0, -1], [0, 1]];
@@ -169,18 +170,18 @@ function label(ctx: Context, marker: Marker, active: boolean, boxes: Box[], widt
   ctx.moveTo(x, y);
   ctx.lineTo(Math.max(box.x, Math.min(box.x + w, x)), box.y + h / 2);
   ctx.lineWidth = 3;
-  ctx.strokeStyle = 'white';
+  ctx.strokeStyle = colors.backdrop;
   ctx.stroke();
   ctx.lineWidth = 1.25;
   ctx.strokeStyle = active || load ? color : '#6b81a4';
   ctx.stroke();
   ctx.beginPath();
   ctx.roundRect(box.x, box.y, w, h, 6);
-  ctx.fillStyle = active ? color : 'white';
+  ctx.fillStyle = active ? color : colors.backdrop;
   ctx.fill();
-  ctx.strokeStyle = active ? 'white' : load ? color : '#93a9c6';
+  ctx.strokeStyle = active ? colors.backdrop : load ? color : '#93a9c6';
   ctx.stroke();
-  ctx.fillStyle = active ? 'white' : load ? color : ink;
+  ctx.fillStyle = active ? colors.backdrop : load ? color : colors.ink;
   ctx.fillText(text, box.x + w / 2, box.y + h / 2, w - 12);
 }
 
@@ -196,6 +197,7 @@ export function drawMarkers(canvas: HTMLCanvasElement, camera: Camera, parts: Ma
   ctx.font = '600 12px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
+  const colors = markerColors();
   const markers = project(camera, parts, width, height);
   markers.sort((a, b) => Number(b.name === active) - Number(a.name === active));
   const boxes = markers.map(({ x, y }) => ({ x: x - 49, y: y - 49, w: 98, h: 98 }));
@@ -205,7 +207,7 @@ export function drawMarkers(canvas: HTMLCanvasElement, camera: Camera, parts: Ma
     boxes.push({ x: x + dx - 10, y: y + dy - 10, w: 20, h: 20 });
   }
   boxes.push({ x: compass.offsetLeft, y: compass.offsetTop, w: compass.offsetWidth, h: compass.offsetHeight });
-  for (const marker of markers) label(ctx, marker, marker.name === active, boxes, width, height);
-  for (const marker of markers) arrow(ctx, marker);
-  for (const marker of markers.reverse()) frame(ctx, marker, marker.name === active);
+  for (const marker of markers) label(ctx, marker, marker.name === active, boxes, width, height, colors);
+  for (const marker of markers) arrow(ctx, marker, colors);
+  for (const marker of markers.reverse()) frame(ctx, marker, marker.name === active, colors);
 }

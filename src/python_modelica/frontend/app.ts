@@ -8,6 +8,7 @@ import { onLanguageChange, t } from './i18n.js';
 import { config, Diagram, model, RootDiagram, walk } from './model.js';
 import { initPanels, renderInspector, renderLevel, setPanelVisible, tabProperty } from './panels.js';
 import { groupSelection } from './subsystems.js';
+import { isDark, setTheme } from './theme.js';
 import { $, dialog, icon, modal } from './ui.js';
 
 type Menu = [string, string?][];
@@ -22,6 +23,7 @@ const menus: Record<string, Menu> = {
     ['connect-nearest', 'L'], ['group', 'G'], ['rotate', 'R'], ['flip', 'T'], ['comment', 'Ctrl+Shift+X'], ['duplicate', 'Ctrl+D'], ['delete', 'Delete'],
   ],
   View: [
+    ['lightMode'], ['darkMode'], ['-'],
     ['in', '+'], ['out', '−'], ['reset', '1'], ['fit', 'Space'],
     ['-'], ['library'], ['properties'], ['grid', 'G'], ['snap', 'S'], ['-'], ['help', '?'],
   ],
@@ -98,6 +100,7 @@ function showMenu(button: HTMLElement) {
   if (alreadyOpen) return;
   button.setAttribute('aria-expanded', 'true');
   const checked = new Set([
+    isDark() ? 'darkMode' : 'lightMode',
     view.grid && 'grid', view.snap && 'snap',
     !main.classList.contains('no-library') && 'library',
     !main.classList.contains('no-properties') && 'properties',
@@ -107,7 +110,8 @@ function showMenu(button: HTMLElement) {
     return t('editor.' + id) + (['new', 'open', 'saveAs', 'import'].includes(id) ? '…' : '');
   }
   menu.innerHTML = menus[button.dataset.menu!].map(([id, key]) => id === '-' ? '<hr>' :
-    `<button data-action="${id}" ${disabled(id) ? 'disabled' : ''}>
+    `<button data-action="${id}" ${disabled(id) ? 'disabled' : ''}
+      ${id === 'lightMode' || id === 'darkMode' ? `aria-pressed="${checked.has(id)}"` : ''}>
       <span>${checked.has(id) ? icon('check') : ''}</span>${title(id)}<kbd>${id === 'grid' && model.selected.size > 1 ? '' : key || ''}</kbd></button>`).join('');
   menu.style.left = Math.min(button.getBoundingClientRect().left, window.innerWidth - 318) + 'px';
   menu.hidden = false;
@@ -165,6 +169,8 @@ function execute(action: string) {
   if (disabled(action)) return;
   const b = model.block;
   switch (action) {
+    case 'lightMode': setTheme('light'); break;
+    case 'darkMode': setTheme('dark'); break;
     case 'examples': openExamples(insertExample); break;
     case 'edit-attitude': if (b?.type === 'Body') editAttitude(b); break;
     case 'select': case 'wire': case 'hand': view.cancel(action); break;
@@ -238,7 +244,7 @@ document.addEventListener('keydown', e => {
   if (e.isComposing || dialog.open) return;
   const key = e.key.toLowerCase();
   const ctrl = e.ctrlKey || e.metaKey;
-  if (key === 'tab' && !ctrl && !e.altKey && menu.hidden && model.block) {
+  if (key === 'tab' && !ctrl && !e.altKey && menu.hidden && !model.closed) {
     tabProperty(e);
     return;
   }

@@ -1,6 +1,7 @@
 import type { Quaternion } from './attitude-math.js';
 import { add, Camera, dot, Pose, rotation, Vec } from './mechanism-scene.js';
-import { compass, renderer } from './mechanism-render.js';
+import { compass, markerColors, renderer } from './mechanism-render.js';
+import { onThemeChange } from './theme.js';
 
 type Context = CanvasRenderingContext2D;
 const origin: Vec = [0, 0, 0];
@@ -94,7 +95,7 @@ function drawShape(ctx: Context, shape: number, axes: Vec[], size: number[], col
 }
 
 function localAxes(ctx: Context, axes: Vec[], length: number) {
-  const colors = ['#d43c41', '#03804b', '#2d63d8'];
+  const colors = markerColors();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
   for (const i of [0, 1, 2].sort((a, b) => axes[b][2] - axes[a][2])) {
@@ -110,16 +111,16 @@ function localAxes(ctx: Context, axes: Vec[], length: number) {
     ctx.moveTo(distance, 0);
     ctx.lineTo(distance - 6, 3);
     ctx.lineWidth = 5;
-    ctx.strokeStyle = 'white';
+    ctx.strokeStyle = colors.backdrop;
     ctx.stroke();
     ctx.lineWidth = 2.5;
-    ctx.strokeStyle = colors[i];
+    ctx.strokeStyle = colors.axes[i];
     ctx.stroke();
     ctx.restore();
   }
   ctx.beginPath();
   ctx.arc(0, 0, 3, 0, 2 * Math.PI);
-  ctx.fillStyle = '#1e3354';
+  ctx.fillStyle = colors.ink;
   ctx.fill();
 }
 
@@ -224,6 +225,7 @@ export function attitudePreview(canvas: HTMLCanvasElement, parameters: Record<st
 
   const resize = new ResizeObserver(draw);
   resize.observe(canvas);
+  const stopTheme = onThemeChange(draw);
   let x = 0, y = 0;
   canvas.onpointerdown = event => {
     if (!event.isPrimary || event.button !== 0) return;
@@ -248,6 +250,7 @@ export function attitudePreview(canvas: HTMLCanvasElement, parameters: Record<st
     resetView() { camera = new Camera(); draw(); },
     destroy() {
       resize.disconnect();
+      stopTheme();
       imported?.destroy();
       canvas.onpointerdown = canvas.onpointermove = null;
     },

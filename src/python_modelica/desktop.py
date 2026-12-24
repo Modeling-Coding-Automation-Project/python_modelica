@@ -17,7 +17,7 @@ from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineUrlRequestInter
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from werkzeug.serving import make_server
 
-from .app import HERE, create_app, create_mechanism_app, create_viewer_app
+from .app import HERE, THEME_COOKIE, create_app, create_mechanism_app, create_viewer_app
 from .editor import EditorBridge
 from .i18n import COOKIE, DEFAULT, LANGUAGES, tr, use_language
 from .projects import DesktopProjectStore
@@ -103,23 +103,31 @@ class Desktop(QMainWindow):
         profile.setUrlRequestInterceptor(self._requests)
         profile.downloadRequested.connect(self.download)
         url = QUrl(f"http://127.0.0.1:{editor_port}/")
-        # The default WebEngine profile is temporary. Restore just this preference.
+        # The default WebEngine profile is temporary. Restore the user's UI preferences.
         cookies = profile.cookieStore()
         cookies.cookieAdded.connect(self.cookie_added)
-        if self.locale in LANGUAGES and self.locale != DEFAULT:
-            cookie = QNetworkCookie(COOKIE.encode(), self.locale.encode())
+
+        def restore(name, value):
+            cookie = QNetworkCookie(name.encode(), value.encode())
             cookie.setPath("/")
             cookies.setCookie(cookie, url)
+
+        if self.locale in LANGUAGES and self.locale != DEFAULT:
+            restore(COOKIE, self.locale)
+        if self.settings and self.settings.value("theme") == "dark":
+            restore(THEME_COOKIE, "dark")
         self.editor.load(url)
         self.show()
 
     def cookie_added(self, cookie):
-        if bytes(cookie.name()) == COOKIE.encode():
-            code = bytes(cookie.value()).decode("ascii", errors="replace")
-            if code in LANGUAGES:
-                self.locale = code
-                if self.settings:
-                    self.settings.setValue("language", code)
+        name = bytes(cookie.name())
+        code = bytes(cookie.value()).decode("ascii", errors="replace")
+        if name == COOKIE.encode() and code in LANGUAGES:
+            self.locale = code
+            if self.settings:
+                self.settings.setValue("language", code)
+        elif name == THEME_COOKIE.encode() and code in ("light", "dark") and self.settings:
+            self.settings.setValue("theme", code)
 
     def open_viewer(self, event):
         url = event.requestedUrl()

@@ -94,7 +94,7 @@
 
 Python では [i18n.py](../../src/python_modelica/i18n.py) の `tr()`、TypeScript では [i18n.ts](../../src/python_modelica/frontend/i18n.ts) の `t()` でキーを参照します。HTML 内の固定ラベルには [language.html](../../src/python_modelica/templates/language.html) の `label()`、`attr()`、`tip()` を使います。動的に生成した要素には `data-i18n` や `data-i18n-title` を指定できます。数値を含む表示やグラフは `onLanguageChange()` で更新します。
 
-同じホストで動くエディター、可視化画面、機構ビューア、Flask は `pm_language` Cookie を共有します。Flask はリクエストごとに言語を設定し、シミュレーションの子プロセスには `PYTHON_MODELICA_LANG` で渡します。設定は `diagram.json` に含めません。Windows 版は言語だけを Qt のユーザー設定に保存します。
+同じホストで動くエディター、可視化画面、機構ビューア、Flask は表示言語の `pm_language` と配色の `pm_theme` を Cookie で共有します。Flask はリクエストごとに言語と配色を設定し、シミュレーションの子プロセスには言語を `PYTHON_MODELICA_LANG` で渡します。配色の変更時に再描画が必要な要素は [theme.ts](../../src/python_modelica/frontend/theme.ts) の `onThemeChange()` で更新します。設定は `diagram.json` に含めません。Windows 版は表示言語と配色を Qt のユーザー設定に保存します。
 
 ## エディターと可視化画面の通信
 
