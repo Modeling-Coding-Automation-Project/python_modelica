@@ -39,7 +39,7 @@
         "shape": 3,
         "lengthX": 0.18673458695411682,
         "lengthY": 0.18673457205295563,
-        "lengthZ": 0.06940001097083082,
+        "lengthZ": 0.0694000097012526,
         "red": 213,
         "green": 217,
         "blue": 225
@@ -115,8 +115,8 @@
       "rotation": 0,
       "parameters": {
         "offset_x": 0.0813173,
-        "offset_y": -0.0813173,
-        "offset_z": 0.07
+        "offset_y": 0.0813173,
+        "offset_z": 0.0705
       },
       "flipped": true
     },
@@ -134,31 +134,17 @@
       "flipped": true
     },
     {
-      "id": "Origin_FL",
-      "name": "Origin_FL",
-      "type": "FixedTranslation",
+      "id": "Prop_FL_CW",
+      "name": "Prop_FL_CW",
+      "type": "Body",
       "x": -850,
       "y": 310,
       "rotation": 0,
       "parameters": {
-        "offset_x": -0.0813173,
-        "offset_y": 0.0813173,
-        "offset_z": -0.07
-      },
-      "flipped": true
-    },
-    {
-      "id": "Prop_FL_CW",
-      "name": "Prop_FL_CW",
-      "type": "Body",
-      "x": -1070,
-      "y": 310,
-      "rotation": 0,
-      "parameters": {
         "m": 0.005,
-        "r_CM_x": 0.0813173,
-        "r_CM_y": -0.0813173,
-        "r_CM_z": 0.07,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": -0.0005,
         "I_11": 5e-06,
         "I_22": 5e-06,
         "I_33": 9.7e-06,
@@ -166,9 +152,9 @@
         "I_31": 0,
         "I_32": 0,
         "shape": 3,
-        "lengthX": 0.1341538205742836,
-        "lengthY": 0.07118597626686096,
-        "lengthZ": 0.011500000953674316,
+        "lengthX": 0.07118599116802216,
+        "lengthY": 0.134153813123703,
+        "lengthZ": 0.011500000488013029,
         "red": 247,
         "green": 247,
         "blue": 248
@@ -184,9 +170,9 @@
       "y": 310,
       "rotation": 0,
       "parameters": {
-        "offset_x": -0.0813173,
+        "offset_x": 0.0813173,
         "offset_y": -0.0813173,
-        "offset_z": 0.07
+        "offset_z": 0.0705
       }
     },
     {
@@ -202,30 +188,17 @@
       "height": 90
     },
     {
-      "id": "Origin_FR",
-      "name": "Origin_FR",
-      "type": "FixedTranslation",
+      "id": "Prop_FR_CCW",
+      "name": "Prop_FR_CCW",
+      "type": "Body",
       "x": 850,
       "y": 310,
       "rotation": 0,
       "parameters": {
-        "offset_x": 0.0813173,
-        "offset_y": 0.0813173,
-        "offset_z": -0.07
-      }
-    },
-    {
-      "id": "Prop_FR_CCW",
-      "name": "Prop_FR_CCW",
-      "type": "Body",
-      "x": 1070,
-      "y": 310,
-      "rotation": 0,
-      "parameters": {
         "m": 0.005,
-        "r_CM_x": -0.0813173,
-        "r_CM_y": -0.0813173,
-        "r_CM_z": 0.07,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": -0.0005,
         "I_11": 5e-06,
         "I_22": 5e-06,
         "I_33": 9.7e-06,
@@ -233,8 +206,8 @@
         "I_31": 0,
         "I_32": 0,
         "shape": 3,
-        "lengthX": 0.109094999730587,
-        "lengthY": 0.1079430878162384,
+        "lengthX": 0.1079430878162384,
+        "lengthY": 0.10909499228000641,
         "lengthZ": 0.011500000953674316,
         "red": 247,
         "green": 247,
@@ -250,9 +223,9 @@
       "y": -360,
       "rotation": 0,
       "parameters": {
-        "offset_x": 0.0813173,
+        "offset_x": -0.0813173,
         "offset_y": 0.0813173,
-        "offset_z": 0.07
+        "offset_z": 0.0705
       },
       "flipped": true
     },
@@ -270,31 +243,17 @@
       "flipped": true
     },
     {
-      "id": "Origin_RL",
-      "name": "Origin_RL",
-      "type": "FixedTranslation",
+      "id": "Prop_RL_CCW",
+      "name": "Prop_RL_CCW",
+      "type": "Body",
       "x": -850,
       "y": -360,
       "rotation": 0,
       "parameters": {
-        "offset_x": -0.0813173,
-        "offset_y": -0.0813173,
-        "offset_z": -0.07
-      },
-      "flipped": true
-    },
-    {
-      "id": "Prop_RL_CCW",
-      "name": "Prop_RL_CCW",
-      "type": "Body",
-      "x": -1070,
-      "y": -360,
-      "rotation": 0,
-      "parameters": {
         "m": 0.005,
-        "r_CM_x": 0.0813173,
-        "r_CM_y": 0.0813173,
-        "r_CM_z": 0.07,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": -0.0005,
         "I_11": 5e-06,
         "I_22": 5e-06,
         "I_33": 9.7e-06,
@@ -302,8 +261,8 @@
         "I_31": 0,
         "I_32": 0,
         "shape": 3,
-        "lengthX": 0.09309699386358261,
-        "lengthY": 0.12167615070939064,
+        "lengthX": 0.12167615443468094,
+        "lengthY": 0.09309697151184082,
         "lengthZ": 0.011500000953674316,
         "red": 42,
         "green": 44,
@@ -321,8 +280,8 @@
       "rotation": 0,
       "parameters": {
         "offset_x": -0.0813173,
-        "offset_y": 0.0813173,
-        "offset_z": 0.07
+        "offset_y": -0.0813173,
+        "offset_z": 0.0705
       }
     },
     {
@@ -338,30 +297,17 @@
       "height": 90
     },
     {
-      "id": "Origin_RR",
-      "name": "Origin_RR",
-      "type": "FixedTranslation",
+      "id": "Prop_RR_CW",
+      "name": "Prop_RR_CW",
+      "type": "Body",
       "x": 850,
       "y": -360,
       "rotation": 0,
       "parameters": {
-        "offset_x": 0.0813173,
-        "offset_y": -0.0813173,
-        "offset_z": -0.07
-      }
-    },
-    {
-      "id": "Prop_RR_CW",
-      "name": "Prop_RR_CW",
-      "type": "Body",
-      "x": 1070,
-      "y": -360,
-      "rotation": 0,
-      "parameters": {
         "m": 0.005,
-        "r_CM_x": -0.0813173,
-        "r_CM_y": 0.0813173,
-        "r_CM_z": 0.07,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": -0.0005,
         "I_11": 5e-06,
         "I_22": 5e-06,
         "I_33": 9.7e-06,
@@ -369,8 +315,8 @@
         "I_31": 0,
         "I_32": 0,
         "shape": 3,
-        "lengthX": 0.09684919938445091,
-        "lengthY": 0.11886832118034363,
+        "lengthX": 0.11886832118034363,
+        "lengthY": 0.09684920310974121,
         "lengthZ": 0.011500000953674316,
         "red": 42,
         "green": 44,
@@ -470,18 +416,6 @@
         "pin": "CW_B"
       },
       "to": {
-        "block": "Origin_FL",
-        "pin": "frame_a"
-      },
-      "points": []
-    },
-    {
-      "id": "wire7",
-      "from": {
-        "block": "Origin_FL",
-        "pin": "frame_b"
-      },
-      "to": {
         "block": "Prop_FL_CW",
         "pin": "frame_a"
       },
@@ -529,18 +463,6 @@
       "from": {
         "block": "Drive_FR",
         "pin": "CCW_B"
-      },
-      "to": {
-        "block": "Origin_FR",
-        "pin": "frame_a"
-      },
-      "points": []
-    },
-    {
-      "id": "wire11",
-      "from": {
-        "block": "Origin_FR",
-        "pin": "frame_b"
       },
       "to": {
         "block": "Prop_FR_CCW",
@@ -592,18 +514,6 @@
         "pin": "CCW_B"
       },
       "to": {
-        "block": "Origin_RL",
-        "pin": "frame_a"
-      },
-      "points": []
-    },
-    {
-      "id": "wire15",
-      "from": {
-        "block": "Origin_RL",
-        "pin": "frame_b"
-      },
-      "to": {
         "block": "Prop_RL_CCW",
         "pin": "frame_a"
       },
@@ -651,18 +561,6 @@
       "from": {
         "block": "Drive_RR",
         "pin": "CW_B"
-      },
-      "to": {
-        "block": "Origin_RR",
-        "pin": "frame_a"
-      },
-      "points": []
-    },
-    {
-      "id": "wire19",
-      "from": {
-        "block": "Origin_RR",
-        "pin": "frame_b"
       },
       "to": {
         "block": "Prop_RR_CW",

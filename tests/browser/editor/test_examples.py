@@ -424,11 +424,38 @@ def test_four_bar_example_loads_closed_linkage(page):
            has_text="FixedTranslation2.frame_b")).to_have_count(1)
 
 
+def test_multicopter_example_keeps_local_meshes_and_loads_the_bundled_set(page, server):
+    page.click("[data-type=Resistor]")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "existing-aircraft")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    folder = server[0] / "existing-aircraft"
+    local = folder / "Quadcopter_3D_model/Exports/Prop_FR_CCW.fbx"
+    local.parent.mkdir(parents=True)
+    local.write_bytes(b"original project file")
+    choose_example(page, "multicopter")
+    page.click("#replace-diagram")
+    expect(page.locator("#drawing .wire")).to_have_count(15)
+    page.keyboard.press("Control+s")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    saved = json.loads((folder / "diagram.json").read_bytes())
+    assert local.read_bytes() == b"original project file"
+    meshes = {folder / b["mesh"] for b in saved["blocks"] if "mesh" in b}
+    exports = ROOT / "src/python_modelica/examples/Quadcopter_3D_model/Exports"
+    assert meshes == {local.parent.with_name("Exports_2") / f.name for f in exports.glob("*.fbx")}
+    for mesh in meshes:
+        assert mesh.read_bytes() == (exports / mesh.name).read_bytes()
+
+
 def test_multicopter_example_reopens_shared_propeller_drives(page, server):
     choose_example(page, "multicopter")
     expect(page.locator("#drawing .subsystem .library-mark")).to_have_count(4)
+    expect(page.locator("#drawing .wire[data-domain=multibody]")).to_have_count(15)
+    expect(page.locator("#drawing .block-name", has_text="Origin_")).to_have_count(0)
     page.locator("#drawing .block-name", has_text="Mount_FL").click()
-    expect(page.locator("[data-param=offset_z]")).to_have_value("0.07")
+    expect(page.locator("[data-param=offset_y]")).to_have_value("0.0813173")
+    expect(page.locator("[data-param=offset_z]")).to_have_value("0.0705")
     folder, sample = save_and_check_controller_example(page, server, "multicopter")
     drives = {b["name"]: b["library"] for b in sample["blocks"] if b["type"] == "Subsystem"}
     assert drives == {"Drive_FL": "./Drive_CW", "Drive_RR": "./Drive_CW",
@@ -439,9 +466,15 @@ def test_multicopter_example_reopens_shared_propeller_drives(page, server):
     file_command(page, "open")
     page.locator("#folders button", has_text="multicopter").click()
     page.click("#submit")
+    expect(page.locator("#drawing .wire[data-domain=multibody]")).to_have_count(15)
     for name, library in drives.items():
         page.locator("#drawing .subsystem .block-name", has_text=name).click()
         expect(page.locator("#library-name")).to_have_value(library)
+        arm = name.removeprefix("Drive_")
+        blade = library.removeprefix("./Drive_")
+        targets = page.locator("#inspector .target-link")
+        expect(targets).to_have_count(2)
+        expect(targets).to_have_text([f"Mount_{arm}.frame_b", f"Prop_{arm}_{blade}.frame_a"])
         page.click("#inspector [data-action=enter-subsystem]")
         expect(page.locator("#drawing .wire[data-domain=threePhase]")).to_have_count(1)
         expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(2)

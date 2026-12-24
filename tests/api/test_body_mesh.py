@@ -14,12 +14,9 @@ from tests.support.circuits import circuit
 
 
 @pytest.mark.parametrize("ext", ["obj", "stl", "fbx", "glb"])
-def test_all_exports_share_metres_z_up_and_assembly_origin(ext):
+def test_exports_use_metres_z_up_and_local_mount_origins(ext):
     folder = ROOT / "src/python_modelica/examples/Quadcopter_3D_model/Exports"
-    for name, x, y in [
-        ("Body", 0, 0), ("Prop_FL_CW", 1, -1), ("Prop_FR_CCW", -1, -1),
-        ("Prop_RL_CCW", 1, 1), ("Prop_RR_CW", -1, 1),
-    ]:
+    for name in ("Body", "Prop_FL_CW", "Prop_FR_CCW", "Prop_RL_CCW", "Prop_RR_CW"):
         mesh = load_mesh(folder / f"{name}.{ext}")
         rows = np.frombuffer(mesh.vertices, dtype="<f4").reshape(-1, 9)
         assert len(rows) % 3 == 0 and len(rows) > 3000
@@ -35,7 +32,10 @@ def test_all_exports_share_metres_z_up_and_assembly_origin(ext):
             else:
                 assert np.ptp(rows[:, 6]) > .5
         else:
-            assert_allclose(mesh.center, [.0813173 * x, .0813173 * y, .07225], atol=1e-6)
+            # The shaft passes through the local origin. The bounding box
+            # extends from -4 to +7.5 mm along it. OBJ rounds vertices to µm.
+            assert_allclose(mesh.center, [0, 0, .00175], atol=1e-6)
+            assert_allclose(np.linalg.norm(mesh.positions[:, :2], axis=1).max(), .0735, atol=1e-6)
 
 
 def imported(name):

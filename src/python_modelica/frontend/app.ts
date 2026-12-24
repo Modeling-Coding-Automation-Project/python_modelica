@@ -115,9 +115,9 @@ function showMenu(button: HTMLElement) {
 
 function insertExample(diagram: RootDiagram) {
   if (dialog.open) return;
-  function insert() {
+  async function insert() {
     view.cancel();
-    model.insertExample(diagram);
+    if (!await model.insertExample(diagram)) return;
     view.fit(true);
     $('#canvas').focus();
   }

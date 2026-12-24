@@ -2,6 +2,7 @@
 
 from dataclasses import dataclass
 from functools import lru_cache
+from itertools import count
 import json
 from pathlib import Path
 import re
@@ -13,6 +14,7 @@ from .i18n import tr
 from .libraries import check_library_name
 
 _EXAMPLES = Path(__file__).resolve().parent / "examples"
+_EXPORTS = Path("Quadcopter_3D_model/Exports")
 _MAX_BYTES = 64 * 1024 * 1024
 _EXTENSIONS = {".obj", ".stl", ".fbx", ".glb"}
 
@@ -38,6 +40,21 @@ def _local(folder: Path, key: Path) -> Path:
     return path
 
 
+def example_mesh_paths(folder: Path) -> dict[str, str]:
+    """Keep the aircraft and its four blades together without replacing local files."""
+    assets = list((_EXAMPLES / _EXPORTS).glob("*.fbx"))
+    for index in count(1):
+        directory = _EXPORTS if index == 1 else _EXPORTS.with_name(f"Exports_{index}")
+        for asset in assets:
+            local = _local(folder, directory / asset.name)
+            if local.exists() and (local.stat().st_size != asset.stat().st_size
+                                   or local.read_bytes() != asset.read_bytes()):
+                break
+        else:
+            return {f"./{_EXPORTS.as_posix()}/{asset.name}": f"./{directory.as_posix()}/{asset.name}"
+                    for asset in assets}
+
+
 def mesh_file(folder: Path | None, name: str, *, source=None, bundled=False) -> Path | None:
     """A missing bundled asset can be copied on first save. Local files always win."""
     key = mesh_key(name)
@@ -46,8 +63,8 @@ def mesh_file(folder: Path | None, name: str, *, source=None, bundled=False) -> 
             path = _local(base, key)
             if path.exists():
                 return path
-    if bundled and key.parent == Path("Quadcopter_3D_model/Exports"):
-        path = _local(_EXAMPLES, key)
+    if bundled and key.parent.parent == _EXPORTS.parent and re.fullmatch(r"Exports(?:_[0-9]+)?", key.parent.name):
+        path = _local(_EXAMPLES, _EXPORTS / key.name)
         if path.exists():
             return path
     if folder is None:

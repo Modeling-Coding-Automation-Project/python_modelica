@@ -251,6 +251,35 @@ def test_shared_library_preserves_wiring_and_propagates_edits(page, server):
     assert (root / "Subsystem1/diagram.json").is_file() and not (root / "Subsystem2").exists()
 
 
+def test_replacing_a_project_with_an_example_preserves_all_library_wires(page):
+    choose_example(page, "multicopter")
+    wires = page.locator("#drawing .wire")
+    original = wires.evaluate_all("links => links.map(link => link.dataset.id)")
+    # Saving extra blocks changes the IDs allocated to repeated library
+    # instances when the project is opened again.
+    for _ in range(4):
+        page.click("[data-type=Resistor]")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "edited-aircraft")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="edited-aircraft").click()
+    page.click("#submit")
+    resistor = page.locator("#drawing .block-name", has_text="R1")
+    expect(resistor).to_have_count(1)
+    choose_example(page, "multicopter")
+    page.click("#replace-diagram")
+    expect(resistor).to_have_count(0)
+    assert wires.evaluate_all("links => links.map(link => link.dataset.id)") == original
+    page.keyboard.press("Control+z")
+    expect(resistor).to_have_count(1)
+    page.keyboard.press("Control+y")
+    expect(resistor).to_have_count(0)
+    expect(wires).to_have_count(len(original))
+
+
 def test_edit_relative_library_path_independently_of_name(page, server):
     group_rc(page)
     page.select_option("#subsystem-type", "library")

@@ -105,6 +105,7 @@ export class Files {
       return result.diagram;
     };
     model.fetchMesh = (path, file) => api('projects/mesh?' + new URLSearchParams({ path, file }));
+    model.fetchExampleMeshes = path => api('projects/example-meshes?' + new URLSearchParams({ path }));
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file || this.pending) return;

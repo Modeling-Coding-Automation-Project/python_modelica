@@ -57,7 +57,7 @@
         "ny": 0,
         "nz": 1,
         "timeConstant": 0,
-        "delaySteps": 0,
+        "delaySteps": 1,
         "CT": 0.1,
         "CQ": 0.01,
         "rho": 1.225

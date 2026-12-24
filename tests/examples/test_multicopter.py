@@ -18,10 +18,10 @@ def test_moving_one_mount_only_moves_its_hub_and_blade(tmp_path):
     store.create("", "aircraft", data)
     scene = create_mechanism_app(store, build=False).test_client().get("/api/mechanism").json
     points = {b["name"]: b["position"] for b in scene["bodies"] + scene["joints"]}
-    assert_allclose(points["Drive_FL.Rotor"], [.0813173, -.0813173, .09])
-    assert_allclose(points["Prop_FL_CW"], [0, 0, .02])
-    assert_allclose(points["Drive_RR.Rotor"], [-.0813173, .0813173, .07])
-    assert_allclose(points["Prop_RR_CW"], [0, 0, 0])
+    assert_allclose(points["Drive_FL.Rotor"], [.0813173, .0813173, .0905])
+    assert_allclose(points["Prop_FL_CW"], points["Drive_FL.Rotor"])
+    assert_allclose(points["Drive_RR.Rotor"], [-.0813173, -.0813173, .0705])
+    assert_allclose(points["Prop_RR_CW"], points["Drive_RR.Rotor"])
 
 
 def test_multicopter_takes_off_with_four_counter_rotating_drives(tmp_path):
@@ -43,12 +43,19 @@ def test_multicopter_takes_off_with_four_counter_rotating_drives(tmp_path):
     assert len(scene["joints"]) == 4 and len(scene["bodies"]) == 6
     assert scene["time"] == []
     assert scene["camera"] == data["camera"]
+    bodies = {body["name"]: body for body in scene["bodies"]}
     for rotor in scene["joints"]:
         assert rotor["type"] == "PropellerForce"
-        assert_allclose(abs(np.array(rotor["position"])), [.0813173, .0813173, .07])
+        arm = rotor["name"].split(".")[0].removeprefix("Drive_")
+        # Body axes are +X forward, +Y left, +Z up.
+        x = .0813173 if arm[0] == "F" else -.0813173
+        y = .0813173 if arm[1] == "L" else -.0813173
+        assert_allclose(rotor["position"], [x, y, .0705])
+        blade = "CW" if arm in ("FL", "RR") else "CCW"
+        assert_allclose(bodies[f"Prop_{arm}_{blade}"]["position"], rotor["position"])
     points = np.asarray(next(p["points"] for p in scene["proxies"] if "points" in p))
     feet = points[points[:, 2] == 0]
-    assert_allclose(abs(feet), [[.03908, .04973, 0]] * 4)
+    assert_allclose(abs(feet), [[.04973, .03908, 0]] * 4)
 
     simulation = runner.run(folder)
     result, time = simulation.variables, simulation.time
@@ -67,6 +74,11 @@ def test_multicopter_takes_off_with_four_counter_rotating_drives(tmp_path):
         assert_allclose(result[rotor + "w"], w)
         blade = "CW" if sign < 0 else "CCW"
         assert_allclose(result[f"Prop_{arm}_{blade}_wz"], sign*w, atol=1e-10)
+        # The blade frame follows the hub throughout rotation and ascent.
+        assert_allclose(result[f"Prop_{arm}_{blade}_z"], result["Airframe_z"] + .0705, atol=1e-10)
+        for axis in ("x", "y"):
+            position = result[f"Prop_{arm}_{blade}_" + axis]
+            assert_allclose(position, position[0], atol=1e-10)
         assert_allclose(result[rotor + "D"], .147)
         scale = 1.225 * (w / (2*np.pi))**2 * .147**4
         assert_allclose(result[rotor + "T"], sign * .1 * scale)

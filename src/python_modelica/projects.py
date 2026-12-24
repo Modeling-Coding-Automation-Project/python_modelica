@@ -24,7 +24,7 @@ from .i18n import language, tr
 from .libraries import (
     MAX_DIAGRAM_BYTES, is_library, library_path, load_diagram, read_diagrams, read_library, split_diagram,
 )
-from .meshes import load_mesh, mesh_file, project_meshes
+from .meshes import example_mesh_paths, load_mesh, mesh_file, project_meshes
 from .simulations.controller import controller_spec
 from .simulations.progress import PROGRESS_ENV, RESULT_ENV, RunProgress
 from .validation import validate_camera
@@ -499,6 +499,11 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
     def library():
         diagram = store.load_library(request.args.get("path"), request.args.get("name", ""))
         return {"diagram": diagram}, 200, {"Cache-Control": "no-store"}
+
+    @api.get("/projects/example-meshes")
+    def example_meshes():
+        folder = store._directory(request.args.get("path"))
+        return example_mesh_paths(folder), 200, {"Cache-Control": "no-store"}
 
     @api.get("/projects/mesh")
     def mesh():

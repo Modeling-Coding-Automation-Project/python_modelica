@@ -152,6 +152,7 @@ class Model {
   get parent() { return this.trail.at(-2)?.diagram ?? this.root; }
   fetchLibrary!: (path: string, name: string) => Promise<Diagram | null>;
   fetchMesh!: (path: string, file: string) => Promise<{ size: Vec; centerOffset: Vec } | null>;
+  fetchExampleMeshes!: (path: string) => Promise<Record<string, string>>;
   pendingReference?: Promise<boolean>;
 
   private resolveReference<T>(request: Promise<T>, apply: (source: T) => boolean) {
@@ -168,6 +169,7 @@ class Model {
       if (this.pendingReference === pending) this.pendingReference = undefined;
     });
     this.pendingReference = pending;
+    return pending;
   }
 
   setMesh(mesh: string) {
@@ -283,12 +285,24 @@ class Model {
   }
 
   insertExample(diagram: RootDiagram) {
-    this.closed = false;
-    this.trail = [];
-    this.selected = new Set();
     const { camera, ...example } = structuredClone(diagram);
-    if (!this.path && !this.camera) this.camera = camera;
-    this.commitRoot(example);
+    const meshes = [...walk(example)].filter(({ block }) => block.mesh);
+    const insert = (paths: Record<string, string>) => {
+      for (const { block } of meshes) {
+        if (block.mesh) block.mesh = paths[block.mesh] ?? block.mesh;
+      }
+      this.closed = false;
+      this.trail = [];
+      this.selected = new Set();
+      if (!this.path && !this.camera) this.camera = camera;
+      // The example has its own library port IDs, even when the previous
+      // diagram used the same libraries. Do not sync against that diagram.
+      this.replaceWithHistory(example);
+      return true;
+    };
+    return this.path && meshes.length
+      ? this.resolveReference(this.fetchExampleMeshes(this.path), insert)
+      : insert({});
   }
 
   select(id: string) {
@@ -331,10 +345,14 @@ class Model {
       this.onChange();
       return;
     }
+    this.replaceWithHistory(synced, refreshFields);
+  }
+
+  private replaceWithHistory(root: RootDiagram, refreshFields = true) {
     this.past.push(this.root);
     if (this.past.length > 100) this.past.shift();
     this.future = [];
-    this.replace(synced, refreshFields);
+    this.replace(root, refreshFields);
   }
 
   private withLevel(diagram: Diagram, trail = this.trail): RootDiagram {

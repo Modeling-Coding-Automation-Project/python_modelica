@@ -201,11 +201,11 @@ A と B の原点がプロペラの回転中心です。機体と A の間に **
 
 ### マルチコプターを上昇させる
 
-**Example → マルチボディ → マルチコプターの制御** を選び、保存して実行します。[機体と 4 枚のプロペラの FBX](../../src/python_modelica/examples/Quadcopter_3D_model/Exports/) はプロジェクト内の `Quadcopter_3D_model/Exports/` にコピーされます。
+**Example → マルチボディ → マルチコプターの制御** を選び、保存して実行します。[機体と 4 枚のプロペラの FBX](../../src/python_modelica/examples/Quadcopter_3D_model/Exports/) はプロジェクト内の `Quadcopter_3D_model/Exports/` にコピーされます。同名で内容の異なるファイルがある場合は、既存ファイルを残し、5 個の FBX をまとめて `Exports_2/` などの別フォルダに保存します。
 
-[ブロック図](../../src/python_modelica/examples/multicopter/diagram.json)では、各アームを `Airframe → Mount_* → Drive_* → Origin_* → Prop_*` の順に接続しています。
+[ブロック図](../../src/python_modelica/examples/multicopter/diagram.json)では、各アームを `Airframe → Mount_* → Drive_* → Prop_*` の順に接続しています。機体の原点は 4 本の脚の接地面の中央です。各プロペラの原点は回転軸上にあるため、駆動部の B 端子にプロペラのボディを直接つなぎます。
 
-- **取り付け位置** は `Mount_*` の固定並進で指定します。例えば左前のプロペラだけを 2 cm 高くするには、`Mount_FL` の Z を 0.07 m から 0.09 m にします。`Origin_*` はハブから各 FBX のファイル原点までの固定並進です。取り付け位置を変えるときもこの値は維持します。4 枚とも直径は 0.147 m です。
+- **取り付け位置** は `Mount_*` の固定並進で指定します。機体の前方は +X、左は +Y、上は +Z です。左前の `Mount_FL` は (0.0813173, 0.0813173, 0.0705) m です。右側では Y、後側では X の符号を反転します。4 枚とも直径は 0.147 m で、重心 `r_CM` はハブの原点から Z 方向に −0.0005 m と設定しています。
 - **駆動部** は三相交流電圧源 `AC`、`BLDC`、プロペラ力 `Rotor` をまとめたサブシステムです。左前と右後は [Drive_CW](../../src/python_modelica/examples/multicopter/Drive_CW/diagram.json)、右前と左後は [Drive_CCW](../../src/python_modelica/examples/multicopter/Drive_CCW/diagram.json) を共有します。各ライブラリを編集すると同じ回転方向の 2 基に反映されます。速度制御の積分値は 4 基それぞれが独立して持ちます。
 
 実行時の動作は次のとおりです。
