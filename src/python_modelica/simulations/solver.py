@@ -24,6 +24,8 @@ from ..blocks.diode_symbolic import (
 )
 from ..blocks.electrical import AC_MOTOR_MEASUREMENTS, COMPONENTS, validate_diagram, validate_parameters
 from ..blocks.igbt import igbt_current, semiconductor_gaps
+from ..blocks.liquid_flow import liquid_balance, liquid_flow
+from ..blocks.liquid_symbolic import is_liquid_pressure, isolate_liquid
 from ..blocks.thyristor import thyristor_current, thyristor_gate, thyristor_rate
 from ..blocks.multibody import INTERFACES, VARIABLES as FRAME_VARIABLES, interface_joint
 from ..blocks.physical import render_physical_module
@@ -318,6 +320,10 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
     try:
         solutions = sp.linsolve(rows, targets)
     except NonlinearError as exc:
+        if any(op.func.__name__ == "_LiquidFlow" and op.has(*symbols.values())
+               for row in rows for op in row.atoms(sp.Function)):
+            solution = isolate_liquid(rows, list(symbols.values()))
+            return {var: solution[symbol] for var, symbol in symbols.items()}
         if thermal:
             try:
                 solution = isolate_radiation(rows, targets)
@@ -430,13 +436,35 @@ def _components(variables, links):
 
 
 def _isolate_components(rows, variables, values):
-    """Solve disjoint algebraic balances independently after the motor split."""
+    """Solve each connected set of instantaneous balances independently."""
     unknowns = set(variables)
     links = [row.atoms(AppliedUndef, sp.Derivative) & unknowns for row in rows]
+    # A fully closed restriction can remove the only pressure-dependent
+    # term at a junction. A prescribed inflow then has no path to leave.
+    if any(map(is_liquid_pressure, unknowns.difference(*links))):
+        raise NonExplicitSystemError(tr("server.liquidBalance"))
     solution = _isolate([r for r, link in zip(rows, links) if not link], [], values)
     for group in _components(variables, links):
         balances = [r for r, link in zip(rows, links) if not link.isdisjoint(group)]
         columns = [var for var in variables if var in group]
+        # Chamber and spool equations already have the form d(state)/dt = f.
+        # Expanding the whole valve network in linsolve can dominate codegen.
+        if len(columns) == len(balances) == 1 and isinstance(columns[0], sp.Derivative):
+            rhs = columns[0] - balances[0]
+            if not rhs.has(columns[0]):
+                solution[columns[0]] = rhs
+                continue
+        # A flow balance can determine a junction pressure before the spool
+        # and chamber rates that depend on it. Keep these downstream rates
+        # (and their saturations) out of the nonlinear pressure solve.
+        rates = [v for v in columns if isinstance(v, sp.Derivative)]
+        if rates and any(map(is_liquid_pressure, columns)):
+            static = [r for r in balances if not r.has(*rates)]
+            if len(static) == len(columns) - len(rates):
+                pressure = _isolate(static, [v for v in columns if v not in rates], values)
+                solution.update(pressure)
+                balances = [r.xreplace(pressure) for r in balances if r.has(*rates)]
+                columns = rates
         solution.update(_isolate(balances, columns, values))
     return solution
 
@@ -485,7 +513,8 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
     for var in derivatives + algebraic:
         function = var.expr if isinstance(var, sp.Derivative) else var
         (thermal_vars if _is_thermal(function) else primary_vars).append(var)
-    isolate = _isolate_components if motors else _isolate
+    liquid = any(map(is_liquid_pressure, functions))
+    isolate = _isolate_components if motors or liquid else _isolate
     rows = [bind(r) for r in raw]
     network = _switching_matrix(rows, primary_vars) if symbolic and not (motors or ports) else ()
     if network:
@@ -543,6 +572,7 @@ def _compile(equations, parameters, ports, motors, settings):
     # Give CSE plain symbols, including where a state appears in several outputs.
     inputs = {state: sp.Dummy(real=True) for state in (*states, *drives, *ports, *_motor_inputs(motors))}
     modules = [{"_Pulse": pulse_level, "_Triangle": triangle_level, "_ComparatorInput": comparator_input,
+                "_LiquidFlow": liquid_flow, "_LiquidBalance": liquid_balance, "_LiquidAt": getitem,
                 "_IGBTCurrent": igbt_current, "_SwitchingGaps": semiconductor_gaps, "_GapAt": getitem,
                 "_ZenerCurrent": zener_current,
                 "_ThyristorCurrent": thyristor_current, "_ThyristorGate": thyristor_gate,
@@ -755,6 +785,7 @@ def _numpy_code(expressions, substitutions, network=()):
     printer = NumPyPrinter({"user_functions": {
         "_Pulse": "pulse_level",
         "_Triangle": "triangle_level",
+        "_LiquidFlow": "liquid_flow", "_LiquidBalance": "liquid_balance",
         "_ComparatorInput": "comparator_input",
         "_IGBTCurrent": "igbt_current", "_SwitchingGaps": "semiconductor_gaps",
         "_ZenerCurrent": "zener_current",
@@ -850,6 +881,8 @@ def _signal_domains(parameters, controller):
         pins = COMPONENTS[kind]["pinDomains"]
         domain = next(iter(pins.values()))
         signals = {f"{name}_{key}": domain for key in _component_keys(kind, data)}
+        if "isothermalLiquid" in pins.values() and "p" in pins:
+            coupled.update(pins.values())
         # Even a sampled bridge needs to exchange its inputs every base tick.
         motor = kind == "DCMotor" or kind in AC_MOTOR_MEASUREMENTS
         if "heatPort" in pins or motor or kind in INTERFACES:
@@ -1049,6 +1082,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
                     for p, value in values.items()],
         delays=delays, delay_temps=delay_temps, delay_inputs=inputs,
         radiation=any(expr.has(_RadiationTemperatures) for expr in expressions),
+        liquid=bool({"_LiquidFlow", "_LiquidBalance"} & functions),
         fixed_zeros=tuple(p.name for p in fixed), diode_functions=diode_functions,
         states=list(zip(state_members, start.tolist())), state_names=tuple(state_names),
         output_names=tuple(output_names),

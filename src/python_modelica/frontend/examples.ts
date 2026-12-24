@@ -100,6 +100,7 @@ export function openExamples(insert: (diagram: RootDiagram) => void) {
     ${section('electrical', 'bolt')}
     ${section('threePhase', 'threePhase')}
     ${section('thermal', 'thermometer')}
+    ${section('isothermalLiquid', 'liquid')}
     ${section('translational', 'translation')}
     ${section('rotational', 'rotate')}
     ${section('multibody', 'box')}

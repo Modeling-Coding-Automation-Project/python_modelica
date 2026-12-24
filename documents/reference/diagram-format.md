@@ -26,7 +26,7 @@
 | 項目 | 意味 | 既定値 |
 | --- | --- | --- |
 | `time_step` | 固定ステップでは時間刻み、可変ステップでは基準周期（秒）。制御周期とむだ時間の基準になる、0 より大きい有限値 | `0.001` |
-| `domain_time_steps` | [ドメイン別のサンプル時間](simulation.md#ドメイン別のサンプル時間)（秒）。キーは `electrical`、`threePhase`、`thermal`、`translational`、`rotational`、`multibody`。値は `time_step` の正の整数倍で、省略したドメインには `time_step` を使用 | 省略時は一括 |
+| `domain_time_steps` | [ドメイン別のサンプル時間](simulation.md#ドメイン別のサンプル時間)（秒）。キーは `electrical`、`threePhase`、`thermal`、`isothermalLiquid`、`translational`、`rotational`、`multibody`。値は `time_step` の正の整数倍で、省略したドメインには `time_step` を使用 | 省略時は一括 |
 | `output_interval` | 省略可能。可変ステップの[結果の記録](simulation.md#結果の記録)に使う出力間隔（秒）。0 より大きい有限値。基準周期の整数倍でなくても指定できます | 省略時は `time_step` |
 | `end_time` | 終了時刻（秒）。0 以上の有限値 | `1` |
 | `simulation_mode` | 省略可能。`"normal"` はノーマル、`"numba"` は[アクセラレータ（Numba）](simulation.md#numba-でマルチボディの計算を高速化する) | `"normal"` |
@@ -100,7 +100,7 @@ DCモータ、並進・回転運動インターフェース、プロペラ力の
 
 ### 初期値
 
-[時間シミュレーション](simulation.md) では、独立した状態変数に対応する初期値を使用します。省略時は熱質量の `T` が 293.15 K、ボディと球面ジョイントの `qw` が 1、ほかの値は 0 です。
+[時間シミュレーション](simulation.md) では、独立した状態変数に対応する初期値を使用します。省略時は熱質量の `T` が 293.15 K、開放容積と回路タンクの `volume` が 0.1 m³、ボディと球面ジョイントの `qw` が 1、ほかの値は 0 です。
 
 | 部品 | `initial` の項目 | 指定例 |
 | --- | --- | --- |
@@ -116,6 +116,10 @@ DCモータ、並進・回転運動インターフェース、プロペラ力の
 | BLDC | `iAlpha`、`iBeta`、`i0` [A]、`phi` [rad]、`w` [rad/s]、`tau` [N·m] の一部または全部。中性点が浮いた Y 結線では `i0` は 0 | `{"phi": 0, "w": 100}` |
 | DCモータ | `v`、`i`、`phi`、`w`、`tau` の一部または全部。[無負荷での起動例](../guides/editor.md#dcモータを回す)では電流 `i`、角度 `phi`、角速度 `w` が状態変数 | `{"i": 0, "phi": 0, "w": 0.5}` |
 | ステッピング モーター | `ia`、`ib` [A]、`phi` [rad]、`w` [rad/s]、`tau` [N·m] の一部または全部。省略時は 0 | `{"ia": 1, "ib": 0, "phi": 0}` |
+| 密閉容積、分岐・合流、油圧並進変換器、アキュムレータ | 初期ゲージ圧 `pA` [Pa] | `{"pA": 100000}` |
+| 配管、開放容積、回路タンク | 配管は中央圧力 `pMid` [Pa]、開放容積と回路タンクは初期液量 `volume` [m³] | `{"volume": 0.05}` |
+| 方向切換弁、カウンタバランス弁 | スプール位置 `spool`。方向切換弁は −1～1、カウンタバランス弁は 0～1 | `{"spool": 0.5}` |
+| 複動シリンダ | 両室の圧力 `pA`、`pB` [Pa] と並進運動の初期値 | `{"pA": 100000, "pB": 0, "s": 0.02}` |
 | 機械・並進運動 | 位置 `s` [m]、速度 `v` [m/s]、力 `f` [N] の一部または全部 | `{"s": 0.05, "v": -0.1}` |
 | 機械・回転運動 | 角度 `phi` [rad]、角速度 `w` [rad/s]、トルク `tau` [N·m] の一部または全部 | `{"phi": 0.1, "w": 2}` |
 | マルチボディ・ボディ | 原点 `x, y, z` [m]、姿勢 `qw, qx, qy, qz`、速度 `vx, vy, vz` [m/s]、角速度 `wx, wy, wz` [rad/s] の一部または全部 | `{"z": 2, "qw": 1, "qz": 1}` |
@@ -335,6 +339,21 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | 熱抵抗 | `ThermalResistance` | R = 1 K/W | R > 0 |
 | 熱基準点 | `ThermalReference` | `parameters` は `{}` | 端子の温度を 0 K に固定 |
 
+#### 等温流体
+
+[等温流体と油圧リフト](../guides/isothermal-liquid.md)に各部品の型名、端子、パラメータの意味をまとめています。型名は `ConstPressureSource` や `DoubleActingCylinder` のように指定します。分類ごとのパラメータ名、単位、既定値は[部品定義](../../src/python_modelica/blocks/liquid.py)にあります。
+
+各液体端子の Read 信号名は `p` または `q` の後ろに端子名を付けます。例えば供給端子 `P` なら圧力 `pP` と流量 `qP` です。回転・並進端子を持つ部品には、対応する機械端子の初期値と Read 信号もあります。方向切換弁でスプール位置を測りながら指令を更新する例です。
+
+```json
+{
+  "id": "valve", "type": "V4_3CC", "name": "Valve1", "x": 0, "y": 0, "rotation": 0,
+  "parameters": {"q_nom": 0.001, "dp_nom": 1000000, "control": 0, "timeConstant": 0.01},
+  "initial": {"spool": 0},
+  "controller": {"read": ["spool", "pP", "qP"], "write": ["control"]}
+}
+```
+
 #### 機械 → 並進運動
 
 並進の基準と並進端子終端の機械端子は `p` のみ、ほかの部品の機械端子は `p` と `n` です。並進質量の `type` は `Mass`、熱質量は `ThermalMass` です。
@@ -451,7 +470,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 `Port`（`Modelica.Blocks.Routing.Port`）はサブシステム内にのみ配置できます。下位ではポートの端子 `p` を使います。上位の配線では `block` にサブシステムの `id`、`pin` に内部の `Port` の `id` を指定します。ライブラリを参照する場合、プロジェクトに保存する `pin` は参照先の `diagram.json` にある `Port` の `id` です。
 
-ポートの `domain` は `electrical`（電気）、`threePhase`（三相交流）、`thermal`（熱）、`translational`（並進運動）、`rotational`（回転運動）、`multibody`（マルチボディ）のいずれかです。未接続のときや未確定のポート同士だけをつないでいる間は省略できます。物理部品の端子につなぐと、階層をまたいでつながっているポートすべてに同じドメインを設定します。
+ポートの `domain` は `electrical`（電気）、`threePhase`（三相交流）、`thermal`（熱）、`isothermalLiquid`（等温流体）、`translational`（並進運動）、`rotational`（回転運動）、`multibody`（マルチボディ）のいずれかです。未接続のときや未確定のポート同士だけをつないでいる間は省略できます。物理部品の端子につなぐと、階層をまたいでつながっているポートすべてに同じドメインを設定します。
 
 外部端子の向きは `Port` の回転と左右反転に、親の `Subsystem` の回転と左右反転を順に適用して決めます。左右反転は角度 $a$ を $180°-a$ に写します。角度は 360° 周期です。0° は右辺、90° は上辺、180° は左辺、270° は下辺です。
 

@@ -12,7 +12,7 @@ from ..validation import check_fields, check_number
 DEFAULT_SETTINGS = {"time_step": 0.001, "end_time": 1.0, "solver": "rk4", "simulation_mode": "normal"}
 ADAPTIVE_SOLVERS = {"rk45": "RK45", "radau": "Radau"}
 DEFAULT_GRAVITY = 9.80665
-DOMAINS = {"electrical", "threePhase", "thermal", "translational", "rotational", "multibody"}
+DOMAINS = {"electrical", "threePhase", "thermal", "isothermalLiquid", "translational", "rotational", "multibody"}
 
 
 def _stride(base, period, error):

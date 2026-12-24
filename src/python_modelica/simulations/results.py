@@ -13,6 +13,7 @@ from zlib import error as CompressionError
 import numpy as np
 from flask import Blueprint, Response, request
 
+from ..blocks import liquid
 from ..blocks.electrical import (
     AC_MOTOR_MEASUREMENTS, AC_MOTOR_STATES, COMPONENTS, THREE_PHASE_ROUTING, VARIABLE_UNITS,
     THYRISTOR_SIGNALS, TRANSFORMER_SIGNALS, electrical_model, physical_blocks, write_parameter,
@@ -180,7 +181,14 @@ def _signals(blocks):
         for domain in dict.fromkeys(domains):
             relative = domain != "electrical" and domains.count(domain) == 2 and kind not in ("Mass", "Inertia")
             units = VARIABLES.get(kind, VARIABLE_UNITS[domain])
-            if kind == "PropellerForce":
+            if kind in liquid.SIGNALS:
+                # The catalog includes every hydraulic port and the optional
+                # mechanical pair. Only motion is relative to the other flange.
+                if domain != domains[0]:
+                    continue
+                units = liquid.SIGNALS[kind]
+                relative = kind in liquid.FLANGES
+            elif kind == "PropellerForce":
                 if domain == "multibody":
                     units = component["measurements"]
                     relative = False  # Diameter, thrust and drag are not differences.

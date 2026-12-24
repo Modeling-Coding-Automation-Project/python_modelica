@@ -11,6 +11,7 @@ t = sp.Symbol("t", real=True)
 {% set electrical = parts | selectattr("domain", "equalto", "electrical") | rejectattr("type", "in", motor_measurements) | rejectattr("type", "in", power_measurements) | list %}
 {% set transformers = electrical | selectattr("type", "equalto", "Transformer") | list %}
 {% set thermal = parts | selectattr("domain", "equalto", "thermal") | list %}
+{% set liquid = parts | selectattr("liquid_ports", "defined") | list %}
 {% set motors = parts | selectattr("type", "equalto", "DCMotor") | list %}
 {% set ac_motors = parts | selectattr("type", "in", motor_measurements) | list %}
 {% set mounted_motors = motors | rejectattr("implicit_reference", "defined") | list %}
@@ -234,11 +235,17 @@ class _Pin:
 {% if power %}
 {% include "power_network.py.jinja" %}
 {% endif %}
+{% if liquid %}
+{% include "liquid_network.py.jinja" %}
+{% endif %}
 {% for part in parts %}
 
 
 @dataclass
 class {{ part.parameter_class }}:
+{% if not part.parameters and not part.initial %}
+    pass
+{% endif %}
 {% if part.domain in ("electrical", "threePhase") %}
     _electrical_nodes = ({% for node in part.pins.values() if nodes[node] == "electrical" and node not in grounded %}{{ node }}, {% endfor %})
 {% endif %}
@@ -270,7 +277,21 @@ class {{ part.class_name }}:
 {% for key in part.parameters %}
     {{ key }}: sp.Symbol = sp.Symbol("{{ part.name }}_{{ key }}", real=True)
 {% endfor %}
-{% if part.domain == "multibody" %}
+{% if part.liquid_ports is defined %}
+    _kind = "{{ part.type }}"
+{% for key in part.liquid_signals if key not in part.initial %}
+    {{ key }} = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
+{% endfor %}
+{% for pin in part.liquid_ports %}
+    {{ pin }} = _LiquidPort(p{{ pin }}, q{{ pin }}, {{ part.pins[pin] }})
+{% endfor %}
+    liquid_ports = { {% for pin in part.liquid_ports %}"{{ pin }}": {{ pin }}, {% endfor %}}
+    storage = ({% for pin in part.liquid_ports if "p" ~ pin in part.initial %}p{{ pin }}, {% endfor %})
+{% if "p" in part.pins %}
+{% include "mechanical_component.py.jinja" %}
+    coordinates = ({{ part.position }}, {{ part.speed }})
+{% endif %}
+{% elif part.domain == "multibody" %}
 {% for pin, node in part.pins.items() %}
     {{ pin }} = {{ node }}
 {% endfor %}
@@ -359,7 +380,9 @@ class {{ part.class_name }}:
     filtered: sp.Expr = sp.Function("{{ part.name }}_filtered", real=True)(t)
     heatPort: _HeatPort = _HeatPort(_u{{ part.pins.heatPort }}, -Q_flow, {{ part.pins.heatPort }})
 {% endif %}
-{% if part.idle_shaft is defined %}
+{% if part.liquid_ports is defined %}
+    pins = {{ "(p, n)" if "p" in part.pins else "()" }}  # Liquid ports are balanced separately.
+{% elif part.idle_shaft is defined %}
     pins = (n,)  # Empty shaft at rest. Its p motion is already fixed to n.
 {% elif part.domain in ("translational", "rotational") and "frame_b" in part.pins %}
     pins = (p, n)  # The two frame pins enter the spatial balance.
@@ -367,7 +390,7 @@ class {{ part.class_name }}:
     pins = ({{ part.pins | join(", ") }}{{ "," if part.pins | length == 1 }})
 {% endif %}
 
-{% if part.domain != "multibody" and part.type not in power_measurements %}
+{% if part.domain != "multibody" and part.type not in power_measurements and part.liquid_ports is not defined %}
     def law(self):
 {% if part.domain in ("translational", "rotational") %}
 {% include "mechanical_law.py.jinja" %}
@@ -535,7 +558,11 @@ class {{ group.class_name }}:
 def _simplify(expr):
     # Keep independent diode branches from expanding into all combinations.
     branches = expr.atoms(sp.Piecewise, sp.Min{% if thyristors or zeners %}, _SemiconductorLaw{% endif %})
-{% if ac_motors | selectattr("type", "equalto", "BLDC") | list %}
+{% if liquid %}
+    # Preserve stroke limits and seal friction as single terms. Simplifying
+    # their combination can expand the end stops into many sign cases.
+    branches.update(expr.atoms(sp.Abs, sp.tanh))
+{% elif ac_motors | selectattr("type", "equalto", "BLDC") | list %}
     # Keep the clipped, periodic back-EMF functions intact during elimination.
     branches.update(expr.atoms(sp.Abs))
 {% endif %}
@@ -652,6 +679,13 @@ class DiagramToSympyPhysical:
 {% else %}
         flows = {}
         laws = []
+{% if liquid %}
+        fluid_dae, fluid_outputs, efforts = _liquid_network([
+{% for part in liquid %}
+            self.components.{{ part.path }},
+{% endfor %}
+        ])
+{% endif %}
 {% if power %}
         power_variables, power_states = [], []
         for block, params in elements:
@@ -665,11 +699,23 @@ class DiagramToSympyPhysical:
         speeds = {}
 {% endif %}
         for block in self.blocks.values():
+{% if liquid %}
+            if hasattr(block, "liquid_ports"):
+                if not block.pins:
+                    continue
+                left = block.p.flow
+                right = efforts[left]
+            elif hasattr(block, "law"):
+                left, right = block.law()
+            else:
+                continue
+{% else %}
 {% if multibody or power %}
             if not hasattr(block, "law"):
                 continue  # Other components have separate groups of equations.
 {% endif %}
             left, right = block.law()
+{% endif %}
 {% if mechanical %}
             if hasattr(block, "motion"):
                 position, speed = block.motion
@@ -817,8 +863,13 @@ class DiagramToSympyPhysical:
             self.components.{{ part.path }}.filtered,
 {% endfor %}
         ]
-{% if mechanical %}
+{% if mechanical or liquid %}
         dae, auxiliary = _reduce(pairs, variables, states)
+{% if liquid %}
+        dae += fluid_dae
+        auxiliary += fluid_outputs
+{% endif %}
+{% if mechanical %}
         dae += _kinematics(dae, speeds)
 {% if mounted_motors or mounted_ac_motors %}
         dae, auxiliary = _support_accelerations(dae, auxiliary, [
@@ -845,6 +896,7 @@ class DiagramToSympyPhysical:
 {% endif %}
         dae.extend(row for row in auxiliary if row.lhs in coupled)
         auxiliary = [row for row in auxiliary if row.lhs not in coupled]
+{% endif %}
 {% endif %}
         return dae, auxiliary
 {% else %}

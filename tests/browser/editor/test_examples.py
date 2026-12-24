@@ -20,13 +20,14 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     assert page.context.pages == [page]
     expect(page.locator("#menu")).to_be_hidden()
     expect(dialog.locator("h3")).to_have_text(
-        ["電気", "三相交流", "熱", "並進運動", "回転運動", "マルチボディ"])
+        ["電気", "三相交流", "熱", "等温流体", "並進運動", "回転運動", "マルチボディ"])
     expect(dialog.locator(".electrical-examples strong")).to_have_text(
         ["交流電源の直列RLC回路", "昇圧コンバータ", "三相電圧形インバータ", "LLC共振コンバータ", "サイリスタによるAC-DC変換",
          "ステッピングモーターの制御"])
     expect(dialog.locator(".threePhase-examples strong")).to_have_text(
         ["PMSMの回転数制御", "BLDC 速度制御", "誘導電動機の回転数制御", "三相マトリックスコンバータ", "IEEE 39 母線システム"])
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却", "ヒートシンク"])
+    expect(dialog.locator(".isothermalLiquid-examples strong")).to_have_text(["油圧リフト"])
     expect(dialog.locator(".multibody-examples strong")).to_have_text(
         ["直方体の落下と衝突", "二重振子", "四節リンク", "マルチコプターの制御", "回転型倒立振子"])
     expect(dialog.locator(".example-nav:visible")).to_have_count(3)
@@ -42,6 +43,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("three_phase_matrix_converter", "三相マトリックスコンバータ", 28),
         ("ieee_39_bus", "IEEE 39 母線システム", 75),
         ("cooling", "物体の冷却", 4), ("heatsink", "ヒートシンク", 8),
+        ("hydraulic_lift", "油圧リフト", 18),
         ("mass_spring", "質量とバネの振動", 5), ("torsional_spring", "回転軸のねじり振動", 5),
         ("box_drop", "直方体の落下と衝突", None), ("double_pendulum", "二重振子", None),
         ("four_bar", "四節リンク", None), ("multicopter", "マルチコプターの制御", None),
@@ -71,7 +73,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "AC Series RLC Circuit", "Boost Converter", "Three-Phase Voltage Source Inverter", "LLC Resonant Converter",
         "Thyristor AC-DC Converter", "Stepper Motor Control",
         "PMSM Speed Control", "BLDC Speed Control", "Induction Motor Speed Control", "Three-Phase Matrix Converter",
-        "IEEE 39-Bus System", "Cooling an Object", "Heat Sink",
+        "IEEE 39-Bus System", "Cooling an Object", "Heat Sink", "Hydraulic Lift",
         "Mass–Spring Oscillator", "Torsional Oscillator",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control",
         "Rotary Inverted Pendulum",
@@ -138,8 +140,8 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(headings).to_have_count(0)
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
-    expect(headings).to_have_count(6)
-    expect(titles).to_have_count(20)
+    expect(headings).to_have_count(7)
+    expect(titles).to_have_count(21)
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
     titles.click()
@@ -149,7 +151,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(page.locator("[data-setting=end_time]")).to_have_value("60")
     page.click("[data-action=examples]")
     expect(search).to_have_value("")
-    expect(headings).to_have_count(6)
+    expect(headings).to_have_count(7)
 
 
 def test_example_search_resets_the_scrolled_row_and_recalculates_arrows(page):
@@ -365,6 +367,18 @@ def test_induction_motor_speed_control_example_uses_three_ideal_sources(page, se
     expect(page.locator("#drawing .wire[data-domain=threePhase]")).to_have_count(2)
     expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(3)
     save_and_check_controller_example(page, server, "induction_motor_speed_control")
+
+
+def test_hydraulic_lift_connects_the_pump_and_cylinder_and_preserves_valve_control(page, server):
+    page.click("[data-action=examples]")
+    page.fill("#example-search", "油圧")
+    expect(page.locator("#examples h3:visible")).to_have_text("等温流体")
+    page.locator(".isothermalLiquid-examples .example-card:visible").click()
+    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(3)
+    expect(page.locator("#drawing .wire[data-domain=isothermalLiquid]")).to_have_count(17)
+    expect(page.locator("#drawing .wire[data-domain=translational]")).to_have_count(6)
+    expect(page.locator("#drawing .controller-port.write text")).to_have_text(["control", "opening"])
+    save_and_check_controller_example(page, server, "hydraulic_lift")
 
 
 @pytest.mark.parametrize("example, domain", [

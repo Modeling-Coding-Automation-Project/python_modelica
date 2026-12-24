@@ -1,4 +1,10 @@
 {
+  "server.liquidPressureConflict": {"ja": "同じ流体ノードに複数の圧力源やタンク端子が接続されています。", "en": "Multiple pressure sources or tank ports are connected to the same liquid node."},
+  "server.liquidBalance": {"ja": "液体の流量収支を解けません。圧力の基準、バルブ開度、閉じた配管の容積を確認してください。", "en": "Could not balance the liquid flows. Check pressure references, valve openings and the volume of closed lines."},
+  "server.liquidBounds": {"ja": "{name} の {lower} は {upper} より小さくしてください。", "en": "Set {lower} of {name} below {upper}."},
+  "server.liquidFraction": {"ja": "{name} の {field} は {lower} から 1 の範囲で指定してください。", "en": "Set {field} of {name} between {lower} and 1."},
+  "server.liquidVolume": {"ja": "{name} の初期液量 volume は 0 以上 Vmax 以下にしてください。", "en": "Set the initial volume of {name} between 0 and Vmax."},
+  "server.liquidStroke": {"ja": "{name} の初期変位 s は 0 以上 strokeLength 以下にしてください。", "en": "Set the initial displacement s of {name} between 0 and strokeLength."},
   "server.universalAxes": {"ja": "ユニバーサルジョイント {name} の 2 軸には平行でない方向を指定してください。", "en": "The two axes of universal joint {name} must not be parallel."},
   "server.contactFrames": {"ja": "{name} の frame_a と frame_b をそれぞれ別のフレームに接続してください。", "en": "Connect frame_a and frame_b of {name} to two distinct frames."},
   "server.contactGeometry": {"ja": "{name} の両端に別々のボディを接続してください。片側には固定ブロックを平面として接続できます。", "en": "Connect {name} to two distinct bodies. One side may be a Fixed plane."},

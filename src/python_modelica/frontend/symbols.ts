@@ -1,95 +1,8 @@
 import { t } from './i18n.js';
+import { isCylinder, isLiquid, isPump, liquidSymbols, liquidViewBox, mechanicalLeads, pressureMark } from './liquid-symbols.js';
 
-export const labels = {
-  get ConstantVoltage() { return t('editor.block.ConstantVoltage'); },
-  get ConstantCurrent() { return t('editor.block.ConstantCurrent'); },
-  get SineVoltage() { return t('editor.block.SineVoltage'); },
-  get PulseGenerator() { return t('editor.block.PulseGenerator'); },
-  get TriangleGenerator() { return t('editor.block.TriangleGenerator'); },
-  get IdealOpAmp() { return t('editor.block.IdealOpAmp'); },
-  get Comparator() { return t('editor.block.Comparator'); },
-  get MOSFET() { return t('editor.block.MOSFET'); },
-  get MOSFETWithHeat() { return t('editor.block.MOSFETWithHeat'); },
-  get IGBT() { return t('editor.block.IGBT'); },
-  get IGBTWithHeat() { return t('editor.block.IGBTWithHeat'); },
-  get Thyristor() { return t('editor.block.Thyristor'); },
-  get ThyristorWithHeat() { return t('editor.block.ThyristorWithHeat'); },
-  get DCMotor() { return t('editor.block.DCMotor'); },
-  get StepperMotor() { return t('editor.block.StepperMotor'); },
-  get PMSM() { return t('editor.block.PMSM'); },
-  get BLDC() { return t('editor.block.BLDC'); },
-  get InductionMotor() { return t('editor.block.InductionMotor'); },
-  get GroundedNeutral() { return t('editor.block.GroundedNeutral'); },
-  get PhasePermute() { return t('editor.block.PhasePermute'); },
-  get PhaseSplitter() { return t('editor.block.PhaseSplitter'); },
-  get DeltaConnectedLoad() { return t('editor.block.DeltaConnectedLoad'); },
-  get WyeConnectedLoad() { return t('editor.block.WyeConnectedLoad'); },
-  get ThreePhaseRLC() { return t('editor.block.ThreePhaseRLC'); },
-  get ThreePhaseTransmissionLine() { return t('editor.block.ThreePhaseTransmissionLine'); },
-  get ThreePhaseVoltageSource() { return t('editor.block.ThreePhaseVoltageSource'); },
-  get SineCurrent() { return t('editor.block.SineCurrent'); },
-  get IdealDiode() { return t('editor.block.IdealDiode'); },
-  get IdealClosingSwitch() { return t('editor.block.IdealClosingSwitch'); },
-  get Resistor() { return t('editor.block.Resistor'); },
-  get Capacitor() { return t('editor.block.Capacitor'); },
-  get Inductor() { return t('editor.block.Inductor'); },
-  get Transformer() { return t('editor.block.Transformer'); },
-  get TransmissionLine() { return t('editor.block.TransmissionLine'); },
-  get Diode() { return t('editor.block.Diode'); },
-  get DiodeWithHeat() { return t('editor.block.DiodeWithHeat'); },
-  get ZenerDiode() { return t('editor.block.ZenerDiode'); },
-  get ZenerDiodeWithHeat() { return t('editor.block.ZenerDiodeWithHeat'); },
-  get Ground() { return t('editor.block.Ground'); },
-  get ResistorWithHeatTransfer() { return t('editor.block.ResistorWithHeatTransfer'); },
-  get TemperatureSource() { return t('editor.block.TemperatureSource'); },
-  get HeatFlowRateSource() { return t('editor.block.HeatFlowRateSource'); },
-  get ConductiveHeatTransfer() { return t('editor.block.ConductiveHeatTransfer'); },
-  get ConvectiveHeatTransfer() { return t('editor.block.ConvectiveHeatTransfer'); },
-  get RadiativeHeatTransfer() { return t('editor.block.RadiativeHeatTransfer'); },
-  get PerfectInsulator() { return t('editor.block.PerfectInsulator'); },
-  get ThermalMass() { return t('editor.block.ThermalMass'); },
-  get ThermalResistance() { return t('editor.block.ThermalResistance'); },
-  get ThermalReference() { return t('editor.block.ThermalReference'); },
-  get Mass() { return t('editor.block.Mass'); },
-  get TranslationalSpring() { return t('editor.block.TranslationalSpring'); },
-  get TranslationalDamper() { return t('editor.block.TranslationalDamper'); },
-  get TranslationalInerter() { return t('editor.block.TranslationalInerter'); },
-  get TranslationalReference() { return t('editor.block.TranslationalReference'); },
-  get TranslationalFreeEnd() { return t('editor.block.TranslationalFreeEnd'); },
-  get TranslationalHardStop() { return t('editor.block.TranslationalHardStop'); },
-  get TranslationalFriction() { return t('editor.block.TranslationalFriction'); },
-  get ForceSource() { return t('editor.block.ForceSource'); },
-  get TranslationalVelocitySource() { return t('editor.block.TranslationalVelocitySource'); },
-  get TranslationalMultibodyInterface() { return t('editor.block.TranslationalMultibodyInterface'); },
-  get Inertia() { return t('editor.block.Inertia'); },
-  get RotationalSpring() { return t('editor.block.RotationalSpring'); },
-  get RotationalDamper() { return t('editor.block.RotationalDamper'); },
-  get RotationalInerter() { return t('editor.block.RotationalInerter'); },
-  get RotationalReference() { return t('editor.block.RotationalReference'); },
-  get RotationalFreeEnd() { return t('editor.block.RotationalFreeEnd'); },
-  get RotationalHardStop() { return t('editor.block.RotationalHardStop'); },
-  get RotationalFriction() { return t('editor.block.RotationalFriction'); },
-  get TorqueSource() { return t('editor.block.TorqueSource'); },
-  get AngularVelocitySource() { return t('editor.block.AngularVelocitySource'); },
-  get RotationalMultibodyInterface() { return t('editor.block.RotationalMultibodyInterface'); },
-  get WorldForce() { return t('editor.block.WorldForce'); },
-  get WorldTorque() { return t('editor.block.WorldTorque'); },
-  get PropellerForce() { return t('editor.block.PropellerForce'); },
-  get Prismatic() { return t('editor.block.Prismatic'); },
-  get Revolute() { return t('editor.block.Revolute'); },
-  get Cylindrical() { return t('editor.block.Cylindrical'); },
-  get Universal() { return t('editor.block.Universal'); },
-  get Planar() { return t('editor.block.Planar'); },
-  get Spherical() { return t('editor.block.Spherical'); },
-  get FixedTranslation() { return t('editor.block.FixedTranslation'); },
-  get FixedRotation() { return t('editor.block.FixedRotation'); },
-  get ContactForce() { return t('editor.block.ContactForce'); },
-  get Body() { return t('editor.block.Body'); },
-  get Fixed() { return t('editor.block.Fixed'); },
-  get Port() { return t('editor.block.Port'); },
-  get Subsystem() { return t('editor.block.Subsystem'); },
-};
-export type Kind = keyof typeof labels;
+export { isLiquid };
+export type Kind = keyof typeof symbols | keyof typeof heatDevices;
 
 // Each thermal variant reuses the electrical symbol. The port coordinates
 // follow the diagram (+Y up), while the lead is drawn in SVG (+Y down).
@@ -112,6 +25,7 @@ export function baseDevice(type: Kind) {
 }
 
 export function parameterKey(type: Kind, name: string) {
+  if (isLiquid(type)) return 'editor.parameter.IsothermalLiquid.' + name;
   const source = hasHeatPort(type) && (name === 'tau' || name === 'delaySteps')
     ? 'ResistorWithHeatTransfer' : baseDevice(type);
   return `editor.parameter.${source}.${name}`;
@@ -161,6 +75,11 @@ export function hasCornerPins(type: Kind) {
 
 // Large symbols keep both captions clear of the leads.
 export function largeSymbolCaption(type: Kind, angle: number) {
+  if (isLiquid(type)) {
+    if (isPump(type)) return 'side';
+    if (type.startsWith('V4_') || type.startsWith('V6_')) return angle % 180 ? 'center' : 'side';
+    if (type.startsWith('SV6_') || isCylinder(type)) return angle % 180 ? 'side' : 'center';
+  }
   if (hasCornerPins(type)) return angle % 180 ? 'side' : 'center';
   if (hasSplitFrame(type)) return angle % 180 ? 'center' : 'side';
 }
@@ -219,7 +138,8 @@ export const bodyShapes = [
   { label: 'editor.mb.import', size: 'editor.mb.meshSize', imported: true,
     path: 'M-60 0H-27M-27 12V-11L-5 -29L25 -17L29 10L2 28ZM-27 -11L0 0L25 -17M-5 -29L0 0L2 28M-27 12L0 0L29 10' },
 ];
-const symbols: Record<ReturnType<typeof baseDevice>, string> = {
+const symbols = {
+  ...liquidSymbols,
   ConstantVoltage: 'M-60 0H-6M-6-30V30M6-16V16M6 0H60M-32-16h12m-6-6v12',
   ConstantCurrent: current,
   SineVoltage: voltageSource + sine,
@@ -309,8 +229,14 @@ const symbols: Record<ReturnType<typeof baseDevice>, string> = {
   Subsystem: 'M-60 0H-42V-30H42V30H-42V0M42 0H60M-26 -12H-8V6H-26ZM8 -6H26V12H8ZM-8 -3H0V3H8',
 };
 
+// Lazy labels follow the selected language in both the editor and the viewer.
+export const labels = Object.defineProperties({}, Object.fromEntries(
+  [...Object.keys(symbols), ...Object.keys(heatDevices)].map(type =>
+    [type, { enumerable: true, get: () => t('editor.block.' + type) }]),
+)) as Record<Kind, string>;
+
 export function isReference(type: Kind) {
-  return type === 'Ground' || type === 'GroundedNeutral' || type === 'ThermalReference'
+  return type === 'Tank' || type === 'OpenTank' || type === 'Ground' || type === 'GroundedNeutral' || type === 'ThermalReference'
     || type === 'TranslationalReference' || type === 'RotationalReference';
 }
 
@@ -320,6 +246,7 @@ export function symbolRotation(type: Kind, angle = 0) {
 }
 
 export function symbolViewBox(type: Kind) {
+  if (isLiquid(type)) return liquidViewBox(type);
   if (hasSplitFrame(type)) return '-66 -80 132 160';
   if (hasCornerPins(type)) return '-66 -66 132 132';
   if (type === 'ResistorWithHeatTransfer') return '-40 -68 132 136';
@@ -354,6 +281,10 @@ export function shape(type: Kind, angle: number, { mini, parameters, flipped }: 
     : symbol(type, angle % 180 !== 0, parameters?.control === 1);
   if (type === 'TransmissionLine' && parameters?.model !== 1) path += 'M-30 -30V-4M-38 -4H-22M-38 4H-22M-30 4V30';
   const body = `<path${cls} d="${path}"/>`;
+  if (type === 'ConstPressureSource') {
+    return body + `<path${cls} transform="rotate(${angle})${flipped ? ' scale(-1 1)' : ''}" d="${pressureMark}"/>`;
+  }
+  if (isLiquid(type)) return body + mechanicalLeads(type, cls);
   if (type === 'Transformer') {
     return body + '<g fill="var(--wire)" stroke="none"><circle cx="-31" cy="-36" r="4"/><circle cx="31" cy="-36" r="4"/></g>';
   }

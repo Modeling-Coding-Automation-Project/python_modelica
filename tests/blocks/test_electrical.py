@@ -5,6 +5,7 @@ import pytest
 from src.python_modelica.blocks.electrical import CATALOG, COMPONENTS, validate_diagram
 from src.python_modelica.blocks.physical import physical_parts
 from src.python_modelica.simulations.settings import DEFAULT_SETTINGS
+from tests.support.liquid_catalog import LIQUID_GROUPS, liquid_defaults, liquid_pins_and_initial
 
 
 @pytest.fixture()
@@ -128,6 +129,9 @@ def test_library_order_types_and_units():
             ("Body", "Body"), ("Body", "Fixed"),
             ("ContactForces", "ContactForce"),
         ]
+    ] + [
+        ("Modelica.IsothermalLiquid." + package + "." + kind, prefix)
+        for package, entries in LIQUID_GROUPS.items() for kind, prefix in entries
     ]
     units = {part["prefix"]: [p["unit"] for p in part["parameters"]] for part in CATALOG}
     assert units["Tr"] == [""]
@@ -173,6 +177,11 @@ def test_library_order_types_and_units():
     assert units["RStop"] == ["rad", "rad", "N·m/rad", "N·m·s/rad"]
     assert units["Fric"] == units["F"] + units["Vel"] == ["N", "m/s"]
     assert units["RFric"] == units["Torque"] + units["Omega"] == ["N·m", "rad/s"]
+    assert units["Psrc"] == ["Pa"] and units["Qvol"] == ["m³/s"]
+    assert units["Lam"] == ["m", "m", "Pa·s", ""]
+    assert units["Orifice"] == ["m", "", "kg/m³", "", ""]
+    assert units["Pump"] == units["HydMotor"] == ["m³/rev", "m³/(s·Pa)", "N·m·s/rad"]
+    assert units["V4_3CC"] == ["m³/s", "Pa", "", "s"]
     assert [(part["type"], p["name"], p["displayUnit"])
             for part in CATALOG for p in part["parameters"] if p["unit"] != p["displayUnit"]] == [
         ("SineVoltage", "phase", "deg"), ("SineCurrent", "phase", "deg"),
@@ -185,6 +194,7 @@ def test_library_order_types_and_units():
         ("RotationalFriction", "wSmall", "deg/s"),
         ("AngularVelocitySource", "w0", "deg/s"),
         ("FixedRotation", "angle", "deg"),
+        ("MechanicalPumpLosses", "wSmall", "deg/s"),
     ]
 
 
@@ -282,6 +292,7 @@ def test_one_port_branch_and_bends(diagram):
                  "shape": 0, "lengthX": 1, "lengthY": 1, "lengthZ": 1,
                  "red": 53, "green": 128, "blue": 218},
         "Fixed": {},
+        **liquid_defaults(),
     }
     params["Resistor"]["R"] = -100
     params["Capacitor"]["C"] = 0
@@ -397,6 +408,8 @@ def test_pin_domains_and_initial_defaults():
             if prefix not in ("Ref", "RRef", "Free", "RFree"):
                 pins["n"] = domain
             initial = {"s": 0, "v": 0, "f": 0} if domain == "translational" else {"phi": 0, "w": 0, "tau": 0}
+        elif entry["modelicaClass"].startswith("Modelica.IsothermalLiquid."):
+            pins, initial = liquid_pins_and_initial(entry)
         else:
             pins = {"p": "electrical"} if prefix == "GND" else {"p": "electrical", "n": "electrical"}
             initial = {"v": 0, "i": 0}
@@ -643,8 +656,8 @@ def test_controller_signals_and_decimal_period(diagram):
             variables = [*variables, "va", "vb", "vc", "ia", "ib", "ic"]
             if block["id"] == "TL3ph":
                 variables.extend(("va2", "vb2", "vc2", "ia2", "ib2", "ic2"))
-        block["controller"] = {"read": [*params, *variables],
-                               "write": [p for p in params if p not in ("timeConstant", "delaySteps")]}
+        delay_keys = ("timeConstant", "delaySteps") if "delaySteps" in params else ()
+        block["controller"] = {"read": [*params, *variables], "write": [p for p in params if p not in delay_keys]}
         if block["id"] == "Vac3ph":
             block["controller"]["write"] = ["V", "f", "phase"]
         if block["id"] in ("TL", "YLoad", "DeltaLoad", "TL3ph", "RLC"):

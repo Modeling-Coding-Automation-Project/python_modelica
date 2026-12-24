@@ -1,5 +1,6 @@
 import { commentedWire, terminalKey } from './connectivity.js';
 import { t } from './i18n.js';
+import { isCylinder, isLiquid, isPump, liquidPin } from './liquid-symbols.js';
 import { Block, catalog, Diagram, displayQuantity, Domain, domain, Kind, labels, pinDomain, pins, Point, symbolDomain, Terminal, Wire } from './model.js';
 import {
   baseDevice, hasCornerPins, hasHeatPort, hasSplitFrame, heatDevices, isReference, isRLC, isThreePhaseMotor, largeSymbolCaption,
@@ -22,6 +23,7 @@ const offsets: Record<string, Point> = {
 };
 
 function pinOffset(type: Kind, pin: string): Point {
+  if (isLiquid(type)) return liquidPin(type, pin);
   if (type === 'ThreePhaseVoltageSource') return { x: pin === 'abc' ? 60 : -60, y: 0 };
   if (type === 'TransmissionLine') return { x: offsets[pin].x, y: offsets[pin].y / 2 };
   if (type === 'StepperMotor' && (pin === 'R' || pin === 'C')) return { x: 60, y: pin === 'R' ? 30 : -30 };
@@ -40,6 +42,7 @@ function socket(kind: Domain | undefined, pin: string) {
   const cls = `class="pin ${pin}" data-domain="${kind ?? ''}"`;
   if (!kind || kind === 'multibody') return `<path ${cls} d="M0 -6L6 0 0 6 -6 0Z"/>`;
   if (kind === 'threePhase') return `<path ${cls} d="M-5 -5H5V5H-5ZM-5 -1.7H5M-5 1.7H5"/>`;
+  if (kind === 'isothermalLiquid') return `<path ${cls} d="M-2 -5H2L5 -2V2L2 5H-2L-5 2V-2Z"/>`;
   if (kind === 'translational') return `<path ${cls} d="M0 -6L6 5H-6Z"/>`;
   if (kind === 'rotational') return `<path ${cls} d="M-3 -5H3L6 0 3 5H-3L-6 0Z"/>`;
   return kind === 'thermal' ? `<circle ${cls} r="5"/>`
@@ -60,7 +63,7 @@ export function preview(item: Kind | Block) {
   }).join('');
   const image = block?.library ? `<path class="library-mark" transform="scale(3.4)" d="${libraryMark}"/>`
     : shape(type, angle, { mini: true, parameters: block?.parameters, flipped: block?.flipped });
-  return `<svg class="preview${hasSplitFrame(type) ? ' split-frame' : ''}${block?.flipped ? ' flipped' : ''}"
+  return `<svg class="preview${hasSplitFrame(type) || isLiquid(type) ? ' split-frame' : ''}${block?.flipped ? ' flipped' : ''}"
     data-domain="${kind ?? ''}" viewBox="${symbolViewBox(type)}" aria-hidden="true">
     <g transform="rotate(${-angle})">${image}${sockets}</g></svg>`;
 }
@@ -115,6 +118,20 @@ function valueLabel(b: Block) {
   }
   if (b.type === 'IdealClosingSwitch') return t(b.parameters.control === 1 ? 'editor.switch.closed' : 'editor.switch.open');
   const params = catalog.get(b.type)!.parameters;
+  if (isLiquid(b.type)) {
+    if (!params.length) return labels[b.type];
+    const p = b.parameters;
+    if ('control' in p) return 'u = ' + p.control;
+    if ('opening' in p && p.opening < 1) return +(p.opening * 100).toPrecision(5) + '%';
+    if ('dp_crack' in p) return compactValue(p.dp_crack, 'Pa');
+    if ('pressure' in p) return compactValue(p.pressure, 'Pa');
+    if ('Dmax' in p || 'Dconst' in p) return compactValue((p.Dmax ?? p.Dconst) * 1e6, 'cm³/rev');
+    if ('boreDiameter' in p) return 'Ø' + +(p.boreDiameter * 1000).toPrecision(5) + ' mm';
+    if ('D' in p || 'D_a' in p) return 'Ø' + +((p.D ?? p.D_a) * 1000).toPrecision(5) + ' mm';
+    if (params[0].unit === 'm³/s') return +(p[params[0].name] * 60000).toPrecision(5) + ' L/min';
+    if (params[0].unit === 'm³') return +(p[params[0].name] * 1000).toPrecision(5) + ' L';
+    if (params[0].unit === 'm²') return +(p[params[0].name] * 10000).toPrecision(5) + ' cm²';
+  }
   const device = baseDevice(b.type);
   const { name, unit, displayUnit } = device === 'Diode' ? params[1] : params[0];
   if (b.type === 'RotationalHardStop') {
@@ -262,7 +279,12 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
   const title = `${escape(b.name)}.${escape(name)} · ${label}`;
   const device = baseDevice(b.type);
   let designation = '';
-  if (b.type === 'Transformer' || b.type === 'TransmissionLine') {
+  if (isLiquid(b.type) && pins(b).length > 1) {
+    const horizontal = Math.abs(x) > Math.abs(y);
+    const at = horizontal ? `${-Math.sign(x) * (pin.length > 2 ? 21 : 13)} -11`
+      : `${x > 0 ? 12 : -12} ${Math.sign(y) * 13}`;
+    designation = pinLabel(at, pin);
+  } else if (b.type === 'Transformer' || b.type === 'TransmissionLine') {
     designation = pinLabel(`${-Math.sign(x) * 13} ${y > 0 ? 14 : -14}`, pin);
   } else if (b.type === 'ThreePhaseVoltageSource' || b.type === 'WyeConnectedLoad') {
     designation = pinLabel(`${-Math.sign(x) * 14} -12`, pin === 'abc' ? '~' : 'n');
@@ -304,6 +326,7 @@ const portGap = (b: Block) => b.type === 'TransmissionLine' ? 50 : b.type === 'I
 const sidePins: Partial<Record<Kind, string>> = {
   ResistorWithHeatTransfer: 'heatPort', DiodeWithHeat: 'heatPort', ZenerDiodeWithHeat: 'heatPort',
   MOSFET: 'G', IGBT: 'G', Thyristor: 'G', Comparator: 'ref',
+  ShuttleValve: 'C', NJunction: 'C', CounterbalanceValve: 'LS', PostPCValve: 'LS',
 };
 
 // With both a gate and a heat port all four sides carry wires.
@@ -313,6 +336,20 @@ function hasGateAndHeat(type: Kind) {
 
 function labelPosition(b: Block, label: string, value: string) {
   const caption = largeSymbolCaption(b.type, b.rotation);
+  if (isLiquid(b.type) && caption) {
+    if (isPump(b.type)) return { anchor: 'start', dx: 41, nameY: 38, valueY: 59 };
+    // Keep the caption clear of the rod, work ports and optional pilot line.
+    const section = b.type.startsWith('SV6_');
+    const direction = isCylinder(b.type) || section ? terminalDirection(b, 'A')
+      : reflect(b, rotate({ x: -1, y: 0 }, b.rotation));
+    if (direction.x) {
+      const left = direction.x > 0;
+      return { anchor: left ? 'end' : 'start', dx: left ? -80 : 80, nameY: -4, valueY: 18 };
+    }
+    const spacing = b.type === 'SV6_3CCParallel' ? 62 : section ? 46 : 38;
+    const nameY = direction.y > 0 ? spacing + 23 : -spacing - 27;
+    return { anchor: 'middle', dx: 0, nameY, valueY: nameY + 21 };
+  }
   if (caption) {
     if (caption === 'center') return { anchor: 'middle', dx: 0, nameY: -72, valueY: 82 };
     // Captions stay in the same column when two adjacent blocks face each other.
@@ -332,7 +369,7 @@ function labelPosition(b: Block, label: string, value: string) {
   if (sidePin) {
     // Keep captions opposite the third terminal as the component rotates.
     const side = terminalDirection(b, sidePin);
-    const gap = b.type === 'Comparator' ? 42 : b.type === 'ZenerDiodeWithHeat' ? 40
+    const gap = b.type === 'CounterbalanceValve' ? 51 : b.type === 'Comparator' ? 42 : b.type === 'ZenerDiodeWithHeat' ? 40
       : b.type === 'Thyristor' || b.type === 'DiodeWithHeat' ? 34
       : b.type === 'IGBT' ? 30 : 26;
     if (side.x) {
@@ -355,11 +392,13 @@ function labelPosition(b: Block, label: string, value: string) {
   const extent = portGap(b) + (rows - 1) * portSpacing + 9;
   const wide = rows && label.length > (b.type === 'IdealOpAmp' ? 7 : 5);
   if (reference) {
-    const nameY = b.rotation === 0 ? (wide ? extent + 20 : 18) : (wide ? -extent - 9 : -31);
+    const below = isLiquid(b.type) ? 25 : 18;
+    const nameY = b.rotation === 0 ? (wide ? extent + 20 : below) : (wide ? -extent - 9 : -31);
     return { anchor: 'middle', dx: 0, nameY, valueY: nameY + 22 };
   }
-  const dy = ['Resistor', 'Inductor', 'Diode', 'IdealDiode', 'Port'].includes(b.type) ? 31 : 40;
-  return { anchor: 'middle', dx: 0, nameY: wide ? -extent - 9 : -dy,
+  const dy = b.type === 'Anticavitation_ReliefValve' ? 54
+    : ['Resistor', 'Inductor', 'Diode', 'IdealDiode', 'Port'].includes(b.type) ? 31 : 40;
+  return { anchor: 'middle', dx: 0, nameY: wide ? -Math.max(dy, extent + 9) : -dy,
     valueY: rows && value.length > 11 ? extent + 20 : dy + 9 };
 }
 
@@ -367,11 +406,13 @@ function controllerPorts(b: Block, sideLabels: boolean) {
   const ports = b.controller;
   if (!ports) return '';
   // Leave the centre free for the terminals and the component labels.
-  const gap = hasGateAndHeat(b.type) ? 62
+  const largeLiquid = isLiquid(b.type) && largeSymbolCaption(b.type, b.rotation);
+  const gap = largeLiquid ? 79 : hasGateAndHeat(b.type) ? 62
     : hasCornerPins(b.type) ? (sideLabels ? 35 : 79)
     : b.type === 'Thyristor' && sideLabels ? 48 // The horizontal gate wire is 30 units off-centre.
     : hasSplitFrame(b.type) ? (sideLabels ? 40 : 51) : sideLabels ? 35 : portGap(b);
-  const edge = hasCornerPins(b.type) || b.type === 'Thyristor' || hasGateAndHeat(b.type) ? 76
+  const edge = largeLiquid ? 96 : isLiquid(b.type) ? 66
+    : hasCornerPins(b.type) || b.type === 'Thyristor' || hasGateAndHeat(b.type) ? 76
     : b.type === 'TransmissionLine' && sideLabels ? 48
     : hasSplitFrame(b.type) ? (sideLabels ? 72 : 83)
     : b.type === 'IdealOpAmp' || b.type === 'Comparator' ? 55
@@ -440,13 +481,14 @@ function blockShape(b: Block, selected: ReadonlySet<string> | null, mini: boolea
   if (b.type === 'Subsystem') return subsystemShape(b, active, mini, active && selected?.size === 1);
   const angle = symbolRotation(b.type, b.rotation);
   const vertical = angle % 180 !== 0;
-  const [x, y, width, height] = hasSplitFrame(b.type) ? (vertical ? [-86, -94, 172, 188] : [-66, -86, 132, 172])
+  const [x, y, width, height] = isLiquid(b.type) && largeSymbolCaption(b.type, b.rotation) ? [-96, -96, 192, 192]
+    : hasSplitFrame(b.type) ? (vertical ? [-86, -94, 172, 188] : [-66, -86, 132, 172])
     : hasCornerPins(b.type) ? (vertical ? [-76, -76, 152, 152] : [-76, -94, 152, 188])
     : sidePins[b.type] || hasHeatPort(b.type) ? [-76, -76, 152, 152]
     : vertical ? [-44, -76, 88, 152] : b.type === 'Port' ? [-76, -52, 152, 84] : [-76, -56, 152, 112];
   const name = escape(b.name);
   // Keep the number visible even for names like FixedTranslation12.
-  const longFrameName = multibodyKinds.has(b.type) && name.length > 13;
+  const longFrameName = (multibodyKinds.has(b.type) || isLiquid(b.type)) && name.length > 13;
   const label = longFrameName ? (name.length > 21 ? name.slice(0, 15) + '…' + name.slice(-5) : name)
     : name.length > 17 ? name.slice(0, 15) + '…' : name;
   const fit = longFrameName ? 'textLength="140" lengthAdjust="spacingAndGlyphs"' : '';
@@ -846,7 +888,11 @@ export function bounds(diagram: Diagram) {
     const caption = largeSymbolCaption(block.type, block.rotation);
     if (caption) {
       // Include side captions and the first bend beyond the vertical leads.
-      if (caption === 'side') right = Math.max(right, block.x + 200 - margin / 2);
+      if (caption === 'side' && isLiquid(block.type)) {
+        const { dx } = labelPosition(block, block.name, '');
+        if (dx < 0) left = Math.min(left, block.x + dx - 160 + margin / 2);
+        else right = Math.max(right, block.x + dx + 160 - margin / 2);
+      } else if (caption === 'side') right = Math.max(right, block.x + 200 - margin / 2);
       top = Math.max(top, block.y + 20);
       bottom = Math.min(bottom, block.y - 20);
     }

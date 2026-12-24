@@ -3,7 +3,7 @@ import { t } from './i18n.js';
 import { copyDiagram, libraryKey, linkDiagram, refreshReferences, syncLibraries } from './subsystem-libraries.js';
 import type { CameraView, Vec } from './mechanism-scene.js';
 import { $, toast } from './ui.js';
-import type { Kind } from './symbols.js';
+import { isLiquid, type Kind } from './symbols.js';
 
 export { labels, type Kind } from './symbols.js';
 
@@ -28,7 +28,7 @@ export interface Block extends Point {
 }
 export interface Terminal { block: string; pin: string }
 export const domainCategories = {
-  electrical: 'Electrical', threePhase: 'ThreePhase', thermal: 'Thermal',
+  electrical: 'Electrical', threePhase: 'ThreePhase', thermal: 'Thermal', isothermalLiquid: 'IsothermalLiquid',
   translational: 'Translational', rotational: 'Rotational', multibody: 'MultiBody',
 };
 export type Domain = keyof typeof domainCategories;
@@ -66,6 +66,7 @@ export interface Component {
   measurements?: Record<string, string>;
   parameters: { name: string; unit: string; displayUnit: string; label: string; default: number;
     validation?: 'positive' | 'positiveInteger' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' | 'duty'
+      | 'fraction' | 'signedFraction'
       | 'shape' | 'rgb' | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
 }
 export const config: {
@@ -99,6 +100,7 @@ export function displayQuantity(value: number, unit: string, displayUnit = prope
 
 export function symbolDomain(type: Kind, portDomain?: Domain) {
   if (type === 'Port' || type === 'Subsystem') return portDomain;
+  if (isLiquid(type)) return 'isothermalLiquid';
   return domain(type, catalog.get(type)!.pins[0]);
 }
 

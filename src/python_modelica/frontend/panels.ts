@@ -5,7 +5,7 @@ import { preview } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
 import { validLibraryPath } from './subsystem-libraries.js';
 import {
-  baseDevice, blockNames, bodyShapes, hasHeatPort, isMultibodyInterface, isRLC, isThreePhaseMotor, isThreePhasePower,
+  baseDevice, blockNames, bodyShapes, hasHeatPort, isLiquid, isMultibodyInterface, isRLC, isThreePhaseMotor, isThreePhasePower,
   multibodyKinds, parameterKey, signalLabel,
 } from './symbols.js';
 import {
@@ -50,12 +50,14 @@ const libraryRoots: Record<string, { id: string; icon: string; group: string }> 
   Electrical: { id: 'electric', icon: 'bolt', group: 'blocks' },
   ThreePhase: { id: 'three-phase', icon: 'threePhase', group: 'three-phase-blocks' },
   Thermal: { id: 'thermal', icon: 'thermometer', group: 'thermal-blocks' },
+  IsothermalLiquid: { id: 'isothermal-liquid', icon: 'liquid', group: 'isothermal-liquid-blocks' },
   Mechanics: { id: 'mechanics', icon: 'gear', group: 'mechanics-blocks' },
   MultiBody: { id: 'multibody', icon: 'box', group: 'multibody-blocks' },
   Blocks: { id: 'routing', icon: 'blocks', group: 'routing-blocks' },
 };
 
 function categoryKey(name: string, family: string) {
+  if (family === 'IsothermalLiquid' && name === 'Sources') return 'editor.category.LiquidSources';
   if (family === 'MultiBody' && name === 'Sources') return 'editor.category.MechanicalSources';
   if (family === 'Mechanics' && (name === 'Components' || name === 'Sources')) return 'editor.category.Mechanical' + name;
   return 'editor.category.' + (family === 'Thermal' && name === 'Sources' ? 'ThermalSources' : name);
@@ -328,9 +330,16 @@ function parameterLabel(type: Kind, name: string) {
   return caption(parameterKey(type, name));
 }
 
+const liquidInitial: Record<string, [string, string]> = {
+  pA: ['pA', 'Pa'], pB: ['pB', 'Pa'], pMid: ['pMid', 'Pa'], volume: ['volume', 'm³'], spool: ['spool', ''],
+  s: ['relativePosition', 'm'], v: ['relativeVelocity', 'm/s'], f: ['force', 'N'],
+  phi: ['relativeAngle', 'rad'], w: ['relativeAngularVelocity', 'rad/s'], tau: ['torque', 'N·m'],
+};
+
 // Signal order and units depend on the domain (v can mean voltage or velocity).
 function signals(type: Kind) {
   const { initial } = catalog.get(type)!;
+  if (isLiquid(type)) return Object.keys(initial).map(key => [key, ...liquidInitial[key]]);
   if (isRLC(type)) return Object.keys(initial).map(key => [key, key, key.startsWith('i') ? 'A' : 'V']);
   if (type === 'Transformer') return ['v1', 'i1', 'v2', 'i2', 'iCT']
     .map(key => [key, key, key.startsWith('v') ? 'V' : 'A']);
@@ -550,7 +559,7 @@ function blockFields(b: Block) {
         <select data-param="order">${choices.join('')}</select>${icon('down')}
       </span></label>`;
     }
-    if (p.name === 'control') {
+    if (p.validation === 'control') {
       return `<label>${label}<span class="input solver">
         <select data-param="control">
           <option value="0" data-i18n="editor.switch.open">${t('editor.switch.open')}</option>
@@ -570,7 +579,7 @@ function blockFields(b: Block) {
   const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'Transformer',
     'PulseGenerator', 'TriangleGenerator', 'ZenerDiode', 'MOSFET', 'IGBT', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
     'TranslationalInerter', 'RotationalInerter', 'ForceSource', 'TorqueSource',
-    'TranslationalVelocitySource', 'AngularVelocitySource'].includes(device)
+    'TranslationalVelocitySource', 'AngularVelocitySource', 'ConstVolumeSource', 'SharpEdgedOrifice'].includes(device)
     ? `<p class="initial-note">${caption('editor.hint.' + device)}</p>` : '';
   const heatKey = device === 'Resistor' ? 'editor.hint.ResistorWithHeatTransfer'
     : device === 'Thyristor' ? 'editor.hint.thyristorHeat' : 'editor.hint.semiconductorHeat';
@@ -615,7 +624,9 @@ function controllerFields(b: Block) {
     : hasUnit('rad') ? 'editor.controller.angleHint' : '';
   const hints = [b.flipped ? 'editor.controller.flippedHint' : 'editor.controller.hint', hint];
   if ((isThreePhasePower(b.type) || b.type === 'Ground') && phasorAnalysis()) hints.push('editor.power.phasorRead');
-  if (entry.parameters.some(p => p.name === 'timeConstant')) hints.push('editor.controller.driveDelayHint');
+  // In liquid valves timeConstant sets the spool dynamics and can be controlled.
+  const readOnlyParameters = isLiquid(b.type) ? [] : ['delaySteps', 'timeConstant', 'steadyState'];
+  if (!isLiquid(b.type) && entry.parameters.some(p => p.name === 'timeConstant')) hints.push('editor.controller.driveDelayHint');
   if (hasUnit('rad/s')) hints.push('editor.controller.angularVelocityHint');
   function checkbox(mode: 'read' | 'write', key: string) {
     const verb = t('editor.controller.' + mode);
@@ -636,7 +647,7 @@ function controllerFields(b: Block) {
       <tbody>
         ${entry.parameters.filter(p => activeParameter(b, p.name) || b.controller?.read?.includes(p.name))
           .map(p => row(p.name, parameterLabel(b.type, p.name),
-            !readOnly && !['delaySteps', 'timeConstant', 'steadyState'].includes(p.name))).join('')}
+            !readOnly && !readOnlyParameters.includes(p.name))).join('')}
         ${outputs.map(([key, label]) => row(key, caption('editor.controller.' + label),
           key === alias)).join('')}
       </tbody>
@@ -998,6 +1009,23 @@ function editSetting(input: HTMLInputElement) {
   for (const field of [base, control]) field.setCustomValidity('');
 }
 
+function validateLiquid(type: Kind, p: Block['parameters'], initial: Record<string, number>) {
+  if (p.dp_crack >= p.dp_open || p.Dmin >= p.Dmax || p.rodDiameter >= p.boreDiameter
+      || (type === 'SuddenExpansion' && p.D_a >= p.D_b)) {
+    throw new InputError('editor.invalid.limits');
+  }
+  if ('volume' in initial && (initial.volume < 0 || initial.volume > p.Vmax)) {
+    throw new InputError('editor.invalid.liquidVolume');
+  }
+  if (type === 'DoubleActingCylinder' && (initial.s < 0 || initial.s > p.strokeLength)) {
+    throw new InputError('editor.invalid.liquidStroke');
+  }
+  if (type === 'CounterbalanceValve' && (initial.spool < 0 || initial.spool > 1)) {
+    throw new InputError('editor.invalid.fraction');
+  }
+  if (Math.abs(initial.spool) > 1) throw new InputError('editor.invalid.signedFraction');
+}
+
 function edited(block: Block, input: HTMLInputElement): Block {
   if (input.id === 'block-name') {
     const name = input.value.trim();
@@ -1015,7 +1043,9 @@ function edited(block: Block, input: HTMLInputElement): Block {
   const entry = catalog.get(block.type)!;
   if (initial) {
     if (block.type === 'ThermalMass' && initial === 'T' && value < 0) throw new InputError('editor.invalid.temperature');
-    return { ...block, initial: { ...entry.initial, ...block.initial, [initial]: value } };
+    const values = { ...entry.initial, ...block.initial, [initial]: value };
+    if (isLiquid(block.type)) validateLiquid(block.type, block.parameters, values);
+    return { ...block, initial: values };
   }
   const { validation: rule, unit, displayUnit } = entry.parameters.find(p => p.name === param)!;
   const device = baseDevice(block.type);
@@ -1031,6 +1061,8 @@ function edited(block: Block, input: HTMLInputElement): Block {
   }
   if (rule === 'epsilon' && (value < 0 || value > 1)) throw new InputError('editor.invalid.epsilon');
   if (rule === 'duty' && (value < 0 || value > 1)) throw new InputError('editor.invalid.duty');
+  if (rule === 'fraction' && (value < 0 || value > 1)) throw new InputError('editor.invalid.fraction');
+  if (rule === 'signedFraction' && Math.abs(value) > 1) throw new InputError('editor.invalid.signedFraction');
   if (param === 'lower' || param === 'upper') {
     // Compare the visible limits too: converting 1 rad to degrees and back
     // can otherwise make two identical entries look strictly ordered.
@@ -1041,6 +1073,7 @@ function edited(block: Block, input: HTMLInputElement): Block {
   }
   if (rule === 'delaySteps' && (!Number.isSafeInteger(value) || value < 0)) throw new InputError('editor.invalid.delaySteps');
   const parameters = { ...block.parameters, [param!]: value };
+  if (isLiquid(block.type)) validateLiquid(block.type, parameters, { ...entry.initial, ...block.initial });
   if (isRLC(block.type)) {
     const { R, L, C, P, Q, mode } = parameters;
     if (mode === 2 ? !(P || Q) : !(R || L || C)) {

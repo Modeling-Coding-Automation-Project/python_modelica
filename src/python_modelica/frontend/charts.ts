@@ -42,9 +42,12 @@ function plotPosition(el: Graph, event: MouseEvent) {
 
 // The right-hand axis carries the through variable. Position and angle
 // keep their own panels so that neither shares an axis with velocity.
-const overlays = [['V', 'A'], ['Wb'], ['K', 'W'], ['m'], ['m/s', 'N'], ['rad'], ['rad/s', 'N·m'], ['']];
+const overlays = [
+  ['V', 'A'], ['Wb'], ['K', 'W'], ['Pa', 'm³/s'], ['m³'], ['m'], ['m/s', 'N'], ['rad'], ['rad/s', 'N·m'], [''],
+];
 const pairTitles = {
   electrical: 'viewer.mixed', thermal: 'viewer.thermalPair',
+  isothermalLiquid: 'viewer.liquidPair',
   translational: 'viewer.translationalPair', rotational: 'viewer.rotationalPair',
   multibody: 'editor.controller.quaternion',
 };

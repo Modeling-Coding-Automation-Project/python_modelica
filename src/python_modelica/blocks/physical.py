@@ -8,7 +8,7 @@ import unicodedata
 from ..codegen import render_module
 from ..i18n import tr
 from ..meshes import load_mesh, mesh_file
-from . import power, propeller
+from . import liquid, power, propeller
 from .electrical import (
     AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, electrical_model,
     physical_blocks, python_paths, validate_diagram,
@@ -238,6 +238,9 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
     parts, nodes, grounded = _physical_parts(diagram, meshes)
     for part in parts:
         part["model"] = electrical_model(part["type"])
+        if part["type"] in liquid.SIGNALS:
+            part["liquid_ports"] = liquid.PORTS[part["type"]]
+            part["liquid_signals"] = liquid.SIGNALS[part["type"]]
     steady = power.steady_buses(parts, grounded)
     if steady is None and any(p["type"] == power.SOURCE for p in parts):
         power.reference_nodes(parts, nodes, grounded)
@@ -246,5 +249,6 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
     return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups,
                          mechanical=mechanical, motions=motions, grounded_phases=grounded,
                          power_measurements=power.MEASUREMENTS, steady=steady,
+                         pressure_conflict=repr(tr("server.liquidPressureConflict")),
                          singular_grid=repr(tr("server.singularGrid")), invalid_grid=repr(tr("server.steadyGrid")),
                          motor_measurements=AC_MOTOR_MEASUREMENTS, igbt_curve=tuple(zip(VCE, IC)))

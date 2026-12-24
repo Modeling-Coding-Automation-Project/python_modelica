@@ -1,5 +1,7 @@
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
-import { blockNames, isThreePhaseMotor, isThreePhasePower, labels, multibodyKinds, shape, symbolRotation, symbolViewBox } from './symbols.js';
+import {
+  blockNames, isLiquid, isThreePhaseMotor, isThreePhasePower, labels, multibodyKinds, shape, symbolRotation, symbolViewBox,
+} from './symbols.js';
 import { language, onLanguageChange, t } from './i18n.js';
 import { Arrangement, Charts, number, Style } from './charts.js';
 import { PhasorRow, renderPhasors, savePhasors } from './phasors.js';
@@ -24,7 +26,9 @@ const quantityToggle = $('#quantity-toggle');
 const quantityFilter = $('#quantity');
 const allQuantities = $<HTMLInputElement>('#quantity [data-kind=""]');
 const writeFilter = $('#quantity [data-kind=write]').parentElement!;
-for (const { filter, label } of Object.values(quantities)) {
+// Spool position and quaternion orientation are both dimensionless.
+const spool = { filter: 'spool', label: 'editor.controller.spool' };
+for (const { filter, label } of [...Object.values(quantities), spool]) {
   const option = document.createElement('label');
   option.innerHTML = `<input type="checkbox" data-kind="${filter}"><span data-i18n="${label}">${t(label)}</span>`;
   writeFilter.before(option);
@@ -101,7 +105,7 @@ function editStyle(signalKey: string, key: string) {
   };
 }
 
-const filterKind = (s: Signal) => s.parameter ? 'write' : quantities[s.unit].filter;
+const filterKind = (s: Signal) => s.parameter ? 'write' : s.quantity === 'spool' ? spool.filter : quantities[s.unit].filter;
 
 function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
   const groups = new Map<string, HTMLDetailsElement>();
@@ -113,6 +117,7 @@ function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
       group = document.createElement('details');
       group.dataset.block = s.block;
       if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
+      else if (isLiquid(s.type)) group.dataset.domain = 'isothermalLiquid';
       else if (isThreePhaseMotor(s.type) || isThreePhasePower(s.type)) group.dataset.domain = 'threePhase';
       else if (!s.parameter) group.dataset.domain = quantities[s.unit].domain;
       group.innerHTML = `<summary title="${escape(s.block)}">${icon('down')}

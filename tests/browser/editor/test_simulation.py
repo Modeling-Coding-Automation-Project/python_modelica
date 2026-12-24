@@ -58,7 +58,7 @@ def test_domain_sample_times_validate_and_round_trip(page, server):
     expect(mode.locator("option")).to_have_text(["一括", "ドメイン別"])
     expect(fields).to_have_count(0)
     mode.select_option(label="ドメイン別")
-    domains = ["electrical", "threePhase", "thermal", "translational", "rotational", "multibody"]
+    domains = ["electrical", "threePhase", "thermal", "isothermalLiquid", "translational", "rotational", "multibody"]
     expect(fields).to_have_count(len(domains))
     for domain in domains:
         expect(page.locator(f"[data-domain-step={domain}]")).to_have_value("0.001")

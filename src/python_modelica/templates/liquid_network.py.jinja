@@ -1,0 +1,327 @@
+
+
+@dataclass(frozen=True)
+class _LiquidPort:
+    p: sp.Expr  # gauge pressure [Pa]
+    q: sp.Expr  # volume flow into the device [m³/s]
+    node: int
+
+
+class _LiquidFlow(sp.Function):
+    """Scalar constitutive curve evaluated at the instantaneous pressure drop.
+
+    Keep the pressure arguments explicit so the solver can also balance
+    nonlinear restrictions in series at nodes without any storage.
+    """
+
+
+def _clip(x, lo=0, hi=1):
+    return lo + ((x-lo) + sp.Abs(x-lo) - (x-hi) - sp.Abs(x-hi))/2
+
+
+def _root(dp):
+    # Regularized sign(dp)*sqrt(abs(dp)) around flow reversal.
+    return _LiquidFlow(dp, 0, 0, 0, 0, 0)
+
+
+def _meter(dp, pilot, low, high):
+    # Orifice with opening clipped to [0, 1] over the pilot pressure band.
+    return _LiquidFlow(dp, pilot, 1, low, high, 0)
+
+
+def _wall(block, dp, length):
+    # Hagen-Poiseuille at low Re, Darcy-Weisbach at high Re.
+    return _LiquidFlow(dp, 0, 2, 128*block.viscosity*length/(sp.pi*block.D**4),
+                       8*block.density*length/(sp.pi**2*block.D**5), block.roughness/block.D)
+
+
+def _directional(b, p, path):
+    """Metering edges for each spool. A positive four-way command feeds A."""
+    k = b._kind
+    gain = b.q_nom/sp.sqrt(b.dp_nom)
+    plus = _clip(b.spool)
+    minus = _clip(-b.spool)
+    center = 1 - plus - minus
+
+    def edge(a, z, opening=1):
+        path(a, z, gain*opening*_root(p[a]-p[z]))
+
+    def protection(port, tank):
+        dp = p[port] - p[tank]
+        path(tank, port, gain*_meter(-dp, -dp, 0, 6000))
+        if hasattr(b, "dp_relief"):
+            path(port, tank, gain*_meter(dp, dp, b.dp_relief, b.dp_relief*sp.Rational(21, 20)))
+
+    if k.startswith("V4"):
+        supply, tank = "P", "T"
+        if k == "V4_3OC":
+            for a, z in (("P", "A"), ("P", "B"), ("A", "T"), ("B", "T")):
+                edge(a, z, center)
+        elif k == "V4_3Float":
+            edge("A", "T", center)
+            edge("B", "T", center)
+        elif k == "V4_3OCFloat":
+            edge("P", "T", center)
+            edge("A", "B", center)
+        elif k == "V4_3OCTandem":
+            edge("P", "T", center)
+        elif k == "V4_3CCRegenerative":
+            edge("P", "A", plus)
+            edge("P", "B", plus+minus)
+            edge("A", "T", minus)
+            return
+    elif k == "V6_3OC":
+        supply, tank = "P1", "T2"
+        edge("P2", "T1", center)
+        plus, minus = minus, plus
+    elif k == "V6_3CCLS":
+        supply, tank = "P2", "T2"
+        edge("P1", "T1", plus+minus)
+        edge("P2", "T2", center)
+    else:
+        # In a sectional bank the parallel gallery, bypass and return
+        # galleries have separate terminals. Series sections reuse exhaust.
+        supply, tank = "P1in", "T2in"
+        edge("T2in", "T2out", 10)
+        if k == "SV6_3CCParallel":
+            edge("P1in", "P1out", 10)
+            edge("LSin1", "LSout1", 10)
+            for port in ("LSin", "A", "B"):
+                dp = p[port] - p["LSout"]
+                path(port, "LSout", gain*_meter(dp, dp, 0, 6000))
+            edge("LSout", tank, center)
+        else:
+            edge("P2in", "P2out", center)
+            if k == "SV6_3OCParallel":
+                edge("P1in", "P1out", 10)
+            else:
+                edge("P1out", "P2out", 10)
+                if k == "SV6_3OCSeries":
+                    tank = "P2out"
+            plus, minus = minus, plus
+        for port in ("A", "B"):
+            protection(port, "T2in")
+    if "LS" in p:
+        edge("A", "LS", plus)
+        edge("B", "LS", minus)
+        edge("LS", tank, center)
+        for port in ("A", "B"):
+            protection(port, tank)
+    if hasattr(b, "p_margin"):
+        ls = "LS" if "LS" in p else "LSin1"
+        head = p[supply] - p[ls]
+        for port, opening in (("A", plus), ("B", minus)):
+            path(supply, port, gain*opening*_meter(p[supply]-p[port], head, 0, b.p_margin))
+    else:
+        edge(supply, "A", plus)
+        edge(supply, "B", minus)
+    edge("B", tank, plus)
+    edge("A", tank, minus)
+
+
+def _liquid_laws(b, p, path, store, rate, flow):
+    """Return the force/torque entering the mechanical flange, if any."""
+    k = b._kind
+    if hasattr(b, "motion"):
+        x, v = b.motion
+    if hasattr(b, "dp_nom"):
+        gain = b.q_nom/sp.sqrt(b.dp_nom)
+    if "B" in p and "A" in p:
+        dp = p["A"] - p["B"]
+    if k in ("ConstPressureSource", "OpenTank", "Tank",
+             "CircuitTank", "VolumeOpen", "OpenCircuit"):
+        return  # Pressure boundaries absorb the node imbalance. OpenCircuit is plugged.
+    if k in ("VolumeClosed", "NJunction"):
+        store(b.A, b.V/b.bulkModulus)
+    elif k == "Accumulator":
+        # Polytropic gas uses absolute pressure. Below precharge only the
+        # residual liquid is compressed, until the gas starts to displace.
+        pa = p["A"] + 101325
+        pre = b.precharge + 101325
+        gas_pressure = (pa + pre + sp.Abs(pa-pre))/2
+        gas = b.gasVolume*(pre/gas_pressure)**(1/b.exponent)
+        compliance = sp.Piecewise((gas/(b.exponent*gas_pressure), pa >= pre), (0, True))
+        store(b.A, b.gasVolume/b.bulkModulus + compliance)
+    elif k == "LaminarRestriction":
+        # Keep the pressure argument even at zero opening. The controller
+        # can close or reopen this branch during the simulation.
+        conductance = b.opening*sp.pi*b.D**4/(128*b.viscosity*b.L)
+        path("A", "B", _LiquidFlow(dp, 0, 6, conductance, 0, 0))
+    elif k in ("LineNoVolume", "WallFriction"):
+        path("A", "B", _wall(b, dp, b.L))
+    elif k == "Line":
+        left = _wall(b, p["A"] - b.pMid, b.L/2)
+        right = _wall(b, p["B"] - b.pMid, b.L/2)
+        flow[b.A], flow[b.B] = left, right
+        rate(b.pMid, (left+right)*b.bulkModulus/(sp.pi*b.D**2*b.L/4))
+    elif k == "SharpEdgedOrifice":
+        area = sp.pi*b.D**2/4
+        path("A", "B", b.Cd*area*sp.sqrt(2/b.density)*
+             _LiquidFlow(dp, 0, 3, b.opening, b.opening*b.reverseRatio, 0))
+    elif k in ("GenericPressureLoss", "SuddenExpansion"):
+        if k == "SuddenExpansion":
+            ratio = 1 - (b.D_a/b.D_b)**2
+            forward, reverse = 1/ratio, sp.sqrt(2)/ratio**sp.Rational(3, 8)
+        else:
+            forward, reverse = 1/sp.sqrt(b.zeta1), (b.D_b/b.D_a)**2/sp.sqrt(b.zeta2)
+        path("A", "B", sp.pi*b.D_a**2/4*sp.sqrt(2/b.density)*
+             _LiquidFlow(dp, 0, 3, forward, reverse, 0))
+    elif k in ("CheckValve", "ReliefValve", "Anticavitation_ReliefValve"):
+        path("A", "B", b.q_nom/sp.sqrt(b.dp_open)*_meter(dp, dp, b.dp_crack, b.dp_open))
+        if k == "Anticavitation_ReliefValve":
+            path("B", "A", b.q_nom/sp.sqrt(b.dp_check)*_meter(-dp, -dp, 0, b.dp_check))
+    elif k == "CounterbalanceValve":
+        pilot = dp + b.pilotRatio*(p["LS"] - p["B"])
+        target = _clip((pilot-b.dp_crack)/(b.dp_open-b.dp_crack))
+        rate(b.spool, (target-b.spool)/b.timeConstant)
+        path("A", "B", gain*_clip(b.spool)*_LiquidFlow(dp, 0, 4, 0, 0, 0))
+    elif k == "PostPCValve":
+        path("A", "B", gain*_meter(dp, p["B"]-p["LS"], 0, b.p_margin))
+    elif k == "ShuttleValve":
+        # Higher inlet pressure selects the passage to C. Blend at equality.
+        for inlet, pilot in (("A", dp), ("B", -dp)):
+            path(inlet, "C", gain*_meter(p[inlet]-p["C"], pilot, -500, 500))
+    elif k.startswith(("V4_", "V6_", "SV6_")):
+        rate(b.spool, (b.control-b.spool)/b.timeConstant)
+        _directional(b, p, path)
+    elif k == "CylinderCushion":
+        opening = b.minOpening + (1-b.minOpening)*_clip(x/b.cushionLength)
+        path("A", "B", gain*opening*_root(dp))
+        return sp.S.Zero
+    elif k == "AirChamber":
+        volume = b.V_precharge + b.A_piston*x
+        minimum = b.V_precharge/1000
+        volume = (volume + minimum + sp.Abs(volume-minimum))/2
+        return -b.A_piston*((b.p_precharge+101325)*(b.V_precharge/volume)**b.exponent-101325)
+    elif k == "FluidPower2MechTrans":
+        flow[b.A] = b.A_piston*v
+        store(b.A, (b.deadVolume+b.A_piston*(x+sp.Abs(x))/2)/b.bulkModulus)
+        return -p["A"]*b.A_piston
+    elif k == "DoubleActingCylinder":
+        head = sp.pi*b.boreDiameter**2/4
+        rod = head - sp.pi*b.rodDiameter**2/4
+        length = _clip(x, 0, b.strokeLength)
+        store(b.A, (b.deadVolume + head*length)/b.bulkModulus)
+        store(b.B, (b.deadVolume + rod*(b.strokeLength-length))/b.bulkModulus)
+        flow[b.A], flow[b.B] = head*v, -rod*v
+        path("A", "B", b.leakage*dp)
+        # Unilateral damping acts only on approach at each end stop.
+        stop = sp.Piecewise((b.stopDamping*v, ((x <= 0) & (v < 0)) | ((x >= b.strokeLength) & (v > 0))),
+                            (0, True))
+        return (b.pistonMass*sp.diff(v, t) + b.damping*v + b.stopStiffness*(x-length)
+                + stop - head*p["A"] + rod*p["B"])
+    elif k == "MechanicalPumpLosses":
+        return b.d*v + b.tauC*sp.tanh(v/b.wSmall)
+    else:
+        # Shaft displacement in m³/rad. Positive speed delivers fluid
+        # at A on a pump, and consumes it at A on a hydraulic motor.
+        if hasattr(b, "Dconst"):
+            displacement = b.Dconst
+        else:
+            load = p["LS"] if "LS" in p else b.p_meas
+            fraction = _LiquidFlow(p["A"]-load, 0, 5, b.p_margin, 0, 0)
+            displacement = b.Dmin + (b.Dmax-b.Dmin)*fraction
+        shaft = displacement/(2*sp.pi)
+        if k == "HydraulicMotor":
+            shaft = -shaft
+        path("A", "B", -shaft*v + getattr(b, "leakage", 0)*dp)
+        return shaft*dp + getattr(b, "d", 0)*v
+
+
+def _liquid_network(blocks):
+    """One pressure per connected node, with parallel compliances added."""
+    from collections import defaultdict
+
+    # Factor three-way junctions as an ideal tee plus a chamber. Retain
+    # the links to reconstruct each individual terminal flow afterwards.
+    links = defaultdict(list)
+    ports = defaultdict(list)
+    for b in blocks:
+        for port in b.liquid_ports.values():
+            ports[port.node].append((b, port))
+        if b._kind == "NJunction":
+            for end in (b.B, b.C):
+                links[b.A.node].append((end.node, b.A, end))
+                links[end.node].append((b.A.node, end, b.A))
+    groups, tree, pressure, boundaries = {}, [], {}, {}
+    for root in ports:
+        if root in pressure:
+            continue
+        nodes = [root]
+        for node in nodes:
+            for other, left, right in links[node]:
+                if other not in nodes:
+                    tree.append((left, right))
+                    nodes.append(other)
+        group = groups[root] = [pair for node in nodes for pair in ports[node]]
+        clamps = [(b, pin) for b, pin in group if hasattr(b, "pressure")]
+        if len(clamps) > 1:
+            raise ValueError({{ pressure_conflict }})
+        if clamps:
+            source, terminal = clamps[0]
+            boundaries[root] = terminal
+            value = source.pressure
+        else:
+            # A chamber supplies the initial condition. At a zero-volume
+            # junction solve the instantaneous flow balance for pressure.
+            value = next((pin.p for b, pin in group if pin.p in b.storage), group[0][1].p)
+        pressure.update(dict.fromkeys(nodes, value))
+
+    dae, auxiliary, efforts = [], [], {}
+    flow = defaultdict(lambda: sp.S.Zero)
+    capacities = {}
+
+    def rate(state, rhs):
+        dae.append(sp.Eq(sp.diff(state, t), rhs, evaluate=False))
+
+    for b in blocks:
+        if b._kind == "ConstVolumeSource":
+            # An unattached B draws from an implicit reservoir outside the circuit.
+            flow[b.A] = -b.flowRate
+            if len(ports[b.B.node]) > 1:
+                flow[b.B] = b.flowRate
+            continue
+
+        def path(a, z, q):
+            flow[b.liquid_ports[a]] += q
+            flow[b.liquid_ports[z]] -= q
+
+        p = {key: pressure[pin.node] for key, pin in b.liquid_ports.items()}
+        effort = _liquid_laws(b, p, path, capacities.__setitem__, rate, flow)
+        if b.pins:
+            efforts[b.p.flow] = effort
+
+    for root, group in groups.items():
+        value = pressure[root]
+        total = sum(flow[pin] for b, pin in group)
+        capacity = sum(capacities.get(pin, 0) for b, pin in group)
+        if root in boundaries:
+            flow[boundaries[root]] -= total
+        elif capacity != 0:
+            derivative = -total/capacity
+            rate(value, derivative)
+            for b, pin in group:
+                if pin in capacities:
+                    flow[pin] += capacities[pin]*derivative
+        elif total == 0:
+            # An isolated plugged port or an unused sensing line carries no
+            # flow and has no pressure datum. Use ambient pressure there.
+            dae.append(sp.Eq(value, 0, evaluate=False))
+        else:
+            dae.append(sp.Eq(total, 0, evaluate=False))
+        for b, pin in group:
+            if pin.p != value:
+                auxiliary.append(sp.Eq(pin.p, value, evaluate=False))
+
+    for parent, child in reversed(tree):
+        through = sum(flow[pin] for _, pin in ports[child.node])
+        flow[child] -= through
+        flow[parent] += through
+    for b in blocks:
+        for port in b.liquid_ports.values():
+            auxiliary.append(sp.Eq(port.q, flow[port], evaluate=False))
+        if hasattr(b, "volume"):
+            net = sum(flow[pin] for pin in b.liquid_ports.values())
+            rate(b.volume, sp.Piecewise((0, ((b.volume <= 0) & (net < 0)) |
+                                         ((b.volume >= b.Vmax) & (net > 0))), (net, True)))
+    return dae, auxiliary, efforts
