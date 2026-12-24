@@ -102,7 +102,7 @@ const axisStyle = {
   showspikes: true, spikecolor: '#8491a6', spikedash: 'dot', spikethickness: 1, spikemode: 'across',
 };
 
-function trace(line: Series, samples: PlotSamples, secondary: boolean): Options {
+function trace(line: Series, samples: PlotSamples, secondary: boolean) {
   const markers = !!line.marker || line.values.length === 1;
   return {
     type: 'scatter', ...samples.view(), name: escape(line.label),
@@ -111,6 +111,17 @@ function trace(line: Series, samples: PlotSamples, secondary: boolean): Options 
     marker: { color: line.color, symbol: line.marker || 'circle', size: 6, maxdisplayed: 100 },
     hovertemplate: '%{y:.7~g}' + (line.unit ? ' ' + line.unit : '') + '<extra>%{fullData.name}</extra>',
   };
+}
+
+function verticalAxis(traces: ReturnType<typeof trace>[], axis: 'y' | 'y2') {
+  const series = traces.filter(s => s.yaxis === axis);
+  const level = series[0].y[0];
+  // Plotly pads a constant by ±1, hiding small nonzero levels on the zero line.
+  // The sampled traces retain extrema, so even a short pulse prevents this fit.
+  if (level !== 0 && Math.abs(level) < 1 && series.every(s => s.y.every(v => v === level))) {
+    return { ...axisStyle, rangemode: 'tozero', minexponent: 6 };
+  }
+  return { ...axisStyle };
 }
 
 export function saveFile(filename: string, content: string | BlobPart[], type: string) {
@@ -336,11 +347,10 @@ export class Charts {
       hoverlabel: { bgcolor: '#ffffff', bordercolor: '#ced8e9', font: { size: 12 } },
       font: { family: '"Segoe UI", Arial, "Noto Sans CJK JP", sans-serif', color: '#41516b', size: 12 },
       xaxis: { ...axisStyle, title: { text: this.x.title, standoff: 8 }, hoverformat: '.7~g' },
-      yaxis: { ...axisStyle, nticks: 7 },
+      yaxis: { ...verticalAxis(traces, 'y'), ...(mixed ? { title: { text: left.unit } } : { nticks: 7 }) },
     };
     if (mixed) {
-      layout.yaxis = { ...axisStyle, title: { text: left.unit } };
-      layout.yaxis2 = { ...axisStyle, showgrid: false, overlaying: 'y', side: 'right', title: { text: right.unit } };
+      layout.yaxis2 = { ...verticalAxis(traces, 'y2'), showgrid: false, overlaying: 'y', side: 'right', title: { text: right.unit } };
     }
     card.querySelector<HTMLButtonElement>('.camera')!.onclick = async () => {
       try {

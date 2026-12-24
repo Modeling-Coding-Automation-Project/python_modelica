@@ -14,6 +14,8 @@ def test_hot_water_warms_mixed_tank(tmp_path):
     t, y = result.time, result.variables
     assert_allclose(t, np.linspace(0, 60, 601))
     assert_allclose(y["Hot1_qA"], -1e-4)
+    assert_allclose(y["Restriction1_qA"], 1e-4)
+    assert_allclose(y["Restriction1_qB"], -1e-4)
     assert_allclose(y["Tank1_qA"], 1e-4)
     assert_allclose(y["Tank1_qB"], -1e-4)
     assert_allclose(y["Tank1_Q_flow"], 0)

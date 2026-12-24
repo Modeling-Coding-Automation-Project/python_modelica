@@ -6,7 +6,7 @@ import { openExamples } from './examples.js';
 import { Files } from './files.js';
 import { onLanguageChange, t } from './i18n.js';
 import { config, Diagram, model, RootDiagram, walk } from './model.js';
-import { initPanels, renderInspector, renderLevel, setPanelVisible } from './panels.js';
+import { initPanels, renderInspector, renderLevel, setPanelVisible, tabProperty } from './panels.js';
 import { groupSelection } from './subsystems.js';
 import { $, dialog, icon, modal } from './ui.js';
 
@@ -145,7 +145,8 @@ function help() {
     ['guide.results', 'results'], ['guide.pan', 'pan'], ['guide.example', 'example'], ['button.save', 'save'],
   ];
   const shortcuts = [
-    ['select', 'V'], ['wire', 'W'], ['pan', 'H'], ['fit', 'Space'], ['find', 'F'], ['rotation', 'R'], ['flip', 'T'], ['cancel', 'Esc'],
+    ['select', 'V'], ['wire', 'W'], ['pan', 'H'], ['fit', 'Space'], ['find', 'F'], ['properties', 'Tab'],
+    ['rotation', 'R'], ['flip', 'T'], ['cancel', 'Esc'],
     ['connect-nearest', 'L'], ['selectAll', 'Ctrl+A'], ['group', 'G'], ['up', 'Esc'],
     ['cut', 'Ctrl+X'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'], ['duplicate', 'Ctrl+D'],
     ['comment', 'Ctrl+Shift+X'], ['button.save', 'Ctrl+S'], ['button.open', 'Ctrl+O'], ['undo', 'Ctrl+Z'], ['redo', 'Ctrl+Y'], ['run', 'Ctrl+Enter'],
@@ -237,6 +238,10 @@ document.addEventListener('keydown', e => {
   if (e.isComposing || dialog.open) return;
   const key = e.key.toLowerCase();
   const ctrl = e.ctrlKey || e.metaKey;
+  if (key === 'tab' && !ctrl && !e.altKey && menu.hidden && model.block) {
+    tabProperty(e);
+    return;
+  }
   if (ctrl && !e.shiftKey && !e.altKey && key === 'enter') {
     e.preventDefault();
     if (!e.repeat) execute('run');

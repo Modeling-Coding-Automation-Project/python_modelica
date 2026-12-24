@@ -745,6 +745,40 @@ function fields(b: Block) {
 
 let inspectedBlock: string | undefined;
 
+type PropertyField = HTMLInputElement | HTMLSelectElement;
+let tabField: PropertyField | undefined;
+
+function propertyFields() {
+  return [...document.querySelectorAll<PropertyField>(
+    '#inspector :is(input[type=text], input[type=number], select):enabled:not([readonly])')];
+}
+
+function focusProperty(field?: PropertyField) {
+  if (!field) return;
+  field.focus();
+  tabField = field;
+  field.addEventListener('blur', () => { tabField = undefined; }, { once: true });
+  if (field instanceof HTMLInputElement) field.select();
+}
+
+export function tabProperty(event: KeyboardEvent) {
+  if (event.target === $('#canvas') || event.target === document.body) {
+    if (event.shiftKey) return;
+    setPanelVisible('properties', true);
+  } else if (event.target !== tabField) {
+    // Outside a sequence started on the canvas, keep buttons and checkboxes in the tab order.
+    return;
+  }
+  const fields = propertyFields();
+  const index = fields.findIndex(field => field === event.target);
+  const next = index + (event.shiftKey ? -1 : 1);
+  if (!fields[next]) return; // Keep native navigation at the ends of the panel.
+  event.preventDefault();
+  // Committing a library path can rebuild the inspector synchronously.
+  fields[index]?.blur();
+  focusProperty(fields[next].isConnected ? fields[next] : propertyFields()[next]);
+}
+
 class InputError extends Error {
   constructor(readonly key: string) { super(key); }
 }
@@ -767,6 +801,9 @@ export function renderInspector() {
   const wire = model.wire;
   const block = model.block;
   const count = model.selected.size;
+  // A shape or mode change rebuilds the fields following the active selector.
+  const focused = tabField && block && inspectedBlock === block.id ? propertyFields().indexOf(tabField) : -1;
+  tabField = undefined;
   if (inspectedBlock !== block?.id || count > 1) {
     inspectedBlock = block?.id;
     el.scrollTop = 0;
@@ -944,6 +981,7 @@ export function renderInspector() {
     const jump = (e.target as Element).closest<HTMLElement>('[data-jump]');
     if (jump) model.select(jump.dataset.jump!);
   };
+  if (focused >= 0) focusProperty(propertyFields()[focused]);
 }
 
 // Match the backend's decimal ratios, including 0.3 / 0.1 and scientific notation.
