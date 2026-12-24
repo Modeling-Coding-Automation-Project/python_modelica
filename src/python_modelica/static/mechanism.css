@@ -89,6 +89,13 @@ button.part-name:hover:not(:disabled) { background: none }
 #viewport:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px }
 #joint-markers { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
 #compass { position: absolute; width: 104px; height: 104px; right: 15px; bottom: 14px; pointer-events: none }
+#following {
+  pointer-events: none; position: absolute; left: 14px; top: 14px; padding: 6px 10px;
+  max-width: calc(100% - 100px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  color: var(--blue); font-size: 12px; border-radius: 7px; background: #ffffffef; border: 1px solid #cfddff;
+}
+#following strong { margin-left: 5px; color: #20385e }
+#stage:has(#warning:not([hidden])) #following { display: none }
 #warning {
   pointer-events: none; position: absolute; left: 20px; top: 16px; padding: 11px 15px;
   color: #854004; font-size: 12px; max-width: 90%;
@@ -124,11 +131,14 @@ button.part-name:hover:not(:disabled) { background: none }
   .part-pose output { line-height: 1.4 }
   .part-pose output + div { margin-top: 2px }
 }
-@media (max-width: 1280px) {
+@media (max-width: 1420px) {
   #proxies span { display: none }
 }
-@media (max-width: 1190px) {
+@media (max-width: 1310px) {
   .toolbar kbd, .toolbar label span, #fit span { display: none }
+}
+@media (max-width: 1090px) {
+  #focus-body span, #focus-origin span { display: none }
 }
 @media (max-width: 1000px) {
   .brand span { display: none }
@@ -136,13 +146,14 @@ button.part-name:hover:not(:disabled) { background: none }
   .toolbar, .transport { padding-inline: 12px; gap: 6px }
   .hint { display: none }
 }
-@media (max-width: 950px) {
-  #focus-body span, #focus-origin span { display: none }
+@media (max-width: 850px) {
+  .toolbar button span, .toolbar label i { display: none }
+  .toolbar button { padding: 0 5px }
+  .toolbar .divider { margin: 0 }
 }
 @media (max-width: 760px) {
-  .toolbar button span, .toolbar > i, .toolbar label i, #stop span, #no-results, #refresh { display: none }
-  .toolbar button, #stop { padding: 0 5px }
-  .toolbar .divider { margin: 0 }
+  #stop span, #no-results, #refresh { display: none }
+  #stop { padding: 0 5px }
   .mechanism header { padding: 0 8px; gap: 5px }
   .language > button { padding-inline: 4px }
 }

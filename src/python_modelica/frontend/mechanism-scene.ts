@@ -222,6 +222,7 @@ export class Camera {
   }
 
   get eye() { return add(this.target, this.basis[2], -this.distance); }
+  set eye(position: Vec) { this.target = add(position, this.basis[2], this.distance); }
 
   get view(): CameraView {
     const { target, distance, yaw, pitch } = this;
@@ -240,7 +241,7 @@ export class Camera {
     if (axis === 'X') this.yaw = sign === 1 ? 0 : Math.PI;
     if (axis === 'Y') this.yaw = sign * Math.PI / 2;
     this.pitch = axis === 'Z' ? sign * Math.PI / 2 : 0;
-    this.target = add(eye, this.basis[2], this.distance);
+    this.eye = eye;
   }
 
   fly(forward: number, right: number, up: number, distance: number) {
@@ -255,7 +256,7 @@ export class Camera {
     this.yaw -= dx * 0.005;
     const limit = Math.PI / 2;
     this.pitch = Math.max(-limit, Math.min(limit, this.pitch - dy * 0.005));
-    if (!orbit) this.target = add(eye, this.basis[2], this.distance);
+    if (!orbit) this.eye = eye;
   }
 
   pick(bodies: Pose[], x: number, y: number) {

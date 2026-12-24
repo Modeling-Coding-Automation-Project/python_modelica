@@ -232,6 +232,91 @@ def test_world_axis_buttons_turn_off_follow_and_redraw_compass(page, server):
     assert len(views) == 6
 
 
+def test_follow_position_keeps_eye_offset_while_allowing_camera_rotation(page, server):
+    data = circuit("Body1", "Body2")
+    data["blocks"][0]["initial"] = {"vx": 1, "vy": -2, "vz": 3}
+    data["blocks"][1]["initial"] = {"x": 3}
+    data["settings"].update(time_step=.01, end_time=1, gravity=0)
+    data["camera"] = dict(target=[1, 0, .5], distance=5, yaw=0, pitch=0)
+    ProjectStore(server[0]).create("", "position-follow", data)
+    runner.run(server[0] / "position-follow")
+    page.goto(server[3] + "?path=position-follow")
+    seek = page.locator("#seek")
+    mode = page.locator("#follow-position")
+    viewport = page.locator("#viewport")
+
+    def camera():
+        # The saved target can move during a turn. Check the actual eye in world coordinates.
+        with page.expect_response("**/api/mechanism/camera") as saved:
+            page.click("#save-camera")
+        assert saved.value.ok
+        view = saved.value.request.post_data_json["camera"]
+        yaw, pitch = view["yaw"], view["pitch"]
+        forward = (math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch))
+        eye = [p - view["distance"] * v for p, v in zip(view["target"], forward, strict=True)]
+        return eye, (yaw, pitch)
+
+    # Start off-centre and partway through the motion. Enabling follow must not refit the view.
+    expect(seek).to_be_enabled()
+    seek.fill("0.25")
+    expect(mode).to_have_attribute("aria-pressed", "false")
+    mode.click()
+    expect(mode).to_have_attribute("aria-pressed", "true")
+    assert camera()[0] == pytest.approx([-4, 0, .5])
+    # Inspecting a different part must not redirect the camera.
+    page.locator('.part-name[title="Body2"]').dblclick()
+    expect(page.locator("#following strong")).to_have_text("Body1")
+    seek.fill("0.75")
+    expected = [-3.5, -1, 2]
+    eye, angles = camera()
+    assert eye == pytest.approx(expected)
+    assert angles == (0, 0)
+
+    # No pan, dolly, orbit or keyboard flight can change the eye position.
+    viewport.hover()
+    page.mouse.wheel(0, 100)
+    page.keyboard.press("f")
+    page.keyboard.press("o")
+    expect(page.locator("#fit")).to_be_disabled()
+    rect = viewport.bounding_box()
+    for button in ("middle", "right", "left"):
+        viewport.hover()
+        page.mouse.down(button=button)
+        page.mouse.move(rect["x"] + rect["width"] / 2 + 30, rect["y"] + rect["height"] / 2 + 20)
+        if button == "right":
+            page.keyboard.down("w")
+            page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+            page.keyboard.up("w")
+        page.mouse.up(button=button)
+        eye, new_angles = camera()
+        assert eye == pytest.approx(expected)
+        if button != "middle":
+            assert new_angles != angles
+        angles = new_angles
+
+    page.click("#look-y")
+    expect(mode).to_have_attribute("aria-pressed", "true")
+    page.click("#stop")
+    eye, angles = camera()
+    assert eye == pytest.approx([-4.25, .5, -.25])
+    assert angles == pytest.approx([math.pi / 2, 0])
+    mode.click()
+    expect(mode).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#fit")).to_be_enabled()
+    seek.fill("1")
+    assert camera()[0] == pytest.approx(eye)
+    page.keyboard.press("o")
+    assert camera()[0] != pytest.approx(eye)
+
+    mode.click()
+    expect(page.locator("#following strong")).to_have_text("Body2")
+    page.uncheck('#body-list input[value="Body2"]')
+    expect(mode).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#fit")).to_be_enabled()
+    page.uncheck('#body-list input[value="Body1"]')
+    expect(mode).to_be_disabled()
+
+
 def markers(page):
     return page.locator("#joint-markers").evaluate("canvas => canvas.toDataURL()")
 

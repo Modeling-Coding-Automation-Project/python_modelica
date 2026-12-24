@@ -2,7 +2,7 @@ import { onLanguageChange, t } from './i18n.js';
 import { drawMarkers } from './mechanism-markers.js';
 import { PartsPane } from './mechanism-parts.js';
 import { compass, renderer } from './mechanism-render.js';
-import { add, Camera, fetchMesh, MarkerPose, markerPoses, Pose, poses, Scene } from './mechanism-scene.js';
+import { add, Camera, fetchMesh, MarkerPose, markerPoses, Pose, poses, Scene, Vec } from './mechanism-scene.js';
 import { $, dialog, toast } from './ui.js';
 
 const viewport = $<HTMLCanvasElement>('#viewport');
@@ -16,7 +16,10 @@ const seek = $<HTMLInputElement>('#seek');
 const play = $<HTMLButtonElement>('#play');
 const stop = $<HTMLButtonElement>('#stop');
 const focusBody = $<HTMLButtonElement>('#focus-body');
+const focusOrigin = $<HTMLButtonElement>('#focus-origin');
+const fit = $<HTMLButtonElement>('#fit');
 const follow = $<HTMLButtonElement>('#follow');
+const followPosition = $<HTMLButtonElement>('#follow-position');
 const grid = $('#grid');
 const proxies = $('#proxies');
 const camera = new Camera();
@@ -24,7 +27,8 @@ const keys = new Set<string>();
 let scene: Scene = { path: '', revision: '', bodies: [], time: [], frames: [] };
 let bodies: Pose[] = [];
 let frames: MarkerPose[] = [];
-const parts = new PartsPane(() => { showPose(); paint(); }, focus);
+let following: { name: string; offset: Vec } | undefined;
+const parts = new PartsPane(() => { updateSelection(); showPose(); paint(); }, focus);
 let seconds = 0;
 let playing = false;
 let previous = 0;
@@ -34,7 +38,8 @@ let path = new URL(location.href).searchParams.get('path') ?? '';
 let draw: ReturnType<typeof renderer>;
 const pressed = (button: HTMLElement) => button.getAttribute('aria-pressed') === 'true';
 const set = (button: HTMLElement, value: boolean) => button.setAttribute('aria-pressed', String(value));
-const selected = () => bodies.find(item => item.name === parts.active) ?? frames.find(item => item.name === parts.active);
+const partPose = (name: string) => bodies.find(item => item.name === name) ?? frames.find(item => item.name === name);
+const anchor = (item: Pose | MarkerPose) => 'center' in item ? item.center : item.position;
 const duration = () => scene.time.at(-1) ?? 0;
 const timeText = (value: number) => value.toFixed(duration() < 0.1 && duration() > 0 ? 6 : 3) + ' s';
 
@@ -44,13 +49,29 @@ function paint() {
   compass(triad, camera);
 }
 
-function showPose(track = pressed(follow)) {
-  const item = selected();
+function updateSelection() {
+  if (following && !parts.checked.has(following.name)) following = undefined;
+  const active = Boolean(following);
+  if (active || !parts.active) set(follow, false);
+  set(followPosition, active);
+  followPosition.disabled = !parts.active;
+  focusOrigin.disabled = fit.disabled = speed.disabled = active;
+  focusBody.disabled = follow.disabled = active || !parts.active;
+  $('#following strong').textContent = following?.name ?? '';
+  $('#following').hidden = $('#follow-hint').hidden = !active;
+  $('#navigation-hint').hidden = active;
+}
+
+function showPose(track = true) {
   parts.update(bodies);
   parts.update(frames);
-  focusBody.disabled = follow.disabled = !item;
-  if (!item) set(follow, false);
-  else if (track) camera.target = 'center' in item ? item.center : item.position;
+  const item = partPose(following?.name ?? parts.active);
+  if (!item) return;
+  if (following) {
+    // Keep a world-space offset, independent of both camera and part rotation.
+    if (track) camera.eye = add(anchor(item), following.offset);
+    else following.offset = add(camera.eye, anchor(item), -1);
+  } else if (track && pressed(follow)) camera.target = anchor(item);
 }
 
 function sample(value: number, track?: boolean) {
@@ -129,7 +150,8 @@ viewport.addEventListener('webglcontextrestored', () => { setupRenderer(); label
 new ResizeObserver(resize).observe(viewport);
 
 function focus() {
-  const item = selected();
+  if (following) return;
+  const item = partPose(parts.active);
   if (item && 'center' in item) {
     const diameter = item.shape === 'sphere' ? Math.max(...item.size) : Math.hypot(...item.size);
     camera.focus(item.center, diameter / 2);
@@ -140,12 +162,12 @@ function focus() {
   paint();
 }
 focusBody.onclick = focus;
-$('#focus-origin').onclick = () => {
+focusOrigin.onclick = () => {
   set(follow, false);
   camera.target = [0, 0, 0];
   paint();
 };
-$('#fit').onclick = () => {
+fit.onclick = () => {
   set(follow, false);
   camera.fit(scene);
   paint();
@@ -163,6 +185,12 @@ follow.onclick = () => {
   set(follow, !pressed(follow));
   if (pressed(follow)) focus();
 };
+followPosition.onclick = () => {
+  release();
+  const item = following ? undefined : partPose(parts.active);
+  following = item && { name: item.name, offset: add(camera.eye, anchor(item), -1) };
+  updateSelection();
+};
 grid.onclick = () => { set(grid, !pressed(grid)); paint(); };
 proxies.onclick = () => { set(proxies, !pressed(proxies)); paint(); };
 
@@ -177,19 +205,20 @@ viewport.onpointerdown = event => {
   viewport.focus();
   viewport.setPointerCapture(event.pointerId);
   drag = { button: event.button, x: event.clientX, y: event.clientY };
-  flying = event.button === 2;
+  flying = event.button === 2 && !following;
 };
 viewport.onpointermove = event => {
   if (!drag) return;
   const dx = event.movementX, dy = event.movementY;
   if (!dx && !dy) return;
   if (drag.button === 1 || event.buttons === 3) {
+    if (following) return;
     set(follow, false);
     const [right, up] = camera.basis;
     const scale = 2 * camera.distance * camera.tangent / viewport.clientHeight;
     camera.target = add(add(camera.target, right, -dx * scale), up, dy * scale);
   } else {
-    const orbit = drag.button === 0;
+    const orbit = drag.button === 0 && !following;
     if (!orbit) set(follow, false);
     camera.turn(dx, dy, orbit);
   }
@@ -211,6 +240,7 @@ viewport.onpointercancel = release;
 window.addEventListener('blur', release);
 viewport.onwheel = event => {
   event.preventDefault();
+  if (following) return;
   if (flying) {
     const index = speed.selectedIndex - Math.sign(event.deltaY);
     speed.selectedIndex = Math.max(0, Math.min(index, speed.length - 1));
@@ -262,7 +292,7 @@ window.addEventListener('keydown', event => {
   } else if (event.target instanceof HTMLSelectElement) {
     return;
   } else if (key === 'f') focus();
-  else if (key === 'o') $('#focus-origin').click();
+  else if (key === 'o') focusOrigin.click();
   else if (key === ' ' && !(event.target instanceof Element && event.target.matches('button, summary, input[type=checkbox]'))) {
     if (!event.repeat) play.click();
   } else return;
@@ -288,6 +318,7 @@ onLanguageChange(labels);
 function load(data: Scene) {
   setPlaying(false);
   const keepView = scene.path === data.path && scene.bodies.length > 0;
+  if (!keepView) following = undefined;
   const keep = keepView ? parts.active : '';
   scene = data;
   proxies.hidden = !data.proxies?.length;
@@ -296,6 +327,7 @@ function load(data: Scene) {
   seek.max = String(duration());
   $('#duration').textContent = timeText(duration());
   if (!keep || parts.active !== keep) set(follow, false);
+  updateSelection();
   // Saving can move the body's center. Resume tracking only on playback or seek.
   sample(0, false);
   saveCamera.disabled = !data.path || !data.bodies.length;
