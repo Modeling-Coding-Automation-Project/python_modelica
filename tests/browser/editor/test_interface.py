@@ -21,6 +21,8 @@ def test_editor_leaves_new_tab_shortcuts_to_browser(page):
 
 
 def test_tab_from_blank_canvas_edits_settings_and_follows_solver_layout(page):
+    page.press("[data-setting=controller_time_step]", "Tab")
+    expect(page.locator("[data-setting=gravity]")).to_be_focused()
     page.click("[data-type=Resistor]")
     page.get_by_role("button", name="プロパティを折りたたむ").click()
     page.click("#canvas", position={"x": 100, "y": 150})
@@ -43,7 +45,8 @@ def test_tab_from_blank_canvas_edits_settings_and_follows_solver_layout(page):
         expect(page.locator(f"[data-setting={name}]")).to_be_focused()
     page.keyboard.press("ArrowDown")
     expect(page.locator("[data-setting=solver_type]")).to_be_focused()
-    for name in ("solver", "max_step"):
+    for name in ("solver", "max_step", "rtol", "atol", "output_interval", "time_step",
+                 "time_step_mode", "controller_time_step", "gravity"):
         page.keyboard.press("Tab")
         expect(page.locator(f"[data-setting={name}]")).to_be_focused()
 

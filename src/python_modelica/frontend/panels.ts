@@ -393,12 +393,12 @@ function simulationSettings() {
     ${quantity('setting', 'end_time', caption('editor.endTime'), end_time, 's')}
     ${settingChoice('simulation_mode', 'editor.simulationMode', ['normal', 'numba'])}
     ${settingChoice('solver_type', 'editor.solverType', ['fixed', 'variable'])}
-    ${settingChoice('solver', 'editor.solver', methods)}${adaptive}`) + samples + section('editor.category.MultiBody', `
-    ${quantity('setting', 'gravity', caption('editor.gravity'), model.settings.gravity ?? 9.80665, 'm/s²')}
-    <p class="initial-note">${caption('editor.worldAxes')}</p>`) + section('editor.controller.settings', `
+    ${settingChoice('solver', 'editor.solver', methods)}${adaptive}`) + samples + section('editor.controller.settings', `
     ${variable ? timeStepSettings(variable) : ''}
     ${quantity('setting', 'controller_time_step', caption('editor.controller.period'), controller_time_step ?? time_step, 's')}
-    <p class="initial-note">${caption(variable ? 'editor.controller.sampleHint' : 'editor.controller.periodHint')}</p>`)
+    <p class="initial-note">${caption(variable ? 'editor.controller.sampleHint' : 'editor.controller.periodHint')}</p>`) + section('editor.category.MultiBody', `
+    ${quantity('setting', 'gravity', caption('editor.gravity'), model.settings.gravity ?? 9.80665, 'm/s²')}
+    <p class="initial-note">${caption('editor.worldAxes')}</p>`)
     + thermalLiquidSettings() + twoPhaseSettings();
 }
 
