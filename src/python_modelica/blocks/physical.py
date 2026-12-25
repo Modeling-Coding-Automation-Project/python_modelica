@@ -9,6 +9,7 @@ from ..codegen import render_module
 from ..i18n import tr
 from ..meshes import load_mesh, mesh_file
 from . import liquid, power, propeller, thermal_liquid, two_phase
+from .refrigerants import get_fluid
 from .electrical import (
     AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, electrical_model,
     physical_blocks, python_paths, validate_diagram,
@@ -172,7 +173,14 @@ def _physical_parts(diagram, meshes):
             nodes[pins[pin]] = domain
         params = {key["name"]: block["parameters"].get(key["name"], key["default"])
                   for key in spec["parameters"]}
-        initial = spec["initial"] | block.get("initial", {})
+        initial = spec["initial"].copy()
+        if block["type"] in two_phase.STORAGE:
+            fluid = get_fluid(diagram["settings"].get("two_phase_fluid", "Water"))
+            if block["type"] == "TPChamber":
+                initial["h"] = fluid.h
+            else:
+                initial["U"] = fluid.U
+        initial.update(block.get("initial", {}))
         parts.append({
             "name": block["name"],
             "type": block["type"], "modelica_class": spec["modelicaClass"],

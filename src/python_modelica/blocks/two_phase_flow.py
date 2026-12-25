@@ -1,12 +1,13 @@
-"""Pressure balance and upwind energy transport for equilibrium water networks."""
+"""Pressure balance and upwind energy transport for equilibrium two-phase networks."""
+
+from functools import partial
 
 import numpy as np
 
 from ..i18n import tr
-from .water import properties, receiver_state
 
 
-def _flows(nodes, rows):
+def _flows(nodes, rows, default_pressure):
     """Solve node pressures and the unknown mass flows through ideal chambers."""
     boundaries = {}
     chamber_count = 0
@@ -23,7 +24,7 @@ def _flows(nodes, rows):
                 neighbors[b].add(a)
 
     # A closed valve or a prescribed flow can separate pressure islands.
-    # Use 1 atm as the datum only for islands with no pressure boundary.
+    # Use the working fluid's datum only for islands with no pressure boundary.
     known = boundaries.copy()
     reference = np.empty(nodes)
     visited = set()
@@ -38,7 +39,7 @@ def _flows(nodes, rows):
             pending.extend(adjacent)
         visited.update(island)
         if island.isdisjoint(known):
-            known[root] = 101325.
+            known[root] = default_pressure
         datum = known[min(island.intersection(known))]
         for node in island:
             reference[node] = datum
@@ -98,11 +99,11 @@ def _flows(nodes, rows):
     return p, [-net[row[0]] if m is None else m for row, m in zip(rows, flows)]
 
 
-def _mix(nodes, rows, flows):
+def _mix(nodes, rows, flows, default_enthalpy):
     """Conserve enthalpy at branches. A reversed flow reverses the upstream end."""
     matrix = np.zeros((nodes, nodes))
     rhs = np.zeros(nodes)
-    idle_h = np.full(nodes, 83600.)
+    idle_h = np.full(nodes, default_enthalpy, dtype=float)
     supplied = set()
     downstream = [[] for _ in range(nodes)]
     for (a, b, _, _, _, h), m in zip(rows, flows):
@@ -140,7 +141,7 @@ def _mix(nodes, rows, flows):
     return np.linalg.solve(matrix, rhs)
 
 
-def _network(nodes, *fields):
+def _network(fluid, nodes, *fields):
     nodes = int(nodes)
     rows = []
     for i in range(0, len(fields), 7):
@@ -148,9 +149,9 @@ def _network(nodes, *fields):
         if storage and h < 0:
             raise ValueError(tr("server.waterState"))
         rows.append((int(a), int(b), k, source, pressure, h if storage else None))
-    pressures, flows = _flows(nodes, rows)
-    mixed = _mix(nodes, rows, flows)
-    states = [properties(p, h) for p, h in zip(pressures, mixed)]
+    pressures, flows = _flows(nodes, rows, fluid.pressure)
+    mixed = _mix(nodes, rows, flows, fluid.h)
+    states = [fluid.properties(p, h) for p, h in zip(pressures, mixed)]
     result = []
     for (a, b, _, _, _, h), m in zip(rows, flows):
         for node, flow in ((a, m), (b, -m)):
@@ -164,21 +165,23 @@ def _network(nodes, *fields):
             H = flow * (mixed[node] if flow > 0 else upstream)
             result.extend((p, mixed[node]-p*v, flow, H, T, x))
         if b >= 0 and h is not None:
-            result.extend(properties(pressures[a], h)[:2])
+            result.extend(fluid.properties(pressures[a], h)[:2])
     return result
 
 
-def _evaluate(function, args):
+def _vectorized(function):
     # The generated integrator uses scalar stages. The direct SymPy path can
     # reconstruct a whole vector of observations in a single call.
-    if not any(np.ndim(x) for x in args):
-        return function(*args)
-    return np.asarray([function(*row) for row in zip(*np.broadcast_arrays(*args))]).T
+    def evaluate(*args):
+        if not any(np.ndim(x) for x in args):
+            return function(*args)
+        return np.asarray([function(*row) for row in zip(*np.broadcast_arrays(*args))]).T
+    return evaluate
 
 
-def two_phase_network(nodes, *fields):
-    return _evaluate(_network, (nodes, *fields))
+def two_phase_functions(name):
+    """Bind both numerical operators to this project's working fluid."""
+    from .refrigerants import get_fluid
 
-
-def two_phase_receiver(mass, energy, volume):
-    return _evaluate(receiver_state, (mass, energy, volume))
+    fluid = get_fluid(name)
+    return _vectorized(partial(_network, fluid)), _vectorized(fluid.receiver_state)

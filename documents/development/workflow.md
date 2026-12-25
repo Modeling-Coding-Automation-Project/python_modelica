@@ -17,6 +17,7 @@
 | [blocks/thermal_liquid.py](../../src/python_modelica/blocks/thermal_liquid.py) | 熱液体の部品定義、合流点での混合と流向に応じた温度の計算 |
 | [blocks/two_phase.py](../../src/python_modelica/blocks/two_phase.py)、[two_phase_network.py.jinja](../../src/python_modelica/templates/two_phase_network.py.jinja) | 二相流体の部品定義と容器内の質量・エネルギー収支 |
 | [blocks/two_phase_flow.py](../../src/python_modelica/blocks/two_phase_flow.py)、[blocks/water.py](../../src/python_modelica/blocks/water.py) | 圧力・質量流量・合流点の混合と水の気液平衡 |
+| [blocks/refrigerants.py](../../src/python_modelica/blocks/refrigerants.py)、[blocks/refrigerant_data/](../../src/python_modelica/blocks/refrigerant_data/) | [二相流体の作動流体](../guides/two-phase-fluid.md#作動流体の選択)の選択、冷媒の物性表と補間 |
 | [thermal_liquid_network.py.jinja](../../src/python_modelica/templates/thermal_liquid_network.py.jinja) | 熱液体の圧力と流量の接続条件、熱輸送、熱端子との連成 |
 | [blocks/liquid.py](../../src/python_modelica/blocks/liquid.py) | 等温液体の部品定義、端子、初期値、測定信号とパラメータの検証 |
 | [liquid_network.py.jinja](../../src/python_modelica/templates/liquid_network.py.jinja) | 等温液体の部品式、圧力と流量の接続条件、機械端子との連成 |
@@ -31,7 +32,7 @@
 | [simulations/spatial.py](../../src/python_modelica/simulations/spatial.py)・[joints.py](../../src/python_modelica/simulations/joints.py) | フレームの相対運動とヤコビ行列、各ジョイントの運動と測定 |
 | [simulations/contact.py](../../src/python_modelica/simulations/contact.py) | 接触するボディと平面の特定、法線力と摩擦力、接触時の刻み制限 |
 | [simulations/contact_geometry.py](../../src/python_modelica/simulations/contact_geometry.py) | ボディの形状と寸法から接触点、法線、符号付き隙間を計算 |
-| [simulations/settings.py](../../src/python_modelica/simulations/settings.py) | 時間刻み・基準周期、出力間隔、終了時刻、積分法、最大ステップサイズと許容誤差、制御周期、重力加速度の設定と検証 |
+| [simulations/settings.py](../../src/python_modelica/simulations/settings.py) | 時間刻み・基準周期、出力間隔、終了時刻、積分法、最大ステップサイズと許容誤差、制御周期、重力加速度、作動流体の設定と検証 |
 | [simulations/pulse.py](../../src/python_modelica/simulations/pulse.py) | パルス生成器、三角波生成器、コンパレータの内蔵波形と、電圧の切り替わりや折り返しに合わせた積分区間の分割 |
 | [simulations/controller.py](../../src/python_modelica/simulations/controller.py) | Read・Write の順序と変数の対応、制御時刻での呼び出し、書き込み値の検証 |
 | [controller_codegen.py](../../src/python_modelica/controller_codegen.py) | [controller.py の初期生成](../../src/python_modelica/templates/controller.py.jinja)とユーザー処理を保持した引数・戻り値の更新 |
@@ -80,6 +81,14 @@
 エディターは [`CATALOG`、`PORT`、`SUBSYSTEM`](../../src/python_modelica/blocks/electrical.py) の `modelicaClass` と並び順を使って、[`panels.ts`](../../src/python_modelica/frontend/panels.ts) でライブラリのツリーを組み立てます。例えば `Modelica.Electrical.Analog.Basic.IdealClosingSwitch` は **Electrical → Analog → Basic** に、`Modelica.Electrical.Analog.Circuits.Comparator` は **Electrical → Analog → Circuits** に表示されます。
 
 マルチボディの部品は [`multibody.components()`](../../src/python_modelica/blocks/multibody.py)、等温液体の部品は [`liquid.components()`](../../src/python_modelica/blocks/liquid.py)、熱液体の部品は [`thermal_liquid.components()`](../../src/python_modelica/blocks/thermal_liquid.py)、二相流体の部品は [`two_phase.components()`](../../src/python_modelica/blocks/two_phase.py) で定義し、`CATALOG` に含めます。サブシステムの端子を表す `PORT` は [`app.py`](../../src/python_modelica/app.py) が表示用の一覧に加えます。カテゴリ、部品、パラメータの表示名は [`editor.json`](../../src/python_modelica/locales/editor.json)、エディターと可視化画面で使う図記号は [`symbols.ts`](../../src/python_modelica/frontend/symbols.ts) と [`liquid-symbols.ts`](../../src/python_modelica/frontend/liquid-symbols.ts) にあります。
+
+### 冷媒の物性表の更新
+
+冷媒の物性表を再生成する場合は CoolProp 8.1.0 をインストールし、[流体定義](../../appendix/CoolProp/dev/fluids/)を用意して `python bin/generate_refrigerants.py` を実行します。[生成スクリプト](../../bin/generate_refrigerants.py)は冷媒ごとの物性表、既定値をまとめた `catalog.json`、ライセンスを `src/python_modelica/blocks/refrigerant_data/` に出力します。通常のシミュレーションには同梱の表を使います。
+
+同梱した表の生成には CoolProp のコミット `e965eb08983991dc7c35515c43b9b594508bffec` に含まれる流体定義を使用しています。`catalog.json` の `source` は `dev/fluids` 内のファイルの拡張子を除いた名前です。圧力の単位は Pa、温度は K、モル質量は kg/mol です。
+
+各冷媒の JSON ファイルは圧力順に並べた `[圧力, 液相, 蒸気相]` の配列です。各相の先頭は飽和温度、続く 33 点は比エンタルピー [J/kg] と比体積 [m³/kg] の組です。点の番号を $i=0,\ldots,32$ として、飽和温度から温度限界までの差に $(i/32)^2$ を掛けて飽和温度に加えます。液相の温度限界には `minT`、蒸気相には `maxT` を使います。
 
 ### ブロックリファレンスの更新
 

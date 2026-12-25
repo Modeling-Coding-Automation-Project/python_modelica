@@ -1,11 +1,11 @@
-"""Water equilibrium, port balances and coupled thermal simulation."""
+"""Two-phase equilibrium, port balances and coupled thermal simulation."""
 
 import numpy as np
 from numpy.testing import assert_allclose
 import pytest
 
 from src.python_modelica.blocks.water import properties, receiver_state, saturation
-from src.python_modelica.simulations.runner import run
+from src.python_modelica.simulations.runner import _load_simulator, run
 from src.python_modelica.simulations.settings import SimulationSettings
 from tests.support.circuits import circuit
 from tests.support.models import generate, load_model, solve
@@ -157,3 +157,62 @@ def test_loop_without_storage_or_pressure_source(tmp_path):
     assert_allclose(y["TPR1_mA"], .001)
     assert_allclose(y["TPR1_HA"], 83.6)
     assert_allclose(y["TPR1_pA"]-y["TPR1_pB"], 1e4)
+
+
+def test_r134a_chamber_evaporates_at_atmospheric_pressure(tmp_path):
+    diagram = circuit("TPTank1", "Qsrc1", "Tref1", wires=[
+        ("TPTank1.heatPort", "Qsrc1.n"), ("Qsrc1.p", "Tref1.p")])
+    diagram["blocks"][1]["parameters"]["Q0"] = 23000
+    t, y = simulate(tmp_path, diagram, two_phase_fluid="R134a")
+    # The 0.1 kg charge starts subcooled and finishes superheated.
+    h = 159432 + 23000*t/.1
+    assert_allclose(y["TPTank1_h"], h)
+    assert_allclose(y["TPTank1_pA"], 101325)
+    ts, hf, hg = 247.076, 165810.21, 382778.81
+    assert_allclose(y["TPTank1_x"], np.clip((h-hf)/(hg-hf), 0, 1), atol=1e-7)
+    temperature = y["TPTank1_T"]
+    assert temperature[0] < ts < temperature[-1]
+    assert_allclose(temperature[(hf < h) & (h < hg)], ts, atol=.001)
+
+
+def test_r744_receiver_heating_preserves_mass_and_separates_phases(tmp_path):
+    diagram = circuit("TPRec1", "Qsrc1", "Tref1", wires=[
+        ("TPRec1.heatPort", "Qsrc1.n"), ("Qsrc1.p", "Tref1.p")])
+    diagram["blocks"][1]["parameters"]["Q0"] = 1000
+    t, y = simulate(tmp_path, diagram, two_phase_fluid="R744", solver="rk45", end_time=.1)
+    assert_allclose(y["TPRec1_M"], 1)
+    assert_allclose(y["TPRec1_U"], 180870 + 1000*t)
+    assert_allclose(y["TPRec1_pAL"][0], 1e6, atol=5)
+    assert np.all(np.diff(y["TPRec1_pAL"]) > 0)
+    assert_allclose(y["TPRec1_T"][0], 233.028, atol=.001)
+    assert_allclose(y["TPRec1_xAL"], 0)
+    assert_allclose(y["TPRec1_xAV"], 1)
+
+
+def test_generated_loops_keep_their_own_fluid_without_pressure_boundaries(tmp_path):
+    diagram = circuit("TPFlow1", "TPR1", wires=[
+        ("TPFlow1.B", "TPR1.A"), ("TPR1.B", "TPFlow1.A")])
+    diagram["settings"]["two_phase_fluid"] = "R744"
+    load_model(tmp_path, diagram, "co2")
+    co2 = _load_simulator(tmp_path / "co2")
+    del diagram["settings"]["two_phase_fluid"]
+    load_model(tmp_path, diagram, "water")
+    water = _load_simulator(tmp_path / "water")
+    co2.step()
+    water.step()
+    assert_allclose([co2.TPFlow1_pA, co2.TPR1_HA], [1e6, 102.664])
+    assert_allclose([water.TPFlow1_pA, water.TPR1_HA], [101325, 83.6])
+
+
+def test_reservoir_controller_checks_selected_pressure_range_before_write(tmp_path):
+    diagram = circuit("TPRes1")
+    diagram["settings"]["two_phase_fluid"] = "R744"
+    reservoir = diagram["blocks"][0]
+    reservoir["parameters"].update(pressure=1e6, specificEnthalpy=102664)
+    reservoir["controller"] = {"write": ["pressure"]}
+    diagram["controller_code"] = "TPRes1_pressure = 1000000 if time == 0 else 101325"
+    load_model(tmp_path, diagram)
+    simulator = _load_simulator(tmp_path / "project")
+    with pytest.raises(ValueError, match="R744"):
+        simulator.step()
+    assert simulator.TPRes1_pressure == 1e6

@@ -60,7 +60,7 @@ def controller_spec(diagram: dict) -> ControllerSpec | None:
 class ControllerRuntime:
     """Sample once per control tick, including time zero, outside integration stages."""
 
-    def __init__(self, project, *, reads, targets, period, required_nonzero=()):
+    def __init__(self, project, *, reads, targets, period, required_nonzero=(), two_phase_fluid="Water"):
         path = project / "controller.py"
         if path.is_symlink() or not path.is_file():
             raise ValueError(tr("server.controllerMissing"))
@@ -84,6 +84,7 @@ class ControllerRuntime:
                             if electrical_model(kind) == "Thyristor" and key in ("vRef", "VGT")}
         self._zeners = {name for kind, name, key in targets
                         if electrical_model(kind) == "ZenerDiode" and key in ZENER_LIMIT_KEYS}
+        self._two_phase_fluid = two_phase_fluid
         self._period = period
         self._required_nonzero = required_nonzero
         self._patterns = ()
@@ -119,7 +120,7 @@ class ControllerRuntime:
             if isinstance(value, bool) or not isinstance(value, Real):
                 raise ValueError(tr("server.controllerValue", name=name, field=key))
             value = float(value)
-            validate_parameter(kind, name, key, value)
+            validate_parameter(kind, name, key, value, two_phase_fluid=self._two_phase_fluid)
             if value != 0 and member in simulator.fixed_zeros:
                 raise ValueError(tr("server.controllerFixedZero", name=name, field=key))
             if getattr(simulator, member) != value:

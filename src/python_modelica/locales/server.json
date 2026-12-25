@@ -1,6 +1,10 @@
 {
+  "server.twoPhaseFluid": {"ja": "二相流体の作動流体を選択してください。", "en": "Choose a supported two-phase working fluid."},
+  "server.refrigerantPressure": {"ja": "{fluid} の絶対圧力 {pressure} Pa は物性表の範囲（{low}～{high} Pa）外です。", "en": "The absolute pressure of {fluid} is {pressure} Pa, outside the table range of {low} to {high} Pa."},
+  "server.refrigerantEnthalpy": {"ja": "{fluid} の比エンタルピー {h} J/kg が物性表の範囲外です。現在の圧力での境界値は {limit} J/kg です。", "en": "The specific enthalpy of {fluid} is {h} J/kg, outside the tabulated range. The nearest limit at this pressure is {limit} J/kg."},
+  "server.refrigerantReceiver": {"ja": "{fluid} の物性表の範囲内にタンクの平衡状態が見つかりません。質量、容積、内部エネルギーを確認してください。", "en": "No tank equilibrium was found in the {fluid} table. Check mass, volume and internal energy."},
   "server.waterPressure": {"ja": "二相流体の絶対圧力 {pressure} Pa が水の物性表の範囲（1 kPa～10 MPa）を外れています。", "en": "Two-phase pressure {pressure} Pa is outside the water table (1 kPa to 10 MPa)."},
-  "server.waterState": {"ja": "水の状態を計算できません。流体の質量、容積、エネルギーと時間刻みを確認してください。", "en": "No valid water state. Check fluid mass, volume, energy and step size."},
+  "server.waterState": {"ja": "二相流体の状態を計算できません。流体の質量、容積、エネルギーと時間刻みを確認してください。", "en": "No valid two-phase fluid state. Check fluid mass, volume, energy and step size."},
   "server.waterThermalLink": {"ja": "{name} の熱端子とほかの蓄熱要素の間に熱抵抗を入れてください。", "en": "Insert a thermal resistance between the heat port of {name} and the other thermal storage."},
   "server.twoPhaseBalance": {"ja": "二相流体の圧力・流量を決定できません。質量流量源の流路や圧力境界、チャンバー間の抵抗を確認してください。", "en": "Cannot determine two-phase pressures and flows. Check flow paths, pressure boundaries and resistance between chambers."},
   "server.liquidPressureConflict": {"ja": "同じ流体ノードに複数の圧力源やタンク端子が接続されています。", "en": "Multiple pressure sources or tank ports are connected to the same liquid node."},

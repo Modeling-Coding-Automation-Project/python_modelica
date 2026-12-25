@@ -32,8 +32,8 @@ from src.python_modelica.blocks.diode import {{ diode_functions | join(', ') }}
 {% if radiation %}
 from src.python_modelica.blocks.radiation import radiation_temperatures
 {% endif %}
-{% if two_phase %}
-from src.python_modelica.blocks.two_phase_flow import two_phase_network, two_phase_receiver
+{% if two_phase_fluid %}
+from src.python_modelica.blocks.two_phase_flow import two_phase_functions
 {% endif %}
 {% if streams %}
 from src.python_modelica.blocks.thermal_liquid import stream_temperatures
@@ -54,6 +54,11 @@ from src.python_modelica.simulations.simulator import PhysicalSimulator, show_fi
 
 
 
+{% if two_phase_fluid %}
+two_phase_network, two_phase_receiver = two_phase_functions({{ two_phase_fluid }})
+
+
+{% endif %}
 {% for name, rows, function, value in spatial if function %}
 # {{ name }} — local Newton-Euler load at the frame origin.
 @generated_load
@@ -197,6 +202,9 @@ class SympyPhysicalSimulator(PhysicalSimulator):
         controller = ControllerRuntime(
             PROJECT, reads={{ controller.reads }},
             targets={{ controller.targets }}, period={{ controller_time_step }},
+{% if two_phase_fluid %}
+            two_phase_fluid={{ two_phase_fluid }},
+{% endif %}
 {% if required_nonzero %}
             required_nonzero={{ required_nonzero }},
 {% endif %}

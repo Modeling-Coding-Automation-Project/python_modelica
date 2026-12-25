@@ -17,7 +17,7 @@ from sympy.printing.numpy import NumPyPrinter
 from sympy.solvers.solveset import NonlinearError
 
 from ..blocks import power, thermal_liquid, two_phase
-from ..blocks.two_phase_flow import two_phase_network, two_phase_receiver
+from ..blocks.two_phase_flow import two_phase_functions
 from ..blocks.diode import ideal_diode_gap, ideal_diode_pair, zener_current
 from ..blocks.diode_symbolic import (
     _IdealDiodeGap, _IdealDiodePair, _InverseExp, _LimitedExp, _diode_laws, _inverse_exp, _limited_exp,
@@ -195,7 +195,7 @@ def _peak_values(outputs):
     return result
 
 
-def _parameter_values(parameters):
+def _parameter_values(parameters, settings):
     values, initial = {}, {}
     steady = _phasor_frequency(parameters) is not None
     for name, _, kind, data in _parameter_fields(parameters):
@@ -214,7 +214,7 @@ def _parameter_values(parameters):
                 initial[f"{name}_{key}"] = float(value)
         if kind in _HEAT_OUTPUTS:
             initial[f"{name}_filtered"] = initial[f"{name}_Q_flow"]
-        validate_parameters(kind, name, part)
+        validate_parameters(kind, name, part, two_phase_fluid=settings.two_phase_fluid)
         if kind in power.LINES and not steady:
             # A transient line starts unenergized. Directly imposed terminal
             # voltages are eliminated and follow their sources from t=0.
@@ -571,7 +571,7 @@ def _pulses(expressions):
 
 
 def _compile(equations, parameters, ports, motors, settings):
-    values, initial = _parameter_values(parameters)
+    values, initial = _parameter_values(parameters, settings)
     states, rates, outputs, start, _, drives, _ = _explicit(equations, values, initial, ports=ports, motors=motors)
     names = [state.func.__name__ for state in states]
     output_names = [var.func.__name__ for var in outputs]
@@ -579,7 +579,6 @@ def _compile(equations, parameters, ports, motors, settings):
     # Give CSE plain symbols, including where a state appears in several outputs.
     inputs = {state: sp.Dummy(real=True) for state in (*states, *drives, *ports, *_motor_inputs(motors))}
     modules = [{"_Pulse": pulse_level, "_Triangle": triangle_level, "_ComparatorInput": comparator_input,
-                "_TPNetwork": two_phase_network, "_TPReceiver": two_phase_receiver, "_TPAt": getitem,
                 "_TLStreams": thermal_liquid.stream_temperatures, "_TLAt": getitem,
                 "_LiquidFlow": liquid_flow, "_LiquidBalance": liquid_balance, "_LiquidAt": getitem,
                 "_IGBTCurrent": igbt_current, "_SwitchingGaps": semiconductor_gaps, "_GapAt": getitem,
@@ -589,6 +588,10 @@ def _compile(equations, parameters, ports, motors, settings):
                 "_LimitedExp": _limited_exp, "_InverseExp": _inverse_exp,
                 "_IdealDiodeGap": ideal_diode_gap, "_IdealDiodePair": ideal_diode_pair,
                 "_RadiationTemperatures": radiation_temperatures, "_TemperatureAt": getitem}, "numpy"]
+
+    if any(kind in two_phase.PORTS for _, _, kind, _ in _parameter_fields(parameters)):
+        network, receiver = two_phase_functions(settings.two_phase_fluid)
+        modules[0].update(_TPNetwork=network, _TPReceiver=receiver, _TPAt=getitem)
 
     def compile_numpy(expressions, clocks=()):
         args = {**inputs, **{op: sp.Dummy(real=True) for op in clocks}}
@@ -712,7 +715,7 @@ class SympyPhiscalSolver:
         motors = _motor_specs(parameters)
         frequency = _phasor_frequency(parameters)
         if frequency is not None:
-            values, initial = _parameter_values(parameters)
+            values, initial = _parameter_values(parameters, settings)
             _, _, outputs, *_ = _explicit(equations, values, initial)
             interval = settings.output_interval if settings.solver in ADAPTIVE_SOLVERS else None
             time = sample_times(0., settings.end_time, settings.time_step, interval)
@@ -1051,7 +1054,7 @@ def _required_nonzero(controller, equations, values, initial, expressions, ports
 def _simulator_source(folder: Path, model, settings: SimulationSettings, signature: str,
                       controller: ControllerSpec | None = None) -> str:
     equations = model.generate()
-    values, initial = _parameter_values(model.parameters)
+    values, initial = _parameter_values(model.parameters, settings)
     ports = _interfaces(model.parameters)
     motors = _motor_specs(model.parameters)
     # Check rank at the actual operating parameters before symbolic elimination
@@ -1151,7 +1154,8 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         delays=delays, delay_temps=delay_temps, delay_inputs=inputs,
         radiation=any(expr.has(_RadiationTemperatures) for expr in expressions),
         liquid=bool({"_LiquidFlow", "_LiquidBalance"} & functions),
-        streams="_TLStreams" in functions, two_phase="_TPNetwork" in functions,
+        streams="_TLStreams" in functions,
+        two_phase_fluid=repr(settings.two_phase_fluid) if "_TPNetwork" in functions else None,
         fixed_zeros=tuple(p.name for p in fixed), diode_functions=diode_functions,
         states=list(zip(state_members, start.tolist())), state_names=tuple(state_names),
         output_names=tuple(output_names),

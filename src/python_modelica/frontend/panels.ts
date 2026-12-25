@@ -256,14 +256,33 @@ function adaptiveOptions() {
   return { max_step, rtol, atol, output_interval };
 }
 
-function settingChoice(name: string, label: string, choices: string[]) {
+function settingSelect(name: string, label: string, options: string) {
   return `<label>${caption(label)}
     <span class="input solver">
-      <select data-setting="${name}">
-        ${choices.map(value => `<option value="${value}" data-i18n="editor.${value}">${t('editor.' + value)}</option>`).join('')}
-      </select>${icon('down')}
+      <select data-setting="${name}">${options}</select>${icon('down')}
     </span>
   </label>`;
+}
+
+function settingChoice(name: string, label: string, choices: string[]) {
+  return settingSelect(name, label, choices.map(value =>
+    `<option value="${value}" data-i18n="editor.${value}">${t('editor.' + value)}</option>`).join(''));
+}
+
+function fluidPressureRange() {
+  const { minPressure, maxPressure } = model.twoPhaseFluid;
+  return `<p class="initial-note">${caption('editor.twoPhaseRange')} ${minPressure.toLocaleString('en-US')} – ${maxPressure.toLocaleString('en-US')} Pa</p>`;
+}
+
+function twoPhaseSettings() {
+  const options = config.twoPhaseFluids.map(({ id, label }) => {
+    const key = 'editor.fluid.' + id;
+    return ['Water', 'R290', 'R600a', 'R717', 'R744'].includes(id)
+      ? `<option value="${id}" data-i18n="${key}">${t(key)}</option>`
+      : `<option value="${escape(id)}">${escape(label)}</option>`;
+  }).join('');
+  return section('editor.category.TwoPhaseFluid', settingSelect('two_phase_fluid', 'editor.workingFluid', options)
+    + fluidPressureRange() + `<p class="initial-note">${caption('editor.twoPhaseHint')}</p>`);
 }
 
 function phasorAnalysis() {
@@ -308,7 +327,7 @@ function simulationSettings() {
     <p class="initial-note">${caption('editor.worldAxes')}</p>`) + section('editor.controller.settings', `
     ${variable ? timeStepSettings(variable) : ''}
     ${quantity('setting', 'controller_time_step', caption('editor.controller.period'), controller_time_step ?? time_step, 's')}
-    <p class="initial-note">${caption(variable ? 'editor.controller.sampleHint' : 'editor.controller.periodHint')}</p>`);
+    <p class="initial-note">${caption(variable ? 'editor.controller.sampleHint' : 'editor.controller.periodHint')}</p>`) + twoPhaseSettings();
 }
 
 function pinName(block: Block, pin: string) {
@@ -512,8 +531,9 @@ function multibodyFields(b: Block) {
 function initialFields(b: Block) {
   const entry = catalog.get(b.type)!;
   if (!Object.keys(entry.initial).length) return '';
+  const values = model.initialValues(b);
   const initial = signals(b.type).map(([key, label, unit]) => quantity('initial', key, caption('editor.initial.' + label),
-    b.initial?.[key] ?? entry.initial[key], unit)).join('');
+    values[key], unit)).join('');
   const hint = hasHeatPort(b.type) ? 'editor.initial.heatHint' : isRLC(b.type) ? 'editor.power.initialHint' : 'editor.initial.hint';
   return section('editor.initial', `<div class="initial">${initial}</div><p class="initial-note">${caption(hint)}</p>`);
 }
@@ -589,7 +609,8 @@ function blockFields(b: Block) {
   const heatKey = device === 'Resistor' ? 'editor.hint.ResistorWithHeatTransfer'
     : device === 'Thyristor' ? 'editor.hint.thyristorHeat' : 'editor.hint.semiconductorHeat';
   const heat = hasHeatPort(b.type) ? `<p class="initial-note">${caption(heatKey)}</p>` : '';
-  return (params ? section('editor.parameters', params + ratio + note + heat + power) : '') + initialFields(b);
+  const pressure = b.type === 'TPReservoir' ? fluidPressureRange() : '';
+  return (params ? section('editor.parameters', params + ratio + note + heat + power + pressure) : '') + initialFields(b);
 }
 
 function sourceAlias(type: Kind) {
@@ -789,7 +810,8 @@ class InputError extends Error {
 
 function showError(input: HTMLInputElement, key: string) {
   input.dataset.error = key;
-  input.setCustomValidity(t(key, { param: input.dataset.param ?? '' }));
+  const { minPressure, maxPressure } = model.twoPhaseFluid;
+  input.setCustomValidity(t(key, { param: input.dataset.param ?? '', min: minPressure, max: maxPressure }));
 }
 
 onLanguageChange(() => {
@@ -882,6 +904,9 @@ export function renderInspector() {
   } else {
     el.innerHTML = simulationSettings()
       + `<div class="no-selection">${icon('pointer')}<p>${caption('editor.inspectHint')}</p></div>`;
+    const fluid = el.querySelector<HTMLSelectElement>('[data-setting=two_phase_fluid]')!;
+    fluid.value = model.twoPhaseFluid.id;
+    fluid.onchange = () => model.setTwoPhaseFluid(fluid.value);
     const timeStepMode = el.querySelector<HTMLSelectElement>('[data-setting=time_step_mode]')!;
     timeStepMode.value = model.settings.domain_time_steps ? 'perDomain' : 'uniform';
     timeStepMode.onchange = () => {
@@ -1096,7 +1121,7 @@ function edited(block: Block, input: HTMLInputElement): Block {
     if (initial === 'T' && value < 0 && (block.type === 'ThermalMass' || isLiquid(block.type))) {
       throw new InputError('editor.invalid.temperature');
     }
-    const values = { ...entry.initial, ...block.initial, [initial]: value };
+    const values = { ...model.initialValues(block), [initial]: value };
     if (isLiquid(block.type)) validateLiquid(block.type, block.parameters, values);
     return { ...block, initial: values };
   }
@@ -1106,7 +1131,9 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (rule === 'rgb' && (!Number.isInteger(value) || value < 0 || value > 255)) throw new InputError('editor.invalid.rgb');
   if (rule === 'nonnegative' && value < 0) throw new InputError('editor.invalid.nonnegative');
   if (rule === 'positive' && value <= 0) throw new InputError('editor.invalid.positive');
-  if (rule === 'waterPressure' && (value < 1000 || value > 1e7)) throw new InputError('editor.invalid.twoPhasePressure');
+  if (rule === 'twoPhasePressure' && (value < model.twoPhaseFluid.minPressure || value > model.twoPhaseFluid.maxPressure)) {
+    throw new InputError('editor.invalid.twoPhasePressure');
+  }
   if (rule === 'positiveInteger' && (!Number.isSafeInteger(value) || value <= 0)) {
     throw new InputError('editor.invalid.positiveInteger');
   }
@@ -1127,7 +1154,7 @@ function edited(block: Block, input: HTMLInputElement): Block {
   }
   if (rule === 'delaySteps' && (!Number.isSafeInteger(value) || value < 0)) throw new InputError('editor.invalid.delaySteps');
   const parameters = { ...block.parameters, [param!]: value };
-  if (isLiquid(block.type)) validateLiquid(block.type, parameters, { ...entry.initial, ...block.initial });
+  if (isLiquid(block.type)) validateLiquid(block.type, parameters, model.initialValues(block));
   if (isRLC(block.type)) {
     const { R, L, C, P, Q, mode } = parameters;
     if (mode === 2 ? !(P || Q) : !(R || L || C)) {

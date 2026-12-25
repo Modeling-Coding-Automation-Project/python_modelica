@@ -55,7 +55,7 @@ RULES = {
     "shape": "0 直方体、1 円筒、2 球、3 インポート", "rgb": "0～255 の整数",
     "control": "0 開、1 閉", "fraction": "0～1", "duty": "0～1", "epsilon": "0～1",
     "signedFraction": "−1～1",
-    "waterPressure": "1,000～10,000,000 Pa",
+    "twoPhasePressure": "作動流体の物性表の圧力範囲内",
 }
 BOUNDS = {
     "TriangleGenerator": "`Vmin < Vmax`",
@@ -107,6 +107,8 @@ def ports(block):
     if "twoPhaseFluid" in groups:
         result.append("接続点で圧力と混合後の比内部エネルギーを共有します。"
                       "ブロックへの流入を正として、質量流量とエンタルピー流量はそれぞれ合計が 0 になります。")
+        result.append("[作動流体](../../../../guides/two-phase-fluid.md#作動流体の選択)はプロジェクト全体で共通です。"
+                      "以下の表には水の既定値を示します。")
     if "threePhase" in groups:
         result.append("三相端子は a、b、c の3本を束ねます。各相で接続点の電位を共有し、端子から流入する電流の和を 0 とします。")
     if kind in AC_MOTOR_STATES and kind != "StepperMotor":

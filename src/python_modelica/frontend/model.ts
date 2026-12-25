@@ -46,6 +46,16 @@ export interface Settings {
   atol?: number;
   controller_time_step?: number;
   gravity?: number;
+  two_phase_fluid?: string;
+}
+export interface TwoPhaseFluid {
+  id: string;
+  label: string;
+  minPressure: number;
+  maxPressure: number;
+  pressure: number;
+  h: number;
+  U: number;
 }
 export interface Diagram {
   version: 1;
@@ -67,11 +77,12 @@ export interface Component {
   measurements?: Record<string, string>;
   parameters: { name: string; unit: string; displayUnit: string; label: string; default: number;
     validation?: 'positive' | 'positiveInteger' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' | 'duty'
-      | 'fraction' | 'signedFraction' | 'waterPressure'
+      | 'fraction' | 'signedFraction' | 'twoPhasePressure'
       | 'shape' | 'rgb' | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
 }
 export const config: {
   catalog: Component[];
+  twoPhaseFluids: TwoPhaseFluid[];
   keywords: string[];
   examples: Record<string, { domain: Domain; diagram: RootDiagram; hasScreenshot: boolean }>;
   maxBytes: number;
@@ -81,6 +92,7 @@ export const config: {
   desktop: boolean;
 } = JSON.parse($('#config').textContent!);
 export const catalog = new Map(config.catalog.map(c => [c.type, c]));
+const fluids = new Map(config.twoPhaseFluids.map(f => [f.id, f]));
 const emptyLevel = (): Diagram => ({ version: 1, blocks: [], connections: [] });
 export const emptyDiagram = (): RootDiagram => ({ ...emptyLevel(), settings: config.settings });
 export const same = (a: Terminal, b: Terminal) => a.block === b.block && a.pin === b.pin;
@@ -143,6 +155,29 @@ export function nextName(source: string, names: Set<string>) {
   } while (names.has(name));
   names.add(name);
   return name;
+}
+
+function fluidState(type: Kind) {
+  if (type === 'TPChamber') return 'h';
+  if (type === 'TPReceiverAccumulator') return 'U';
+}
+
+function changeFluid(block: Block, from: TwoPhaseFluid, to: TwoPhaseFluid): Block {
+  if (block.diagram) {
+    const blocks = block.diagram.blocks.map(child => changeFluid(child, from, to));
+    return { ...block, diagram: { ...block.diagram, blocks } };
+  }
+  if (block.type === 'TPReservoir') {
+    const parameters = { ...block.parameters };
+    if (parameters.pressure === from.pressure) parameters.pressure = to.pressure;
+    if (parameters.specificEnthalpy === from.h) parameters.specificEnthalpy = to.h;
+    return { ...block, parameters };
+  }
+  const key = fluidState(block.type);
+  if (key && (block.initial?.[key] ?? from[key]) === from[key]) {
+    return { ...block, initial: { ...catalog.get(block.type)!.initial, ...block.initial, [key]: to[key] } };
+  }
+  return block;
 }
 
 class Model {
@@ -252,6 +287,14 @@ class Model {
   get block() { return this.selected.size === 1 ? this.diagram.blocks.find(b => this.selected.has(b.id)) : undefined; }
   get wire() { return this.selected.size === 1 ? this.diagram.connections.find(w => this.selected.has(w.id)) : undefined; }
   get settings() { return this.root.settings; }
+  get twoPhaseFluid() { return fluids.get(this.settings.two_phase_fluid ?? 'Water')!; }
+
+  initialValues(block: Block) {
+    const initial = { ...catalog.get(block.type)!.initial, ...block.initial };
+    const key = fluidState(block.type);
+    if (key && block.initial?.[key] === undefined) initial[key] = this.twoPhaseFluid[key];
+    return initial;
+  }
 
   fixedBody(fixed: Block) {
     const pins = connectedTerminals(hierarchyLinks(this.root), { block: fixed.id, pin: 'frame_b' });
@@ -482,15 +525,37 @@ class Model {
     this.commitRoot({ ...this.root, settings }, false);
   }
 
+  setTwoPhaseFluid(id: string) {
+    const from = this.twoPhaseFluid;
+    const to = fluids.get(id)!;
+    if (from === to) return;
+    // A fluid change and its defaults are one project-wide edit. Never silently
+    // clamp a custom pressure, including in nested subsystems and libraries.
+    for (const { block, path, qualifiedName } of walk(this.root)) {
+      if (block.type !== 'TPReservoir' || block.commented || path.some(b => b.commented)) continue;
+      const { pressure } = block.parameters;
+      if (pressure !== from.pressure && (pressure < to.minPressure || pressure > to.maxPressure)) {
+        toast(t('editor.invalid.twoPhaseChange', {
+          name: qualifiedName, pressure, min: to.minPressure, max: to.maxPressure,
+        }), true);
+        this.onChange();
+        return;
+      }
+    }
+    const blocks = this.root.blocks.map(block => changeFluid(block, from, to));
+    this.commitRoot({ ...this.root, blocks, settings: { ...this.settings, two_phase_fluid: id } });
+  }
+
   createBlock(type: Kind, position: Point): Block | undefined {
     if (this.closed || (type === 'Port' && !this.trail.length)) return;
     const component = catalog.get(type)!;
     const names = this.names;
-    return {
+    const block = {
       ...position, type, id: uniqueId(), name: nextName(component.prefix, names), rotation: 0,
       parameters: Object.fromEntries(component.parameters.map(p => [p.name, p.default])),
       ...(type === 'Subsystem' ? { diagram: emptyLevel() } : {}),
     };
+    return this.twoPhaseFluid.id === 'Water' ? block : changeFluid(block, fluids.get('Water')!, this.twoPhaseFluid);
   }
 
   previewDrop(block: Block, connections = this.diagram.connections): Diagram {

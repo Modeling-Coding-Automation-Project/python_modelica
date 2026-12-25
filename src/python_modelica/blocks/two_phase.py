@@ -1,4 +1,4 @@
-"""Water/steam components. Each fluid port has two across and two through variables."""
+"""Two-phase fluid components. Each fluid port has two across and two through variables."""
 
 from ..i18n import tr
 
@@ -6,7 +6,7 @@ DOMAIN = "twoPhaseFluid"
 STORAGE = {"TPChamber": {"h": 83600}, "TPReceiverAccumulator": {"M": 1, "U": 430000}}
 _R = ("R", "Pa·s/kg", 1e7, "positive")
 _SPECS = (
-    ("Sources", "TPReservoir", "TPRes", ("pressure", "Pa", 101325, "waterPressure"),
+    ("Sources", "TPReservoir", "TPRes", ("pressure", "Pa", 101325, "twoPhasePressure"),
      ("specificEnthalpy", "J/kg", 83600, "nonnegative")),
     ("Sources", "TPMassFlowSource", "TPFlow", ("massFlowRate", "kg/s", .001)),
     ("Basic", "TPResistance", "TPR", _R),

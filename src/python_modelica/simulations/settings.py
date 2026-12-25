@@ -6,6 +6,7 @@ import json
 import math
 from pathlib import Path
 
+from ..blocks.refrigerants import validate_fluid
 from ..i18n import tr
 from ..validation import check_fields, check_number
 
@@ -47,7 +48,9 @@ def domain_strides(settings):
 def validate_settings(settings):
     check_fields(settings, {"time_step", "end_time", "solver"}, tr("server.settings"),
                  optional={"simulation_mode", "controller_time_step", "gravity", "max_step", "rtol", "atol",
-                           "output_interval", "domain_time_steps"})
+                           "output_interval", "domain_time_steps", "two_phase_fluid"})
+    if "two_phase_fluid" in settings:
+        validate_fluid(settings["two_phase_fluid"])
     if "simulation_mode" in settings and settings["simulation_mode"] not in ("normal", "numba"):
         raise ValueError(tr("server.simulationModeChoice"))
     if "gravity" in settings:
@@ -88,6 +91,7 @@ class SimulationSettings:
     simulation_mode: str = DEFAULT_SETTINGS["simulation_mode"]
     output_interval: float | None = None
     domain_time_steps: dict[str, float] | None = None
+    two_phase_fluid: str = "Water"
 
     def __post_init__(self):
         if self.max_step is None:

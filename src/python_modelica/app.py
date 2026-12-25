@@ -15,6 +15,7 @@ from flask import Flask, g, render_template, request, send_file
 from werkzeug.serving import make_server
 
 from .editor import EditorBridge, create_editor_blueprint
+from .blocks.refrigerants import fluid_options
 from .blocks.electrical import CATALOG, KEYWORDS, PORT, SUBSYSTEM, validate_diagram
 from .i18n import COOKIE, DEFAULT, current_language, language, messages, tr
 from .libraries import load_diagram
@@ -120,6 +121,7 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
     def index():
         return render_template("index.html", config={
             "catalog": [*CATALOG, PORT, SUBSYSTEM], "keywords": sorted(KEYWORDS),
+            "twoPhaseFluids": fluid_options(),
             "examples": examples, "settings": DEFAULT_SETTINGS, "maxBytes": MAX_DIAGRAM_BYTES,
             "viewerPort": viewer_port, "mechanismPort": mechanism_port, "desktop": desktop,
         })

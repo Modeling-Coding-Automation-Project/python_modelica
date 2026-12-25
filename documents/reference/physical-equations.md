@@ -154,7 +154,7 @@ $$
 \sum_i m_i=0,\qquad \sum_i H_i=0,\qquad u=h-pv.
 $$
 
-[流路の計算](../../src/python_modelica/blocks/two_phase_flow.py)では、流路抵抗の $m_A=(p_A-p_B)/R$、バルブの $m_A=\mathrm{opening}(p_A-p_B)/R$、質量流量源の指定値、定質量チャンバーの $p_A=p_B$ を使って圧力と流量を求めます。圧力境界のない連結部分は 1 点を 101,325 Pa に設定し、その点でも質量収支を検査します。圧力を直接指定する端子は 1 接続点につき 1 個です。
+[流路の計算](../../src/python_modelica/blocks/two_phase_flow.py)では、流路抵抗の $m_A=(p_A-p_B)/R$、バルブの $m_A=\mathrm{opening}(p_A-p_B)/R$、質量流量源の指定値、定質量チャンバーの $p_A=p_B$ を使って圧力と流量を求めます。圧力境界のない連結部分は 1 点を[作動流体の既定圧力](../guides/two-phase-fluid.md#作動流体の選択)に設定し、その点でも質量収支を検査します。圧力を直接指定する端子は 1 接続点につき 1 個です。
 
 接続点へ流れ込む各流れの上流側比エンタルピーを $h_i$ とし、流出元の部品で $m_i<0$ となることから、合流後の値は次式になります。
 
@@ -162,18 +162,24 @@ $$
 h_{\mathrm{mix}}=\frac{\sum_{m_i<0}|m_i|h_i}{\sum_{m_i<0}|m_i|}.
 $$
 
-部品へ入る流れには $H_i=m_i h_{\mathrm{mix}}$、部品から出る流れには $H_i=m_i h_i$ を使います。流路は上流の比エンタルピーをそのまま出口へ渡し、流れが反転すると上流側も入れ替わります。流れのない点では接続する容器やリザーバーの値を使います。比エンタルピーが定まらない点や蓄熱要素のない閉じた循環流には 83,600 J/kg を用います。
+部品へ入る流れには $H_i=m_i h_{\mathrm{mix}}$、部品から出る流れには $H_i=m_i h_i$ を使います。流路は上流の比エンタルピーをそのまま出口へ渡し、流れが反転すると上流側も入れ替わります。流れのない点では接続する容器やリザーバーの値を使います。比エンタルピーが定まらない点や蓄熱要素のない閉じた循環流には、作動流体の既定の供給比エンタルピーを用います。
 
 [定質量チャンバー](blocks/TwoPhaseFluid/Volumes/TPChamber.md)は圧力一定の近似で $M\,dh/dt=H_A+H_B+Q_{\mathrm{flow}}$ を積分し、圧力変化による仕事項 $V\,dp/dt$ を省きます。[気液分離タンク](blocks/TwoPhaseFluid/Volumes/TPReceiverAccumulator.md)は一定容積 $V$ で $dM/dt=\sum_i m_i$、$dU/dt=\sum_i H_i+Q_{\mathrm{flow}}$ を積分し、$v(p,(U+pV)/M)=V/M$ を満たす圧力を二分法で求めます。熱流量 $Q_{\mathrm{flow}}$ は容器に入る向きが正です。
 
-[水の物性計算](../../src/python_modelica/blocks/water.py)は、1 kPa ～ 10 MPa の IAPWS-IF97 飽和表の標本を対数圧力で補間します。蒸気の比体積は対数値を補間します。飽和液を $f$、飽和蒸気を $g$ と書くと、二相域 $h_f\le h\le h_g$ では
+**飽和物性と乾き度**　[水](../../src/python_modelica/blocks/water.py)には IAPWS-IF97 の飽和表を、[冷媒](../../src/python_modelica/blocks/refrigerants.py)には CoolProp の流体定義から作成した[物性表](../../src/python_modelica/blocks/refrigerant_data/)を使います。圧力の対数に対して、水は線形補間、冷媒は近傍 4 点での 3 次ラグランジュ補間を行います。飽和温度、比エンタルピー、液体の比体積にはその値を、蒸気の比体積には対数値を使います。飽和液を $f$、飽和蒸気を $g$ と書くと、二相域 $h_f\le h\le h_g$ での乾き度、温度、比体積は次式になります。
 
 $$
-T=T_{\mathrm{sat}}(p),\quad x=\frac{h-h_f}{h_g-h_f},\quad
+x=\frac{h-h_f}{h_g-h_f},\quad T=(1-x)T_f+xT_g,\quad
 v=(1-x)v_f+xv_g.
 $$
 
-圧縮液では圧力差によるエンタルピー増分を引いた飽和液の状態から温度を求め、体積弾性率 2.2 GPa で比体積を補正します。過熱蒸気は定圧比熱を 2,010 J/(kg·K) とし、$T=T_{\mathrm{sat}}+(h-h_g)/2010$、$v=v_g T/T_{\mathrm{sat}}$ とします。
+水と純冷媒では $T_f=T_g=T_{\mathrm{sat}}(p)$ です。混合冷媒の R410A は擬似純物質として扱い、泡点温度 $T_f$ と露点温度 $T_g$ の差を上式で近似します。各成分の濃度変化は追跡しません。
+
+**単相の水**　圧縮液では圧力差によるエンタルピー増分を引いた飽和液の状態から温度を求め、体積弾性率 2.2 GPa で比体積を補正します。過熱蒸気は定圧比熱を 2,010 J/(kg·K) とし、$T=T_{\mathrm{sat}}+(h-h_g)/2010$、$v=v_g T/T_{\mathrm{sat}}$ とします。
+
+**単相の冷媒**　圧縮液と過熱蒸気には別々の表を使います。各圧力で飽和温度に近いほど細かく温度を刻み、比エンタルピーと比体積を記録しています。まず飽和物性と同じ方法で指定圧力の表を補間し、その中で指定した比エンタルピーに対して近傍 4 点から温度と比体積を 3 次ラグランジュ補間します。
+
+冷媒の物性表は三重点温度から、物性式の上限温度と 600 K のうち低い方までを収録しています。比エンタルピーは 0 J/kg 以上かつ指定圧力で表がカバーする範囲内とします。冷媒ごとの圧力・温度の範囲と既定値は [catalog.json](../../src/python_modelica/blocks/refrigerant_data/catalog.json) にあります。
 
 端子と容器の参考資料は[二相流体のモデル化](../../appendix/二相流体のモデル化.pdf)と [Receiver Accumulator](../../appendix/Receiver%20Accumulator.pdf)、水の飽和物性の参考実装は [Modelica.Media.Water.IF97_Utilities](../../appendix/ModelicaStandardLibrary/Modelica/Media/Water/IF97_Utilities.mo) です。
 

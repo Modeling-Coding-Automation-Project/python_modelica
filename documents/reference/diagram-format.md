@@ -35,6 +35,7 @@
 | `rtol` | 省略可能。可変ステップの相対許容誤差。0 より大きい有限値 | `1e-6` |
 | `atol` | 省略可能。可変ステップの絶対許容誤差。0 より大きい有限値 | `1e-9` |
 | `gravity` | 省略可能。マルチボディの −Z 方向の重力加速度 [m/s²]。0 以上の有限値 | `9.80665` |
+| `two_phase_fluid` | 省略可能。プロジェクト全体の二相流体に適用する[作動流体の識別子](../guides/two-phase-fluid.md#作動流体の選択)。例は `"R134a"` | `"Water"` |
 | `controller_time_step` | 省略可能。制御周期（秒）。`time_step` の正の整数倍 | `time_step` に追従 |
 
 既定値と検証条件は [simulations/settings.py](../../src/python_modelica/simulations/settings.py) にあります。`solver` の値から固定・可変の区別が決まり、固定ステップでは `time_step` ごとに計算結果を記録し、`output_interval`、`max_step`、`rtol`、`atol` は使いません。設定を変更して保存すると、次の [`run.py` の実行時](simulation.md#runpy-で実行する)にモデルが更新されます。
@@ -100,7 +101,7 @@ DCモータ、並進・回転運動インターフェース、プロペラ力の
 
 ### 初期値
 
-[時間シミュレーション](simulation.md) では、独立した状態変数に対応する初期値を使用します。省略時は熱質量の `T` が 293.15 K、開放容積と回路タンクの `volume` が 0.1 m³、ボディと球面ジョイントの `qw` が 1、ほかの値は 0 です。
+[時間シミュレーション](simulation.md) では、独立した状態変数に対応する初期値を使用します。省略時は各ブロックの既定値を使います。例えば熱質量の `T` は 293.15 K、開放容積と回路タンクの `volume` は 0.1 m³、ボディと球面ジョイントの `qw` は 1 です。[二相流体](#二相流体)の容器では作動流体によって既定値が変わります。
 
 | 部品 | `initial` の項目 | 指定例 |
 | --- | --- | --- |
@@ -364,7 +365,9 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 [二相流体の各ブロック](blocks.md#二相流体)のパラメータは SI 単位です。`TPReservoir` は `A`、`TPReceiverAccumulator` は液体側の `AL`・`BL` と蒸気側の `AV`・`BV`、ほかの部品は `A`・`B` を持ちます。容器には熱端子 `heatPort` があります。
 
-| `type` | `parameters` | `initial` の既定値 |
+`settings.two_phase_fluid` で物性表を選びます。JSON を直接編集するときは、リザーバーの `pressure` [Pa] と `specificEnthalpy` [J/kg]、容器の `initial` も[指定した流体の圧力範囲と初期状態](../guides/two-phase-fluid.md#作動流体の選択)に合わせてください。明示した数値はそのまま使われます。
+
+| `type` | `parameters` | `initial` の既定値（水） |
 | --- | --- | --- |
 | `TPReservoir` | `pressure`、`specificEnthalpy` | — |
 | `TPMassFlowSource` | `massFlowRate` | — |

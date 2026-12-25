@@ -11,6 +11,7 @@ from ..meshes import mesh_key
 from ..simulations.settings import validate_settings
 from ..validation import check_fields, check_number, validate_camera
 from . import liquid, multibody, power, thermal_liquid, two_phase
+from .refrigerants import check_pressure
 
 
 VARIABLE_UNITS = {
@@ -338,7 +339,7 @@ def _check_id(value, used):
     used.add(value)
 
 
-def validate_parameters(kind, name, params):
+def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
     if not isinstance(kind, str) or kind not in _PARAMETERS:
         raise ValueError(tr("server.blockType", name=name))
     # Older version 1 diagrams predate configurable drive delays.
@@ -346,7 +347,7 @@ def validate_parameters(kind, name, params):
     check_fields(params, _PARAMETERS[kind].keys() - optional, tr("server.parameters", name=name),
                  optional=optional)
     for key, value in params.items():
-        validate_parameter(kind, name, key, value)
+        validate_parameter(kind, name, key, value, two_phase_fluid=two_phase_fluid)
     if kind in power.MEASUREMENTS:
         power.validate(kind, name, params)
     if kind in liquid.BOUNDS:
@@ -395,14 +396,14 @@ def validate_gate_voltages(name, reference, trigger):
         raise ValueError(tr("server.gateVoltages", name=name))
 
 
-def validate_parameter(kind, name, key, value):
+def validate_parameter(kind, name, key, value, *, two_phase_fluid="Water"):
     """Apply the same limits on save and on controller writes."""
     check_number(value, tr("server.parameter", name=name, field=key))
     rule = _PARAMETERS[kind][key]
     if electrical_model(kind) == "Thyristor" and key == "VTM" and value <= 0.7:
         raise ValueError(tr("server.thyristorVoltage", name=name))
-    if rule == "waterPressure" and not 1000 <= value <= 1e7:
-        raise ValueError(tr("server.waterPressure", pressure=value))
+    if rule == "twoPhasePressure" and two_phase_fluid is not None:
+        check_pressure(two_phase_fluid, value)
     if rule == "rgb" and (not 0 <= value <= 255 or int(value) != value):
         raise ValueError(tr("server.rgbChannel", name=name, key=key))
     if rule == "shape" and value not in multibody.SHAPES:
@@ -427,7 +428,7 @@ def validate_parameter(kind, name, key, value):
         raise ValueError(tr("server.positiveIntegerParameter", name=name, field=key))
     if rule == "nonnegative" and value < 0:
         raise ValueError(tr("server.nonnegativeParameter", name=name, field=key))
-    if rule == "positive" and value <= 0:
+    if rule in ("positive", "twoPhasePressure") and value <= 0:
         raise ValueError(tr("server.positiveParameter", name=name, field=key))
 
 
@@ -529,7 +530,7 @@ def _endpoint(endpoint, block_pins):
     return block, pin
 
 
-def _validate_block(block, used_ids, names):
+def _validate_block(block, used_ids, names, fluid):
     kind = block.get("type") if isinstance(block, dict) else None
     required = {"id", "type", "name", "x", "y", "rotation", "parameters"}
     flags = {"flipped", "commented"}
@@ -569,7 +570,7 @@ def _validate_block(block, used_ids, names):
     if kind in ("Subsystem", "Port"):
         check_fields(block["parameters"], set(), tr("server.parameters", name=name))
         return
-    validate_parameters(kind, name, block["parameters"])
+    validate_parameters(kind, name, block["parameters"], two_phase_fluid=fluid)
     if kind == "Body":
         if block["parameters"]["shape"] == 3:
             mesh_key(block.get("mesh"))
@@ -581,7 +582,7 @@ def _validate_block(block, used_ids, names):
         _validate_initial(block, COMPONENTS[kind])
 
 
-def _validate_level(data, used_ids, *, root=False):
+def _validate_level(data, used_ids, *, root=False, fluid=None):
     """Validate local wires and expose only this level's Ports to its parent."""
     required = {"version", "blocks", "connections"}
     if root:
@@ -593,6 +594,7 @@ def _validate_level(data, used_ids, *, root=False):
         raise ValueError(tr("server.diagramArrays"))
     if root:
         validate_settings(data["settings"])
+        fluid = data["settings"].get("two_phase_fluid", "Water")
         if "camera" in data:
             validate_camera(data["camera"])
     if "controller_code" in data:
@@ -603,9 +605,11 @@ def _validate_level(data, used_ids, *, root=False):
     block_pins = {}
     exposed = {}
     for block in data["blocks"]:
-        _validate_block(block, used_ids, names)
+        # A standalone library or inactive subtree has no working fluid.
+        active_fluid = None if isinstance(block, dict) and block.get("commented") else fluid
+        _validate_block(block, used_ids, names, active_fluid)
         if block["type"] == "Subsystem":
-            pins = _validate_level(block["diagram"], used_ids)
+            pins = _validate_level(block["diagram"], used_ids, fluid=active_fluid)
         elif block["type"] == "Port":
             if root:
                 raise ValueError(tr("server.portOutside"))

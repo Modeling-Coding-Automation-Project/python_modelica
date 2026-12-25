@@ -10,6 +10,12 @@ Python Modelica は、ブロック図で物理システムをモデル化し、�
 - [ブラウザで使うための環境構築と起動](documents/guides/getting-started.md)
 - [ドキュメント一覧](documents/README.md) — 操作方法、作例、仕様、開発手順
 
+## 参考資料
+
+二相流体ドメインの熱物性値については、CoolPropを参考に作成しています。
+
+[CoolProp](https://github.com/CoolProp/CoolProp)
+
 ## サポートと貢献
 
 不具合の報告や機能の提案は GitHub の Issue でお知らせください。プルリクエストも歓迎します。大きな変更は事前に Issue でご相談のうえ、必要に応じて関連するテストを追加・更新してください。

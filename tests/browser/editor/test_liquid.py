@@ -3,7 +3,7 @@
 import json
 
 from tests.browser.editor.helpers import switch_language
-from tests.browser.helpers import expect
+from tests.browser.helpers import expect, file_command
 
 
 def check_liquid_terminals(library):
@@ -73,6 +73,76 @@ def test_two_phase_fluid_library_and_terminal_layout(page):
     switch_language(page, "en")
     expect(page.locator("#two-phase-fluid")).to_contain_text("Two-Phase Fluid")
     expect(library.locator("[data-type=TPReceiverAccumulator]")).to_have_text("Receiver Accumulator")
+
+
+def test_two_phase_fluid_defaults_and_round_trip(page, place, server):
+    fluid = page.get_by_label("作動流体")
+    expect(fluid).to_have_value("Water")
+    defaults = page.locator("#config").evaluate(
+        "el => JSON.parse(el.textContent).twoPhaseFluids.find(f => f.id === 'R744')")
+    place("TPReservoir", 160, 200)
+    place("TPChamber", 380, 200)
+    page.focus("#canvas")
+    page.keyboard.press("Control+a")
+    page.keyboard.press("g")
+    expect(page.locator("#drawing .subsystem")).to_have_count(1)
+    page.click("#canvas", position={"x": 100, "y": 150})
+    fluid.select_option("R744")
+    expect(page.locator("#inspector")).to_contain_text("520,000 – 7,000,000 Pa")
+    page.keyboard.press("Control+z")
+    expect(fluid).to_have_value("Water")
+    page.keyboard.press("Control+y")
+    expect(fluid).to_have_value("R744")
+    place("TPReceiverAccumulator", 550, 400)
+    assert float(page.input_value("[data-initial=U]")) == defaults["U"]
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "refrigerant")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    data = json.loads((server[0] / "refrigerant/diagram.json").read_bytes())
+    assert data["settings"]["two_phase_fluid"] == "R744"
+    components = {b["type"]: b for b in data["blocks"][0]["diagram"]["blocks"]}
+    assert components["TPReservoir"]["parameters"] == {"pressure": 1_000_000, "specificEnthalpy": defaults["h"]}
+    assert components["TPChamber"]["initial"] == {"h": defaults["h"]}
+    assert data["blocks"][1]["initial"] == {"M": 1, "U": defaults["U"]}
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="refrigerant").click()
+    page.click("#submit")
+    expect(fluid).to_have_value("R744")
+    switch_language(page, "en")
+    expect(page.get_by_label("Working fluid").locator("option:checked")).to_have_text("R744 (carbon dioxide)")
+
+
+def test_two_phase_fluid_preserves_custom_values_and_validates_pressure(page, place):
+    reservoir = place("TPReservoir", 320, 150)
+    pressure = page.locator("[data-param=pressure]")
+    enthalpy = page.locator("[data-param=specificEnthalpy]")
+    pressure.fill("200000")
+    pressure.press("Enter")
+    enthalpy.fill("170000")
+    enthalpy.press("Enter")
+    page.click("#canvas", position={"x": 100, "y": 150})
+    fluid = page.get_by_label("作動流体")
+    fluid.select_option("R744")
+    expect(page.locator("#toast")).to_contain_text("TPRes1")
+    expect(fluid).to_have_value("Water")
+    fluid.select_option("R134a")
+    reservoir.click()
+    expect(pressure).to_have_value("200000")
+    expect(enthalpy).to_have_value("170000")
+    pressure.fill("3900001")
+    pressure.press("Enter")
+    expect(pressure).to_have_attribute("data-error", "editor.invalid.twoPhasePressure")
+    expect(page.locator("#toast")).to_contain_text("3900000 Pa")
+    # An inactive reservoir does not constrain the rest of the network.
+    page.focus("#canvas")
+    page.keyboard.press("Control+Shift+x")
+    page.click("#canvas", position={"x": 100, "y": 150})
+    fluid.select_option("R744")
+    expect(fluid).to_have_value("R744")
+    place("TPReservoir", 560, 150)
+    expect(pressure).to_have_value("1000000")
 
 
 def test_two_phase_fluid_rejects_thermal_liquid_port_but_connects_heat_port(page, place):
