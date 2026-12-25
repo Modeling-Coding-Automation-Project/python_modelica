@@ -151,15 +151,12 @@ const fragment = `#version 300 es
 precision highp float;
 in vec3 local, surface, towardEye, tint;
 flat in int cap;
-uniform vec3 color, selectionColor;
-uniform bool lines, cylinder, sphere, selected, imported;
+uniform vec3 color;
+uniform bool lines, cylinder, sphere, selected, imported, writingMask;
+uniform highp sampler2D silhouette;
+uniform float strokeWidth;
 out vec4 pixel;
-void main() {
-  if (lines) {
-    float fade = imported ? 1.0 : 1.0 - smoothstep(25.0, 80.0, length(local));
-    pixel = vec4(surface, fade);
-    return;
-  }
+vec3 shaded() {
   vec3 N = normalize(surface);
   vec3 V = normalize(towardEye);
   if (imported && dot(N, V) < 0.0) N = -N;
@@ -171,10 +168,8 @@ void main() {
     vec3 base = tint.r >= 0.0 ? tint : color;
     vec3 paint = base * (0.53 + 0.32 * diffuse + 0.07 * N.z)
                + vec3(0.03 + 0.12 * specular);
-    vec3 edge = selected ? selectionColor : paint * 0.6;
     float rim = 0.6 * (1.0 - smoothstep(0.0, 0.25, dot(N, V)));
-    pixel = vec4(mix(paint, edge, rim), 1.0);
-    return;
+    return mix(paint, paint * 0.6, rim);
   }
   vec3 paint = color * (0.66 + 0.30 * diffuse + 0.12 * N.z)
              + vec3(0.03 + 0.16 * specular);
@@ -197,8 +192,32 @@ void main() {
   } else {
     edge = min(max(d.x,d.y), min(max(d.y,d.z), max(d.z,d.x)));
   }
-  vec3 outline = selected ? selectionColor : paint * 0.45;
-  pixel = vec4(mix(outline, paint, smoothstep(0.0, selected ? 2.4 : 1.45, edge)), 1.0);
+  return mix(paint * 0.45, paint, smoothstep(0.0, 1.45, edge));
+}
+void main() {
+  if (writingMask) {
+    pixel = vec4(1.0);
+    return;
+  }
+  if (lines) {
+    float fade = imported ? 1.0 : 1.0 - smoothstep(25.0, 80.0, length(local));
+    pixel = vec4(surface, fade);
+    return;
+  }
+  vec3 paint = shaded();
+  if (selected) {
+    // Erode the silhouette by a few screen pixels. Only visible fragments
+    // of the selected body receive the stroke, including around mesh holes.
+    vec2 texel = 1.0 / vec2(textureSize(silhouette, 0));
+    float inside = 1.0;
+    for (int i = 0; i < 8; ++i) {
+      float angle = radians(45.0 * float(i));
+      vec2 sampleAt = gl_FragCoord.xy + strokeWidth * vec2(cos(angle), sin(angle));
+      inside = min(inside, texture(silhouette, sampleAt * texel).r);
+    }
+    paint = mix(vec3(0.0, 0.82, 1.0), paint, inside);
+  }
+  pixel = vec4(paint, 1.0);
 }`;
 
 function program(gl: WebGL2RenderingContext) {
@@ -244,6 +263,34 @@ interface PartSelection {
   active: string;
 }
 
+// Render just the active solid into a single-channel texture. This uses the
+// original triangles, so a flat imported face has an outline at any angle.
+function selectionMask(gl: WebGL2RenderingContext) {
+  const texture = gl.createTexture();
+  const target = gl.createFramebuffer();
+  gl.bindTexture(gl.TEXTURE_2D, texture);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+  let width = 0, height = 0;
+  return (draw: () => void) => {
+    if (width !== gl.drawingBufferWidth || height !== gl.drawingBufferHeight) {
+      width = gl.drawingBufferWidth;
+      height = gl.drawingBufferHeight;
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, width, height, 0, gl.RED, gl.UNSIGNED_BYTE, null);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    draw();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+  };
+}
+
 export function renderer(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext('webgl2', { antialias: true });
   if (!gl) return;
@@ -266,7 +313,8 @@ export function renderer(canvas: HTMLCanvasElement) {
   const axes = location('axes'), size = location('size'), offset = location('offset');
   const camera = location('camera'), tangent = location('tangent'), nearPlane = location('nearPlane');
   const color = location('color'), selected = location('selected');
-  const selectionColor = location('selectionColor');
+  const writingMask = location('writingMask'), strokeWidth = location('strokeWidth');
+  let mask: ReturnType<typeof selectionMask> | undefined;
   const isCylinder = location('cylinder'), isSphere = location('sphere');
   const isImported = location('imported');
   const lines = location('lines');
@@ -281,7 +329,6 @@ export function renderer(canvas: HTMLCanvasElement) {
       objects.grid.dispose();
       objects.grid = mesh(gl, grid(dark), gl.LINES);
     }
-    gl.uniform3fv(selectionColor, dark ? [0.51, 0.68, 1] : [0.10, 0.32, 0.79]);
     // Reuse buffers while only the pose changes. Release them when a mesh
     // disappears or is replaced and when the proxy overlay is turned off.
     const unused = new Set(geometry.keys());
@@ -331,16 +378,27 @@ export function renderer(canvas: HTMLCanvasElement) {
         gl.uniform3fv(offset, add(body.center, eye, -1));
       }
     };
+    const solid = (body: Pose) => {
+      place(body);
+      if (body.shape === 'import') render(body.vertices!);
+      else objects[body.shape]();
+    };
+    const active = parts.checked.has(parts.active) ? bodies.find(b => b.name === parts.active) : undefined;
+    if (active) {
+      mask ??= selectionMask(gl);
+      gl.uniform1i(writingMask, 1);
+      mask(() => solid(active));
+      gl.uniform1i(writingMask, 0);
+      gl.uniform1f(strokeWidth, 3 * Math.min(2, devicePixelRatio));
+    }
     // Proxies use indices into the full body array, even when a body is hidden.
     for (const body of bodies) {
       if (!parts.checked.has(body.name)) continue;
       gl.uniform1i(isCylinder, Number(body.shape === 'cylinder'));
       gl.uniform1i(isSphere, Number(body.shape === 'sphere'));
-      gl.uniform1i(selected, Number(parts.active === body.name));
-      place(body);
+      gl.uniform1i(selected, Number(active === body));
       gl.uniform3fv(color, body.color.map(channel => channel / 255));
-      if (body.shape === 'import') render(body.vertices!);
-      else objects[body.shape]();
+      solid(body);
     }
     gl.uniform1i(lines, 1);
     for (const proxy of proxies) {

@@ -16,7 +16,7 @@ select:hover:not(:disabled) { border-color: light-dark(#adbed6, var(--accent)) }
 main { grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) }
 .toolbar, .transport { grid-column: 1 / -1; padding: 10px 20px; font-size: 13px; font-weight: 500; color: var(--control) }
 .toolbar { border-bottom: 1px solid var(--edge); gap: 6px; flex-wrap: wrap }
-.toolbar button, #stop { min-width: 32px; min-height: 33px; padding: 0 9px; gap: 6px }
+.toolbar > button { width: 34px; height: 34px }
 .toolbar .divider { margin: 0 4px }
 .toolbar label { gap: 7px }
 .camera-controls { display: flex; align-items: center; gap: 12px; margin-left: auto }
@@ -28,7 +28,6 @@ main { grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) }
 #look-y, #look-negative-y { color: light-dark(#03804b, #67dfac) }
 #look-z, #look-negative-z { color: light-dark(#2d63d8, var(--accent)) }
 .toolbar button[aria-pressed=true], #toggle-parts[aria-expanded=true] { color: var(--blue); background: var(--soft) }
-.toolbar kbd { color: light-dark(#7589a5, var(--muted)); font-size: 11px; border: 1px solid var(--edge); border-radius: 4px; padding: 0 4px }
 
 #parts {
   grid-area: 2 / 1 / 3 / 2; position: static; width: clamp(288px, 23vw, 336px); min-height: 0;
@@ -113,8 +112,8 @@ button.part-name:hover:not(:disabled) { background: none }
 #empty-model h2 { font-size: 17px }
 #empty-model p { font-size: 13px; line-height: 1.8; color: var(--muted) }
 .transport { border-top: 1px solid var(--edge); padding-block: 13px; gap: 14px; font-variant-numeric: tabular-nums }
+.transport button { width: 36px; height: 36px; padding: 0; flex: none }
 .transport button .icon { width: 16px; height: 16px; fill: currentColor; stroke: none }
-#play { padding-inline: 10px; min-width: 96px }
 #play:not(.playing) > svg, #play.playing i { display: none }
 #time, #duration { text-align: center; min-width: 60px; white-space: nowrap }
 #time { color: light-dark(#224bb3, var(--accent)); font-weight: 600 }
@@ -135,15 +134,6 @@ button.part-name:hover:not(:disabled) { background: none }
   .part-pose output { line-height: 1.4 }
   .part-pose output + div { margin-top: 2px }
 }
-@media (max-width: 1420px) {
-  #proxies span { display: none }
-}
-@media (max-width: 1310px) {
-  .toolbar kbd, .toolbar label span, #fit span { display: none }
-}
-@media (max-width: 1090px) {
-  #focus-body span, #focus-origin span { display: none }
-}
 @media (max-width: 1000px) {
   .brand span { display: none }
   .mechanism .project { max-width: 40vw }
@@ -151,13 +141,13 @@ button.part-name:hover:not(:disabled) { background: none }
   .hint { display: none }
 }
 @media (max-width: 850px) {
-  .toolbar button span, .toolbar label i { display: none }
-  .toolbar button { padding: 0 5px }
+  .toolbar label span { display: none }
+  .toolbar > button { width: 32px; height: 32px }
+  .view-directions button { padding-inline: 5px }
   .toolbar .divider { margin: 0 }
 }
 @media (max-width: 760px) {
-  #stop span, #no-results, #refresh { display: none }
-  #stop { padding: 0 5px }
+  #no-results, #refresh { display: none }
   .mechanism header { padding: 0 8px; gap: 5px }
   .language > button { padding-inline: 4px }
 }
@@ -165,11 +155,10 @@ button.part-name:hover:not(:disabled) { background: none }
   #parts { position: absolute; left: 0; width: min(310px, 85vw); box-shadow: 3px 0 14px #172d5020 }
 }
 @media (max-width: 560px) {
-  .toolbar { padding: 5px }
+  .toolbar { padding: 5px; gap: 4px 2px }
   .camera-controls { gap: 6px }
-  #duration, #play span { display: none }
+  #duration { display: none }
   #compass { right: 5px; top: 5px; width: 74px; height: 74px }
-  #play { min-width: 34px }
   h1 { font-size: 12px }
   .transport { padding: 8px }
 }

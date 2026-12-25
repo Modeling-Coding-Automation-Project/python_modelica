@@ -23,6 +23,7 @@ const fit = $<HTMLButtonElement>('#fit');
 const follow = $<HTMLButtonElement>('#follow');
 const followPosition = $<HTMLButtonElement>('#follow-position');
 const grid = $('#grid');
+const highlight = $('#highlight');
 const proxies = $('#proxies');
 const camera = new Camera();
 const keys = new Set<string>();
@@ -48,8 +49,11 @@ const duration = () => scene.time.at(-1) ?? 0;
 const timeText = (value: number) => value.toFixed(duration() < 0.1 && duration() > 0 ? 6 : 3) + ' s';
 
 function paint() {
-  draw?.(camera, bodies, parts, pressed(grid), pressed(proxies) ? scene.proxies : undefined);
-  drawMarkers(markers, camera, frames.filter(item => parts.checked.has(item.name)), parts.active, triad.canvas);
+  const showOutline = pressed(highlight);
+  const selection = { checked: parts.checked, active: showOutline ? parts.active : '' };
+  draw?.(camera, bodies, selection, pressed(grid), pressed(proxies) ? scene.proxies : undefined);
+  drawMarkers(markers, camera, frames.filter(item => parts.checked.has(item.name)), parts.active, triad.canvas,
+    showOutline);
   compass(triad, camera);
 }
 onThemeChange(paint);
@@ -100,7 +104,6 @@ function setPlaying(value: boolean) {
   const action = t(playing ? 'mechanism.pause' : 'mechanism.play');
   play.title = action;
   play.setAttribute('aria-label', action);
-  $('#play span').textContent = action;
   if (playing) schedule();
 }
 
@@ -196,8 +199,9 @@ followPosition.onclick = () => {
   following = item && { name: item.name, offset: add(camera.eye, anchor(item), -1) };
   updateSelection();
 };
-grid.onclick = () => { set(grid, !pressed(grid)); paint(); };
-proxies.onclick = () => { set(proxies, !pressed(proxies)); paint(); };
+for (const toggle of [grid, highlight, proxies]) {
+  toggle.onclick = () => { set(toggle, !pressed(toggle)); paint(); };
+}
 
 let drag: { button: number; x: number; y: number } | undefined;
 function release() {

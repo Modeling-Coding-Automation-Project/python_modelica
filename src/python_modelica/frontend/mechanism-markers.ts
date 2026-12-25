@@ -186,7 +186,7 @@ function label(ctx: Context, marker: Marker, active: boolean, boxes: Box[], widt
 }
 
 export function drawMarkers(canvas: HTMLCanvasElement, camera: Camera, parts: MarkerPose[], active: string,
-                            compass: HTMLCanvasElement) {
+                            compass: HTMLCanvasElement, highlight: boolean) {
   const ctx = canvas.getContext('2d')!;
   ctx.resetTransform();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -210,4 +210,16 @@ export function drawMarkers(canvas: HTMLCanvasElement, camera: Camera, parts: Ma
   for (const marker of markers) label(ctx, marker, marker.name === active, boxes, width, height, colors);
   for (const marker of markers) arrow(ctx, marker, colors);
   for (const marker of markers.reverse()) frame(ctx, marker, marker.name === active, colors);
+  // Joints and loads have a marker origin instead of a solid silhouette.
+  const current = highlight && markers.find(marker => marker.name === active);
+  if (current) {
+    ctx.beginPath();
+    ctx.arc(current.x, current.y, 10, 0, 2 * Math.PI);
+    ctx.strokeStyle = colors.backdrop;
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.strokeStyle = '#00d1ff';
+    ctx.lineWidth = 3;
+    ctx.stroke();
+  }
 }

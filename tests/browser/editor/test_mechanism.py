@@ -12,6 +12,69 @@ from tests.browser.helpers import expect, file_command
 from tests.support.circuits import circuit
 
 
+def test_mechanism_icon_buttons_have_localized_tooltips(page, server):
+    ProjectStore(server[0]).create("", "viewer-tools", circuit("Body1"))
+    page.goto(server[3] + "?path=viewer-tools")
+    focus = page.locator("#focus-body")
+    expect(focus).to_be_enabled()
+    focus.hover()
+    expect(focus).to_have_attribute("title", "選択にフォーカス（F）")
+    buttons = page.locator(".toolbar > button, .transport > button")
+
+    def tooltips():
+        return buttons.evaluate_all("""items => items.map(button => {
+            if (button.textContent.trim() || !button.querySelector('svg')) return null;
+            return button.title === button.getAttribute('aria-label') && button.title;
+        })""")
+
+    japanese = tooltips()
+    assert all(japanese)
+    assert "選択したパーツの輪郭をハイライト" in japanese
+    page.click("#lang-toggle")
+    page.click('[data-lang="en"]')
+    expect(focus).to_have_attribute("title", "Focus selection (F)")
+    assert all(en and en != ja for en, ja in zip(tooltips(), japanese, strict=True))
+
+
+def test_outline_follows_only_the_active_body_and_preserves_visibility(page, server):
+    store = ProjectStore(server[0])
+    path = "outline"
+    saved = store.create("", path, circuit("Body1"))
+    # A box on the left and a flat imported triangle on the right, seen face-on.
+    data = circuit("Body1", "Body2")
+    data["camera"] = dict(target=[0, 0, 0], distance=5, yaw=0, pitch=0)
+    data["blocks"][0]["initial"] = {"y": .5, "z": -.5}
+    (server[0] / path / "plate.obj").write_text("v 0 -0.5 -0.5\nv 0 -0.5 0.5\nv 0 0.5 0\nf 1 2 3\n")
+    data["blocks"][1]["initial"] = {"y": -1}
+    data["blocks"][1]["mesh"] = "./plate.obj"
+    data["blocks"][1]["parameters"]["shape"] = 3
+    store.save(path, data, saved["revision"])
+    page.goto(server[3] + "?path=" + path)
+    toggle = page.locator("#highlight")
+    expect(toggle).to_have_attribute("aria-pressed", "false")
+    box = page.locator('.part-name[title="Body1"]')
+    plate = page.locator('.part-name[title="Body2"]')
+    expect(box).to_have_attribute("aria-current", "true")
+    page.click("#grid")
+    rect = page.locator("#viewport").bounding_box()
+
+    def half(right):
+        width = rect["width"] / 2
+        return page.screenshot(clip={**rect, "x": rect["x"] + right * width, "width": width})
+
+    left, right = half(0), half(1)
+    plate.click()
+    assert (half(0), half(1)) == (left, right)
+    toggle.click()
+    expect(toggle).to_have_attribute("aria-pressed", "true")
+    assert half(0) == left and half(1) != right
+    box.click()
+    assert half(0) != left and half(1) == right
+    toggle.click()
+    assert (half(0), half(1)) == (left, right)
+    expect(page.locator("#body-list input:checked")).to_have_count(2)
+
+
 @pytest.mark.parametrize("shape", [0, 1, 2, None], ids=["box", "cylinder", "ellipsoid", "plane"])
 def test_switch_contact_geometry_on_and_off(page, server, shape):
     other, pin = ("Body2", "frame_a") if shape is not None else ("Fixed1", "frame_b")
@@ -484,6 +547,10 @@ def test_joint_selection_and_world_poses_follow_playback(page, server):
     expect(position).to_have_text("0.5196, 0.0000, 1.2000 m")
     expect(quaternion).to_have_text("0.9659, 0.0000, 0.2588, 0.0000")
     both = markers(page)
+    page.click("#highlight")
+    assert markers(page) != both
+    page.click("#highlight")
+    assert markers(page) == both
     first.uncheck()
     expect(name).to_have_text("Revolute2")
     assert markers(page) != both

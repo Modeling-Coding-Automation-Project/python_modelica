@@ -38,32 +38,38 @@
   </header>
   <main>
     <section class="toolbar" {{ attr('aria-label', 'mechanism.viewport') }}>
-      <button id="toggle-parts" {{ tip('mechanism.parts') }} aria-controls="parts" aria-expanded="true">
-        <i data-icon="leftPanel"></i>{{ label('mechanism.parts') }}
+      <button id="toggle-parts" {{ tip('mechanism.toggleParts') }} aria-controls="parts" aria-expanded="true">
+        <i data-icon="leftPanel"></i>
       </button>
       <div class="divider"></div>
-      <button id="focus-body" {{ tip('mechanism.focusBody') }} disabled>
-        <i data-icon="fit"></i>{{ label('mechanism.focusBody') }}<kbd>F</kbd>
+      <button id="focus-body" {{ tip('mechanism.focusBody') }} aria-keyshortcuts="F" disabled>
+        <i data-icon="fit"></i>
       </button>
       <button id="follow" {{ tip('mechanism.follow') }} aria-pressed="false" disabled><i data-icon="link"></i></button>
       <button id="follow-position" {{ tip('mechanism.followPosition') }} aria-pressed="false" disabled>
         <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
           <rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>
-        </svg>{{ label('mechanism.followPosition') }}
+        </svg>
       </button>
       <div class="divider"></div>
-      <button id="focus-origin" {{ tip('mechanism.focusOrigin') }}>
+      <button id="focus-origin" {{ tip('mechanism.focusOrigin') }} aria-keyshortcuts="O">
         <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
           <circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/>
-        </svg>{{ label('mechanism.focusOrigin') }}<kbd>O</kbd>
+        </svg>
       </button>
-      <button id="fit" {{ tip('mechanism.fit') }}><i data-icon="zoom"></i>{{ label('mechanism.fit') }}</button>
+      <button id="fit" {{ tip('mechanism.fit') }}><i data-icon="zoom"></i></button>
       <button id="grid" {{ tip('mechanism.grid') }} aria-pressed="true"><i data-icon="grid"></i></button>
+      <button id="highlight" {{ tip('mechanism.highlight') }} aria-pressed="false">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+          <path d="M12 2 3 7v10l9 5 9-5V7Z" stroke-width="2.6"/>
+          <path d="M3 7l9 5 9-5m-9 5v10" stroke-width="1.4" opacity=".55"/>
+        </svg>
+      </button>
       <button id="proxies" {{ tip('mechanism.proxies') }} aria-pressed="false" hidden>
         <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
           <circle cx="12" cy="10" r="8"/><ellipse cx="12" cy="10" rx="3.5" ry="8"/>
           <ellipse cx="12" cy="10" rx="8" ry="3"/><path d="M2 21h20"/>
-        </svg>{{ label('mechanism.proxies') }}
+        </svg>
       </button>
       <div class="camera-controls">
         <div class="view-directions" role="group" {{ attr('aria-label', 'mechanism.lookDirection') }}>
@@ -73,7 +79,7 @@
           {% endfor %}
         </div>
         <label><i data-icon="camera"></i>{{ label('mechanism.cameraSpeed') }}
-          <select id="camera-speed" {{ attr('aria-label', 'mechanism.cameraSpeed') }}>
+          <select id="camera-speed" {{ tip('mechanism.cameraSpeed') }}>
             {% for speed in [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50, 100, 500, 1000] %}
             <option value="{{ speed }}" {{ 'selected' if speed == 2 }}>{{ speed }} m/s</option>
             {% endfor %}
@@ -116,11 +122,9 @@
     <section class="transport" {{ attr('aria-label', 'mechanism.play') }}>
       <button id="play" class="primary" {{ tip('mechanism.play') }} disabled>
         <i data-icon="play"></i><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg>
-        <span>{{ tr('mechanism.play') }}</span>
       </button>
       <button id="stop" {{ tip('mechanism.stop') }} disabled>
         <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
-        {{ label('mechanism.stop') }}
       </button>
       <output id="time" for="seek">0.000 s</output>
       <input id="seek" type="range" min="0" max="0" step="any" value="0" disabled {{ attr('aria-label', 'mechanism.seek') }}>
@@ -143,7 +147,7 @@
       <button id="cancel-x" {{ tip('ui.close') }}><i data-icon="x"></i></button>
     </div>
     <section class="guide">
-      {% for key in ['move', 'zoom', 'look', 'cameraHelp', 'select', 'followHelp', 'subsystems', 'axes', 'loads', 'timeline'] %}
+      {% for key in ['move', 'zoom', 'look', 'cameraHelp', 'select', 'highlightHelp', 'followHelp', 'subsystems', 'axes', 'loads', 'timeline'] %}
       <p>{{ label('mechanism.' + key) }}</p>
       {% endfor %}
     </section>
