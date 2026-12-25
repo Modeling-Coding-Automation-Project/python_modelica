@@ -811,6 +811,12 @@ class _ScalarKernel:
     formulas: list[str]
     stage: bool
 
+    @property
+    def varying_inputs(self):
+        # Time itself is already a kernel argument. These inputs additionally
+        # depend on the stage time through a Python drive or waveform helper.
+        return any(expr.startswith(("self._motor_torque(", "levels[")) for expr in self.inputs)
+
 
 def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=None, stage=False):
     """Print NumPy assignments, sharing terms within each evaluation stage."""
@@ -1088,6 +1094,12 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     for name, equations_for_group in rate_sets.items():
         rate_functions.append((name, *_numpy_code(
             equations_for_group, stage, network, kernels=kernels, name=name, stage=True)))
+    # Direct 3D coupling still calls the single-stage functions with live
+    # reaction forces. Only independent scalar jobs use these RK4 entry points.
+    rk4_groups = {}
+    if kernels and settings.solver == "rk4":
+        groups = {f"_rates_{i}": group for i, group in enumerate(plan.groups)} or {"_rates": ()}
+        rk4_groups = {name: group for name, group in groups.items() if name in kernels}
     members = {
         **params, **_motor_members(motors, "self.time"), time: sp.Symbol("self.time"),
         **{state: sp.Symbol(member) for state, member in zip(states, state_members)},
@@ -1124,6 +1136,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         interface_temps=interface_temps, interface_values=interface_values,
         interface_coordinates=_interface_coordinates(ports, interface, states, values),
         motor_specs=motors, plan=plan, rate_functions=rate_functions, kernels=kernels or {},
+        rk4_groups=rk4_groups,
         required_nonzero=tuple(_required_nonzero(controller, equations, values, initial, expressions, ports, motors))
         if controller else (),
         pulse_names=tuple(tuple(arg.name if arg.is_Symbol else float(arg) for arg in op.args[1:])

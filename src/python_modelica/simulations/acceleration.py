@@ -12,9 +12,15 @@ NUMBA_ENABLED = os.environ.get("PYTHON_MODELICA_NUMBA") == "1"
 if NUMBA_ENABLED:
     try:
         from numba import njit
+        from numba.extending import register_jitable
     except ImportError as error:
         raise ValueError(tr("server.numbaMissing")) from error
 
+    from .simulator import rk4
+
+    # Inline the shared tableau so the generated derivative is a direct
+    # call. Passing a dispatcher at runtime would prevent disk caching.
+    register_jitable(inline="always")(rk4)
     _kernel = njit(cache=True, nogil=True)
 else:
     def _kernel(function):

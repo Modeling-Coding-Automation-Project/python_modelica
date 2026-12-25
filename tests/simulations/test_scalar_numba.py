@@ -36,6 +36,13 @@ def compare_runs(tmp_path, monkeypatch, diagram, *, kernels=("_jit_rates", "_jit
     result = simulate()
     for kernel in kernels:
         assert any(cache.rglob(f"*{kernel}-*.nbc")), kernel
+    if diagram["settings"]["solver"] == "rk4":
+        for kernel in kernels:
+            if kernel.startswith("_jit_rates"):
+                step = kernel.replace("_jit_rates", "_jit_rk4_rates")
+                assert any(cache.rglob(f"*{step}-*.nbc")), step
+    else:
+        assert not any(cache.rglob("*_jit_rk4*.nbc"))
     assert result.keys() == reference.keys()
     for name, expected in reference.items():
         np.testing.assert_allclose(result[name], expected, rtol=1e-9, atol=1e-11,
@@ -45,6 +52,7 @@ def compare_runs(tmp_path, monkeypatch, diagram, *, kernels=("_jit_rates", "_jit
 
 @pytest.mark.parametrize("example, solver, end", [
     ("rlc", "rk4", .01),
+    ("rlc", "euler", .001),
     ("mass_spring", "rk45", .05),
     ("heatsink", "rk4", .5),
 ])
@@ -62,6 +70,37 @@ def test_compiled_rates_with_python_pulse_outputs(tmp_path, monkeypatch):
     y = compare_runs(tmp_path, monkeypatch, diagram, kernels=("_jit_rates",))
     np.testing.assert_allclose(y["Pulse1_v"], [5, 0, 5, 0, 5])
     np.testing.assert_allclose(y["L1_i"], [0, 5, 7.5, 12.5, 15])
+
+
+def test_compiled_rk4_uses_stage_times_on_ramps(tmp_path, monkeypatch):
+    # A held midpoint voltage gives a different RC response. The final
+    # partial interval also ends between the triangle's turning points.
+    diagram = series("R1", "C1", source="Triangle1")
+    diagram["settings"].update(time_step=.003, end_time=.0115)
+    compare_runs(tmp_path, monkeypatch, diagram, kernels=("_jit_rates",))
+
+
+def test_compiled_rk4_samples_lagged_torque_in_both_half_steps(tmp_path, monkeypatch):
+    diagram = circuit("Motor1", "J1", "J2", "GND1", wires=[
+        ("Motor1.p", "GND1.p"), ("Motor1.n", "GND1.p"),
+        ("Motor1.support", "J1.p"), ("Motor1.flange", "J2.p"),
+    ])
+    diagram["settings"].update(time_step=.01, end_time=.053)
+    motor = diagram["blocks"][0]
+    motor["initial"] = {"i": 1}
+    motor["parameters"].update(R=0, L=1, k=1, J=1, timeConstant=.02)
+    y = compare_runs(tmp_path, monkeypatch, diagram, kernels=("_jit_rates_0", "_jit_rates_1"))
+    # Shaft inertia is 2 kg m². The held drive command is 1 N m for the
+    # first tick, but the applied torque varies as 1 - exp(-t / 0.02).
+    middle, last = -np.expm1([-.25, -.5])
+    np.testing.assert_allclose(y["J2_w"][1], .01 * (4*middle + last) / 12)
+
+
+def test_non_compilable_rates_use_python_rk4(tmp_path, monkeypatch):
+    diagram = series("D1", "R1", "C1")
+    diagram["settings"]["end_time"] = .012
+    compare_runs(tmp_path, monkeypatch, diagram, kernels=())
+    assert not any((tmp_path / "cache").rglob("*_jit_rk4*.nbc"))
 
 
 def test_parallel_delayed_heat_transfer_with_different_clocks(tmp_path, monkeypatch):
@@ -96,14 +135,20 @@ def test_cached_drive_follows_controller_writes(tmp_path, monkeypatch):
     angle = 2 * np.pi * 7 * y["time"] + np.pi + y["Drive.BLDC_phi"]
     np.testing.assert_allclose(y["Drive.AC_va"], np.sqrt(2 / 3) * voltage * np.sin(angle), atol=1e-12)
 
-    # Exercise all three dispatchers again in a fresh process with a warm cache.
+    # Reload the whole-step dispatcher, then exercise the single-stage
+    # entry point separately. A cached RK4 step never calls it from Python.
     monkeypatch.setenv("PYTHON_MODELICA_NUMBA", "1")
     program = """
 import runpy
 import sys
+import numpy as np
 model = runpy.run_path(sys.argv[1])
-model["SympyPhysicalSimulator"]().step()
-for name in ("_jit_rates", "_jit_outputs_1", "_jit_interface"):
+sim = model["SympyPhysicalSimulator"]()
+sim._rates = None
+assert sim.step()
+state = np.array([getattr(sim, name) for name in sim.state_names])
+type(sim)._rates(sim, sim.time, state)
+for name in ("_jit_rk4_rates", "_jit_rates", "_jit_outputs_1", "_jit_interface"):
     kernel = model[name]
     assert kernel.targetoptions["nogil"], name
     assert kernel.nopython_signatures, name

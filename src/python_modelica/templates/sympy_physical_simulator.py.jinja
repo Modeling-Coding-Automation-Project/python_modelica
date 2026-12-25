@@ -62,8 +62,17 @@ from src.python_modelica.simulations.simulator import PhysicalSimulator, show_fi
 
 {% endfor %}
 {% for name, kernel in kernels.items() %}
+{% set group = rk4_groups.get(name) %}
 @generated_kernel
-def _jit{{ name }}({% if kernel.stage %}t, y, {% endif %}p):
+def _jit{{ name }}({% if kernel.stage %}t, y, {% endif %}p{% if group %}, full=None{% endif %}):
+{% if group %}
+    if full is not None:
+        # Replace the integrated group's entries, keeping external inputs fixed.
+{% for index in group %}
+        full[{{ index }}] = y[{{ loop.index0 }}]
+{% endfor %}
+        y = full
+{% endif %}
 {% for target, expr in kernel.temps %}
     {{ target }} = {{ expr }}
 {% endfor %}
@@ -79,6 +88,19 @@ def _jit{{ name }}({% if kernel.stage %}t, y, {% endif %}p):
         float({{ expr }}),
 {% endfor %}
     )
+{% endif %}
+
+
+{% endfor %}
+{% for name, group in rk4_groups.items() %}
+@generated_kernel
+def _jit_rk4{{ name }}(t, y, end, full, p{% if kernels[name].varying_inputs %}, middle, last{% endif %}):
+{% if kernels[name].varying_inputs %}
+    return rk4(_jit{{ name }}, t, y, end,
+               (p,{% if group %} full{% endif %}), (middle,{% if group %} full{% endif %}), (last,{% if group %} full{% endif %}))
+{% else %}
+    args = (p,{% if group %} full{% endif %})
+    return rk4(_jit{{ name }}, t, y, end, args, args, args)
 {% endif %}
 
 
@@ -230,7 +252,29 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% endfor %}
         ], dtype=float)
 {% endif %}
+{% if method_name in rk4_groups %}
+
+    def _step{{ method_name }}(self, t, y, end, full, levels_at=None):
+{% if kernels[method_name].varying_inputs %}
+        def inputs_at(t):
+            levels = levels_at(t) if levels_at is not None else ()
+            return {{ inputs(method_name, "            ") }}
+
+        return _jit_rk4{{ method_name }}(t, y, end, full, inputs_at(t),
+                                  inputs_at(t + (end - t) / 2), inputs_at(end))
+{% else %}
+        return _jit_rk4{{ method_name }}(t, y, end, full, {{ inputs(method_name) }})
+{% endif %}
+{% endif %}
 {% endfor %}
+{% if rk4_groups %}
+
+    _rk4_steps = (
+{% for method_name, _, _ in rate_functions if not plan.groups or method_name != "_rates" %}
+        {{ "_step" ~ method_name if method_name in rk4_groups else "None" }},
+{% endfor %}
+    )
+{% endif %}
 {% endif %}
 {% if output_names and not phasor_frequency %}
 

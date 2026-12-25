@@ -14,7 +14,7 @@ import numpy as np
 from ..blocks.multibody import QUATERNION, signal_keys
 from ..i18n import tr
 from .phasors import format_phasor
-from .pulse import advance_pulsed
+from .pulse import advance_pulsed, pulse_intervals
 from .settings import count_steps
 
 
@@ -22,12 +22,13 @@ def euler(rate, t, y, next_time):
     return y + (next_time - t) * rate(t, y)
 
 
-def rk4(rate, t, y, next_time):
+def rk4(rate, t, y, next_time, start_args=(), mid_args=(), end_args=()):
+    """Classical RK4 with optional stage inputs for generated numerical kernels."""
     h = next_time - t
-    k1 = rate(t, y)
-    k2 = rate(t + h / 2, y + h * k1 / 2)
-    k3 = rate(t + h / 2, y + h * k2 / 2)
-    k4 = rate(next_time, y + h * k3)
+    k1 = rate(t, y, *start_args)
+    k2 = rate(t + h / 2, y + h * k1 / 2, *mid_args)
+    k3 = rate(t + h / 2, y + h * k2 / 2, *mid_args)
+    k4 = rate(next_time, y + h * k3, *end_args)
     return y + h * (k1 + 2 * k2 + 2 * k3 + k4) / 6
 
 
@@ -170,6 +171,7 @@ class PhysicalSimulator:
     delays: tuple[tuple[str, int], ...] = ()
     motor_specs: tuple[tuple[str, int, float, float], ...] = ()
     rate_groups: tuple[tuple[int, ...], ...] = ()
+    _rk4_steps = ()  # Generated whole-step functions, or None per unsupported group.
     rate_strides: tuple[int, ...] = ()
     pulse_groups: tuple[bool, ...] = ()
     motion_stride: int = 1
@@ -353,22 +355,31 @@ class PhysicalSimulator:
 
     def _scalar_step(self, y, end, group, samples):
         _, indices, i = group
+        pulses = self._pulse_values() if not self.pulse_groups or self.pulse_groups[i] else ()
+        # Each group owns its trial state. Never write into another job's snapshot.
+        full = None
+        if indices is not None:
+            full, y = y.copy(), y[indices]
+        if samples is None and self._rk4_steps and (step := self._rk4_steps[i]):
+            with np.errstate(over="raise", invalid="raise", divide="raise"):
+                if not pulses:
+                    return step(self, self.time, y, end, full)
+                for start, stop, levels_at in pulse_intervals(self.time, end, pulses):
+                    y = step(self, start, y, stop, full, levels_at)
+                return y
         if indices is None:
             rate = self._rates
         else:
             evaluate = getattr(self, f"_rates_{i}")
-            full = y.copy()
 
             def rate(t, stage, levels=()):
                 full[indices] = stage
                 return evaluate(t, full, levels)
 
-            y = y[indices]
         integrate = self._integrate
         if samples is not None:
             integrate = samples.scalar(integrate, indices)
         with np.errstate(over="raise", invalid="raise", divide="raise"):
-            pulses = self._pulse_values() if not self.pulse_groups or self.pulse_groups[i] else ()
             if pulses:
                 return advance_pulsed(integrate, rate, self.time, y, end, pulses)
             return integrate(rate, self.time, y, end)
