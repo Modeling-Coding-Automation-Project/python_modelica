@@ -1,5 +1,6 @@
 """Isothermal metering curves and zero-volume hydraulic junctions."""
 
+from functools import partial
 import math
 
 import numpy as np
@@ -33,12 +34,25 @@ def _pipe_flow(dp, linear, quadratic, roughness):
     return math.copysign(new, dp)
 
 
-def liquid_flow(dp, pilot, curve, a, b, c):
+def liquid_flow(dp, pilot, curve, a, b, c, *, fluid=None):
     """Continuous signed orifice law. The tangent near zero is finite."""
     # Generated simulators evaluate scalars at each integration stage.
     # Direct SymPy observations may instead cover the entire time series.
     vector = isinstance(dp, np.ndarray) or isinstance(pilot, np.ndarray)
     lower, upper, sqrt = (np.minimum, np.maximum, np.sqrt) if vector else (min, max, math.sqrt)
+    if curve in (7, 8, 9):
+        # The second pressure argument is the mean pressure in this
+        # segment. Re-evaluate the fluid inside each junction iteration.
+        if not vector and (a if curve != 8 or dp >= 0 else b) == 0:
+            return 0.  # A closed path stays closed even at extreme trial pressures.
+        rho = fluid.density(pilot)
+        if curve == 8:  # Orifice or area change
+            curve, a, b = 3, a/sqrt(rho), b/sqrt(rho)
+        else:
+            mu = rho * fluid.kinematic_viscosity
+            if curve == 9:  # Laminar restriction
+                return a*dp/mu
+            curve, a, b = 2, a*mu, b*rho  # Pipe
     if curve == 2:
         if vector:
             return np.vectorize(_pipe_flow, otypes=[float])(dp, a, b, c)
@@ -57,7 +71,7 @@ def liquid_flow(dp, pilot, curve, a, b, c):
     return root
 
 
-def _balance(n, count, data):
+def _balance(n, count, data, flow_law):
     """Solve A*x + B*f(C*x+d) = rhs, using Pa and m³/s at the external ports."""
     split = n*(n+count+1)
     rows = data[:split].reshape(n, n+count+1)
@@ -84,7 +98,7 @@ def _balance(n, count, data):
 
     def residual(x):
         drops = (pressure[:, :-1] @ x + pressure[:, -1]).reshape(count, 2)
-        flows = [liquid_flow(dp, sense, *params) for (dp, sense), params in zip(drops, args[:, -4:])]
+        flows = [flow_law(dp, sense, *params) for (dp, sense), params in zip(drops, args[:, -4:])]
         return rows[:, :n] @ x + rows[:, n:-1] @ flows - rows[:, -1]
 
     # For one junction use a bracket: a closed valve can have zero slope
@@ -109,9 +123,18 @@ def _balance(n, count, data):
     raise ValueError(tr("server.liquidBalance"))
 
 
-def liquid_balance(n, count, *coefficients):
+def liquid_balance(n, count, *coefficients, flow_law=liquid_flow):
     """Support both the stage-wise simulator and vectorized SymPy observations."""
     if all(np.ndim(x) == 0 for x in coefficients):
-        return _balance(n, count, np.asarray(coefficients, dtype=float))
+        return _balance(n, count, np.asarray(coefficients, dtype=float), flow_law)
     rows = np.stack(np.broadcast_arrays(*coefficients), axis=-1)
-    return np.asarray([_balance(n, count, row) for row in rows]).T
+    return np.asarray([_balance(n, count, row, flow_law) for row in rows]).T
+
+
+def liquid_functions(config):
+    """Bind both direct branches and algebraic pressure solves to one project."""
+    from .isothermal_liquid_properties import get_fluid
+
+    fluid = get_fluid(config)
+    flow = partial(liquid_flow, fluid=fluid)
+    return fluid, flow, partial(liquid_balance, flow_law=flow)

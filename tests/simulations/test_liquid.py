@@ -1,5 +1,6 @@
 """Gauge pressures, flow balance, storage and pressure losses in liquid networks."""
 
+import json
 from math import pi, sqrt
 
 import numpy as np
@@ -246,6 +247,92 @@ def test_no_flow_path_for_volume_source(tmp_path, names, close_during_run):
         data["controller_code"] = f"{names[-1]}_opening = 1 if time == 0 else 0"
     else:
         data["blocks"][-2]["parameters"]["opening"] = 0
+    load_model(tmp_path, data)
+    with pytest.raises(ValueError, match="流量収支|balance the liquid"):
+        run(tmp_path / "project")
+
+
+@pytest.mark.parametrize("solver", ["rk4", "rk45"])
+def test_shared_liquid_bulk_follows_storage_pressure(tmp_path, solver):
+    data = circuit("Qvol1", "Chamber1", wires=[("Qvol1.A", "Chamber1.A")])
+    config = dict(fluid="Custom", bulk_modulus=1.2e9, bulk_model="linear", bulk_gain=6, air_fraction=0)
+    t, v = check_model(tmp_path, data, isothermal_liquid=config, solver=solver)
+    # dP/dt = (K0 + gain*P)*Q/V, independent of the block's manual modulus.
+    assert_allclose(v["Chamber1_pA"], 1.2e9/6 * np.expm1(6 * 1e-4/.001 * t), atol=1e-9)
+
+
+def test_air_changes_initial_pressure_rate(tmp_path):
+    data = circuit("Qvol1", "Junction1", wires=[("Qvol1.A", "Junction1.C")])
+    _, v = check_model(tmp_path, data, isothermal_liquid={"fluid": "Water"}, solver="euler", end=.001)
+    effective = 1 / (.995/2.1791e9 + .005/101325)
+    assert_allclose(v["Junction1_pA"], [0, .001 * effective * 1e-4/.001])
+
+
+def test_run_reloads_shared_liquid_from_diagram(tmp_path):
+    data = circuit("Qvol1", "Chamber1", wires=[("Qvol1.A", "Chamber1.A")])
+    data["settings"].update(end_time=.001, time_step=.001)
+    load_model(tmp_path, data)
+    project = tmp_path / "project"
+    diagram = project / "diagram.json"
+    data["settings"]["isothermal_liquid"] = dict(fluid="Water", air_fraction=0)
+    diagram.write_text(json.dumps(data), encoding="utf-8")
+    assert_allclose(run(project).variables["Chamber1_pA"], [0, 217910])
+    del data["settings"]["isothermal_liquid"]
+    diagram.write_text(json.dumps(data), encoding="utf-8")
+    assert_allclose(run(project).variables["Chamber1_pA"], [0, 150000])
+
+
+@pytest.mark.parametrize("part", ["Lam1", "Wall1", "PipeNV1"])
+def test_shared_liquid_viscosity_at_mean_pressure(tmp_path, part):
+    data = circuit("Psrc1", part, "Tank1", wires=[("Psrc1.A", part + ".A"), (part + ".B", "Tank1.A")])
+    data["blocks"][0]["parameters"]["pressure"] = 2e6 + 50
+    data["blocks"][2]["parameters"]["pressure"] = 2e6 - 50
+    config = dict(fluid="HydraulicOil", temperature=313.15, air_fraction=0)
+    _, v = check_model(tmp_path, data, isothermal_liquid=config)
+    mu = 844.067234 * np.exp(2e6/1.367206776e9) * 41.342847e-6
+    assert_allclose(v[part+"_qA"], pi*.01**4*100/(128*mu))
+
+
+def test_shared_liquid_density_inside_junction_solve(tmp_path):
+    data = supplied_restrictions(["Orifice1", "Orifice2", "Orifice3"])
+    data["blocks"][0]["parameters"]["flowRate"] = .001
+    config = dict(fluid="Water", air_fraction=0)
+    _, v = check_model(tmp_path, data, isothermal_liquid=config)
+    for index in range(1, 4):
+        name = f"Orifice{index}"
+        left, right = v[name+"_pA"], v[name+"_pB"]
+        rho = 998.21 * np.exp((left + right)/(2*2.1791e9))
+        assert_allclose(left-right, rho/2 * (.001/(.62*pi*.005**2/4))**2)
+        assert_allclose(v[name+"_qA"], .001)
+
+
+def test_shared_liquid_pressure_limit_checks_final_port_not_solver_trials(tmp_path):
+    data = circuit("Psrc1", "Tank1", "Lam1", wires=[("Psrc1.A", "Lam1.A"), ("Tank1.A", "Lam1.B")])
+    data["settings"].update(isothermal_liquid=dict(fluid="Water", atmospheric_pressure=98000), end_time=0)
+    data["blocks"][0]["parameters"]["pressure"] = -98001
+    model = load_model(tmp_path, data)
+    with pytest.raises(ValueError, match="等温液体|isothermal liquid"):
+        solve(model, SimulationSettings(**data["settings"]))
+    with pytest.raises(ValueError, match="等温液体|isothermal liquid"):
+        run(tmp_path / "project")
+
+
+def test_isothermal_and_thermal_liquids_are_independent(tmp_path):
+    data = circuit("Qvol1", "Lam1", "Tank1", "TLRes1", "TLValve1", "TLRes2", wires=[
+        ("Qvol1.A", "Lam1.A"), ("Lam1.B", "Tank1.A"),
+        ("TLRes1.A", "TLValve1.A"), ("TLValve1.B", "TLRes2.A")])
+    data["blocks"][-1]["parameters"]["pressure"] = 0
+    _, v = check_model(tmp_path, data, isothermal_liquid={"fluid": "Seawater"},
+                       thermal_liquid_fluid="Water", simulation_mode="numba")
+    assert_allclose(v["Lam1_qA"], 1e-4)
+    assert_allclose(v["TLValve1_qA"], 1e-4)
+
+
+@pytest.mark.parametrize("part", ["Lam1", "Orifice1"])
+def test_shared_liquid_closed_restriction_has_no_pressure_solution(tmp_path, part):
+    data = supplied_restrictions([part])
+    data["settings"].update(end_time=0, isothermal_liquid={"fluid": "Water", "air_fraction": 0})
+    data["blocks"][1]["parameters"]["opening"] = 0
     load_model(tmp_path, data)
     with pytest.raises(ValueError, match="流量収支|balance the liquid"):
         run(tmp_path / "project")

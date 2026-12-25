@@ -38,7 +38,9 @@ from src.python_modelica.blocks.two_phase_flow import two_phase_functions
 {% if thermal_liquid_args %}
 from src.python_modelica.blocks.thermal_liquid import ThermalLiquidNetwork
 {% endif %}
-{% if liquid %}
+{% if liquid_pressures %}
+from src.python_modelica.blocks.liquid_flow import liquid_functions
+{% elif liquid %}
 from src.python_modelica.blocks.liquid_flow import liquid_balance, liquid_flow
 {% endif %}
 {% if controller %}
@@ -54,6 +56,11 @@ from src.python_modelica.simulations.simulator import PhysicalSimulator, show_fi
 
 
 
+{% if liquid_pressures %}
+isothermal_liquid, liquid_flow, liquid_balance = liquid_functions({{ isothermal_liquid }})
+
+
+{% endif %}
 {% if thermal_liquid_args %}
 thermal_liquid = ThermalLiquidNetwork{{ thermal_liquid_args }}
 
@@ -123,6 +130,10 @@ def _jit_rk4{{ name }}(t, y, end, full, p{% if kernels[name].varying_inputs %}, 
 {{ indent }})
 {%- endmacro %}
 class SympyPhysicalSimulator(PhysicalSimulator):
+{% if liquid_pressures %}
+    _liquid = isothermal_liquid
+    _liquid_pressures = {{ liquid_pressures }}
+{% endif %}
 {% if states %}
     state_names = {{ state_names }}
 {% endif %}

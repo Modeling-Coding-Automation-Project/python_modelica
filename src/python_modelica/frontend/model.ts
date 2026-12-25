@@ -46,12 +46,13 @@ export interface Settings {
   atol?: number;
   controller_time_step?: number;
   gravity?: number;
+  isothermal_liquid?: { fluid: string } & Partial<IsothermalParameters>;
   thermal_liquid_fluid?: string;
   thermal_liquid_concentration?: number;
   thermal_liquid_basis?: 'mass' | 'volume';
   two_phase_fluid?: string;
 }
-interface ThermalLiquid {
+export interface LiquidPreset {
   id: string;
   source: string;
   maxFraction?: number;
@@ -59,6 +60,34 @@ interface ThermalLiquid {
   volume?: boolean;
   minVolumeFraction?: number;
   volumeSource?: string;
+}
+export interface IsothermalParameters {
+  temperature?: number;
+  concentration?: number;
+  basis?: 'mass' | 'volume';
+  density?: number;
+  bulk_modulus?: number;
+  kinematic_viscosity?: number;
+  bulk_model: 'constant' | 'linear';
+  bulk_gain: number;
+  atmospheric_pressure: number;
+  minimum_pressure: number;
+  pressure_check: 'error' | 'warning' | 'none';
+  air_fraction: number;
+  polytropic_index: number;
+  air_density: number;
+  dissolution: boolean;
+  critical_pressure: number;
+}
+export interface IsothermalProperties {
+  minT: number | null;
+  maxT: number | null;
+  density: number;
+  viscosity: number;
+  kinematic_viscosity: number;
+  bulk_modulus: number;
+  reference_density: number;
+  reference_bulk_modulus: number;
 }
 export interface LiquidProperties {
   minT: number;
@@ -108,7 +137,8 @@ export interface Component {
 }
 export const config: {
   catalog: Component[];
-  thermalLiquidFluids: ThermalLiquid[];
+  isothermalLiquidFluids: (LiquidPreset & { defaults: IsothermalParameters })[];
+  thermalLiquidFluids: LiquidPreset[];
   twoPhaseFluids: TwoPhaseFluid[];
   keywords: string[];
   examples: Record<string, { domain: Domain; diagram: RootDiagram; hasScreenshot: boolean }>;
@@ -120,6 +150,7 @@ export const config: {
 } = JSON.parse($('#config').textContent!);
 export const catalog = new Map(config.catalog.map(c => [c.type, c]));
 const liquids = new Map(config.thermalLiquidFluids.map(f => [f.id, f]));
+const isothermalLiquids = new Map(config.isothermalLiquidFluids.map(f => [f.id, f]));
 const fluids = new Map(config.twoPhaseFluids.map(f => [f.id, f]));
 const emptyLevel = (): Diagram => ({ version: 1, blocks: [], connections: [] });
 export const emptyDiagram = (): RootDiagram => ({ ...emptyLevel(), settings: config.settings });
@@ -143,6 +174,11 @@ export function symbolDomain(type: Kind, portDomain?: Domain) {
   if (type === 'Port' || type === 'Subsystem') return portDomain;
   if (isLiquid(type)) return liquidDomain(type);
   return domain(type, catalog.get(type)!.pins[0]);
+}
+
+function isIsothermalProperty(block: Block, key: string) {
+  return isLiquid(block.type) && liquidDomain(block.type) === 'isothermalLiquid'
+    && ['viscosity', 'density', 'bulkModulus'].includes(key);
 }
 
 export function pins(block: Block): string[] {
@@ -220,6 +256,7 @@ class Model {
   fetchMesh!: (path: string, file: string) => Promise<{ size: Vec; centerOffset: Vec } | null>;
   fetchExampleMeshes!: (path: string) => Promise<Record<string, string>>;
   fetchLiquidProperties!: (temperature: number) => Promise<LiquidProperties>;
+  fetchIsothermalProperties!: (pressure: number) => Promise<IsothermalProperties>;
   pendingReference?: Promise<boolean>;
 
   private resolveReference<T>(request: Promise<T>, apply: (source: T) => boolean) {
@@ -316,13 +353,19 @@ class Model {
   get block() { return this.selected.size === 1 ? this.diagram.blocks.find(b => this.selected.has(b.id)) : undefined; }
   get wire() { return this.selected.size === 1 ? this.diagram.connections.find(w => this.selected.has(w.id)) : undefined; }
   get settings() { return this.root.settings; }
+  get isothermalLiquid() { return isothermalLiquids.get(this.settings.isothermal_liquid?.fluid ?? ''); }
+  get isothermalParameters() {
+    const preset = this.isothermalLiquid;
+    return preset && { ...preset.defaults, ...this.settings.isothermal_liquid };
+  }
   get thermalLiquid() { return liquids.get(this.settings.thermal_liquid_fluid ?? 'ConstantWater')!; }
   get liquidConcentration() { return this.settings.thermal_liquid_concentration ?? this.thermalLiquid.defaultFraction; }
   get liquidBasis() { return this.settings.thermal_liquid_basis ?? 'mass'; }
   get twoPhaseFluid() { return fluids.get(this.settings.two_phase_fluid ?? 'Water')!; }
 
-  usesLiquidViscosity(block: Block) {
-    return block.type === 'TLPipe' && this.thermalLiquid.id !== 'ConstantWater';
+  usesLiquidProperty(block: Block, key: string) {
+    return (this.isothermalLiquid && isIsothermalProperty(block, key))
+      || (key === 'viscosity' && block.type === 'TLPipe' && this.thermalLiquid.id !== 'ConstantWater');
   }
 
   initialValues(block: Block) {
@@ -559,6 +602,24 @@ class Model {
     if (settings.controller_time_step === undefined) delete settings.controller_time_step;
     if (settings.domain_time_steps === undefined) delete settings.domain_time_steps;
     this.commitRoot({ ...this.root, settings }, false);
+  }
+
+  setIsothermalLiquid(id: string) {
+    const preset = isothermalLiquids.get(id);
+    if (preset === this.isothermalLiquid) return;
+    const settings = { ...this.settings };
+    if (preset) {
+      for (const { block, path, qualifiedName } of walk(this.root)) {
+        if (!block.controller || block.commented || path.some(b => b.commented)) continue;
+        if (Object.values(block.controller).some(keys => keys.some(key => isIsothermalProperty(block, key)))) {
+          toast(t('editor.invalid.isothermalIO', { name: qualifiedName }), true);
+          this.onChange();
+          return;
+        }
+      }
+      settings.isothermal_liquid = { fluid: id };
+    } else delete settings.isothermal_liquid;
+    this.commitRoot({ ...this.root, settings });
   }
 
   setThermalLiquid(id: string) {

@@ -6,7 +6,7 @@ import json
 import math
 from pathlib import Path
 
-from ..blocks import thermal_liquid_properties
+from ..blocks import isothermal_liquid_properties, thermal_liquid_properties
 from ..blocks.refrigerants import validate_fluid
 from ..i18n import tr
 from ..validation import check_fields, check_number
@@ -49,8 +49,10 @@ def domain_strides(settings):
 def validate_settings(settings):
     check_fields(settings, {"time_step", "end_time", "solver"}, tr("server.settings"),
                  optional={"simulation_mode", "controller_time_step", "gravity", "max_step", "rtol", "atol",
-                           "output_interval", "domain_time_steps", "two_phase_fluid",
+                           "output_interval", "domain_time_steps", "two_phase_fluid", "isothermal_liquid",
                            "thermal_liquid_fluid", "thermal_liquid_concentration", "thermal_liquid_basis"})
+    if "isothermal_liquid" in settings:
+        isothermal_liquid_properties.get_fluid(settings["isothermal_liquid"])
     if "thermal_liquid_concentration" in settings:
         check_number(settings["thermal_liquid_concentration"], tr("server.thermalLiquidFraction"))
     thermal_liquid_properties.validate_fluid(
@@ -99,6 +101,7 @@ class SimulationSettings:
     output_interval: float | None = None
     domain_time_steps: dict[str, float] | None = None
     two_phase_fluid: str = "Water"
+    isothermal_liquid: dict | None = None
     thermal_liquid_fluid: str = "ConstantWater"
     thermal_liquid_concentration: float | None = None
     thermal_liquid_basis: str = "mass"
@@ -107,7 +110,8 @@ class SimulationSettings:
         if self.max_step is None:
             object.__setattr__(self, "max_step", self.time_step)
         values = asdict(self)
-        for key in ("controller_time_step", "output_interval", "domain_time_steps", "thermal_liquid_concentration"):
+        for key in ("controller_time_step", "output_interval", "domain_time_steps",
+                    "isothermal_liquid", "thermal_liquid_concentration"):
             if values[key] is None:
                 del values[key]
         validate_settings(values)

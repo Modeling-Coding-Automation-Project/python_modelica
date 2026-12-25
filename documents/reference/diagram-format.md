@@ -35,6 +35,7 @@
 | `rtol` | 省略可能。可変ステップの相対許容誤差。0 より大きい有限値 | `1e-6` |
 | `atol` | 省略可能。可変ステップの絶対許容誤差。0 より大きい有限値 | `1e-9` |
 | `gravity` | 省略可能。マルチボディの −Z 方向の重力加速度 [m/s²]。0 以上の有限値 | `9.80665` |
+| `isothermal_liquid` | プロジェクト共通の[等温液体の設定](#等温液体)を表すオブジェクト | 省略時はブロックごとに指定 |
 | `thermal_liquid_fluid` | プロジェクト共通の[熱液体の識別子](../guides/thermal-liquid.md#液体の選択) | `"ConstantWater"` |
 | `thermal_liquid_concentration` | 水溶液の分率。海水は 0～0.12、ほかの水溶液は質量分率 0～0.6、体積分率 0.1～0.6 | 海水は 0.035、ほかの水溶液は 0.1 |
 | `thermal_liquid_basis` | `"mass"` は質量分率、`"volume"` は体積分率。体積分率は 2 種のグリコール水溶液に対応 | `"mass"` |
@@ -346,6 +347,34 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 #### 等温液体
 
 [等温液体と油圧リフト](../guides/isothermal-liquid.md)に各部品の型名、端子、パラメータの意味をまとめています。型名は `ConstPressureSource` や `DoubleActingCylinder` のように指定します。分類ごとのパラメータ名、単位、既定値は[部品定義](../../src/python_modelica/blocks/liquid.py)にあります。
+
+プロジェクト共通の液体を使うときは、`settings` に `isothermal_liquid` を加えます。例えば、混入空気のない 20 ℃ の水で、体積弾性率が圧力とともに増える場合の設定です。
+
+```json
+{
+  "isothermal_liquid": {
+    "fluid": "Water",
+    "bulk_model": "linear",
+    "bulk_gain": 6,
+    "air_fraction": 0
+  }
+}
+```
+
+| `isothermal_liquid` の項目 | 意味と範囲 | 既定値 |
+| --- | --- | --- |
+| `fluid` | [液体の識別子](../guides/isothermal-liquid.md#液体の選択) | 必須 |
+| `temperature` | 計算中の液温 [K]。一定値を指定。`Water`、`Custom` では省略 | 293.15 |
+| `concentration`、`basis` | 質量分率 `"mass"` は海水で 0～0.12、ほかの水溶液で 0～0.6。グリコール水溶液では体積分率 `"volume"` も選択でき、範囲は 0.1～0.6 | 海水 0.035、ほか 0.1、`"mass"` |
+| `density`、`bulk_modulus`、`kinematic_viscosity` | `Custom` の液体の大気圧での密度 [kg/m³]、等温体積弾性率 [Pa]、動粘度 [m²/s]。すべて正 | 998.21、2.1791e9、1.0034e-6 |
+| `bulk_model`、`bulk_gain` | 液体の体積弾性率が一定なら `"constant"`、圧力に対して線形なら `"linear"` と正の増加率を指定 | `"constant"`、6 |
+| `atmospheric_pressure`、`minimum_pressure` | 大気圧と最低有効圧力。どちらも正の絶対圧 [Pa]。最低有効圧力は大気圧以下で、液体の体積弾性率が正になる値 | 101325、1 |
+| `pressure_check` | 下限を割ったときの動作。停止 `"error"`、警告 `"warning"`、通知なし `"none"` | `"error"` |
+| `air_fraction` | 大気圧での混合物中の空気の体積分率。0～1。溶解を考慮する場合は 1 未満 | 0.005 |
+| `polytropic_index`、`air_density` | 空気のポリトロープ指数と大気圧での空気密度 [kg/m³]。どちらも正 | 1、1.225 |
+| `dissolution`、`critical_pressure` | 空気の溶解を考慮する場合は `true`。完全に溶解する絶対圧 [Pa] は大気圧より高く設定 | `false`、3e6 |
+
+各部品の `parameters` にある `density`、`viscosity`、`bulkModulus` は JSON に残ります。`isothermal_liquid` を省略したときだけこの 3 項目を計算に使い、Controller の Read・Write を許可します。
 
 各液体端子の Read 信号名は `p` または `q` の後ろに端子名を付けます。例えば供給端子 `P` なら圧力 `pP` と流量 `qP` です。回転・並進端子を持つ部品には、対応する機械端子の初期値と Read 信号もあります。方向切換弁でスプール位置を測りながら指令を更新する例です。
 

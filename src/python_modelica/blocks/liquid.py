@@ -4,6 +4,7 @@ from ..i18n import tr
 
 
 DOMAIN = "isothermalLiquid"
+FLUID_PARAMETERS = {"density", "viscosity", "bulkModulus"}
 FLANGES = {
     **dict.fromkeys(("FluidPower2MechTrans", "AirChamber", "DoubleActingCylinder", "CylinderCushion"),
                     "translational"),

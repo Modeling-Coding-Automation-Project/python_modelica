@@ -106,6 +106,9 @@ export class Files {
     };
     model.fetchMesh = (path, file) => api('projects/mesh?' + new URLSearchParams({ path, file }));
     model.fetchExampleMeshes = path => api('projects/example-meshes?' + new URLSearchParams({ path }));
+    model.fetchIsothermalProperties = pressure => api('isothermal-liquid/properties', 'POST', {
+      config: model.settings.isothermal_liquid, pressure,
+    });
     model.fetchLiquidProperties = temperature => api('thermal-liquid/properties', 'POST', {
       fluid: model.thermalLiquid.id, concentration: model.liquidConcentration,
       basis: model.thermalLiquid.volume ? model.liquidBasis : undefined, temperature,
@@ -283,14 +286,15 @@ export class Files {
         }
         const runId = uniqueId();
         stopProgress = watchProgress(path, runId);
-        const response = await api<{ result: string } | { cancelled: true }>(
+        const response = await api<{ result: string; warning?: string } | { cancelled: true }>(
           'projects/run', 'POST', { path, revision: model.revision, runId });
         if ('cancelled' in response) {
           toast(t('editor.cancelled'));
           return;
         }
         this.completed = { path, diagram };
-        toast(t('editor.file.results', { path: response.result }));
+        const saved = t('editor.file.results', { path: response.result });
+        toast(response.warning ? saved + ' ' + response.warning : saved, !!response.warning);
       } else if (!fromQueue) toast(t('editor.file.saved'));
     } catch (error) {
       this.reportError((error as Error).message, this.running);

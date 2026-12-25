@@ -15,6 +15,10 @@ class _LiquidFlow(sp.Function):
     """
 
 
+class _LiquidBulk(sp.Function):
+    """Effective isothermal bulk modulus at the local gauge pressure."""
+
+
 def _clip(x, lo=0, hi=1):
     return lo + ((x-lo) + sp.Abs(x-lo) - (x-hi) - sp.Abs(x-hi))/2
 
@@ -29,10 +33,19 @@ def _meter(dp, pilot, low, high):
     return _LiquidFlow(dp, pilot, 1, low, high, 0)
 
 
-def _wall(block, dp, length):
+def _wall(block, p1, p2, length, shared):
     # Hagen-Poiseuille at low Re, Darcy-Weisbach at high Re.
-    return _LiquidFlow(dp, 0, 2, 128*block.viscosity*length/(sp.pi*block.D**4),
-                       8*block.density*length/(sp.pi**2*block.D**5), block.roughness/block.D)
+    linear = 128*length/(sp.pi*block.D**4)
+    quadratic = 8*length/(sp.pi**2*block.D**5)
+    if shared:
+        return _LiquidFlow(p1-p2, (p1+p2)/2, 7, linear, quadratic, block.roughness/block.D)
+    return _LiquidFlow(p1-p2, 0, 2, linear*block.viscosity, quadratic*block.density, block.roughness/block.D)
+
+
+def _orifice(block, p, forward, reverse, shared):
+    if shared:
+        return _LiquidFlow(p["A"]-p["B"], (p["A"]+p["B"])/2, 8, forward, reverse, 0)
+    return _LiquidFlow(p["A"]-p["B"], 0, 3, forward, reverse, 0)/sp.sqrt(block.density)
 
 
 def _directional(b, p, path):
@@ -119,8 +132,14 @@ def _directional(b, p, path):
     edge("A", tank, minus)
 
 
-def _liquid_laws(b, p, path, store, rate, flow):
+def _liquid_laws(b, p, path, store, rate, flow, config):
     """Return the force/torque entering the mechanical flange, if any."""
+    shared = config is not None
+    atmosphere = config.get("atmospheric_pressure", 101325) if shared else 101325
+
+    def bulk(pressure):
+        return _LiquidBulk(pressure) if shared else b.bulkModulus
+
     k = b._kind
     if hasattr(b, "motion"):
         x, v = b.motion
@@ -132,40 +151,41 @@ def _liquid_laws(b, p, path, store, rate, flow):
              "CircuitTank", "VolumeOpen", "OpenCircuit"):
         return  # Pressure boundaries absorb the node imbalance. OpenCircuit is plugged.
     if k in ("VolumeClosed", "NJunction"):
-        store(b.A, b.V/b.bulkModulus)
+        store(b.A, b.V/bulk(p["A"]))
     elif k == "Accumulator":
         # Polytropic gas uses absolute pressure. Below precharge only the
         # residual liquid is compressed, until the gas starts to displace.
-        pa = p["A"] + 101325
-        pre = b.precharge + 101325
+        pa = p["A"] + atmosphere
+        pre = b.precharge + atmosphere
         gas_pressure = (pa + pre + sp.Abs(pa-pre))/2
         gas = b.gasVolume*(pre/gas_pressure)**(1/b.exponent)
         compliance = sp.Piecewise((gas/(b.exponent*gas_pressure), pa >= pre), (0, True))
-        store(b.A, b.gasVolume/b.bulkModulus + compliance)
+        store(b.A, b.gasVolume/bulk(p["A"]) + compliance)
     elif k == "LaminarRestriction":
         # Keep the pressure argument even at zero opening. The controller
         # can close or reopen this branch during the simulation.
-        conductance = b.opening*sp.pi*b.D**4/(128*b.viscosity*b.L)
-        path("A", "B", _LiquidFlow(dp, 0, 6, conductance, 0, 0))
+        conductance = b.opening*sp.pi*b.D**4/(128*b.L)
+        if shared:
+            path("A", "B", _LiquidFlow(dp, (p["A"]+p["B"])/2, 9, conductance, 0, 0))
+        else:
+            path("A", "B", _LiquidFlow(dp, 0, 6, conductance/b.viscosity, 0, 0))
     elif k in ("LineNoVolume", "WallFriction"):
-        path("A", "B", _wall(b, dp, b.L))
+        path("A", "B", _wall(b, p["A"], p["B"], b.L, shared))
     elif k == "Line":
-        left = _wall(b, p["A"] - b.pMid, b.L/2)
-        right = _wall(b, p["B"] - b.pMid, b.L/2)
+        left = _wall(b, p["A"], b.pMid, b.L/2, shared)
+        right = _wall(b, p["B"], b.pMid, b.L/2, shared)
         flow[b.A], flow[b.B] = left, right
-        rate(b.pMid, (left+right)*b.bulkModulus/(sp.pi*b.D**2*b.L/4))
+        rate(b.pMid, (left+right)*bulk(b.pMid)/(sp.pi*b.D**2*b.L/4))
     elif k == "SharpEdgedOrifice":
         area = sp.pi*b.D**2/4
-        path("A", "B", b.Cd*area*sp.sqrt(2/b.density)*
-             _LiquidFlow(dp, 0, 3, b.opening, b.opening*b.reverseRatio, 0))
+        path("A", "B", b.Cd*area*sp.sqrt(2)*_orifice(b, p, b.opening, b.opening*b.reverseRatio, shared))
     elif k in ("GenericPressureLoss", "SuddenExpansion"):
         if k == "SuddenExpansion":
             ratio = 1 - (b.D_a/b.D_b)**2
             forward, reverse = 1/ratio, sp.sqrt(2)/ratio**sp.Rational(3, 8)
         else:
             forward, reverse = 1/sp.sqrt(b.zeta1), (b.D_b/b.D_a)**2/sp.sqrt(b.zeta2)
-        path("A", "B", sp.pi*b.D_a**2/4*sp.sqrt(2/b.density)*
-             _LiquidFlow(dp, 0, 3, forward, reverse, 0))
+        path("A", "B", sp.pi*b.D_a**2/4*sp.sqrt(2)*_orifice(b, p, forward, reverse, shared))
     elif k in ("CheckValve", "ReliefValve", "Anticavitation_ReliefValve"):
         path("A", "B", b.q_nom/sp.sqrt(b.dp_open)*_meter(dp, dp, b.dp_crack, b.dp_open))
         if k == "Anticavitation_ReliefValve":
@@ -192,17 +212,17 @@ def _liquid_laws(b, p, path, store, rate, flow):
         volume = b.V_precharge + b.A_piston*x
         minimum = b.V_precharge/1000
         volume = (volume + minimum + sp.Abs(volume-minimum))/2
-        return -b.A_piston*((b.p_precharge+101325)*(b.V_precharge/volume)**b.exponent-101325)
+        return -b.A_piston*((b.p_precharge+atmosphere)*(b.V_precharge/volume)**b.exponent-atmosphere)
     elif k == "FluidPower2MechTrans":
         flow[b.A] = b.A_piston*v
-        store(b.A, (b.deadVolume+b.A_piston*(x+sp.Abs(x))/2)/b.bulkModulus)
+        store(b.A, (b.deadVolume+b.A_piston*(x+sp.Abs(x))/2)/bulk(p["A"]))
         return -p["A"]*b.A_piston
     elif k == "DoubleActingCylinder":
         head = sp.pi*b.boreDiameter**2/4
         rod = head - sp.pi*b.rodDiameter**2/4
         length = _clip(x, 0, b.strokeLength)
-        store(b.A, (b.deadVolume + head*length)/b.bulkModulus)
-        store(b.B, (b.deadVolume + rod*(b.strokeLength-length))/b.bulkModulus)
+        store(b.A, (b.deadVolume + head*length)/bulk(p["A"]))
+        store(b.B, (b.deadVolume + rod*(b.strokeLength-length))/bulk(p["B"]))
         flow[b.A], flow[b.B] = head*v, -rod*v
         path("A", "B", b.leakage*dp)
         # Unilateral damping acts only on approach at each end stop.
@@ -228,7 +248,7 @@ def _liquid_laws(b, p, path, store, rate, flow):
         return shaft*dp + getattr(b, "d", 0)*v
 
 
-def _liquid_network(blocks):
+def _liquid_network(blocks, config):
     """One pressure per connected node, with parallel compliances added."""
     from collections import defaultdict
 
@@ -287,7 +307,7 @@ def _liquid_network(blocks):
             flow[b.liquid_ports[z]] -= q
 
         p = {key: pressure[pin.node] for key, pin in b.liquid_ports.items()}
-        effort = _liquid_laws(b, p, path, capacities.__setitem__, rate, flow)
+        effort = _liquid_laws(b, p, path, capacities.__setitem__, rate, flow, config)
         if b.pins:
             efforts[b.p.flow] = effort
 

@@ -411,7 +411,10 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .position, .initial { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px }
 .initial-note { color: var(--muted); font-size: 12px; line-height: 1.65; margin-top: 10px }
 .liquid-preview { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line) }
-.liquid-preview #liquid-properties { font-size: 12px; color: var(--muted); line-height: 1.5 }
+#isothermal-advanced { margin-top: 12px; font-size: 13px }
+#isothermal-advanced summary { cursor: pointer; color: var(--blue); font-weight: 500 }
+#isothermal-advanced[open] summary { margin-bottom: 12px }
+.liquid-preview [aria-live] { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.5 }
 .liquid-preview dl {
   display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 7px 8px;
   margin: 10px 0 0;

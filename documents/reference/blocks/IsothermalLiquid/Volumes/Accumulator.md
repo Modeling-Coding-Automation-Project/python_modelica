@@ -21,6 +21,8 @@
 | `exponent` | ポリトロープ指数 | — | 1 | 正 |
 | `bulkModulus` | 体積弾性率 | Pa | 1500000000.0 | 正 |
 
+密度・粘度・体積弾性率の入力と Read・Write はブロックごとに指定する場合に有効です。[共通の液体](../../../../guides/isothermal-liquid.md#液体の選択)を選ぶと圧力に応じて物性値を計算します。
+
 ## 記録する物理量と初期値
 
 | 変数 | 意味 | 内部単位 | 初期値の既定値 |
@@ -32,7 +34,7 @@
 
 ## 内部の物理方程式
 
-ガスの計算には絶対圧力 $P=p_A+101325$、$P_0=\mathrm{precharge}+101325$ [Pa] を使います。封入時の体積を $V_0$（`gasVolume`）、指数を $n$（`exponent`）、液体の体積弾性率を $K$（`bulkModulus`）とします。
+ガスの計算には絶対圧力 $P=p_A+P_{\rm atm}$、$P_0=\mathrm{precharge}+P_{\rm atm}$ [Pa] を使います。$P_{\rm atm}$ は等温液体の大気圧（既定 101,325 Pa）です。封入時の体積を $V_0$（`gasVolume`）、指数を $n$（`exponent`）、液体の体積弾性率を $K$ とします。
 
 $$
 V_g=V_0\left(\frac{P_0}{\max(P,P_0)}\right)^{1/n},\qquad

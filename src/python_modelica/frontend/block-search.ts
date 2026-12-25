@@ -74,7 +74,7 @@ export class BlockSearch {
       const name = query.includes('.') ? qualifiedName : block.name;
       let match = name.toLowerCase().includes(query);
       const params = (catalog.get(block.type)?.parameters ?? []).map(({ name, unit, displayUnit, default: fallback }) => {
-        if (name === 'viscosity' && model.usesLiquidViscosity(block)) return '';
+        if (model.usesLiquidProperty(block, name)) return '';
         const value = block.parameters[name] ?? fallback;
         const { shown } = displayQuantity(value, unit, displayUnit);
         if (String(value).includes(query) || String(shown).includes(query)) match = true;

@@ -15,15 +15,18 @@ class RunProgress:
         self.path = path
         self._next = 0.0
 
-    def report(self, completed: int, total: int) -> None:
+    def report(self, completed: int, total: int, *, warning: str | None = None) -> None:
         now = monotonic()
         if completed != total and now < self._next:
             return
         # Sample more often than the one-second UI timer so it gets a fresh count.
         self._next = now + 0.2
         temporary = self.path.with_suffix(".tmp")
+        snapshot = {"completed": completed, "total": total}
+        if warning:
+            snapshot["warning"] = warning
         try:
-            temporary.write_text(json.dumps({"completed": completed, "total": total}), encoding="ascii")
+            temporary.write_text(json.dumps(snapshot), encoding="ascii")
             temporary.replace(self.path)
         except OSError:
             # A progress update must never interrupt the simulation.

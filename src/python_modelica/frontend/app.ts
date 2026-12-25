@@ -278,7 +278,7 @@ document.addEventListener('keydown', e => {
   if (key === 'l' && (e.shiftKey || e.altKey)) return;
   if (key === ' ' && !ctrl && !e.altKey) {
     if (e.target instanceof HTMLElement && e.target.matches(
-      '#run, .panel-toggle, .library-actions button, [aria-haspopup=dialog], #block-search button, #subsystem-up, [data-action=group], [data-action=enter-subsystem]')) return;
+      '#run, #inspector summary, .panel-toggle, .library-actions button, [aria-haspopup=dialog], #block-search button, #subsystem-up, [data-action=group], [data-action=enter-subsystem]')) return;
     e.preventDefault();
     if (!e.repeat) view.pressSpace();
     return;

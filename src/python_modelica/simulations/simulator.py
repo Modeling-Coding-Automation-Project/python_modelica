@@ -180,6 +180,8 @@ class PhysicalSimulator:
     phasor_frequency: float | None = None
     _mechanism = None
     _coupling = None
+    _liquid_pressures = ()
+    _simulation_warning = None
 
     def _init_multibody(self, parts, *, gravity, method, coefficients):
         from .multibody import MultibodySystem
@@ -294,6 +296,11 @@ class PhysicalSimulator:
             for name, value in self._mechanism.observations().items():
                 setattr(self, name, value)
         self._update_outputs()
+        if self._liquid_pressures and self._simulation_warning is None:
+            # Check converged pressures, never the trial values visited by
+            # the nonlinear solver or an interpolated logging sample.
+            lowest = min(getattr(self, key) for key in self._liquid_pressures)
+            self._simulation_warning = self._liquid.check_pressure(lowest)
         if self.motor_specs:
             speeds = [getattr(self, name + "_w") for name, *_ in self.motor_specs]
             if speeds != self._motor_speed:

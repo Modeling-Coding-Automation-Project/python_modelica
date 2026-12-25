@@ -16,7 +16,7 @@ from werkzeug.serving import make_server
 
 from .editor import EditorBridge, create_editor_blueprint
 from .blocks.refrigerants import fluid_options
-from .blocks import thermal_liquid_properties
+from .blocks import isothermal_liquid_properties, thermal_liquid_properties
 from .blocks.electrical import CATALOG, KEYWORDS, PORT, SUBSYSTEM, validate_diagram
 from .i18n import COOKIE, DEFAULT, current_language, language, messages, tr
 from .libraries import load_diagram
@@ -124,10 +124,20 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
         return render_template("index.html", config={
             "catalog": [*CATALOG, PORT, SUBSYSTEM], "keywords": sorted(KEYWORDS),
             "twoPhaseFluids": fluid_options(),
+            "isothermalLiquidFluids": isothermal_liquid_properties.fluid_options(),
             "thermalLiquidFluids": thermal_liquid_properties.fluid_options(),
             "examples": examples, "settings": DEFAULT_SETTINGS, "maxBytes": MAX_DIAGRAM_BYTES,
             "viewerPort": viewer_port, "mechanismPort": mechanism_port, "desktop": desktop,
         })
+
+    @app.post("/api/isothermal-liquid/properties")
+    def isothermal_liquid_preview():
+        try:
+            data = check_fields(request.get_json(silent=True), {"config", "pressure"}, tr("server.settings"))
+            fluid = isothermal_liquid_properties.get_fluid(data["config"])
+            return fluid.preview(data["pressure"])
+        except ValueError as error:
+            return {"error": str(error)}, 400
 
     @app.post("/api/thermal-liquid/properties")
     def thermal_liquid_preview():

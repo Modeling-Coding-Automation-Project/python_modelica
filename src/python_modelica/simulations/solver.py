@@ -17,6 +17,7 @@ from sympy.printing.numpy import NumPyPrinter
 from sympy.solvers.solveset import NonlinearError
 
 from ..blocks import power, thermal_liquid, two_phase
+from ..blocks import liquid as isothermal
 from ..blocks.two_phase_flow import two_phase_functions
 from ..blocks.diode import ideal_diode_gap, ideal_diode_pair, zener_current
 from ..blocks.diode_symbolic import (
@@ -25,7 +26,7 @@ from ..blocks.diode_symbolic import (
 )
 from ..blocks.electrical import AC_MOTOR_MEASUREMENTS, COMPONENTS, validate_diagram, validate_parameters
 from ..blocks.igbt import igbt_current, semiconductor_gaps
-from ..blocks.liquid_flow import liquid_balance, liquid_flow
+from ..blocks.liquid_flow import liquid_balance, liquid_flow, liquid_functions
 from ..blocks.liquid_symbolic import is_liquid_pressure, isolate_liquid
 from ..blocks.thyristor import thyristor_current, thyristor_gate, thyristor_rate
 from ..blocks.multibody import INTERFACES, VARIABLES as FRAME_VARIABLES, interface_joint
@@ -575,6 +576,14 @@ def _thermal_liquid_args(settings):
     return settings.thermal_liquid_fluid, settings.thermal_liquid_concentration, settings.thermal_liquid_basis
 
 
+def _liquid_pressures(parameters, settings):
+    """Only the isothermal ports and internal pipe pressures use this limit."""
+    if not settings.isothermal_liquid:
+        return ()
+    return tuple(f"{name}_{key}" for name, _, kind, _ in _parameter_fields(parameters)
+                 for key, unit in isothermal.SIGNALS.get(kind, {}).items() if unit == "Pa")
+
+
 def _compile(equations, parameters, ports, motors, settings):
     values, initial = _parameter_values(parameters, settings)
     states, rates, outputs, start, _, drives, _ = _explicit(equations, values, initial, ports=ports, motors=motors)
@@ -593,6 +602,11 @@ def _compile(equations, parameters, ports, motors, settings):
                 "_IdealDiodeGap": ideal_diode_gap, "_IdealDiodePair": ideal_diode_pair,
                 "_RadiationTemperatures": radiation_temperatures, "_TemperatureAt": getitem}, "numpy"]
 
+    pressures = _liquid_pressures(parameters, settings)
+    fluid = None
+    if pressures:
+        fluid, flow, balance = liquid_functions(settings.isothermal_liquid)
+        modules[0].update(_LiquidBulk=fluid.bulk_modulus, _LiquidFlow=flow, _LiquidBalance=balance)
     if any(kind in thermal_liquid.PORTS for _, _, kind, _ in _parameter_fields(parameters)):
         liquid = thermal_liquid.ThermalLiquidNetwork(*_thermal_liquid_args(settings))
         modules[0].update(_TLStreams=liquid.streams, _TLAt=getitem,
@@ -619,7 +633,7 @@ def _compile(equations, parameters, ports, motors, settings):
     evaluators = [(stride, tuple(group), compile_numpy(group.values()))
                   for stride, group in _output_groups(outputs, plan)]
     return (names, start, compile_numpy(rates, clocks), output_names, evaluators,
-            delays, drive, pulses, interface, coordinates, plan, grouped)
+            delays, drive, pulses, interface, coordinates, plan, grouped, fluid, pressures)
 
 
 def _adaptive(settings):
@@ -657,12 +671,15 @@ def _integrate(time, start, rhs, method, delays, drive, pulses):
 
 def _solve_coupled(parameters, settings, method, ports, motors, compiled):
     """Use the same stage and sampling logic for lambdified and generated equations."""
-    names, start, rhs, outputs, evaluators, delays, drive, pulses, interface, coordinates, plan, grouped = compiled
+    (names, start, rhs, outputs, evaluators, delays, drive, pulses, interface, coordinates,
+     plan, grouped, fluid, pressures) = compiled
 
     class Model(PhysicalSimulator):
         def __init__(self):
             self.state_names = tuple(names)
             self.output_names = tuple(outputs)
+            self._liquid = fluid
+            self._liquid_pressures = pressures
             self.delays = tuple((f"_held{i}", line.steps) for i, line in enumerate(delays))
             self.motor_specs = motors
             self.interface_coordinates = coordinates
@@ -734,12 +751,14 @@ class SympyPhiscalSolver:
             if ports or motors or callable(method) or settings.domain_time_steps:
                 return _solve_coupled(parameters, settings, method, ports, motors, compiled)
             time = sample_times(0., settings.end_time, settings.time_step)
-            names, start, rhs, _, evaluators, delays, drive, pulses, *_ = compiled
+            names, start, rhs, _, evaluators, delays, drive, pulses, *_, fluid, pressures = compiled
             states, history = _integrate(time, start, rhs, method, delays, drive, pulses)
             variables = dict(zip(names, states))
             for _, keys, evaluate in evaluators:
                 for name, value in zip(keys, evaluate(time, *states, *history), strict=True):
                     variables[name] = np.broadcast_to(np.asarray(value, dtype=float), time.shape).copy()
+            if pressures:
+                fluid.check_pressure(min(np.min(variables[key]) for key in pressures))
             parts = _multibody_parts(parameters)
             if parts:
                 from .multibody import MultibodySystem
@@ -838,6 +857,7 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
         "_TLStreams": "thermal_liquid.streams", "_TLCapacity": "thermal_liquid.fluid.capacity",
         "_TLViscosity": "thermal_liquid.viscosity",
         "_LiquidFlow": "liquid_flow", "_LiquidBalance": "liquid_balance",
+        "_LiquidBulk": "isothermal_liquid.bulk_modulus",
         "_ComparatorInput": "comparator_input",
         "_IGBTCurrent": "igbt_current", "_SwitchingGaps": "semiconductor_gaps",
         "_ZenerCurrent": "zener_current",
@@ -1062,6 +1082,9 @@ def _required_nonzero(controller, equations, values, initial, expressions, ports
 
 def _simulator_source(folder: Path, model, settings: SimulationSettings, signature: str,
                       controller: ControllerSpec | None = None) -> str:
+    if hasattr(model, "isothermal_liquid"):
+        # run.py also accepts settings edited directly in diagram.json.
+        model.isothermal_liquid = settings.isothermal_liquid
     equations = model.generate()
     values, initial = _parameter_values(model.parameters, settings)
     ports = _interfaces(model.parameters)
@@ -1163,6 +1186,8 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         delays=delays, delay_temps=delay_temps, delay_inputs=inputs,
         radiation=any(expr.has(_RadiationTemperatures) for expr in expressions),
         liquid=bool({"_LiquidFlow", "_LiquidBalance"} & functions),
+        isothermal_liquid=repr(settings.isothermal_liquid),
+        liquid_pressures=_liquid_pressures(model.parameters, settings),
         thermal_liquid_args=repr(_thermal_liquid_args(settings)) if "_TLStreams" in functions else None,
         two_phase_fluid=repr(settings.two_phase_fluid) if "_TPNetwork" in functions else None,
         fixed_zeros=tuple(p.name for p in fixed), diode_functions=diode_functions,

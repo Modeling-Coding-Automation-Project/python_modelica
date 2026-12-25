@@ -32,6 +32,8 @@
 
 組み合わせの条件は `rodDiameter < boreDiameter` です。
 
+密度・粘度・体積弾性率の入力と Read・Write はブロックごとに指定する場合に有効です。[共通の液体](../../../../guides/isothermal-liquid.md#液体の選択)を選ぶと圧力に応じて物性値を計算します。
+
 ## 記録する物理量と初期値
 
 | 変数 | 意味 | 内部単位 | 初期値の既定値 |
@@ -52,11 +54,11 @@
 
 内径 `boreDiameter` を $D$、ロッド径 `rodDiameter` を $d$ とします。ピストン側・ロッド側の有効面積は $A_1=\pi D^2/4$、$A_2=\pi(D^2-d^2)/4$ です。ストローク長 $L$、死容積 $V_0$、$s_c=\min(L,\max(0,s))$ に対して $V_A=V_0+A_1s_c,\ V_B=V_0+A_2(L-s_c)$ とします。
 
-体積弾性率 $K$（`bulkModulus`）、室間漏れ $q_l=\mathrm{leakage}\,(p_A-p_B)$、速度 $v=\dot s$ に対し、
+両室の体積弾性率を $K_A,K_B$ とします。ブロックごとに指定する場合は両室に `bulkModulus` を使い、共通の液体を選んだ場合は各室の圧力で計算します。室間漏れ $q_l=\mathrm{leakage}\,(p_A-p_B)$、速度 $v=\dot s$ に対し、
 
 $$
-q_A=A_1 v+q_l+\frac{V_A}{K}\dot p_A,\qquad
-q_B=-A_2 v-q_l+\frac{V_B}{K}\dot p_B .
+q_A=A_1 v+q_l+\frac{V_A}{K_A}\dot p_A,\qquad
+q_B=-A_2 v-q_l+\frac{V_B}{K_B}\dot p_B .
 $$
 
 機械端子 p から受ける力は $f=m\dot v+bv+k(s-s_c)+F_d-A_1p_A+A_2p_B$ です。$m,b,k$ は順に `pistonMass`、`damping`、`stopStiffness` です。下端で $s\leq0,\ v<0$ または上端で $s\geq L,\ v>0$ のときだけ $F_d=\mathrm{stopDamping}\,v$ とし、ほかは 0 とします。

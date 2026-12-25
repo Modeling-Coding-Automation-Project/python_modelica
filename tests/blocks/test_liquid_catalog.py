@@ -96,3 +96,16 @@ def test_liquid_writes_validate_new_limits_together_before_applying(tmp_path, up
     with pytest.raises(ValueError, match="dp_crack.*dp_open"):
         controller.apply(sim, sim.time)
     assert vars(sim) == previous
+
+
+@pytest.mark.parametrize("key", ["viscosity", "density", "bulkModulus"])
+@pytest.mark.parametrize("direction", ["read", "write"])
+def test_shared_liquid_cannot_bind_manual_properties(direction, key):
+    diagram = circuit("Pipe1", "TLPipe1")
+    diagram["settings"]["isothermal_liquid"] = {"fluid": "Water"}
+    pipe, other = diagram["blocks"]
+    other["controller"] = {direction: ["viscosity"]}
+    assert validate_diagram(diagram) is diagram
+    pipe["controller"] = {direction: [key]}
+    with pytest.raises(ValueError, match="Pipe1"):
+        validate_diagram(diagram)

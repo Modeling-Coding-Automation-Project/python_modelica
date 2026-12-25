@@ -141,7 +141,10 @@ def record(simulator, progress: RunProgress | None = None) -> SimulationResult:
                 values[cursor] = getattr(simulator, name)
             cursor += 1
         if progress is not None:
-            progress.report(index, simulator.step_count)
+            if index == simulator.step_count and simulator._simulation_warning:
+                progress.report(index, simulator.step_count, warning=simulator._simulation_warning)
+            else:
+                progress.report(index, simulator.step_count)
     return SimulationResult(time, variables)
 
 

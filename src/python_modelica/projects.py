@@ -410,6 +410,10 @@ class ProjectStore:
             if staged.is_symlink() or not staged.is_file():
                 raise SimulationError(tr("server.resultMissing", file=_RESULT))
             staged.replace(folder / _RESULT)
+            # Report a model warning without forwarding arbitrary controller output.
+            progress = active.progress.read()
+            if isinstance(progress, dict) and isinstance(progress.get("warning"), str):
+                return {"result": _RESULT, "warning": progress["warning"]}
             return {"result": _RESULT}
 
 

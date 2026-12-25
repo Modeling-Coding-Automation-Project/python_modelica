@@ -668,6 +668,9 @@ class DiagramToSympyPhysical:
     t = t
 
     def __init__(self):
+{% if liquid %}
+        self.isothermal_liquid = {{ isothermal_liquid }}
+{% endif %}
         self.parameters = {{ groups[-1].parameter_class }}()
         self.components = {{ groups[-1].class_name }}()
         self.blocks = {
@@ -745,7 +748,7 @@ class DiagramToSympyPhysical:
 {% for part in liquid %}
             self.components.{{ part.path }},
 {% endfor %}
-        ])
+        ], self.isothermal_liquid)
 {% endif %}
 {% if power %}
         power_variables, power_states = [], []
