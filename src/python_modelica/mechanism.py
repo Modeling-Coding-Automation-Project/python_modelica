@@ -69,6 +69,8 @@ def _preview(data, diagram, meshes):
                for p in parts if p["domain"] == "multibody" or p["type"] in INTERFACES]
     if not spatial:
         return None
+    # Keep hidden bodies in the same order as their pose tracks and contact proxies.
+    hidden = {b["name"] for b in physical_blocks(diagram) if not b.get("visible", True)}
     try:
         gravity = diagram["settings"].get("gravity", DEFAULT_GRAVITY)
         system = MultibodySystem(spatial, gravity, preview=True)
@@ -99,6 +101,7 @@ def _preview(data, diagram, meshes):
             position, orientation = pose.position.tolist(), pose.quaternion.tolist()
         data["bodies"].append({
             "name": name, "shape": SHAPES[p["shape"]],
+            "visible": name not in hidden,
             "size": [p["length" + axis] for axis in "XYZ"],
             "color": [int(p[key]) for key in ("red", "green", "blue")],
             "position": position, "quaternion": orientation,

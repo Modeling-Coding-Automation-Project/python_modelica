@@ -18,6 +18,7 @@ export interface Block extends Point {
   commented?: boolean;
   parameters: Record<string, number>;
   mesh?: string;
+  visible?: boolean;
   initial?: Record<string, number>;
   controller?: { read?: string[]; write?: string[] };
   diagram?: Diagram;

@@ -42,6 +42,7 @@
   "server.shapeCode": {"ja": "{name} の形状は直方体 (0)、円筒 (1)、球 (2)、インポート (3) から選んでください。", "en": "Choose box (0), cylinder (1), sphere (2) or import (3) for {name}."},
   "server.meshPath": {"ja": "3D モデルはプロジェクト内の .obj、.stl、.fbx、.glb ファイルを相対パスで指定してください。", "en": "Enter a project-relative path to an .obj, .stl, .fbx or .glb model file."},
   "server.meshShape": {"ja": "{name} の形状を「インポート」にしてからファイルを指定してください。", "en": "Select Import for {name} before setting its model file."},
+  "server.bodyVisible": {"ja": "{name} の初期表示 visible には true または false を使用してください。", "en": "Set visible to true or false for {name}."},
   "server.meshMissing": {"ja": "3D モデル {name} が見つかりません。プロジェクト内の相対パスを確認してください。", "en": "3D model {name} was not found. Check its path relative to the project."},
   "server.meshFile": {"ja": "3D モデル {name} を読み込めません。ファイル形式と形状を確認してください。上限は 64 MiB、三角形 100 万枚です。", "en": "Could not read 3D model {name}. Check the format and geometry. The limits are 64 MiB and one million triangles."},
   "server.meshDependency": {"ja": "3D モデルの読み込みには assimp_py が必要です。", "en": "Importing a 3D model requires assimp_py."},

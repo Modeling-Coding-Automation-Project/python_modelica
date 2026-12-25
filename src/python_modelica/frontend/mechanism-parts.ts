@@ -111,6 +111,7 @@ export class PartsPane {
     // Details are shown in reverse selection order. Put new bodies below any
     // existing selection, leaving previously hidden bodies unchecked on save.
     for (const body of [...bodies].reverse()) {
+      if (body.visible === false) continue;
       const previous = this.items.get(body.name);
       if (!keep || !previous || !('shape' in previous)) this.checked.add(body.name);
     }

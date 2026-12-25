@@ -126,6 +126,14 @@ def test_body_parameters(field, value):
         validate_diagram(data)
 
 
+def test_initial_visibility_is_a_body_only_boolean():
+    for kind, value in [("Body1", 0), ("Body1", "false"), ("Body1", None), ("Fixed1", False)]:
+        data = circuit(kind)
+        data["blocks"][0]["visible"] = value
+        with pytest.raises(ValueError):
+            validate_diagram(data)
+
+
 def test_commented_bodies_are_absent_from_preview_and_discovery(tmp_path):
     data = circuit("Body1", "Body2")
     data["blocks"][0]["commented"] = True

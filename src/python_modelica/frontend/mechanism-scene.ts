@@ -11,6 +11,7 @@ interface Part {
 
 export interface Body extends Part {
   shape: 'box' | 'cylinder' | 'sphere' | 'import';
+  visible?: boolean;
   size: Vec;
   color: Vec;
   // A mesh retains its file origin. The bounding box may be far from it.

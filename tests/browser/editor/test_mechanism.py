@@ -151,6 +151,41 @@ def test_body_checkboxes_hide_solids_and_contact_outlines_and_skip_picking(page,
     expect(page.locator("#pose strong")).to_have_text("Body1")
 
 
+def test_hidden_roller_can_be_shown_through_playback_and_defaults_off_on_reopen(page, server):
+    root, _, _, url = server
+    path = "rollers"
+    roller = circuit("Body1")
+    del roller["settings"]
+    roller["blocks"][0].update(name="Roller", visible=False)
+    roller["blocks"][0]["parameters"]["shape"] = 1
+    data = circuit("Body2")
+    data["blocks"].append(dict(id="Track", name="Track", type="Subsystem", parameters={}, diagram=roller,
+                               x=200, y=0, rotation=0))
+    data["settings"].update(time_step=.01, end_time=.1)
+    ProjectStore(root).create("", path, data)
+    file_command(page, "open")
+    page.locator("#folders button", has_text=path).dblclick()
+    expect(page.locator("#dialog")).not_to_be_visible()
+    with page.expect_response(lambda r: r.url.endswith("/api/projects") and r.request.method == "PUT") as saved:
+        page.keyboard.press("Control+s")
+    assert saved.value.ok
+
+    page.goto(url + "?path=" + path)
+    box = page.locator('input[value="Track.Roller"]')
+    expect(page.locator('#body-list input[value="Body2"]')).to_be_checked()
+    expect(box).not_to_be_checked()
+    box.check()
+    expect(page.locator("#pose strong")).to_have_text("Track.Roller")
+    runner.run(root / path)
+    expect(page.locator("#play")).to_be_enabled()
+    expect(box).to_be_checked()
+    page.locator("#seek").fill("0.1")
+    expect(page.locator("#pose .position")).to_contain_text("-0.0490")
+    page.reload()
+    expect(page.locator("#play")).to_be_enabled()
+    expect(box).not_to_be_checked()
+
+
 def test_ellipsoid_picking_and_framing_use_rotated_diameters(page):
     center, picked, distance = page.evaluate("""async () => {
         const {Camera, poses} = await import('/static/build/mechanism-scene.js');

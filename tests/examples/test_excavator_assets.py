@@ -23,7 +23,10 @@ def test_excavator_copies_all_parts_and_reuses_decoded_geometry(tmp_path, monkey
     for part in parts:
         assert (folder / part).read_bytes() == (exports / part.name).read_bytes()
 
-    # The viewer describes all 20 bodies, then downloads their vertices separately.
+    # Both track assemblies use the same saved library, with independent joints.
+    assert (folder / "RollerDrive/diagram.json").is_file()
+    assert store.load("dig")["diagram"] == example
+    # The viewer describes the bodies, then downloads the 20 imported meshes separately.
     # Only the first pass should parse the project files.
     imports = Counter()
     original = meshes._import
@@ -35,6 +38,11 @@ def test_excavator_copies_all_parts_and_reuses_decoded_geometry(tmp_path, monkey
     monkeypatch.setattr(meshes, "_import", record)
     viewer = create_mechanism_app(store, build=False).test_client()
     scene = viewer.get("/api/mechanism?path=dig").get_json()
+    rollers = {f"Chassis.Rollers_{side}.Roller{i}" for side in "LR" for i in range(1, 6)}
+    assert {b["name"] for b in scene["bodies"] if not b["visible"]} == rollers
+    assert {b["name"] for b in scene["bodies"] if b["shape"] == "cylinder"} == rollers
+    contacts = {scene["bodies"][proxy["body"]]["name"] for proxy in scene["proxies"]}
+    assert contacts == rollers | {"Bucket.Bucket", "Ground.Floor"}
     urls = [b["mesh"] for b in scene["bodies"] if b["shape"] == "import"]
     assert len(set(urls)) == 20
     for url in urls:

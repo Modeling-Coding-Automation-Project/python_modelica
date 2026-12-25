@@ -548,7 +548,7 @@ def _validate_block(block, used_ids, names, fluid):
         check_fields(block, required, tr("server.block"), optional=flags | {"domain"})
     else:
         if kind == "Body":
-            flags.add("mesh")
+            flags.update(("mesh", "visible"))
         check_fields(block, required, tr("server.block"), optional=flags | {"initial", "controller"})
     if type(block.get("flipped", False)) is not bool:
         raise ValueError(tr("server.flipped"))
@@ -572,6 +572,8 @@ def _validate_block(block, used_ids, names, fluid):
         return
     validate_parameters(kind, name, block["parameters"], two_phase_fluid=fluid)
     if kind == "Body":
+        if type(block.get("visible", True)) is not bool:
+            raise ValueError(tr("server.bodyVisible", name=name))
         if block["parameters"]["shape"] == 3:
             mesh_key(block.get("mesh"))
         elif "mesh" in block:

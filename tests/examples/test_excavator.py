@@ -5,17 +5,17 @@ from numpy.testing import assert_allclose
 from scipy.spatial.transform import Rotation
 
 from src.python_modelica.app import _load_example
-from src.python_modelica.meshes import mesh_blocks
+from src.python_modelica.blocks.electrical import physical_blocks
 from src.python_modelica.projects import ProjectStore
 from src.python_modelica.simulations import runner
 
 
-def test_excavator_digs_lifts_slews_dumps_and_returns(tmp_path):
+def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
     diagram = _load_example("excavator")
     ProjectStore(tmp_path).create("", "dig", diagram)
     result = runner.run(tmp_path / "dig")
     t, y = result.time, result.variables
-    assert t[-1] == 31
+    assert t[-1] == 38
     assert all(np.isfinite(values).all() for values in y.values())
 
     def position(body):
@@ -45,15 +45,26 @@ def test_excavator_digs_lifts_slews_dumps_and_returns(tmp_path):
     assert_allclose(pin("Bucket.BucketLink", [.197178803, 0, -.687919617]),
                     pin("Bucket.Bucket", [.505585633, 0, .460716963]), atol=1e-6)
 
-    reach, curl, lift, dump = np.searchsorted(t, [4.5, 8.9, 11.4, 21.9])
-    # All imported parts ride on the two tracks. Only the floor is anchored.
-    weight = sum(b["parameters"]["m"] for b in mesh_blocks(diagram)) * diagram["settings"]["gravity"]
-    left, right = y["Chassis.Contact_L_fn"], y["Chassis.Contact_R_fn"]
-    assert_allclose((left + right)[[0, -1]], weight, rtol=.002)
+    reach, curl, lift, start, peak, stop, dump = np.searchsorted(t, [4.5, 8.9, 11.4, 12, 15, 18, 28.9])
+    # The two banks share a design, but support the vehicle on ten separate contacts.
+    mass = sum(b["parameters"]["m"] for b in physical_blocks(diagram)
+               if b["type"] == "Body" and b["name"] != "Ground.Floor")
+    weight = mass * diagram["settings"]["gravity"]
+    loads = {}
     for side in "LR":
-        contact = f"Chassis.Contact_{side}"
-        assert np.all(y[contact + "_fn"] > 0)
-        assert np.all(y[contact + "_gap"] > -.005)
+        bank = f"Chassis.Rollers_{side}"
+        loads[side] = sum(y[f"{bank}.Contact{i}_fn"] for i in range(1, 6))
+        for i in range(1, 6):
+            contact = f"{bank}.Contact{i}"
+            assert np.all(y[contact + "_fn"] > 0)
+            assert np.all(y[contact + "_gap"] > -.005)
+            # Friction accelerates the chassis in reverse, then brakes it.
+            assert y[contact + "_fx"][start:peak].mean() < -1000
+            assert y[contact + "_fx"][peak:stop].mean() > 1000
+            assert_allclose(y[f"{bank}.Axle{i}_w"], y[bank + ".Drive_w0"])
+            assert_allclose(y[f"{bank}.Roller{i}_wy"][peak], -1 / .62, atol=.01)
+    left, right = loads["L"], loads["R"]
+    assert_allclose((left + right)[[0, -1]], weight, rtol=.002)
     assert np.ptp(y["Chassis.Carbody_z"]) > 1e-4
     assert_allclose(y["Ground.Floor_z"], -.16)
     # Digging transfers some load to the bucket. Slewing left then shifts
@@ -67,7 +78,17 @@ def test_excavator_digs_lifts_slews_dumps_and_returns(tmp_path):
     assert y["Bucket.Bucket_x"][reach] - y["Bucket.Bucket_x"][curl] > .8
     angle = y["Bucket.BucketPin_phi"]
     assert angle[curl] - angle[reach] > .4 and angle[curl] - angle[dump] > .4
+    # Keep the raised bucket curled until the vehicle stops at the dump site.
+    chassis = position("Chassis.Carbody")
+    assert_allclose(angle[start:stop], angle[start], atol=.01)
+    assert_allclose(chassis[:start, :2], 0, atol=.01)
+    assert_allclose(chassis[stop:, 0], -3, atol=.02)
+    assert_allclose(chassis[:, 1], 0, atol=.01)
+    assert_allclose(y["Chassis.Carbody_vx"][peak], -1, atol=.02)
+    assert_allclose(y["Chassis.Carbody_vx"][stop:], 0, atol=.01)
+    assert_allclose(y["Swing.Axis_phi"][:stop], 0, atol=.01)
     assert_allclose(y["Swing.Axis_phi"], y["Swing.Motor_phi"], atol=1e-7)
     assert_allclose(y["Swing.Axis_phi"][dump], np.pi / 3, atol=.01)
     assert_allclose(y["Swing.Axis_phi"][-1], 0, atol=.01)
-    assert_allclose(position("Bucket.Bucket")[-1], position("Bucket.Bucket")[0], atol=.02)
+    relative = position("Bucket.Bucket") - chassis
+    assert_allclose(relative[-1], relative[0], atol=.02)
