@@ -85,7 +85,7 @@
         "ny": 0,
         "nz": 1,
         "timeConstant": 0,
-        "delaySteps": 1
+        "delaySteps": 0
       },
       "flipped": true
     },
@@ -169,7 +169,7 @@
         "ny": 0,
         "nz": 1,
         "timeConstant": 0,
-        "delaySteps": 1
+        "delaySteps": 0
       },
       "flipped": true
     },
@@ -253,7 +253,7 @@
         "ny": 0,
         "nz": 1,
         "timeConstant": 0,
-        "delaySteps": 1
+        "delaySteps": 0
       },
       "flipped": true
     },
@@ -337,7 +337,7 @@
         "ny": 0,
         "nz": 1,
         "timeConstant": 0,
-        "delaySteps": 1
+        "delaySteps": 0
       },
       "flipped": true
     },
@@ -421,7 +421,7 @@
         "ny": 0,
         "nz": 1,
         "timeConstant": 0,
-        "delaySteps": 1
+        "delaySteps": 0
       },
       "flipped": true
     },

@@ -22,7 +22,8 @@ def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
     slides = [b for b in blocks if b["type"] == "TranslationalMultibodyInterface"]
     assert len(axes) == 11
     assert {b["name"] for b in slides} == {"Boom.Drive.Slide", "Stick.Drive.Slide", "Bucket.Drive.Slide"}
-    assert all(b["parameters"]["delaySteps"] == 1 for b in axes + slides)
+    assert all(b["parameters"]["delaySteps"] == b["parameters"]["timeConstant"] == 0
+               for b in axes + slides)
     ProjectStore(tmp_path).create("", "dig", diagram)
     result = runner.run(tmp_path / "dig")
     t, y = result.time, result.variables
@@ -82,11 +83,11 @@ def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
             assert np.all(y[contact + "_fn"] > 0)
             assert np.all(y[contact + "_gap"] > -.005)
             assert np.hypot(y[contact + "_fx"][midpoint], y[contact + "_fy"][midpoint]) > 1000
-            # The roller follows the mechanical shaft one sample later, about
-            # the local Y axis of the moving chassis.
+            # Each roller follows its shaft at the same instant, about the
+            # local Y axis of the moving chassis.
             assert_allclose(y[f"{bank}.Axle{i}_w"], y[bank + ".Drive_w0"])
             spin = vector(f"{bank}.Roller{i}", "w") - chassis_spin
-            assert_allclose(to_chassis.apply(spin)[1:, 1], y[bank + ".Drive_w0"][:-1], atol=1e-10)
+            assert_allclose(to_chassis.apply(spin)[:, 1], y[bank + ".Drive_w0"], atol=1e-10)
         yaw = heading(f"Chassis.Track_{side}")
         assert_allclose(yaw[:start], 0, atol=.1)
         assert_allclose(yaw[start:stop], np.degrees(target_yaw[start:stop]), atol=3)
@@ -133,12 +134,17 @@ def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
     assert_allclose(velocity[slew:, :2], 0, atol=.005)
     assert_allclose(np.ptp(chassis[slew:, :2], axis=0), 0, atol=.01)
     # The upper frame slews only after stopping. Its heading is 90 + 60 degrees.
-    assert_allclose(y["Swing.Axis_phi"][:slew], 0, atol=np.deg2rad(4))
-    assert abs(y["Swing.Axis_phi"][slew]) < np.deg2rad(.1)
-    assert_allclose(y["Swing.Axis_phi"], y["Swing.Motor_phi"], atol=1e-7)
-    assert_allclose(y["Swing.Axis_phi"][(t >= 27.9) & (t <= 32.3)], np.pi / 3, atol=.01)
+    swing = y["Swing.Axis_phi"]
+    assert_allclose(swing[:slew], 0, atol=np.deg2rad(4))
+    assert abs(swing[slew]) < np.deg2rad(.1)
+    assert_allclose(swing, y["Swing.Motor_phi"], atol=1e-7)
+    # Feedback alone allows a short overshoot at each end of the slew.
+    # Bound the transient separately from the settled angle in both directions.
+    assert swing[slew:].max() < np.deg2rad(62.5)
+    assert swing[slew:].min() > np.deg2rad(-2.5)
+    assert_allclose(swing[(t >= 29.) & (t <= 32.3)], np.pi / 3, atol=.01)
     assert_allclose(heading("Swing.UpperFrame")[dump], 150, atol=.5)
-    assert_allclose(y["Swing.Axis_phi"][-1], 0, atol=.01)
+    assert_allclose(swing[t >= 40.], 0, atol=.01)
     relative = to_chassis.apply(vector("Bucket.Bucket") - chassis)
     assert_allclose(relative[-1], relative[0], atol=.02)
 
