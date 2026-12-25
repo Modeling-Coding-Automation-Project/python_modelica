@@ -163,6 +163,9 @@ class SampledMotion(CoupledMotion):
             # duplicate 1D integration when its whole group can be omitted.
             self.returned = set(np.flatnonzero(np.isclose(
                 np.einsum("ij,ji->i", self.feedback, coordinates[rows]), 1., rtol=0, atol=1e-13)))
+            # Only velocity coordinates need acceleration from the spatial
+            # solve. Keep integrating displacement from the predicted speed.
+            self.returned_speeds = {i for i in self.returned if np.any(coordinates[rows[1::2], i])}
             self.impulse = np.zeros(len(self.names))
             self.trajectories = {i: _PrescribedMotion() for i in self.velocity}
 

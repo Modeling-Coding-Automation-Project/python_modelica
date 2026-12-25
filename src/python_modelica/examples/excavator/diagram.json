@@ -1523,7 +1523,7 @@
                     "ny": 0.0,
                     "nz": 0.99721823767,
                     "timeConstant": 0,
-                    "delaySteps": 0
+                    "delaySteps": 1
                   },
                   "initial": {
                     "s": 1.1974486087
@@ -1558,7 +1558,7 @@
                     "deadVolume": 0.009,
                     "wallCompliance": 1.55e-09,
                     "pistonMass": 10,
-                    "damping": 350000,
+                    "damping": 1200000,
                     "stopStiffness": 30000000.0,
                     "stopDamping": 80000.0,
                     "leakage": 0
@@ -1583,7 +1583,7 @@
                     "deadVolume": 0.009,
                     "wallCompliance": 1.55e-09,
                     "pistonMass": 10,
-                    "damping": 350000,
+                    "damping": 1200000,
                     "stopStiffness": 30000000.0,
                     "stopDamping": 80000.0,
                     "leakage": 0
@@ -2541,7 +2541,7 @@
                     "ny": 0.0,
                     "nz": 0.207914396933,
                     "timeConstant": 0,
-                    "delaySteps": 0
+                    "delaySteps": 1
                   },
                   "initial": {
                     "s": 1.39414788207
@@ -2574,9 +2574,9 @@
                     "rodDiameter": 0.17,
                     "strokeLength": 1.5,
                     "deadVolume": 0.009,
-                    "wallCompliance": 1.55e-09,
+                    "wallCompliance": 5e-09,
                     "pistonMass": 10,
-                    "damping": 190000,
+                    "damping": 500000,
                     "stopStiffness": 30000000.0,
                     "stopDamping": 80000.0,
                     "leakage": 0
@@ -3228,7 +3228,7 @@
                     "ny": 0.0,
                     "nz": -0.636166277237,
                     "timeConstant": 0,
-                    "delaySteps": 0
+                    "delaySteps": 1
                   },
                   "initial": {
                     "s": 0.87979332516
@@ -3261,9 +3261,9 @@
                     "rodDiameter": 0.16,
                     "strokeLength": 1.0,
                     "deadVolume": 0.009,
-                    "wallCompliance": 1.55e-09,
+                    "wallCompliance": 9e-09,
                     "pistonMass": 10,
-                    "damping": 110000,
+                    "damping": 250000,
                     "stopStiffness": 30000000.0,
                     "stopDamping": 80000.0,
                     "leakage": 0
@@ -4509,5 +4509,5 @@
     "yaw": -1.5,
     "pitch": -0.7
   },
-  "controller_code": "from math import atan2, cos, pi, sin\n\ntravel_start, duration, slew_start = 12., 8., 21.4\ndistance, turn = -3., pi/2  # Signed travel [m] and change in heading [rad]\n\n# Empty-bucket cycle. Rows are time [s], cylinder strokes [m] and slew angle [rad].\nif not hasattr(self, \"path\"):\n    from scipy.interpolate import PchipInterpolator\n    home = (1.197448609, 1.394147882, .879793325, 0.)\n    self.path = PchipInterpolator(\n        [0, .3, 4.5, 5.6, 6.7, 7.8, 8.9, 11.4, slew_start, 27.9, 28.3, 31.9, 32.3, 38.8, 41],\n        [home, home,\n         (.7836, .9331, .6305, 0.),   # Reach the floor\n         (.8339, 1.0703, .6463, 0.),  # Pull in and curl along the floor\n         (.8922, 1.2130, .7092, 0.),\n         (.9453, 1.3579, .7874, 0.),\n         (.9904, 1.4663, .9402, 0.),\n         (1.1974, 1.4663, .9402, 0.),  # Lift\n         (1.1974, 1.4663, .9402, 0.),  # Hold the load while travelling\n         (1.1974, 1.4663, .9402, pi/3),  # Slew 60 degrees to the left\n         (1.1974, 1.4663, .9402, pi/3),\n         (1.1974, 1.2491, .6305, pi/3),  # Dump\n         (1.1974, 1.2491, .6305, pi/3),\n         home, home])\n    self.previous = [0.]*4\n    self.distance_integral = 0.\n    self.last_time = time\n\n# Meter the four spools using measured stroke, slew angle and their rates.\nt = min(time, self.path.x[-1])\ntarget = self.path(t)\nvelocity = self.path(t, 1)\ndt = time - self.last_time\nself.last_time = time\ndef command(i, position, speed, full_speed, kp, kd, ka, feedforward=0.):\n    acceleration = (speed - self.previous[i])/dt if dt > 0 else 0.\n    self.previous[i] = speed\n    request = velocity[i] + kp*(target[i] - position) + kd*(velocity[i] - speed)\n    return max(-1., min(1., (request + feedforward - ka*acceleration)/full_speed))\n\nfor i, drive, rate, ka in [(0, components.Boom.Drive, .17, .07),\n                           (1, components.Stick.Drive, .21, .018),\n                           (2, components.Bucket.Drive, .18, .006)]:\n    drive.Valve.control = command(i, drive.Slide.s, drive.Slide.v, rate, 3.5, .04, ka)\nswing = components.Swing\n# Feed forward the requested angular acceleration to brake the upper\n# frame before it reaches the target (slew compensation time: 1.2 s).\nslew_acceleration = self.path(t, 2)[3]\nswing.Valve.control = command(3, swing.Axis.phi, swing.Axis.w, .63, 3.5, 2., .8,\n                              feedforward=1.2*slew_acceleration)\n\n# The point 0.29 m ahead of the chassis origin follows a circular arc.\n# The offset accounts for lateral slip under the raised boom.\noffset = .29\nphase = max(0., min(1., (time - travel_start) / duration))\nfraction = phase - sin(2*pi*phase)/(2*pi)\nrate = (1 - cos(2*pi*phase))/duration\ntarget_yaw = turn*fraction\nyaw_rate = turn*rate\ntarget_speed = distance*rate\nif turn:\n    radius = distance/turn\n    target_x = radius*sin(target_yaw) + offset*(1 - cos(target_yaw))\n    target_y = radius*(1 - cos(target_yaw)) - offset*sin(target_yaw)\nelse:\n    target_x, target_y = distance*fraction, 0.\n\n# Resolve world position errors along and across the tracks.\nbase = components.Chassis\nbody = base.Carbody\nqw, qx, qy, qz = body.q\nyaw = atan2(2*(qw*qz + qx*qy), 1 - 2*(qy*qy + qz*qz))\nc, s = cos(yaw), sin(yaw)\ndx, dy = target_x - body.x, target_y - body.y\nforward_error = c*dx + s*dy\nlateral_error = -s*dx + c*dy\nheading_error = atan2(sin(target_yaw - yaw), cos(target_yaw - yaw))\nforward_speed = c*body.vx + s*body.vy\n\n# Position PID with a bounded integral and velocity feedback.\nself.distance_integral = max(-.1, min(.1, self.distance_integral + forward_error*dt))\nspeed = (target_speed + 4.*forward_error + 2.*self.distance_integral\n         + .2*(target_speed - forward_speed))\n# Heading PD with cross-track correction. Its sign follows travel direction.\nsteering = (3.5*yaw_rate + 16.*heading_error + 1.5*(yaw_rate - body.wz)\n            + 30.*target_speed*lateral_error)\n\nroller_radius = .62\nbase.Rollers_L.Drive.w0 = max(-3., min(3., (speed - steering)/roller_radius))\nbase.Rollers_R.Drive.w0 = max(-3., min(3., (speed + steering)/roller_radius))"
+  "controller_code": "from math import atan2, cos, pi, sin\n\ntravel_start, duration, slew_start = 12., 8., 21.4\ndistance, turn = -3., pi/2  # Signed travel [m] and change in heading [rad]\n\n# Empty-bucket cycle. Rows are time [s], cylinder strokes [m] and slew angle [rad].\nif not hasattr(self, \"path\"):\n    from scipy.interpolate import PchipInterpolator\n    home = (1.197448609, 1.394147882, .879793325, 0.)\n    self.path = PchipInterpolator(\n        [0, .3, 4.5, 5.6, 6.7, 7.8, 8.9, 11.4, slew_start, 27.9, 28.3, 31.9, 32.3, 38.8, 41],\n        [home, home,\n         (.7836, .9331, .6305, 0.),   # Reach the floor\n         (.8339, 1.0703, .6463, 0.),  # Pull in and curl along the floor\n         (.8922, 1.2130, .7092, 0.),\n         (.9453, 1.3579, .7874, 0.),\n         (.9904, 1.4663, .9402, 0.),\n         (1.1974, 1.4663, .9402, 0.),  # Lift\n         (1.1974, 1.4663, .9402, 0.),  # Hold the load while travelling\n         (1.1974, 1.4663, .9402, pi/3),  # Slew 60 degrees to the left\n         (1.1974, 1.4663, .9402, pi/3),\n         (1.1974, 1.2491, .6305, pi/3),  # Dump\n         (1.1974, 1.2491, .6305, pi/3),\n         home, home])\n    self.previous = [0.]*4\n    self.distance_integral = 0.\n    self.last_time = time\n\n# Meter the four spools using measured stroke, slew angle and their rates.\nt = min(time, self.path.x[-1])\ntarget = self.path(t)\nvelocity = self.path(t, 1)\ndt = time - self.last_time\nself.last_time = time\ndef command(i, position, speed, full_speed, kp, kd, ka, feedforward=0.):\n    acceleration = (speed - self.previous[i])/dt if dt > 0 else 0.\n    self.previous[i] = speed\n    request = velocity[i] + kp*(target[i] - position) + kd*(velocity[i] - speed)\n    return max(-1., min(1., (request + feedforward - ka*acceleration)/full_speed))\n\nfor i, drive, rate, ka in [(0, components.Boom.Drive, .17, .14),\n                           (1, components.Stick.Drive, .21, .018),\n                           (2, components.Bucket.Drive, .18, .006)]:\n    drive.Valve.control = command(i, drive.Slide.s, drive.Slide.v, rate, 3.5, .04, ka)\nswing = components.Swing\n# Feed forward the requested angular acceleration to brake the upper\n# frame before it reaches the target (slew compensation time: 1.2 s).\nslew_acceleration = self.path(t, 2)[3]\nswing.Valve.control = command(3, swing.Axis.phi, swing.Axis.w, .63, 3.5, 2., .8,\n                              feedforward=1.2*slew_acceleration)\n\n# The point 0.29 m ahead of the chassis origin follows a circular arc.\n# The offset accounts for lateral slip under the raised boom.\noffset = .29\nphase = max(0., min(1., (time - travel_start) / duration))\nfraction = phase - sin(2*pi*phase)/(2*pi)\nrate = (1 - cos(2*pi*phase))/duration\ntarget_yaw = turn*fraction\nyaw_rate = turn*rate\ntarget_speed = distance*rate\nif turn:\n    radius = distance/turn\n    target_x = radius*sin(target_yaw) + offset*(1 - cos(target_yaw))\n    target_y = radius*(1 - cos(target_yaw)) - offset*sin(target_yaw)\nelse:\n    target_x, target_y = distance*fraction, 0.\n\n# Resolve world position errors along and across the tracks.\nbase = components.Chassis\nbody = base.Carbody\nqw, qx, qy, qz = body.q\nyaw = atan2(2*(qw*qz + qx*qy), 1 - 2*(qy*qy + qz*qz))\nc, s = cos(yaw), sin(yaw)\ndx, dy = target_x - body.x, target_y - body.y\nforward_error = c*dx + s*dy\nlateral_error = -s*dx + c*dy\nheading_error = atan2(sin(target_yaw - yaw), cos(target_yaw - yaw))\nforward_speed = c*body.vx + s*body.vy\n\n# Position PID with a bounded integral and velocity feedback.\nself.distance_integral = max(-.1, min(.1, self.distance_integral + forward_error*dt))\nspeed = (target_speed + 4.*forward_error + 2.*self.distance_integral\n         + .2*(target_speed - forward_speed))\n# Heading PD with cross-track correction. Its sign follows travel direction.\nsteering = (3.5*yaw_rate + 16.*heading_error + 1.5*(yaw_rate - body.wz)\n            + 30.*target_speed*lateral_error)\n\nroller_radius = .62\nbase.Rollers_L.Drive.w0 = max(-3., min(3., (speed - steering)/roller_radius))\nbase.Rollers_R.Drive.w0 = max(-3., min(3., (speed + steering)/roller_radius))"
 }

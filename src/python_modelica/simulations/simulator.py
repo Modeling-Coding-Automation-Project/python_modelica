@@ -358,30 +358,47 @@ class PhysicalSimulator:
             if not indices or (coupling and coupling.separate and coupling.returned.issuperset(indices)):
                 continue
             keys = tuple(self.state_names[j] for j in indices)
-            yield (keys, list(indices) if self.rate_groups else None, i)
+            stride = self.rate_strides[i] if self.rate_strides else 1
+            speeds = []
+            if coupling and coupling.separate and stride == self.motion_stride:
+                speeds = [k for k, j in enumerate(indices) if j in coupling.returned_speeds]
+            yield (keys, list(indices) if self.rate_groups else None, i, speeds)
 
     def _scalar_step(self, y, end, group, samples):
-        _, indices, i = group
+        _, indices, i, speeds = group
         pulses = self._pulse_values() if not self.pulse_groups or self.pulse_groups[i] else ()
         # Each group owns its trial state. Never write into another job's snapshot.
         full = None
         if indices is not None:
             full, y = y.copy(), y[indices]
-        if samples is None and self._rk4_steps and (step := self._rk4_steps[i]):
+        if not speeds and samples is None and self._rk4_steps and (step := self._rk4_steps[i]):
             with np.errstate(over="raise", invalid="raise", divide="raise"):
                 if not pulses:
                     return step(self, self.time, y, end, full)
                 for start, stop, levels_at in pulse_intervals(self.time, end, pulses):
                     y = step(self, start, y, stop, full, levels_at)
                 return y
-        if indices is None:
+        if indices is None and not speeds:
             rate = self._rates
         else:
-            evaluate = getattr(self, f"_rates_{i}")
+            evaluate = self._rates if indices is None else getattr(self, f"_rates_{i}")
+            acceleration = None
 
             def rate(t, stage, levels=()):
-                full[indices] = stage
-                return evaluate(t, full, levels)
+                nonlocal acceleration
+                if indices is not None:
+                    full[indices] = stage
+                    stage = full
+                result = evaluate(t, stage, levels)
+                if speeds:
+                    # The spatial reaction is valid only at the first stage.
+                    # Predict shaft motion with that acceleration until the
+                    # spatial solve returns the actual position and velocity.
+                    if acceleration is None:
+                        acceleration = result[speeds]
+                    else:
+                        result[speeds] = acceleration
+                return result
 
         integrate = self._integrate
         if samples is not None:
@@ -405,7 +422,7 @@ class PhysicalSimulator:
         state = np.array([getattr(self, key) for key in self.state_names], dtype=float)
         jobs = []
         for group in self._groups:
-            _, indices, i = group
+            _, indices, i, _ = group
             stride = self.rate_strides[i] if self.rate_strides else 1
             if stride == 1:
                 jobs.append((self, state, group, samples))
@@ -464,7 +481,7 @@ class PhysicalSimulator:
                 wait(jobs)
         values = [job.result() for job in jobs] + results
         for (_, _, group, _), result in zip(active, values, strict=True):
-            keys, _, _ = group
+            keys, _, _, _ = group
             for key, value in zip(keys, result, strict=True):
                 setattr(self, key, float(value))
         if self._coupling and self._coupling.separate and self._motion_time == end:

@@ -17,9 +17,12 @@ from src.python_modelica.simulations.controller import controller_spec
 def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
     diagram = _load_example("excavator")
     assert diagram["settings"]["simulation_mode"] == "numba"
-    axes = [b for b in physical_blocks(diagram) if b["type"] == "RotationalMultibodyInterface"]
+    blocks = list(physical_blocks(diagram))
+    axes = [b for b in blocks if b["type"] == "RotationalMultibodyInterface"]
+    slides = [b for b in blocks if b["type"] == "TranslationalMultibodyInterface"]
     assert len(axes) == 11
-    assert all(b["parameters"]["delaySteps"] == 1 for b in axes)
+    assert {b["name"] for b in slides} == {"Boom.Drive.Slide", "Stick.Drive.Slide", "Bucket.Drive.Slide"}
+    assert all(b["parameters"]["delaySteps"] == 1 for b in axes + slides)
     ProjectStore(tmp_path).create("", "dig", diagram)
     result = runner.run(tmp_path / "dig")
     t, y = result.time, result.variables
@@ -44,6 +47,7 @@ def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
         part = f"{group}.{group}{side}"
         separation = np.linalg.norm(vector(part + "_Rod") - vector(part + "_Cylinder"), axis=1)
         stroke = y[f"{group}.Drive.Cylinder{suffix}_s"]
+        assert_allclose(stroke, y[f"{group}.Drive.Slide_s"])
         assert_allclose(separation, closed + stroke, atol=1e-6)
         assert 0 < stroke.min() < stroke.max() < limit
         assert np.ptp(stroke) > .25
@@ -65,7 +69,7 @@ def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
     to_chassis = rotation("Chassis.Carbody").inv()
     chassis_spin = vector("Chassis.Carbody", "w")
     # The two banks share a design, but support the vehicle on ten separate contacts.
-    mass = sum(b["parameters"]["m"] for b in physical_blocks(diagram)
+    mass = sum(b["parameters"]["m"] for b in blocks
                if b["type"] == "Body" and b["name"] != "Ground.Floor")
     weight = mass * diagram["settings"]["gravity"]
     loads = {}
