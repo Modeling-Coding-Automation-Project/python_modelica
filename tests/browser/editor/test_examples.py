@@ -33,7 +33,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却", "ヒートシンク"])
     expect(dialog.locator(".isothermalLiquid-examples strong")).to_have_text(["油圧リフト"])
     expect(dialog.locator(".thermalLiquid-examples strong")).to_have_text(["温水によるタンクの加熱"])
-    expect(dialog.locator(".twoPhaseFluid-examples strong")).to_have_text(["水の加熱と蒸発"])
+    expect(dialog.locator(".twoPhaseFluid-examples strong")).to_have_text(["水の加熱と蒸発", "地中熱源ヒートポンプ"])
     expect(dialog.locator(".multibody-examples strong")).to_have_text(
         ["直方体の落下と衝突", "二重振子", "四節リンク", "マルチコプターの制御", "回転型倒立振子"])
     expect(dialog.locator(".example-nav:visible")).to_have_count(3)
@@ -54,7 +54,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("four_bar", "四節リンク", None), ("multicopter", "マルチコプターの制御", None),
         ("rotary_inverted_pendulum", "回転型倒立振子", None),
         ("hydraulic_lift", "油圧リフト", 18), ("liquid_warming", "温水によるタンクの加熱", 4),
-        ("water_boiling", "水の加熱と蒸発", 4),
+        ("water_boiling", "水の加熱と蒸発", 4), ("ground_source_heat_pump", "地中熱源ヒートポンプ", 12),
     ]:
         card = dialog.locator(f"[data-example={name}]")
         expect(card).to_have_text(title, use_inner_text=True)
@@ -84,6 +84,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "Mass–Spring Oscillator", "Torsional Oscillator",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control",
         "Rotary Inverted Pendulum", "Hydraulic Lift", "Warming a Tank with Hot Water", "Boiling Water into Steam",
+        "Ground Source Heat Pump",
     ])
     page.keyboard.press("Escape")
     expect(page.locator("#dialog")).to_be_hidden()
@@ -128,7 +129,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(titles).to_have_text(["質量とバネの振動", "回転軸のねじり振動"])
     search.fill("熱")
     expect(headings).to_have_text(["熱液体", "二相流体"])
-    expect(titles).to_have_text(["温水によるタンクの加熱", "水の加熱と蒸発"])
+    expect(titles).to_have_text(["温水によるタンクの加熱", "水の加熱と蒸発", "地中熱源ヒートポンプ"])
     for query in ["熱液体", "Mass1", "  hEaT  "]:
         search.fill(query)
         expect(headings).to_have_count(0)
@@ -138,8 +139,8 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     dialog.locator("#examples-lang-toggle").click()
     dialog.locator("[data-lang=en]").click()
     expect(search).to_have_accessible_name("Search example titles")
-    expect(headings).to_have_text(["Thermal"])
-    expect(titles).to_have_text(["Heat Sink"])
+    expect(headings).to_have_text(["Thermal", "Two-Phase Fluid"])
+    expect(titles).to_have_text(["Heat Sink", "Ground Source Heat Pump"])
     expect(dialog.get_by_role("status")).to_be_hidden()
     search.fill("mass-spring")
     expect(titles).to_have_text(["Mass–Spring Oscillator"])
@@ -151,7 +152,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
     expect(headings).to_have_count(9)
-    expect(titles).to_have_count(23)
+    expect(titles).to_have_count(24)
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
     titles.click()
@@ -402,6 +403,16 @@ def test_thermal_liquid_example_loads_a_flow_path_through_the_tank(page):
     group = page.locator("#drawing .subsystem")
     expect(group.locator("[data-pin][data-domain=thermalLiquid]")).to_have_count(2)
     expect(group.locator("[data-pin][data-domain=thermal]")).to_have_count(1)
+
+
+def test_ground_source_heat_pump_preserves_refrigerant_and_controller(page, server):
+    page.click("[data-action=examples]")
+    page.fill("#example-search", "地中熱")
+    expect(page.locator("#examples h3:visible")).to_have_text("二相流体")
+    page.locator(".twoPhaseFluid-examples .example-card:visible").click()
+    expect(page.get_by_label("作動流体")).to_have_value("R410A")
+    expect(page.locator("#drawing .subsystem .block-name")).to_have_text(["Compressor", "GroundLoop", "House"])
+    save_and_check_controller_example(page, server, "ground_source_heat_pump")
 
 
 @pytest.mark.parametrize("example, domain", [

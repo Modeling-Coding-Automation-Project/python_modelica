@@ -1,0 +1,161 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "id": "Compressor",
+      "name": "Compressor",
+      "type": "Subsystem",
+      "x": -450,
+      "y": 280,
+      "rotation": 0,
+      "parameters": {},
+      "width": 220,
+      "height": 130,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {"id": "c_Inlet", "name": "Inlet", "type": "Port", "x": -430, "y": 110, "rotation": 180, "parameters": {}, "domain": "twoPhaseFluid"},
+          {"id": "c_Flow", "name": "Flow", "type": "TPMassFlowSource", "x": -180, "y": 110, "rotation": 0, "parameters": {"massFlowRate": 0.3}, "controller": {"write": ["massFlowRate"]}},
+          {"id": "c_Discharge", "name": "Discharge", "type": "TPChamber", "x": 120, "y": 110, "rotation": 0, "parameters": {"mass": 7}, "initial": {"h": 495000}},
+          {"id": "c_Outlet", "name": "Outlet", "type": "Port", "x": 410, "y": 110, "rotation": 0, "parameters": {}, "domain": "twoPhaseFluid"},
+          {"id": "c_Power", "name": "Power", "type": "HeatFlowRateSource", "x": -80, "y": -110, "rotation": 0, "parameters": {"Q0": 21000}, "controller": {"write": ["Q0"]}},
+          {"id": "c_Ref", "name": "Ref", "type": "ThermalReference", "x": -300, "y": -110, "rotation": 270, "parameters": {}}
+        ],
+        "connections": [
+          {"id": "c_w1", "from": {"block": "c_Inlet", "pin": "p"}, "to": {"block": "c_Flow", "pin": "A"}},
+          {"id": "c_w2", "from": {"block": "c_Flow", "pin": "B"}, "to": {"block": "c_Discharge", "pin": "A"}},
+          {"id": "c_w3", "from": {"block": "c_Discharge", "pin": "B"}, "to": {"block": "c_Outlet", "pin": "p"}},
+          {"id": "c_w4", "from": {"block": "c_Ref", "pin": "p"}, "to": {"block": "c_Power", "pin": "p"}},
+          {"id": "c_w5", "from": {"block": "c_Power", "pin": "n"}, "to": {"block": "c_Discharge", "pin": "heatPort"}, "points": [{"x": 120, "y": -110}]}
+        ]
+      }
+    },
+    {"id": "Suction", "name": "Suction", "type": "TPReservoir", "x": -1050, "y": 80, "rotation": 0, "parameters": {"pressure": 625000, "specificEnthalpy": 425000}, "flipped": true, "controller": {"write": ["pressure"]}},
+    {"id": "Condenser", "name": "Condenser", "type": "TPChamber", "x": -150, "y": 80, "rotation": 270, "parameters": {"mass": 40}, "flipped": true, "initial": {"h": 267000}},
+    {"id": "ExpansionValve", "name": "ExpansionValve", "type": "TPValve", "x": -350, "y": -120, "rotation": 180, "parameters": {"R": 10000000.0, "opening": 0.85}, "controller": {"write": ["opening"]}},
+    {"id": "Evaporator", "name": "Evaporator", "type": "TPChamber", "x": -630, "y": -120, "rotation": 0, "parameters": {"mass": 48}, "flipped": true, "initial": {"h": 425000}, "controller": {"read": ["TA", "TB", "pB", "h", "uB"]}},
+    {
+      "id": "GroundLoop",
+      "name": "GroundLoop",
+      "type": "Subsystem",
+      "x": -630,
+      "y": -370,
+      "rotation": 0,
+      "parameters": {},
+      "width": 220,
+      "height": 140,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {"id": "g_Heat", "name": "Heat", "type": "Port", "x": 260, "y": 250, "rotation": 90, "parameters": {}, "domain": "thermal"},
+          {"id": "g_Coil", "name": "Coil", "type": "ThermalResistance", "x": 260, "y": 60, "rotation": 90, "parameters": {"R": 0.00016129032258064516}},
+          {"id": "g_Brine", "name": "Brine", "type": "ThermalMass", "x": 260, "y": -240, "rotation": 270, "parameters": {"m": 500, "c": 3800}, "initial": {"T": 283.15}},
+          {"id": "g_BuriedPipe", "name": "BuriedPipe", "type": "ThermalResistance", "x": 40, "y": -80, "rotation": 0, "parameters": {"R": 8e-05}},
+          {"id": "g_Ground", "name": "Ground", "type": "TemperatureSource", "x": -220, "y": -80, "rotation": 180, "parameters": {"T0": 283.15}, "controller": {"write": ["T0"]}},
+          {"id": "g_Ref", "name": "Ref", "type": "ThermalReference", "x": -450, "y": -80, "rotation": 270, "parameters": {}}
+        ],
+        "connections": [
+          {"id": "g_w1", "from": {"block": "g_Heat", "pin": "p"}, "to": {"block": "g_Coil", "pin": "n"}},
+          {"id": "g_w2", "from": {"block": "g_Coil", "pin": "p"}, "to": {"block": "g_Brine", "pin": "p"}},
+          {"id": "g_w3", "from": {"block": "g_Ground", "pin": "p"}, "to": {"block": "g_BuriedPipe", "pin": "p"}},
+          {"id": "g_w4", "from": {"block": "g_BuriedPipe", "pin": "n"}, "to": {"block": "g_Coil", "pin": "p"}, "points": [{"x": 260, "y": -80}]},
+          {"id": "g_w5", "from": {"block": "g_Ref", "pin": "p"}, "to": {"block": "g_Ground", "pin": "n"}}
+        ]
+      }
+    },
+    {"id": "Exchanger", "name": "Exchanger", "type": "ThermalResistance", "x": 50, "y": 80, "rotation": 0, "parameters": {"R": 0.0001818181818181818}},
+    {"id": "HotSide", "name": "HotSide", "type": "TLChamber", "x": 250, "y": 80, "rotation": 270, "parameters": {"V": 0.12}, "initial": {"T": 308.15}},
+    {"id": "Circulator", "name": "Circulator", "type": "TLFlowSource", "x": 480, "y": -120, "rotation": 0, "parameters": {"flowRate": 0.0027}, "controller": {"write": ["flowRate"]}},
+    {"id": "HotWaterTank", "name": "HotWaterTank", "type": "TLChamber", "x": 690, "y": 80, "rotation": 90, "parameters": {"V": 0.45}, "initial": {"T": 308.15}},
+    {"id": "Distribution", "name": "Distribution", "type": "TLFlowSource", "x": 880, "y": 280, "rotation": 0, "parameters": {"flowRate": 0.002}, "controller": {"write": ["flowRate"]}},
+    {
+      "id": "House",
+      "name": "House",
+      "type": "Subsystem",
+      "x": 1190,
+      "y": 80,
+      "rotation": 0,
+      "parameters": {},
+      "width": 220,
+      "height": 360,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {"id": "h_Supply", "name": "Supply", "type": "Port", "x": -670, "y": 490, "rotation": 180, "parameters": {}, "domain": "thermalLiquid"},
+          {"id": "h_Return", "name": "Return", "type": "Port", "x": -670, "y": -820, "rotation": 180, "parameters": {}, "domain": "thermalLiquid"},
+          {"id": "h_Outdoor", "name": "Outdoor", "type": "TemperatureSource", "x": 480, "y": -820, "rotation": 180, "parameters": {"T0": 278.15}, "controller": {"write": ["T0"]}},
+          {"id": "h_Ref", "name": "Ref", "type": "ThermalReference", "x": 230, "y": -820, "rotation": 270, "parameters": {}},
+          {"id": "h_Branch1", "name": "Branch1", "type": "TLResistance", "x": -330, "y": 400, "rotation": 0, "parameters": {"R": 40000000.0}},
+          {"id": "h_Radiator1", "name": "Radiator1", "type": "TLChamber", "x": -120, "y": 300, "rotation": 270, "parameters": {"V": 0.04}, "flipped": true, "initial": {"T": 278.15}},
+          {"id": "h_Emitter1", "name": "Emitter1", "type": "ThermalResistance", "x": 60, "y": 300, "rotation": 0, "parameters": {"R": 0.0006666666666666666}},
+          {"id": "h_Room1", "name": "Room1", "type": "ThermalMass", "x": 260, "y": 400, "rotation": 90, "parameters": {"m": 540, "c": 1000}, "initial": {"T": 278.15}, "controller": {"read": ["T"]}},
+          {"id": "h_Loss1", "name": "Loss1", "type": "ThermalResistance", "x": 460, "y": 300, "rotation": 0, "parameters": {"R": 0.0016666666666666668}},
+          {"id": "h_Branch2", "name": "Branch2", "type": "TLResistance", "x": -330, "y": 100, "rotation": 0, "parameters": {"R": 40000000.0}},
+          {"id": "h_Radiator2", "name": "Radiator2", "type": "TLChamber", "x": -120, "y": 0, "rotation": 270, "parameters": {"V": 0.04}, "flipped": true, "initial": {"T": 278.15}},
+          {"id": "h_Emitter2", "name": "Emitter2", "type": "ThermalResistance", "x": 60, "y": 0, "rotation": 0, "parameters": {"R": 0.0006666666666666666}},
+          {"id": "h_Room2", "name": "Room2", "type": "ThermalMass", "x": 260, "y": 100, "rotation": 90, "parameters": {"m": 540, "c": 1000}, "initial": {"T": 278.15}, "controller": {"read": ["T"]}},
+          {"id": "h_Loss2", "name": "Loss2", "type": "ThermalResistance", "x": 460, "y": 0, "rotation": 0, "parameters": {"R": 0.0017857142857142857}},
+          {"id": "h_Branch3", "name": "Branch3", "type": "TLResistance", "x": -330, "y": -200, "rotation": 0, "parameters": {"R": 40000000.0}},
+          {"id": "h_Radiator3", "name": "Radiator3", "type": "TLChamber", "x": -120, "y": -300, "rotation": 270, "parameters": {"V": 0.04}, "flipped": true, "initial": {"T": 278.15}},
+          {"id": "h_Emitter3", "name": "Emitter3", "type": "ThermalResistance", "x": 60, "y": -300, "rotation": 0, "parameters": {"R": 0.0006666666666666666}},
+          {"id": "h_Room3", "name": "Room3", "type": "ThermalMass", "x": 260, "y": -200, "rotation": 90, "parameters": {"m": 540, "c": 1000}, "initial": {"T": 278.15}, "controller": {"read": ["T"]}},
+          {"id": "h_Loss3", "name": "Loss3", "type": "ThermalResistance", "x": 460, "y": -300, "rotation": 0, "parameters": {"R": 0.0019230769230769232}},
+          {"id": "h_Branch4", "name": "Branch4", "type": "TLResistance", "x": -330, "y": -500, "rotation": 0, "parameters": {"R": 40000000.0}},
+          {"id": "h_Radiator4", "name": "Radiator4", "type": "TLChamber", "x": -120, "y": -600, "rotation": 270, "parameters": {"V": 0.04}, "flipped": true, "initial": {"T": 278.15}},
+          {"id": "h_Emitter4", "name": "Emitter4", "type": "ThermalResistance", "x": 60, "y": -600, "rotation": 0, "parameters": {"R": 0.0006666666666666666}},
+          {"id": "h_Room4", "name": "Room4", "type": "ThermalMass", "x": 260, "y": -500, "rotation": 90, "parameters": {"m": 540, "c": 1000}, "initial": {"T": 278.15}, "controller": {"read": ["T"]}},
+          {"id": "h_Loss4", "name": "Loss4", "type": "ThermalResistance", "x": 460, "y": -600, "rotation": 0, "parameters": {"R": 0.0020833333333333333}}
+        ],
+        "connections": [
+          {"id": "h_w1", "from": {"block": "h_Ref", "pin": "p"}, "to": {"block": "h_Outdoor", "pin": "n"}},
+          {"id": "h_w2", "from": {"block": "h_Supply", "pin": "p"}, "to": {"block": "h_Branch1", "pin": "A"}, "points": [{"x": -500, "y": 490}, {"x": -500, "y": 400}]},
+          {"id": "h_w3", "from": {"block": "h_Branch1", "pin": "B"}, "to": {"block": "h_Radiator1", "pin": "A"}, "points": [{"x": -120, "y": 400}]},
+          {"id": "h_w4", "from": {"block": "h_Radiator1", "pin": "B"}, "to": {"block": "h_Return", "pin": "p"}, "points": [{"x": -120, "y": 200}, {"x": -430, "y": 200}, {"x": -430, "y": -820}]},
+          {"id": "h_w5", "from": {"block": "h_Radiator1", "pin": "heatPort"}, "to": {"block": "h_Emitter1", "pin": "p"}},
+          {"id": "h_w6", "from": {"block": "h_Emitter1", "pin": "n"}, "to": {"block": "h_Loss1", "pin": "p"}},
+          {"id": "h_w7", "from": {"block": "h_Room1", "pin": "p"}, "to": {"block": "h_Loss1", "pin": "p"}, "points": [{"x": 260, "y": 300}]},
+          {"id": "h_w8", "from": {"block": "h_Loss1", "pin": "n"}, "to": {"block": "h_Outdoor", "pin": "p"}, "points": [{"x": 650, "y": 300}, {"x": 650, "y": -820}]},
+          {"id": "h_w9", "from": {"block": "h_Supply", "pin": "p"}, "to": {"block": "h_Branch2", "pin": "A"}, "points": [{"x": -500, "y": 490}, {"x": -500, "y": 100}]},
+          {"id": "h_w10", "from": {"block": "h_Branch2", "pin": "B"}, "to": {"block": "h_Radiator2", "pin": "A"}, "points": [{"x": -120, "y": 100}]},
+          {"id": "h_w11", "from": {"block": "h_Radiator2", "pin": "B"}, "to": {"block": "h_Return", "pin": "p"}, "points": [{"x": -120, "y": -100}, {"x": -430, "y": -100}, {"x": -430, "y": -820}]},
+          {"id": "h_w12", "from": {"block": "h_Radiator2", "pin": "heatPort"}, "to": {"block": "h_Emitter2", "pin": "p"}},
+          {"id": "h_w13", "from": {"block": "h_Emitter2", "pin": "n"}, "to": {"block": "h_Loss2", "pin": "p"}},
+          {"id": "h_w14", "from": {"block": "h_Room2", "pin": "p"}, "to": {"block": "h_Loss2", "pin": "p"}, "points": [{"x": 260, "y": 0}]},
+          {"id": "h_w15", "from": {"block": "h_Loss2", "pin": "n"}, "to": {"block": "h_Outdoor", "pin": "p"}, "points": [{"x": 650, "y": 0}, {"x": 650, "y": -820}]},
+          {"id": "h_w16", "from": {"block": "h_Supply", "pin": "p"}, "to": {"block": "h_Branch3", "pin": "A"}, "points": [{"x": -500, "y": 490}, {"x": -500, "y": -200}]},
+          {"id": "h_w17", "from": {"block": "h_Branch3", "pin": "B"}, "to": {"block": "h_Radiator3", "pin": "A"}, "points": [{"x": -120, "y": -200}]},
+          {"id": "h_w18", "from": {"block": "h_Radiator3", "pin": "B"}, "to": {"block": "h_Return", "pin": "p"}, "points": [{"x": -120, "y": -400}, {"x": -430, "y": -400}, {"x": -430, "y": -820}]},
+          {"id": "h_w19", "from": {"block": "h_Radiator3", "pin": "heatPort"}, "to": {"block": "h_Emitter3", "pin": "p"}},
+          {"id": "h_w20", "from": {"block": "h_Emitter3", "pin": "n"}, "to": {"block": "h_Loss3", "pin": "p"}},
+          {"id": "h_w21", "from": {"block": "h_Room3", "pin": "p"}, "to": {"block": "h_Loss3", "pin": "p"}, "points": [{"x": 260, "y": -300}]},
+          {"id": "h_w22", "from": {"block": "h_Loss3", "pin": "n"}, "to": {"block": "h_Outdoor", "pin": "p"}, "points": [{"x": 650, "y": -300}, {"x": 650, "y": -820}]},
+          {"id": "h_w23", "from": {"block": "h_Supply", "pin": "p"}, "to": {"block": "h_Branch4", "pin": "A"}, "points": [{"x": -500, "y": 490}, {"x": -500, "y": -500}]},
+          {"id": "h_w24", "from": {"block": "h_Branch4", "pin": "B"}, "to": {"block": "h_Radiator4", "pin": "A"}, "points": [{"x": -120, "y": -500}]},
+          {"id": "h_w25", "from": {"block": "h_Radiator4", "pin": "B"}, "to": {"block": "h_Return", "pin": "p"}, "points": [{"x": -120, "y": -700}, {"x": -430, "y": -700}, {"x": -430, "y": -820}]},
+          {"id": "h_w26", "from": {"block": "h_Radiator4", "pin": "heatPort"}, "to": {"block": "h_Emitter4", "pin": "p"}},
+          {"id": "h_w27", "from": {"block": "h_Emitter4", "pin": "n"}, "to": {"block": "h_Loss4", "pin": "p"}},
+          {"id": "h_w28", "from": {"block": "h_Room4", "pin": "p"}, "to": {"block": "h_Loss4", "pin": "p"}, "points": [{"x": 260, "y": -600}]},
+          {"id": "h_w29", "from": {"block": "h_Loss4", "pin": "n"}, "to": {"block": "h_Outdoor", "pin": "p"}, "points": [{"x": 650, "y": -600}, {"x": 650, "y": -820}]}
+        ]
+      }
+    }
+  ],
+  "connections": [
+    {"id": "w1", "from": {"block": "Evaporator", "pin": "B"}, "to": {"block": "Compressor", "pin": "c_Inlet"}, "points": [{"x": -880, "y": -120}, {"x": -880, "y": 280}]},
+    {"id": "w2", "from": {"block": "Suction", "pin": "A"}, "to": {"block": "Compressor", "pin": "c_Inlet"}, "points": [{"x": -880, "y": 80}, {"x": -880, "y": 280}]},
+    {"id": "w3", "from": {"block": "Compressor", "pin": "c_Outlet"}, "to": {"block": "Condenser", "pin": "A"}, "points": [{"x": -150, "y": 280}]},
+    {"id": "w4", "from": {"block": "Condenser", "pin": "B"}, "to": {"block": "ExpansionValve", "pin": "A"}, "points": [{"x": -150, "y": -120}]},
+    {"id": "w5", "from": {"block": "ExpansionValve", "pin": "B"}, "to": {"block": "Evaporator", "pin": "A"}},
+    {"id": "w6", "from": {"block": "GroundLoop", "pin": "g_Heat"}, "to": {"block": "Evaporator", "pin": "heatPort"}},
+    {"id": "w7", "from": {"block": "Condenser", "pin": "heatPort"}, "to": {"block": "Exchanger", "pin": "p"}},
+    {"id": "w8", "from": {"block": "Exchanger", "pin": "n"}, "to": {"block": "HotSide", "pin": "heatPort"}},
+    {"id": "w9", "from": {"block": "HotSide", "pin": "B"}, "to": {"block": "Circulator", "pin": "A"}, "points": [{"x": 250, "y": -120}]},
+    {"id": "w10", "from": {"block": "Circulator", "pin": "B"}, "to": {"block": "HotWaterTank", "pin": "A"}, "points": [{"x": 690, "y": -120}]},
+    {"id": "w11", "from": {"block": "HotWaterTank", "pin": "B"}, "to": {"block": "HotSide", "pin": "A"}, "points": [{"x": 690, "y": 280}, {"x": 250, "y": 280}]},
+    {"id": "w12", "from": {"block": "HotWaterTank", "pin": "B"}, "to": {"block": "Distribution", "pin": "A"}, "points": [{"x": 690, "y": 280}]},
+    {"id": "w13", "from": {"block": "Distribution", "pin": "B"}, "to": {"block": "House", "pin": "h_Supply"}, "points": [{"x": 1000, "y": 280}, {"x": 1000, "y": 170}]},
+    {"id": "w14", "from": {"block": "House", "pin": "h_Return"}, "to": {"block": "HotWaterTank", "pin": "A"}, "points": [{"x": 1000, "y": -10}, {"x": 1000, "y": -120}, {"x": 690, "y": -120}]}
+  ],
+  "settings": {"time_step": 12, "controller_time_step": 60, "end_time": 172800, "solver": "rk4", "simulation_mode": "normal", "two_phase_fluid": "R410A"},
+  "controller_code": "import math\n\n# Daily weather and soil cycles. All temperatures are in K.\nday = math.sin(2 * math.pi * time / 86400)\noutdoor = 278.15 + 6 * day\ncomponents.House.Outdoor.T0 = outdoor\ncomponents.GroundLoop.Ground.T0 = 283.15 + 2 * day\n\n# Weather compensation and PI feedback on the mean of the four rooms.\nhouse = components.House\nindoor = (house.Room1.T + house.Room2.T + house.Room3.T + house.Room4.T) / 4\ntarget = 296.15\nerror = target - indoor\nif time == 0:\n    self.trim = 0.0\n    self.last_time = time\n# Heat loss (2160 W/K) divided by nominal delivered heat (220 kJ/kg).\nfeedforward = 2160 * (target - outdoor) / 220000\ncommand = feedforward + 0.022 * error + self.trim\nflow = max(0.09, min(0.30, command))\nif (command - flow) * error <= 0:\n    self.trim += (time - self.last_time) * 0.000012 * error\nself.last_time = time\n\n# Meter refrigerant and water according to the heating demand.\nload = flow / 0.30\ncomponents.Compressor.Flow.massFlowRate = flow\nCirculator_flowRate = 0.0015 + 0.0012 * load\nDistribution_flowRate = 0.0008 + 0.0012 * load\n\n# Regulate the low pressure for about 6 K of superheat. The two-phase\n# temperature downstream of the valve approximates the dew point.\nsuperheat = Evaporator_TB - Evaporator_TA\nSuction_pressure = max(550000, min(880000, Evaporator_pB + 8000 * (superheat - 6)))\ndelivery = 3.2e6 + 0.95e6 * load\nExpansionValve_opening = flow * 1e7 / (delivery - Suction_pressure)\n\n# Polytropic compression with n = 1.15 and efficiency 0.82.\n# h - u gives p*v at the evaporator outlet, in J/kg.\npv = Evaporator_h - Evaporator_uB\nexponent = (1.15 - 1) / 1.15\nspecific_work = pv * ((delivery / Suction_pressure)**exponent - 1) / exponent\ncomponents.Compressor.Power.Q0 = flow * specific_work / 0.82"
+}

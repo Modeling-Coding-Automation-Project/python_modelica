@@ -1,5 +1,6 @@
 {
   "editor.example.water_boiling": {"ja": "水の加熱と蒸発", "en": "Boiling Water into Steam"},
+  "editor.example.ground_source_heat_pump": {"ja": "地中熱源ヒートポンプ", "en": "Ground Source Heat Pump"},
   "editor.category.TwoPhaseFluid": {"ja": "二相流体", "en": "Two-Phase Fluid"},
   "editor.domain.twoPhaseFluid": {"ja": "二相流体端子", "en": "two-phase fluid port"},
   "editor.workingFluid": {"ja": "作動流体", "en": "Working fluid"},
