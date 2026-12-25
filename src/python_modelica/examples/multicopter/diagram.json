@@ -1,0 +1,591 @@
+{
+  "version": 1,
+  "settings": {
+    "time_step": 0.0002,
+    "domain_time_steps": {
+      "multibody": 0.002
+    },
+    "end_time": 27,
+    "solver": "rk4",
+    "gravity": 9.80665,
+    "controller_time_step": 0.0002,
+    "simulation_mode": "numba"
+  },
+  "camera": {
+    "target": [
+      0,
+      0,
+      0.75
+    ],
+    "distance": 3.6,
+    "yaw": -1.25,
+    "pitch": -0.73
+  },
+  "blocks": [
+    {
+      "id": "Airframe",
+      "name": "Airframe",
+      "type": "Body",
+      "x": 0,
+      "y": 190,
+      "rotation": 90,
+      "parameters": {
+        "m": 0.48,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": 0.042,
+        "I_11": 0.0013,
+        "I_22": 0.0013,
+        "I_33": 0.0023,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 3,
+        "lengthX": 0.18673458695411682,
+        "lengthY": 0.18673457205295563,
+        "lengthZ": 0.0694000097012526,
+        "red": 213,
+        "green": 217,
+        "blue": 225
+      },
+      "mesh": "./Quadcopter_3D_model/Exports/Body.fbx",
+      "initial": {
+        "x": 0,
+        "y": 0,
+        "z": 0
+      },
+      "controller": {
+        "read": [
+          "x",
+          "y",
+          "z",
+          "vx",
+          "vy",
+          "vz",
+          "q",
+          "wx",
+          "wy",
+          "wz"
+        ]
+      }
+    },
+    {
+      "id": "Fixed1",
+      "name": "Fixed1",
+      "type": "Fixed",
+      "x": -170,
+      "y": -180,
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "id": "Floor",
+      "name": "Floor",
+      "type": "Body",
+      "x": 0,
+      "y": -300,
+      "rotation": 270,
+      "parameters": {
+        "m": 1,
+        "r_CM_x": 0.195,
+        "r_CM_y": 0.195,
+        "r_CM_z": 0.0075,
+        "I_11": 0.0127,
+        "I_22": 0.0127,
+        "I_33": 0.02535,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 0,
+        "lengthX": 0.39,
+        "lengthY": 0.39,
+        "lengthZ": 0.015,
+        "red": 194,
+        "green": 202,
+        "blue": 210
+      },
+      "initial": {
+        "x": -0.195,
+        "y": -0.195,
+        "z": -0.01495096675
+      }
+    },
+    {
+      "id": "GroundContact",
+      "name": "GroundContact",
+      "type": "ContactForce",
+      "x": 0,
+      "y": -80,
+      "rotation": 270,
+      "parameters": {
+        "k": 25000,
+        "c": 35,
+        "mu": 0.4,
+        "v_small": 0.02
+      }
+    },
+    {
+      "id": "Mount_FL",
+      "name": "Mount_FL",
+      "type": "FixedTranslation",
+      "x": -370,
+      "y": 310,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": 0.0813173,
+        "offset_y": 0.0813173,
+        "offset_z": 0.0705
+      },
+      "flipped": true
+    },
+    {
+      "id": "Drive_FL",
+      "name": "Drive_FL",
+      "type": "Subsystem",
+      "x": -610,
+      "y": 310,
+      "rotation": 0,
+      "parameters": {},
+      "library": "./Drive_CW",
+      "width": 160,
+      "height": 90,
+      "flipped": true
+    },
+    {
+      "id": "Prop_FL_CW",
+      "name": "Prop_FL_CW",
+      "type": "Body",
+      "x": -850,
+      "y": 310,
+      "rotation": 0,
+      "parameters": {
+        "m": 0.005,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": -0.0005,
+        "I_11": 5e-06,
+        "I_22": 5e-06,
+        "I_33": 9.7e-06,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 3,
+        "lengthX": 0.07118599116802216,
+        "lengthY": 0.134153813123703,
+        "lengthZ": 0.011500000488013029,
+        "red": 247,
+        "green": 247,
+        "blue": 248
+      },
+      "mesh": "./Quadcopter_3D_model/Exports/Prop_FL_CW.fbx",
+      "flipped": true
+    },
+    {
+      "id": "Mount_FR",
+      "name": "Mount_FR",
+      "type": "FixedTranslation",
+      "x": 370,
+      "y": 310,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": 0.0813173,
+        "offset_y": -0.0813173,
+        "offset_z": 0.0705
+      }
+    },
+    {
+      "id": "Drive_FR",
+      "name": "Drive_FR",
+      "type": "Subsystem",
+      "x": 610,
+      "y": 310,
+      "rotation": 0,
+      "parameters": {},
+      "library": "./Drive_CCW",
+      "width": 160,
+      "height": 90
+    },
+    {
+      "id": "Prop_FR_CCW",
+      "name": "Prop_FR_CCW",
+      "type": "Body",
+      "x": 850,
+      "y": 310,
+      "rotation": 0,
+      "parameters": {
+        "m": 0.005,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": -0.0005,
+        "I_11": 5e-06,
+        "I_22": 5e-06,
+        "I_33": 9.7e-06,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 3,
+        "lengthX": 0.1079430878162384,
+        "lengthY": 0.10909499228000641,
+        "lengthZ": 0.011500000953674316,
+        "red": 247,
+        "green": 247,
+        "blue": 248
+      },
+      "mesh": "./Quadcopter_3D_model/Exports/Prop_FR_CCW.fbx"
+    },
+    {
+      "id": "Mount_RL",
+      "name": "Mount_RL",
+      "type": "FixedTranslation",
+      "x": -370,
+      "y": -360,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -0.0813173,
+        "offset_y": 0.0813173,
+        "offset_z": 0.0705
+      },
+      "flipped": true
+    },
+    {
+      "id": "Drive_RL",
+      "name": "Drive_RL",
+      "type": "Subsystem",
+      "x": -610,
+      "y": -360,
+      "rotation": 0,
+      "parameters": {},
+      "library": "./Drive_CCW",
+      "width": 160,
+      "height": 90,
+      "flipped": true
+    },
+    {
+      "id": "Prop_RL_CCW",
+      "name": "Prop_RL_CCW",
+      "type": "Body",
+      "x": -850,
+      "y": -360,
+      "rotation": 0,
+      "parameters": {
+        "m": 0.005,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": -0.0005,
+        "I_11": 5e-06,
+        "I_22": 5e-06,
+        "I_33": 9.7e-06,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 3,
+        "lengthX": 0.12167615443468094,
+        "lengthY": 0.09309697151184082,
+        "lengthZ": 0.011500000953674316,
+        "red": 42,
+        "green": 44,
+        "blue": 47
+      },
+      "mesh": "./Quadcopter_3D_model/Exports/Prop_RL_CCW.fbx",
+      "flipped": true
+    },
+    {
+      "id": "Mount_RR",
+      "name": "Mount_RR",
+      "type": "FixedTranslation",
+      "x": 370,
+      "y": -360,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -0.0813173,
+        "offset_y": -0.0813173,
+        "offset_z": 0.0705
+      }
+    },
+    {
+      "id": "Drive_RR",
+      "name": "Drive_RR",
+      "type": "Subsystem",
+      "x": 610,
+      "y": -360,
+      "rotation": 0,
+      "parameters": {},
+      "library": "./Drive_CW",
+      "width": 160,
+      "height": 90
+    },
+    {
+      "id": "Prop_RR_CW",
+      "name": "Prop_RR_CW",
+      "type": "Body",
+      "x": 850,
+      "y": -360,
+      "rotation": 0,
+      "parameters": {
+        "m": 0.005,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": -0.0005,
+        "I_11": 5e-06,
+        "I_22": 5e-06,
+        "I_33": 9.7e-06,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 3,
+        "lengthX": 0.11886832118034363,
+        "lengthY": 0.09684920310974121,
+        "lengthZ": 0.011500000953674316,
+        "red": 42,
+        "green": 44,
+        "blue": 47
+      },
+      "mesh": "./Quadcopter_3D_model/Exports/Prop_RR_CW.fbx"
+    }
+  ],
+  "connections": [
+    {
+      "id": "wire1",
+      "from": {
+        "block": "Fixed1",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "GroundContact",
+        "pin": "frame_b"
+      },
+      "points": [
+        {
+          "x": 0,
+          "y": -180
+        }
+      ]
+    },
+    {
+      "id": "wire2",
+      "from": {
+        "block": "Fixed1",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Floor",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 0,
+          "y": -180
+        }
+      ]
+    },
+    {
+      "id": "wire3",
+      "from": {
+        "block": "GroundContact",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "Airframe",
+        "pin": "frame_a"
+      },
+      "points": []
+    },
+    {
+      "id": "wire4",
+      "from": {
+        "block": "Airframe",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "Mount_FL",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 0,
+          "y": 30
+        },
+        {
+          "x": -220,
+          "y": 30
+        },
+        {
+          "x": -220,
+          "y": 310
+        }
+      ]
+    },
+    {
+      "id": "wire5",
+      "from": {
+        "block": "Mount_FL",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Drive_FL",
+        "pin": "CW_A"
+      },
+      "points": []
+    },
+    {
+      "id": "wire6",
+      "from": {
+        "block": "Drive_FL",
+        "pin": "CW_B"
+      },
+      "to": {
+        "block": "Prop_FL_CW",
+        "pin": "frame_a"
+      },
+      "points": []
+    },
+    {
+      "id": "wire8",
+      "from": {
+        "block": "Airframe",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "Mount_FR",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 0,
+          "y": 30
+        },
+        {
+          "x": 220,
+          "y": 30
+        },
+        {
+          "x": 220,
+          "y": 310
+        }
+      ]
+    },
+    {
+      "id": "wire9",
+      "from": {
+        "block": "Mount_FR",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Drive_FR",
+        "pin": "CCW_A"
+      },
+      "points": []
+    },
+    {
+      "id": "wire10",
+      "from": {
+        "block": "Drive_FR",
+        "pin": "CCW_B"
+      },
+      "to": {
+        "block": "Prop_FR_CCW",
+        "pin": "frame_a"
+      },
+      "points": []
+    },
+    {
+      "id": "wire12",
+      "from": {
+        "block": "Airframe",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "Mount_RL",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 0,
+          "y": 30
+        },
+        {
+          "x": -220,
+          "y": 30
+        },
+        {
+          "x": -220,
+          "y": -360
+        }
+      ]
+    },
+    {
+      "id": "wire13",
+      "from": {
+        "block": "Mount_RL",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Drive_RL",
+        "pin": "CCW_A"
+      },
+      "points": []
+    },
+    {
+      "id": "wire14",
+      "from": {
+        "block": "Drive_RL",
+        "pin": "CCW_B"
+      },
+      "to": {
+        "block": "Prop_RL_CCW",
+        "pin": "frame_a"
+      },
+      "points": []
+    },
+    {
+      "id": "wire16",
+      "from": {
+        "block": "Airframe",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "Mount_RR",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 0,
+          "y": 30
+        },
+        {
+          "x": 220,
+          "y": 30
+        },
+        {
+          "x": 220,
+          "y": -360
+        }
+      ]
+    },
+    {
+      "id": "wire17",
+      "from": {
+        "block": "Mount_RR",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Drive_RR",
+        "pin": "CW_A"
+      },
+      "points": []
+    },
+    {
+      "id": "wire18",
+      "from": {
+        "block": "Drive_RR",
+        "pin": "CW_B"
+      },
+      "to": {
+        "block": "Prop_RR_CW",
+        "pin": "frame_a"
+      },
+      "points": []
+    }
+  ],
+  "controller_code": "from math import asin, atan2, cos, hypot, pi, sin, sqrt\n\nif time == 0:\n    import numpy as np\n    self.tick = 0\n    self.integral = [0.0] * 4\n    self.ideal = np.zeros(12)\n    self.bias = np.zeros(4)\n    self.yaw_torque = 0.0\n    self.landed = False\n\n    # 区間の開始・終了時刻 [s]、地上座標系の目標位置 [m]、目標姿勢 (w, x, y, z)。\n    h = sqrt(0.5)\n    q_px, q_ny = (1, 0, 0, 0), (h, 0, 0, -h)\n    q_nx, q_py = (0, 0, 0, 1), (h, 0, 0, h)\n    self.route = (\n        ( 0.2,  1.8, ( 0,  0, 1), q_px),   # 離陸して静止\n        ( 2.6,  4.1, ( 1,  0, 1), q_px),\n        ( 4.7,  5.8, ( 1,  0, 1), q_ny),  # 右旋回\n        ( 6.3,  7.8, ( 1, -1, 1), q_ny),\n        ( 8.4,  9.5, ( 1, -1, 1), q_nx),\n        (10.0, 12.0, (-1, -1, 1), q_nx),\n        (12.6, 13.7, (-1, -1, 1), q_py),\n        (14.2, 16.2, (-1,  1, 1), q_py),\n        (16.8, 17.9, (-1,  1, 1), q_px),\n        (18.4, 19.9, ( 0,  1, 1), q_px),\n        (20.5, 21.6, ( 0,  1, 1), q_py),  # 左旋回\n        (22.1, 23.6, ( 0,  0, 1), q_py),  # +Y を向いたまま後退\n        (24.3, 26.3, ( 0,  0, 0), q_py),\n    )\n\n# 位置姿勢制御は 50 回に 1 回 (10 ms)。間の 49 回は回転速度指令を保持。\nif self.tick % 50 == 0:\n    from math import remainder\n    import numpy as np\n\n    dt, g = 0.01, 9.80665\n\n    def angles(q):\n        w, x, y, z = q\n        return np.array([atan2(2*(w*x+y*z), 1-2*(x*x+y*y)),\n                         asin(max(-1, min(1, 2*(w*y-z*x)))),\n                         atan2(2*(w*z+x*y), 1-2*(y*y+z*z))])\n\n    # 7次補間で両端の速度・加速度・加加速度をゼロにし、旋回は最短方向を取る。\n    start_p, start_q = (0, 0, 0), (1, 0, 0, 0)\n    for begin, end, goal_p, goal_q in self.route:\n        if time <= end:\n            break\n        start_p, start_q = goal_p, goal_q\n    duration = end - begin\n    u = max(0, min(1, (time - begin) / duration))\n    s = u**4 * (35 - 84*u + 70*u*u - 20*u**3)\n    ds = 140*u**3*(1-u)**3 / duration\n    dds = 420*u*u*(1-u)**2*(1-2*u) / duration**2\n    ddds = 840*u*(1-u)*(1-5*u+5*u*u) / duration**3\n    dp = np.subtract(goal_p, start_p)\n    rpy0 = angles(start_q)\n    da = angles(goal_q) - rpy0\n    da[2] = remainder(da[2], 2*pi)\n    pos_ref = start_p + s*dp\n    vel_ref, acc = ds*dp, dds*dp\n    rpy_ref = rpy0 + s*da\n    tilt = np.array([-dp[1], dp[0]])\n    rpy_ref[:2] += np.arctan(dds*tilt / g)\n    rates = ds*da\n    rates[:2] += ddds*tilt / (g*(1+(dds*tilt/g)**2))\n    ref = np.r_[pos_ref, vel_ref, rpy_ref, rates]\n\n    # Body の角速度を地上系から機体系へ。脚の中央で観測した位置・速度を重心に換算。\n    w, x, y, z = Airframe_q\n    R = np.array([[1-2*(y*y+z*z), 2*(x*y-w*z), 2*(x*z+w*y)],\n                  [2*(x*y+w*z), 1-2*(x*x+z*z), 2*(y*z-w*x)],\n                  [2*(x*z-w*y), 2*(y*z+w*x), 1-2*(x*x+y*y)]])\n    omega = R.T @ [Airframe_wx, Airframe_wy, Airframe_wz]\n    pos = [Airframe_x, Airframe_y, Airframe_z] + 0.04312*(R[:, 2] - [0, 0, 1])\n    vel = [Airframe_vx, Airframe_vy, Airframe_vz] + 0.04312*(R[:, 0]*omega[1] - R[:, 1]*omega[0])\n    rpy = angles(Airframe_q)\n    c, b = cos(rpy[2]), sin(rpy[2])\n    heading = np.array([[c, b], [-b, c]])\n    err = ref - np.r_[pos, vel, rpy, omega]\n    err[:2] = heading @ err[:2]\n    err[3:5] = heading @ err[3:5]\n    err[6:8] = heading @ ref[6:8] - rpy[:2]\n    err[9:11] = heading @ rates[:2] - omega[:2]\n    err[8] = remainder(err[8], 2*pi)\n\n    # 誤差 e = [位置 XYZ, 速度 XYZ, ロール, ピッチ, ヨー, 機体角速度 XYZ]。\n    # 10 ms 離散 LQR の出力は角加速度と鉛直加速度。\n    def feedback(e):\n        return np.array([\n            -643.08*e[1] - 322.50*e[4] + 554.58*e[6] + 38.10*e[9],\n             643.08*e[0] + 322.50*e[3] + 554.58*e[7] + 38.10*e[10],\n             34.07*e[8] + 10.59*e[11] + dds*da[2],\n             46.90*e[2] + 12.25*e[5] + acc[2],\n        ])\n\n    # 理想機体の応答と実測値の差だけを積分。\n    ideal = self.ideal\n    err_i = ref - ideal\n    err_i[8] = remainder(err_i[8], 2*pi)\n    delta = np.r_[ideal[:3] - pos, remainder(ideal[8] - rpy[2], 2*pi)]\n    self.bias = np.clip(self.bias + dt*delta, -0.06, 0.06)\n    ix, iy = heading @ self.bias[:2]\n    ui = feedback(err_i)\n    self.ideal = ideal + dt*np.r_[ideal[3:6], g*ideal[7], -g*ideal[6], ui[3], ideal[9:12], ui[:3]]\n    ax_roll, ax_pitch, ax_yaw, az = feedback(err) + [-90*iy, 90*ix, 3*self.bias[3], 6*self.bias[2]]\n\n    # 各ローターの推力 [N] に配分。加減速時の反トルクを考慮してヨー指令を平滑化。\n    thrust = 0.5*(g + az) / max(0.5, R[2, 2])\n    self.yaw_torque += dt/(0.248+dt)*(0.0026033*ax_yaw - self.yaw_torque)\n    mx = 0.0014673*ax_roll / 0.0813173\n    my = 0.0014673*ax_pitch / 0.0813173\n    mz = self.yaw_torque / 0.0147\n    # FL, FR, RL, RR の順。範囲を超えたら差動分を比例縮小し、総推力を制限。\n    mix = np.array([mx-my+mz, -mx-my-mz, mx+my-mz, -mx+my+mz]) / 4\n    mix *= 2.5 / max(2.5, np.ptp(mix))\n    forces = mix + np.clip(thrust/4, -min(mix), 2.5-max(mix))\n    if time >= self.route[-1][1] and Airframe_z < 0.005:\n        self.landed = True\n    self.target_w = 2*pi*np.sqrt(np.clip(forces, 0, 2.5) / (0.1 * 1.225 * 0.147**4))\n    if self.landed:\n        self.target_w[:] = 0\nself.tick += 1\n\n# 200 µs ごとに各 BLDC の速度 PI 制御を更新。\ndef drive(index, phi, w):\n    error = self.target_w[index] - w\n    kp, ki, dt = 0.12, 4.0, 0.0002\n    command = kp * error + self.integral[index]\n    iq = max(-9.0, min(9.0, command))  # 電流指令 [A]\n    if (command - iq) * error <= 0:\n        self.integral[index] += ki * dt * error\n\n    # 台形逆起電力の基本波と巻線の電圧降下を補償する。\n    pole_pairs, k, R, L = 1, 0.008, 0.13, 0.00012\n    omega = pole_pairs * w\n    vq = (12 / pi**2) * k * w + R * iq\n    vd = -omega * L * iq\n\n    # 三相電圧源は線間実効値と 2πft + phase を使う。\n    voltage = sqrt(1.5) * hypot(vq, vd)\n    frequency = max(0.1, omega / (2 * pi))\n    phase = pole_pairs * phi + pi + atan2(-vd, vq) - 2 * pi * frequency * time\n    return voltage, frequency, phase\n\ndrives = (components.Drive_FL, components.Drive_FR, components.Drive_RL, components.Drive_RR)\nfor index, unit in enumerate(drives):\n    unit.AC.V, unit.AC.f, unit.AC.phase = drive(index, unit.BLDC.phi, unit.BLDC.w)"
+}

@@ -1,8 +1,8 @@
 """Convert physical equations to a NumPy time simulation or project source."""
 
 import argparse
-from dataclasses import asdict, fields
-from functools import partial
+from dataclasses import asdict, dataclass, fields
+from functools import partialmethod
 import math
 from operator import getitem
 from pathlib import Path
@@ -16,7 +16,9 @@ from sympy.core.function import AppliedUndef
 from sympy.printing.numpy import NumPyPrinter
 from sympy.solvers.solveset import NonlinearError
 
-from ..blocks import power
+from ..blocks import power, thermal_liquid, two_phase
+from ..blocks import liquid as isothermal
+from ..blocks.two_phase_flow import two_phase_functions
 from ..blocks.diode import ideal_diode_gap, ideal_diode_pair, zener_current
 from ..blocks.diode_symbolic import (
     _IdealDiodeGap, _IdealDiodePair, _InverseExp, _LimitedExp, _diode_laws, _inverse_exp, _limited_exp,
@@ -24,6 +26,8 @@ from ..blocks.diode_symbolic import (
 )
 from ..blocks.electrical import AC_MOTOR_MEASUREMENTS, COMPONENTS, validate_diagram, validate_parameters
 from ..blocks.igbt import igbt_current, semiconductor_gaps
+from ..blocks.liquid_flow import liquid_balance, liquid_flow, liquid_functions
+from ..blocks.liquid_symbolic import is_liquid_pressure, isolate_liquid
 from ..blocks.thyristor import thyristor_current, thyristor_gate, thyristor_rate
 from ..blocks.multibody import INTERFACES, VARIABLES as FRAME_VARIABLES, interface_joint
 from ..blocks.physical import render_physical_module
@@ -32,13 +36,17 @@ from ..blocks.radiation_symbolic import _RadiationTemperatures, isolate_radiatio
 from ..codegen import render_module
 from ..i18n import tr
 from ..libraries import library_files, load_diagram
+from ..meshes import project_meshes
 from .controller import ControllerSpec, controller_spec
 from .pulse import advance_pulsed, comparator_input, pulse_level, triangle_level
 from .runner import SimulationResult, project_signature, record, sample_times
-from .settings import ADAPTIVE_SOLVERS, SimulationSettings
-from .simulator import INTEGRATORS, AdaptiveIntegrator, PhysicalSimulator, StepDelay
+from .settings import ADAPTIVE_SOLVERS, SimulationSettings, domain_strides
+from .simulator import INTEGRATORS, AdaptiveIntegrator, PhysicalSimulator, SampledDrive
 
 _ROOT = Path(__file__).resolve().parents[3]
+# Electrical losses have a continuous filter state upstream of the delay.
+_HEAT_OUTPUTS = {kind for kind, spec in COMPONENTS.items()
+                 if "heatPort" in spec["pins"] and "electrical" in spec["pinDomains"].values()}
 
 
 class NonExplicitSystemError(ValueError):
@@ -112,11 +120,14 @@ def _multibody_parts(parameters):
             params = asdict(data)
             initial = {key: params.pop(key) for key in FRAME_VARIABLES[kind]}
             parts.append(dict(name=name, type=kind, pins=data._frames, parameters=params, initial=initial))
+            if hasattr(data, "_mesh_points"):
+                parts[-1]["mesh_points"] = data._mesh_points
         elif kind in INTERFACES:
             params = asdict(data)
             initial = {key: params.pop(key) for key in COMPONENTS[kind]["initial"]}
             parts.append(interface_joint(dict(name=name, type=kind, pins=data._frames,
-                                              parameters=params, initial=initial)))
+                                              parameters=params, initial=initial,
+                                              diameter=getattr(data, "_diameter", None))))
     return parts
 
 
@@ -184,7 +195,7 @@ def _peak_values(outputs):
     return result
 
 
-def _parameter_values(parameters):
+def _parameter_values(parameters, settings):
     values, initial = {}, {}
     steady = _phasor_frequency(parameters) is not None
     for name, _, kind, data in _parameter_fields(parameters):
@@ -195,13 +206,15 @@ def _parameter_values(parameters):
             value = part.pop(key)
             if type(value) not in (int, float) or not math.isfinite(value):
                 raise ValueError(tr("server.finiteVariable", name=name, field=key))
-            if kind == "ThermalMass" and key == "T" and value < 0:
+            if kind in two_phase.STORAGE:
+                two_phase.validate_initial(name, key, value)
+            if (kind == "ThermalMass" or kind in thermal_liquid.STORAGE) and key == "T" and value < 0:
                 raise ValueError(tr("server.absoluteTemperature", name=name))
             if kind not in FRAME_VARIABLES:
                 initial[f"{name}_{key}"] = float(value)
-        if "heatPort" in COMPONENTS[kind]["pins"]:
+        if kind in _HEAT_OUTPUTS:
             initial[f"{name}_filtered"] = initial[f"{name}_Q_flow"]
-        validate_parameters(kind, name, part)
+        validate_parameters(kind, name, part, two_phase_fluid=settings.two_phase_fluid)
         if kind in power.LINES and not steady:
             # A transient line starts unenergized. Directly imposed terminal
             # voltages are eliminated and follow their sources from t=0.
@@ -314,6 +327,10 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
     try:
         solutions = sp.linsolve(rows, targets)
     except NonlinearError as exc:
+        if any(op.func.__name__ == "_LiquidFlow" and op.has(*symbols.values())
+               for row in rows for op in row.atoms(sp.Function)):
+            solution = isolate_liquid(rows, list(symbols.values()))
+            return {var: solution[symbol] for var, symbol in symbols.items()}
         if thermal:
             try:
                 solution = isolate_radiation(rows, targets)
@@ -381,27 +398,30 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
 
 
 def _lower_delays(equations, values):
-    """Replace each discrete SymPy operator by its held sample (or direct path)."""
+    """Separate sampled inputs from the simultaneous equations at each stage."""
     replace, inputs = {}, {}
     for eq in equations:
         for op in eq.atoms(sp.Function):
-            if op.func.__name__ != "DelaySteps" or op in replace:
+            if op.func.__name__ not in ("DelaySteps", "_FluidTransfer") or op in replace:
                 continue
-            drive, length = op.args
+            drive, length, *lag = op.args
             steps = int(values[length])
-            if steps:
+            tau = float(values[lag[0]]) if lag else 0.
+            if steps or tau:
                 name = length.name.removesuffix("_delaySteps")
                 sample = sp.Symbol(name + "_delayed", real=True)
-                inputs[sample] = (steps, drive)
+                inputs[sample] = ((steps, tau), drive)
                 replace[op] = sample
             else:
                 replace[op] = drive
-    return replace, dict(sorted(inputs.items(), key=lambda item: item[0].name))
+    # A heating device with its own delay can supply a fluid heat port.
+    return replace, {key: (spec, expr.xreplace(replace))
+                     for key, (spec, expr) in sorted(inputs.items(), key=lambda item: item[0].name)}
 
 
 def _is_thermal(function):
     name = function.func.__name__
-    return name.endswith(("_T", "_Q_flow", "_filtered")) or bool(re.fullmatch(r"theta[0-9]+", name))
+    return name.endswith(("_T", "_Q_flow", "_filtered", "_h", "_U", "_M")) or bool(re.fullmatch(r"theta[0-9]+", name))
 
 
 def _components(variables, links):
@@ -426,13 +446,35 @@ def _components(variables, links):
 
 
 def _isolate_components(rows, variables, values):
-    """Solve disjoint algebraic balances independently after the motor split."""
+    """Solve each connected set of instantaneous balances independently."""
     unknowns = set(variables)
     links = [row.atoms(AppliedUndef, sp.Derivative) & unknowns for row in rows]
+    # A fully closed restriction can remove the only pressure-dependent
+    # term at a junction. A prescribed inflow then has no path to leave.
+    if any(map(is_liquid_pressure, unknowns.difference(*links))):
+        raise NonExplicitSystemError(tr("server.liquidBalance"))
     solution = _isolate([r for r, link in zip(rows, links) if not link], [], values)
     for group in _components(variables, links):
         balances = [r for r, link in zip(rows, links) if not link.isdisjoint(group)]
         columns = [var for var in variables if var in group]
+        # Chamber and spool equations already have the form d(state)/dt = f.
+        # Expanding the whole valve network in linsolve can dominate codegen.
+        if len(columns) == len(balances) == 1 and isinstance(columns[0], sp.Derivative):
+            rhs = columns[0] - balances[0]
+            if not rhs.has(columns[0]):
+                solution[columns[0]] = rhs
+                continue
+        # A flow balance can determine a junction pressure before the spool
+        # and chamber rates that depend on it. Keep these downstream rates
+        # (and their saturations) out of the nonlinear pressure solve.
+        rates = [v for v in columns if isinstance(v, sp.Derivative)]
+        if rates and any(map(is_liquid_pressure, columns)):
+            static = [r for r in balances if not r.has(*rates)]
+            if len(static) == len(columns) - len(rates):
+                pressure = _isolate(static, [v for v in columns if v not in rates], values)
+                solution.update(pressure)
+                balances = [r.xreplace(pressure) for r in balances if r.has(*rates)]
+                columns = rates
         solution.update(_isolate(balances, columns, values))
     return solution
 
@@ -447,7 +489,8 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
         lhs, rhs = eq.lhs.xreplace(delay_ops), eq.rhs.xreplace(delay_ops)
         terms = lhs.atoms(AppliedUndef) | rhs.atoms(AppliedUndef)
         functions.update(terms)
-        (thermal if any(map(_is_thermal, terms)) else raw).append(lhs - rhs)
+        is_heat = not getattr(eq, "hydraulic_balance", False) and any(map(_is_thermal, terms))
+        (thermal if is_heat else raw).append(lhs - rhs)
     restore = {eq.lhs: eq.rhs.xreplace(delay_ops) for eq in auxiliary}
     if any(re.fullmatch(r"motion[0-9]+", var.func.__name__) for var in functions):
         raise NonExplicitSystemError(tr("server.missingMechanicalReference"))
@@ -481,7 +524,8 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
     for var in derivatives + algebraic:
         function = var.expr if isinstance(var, sp.Derivative) else var
         (thermal_vars if _is_thermal(function) else primary_vars).append(var)
-    isolate = _isolate_components if motors else _isolate
+    liquid = any(map(is_liquid_pressure, functions))
+    isolate = _isolate_components if motors or liquid else _isolate
     rows = [bind(r) for r in raw]
     network = _switching_matrix(rows, primary_vars) if symbolic and not (motors or ports) else ()
     if network:
@@ -495,7 +539,7 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
     outputs = {var: solved[var] for var in algebraic}
     outputs.update({var: bind(expr).xreplace(solved) for var, expr in restore.items()})
 
-    drives = {key: (steps, bind(expr).xreplace(solved)) for key, (steps, expr) in delays.items()}
+    drives = {key: (spec, bind(expr).xreplace(solved)) for key, (spec, expr) in delays.items()}
     allowed = {time, *delays, *ports, *_motor_inputs(motors)}
     if symbolic:
         allowed.update(values)
@@ -530,8 +574,18 @@ def _pulses(expressions):
                    if op.func.__name__ in ("_Pulse", "_Triangle", "_ComparatorInput")}, key=sp.default_sort_key)
 
 
-def _compile(equations, parameters, ports, motors):
-    values, initial = _parameter_values(parameters)
+def _thermal_liquid_args(settings):
+    return settings.thermal_liquid_fluid, settings.thermal_liquid_concentration, settings.thermal_liquid_basis
+
+
+def _liquid_pressures(parameters):
+    """Only the isothermal ports and internal pipe pressures use this limit."""
+    return tuple(f"{name}_{key}" for name, _, kind, _ in _parameter_fields(parameters)
+                 for key, unit in isothermal.SIGNALS.get(kind, {}).items() if unit == "Pa")
+
+
+def _compile(equations, parameters, ports, motors, settings):
+    values, initial = _parameter_values(parameters, settings)
     states, rates, outputs, start, _, drives, _ = _explicit(equations, values, initial, ports=ports, motors=motors)
     names = [state.func.__name__ for state in states]
     output_names = [var.func.__name__ for var in outputs]
@@ -539,6 +593,7 @@ def _compile(equations, parameters, ports, motors):
     # Give CSE plain symbols, including where a state appears in several outputs.
     inputs = {state: sp.Dummy(real=True) for state in (*states, *drives, *ports, *_motor_inputs(motors))}
     modules = [{"_Pulse": pulse_level, "_Triangle": triangle_level, "_ComparatorInput": comparator_input,
+                "_LiquidFlow": liquid_flow, "_LiquidBalance": liquid_balance, "_LiquidAt": getitem,
                 "_IGBTCurrent": igbt_current, "_SwitchingGaps": semiconductor_gaps, "_GapAt": getitem,
                 "_ZenerCurrent": zener_current,
                 "_ThyristorCurrent": thyristor_current, "_ThyristorGate": thyristor_gate,
@@ -547,22 +602,38 @@ def _compile(equations, parameters, ports, motors):
                 "_IdealDiodeGap": ideal_diode_gap, "_IdealDiodePair": ideal_diode_pair,
                 "_RadiationTemperatures": radiation_temperatures, "_TemperatureAt": getitem}, "numpy"]
 
+    pressures = _liquid_pressures(parameters)
+    fluid = None
+    if pressures:
+        fluid, flow, balance = liquid_functions(settings.isothermal_liquid)
+        modules[0].update(_LiquidBulk=fluid.bulk_modulus, _LiquidFlow=flow, _LiquidBalance=balance)
+    if any(kind in thermal_liquid.PORTS for _, _, kind, _ in _parameter_fields(parameters)):
+        liquid = thermal_liquid.ThermalLiquidNetwork(*_thermal_liquid_args(settings))
+        modules[0].update(_TLStreams=liquid.streams, _TLAt=getitem,
+                          _TLCapacity=liquid.fluid.capacity, _TLViscosity=liquid.viscosity)
+    if any(kind in two_phase.PORTS for _, _, kind, _ in _parameter_fields(parameters)):
+        network, receiver = two_phase_functions(settings.two_phase_fluid)
+        modules[0].update(_TPNetwork=network, _TPReceiver=receiver, _TPAt=getitem)
+
     def compile_numpy(expressions, clocks=()):
         args = {**inputs, **{op: sp.Dummy(real=True) for op in clocks}}
         exprs = [expr.xreplace(args) for expr in expressions]
         return sp.lambdify((time, *args.values()), exprs, modules, cse=True, docstring_limit=0)
 
-    delays = [StepDelay(steps) for steps, _ in drives.values()]
+    delays = tuple(spec for spec, _ in drives.values())
     drive = compile_numpy(expr for _, expr in drives.values()) if delays else None
     clocks = _pulses(rates)
     pulses = [tuple(map(float, op.args[1:])) for op in clocks]
     table = _interface_values(ports, outputs)
     interface = compile_numpy(table) if ports else None
     coordinates = _interface_coordinates(ports, table, states, values)
-    groups = _rate_groups(states, rates, ports, table, motors, outputs)
-    grouped = {group: compile_numpy([rates[i] for i in group], clocks) for group in groups}
-    return (names, start, compile_numpy(rates, clocks), output_names, compile_numpy(outputs.values()),
-            delays, drive, pulses, interface, coordinates, grouped)
+    plan = _rate_plan(settings, parameters, states, rates, ports, table, motors, outputs, clocks)
+    grouped = [compile_numpy([rates[i] for i in group], clocks if not plan.pulses or plan.pulses[j] else ())
+               for j, group in enumerate(plan.groups)]
+    evaluators = [(stride, tuple(group), compile_numpy(group.values()))
+                  for stride, group in _output_groups(outputs, plan)]
+    return (names, start, compile_numpy(rates, clocks), output_names, evaluators,
+            delays, drive, pulses, interface, coordinates, plan, grouped, fluid, pressures)
 
 
 def _adaptive(settings):
@@ -573,6 +644,7 @@ def _adaptive(settings):
 
 
 def _integrate(time, start, rhs, method, delays, drive, pulses):
+    delays = [SampledDrive(steps, tau) for steps, tau in delays]
     states = np.empty((len(start), len(time)), dtype=float)
     states[:, 0] = start
     history = np.zeros((len(delays), len(time)), dtype=float)
@@ -580,38 +652,44 @@ def _integrate(time, start, rhs, method, delays, drive, pulses):
         return states, history
 
     def rate(t, y, levels=()):
-        return np.asarray(rhs(t, *y, *held, *levels), dtype=float)
+        values = (line.value(t - left) for line in delays) if delays else ()
+        return np.asarray(rhs(t, *y, *values, *levels), dtype=float)
 
     advance = method if callable(method) else INTEGRATORS[method]
-    held = ()
     for j in range(1, len(time)):
+        left, end = time[j-1], time[j]
         if delays:
-            held = history[:, j - 1]
-            samples = drive(time[j - 1], *states[:, j - 1], *held)
-            for k, (line, sample) in enumerate(zip(delays, samples, strict=True)):
-                line.advance(sample)
-                history[k, j] = line.value
+            samples = drive(left, *states[:, j - 1], *history[:, j - 1])
+            for line, sample in zip(delays, samples, strict=True):
+                line.set_input(sample)
         if pulses:
-            states[:, j] = advance_pulsed(advance, rate, time[j - 1], states[:, j - 1], time[j], pulses)
+            states[:, j] = advance_pulsed(advance, rate, left, states[:, j - 1], end, pulses)
         else:
-            states[:, j] = advance(rate, time[j - 1], states[:, j - 1], time[j])
+            states[:, j] = advance(rate, left, states[:, j - 1], end)
+        for k, line in enumerate(delays):
+            line.advance(end - left)
+            history[k, j] = line.value(0.)
     return states, history
 
 
 def _solve_coupled(parameters, settings, method, ports, motors, compiled):
     """Use the same stage and sampling logic for lambdified and generated equations."""
-    names, start, rhs, outputs, evaluate, delays, drive, pulses, interface, coordinates, grouped = compiled
+    (names, start, rhs, outputs, evaluators, delays, drive, pulses, interface, coordinates,
+     plan, grouped, fluid, pressures) = compiled
 
     class Model(PhysicalSimulator):
         def __init__(self):
             self.state_names = tuple(names)
             self.output_names = tuple(outputs)
-            self.delays = tuple((f"_held{i}", line.steps) for i, line in enumerate(delays))
+            self._liquid = fluid
+            self._liquid_pressures = pressures
+            self.delays = delays
             self.motor_specs = motors
             self.interface_coordinates = coordinates
-            self.rate_groups = tuple(grouped)
-            for i, function in enumerate(grouped.values()):
-                setattr(self, f"_rates_{i}", partial(self._rates, evaluate=function))
+            self.rate_groups = plan.groups
+            self.rate_strides = plan.strides
+            self.motion_stride = plan.motion_stride
+            self.pulse_groups = plan.pulses
             self._integrate = method if callable(method) else INTEGRATORS[method]
             self.output_interval = settings.output_interval if callable(method) else None
             self._transfer = np.zeros(len(ports))
@@ -626,7 +704,7 @@ def _solve_coupled(parameters, settings, method, ports, motors, compiled):
             super().__init__(settings.time_step, settings.end_time, multibody=multibody)
 
         def _args(self, t, y):
-            args = (*y, *(line.value for _, line in self._delays), *self._transfer)
+            args = (*y, *(self._delay_value(i, t) for i in range(len(delays))), *self._transfer)
             if not motors:
                 return args
             return (*args, *(val for i in range(len(motors))
@@ -645,10 +723,14 @@ def _solve_coupled(parameters, settings, method, ports, motors, compiled):
             return drive(self.time, *self._args(self.time, (getattr(self, key) for key in names)))
 
         def _update_outputs(self):
-            values = evaluate(self.time, *self._args(self.time, (getattr(self, key) for key in names)))
-            for name, value in zip(outputs, values, strict=True):
-                setattr(self, name, float(value))
+            args = self._args(self.time, (getattr(self, key) for key in names))
+            for stride, keys, evaluate in evaluators:
+                if stride == 1 or self._output_due(stride):
+                    for name, value in zip(keys, evaluate(self.time, *args), strict=True):
+                        setattr(self, name, float(value))
 
+    for i, function in enumerate(grouped):
+        setattr(Model, f"_rates_{i}", partialmethod(Model._rates, evaluate=function))
     return record(Model())
 
 
@@ -661,22 +743,25 @@ class SympyPhiscalSolver:
         motors = _motor_specs(parameters)
         frequency = _phasor_frequency(parameters)
         if frequency is not None:
-            values, initial = _parameter_values(parameters)
+            values, initial = _parameter_values(parameters, settings)
             _, _, outputs, *_ = _explicit(equations, values, initial)
             interval = settings.output_interval if settings.solver in ADAPTIVE_SOLVERS else None
             time = sample_times(0., settings.end_time, settings.time_step, interval)
             return SimulationResult.from_phasors(time, frequency, _peak_values(outputs))
-        compiled = _compile(equations, parameters, ports, motors)
+        compiled = _compile(equations, parameters, ports, motors, settings)
         method = _adaptive(settings) or settings.solver
         with np.errstate(over="raise", invalid="raise", divide="raise"):
-            if ports or motors or callable(method):
+            if ports or motors or callable(method) or settings.domain_time_steps:
                 return _solve_coupled(parameters, settings, method, ports, motors, compiled)
             time = sample_times(0., settings.end_time, settings.time_step)
-            names, start, rhs, output_names, evaluate, delays, drive, pulses, *_ = compiled
+            names, start, rhs, _, evaluators, delays, drive, pulses, *_, fluid, pressures = compiled
             states, history = _integrate(time, start, rhs, method, delays, drive, pulses)
             variables = dict(zip(names, states))
-            for name, value in zip(output_names, evaluate(time, *states, *history)):
-                variables[name] = np.broadcast_to(np.asarray(value, dtype=float), time.shape).copy()
+            for _, keys, evaluate in evaluators:
+                for name, value in zip(keys, evaluate(time, *states, *history), strict=True):
+                    variables[name] = np.broadcast_to(np.asarray(value, dtype=float), time.shape).copy()
+            if pressures:
+                fluid.check_pressure(min(np.min(variables[key]) for key in pressures))
             parts = _multibody_parts(parameters)
             if parts:
                 from .multibody import MultibodySystem
@@ -703,6 +788,23 @@ def _member(name: str, members: dict) -> str:
     return f"self.__dict__[{name!r}]" if name.startswith("__") else f"self.{name}"
 
 
+def _component_keys(kind, data):
+    keys = [f.name for f in fields(data)]
+    if kind in ("Mass", "Inertia"):
+        keys.append("load")  # Effort at p, distinct from the body's net load
+    if kind == "DCMotor":
+        keys.append("shaftSpeed")
+    keys.extend(AC_MOTOR_MEASUREMENTS.get(kind, ()))
+    keys.extend(COMPONENTS[kind].get("measurements", ()))
+    if kind in power.LINES:
+        keys.extend(power.line_internals(kind, data.sections))
+    if kind == "Comparator":
+        keys.extend(("vIn", "iDivider"))
+    if kind in _HEAT_OUTPUTS:
+        keys.append("filtered")
+    return keys
+
+
 def _component_members(parameters):
     """Use the same attribute paths in numerical equations and the symbolic model."""
     namespaces, components, members = [], [], {}
@@ -711,32 +813,52 @@ def _component_members(parameters):
             namespaces.append(path)
             if kind == "Subsystem":
                 continue
-            keys = [f.name for f in fields(data)]
-            if kind in ("Mass", "Inertia"):
-                keys.append("load")  # Effort at p, distinct from the body's net load
-            if kind == "DCMotor":
-                keys.append("shaftSpeed")
-            keys.extend(AC_MOTOR_MEASUREMENTS.get(kind, ()))
-            keys.extend(COMPONENTS[kind].get("measurements", ()))
-            if kind in power.LINES:
-                keys.extend(power.line_internals(kind, data.sections))
-            if kind == "Comparator":
-                keys.extend(("vIn", "iDivider"))
-            if "heatPort" in COMPONENTS[kind]["pins"]:
-                keys.append("filtered")
-                if data.delaySteps:
-                    keys.append("delayed")
+            keys = _component_keys(kind, data)
             components.append((name, path, tuple(keys)))
             for key in keys:
                 members[f"{name}_{key}"] = f"self.components.{path}.{key}"
     return namespaces, components, members
 
 
-def _numpy_code(expressions, substitutions, network=()):
+_SCALAR_FUNCTIONS = {
+    sp.Abs, sp.sin, sp.cos, sp.tan, sp.asin, sp.acos, sp.atan, sp.atan2,
+    sp.sinh, sp.cosh, sp.tanh, sp.sign, sp.exp, sp.log, sp.Mod, sp.floor, sp.ceiling,
+    _StepCoefficient, sp.Piecewise,
+}
+
+
+def _scalar_expression(term):
+    # Only _StepCoefficient prints a lazy scalar if/else. General piecewise
+    # expressions use np.select, which requires array-valued conditions.
+    if term.has(sp.Min, sp.Max) or any(f.func not in _SCALAR_FUNCTIONS for f in term.atoms(sp.Function)):
+        return False
+    return term.atoms(sp.Piecewise) <= {c.args[0] for c in term.atoms(_StepCoefficient)}
+
+
+@dataclass(frozen=True)
+class _ScalarKernel:
+    inputs: tuple[str, ...]
+    temps: list[tuple[str, str]]
+    formulas: list[str]
+    stage: bool
+
+    @property
+    def varying_inputs(self):
+        # Time itself is already a kernel argument. These inputs additionally
+        # depend on the stage time through a Python drive or waveform helper.
+        return any(expr.startswith(("self._motor_torque(", "self._delay_value(", "levels[")) for expr in self.inputs)
+
+
+def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=None, stage=False):
     """Print NumPy assignments, sharing terms within each evaluation stage."""
     printer = NumPyPrinter({"user_functions": {
         "_Pulse": "pulse_level",
         "_Triangle": "triangle_level",
+        "_TPNetwork": "two_phase_network", "_TPReceiver": "two_phase_receiver",
+        "_TLStreams": "thermal_liquid.streams", "_TLCapacity": "thermal_liquid.fluid.capacity",
+        "_TLViscosity": "thermal_liquid.viscosity",
+        "_LiquidFlow": "liquid_flow", "_LiquidBalance": "liquid_balance",
+        "_LiquidBulk": "isothermal_liquid.bulk_modulus",
         "_ComparatorInput": "comparator_input",
         "_IGBTCurrent": "igbt_current", "_SwitchingGaps": "semiconductor_gaps",
         "_ZenerCurrent": "zener_current",
@@ -767,6 +889,19 @@ def _numpy_code(expressions, substitutions, network=()):
         substitutions = {**substitutions, _NETWORK: sp.Symbol("network")}
     terms = [expr.xreplace(substitutions) for expr in expressions]
     temps, results = sp.cse(terms, symbols=symbols, optimizations="basic")
+    # Keep custom device solvers and vectorized piecewise laws in Python.
+    # Extract live component fields *after* CSE so both paths share the
+    # same arithmetic order, even when the controller changes a parameter.
+    if kernels is not None and terms and not assignments and all(map(_scalar_expression, terms)):
+        inputs = sorted({s for term in terms for s in term.free_symbols
+                         if s.name.startswith(("self.", "levels["))}, key=str)
+        local = {s: sp.Symbol(f"p[{i}]") for i, s in enumerate(inputs)}
+        kernel = _ScalarKernel(
+            tuple(s.name for s in inputs),
+            [(str(key), code(expr.xreplace(local))) for key, expr in temps],
+            [code(expr.xreplace(local)) for expr in results], stage)
+        kernels[name] = kernel
+        return kernel.temps, kernel.formulas
     assignments.extend((str(symbol), code(expr)) for symbol, expr in temps)
     return assignments, [code(expr) for expr in results]
 
@@ -804,6 +939,125 @@ def _rate_groups(states, rates, ports, interface, motors, outputs):
             tuple(i for i, state in enumerate(states) if state in winding))
 
 
+@dataclass(frozen=True)
+class _RatePlan:
+    groups: tuple[tuple[int, ...], ...]
+    strides: tuple[int, ...] = ()
+    motion_stride: int = 1
+    pulses: tuple[bool, ...] = ()
+    output_strides: tuple[int, ...] = ()
+
+
+def _output_groups(outputs, plan):
+    """Share subexpressions among observables on the same clock."""
+    groups = {}
+    for i, (var, expr) in enumerate(outputs.items()):
+        stride = plan.output_strides[i] if plan.output_strides else 1
+        groups.setdefault(stride, {})[var.func.__name__] = expr
+    return groups.items()
+
+
+def _signal_domains(parameters, controller):
+    """Identify scalar signal owners, bridge outputs and directly coupled domains."""
+    domains, bridges, coupled, interfaces = {}, set(), set(), set()
+    conductors = {"electrical": set(), "threePhase": set()}
+    for name, _, kind, data in _parameter_fields(parameters):
+        if kind == "Subsystem" or kind in FRAME_VARIABLES:
+            continue
+        pins = COMPONENTS[kind]["pinDomains"]
+        domain = next(iter(pins.values()))
+        signals = {f"{name}_{key}": domain for key in _component_keys(kind, data)}
+        if kind in isothermal.BRIDGES:
+            for key in ("s", "v", "f", "phi", "w", "tau"):
+                if f"{name}_{key}" in signals:
+                    signals[f"{name}_{key}"] = pins["p"]
+        heat_bridge = (kind == "TLChamber" or kind in two_phase.STORAGE) and data._heat_connected
+        if kind in isothermal.BRIDGES or heat_bridge:
+            if getattr(data, "delaySteps", 0) or getattr(data, "timeConstant", 0):
+                bridges.update(signals)
+            else:
+                coupled.update(pins.values())
+        # Even a sampled bridge needs to exchange its inputs every base tick.
+        motor = kind == "DCMotor" or kind in AC_MOTOR_MEASUREMENTS
+        if kind in _HEAT_OUTPUTS or motor or kind in INTERFACES:
+            bridges.update(signals)
+        if kind in _HEAT_OUTPUTS:
+            # The loss filter integrates the electrical power. With a lag or
+            # delay the thermal solve can use its held output for one step.
+            writable = controller and (kind, name, "tau") in controller.targets
+            if not data.delaySteps and (not data.tau or writable):
+                coupled.update((domain, "thermal"))
+        if motor:
+            if kind != "DCMotor" or not (data.delaySteps or data.timeConstant):
+                coupled.update((domain, "rotational"))
+            for key in ("w", "phi", "shaftSpeed", "tau"):
+                signals[f"{name}_{key}"] = "rotational"
+        if kind in INTERFACES:
+            interfaces.add(domain)
+            if not (data.delaySteps or data.timeConstant):
+                coupled.update((domain, "multibody"))
+        if domain in conductors:
+            conductors[domain].update(data._electrical_nodes)
+            domains.update({f"u{node}": domain for node in data._electrical_nodes})
+        domains.update(signals)
+    # A floating/grounded star point alone does not couple the AC and scalar
+    # electrical solvers. A shared live neutral or phase conductor does.
+    if not conductors["electrical"].isdisjoint(conductors["threePhase"]):
+        coupled.update(conductors)
+    if "multibody" in coupled:
+        # Mixed direct/sampled interfaces still share a single stage solve.
+        coupled.update(interfaces)
+    return domains, bridges, coupled
+
+
+def _rate_plan(settings, parameters, states, rates, ports, interface, motors, outputs, clocks, controller=None):
+    """Use the same integration groups for lambdified and generated equations."""
+    groups = _rate_groups(states, rates, ports, interface, motors, outputs)
+    strides = domain_strides(settings)
+    if not any(s > 1 for s in strides.values()):
+        return _RatePlan(groups)
+    names, bridges, coupled = _signal_domains(parameters, controller)
+    domains = {state: names.get(state.func.__name__) for state in states}
+    for state, rate in zip(states, rates, strict=True):
+        domain = domains[state]
+        for source in rate.atoms(AppliedUndef):
+            if domain == "thermal" and source.func.__name__.endswith("_filtered"):
+                continue  # The runtime averages the filter output over a thermal step.
+            if domains[source] != domain:
+                coupled.update((domain, domains[source]))
+    for domain in coupled:
+        strides.pop(domain, None)
+    motion = strides.get("multibody", 1)
+
+    def output_stride(var):
+        key = var.func.__name__
+        if key in bridges:
+            return 1
+        domain = names.get(key, "thermal" if _is_thermal(var) else None)
+        return strides.get(domain, 1)
+
+    output_steps = tuple(map(output_stride, outputs))
+    steps = [strides.get(domains[state], 1) for state in states]
+    if not any(s > 1 for s in steps):
+        return _RatePlan(groups, motion_stride=motion, output_strides=output_steps)
+
+    # Keep any independent motor winding group, splitting it only where
+    # rates differ. Direct 3D interfaces always integrate group zero.
+    parts = []
+    if "multibody" in coupled and 1 not in steps:
+        parts.append((1, ()))
+    for step in sorted(set(steps)):
+        for group in groups or (range(len(states)),):
+            indices = tuple(i for i in group if steps[i] == step)
+            if indices:
+                parts.append((step, indices))
+    periods, indices = zip(*parts)
+    if len(parts) == 1:
+        return _RatePlan((), periods, motion, output_strides=output_steps)
+    pulses = tuple(any(rates[i].has(*clocks, _NETWORK) for i in group) for group in indices) if clocks else ()
+    return _RatePlan(indices, periods, motion, pulses, output_steps)
+
+
 def _required_nonzero(controller, equations, values, initial, expressions, ports, motors):
     """Catch lost constraints such as R*i = 0 simplifying to i = 0."""
     used = set().union(*(expr.free_symbols for expr in expressions))
@@ -835,8 +1089,11 @@ def _required_nonzero(controller, equations, values, initial, expressions, ports
 
 def _simulator_source(folder: Path, model, settings: SimulationSettings, signature: str,
                       controller: ControllerSpec | None = None) -> str:
+    if hasattr(model, "isothermal_liquid"):
+        # run.py also accepts settings edited directly in diagram.json.
+        model.isothermal_liquid = settings.isothermal_liquid
     equations = model.generate()
-    values, initial = _parameter_values(model.parameters)
+    values, initial = _parameter_values(model.parameters, settings)
     ports = _interfaces(model.parameters)
     motors = _motor_specs(model.parameters)
     # Check rank at the actual operating parameters before symbolic elimination
@@ -844,35 +1101,65 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     _explicit(equations, values, initial, ports=ports, motors=motors)
     states, rates, outputs, start, fixed, drives, network = _explicit(
         equations, values, initial, symbolic=True, ports=ports, motors=motors)
+    if settings.domain_time_steps:
+        # A constant lag cannot be bypassed. Eliminate the inactive branch
+        # so it does not pull electrical states or PWM edges into thermal rates.
+        switches = {sp.Symbol(name + "_tau", real=True) > 0: sp.true
+                    for name, _, kind, data in _parameter_fields(model.parameters)
+                    if kind in _HEAT_OUTPUTS and data.tau
+                    and not (controller and (kind, name, "tau") in controller.targets)}
+        rates = [rate.xreplace(switches) for rate in rates]
     time = sp.Symbol("t", real=True)
     state_names = [state.func.__name__ for state in states]
     namespaces, components, paths = _component_members(model.parameters)
     state_members = [_member(name, paths) for name in state_names]
     output_names = [var.func.__name__ for var in outputs]
-    params = {key: sp.Symbol(_member(key.name, paths)) for key in (*values, *drives)}
+    params = {key: sp.Symbol(_member(key.name, paths)) for key in values}
     params.update({key: sp.Symbol(f"self._transfer[{i}]") for i, key in enumerate(ports)})
-    stage = {**params, **_motor_members(motors, "t"),
+
+    def delay_members(time):
+        return {key: sp.Symbol(f"self._delay_value({i}, {time})") for i, key in enumerate(drives)}
+
+    stage = {**params, **_motor_members(motors, "t"), **delay_members("t"),
              **{state: sp.Symbol(f"y[{i}]") for i, state in enumerate(states)}}
     interface = _interface_values(ports, outputs)
-    interface_temps, interface_values = _numpy_code(interface, stage)
-    delays = tuple((key.name, steps) for key, (steps, _) in drives.items())
+    kernels = {} if settings.simulation_mode == "numba" else None
+    interface_temps, interface_values = _numpy_code(
+        interface, stage, kernels=kernels, name="_interface", stage=True)
+    delays = tuple(spec for spec, _ in drives.values())
     samples = [expr for _, expr in drives.values()]
     coefficients = [x for row in network for x in row]
     clocks = _pulses([*rates, *coefficients])
     output_pulses = {op.func.__name__ for op in _pulses([*outputs.values(), *samples, *coefficients])}
     stage.update({op: sp.Symbol(f"levels[{i}]") for i, op in enumerate(clocks)})
-    rate_groups = _rate_groups(states, rates, ports, interface, motors, outputs)
-    rate_functions = [("_rates", *_numpy_code(rates, stage, network))]
-    for i, group in enumerate(rate_groups):
-        rate_functions.append((f"_rates_{i}", *_numpy_code([rates[j] for j in group], stage)))
+    plan = _rate_plan(settings, model.parameters, states, rates, ports, interface, motors, outputs,
+                      clocks, controller)
+    rate_functions = []
+    rate_sets = {"_rates": rates}
+    rate_sets.update({f"_rates_{i}": [rates[j] for j in group] for i, group in enumerate(plan.groups)})
+    for name, equations_for_group in rate_sets.items():
+        rate_functions.append((name, *_numpy_code(
+            equations_for_group, stage, network, kernels=kernels, name=name, stage=True)))
+    # Direct 3D coupling still calls the single-stage functions with live
+    # reaction forces. Only independent scalar jobs use these RK4 entry points.
+    rk4_groups = {}
+    if kernels and settings.solver == "rk4":
+        groups = {f"_rates_{i}": group for i, group in enumerate(plan.groups)} or {"_rates": ()}
+        rk4_groups = {name: group for name, group in groups.items() if name in kernels}
     members = {
-        **params, **_motor_members(motors, "self.time"), time: sp.Symbol("self.time"),
+        **params, **_motor_members(motors, "self.time"), **delay_members("self.time"), time: sp.Symbol("self.time"),
         **{state: sp.Symbol(member) for state, member in zip(states, state_members)},
     }
     frequency = _phasor_frequency(model.parameters)
     peaks = _peak_values(outputs) if frequency is not None else {}
-    output_temps, formulas = ([], []) if peaks else _numpy_code(outputs.values(), members, network)
-    delay_temps, inputs = _numpy_code(samples, members, network)
+    output_groups = []
+    if not peaks:
+        for stride, group in _output_groups(outputs, plan):
+            temps, formulas = _numpy_code(
+                group.values(), members, network, kernels=kernels, name=f"_outputs_{stride}")
+            targets = (_member(name, paths) for name in group)
+            output_groups.append((stride, temps, list(zip(targets, formulas, strict=True))))
+    delay_temps, inputs = _numpy_code(samples, members, network, kernels=kernels, name="_delay")
     expressions = (*rates, *outputs.values(), *samples, *coefficients)
     functions = {op.func.__name__ for expr in expressions for op in expr.atoms(sp.Function)}
     diode_functions = [name for func, name in ((_LimitedExp, "limited_exp"), (_InverseExp, "inverse_exp"),
@@ -894,7 +1181,8 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         controller=controller, controller_time_step=settings.controller_time_step,
         interface_temps=interface_temps, interface_values=interface_values,
         interface_coordinates=_interface_coordinates(ports, interface, states, values),
-        motor_specs=motors, rate_groups=rate_groups, rate_functions=rate_functions,
+        motor_specs=motors, plan=plan, rate_functions=rate_functions, kernels=kernels or {},
+        rk4_groups=rk4_groups,
         required_nonzero=tuple(_required_nonzero(controller, equations, values, initial, expressions, ports, motors))
         if controller else (),
         pulse_names=tuple(tuple(arg.name if arg.is_Symbol else float(arg) for arg in op.args[1:])
@@ -908,11 +1196,16 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
                     for p, value in values.items()],
         delays=delays, delay_temps=delay_temps, delay_inputs=inputs,
         radiation=any(expr.has(_RadiationTemperatures) for expr in expressions),
+        liquid=bool({"_LiquidFlow", "_LiquidBalance"} & functions),
+        isothermal_liquid=repr(settings.isothermal_liquid),
+        liquid_pressures=_liquid_pressures(model.parameters),
+        thermal_liquid_args=repr(_thermal_liquid_args(settings)) if "_TLStreams" in functions else None,
+        two_phase_fluid=repr(settings.two_phase_fluid) if "_TPNetwork" in functions else None,
         fixed_zeros=tuple(p.name for p in fixed), diode_functions=diode_functions,
         states=list(zip(state_members, start.tolist())), state_names=tuple(state_names),
         output_names=tuple(output_names),
         phasor_frequency=frequency, phasors=[(_member(name, paths), repr(value)) for name, value in peaks.items()],
-        output_temps=output_temps, outputs=zip((_member(name, paths) for name in output_names), formulas),
+        output_groups=output_groups,
     )
 
 
@@ -929,11 +1222,11 @@ def generate_simulator(project: str | Path) -> Path:
     signature = project_signature(folder, diagram=data)
     settings = SimulationSettings(**data["settings"])
     with TemporaryDirectory(dir=folder) as staging:
-        if library_files(folder):
-            # A library may have been edited since the project was saved. Build
-            # from the same expanded snapshot as the controller and signature.
+        meshes = project_meshes(data, folder)
+        if meshes or library_files(folder):
+            # Referenced meshes and libraries may have changed since the last save.
             module = Path(staging) / module.name
-            module.write_text(render_physical_module(data, project_name=folder.name), encoding="utf-8")
+            module.write_text(render_physical_module(data, project_name=folder.name, meshes=meshes), encoding="utf-8")
         model = runpy.run_path(str(module))["DiagramToSympyPhysical"]()
         source = _simulator_source(folder, model, settings, signature, controller_spec(data))
         temporary = Path(staging) / target.name

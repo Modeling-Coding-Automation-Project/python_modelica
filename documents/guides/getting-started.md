@@ -30,12 +30,12 @@ python run_python_modelica.py
 Python 3.10 以降、Node.js、npm を用意します。使用する Python 環境に Flask、SymPy、NumPy、SciPy、Plotly を、npm で TypeScript をインストールします。
 
 ```sh
-python -m pip install "Flask>=3.0" sympy numpy scipy plotly
+python -m pip install "Flask>=3.0" sympy numpy scipy plotly assimp_py==1.2.0
 npm install -g typescript@5.9.3
 python run_python_modelica.py
 ```
 
-マルチボディの計算で [アクセラレータ（Numba）](../reference/simulation.md#numba-でマルチボディの計算を高速化する) を選ぶ場合は、同じ Python 環境に `python -m pip install numba` で Numba もインストールします。
+[アクセラレータ（Numba）](../reference/simulation.md#numba-で数値計算を高速化する) を選ぶ場合は、同じ Python 環境に `python -m pip install numba` で Numba もインストールします。
 
 ## 画面を開く
 
@@ -47,7 +47,7 @@ python run_python_modelica.py
 | 可視化画面 | [http://127.0.0.1:5001/](http://127.0.0.1:5001/) | シミュレーション結果のグラフ表示 |
 | [機構ビューア](multibody.md) | [http://127.0.0.1:5002/](http://127.0.0.1:5002/) | 保存したボディの初期姿勢の確認と運動の再生 |
 
-エディターでは「無題」の空のキャンバスでそのまま作図できます。**Example** をクリックすると、[エディター内の一覧](editor.md#サンプルを挿入する)から電気・熱・並進運動・回転運動・マルチボディ・複合の作例を選べます。可視化画面は Python パッケージに同梱された `plotly.min.js` をローカルから読み込みます。
+エディターでは「無題」の空のキャンバスでそのまま作図できます。**Example** をクリックすると、[エディター内の一覧](editor.md#サンプルを挿入する)から電気・三相交流・熱・並進運動・回転運動・マルチボディ・等温液体・熱液体・二相流体の作例を選べます。可視化画面は Python パッケージに同梱された `plotly.min.js` をローカルから読み込みます。
 
 すべてのサーバーを停止するには、起動したターミナルで `Ctrl+C` を押します。
 

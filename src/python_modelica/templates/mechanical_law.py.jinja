@@ -1,5 +1,5 @@
 {% set q, v, f = part.position, part.speed, part.effort %}
-{% if part.type.endswith("MultibodyInterface") %}
+{% if "frame_b" in part.pins %}
         # Port coordinate for elimination: lambda = effort - unit inertia * acceleration.
         # The spatial solve determines lambda at each stage, adding no physical inertia.
         return self.{{ f }}, sp.diff(self.motion[1], t) + sp.Symbol("{{ part.name }}_transfer", real=True)

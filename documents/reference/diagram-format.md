@@ -26,14 +26,20 @@
 | 項目 | 意味 | 既定値 |
 | --- | --- | --- |
 | `time_step` | 固定ステップでは時間刻み、可変ステップでは基準周期（秒）。制御周期とむだ時間の基準になる、0 より大きい有限値 | `0.001` |
+| `domain_time_steps` | [ドメイン別のサンプル時間](simulation.md#ドメイン別のサンプル時間)（秒）。キーは `electrical`、`threePhase`、`thermal`、`translational`、`rotational`、`multibody`、`isothermalLiquid`、`thermalLiquid`、`twoPhaseFluid`。値は `time_step` の正の整数倍で、省略したドメインには `time_step` を使用 | 省略時は一括 |
 | `output_interval` | 省略可能。可変ステップの[結果の記録](simulation.md#結果の記録)に使う出力間隔（秒）。0 より大きい有限値。基準周期の整数倍でなくても指定できます | 省略時は `time_step` |
 | `end_time` | 終了時刻（秒）。0 以上の有限値 | `1` |
-| `simulation_mode` | 省略可能。`"normal"` はノーマル、`"numba"` は[アクセラレータ（Numba）](simulation.md#numba-でマルチボディの計算を高速化する) | `"normal"` |
+| `simulation_mode` | 省略可能。`"normal"` はノーマル、`"numba"` は[アクセラレータ（Numba）](simulation.md#numba-で数値計算を高速化する) | `"normal"` |
 | `solver` | 固定ステップは `"rk4"` または `"euler"`。可変ステップは `"rk45"` または `"radau"` | `"rk4"` |
 | `max_step` | 省略可能。可変ステップの最大ステップサイズ（秒）。0 より大きい有限値 | 省略時は `time_step` |
 | `rtol` | 省略可能。可変ステップの相対許容誤差。0 より大きい有限値 | `1e-6` |
 | `atol` | 省略可能。可変ステップの絶対許容誤差。0 より大きい有限値 | `1e-9` |
 | `gravity` | 省略可能。マルチボディの −Z 方向の重力加速度 [m/s²]。0 以上の有限値 | `9.80665` |
+| `isothermal_liquid` | プロジェクト共通の[等温液体の設定](#等温液体)を表すオブジェクト | `{"fluid": "Water"}` |
+| `thermal_liquid_fluid` | プロジェクト共通の[熱液体の識別子](../guides/thermal-liquid.md#液体の選択) | `"ConstantWater"` |
+| `thermal_liquid_concentration` | 水溶液の分率。海水は 0～0.12、ほかの水溶液は質量分率 0～0.6、体積分率 0.1～0.6 | 海水は 0.035、ほかの水溶液は 0.1 |
+| `thermal_liquid_basis` | `"mass"` は質量分率、`"volume"` は体積分率。体積分率は 2 種のグリコール水溶液に対応 | `"mass"` |
+| `two_phase_fluid` | 省略可能。プロジェクト全体の二相流体に適用する[作動流体の識別子](../guides/two-phase-fluid.md#作動流体の選択)。例は `"R134a"` | `"Water"` |
 | `controller_time_step` | 省略可能。制御周期（秒）。`time_step` の正の整数倍 | `time_step` に追従 |
 
 既定値と検証条件は [simulations/settings.py](../../src/python_modelica/simulations/settings.py) にあります。`solver` の値から固定・可変の区別が決まり、固定ステップでは `time_step` ごとに計算結果を記録し、`output_interval`、`max_step`、`rtol`、`atol` は使いません。設定を変更して保存すると、次の [`run.py` の実行時](simulation.md#runpy-で実行する)にモデルが更新されます。
@@ -93,13 +99,13 @@
 
 コメント化したブロックも `blocks` と `connections` に情報を残し、名前・ID・パラメータ・配線を通常どおり検証します。`Subsystem` の `commented` が `true` の場合、子孫の状態を変更せずに内部全体を除外します。`Port` では内部端子と対応する上位端子への配線が両方とも計算から外れます。
 
-DCモータと並進・回転運動インターフェースの `parameters` では、[駆動信号の1次遅れ](../guides/mechanics.md#ドメイン間の駆動に遅れを設定する)を `timeConstant` [s]、むだ時間を `delaySteps` [ステップ] で指定します。それぞれ省略時は 0 です。回転側の `tau` はトルク [N·m] を表します。
+[DCモータ、並進・回転運動インターフェース、プロペラ力](../guides/mechanics.md#ドメイン間の駆動に遅れを設定する)、[等温液体と機械の間の変換器](../guides/isothermal-liquid.md#機械端子との間の遅れ)、[熱液体](../guides/thermal-liquid.md#熱端子からの伝達の遅れ)と[二相流体](../guides/two-phase-fluid.md#熱端子からの伝達の遅れ)の熱端子付き容器では、`parameters` に `delaySteps`（むだ時間、0 以上の整数）と `timeConstant`（1次遅れの時定数 [s]、0 以上）を指定します。それぞれ省略時は 0 です。回転側の `tau` はトルク [N·m] を表します。
 
 `parameters` と `initial` では、角度・位相を rad（ラジアン）、角速度を rad/s で保存します。エディターはプロパティの入力・表示時にそれぞれ deg（度）、deg/s と相互変換します。例えば回転ジョイントの初期角度に 90 deg、初期角速度に 180 deg/s を入力すると、`initial.phi` は `1.5707963267948966`、`initial.w` は `3.141592653589793` です。
 
 ### 初期値
 
-[時間シミュレーション](simulation.md) では、独立した状態変数に対応する初期値を使用します。省略時は熱質量の `T` が 293.15 K、ボディと球面ジョイントの `qw` が 1、ほかの値は 0 です。
+[時間シミュレーション](simulation.md) では、独立した状態変数に対応する初期値を使用します。省略時は各ブロックの既定値を使います。例えば熱質量の `T` は 293.15 K、開放容積と回路タンクの `volume` は 0.1 m³、ボディと球面ジョイントの `qw` は 1 です。[二相流体](#二相流体)の容器では作動流体によって既定値が変わります。
 
 | 部品 | `initial` の項目 | 指定例 |
 | --- | --- | --- |
@@ -115,6 +121,10 @@ DCモータと並進・回転運動インターフェースの `parameters` で�
 | BLDC | `iAlpha`、`iBeta`、`i0` [A]、`phi` [rad]、`w` [rad/s]、`tau` [N·m] の一部または全部。中性点が浮いた Y 結線では `i0` は 0 | `{"phi": 0, "w": 100}` |
 | DCモータ | `v`、`i`、`phi`、`w`、`tau` の一部または全部。[無負荷での起動例](../guides/editor.md#dcモータを回す)では電流 `i`、角度 `phi`、角速度 `w` が状態変数 | `{"i": 0, "phi": 0, "w": 0.5}` |
 | ステッピング モーター | `ia`、`ib` [A]、`phi` [rad]、`w` [rad/s]、`tau` [N·m] の一部または全部。省略時は 0 | `{"ia": 1, "ib": 0, "phi": 0}` |
+| 密閉容積、分岐・合流、油圧並進変換器、アキュムレータ | 初期ゲージ圧 `pA` [Pa] | `{"pA": 100000}` |
+| 配管、開放容積、回路タンク | 配管は中央圧力 `pMid` [Pa]、開放容積と回路タンクは初期液量 `volume` [m³] | `{"volume": 0.05}` |
+| 方向切換弁、カウンタバランス弁 | スプール位置 `spool`。方向切換弁は −1～1、カウンタバランス弁は 0～1 | `{"spool": 0.5}` |
+| 複動シリンダ | 両室の圧力 `pA`、`pB` [Pa] と並進運動の初期値 | `{"pA": 100000, "pB": 0, "s": 0.02}` |
 | 機械・並進運動 | 位置 `s` [m]、速度 `v` [m/s]、力 `f` [N] の一部または全部 | `{"s": 0.05, "v": -0.1}` |
 | 機械・回転運動 | 角度 `phi` [rad]、角速度 `w` [rad/s]、トルク `tau` [N·m] の一部または全部 | `{"phi": 0.1, "w": 2}` |
 | マルチボディ・ボディ | 原点 `x, y, z` [m]、姿勢 `qw, qx, qy, qz`、速度 `vx, vy, vz` [m/s]、角速度 `wx, wy, wz` [rad/s] の一部または全部 | `{"z": 2, "qw": 1, "qz": 1}` |
@@ -145,7 +155,7 @@ DCモータと並進・回転運動インターフェースの `parameters` で�
 - [三相交流の電源](#電源)でフェーザ解析を選ぶと、各ブロックの電圧・電流は [Read で複素数として取得](../guides/controller.md#フェーザ解析の電圧と電流を読む)できます。フェーザ解析では `write` を設定できません。
 - 部品の `read` には部品の全パラメータと、上表でその部品に指定できる変数を使えます。接触力ブロックの `gap, fn, ft, fx, fy, fz` も読み取れます。`initial` を省略した場合も、各変数の現在値を取得できます。
 - ボディと球面ジョイントの姿勢は `"controller": {"read": ["q"]}` で4成分をまとめて指定します。`qw`、`qx`、`qy`、`qz` は `initial` で使うキーです。`read` では個別に指定できません。
-- マルチボディの `write` は `WorldForce` と `WorldTorque` の各成分に対応します。機械のインターフェースの軸方向と遅れの設定は読み取り専用です。その他の部品では `delaySteps` と `timeConstant` を除くパラメータを指定できます。直流電圧源では `V` の代わりに `v`、直流電流源では `I` の代わりに `i` も使えます。同じ `write` 配列に `V` と `v`、または `I` と `i` を同時に指定することはできません。
+- マルチボディの `write` は `WorldForce` と `WorldTorque` の各成分に対応します。機械のインターフェースの軸方向と、ドメイン間の伝達用の `delaySteps` と `timeConstant` は読み取り専用です。等温液体の弁ではスプールの時定数 `timeConstant` を `write` に指定できます。直流電圧源では `V` の代わりに `v`、直流電流源では `I` の代わりに `i` も使えます。同じ `write` 配列に `V` と `v`、または `I` と `i` を同時に指定することはできません。
 
 次の交流電流源は振幅、周波数、位相をそれぞれ読み書きします。位相 `phase` はエディターで deg、JSON と制御コードで rad を使います。エディターが入出力時に単位を変換します。
 
@@ -334,6 +344,84 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | 熱抵抗 | `ThermalResistance` | R = 1 K/W | R > 0 |
 | 熱基準点 | `ThermalReference` | `parameters` は `{}` | 端子の温度を 0 K に固定 |
 
+#### 等温液体
+
+[等温液体と油圧機器](../guides/isothermal-liquid.md)に各部品の型名、端子、パラメータの意味をまとめています。型名は `ConstPressureSource` や `DoubleActingCylinder` のように指定します。分類ごとのパラメータ名、単位、既定値は[部品定義](../../src/python_modelica/blocks/liquid.py)にあります。
+
+`settings.isothermal_liquid` はサブシステムを含むすべての等温液体回路に適用します。省略すると水（20 ℃）を使い、混入空気の体積分率は 0.005 です。次の例では空気を含まない 20 ℃ の水を使い、圧力とともに体積弾性率が増加します。
+
+```json
+{
+  "isothermal_liquid": {
+    "fluid": "Water",
+    "bulk_model": "linear",
+    "bulk_gain": 6,
+    "air_fraction": 0
+  }
+}
+```
+
+| `isothermal_liquid` の項目 | 意味と範囲 | 既定値 |
+| --- | --- | --- |
+| `fluid` | [液体の識別子](../guides/isothermal-liquid.md#液体の選択) | 必須 |
+| `temperature` | 計算中の液温 [K]。一定値を指定。`Water`、`Custom` では省略 | 293.15 |
+| `concentration`、`basis` | 質量分率 `"mass"` は海水で 0～0.12、ほかの水溶液で 0～0.6。グリコール水溶液では体積分率 `"volume"` も選択でき、範囲は 0.1～0.6 | 海水 0.035、ほか 0.1、`"mass"` |
+| `density`、`bulk_modulus`、`kinematic_viscosity` | `Custom` の液体の大気圧での密度 [kg/m³]、等温体積弾性率 [Pa]、動粘度 [m²/s]。すべて正 | 998.21、2.1791e9、1.0034e-6 |
+| `bulk_model`、`bulk_gain` | 液体の体積弾性率が一定なら `"constant"`、圧力に対して線形なら `"linear"` と正の増加率を指定 | `"constant"`、6 |
+| `atmospheric_pressure`、`minimum_pressure` | 大気圧と最低有効圧力。どちらも正の絶対圧 [Pa]。最低有効圧力は大気圧以下で、液体の体積弾性率が正になる値 | 101325、1 |
+| `pressure_check` | 下限を割ったときの動作。停止 `"error"`、警告 `"warning"`、通知なし `"none"` | `"error"` |
+| `air_fraction` | 大気圧での混合物中の空気の体積分率。0～1。溶解を考慮する場合は 1 未満 | 0.005 |
+| `polytropic_index`、`air_density` | 空気のポリトロープ指数と大気圧での空気密度 [kg/m³]。どちらも正 | 1、1.225 |
+| `dissolution`、`critical_pressure` | 空気の溶解を考慮する場合は `true`。完全に溶解する絶対圧 [Pa] は大気圧より高く設定 | `false`、3e6 |
+
+`Line`、`NJunction`、`VolumeClosed`、`Accumulator`、`FluidPower2MechTrans`、`DoubleActingCylinder` では、`parameters` に[壁の体積変化率](../guides/isothermal-liquid.md#部品の弾性) `wallCompliance` [1/Pa] を指定します。値は 0 以上で、0 は剛体壁です。液体の密度、粘度、体積弾性率はプロジェクト共通の設定と圧力から計算します。
+
+各液体端子の Read 信号名は `p` または `q` の後ろに端子名を付けます。例えば供給端子 `P` なら圧力 `pP` と流量 `qP` です。回転・並進端子を持つ部品には、対応する機械端子の初期値と Read 信号もあります。方向切換弁でスプール位置を測りながら指令を更新する例です。
+
+```json
+{
+  "id": "valve", "type": "V4_3CC", "name": "Valve1", "x": 0, "y": 0, "rotation": 0,
+  "parameters": {"q_nom": 0.001, "dp_nom": 1000000, "control": 0, "timeConstant": 0.01},
+  "initial": {"spool": 0},
+  "controller": {"read": ["spool", "pP", "qP"], "write": ["control"]}
+}
+```
+
+#### 熱液体
+
+例えば、エチレングリコールを質量分率 30 % で含む水溶液を使う場合、`settings` に次の 3 項目を含めます。
+
+```json
+{
+  "thermal_liquid_fluid": "EthyleneGlycol",
+  "thermal_liquid_concentration": 0.3,
+  "thermal_liquid_basis": "mass"
+}
+```
+
+水、軽油、Jet-A、エンジン油には濃度を指定しません。`TLPipe` の `parameters.viscosity` はどの液体でも JSON に残ります。`ConstantWater` のときだけこの値を計算に使い、Read と Write を許可します。それ以外では管内温度から粘度を求めます。
+
+[熱液体の一覧](../guides/thermal-liquid.md#ブロックと端子)に各ブロックの型名とパラメータをまとめています。`TLReservoir` は `A`、ほかの部品は `A` と `B` が熱液体端子です。`TLChamber` の `heatPort` は熱端子です。`TLPipe` と `TLChamber` には `"initial": {"T": 293.15}` のように絶対温度 [K] を指定できます。省略時は 293.15 K です。
+
+各端子の変数は `pA` [Pa]、`qA` [m³/s]、`TA` [K]、`HA` [W] のように、末尾に端子名を付けます。配管と混合タンクは内部温度 `T`、混合タンクは熱端子の熱流量 `Q_flow` も持ちます。[温水によるタンクの加熱の JSON](../../src/python_modelica/examples/liquid_warming.json)を参照してください。
+
+#### 二相流体
+
+[二相流体の各ブロック](blocks.md#二相流体)のパラメータは SI 単位です。`TPReservoir` は `A`、`TPReceiverAccumulator` は液体側の `AL`・`BL` と蒸気側の `AV`・`BV`、ほかの部品は `A`・`B` を持ちます。容器には熱端子 `heatPort` があります。
+
+`settings.two_phase_fluid` で物性表を選びます。JSON を直接編集するときは、リザーバーの `pressure` [Pa] と `specificEnthalpy` [J/kg]、容器の `initial` も[指定した流体の圧力範囲と初期状態](../guides/two-phase-fluid.md#作動流体の選択)に合わせてください。明示した数値はそのまま使われます。
+
+| `type` | `parameters` | `initial` の既定値（水） |
+| --- | --- | --- |
+| `TPReservoir` | `pressure`、`specificEnthalpy` | — |
+| `TPMassFlowSource` | `massFlowRate` | — |
+| `TPResistance` | `R` | — |
+| `TPValve` | `R`、`opening` | — |
+| `TPChamber` | `mass`、`timeConstant`、`delaySteps` | `{"h": 83600}` |
+| `TPReceiverAccumulator` | `V`、`timeConstant`、`delaySteps` | `{"M": 1, "U": 430000}` |
+
+端子名を末尾に付け、例えば `pA` [Pa]、`uA` [J/kg]、`mA` [kg/s]、`HA` [W]、`TA` [K]、`xA` [無次元] と表記します。容器の内部量は `T`、`x`、`h` [J/kg]、熱端子の熱流量は `Q_flow` [W] です。気液分離タンクでは質量 `M` [kg]、内部エネルギー `U` [J]、液体の体積割合 `level` も記録します。[水の加熱と蒸発の JSON](../../src/python_modelica/examples/water_boiling.json)を参照してください。
+
 #### 機械 → 並進運動
 
 並進の基準と並進端子終端の機械端子は `p` のみ、ほかの部品の機械端子は `p` と `n` です。並進質量の `type` は `Mass`、熱質量は `ThermalMass` です。
@@ -382,6 +470,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | --- | --- | --- | --- |
 | 力源 | `WorldForce` | `frame_b` | `fx, fy, fz` は各 0 N |
 | トルク源 | `WorldTorque` | `frame_b` | `tx, ty, tz` は各 0 N·m |
+| [プロペラ力](../guides/multibody.md#プロペラ力を接続する) | `PropellerForce` | `p, n, frame_b, frame_a` | `nx, ny, nz` は (0, 0, 1)、`CT` は 0.1、`CQ` は 0.01、`rho` は 1.225 kg/m³、`timeConstant` は 0 s、`delaySteps` は 0 |
 | 並進ジョイント | `Prismatic` | `frame_a, frame_b` | `nx, ny, nz` は (1, 0, 0)、`offset_x, offset_y, offset_z` は各 0 |
 | 回転ジョイント | `Revolute` | `frame_a, frame_b` | `nx, ny, nz` は (0, 0, 1)、`offset_x, offset_y, offset_z` は各 0 |
 | 円筒ジョイント | `Cylindrical` | `frame_a, frame_b` | 回転ジョイントと同じ |
@@ -393,6 +482,8 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | ボディ | `Body` | `frame_a` | 下表の全項目 |
 | 固定 | `Fixed` | `frame_b` | `parameters` は `{}` |
 | 接触力 | `ContactForce` | `frame_a, frame_b` | `k` は 10000 N/m、`c` は 100 N·s/m、`mu` は 0.4、`v_small` は 0.01 m/s |
+
+`PropellerForce` の `initial` は機械回転端子の `phi, w, tau` を使います。`CT` の符号で推力の向きを指定します。`CQ` と `rho` は 0 以上です。`D` は接続先のボディから求めます。`D, T, Q` は計算結果として記録し、Controller の Read に指定できます。
 
 ジョイントには上表の軸・支点に加え、次の[バネとダンパー](../guides/multibody.md#ジョイントのバネとダンパーを設定する)の係数を `parameters` に指定します。すべて 0 以上で、無効にする係数には既定値の 0 を指定します。並進の単位はバネ定数が N/m、減衰係数が N·s/m、回転の単位はそれぞれ N·m/rad、N·m·s/rad です。
 
@@ -410,17 +501,21 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | `r_CM_x, r_CM_y, r_CM_z` | 各 0.5。ローカル原点から見た重心位置 |
 | `I_11, I_22, I_33` | 各 1/6。重心まわりの慣性テンソルの対角成分 |
 | `I_21, I_31, I_32` | 各 0。非対角成分。対称に補った行列が正定値になるよう指定 |
-| `shape` | 0 は直方体（既定）、1 は円筒、2 は球 |
-| `lengthX, lengthY, lengthZ` | 各 1。正の長さ。直方体は各辺の長さ。円筒は底面の直径 X・Y と高さ Z。球は各軸の直径で、異なる値を指定すると楕円体になる |
+| `shape` | 0 は直方体（既定）、1 は円筒、2 は球、3 はインポート |
+| `lengthX, lengthY, lengthZ` | 各 1。正の長さ。直方体は各辺の長さ。円筒は底面の直径 X・Y と高さ Z。球は各軸の直径で、異なる値を指定すると楕円体になる。インポート時は保存時にファイルの外形寸法を反映 |
 | `red, green, blue` | (53, 128, 218)。各 0〜255 の整数 |
 
 ブロック直下の `x, y, rotation` は作図用です。3D の初期位置は `initial` の `x, y, z` で指定します。姿勢は実部を先頭とするクオータニオンです。クオータニオンと軸方向のベクトルは長さが 0 にならない値を指定し、計算時に正規化します。機構全体の[初期位置と速度](../guides/multibody.md#初期位置と速度の決まり方)は、固定点または基準となるボディの初期値と、ジョイントの相対運動から求めます。
+
+`Body` のブロック直下に `"visible": false` を指定すると、機構ビューアで開いたときにそのボディと接触形状が非表示になります。省略時は `true` です。**パーツ** 欄で表示を切り替えられます。非表示の間も質量や接触力は計算され、位置と姿勢が記録されます。
+
+`parameters.shape` が 3 のときだけ、`Body` のブロック直下に `"mesh": "./model.fbx"` のような相対パスを指定します。[マルチコプターの例](../../src/python_modelica/examples/multicopter/diagram.json)では機体と各プロペラが別のファイルを参照します。[対応形式と座標系](../guides/multibody.md#3d-ファイルを読み込む)に従い、表示と接触計算の両方でファイル内の原点を使います。絶対パス、親ディレクトリへの移動、シンボリックリンクは使えません。
 
 `Fixed` はワールドの原点 (0, 0, 0) と単位回転を使います。[ボディと同じフレームに接続した場合](../guides/multibody.md#ボディを空間に固定する)は、最初のボディの `initial` にある位置とクオータニオンで固定します。`Fixed` 自身に `initial` は不要です。
 
 **接触力ブロックの項目** は[球の落下と反発](../guides/contact.json)も参照してください。
 
-- `ContactForce` の両端に異なるボディをつなぎます。`frame_a` と `frame_b` は交換できます。[接触形状と寸法](../guides/multibody.md#接触形状と力の指定)には各 `Body` の `shape, lengthX, lengthY, lengthZ` を使います。片側にボディを持たない `Fixed` をつなぐと、そのフレームの XY 平面が接触面になります。
+- `ContactForce` の両端に異なるボディをつなぎます。`frame_a` と `frame_b` は交換できます。[接触形状と寸法](../guides/multibody.md#接触形状と力の指定)には各 `Body` の基本形状と寸法、または `mesh` から抽出した代表点を使います。片側にボディを持たない `Fixed` をつなぐと、そのフレームの XY 平面が接触面になります。
 - `parameters` には接触剛性 `k`、減衰係数 `c`、摩擦係数 `mu`、摩擦の遷移速度 `v_small` を指定します。剛性と遷移速度には正の値、減衰係数と摩擦係数には 0 以上を指定します。
 - 出力は最小隙間 `gap` [m]、法線力の合計 `fn` [N]、接線力の合力の大きさ `ft` [N]、端子 A に作用する合力のワールド座標成分 `fx, fy, fz` [N] です。初期値の指定は不要です。
 
@@ -428,12 +523,14 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 `Subsystem` の内部の図は `version`、`blocks`、`connections` の3項目で構成し、さらにサブシステムを含められます。`settings` と `controller_code` はルートでのみ指定します。[タイプの選択](../guides/editor.md#サブシステムの内部をライブラリで共有する)によって保存先が決まります。
 
+ライブラリペインから配置した直後のサブシステムはノーマルで、`diagram` の値は `{"version": 1, "blocks": [], "connections": []}` です。
+
 | タイプ | プロジェクトに保存する `Subsystem` の項目 |
 | --- | --- |
 | ノーマル | `diagram` に内部の図を保存します。 |
 | ライブラリ | `library` に参照先のフォルダの相対パスを保存し、`diagram` は省略します。例えば `"name": "PWM6", "library": "./PWM_Low"` は `PWM_Low/diagram.json` を参照します。 |
 
-ライブラリの中から参照する場合も、相対パスの起点はプロジェクト直下です。`PWM_Low` と `./PWM_Low` は同じ定義を参照します。区切りには `/` または `\`（JSON 内では `\\`）を使えます。フォルダ名は日本語、途中の空白、ハイフン、数字で始まる名前にも対応します。
+エディターの **ライブラリ名** に `./PWM_Low/diagram.json` と入力した場合も、`library` に保存するのは `./PWM_Low` です。ライブラリの中から参照する場合も、相対パスの起点はプロジェクト直下です。`PWM_Low` と `./PWM_Low` は同じ定義を参照します。区切りには `/` または `\`（JSON 内では `\\`）を使えます。フォルダ名は日本語、途中の空白、ハイフン、数字で始まる名前にも対応します。
 
 各フォルダ名に [Windows の禁止文字・予約名](https://learn.microsoft.com/ja-jp/windows/win32/fileio/naming-a-file) や末尾の空白・ピリオドは使えません。絶対パス、親ディレクトリへの移動、空の階層、`__pycache__`、シンボリックリンク、ライブラリの循環参照も禁止しています。
 
@@ -443,7 +540,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 `Port`（`Modelica.Blocks.Routing.Port`）はサブシステム内にのみ配置できます。下位ではポートの端子 `p` を使います。上位の配線では `block` にサブシステムの `id`、`pin` に内部の `Port` の `id` を指定します。ライブラリを参照する場合、プロジェクトに保存する `pin` は参照先の `diagram.json` にある `Port` の `id` です。
 
-ポートの `domain` は `electrical`（電気）、`threePhase`（三相交流）、`thermal`（熱）、`translational`（並進運動）、`rotational`（回転運動）、`multibody`（マルチボディ）のいずれかです。未接続のときや未確定のポート同士だけをつないでいる間は省略できます。物理部品の端子につなぐと、階層をまたいでつながっているポートすべてに同じドメインを設定します。
+ポートの `domain` は `electrical`（電気）、`threePhase`（三相交流）、`thermal`（熱）、`translational`（並進運動）、`rotational`（回転運動）、`multibody`（マルチボディ）、`isothermalLiquid`（等温液体）、`thermalLiquid`（熱液体）、`twoPhaseFluid`（二相流体）のいずれかです。未接続のときや未確定のポート同士だけをつないでいる間は省略できます。物理部品の端子につなぐと、階層をまたいでつながっているポートすべてに同じドメインを設定します。
 
 外部端子の向きは `Port` の回転と左右反転に、親の `Subsystem` の回転と左右反転を順に適用して決めます。左右反転は角度 $a$ を $180°-a$ に写します。角度は 360° 周期です。0° は右辺、90° は上辺、180° は左辺、270° は下辺です。
 

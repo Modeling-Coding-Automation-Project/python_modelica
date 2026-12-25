@@ -15,16 +15,20 @@ from flask import Flask, g, render_template, request, send_file
 from werkzeug.serving import make_server
 
 from .editor import EditorBridge, create_editor_blueprint
-from .blocks.electrical import CATALOG, KEYWORDS, PORT, validate_diagram
+from .blocks.refrigerants import fluid_options
+from .blocks import isothermal_liquid_properties, thermal_liquid_properties
+from .blocks.electrical import CATALOG, KEYWORDS, PORT, SUBSYSTEM, validate_diagram
 from .i18n import COOKIE, DEFAULT, current_language, language, messages, tr
 from .libraries import load_diagram
 from .mechanism import create_mechanism_blueprint
 from .projects import DesktopProjectStore, MAX_DIAGRAM_BYTES, ProjectStore, create_projects_blueprint
 from .simulations.results import create_results_blueprint
 from .simulations.settings import DEFAULT_SETTINGS
+from .validation import check_fields, check_number
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_ROOT = HERE.parents[1] / "work"
+THEME_COOKIE = "pm_theme"
 
 
 def build_frontend():
@@ -42,7 +46,9 @@ def _local_app() -> Flask:
 
     @app.context_processor
     def translations():
-        return {"lang": language(), "messages": {
+        # Render the saved palette before the first paint, even while loading Plotly.
+        theme = "dark" if request.cookies.get(THEME_COOKIE) == "dark" else "light"
+        return {"lang": language(), "theme": theme, "messages": {
             key: pair for key, pair in messages().items()
             if key.startswith(("ui.", "editor.", "viewer.", "mechanism."))
         }}
@@ -104,20 +110,50 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             ("induction_motor_speed_control", "threePhase"),
             ("three_phase_matrix_converter", "threePhase"),
             ("ieee_39_bus", "threePhase"),
-            ("cooling", "thermal"),
+            ("cooling", "thermal"), ("heatsink", "thermal"),
             ("mass_spring", "translational"), ("torsional_spring", "rotational"),
             ("box_drop", "multibody"), ("double_pendulum", "multibody"), ("four_bar", "multibody"),
-            ("heatsink", "composite"), ("rotary_inverted_pendulum", "composite"),
+            ("multicopter", "multibody"), ("rotary_inverted_pendulum", "multibody"),
+            ("hydraulic_lift", "isothermalLiquid"), ("excavator", "isothermalLiquid"),
+            ("liquid_warming", "thermalLiquid"),
+            ("water_boiling", "twoPhaseFluid"), ("ground_source_heat_pump", "twoPhaseFluid"),
         )
     }
 
     @app.get("/")
     def index():
         return render_template("index.html", config={
-            "catalog": [*CATALOG, PORT], "keywords": sorted(KEYWORDS),
+            "catalog": [*CATALOG, PORT, SUBSYSTEM], "keywords": sorted(KEYWORDS),
+            "twoPhaseFluids": fluid_options(),
+            "isothermalLiquidFluids": isothermal_liquid_properties.fluid_options(),
+            "thermalLiquidFluids": thermal_liquid_properties.fluid_options(),
             "examples": examples, "settings": DEFAULT_SETTINGS, "maxBytes": MAX_DIAGRAM_BYTES,
             "viewerPort": viewer_port, "mechanismPort": mechanism_port, "desktop": desktop,
         })
+
+    @app.post("/api/isothermal-liquid/properties")
+    def isothermal_liquid_preview():
+        try:
+            data = check_fields(request.get_json(silent=True), {"config", "pressure"}, tr("server.settings"))
+            fluid = isothermal_liquid_properties.get_fluid(data["config"])
+            return fluid.preview(data["pressure"])
+        except ValueError as error:
+            return {"error": str(error)}, 400
+
+    @app.post("/api/thermal-liquid/properties")
+    def thermal_liquid_preview():
+        try:
+            data = check_fields(request.get_json(silent=True), {"fluid", "temperature"},
+                                tr("server.settings"), optional={"concentration", "basis"})
+            if "concentration" in data:
+                check_number(data["concentration"], tr("server.thermalLiquidFraction"))
+            if data["fluid"] == "ConstantWater":
+                raise ValueError(tr("server.thermalLiquidFluid"))
+            fluid = thermal_liquid_properties.get_fluid(
+                data["fluid"], data.get("concentration"), data.get("basis", "mass"))
+            return fluid.properties(data["temperature"])
+        except ValueError as error:
+            return {"error": str(error)}, 400
 
     @app.post("/api/validate")
     def validate():

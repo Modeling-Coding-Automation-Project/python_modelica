@@ -1,0 +1,128 @@
+"""Display the initial scene independently of the playback transfer."""
+
+from collections import Counter
+
+import numpy as np
+
+from src.python_modelica.projects import ProjectStore
+from tests.browser.helpers import expect
+from tests.support.circuits import circuit
+
+
+def recording(root, path, samples):
+    """Move one body along X at 1 m/s without running a long simulation."""
+    diagram = circuit("Body1")
+    diagram["settings"].update(time_step=2 / (samples - 1), end_time=2, gravity=0)
+    ProjectStore(root).create("", path, diagram)
+    time = np.linspace(0, 2, samples)
+    zeros = np.zeros_like(time)
+    np.savez(root / path / "result.npz", time=time, Body1_x=time, Body1_y=zeros, Body1_z=zeros,
+             Body1_qw=np.ones_like(time), Body1_qx=zeros, Body1_qy=zeros, Body1_qz=zeros)
+
+
+def test_preview_while_loading_and_retry_only_failed_playback_chunk(page, server):
+    recording(server[0], "playback-retry", 20_001)
+    page.add_init_script("""
+        const send = window.fetch;
+        window.offsets = [];
+        window.fetch = async (url, options) => {
+            const request = new URL(url, location.href);
+            if (request.pathname === '/api/mechanism/playback') {
+                const offset = Number(request.searchParams.get('offset'));
+                window.offsets.push(offset);
+                if (offset === 0 && !window.resumePlayback) {
+                    await new Promise(resolve => window.resumePlayback = resolve);
+                } else if (offset > 0) {
+                    window.failedOffset ??= offset;
+                    if (window.failedOffset === offset) {
+                        const attempt = offsets.filter(i => i === offset).length;
+                        if (attempt === 1) throw new TypeError('connection dropped');
+                        if (attempt === 2) {
+                            // Even a 200 response can be incomplete. Force a retry on the next poll.
+                            const response = await send(url, options);
+                            return new Response((await response.arrayBuffer()).slice(0, 32),
+                                                {headers: response.headers});
+                        }
+                    }
+                }
+            }
+            return send(url, options);
+        };
+    """)
+    page.goto(server[3] + "?path=playback-retry")
+    page.wait_for_function("typeof window.resumePlayback === 'function'")
+    body = page.locator('#body-list input[value="Body1"]')
+    expect(body).to_be_checked()
+    expect(page.locator("#empty-model")).to_be_hidden()
+    expect(page.locator("#play")).to_be_disabled()
+    viewport = page.locator("#viewport")
+    visible = viewport.screenshot()
+    body.uncheck()
+    assert viewport.screenshot() != visible
+    body.check()
+
+    page.evaluate("resumePlayback()")
+    expect(page.locator("#play")).to_be_enabled()
+    expect(page.locator("#warning")).to_be_hidden()
+    page.locator("#seek").fill("2")
+    expect(page.locator("#time")).to_have_text("2.000 s")
+    expect(page.locator("#pose .position")).to_have_text("2.0000, 0.0000, 0.0000 m")
+    attempts = Counter(page.evaluate("offsets"))
+    assert attempts.pop(page.evaluate("failedOffset")) == 3
+    assert attempts[0] == 1 and all(count == 1 for count in attempts.values())
+
+
+def test_new_result_replaces_partial_tracks(page, server):
+    recording(server[0], "playback-update", 10_001)
+    page.add_init_script("""
+        const send = window.fetch;
+        window.fetch = async (url, options) => {
+            const request = new URL(url, location.href);
+            if (request.pathname === '/api/mechanism/playback' &&
+                Number(request.searchParams.get('offset')) > 0 && !window.resumePlayback) {
+                await new Promise(resolve => window.resumePlayback = resolve);
+            }
+            return send(url, options);
+        };
+    """)
+    page.goto(server[3] + "?path=playback-update")
+    page.wait_for_function("typeof window.resumePlayback === 'function'")
+    result = server[0] / "playback-update" / "result.npz"
+    with np.load(result) as data:
+        tracks = dict(data)
+    tracks["Body1_x"] += 3
+    np.savez(result, **tracks)
+    page.evaluate("resumePlayback()")
+    expect(page.locator("#play")).to_be_enabled()
+    expect(page.locator("#pose .position")).to_have_text("3.0000, 0.0000, 0.0000 m")
+    page.locator("#seek").fill("2")
+    expect(page.locator("#pose .position")).to_have_text("5.0000, 0.0000, 0.0000 m")
+    expect(page.locator("#warning")).to_be_hidden()
+
+
+def test_switching_projects_discards_late_playback(page, server):
+    recording(server[0], "playback-old", 11)
+    ProjectStore(server[0]).create("", "playback-new", circuit("Body2"))
+    # Hold a complete response so aborting the request cannot prevent delivery.
+    page.add_init_script("""
+        const send = window.fetch;
+        window.fetch = async (url, options) => {
+            const response = await send(url, options);
+            if (new URL(url, location.href).pathname !== '/api/mechanism/playback') return response;
+            const bytes = await response.arrayBuffer();
+            await new Promise(resolve => window.resumePlayback = resolve);
+            return new Response(bytes, {headers: response.headers, status: response.status});
+        };
+    """)
+    page.goto(server[3] + "?path=playback-old")
+    page.wait_for_function("typeof window.resumePlayback === 'function'")
+    expect(page.locator("#pose strong")).to_have_text("Body1")
+    page.select_option("#project", "playback-new")
+    expect(page.locator("#pose strong")).to_have_text("Body2")
+    page.evaluate("""() => new Promise(resolve => {
+        resumePlayback();
+        requestAnimationFrame(() => requestAnimationFrame(resolve));
+    })""")
+    expect(page.locator("#pose strong")).to_have_text("Body2")
+    expect(page.locator("#play")).to_be_disabled()
+    expect(page.locator("#warning")).to_be_hidden()

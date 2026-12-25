@@ -18,6 +18,47 @@ def save_model(page, server, name):
     return run_path(str(server[0] / name / MODULE))["DiagramToSympyPhysical"]().blocks
 
 
+def test_empty_subsystem_from_library_can_be_edited_and_reopened(page, server):
+    expect(page.locator("#library-tree > [data-category=Blocks]")).to_contain_text("ブロック")
+    category = page.locator("#routing-blocks > [data-category=Subsystems]")
+    expect(category).to_contain_text("サブシステム")
+    tile = page.locator("#" + category.get_attribute("aria-controls") + " > [data-type=Subsystem]")
+    expect(tile).to_have_text("サブシステム")
+    expect(tile).to_be_enabled()
+    expect(page.locator("#library [data-type=Port]")).to_be_disabled()
+    switch_language(page, "en")
+    expect(category).to_have_text("Subsystems")
+    expect(tile).to_have_text("Subsystem")
+    switch_language(page, "ja")
+    page.fill("#search", "Subsystem")
+    tile.click()
+    page.fill("#search", "")
+    expect(page.locator("#block-name")).to_have_value("Subsystem1")
+    expect(page.locator("#subsystem-type")).to_have_value("normal")
+    expect(page.locator("#drawing .subsystem-mark")).to_be_visible()
+    expect(page.locator("#drawing [data-pin]")).to_have_count(0)
+    assert not save_model(page, server, "empty-subsystem")
+    path = server[0] / "empty-subsystem/diagram.json"
+    block, = json.loads(path.read_bytes())["blocks"]
+    assert block["diagram"] == {"version": 1, "blocks": [], "connections": []}
+
+    page.locator("#drawing .subsystem").dblclick()
+    expect(page.locator("#level-name")).to_contain_text("Subsystem1")
+    expect(page.locator("#drawing .block")).to_have_count(0)
+    page.click("#library [data-type=Port]")
+    page.click("#library [data-type=Resistor]")
+    page.click("#subsystem-up")
+    expect(page.locator("#drawing .subsystem [data-pin]")).to_have_count(1)
+    page.keyboard.press("Control+s")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="empty-subsystem").click()
+    page.click("#submit")
+    page.locator("#drawing .subsystem").dblclick()
+    expect(page.locator("#drawing .block-name")).to_have_text(["Port1", "R1"])
+
+
 def test_group_button_exposes_each_unused_terminal_and_its_domain(page):
     group = page.locator("#inspector [data-action=group]")
     page.click("[data-type=ResistorWithHeatTransfer]")
@@ -69,6 +110,51 @@ def group_rc(page):
     page.click('#drawing [data-id="R1"]')
     page.click('#drawing [data-id="C1"]', modifiers=["Shift"])
     page.keyboard.press("g")
+
+
+def test_drag_empty_subsystem_and_link_existing_library_json(page, place, server):
+    group_rc(page)
+    page.select_option("#subsystem-type", "library")
+    path = page.locator("#library-name")
+    path.fill("./parts/Filter")
+    path.press("Enter")
+    save_model(page, server, "place-library")
+    # Remove the original instance so the editor must load the definition from disk.
+    page.focus("#canvas")
+    page.keyboard.press("Delete")
+    expect(page.locator("#drawing .subsystem")).to_have_count(0)
+    page.keyboard.press("Control+s")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    place("Subsystem", 420, 280)
+    pins = page.locator("#drawing .subsystem [data-pin]")
+    expect(page.locator("#drawing .subsystem")).to_have_count(1)
+    expect(pins).to_have_count(0)
+    page.select_option("#subsystem-type", "library")
+    path.fill("./parts/Filter/diagram.json")
+    path.press("Enter")
+    expect(path).to_have_value("./parts/Filter")
+    expect(pins).to_have_count(2)
+    expect(page.locator("#drawing .library-mark")).to_be_visible()
+    path.fill("./parts/Missing/diagram.json")
+    path.press("Enter")
+    expect(page.locator("#toast")).to_contain_text("Missing/diagram.json が見つかりません")
+    expect(path).to_have_value("./parts/Filter")
+    expect(pins).to_have_count(2)
+    page.keyboard.press("Control+s")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    root = server[0] / "place-library"
+    assert not (root / "parts/Missing").exists()
+    saved = json.loads((root / "diagram.json").read_bytes())
+    reference, = [b for b in saved["blocks"] if b["type"] == "Subsystem"]
+    assert reference["library"] == "./parts/Filter" and "diagram" not in reference
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="place-library").click()
+    page.click("#submit")
+    expect(pins).to_have_count(2)
+    page.locator("#drawing .subsystem").dblclick()
+    expect(page.locator("#drawing .wire")).to_have_count(3)
+    expect(page.locator("#drawing .block-name")).to_have_text(["R1", "C1", "Port1", "Port2"])
 
 
 def test_subsystem_library_saves_separately_reopens_and_detaches(page, server):
@@ -165,6 +251,35 @@ def test_shared_library_preserves_wiring_and_propagates_edits(page, server):
     assert (root / "Subsystem1/diagram.json").is_file() and not (root / "Subsystem2").exists()
 
 
+def test_replacing_a_project_with_an_example_preserves_all_library_wires(page):
+    choose_example(page, "multicopter")
+    wires = page.locator("#drawing .wire")
+    original = wires.evaluate_all("links => links.map(link => link.dataset.id)")
+    # Saving extra blocks changes the IDs allocated to repeated library
+    # instances when the project is opened again.
+    for _ in range(4):
+        page.click("[data-type=Resistor]")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "edited-aircraft")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="edited-aircraft").click()
+    page.click("#submit")
+    resistor = page.locator("#drawing .block-name", has_text="R1")
+    expect(resistor).to_have_count(1)
+    choose_example(page, "multicopter")
+    page.click("#replace-diagram")
+    expect(resistor).to_have_count(0)
+    assert wires.evaluate_all("links => links.map(link => link.dataset.id)") == original
+    page.keyboard.press("Control+z")
+    expect(resistor).to_have_count(1)
+    page.keyboard.press("Control+y")
+    expect(resistor).to_have_count(0)
+    expect(wires).to_have_count(len(original))
+
+
 def test_edit_relative_library_path_independently_of_name(page, server):
     group_rc(page)
     page.select_option("#subsystem-type", "library")
@@ -200,6 +315,26 @@ def test_edit_relative_library_path_independently_of_name(page, server):
     expect(field).to_have_value("./PWM_High")
     page.click("#inspector [data-action=enter-subsystem]")
     expect(page.locator("#drawing .wire")).to_have_count(3)
+
+
+def test_cut_from_subsystem_reserves_names_before_resolving_collisions(page):
+    page.click("[data-type=Resistor]")
+    page.click("[data-type=Subsystem]")
+    page.click("#inspector [data-action=enter-subsystem]")
+    page.click("[data-type=Resistor]")
+    page.click("[data-type=Resistor]")
+    page.keyboard.press("Control+a")
+    page.keyboard.press("Control+x")
+    expect(page.locator("#drawing .block")).to_have_count(0)
+    page.keyboard.press("Escape")
+    page.keyboard.press("Control+v")
+    # R1 conflicts in the parent. Keep R2 for the second cut resistor.
+    expect(page.locator("#drawing .block-name")).to_have_text(["R1", "Subsystem1", "R3", "R2"])
+    page.keyboard.press("Control+z")
+    expect(page.locator("#drawing .block-name")).to_have_text(["R1", "Subsystem1"])
+    page.keyboard.press("Control+z")
+    page.locator("#drawing .subsystem").dblclick()
+    expect(page.locator("#drawing .block-name")).to_have_text(["R1", "R2"])
 
 
 def test_paste_uses_updated_library_and_rejects_recursive_reference(page, server):

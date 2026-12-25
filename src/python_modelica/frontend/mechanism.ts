@@ -1,8 +1,10 @@
 import { onLanguageChange, t } from './i18n.js';
 import { drawMarkers } from './mechanism-markers.js';
 import { PartsPane } from './mechanism-parts.js';
+import { Playback, PlaybackChanged } from './mechanism-playback.js';
 import { compass, renderer } from './mechanism-render.js';
-import { add, Camera, MarkerPose, markerPoses, Pose, poses, Scene } from './mechanism-scene.js';
+import { add, Camera, fetchMesh, MarkerPose, markerPoses, Pose, poses, Scene, Vec } from './mechanism-scene.js';
+import { onThemeChange } from './theme.js';
 import { $, dialog, toast } from './ui.js';
 
 const viewport = $<HTMLCanvasElement>('#viewport');
@@ -16,15 +18,22 @@ const seek = $<HTMLInputElement>('#seek');
 const play = $<HTMLButtonElement>('#play');
 const stop = $<HTMLButtonElement>('#stop');
 const focusBody = $<HTMLButtonElement>('#focus-body');
+const focusOrigin = $<HTMLButtonElement>('#focus-origin');
+const fit = $<HTMLButtonElement>('#fit');
 const follow = $<HTMLButtonElement>('#follow');
+const followPosition = $<HTMLButtonElement>('#follow-position');
 const grid = $('#grid');
+const highlight = $('#highlight');
 const proxies = $('#proxies');
 const camera = new Camera();
 const keys = new Set<string>();
 let scene: Scene = { path: '', revision: '', bodies: [], time: [], frames: [] };
+let pendingPlayback: Playback | undefined;
+let initialView: string | undefined;
 let bodies: Pose[] = [];
 let frames: MarkerPose[] = [];
-const parts = new PartsPane(() => { showPose(); paint(); }, focus);
+let following: { name: string; offset: Vec } | undefined;
+const parts = new PartsPane(() => { updateSelection(); showPose(); paint(); }, focus);
 let seconds = 0;
 let playing = false;
 let previous = 0;
@@ -34,23 +43,44 @@ let path = new URL(location.href).searchParams.get('path') ?? '';
 let draw: ReturnType<typeof renderer>;
 const pressed = (button: HTMLElement) => button.getAttribute('aria-pressed') === 'true';
 const set = (button: HTMLElement, value: boolean) => button.setAttribute('aria-pressed', String(value));
-const selected = () => bodies.find(item => item.name === parts.active) ?? frames.find(item => item.name === parts.active);
+const partPose = (name: string) => bodies.find(item => item.name === name) ?? frames.find(item => item.name === name);
+const anchor = (item: Pose | MarkerPose) => 'center' in item ? item.center : item.position;
 const duration = () => scene.time.at(-1) ?? 0;
 const timeText = (value: number) => value.toFixed(duration() < 0.1 && duration() > 0 ? 6 : 3) + ' s';
 
 function paint() {
-  draw?.(camera, bodies, parts, pressed(grid), pressed(proxies) ? scene.proxies : undefined);
-  drawMarkers(markers, camera, frames.filter(item => parts.checked.has(item.name)), parts.active, triad.canvas);
+  const showOutline = pressed(highlight);
+  const selection = { checked: parts.checked, active: showOutline ? parts.active : '' };
+  draw?.(camera, bodies, selection, pressed(grid), pressed(proxies) ? scene.proxies : undefined);
+  drawMarkers(markers, camera, frames.filter(item => parts.checked.has(item.name)), parts.active, triad.canvas,
+    showOutline);
   compass(triad, camera);
 }
+onThemeChange(paint);
 
-function showPose(track = pressed(follow)) {
-  const item = selected();
+function updateSelection() {
+  if (following && !parts.checked.has(following.name)) following = undefined;
+  const active = Boolean(following);
+  if (active || !parts.active) set(follow, false);
+  set(followPosition, active);
+  followPosition.disabled = !parts.active;
+  focusOrigin.disabled = fit.disabled = speed.disabled = active;
+  focusBody.disabled = follow.disabled = active || !parts.active;
+  $('#following strong').textContent = following?.name ?? '';
+  $('#following').hidden = $('#follow-hint').hidden = !active;
+  $('#navigation-hint').hidden = active;
+}
+
+function showPose(track = true) {
   parts.update(bodies);
   parts.update(frames);
-  focusBody.disabled = follow.disabled = !item;
-  if (!item) set(follow, false);
-  else if (track) camera.target = 'center' in item ? item.center : item.position;
+  const item = partPose(following?.name ?? parts.active);
+  if (!item) return;
+  if (following) {
+    // Keep a world-space offset, independent of both camera and part rotation.
+    if (track) camera.eye = add(anchor(item), following.offset);
+    else following.offset = add(camera.eye, anchor(item), -1);
+  } else if (track && pressed(follow)) camera.target = anchor(item);
 }
 
 function sample(value: number, track?: boolean) {
@@ -74,7 +104,6 @@ function setPlaying(value: boolean) {
   const action = t(playing ? 'mechanism.pause' : 'mechanism.play');
   play.title = action;
   play.setAttribute('aria-label', action);
-  $('#play span').textContent = action;
   if (playing) schedule();
 }
 
@@ -129,7 +158,8 @@ viewport.addEventListener('webglcontextrestored', () => { setupRenderer(); label
 new ResizeObserver(resize).observe(viewport);
 
 function focus() {
-  const item = selected();
+  if (following) return;
+  const item = partPose(parts.active);
   if (item && 'center' in item) {
     const diameter = item.shape === 'sphere' ? Math.max(...item.size) : Math.hypot(...item.size);
     camera.focus(item.center, diameter / 2);
@@ -140,12 +170,12 @@ function focus() {
   paint();
 }
 focusBody.onclick = focus;
-$('#focus-origin').onclick = () => {
+focusOrigin.onclick = () => {
   set(follow, false);
   camera.target = [0, 0, 0];
   paint();
 };
-$('#fit').onclick = () => {
+fit.onclick = () => {
   set(follow, false);
   camera.fit(scene);
   paint();
@@ -163,8 +193,15 @@ follow.onclick = () => {
   set(follow, !pressed(follow));
   if (pressed(follow)) focus();
 };
-grid.onclick = () => { set(grid, !pressed(grid)); paint(); };
-proxies.onclick = () => { set(proxies, !pressed(proxies)); paint(); };
+followPosition.onclick = () => {
+  release();
+  const item = following ? undefined : partPose(parts.active);
+  following = item && { name: item.name, offset: add(camera.eye, anchor(item), -1) };
+  updateSelection();
+};
+for (const toggle of [grid, highlight, proxies]) {
+  toggle.onclick = () => { set(toggle, !pressed(toggle)); paint(); };
+}
 
 let drag: { button: number; x: number; y: number } | undefined;
 function release() {
@@ -177,19 +214,20 @@ viewport.onpointerdown = event => {
   viewport.focus();
   viewport.setPointerCapture(event.pointerId);
   drag = { button: event.button, x: event.clientX, y: event.clientY };
-  flying = event.button === 2;
+  flying = event.button === 2 && !following;
 };
 viewport.onpointermove = event => {
   if (!drag) return;
   const dx = event.movementX, dy = event.movementY;
   if (!dx && !dy) return;
   if (drag.button === 1 || event.buttons === 3) {
+    if (following) return;
     set(follow, false);
     const [right, up] = camera.basis;
     const scale = 2 * camera.distance * camera.tangent / viewport.clientHeight;
     camera.target = add(add(camera.target, right, -dx * scale), up, dy * scale);
   } else {
-    const orbit = drag.button === 0;
+    const orbit = drag.button === 0 && !following;
     if (!orbit) set(follow, false);
     camera.turn(dx, dy, orbit);
   }
@@ -211,6 +249,7 @@ viewport.onpointercancel = release;
 window.addEventListener('blur', release);
 viewport.onwheel = event => {
   event.preventDefault();
+  if (following) return;
   if (flying) {
     const index = speed.selectedIndex - Math.sign(event.deltaY);
     speed.selectedIndex = Math.max(0, Math.min(index, speed.length - 1));
@@ -262,7 +301,7 @@ window.addEventListener('keydown', event => {
   } else if (event.target instanceof HTMLSelectElement) {
     return;
   } else if (key === 'f') focus();
-  else if (key === 'o') $('#focus-origin').click();
+  else if (key === 'o') focusOrigin.click();
   else if (key === ' ' && !(event.target instanceof Element && event.target.matches('button, summary, input[type=checkbox]'))) {
     if (!event.repeat) play.click();
   } else return;
@@ -274,34 +313,43 @@ $('#cancel-x').onclick = () => dialog.close();
 
 function labels() {
   const status = !scene.revision ? 'ui.loading' : !bodies.length ? 'mechanism.empty'
-    : scene.time.length ? 'mechanism.result' : 'mechanism.initial';
+    : pendingPlayback ? 'mechanism.loadingPlayback' : scene.time.length ? 'mechanism.result' : 'mechanism.initial';
   $('#status span').textContent = t(status);
   $('#empty-model').hidden = Boolean(draw && bodies.length);
   $('#empty-model h2').textContent = t(draw ? status : 'mechanism.graphicsError');
   $('#empty-model p').textContent = draw && scene.revision ? t('mechanism.emptyHint') : '';
-  $('#no-results').hidden = !bodies.length || Boolean(scene.time.length);
+  $('#no-results').hidden = !bodies.length || Boolean(pendingPlayback || scene.time.length);
   project.options[0].text = t('mechanism.latest') + (!path && scene.path ? ' · ' + scene.path : '');
   setPlaying(playing);
 }
 onLanguageChange(labels);
 
-function load(data: Scene) {
-  setPlaying(false);
-  const keepView = scene.path === data.path && scene.bodies.length > 0;
-  const keep = keepView ? parts.active : '';
-  scene = data;
-  proxies.hidden = !data.proxies?.length;
-  parts.load(data, keepView);
+function timeline() {
   play.disabled = stop.disabled = playback.disabled = seek.disabled = !duration();
   seek.max = String(duration());
   $('#duration').textContent = timeText(duration());
-  if (!keep || parts.active !== keep) set(follow, false);
   // Saving can move the body's center. Resume tracking only on playback or seek.
   sample(0, false);
-  saveCamera.disabled = !data.path || !data.bodies.length;
-  if (!keepView && data.bodies.length) camera.restore(data);
   labels();
   paint();
+}
+
+function load(data: Scene & { playback?: boolean }) {
+  setPlaying(false);
+  const keepView = scene.path === data.path && scene.bodies.length > 0;
+  if (!keepView) following = undefined;
+  const keep = keepView ? parts.active : '';
+  scene = data;
+  pendingPlayback = data.playback ? new Playback(data) : undefined;
+  proxies.hidden = !data.proxies?.length;
+  parts.load(data, keepView);
+  if (!keep || parts.active !== keep) set(follow, false);
+  updateSelection();
+  saveCamera.disabled = !data.path || !data.bodies.length;
+  if (!keepView && data.bodies.length) camera.restore(data);
+  // Fit the trajectory only if the user has not moved the initial camera.
+  initialView = !keepView && !data.camera && pendingPlayback ? JSON.stringify(camera.view) : undefined;
+  timeline();
 }
 
 async function projects() {
@@ -317,14 +365,38 @@ async function projects() {
   }
 }
 
+// URLs include the project and file version. Keep successful transfers even
+// when a different file fails and the scene cannot yet be displayed.
+const meshes = new Map<string, Float32Array>();
+async function loadMeshes(data: Scene, signal: AbortSignal) {
+  const imports = data.bodies.filter(body => body.shape === 'import');
+  const urls = new Set(imports.map(body => body.mesh));
+  for (const url of meshes.keys()) if (!urls.has(url)) meshes.delete(url);
+  const downloads = await Promise.allSettled(Array.from(urls, async url => {
+    if (!url) throw new Error(t('mechanism.loadError'));
+    if (meshes.has(url)) return;
+    const vertices = await fetchMesh(url, signal);
+    if (!signal.aborted) meshes.set(url, vertices);
+  }));
+  for (const result of downloads) if (result.status === 'rejected') throw result.reason;
+  for (const body of imports) body.vertices = meshes.get(body.mesh!);
+}
+
 let timer: number;
 let active: AbortController | undefined;
+let refreshPending = false;
 async function poll() {
+  // Refreshing or returning to this tab must not restart a large download.
+  if (active) {
+    refreshPending = true;
+    return;
+  }
+  refreshPending = false;
   clearTimeout(timer);
-  active?.abort();
   active = new AbortController();
   const { signal } = active;
-  const params = new URLSearchParams();
+  const params = new URLSearchParams({ preview: '1' });
+  let failure = 'mechanism.loadError';
   if (path) params.set('path', path);
   if (scene.revision) params.set('revision', scene.revision);
   try {
@@ -334,19 +406,43 @@ async function poll() {
       const data = await response.json();
       if (signal.aborted) return;
       if (!response.ok) throw new Error(data.error || t('mechanism.loadError'));
+      failure = 'mechanism.meshError';
+      await loadMeshes(data, signal);
+      if (signal.aborted) return;
       load(data);
+      $('#warning').hidden = true;
       void projects();
+    }
+    if (pendingPlayback) {
+      failure = 'mechanism.playbackError';
+      const tracks = await pendingPlayback.download(signal);
+      if (signal.aborted) return;
+      Object.assign(scene, tracks);
+      pendingPlayback = undefined;
+      if (initialView && !following && initialView === JSON.stringify(camera.view)) camera.fit(scene);
+      timeline();
     }
     $('#warning').hidden = true;
   } catch (error) {
     if (signal.aborted) return;
-    $('#warning').textContent = error instanceof TypeError ? t('mechanism.loadError') : String(error);
+    if (error instanceof PlaybackChanged) {
+      pendingPlayback = undefined;
+      refreshPending = true;
+      return;
+    }
+    $('#warning').textContent = error instanceof TypeError ? t(failure) : String(error);
     $('#warning').hidden = false;
   } finally {
-    if (!signal.aborted) timer = window.setTimeout(poll, document.hidden ? 3000 : 800);
+    if (!signal.aborted) {
+      active = undefined;
+      timer = window.setTimeout(poll, refreshPending ? 0 : document.hidden ? 3000 : 800);
+    }
   }
 }
 project.onchange = () => {
+  active?.abort();
+  active = undefined;
+  meshes.clear();
   path = project.value;
   const url = new URL(location.href);
   if (path) url.searchParams.set('path', path);

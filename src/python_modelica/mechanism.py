@@ -1,9 +1,11 @@
 """3D previews and playback with a project-specific camera view."""
 
 from functools import lru_cache
+import gzip
 import hashlib
+from urllib.parse import urlencode
 
-from flask import Blueprint, request
+from flask import Blueprint, Response, request
 import numpy as np
 
 from .blocks.electrical import physical_blocks
@@ -11,11 +13,12 @@ from .blocks.multibody import INTERFACES, JOINT_COEFFICIENTS, POSE, SHAPES, inte
 from .blocks.physical import mechanical_plan, physical_parts
 from .editor import EditorBridge, TabChannel, event_response
 from .i18n import tr
+from .meshes import load_mesh, mesh_blocks, mesh_file, mesh_version, project_meshes, viewer_vertices
 from .projects import ProjectStore
 from .validation import validate_camera
 from .simulations.contact import contact_shapes
 from .simulations.multibody import MultibodySystem
-from .simulations.results import _diagram_version, _metadata, _SeriesCache
+from .simulations.results import CHUNK_SAMPLES, _diagram_version, _metadata, _SeriesCache
 from .simulations.settings import DEFAULT_GRAVITY
 from .simulations.spatial import _rotation
 
@@ -38,7 +41,9 @@ def _proxies(spatial, bodies, poses):
                 pose = poses[node]
                 planes.append(dict(body=None, center=pose.position.tolist(),
                                    axes=_rotation(pose.quaternion).T.tolist()))
-    return [dict(body=i) for i, body in enumerate(bodies) if body["name"] in names] + planes
+    points = {p["name"]: p["mesh_points"] for p in spatial if "mesh_points" in p}
+    return [dict(body=i, points=points[b["name"]]) if b["name"] in points else dict(body=i)
+            for i, b in enumerate(bodies) if b["name"] in names] + planes
 
 
 def _scene(path, revision):
@@ -46,9 +51,9 @@ def _scene(path, revision):
                 frames=[], jointFrames=[], sourceFrames=[], sourceVectors=[])
 
 
-def _preview(data, diagram):
+def _preview(data, diagram, meshes):
     # Only use validated data. Never import or execute a project's Python files here.
-    parts, nodes = physical_parts(diagram)
+    parts, nodes = physical_parts(diagram, meshes=meshes)
     if any(p["type"] in INTERFACES for p in parts):
         # A parallel velocity source or inertia can own the independent coordinate.
         mechanical, motions = mechanical_plan(parts, nodes)
@@ -64,6 +69,8 @@ def _preview(data, diagram):
                for p in parts if p["domain"] == "multibody" or p["type"] in INTERFACES]
     if not spatial:
         return None
+    # Keep hidden bodies in the same order as their pose tracks and contact proxies.
+    hidden = {b["name"] for b in physical_blocks(diagram) if not b.get("visible", True)}
     try:
         gravity = diagram["settings"].get("gravity", DEFAULT_GRAVITY)
         system = MultibodySystem(spatial, gravity, preview=True)
@@ -94,10 +101,15 @@ def _preview(data, diagram):
             position, orientation = pose.position.tolist(), pose.quaternion.tolist()
         data["bodies"].append({
             "name": name, "shape": SHAPES[p["shape"]],
+            "visible": name not in hidden,
             "size": [p["length" + axis] for axis in "XYZ"],
             "color": [int(p[key]) for key in ("red", "green", "blue")],
             "position": position, "quaternion": orientation,
         })
+        if "mesh" in part:
+            model = meshes[part["mesh"]]
+            query = urlencode({"path": data["path"], "file": part["mesh"], "v": model.version})
+            data["bodies"][-1].update(centerOffset=model.center, mesh="/api/mechanism/mesh?" + query)
     proxies = _proxies(spatial, data["bodies"], poses)
     if proxies:
         data["proxies"] = proxies
@@ -131,7 +143,7 @@ def _frame_tracks(system, parts, bodies, columns, count):
     return tracks
 
 
-def _playback(data, system, diagram, file, result, cache):
+def _playback(data, system, diagram, file, result, cache, *, binary=False):
     bodies, joints, sources = data["bodies"], data["joints"], data["sources"]
     writes = {b["name"]: b.get("controller", {}).get("write", [])
               for b in physical_blocks(diagram) if b["type"] in _SOURCE_FIELDS}
@@ -140,7 +152,7 @@ def _playback(data, system, diagram, file, result, cache):
     if joints or sources:
         keys.update(f"{j.name}_{k}" for j in system.order for k in j.qkeys)
     time = cache.get(file, result, keys, "time")
-    # Bound the JSON transfer for long, finely sampled runs. Keep both ends;
+    # Bound the playback size for long, finely sampled runs. Keep both ends;
     # the original samples remain available in the NPZ and waveform viewer.
     limit = max(2, 120_000 // (len(bodies) + len(joints) + len(sources)))
     indices = np.linspace(0, len(time) - 1, min(limit, len(time)), dtype=int)
@@ -149,24 +161,29 @@ def _playback(data, system, diagram, file, result, cache):
         return np.column_stack([cache.get(file, result, keys, f"{name}_{k}", len(time))[indices]
                                 for k in fields])
 
-    data["time"] = time[indices].tolist()
     tracks = {b["name"]: columns(b["name"], POSE) for b in bodies}
-    data["frames"] = [track.ravel().tolist() for track in tracks.values()]
-    if joints or sources:
-        tracks = _frame_tracks(system, joints + sources, tracks, columns, len(indices))
-        data["jointFrames"] = [track.ravel().tolist() for track in tracks[:len(joints)]]
-        data["sourceFrames"] = [track.ravel().tolist() for track in tracks[len(joints):]]
+    markers = _frame_tracks(system, joints + sources, tracks, columns, len(indices)) if joints or sources else []
+    loads = []
     for source in sources:
         fields = writes[source["name"]]
-        if not fields:
-            data["sourceVectors"].append([])
-            continue
         # Unwritten components keep their configured values at every sample.
-        vectors = np.empty((len(indices), 3))
-        vectors[:] = source["vector"]
-        axes = [_SOURCE_FIELDS[source["type"]].index(key) for key in fields]
-        vectors[:, axes] = columns(source["name"], fields)
-        data["sourceVectors"].append(vectors.ravel().tolist())
+        vectors = np.broadcast_to(source["vector"], (len(indices), 3))
+        if fields:
+            vectors = vectors.astype(float)
+            axes = [_SOURCE_FIELDS[source["type"]].index(key) for key in fields]
+            vectors[:, axes] = columns(source["name"], fields)
+        loads.append(vectors)
+    if binary:
+        # One little-endian Float64 row per instant. Adjacent identical body
+        # and joint poses compress together without reducing precision.
+        return np.column_stack([time[indices], *tracks.values(), *markers, *loads]).astype("<f8", copy=False)
+
+    data["time"] = time[indices].tolist()
+    data["frames"] = [track.ravel().tolist() for track in tracks.values()]
+    data["jointFrames"] = [track.ravel().tolist() for track in markers[:len(joints)]]
+    data["sourceFrames"] = [track.ravel().tolist() for track in markers[len(joints):]]
+    data["sourceVectors"] = [v.ravel().tolist() if writes[s["name"]] else []
+                             for s, v in zip(sources, loads, strict=True)]
 
 
 def _results(path, folder):
@@ -177,6 +194,18 @@ def _results(path, folder):
     except FileNotFoundError:
         pass
     return None
+
+
+def _binary_response(payload, *, compressed=None):
+    """Use a precompressed mesh if available, otherwise compress just this chunk."""
+    use_gzip = request.accept_encodings.best_match(["gzip", "identity"]) == "gzip"
+    if use_gzip:
+        payload = compressed() if compressed else gzip.compress(payload, compresslevel=1, mtime=0)
+    response = Response(payload, mimetype="application/octet-stream")
+    if use_gzip:
+        response.content_encoding = "gzip"
+    response.vary.add("Accept-Encoding")
+    return response
 
 
 def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
@@ -232,6 +261,67 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
             bridge.broadcast({"action": "camera", **body})
         return "", 204
 
+    @api.get("/mesh")
+    def vertices():
+        folder = store._directory(request.args.get("path"))
+        file = mesh_file(folder, request.args.get("file"))
+        mesh = load_mesh(file)
+        version = request.args.get("v")
+        partial = "offset" in request.args
+        if (version is not None or partial) and version != mesh.version:
+            return {"error": tr("mechanism.meshError")}, 409
+        total = len(mesh.vertices)
+        if partial:
+            # The offset counts decompressed bytes and may split a triangle.
+            offset = request.args.get("offset", type=int)
+            if offset is None or not 0 <= offset < total:
+                return {"error": tr("mechanism.meshError")}, 400
+            response = _binary_response(mesh.vertices[offset:offset + 512 * 1024])
+        else:
+            response = _binary_response(mesh.vertices, compressed=lambda: viewer_vertices(
+                file, compress=True, mesh=mesh))
+        response.headers["X-Mesh-Bytes"] = str(total)
+        return response
+
+    def describe(path, folder):
+        snapshot = store.load(path)
+        result = _results(path, folder)
+        names = sorted({b["mesh"] for b in mesh_blocks(snapshot["diagram"])})
+        versions = tuple(mesh_version(mesh_file(folder, name))[1] for name in names)
+        signature = (path, snapshot["revision"], result, versions)
+        token = hashlib.sha256(repr(signature).encode()).hexdigest()
+        return snapshot["diagram"], result, token
+
+    @lru_cache(maxsize=2)
+    def playback_rows(path, folder, revision):
+        diagram, result, token = describe(path, folder)
+        if not result or token != revision:
+            return None, None
+        data = _scene(path, token)
+        system = _preview(data, diagram, project_meshes(diagram, folder))
+        if not data["bodies"]:
+            return None, None
+        return result, _playback(data, system, diagram, folder / "result.npz", result, cache, binary=True)
+
+    @api.get("/playback")
+    def playback():
+        path = request.args.get("path")
+        folder = store._directory(path)
+        revision = request.args.get("revision")
+        offset = request.args.get("offset", type=int)
+        if not revision or offset is None or offset < 0:
+            return "", 400
+        result, rows = playback_rows(path, folder, revision)
+        if rows is None or result != _results(path, folder):
+            return "", 409  # A save or another run invalidated this playback.
+        count = max(1, CHUNK_SAMPLES // rows.shape[1])
+        if offset >= len(rows) or offset % count:
+            return "", 416
+        response = _binary_response(rows[offset:offset + count].tobytes())
+        response.headers["X-Playback-Samples"] = str(len(rows))
+        response.headers["X-Chunk-Samples"] = str(count)
+        return response
+
     @api.get("")
     def scene():
         path = request.args.get("path") or next(iter(projects()), "")
@@ -241,17 +331,17 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
                 return "", 204
             return _scene("", "empty")
         folder = store._directory(path)
-        snapshot = store.load(path)
-        result = _results(path, folder)
-        signature = (path, snapshot["revision"], result)
-        token = hashlib.sha256(repr(signature).encode()).hexdigest()
+        diagram, result, token = describe(path, folder)
         if token == revision:
             return "", 204
         data = _scene(path, token)
-        data["camera"] = snapshot["diagram"].get("camera")
-        system = _preview(data, snapshot["diagram"])
+        data["camera"] = diagram.get("camera")
+        system = _preview(data, diagram, project_meshes(diagram, folder))
         if result and data["bodies"]:
-            _playback(data, system, snapshot["diagram"], folder / "result.npz", result, cache)
+            if request.args.get("preview") == "1":
+                data["playback"] = True
+                return data
+            _playback(data, system, diagram, folder / "result.npz", result, cache)
             if result != _results(path, folder):
                 return "", 204  # A save or run raced this read. Retry at the next poll.
         return data

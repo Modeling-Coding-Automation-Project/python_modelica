@@ -1,5 +1,6 @@
 """3D project discovery, camera persistence, initial poses and time-aligned results."""
 
+import gzip
 import json
 
 import numpy as np
@@ -12,6 +13,45 @@ from src.python_modelica.projects import ProjectStore, RevisionConflict
 from src.python_modelica.simulations import runner
 from tests import ROOT
 from tests.support.circuits import circuit
+
+
+def test_preview_and_versioned_playback_chunks(tmp_path):
+    store = ProjectStore(tmp_path)
+    store.create("", "motion", circuit("Body1"))
+    client = create_mechanism_app(store, build=False).test_client()
+    preview_url = "/api/mechanism?path=motion&preview=1"
+    before = client.get(preview_url).json
+    assert not before.get("playback")
+    file = tmp_path / "motion/result.npz"
+    time = np.linspace(0, 2, 20_001)
+    zeros = np.zeros_like(time)
+    np.savez(file, time=time, Body1_x=time**2, Body1_y=time, Body1_z=zeros,
+             Body1_qw=np.ones_like(time), Body1_qx=zeros, Body1_qy=zeros, Body1_qz=zeros)
+    preview = client.get(preview_url).json
+    assert preview["playback"] and preview["bodies"] == before["bodies"]
+    assert preview["frames"] == preview["time"] == []
+    revision = preview["revision"]
+    assert client.get(f"{preview_url}&revision={revision}").status_code == 204
+    url = f"/api/mechanism/playback?path=motion&revision={revision}"
+    rows = []
+    offset = 0
+    while offset < len(time):
+        response = client.get(f"{url}&offset={offset}", headers={"Accept-Encoding": "gzip"})
+        assert response.status_code == 200 and response.content_encoding == "gzip"
+        assert int(response.headers["X-Playback-Samples"]) == len(time)
+        chunk = np.frombuffer(gzip.decompress(response.data), dtype="<f8").reshape(-1, 8)
+        assert len(chunk) == min(len(time) - offset, int(response.headers["X-Chunk-Samples"]))
+        rows.append(chunk)
+        offset += len(chunk)
+    assert len(rows) > 1
+    scene = client.get("/api/mechanism?path=motion").json
+    expected = np.column_stack([time, np.reshape(scene["frames"], (-1, 7))])
+    np.testing.assert_array_equal(np.concatenate(rows), expected)
+    for offset, status in [("bad", 400), (-1, 400), (1, 416), (len(time), 416)]:
+        assert client.get(f"{url}&offset={offset}").status_code == status
+    file.unlink()
+    assert client.get(f"{url}&offset=0").status_code == 409
+    assert client.get(preview_url).json == before
 
 
 def test_camera_is_independent_of_model_revision_and_results(tmp_path):
@@ -84,6 +124,14 @@ def test_body_parameters(field, value):
     data["blocks"][0]["parameters"][field] = value
     with pytest.raises(ValueError):
         validate_diagram(data)
+
+
+def test_initial_visibility_is_a_body_only_boolean():
+    for kind, value in [("Body1", 0), ("Body1", "false"), ("Body1", None), ("Fixed1", False)]:
+        data = circuit(kind)
+        data["blocks"][0]["visible"] = value
+        with pytest.raises(ValueError):
+            validate_diagram(data)
 
 
 def test_commented_bodies_are_absent_from_preview_and_discovery(tmp_path):
@@ -277,6 +325,12 @@ def test_force_and_torque_share_a_rotating_offset_without_rotating_the_loads(tmp
     assert_allclose(track[:, 1], .5*np.sin(angles))
     assert_allclose(track[:, 2], 4)
     assert_allclose(track[:, 3:], np.reshape(scene["jointFrames"][0], (-1, 7))[:, 3:])
+    raw = client.get("/api/mechanism/playback", query_string=dict(
+        path="loads", revision=scene["revision"], offset=0))
+    poses = scene["frames"] + scene["jointFrames"] + scene["sourceFrames"]
+    vectors = np.tile([2, 0, 0, 0, -1, 0], (len(angles), 1))
+    expected = np.column_stack([scene["time"], *(np.reshape(p, (-1, 7)) for p in poses), vectors])
+    np.testing.assert_array_equal(np.frombuffer(raw.data, dtype="<f8"), expected.ravel())
 
 
 def test_body_mounted_sources_use_recorded_writes_and_keep_constant_components(tmp_path):

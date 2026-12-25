@@ -14,6 +14,14 @@
 | --- | --- |
 | [blocks/electrical.py](../../src/python_modelica/blocks/electrical.py) | 物理部品のカタログ、端子の接続可否・パラメータ・初期値と回路図の検証 |
 | [blocks/physical.py](../../src/python_modelica/blocks/physical.py) | 配線から接続点を特定し、[方程式の導出用テンプレート](../../src/python_modelica/templates/diagram_to_sympy_physical.py.jinja)からプロジェクトの `diagram_to_sympy_physical.py` を生成 |
+| [blocks/thermal_liquid.py](../../src/python_modelica/blocks/thermal_liquid.py) | 熱液体の部品定義、合流点での混合と流向に応じた温度の計算 |
+| [blocks/two_phase.py](../../src/python_modelica/blocks/two_phase.py)、[two_phase_network.py.jinja](../../src/python_modelica/templates/two_phase_network.py.jinja) | 二相流体の部品定義と容器内の質量・エネルギー収支 |
+| [blocks/two_phase_flow.py](../../src/python_modelica/blocks/two_phase_flow.py)、[blocks/water.py](../../src/python_modelica/blocks/water.py) | 圧力・質量流量・合流点の混合と水の気液平衡 |
+| [blocks/refrigerants.py](../../src/python_modelica/blocks/refrigerants.py)、[blocks/refrigerant_data/](../../src/python_modelica/blocks/refrigerant_data/) | [二相流体の作動流体](../guides/two-phase-fluid.md#作動流体の選択)の選択、冷媒の物性表と補間 |
+| [thermal_liquid_network.py.jinja](../../src/python_modelica/templates/thermal_liquid_network.py.jinja) | 熱液体の圧力と流量の接続条件、熱輸送、熱端子との連成 |
+| [blocks/liquid.py](../../src/python_modelica/blocks/liquid.py) | 等温液体の部品定義、端子、初期値、測定信号とパラメータの検証 |
+| [liquid_network.py.jinja](../../src/python_modelica/templates/liquid_network.py.jinja) | 等温液体の部品式、圧力と流量の接続条件、機械端子との連成 |
+| [blocks/liquid_symbolic.py](../../src/python_modelica/blocks/liquid_symbolic.py)・[blocks/liquid_flow.py](../../src/python_modelica/blocks/liquid_flow.py) | 非線形な流量特性の抽出、管路の摩擦、絞りの流量計算と接続点の流量収支 |
 | [blocks/diode.py](../../src/python_modelica/blocks/diode.py) | ダイオードの指数特性、直線近似と逆算に使う数値処理 |
 | [blocks/diode_symbolic.py](../../src/python_modelica/blocks/diode_symbolic.py) | ダイオードの SymPy 式の識別と配列計算用の関数 |
 | [blocks/radiation_symbolic.py](../../src/python_modelica/blocks/radiation_symbolic.py)・[radiation.py](../../src/python_modelica/blocks/radiation.py) | 放射を含む熱収支から温度の式を抽出し、非負の絶対温度を求める処理 |
@@ -24,7 +32,7 @@
 | [simulations/spatial.py](../../src/python_modelica/simulations/spatial.py)・[joints.py](../../src/python_modelica/simulations/joints.py) | フレームの相対運動とヤコビ行列、各ジョイントの運動と測定 |
 | [simulations/contact.py](../../src/python_modelica/simulations/contact.py) | 接触するボディと平面の特定、法線力と摩擦力、接触時の刻み制限 |
 | [simulations/contact_geometry.py](../../src/python_modelica/simulations/contact_geometry.py) | ボディの形状と寸法から接触点、法線、符号付き隙間を計算 |
-| [simulations/settings.py](../../src/python_modelica/simulations/settings.py) | 時間刻み・基準周期、出力間隔、終了時刻、積分法、最大ステップサイズと許容誤差、制御周期、重力加速度の設定と検証 |
+| [simulations/settings.py](../../src/python_modelica/simulations/settings.py) | 時間刻み・基準周期、出力間隔、終了時刻、積分法、最大ステップサイズと許容誤差、制御周期、重力加速度、作動流体の設定と検証 |
 | [simulations/pulse.py](../../src/python_modelica/simulations/pulse.py) | パルス生成器、三角波生成器、コンパレータの内蔵波形と、電圧の切り替わりや折り返しに合わせた積分区間の分割 |
 | [simulations/controller.py](../../src/python_modelica/simulations/controller.py) | Read・Write の順序と変数の対応、制御時刻での呼び出し、書き込み値の検証 |
 | [controller_codegen.py](../../src/python_modelica/controller_codegen.py) | [controller.py の初期生成](../../src/python_modelica/templates/controller.py.jinja)とユーザー処理を保持した引数・戻り値の更新 |
@@ -70,9 +78,25 @@
 
 ### ライブラリの分類と順序
 
-エディターは [`CATALOG` と `PORT`](../../src/python_modelica/blocks/electrical.py) の `modelicaClass` と並び順を使って、[`panels.ts`](../../src/python_modelica/frontend/panels.ts) でライブラリのツリーを組み立てます。例えば `Modelica.Electrical.Analog.Basic.IdealClosingSwitch` は **Electrical → Analog → Basic** に、`Modelica.Electrical.Analog.Circuits.Comparator` は **Electrical → Analog → Circuits** に表示されます。
+エディターは [`CATALOG`、`PORT`、`SUBSYSTEM`](../../src/python_modelica/blocks/electrical.py) の `modelicaClass` と並び順を使って、[`panels.ts`](../../src/python_modelica/frontend/panels.ts) でライブラリのツリーを組み立てます。例えば `Modelica.Electrical.Analog.Basic.IdealClosingSwitch` は **Electrical → Analog → Basic** に、`Modelica.Electrical.Analog.Circuits.Comparator` は **Electrical → Analog → Circuits** に表示されます。
 
-マルチボディの部品は [`multibody.components()`](../../src/python_modelica/blocks/multibody.py) で定義し、`CATALOG` に含めます。サブシステムの端子を表す `PORT` は [`app.py`](../../src/python_modelica/app.py) が表示用の一覧に加えます。カテゴリ、部品、パラメータの表示名は [`editor.json`](../../src/python_modelica/locales/editor.json)、エディターと可視化画面で使う図記号は [`symbols.ts`](../../src/python_modelica/frontend/symbols.ts) にあります。
+マルチボディの部品は [`multibody.components()`](../../src/python_modelica/blocks/multibody.py)、等温液体の部品は [`liquid.components()`](../../src/python_modelica/blocks/liquid.py)、熱液体の部品は [`thermal_liquid.components()`](../../src/python_modelica/blocks/thermal_liquid.py)、二相流体の部品は [`two_phase.components()`](../../src/python_modelica/blocks/two_phase.py) で定義し、`CATALOG` に含めます。サブシステムの端子を表す `PORT` は [`app.py`](../../src/python_modelica/app.py) が表示用の一覧に加えます。カテゴリ、部品、パラメータの表示名は [`editor.json`](../../src/python_modelica/locales/editor.json)、エディターと可視化画面で使う図記号は [`symbols.ts`](../../src/python_modelica/frontend/symbols.ts) と [`liquid-symbols.ts`](../../src/python_modelica/frontend/liquid-symbols.ts) にあります。
+
+### 冷媒の物性表の更新
+
+冷媒の物性表を再生成する場合は CoolProp 8.1.0 をインストールし、[流体定義](../../appendix/CoolProp/dev/fluids/)を用意して `python bin/generate_refrigerants.py` を実行します。[生成スクリプト](../../bin/generate_refrigerants.py)は冷媒ごとの物性表、既定値をまとめた `catalog.json`、ライセンスを `src/python_modelica/blocks/refrigerant_data/` に出力します。通常のシミュレーションには同梱の表を使います。
+
+同梱した表の生成には CoolProp のコミット `e965eb08983991dc7c35515c43b9b594508bffec` に含まれる流体定義を使用しています。`catalog.json` の `source` は `dev/fluids` 内のファイルの拡張子を除いた名前です。圧力の単位は Pa、温度は K、モル質量は kg/mol です。
+
+各冷媒の JSON ファイルは圧力順に並べた `[圧力, 液相, 蒸気相]` の配列です。各相の先頭は飽和温度、続く 33 点は比エンタルピー [J/kg] と比体積 [m³/kg] の組です。点の番号を $i=0,\ldots,32$ として、飽和温度から温度限界までの差に $(i/32)^2$ を掛けて飽和温度に加えます。液相の温度限界には `minT`、蒸気相には `maxT` を使います。
+
+### ブロックリファレンスの更新
+
+[ブロック一覧](../reference/blocks.md)と各ブロックの仕様表は [bin/block_reference.py](../../bin/block_reference.py) で更新します。新しいブロックは `modelicaClass` から先頭の `Modelica.` を除き、分類をディレクトリに、型名をファイル名にします。例えば `Modelica.TwoPhaseFluid.Basic.TPValve` のページは [blocks/TwoPhaseFluid/Basic/TPValve.md](../reference/blocks/TwoPhaseFluid/Basic/TPValve.md) です。
+
+1. 新規ページに見出し `## 内部の物理方程式` を作り、式と仮定、符号、適用範囲を書きます。既存ページの式を変更する場合も、この見出し以降を編集します。
+2. リポジトリ直下で `python bin/block_reference.py` を実行します。物理方程式の記述を保持し、一覧、端子、パラメータ、記録変数などを更新します。
+3. `python bin/block_reference.py --check` で未作成・余分なページ、物理方程式の未記入、一覧・仕様表の更新漏れを検出します。
 
 ## 表示文言とエラーメッセージ
 
@@ -89,7 +113,7 @@
 
 Python では [i18n.py](../../src/python_modelica/i18n.py) の `tr()`、TypeScript では [i18n.ts](../../src/python_modelica/frontend/i18n.ts) の `t()` でキーを参照します。HTML 内の固定ラベルには [language.html](../../src/python_modelica/templates/language.html) の `label()`、`attr()`、`tip()` を使います。動的に生成した要素には `data-i18n` や `data-i18n-title` を指定できます。数値を含む表示やグラフは `onLanguageChange()` で更新します。
 
-同じホストで動くエディター、可視化画面、機構ビューア、Flask は `pm_language` Cookie を共有します。Flask はリクエストごとに言語を設定し、シミュレーションの子プロセスには `PYTHON_MODELICA_LANG` で渡します。設定は `diagram.json` に含めません。Windows 版は言語だけを Qt のユーザー設定に保存します。
+同じホストで動くエディター、可視化画面、機構ビューア、Flask は表示言語の `pm_language` と配色の `pm_theme` を Cookie で共有します。Flask はリクエストごとに言語と配色を設定し、シミュレーションの子プロセスには言語を `PYTHON_MODELICA_LANG` で渡します。配色の変更時に再描画が必要な要素は [theme.ts](../../src/python_modelica/frontend/theme.ts) の `onThemeChange()` で更新します。設定は `diagram.json` に含めません。Windows 版は表示言語と配色を Qt のユーザー設定に保存します。
 
 ## エディターと可視化画面の通信
 
@@ -99,9 +123,13 @@ Python では [i18n.py](../../src/python_modelica/i18n.py) の `tr()`、TypeScri
 
 エディターからのプロジェクト保存時は `GET /api/mechanism/events` に接続中のタブへ `camera-request` を送り、`POST /api/mechanism/camera/reply` に届いた応答のうち、同じプロジェクトで最後に操作されたタブの視点を使います。
 
-[機構ビューア](../guides/multibody.md)はポート 5002 の `GET /api/mechanism/projects` から保存済みのボディを含むプロジェクトの一覧を取得します。`GET /api/mechanism` には対象の `path` と取得済みの `revision` を渡します。図や結果に変更がなければ HTTP 204 を返し、変更があれば初期姿勢と利用できる時系列を JSON で返します。接触力ブロックがある場合は、対象のボディのインデックスや固定平面の位置と座標軸を `proxies` に含めます。
+[機構ビューア](../guides/multibody.md)はポート 5002 の `GET /api/mechanism/projects` から保存済みのボディを含むプロジェクトの一覧を取得します。`GET /api/mechanism` には対象の `path`、取得済みの `revision` と `preview=1` を渡します。図や結果に変更がなければ HTTP 204 を返し、変更があれば初期姿勢を JSON で返します。利用できる時系列がある場合は `playback` が `true` になります。接触力ブロックがある場合は、対象のボディのインデックスや固定平面の位置と座標軸を `proxies` に含めます。
 
-`bodies`、`joints`、`sources` はボディの `frame_a`、ジョイントと駆動源の `frame_b` の初期位置・姿勢をワールド座標で持ちます。`frames`、`jointFrames`、`sourceFrames` の各配列は対応するパーツと同順で、共通の `time` の各時刻に `x, y, z, qw, qx, qy, qz` の 7 値を並べます。ボディと同じフレームにはそのボディの記録を使えます。中間フレームが必要な場合は `result.npz` の浮動ベースの位置・姿勢とジョイントの一般化座標から `MultibodySystem.motions` で復元します。
+インポート形状は `GET /api/mechanism/mesh` で取得します。`X-Mesh-Bytes` は展開後のバイト数です。転送が途中で切れた場合、同じファイルのバージョン `v` を指定し、展開済みバイト数を `offset` に渡して続きから取得します。
+
+初期姿勢を表示後、`GET /api/mechanism/playback` に `path`、`revision`、先頭サンプル番号 `offset` を渡して時系列を分割取得します。`X-Playback-Samples` は全サンプル数、`X-Chunk-Samples` は 1 回の最大サンプル数です。各行は時刻、ボディ・ジョイント・駆動源の順の位置と姿勢、各駆動源の XYZ 成分をリトルエンディアンの Float64 で格納します。形状と時系列はブラウザが対応していれば gzip 圧縮します。取得中に版が変わった場合は HTTP 409 を返し、ビューアは最新の初期姿勢から読み直します。
+
+`preview=1` を省いた場合は時系列も JSON に含めます。`bodies`、`joints`、`sources` はボディの `frame_a`、ジョイントと駆動源の `frame_b` の初期位置・姿勢をワールド座標で持ちます。`frames`、`jointFrames`、`sourceFrames` の各配列は対応するパーツと同順で、共通の `time` の各時刻に `x, y, z, qw, qx, qy, qz` の 7 値を並べます。ボディと同じフレームにはそのボディの記録を使えます。中間フレームが必要な場合は `result.npz` の浮動ベースの位置・姿勢とジョイントの一般化座標から `MultibodySystem.motions` で復元します。
 
 `sources` の `vector` は力またはトルクのワールド座標成分です。Write 対象を含む駆動源は、計算結果から各記録時刻の XYZ 成分を取り出し、`sourceVectors` の対応する行に並べます。定数だけの駆動源は空の行を返し、表示には `vector` を使います。
 
@@ -169,10 +197,10 @@ tsc --project src/python_modelica --watch
 
 ## テスト
 
-テストには pytest を使用します。[マルチボディの高速化](../reference/simulation.md#numba-でマルチボディの計算を高速化する)の比較テストは Numba があるときに実行します。
+テストには pytest を使用します。[Numba による高速化](../reference/simulation.md#numba-で数値計算を高速化する)の比較テストは Numba があるときに実行します。
 
 ```sh
-python -m pip install pytest numba
+python -m pip install pytest numba assimp_py==1.2.0
 ```
 
 ブラウザテストも実行する場合は、同じ Python 環境に Playwright と Chromium を用意します。Playwright が未インストールの場合、ブラウザテストはスキップされます。

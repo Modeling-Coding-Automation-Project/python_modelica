@@ -7,6 +7,7 @@ import runpy
 
 import numpy as np
 
+from ..blocks import liquid
 from ..blocks.electrical import (
     HARD_STOPS, ZENER_LIMIT_KEYS, controller_body, electrical_model, physical_blocks, python_paths, validate_parameter,
     validate_comparator_voltages, validate_gate_voltages, validate_stop_bounds, validate_voltage_limits,
@@ -59,7 +60,7 @@ def controller_spec(diagram: dict) -> ControllerSpec | None:
 class ControllerRuntime:
     """Sample once per control tick, including time zero, outside integration stages."""
 
-    def __init__(self, project, *, reads, targets, period, required_nonzero=()):
+    def __init__(self, project, *, reads, targets, period, required_nonzero=(), two_phase_fluid="Water"):
         path = project / "controller.py"
         if path.is_symlink() or not path.is_file():
             raise ValueError(tr("server.controllerMissing"))
@@ -73,6 +74,8 @@ class ControllerRuntime:
         self.write_names = tuple(f"{name}_{key}" for _, name, key in targets)
         self._stop_bounds = {name for kind, name, key in targets
                              if kind in HARD_STOPS and key in ("lower", "upper")}
+        self._liquid_bounds = {(kind, name) for kind, name, key in targets
+                               if key in liquid.BOUNDS.get(kind, ())}
         self._triangles = {name for kind, name, key in targets
                            if kind == "TriangleGenerator" and key in ("Vmin", "Vmax")}
         self._comparators = {name for kind, name, key in targets
@@ -81,6 +84,7 @@ class ControllerRuntime:
                             if electrical_model(kind) == "Thyristor" and key in ("vRef", "VGT")}
         self._zeners = {name for kind, name, key in targets
                         if electrical_model(kind) == "ZenerDiode" and key in ZENER_LIMIT_KEYS}
+        self._two_phase_fluid = two_phase_fluid
         self._period = period
         self._required_nonzero = required_nonzero
         self._patterns = ()
@@ -116,7 +120,7 @@ class ControllerRuntime:
             if isinstance(value, bool) or not isinstance(value, Real):
                 raise ValueError(tr("server.controllerValue", name=name, field=key))
             value = float(value)
-            validate_parameter(kind, name, key, value)
+            validate_parameter(kind, name, key, value, two_phase_fluid=self._two_phase_fluid)
             if value != 0 and member in simulator.fixed_zeros:
                 raise ValueError(tr("server.controllerFixedZero", name=name, field=key))
             if getattr(simulator, member) != value:
@@ -127,6 +131,9 @@ class ControllerRuntime:
             lower, upper = f"{name}_lower", f"{name}_upper"
             validate_stop_bounds(name, updates.get(lower, getattr(simulator, lower)),
                                  updates.get(upper, getattr(simulator, upper)))
+        for kind, name in self._liquid_bounds:
+            keys = (f"{name}_{key}" for key in liquid.BOUNDS[kind])
+            liquid.validate_bounds(kind, name, *(updates.get(k, getattr(simulator, k)) for k in keys))
         for name in self._triangles:
             lower, upper = f"{name}_Vmin", f"{name}_Vmax"
             validate_voltage_limits(name, updates.get(lower, getattr(simulator, lower)),

@@ -13,6 +13,7 @@ from zlib import error as CompressionError
 import numpy as np
 from flask import Blueprint, Response, request
 
+from ..blocks import liquid, thermal_liquid, two_phase
 from ..blocks.electrical import (
     AC_MOTOR_MEASUREMENTS, AC_MOTOR_STATES, COMPONENTS, THREE_PHASE_ROUTING, VARIABLE_UNITS,
     THYRISTOR_SIGNALS, TRANSFORMER_SIGNALS, electrical_model, physical_blocks, write_parameter,
@@ -21,6 +22,7 @@ from ..blocks.multibody import QUATERNION, VARIABLES, signal_keys
 from ..editor import EditorBridge, event_response
 from ..i18n import tr
 from ..libraries import library_files
+from ..meshes import mesh_blocks, mesh_file
 from ..projects import ProjectStore, RevisionConflict, _load
 from .phasors import instantaneous, polar
 
@@ -41,10 +43,11 @@ def _diagram_version(folder):
 
 
 @lru_cache(maxsize=256)
-def _model_revision(folder, file_version):
+def _model_info(folder, file_version):
     # A view-only save replaces diagram.json but leaves signal data valid.
     # Recompute the model revision only when the file itself changes.
-    return _load(folder, "")["revision"]
+    saved = _load(folder, "")
+    return saved["revision"], tuple(sorted({b["mesh"] for b in mesh_blocks(saved["diagram"])}))
 
 
 def _metadata(path, folder):
@@ -53,7 +56,9 @@ def _metadata(path, folder):
         raise FileNotFoundError
     version = _diagram_version(folder)
     updated = max(version)[0]
-    model = _model_revision(folder, version)
+    model, meshes = _model_info(folder, version)
+    for name in meshes:
+        updated = max(updated, mesh_file(folder, name).stat().st_mtime_ns)
     return result.st_mtime_ns, {
         "path": path,
         "revision": f"{result.st_mtime_ns}-{result.st_ino}-{result.st_size}-{updated}-{model}",
@@ -176,7 +181,23 @@ def _signals(blocks):
         for domain in dict.fromkeys(domains):
             relative = domain != "electrical" and domains.count(domain) == 2 and kind not in ("Mass", "Inertia")
             units = VARIABLES.get(kind, VARIABLE_UNITS[domain])
-            if "measurements" in component:
+            if domains[0] in (two_phase.DOMAIN, thermal_liquid.DOMAIN):
+                if domain != domains[0]:
+                    continue  # The tank already includes its thermal port's heat flow.
+                units = (two_phase if domain == two_phase.DOMAIN else thermal_liquid).SIGNALS[kind]
+                relative = False
+            elif kind in liquid.SIGNALS:
+                # The catalog includes every hydraulic port and the optional
+                # mechanical pair. Only motion is relative to the other flange.
+                if domain != domains[0]:
+                    continue
+                units = liquid.SIGNALS[kind]
+                relative = kind in liquid.FLANGES
+            elif kind == "PropellerForce":
+                if domain == "multibody":
+                    units = component["measurements"]
+                    relative = False  # Diameter, thrust and drag are not differences.
+            elif "measurements" in component:
                 if domain != domains[0]:
                     continue  # The single neutral pin has no independent branch.
                 units = component["measurements"] | {

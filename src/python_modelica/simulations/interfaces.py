@@ -1,5 +1,8 @@
 """Continuous and sampled transmission between 1D flanges and 3D joints."""
 
+from bisect import bisect_left
+from copy import copy
+
 import numpy as np
 
 from ..i18n import tr
@@ -95,7 +98,7 @@ class CoupledMotion:
             integrate = samples.coupled(integrate, indices, n, self.keep)
         motion = system.state.y.copy()
         state = np.concatenate((scalar[indices], motion[self.keep]))
-        pulses = simulator._pulse_values()
+        pulses = simulator._pulse_values() if not simulator.pulse_groups or simulator.pulse_groups[0] else ()
 
         def rate(t, stage, levels=()):
             motion[self.keep] = stage[n:]
@@ -160,6 +163,11 @@ class SampledMotion(CoupledMotion):
             # duplicate 1D integration when its whole group can be omitted.
             self.returned = set(np.flatnonzero(np.isclose(
                 np.einsum("ij,ji->i", self.feedback, coordinates[rows]), 1., rtol=0, atol=1e-13)))
+            # Only velocity coordinates need acceleration from the spatial
+            # solve. Keep integrating displacement from the predicted speed.
+            self.returned_speeds = {i for i in self.returned if np.any(coordinates[rows[1::2], i])}
+            self.impulse = np.zeros(len(self.names))
+            self.trajectories = {i: _PrescribedMotion() for i in self.velocity}
 
     def _condense(self, response):
         # a = e0 - (I-C) lambda. In the free subspace, with H=(I-C)^+,
@@ -184,14 +192,22 @@ class SampledMotion(CoupledMotion):
             motion[self.q[i]] = self.origin[i] + distance
             motion[self.system.state.split + self.u[i]] = speed
 
+    def _sample_drives(self, table):
+        self._condense(table[:, 3:])
+        drive = self.inverse @ table[:, 2]
+        for i, line in self.drives.items():
+            line.set_input(table[i, 1] if i in self.velocity else drive[i])
+        return drive
+
+    def sample_inputs(self, simulator):
+        """Sample only the fast side, leaving the last accepted 3D state intact."""
+        state = [getattr(simulator, key) for key in simulator.state_names]
+        table = simulator._interface_data(simulator.time, state).reshape(len(self.names), -1)
+        self._sample_drives(table)
+
     def _assemble(self, simulator, time, state, motion):
         table = simulator._interface_data(time, state).reshape(len(self.names), -1)
-        if time == simulator.time:
-            self._condense(table[:, 3:])
-        drive = self.inverse @ table[:, 2]
-        if time == simulator.time:
-            for i, line in self.drives.items():
-                line.set_input(table[i, 1] if i in self.velocity else drive[i])
+        drive = self._sample_drives(table) if time == simulator.time else self.inverse @ table[:, 2]
         motion[self.q] = table[:, 0]
         motion[self.system.state.split:][self.u] = table[:, 1]
         self.prescribe(motion, time - simulator.time)
@@ -247,6 +263,30 @@ class SampledMotion(CoupledMotion):
                 self.origin[i] += line.motion(dt)[0]
             line.advance(dt)
 
+    def accumulate(self, dt, duration, method, loads):
+        """Advance delays at base rate and solve one spatial interval when due."""
+        for i, line in self.drives.items():
+            if i in self.velocity:
+                self.trajectories[i].append(line, dt)
+            else:
+                # Integral of the actual delayed/filtered effort over this tick.
+                self.impulse[i] += line.motion(dt)[0]
+            line.advance(dt)
+        if duration is None:
+            return
+
+        # Trial stages see the interval mean force and the prescribed speed
+        # history. They never consume a delay tick or change its queued input.
+        boundary = copy(self)
+        boundary.drives = dict(self.trajectories)
+        for i in self.free:
+            boundary.drives[i] = _MeanEffort(self.impulse[i] / duration)
+        self.system.step(duration, method, loads, boundary=boundary)
+        self.impulse.fill(0.)
+        for i, trajectory in self.trajectories.items():
+            self.origin[i] += trajectory.distance
+            self.trajectories[i] = _PrescribedMotion()
+
     def return_motion(self, simulator, end):
         """Synchronize the flange coordinates once after both solves finish."""
         if not self.free:
@@ -258,3 +298,32 @@ class SampledMotion(CoupledMotion):
         state += self.feedback @ (actual - table[:, :2])[self.free].ravel()
         for key, value in zip(simulator.state_names, state, strict=True):
             setattr(simulator, key, float(value))
+
+
+class _MeanEffort:
+    def __init__(self, effort):
+        self.effort = effort
+
+    def value(self, dt):
+        return self.effort
+
+
+class _PrescribedMotion:
+    """Piecewise exact speed and displacement across the slow solver interval."""
+
+    def __init__(self):
+        self.ends = []
+        self.segments = []
+        self.distance = 0.
+
+    def append(self, line, dt):
+        start = self.ends[-1] if self.ends else 0.
+        self.segments.append((start, self.distance, copy(line)))
+        self.ends.append(start + dt)
+        self.distance += line.motion(dt)[0]
+
+    def motion(self, dt):
+        i = min(bisect_left(self.ends, dt), len(self.ends) - 1)
+        start, origin, line = self.segments[i]
+        distance, speed, acceleration = line.motion(dt - start)
+        return origin + distance, speed, acceleration

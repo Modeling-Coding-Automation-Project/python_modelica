@@ -20,6 +20,108 @@ def test_editor_leaves_new_tab_shortcuts_to_browser(page):
     expect(page.locator("#run")).to_have_attribute("aria-keyshortcuts", "Control+Enter Meta+Enter")
 
 
+def test_tab_from_blank_canvas_edits_settings_and_follows_solver_layout(page):
+    page.press("[data-setting=controller_time_step]", "Tab")
+    expect(page.locator("[data-setting=gravity]")).to_be_focused()
+    page.click("[data-type=Resistor]")
+    page.get_by_role("button", name="プロパティを折りたたむ").click()
+    page.click("#canvas", position={"x": 100, "y": 150})
+    page.keyboard.press("Tab")
+    step = page.locator("[data-setting=time_step]")
+    expect(step).to_be_focused()
+    page.keyboard.type("0.002")
+    page.keyboard.press("Tab")
+    expect(step).to_have_value("0.002")
+    mode = page.locator("[data-setting=time_step_mode]")
+    expect(mode).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Tab")
+    expect(page.locator("[data-domain-step=electrical]")).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    expect(mode).to_be_focused()
+    page.keyboard.press("ArrowUp")
+    for name in ("end_time", "simulation_mode", "solver_type"):
+        page.keyboard.press("Tab")
+        expect(page.locator(f"[data-setting={name}]")).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(page.locator("[data-setting=solver_type]")).to_be_focused()
+    for name in ("solver", "max_step", "rtol", "atol", "output_interval", "time_step",
+                 "time_step_mode", "controller_time_step", "gravity"):
+        page.keyboard.press("Tab")
+        expect(page.locator(f"[data-setting={name}]")).to_be_focused()
+
+    # In variable-step mode the base period moves below the other settings.
+    page.click("#canvas", position={"x": 100, "y": 150})
+    page.keyboard.press("Tab")
+    expect(page.locator("[data-setting=end_time]")).to_be_focused()
+
+
+def test_tab_selects_block_fields_and_commits_each_edit(page):
+    page.click("[data-type=Resistor]")
+    page.get_by_role("button", name="プロパティを折りたたむ").click()
+    page.click("#drawing .block")
+    page.keyboard.press("Tab")
+    name = page.locator("#block-name")
+    expect(name).to_be_focused()
+    page.keyboard.type("Load")
+    page.keyboard.press("Tab")
+    expect(page.locator("#drawing .block-name")).to_have_text("Load")
+    resistance = page.locator("[data-param=R]")
+    expect(resistance).to_be_focused()
+    page.keyboard.type("220")
+    page.keyboard.press("Tab")
+    expect(resistance).to_have_value("220")
+    expect(page.locator("[data-initial=v]")).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    page.keyboard.type("47")
+    page.keyboard.press("Shift+Tab")
+    expect(resistance).to_have_value("47")
+    expect(name).to_be_focused()
+
+    page.keyboard.press("Escape")
+    page.keyboard.press("/")
+    page.keyboard.press("Tab")
+    expect(name).not_to_be_focused()
+    # Regular navigation into the panel still reaches controller checkboxes.
+    page.press("[data-initial=i]", "Tab")
+    expect(page.locator("input[data-read=R]")).to_be_focused()
+
+
+def test_tab_follows_new_properties_after_shape_change_and_skips_readonly_values(page):
+    page.click("[data-type=Body]")
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    shape = page.locator("select[data-param=shape]")
+    expect(shape).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(shape).to_have_value("1")
+    page.keyboard.press("Tab")
+    expect(page.locator("[data-param=lengthX]")).to_be_focused()
+    for _ in range(page.locator("#inspector input").count()):
+        if page.locator("[data-initial=z]:focus").count():
+            break
+        page.keyboard.press("Tab")
+    expect(page.locator("[data-initial=z]")).to_be_focused()
+    page.keyboard.press("Tab")
+    expect(page.locator("[data-initial=vx]")).to_be_focused()
+
+
+def test_tab_resumes_after_committing_library_path_rebuilds_properties(page):
+    page.click("[data-type=Subsystem]")
+    page.keyboard.press("Tab")
+    page.keyboard.press("Tab")
+    expect(page.locator("#subsystem-type")).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    page.keyboard.press("Tab")
+    expect(page.locator("#library-name")).to_be_focused()
+    page.keyboard.type("./Drive")
+    page.keyboard.press("Tab")
+    expect(page.locator("#library-name")).to_have_value("./Drive")
+    expect(page.locator("input[data-pos=x]")).to_be_focused()
+    page.keyboard.press("Shift+Tab")
+    expect(page.locator("#library-name")).to_be_focused()
+
+
 def test_editor_panels_expand_canvas_independently_and_preserve_edits(page):
     library, properties = page.locator("#library"), page.locator("#properties")
     canvas = page.locator("#canvas")

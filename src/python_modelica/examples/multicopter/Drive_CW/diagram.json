@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "name": "AC",
+      "id": "CW_AC",
+      "type": "ThreePhaseVoltageSource",
+      "x": -400,
+      "y": 120,
+      "rotation": 0,
+      "parameters": {
+        "V": 0,
+        "f": 0.1,
+        "phase": 0,
+        "steadyState": 0
+      },
+      "controller": {
+        "write": [
+          "V",
+          "f",
+          "phase"
+        ]
+      }
+    },
+    {
+      "name": "BLDC",
+      "id": "CW_BLDC",
+      "type": "BLDC",
+      "x": -210,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {
+        "N": 1,
+        "k": 0.008,
+        "Rs": 0.13,
+        "L": 0.00012,
+        "J": 3e-06,
+        "B": 1e-06,
+        "theta0": 0
+      },
+      "controller": {
+        "read": [
+          "phi",
+          "w"
+        ]
+      }
+    },
+    {
+      "id": "CW_Rotor",
+      "name": "Rotor",
+      "type": "PropellerForce",
+      "x": 90,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {
+        "nx": 0,
+        "ny": 0,
+        "nz": -1,
+        "timeConstant": 0,
+        "delaySteps": 1,
+        "CT": -0.1,
+        "CQ": 0.01,
+        "rho": 1.225
+      },
+      "initial": {
+        "phi": 0,
+        "w": 0
+      }
+    },
+    {
+      "id": "CW_A",
+      "name": "A",
+      "type": "Port",
+      "x": -90,
+      "y": -200,
+      "rotation": 180,
+      "parameters": {},
+      "domain": "multibody"
+    },
+    {
+      "id": "CW_B",
+      "name": "B",
+      "type": "Port",
+      "x": 330,
+      "y": 120,
+      "rotation": 0,
+      "parameters": {},
+      "domain": "multibody"
+    }
+  ],
+  "connections": [
+    {
+      "id": "CW_wire1",
+      "from": {
+        "block": "CW_AC",
+        "pin": "abc"
+      },
+      "to": {
+        "block": "CW_BLDC",
+        "pin": "abc"
+      },
+      "points": [
+        {
+          "x": -240,
+          "y": 120
+        }
+      ]
+    },
+    {
+      "id": "CW_wire2",
+      "from": {
+        "block": "CW_BLDC",
+        "pin": "R"
+      },
+      "to": {
+        "block": "CW_Rotor",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": -180,
+          "y": 120
+        },
+        {
+          "x": 60,
+          "y": 120
+        }
+      ]
+    },
+    {
+      "id": "CW_wire3",
+      "from": {
+        "block": "CW_BLDC",
+        "pin": "C"
+      },
+      "to": {
+        "block": "CW_Rotor",
+        "pin": "n"
+      },
+      "points": [
+        {
+          "x": -180,
+          "y": -120
+        },
+        {
+          "x": 60,
+          "y": -120
+        }
+      ]
+    },
+    {
+      "id": "CW_wire4",
+      "from": {
+        "block": "CW_A",
+        "pin": "p"
+      },
+      "to": {
+        "block": "CW_Rotor",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 120,
+          "y": -200
+        }
+      ]
+    },
+    {
+      "id": "CW_wire5",
+      "from": {
+        "block": "CW_Rotor",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CW_B",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 120,
+          "y": 120
+        }
+      ]
+    }
+  ]
+}

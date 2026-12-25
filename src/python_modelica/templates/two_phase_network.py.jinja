@@ -1,0 +1,70 @@
+
+
+@dataclass(frozen=True)
+class _TwoPhasePort:
+    p: sp.Expr  # Absolute pressure [Pa]
+    u: sp.Expr  # Specific internal energy [J/kg]
+    m: sp.Expr  # Inward mass flow [kg/s]
+    H: sp.Expr  # Inward enthalpy flow [W]
+    T: sp.Expr
+    x: sp.Expr
+    node: int
+
+
+class _TPNetwork(sp.Function):
+    """Shared pressure, mass balance and upwind enthalpy solve."""
+
+
+class _TPReceiver(sp.Function):
+    """Fluid equilibrium at the current mass, internal energy and volume."""
+
+
+class _TPAt(sp.Function):
+    def _numpycode(self, printer):
+        return f"{printer._print(self.args[0])}[{self.args[1]}]"
+
+
+def _two_phase_network(blocks, transmit):
+    nodes = {}
+    fields, targets, laws, outputs = [], [], [], []
+    for block in blocks:
+        ports = block.fluid_ports
+        for port in ports:
+            nodes.setdefault(port.node, len(nodes))
+            targets.extend((port.p, port.u, port.m, port.H, port.T, port.x))
+        a = nodes[ports[0].node]
+        kind = block._kind
+        # Branch layout: node A, node B (-1 = boundary), conductance,
+        # imposed mass flow, boundary pressure, storage flag, outlet enthalpy.
+        if kind == "TPReservoir":
+            fields.extend((a, -1, 0, 0, block.pressure, 1, block.specificEnthalpy))
+        elif kind == "TPReceiverAccumulator":
+            state = _TPReceiver(block.M, block.U, block.V)
+            p, h, temp, x, level, liquid, vapor = (_TPAt(state, i) for i in range(7))
+            for port, outlet in zip(ports, (liquid, liquid, vapor, vapor)):
+                fields.extend((nodes[port.node], -1, 0, 0, p, 1, outlet))
+            outputs.extend(((block.T, temp), (block.h, h), (block.x, x), (block.level, level)))
+            laws.append((block.heatPort.T, temp))
+        else:
+            b = nodes[ports[1].node]
+            if kind == "TPChamber":
+                fields.extend((a, b, 0, 0, 0, 1, block.h))
+                targets.extend((block.T, block.x))
+            elif kind == "TPMassFlowSource":
+                fields.extend((a, b, 0, block.massFlowRate, 0, 0, 0))
+            else:
+                fields.extend((a, b, getattr(block, "opening", 1)/block.R, 0, 0, 0, 0))
+    network = _TPNetwork(len(nodes), *fields)
+    values = {var: _TPAt(network, i) for i, var in enumerate(targets)}
+    for block in blocks:
+        if not hasattr(block, "heatPort"):
+            continue
+        advected = sum(values[port.H] for port in block.fluid_ports)
+        heat = transmit(block, block.Q_flow)
+        if block._kind == "TPChamber":
+            laws.append((block.heatPort.T, values[block.T]))
+            laws.append((block.mass * sp.diff(block.h, t), advected + heat))
+        else:
+            laws.append((sp.diff(block.M, t), sum(values[port.m] for port in block.fluid_ports)))
+            laws.append((sp.diff(block.U, t), advected + heat))
+    return laws, [sp.Eq(lhs, rhs, evaluate=False) for lhs, rhs in (*outputs, *values.items())]

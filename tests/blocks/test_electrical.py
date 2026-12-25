@@ -5,6 +5,7 @@ import pytest
 from src.python_modelica.blocks.electrical import CATALOG, COMPONENTS, validate_diagram
 from src.python_modelica.blocks.physical import physical_parts
 from src.python_modelica.simulations.settings import DEFAULT_SETTINGS
+from tests.support.liquid_catalog import LIQUID_GROUPS, liquid_defaults, liquid_pins_and_initial
 
 
 @pytest.fixture()
@@ -121,12 +122,28 @@ def test_library_order_types_and_units():
         ]
     ] + [
         ("Modelica.MultiBody." + package + "." + kind, kind) for package, kind in [
-            ("Sources", "WorldForce"), ("Sources", "WorldTorque"),
+            ("Sources", "WorldForce"), ("Sources", "WorldTorque"), ("Sources", "PropellerForce"),
             ("Joints", "Prismatic"), ("Joints", "Revolute"), ("Joints", "Cylindrical"),
             ("Joints", "Universal"), ("Joints", "Planar"), ("Joints", "Spherical"),
             ("Transforms", "FixedTranslation"), ("Transforms", "FixedRotation"),
             ("Body", "Body"), ("Body", "Fixed"),
             ("ContactForces", "ContactForce"),
+        ]
+    ] + [
+        ("Modelica.IsothermalLiquid." + package + "." + kind, prefix)
+        for package, entries in LIQUID_GROUPS.items() for kind, prefix in entries
+    ] + [
+        ("Modelica.ThermalLiquid." + path, prefix) for path, prefix in [
+            ("Sources.TLReservoir", "TLRes"), ("Sources.TLFlowSource", "TLFlow"),
+            ("Sources.TLPump", "TLPump"), ("Basic.TLResistance", "TLR"),
+            ("Basic.TLValve", "TLValve"), ("Lines.TLPipe", "TLPipe"),
+            ("Volumes.TLChamber", "TLTank"),
+        ]
+    ] + [
+        ("Modelica.TwoPhaseFluid." + path, prefix) for path, prefix in [
+            ("Sources.TPReservoir", "TPRes"), ("Sources.TPMassFlowSource", "TPFlow"),
+            ("Basic.TPResistance", "TPR"), ("Basic.TPValve", "TPValve"),
+            ("Volumes.TPChamber", "TPTank"), ("Volumes.TPReceiverAccumulator", "TPRec"),
         ]
     ]
     units = {part["prefix"]: [p["unit"] for p in part["parameters"]] for part in CATALOG}
@@ -152,6 +169,7 @@ def test_library_order_types_and_units():
     assert units["DeltaLoad"] == units["YLoad"] == [*units["RLC"], "V", "Hz", "W", "var"]
     assert units["Vac3ph"] == ["V", "Hz", "rad", ""]
     assert units["TInterface"] == units["RInterface"] == ["", "", "", "s", ""]
+    assert units["PropellerForce"] == ["", "", "", "", "", "kg/m³", "s", ""]
     assert units["Fixed"] == []
     assert units["ContactForce"] == ["N/m", "N·s/m", "", "m/s"]
     linear, rotational = ["N/m", "N·s/m"], ["N·m/rad", "N·m·s/rad"]
@@ -172,6 +190,20 @@ def test_library_order_types_and_units():
     assert units["RStop"] == ["rad", "rad", "N·m/rad", "N·m·s/rad"]
     assert units["Fric"] == units["F"] + units["Vel"] == ["N", "m/s"]
     assert units["RFric"] == units["Torque"] + units["Omega"] == ["N·m", "rad/s"]
+    assert units["Psrc"] == ["Pa"] and units["Qvol"] == ["m³/s"]
+    assert units["Lam"] == ["m", "m", ""]
+    assert units["Orifice"] == ["m", "", "", ""]
+    assert units["Pipe"] == ["m", "m", "m", "1/Pa"]
+    assert units["Chamber"] == units["Junction"] == ["m³", "1/Pa"]
+    assert units["Pump"] == units["HydMotor"] == ["m³/rev", "m³/(s·Pa)", "N·m·s/rad", "s", ""]
+    assert units["V4_3CC"] == ["m³/s", "Pa", "", "s"]
+    assert units["TPRes"] == ["Pa", "J/kg"] and units["TPFlow"] == ["kg/s"]
+    assert units["TPR"] == ["Pa·s/kg"] and units["TPValve"] == ["Pa·s/kg", ""]
+    assert units["TPTank"] == ["kg", "s", ""] and units["TPRec"] == ["m³", "s", ""]
+    assert units["TLRes"] == ["Pa", "K"]
+    assert units["TLFlow"] == ["m³/s"] and units["TLPump"] == ["Pa"]
+    assert units["TLR"] == ["Pa·s/m³"] and units["TLValve"] == ["Pa·s/m³", ""]
+    assert units["TLPipe"] == ["m", "m", "Pa·s"] and units["TLTank"] == ["m³", "s", ""]
     assert [(part["type"], p["name"], p["displayUnit"])
             for part in CATALOG for p in part["parameters"] if p["unit"] != p["displayUnit"]] == [
         ("SineVoltage", "phase", "deg"), ("SineCurrent", "phase", "deg"),
@@ -184,6 +216,7 @@ def test_library_order_types_and_units():
         ("RotationalFriction", "wSmall", "deg/s"),
         ("AngularVelocitySource", "w0", "deg/s"),
         ("FixedRotation", "angle", "deg"),
+        ("MechanicalPumpLosses", "wSmall", "deg/s"),
     ]
 
 
@@ -265,6 +298,8 @@ def test_one_port_branch_and_bends(diagram):
         "RotationalMultibodyInterface": dict(nx=0, ny=0, nz=1, timeConstant=0, delaySteps=0),
         "WorldForce": {"fx": 0, "fy": 0, "fz": 0},
         "WorldTorque": {"tx": 0, "ty": 0, "tz": 0},
+        "PropellerForce": dict(nx=0, ny=0, nz=1, CT=.1, CQ=.01, rho=1.225,
+                               timeConstant=0, delaySteps=0),
         "Prismatic": dict(offset, nx=1, ny=0, nz=0, k=0, d=0),
         "Revolute": dict(offset, nx=0, ny=0, nz=1, k=0, d=0),
         "Cylindrical": dict(offset, nx=0, ny=0, nz=1, k_s=0, d_s=0, k_phi=0, d_phi=0),
@@ -279,6 +314,20 @@ def test_one_port_branch_and_bends(diagram):
                  "shape": 0, "lengthX": 1, "lengthY": 1, "lengthZ": 1,
                  "red": 53, "green": 128, "blue": 218},
         "Fixed": {},
+        **liquid_defaults(),
+        "TLReservoir": dict(pressure=1e5, temperature=293.15),
+        "TLFlowSource": dict(flowRate=1e-4),
+        "TLPump": dict(pressureRise=1e5),
+        "TLResistance": dict(R=1e9),
+        "TLValve": dict(R=1e9, opening=1),
+        "TLPipe": dict(D=.01, L=1, viscosity=.001),
+        "TLChamber": dict(V=.001, timeConstant=0, delaySteps=0),
+        "TPReservoir": dict(pressure=101325, specificEnthalpy=83600),
+        "TPMassFlowSource": dict(massFlowRate=.001),
+        "TPResistance": dict(R=1e7),
+        "TPValve": dict(R=1e7, opening=1),
+        "TPChamber": dict(mass=.1, timeConstant=0, delaySteps=0),
+        "TPReceiverAccumulator": dict(V=.01, timeConstant=0, delaySteps=0),
     }
     params["Resistor"]["R"] = -100
     params["Capacitor"]["C"] = 0
@@ -362,7 +411,7 @@ def test_pin_domains_and_initial_defaults():
                 pins["out"] = "threePhase"
             elif prefix == "PhaseSplitter":
                 pins.update(a="electrical", b="electrical", c="electrical")
-        elif prefix in ("TInterface", "RInterface"):
+        elif prefix in ("TInterface", "RInterface", "PropellerForce"):
             linear = prefix == "TInterface"
             domain = "translational" if linear else "rotational"
             pins = dict(p=domain, n=domain, frame_b="multibody", frame_a="multibody")
@@ -394,6 +443,21 @@ def test_pin_domains_and_initial_defaults():
             if prefix not in ("Ref", "RRef", "Free", "RFree"):
                 pins["n"] = domain
             initial = {"s": 0, "v": 0, "f": 0} if domain == "translational" else {"phi": 0, "w": 0, "tau": 0}
+        elif entry["modelicaClass"].startswith("Modelica.IsothermalLiquid."):
+            pins, initial = liquid_pins_and_initial(entry)
+        elif entry["modelicaClass"].startswith("Modelica.TwoPhaseFluid."):
+            ports = {"TPRes": ("A",), "TPRec": ("AL", "BL", "AV", "BV")}.get(prefix, ("A", "B"))
+            pins = dict.fromkeys(ports, "twoPhaseFluid")
+            if prefix in ("TPTank", "TPRec"):
+                pins["heatPort"] = "thermal"
+            initial = {"TPRec": {"M": 1, "U": 430000}, "TPTank": {"h": 83600}}.get(prefix, {})
+        elif entry["modelicaClass"].startswith("Modelica.ThermalLiquid."):
+            pins = {"A": "thermalLiquid"}
+            if prefix != "TLRes":
+                pins["B"] = "thermalLiquid"
+            if prefix == "TLTank":
+                pins["heatPort"] = "thermal"
+            initial = {"T": 293.15} if prefix in ("TLPipe", "TLTank") else {}
         else:
             pins = {"p": "electrical"} if prefix == "GND" else {"p": "electrical", "n": "electrical"}
             initial = {"v": 0, "i": 0}
@@ -634,12 +698,14 @@ def test_controller_signals_and_decimal_period(diagram):
                 variables.extend(("ea", "eb", "ec"))
         if block["id"] == "TL":
             variables = ["v1", "i1", "v2", "i2"]
+        if block["id"] == "PropellerForce":
+            variables = [*variables, "D", "T", "Q"]
         if block["id"] in ("Vac3ph", "YLoad", "DeltaLoad", "TL3ph", "RLC"):
             variables = [*variables, "va", "vb", "vc", "ia", "ib", "ic"]
             if block["id"] == "TL3ph":
                 variables.extend(("va2", "vb2", "vc2", "ia2", "ib2", "ic2"))
-        block["controller"] = {"read": [*params, *variables],
-                               "write": [p for p in params if p not in ("timeConstant", "delaySteps")]}
+        delay_keys = ("timeConstant", "delaySteps") if "delaySteps" in params else ()
+        block["controller"] = {"read": [*params, *variables], "write": [p for p in params if p not in delay_keys]}
         if block["id"] == "Vac3ph":
             block["controller"]["write"] = ["V", "f", "phase"]
         if block["id"] in ("TL", "YLoad", "DeltaLoad", "TL3ph", "RLC"):
@@ -672,6 +738,8 @@ def test_invalid_controller_period(diagram, period):
     ("Tr", {"read": ["v"]}), ("Tr", {"write": ["iCT"]}),
     ("Rheat", {"write": ["delaySteps"]}), ("Rheat", {"write": ["Q_flow"]}),
     ("Motor", {"write": ["timeConstant"]}), ("Motor", {"write": ["delaySteps"]}),
+    ("Cylinder", {"write": ["timeConstant"]}), ("Pump", {"write": ["delaySteps"]}),
+    ("TLTank", {"write": ["delaySteps"]}), ("TPRec", {"write": ["timeConstant"]}),
     ("PMSM", {"write": ["id"]}), ("PMSM", {"write": ["Te"]}), ("PMSM", {"read": ["v"]}),
     ("BLDC", {"write": ["ea"]}), ("BLDC", {"read": ["vd"]}),
     ("IM", {"write": ["psiBeta"]}), ("IM", {"write": ["Te"]}), ("IM", {"read": ["iq"]}),
@@ -683,6 +751,7 @@ def test_invalid_controller_period(diagram, period):
     ("TInterface", {"write": ["timeConstant"]}), ("RInterface", {"write": ["delaySteps"]}),
     ("Qsrc", {"write": ["Q_flow"]}), ("Mass", {"write": ["T"]}),
     ("Mass", {"read": ["i"]}), ("R", {"read": ["T"]}),
+    ("TLRes", {"read": ["qB"]}), ("TLTank", {"write": ["Q_flow"]}),
     ("Fixed", {"write": ["r_x"]}), ("Fixed", {"read": ["r_x"]}),
     ("Body", {"read": ["qw"]}), ("Body", {"read": ["q", "qx"]}),
     ("Spherical", {"read": ["qy"]}), ("Spherical", {"read": ["qz"]}),
@@ -800,7 +869,7 @@ def test_invalid_electrical_parameter(diagram, prefix, key, value):
         validate_diagram(diagram)
 
 
-@pytest.mark.parametrize("prefix", ["Motor", "TInterface", "RInterface"])
+@pytest.mark.parametrize("prefix", ["Motor", "TInterface", "RInterface", "Cylinder", "Pump", "TLTank", "TPTank", "TPRec"])
 @pytest.mark.parametrize("key, value", [
     ("timeConstant", -0.1), ("timeConstant", float("inf")), ("timeConstant", True),
     ("delaySteps", -1), ("delaySteps", 0.5), ("delaySteps", True),

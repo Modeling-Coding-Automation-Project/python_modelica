@@ -1,9 +1,9 @@
 import { bindPorts, connectedTerminals, hierarchyLinks } from './connectivity.js';
 import { t } from './i18n.js';
 import { copyDiagram, libraryKey, linkDiagram, refreshReferences, syncLibraries } from './subsystem-libraries.js';
-import type { CameraView } from './mechanism-scene.js';
+import type { CameraView, Vec } from './mechanism-scene.js';
 import { $, toast } from './ui.js';
-import type { Kind } from './symbols.js';
+import { isLiquid, liquidDomain, type Kind } from './symbols.js';
 
 export { labels, type Kind } from './symbols.js';
 
@@ -17,6 +17,8 @@ export interface Block extends Point {
   flipped?: boolean;
   commented?: boolean;
   parameters: Record<string, number>;
+  mesh?: string;
+  visible?: boolean;
   initial?: Record<string, number>;
   controller?: { read?: string[]; write?: string[] };
   diagram?: Diagram;
@@ -29,12 +31,13 @@ export interface Terminal { block: string; pin: string }
 export const domainCategories = {
   electrical: 'Electrical', threePhase: 'ThreePhase', thermal: 'Thermal',
   translational: 'Translational', rotational: 'Rotational', multibody: 'MultiBody',
+  isothermalLiquid: 'IsothermalLiquid', thermalLiquid: 'ThermalLiquid', twoPhaseFluid: 'TwoPhaseFluid',
 };
 export type Domain = keyof typeof domainCategories;
-export type ExampleCategory = Domain | 'composite';
 export interface Wire { id: string; from: Terminal; to: Terminal; points?: Point[] }
 export interface Settings {
   time_step: number;
+  domain_time_steps?: Partial<Record<Domain, number>>;
   end_time: number;
   simulation_mode?: 'normal' | 'numba';
   solver: 'rk4' | 'euler' | 'rk45' | 'radau';
@@ -44,6 +47,71 @@ export interface Settings {
   atol?: number;
   controller_time_step?: number;
   gravity?: number;
+  isothermal_liquid?: { fluid: string } & Partial<IsothermalParameters>;
+  thermal_liquid_fluid?: string;
+  thermal_liquid_concentration?: number;
+  thermal_liquid_basis?: 'mass' | 'volume';
+  two_phase_fluid?: string;
+}
+export interface LiquidPreset {
+  id: string;
+  source: string;
+  maxFraction?: number;
+  defaultFraction?: number;
+  volume?: boolean;
+  minVolumeFraction?: number;
+  volumeSource?: string;
+}
+export interface IsothermalParameters {
+  temperature?: number;
+  concentration?: number;
+  basis?: 'mass' | 'volume';
+  density?: number;
+  bulk_modulus?: number;
+  kinematic_viscosity?: number;
+  bulk_model: 'constant' | 'linear';
+  bulk_gain: number;
+  atmospheric_pressure: number;
+  minimum_pressure: number;
+  pressure_check: 'error' | 'warning' | 'none';
+  air_fraction: number;
+  polytropic_index: number;
+  air_density: number;
+  dissolution: boolean;
+  critical_pressure: number;
+}
+export interface IsothermalProperties {
+  minT: number | null;
+  maxT: number | null;
+  density: number;
+  viscosity: number;
+  kinematic_viscosity: number;
+  bulk_modulus: number;
+  reference_density: number;
+  reference_bulk_modulus: number;
+}
+export interface LiquidProperties {
+  minT: number;
+  maxT: number;
+  minPressure: number;
+  maxPressure: number;
+  density: number;
+  specific_heat: number;
+  viscosity: number;
+  kinematic_viscosity: number;
+  conductivity: number;
+  expansion: number;
+  bulk_modulus: number;
+  internal_energy: number;
+}
+export interface TwoPhaseFluid {
+  id: string;
+  label: string;
+  minPressure: number;
+  maxPressure: number;
+  pressure: number;
+  h: number;
+  U: number;
 }
 export interface Diagram {
   version: 1;
@@ -65,12 +133,16 @@ export interface Component {
   measurements?: Record<string, string>;
   parameters: { name: string; unit: string; displayUnit: string; label: string; default: number;
     validation?: 'positive' | 'positiveInteger' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' | 'duty'
+      | 'fraction' | 'signedFraction' | 'twoPhasePressure'
       | 'shape' | 'rgb' | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
 }
 export const config: {
   catalog: Component[];
+  isothermalLiquidFluids: (LiquidPreset & { defaults: IsothermalParameters })[];
+  thermalLiquidFluids: LiquidPreset[];
+  twoPhaseFluids: TwoPhaseFluid[];
   keywords: string[];
-  examples: Record<string, { domain: ExampleCategory; diagram: RootDiagram; hasScreenshot: boolean }>;
+  examples: Record<string, { domain: Domain; diagram: RootDiagram; hasScreenshot: boolean }>;
   maxBytes: number;
   settings: Settings;
   viewerPort: number;
@@ -78,7 +150,11 @@ export const config: {
   desktop: boolean;
 } = JSON.parse($('#config').textContent!);
 export const catalog = new Map(config.catalog.map(c => [c.type, c]));
-export const emptyDiagram = (): RootDiagram => ({ version: 1, blocks: [], connections: [], settings: config.settings });
+const liquids = new Map(config.thermalLiquidFluids.map(f => [f.id, f]));
+const isothermalLiquids = new Map(config.isothermalLiquidFluids.map(f => [f.id, f]));
+const fluids = new Map(config.twoPhaseFluids.map(f => [f.id, f]));
+const emptyLevel = (): Diagram => ({ version: 1, blocks: [], connections: [] });
+export const emptyDiagram = (): RootDiagram => ({ ...emptyLevel(), settings: config.settings });
 export const same = (a: Terminal, b: Terminal) => a.block === b.block && a.pin === b.pin;
 export const domain = (type: Kind, pin: Terminal['pin']) => catalog.get(type)!.pinDomains[pin];
 
@@ -97,6 +173,7 @@ export function displayQuantity(value: number, unit: string, displayUnit = prope
 
 export function symbolDomain(type: Kind, portDomain?: Domain) {
   if (type === 'Port' || type === 'Subsystem') return portDomain;
+  if (isLiquid(type)) return liquidDomain(type);
   return domain(type, catalog.get(type)!.pins[0]);
 }
 
@@ -140,6 +217,29 @@ export function nextName(source: string, names: Set<string>) {
   return name;
 }
 
+function fluidState(type: Kind) {
+  if (type === 'TPChamber') return 'h';
+  if (type === 'TPReceiverAccumulator') return 'U';
+}
+
+function changeFluid(block: Block, from: TwoPhaseFluid, to: TwoPhaseFluid): Block {
+  if (block.diagram) {
+    const blocks = block.diagram.blocks.map(child => changeFluid(child, from, to));
+    return { ...block, diagram: { ...block.diagram, blocks } };
+  }
+  if (block.type === 'TPReservoir') {
+    const parameters = { ...block.parameters };
+    if (parameters.pressure === from.pressure) parameters.pressure = to.pressure;
+    if (parameters.specificEnthalpy === from.h) parameters.specificEnthalpy = to.h;
+    return { ...block, parameters };
+  }
+  const key = fluidState(block.type);
+  if (key && (block.initial?.[key] ?? from[key]) === from[key]) {
+    return { ...block, initial: { ...catalog.get(block.type)!.initial, ...block.initial, [key]: to[key] } };
+  }
+  return block;
+}
+
 class Model {
   root = emptyDiagram();
   // A saved view stays independent of model edits and undo history.
@@ -149,15 +249,57 @@ class Model {
   get diagram() { return this.trail.at(-1)?.diagram ?? this.root; }
   get parent() { return this.trail.at(-2)?.diagram ?? this.root; }
   fetchLibrary!: (path: string, name: string) => Promise<Diagram | null>;
-  pendingLibrary?: Promise<boolean>;
+  fetchMesh!: (path: string, file: string) => Promise<{ size: Vec; centerOffset: Vec } | null>;
+  fetchExampleMeshes!: (path: string, example: string) => Promise<Record<string, string>>;
+  fetchLiquidProperties!: (temperature: number) => Promise<LiquidProperties>;
+  fetchIsothermalProperties!: (pressure: number) => Promise<IsothermalProperties>;
+  pendingReference?: Promise<boolean>;
 
-  setLibrary(name?: string) {
+  private resolveReference<T>(request: Promise<T>, apply: (source: T) => boolean) {
+    const before = this.root;
+    const pending: Promise<boolean> = request.then(source =>
+      this.pendingReference === pending && this.root === before && apply(source)
+    ).catch(error => {
+      if (this.pendingReference === pending && this.root === before) {
+        toast((error as Error).message, true);
+        this.onChange();
+      }
+      return false;
+    }).finally(() => {
+      if (this.pendingReference === pending) this.pendingReference = undefined;
+    });
+    this.pendingReference = pending;
+    return pending;
+  }
+
+  setMesh(mesh: string) {
+    const block = this.block;
+    if (block?.type !== 'Body') return;
+    // Keep the file's own frame origin and the user's center of mass. Only
+    // the dimensions come from the mesh, possibly at the first project save.
+    const before = this.root, parent = this.diagram, trail = this.trail;
+    this.resolveReference(this.fetchMesh(this.path ?? '', mesh), data => {
+      const parameters = { ...block.parameters };
+      if (data) [parameters.lengthX, parameters.lengthY, parameters.lengthZ] = data.size;
+      const blocks = parent.blocks.map(b => b.id === block.id ? { ...b, mesh, parameters } : b);
+      this.commitRoot(this.withLevel({ ...parent, blocks }, trail));
+      return this.root !== before;
+    });
+  }
+
+  setLibrary(name?: string, requireExisting = false) {
     const block = this.block;
     if (!block?.diagram || block.library === name) return;
     // Blurring the input can also select a different block before lookup completes.
     const before = this.root, parent = this.diagram, trail = this.trail;
-    this.pendingLibrary = undefined;
+    this.pendingReference = undefined;
     const apply = (source?: Diagram | null) => {
+      // An omitted source keeps the current diagram. Null means the lookup failed.
+      if (requireExisting && name && source === null) {
+        toast(t('editor.subsystem.missing', { name }), true);
+        this.onChange();
+        return false;
+      }
       const next = { ...block };
       if (source) {
         const diagram = linkDiagram(block, source, parent);
@@ -177,20 +319,11 @@ class Model {
     const key = libraryKey(name);
     if (!name || key === libraryKey(block.library)) return apply();
     const current = [...walk(this.root)].find(item => libraryKey(item.block.library) === key);
-    if (current || !this.path) return apply(current?.block.diagram);
+    if (current || !this.path) return apply(current?.block.diagram ?? null);
 
     // Look up the typed path even if the file was added after opening the project.
-    // A missing definition starts with a copy of the current diagram.
-    const pending: Promise<boolean> = this.fetchLibrary(this.path, name).then(source =>
-      this.pendingLibrary === pending && this.root === before && apply(source)
-    ).catch(error => {
-      toast((error as Error).message, true);
-      this.onChange();
-      return false;
-    }).finally(() => {
-      if (this.pendingLibrary === pending) this.pendingLibrary = undefined;
-    });
-    this.pendingLibrary = pending;
+    // A new folder starts with a copy of the current diagram.
+    this.resolveReference(this.fetchLibrary(this.path, name), apply);
   }
 
   get names() { return new Set(this.diagram.blocks.map(b => b.name)); }
@@ -216,6 +349,26 @@ class Model {
   get block() { return this.selected.size === 1 ? this.diagram.blocks.find(b => this.selected.has(b.id)) : undefined; }
   get wire() { return this.selected.size === 1 ? this.diagram.connections.find(w => this.selected.has(w.id)) : undefined; }
   get settings() { return this.root.settings; }
+  get isothermalConfig() { return this.settings.isothermal_liquid ?? { fluid: 'Water' }; }
+  get isothermalLiquid() { return isothermalLiquids.get(this.isothermalConfig.fluid)!; }
+  get isothermalParameters() {
+    return { ...this.isothermalLiquid.defaults, ...this.isothermalConfig };
+  }
+  get thermalLiquid() { return liquids.get(this.settings.thermal_liquid_fluid ?? 'ConstantWater')!; }
+  get liquidConcentration() { return this.settings.thermal_liquid_concentration ?? this.thermalLiquid.defaultFraction; }
+  get liquidBasis() { return this.settings.thermal_liquid_basis ?? 'mass'; }
+  get twoPhaseFluid() { return fluids.get(this.settings.two_phase_fluid ?? 'Water')!; }
+
+  usesLiquidProperty(block: Block, key: string) {
+    return key === 'viscosity' && block.type === 'TLPipe' && this.thermalLiquid.id !== 'ConstantWater';
+  }
+
+  initialValues(block: Block) {
+    const initial = { ...catalog.get(block.type)!.initial, ...block.initial };
+    const key = fluidState(block.type);
+    if (key && block.initial?.[key] === undefined) initial[key] = this.twoPhaseFluid[key];
+    return initial;
+  }
 
   fixedBody(fixed: Block) {
     const pins = connectedTerminals(hierarchyLinks(this.root), { block: fixed.id, pin: 'frame_b' });
@@ -230,10 +383,12 @@ class Model {
     this.onChange();
   }
 
-  markSaved({ camera, ...diagram }: RootDiagram, revision: string) {
+  markSaved({ camera, ...diagram }: RootDiagram, revision: string, submitted?: RootDiagram) {
     this.camera = camera;
     this.revision = revision;
     this.saved = JSON.stringify(diagram);
+    // A save can fill in measured mesh dimensions. Never replace newer edits.
+    if (this.root === submitted && this.dirty) this.replace(diagram);
     return diagram;
   }
 
@@ -249,11 +404,28 @@ class Model {
     this.onChange();
   }
 
-  insertExample(diagram: RootDiagram) {
-    this.closed = false;
-    this.trail = [];
-    this.selected = new Set();
-    this.commitRoot(structuredClone(diagram));
+  insertExample(name: string) {
+    const { camera, ...example } = structuredClone(config.examples[name].diagram);
+    const meshes = [...walk(example)].filter(({ block }) => block.mesh);
+    const insert = (paths: Record<string, string>) => {
+      for (const { block } of meshes) {
+        if (block.mesh) block.mesh = paths[block.mesh] ?? block.mesh;
+      }
+      this.closed = false;
+      this.trail = [];
+      this.selected = new Set();
+      if (!this.path && !this.camera) this.camera = camera;
+      // The example has its own library port IDs, even when the previous
+      // diagram used the same libraries. Do not sync against that diagram.
+      this.replaceWithHistory(example);
+      return true;
+    };
+    if (this.path && meshes.length) return this.resolveReference(this.fetchExampleMeshes(this.path, name), insert);
+    insert({});
+    // An unsaved example has no local name conflicts. Prepare the bundled
+    // files without making insertion or the next edit wait for the server.
+    if (meshes.length) void this.fetchExampleMeshes('', name).catch(() => {});
+    return true;
   }
 
   select(id: string) {
@@ -296,10 +468,14 @@ class Model {
       this.onChange();
       return;
     }
+    this.replaceWithHistory(synced, refreshFields);
+  }
+
+  private replaceWithHistory(root: RootDiagram, refreshFields = true) {
     this.past.push(this.root);
     if (this.past.length > 100) this.past.shift();
     this.future = [];
-    this.replace(synced, refreshFields);
+    this.replace(root, refreshFields);
   }
 
   private withLevel(diagram: Diagram, trail = this.trail): RootDiagram {
@@ -419,17 +595,68 @@ class Model {
   updateSettings(change: Partial<Settings>) {
     const settings = { ...this.settings, ...change };
     if (settings.controller_time_step === undefined) delete settings.controller_time_step;
+    if (settings.domain_time_steps === undefined) delete settings.domain_time_steps;
     this.commitRoot({ ...this.root, settings }, false);
   }
 
+  setIsothermalLiquid(id: string) {
+    if (id === this.isothermalLiquid.id) return;
+    const settings = { ...this.settings, isothermal_liquid: { fluid: id } };
+    this.commitRoot({ ...this.root, settings });
+  }
+
+  setThermalLiquid(id: string) {
+    const fluid = liquids.get(id)!;
+    if (fluid === this.thermalLiquid) return;
+    if (id !== 'ConstantWater') {
+      for (const { block, path, qualifiedName } of walk(this.root)) {
+        if (block.type !== 'TLPipe' || block.commented || path.some(b => b.commented)) continue;
+        if (block.controller?.read?.includes('viscosity') || block.controller?.write?.includes('viscosity')) {
+          toast(t('editor.invalid.pipeViscosity', { name: qualifiedName }), true);
+          this.onChange();
+          return;
+        }
+      }
+    }
+    const settings = { ...this.settings, thermal_liquid_fluid: id };
+    delete settings.thermal_liquid_concentration;
+    delete settings.thermal_liquid_basis;
+    if (fluid.defaultFraction !== undefined) settings.thermal_liquid_concentration = fluid.defaultFraction;
+    if (fluid.volume) settings.thermal_liquid_basis = 'mass';
+    this.commitRoot({ ...this.root, settings });
+  }
+
+  setTwoPhaseFluid(id: string) {
+    const from = this.twoPhaseFluid;
+    const to = fluids.get(id)!;
+    if (from === to) return;
+    // A fluid change and its defaults are one project-wide edit. Never silently
+    // clamp a custom pressure, including in nested subsystems and libraries.
+    for (const { block, path, qualifiedName } of walk(this.root)) {
+      if (block.type !== 'TPReservoir' || block.commented || path.some(b => b.commented)) continue;
+      const { pressure } = block.parameters;
+      if (pressure !== from.pressure && (pressure < to.minPressure || pressure > to.maxPressure)) {
+        toast(t('editor.invalid.twoPhaseChange', {
+          name: qualifiedName, pressure, min: to.minPressure, max: to.maxPressure,
+        }), true);
+        this.onChange();
+        return;
+      }
+    }
+    const blocks = this.root.blocks.map(block => changeFluid(block, from, to));
+    this.commitRoot({ ...this.root, blocks, settings: { ...this.settings, two_phase_fluid: id } });
+  }
+
   createBlock(type: Kind, position: Point): Block | undefined {
-    if (this.closed || type === 'Subsystem' || (type === 'Port' && !this.trail.length)) return;
+    if (this.closed || (type === 'Port' && !this.trail.length)) return;
     const component = catalog.get(type)!;
     const names = this.names;
-    return {
+    const block = {
       ...position, type, id: uniqueId(), name: nextName(component.prefix, names), rotation: 0,
       parameters: Object.fromEntries(component.parameters.map(p => [p.name, p.default])),
+      ...(type === 'Subsystem' ? { diagram: emptyLevel() } : {}),
     };
+    return this.twoPhaseFluid.id === 'Water' ? block : changeFluid(block, fluids.get('Water')!, this.twoPhaseFluid);
   }
 
   previewDrop(block: Block, connections = this.diagram.connections): Diagram {
@@ -450,16 +677,20 @@ class Model {
     return { version: 1, blocks: this.selectedBlocks, connections };
   }
 
-  paste(source: Diagram, delta: Point) {
+  paste(source: Diagram, delta: Point, keepNames: boolean) {
     if (this.closed || !source.blocks.length || (!this.trail.length && source.blocks.some(b => b.type === 'Port'))) return;
     const translate = translation(delta);
-    const names = this.names;
     const copy = copyDiagram(source);
     if (!refreshReferences(copy, this.root)) {
       toast(t('editor.subsystem.ports'), true);
       return;
     }
-    const blocks = copy.blocks.map(b => ({ ...translate(b), name: nextName(b.name, names) }));
+    // Reserve non-conflicting names before numbering any collisions in a cut group.
+    const existing = this.names;
+    const names = keepNames ? new Set([...existing, ...copy.blocks.map(b => b.name)]) : existing;
+    const blocks = copy.blocks.map(b => ({
+      ...translate(b), name: keepNames && !existing.has(b.name) ? b.name : nextName(b.name, names),
+    }));
     const connections = copy.connections.map(w => ({ ...w, points: w.points?.map(translate) }));
     this.selected = new Set(blocks.map(b => b.id));
     this.commit({

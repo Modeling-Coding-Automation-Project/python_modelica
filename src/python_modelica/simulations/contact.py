@@ -9,7 +9,8 @@ import numpy as np
 
 from ..blocks.multibody import SHAPES
 from ..i18n import tr
-from .contact_geometry import Shape, contact_points
+from .acceleration import NUMBA_ENABLED, _kernel
+from .contact_geometry import Shape, _cylinder_face, _length, contact_points
 from .spatial import _skew
 
 
@@ -35,8 +36,13 @@ def contact_shapes(parts):
         kind, pins = part["type"], part["pins"]
         if kind == "Body":
             node, p = pins["frame_a"], part["parameters"]
-            half = np.array([p["length" + axis] for axis in "XYZ"]) / 2
-            bodies[node].append(Shape(node, part["name"], SHAPES[p["shape"]], half))
+            geometry = SHAPES[p["shape"]]
+            if geometry == "import":
+                shape = Shape.imported(node, part["name"], part["mesh_points"])
+            else:
+                half = np.array([p["length" + axis] for axis in "XYZ"]) / 2
+                shape = Shape(node, part["name"], geometry, half)
+            bodies[node].append(shape)
         elif kind == "Fixed":
             fixed.add(pins["frame_b"])
         elif kind in ("FixedTranslation", "FixedRotation"):
@@ -99,6 +105,38 @@ def _point_force(p, normal, gap, relative):
     return fn, tangential, fn * normal + tangential
 
 
+@_kernel
+def _cylinder_contact(half, pa, qa, la, wa, box, pb, qb, lb, wb,
+                      velocities, rhs, k, c, mu, regularization):
+    """Resolve the eight rim points on one box face, or defer to convex contact."""
+    face = _cylinder_face(half, pa, qa, box, pb, qb)
+    if face is None:
+        return None
+    points, surface, normal = face
+    minimum, load = np.inf, 0.
+    friction, resultant = np.zeros(3), np.zeros(3)
+    for point in points:
+        gap = (point - surface) @ normal
+        minimum = min(minimum, gap)
+        if gap >= 0:
+            continue
+        common = point - .5 * gap * normal
+        ja = la - _skew(common - pa) @ wa
+        jb = lb - _skew(common - pb) @ wb
+        relative = (ja - jb) @ velocities
+        speed = relative @ normal
+        fn = -k * gap + c * max(-speed, 0.)
+        slip = relative - speed * normal
+        tangent = -(mu * fn / _length(slip[0], slip[1], slip[2], regularization)) * slip
+        force = fn * normal + tangent
+        if rhs.size:
+            rhs += ja.T @ force - jb.T @ force
+        load += fn
+        friction += tangent
+        resultant += force
+    return minimum, load, friction, resultant
+
+
 def evaluate_contacts(contacts, poses, velocities, rhs, output=None):
     """Apply opposite world forces at each contact and report the resultant on A."""
     for contact in contacts:
@@ -106,6 +144,23 @@ def evaluate_contacts(contacts, poses, velocities, rhs, output=None):
         friction, resultant = np.zeros(3), np.zeros(3)
         for first, second, sign in contact.pairs:
             a, b = poses[first.node], poses[second.node]
+            if NUMBA_ENABLED and first.kind == "cylinder" and second.kind == "box":
+                # Keep one compiled signature for integer and real JSON values,
+                # and pass an empty RHS for observation-only calls.
+                p = contact.parameters
+                patch = _cylinder_contact(
+                    first.half, a.position, a.quaternion, a.linear, a.angular,
+                    second.half, b.position, b.quaternion, b.linear, b.angular,
+                    velocities, velocities[:0] if rhs is None else rhs,
+                    float(p["k"]), float(p["c"]), float(p["mu"]), float(p["v_small"]))
+                if patch is not None:
+                    gap, load, tangent, force = patch
+                    min_gap = min(min_gap, gap)
+                    if output is not None:
+                        normal_load += load
+                        friction += sign * tangent
+                        resultant += sign * force
+                    continue
             points = contact_points(first, a, second, b, contact.name, forces_only=output is None)
             for point, normal, gap in points:
                 min_gap = min(min_gap, gap)
@@ -142,8 +197,8 @@ def step_limit(contacts, poses, velocities, h):
             if second.kind == "plane":
                 continue
             speed = (hypot(*((a.linear - b.linear) @ velocities))
-                     + 2 * (hypot(*a.omega) * hypot(*first.half)
-                            + hypot(*b.omega) * hypot(*second.half)))
+                     + hypot(*a.omega) * (hypot(*first.center) + hypot(*first.half))
+                     + hypot(*b.omega) * (hypot(*second.center) + hypot(*second.half)))
             margin = min(min(first.half), min(second.half)) / 2
             if speed * h > margin:
                 points = contact_points(first, a, second, b, contact.name)

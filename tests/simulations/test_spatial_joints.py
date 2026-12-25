@@ -7,7 +7,7 @@ from numpy.testing import assert_allclose
 import pytest
 
 from src.python_modelica.i18n import use_language
-from src.python_modelica.simulations.kinematics import revolute_tree
+from src.python_modelica.simulations.kinematics import joint_tree
 from src.python_modelica.simulations.multibody import MultibodySystem
 from src.python_modelica.simulations.simulator import AdaptiveIntegrator
 from .test_multibody import part, run
@@ -76,23 +76,43 @@ def test_batched_revolute_tree_matches_joint_traversal_on_reversed_and_branched_
         part("Revolute", 5, parent=1, name="Branch", offset_z=.9),
         part("Body", 5, name="Side"),
     ]
+    _check_batched_poses(MultibodySystem(parts, 0))
+
+
+def test_batched_mixed_forest_matches_reversed_sliders_and_hinges():
+    parts = [
+        part("Fixed", 10), part("Prismatic", 11, parent=10, name="Track"), part("Body", 11, name="Car"),
+        part("Body", 0, name="Base"),
+        part("Prismatic", 1, name="Lift", ny=2, nz=-1, offset_x=.7),
+        part("Revolute", 1, parent=2, name="Roll", ny=2, nz=-1, offset_y=.5),
+        part("Prismatic", 2, parent=3, name="Slide", nx=-1, ny=3, offset_x=.4, offset_z=-.2),
+        part("Body", 3, name="Tip"),
+        part("Body", 20, name="Boat"),
+        part("Revolute", 21, parent=20, name="Spin", offset_y=.5), part("Body", 21, name="Rotor"),
+    ]
     system = MultibodySystem(parts, 0)
-    batched = revolute_tree(system.frames, system.roots, system.order, system.n)
+    assert len(system.state.bases) == 2
+    assert {j.name for j in system.order if j.reverse} == {"Roll", "Slide"}
+    _check_batched_poses(system)
+
+
+def _check_batched_poses(system):
+    batched = joint_tree(system.frames, system.roots, system.order, system.state.bases, system.identity)
+    assert batched is not None
     system._tree_motions = None  # Compare against Joint.follow even with Numba enabled.
-    for stage in np.random.default_rng(42).normal(size=(4, 2 * system.n)):
+    stages = np.random.default_rng(42).normal(size=(len(system.state.y), 4))
+    # Integrators can pass non-unit quaternions and strided columns.
+    for stage in stages.T:
         poses = batched(stage)
         for node, expected in system.motions(stage).items():
             for key, values in vars(expected).items():
                 assert_allclose(getattr(poses[node], key), values, atol=1e-14, rtol=1e-14)
 
 
-@pytest.mark.parametrize("parts", [
-    [part("Body", 0), part("Revolute", 1), part("Body", 1, name="Tip")],
-    [part("Fixed", 0), part("Prismatic", 1), part("Body", 1)],
-])
-def test_floating_or_sliding_mechanisms_use_general_traversal(parts):
-    system = MultibodySystem(parts, 0)
-    assert revolute_tree(system.frames, system.roots, system.order, system.n) is None
+@pytest.mark.parametrize("kind", ["Cylindrical", "Universal", "Planar", "Spherical"])
+def test_multi_axis_mechanisms_use_general_traversal(kind):
+    system = MultibodySystem([part("Fixed", 0), part(kind, 1), part("Body", 1)], 0)
+    assert joint_tree(system.frames, system.roots, system.order, system.state.bases, system.identity) is None
 
 
 @pytest.mark.parametrize("kind,initial", [

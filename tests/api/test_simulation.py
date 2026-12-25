@@ -177,3 +177,15 @@ def test_previous_output_does_not_count_as_a_successful_run(project):
     response = client.post("/api/projects/run", json=body)
     assert response.status_code == 422
     assert "保存し直して" in response.json["error"]
+
+
+def test_isothermal_pressure_warning_reaches_editor_with_saved_results(tmp_path):
+    data = circuit("Tank1")
+    data["blocks"][0]["parameters"]["pressure"] = -101325
+    data["settings"].update(end_time=0, isothermal_liquid={"fluid": "Water", "pressure_check": "warning"})
+    store = projects.ProjectStore(tmp_path)
+    saved = store.create("", "water", data)
+    result = store.run(saved["path"], saved["revision"])
+    assert "1.0 Pa" in result["warning"]
+    with np.load(tmp_path / "water" / result["result"]) as measurements:
+        assert measurements["Tank1_pA"][0] == -101325

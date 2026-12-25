@@ -389,3 +389,46 @@ def test_divergence_includes_the_initial_penetration_and_force():
     model = mechanism(diagram)
     with pytest.raises(FloatingPointError, match=r"ContactForce1.*-0.01 m.*2e\+198 N"):
         model.step(.001, "rk4", {})
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("angle,x,z", [
+    (0., 0., .09),                  # both end faces parallel, four supports
+    (math.pi / 2, 0., .09),        # cylinder on two rim points
+    (math.pi / 2 + .15, 0., .06),  # unequal loads at the two ends
+    (.04, 0., .8),                 # separated
+    (0., 2.8, .09),                # overhanging a finite floor
+])
+def test_roller_face_matches_generic_contact(monkeypatch, reverse, angle, x, z):
+    from src.python_modelica.simulations import contact
+
+    diagram = pair(1, "Body2")
+    roller, floor, block = diagram["blocks"]
+    roller["parameters"].update(lengthX=.8, lengthY=.6, lengthZ=.4)
+    roller["initial"] = dict(x=x, y=.2, z=z, qw=math.cos(angle / 2), qx=math.sin(angle / 2),
+                             wx=2, wy=.7, vz=-.1)
+    floor["parameters"].update(lengthX=6, lengthY=6, lengthZ=.1)
+    floor["initial"] = dict(x=-3, y=-3, vx=.2, wz=-.1)
+    block["parameters"].update(k=12000, c=300, mu=.4, v_small=1 if reverse else .01)
+    if reverse:
+        for wire in diagram["connections"]:
+            wire["to"]["pin"] = "frame_b" if wire["to"]["pin"] == "frame_a" else "frame_a"
+    system = mechanism(diagram)
+    poses = system.motions(system.state.y)
+    u = system.state.y[system.state.split:]
+    args = system.contacts, poses, u
+
+    def evaluate(enabled):
+        monkeypatch.setattr(contact, "NUMBA_ENABLED", enabled)
+        rhs = np.zeros_like(u)
+        output = {}
+        contact.evaluate_contacts(*args, rhs)
+        contact.evaluate_contacts(*args, None, output)
+        return rhs, output
+
+    expected_rhs, expected = evaluate(False)
+    actual_rhs, actual = evaluate(True)
+    assert_allclose(actual_rhs, expected_rhs, atol=1e-10, rtol=1e-12)
+    assert actual.keys() == expected.keys()
+    for key in actual:
+        assert_allclose(actual[key], expected[key], atol=1e-10, rtol=1e-12)

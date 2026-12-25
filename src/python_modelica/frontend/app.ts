@@ -5,9 +5,10 @@ import { connectNearest } from './connect-nearest.js';
 import { openExamples } from './examples.js';
 import { Files } from './files.js';
 import { onLanguageChange, t } from './i18n.js';
-import { config, Diagram, model, RootDiagram, walk } from './model.js';
-import { initPanels, renderInspector, renderLevel, setPanelVisible } from './panels.js';
+import { config, Diagram, model, walk } from './model.js';
+import { initPanels, renderInspector, renderLevel, setPanelVisible, tabProperty } from './panels.js';
 import { groupSelection } from './subsystems.js';
+import { isDark, setTheme } from './theme.js';
 import { $, dialog, icon, modal } from './ui.js';
 
 type Menu = [string, string?][];
@@ -18,10 +19,11 @@ const menus: Record<string, Menu> = {
   ],
   Edit: [
     ['undo', 'Ctrl+Z'], ['redo', 'Ctrl+Y'], ['-'],
-    ['find', 'F'], ['selectAll', 'Ctrl+A'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'], ['-'],
+    ['find', 'F'], ['selectAll', 'Ctrl+A'], ['cut', 'Ctrl+X'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'], ['-'],
     ['connect-nearest', 'L'], ['group', 'G'], ['rotate', 'R'], ['flip', 'T'], ['comment', 'Ctrl+Shift+X'], ['duplicate', 'Ctrl+D'], ['delete', 'Delete'],
   ],
   View: [
+    ['lightMode'], ['darkMode'], ['-'],
     ['in', '+'], ['out', '−'], ['reset', '1'], ['fit', 'Space'],
     ['-'], ['library'], ['properties'], ['grid', 'G'], ['snap', 'S'], ['-'], ['help', '?'],
   ],
@@ -32,7 +34,7 @@ const search = new BlockSearch(view);
 const files = new Files(view);
 const menu = $('#menu');
 const main = $('main');
-let clipboard: Diagram | undefined;
+let clipboard: { diagram: Diagram; cut: boolean } | undefined;
 const activeField = () => document.querySelector<HTMLInputElement | HTMLSelectElement>('input:focus, select:focus');
 
 function disabled(action: string) {
@@ -42,8 +44,8 @@ function disabled(action: string) {
   if (action === 'selectAll') return model.closed || !model.diagram.blocks.length;
   if (action === 'connect-nearest') return model.closed || model.insideComment || model.diagram.blocks.length < 2;
   if (action === 'group') return model.selected.size < 2;
-  if (['copy', 'flip', 'comment'].includes(action)) return !model.selectedBlocks.length;
-  if (action === 'paste') return model.closed || !clipboard || (!model.trail.length && clipboard.blocks.some(b => b.type === 'Port'));
+  if (['cut', 'copy', 'flip', 'comment'].includes(action)) return !model.selectedBlocks.length;
+  if (action === 'paste') return model.closed || !clipboard || (!model.trail.length && clipboard.diagram.blocks.some(b => b.type === 'Port'));
   if (action === 'delete') return !model.selected.size;
   if (action === 'undo') return !model.past.length;
   if (action === 'redo') return !model.future.length;
@@ -98,6 +100,7 @@ function showMenu(button: HTMLElement) {
   if (alreadyOpen) return;
   button.setAttribute('aria-expanded', 'true');
   const checked = new Set([
+    isDark() ? 'darkMode' : 'lightMode',
     view.grid && 'grid', view.snap && 'snap',
     !main.classList.contains('no-library') && 'library',
     !main.classList.contains('no-properties') && 'properties',
@@ -107,17 +110,18 @@ function showMenu(button: HTMLElement) {
     return t('editor.' + id) + (['new', 'open', 'saveAs', 'import'].includes(id) ? '…' : '');
   }
   menu.innerHTML = menus[button.dataset.menu!].map(([id, key]) => id === '-' ? '<hr>' :
-    `<button data-action="${id}" ${disabled(id) ? 'disabled' : ''}>
+    `<button data-action="${id}" ${disabled(id) ? 'disabled' : ''}
+      ${id === 'lightMode' || id === 'darkMode' ? `aria-pressed="${checked.has(id)}"` : ''}>
       <span>${checked.has(id) ? icon('check') : ''}</span>${title(id)}<kbd>${id === 'grid' && model.selected.size > 1 ? '' : key || ''}</kbd></button>`).join('');
   menu.style.left = Math.min(button.getBoundingClientRect().left, window.innerWidth - 318) + 'px';
   menu.hidden = false;
 }
 
-function insertExample(diagram: RootDiagram) {
+function insertExample(name: string) {
   if (dialog.open) return;
-  function insert() {
+  async function insert() {
     view.cancel();
-    model.insertExample(diagram);
+    if (!await model.insertExample(name)) return;
     view.fit(true);
     $('#canvas').focus();
   }
@@ -139,14 +143,17 @@ function help() {
   const topics = [
     ['guide.place', 'place'], ['find', 'find'], ['select', 'selection'], ['copy', 'copy'], ['wire', 'wire'],
     ['comment', 'comment'], ['group', 'group'], ['block.Ground', 'ground'], ['category.ThreePhase', 'threePhase'],
-    ['category.Thermal', 'thermal'], ['category.Mechanics', 'mechanics'],
-    ['category.MultiBody', 'multibody'],
+    ['category.Thermal', 'thermal'], ['category.Mechanics', 'mechanics'], ['category.MultiBody', 'multibody'],
+    ['category.IsothermalLiquid', 'isothermalLiquid'], ['category.ThermalLiquid', 'thermalLiquid'],
+    ['category.TwoPhaseFluid', 'twoPhaseFluid'],
     ['settings', 'simulation'], ['guide.controller', 'controller'], ['run', 'run'],
     ['guide.results', 'results'], ['guide.pan', 'pan'], ['guide.example', 'example'], ['button.save', 'save'],
   ];
   const shortcuts = [
-    ['select', 'V'], ['wire', 'W'], ['pan', 'H'], ['fit', 'Space'], ['find', 'F'], ['rotation', 'R'], ['flip', 'T'], ['cancel', 'Esc'],
-    ['connect-nearest', 'L'], ['selectAll', 'Ctrl+A'], ['group', 'G'], ['up', 'Esc'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'], ['duplicate', 'Ctrl+D'],
+    ['select', 'V'], ['wire', 'W'], ['pan', 'H'], ['fit', 'Space'], ['find', 'F'], ['properties', 'Tab'],
+    ['rotation', 'R'], ['flip', 'T'], ['cancel', 'Esc'],
+    ['connect-nearest', 'L'], ['selectAll', 'Ctrl+A'], ['group', 'G'], ['up', 'Esc'],
+    ['cut', 'Ctrl+X'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'], ['duplicate', 'Ctrl+D'],
     ['comment', 'Ctrl+Shift+X'], ['button.save', 'Ctrl+S'], ['button.open', 'Ctrl+O'], ['undo', 'Ctrl+Z'], ['redo', 'Ctrl+Y'], ['run', 'Ctrl+Enter'],
   ];
   const target = t(config.desktop ? 'editor.guide.window' : 'editor.guide.tab');
@@ -163,6 +170,8 @@ function execute(action: string) {
   if (disabled(action)) return;
   const b = model.block;
   switch (action) {
+    case 'lightMode': setTheme('light'); break;
+    case 'darkMode': setTheme('dark'); break;
     case 'examples': openExamples(insertExample); break;
     case 'edit-attitude': if (b?.type === 'Body') editAttitude(b); break;
     case 'select': case 'wire': case 'hand': view.cancel(action); break;
@@ -191,8 +200,14 @@ function execute(action: string) {
     case 'flip': model.flipSelected(); break;
     case 'comment': view.cancel(); model.toggleComment(); $('#canvas').focus(); break;
     case 'selectAll': view.cancel(); model.selectBlocks(new Set(model.diagram.blocks.map(b => b.id))); break;
-    case 'copy': clipboard = model.copy(); break;
-    case 'paste': if (clipboard) view.paste(clipboard); break;
+    case 'cut': case 'copy':
+      clipboard = { diagram: model.copy(), cut: action === 'cut' };
+      if (clipboard.cut) {
+        view.cancel();
+        model.remove();
+      }
+      break;
+    case 'paste': if (clipboard) view.paste(clipboard.diagram, clipboard.cut); break;
     case 'duplicate': view.paste(model.copy()); break;
     case 'delete': view.cancel(); model.remove(); break;
     case 'undo': case 'redo': {
@@ -230,6 +245,10 @@ document.addEventListener('keydown', e => {
   if (e.isComposing || dialog.open) return;
   const key = e.key.toLowerCase();
   const ctrl = e.ctrlKey || e.metaKey;
+  if (key === 'tab' && !ctrl && !e.altKey && menu.hidden && !model.closed) {
+    tabProperty(e);
+    return;
+  }
   if (ctrl && !e.shiftKey && !e.altKey && key === 'enter') {
     e.preventDefault();
     if (!e.repeat) execute('run');
@@ -255,11 +274,11 @@ document.addEventListener('keydown', e => {
     if (!e.repeat) execute('comment');
     return;
   }
-  if (ctrl && ['a', 'c', 'v'].includes(key) && (e.shiftKey || e.altKey || field instanceof HTMLSelectElement)) return;
+  if (ctrl && ['a', 'x', 'c', 'v'].includes(key) && (e.shiftKey || e.altKey || field instanceof HTMLSelectElement)) return;
   if (key === 'l' && (e.shiftKey || e.altKey)) return;
   if (key === ' ' && !ctrl && !e.altKey) {
     if (e.target instanceof HTMLElement && e.target.matches(
-      '#run, .panel-toggle, .library-actions button, [aria-haspopup=dialog], #block-search button, #subsystem-up, [data-action=group], [data-action=enter-subsystem]')) return;
+      '#run, #inspector summary, .panel-toggle, .library-actions button, [aria-haspopup=dialog], #block-search button, #subsystem-up, [data-action=group], [data-action=enter-subsystem]')) return;
     e.preventDefault();
     if (!e.repeat) view.pressSpace();
     return;
@@ -272,7 +291,7 @@ document.addEventListener('keydown', e => {
   }
   const shortcuts: Record<string, string> = ctrl
     ? { s: e.shiftKey ? 'saveAs' : 'save', o: 'open', n: 'new', w: 'close', z: e.shiftKey ? 'redo' : 'undo', y: 'redo',
-        a: 'selectAll', c: 'copy', v: 'paste', d: 'duplicate' }
+        a: 'selectAll', x: 'cut', c: 'copy', v: 'paste', d: 'duplicate' }
     : { v: 'select', h: 'hand', w: 'wire', l: 'connect-nearest', g: model.selected.size > 1 ? 'group' : 'grid',
         s: 'snap', r: 'rotate', t: 'flip', f: 'find', '1': 'reset',
         '+': 'in', '=': 'in', '-': 'out', delete: 'delete', backspace: 'delete', '?': 'help' };

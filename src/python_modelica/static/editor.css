@@ -1,22 +1,65 @@
 :root {
   font: 14px/1.5 "Segoe UI", Arial, "Noto Sans JP", "Noto Sans CJK JP", sans-serif;
-  color: #1a263a;
+  color-scheme: light;
+  color: var(--ink);
+  background: var(--surface);
+  --surface: #fff;
+  --raised: #f3f6fc;
+  --ink: #1a263a;
+  --control: #425577;
+  --dots: #cad3e1;
+  --read: #08786a;
+  --write: #a54a11;
+  --selected: #eaf1ff;
+  --accent: #285deb;
   --muted: #657387;
   --light: #8996a9;
   --line: #e1e6ee;
   --edge: #d9e0e9;
   --hover: #f0f4fa;
-  --blue: #285deb;
-  --soft: #eaf1ff;
+  --blue: var(--accent);
+  --soft: var(--selected);
+  --primary: #285deb;
   --electric: #245be3;
   --wire: var(--electric);
   --three-phase: #80b4d5;
   --heat: #bf412a;
+  --liquid: #00858c;
+  --thermal-liquid: #9740b5;
+  --two-phase-fluid: #bd246d;
   --translation: #104d32;
   --rotation: #12bf38;
   --multibody: #875328;
   --canvas: #f8fafd;
   --pad: 20px;
+}
+:root[data-theme=dark] {
+  color-scheme: dark;
+  --surface: #171f2e;
+  --canvas: #101725;
+  --raised: #202b3e;
+  --hover: #29374e;
+  --selected: #21395e;
+  --ink: #e4ebf6;
+  --control: #c3d1e6;
+  --dots: #324058;
+  --read: #54d8bc;
+  --write: #ffb576;
+  --muted: #a5b4cc;
+  --light: #92a4bf;
+  --line: #344259;
+  --edge: #41516a;
+  --accent: #82adff;
+  --primary: #3466dc;
+  --electric: #719fff;
+  --three-phase: #86d8ff;
+  --heat: #ff886d;
+  --liquid: #43d5cc;
+  --thermal-liquid: #df9afa;
+  --two-phase-fluid: #ff88be;
+  --translation: #49bc88;
+  --rotation: #8bec70;
+  --multibody: #e6a566;
 }
 * { box-sizing: border-box }
 [hidden] { display: none !important }
@@ -26,7 +69,7 @@ button, i, .controls, .brand, nav, .project, .actions, h2, header, footer, foote
   display: flex; align-items: center;
 }
 button { background: none; border: 0; padding: 0; cursor: pointer; border-radius: 6px; justify-content: center; gap: 8px; white-space: nowrap }
-button:disabled { color: #b8c1cf; cursor: default }
+button:disabled { color: light-dark(#b8c1cf, #697b96); cursor: default }
 button:hover:not(:disabled), button[aria-expanded="true"][data-menu] { background: var(--hover) }
 button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
 button:active:not(:disabled) { transform: translateY(1px) }
@@ -37,11 +80,12 @@ h2, h3, strong, b { font-weight: 650 }
 .muted { color: var(--muted); font-size: 12px }
 .divider { width: 1px; height: 20px; background: var(--line); flex: none }
 .floating {
-  position: absolute; z-index: 2; background: white; border: 1px solid var(--edge); border-radius: 11px;
+  position: absolute; z-index: 2; background: var(--surface); border: 1px solid var(--edge); border-radius: 11px;
   box-shadow: 0 3px 9px #132a500d, 0 1px 3px #132a5008;
 }
-header { background: white; border-bottom: 1px solid var(--edge); padding: 0 22px; gap: 24px; position: relative; z-index: 4 }
-.brand { font-size: 18px; font-weight: 700; letter-spacing: -.65px; gap: 7px; color: #142037; white-space: nowrap }
+header { background: var(--surface); border-bottom: 1px solid var(--edge); padding: 0 22px; gap: 24px; position: relative; z-index: 4 }
+.brand { font-size: 18px; font-weight: 700; letter-spacing: -.65px; gap: 7px; color: light-dark(#142037, var(--ink)); white-space: nowrap }
+[data-theme=dark] .brand img { clip-path: inset(4.5px round 7px) }
 .menubar { display: flex; flex: 1; align-items: center; gap: inherit }
 .menubar > .divider { height: 24px }
 nav { gap: 4px; margin-left: -10px }
@@ -50,7 +94,7 @@ nav > button .icon { width: 13px; color: var(--muted) }
 .project { gap: 9px; min-width: 0; max-width: 27vw; white-space: nowrap }
 .project .icon { color: var(--muted); width: 17px }
 .project strong { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis }
-#project-badge:not(:empty) { color: #4166ac; background: #edf3ff; padding: 3px 7px; border-radius: 5px; font-size: 11px; font-weight: 500 }
+#project-badge:not(:empty) { color: light-dark(#4166ac, var(--accent)); background: light-dark(#edf3ff, var(--soft)); padding: 3px 7px; border-radius: 5px; font-size: 11px; font-weight: 500 }
 .actions { flex: 1; justify-content: flex-end; gap: 10px }
 .language { position: relative }
 .language > button { font-weight: 500; gap: 6px; padding: 7px 9px }
@@ -61,15 +105,15 @@ nav > button .icon { width: 13px; color: var(--muted) }
 .language [role=menu] button[aria-checked=true] { color: var(--blue); font-weight: 600 }
 .language [role=menu] button[aria-checked=false] i { visibility: hidden }
 .language [role=menu] button .icon { width: 16px; stroke-width: 2.2 }
-.actions [data-action=help] { height: 32px; width: 32px; color: #536177 }
+.actions [data-action=help] { height: 32px; width: 32px; color: light-dark(#536177, var(--control)) }
 .actions [data-action=help] .icon { width: 20px; height: 20px }
-.actions a { display: grid; place-items: center; color: #425577; width: 36px; height: 36px; border: 1px solid var(--edge); border-radius: 7px }
-.actions a:hover { color: var(--blue); background: var(--soft); border-color: #b5cdfd }
+.actions a { display: grid; place-items: center; color: var(--control); width: 36px; height: 36px; border: 1px solid var(--edge); border-radius: 7px }
+.actions a:hover { color: var(--blue); background: var(--soft); border-color: light-dark(#b5cdfd, #527fc5) }
 .actions a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
 button.primary, .buttons [data-action=new] {
-  color: white; background: var(--blue); padding: 0 18px; height: 36px; font-size: 13px; font-weight: 600; border-radius: 7px;
+  color: white; background: var(--primary); padding: 0 18px; height: 36px; font-size: 13px; font-weight: 600; border-radius: 7px;
 }
-.primary:hover:not(:disabled), .buttons [data-action=new]:hover { background: #1b4bd0 }
+.primary:hover:not(:disabled), .buttons [data-action=new]:hover { background: light-dark(#1b4bd0, #406fdf) }
 .primary:disabled { opacity: .5 }
 #run { min-width: 88px; gap: 7px; box-shadow: 0 1px 2px #14399720 }
 #run .icon { width: 15px; height: 15px; fill: currentColor; stroke: none }
@@ -80,7 +124,7 @@ button.primary, .buttons [data-action=new] {
   #run[aria-busy=true] i { animation: spin .8s linear infinite }
 }
 @keyframes spin { to { transform: rotate(360deg) } }
-#menu { top: 53px; padding: 6px; width: 306px; box-shadow: 0 9px 34px #172d5021 }
+#menu { top: 53px; padding: 6px; width: 306px; max-height: calc(100dvh - 60px); overflow-y: auto; box-shadow: 0 9px 34px light-dark(#172d5021, #03081766) }
 #menu button { padding: 8px 10px 8px 4px; width: 100%; justify-content: flex-start; font-size: 13px }
 #menu button span { width: 16px; display: flex; color: var(--blue) }
 #menu button:hover:not(:disabled) { color: var(--blue); background: var(--soft) }
@@ -89,69 +133,78 @@ kbd { font: 12px/1.5 "Segoe UI", sans-serif; color: var(--muted); margin-left: a
 
 main { display: grid; grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr) auto; position: relative; overflow: hidden }
 main:has(> #subsystem-path) { grid-template-rows: auto minmax(0, 1fr) auto }
-aside { grid-row: 1 / -1; display: flex; flex-direction: column; background: white; z-index: 3 }
+aside { grid-row: 1 / -1; display: flex; flex-direction: column; background: var(--surface); z-index: 3 }
 #library { grid-column: 1; width: clamp(242px, 19vw, 286px); border-right: 1px solid var(--edge) }
 #properties { grid-column: 3; width: clamp(264px, 20.5vw, 304px); border-left: 1px solid var(--edge) }
 aside h2 { font-size: 15px; letter-spacing: .01em; gap: 10px; padding: 0 var(--pad); height: 59px; flex: none; border-bottom: 1px solid var(--line) }
-aside h2 i .icon { width: 19px; height: 19px; color: #46536a; stroke-width: 2 }
-aside h2 button, .navigator-title button { margin-left: auto; color: #8491a4; width: 29px; height: 29px; margin-right: -5px }
+aside h2 i .icon { width: 19px; height: 19px; color: light-dark(#46536a, var(--control)); stroke-width: 2 }
+aside h2 button, .navigator-title button { margin-left: auto; color: light-dark(#8491a4, var(--muted)); width: 29px; height: 29px; margin-right: -5px }
 #library h2, #properties h2 { gap: 7px; white-space: nowrap }
 button.panel-toggle {
-  gap: 4px; padding: 0 9px; width: auto; height: 35px; font-size: 13px; font-weight: 600; color: #425577;
+  gap: 4px; padding: 0 9px; width: auto; height: 35px; font-size: 13px; font-weight: 600; color: var(--control);
 }
 aside .panel-toggle { height: 31px; padding: 0 6px; border: 1px solid var(--edge); font-size: 12px }
 .panel-toggle i .icon { width: 16px; height: 16px; stroke-width: 2.2; color: inherit }
 .panel-toggle [data-icon=chevronsRight] { order: 1 }
-.panel-toggle:hover:not(:disabled) { color: var(--blue); background: var(--soft); border-color: #b5cdfd }
+.panel-toggle:hover:not(:disabled) { color: var(--blue); background: var(--soft); border-color: light-dark(#b5cdfd, #527fc5) }
 #library-tree, #inspector { min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent }
 .library-body { min-height: 0; display: flex; flex-direction: column; padding: 14px 8px 10px; flex: 1 }
 .search, .input, #block-name, #dirname, .rotation > div {
   display: flex; align-items: center; font-size: 14px; border: 1px solid var(--edge); border-radius: 7px; height: 37px; min-width: 0; width: 100%; gap: 9px; padding: 0 11px;
 }
 .library-body .search { flex: none; margin: 0 6px; width: auto }
-.library-actions { display: flex; flex: none; gap: 5px; margin: 7px 2px 8px; font-size: 12px; color: #425577 }
+.library-actions { display: flex; flex: none; gap: 5px; margin: 7px 2px 8px; font-size: 12px; color: var(--control) }
 .library-actions button { flex: auto; height: 29px; gap: 3px; border: 1px solid var(--edge); font-weight: 500 }
 .library-actions .icon { width: 14px; height: 14px; stroke-width: 2 }
-.library-actions button:hover:not(:disabled) { color: var(--blue); background: var(--soft); border-color: #b5cdfd }
-.search { background: #f8fafc; font-size: 13px; color: #8190a3 }
-.search input { color: #20314c }
+.library-actions button:hover:not(:disabled) { color: var(--blue); background: var(--soft); border-color: light-dark(#b5cdfd, #527fc5) }
+.search { background: light-dark(#f8fafc, var(--canvas)); font-size: 13px; color: light-dark(#8190a3, var(--muted)) }
+.search input { color: light-dark(#20314c, var(--ink)) }
 .search .icon { width: 17px; height: 17px }
-.search kbd { padding: 0 5px; border-radius: 4px; border: 1px solid var(--edge); font-size: 11px; color: var(--light); background: white }
+.search kbd { padding: 0 5px; border-radius: 4px; border: 1px solid var(--edge); font-size: 11px; color: var(--light); background: var(--surface) }
 .search:focus-within kbd { display: none }
 input { width: 100%; min-width: 0; outline: none; background: transparent; border: none; padding: 0; user-select: auto }
-input::placeholder { color: #8b97a9 }
+input::placeholder { color: light-dark(#8b97a9, var(--light)) }
 input[type=number] { appearance: textfield; -moz-appearance: textfield }
 input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance: none; margin: 0 }
 .search:focus-within, .input:focus-within, #block-name:focus, #dirname:focus {
-  background: white; border-color: #6392ff; box-shadow: 0 0 0 3px #2a61ff12;
+  background: var(--surface); border-color: #6392ff; box-shadow: 0 0 0 3px #2a61ff12;
 }
-.input:has(input:invalid), #block-name:invalid { border-color: #cd3048; background: #fff6f7 }
+.input:has(input:invalid), #block-name:invalid { border-color: #cd3048; background: light-dark(#fff6f7, #442331) }
 #library-tree { --row: clamp(25px, 4vh - 6px, 36px); --heading: clamp(22px, 3.5vh - 6px, 30px); padding: 0 2px }
 #library-tree .muted { padding: 12px 6px }
 #library-tree button { width: 100%; justify-content: flex-start; padding: 0 5px; gap: 6px; text-align: left }
 #library-tree button:focus-visible { outline-offset: -2px }
-#library-tree [data-category] { height: var(--heading); color: #324560; font-size: 13px; font-weight: 600 }
+#library-tree [data-category] { height: var(--heading); color: light-dark(#324560, var(--ink)); font-size: 13px; font-weight: 600 }
 #library-tree [data-category=SemiconductorsAndConverters] {
   display: grid; grid-template-columns: 14px 1fr; row-gap: 0; height: auto; min-height: var(--heading);
   white-space: normal; padding-block: 3px;
 }
 [data-category=SemiconductorsAndConverters] small { grid-column: 2 }
 [data-category] small { font-weight: 400; font-size: 11px; color: var(--muted) }
-[data-category] .icon:first-child { width: 14px; stroke-width: 2.3; color: #53617a }
+[data-category] .icon:first-child { width: 14px; stroke-width: 2.3; color: light-dark(#53617a, var(--muted)) }
 [data-category][aria-expanded=false] .icon:first-child { transform: rotate(-90deg) }
 [data-domain=electrical] { --wire: var(--electric) }
 [data-domain=threePhase], #three-phase {
-  --wire: var(--three-phase); --wire-text: #046f9e; --tint: #e7f7fe;
+  --wire: var(--three-phase); --wire-text: light-dark(#046f9e, var(--wire)); --tint: light-dark(#e7f7fe, #1f374b);
 }
 [data-domain=thermal], #thermal { --wire: var(--heat) }
-[data-domain=multibody], #multibody { --wire: var(--multibody); --tint: #f7f0e7 }
-[data-domain=translational], [data-category=Translational], #mechanics { --wire: var(--translation); --tint: #e8f4ed }
-[data-domain=rotational], [data-category=Rotational] {
-  --wire: var(--rotation); --wire-text: #087528; --tint: #edfaed;
+[data-domain=isothermalLiquid], #isothermal-liquid {
+  --wire: var(--liquid); --wire-text: light-dark(#00676d, var(--wire)); --tint: light-dark(#e4f7f6, #11383c);
 }
-#library-tree > [data-category] { font-size: 14px; background: #f3f6fc }
-#library-tree #thermal { background: #fff3ee }
-#library-tree :is(#three-phase, #mechanics, #multibody) { background: var(--tint) }
+[data-domain=thermalLiquid], #thermal-liquid {
+  --wire: var(--thermal-liquid); --wire-text: light-dark(#76318f, var(--wire)); --tint: light-dark(#f7edfc, #352845);
+}
+[data-domain=twoPhaseFluid], #two-phase-fluid {
+  --wire: var(--two-phase-fluid); --wire-text: light-dark(#9e1d5e, var(--wire)); --tint: light-dark(#fce9f2, #432438);
+}
+[data-domain=multibody], #multibody { --wire: var(--multibody); --tint: light-dark(#f7f0e7, #392c27) }
+[data-domain=translational], [data-category=Translational], #mechanics { --wire: var(--translation); --tint: light-dark(#e8f4ed, #17352f) }
+[data-domain=rotational], [data-category=Rotational] {
+  --wire: var(--rotation); --wire-text: light-dark(#087528, var(--wire)); --tint: light-dark(#edfaed, #213921);
+}
+#library-tree > [data-category] { font-size: 14px; background: var(--raised) }
+#library-tree #thermal { background: light-dark(#fff3ee, #38252a) }
+#library-tree :is(#three-phase, #mechanics, #multibody, #isothermal-liquid, #thermal-liquid, #two-phase-fluid) { background: var(--tint) }
 #mechanics-blocks > [data-category] { color: var(--wire-text, var(--wire)) }
 [data-category] .icon + .icon { width: 16px; color: var(--wire) }
 .package { margin-left: 10px; border-left: 1px solid var(--line) }
@@ -176,36 +229,37 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 #ghost .preview { width: 132px; stroke-width: 2.5 }
 #library.inactive .tile { opacity: .5; cursor: default }
 .navigator { border-top: 1px solid var(--line); padding: 11px 16px 16px }
-.navigator-title { font-size: 13px; font-weight: 600; gap: 8px; padding: 0 4px; color: #485870 }
+.navigator-title { font-size: 13px; font-weight: 600; gap: 8px; padding: 0 4px; color: light-dark(#485870, var(--control)) }
 .navigator-title .icon { width: 16px; height: 16px }
 #minimap { display: block; width: 100%; height: clamp(80px, 23vh - 104px, 156px); margin-top: 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--canvas); cursor: crosshair; touch-action: none }
-#minimap .frame { fill: #eaf1ff; stroke: #9cbaff; stroke-width: 1; vector-effect: non-scaling-stroke }
+#minimap .frame { fill: var(--soft); stroke: #9cbaff; stroke-width: 1; vector-effect: non-scaling-stroke }
 #minimap .symbol, #minimap .heat-lead, #minimap .wire polyline { stroke-width: 6 }
 .navigator.minimized button { transform: rotate(180deg) }
 .navigator.minimized #minimap { display: none }
 
 #subsystem-path {
   grid-area: 1 / 2; display: flex; align-items: center; gap: 12px; padding: 5px 12px;
-  border-bottom: 1px solid var(--edge); color: #425577; font-weight: 600; font-size: 13px;
+  border-bottom: 1px solid var(--edge); color: var(--control); font-weight: 600; font-size: 13px;
 }
 #subsystem-up { padding: 6px 9px; color: var(--blue); background: var(--soft); gap: 5px }
 #subsystem-up .icon { width: 15px }
 #level-name { white-space: pre; overflow-x: auto; scrollbar-width: thin }
 #library-tree [data-type=Port]:disabled { color: var(--light); cursor: not-allowed }
 #workspace { grid-area: 2 / 2; min-width: 0; position: relative; background: var(--canvas); overflow: hidden }
+#dots circle { fill: var(--dots) }
 #canvas { width: 100%; height: 100%; display: block; outline: 0; touch-action: none }
 #toolbar { top: 20px; left: 50%; transform: translateX(-50%); padding: 5px; gap: 3px }
 .controls button { width: 35px; height: 35px }
-.controls button:not(:disabled) { color: #46556b }
+.controls button:not(:disabled) { color: light-dark(#46556b, var(--control)) }
 .controls .icon { width: 18px; height: 18px }
 .controls .divider { margin: 0 4px }
-#toolbar button[aria-pressed=true] { background: var(--blue); color: white; border-radius: 7px }
+#toolbar button[aria-pressed=true] { background: var(--primary); color: white; border-radius: 7px }
 #toolbar button[aria-pressed=mixed] { background: var(--soft); color: var(--blue) }
 [data-icon=pointer] .icon { fill: currentColor }
-#toolbar button[data-action=delete]:hover:not(:disabled) { color: #c32d44; background: #fff1f2 }
+#toolbar button[data-action=delete]:hover:not(:disabled) { color: light-dark(#c32d44, #ff94a6); background: light-dark(#fff1f2, #502531) }
 #zoom { bottom: 19px; left: 19px; padding: 3px; border-radius: 9px }
 #zoom button { height: 33px; width: 33px }
-#zoom #scale { font-size: 13px; font-weight: 600; color: #26354d; min-width: 52px; font-variant-numeric: tabular-nums }
+#zoom #scale { font-size: 13px; font-weight: 600; color: light-dark(#26354d, var(--ink)); min-width: 52px; font-variant-numeric: tabular-nums }
 .expand-left, .expand-right { top: 20px; display: none; padding: 4px }
 .expand-left { left: 18px }
 .expand-right { right: 18px }
@@ -213,33 +267,34 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .no-library #library, .no-properties #properties { display: none }
 .block { cursor: grab }
 .body { fill: transparent }
-.body.selected { fill: #2964ff0b; stroke: #457afa; stroke-width: 1.4; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke }
+.body.selected { fill: light-dark(#2964ff0b, #6092ff18); stroke: light-dark(#457afa, var(--accent)); stroke-width: 1.4; stroke-dasharray: 5 3; vector-effect: non-scaling-stroke }
 .selection-box { fill: #2964ff17; stroke: #457afa; stroke-width: 1.4; vector-effect: non-scaling-stroke; pointer-events: none }
 .symbol, .wire polyline, .draft { fill: none; stroke: var(--wire); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round }
 .symbol { stroke-width: 2.8 }
 .heat-lead { stroke: var(--heat); fill: none }
 .block .heat-lead { stroke-width: 2.8; stroke-linecap: round; stroke-linejoin: round }
 .block-name, .block-value { font-family: "Segoe UI", Arial, sans-serif; paint-order: stroke; stroke: var(--canvas); stroke-width: 4px; stroke-linejoin: round }
-.block-name { fill: #172640; font-size: 17px; font-weight: 650 }
-.block-value { fill: #536179; font-size: 14.5px; font-weight: 500 }
+.block-name { fill: light-dark(#172640, var(--ink)); font-size: 17px; font-weight: 650 }
+.block-value { fill: light-dark(#536179, var(--control)); font-size: 14.5px; font-weight: 500 }
 .block.commented > :not(.body, .block-name, [data-resize]), .subsystem > .commented { opacity: .4 }
 .block.commented .block-name, .commented .port-label { fill: var(--muted); stroke: none; text-decoration: line-through }
 .wire.commented polyline:last-child { stroke-dasharray: 7 5; opacity: .45 }
 #block-results .commented strong { color: var(--muted); text-decoration: line-through }
-.comment-note { margin: 0 0 12px; background: var(--hover); color: #43526b; font-size: 13px; border-radius: 6px; padding: 8px 10px }
-.controller-port.read, .controller-io .read { color: #08786a }
-.controller-port.write, .controller-io .write { color: #a54a11 }
+.comment-note { margin: 0 0 12px; background: var(--hover); color: light-dark(#43526b, var(--control)); font-size: 13px; border-radius: 6px; padding: 8px 10px }
+.controller-port.read, .controller-io .read { color: var(--read) }
+.controller-port.write, .controller-io .write { color: var(--write) }
 .controller-port { fill: currentColor }
-.controller-port rect { fill: #e4f8f3; stroke: currentColor; stroke-opacity: .55 }
-.controller-port.write rect { fill: #fff2e4 }
+.controller-port rect { fill: light-dark(#e4f8f3, #14352f); stroke: currentColor; stroke-opacity: .55 }
+.controller-port.write rect { fill: light-dark(#fff2e4, #402916) }
 .controller-port text { font: 600 12px ui-monospace, Consolas, monospace }
-.pin { fill: white; stroke: var(--wire); stroke-width: 2 }
+.pin { fill: var(--surface); stroke: var(--wire); stroke-width: 2 }
 .pin.p, .pin.p1, .pin.p2, .pin.ap, .pin.bp, .pin.heatPort, .pin.flange,
-.pin.A, .pin.D, .pin.C[data-domain=electrical], .pin.R, .pin.frame_a { fill: var(--wire) }
-.pin[data-domain=threePhase] { fill: white; stroke-width: 1.8 }
+.pin.A, .pin.AL, .pin.AV, .pin.D, .pin.C[data-domain=electrical], .pin.R, .pin.frame_a,
+.pin:is(.P, .P1, .P2, .P1in, .P2in) { fill: var(--wire) }
+.pin[data-domain=threePhase] { fill: var(--surface); stroke-width: 1.8 }
 .preview .pin[data-domain=threePhase] { stroke-width: 2.4 }
 .pin-label { fill: var(--wire); font-size: 11px; font-weight: 600; dominant-baseline: central; text-anchor: middle }
-[data-pin][data-domain=threePhase] .pin-label { fill: var(--wire-text) }
+[data-pin]:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid]) .pin-label { fill: var(--wire-text) }
 .target { fill: transparent }
 [data-pin] { cursor: crosshair }
 [data-pin]:hover .target { fill: var(--wire); fill-opacity: .15; stroke: var(--wire); stroke-opacity: .52 }
@@ -254,11 +309,12 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .wire .hit { stroke: transparent; stroke-width: 16 }
 .wire:hover .hit, .wire.selected .hit { stroke: var(--wire); stroke-opacity: .15; stroke-width: 12 }
 .wire.selected polyline:last-child { stroke: #103bbe; stroke-width: 3 }
-.wire[data-domain=threePhase].selected polyline:last-child { stroke: var(--wire-text) }
+.wire:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid]).selected polyline:last-child { stroke: var(--wire-text) }
 .wire[data-domain=thermal].selected polyline:last-child { stroke: #952d18 }
 .wire[data-domain=translational].selected polyline:last-child { stroke: #082f20 }
 .wire[data-domain=rotational].selected polyline:last-child { stroke: #04952a }
 .wire[data-domain=multibody].selected polyline:last-child { stroke: #593315 }
+[data-theme=dark] #canvas .wire.selected polyline:last-child { stroke: color-mix(in srgb, var(--wire), white 40%) }
 .junction, .branch-target { fill: var(--wire); pointer-events: none }
 .branch-target { stroke: var(--wire); stroke-opacity: .22; stroke-width: 9 }
 .draft { stroke-dasharray: 6 4; pointer-events: none }
@@ -269,6 +325,9 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 [data-connecting=electrical] #canvas :is([data-pin], .wire):not([data-domain=electrical], [data-domain=""]),
 [data-connecting=threePhase] #canvas :is([data-pin], .wire):not([data-domain=threePhase], [data-domain=""]),
 [data-connecting=thermal] #canvas :is([data-pin], .wire):not([data-domain=thermal], [data-domain=""]),
+[data-connecting=isothermalLiquid] #canvas :is([data-pin], .wire):not([data-domain=isothermalLiquid], [data-domain=""]),
+[data-connecting=thermalLiquid] #canvas :is([data-pin], .wire):not([data-domain=thermalLiquid], [data-domain=""]),
+[data-connecting=twoPhaseFluid] #canvas :is([data-pin], .wire):not([data-domain=twoPhaseFluid], [data-domain=""]),
 [data-connecting=translational] #canvas :is([data-pin], .wire):not([data-domain=translational], [data-domain=""]),
 [data-connecting=multibody] #canvas :is([data-pin], .wire):not([data-domain=multibody], [data-domain=""]),
 [data-connecting=rotational] #canvas :is([data-pin], .wire):not([data-domain=rotational], [data-domain=""]) {
@@ -289,7 +348,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 
 #block-search {
   grid-area: 3 / 2; display: flex; flex-direction: column; container-type: inline-size;
-  height: min(32dvh, 320px); background: white; border-top: 1px solid var(--edge);
+  height: min(32dvh, 320px); background: var(--surface); border-top: 1px solid var(--edge);
   box-shadow: 0 -3px 10px #172d5008; z-index: 1; font-size: 13px;
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -305,7 +364,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
   display: grid; grid-template-columns: 24% 28% minmax(0, 1fr); align-items: center; gap: 12px;
   padding: 0 18px; text-align: left; overflow-wrap: anywhere; white-space: normal;
 }
-.find-columns { background: var(--canvas); color: #52647f; font-size: 12px; font-weight: 600; border-block: 1px solid var(--line) }
+.find-columns { background: var(--canvas); color: light-dark(#52647f, var(--muted)); font-size: 12px; font-weight: 600; border-block: 1px solid var(--line) }
 #block-sort { justify-self: start; height: 29px; padding: 0 6px; margin-left: -6px; gap: 5px }
 #block-sort .icon { width: 14px; height: 14px; stroke-width: 2 }
 #block-sort[data-order=none] [data-icon=up], #block-sort:not([data-order=none]) [data-icon=sort] { display: none }
@@ -314,10 +373,10 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 #block-results { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent }
 #block-results button {
   width: 100%; padding-block: 6px; min-height: 37px; border-radius: 0; border-bottom: 1px solid var(--line);
-  outline-offset: -2px; color: #43526b;
+  outline-offset: -2px; color: light-dark(#43526b, var(--control));
 }
 #block-results button[aria-pressed=true] { background: var(--soft); box-shadow: inset 3px 0 var(--blue) }
-#block-results strong { display: flex; gap: 10px; align-items: center; color: #1a263a }
+#block-results strong { display: flex; gap: 10px; align-items: center; color: var(--ink) }
 #block-results strong small { display: block; color: var(--muted); font-weight: 400 }
 #block-results .preview { width: 34px; height: 23px }
 .find-params { display: flex; flex-wrap: wrap; gap: 2px 15px; font-variant-numeric: tabular-nums }
@@ -336,28 +395,48 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 #inspector [data-port-domain]:disabled { cursor: default; color: var(--muted) }
 #inspector h3, .guide h3 { font-size: 14px; margin-bottom: 15px }
 .component { gap: 13px; margin-bottom: 20px }
-.component > div:first-child { height: 48px; width: 62px; flex: none; background: var(--tint, #eef4ff); display: grid; place-items: center; border-radius: 8px }
-.component[data-domain=thermal] > div:first-child { background: #fff3ee }
+.component > div:first-child { height: 48px; width: 62px; flex: none; background: var(--tint, light-dark(#eef4ff, var(--soft))); display: grid; place-items: center; border-radius: 8px }
+.component[data-domain=thermal] > div:first-child { background: light-dark(#fff3ee, #38252a) }
 .component .preview { width: 47px; stroke-width: 4.4 }
 .component strong { font-size: 15px }
 :lang(ja) .component[title$=".StepperMotor"] strong { word-break: keep-all }
-#inspector label, #picker label { display: block; font-size: 13px; color: #566379; font-weight: 500 }
+#inspector label, #picker label { display: block; font-size: 13px; color: light-dark(#566379, var(--control)); font-weight: 500 }
 #inspector label + label, #inspector .vector + label { margin-top: 13px }
-#inspector .input, #block-name, #dirname { color: #1e2a42; margin-top: 7px; font-size: 14px; font-weight: 400 }
+#inspector .input, #block-name, #dirname { color: light-dark(#1e2a42, var(--ink)); margin-top: 7px; font-size: 14px; font-weight: 400 }
 .alias { font-weight: 400 }
-.input span { color: #647389; font-size: 13px; white-space: nowrap }
+.input span { color: light-dark(#647389, var(--muted)); font-size: 13px; white-space: nowrap }
 .solver { position: relative }
 .solver select { appearance: none; width: 100%; height: 100%; padding: 0 32px 0 11px; position: absolute; inset: 0; background: transparent; border: none; outline: none; cursor: pointer }
 .solver .icon { margin-left: auto; color: var(--muted); width: 16px; pointer-events: none }
 .position, .initial { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px }
 .initial-note { color: var(--muted); font-size: 12px; line-height: 1.65; margin-top: 10px }
+.liquid-preview { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line) }
+#isothermal-advanced { margin-top: 12px; font-size: 13px }
+#isothermal-advanced summary { cursor: pointer; color: var(--blue); font-weight: 500 }
+#isothermal-advanced[open] summary { margin-bottom: 12px }
+.liquid-preview [aria-live] { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.5 }
+.liquid-preview dl {
+  display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 7px 8px;
+  margin: 10px 0 0;
+}
+.liquid-preview dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink) }
 .vector { min-width: 0; margin: 14px 0 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px }
 .vector:first-of-type:first-child, h3 + .vector { margin-top: 0 }
-.vector legend { color: #455677; font-size: 13px; padding: 0; margin-bottom: 5px }
+.vector legend { color: light-dark(#455677, var(--control)); font-size: 13px; padding: 0; margin-bottom: 5px }
 .vector legend small { margin-left: 5px; color: var(--muted); font-size: 12px }
 .vector.quaternion { grid-template-columns: repeat(2, minmax(0, 1fr)) }
 #inspector .vector label { margin: 0; min-width: 0; font-size: 12px; color: var(--muted) }
 #inspector .vector .input { padding-inline: 7px; margin-top: 3px; gap: 0; height: 33px }
+#mesh-path:not(:focus) { text-overflow: ellipsis }
+.mesh-caption { display: flex; align-items: baseline; justify-content: space-between; gap: 5px; white-space: nowrap }
+.mesh-caption small { color: var(--muted); overflow: hidden; text-overflow: ellipsis }
+#inspector .vector.stacked { grid-template-columns: 1fr; gap: 4px }
+#inspector .vector.stacked label { display: flex; align-items: center; gap: 9px }
+#inspector .domain-steps label > [data-i18n] { flex: 0 0 44% }
+#inspector .vector.stacked .input {
+  margin: 0; height: 28px; font-size: 13px; font-variant-numeric: tabular-nums;
+}
+#inspector .vector.stacked .input:has([readonly]) { background: var(--canvas) }
 #inspector .body-color { display: flex; align-items: center; justify-content: space-between; margin-top: 15px }
 #body-color { width: 45%; height: 32px; padding: 2px; cursor: pointer; border-radius: 6px; border: 1px solid var(--edge) }
 #body-color:focus-visible { outline: 2px solid var(--blue) }
@@ -371,48 +450,50 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .controller-io tr > :not(:first-child) { width: 43px; text-align: center }
 .controller-io tbody tr { border-bottom: 1px solid var(--line) }
 .controller-io tbody tr:hover { background: var(--canvas) }
-.controller-io code { color: #23334b; font-size: 12px; font-weight: 600 }
+.controller-io code { color: light-dark(#23334b, var(--ink)); font-size: 12px; font-weight: 600 }
 .controller-io td { padding: 0; color: var(--light) }
 #inspector .controller-io label { display: grid; place-items: center; height: 32px; cursor: pointer }
-.controller-io input { width: 15px; height: 15px; margin: 0; cursor: pointer; accent-color: #08786a }
-.controller-io [data-write] { accent-color: #a54a11 }
+.controller-io input { width: 15px; height: 15px; margin: 0; cursor: pointer; accent-color: var(--read) }
+.controller-io [data-write] { accent-color: var(--write) }
 .controller-io input:focus-visible { outline: 2px solid #85b0ff; outline-offset: 2px }
 .position .input { gap: 14px }
 #inspector .position label, #inspector .position .input, #inspector .initial label { margin: 0 }
 #inspector .initial label { display: flex; flex-direction: column; justify-content: space-between }
-.rotation { justify-content: space-between; margin-top: 13px; color: #566379; font-size: 13px }
-.rotation > div { width: 140px; padding: 0 2px; justify-content: space-between; color: #1e2a42 }
-.rotation button { width: 30px; height: 30px; color: #506078 }
+.rotation { justify-content: space-between; margin-top: 13px; color: light-dark(#566379, var(--control)); font-size: 13px }
+.rotation > div { width: 140px; padding: 0 2px; justify-content: space-between; color: light-dark(#1e2a42, var(--ink)) }
+.rotation button { width: 30px; height: 30px; color: light-dark(#506078, var(--control)) }
 .rotation button .icon { width: 16px; height: 16px }
 .rotation > div span { flex: 1; text-align: center; font-variant-numeric: tabular-nums; font-size: 14px }
 .connection { gap: 10px; min-height: 32px; margin: 3px 0; font-weight: 500; padding-left: 2px }
 .pin-mark { width: 10px; height: 10px; border: 2px solid var(--wire); flex: none; margin-right: 1px }
 .pin-mark.p, .pin-mark.p1, .pin-mark.p2, .pin-mark.heatPort, .pin-mark.A, .pin-mark.D, .pin-mark.frame_a { background: var(--wire) }
 [data-domain=threePhase] .pin-mark {
-  width: 12px; height: 12px; background: repeating-linear-gradient(white 0 2px, var(--wire) 2px 3px);
+  width: 12px; height: 12px; background: repeating-linear-gradient(var(--surface) 0 2px, var(--wire) 2px 3px);
 }
 [data-domain=multibody] .pin-mark { transform: rotate(45deg) }
 [data-domain=thermal] .pin-mark { border-radius: 50% }
+:is([data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid]) .pin-mark { clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%) }
 [data-domain=translational] .pin-mark { clip-path: polygon(50% 0, 100% 100%, 0 100%) }
 [data-domain=rotational] .pin-mark { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%) }
-:is([data-domain=translational], [data-domain=rotational]) .pin-mark {
+:is([data-domain=translational], [data-domain=rotational], [data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid]) .pin-mark {
   width: 12px; height: 11px; background: var(--wire); border: none;
 }
+:is([data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid]) .pin-mark:not(.p, .A, .AL, .AV, .P, .P1, .P2, .P1in, .P2in)::after,
 :is([data-domain=translational], [data-domain=rotational]) .pin-mark:is(.n, .support, .C)::after {
-  content: ""; display: block; width: 100%; height: 100%; background: white; clip-path: inherit; transform: scale(.55);
+  content: ""; display: block; width: 100%; height: 100%; background: var(--surface); clip-path: inherit; transform: scale(.55);
 }
 .connection .icon { color: var(--light); width: 15px; margin: 0 8px }
 .connection > div { display: flex; flex: 1; gap: 4px; flex-wrap: wrap; min-width: 0; font-size: 13px }
-.target-link { color: #335dc3; background: #edf3ff; padding: 3px 9px; font-weight: 500; white-space: normal; overflow-wrap: anywhere }
-.target-link:hover:not(:disabled) { background: #dce8ff }
-[data-domain=thermal] .target-link { background: #fff3ee; color: var(--wire) }
-[data-domain=thermal] .target-link:hover:not(:disabled) { background: #ffe5dc }
-.connection:is([data-domain=threePhase], [data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link { background: var(--tint); color: var(--wire-text, var(--wire)) }
-.connection:is([data-domain=threePhase], [data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link:hover { text-decoration: underline }
+.target-link { color: light-dark(#335dc3, var(--accent)); background: light-dark(#edf3ff, var(--soft)); padding: 3px 9px; font-weight: 500; white-space: normal; overflow-wrap: anywhere }
+.target-link:hover:not(:disabled) { background: light-dark(#dce8ff, var(--hover)) }
+[data-domain=thermal] .target-link { background: light-dark(#fff3ee, #38252a); color: var(--wire) }
+[data-domain=thermal] .target-link:hover:not(:disabled) { background: light-dark(#ffe5dc, #53312e) }
+.connection:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid], [data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link { background: var(--tint); color: var(--wire-text, var(--wire)) }
+.connection:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid], [data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link:hover { text-decoration: underline }
 .no-selection { text-align: center; margin: 35px 0; font-size: 13px; line-height: 1.9; color: var(--muted) }
 .no-selection .icon { color: #9eacc2; width: 26px; height: 26px; margin-bottom: 10px }
 .wire-info { display: flex; align-items: center; gap: 14px; font-weight: 500; margin-bottom: 20px; overflow-wrap: anywhere }
-footer { border-top: 1px solid var(--edge); color: #56647a; font-size: 12px; padding: 0 21px; gap: 19px; background: white }
+footer { border-top: 1px solid var(--edge); color: light-dark(#56647a, var(--muted)); font-size: 12px; padding: 0 21px; gap: 19px; background: var(--surface) }
 footer .divider { height: 15px }
 footer .icon { width: 15px; height: 15px }
 footer > span, footer button { gap: 7px; white-space: pre }
@@ -422,7 +503,7 @@ footer > span, footer button { gap: 7px; white-space: pre }
 #run-meter { color: var(--blue); font-variant-numeric: tabular-nums; font-weight: 600 }
 #run-progress {
   appearance: none; width: clamp(90px, 14vw, 200px); height: 8px; overflow: hidden;
-  border: 0; border-radius: 5px; background: #e0e9fb; accent-color: var(--blue);
+  border: 0; border-radius: 5px; background: light-dark(#e0e9fb, var(--selected)); accent-color: var(--blue);
 }
 #run-progress::-webkit-progress-bar { background: transparent }
 #run-progress::-webkit-progress-value { background: var(--blue); border-radius: 5px }
@@ -430,9 +511,9 @@ footer > span, footer button { gap: 7px; white-space: pre }
 #run-percent { min-width: 4ch; text-align: right }
 #cancel-run {
   height: 25px; margin: 0 0 0 4px; padding: 0 8px; gap: 4px;
-  border: 1px solid #efc3c7; color: #b12639; font-weight: 500;
+  border: 1px solid light-dark(#efc3c7, #894659); color: light-dark(#b12639, #ff94a6); font-weight: 500;
 }
-#cancel-run:hover:not(:disabled) { background: #fff1f2 }
+#cancel-run:hover:not(:disabled) { background: light-dark(#fff1f2, #502531) }
 #cancel-run:disabled { color: var(--muted); border-color: var(--edge) }
 #cancel-run .icon { width: 13px; height: 13px; stroke-width: 2.4 }
 @media (prefers-reduced-motion: no-preference) {
@@ -443,10 +524,10 @@ footer > span, footer button { gap: 7px; white-space: pre }
 #coordinates { margin-left: auto; font-variant-numeric: tabular-nums }
 footer button { padding: 3px 6px; margin: 0 -6px }
 footer button[aria-pressed=true] .icon { color: var(--blue); stroke-width: 2 }
-footer button[aria-pressed=false] { color: #9da9ba; text-decoration: line-through }
+footer button[aria-pressed=false] { color: light-dark(#9da9ba, var(--light)); text-decoration: line-through }
 
-dialog { width: min(472px, 95vw); border: none; padding: 24px; border-radius: 15px; box-shadow: 0 20px 80px #1b305c33; color: inherit }
-dialog::backdrop { background: #13213a47 }
+dialog { background: var(--surface); width: min(472px, 95vw); border: none; padding: 24px; border-radius: 15px; box-shadow: 0 20px 80px #1b305c33; color: inherit }
+dialog::backdrop { background: light-dark(#13213a47, #02061794) }
 .dialog-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 22px }
 .dialog-heading h2 { font-size: 18px }
 .dialog-heading > button { color: var(--muted); width: 28px; height: 28px }
@@ -462,25 +543,25 @@ dialog::backdrop { background: #13213a47 }
 #path { user-select: text; font-size: 13px; white-space: nowrap; overflow: auto }
 .location.picked { border-radius: 7px; padding: 10px; margin-bottom: 18px }
 .picked #path { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 22vh }
-.trust-note { padding: 12px; border-radius: 7px; background: #fff7e6; color: #704914; font-size: 13px; line-height: 1.7 }
+.trust-note { padding: 12px; border-radius: 7px; background: light-dark(#fff7e6, #422f1c); color: light-dark(#704914, #ffd99d); font-size: 13px; line-height: 1.7 }
 #folders { padding: 9px; height: 155px; overflow-y: auto; border: 1px solid var(--edge); border-top: none; border-radius: 0 0 7px 7px; color: var(--muted); font-size: 13px; margin-bottom: 18px }
-#folders button { justify-content: flex-start; width: 100%; padding: 9px; color: #384966 }
+#folders button { justify-content: flex-start; width: 100%; padding: 9px; color: light-dark(#384966, var(--control)) }
 #folders button span { overflow: hidden; text-overflow: ellipsis; margin-right: auto }
 #folders button .icon:first-child { color: var(--blue) }
 #folders .chosen { background: var(--soft); color: var(--blue) }
 #picker p { margin-top: 10px }
-#error { color: #bd2339; font-size: 13px }
+#error { color: light-dark(#bd2339, #ff94a6); font-size: 13px }
 dialog:has(#run-error, #controller-code) { width: min(600px, 95vw) }
 #controller-code {
   margin: 12px 0 0; padding: 12px; background: var(--hover); border-radius: 8px;
   font: 13px/1.5 ui-monospace, monospace; max-height: 40vh; overflow: auto; user-select: text;
 }
 #run-error {
-  margin: 0; padding: 14px; background: #fff5f6; border: 1px solid #f4cfd5; border-radius: 8px;
-  font: 13px/1.65 ui-monospace, monospace; color: #872039; max-height: 50vh; overflow: auto;
+  margin: 0; padding: 14px; background: light-dark(#fff5f6, #422432); border: 1px solid light-dark(#f4cfd5, #874451); border-radius: 8px;
+  font: 13px/1.65 ui-monospace, monospace; color: light-dark(#872039, #ff94a6); max-height: 50vh; overflow: auto;
   white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
 }
-.guide { font-size: 13px; color: #43526b; line-height: 1.8 }
+.guide { font-size: 13px; color: light-dark(#43526b, var(--control)); line-height: 1.8 }
 .guide p { margin-bottom: 12px }
 .guide h3 { padding-top: 16px; border-top: 1px solid var(--line) }
 .guide > div { display: grid; grid-template-columns: 1fr 1fr; column-gap: 24px; row-gap: 8px }
@@ -578,13 +659,13 @@ dialog:has(#run-error, #controller-code) { width: min(600px, 95vw) }
 }
 
 .dialog-heading .language, .dialog-heading .search { display: none }
-dialog:has(#examples)::backdrop { background: #13213a1a }
+dialog:has(#examples)::backdrop { background: light-dark(#13213a1a, #02061780) }
 dialog:has(#examples) {
   width: min(1392px, max(74vw, 1080px), 94vw); height: 92dvh; padding: 0;
   border: 1px solid var(--edge); overflow-y: auto; overscroll-behavior-y: contain;
 }
 dialog:has(#examples) .dialog-heading {
-  position: sticky; top: 0; z-index: 1; background: white; border-bottom: 1px solid var(--line);
+  position: sticky; top: 0; z-index: 1; background: var(--surface); border-bottom: 1px solid var(--line);
   padding: 12px var(--pad); gap: 12px; margin: 0;
 }
 dialog:has(#examples) .language { display: block; margin-left: auto }
@@ -598,11 +679,13 @@ dialog:has(#examples) .dialog-heading .search { display: flex; max-width: 360px;
 #examples section { --accent: var(--wire) }
 #examples section:not([hidden]) ~ section { border-top: 1px solid var(--line); padding-top: 18px; margin-top: 20px }
 #examples .thermal-examples { --accent: var(--heat) }
+#examples .isothermalLiquid-examples { --accent: var(--liquid) }
+#examples .thermalLiquid-examples { --accent: var(--thermal-liquid) }
+#examples .twoPhaseFluid-examples { --accent: var(--two-phase-fluid) }
 #examples .translational-examples { --accent: var(--translation) }
 #examples .rotational-examples { --accent: var(--rotation) }
 #examples .threePhase-examples { --accent: var(--three-phase) }
 #examples .multibody-examples { --accent: var(--multibody) }
-#examples .composite-examples { --accent: #6751ac }
 #examples h3 { display: flex; align-items: center; font-size: 15px; gap: 8px; margin-bottom: 9px }
 #examples h3 .icon { color: var(--accent); stroke-width: 2 }
 .example-row { display: flex; align-items: center; gap: 4px }
@@ -622,7 +705,7 @@ dialog:has(#examples) .dialog-heading .search { display: flex; max-width: 360px;
   text-align: left; border-radius: 10px; overflow: hidden; border: 1px solid var(--edge);
 }
 .example-card:hover:not(:disabled), .example-card:focus-visible {
-  border-color: var(--accent); color: var(--accent); background: white; outline-offset: -2px;
+  border-color: var(--accent); color: var(--accent); background: var(--surface); outline-offset: -2px;
 }
 .example-card > :is(svg, img) { pointer-events: none; width: 100%; height: 100%; min-height: 0 }
 .example-card > img { object-fit: cover }
@@ -633,6 +716,15 @@ dialog:has(#examples) .dialog-heading .search { display: flex; max-width: 360px;
 .thermal-examples .example-card > svg {
   background: radial-gradient(#f1dcd1 .85px, transparent 1px) 50% 50%/14px 14px, #fff8f3;
 }
+.isothermalLiquid-examples .example-card > svg {
+  background: radial-gradient(#c4e3e2 .85px, transparent 1px) 50% 50%/14px 14px, #f3fbfa;
+}
+.thermalLiquid-examples .example-card > svg {
+  background: radial-gradient(#e6d0f1 .85px, transparent 1px) 50% 50%/14px 14px, #fcf8fe;
+}
+.twoPhaseFluid-examples .example-card > svg {
+  background: radial-gradient(#f6cce0 .85px, transparent 1px) 50% 50%/14px 14px, #fff6fa;
+}
 .translational-examples .example-card > svg {
   background: radial-gradient(#cce4d8 .85px, transparent 1px) 50% 50%/14px 14px, #f3faf7;
 }
@@ -642,8 +734,9 @@ dialog:has(#examples) .dialog-heading .search { display: flex; max-width: 360px;
 .multibody-examples .example-card > svg {
   background: radial-gradient(#eadccb .85px, transparent 1px) 50% 50%/14px 14px, #fcf8f3;
 }
-.composite-examples .example-card > svg {
-  background: radial-gradient(#e4dcf4 .85px, transparent 1px) 50% 50%/14px 14px, #f9f7fd;
+[data-theme=dark] #examples .example-card > svg {
+  background: radial-gradient(color-mix(in srgb, var(--accent) 25%, var(--canvas)) .85px, transparent 1px)
+    50% 50%/14px 14px, color-mix(in srgb, var(--accent) 4%, var(--canvas));
 }
 .example-card strong { padding: 11px 12px; overflow: hidden; text-overflow: ellipsis }
 .example-card .block-value { display: none }

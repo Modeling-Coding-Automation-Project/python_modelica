@@ -1,11 +1,15 @@
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
-import { blockNames, isThreePhaseMotor, isThreePhasePower, labels, multibodyKinds, shape, symbolRotation, symbolViewBox } from './symbols.js';
+import {
+  blockNames, isLiquid, isThreePhaseMotor, isThreePhasePower, labels, liquidDomain, multibodyKinds, shape, symbolRotation, symbolViewBox,
+} from './symbols.js';
 import { language, onLanguageChange, t } from './i18n.js';
 import { Arrangement, Charts, number, Style } from './charts.js';
+import { lineColor, plotTheme } from './plot-theme.js';
+import { onThemeChange } from './theme.js';
 import { PhasorRow, renderPhasors, savePhasors } from './phasors.js';
 import { SubsystemNode, subsystemTree } from './subsystem-tree.js';
 import {
-  isFlow, nameOf, Project, quantities, quantityKey, Result, ResultChanged, Signal, traces, WaveformError, Waveforms, withUnit,
+  isEnthalpyFlow, isFlow, isQuality, nameOf, Project, quantities, quantityKey, Result, ResultChanged, Signal, traces, WaveformError, Waveforms, withUnit,
 } from './results.js';
 
 interface EditorResult { path: string | null; result: string | null; dirty: boolean; running: boolean }
@@ -16,7 +20,6 @@ interface Sheet {
   x: string;
 }
 
-const palette = ['#285deb', '#009987', '#e57022', '#9453d5', '#d84468', '#3286ba', '#897b16', '#324870'];
 const project = $<HTMLSelectElement>('#project');
 const search = $<HTMLInputElement>('#filter');
 const xAxis = $<HTMLSelectElement>('#x-axis');
@@ -24,7 +27,13 @@ const quantityToggle = $('#quantity-toggle');
 const quantityFilter = $('#quantity');
 const allQuantities = $<HTMLInputElement>('#quantity [data-kind=""]');
 const writeFilter = $('#quantity [data-kind=write]').parentElement!;
-for (const { filter, label } of Object.values(quantities)) {
+// Dimensionless quantities need distinct filters.
+const spool = { filter: 'spool', label: 'editor.controller.spool' };
+const quality = { filter: 'quality', label: 'editor.controller.x' };
+const level = { filter: 'level', label: 'editor.controller.level' };
+// The liquid's enthalpy flow and heat exchanged at a thermal port both use W.
+const enthalpy = { filter: 'enthalpyFlow', label: 'viewer.enthalpyFlow' };
+for (const { filter, label } of [...Object.values(quantities), spool, quality, level, enthalpy]) {
   const option = document.createElement('label');
   option.innerHTML = `<input type="checkbox" data-kind="${filter}"><span data-i18n="${label}">${t(label)}</span>`;
   writeFilter.before(option);
@@ -53,12 +62,13 @@ function newSheet(index: number): Sheet {
 function select(signal: Signal, checked: boolean) {
   if (!checked) sheet.selected.delete(signal.key);
   else if (!sheet.selected.has(signal.key)) {
-    const used = new Set(Array.from(sheet.selected.values()).flatMap(group => Array.from(group.values(), s => s.color)));
+    const { palette } = plotTheme();
+    const used = new Set(Array.from(sheet.selected.values()).flatMap(group => Array.from(group.values(), lineColor)));
+    const next = palette.findIndex(c => !used.has(c));
     const styles = new Map<string, Style>();
     for (const trace of traces(signal)) {
       // Use the same component colors across all quaternion panels.
-      const color = signal.components ? palette[styles.size]
-        : palette.find(c => !used.has(c)) ?? palette[sheet.selected.size % palette.length];
+      const color = signal.components ? styles.size : next < 0 ? sheet.selected.size % palette.length : next;
       styles.set(trace.key, { label: nameOf(trace), color, dash: 'solid', marker: '' });
     }
     sheet.selected.set(signal.key, styles);
@@ -86,14 +96,15 @@ function editStyle(signalKey: string, key: string) {
   const dash = $<HTMLSelectElement>('#dash');
   const marker = $<HTMLSelectElement>('#marker');
   label.value = style.label;
-  color.value = style.color;
+  const initialColor = lineColor(style);
+  color.value = initialColor;
   dash.value = style.dash;
   marker.value = style.marker;
   $('#cancel-style').onclick = () => dialog.close();
   $('#style-form').onsubmit = e => {
     e.preventDefault();
     style.label = label.value.trim() || key;
-    style.color = color.value;
+    if (color.value !== initialColor) style.color = color.value;
     style.dash = dash.value;
     style.marker = marker.value;
     dialog.close();
@@ -101,7 +112,14 @@ function editStyle(signalKey: string, key: string) {
   };
 }
 
-const filterKind = (s: Signal) => s.parameter ? 'write' : quantities[s.unit].filter;
+function filterKind(s: Signal) {
+  if (s.parameter) return 'write';
+  if (s.quantity === 'spool') return spool.filter;
+  if (isQuality(s)) return quality.filter;
+  if (s.quantity === 'level') return level.filter;
+  if (isEnthalpyFlow(s)) return enthalpy.filter;
+  return quantities[s.unit].filter;
+}
 
 function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
   const groups = new Map<string, HTMLDetailsElement>();
@@ -113,6 +131,7 @@ function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
       group = document.createElement('details');
       group.dataset.block = s.block;
       if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
+      else if (isLiquid(s.type)) group.dataset.domain = liquidDomain(s.type);
       else if (isThreePhaseMotor(s.type) || isThreePhasePower(s.type)) group.dataset.domain = 'threePhase';
       else if (!s.parameter) group.dataset.domain = quantities[s.unit].domain;
       group.innerHTML = `<summary title="${escape(s.block)}">${icon('down')}
@@ -316,17 +335,21 @@ async function plot() {
   }
 }
 
-async function updatePlot(version: number) {
-  const signals = result?.info.signals || [];
-  const selected = sheet.selected;
+function updateSwatches() {
   list.querySelectorAll<HTMLInputElement>('input').forEach(box => {
-    const styles = selected.get(box.value);
+    const styles = sheet.selected.get(box.value);
     box.checked = !!styles;
-    const colors = styles ? Array.from(styles.values(), s => s.color) : [];
+    const colors = styles ? Array.from(styles.values(), lineColor) : [];
     const swatch = colors.length > 1 ? 'linear-gradient(to right, ' + colors.map((color, i) =>
       `${color} ${100 * i / colors.length}% ${100 * (i + 1) / colors.length}%`).join(', ') + ')' : colors[0];
     box.parentElement!.style.setProperty('--color', swatch ?? 'transparent');
   });
+}
+
+async function updatePlot(version: number) {
+  const signals = result?.info.signals || [];
+  const selected = sheet.selected;
+  updateSwatches();
   $('#count').textContent = selected.size + ' / ' + signals.length;
   $<HTMLButtonElement>('#clear').disabled = !selected.size;
   for (const tool of document.querySelectorAll('#layout button')) {
@@ -658,6 +681,10 @@ window.addEventListener('keydown', e => {
 const narrow = matchMedia('(max-width: 760px)');
 $('main').classList.toggle('collapsed', narrow.matches);
 narrow.onchange = () => $('main').classList.toggle('collapsed', narrow.matches);
+onThemeChange(() => {
+  updateSwatches();
+  charts.retheme();
+});
 onLanguageChange(() => {
   $('#toast').hidden = true;
   translateList();

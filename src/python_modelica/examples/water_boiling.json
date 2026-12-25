@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.25, "end_time": 265, "solver": "rk4", "simulation_mode": "normal"},
+  "blocks": [
+    {"id":"atm", "name":"Atmosphere", "type":"TPReservoir", "x":-140, "y":100, "rotation":0, "flipped":true, "parameters":{"pressure":101325, "specificEnthalpy":83600}},
+    {"id":"water", "name":"Boiler", "type":"TPChamber", "x":100, "y":100, "rotation":0, "parameters":{"mass":0.1, "timeConstant":0, "delaySteps":0}, "initial":{"h":83600}},
+    {"id":"heater", "name":"Heater", "type":"HeatFlowRateSource", "x":-60, "y":-100, "rotation":0, "parameters":{"Q0":1000}},
+    {"id":"ref", "name":"Reference", "type":"ThermalReference", "x":-240, "y":-100, "rotation":270, "parameters":{}}
+  ],
+  "connections": [
+    {"id":"w1", "from":{"block":"atm", "pin":"A"}, "to":{"block":"water", "pin":"A"}},
+    {"id":"w2", "from":{"block":"heater", "pin":"n"}, "to":{"block":"water", "pin":"heatPort"}, "points":[{"x":100,"y":-100}]},
+    {"id":"w3", "from":{"block":"ref", "pin":"p"}, "to":{"block":"heater", "pin":"p"}}
+  ]
+}

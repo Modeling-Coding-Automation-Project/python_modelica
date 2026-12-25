@@ -79,16 +79,16 @@ def _switching_phases(pulse):
     return falling, 1 - falling, 1 + falling
 
 
-def advance_pulsed(advance, rate, start, state, stop, pulses):
-    """Split at waveform boundaries without adding controller ticks or samples."""
+def pulse_intervals(start, stop, pulses):
+    """Yield each continuous interval and the input levels at its stage times."""
     levels = [None] * len(pulses)
     triangles = [(i, pulse[0]) for i, pulse in enumerate(pulses) if len(pulse) == 1]
 
-    def stage_rate(t, y):
+    def levels_at(t):
         # Unlike a switch, a ramp varies within the integration interval.
         for i, frequency in triangles:
             levels[i] = triangle_level(t, frequency)
-        return rate(t, y, levels)
+        return levels
 
     while start < stop:
         end = stop
@@ -113,6 +113,12 @@ def advance_pulsed(advance, rate, start, state, stop, pulses):
                 levels[i] = pulse_level(midpoint, *pulse)
             elif len(pulse) == 3:
                 levels[i] = comparator_input(midpoint, *pulse)
-        state = advance(stage_rate, start, state, end)
+        yield start, end, levels_at
         start = end
+
+
+def advance_pulsed(advance, rate, start, state, stop, pulses):
+    """Split at waveform boundaries without adding controller ticks or samples."""
+    for begin, end, levels_at in pulse_intervals(start, stop, pulses):
+        state = advance(lambda t, y: rate(t, y, levels_at(t)), begin, state, end)
     return state

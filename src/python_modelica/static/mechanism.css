@@ -7,16 +7,16 @@ h1 { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap }
 select {
   min-width: 0; height: 34px; font-size: 13px; font-weight: 500;
   border: 1px solid var(--edge); border-radius: 6px; padding: 0 6px;
-  text-overflow: ellipsis; cursor: pointer; background: white;
+  text-overflow: ellipsis; cursor: pointer; background: light-dark(white, var(--raised));
 }
-select:hover:not(:disabled) { border-color: #adbed6 }
-#project { padding-left: 34px; font-weight: 600; color: #1b2b48; width: 100% }
-#guide, #refresh, #save-camera { color: #52647f; width: 32px; height: 32px; flex: none }
+select:hover:not(:disabled) { border-color: light-dark(#adbed6, var(--accent)) }
+#project { padding-left: 34px; font-weight: 600; color: light-dark(#1b2b48, var(--ink)); width: 100% }
+#guide, #refresh, #save-camera { color: light-dark(#52647f, var(--control)); width: 32px; height: 32px; flex: none }
 #guide .icon { width: 20px; height: 20px }
 main { grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) }
-.toolbar, .transport { grid-column: 1 / -1; padding: 10px 20px; font-size: 13px; font-weight: 500; color: #425577 }
+.toolbar, .transport { grid-column: 1 / -1; padding: 10px 20px; font-size: 13px; font-weight: 500; color: var(--control) }
 .toolbar { border-bottom: 1px solid var(--edge); gap: 6px; flex-wrap: wrap }
-.toolbar button, #stop { min-width: 32px; min-height: 33px; padding: 0 9px; gap: 6px }
+.toolbar > button { width: 34px; height: 34px }
 .toolbar .divider { margin: 0 4px }
 .toolbar label { gap: 7px }
 .camera-controls { display: flex; align-items: center; gap: 12px; margin-left: auto }
@@ -24,26 +24,25 @@ main { grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) }
 .view-directions button { min-height: 32px; font-weight: 650; padding: 0 8px }
 .view-directions button + button { border-left: 1px solid var(--edge); border-top-left-radius: 0; border-bottom-left-radius: 0 }
 .view-directions button:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0 }
-#look-x, #look-negative-x { color: #bd3138 }
-#look-y, #look-negative-y { color: #03804b }
-#look-z, #look-negative-z { color: #2d63d8 }
+#look-x, #look-negative-x { color: light-dark(#bd3138, #ff858a) }
+#look-y, #look-negative-y { color: light-dark(#03804b, #67dfac) }
+#look-z, #look-negative-z { color: light-dark(#2d63d8, var(--accent)) }
 .toolbar button[aria-pressed=true], #toggle-parts[aria-expanded=true] { color: var(--blue); background: var(--soft) }
-.toolbar kbd { color: #7589a5; font-size: 11px; border: 1px solid var(--edge); border-radius: 4px; padding: 0 4px }
 
 #parts {
   grid-area: 2 / 1 / 3 / 2; position: static; width: clamp(288px, 23vw, 336px); min-height: 0;
   border-right: 1px solid var(--edge); box-shadow: none;
 }
 #parts h2 { padding: 0 16px; height: 48px }
-#part-count { margin-left: auto; color: #546883; font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums }
-#parts h3 { display: flex; align-items: center; gap: 7px; color: #415576; font-size: 13px; padding: 12px 16px 6px }
+#part-count { margin-left: auto; color: light-dark(#546883, var(--muted)); font-size: 12px; font-weight: 500; font-variant-numeric: tabular-nums }
+#parts h3 { display: flex; align-items: center; gap: 7px; color: light-dark(#415576, var(--control)); font-size: 13px; padding: 12px 16px 6px }
 #parts h3 .icon { width: 16px; height: 16px }
 #part-list { flex: 1; overflow: auto; padding-bottom: 10px }
 #subsystem-list:not(:empty) { padding-top: 6px }
 .part-subsystem { min-width: 180px }
 .part-subsystem > summary {
   display: flex; align-items: center; gap: 8px; margin: 2px 8px; min-height: 34px; padding: 4px 8px 4px 4px;
-  list-style: none; cursor: pointer; color: #334d73; font-size: 13px; border-radius: 6px; background: #f2f6fc;
+  list-style: none; cursor: pointer; color: light-dark(#334d73, var(--control)); font-size: 13px; border-radius: 6px; background: light-dark(#f2f6fc, var(--raised));
 }
 .part-subsystem > summary::-webkit-details-marker { display: none }
 .part-subsystem > summary:hover { background: var(--hover) }
@@ -52,68 +51,79 @@ main { grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) }
 .part-subsystem > summary input + .icon { color: var(--blue) }
 .part-subsystem:not([open]) > summary .icon:first-child { transform: rotate(-90deg) }
 .part-subsystem > summary strong { overflow-wrap: anywhere }
-.part-subsystem > summary small { flex: none; margin-left: auto; color: #546883; font-variant-numeric: tabular-nums }
+.part-subsystem > summary small { flex: none; margin-left: auto; color: light-dark(#546883, var(--muted)); font-variant-numeric: tabular-nums }
 .part-children { margin-left: 18px; border-left: 1px solid var(--edge) }
 .part-row { display: flex; align-items: center; margin: 2px 8px; padding: 0 8px; gap: 9px; border-radius: 6px }
 .part-row:hover { background: var(--hover) }
-.part-row:has([aria-current=true]) { background: var(--soft); color: #1c50cc }
+.part-row:has([aria-current=true]) { background: var(--soft); color: light-dark(#1c50cc, var(--accent)) }
 #part-list input { width: 15px; height: 15px; margin: 0; flex: none; accent-color: var(--blue); cursor: pointer }
 #part-list input:focus-visible, .part-subsystem > summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
 button.part-name { flex: 1; justify-content: flex-start; min-width: 0; min-height: 35px; font-size: 13px; font-weight: 600 }
 button.part-name:hover:not(:disabled) { background: none }
 .part-name > span, .part-name small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
-.part-name small { margin-left: auto; max-width: 49%; font-size: 11px; font-weight: 400; color: #546883 }
-.swatch, .joint-symbol { width: 12px; height: 12px; border-radius: 3px; flex: none; border: 1px solid #1d36562b }
-.joint-symbol { border-radius: 50%; border: 2px solid #48648a; background: white }
-.joint-symbol::before { content: ""; border-radius: 50%; background: #48648a; width: 4px; height: 4px }
+.part-name small { margin-left: auto; max-width: 49%; font-size: 11px; font-weight: 400; color: light-dark(#546883, var(--muted)) }
+.swatch, .joint-symbol { width: 12px; height: 12px; border-radius: 3px; flex: none; border: 1px solid light-dark(#1d36562b, #ffffff45) }
+.joint-symbol { border-radius: 50%; border: 2px solid light-dark(#48648a, var(--muted)); background: var(--surface) }
+.joint-symbol::before { content: ""; border-radius: 50%; background: light-dark(#48648a, var(--muted)); width: 4px; height: 4px }
 .source-symbol { width: 12px; flex: none }
 .source-symbol .icon { width: 16px; height: 16px; stroke-width: 2.5 }
 #poses { display: flex; flex-direction: column; max-height: 55%; min-height: 0; border-top: 1px solid var(--edge) }
 #poses h3 { padding-block: 10px; background: var(--canvas); border-bottom: 1px solid var(--line) }
 #choose-part { padding: 16px }
 #part-details { overflow: auto; user-select: text }
-.part-pose { padding: 10px 16px; color: #526782; font-size: 12px }
+.part-pose { padding: 10px 16px; color: light-dark(#526782, var(--muted)); font-size: 12px }
 .part-pose + .part-pose { border-top: 1px solid var(--line) }
 .part-pose[aria-current=true] { box-shadow: inset 3px 0 var(--blue) }
 .part-pose div { gap: 7px }
 .part-pose div:first-child { margin-bottom: 6px; flex-wrap: wrap; row-gap: 1px }
-.part-pose strong { color: #1a2b47; font-size: 14px; max-width: calc(100% - 19px); overflow-wrap: anywhere }
-.part-pose small { color: #56729a; letter-spacing: .07em; font-size: 10px }
-.part-pose output { display: block; margin: 0; font: 12px/1.6 Consolas, ui-monospace, monospace; color: #20385e }
+.part-pose strong { color: light-dark(#1a2b47, var(--ink)); font-size: 14px; max-width: calc(100% - 19px); overflow-wrap: anywhere }
+.part-pose small { color: light-dark(#56729a, var(--muted)); letter-spacing: .07em; font-size: 10px }
+.part-pose output { display: block; margin: 0; font: 12px/1.6 Consolas, ui-monospace, monospace; color: light-dark(#20385e, var(--ink)) }
 .part-pose output + div { margin-top: 4px }
 .dimensions { margin-left: auto; max-width: 65%; text-align: right; overflow-wrap: anywhere; font-size: 11px }
 
-#stage { grid-area: 2 / 2; min-width: 0; min-height: 0; position: relative; background: linear-gradient(#e7eff8, #f7faff 54%, #eaf1fa) }
+#stage {
+  grid-area: 2 / 2; min-width: 0; min-height: 0; position: relative;
+  background: linear-gradient(light-dark(#e7eff8, #0e1522), light-dark(#f7faff, #192537) 54%, light-dark(#eaf1fa, var(--canvas)));
+}
 #viewport { display: block; width: 100%; height: 100%; outline: 0; touch-action: none; cursor: grab }
 #viewport:active { cursor: grabbing }
 #viewport:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px }
 #joint-markers { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
 #compass { position: absolute; width: 104px; height: 104px; right: 15px; bottom: 14px; pointer-events: none }
+#following {
+  pointer-events: none; position: absolute; left: 14px; top: 14px; padding: 6px 10px;
+  max-width: calc(100% - 100px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  color: var(--blue); font-size: 12px; border-radius: 7px; background: light-dark(#ffffffef, var(--surface)); border: 1px solid light-dark(#cfddff, var(--line));
+}
+#following strong { margin-left: 5px; color: light-dark(#20385e, var(--ink)) }
+#stage:has(#warning:not([hidden])) #following { display: none }
 #warning {
   pointer-events: none; position: absolute; left: 20px; top: 16px; padding: 11px 15px;
-  color: #854004; font-size: 12px; max-width: 90%;
-  border-radius: 9px; background: #fff7e7; border: 1px solid #dce4f0; box-shadow: 0 3px 14px #1b36580b;
+  color: light-dark(#854004, #ffd99d); font-size: 12px; max-width: 90%;
+  border-radius: 9px; background: light-dark(#fff7e7, #422f1c); border: 1px solid light-dark(#dce4f0, #745633); box-shadow: 0 3px 14px #1b36580b;
 }
 #empty-model {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(410px, 88%);
   text-align: center; display: grid; justify-items: center; gap: 11px; pointer-events: none;
-  border-radius: 14px; background: #ffffffec; border: 1px solid var(--edge); padding: 28px;
+  border-radius: 14px; background: light-dark(#ffffffec, var(--surface)); border: 1px solid var(--edge); padding: 28px;
 }
 #empty-model .icon { width: 44px; height: 44px; color: #7593c2; stroke-width: 1.25 }
 #empty-model h2 { font-size: 17px }
 #empty-model p { font-size: 13px; line-height: 1.8; color: var(--muted) }
 .transport { border-top: 1px solid var(--edge); padding-block: 13px; gap: 14px; font-variant-numeric: tabular-nums }
+.transport button { width: 36px; height: 36px; padding: 0; flex: none }
 .transport button .icon { width: 16px; height: 16px; fill: currentColor; stroke: none }
-#play { padding-inline: 10px; min-width: 96px }
 #play:not(.playing) > svg, #play.playing i { display: none }
 #time, #duration { text-align: center; min-width: 60px; white-space: nowrap }
-#time { color: #224bb3; font-weight: 600 }
+#time { color: light-dark(#224bb3, var(--accent)); font-weight: 600 }
 #seek { min-width: 35px; flex: 1; accent-color: var(--blue); cursor: pointer }
 #seek:disabled { cursor: default }
 #seek:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px }
 #playback-speed { border-color: transparent; background: var(--hover) }
-#status { color: #41577a }
+#status { color: light-dark(#41577a, var(--control)) }
 .hint { margin-left: auto }
+
 @media (max-height: 800px) {
   #parts h2 { height: 39px }
   #parts h3 { padding-block: 6px 3px }
@@ -124,25 +134,20 @@ button.part-name:hover:not(:disabled) { background: none }
   .part-pose output { line-height: 1.4 }
   .part-pose output + div { margin-top: 2px }
 }
-@media (max-width: 1280px) {
-  #proxies span { display: none }
-}
-@media (max-width: 1190px) {
-  .toolbar kbd, .toolbar label span, #fit span { display: none }
-}
 @media (max-width: 1000px) {
   .brand span { display: none }
   .mechanism .project { max-width: 40vw }
   .toolbar, .transport { padding-inline: 12px; gap: 6px }
   .hint { display: none }
 }
-@media (max-width: 950px) {
-  #focus-body span, #focus-origin span { display: none }
+@media (max-width: 850px) {
+  .toolbar label span { display: none }
+  .toolbar > button { width: 32px; height: 32px }
+  .view-directions button { padding-inline: 5px }
+  .toolbar .divider { margin: 0 }
 }
 @media (max-width: 760px) {
-  .toolbar button span, .toolbar > i, .toolbar label i, #stop span, #no-results, #refresh { display: none }
-  .toolbar button, #stop { padding: 0 5px }
-  .toolbar .divider { margin: 0 }
+  #no-results, #refresh { display: none }
   .mechanism header { padding: 0 8px; gap: 5px }
   .language > button { padding-inline: 4px }
 }
@@ -150,11 +155,10 @@ button.part-name:hover:not(:disabled) { background: none }
   #parts { position: absolute; left: 0; width: min(310px, 85vw); box-shadow: 3px 0 14px #172d5020 }
 }
 @media (max-width: 560px) {
-  .toolbar { padding: 5px }
+  .toolbar { padding: 5px; gap: 4px 2px }
   .camera-controls { gap: 6px }
-  #duration, #play span { display: none }
+  #duration { display: none }
   #compass { right: 5px; top: 5px; width: 74px; height: 74px }
-  #play { min-width: 34px }
   h1 { font-size: 12px }
   .transport { padding: 8px }
 }

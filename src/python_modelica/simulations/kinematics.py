@@ -1,71 +1,100 @@
-"""Batched frame traversal for anchored trees of revolute joints and rigid transforms."""
+"""Batched frame traversal for trees of revolute, prismatic and rigid links."""
 
 import numpy as np
 
-from .spatial import Motion, _axis_angle, _conjugate, _kernel, _product, _rotation, _skew, _translate
+from .spatial import Motion, _axis_angle, _conjugate, _kernel, _product, _rotation, _skew, _translate, _unit
 
-# Nonnegative indices refer to revolute coordinates in the state vector.
-_TRANSLATION = -1
-_ROTATION = -2
+_TRANSLATION = 0
+_ROTATION = 1
+_REVOLUTE = 2
+_PRISMATIC = 3
+_KINDS = {"FixedTranslation": _TRANSLATION, "FixedRotation": _ROTATION,
+          "Revolute": _REVOLUTE, "Prismatic": _PRISMATIC}
 
 
-def revolute_tree(frames, roots, order, n):
-    """Pack the fixed topology once and leave joint angles and rates live."""
-    if not n or any(frames[node].fixed is None for node in roots):
-        return None
-    if any(j.kind not in ("Revolute", "FixedTranslation", "FixedRotation") for j in order):
+def joint_tree(frames, roots, order, bases, identity):
+    """Pack the fixed topology once and leave base poses and joint states live."""
+    if not len(identity) or not order or any(j.kind not in _KINDS for j in order):
         return None
 
     nodes = [*roots, *(joint.child for joint in order)]
     rows = {node: i for i, node in enumerate(nodes)}
-    origins = np.stack([frames[node].fixed[0] for node in roots])
-    initial = np.stack([frames[node].fixed[1] for node in roots])
-    links = np.empty((len(order), 3), dtype=np.int64)
+    origins = np.zeros((len(roots), 3))
+    initial = np.zeros((len(roots), 4))
+    root_rates = np.full(len(roots), -1, dtype=np.int64)
+    floating = []
+    for i, node in enumerate(roots):
+        if node in bases:
+            coords, speeds = bases[node]
+            root_rates[i] = speeds.start
+            floating.append((i, coords, frames[node].bodies[0]["name"]))
+        else:
+            origins[i], initial[i] = frames[node].fixed
+
+    links = np.empty((len(order), 5), dtype=np.int64)
     offsets = np.empty((len(order), 3))
     rotations = np.zeros((len(order), 4))
     axes = np.zeros((len(order), 3))
     for i, joint in enumerate(order):
         sign = -1 if joint.reverse else 1
-        index = _TRANSLATION
-        if joint.kind == "Revolute":
-            index = joint.speeds.start
+        kind = _KINDS[joint.kind]
+        if kind in (_REVOLUTE, _PRISMATIC):
             axes[i] = sign * joint.n
-        elif joint.kind == "FixedRotation":
-            index = _ROTATION
+        elif kind == _ROTATION:
             rotations[i] = _conjugate(joint.fixed) if joint.reverse else joint.fixed
         # A reversed link undoes the rotation before undoing the translation.
         offsets[i] = sign * joint.offset
-        links[i] = rows[joint.parent], index, sign if joint.offset.any() else 0
+        shift = sign if joint.offset.any() and kind != _PRISMATIC else 0
+        links[i] = rows[joint.parent], kind, joint.coordinates.start, joint.speeds.start, shift
 
     def motions(y):
-        poses = _traverse(y, n, origins, initial, links, offsets, rotations, axes)
+        positions, quaternions = origins, initial
+        if floating:
+            positions, quaternions = origins.copy(), initial.copy()
+            for i, coords, name in floating:
+                q = y[coords]
+                positions[i] = q[:3]
+                quaternions[i] = _unit(q[3:], name)
+        poses = _traverse(np.ascontiguousarray(y), positions, quaternions, root_rates,
+                          identity, links, offsets, rotations, axes)
         return {node: Motion(*pose) for node, pose in zip(nodes, poses, strict=True)}
 
     return motions
 
 
 @_kernel
-def _traverse(y, n, origins, initial, links, offsets, rotations, axes):
-    # Only revolute joints have states here. Each angle and rate occupy the
-    # same index in the position and velocity halves of y.
+def _traverse(y, origins, initial, root_rates, identity, links, offsets, rotations, axes):
+    # A floating base has seven coordinates but just six speeds.
+    n = len(identity)
+    u = y[-n:]
     zero = np.zeros((3, n))
     rest = np.zeros(3)
-    poses = [(origins[i], initial[i], zero, zero, rest, rest, rest) for i in range(len(origins))]
+    poses = []
+    for i in range(len(origins)):
+        k = root_rates[i]
+        if k < 0:
+            poses.append((origins[i], initial[i], zero, zero, rest, rest, rest))
+        else:
+            poses.append((origins[i], initial[i], identity[k:k+3], identity[k+3:k+6], u[k+3:k+6], rest, rest))
     for i in range(len(links)):
-        parent, index, shift = links[i]
+        parent, kind, coord, index, shift = links[i]
         pos, quat, linear, angular, omega, bias, alpha = poses[parent]
         if shift > 0:
             pos, linear, bias = _translate(pos, quat, linear, angular, omega, bias, alpha,
                                            offsets[i], None, None, None)
-        if index >= 0:
+        if kind == _PRISMATIC:
+            offset = offsets[i] + y[coord] * axes[i]
+            pos, linear, bias = _translate(pos, quat, linear, angular, omega, bias, alpha,
+                                           offset, slice(index, index+1), axes[i:i+1], u[index:index+1])
+        elif kind == _REVOLUTE:
             direction = _rotation(quat) @ axes[i]
             angular = angular.copy()
             angular[:, index] += direction
-            relative = direction * y[n + index]
+            relative = direction * u[index]
             alpha = alpha + _skew(omega) @ relative
             omega = omega + relative
-            quat = _product(quat, _axis_angle(axes[i], y[index]))
-        elif index == _ROTATION:
+            quat = _product(quat, _axis_angle(axes[i], y[coord]))
+        elif kind == _ROTATION:
             quat = _product(quat, rotations[i])
         if shift < 0:
             pos, linear, bias = _translate(pos, quat, linear, angular, omega, bias, alpha,

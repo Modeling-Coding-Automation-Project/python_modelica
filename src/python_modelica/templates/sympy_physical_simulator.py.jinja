@@ -32,16 +32,45 @@ from src.python_modelica.blocks.diode import {{ diode_functions | join(', ') }}
 {% if radiation %}
 from src.python_modelica.blocks.radiation import radiation_temperatures
 {% endif %}
+{% if two_phase_fluid %}
+from src.python_modelica.blocks.two_phase_flow import two_phase_functions
+{% endif %}
+{% if thermal_liquid_args %}
+from src.python_modelica.blocks.thermal_liquid import ThermalLiquidNetwork
+{% endif %}
+{% if liquid_pressures %}
+from src.python_modelica.blocks.liquid_flow import liquid_functions
+{% elif liquid %}
+from src.python_modelica.blocks.liquid_flow import liquid_balance, liquid_flow
+{% endif %}
 {% if controller %}
 from src.python_modelica.simulations.controller import ControllerRuntime
 {% endif %}
 {% if multibody %}
 from src.python_modelica.simulations.spatial import generated_load
 {% endif %}
+{% if kernels %}
+from src.python_modelica.simulations.acceleration import generated_kernel
+{% endif %}
 from src.python_modelica.simulations.simulator import PhysicalSimulator, show_final{% if adaptive %}, AdaptiveIntegrator{% elif states %}, {{ method }}{% endif %}
 
 
 
+{% if liquid_pressures %}
+isothermal_liquid, liquid_flow, liquid_balance = liquid_functions({{ isothermal_liquid }})
+
+
+{% endif %}
+{% if thermal_liquid_args %}
+thermal_liquid = ThermalLiquidNetwork{{ thermal_liquid_args }}
+
+
+{% endif %}
+{% if two_phase_fluid %}
+two_phase_network, two_phase_receiver = two_phase_functions({{ two_phase_fluid }})
+
+
+{% endif %}
 {% for name, rows, function, value in spatial if function %}
 # {{ name }} — local Newton-Euler load at the frame origin.
 @generated_load
@@ -49,7 +78,62 @@ from src.python_modelica.simulations.simulator import PhysicalSimulator, show_fi
 
 
 {% endfor %}
+{% for name, kernel in kernels.items() %}
+{% set group = rk4_groups.get(name) %}
+@generated_kernel
+def _jit{{ name }}({% if kernel.stage %}t, y, {% endif %}p{% if group %}, full=None{% endif %}):
+{% if group %}
+    if full is not None:
+        # Replace the integrated group's entries, keeping external inputs fixed.
+{% for index in group %}
+        full[{{ index }}] = y[{{ loop.index0 }}]
+{% endfor %}
+        y = full
+{% endif %}
+{% for target, expr in kernel.temps %}
+    {{ target }} = {{ expr }}
+{% endfor %}
+{% if kernel.stage %}
+    return np.array([
+{% for expr in kernel.formulas %}
+        {{ expr }},
+{% endfor %}
+    ], dtype=np.float64)
+{% else %}
+    return (
+{% for expr in kernel.formulas %}
+        float({{ expr }}),
+{% endfor %}
+    )
+{% endif %}
+
+
+{% endfor %}
+{% for name, group in rk4_groups.items() %}
+@generated_kernel
+def _jit_rk4{{ name }}(t, y, end, full, p{% if kernels[name].varying_inputs %}, middle, last{% endif %}):
+{% if kernels[name].varying_inputs %}
+    return rk4(_jit{{ name }}, t, y, end,
+               (p,{% if group %} full{% endif %}), (middle,{% if group %} full{% endif %}), (last,{% if group %} full{% endif %}))
+{% else %}
+    args = (p,{% if group %} full{% endif %})
+    return rk4(_jit{{ name }}, t, y, end, args, args, args)
+{% endif %}
+
+
+{% endfor %}
+{% macro inputs(name, indent="        ") -%}
+(
+{% for expr in kernels[name].inputs %}
+{{ indent }}    {{ expr }},  # p[{{ loop.index0 }}]
+{% endfor %}
+{{ indent }})
+{%- endmacro %}
 class SympyPhysicalSimulator(PhysicalSimulator):
+{% if liquid_pressures %}
+    _liquid = isothermal_liquid
+    _liquid_pressures = {{ liquid_pressures }}
+{% endif %}
 {% if states %}
     state_names = {{ state_names }}
 {% endif %}
@@ -78,8 +162,17 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% if interface_coordinates %}
     interface_coordinates = {{ interface_coordinates }}
 {% endif %}
-{% if rate_groups %}
-    rate_groups = {{ rate_groups }}
+{% if plan.groups %}
+    rate_groups = {{ plan.groups }}
+{% endif %}
+{% if plan.strides %}
+    rate_strides = {{ plan.strides }}
+{% endif %}
+{% if plan.pulses %}
+    pulse_groups = {{ plan.pulses }}
+{% endif %}
+{% if plan.motion_stride > 1 %}
+    motion_stride = {{ plan.motion_stride }}
 {% endif %}
 {% if fixed_zeros %}
     fixed_zeros = {{ fixed_zeros }}
@@ -125,6 +218,9 @@ class SympyPhysicalSimulator(PhysicalSimulator):
         controller = ControllerRuntime(
             PROJECT, reads={{ controller.reads }},
             targets={{ controller.targets }}, period={{ controller_time_step }},
+{% if two_phase_fluid %}
+            two_phase_fluid={{ two_phase_fluid }},
+{% endif %}
 {% if required_nonzero %}
             required_nonzero={{ required_nonzero }},
 {% endif %}
@@ -134,6 +230,9 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% if delays %}
 
     def _delay_inputs(self):
+{% if "_delay" in kernels %}
+        return _jit_delay({{ inputs("_delay") }})
+{% else %}
 {% for target, expr in delay_temps %}
         {{ target }} = {{ expr }}
 {% endfor %}
@@ -143,10 +242,14 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% endfor %}
         )
 {% endif %}
+{% endif %}
 {% if interface_values %}
 
     def _interface_data(self, t, y):
         # Each row: position, speed, effort at zero transfer, transfer coefficients.
+{% if "_interface" in kernels %}
+        return _jit_interface(t, np.asarray(y, dtype=float), {{ inputs("_interface") }})
+{% else %}
 {% for target, expr in interface_temps %}
         {{ target }} = {{ expr }}
 {% endfor %}
@@ -156,10 +259,14 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% endfor %}
         ], dtype=float)
 {% endif %}
+{% endif %}
 {% if states %}
 {% for method_name, temps, expressions in rate_functions %}
 
     def {{ method_name }}(self, t, y, levels=()):
+{% if method_name in kernels %}
+        return _jit{{ method_name }}(t, y, {{ inputs(method_name) }})
+{% else %}
 {% for target, expr in temps %}
         {{ target }} = {{ expr }}
 {% endfor %}
@@ -168,16 +275,54 @@ class SympyPhysicalSimulator(PhysicalSimulator):
             {{ expr }},
 {% endfor %}
         ], dtype=float)
+{% endif %}
+{% if method_name in rk4_groups %}
+
+    def _step{{ method_name }}(self, t, y, end, full, levels_at=None):
+{% if kernels[method_name].varying_inputs %}
+        def inputs_at(t):
+            levels = levels_at(t) if levels_at is not None else ()
+            return {{ inputs(method_name, "            ") }}
+
+        return _jit_rk4{{ method_name }}(t, y, end, full, inputs_at(t),
+                                  inputs_at(t + (end - t) / 2), inputs_at(end))
+{% else %}
+        return _jit_rk4{{ method_name }}(t, y, end, full, {{ inputs(method_name) }})
+{% endif %}
+{% endif %}
 {% endfor %}
+{% if rk4_groups %}
+
+    _rk4_steps = (
+{% for method_name, _, _ in rate_functions if not plan.groups or method_name != "_rates" %}
+        {{ "_step" ~ method_name if method_name in rk4_groups else "None" }},
+{% endfor %}
+    )
+{% endif %}
 {% endif %}
 {% if output_names and not phasor_frequency %}
 
     def _update_outputs(self):
-{% for target, expr in output_temps %}
-        {{ target }} = {{ expr }}
+{% for stride, temps, outputs in output_groups %}
+{% if stride > 1 %}
+        if self._output_due({{ stride }}):
+{% endif %}
+{% set indent = "            " if stride > 1 else "        " %}
+{% set name = "_outputs_" ~ stride %}
+{% if name in kernels %}
+{{ indent }}(
+{% for target, expr in outputs %}
+{{ indent }}    {{ target }},
+{% endfor %}
+{{ indent }}) = _jit{{ name }}({{ inputs(name, indent) }})
+{% else %}
+{% for target, expr in temps %}
+{{ indent }}{{ target }} = {{ expr }}
 {% endfor %}
 {% for target, expr in outputs %}
-        {{ target }} = float({{ expr }})
+{{ indent }}{{ target }} = float({{ expr }})
+{% endfor %}
+{% endif %}
 {% endfor %}
 {% endif %}
 {% if namespaces %}

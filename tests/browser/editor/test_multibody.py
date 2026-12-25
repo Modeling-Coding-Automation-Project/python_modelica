@@ -31,7 +31,7 @@ def test_multibody_categories_and_shape_properties(page, server):
     expect(root.locator("[data-category]")).to_have_text(
         ["駆動源 Sources", "ジョイント Joints", "固定変換 Transforms", "ボディ Body", "接触力 Contact Forces"])
     expect(root.locator(".tile")).to_have_text([
-        "力源", "トルク源", "並進ジョイント", "回転ジョイント", "円筒ジョイント", "ユニバーサルジョイント",
+        "力源", "トルク源", "プロペラ力", "並進ジョイント", "回転ジョイント", "円筒ジョイント", "ユニバーサルジョイント",
         "平面ジョイント", "球面ジョイント", "固定並進", "固定回転", "ボディ", "固定", "接触力",
     ])
     expect(page.locator("#mechanism-link")).to_have_attribute("href", server[3])
@@ -77,7 +77,7 @@ def test_multibody_categories_and_shape_properties(page, server):
     expect(page.locator("#inspector")).to_contain_text("Enter angular velocity in deg/s")
     expect(page.locator("[data-read=q]")).to_be_checked()
     expect(root.locator(".tile")).to_have_text([
-        "World Force", "World Torque", "Prismatic Joint", "Revolute Joint", "Cylindrical Joint",
+        "World Force", "World Torque", "Propeller Force", "Prismatic Joint", "Revolute Joint", "Cylindrical Joint",
         "Universal Joint", "Planar Joint", "Spherical Joint", "Fixed Translation", "Fixed Rotation",
         "Body", "Fixed", "Contact Force",
     ])
@@ -98,6 +98,52 @@ def test_multibody_categories_and_shape_properties(page, server):
     assert p["shape"] == 1 and p["I_32"] == -0.01
     assert [p["r_CM_" + axis] for axis in "xyz"] == [2, 0.4, 3]
     assert [p[key] for key in ("red", "green", "blue")] == [255, 136, 170]
+
+
+def test_propeller_force_ports_properties_and_waveforms(page, place, server):
+    page.fill("[data-setting=end_time]", "0.01")
+    source = place("AngularVelocitySource", 125, 150, rotate=True)
+    page.fill("[data-param=w0]", "360")
+    reference = place("RotationalReference", 125, 400)
+    body = place("Body", 620, 150)
+    page.select_option("[data-param=shape]", "1")
+    fixed = place("Fixed", 340, 460)
+    mount = place("FixedTranslation", 550, 460)
+    page.fill("[data-param=offset_z]", "0.2")
+    fixed.locator("[data-pin=frame_b]").drag_to(mount.locator("[data-pin=frame_a]"))
+    prop = place("PropellerForce", 330, 250)
+    expect(prop.locator("[data-pin][data-domain=rotational] .pin-label")).to_have_text(["p", "n"])
+    expect(prop.locator("[data-pin][data-domain=multibody] .pin-label")).to_have_text(["B", "A"])
+    expect(page.locator("[data-write]")).to_have_count(0)
+    expect(page.locator("[data-param^=offset_]")).to_have_count(0)
+    expect(page.locator("#inspector")).to_contain_text("固定並進")
+    expect(page.locator("[data-param=rho] + span")).to_have_text("kg/m³")
+    for key, value in [("CT", "0.2"), ("CQ", "0.02"), ("rho", "1.2"),
+                       ("timeConstant", "0.001"), ("delaySteps", "1")]:
+        page.fill(f"[data-param={key}]", value)
+    for key in ("phi", "w", "tau", "D", "T", "Q"):
+        page.check(f"[data-read={key}]")
+    for key, other, other_key in [
+        ("p", source, "p"), ("n", reference, "p"), ("frame_a", mount, "frame_b"), ("frame_b", body, "frame_a"),
+    ]:
+        prop.locator(f"[data-pin={key}]").drag_to(other.locator(f"[data-pin={other_key}]"))
+    source.locator("[data-pin=n]").drag_to(reference.locator("[data-pin=p]"))
+    page.click("#run")
+    page.fill("#dirname", "propeller")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "propeller/result.npz", allow_pickle=False) as result:
+        np.testing.assert_allclose(result["Body1_z"], .2)
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    block = viewer.locator('#list [data-block="PropellerForce1"]')
+    for key, label in [("D", "プロペラ直径 [m]"), ("T", "推力 [N]"), ("Q", "反トルク [N·m]")]:
+        row = block.locator(f'.signal:has(input[value="PropellerForce1_{key}"])')
+        expect(row.locator("small")).to_have_text(label)
+    filter_quantity(viewer, "f")
+    expect(block.locator(".signal:visible small")).to_have_text("推力 [N]")
+    viewer.close()
 
 
 def test_joint_transform_and_contact_fields(page, server):

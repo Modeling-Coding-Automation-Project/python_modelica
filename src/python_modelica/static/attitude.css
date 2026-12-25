@@ -1,11 +1,11 @@
 #inspector .quaternion:has(#edit-attitude) { grid-template-columns: 1fr; gap: 5px }
 #inspector .quaternion:has(#edit-attitude) label { display: flex; align-items: center; gap: 10px }
 #inspector .quaternion:has(#edit-attitude) .input {
-  background: var(--canvas); color: #475974; font-size: 13px; font-variant-numeric: tabular-nums;
+  background: var(--canvas); color: light-dark(#475974, var(--control)); font-size: 13px; font-variant-numeric: tabular-nums;
   height: 29px; margin: 0;
 }
 #edit-attitude {
-  grid-column: 1/-1; height: 34px; margin-top: 3px; color: #1f54c9; border-color: #c3d5fb; background: #f5f9ff;
+  grid-column: 1/-1; height: 34px; margin-top: 3px; color: light-dark(#1f54c9, var(--accent)); border-color: light-dark(#c3d5fb, var(--edge)); background: light-dark(#f5f9ff, var(--raised));
 }
 #edit-attitude:hover, .attitude-actions button:hover:not(:disabled) { background: var(--soft); border-color: #91aff4 }
 dialog:has(#attitude) { width: min(906px, 96vw); padding: 22px 26px }
@@ -13,38 +13,38 @@ dialog:has(#attitude) .dialog-heading { margin-bottom: 20px; gap: 16px }
 dialog:has(#attitude) h2 { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
 #attitude { display: grid; grid-template-columns: minmax(340px, .93fr) 1.07fr; gap: 24px }
 .attitude-controls { display: flex; flex-direction: column; min-width: 0 }
-.attitude-controls label, .attitude-result h3 { color: #425571; font-size: 13px; font-weight: 600 }
-.attitude-controls .input { margin-top: 6px; color: #1e2a42; font-weight: 400 }
+.attitude-controls label, .attitude-result h3 { color: light-dark(#425571, var(--control)); font-size: 13px; font-weight: 600 }
+.attitude-controls .input { margin-top: 6px; color: light-dark(#1e2a42, var(--ink)); font-weight: 400 }
 .attitude-controls p { margin: 9px 0 17px; font-size: 12px; line-height: 1.6; color: var(--muted) }
 .angles, .attitude-actions { display: grid; grid-auto-columns: minmax(0, 1fr); grid-auto-flow: column; gap: 10px }
 .angles label { font-size: 12px; font-weight: 500; min-width: 0 }
 [data-mode=axis] .angles { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(110px, 1.5fr) }
 [data-mode=quaternion] .angles { grid-template-columns: 1fr 1fr; grid-auto-flow: row }
 .attitude-actions { margin: 19px 0 }
-.attitude-actions button { padding: 0 5px; border-color: #c3d5fb; color: #1f54c9; background: #f5f9ff; font-weight: 600 }
+.attitude-actions button { padding: 0 5px; border-color: light-dark(#c3d5fb, var(--edge)); color: light-dark(#1f54c9, var(--accent)); background: light-dark(#f5f9ff, var(--raised)); font-weight: 600 }
 #attitude-note, #attitude-error { margin: -10px 0 12px }
-#attitude-note.pending { color: #1f54c9 }
-#attitude-error { color: #b5213b }
+#attitude-note.pending { color: light-dark(#1f54c9, var(--accent)) }
+#attitude-error { color: light-dark(#b5213b, #ff94a6) }
 .attitude-result { border-top: 1px solid var(--line); padding-top: 18px; margin-top: auto }
 .attitude-result dl { margin: 10px 0 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px }
 .attitude-result dl div {
   display: flex; align-items: center; justify-content: space-between; background: var(--canvas); border-radius: 6px;
   padding: 9px 11px; border: 1px solid var(--line); font: 13px/1.4 ui-monospace, monospace; user-select: text;
 }
-.attitude-result dt { color: #5a6f90 }
-.attitude-result dd { margin: 0; color: #15325f }
+.attitude-result dt { color: light-dark(#5a6f90, var(--muted)) }
+.attitude-result dd { margin: 0; color: light-dark(#15325f, var(--ink)) }
 .attitude-view {
-  position: relative; min-height: 360px; border-radius: 10px; border: 1px solid #d7e2f0;
-  background: radial-gradient(#dbe4f2 .8px, transparent 1px) center / 18px 18px, linear-gradient(#f7faff, #f3f7fc);
+  position: relative; min-height: 360px; border-radius: 10px; border: 1px solid light-dark(#d7e2f0, var(--line));
+  background: radial-gradient(light-dark(#dbe4f2, var(--dots)) .8px, transparent 1px) center / 18px 18px, linear-gradient(light-dark(#f7faff, var(--canvas)), light-dark(#f3f7fc, var(--surface)));
 }
 .attitude-legend, .attitude-view p, .attitude-legend span {
-  display: flex; align-items: center; gap: 7px; font-size: 12px; color: #455b7b;
+  display: flex; align-items: center; gap: 7px; font-size: 12px; color: light-dark(#455b7b, var(--control));
 }
 .attitude-legend, .attitude-view p { position: absolute; left: 15px; pointer-events: none }
 .attitude-legend { top: 13px; gap: 18px }
 #attitude-reset-view {
   position: absolute; top: 8px; right: 10px; height: 28px; padding: 0 9px; gap: 5px;
-  background: white; border: 1px solid var(--edge); color: #425571; font-size: 12px;
+  background: var(--surface); border: 1px solid var(--edge); color: light-dark(#425571, var(--control)); font-size: 12px;
 }
 #attitude-reset-view .icon { width: 15px; height: 15px }
 #attitude-reset-view:hover { color: var(--blue); background: var(--soft); border-color: #91aff4 }
@@ -55,10 +55,14 @@ dialog:has(#attitude) h2 { display: block; overflow: hidden; white-space: nowrap
 .attitude-view p { bottom: 13px; color: var(--muted) }
 .attitude-view p .icon { width: 15px; height: 15px }
 .attitude-scene { position: absolute; inset: 38px 0 0 }
+#attitude-status {
+  position: absolute; inset: 40% 12% auto; color: var(--muted); font-size: 13px;
+  text-align: center; overflow-wrap: anywhere; pointer-events: none;
+}
 #attitude-preview { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab }
 #attitude-preview:active { cursor: grabbing }
 .attitude-buttons { margin-top: 21px; padding-top: 18px; border-top: 1px solid var(--line) }
-#attitude-reset { margin-right: auto; border: 0; color: #425571; padding: 0 8px; gap: 6px }
+#attitude-reset { margin-right: auto; border: 0; color: light-dark(#425571, var(--control)); padding: 0 8px; gap: 6px }
 @media (max-width: 770px) {
   dialog:has(#attitude) { width: min(490px, 96vw); padding: 16px; max-height: 96dvh }
   #attitude { grid-template-columns: minmax(0, 1fr); gap: 14px }
@@ -69,7 +73,7 @@ dialog:has(#attitude) h2 { display: block; overflow: hidden; white-space: nowrap
   .angles, .attitude-actions, .attitude-buttons { gap: 6px }
   .attitude-actions button, .attitude-buttons button, #attitude-reset { padding-inline: 6px; font-size: 12px }
   .attitude-buttons .primary { min-width: 64px }
-  .attitude-buttons { position: sticky; bottom: -16px; margin-top: 14px; padding: 11px 0; background: white }
+  .attitude-buttons { position: sticky; bottom: -16px; margin-top: 14px; padding: 11px 0; background: var(--surface) }
 }
 @media (max-width: 380px) {
   .attitude-legend { left: 8px; gap: 8px }

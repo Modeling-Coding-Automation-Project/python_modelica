@@ -1,5 +1,5 @@
 import { onLanguageChange, t } from './i18n.js';
-import { sourceColors } from './mechanism-render.js';
+import { darkMarkers, lightMarkers } from './mechanism-render.js';
 import type { Body, Joint, MarkerPose, Pose, Scene, Source } from './mechanism-scene.js';
 import { SubsystemNode, subsystemTree } from './subsystem-tree.js';
 import { $, escape, icon } from './ui.js';
@@ -22,7 +22,8 @@ const format = (n: number) => Math.abs(n) >= 1e5 || (n !== 0 && Math.abs(n) < 0.
 function symbol(part: Part) {
   if ('vector' in part) {
     const glyph = part.type === 'WorldForce' ? 'up' : 'rotate';
-    return `<i class="source-symbol" style="color:${sourceColors[part.type]}">${icon(glyph)}</i>`;
+    const color = `light-dark(${lightMarkers[part.type]}, ${darkMarkers[part.type]})`;
+    return `<i class="source-symbol" style="color:${color}">${icon(glyph)}</i>`;
   }
   return 'color' in part
     ? `<i class="swatch" style="background:rgb(${part.color.join(',')})"></i>`
@@ -56,7 +57,8 @@ function branches(node: SubsystemNode<Part>, collapsed: Set<string>): string {
 
 function details(part: Part, current: boolean) {
   const name = escape(part.name);
-  const description = 'size' in part ? part.size.join(' × ') + ' m' : 'frame_b';
+  const description = 'size' in part
+    ? part.size.map(n => part.shape === 'import' ? +n.toPrecision(5) : n).join(' × ') + ' m' : 'frame_b';
   const source = 'vector' in part;
   const quantity = source ? (part.type === 'WorldForce' ? 'mechanism.force' : 'mechanism.torque') : 'mechanism.quaternion';
   return `<article class="part-pose" ${current ? 'id="pose" aria-current="true"' : ''}>
@@ -109,6 +111,7 @@ export class PartsPane {
     // Details are shown in reverse selection order. Put new bodies below any
     // existing selection, leaving previously hidden bodies unchecked on save.
     for (const body of [...bodies].reverse()) {
+      if (body.visible === false) continue;
       const previous = this.items.get(body.name);
       if (!keep || !previous || !('shape' in previous)) this.checked.add(body.name);
     }

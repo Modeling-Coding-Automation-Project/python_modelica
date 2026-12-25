@@ -2,6 +2,7 @@
 
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor, wait
+from copy import copy, deepcopy
 from dataclasses import dataclass
 from functools import cache
 import math
@@ -13,7 +14,7 @@ import numpy as np
 from ..blocks.multibody import QUATERNION, signal_keys
 from ..i18n import tr
 from .phasors import format_phasor
-from .pulse import advance_pulsed
+from .pulse import advance_pulsed, pulse_intervals
 from .settings import count_steps
 
 
@@ -21,12 +22,13 @@ def euler(rate, t, y, next_time):
     return y + (next_time - t) * rate(t, y)
 
 
-def rk4(rate, t, y, next_time):
+def rk4(rate, t, y, next_time, start_args=(), mid_args=(), end_args=()):
+    """Classical RK4 with optional stage inputs for generated numerical kernels."""
     h = next_time - t
-    k1 = rate(t, y)
-    k2 = rate(t + h / 2, y + h * k1 / 2)
-    k3 = rate(t + h / 2, y + h * k2 / 2)
-    k4 = rate(next_time, y + h * k3)
+    k1 = rate(t, y, *start_args)
+    k2 = rate(t + h / 2, y + h * k1 / 2, *mid_args)
+    k3 = rate(t + h / 2, y + h * k2 / 2, *mid_args)
+    k4 = rate(next_time, y + h * k3, *end_args)
     return y + h * (k1 + 2 * k2 + 2 * k3 + k4) / 6
 
 
@@ -108,11 +110,52 @@ class SampledDrive:
             self.target = self.delay.value
 
 
+class _RateWindow:
+    """Inputs seen by a slow scalar solve over a number of base ticks."""
+
+    def __init__(self, simulator, state):
+        # Capture controller parameters at the left endpoint. A write at a
+        # later tick must not act retroactively over the whole slow interval.
+        self.view = copy(simulator)
+        if simulator._controller and hasattr(simulator, "components"):
+            self.view.components = deepcopy(simulator.components)
+        self.initial = state
+        self.state_sum = np.zeros_like(state) if simulator.rate_groups else None
+        self.delayed = np.zeros(len(simulator._delays))
+        self.impulse = np.zeros(len(simulator._motor_drives))
+        self.speed = np.zeros_like(self.impulse)
+
+    def add(self, simulator, state, dt):
+        if self.state_sum is not None:
+            self.state_sum += state * dt
+        for i, line in enumerate(simulator._delays):
+            self.delayed[i] += line.motion(dt)[0]
+        for i, line in enumerate(simulator._motor_drives):
+            self.impulse[i] += line.motion(dt)[0]
+            self.speed[i] += simulator._motor_speed[i] * dt
+
+    def inputs(self, end, indices):
+        # External states (e.g. filtered heating power) are sampled and
+        # averaged. The integrated group's own states start at their exact
+        # accepted values, including any corrections from the spatial solve.
+        duration = end - self.view.time
+        state = self.initial
+        if indices is not None:
+            state = self.state_sum / duration
+            state[indices] = self.initial[indices]
+        if self.delayed.size:
+            self.view._mean_delays = self.delayed / duration
+        if self.impulse.size:
+            self.view._motor_speed = self.speed / duration
+            self.view._mean_torques = self.impulse / duration
+        return self.view, state
+
+
 @cache
 def _workers():
     # Share workers across ticks and model instances. No threads are created
     # for a sequential run or a model without a separable boundary.
-    return ThreadPoolExecutor(max_workers=2, thread_name_prefix="modelica")
+    return ThreadPoolExecutor(max_workers=8, thread_name_prefix="modelica")
 
 
 class PhysicalSimulator:
@@ -125,13 +168,21 @@ class PhysicalSimulator:
     # The slope of a triangle has a fixed duty of 0.5.
     pulse_names: tuple[tuple[str] | tuple[str, str | float] | tuple[str, str, str], ...] = ()
     fixed_zeros: tuple[str, ...] = ()
-    delays: tuple[tuple[str, int], ...] = ()
+    delays: tuple[tuple[int, float], ...] = ()  # (base steps, time constant in seconds)
     motor_specs: tuple[tuple[str, int, float, float], ...] = ()
     rate_groups: tuple[tuple[int, ...], ...] = ()
+    _rk4_steps = ()  # Generated whole-step functions, or None per unsupported group.
+    rate_strides: tuple[int, ...] = ()
+    pulse_groups: tuple[bool, ...] = ()
+    motion_stride: int = 1
+    _mean_torques = None
+    _mean_delays = None
     output_interval: float | None = None
     phasor_frequency: float | None = None
     _mechanism = None
     _coupling = None
+    _liquid_pressures = ()
+    _simulation_warning = None
 
     def _init_multibody(self, parts, *, gravity, method, coefficients):
         from .multibody import MultibodySystem
@@ -195,14 +246,12 @@ class PhysicalSimulator:
         self._controller = controller
         self._motor_drives = [SampledDrive(steps, tau) for _, steps, tau, _ in self.motor_specs]
         self._motor_speed = [0.] * len(self.motor_specs)
-        self._delays = [(target, StepDelay(steps)) for target, steps in self.delays]
-        for target, delay in self._delays:
-            setattr(self, target, delay.value)
+        self._delays = [SampledDrive(steps, tau) for steps, tau in self.delays]
         if multibody is not None:
             self._init_multibody(**multibody)
         self._groups = tuple(self._independent_groups())
         # Run one solve on the caller thread. Additional groups can use workers.
-        jobs = len(self._groups) + int(self._coupling is not None)
+        jobs = len(self._groups) + int(self._mechanism is not None)
         self._parallel = jobs > 1 and os.environ.get("PYTHON_MODELICA_PARALLEL") == "1"
         self.variable_names = self.state_names + self.output_names
         if controller is not None:
@@ -212,13 +261,23 @@ class PhysicalSimulator:
         self._sample()
 
     def _motor_torque(self, index, t):
+        if self._mean_torques is not None:
+            return self._mean_torques[index]
         return self._motor_drives[index].value(t - self.time)
+
+    def _delay_value(self, index, t):
+        if self._mean_delays is not None:
+            return self._mean_delays[index]
+        return self._delays[index].value(t - self.time)
 
     def _set_grid(self):
         self.step_count = count_steps(self.time, self.end_time, self.time_step)
         self._grid = self.time_step, self.end_time
         self._start = self.time
         self._index = 0
+        self._windows = {}
+        self._motion_time = self.time
+        self._load_integrals = {}
         if self._controller is not None:
             self._controller.set_grid(self._start, self.time_step, self.end_time)
 
@@ -235,12 +294,17 @@ class PhysicalSimulator:
             if self._index == 0 and not all(math.isfinite(abs(getattr(self, name))) for name in self.output_names):
                 raise FloatingPointError(tr("server.nonfiniteResult"))
             return
-        if self._coupling:
-            self._coupling.sample(self)
-        if self._mechanism is not None:
+        if self._mechanism is not None and self._motion_time == self.time:
+            if self._coupling:
+                self._coupling.sample(self)
             for name, value in self._mechanism.observations().items():
                 setattr(self, name, value)
         self._update_outputs()
+        if self._liquid_pressures and self._simulation_warning is None:
+            # Check converged pressures, never the trial values visited by
+            # the nonlinear solver or an interpolated logging sample.
+            lowest = min(getattr(self, key) for key in self._liquid_pressures)
+            self._simulation_warning = self._liquid.check_pressure(lowest)
         if self.motor_specs:
             speeds = [getattr(self, name + "_w") for name, *_ in self.motor_specs]
             if speeds != self._motor_speed:
@@ -254,6 +318,8 @@ class PhysicalSimulator:
         if self._controller is not None and self._controller.apply(self, self._index):
             # Record the algebraic response to the new inputs at this same time.
             self._refresh()
+        if self._coupling and self._motion_time != self.time:
+            self._coupling.sample_inputs(self)
         for (name, _, _, k), drive in zip(self.motor_specs, self._motor_drives, strict=True):
             drive.set_input(getattr(self, name + "_k", k) * getattr(self, name + "_i"))
 
@@ -271,17 +337,17 @@ class PhysicalSimulator:
         if any(getattr(self, name) != 0 for name in self.fixed_zeros):
             raise ValueError(tr("server.regenerate"))
         next_time = self.next_time
-        delay_inputs = self._delay_inputs() if self._delays else ()
+        if self._delays:
+            for line, sample in zip(self._delays, self._delay_inputs(), strict=True):
+                line.set_input(sample)
         self._advance(next_time, samples)
         if samples is not None:
             samples.record()
         for drive in self._motor_drives:
             drive.advance(next_time - self.time)
-        # Hold the old output throughout all integration stages. The input was
-        # sampled at the start of the interval, after the controller's writes.
-        for (target, delay), sample in zip(self._delays, delay_inputs, strict=True):
-            delay.advance(sample)
-            setattr(self, target, delay.value)
+        # Commit history once, regardless of how many trial stages were used.
+        for line in self._delays:
+            line.advance(next_time - self.time)
         self.time = next_time
         self._index += 1
         self._sample()
@@ -296,55 +362,133 @@ class PhysicalSimulator:
             if not indices or (coupling and coupling.separate and coupling.returned.issuperset(indices)):
                 continue
             keys = tuple(self.state_names[j] for j in indices)
-            yield (keys, list(indices) if self.rate_groups else None, i)
+            stride = self.rate_strides[i] if self.rate_strides else 1
+            speeds = []
+            if coupling and coupling.separate and stride == self.motion_stride:
+                speeds = [k for k, j in enumerate(indices) if j in coupling.returned_speeds]
+            yield (keys, list(indices) if self.rate_groups else None, i, speeds)
 
     def _scalar_step(self, y, end, group, samples):
-        _, indices, i = group
-        if indices is None:
+        _, indices, i, speeds = group
+        pulses = self._pulse_values() if not self.pulse_groups or self.pulse_groups[i] else ()
+        # Each group owns its trial state. Never write into another job's snapshot.
+        full = None
+        if indices is not None:
+            full, y = y.copy(), y[indices]
+        if not speeds and samples is None and self._rk4_steps and (step := self._rk4_steps[i]):
+            with np.errstate(over="raise", invalid="raise", divide="raise"):
+                if not pulses:
+                    return step(self, self.time, y, end, full)
+                for start, stop, levels_at in pulse_intervals(self.time, end, pulses):
+                    y = step(self, start, y, stop, full, levels_at)
+                return y
+        if indices is None and not speeds:
             rate = self._rates
         else:
-            evaluate = getattr(self, f"_rates_{i}")
-            full = y.copy()
+            evaluate = self._rates if indices is None else getattr(self, f"_rates_{i}")
+            acceleration = None
 
             def rate(t, stage, levels=()):
-                full[indices] = stage
-                return evaluate(t, full, levels)
+                nonlocal acceleration
+                if indices is not None:
+                    full[indices] = stage
+                    stage = full
+                result = evaluate(t, stage, levels)
+                if speeds:
+                    # The spatial reaction is valid only at the first stage.
+                    # Predict shaft motion with that acceleration until the
+                    # spatial solve returns the actual position and velocity.
+                    if acceleration is None:
+                        acceleration = result[speeds]
+                    else:
+                        result[speeds] = acceleration
+                return result
 
-            y = y[indices]
         integrate = self._integrate
         if samples is not None:
             integrate = samples.scalar(integrate, indices)
         with np.errstate(over="raise", invalid="raise", divide="raise"):
-            pulses = self._pulse_values()
             if pulses:
                 return advance_pulsed(integrate, rate, self.time, y, end, pulses)
             return integrate(rate, self.time, y, end)
 
-    def _advance(self, end, samples):
-        # Each job reads the same start-of-step state. No controller writes
-        # or delay updates may race with a trial stage, even on solver failure.
-        if self._groups:
-            y = np.array([getattr(self, key) for key in self.state_names], dtype=float)
+    def _due(self, stride):
+        return (self._index + 1) % stride == 0 or self._index + 1 == self.step_count
+
+    def _output_due(self, stride):
+        """Only refresh slow outputs at accepted ticks, never on a logging view."""
+        return (stride == 1 or self._index == self.step_count
+                or (self._index % stride == 0 and self.time == self._start + self._index * self.time_step))
+
+    def _scalar_jobs(self, end, samples):
+        if not self._groups:
+            return []
+        state = np.array([getattr(self, key) for key in self.state_names], dtype=float)
         jobs = []
-        if self._parallel:
-            background = self._groups if self._coupling else self._groups[:-1]
-            jobs = [_workers().submit(self._scalar_step, y, end, group, samples) for group in background]
-        try:
+        for group in self._groups:
+            _, indices, i, _ = group
+            stride = self.rate_strides[i] if self.rate_strides else 1
+            if stride == 1:
+                jobs.append((self, state, group, samples))
+                continue
+            if i not in self._windows:
+                self._windows[i] = _RateWindow(self, state)
+            window = self._windows[i]
+            window.add(self, state, end - self.time)
+            if self._due(stride):
+                del self._windows[i]
+                view, initial = window.inputs(end, indices)
+                jobs.append((view, initial, group, None))
+        return jobs
+
+    def _advance_motion(self, end, samples, due):
+        if self.motion_stride == 1:
             if self._coupling:
                 self._coupling.step(self, end, samples)
-            elif self._mechanism is not None:
+            else:
                 loads = {key: getattr(self, key) for key in self._loads}
                 method = self._motion_method if samples is None else samples.spatial(self._motion_method)
                 self._mechanism.step(end - self.time, method, loads)
-            results = [self._scalar_step(y, end, group, samples) for group in self._groups[len(jobs):]]
+        else:
+            dt = end - self.time
+            for key in self._loads:
+                self._load_integrals[key] = self._load_integrals.get(key, 0.) + getattr(self, key) * dt
+            duration = end - self._motion_time if due else None
+            loads = {key: value / duration for key, value in self._load_integrals.items()} if duration else {}
+            if self._coupling:
+                self._coupling.accumulate(dt, duration, self._motion_method, loads)
+            elif duration:
+                self._mechanism.step(duration, self._motion_method, loads)
+            if duration is None:
+                return
+            self._load_integrals.clear()
+        self._motion_time = end
+
+    def _advance(self, end, samples):
+        # Each job reads the same start-of-step state. No controller writes
+        # or delay updates may race with a trial stage, even on solver failure.
+        active = self._scalar_jobs(end, samples)
+        motion_due = self._mechanism is not None and self._due(self.motion_stride)
+        jobs = []
+        try:
+            if self._parallel:
+                # Between spatial solves the caller only accumulates inputs
+                # and advances delays, so keep one scalar solve here as well.
+                background = active if motion_due else active[:-1]
+                for view, y, group, log in background:
+                    jobs.append(_workers().submit(view._scalar_step, y, end, group, log))
+            if self._mechanism is not None:
+                self._advance_motion(end, samples, motion_due)
+            results = [view._scalar_step(y, end, group, log) for view, y, group, log in active[len(jobs):]]
         finally:
             if jobs:
                 wait(jobs)
         values = [job.result() for job in jobs] + results
-        for (keys, _, _), group in zip(self._groups, values, strict=True):
-            for key, value in zip(keys, group, strict=True):
+        for (_, _, group, _), result in zip(active, values, strict=True):
+            keys, _, _, _ = group
+            for key, value in zip(keys, result, strict=True):
                 setattr(self, key, float(value))
-        if self._coupling and self._coupling.separate:
+        if self._coupling and self._coupling.separate and self._motion_time == end:
             self._coupling.return_motion(self, end)
 
 

@@ -3,13 +3,16 @@ import { Canvas, coordinates } from './canvas.js';
 import { activeConnections, connectedTerminals } from './connectivity.js';
 import { preview } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
+import { bindLiquids, concentrationBounds, editLiquid, isothermalLabel, liquidSettings } from './liquid-settings.js';
+import { caption, InputError, quantity, section, settingChoice, settingSelect } from './property-fields.js';
 import { validLibraryPath } from './subsystem-libraries.js';
 import {
-  baseDevice, blockNames, bodyShapes, hasHeatPort, isMultibodyInterface, isRLC, isThreePhaseMotor, isThreePhasePower,
-  multibodyKinds, parameterKey, signalLabel,
+  baseDevice, blockNames, bodyShapes, fluidTransferHint, hasHeatPort, isLiquid, isMultibodyInterface, isRLC,
+  isThreePhaseMotor, isThreePhasePower,
+  isThermalLiquid, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
 } from './symbols.js';
 import {
-  Block, catalog, config, displayQuantity, domain, domainCategories, Kind, labels, model, pinDomain, pins,
+  Block, catalog, config, displayQuantity, domain, Domain, domainCategories, Kind, labels, model, pinDomain, pins,
   propertyUnit, symbolDomain, Terminal, walk,
 } from './model.js';
 import { $, escape, icon, toast } from './ui.js';
@@ -52,10 +55,16 @@ const libraryRoots: Record<string, { id: string; icon: string; group: string }> 
   Thermal: { id: 'thermal', icon: 'thermometer', group: 'thermal-blocks' },
   Mechanics: { id: 'mechanics', icon: 'gear', group: 'mechanics-blocks' },
   MultiBody: { id: 'multibody', icon: 'box', group: 'multibody-blocks' },
+  IsothermalLiquid: { id: 'isothermal-liquid', icon: 'liquid', group: 'isothermal-liquid-blocks' },
+  ThermalLiquid: { id: 'thermal-liquid', icon: 'thermalLiquid', group: 'thermal-liquid-blocks' },
+  TwoPhaseFluid: { id: 'two-phase-fluid', icon: 'twoPhaseFluid', group: 'two-phase-fluid-blocks' },
   Blocks: { id: 'routing', icon: 'blocks', group: 'routing-blocks' },
 };
 
 function categoryKey(name: string, family: string) {
+  if (name === 'Sources' && ['IsothermalLiquid', 'ThermalLiquid', 'TwoPhaseFluid'].includes(family)) {
+    return 'editor.category.LiquidSources';
+  }
   if (family === 'MultiBody' && name === 'Sources') return 'editor.category.MechanicalSources';
   if (family === 'Mechanics' && (name === 'Components' || name === 'Sources')) return 'editor.category.Mechanical' + name;
   return 'editor.category.' + (family === 'Thermal' && name === 'Sources' ? 'ThermalSources' : name);
@@ -221,24 +230,6 @@ function initLibrary(view: Canvas) {
   };
 }
 
-// Translate labels in place so switching languages never blurs a draft value.
-function caption(key: string) {
-  return `<span data-i18n="${key}">${t(key)}</span>`;
-}
-
-function section(key: string, body: string) {
-  return `<section><h3>${caption(key)}</h3>${body}</section>`;
-}
-
-function quantity(group: 'param' | 'setting' | 'initial', name: string, label: string, value: number,
-                  unit: string, options: { displayUnit?: string; vector?: boolean; readOnly?: boolean } = {}) {
-  const { scale, shown, displayUnit } = displayQuantity(value, unit, options.displayUnit);
-  return `<label>${label}
-    <span class="input"><input type="number" step="any" ${options.readOnly ? `readonly title="${shown}"` : 'required'} data-${group}="${name}"
-      data-scale="${scale}" value="${shown}"><span>${options.vector ? '' : displayUnit}</span></span>
-  </label>`;
-}
-
 function variableStep() {
   return model.settings.solver === 'rk45' || model.settings.solver === 'radau';
 }
@@ -248,19 +239,39 @@ function adaptiveOptions() {
   return { max_step, rtol, atol, output_interval };
 }
 
-function settingChoice(name: string, label: string, choices: string[]) {
-  return `<label>${caption(label)}
-    <span class="input solver">
-      <select data-setting="${name}">
-        ${choices.map(value => `<option value="${value}" data-i18n="editor.${value}">${t('editor.' + value)}</option>`).join('')}
-      </select>${icon('down')}
-    </span>
-  </label>`;
+function fluidPressureRange() {
+  const { minPressure, maxPressure } = model.twoPhaseFluid;
+  return `<p class="initial-note">${caption('editor.twoPhaseRange')} ${minPressure.toLocaleString('en-US')} – ${maxPressure.toLocaleString('en-US')} Pa</p>`;
+}
+
+function twoPhaseSettings() {
+  const options = config.twoPhaseFluids.map(({ id, label }) => {
+    const key = 'editor.fluid.' + id;
+    return ['Water', 'R290', 'R600a', 'R717', 'R744'].includes(id)
+      ? `<option value="${id}" data-i18n="${key}">${t(key)}</option>`
+      : `<option value="${escape(id)}">${escape(label)}</option>`;
+  }).join('');
+  return section('editor.category.TwoPhaseFluid', settingSelect('two_phase_fluid', 'editor.workingFluid', options)
+    + fluidPressureRange() + `<p class="initial-note">${caption('editor.twoPhaseHint')}</p>`);
 }
 
 function phasorAnalysis() {
   return [...walk(model.root)].some(({ block, path }) => block.type === 'ThreePhaseVoltageSource'
     && block.parameters.steadyState === 1 && !block.commented && !path.some(b => b.commented));
+}
+
+const domains = Object.keys(domainCategories) as Domain[];
+
+function timeStepSettings(variable: boolean) {
+  const { time_step, domain_time_steps } = model.settings;
+  const fields = domain_time_steps ? `
+    <p class="initial-note">${caption('editor.domainStepHint')}</p>
+    <fieldset class="vector stacked domain-steps">
+      ${domains.map(key => quantity('domain-step', key, caption('editor.category.' + domainCategories[key]),
+        domain_time_steps[key] ?? time_step, 's')).join('')}
+    </fieldset>` : '';
+  return quantity('setting', 'time_step', caption(variable ? 'editor.controller.basePeriod' : 'editor.timeStep'), time_step, 's')
+    + settingChoice('time_step_mode', 'editor.timeStepMode', ['uniform', 'perDomain']) + fields;
 }
 
 function simulationSettings() {
@@ -277,16 +288,17 @@ function simulationSettings() {
     <p class="initial-note">${caption('editor.samplingHint')}</p>`) : '';
   return section('editor.settings', `
     ${phasorAnalysis() ? `<p class="initial-note">${caption('editor.power.steadySampling')}</p>` : ''}
-    ${variable ? '' : quantity('setting', 'time_step', caption('editor.timeStep'), time_step, 's')}
+    ${variable ? '' : timeStepSettings(variable)}
     ${quantity('setting', 'end_time', caption('editor.endTime'), end_time, 's')}
     ${settingChoice('simulation_mode', 'editor.simulationMode', ['normal', 'numba'])}
     ${settingChoice('solver_type', 'editor.solverType', ['fixed', 'variable'])}
-    ${settingChoice('solver', 'editor.solver', methods)}${adaptive}`) + samples + section('editor.category.MultiBody', `
-    ${quantity('setting', 'gravity', caption('editor.gravity'), model.settings.gravity ?? 9.80665, 'm/s²')}
-    <p class="initial-note">${caption('editor.worldAxes')}</p>`) + section('editor.controller.settings', `
-    ${variable ? quantity('setting', 'time_step', caption('editor.controller.basePeriod'), time_step, 's') : ''}
+    ${settingChoice('solver', 'editor.solver', methods)}${adaptive}`) + samples + section('editor.controller.settings', `
+    ${variable ? timeStepSettings(variable) : ''}
     ${quantity('setting', 'controller_time_step', caption('editor.controller.period'), controller_time_step ?? time_step, 's')}
-    <p class="initial-note">${caption(variable ? 'editor.controller.sampleHint' : 'editor.controller.periodHint')}</p>`);
+    <p class="initial-note">${caption(variable ? 'editor.controller.sampleHint' : 'editor.controller.periodHint')}</p>`) + section('editor.category.MultiBody', `
+    ${quantity('setting', 'gravity', caption('editor.gravity'), model.settings.gravity ?? 9.80665, 'm/s²')}
+    <p class="initial-note">${caption('editor.worldAxes')}</p>`)
+    + liquidSettings() + twoPhaseSettings();
 }
 
 function pinName(block: Block, pin: string) {
@@ -312,9 +324,17 @@ function parameterLabel(type: Kind, name: string) {
   return caption(parameterKey(type, name));
 }
 
+const liquidInitial: Record<string, [string, string]> = {
+  h: ['h', 'J/kg'], M: ['M', 'kg'], U: ['U', 'J'],
+  T: ['temperature', 'K'], pA: ['pA', 'Pa'], pB: ['pB', 'Pa'], pMid: ['pMid', 'Pa'], volume: ['volume', 'm³'], spool: ['spool', ''],
+  s: ['relativePosition', 'm'], v: ['relativeVelocity', 'm/s'], f: ['force', 'N'],
+  phi: ['relativeAngle', 'rad'], w: ['relativeAngularVelocity', 'rad/s'], tau: ['torque', 'N·m'],
+};
+
 // Signal order and units depend on the domain (v can mean voltage or velocity).
 function signals(type: Kind) {
   const { initial } = catalog.get(type)!;
+  if (isLiquid(type)) return Object.keys(initial).map(key => [key, ...liquidInitial[key]]);
   if (isRLC(type)) return Object.keys(initial).map(key => [key, key, key.startsWith('i') ? 'A' : 'V']);
   if (type === 'Transformer') return ['v1', 'i1', 'v2', 'i2', 'iCT']
     .map(key => [key, key, key.startsWith('v') ? 'V' : 'A']);
@@ -370,7 +390,8 @@ function hexColor(parameters: Block['parameters']) {
 }
 
 function recenter(parameters: Block['parameters']) {
-  dimensions.forEach((key, i) => { parameters[center[i]] = parameters[key] / 2; });
+  const imported = bodyShapes[parameters.shape].imported;
+  dimensions.forEach((key, i) => { parameters[center[i]] = imported ? 0 : parameters[key] / 2; });
 }
 
 function multibodyFields(b: Block) {
@@ -392,8 +413,12 @@ function multibodyFields(b: Block) {
     const values = group === 'initial' ? initial : p;
     const legend = label ? `<legend>${caption(label)}${unit ? `<small>[${propertyUnit(unit)}]</small>` : ''}</legend>` : '';
     const attitude = b.type === 'Body' && label === 'editor.controller.quaternion';
-    return `<fieldset class="vector${keys.length === 4 ? ' quaternion' : ''}">${legend}
-      ${keys.map((key, i) => quantity(group, key, names[i], values[key], unit, { vector: true, readOnly: attitude })).join('')}
+    const meshSize = keys === dimensions && bodyShapes[p.shape].imported;
+    const readOnly = attitude || meshSize;
+    // Show the full precision of imported dimensions and mounting positions.
+    const stacked = meshSize || b.type === 'FixedTranslation';
+    return `<fieldset class="vector${keys.length === 4 ? ' quaternion' : stacked ? ' stacked' : ''}">${legend}
+      ${keys.map((key, i) => quantity(group, key, names[i], values[key], unit, { vector: true, readOnly })).join('')}
       ${attitude ? `<button class="secondary" id="edit-attitude" data-action="edit-attitude"
         aria-haspopup="dialog" aria-controls="dialog">${icon('box')}${caption('editor.attitude.edit')}</button>` : ''}
     </fieldset>`;
@@ -421,8 +446,9 @@ function multibodyFields(b: Block) {
     return section('editor.parameters', fields + note('transformHint'));
   }
   if (isMultibodyInterface(b.type)) {
+    const propeller = b.type === 'PropellerForce' ? scalar('CT') + scalar('CQ') + scalar('rho') : '';
     return section('editor.parameters', vector('editor.mb.axis', '', ['nx', 'ny', 'nz'])
-      + scalar('timeConstant') + scalar('delaySteps')
+      + propeller + scalar('timeConstant') + scalar('delaySteps')
       + `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>`) + initialFields(b);
   }
   if (b.type !== 'Body') {
@@ -444,20 +470,30 @@ function multibodyFields(b: Block) {
   }
   const inertia = ['I_11', 'I_22', 'I_33', 'I_21', 'I_31', 'I_32'];
   const shape = bodyShapes[p.shape];
+  const mesh = shape.imported ? `
+    <label><span class="mesh-caption">${caption('editor.mb.meshPath')}
+      <small aria-hidden="true">${escape(b.mesh?.split(/[\\/]/).at(-1) ?? '')}</small></span>
+      <span class="input"><input id="mesh-path" type="text" required autocomplete="off" spellcheck="false"
+        placeholder="./model.fbx" value="${escape(b.mesh ?? '')}" title="${escape(b.mesh ?? '')}"></span>
+    </label>
+    ${note('meshHint')}
+    ${!model.path ? note('meshSaveHint') : ''}` : '';
   return section('editor.mb.appearance', `
     <label>${parameterLabel(b.type, 'shape')}
       <span class="input solver"><select data-param="shape">
         ${bodyShapes.map(({ label }, i) => `<option value="${i}" data-i18n="${label}">${t(label)}</option>`).join('')}
       </select>${icon('down')}</span>
     </label>
-    ${vector(shape.size, 'm', dimensions)}
+    ${mesh}
+    ${!shape.imported || (model.path && b.mesh) ? vector(shape.size, 'm', dimensions) : ''}
     ${shape.hint ? `<p class="initial-note">${caption(shape.hint)}</p>` : ''}
-    ${note('bodyContactHint')}
-    <label class="body-color">${caption('editor.mb.color')}<input type="color" id="body-color" value="${hexColor(p)}"></label>
+    ${note(shape.imported ? 'meshContactHint' : 'bodyContactHint')}
+    <label class="body-color">${caption(shape.imported ? 'editor.mb.meshColor' : 'editor.mb.color')}
+      <input type="color" id="body-color" value="${hexColor(p)}"></label>
     ${vector('', '', channels, ['R', 'G', 'B'])}`)
     + section('editor.mb.massProperties', quantity('param', 'm', parameterLabel(b.type, 'm') + ' (m)', p.m, 'kg')
       + vector('editor.mb.center', 'm', center)
-      + `<p class="initial-note">${caption('editor.mb.centerHint')}</p>`
+      + note(shape.imported ? 'meshCenterHint' : 'centerHint')
       + vector('editor.mb.inertia', 'kg·m²', inertia, inertia))
     + section('editor.initial', initialVectors(bodyVectors)
       + `<p class="initial-note">${caption('editor.mb.poseHint')}</p>`);
@@ -466,8 +502,9 @@ function multibodyFields(b: Block) {
 function initialFields(b: Block) {
   const entry = catalog.get(b.type)!;
   if (!Object.keys(entry.initial).length) return '';
+  const values = model.initialValues(b);
   const initial = signals(b.type).map(([key, label, unit]) => quantity('initial', key, caption('editor.initial.' + label),
-    b.initial?.[key] ?? entry.initial[key], unit)).join('');
+    values[key], unit)).join('');
   const hint = hasHeatPort(b.type) ? 'editor.initial.heatHint' : isRLC(b.type) ? 'editor.power.initialHint' : 'editor.initial.hint';
   return section('editor.initial', `<div class="initial">${initial}</div><p class="initial-note">${caption(hint)}</p>`);
 }
@@ -484,6 +521,7 @@ const powerChoices: Record<string, string[]> = {
 };
 
 function activeParameter(b: Block, key: string) {
+  if (model.usesLiquidProperty(b, key)) return false;
   if (!isRLC(b.type) || key === 'mode') return true;
   return b.parameters.mode === 2 ? ['V', 'f', 'P', 'Q'].includes(key) : ['R', 'L', 'C'].includes(key);
 }
@@ -518,7 +556,7 @@ function blockFields(b: Block) {
         <select data-param="order">${choices.join('')}</select>${icon('down')}
       </span></label>`;
     }
-    if (p.name === 'control') {
+    if (p.validation === 'control') {
       return `<label>${label}<span class="input solver">
         <select data-param="control">
           <option value="0" data-i18n="editor.switch.open">${t('editor.switch.open')}</option>
@@ -526,7 +564,9 @@ function blockFields(b: Block) {
         </select>${icon('down')}
       </span></label>`;
     }
-    return quantity('param', p.name, label, b.parameters[p.name] ?? p.default, p.unit, { displayUnit: p.displayUnit });
+    const field = quantity('param', p.name, label, b.parameters[p.name] ?? p.default, p.unit, { displayUnit: p.displayUnit });
+    return p.name === 'wallCompliance'
+      ? field + `<p class="initial-note">${caption('editor.isothermal.wallHint')}</p>` : field;
   }).join('');
   const ratio = b.type === 'Comparator'
     ? quantity('param', 'k', parameterLabel(b.type, 'k') + ' (k)', dividerRatio(b.parameters), '', { readOnly: true })
@@ -535,15 +575,26 @@ function blockFields(b: Block) {
   const powerNote = isRLC(b.type) ? (b.parameters.mode === 2 ? 'ratedHint' : 'valuesHint')
     : b.type === 'ThreePhaseVoltageSource' && b.parameters.steadyState ? 'steadyHint' : '';
   const power = powerNote ? `<p class="initial-note">${caption('editor.power.' + powerNote)}</p>` : '';
-  const note = ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'Transformer',
+  const note = isTwoPhaseFluid(device) || isThermalLiquid(device) || ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'Transformer',
     'PulseGenerator', 'TriangleGenerator', 'ZenerDiode', 'MOSFET', 'IGBT', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
     'TranslationalInerter', 'RotationalInerter', 'ForceSource', 'TorqueSource',
-    'TranslationalVelocitySource', 'AngularVelocitySource'].includes(device)
+    'TranslationalVelocitySource', 'AngularVelocitySource', 'ConstVolumeSource', 'SharpEdgedOrifice'].includes(device)
     ? `<p class="initial-note">${caption('editor.hint.' + device)}</p>` : '';
   const heatKey = device === 'Resistor' ? 'editor.hint.ResistorWithHeatTransfer'
     : device === 'Thyristor' ? 'editor.hint.thyristorHeat' : 'editor.hint.semiconductorHeat';
   const heat = hasHeatPort(b.type) ? `<p class="initial-note">${caption(heatKey)}</p>` : '';
-  return (params ? section('editor.parameters', params + ratio + note + heat + power) : '') + initialFields(b);
+  const pressure = b.type === 'TPReservoir' ? fluidPressureRange() : '';
+  let propertyNote = '';
+  if (Object.values(entry.pinDomains).includes('isothermalLiquid')) {
+    propertyNote = `<p class="initial-note">${caption('editor.isothermal.fromProject')}<br>
+      <strong>${caption(isothermalLabel(model.isothermalLiquid.id))}</strong></p>`;
+  } else if (model.usesLiquidProperty(b, 'viscosity')) {
+    propertyNote = `<p class="initial-note">${caption('editor.liquid.pipeViscosity')} ${caption('editor.liquid.' + model.thermalLiquid.id)}</p>`;
+  }
+  const transfer = fluidTransferHint(b.type);
+  const delay = transfer ? `<p class="initial-note">${caption(transfer)}</p>` : '';
+  const fields = params + delay + propertyNote + ratio + note + heat + power + pressure;
+  return (fields ? section('editor.parameters', fields) : '') + initialFields(b);
 }
 
 function sourceAlias(type: Kind) {
@@ -583,9 +634,14 @@ function controllerFields(b: Block) {
     : hasUnit('rad') ? 'editor.controller.angleHint' : '';
   const hints = [b.flipped ? 'editor.controller.flippedHint' : 'editor.controller.hint', hint];
   if ((isThreePhasePower(b.type) || b.type === 'Ground') && phasorAnalysis()) hints.push('editor.power.phasorRead');
-  if (entry.parameters.some(p => p.name === 'timeConstant')) hints.push('editor.controller.driveDelayHint');
+  // In liquid valves timeConstant sets the spool dynamics and can be controlled.
+  const transfer = entry.parameters.some(p => p.name === 'delaySteps');
+  const readOnlyParameters = transfer ? ['delaySteps', 'timeConstant'] : ['steadyState'];
+  if (transfer && !hasHeatPort(b.type)) hints.push('editor.controller.driveDelayHint');
   if (hasUnit('rad/s')) hints.push('editor.controller.angularVelocityHint');
   function checkbox(mode: 'read' | 'write', key: string) {
+    // Keep any bindings on inactive blocks removable, without allowing new ones.
+    if (model.usesLiquidProperty(b, key) && !b.controller?.[mode]?.includes(key)) return '—';
     const verb = t('editor.controller.' + mode);
     return `<label title="${key} · ${verb}">
       <input type="checkbox" data-${mode}="${key}" value="${key}" aria-label="${key} ${verb}"
@@ -602,9 +658,10 @@ function controllerFields(b: Block) {
       <thead><tr><th scope="col">${caption('editor.controller.signal')}</th><th scope="col" class="read">${caption('editor.controller.read')}</th>
         <th scope="col" class="write">${caption('editor.controller.write')}</th></tr></thead>
       <tbody>
-        ${entry.parameters.filter(p => activeParameter(b, p.name) || b.controller?.read?.includes(p.name))
+        ${entry.parameters.filter(p => activeParameter(b, p.name) || b.controller?.read?.includes(p.name)
+          || (model.usesLiquidProperty(b, p.name) && b.controller?.write?.includes(p.name)))
           .map(p => row(p.name, parameterLabel(b.type, p.name),
-            !readOnly && !['delaySteps', 'timeConstant', 'steadyState'].includes(p.name))).join('')}
+            !readOnly && !readOnlyParameters.includes(p.name))).join('')}
         ${outputs.map(([key, label]) => row(key, caption('editor.controller.' + label),
           key === alias)).join('')}
       </tbody>
@@ -631,14 +688,14 @@ function editController(block: Block, input: HTMLInputElement) {
   const next = { ...block };
   if (controller.read?.length || controller.write?.length) next.controller = controller;
   else delete next.controller;
-  model.update(next, false);
+  model.update(next, model.usesLiquidProperty(block, input.value));
 }
 
 function subsystemFields(block: Block) {
   const libraryName = block.library ? `
     <label>${caption('editor.subsystem.libraryName')}
       <span class="input"><input id="library-name" type="text" autocomplete="off" spellcheck="false"
-        placeholder="./PWM_Low" value="${escape(block.library)}" title="${escape(block.library)}/diagram.json"></span>
+        placeholder="./PWM_Low/diagram.json" value="${escape(block.library)}" title="${escape(block.library)}/diagram.json"></span>
     </label>
     <p class="initial-note">${caption('editor.subsystem.shared')}</p>` : '';
   return `<label>${caption('editor.subsystem.type')}
@@ -670,14 +727,14 @@ function details(b: Block) {
 }
 
 function fields(b: Block) {
-  const entry = catalog.get(b.type);
+  const entry = catalog.get(b.type)!;
   const links = connected(b);
   const comment = b.commented ? 'editor.commentHint' : model.insideComment ? 'editor.parentCommentHint' : '';
   const pinHint = isThreePhaseMotor(b.type) || b.type === 'StepperMotor' || isThreePhasePower(b.type) || b.type === 'TransmissionLine'
     || ['IdealOpAmp', 'Comparator', 'GroundedNeutral', 'PhasePermute', 'PhaseSplitter'].includes(b.type)
     ? `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>` : '';
   return `<section>
-    <div class="component" data-domain="${symbolDomain(b.type, b.domain) ?? ''}" title="${entry?.modelicaClass ?? labels.Subsystem}">
+    <div class="component" data-domain="${symbolDomain(b.type, b.domain) ?? ''}" title="${entry.modelicaClass}">
       <div>${preview(b)}</div>
       <strong>${caption('editor.block.' + b.type)}${alternateName(b.type)}</strong>
     </div>
@@ -700,13 +757,48 @@ function fields(b: Block) {
 
 let inspectedBlock: string | undefined;
 
-class InputError extends Error {
-  constructor(readonly key: string) { super(key); }
+type PropertyField = HTMLInputElement | HTMLSelectElement;
+let tabField: PropertyField | undefined;
+
+function propertyFields() {
+  return [...document.querySelectorAll<PropertyField>(
+    '#inspector :is(input[type=text], input[type=number], select):enabled:not([readonly], details:not([open]) *)')];
+}
+
+function focusProperty(field?: PropertyField) {
+  if (!field) return;
+  field.focus();
+  tabField = field;
+  field.addEventListener('blur', () => { tabField = undefined; }, { once: true });
+  if (field instanceof HTMLInputElement) field.select();
+}
+
+export function tabProperty(event: KeyboardEvent) {
+  const start = event.target === $('#canvas') || (event.target === document.body && model.block);
+  if (start) {
+    if (event.shiftKey) return;
+  } else if (event.target !== tabField) {
+    // Outside a sequence started on the canvas, keep buttons and checkboxes in the tab order.
+    return;
+  }
+  const fields = propertyFields();
+  const index = fields.findIndex(field => field === event.target);
+  const next = index + (event.shiftKey ? -1 : 1);
+  if (!fields[next]) return; // Keep native navigation at the ends of the panel.
+  event.preventDefault();
+  if (start) setPanelVisible('properties', true);
+  // Committing a library path can rebuild the inspector synchronously.
+  fields[index]?.blur();
+  focusProperty(fields[next].isConnected ? fields[next] : propertyFields()[next]);
 }
 
 function showError(input: HTMLInputElement, key: string) {
   input.dataset.error = key;
-  input.setCustomValidity(t(key, { param: input.dataset.param ?? '' }));
+  const { minPressure, maxPressure } = model.twoPhaseFluid;
+  const bounds = key === 'editor.invalid.concentration'
+    ? concentrationBounds(input.dataset.setting!) : { min: minPressure, max: maxPressure };
+  const param = input.dataset.param ?? input.closest('label')?.querySelector('[data-i18n]')?.textContent ?? '';
+  input.setCustomValidity(t(key, { param, ...bounds }));
 }
 
 onLanguageChange(() => {
@@ -722,6 +814,11 @@ export function renderInspector() {
   const wire = model.wire;
   const block = model.block;
   const count = model.selected.size;
+  // A shape or mode change rebuilds the fields following the active selector.
+  const focused = tabField && block && inspectedBlock === block.id ? propertyFields().indexOf(tabField) : -1;
+  // Switching between fixed and variable steps also reorders the selectors.
+  const setting = tabField?.dataset.setting;
+  tabField = undefined;
   if (inspectedBlock !== block?.id || count > 1) {
     inspectedBlock = block?.id;
     el.scrollTop = 0;
@@ -760,7 +857,9 @@ export function renderInspector() {
         if (current?.id !== block.id) return;
         const parameters = { ...current.parameters, shape: Number(shape.value) };
         recenter(parameters);
-        model.update({ ...current, parameters });
+        const next = { ...current, parameters };
+        delete next.mesh;
+        model.update(next);
       };
     }
     for (const choice of el.querySelectorAll<HTMLSelectElement>('select[data-param]:not([data-param=shape])')) {
@@ -792,6 +891,17 @@ export function renderInspector() {
   } else {
     el.innerHTML = simulationSettings()
       + `<div class="no-selection">${icon('pointer')}<p>${caption('editor.inspectHint')}</p></div>`;
+    bindLiquids(el, renderInspector);
+    const fluid = el.querySelector<HTMLSelectElement>('[data-setting=two_phase_fluid]')!;
+    fluid.value = model.twoPhaseFluid.id;
+    fluid.onchange = () => model.setTwoPhaseFluid(fluid.value);
+    const timeStepMode = el.querySelector<HTMLSelectElement>('[data-setting=time_step_mode]')!;
+    timeStepMode.value = model.settings.domain_time_steps ? 'perDomain' : 'uniform';
+    timeStepMode.onchange = () => {
+      model.updateSettings({ domain_time_steps: timeStepMode.value === 'perDomain'
+        ? Object.fromEntries(domains.map(key => [key, model.settings.time_step])) : undefined });
+      renderInspector();
+    };
     const mode = el.querySelector<HTMLSelectElement>('[data-setting=simulation_mode]')!;
     mode.value = model.settings.simulation_mode ?? 'normal';
     mode.onchange = () => {
@@ -848,10 +958,18 @@ export function renderInspector() {
       if (input.value === input.defaultValue) return;
       try {
         const current = model.block;
-        if (input.dataset.setting) editSetting(input);
-        else if (input.id === 'library-name' && current?.id === block?.id) {
-          if (!validLibraryPath(input.value)) throw new InputError('editor.invalid.libraryPath');
-          model.setLibrary(input.value);
+        if (input.dataset.setting || input.dataset.domainStep) editSetting(input);
+        else if (input.id === 'mesh-path' && current?.id === block?.id) {
+          if (!validLibraryPath(input.value) || !/\.(obj|stl|fbx|glb)$/i.test(input.value)) {
+            throw new InputError('editor.invalid.meshPath');
+          }
+          model.setMesh(input.value);
+        } else if (input.id === 'library-name' && current?.id === block?.id) {
+          // References store the folder. An explicit filename requests an existing definition.
+          const folder = input.value.replace(/(?:^|[\\/])diagram\.json$/i, '');
+          if (!validLibraryPath(folder)) throw new InputError('editor.invalid.libraryPath');
+          model.setLibrary(folder, folder !== input.value);
+          input.value = folder;
         } else if (current && current.id === block?.id) {
           const next = edited(current, input);
           const param = input.dataset.param;
@@ -882,6 +1000,8 @@ export function renderInspector() {
     const jump = (e.target as Element).closest<HTMLElement>('[data-jump]');
     if (jump) model.select(jump.dataset.jump!);
   };
+  if (setting) focusProperty(propertyFields().find(field => field.dataset.setting === setting));
+  else if (focused >= 0) focusProperty(propertyFields()[focused]);
 }
 
 // Match the backend's decimal ratios, including 0.3 / 0.1 and scientific notation.
@@ -900,6 +1020,10 @@ function isMultiple(period: number, step: number) {
 
 function editSetting(input: HTMLInputElement) {
   const key = input.dataset.setting;
+  if (key?.startsWith('isothermal_liquid_') || key?.startsWith('thermal_liquid_')) {
+    editLiquid(input);
+    return;
+  }
   if (key === 'output_interval' || key === 'max_step' || key === 'rtol' || key === 'atol' ||
       key === 'gravity' || key === 'end_time') {
     const value = input.valueAsNumber;
@@ -925,13 +1049,49 @@ function editSetting(input: HTMLInputElement) {
   if (period <= 0 || !isMultiple(period, step)) {
     throw new InputError(variableStep() ? 'editor.invalid.controlSample' : 'editor.invalid.period');
   }
+  const fields = document.querySelectorAll<HTMLInputElement>('#inspector [data-domain-step]');
+  const domainSteps: Record<string, number> = {};
+  for (const field of fields) {
+    // Entries at the previous global step follow it. Keep longer periods in seconds.
+    const followsBase = field.value === field.defaultValue && field.valueAsNumber === model.settings.time_step;
+    const value = followsBase ? step : field.valueAsNumber;
+    if (!Number.isFinite(value)) throw new InputError('editor.invalid.number');
+    if (value <= 0 || !isMultiple(value, step)) throw new InputError('editor.invalid.domainStep');
+    domainSteps[field.dataset.domainStep!] = value;
+  }
   // Preserve the displayed maximum step and log interval if either defaults to the old base period.
   model.updateSettings({ ...(variableStep() ? adaptiveOptions() : {}),
-    time_step: step, controller_time_step: automatic ? undefined : period });
+    time_step: step, domain_time_steps: fields.length ? domainSteps : undefined,
+    controller_time_step: automatic ? undefined : period });
+  for (const field of fields) {
+    field.defaultValue = field.value = String(domainSteps[field.dataset.domainStep!]);
+    field.setCustomValidity('');
+  }
   base.defaultValue = base.value;
   if (automatic) control.value = String(step);
   control.defaultValue = control.value;
   for (const field of [base, control]) field.setCustomValidity('');
+}
+
+function validateLiquid(type: Kind, p: Block['parameters'], initial: Record<string, number>) {
+  if (isTwoPhaseFluid(type)) {
+    if (initial.M <= 0) throw new InputError('editor.invalid.positive');
+    if (initial.h < 0 || initial.U < 0) throw new InputError('editor.invalid.nonnegative');
+  }
+  if (p.dp_crack >= p.dp_open || p.Dmin >= p.Dmax || p.rodDiameter >= p.boreDiameter
+      || (type === 'SuddenExpansion' && p.D_a >= p.D_b)) {
+    throw new InputError('editor.invalid.limits');
+  }
+  if ('volume' in initial && (initial.volume < 0 || initial.volume > p.Vmax)) {
+    throw new InputError('editor.invalid.liquidVolume');
+  }
+  if (type === 'DoubleActingCylinder' && (initial.s < 0 || initial.s > p.strokeLength)) {
+    throw new InputError('editor.invalid.liquidStroke');
+  }
+  if (type === 'CounterbalanceValve' && (initial.spool < 0 || initial.spool > 1)) {
+    throw new InputError('editor.invalid.fraction');
+  }
+  if (Math.abs(initial.spool) > 1) throw new InputError('editor.invalid.signedFraction');
 }
 
 function edited(block: Block, input: HTMLInputElement): Block {
@@ -950,8 +1110,12 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (pos) return { ...block, [pos]: value };
   const entry = catalog.get(block.type)!;
   if (initial) {
-    if (block.type === 'ThermalMass' && initial === 'T' && value < 0) throw new InputError('editor.invalid.temperature');
-    return { ...block, initial: { ...entry.initial, ...block.initial, [initial]: value } };
+    if (initial === 'T' && value < 0 && (block.type === 'ThermalMass' || isLiquid(block.type))) {
+      throw new InputError('editor.invalid.temperature');
+    }
+    const values = { ...model.initialValues(block), [initial]: value };
+    if (isLiquid(block.type)) validateLiquid(block.type, block.parameters, values);
+    return { ...block, initial: values };
   }
   const { validation: rule, unit, displayUnit } = entry.parameters.find(p => p.name === param)!;
   const device = baseDevice(block.type);
@@ -959,6 +1123,9 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (rule === 'rgb' && (!Number.isInteger(value) || value < 0 || value > 255)) throw new InputError('editor.invalid.rgb');
   if (rule === 'nonnegative' && value < 0) throw new InputError('editor.invalid.nonnegative');
   if (rule === 'positive' && value <= 0) throw new InputError('editor.invalid.positive');
+  if (rule === 'twoPhasePressure' && (value < model.twoPhaseFluid.minPressure || value > model.twoPhaseFluid.maxPressure)) {
+    throw new InputError('editor.invalid.twoPhasePressure');
+  }
   if (rule === 'positiveInteger' && (!Number.isSafeInteger(value) || value <= 0)) {
     throw new InputError('editor.invalid.positiveInteger');
   }
@@ -967,6 +1134,8 @@ function edited(block: Block, input: HTMLInputElement): Block {
   }
   if (rule === 'epsilon' && (value < 0 || value > 1)) throw new InputError('editor.invalid.epsilon');
   if (rule === 'duty' && (value < 0 || value > 1)) throw new InputError('editor.invalid.duty');
+  if (rule === 'fraction' && (value < 0 || value > 1)) throw new InputError('editor.invalid.fraction');
+  if (rule === 'signedFraction' && Math.abs(value) > 1) throw new InputError('editor.invalid.signedFraction');
   if (param === 'lower' || param === 'upper') {
     // Compare the visible limits too: converting 1 rad to degrees and back
     // can otherwise make two identical entries look strictly ordered.
@@ -977,6 +1146,7 @@ function edited(block: Block, input: HTMLInputElement): Block {
   }
   if (rule === 'delaySteps' && (!Number.isSafeInteger(value) || value < 0)) throw new InputError('editor.invalid.delaySteps');
   const parameters = { ...block.parameters, [param!]: value };
+  if (isLiquid(block.type)) validateLiquid(block.type, parameters, model.initialValues(block));
   if (isRLC(block.type)) {
     const { R, L, C, P, Q, mode } = parameters;
     if (mode === 2 ? !(P || Q) : !(R || L || C)) {

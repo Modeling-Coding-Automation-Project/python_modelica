@@ -1,6 +1,6 @@
 import { bounds, draw } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
-import { config, Diagram, ExampleCategory, RootDiagram } from './model.js';
+import { config, Diagram, Domain, domainCategories } from './model.js';
 import { $, dialog, escape, icon, modal } from './ui.js';
 
 function diagramThumbnail(diagram: Diagram) {
@@ -23,18 +23,33 @@ function thumbnail(name: string) {
   </button>`;
 }
 
-function arrow(direction: 'previous' | 'next', domain: ExampleCategory) {
+function arrow(direction: 'previous' | 'next', domain: Domain) {
   const key = 'editor.example.' + direction;
   return `<button type="button" class="example-nav" data-slide="${direction}" hidden
     aria-controls="examples-${domain}" aria-label="${t(key)}" data-i18n-aria-label="${key}">
     ${icon('right')}</button>`;
 }
 
-function section(domain: ExampleCategory, symbol: string, label: string) {
+const icons: Record<Domain, string> = {
+  electrical: 'bolt', threePhase: 'threePhase', thermal: 'thermometer', translational: 'translation',
+  rotational: 'rotate', multibody: 'box', isothermalLiquid: 'liquid', thermalLiquid: 'thermalLiquid',
+  twoPhaseFluid: 'twoPhaseFluid',
+};
+
+// Follow the library's package order. Mechanics has one row per motion domain.
+const domains = Object.keys(domainCategories) as Domain[];
+const libraryOrder = [...new Set(config.catalog.map(({ modelicaClass }) => {
+  const [, family, category] = modelicaClass.split('.');
+  return family === 'Mechanics' ? category : family;
+}))];
+domains.sort((a, b) => libraryOrder.indexOf(domainCategories[a]) - libraryOrder.indexOf(domainCategories[b]));
+
+function section(domain: Domain) {
   const names = Object.keys(config.examples).filter(name => config.examples[name].domain === domain);
   if (!names.length) return '';
+  const label = 'editor.category.' + domainCategories[domain];
   return `<section class="${domain}-examples" aria-labelledby="heading-${domain}">
-    <h3 id="heading-${domain}">${icon(symbol)}<span data-i18n="${label}">${t(label)}</span></h3>
+    <h3 id="heading-${domain}">${icon(icons[domain])}<span data-i18n="${label}">${t(label)}</span></h3>
     <div class="example-row">
       ${arrow('previous', domain)}
       <div class="example-strip" id="examples-${domain}">${names.map(thumbnail).join('')}</div>
@@ -92,17 +107,11 @@ function setupRow(section: HTMLElement) {
   };
 }
 
-export function openExamples(insert: (diagram: RootDiagram) => void) {
+export function openExamples(insert: (name: string) => void) {
   const search = $<HTMLInputElement>('#example-search');
   search.value = '';
   modal(t('editor.example.title'), `<div id="examples">
-    ${section('electrical', 'bolt', 'editor.category.Electrical')}
-    ${section('threePhase', 'threePhase', 'editor.category.ThreePhase')}
-    ${section('thermal', 'thermometer', 'editor.category.Thermal')}
-    ${section('translational', 'translation', 'editor.category.Translational')}
-    ${section('rotational', 'rotate', 'editor.category.Rotational')}
-    ${section('multibody', 'box', 'editor.category.MultiBody')}
-    ${section('composite', 'blocks', 'editor.example.composite')}
+    ${domains.map(section).join('')}
     <p role="status" hidden data-i18n="editor.example.noResults">${t('editor.example.noResults')}</p>
   </div>`);
   const gallery = $('#examples');
@@ -127,7 +136,7 @@ export function openExamples(insert: (diagram: RootDiagram) => void) {
   for (const card of gallery.querySelectorAll<HTMLButtonElement>('[data-example]')) {
     card.onclick = () => {
       dialog.close();
-      insert(config.examples[card.dataset.example!].diagram);
+      insert(card.dataset.example!);
     };
   }
 }

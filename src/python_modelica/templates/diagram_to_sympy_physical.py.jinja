@@ -11,13 +11,18 @@ t = sp.Symbol("t", real=True)
 {% set electrical = parts | selectattr("domain", "equalto", "electrical") | rejectattr("type", "in", motor_measurements) | rejectattr("type", "in", power_measurements) | list %}
 {% set transformers = electrical | selectattr("type", "equalto", "Transformer") | list %}
 {% set thermal = parts | selectattr("domain", "equalto", "thermal") | list %}
+{% set liquid = parts | selectattr("liquid_ports", "defined") | list %}
 {% set motors = parts | selectattr("type", "equalto", "DCMotor") | list %}
 {% set ac_motors = parts | selectattr("type", "in", motor_measurements) | list %}
 {% set mounted_motors = motors | rejectattr("implicit_reference", "defined") | list %}
 {% set mounted_ac_motors = ac_motors | rejectattr("implicit_reference", "defined") | list %}
 {% set multibody = parts | selectattr("domain", "equalto", "multibody") | list %}
 {% set interfaces = mechanical | selectattr("pins.frame_b", "defined") | list %}
-{% set heaters = parts | selectattr("pins.heatPort", "defined") | list %}
+{% set heaters = electrical | selectattr("pins.heatPort", "defined") | list %}
+{% set streams = parts | selectattr("domain", "equalto", "thermalLiquid") | list %}
+{% set two_phase = parts | selectattr("domain", "equalto", "twoPhaseFluid") | list %}
+{% set tanks = parts | selectattr("heat_connected", "defined") | list %}
+{% set fluid_bridges = (liquid + tanks) | selectattr("parameters.delaySteps", "defined") | list %}
 {% set pulses = parts | selectattr("type", "equalto", "PulseGenerator") | list %}
 {% set triangles = parts | selectattr("type", "equalto", "TriangleGenerator") | list %}
 {% set comparators = parts | selectattr("type", "equalto", "Comparator") | list %}
@@ -207,7 +212,13 @@ class DelaySteps(sp.Function):
         past = sp.Subs(signal, t, grid[k - steps])
         return sp.Piecewise((0, k < steps), (past, True))
 {% endif %}
-{% if thermal or heaters %}
+{% if fluid_bridges %}
+
+
+class _FluidTransfer(sp.Function):
+    """Sample at the base clock, delay by whole steps, then apply a first-order lag."""
+{% endif %}
+{% if thermal or heaters or tanks %}
 
 
 @dataclass(frozen=True)
@@ -234,14 +245,41 @@ class _Pin:
 {% if power %}
 {% include "power_network.py.jinja" %}
 {% endif %}
+{% if liquid %}
+{% include "liquid_network.py.jinja" %}
+{% elif streams %}
+class _LiquidFlow(sp.Function):
+    """Pressure-dependent flow through an adjustable restriction."""
+{% endif %}
+{% if streams %}
+{% include "thermal_liquid_network.py.jinja" %}
+{% endif %}
+{% if two_phase %}
+{% include "two_phase_network.py.jinja" %}
+{% endif %}
 {% for part in parts %}
 
 
 @dataclass
 class {{ part.parameter_class }}:
+{% if not part.parameters and not part.initial %}
+    pass
+{% endif %}
+{% if part.heat_connected is defined %}
+    _heat_connected = {{ part.heat_connected }}
+{% endif %}
+{% if part.domain in ("electrical", "threePhase") %}
+    _electrical_nodes = ({% for node in part.pins.values() if nodes[node] == "electrical" and node not in grounded %}{{ node }}, {% endfor %})
+{% endif %}
 {% if "frame_b" in part.pins or "frame_a" in part.pins %}
     # Frame connectivity is integrated by the 3D rigid-body solver.
     _frames = {{ part.pins }}
+{% if part.mesh_points is defined %}
+    _mesh_points = {{ part.mesh_points }}
+{% endif %}
+{% if part.diameter is defined %}
+    _diameter = {{ part.diameter }}  # Propeller sweep in metres, derived from the attached Body.
+{% endif %}
 {% endif %}
 {% for key, value in part.parameters.items() %}
     {{ key }}: {{ 'int' if key == 'delaySteps' else 'float' }} = {{ value }}
@@ -261,7 +299,34 @@ class {{ part.class_name }}:
 {% for key in part.parameters %}
     {{ key }}: sp.Symbol = sp.Symbol("{{ part.name }}_{{ key }}", real=True)
 {% endfor %}
-{% if part.domain == "multibody" %}
+{% if part.fluid_ports is defined %}
+    _kind = "{{ part.type }}"
+{% for key in part.fluid_signals if key not in part.initial %}
+    {{ key }} = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
+{% endfor %}
+{% for pin in part.fluid_ports %}
+{% if part.domain == "twoPhaseFluid" %}
+    {{ pin }} = _TwoPhasePort(p{{ pin }}, u{{ pin }}, m{{ pin }}, H{{ pin }}, T{{ pin }}, x{{ pin }}, {{ part.pins[pin] }})
+{% else %}
+    {{ pin }} = _ThermalLiquidPort(p{{ pin }}, q{{ pin }}, T{{ pin }}, H{{ pin }}, {{ part.pins[pin] }})
+{% endif %}
+{% endfor %}
+    fluid_ports = ({% for pin in part.fluid_ports %}{{ pin }}, {% endfor %})
+{% elif part.liquid_ports is defined %}
+    _kind = "{{ part.type }}"
+{% for key in part.liquid_signals if key not in part.initial %}
+    {{ key }} = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
+{% endfor %}
+{% for pin in part.liquid_ports %}
+    {{ pin }} = _LiquidPort(p{{ pin }}, q{{ pin }}, {{ part.pins[pin] }})
+{% endfor %}
+    liquid_ports = { {% for pin in part.liquid_ports %}"{{ pin }}": {{ pin }}, {% endfor %}}
+    storage = ({% for pin in part.liquid_ports if "p" ~ pin in part.initial %}p{{ pin }}, {% endfor %})
+{% if "p" in part.pins %}
+{% include "mechanical_component.py.jinja" %}
+    coordinates = ({{ part.position }}, {{ part.speed }})
+{% endif %}
+{% elif part.domain == "multibody" %}
 {% for pin, node in part.pins.items() %}
     {{ pin }} = {{ node }}
 {% endfor %}
@@ -346,17 +411,25 @@ class {{ part.class_name }}:
     potential = (T, p.T)
 {% endif %}
 {% endif %}
-{% if "heatPort" in part.pins %}
+{% if part.heat_connected is defined %}
+    heatPort: _HeatPort = _HeatPort(_u{{ part.pins.heatPort }}, Q_flow, {{ part.pins.heatPort }})
+{% elif "heatPort" in part.pins %}
     filtered: sp.Expr = sp.Function("{{ part.name }}_filtered", real=True)(t)
     heatPort: _HeatPort = _HeatPort(_u{{ part.pins.heatPort }}, -Q_flow, {{ part.pins.heatPort }})
 {% endif %}
-{% if part.type.endswith("MultibodyInterface") %}
+{% if part.fluid_ports is defined %}
+    pins = {{ "(heatPort,)" if part.heat_connected is defined else "()" }}
+{% elif part.liquid_ports is defined %}
+    pins = {{ "(p, n)" if "p" in part.pins else "()" }}  # Liquid ports are balanced separately.
+{% elif part.idle_shaft is defined %}
+    pins = (n,)  # Empty shaft at rest. Its p motion is already fixed to n.
+{% elif part.domain in ("translational", "rotational") and "frame_b" in part.pins %}
     pins = (p, n)  # The two frame pins enter the spatial balance.
 {% else %}
     pins = ({{ part.pins | join(", ") }}{{ "," if part.pins | length == 1 }})
 {% endif %}
 
-{% if part.domain != "multibody" and part.type not in power_measurements %}
+{% if part.domain not in ("multibody", "thermalLiquid", "twoPhaseFluid") and part.type not in power_measurements and part.liquid_ports is not defined %}
     def law(self):
 {% if part.domain in ("translational", "rotational") %}
 {% include "mechanical_law.py.jinja" %}
@@ -477,7 +550,7 @@ class {{ part.class_name }}:
         return self.T, sp.S.Zero
 {% endif %}
 {% endif %}
-{% if "heatPort" in part.pins %}
+{% if part in heaters %}
 
     def heat_laws(self):
         # A zero time constant bypasses the filter without dividing by zero.
@@ -524,7 +597,17 @@ class {{ group.class_name }}:
 def _simplify(expr):
     # Keep independent diode branches from expanding into all combinations.
     branches = expr.atoms(sp.Piecewise, sp.Min{% if thyristors or zeners %}, _SemiconductorLaw{% endif %})
-{% if ac_motors | selectattr("type", "equalto", "BLDC") | list %}
+{% if streams %}
+    branches.update(expr.atoms(_TLAt))
+{% endif %}
+{% if two_phase %}
+    branches.update(expr.atoms(_TPAt))
+{% endif %}
+{% if liquid %}
+    # Preserve stroke limits and seal friction as single terms. Simplifying
+    # their combination can expand the end stops into many sign cases.
+    branches.update(expr.atoms(sp.Abs, sp.tanh))
+{% elif ac_motors | selectattr("type", "equalto", "BLDC") | list %}
     # Keep the clipped, periodic back-EMF functions intact during elimination.
     branches.update(expr.atoms(sp.Abs))
 {% endif %}
@@ -546,7 +629,7 @@ def _reduce(pairs, variables, states):
             if rest.has(var):
                 continue
             # Prefer simple substitutions to copying a diode law or a derivative.
-            nonlinear = rest.has(sp.Piecewise, sp.Min{% if thyristors or zeners %}, _SemiconductorLaw{% endif %})
+            nonlinear = rest.has(sp.Piecewise, sp.Min{% if two_phase %}, _TPAt{% endif %}{% if thyristors or zeners %}, _SemiconductorLaw{% endif %})
             differential = rest.has(sp.Derivative)
             # Do not turn a resistor current into a state by differentiating
             # it in place of a capacitor voltage.
@@ -592,6 +675,9 @@ class DiagramToSympyPhysical:
     t = t
 
     def __init__(self):
+{% if liquid %}
+        self.isothermal_liquid = {{ isothermal_liquid }}
+{% endif %}
         self.parameters = {{ groups[-1].parameter_class }}()
         self.components = {{ groups[-1].class_name }}()
         self.blocks = {
@@ -622,6 +708,9 @@ class DiagramToSympyPhysical:
 {% endif %}
     def generate(self) -> tuple[list[sp.Equality], list[sp.Equality]]:
         """Return the reduced DAE and direct equations for eliminated variables."""
+{% if heat_conflict %}
+        raise ValueError({{ heat_conflict }})
+{% endif %}
 {% if power and steady is not sameas false %}
         elements = [
 {% for part in power %}
@@ -641,6 +730,57 @@ class DiagramToSympyPhysical:
 {% else %}
         flows = {}
         laws = []
+{% if liquid or streams or two_phase %}
+{% if fluid_bridges %}
+        # Leave instantaneous paths intact for symbolic elimination.
+        sampled_fluids = {
+            block.delaySteps for block, params in [
+{% for part in fluid_bridges %}
+                (self.components.{{ part.path }}, self.parameters.{{ part.path }}),
+{% endfor %}
+            ] if params.delaySteps or params.timeConstant
+        }
+{% for part in tanks if part.heat_clamp is defined %}
+        if self.components.{{ part.path }}.delaySteps in sampled_fluids:
+            raise ValueError({{ part.heat_clamp }})
+{% endfor %}
+
+        def transmit(block, signal):
+            if block.delaySteps in sampled_fluids:
+                return _FluidTransfer(signal, block.delaySteps, block.timeConstant)
+            return signal
+{% else %}
+        def transmit(block, signal):
+            return signal
+{% endif %}
+{% endif %}
+{% if streams %}
+        stream_dae, stream_outputs, stream_laws = _thermal_liquid_network([
+{% for part in streams %}
+            self.components.{{ part.path }},
+{% endfor %}
+        ], transmit)
+        laws.extend(stream_laws)
+{% endif %}
+{% if two_phase %}
+        phase_laws, phase_outputs = _two_phase_network([
+{% for part in two_phase %}
+            self.components.{{ part.path }},
+{% endfor %}
+        ], transmit)
+        laws.extend(phase_laws)
+{% endif %}
+{% for part in tanks %}
+        pin = self.components.{{ part.path }}.heatPort
+        flows[pin.node] = flows.get(pin.node, sp.S.Zero) + pin.flow
+{% endfor %}
+{% if liquid %}
+        fluid_dae, fluid_outputs, efforts = _liquid_network([
+{% for part in liquid %}
+            self.components.{{ part.path }},
+{% endfor %}
+        ], self.isothermal_liquid, transmit)
+{% endif %}
 {% if power %}
         power_variables, power_states = [], []
         for block, params in elements:
@@ -654,11 +794,23 @@ class DiagramToSympyPhysical:
         speeds = {}
 {% endif %}
         for block in self.blocks.values():
-{% if multibody or power %}
+{% if liquid %}
+            if hasattr(block, "liquid_ports"):
+                if not block.pins:
+                    continue
+                left = block.p.flow
+                right = efforts[left]
+            elif hasattr(block, "law"):
+                left, right = block.law()
+            else:
+                continue
+{% else %}
+{% if multibody or power or streams or two_phase %}
             if not hasattr(block, "law"):
                 continue  # Other components have separate groups of equations.
 {% endif %}
             left, right = block.law()
+{% endif %}
 {% if mechanical %}
             if hasattr(block, "motion"):
                 position, speed = block.motion
@@ -763,7 +915,7 @@ class DiagramToSympyPhysical:
 {% for part in electrical if part.model not in ("Capacitor", "Diode", "ZenerDiode", "IdealDiode", "Transformer") %}
             self.components.{{ part.path }}.v,
 {% endfor %}
-{% for part in thermal + heaters %}
+{% for part in thermal + heaters + tanks %}
             self.components.{{ part.path }}.Q_flow,
 {% endfor %}
 {% for part in thermal + heaters if part.type != "ThermalMass" %}
@@ -799,6 +951,9 @@ class DiagramToSympyPhysical:
 {% for part in parts if part.type in ("Inductor", "DCMotor") %}
             self.components.{{ part.path }}.i,
 {% endfor %}
+{% for part in streams if "T" in part.initial %}
+            self.components.{{ part.path }}.T,
+{% endfor %}
 {% for part in thermal if part.type == "ThermalMass" %}
             self.components.{{ part.path }}.T,
 {% endfor %}
@@ -806,8 +961,24 @@ class DiagramToSympyPhysical:
             self.components.{{ part.path }}.filtered,
 {% endfor %}
         ]
-{% if mechanical %}
+{% if mechanical or liquid or streams or two_phase %}
         dae, auxiliary = _reduce(pairs, variables, states)
+{% if two_phase %}
+        auxiliary += phase_outputs
+{% endif %}
+{% if streams %}
+        dae += stream_dae
+        # A temperature source or a parallel heat capacity can determine a
+        # tank's T. Use its reduced expression in the transported enthalpies.
+        reduced = {eq.lhs: eq.rhs for eq in auxiliary}
+        auxiliary.extend(sp.Eq(eq.lhs, eq.rhs.xreplace(reduced), evaluate=False)
+                         for eq in stream_outputs)
+{% endif %}
+{% if liquid %}
+        dae += fluid_dae
+        auxiliary += fluid_outputs
+{% endif %}
+{% if mechanical %}
         dae += _kinematics(dae, speeds)
 {% if mounted_motors or mounted_ac_motors %}
         dae, auxiliary = _support_accelerations(dae, auxiliary, [
@@ -834,6 +1005,7 @@ class DiagramToSympyPhysical:
 {% endif %}
         dae.extend(row for row in auxiliary if row.lhs in coupled)
         auxiliary = [row for row in auxiliary if row.lhs not in coupled]
+{% endif %}
 {% endif %}
         return dae, auxiliary
 {% else %}

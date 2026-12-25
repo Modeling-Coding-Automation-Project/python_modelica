@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { Canvas } from './canvas.js';
-import { config, Diagram, emptyDiagram, model, RootDiagram, uniqueId } from './model.js';
+import { config, Diagram, emptyDiagram, IsothermalProperties, model, RootDiagram, uniqueId } from './model.js';
 import { setPanelVisible } from './panels.js';
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
 
@@ -104,6 +104,24 @@ export class Files {
       const result = await api<{ diagram: Diagram | null }>('projects/library?' + new URLSearchParams({ path, name }));
       return result.diagram;
     };
+    model.fetchMesh = (path, file) => api('projects/mesh?' + new URLSearchParams({ path, file }));
+    model.fetchExampleMeshes = (path, example) => api('projects/example-meshes?' + new URLSearchParams({ path, example }));
+    // The inspector shows this preview on every deselection, even for non-liquid projects.
+    let preview: { key: string; result: Promise<IsothermalProperties> } | undefined;
+    model.fetchIsothermalProperties = pressure => {
+      const data = { config: model.isothermalConfig, pressure };
+      const key = JSON.stringify(data);
+      if (preview?.key !== key) {
+        const result = api<IsothermalProperties>('isothermal-liquid/properties', 'POST', data);
+        preview = { key, result };
+        result.catch(() => { if (preview?.result === result) preview = undefined; });
+      }
+      return preview.result;
+    };
+    model.fetchLiquidProperties = temperature => api('thermal-liquid/properties', 'POST', {
+      fluid: model.thermalLiquid.id, concentration: model.liquidConcentration,
+      basis: model.thermalLiquid.volume ? model.liquidBasis : undefined, temperature,
+    });
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file || this.pending) return;
@@ -158,8 +176,8 @@ export class Files {
     if (this.pending && !queueRun && !(this.running && ['save', 'saveAs', 'export'].includes(action))) return;
     document.querySelector<HTMLInputElement>('#inspector input:focus')?.blur();
     // Ctrl+S may have just committed a path whose definition is still loading.
-    if (model.pendingLibrary) {
-      void model.pendingLibrary.then(ok => { if (ok) this.command(action); });
+    if (model.pendingReference) {
+      void model.pendingReference.then(ok => { if (ok) this.command(action); });
       return;
     }
     const invalid = document.querySelector<HTMLInputElement>('#inspector input:invalid');
@@ -242,7 +260,7 @@ export class Files {
       model.name = basename(result.path);
     }
     // Keep newer, unsaved edits visible and dirty.
-    model.markSaved(result.diagram, result.revision);
+    model.markSaved(result.diagram, result.revision, diagram);
     return result.path;
   }
 
@@ -277,14 +295,15 @@ export class Files {
         }
         const runId = uniqueId();
         stopProgress = watchProgress(path, runId);
-        const response = await api<{ result: string } | { cancelled: true }>(
+        const response = await api<{ result: string; warning?: string } | { cancelled: true }>(
           'projects/run', 'POST', { path, revision: model.revision, runId });
         if ('cancelled' in response) {
           toast(t('editor.cancelled'));
           return;
         }
         this.completed = { path, diagram };
-        toast(t('editor.file.results', { path: response.result }));
+        const saved = t('editor.file.results', { path: response.result });
+        toast(response.warning ? saved + ' ' + response.warning : saved, !!response.warning);
       } else if (!fromQueue) toast(t('editor.file.saved'));
     } catch (error) {
       this.reportError((error as Error).message, this.running);
@@ -422,6 +441,7 @@ export class Files {
       this.pending = 'file';
       form.inert = true;
       try {
+        const submitted = model.root;
         const result = open
           ? await api<Project>('projects?path=' + encodeURIComponent(selected!))
           : await api<Project>('projects', 'POST', {
@@ -434,7 +454,7 @@ export class Files {
         if (mode === 'saveAs') {
           model.path = result.path;
           model.name = basename(result.path);
-          model.markSaved(result.diagram, result.revision);
+          model.markSaved(result.diagram, result.revision, submitted);
           model.onChange();
         } else {
           model.load(result.diagram, basename(result.path), result.path, result.revision);

@@ -208,6 +208,27 @@ def test_thermal_and_mixed_signals_follow_component_ports(client, tmp_path):
     assert series(client, info, "Mass1_v").status_code == 400
 
 
+def test_liquid_ports_report_individual_pressures_and_flows_with_relative_shaft_motion(client, tmp_path):
+    folder = tmp_path / "work/lift"
+    folder.mkdir(parents=True)
+    (folder / "diagram.json").write_text(json.dumps(circuit("Cylinder1", "Pump1")))
+    ports = {"pA": "Pa", "qA": "m³/s", "pB": "Pa", "qB": "m³/s"}
+    expected = {
+        **{f"Cylinder1_{key}": unit for key, unit in ports.items()},
+        "Cylinder1_s": "m", "Cylinder1_v": "m/s", "Cylinder1_f": "N",
+        **{f"Pump1_{key}": unit for key, unit in ports.items()},
+        "Pump1_phi": "rad", "Pump1_w": "rad/s", "Pump1_tau": "N·m",
+    }
+    np.savez_compressed(folder / "result.npz", time=[0, 1], **dict.fromkeys(expected, [-1, 1]))
+    info = client.get("/api/results/data?path=lift").json
+    assert len(info["signals"]) == len(expected)
+    assert {s["key"]: s["unit"] for s in info["signals"]} == expected
+    assert {s["key"] for s in info["signals"] if s.get("difference")} == {
+        "Cylinder1_s", "Cylinder1_v", "Pump1_phi", "Pump1_w",
+    }
+    assert series(client, info, "Cylinder1_qB").data == struct.pack("<dd", -1, 1)
+
+
 @pytest.mark.parametrize("absolute,relative,quantities", [
     (("M1", "Ref1", "Free1"), ("Spring1", "Damp1", "Inerter1", "Stop1", "Fric1", "F1", "Vel1"),
      {"s": "m", "v": "m/s", "f": "N"}),

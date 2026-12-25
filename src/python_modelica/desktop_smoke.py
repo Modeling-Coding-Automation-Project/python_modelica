@@ -36,6 +36,8 @@ class SmokeTest:
         self.window.editor.page().runJavaScript("""(() => {
             document.querySelector('#lang-toggle').click()
             document.querySelector('[data-lang=en]').click()
+            document.querySelector('[data-menu=View]').click()
+            document.querySelector('[data-action=darkMode]').click()
             document.querySelector('[data-action=examples]').click()
             document.querySelector('#dialog[open] [data-example=boost]').click()
             document.querySelector('#run').click()
@@ -73,6 +75,7 @@ class SmokeTest:
     def poll_viewer(self):
         self.window.viewer.page().runJavaScript("""(() => {
             if (document.documentElement.lang !== 'en') return false
+            if (document.documentElement.dataset.theme !== 'dark') return false
             const signal = document.querySelector('#list input[value="R1_v"]')
             if (signal && !signal.checked) signal.click()
             return !!document.querySelector('#graphs .plot')?.data?.[0]?.y?.length

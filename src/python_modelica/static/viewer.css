@@ -8,25 +8,25 @@ h1 { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap }
 .picker i:last-child { left: auto; right: 9px }
 .picker i:last-child .icon, #export [data-icon=down] .icon { width: 14px }
 select { height: 33px; border: 1px solid var(--edge); border-radius: 6px; padding: 0 9px;
-  min-width: 0; font-size: 13px; background: white; cursor: pointer; text-overflow: ellipsis }
-select:hover { border-color: #a6b8d5 }
+  min-width: 0; font-size: 13px; background: var(--surface); cursor: pointer; text-overflow: ellipsis }
+select:hover { border-color: light-dark(#a6b8d5, var(--accent)) }
 #project { appearance: none; width: 100%; padding: 0 32px 0 36px; font-weight: 600; font-size: 14px; height: 36px }
-#guide, #refresh { color: #576881; width: 32px; height: 32px; flex: none }
+#guide, #refresh { color: light-dark(#576881, var(--muted)); width: 32px; height: 32px; flex: none }
 #guide .icon { width: 20px; height: 20px }
 #export { gap: 9px; padding-inline: 14px }
-#formats { margin: 0; inset: 54px 20px auto auto; border: 1px solid var(--edge); padding: 6px;
+#formats { background: var(--surface); margin: 0; inset: 54px 20px auto auto; border: 1px solid var(--edge); padding: 6px;
   border-radius: 9px; box-shadow: 0 8px 26px #21334d1f; color: inherit }
 #formats button { font-size: 13px; padding: 10px; justify-content: space-between; width: 100%; gap: 26px }
 #formats small { color: var(--muted) }
 #signals { width: clamp(260px, 21vw, 312px); flex: none; border-right: 1px solid var(--edge); left: 0 }
 #signals h2 { height: 57px }
-#count { margin-left: 0; color: #4d6590; background: #eff3fa; font-variant-numeric: tabular-nums }
+#count { margin-left: 0; color: light-dark(#4d6590, var(--control)); background: light-dark(#eff3fa, var(--raised)); font-variant-numeric: tabular-nums }
 .collapsed #signals, main:not(.collapsed) #show-list { display: none }
 .filters { padding: 16px 16px 9px }
-.segment { display: flex; align-items: center; padding: 3px; gap: 2px; border-radius: 8px; background: #f0f3f8 }
-.segment button { height: 28px; flex: 1; font-size: 13px; color: #5a687d; border-radius: 5px }
-.segment button[aria-pressed=true] { background: white; color: var(--blue); font-weight: 600; box-shadow: 0 1px 4px #1f304521 }
-.segment button:hover:not([aria-pressed=true]) { background: #e7ecf5 }
+.segment { display: flex; align-items: center; padding: 3px; gap: 2px; border-radius: 8px; background: light-dark(#f0f3f8, var(--raised)) }
+.segment button { height: 28px; flex: 1; font-size: 13px; color: light-dark(#5a687d, var(--muted)); border-radius: 5px }
+.segment button[aria-pressed=true] { background: light-dark(white, var(--selected)); color: var(--blue); font-weight: 600; box-shadow: 0 1px 4px #1f304521 }
+.segment button:hover:not([aria-pressed=true]) { background: light-dark(#e7ecf5, var(--hover)) }
 #quantity-toggle {
   margin-top: 10px; width: 100%; height: 34px; padding: 0 10px; font-size: 13px; color: var(--muted);
   border: 1px solid var(--edge); border-radius: 7px;
@@ -36,7 +36,7 @@ select:hover { border-color: #a6b8d5 }
 #quantity-toggle:has(+ :popover-open) { border-color: #6392ff; box-shadow: 0 0 0 3px #2a61ff12 }
 #quantity-toggle:has(+ :popover-open) .icon { transform: rotate(180deg) }
 #quantity {
-  margin: 0; inset: auto; padding: 5px; font-size: 13px; color: inherit; border: 1px solid var(--edge);
+  background: var(--surface); margin: 0; inset: auto; padding: 5px; font-size: 13px; color: inherit; border: 1px solid var(--edge);
   border-radius: 9px; box-shadow: 0 8px 26px #21334d1f; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain;
 }
 #quantity label { display: flex; align-items: center; gap: 10px; min-height: 32px; padding: 5px 9px; cursor: pointer; border-radius: 5px }
@@ -44,22 +44,22 @@ select:hover { border-color: #a6b8d5 }
 #quantity label:has(:checked) { background: var(--soft); color: var(--blue); font-weight: 600 }
 #quantity label:first-child {
   position: sticky; top: -5px; padding-block: 8px; margin: -5px -5px 5px; padding-inline: 14px;
-  border-bottom: 1px solid var(--line); border-radius: 0; background: white;
+  border-bottom: 1px solid var(--line); border-radius: 0; background: var(--surface);
 }
 #quantity label:first-child:hover { background: var(--hover) }
 #quantity label + label { margin-top: 1px; scroll-margin-top: 40px }
 #list { flex: 1; overflow-y: auto; min-height: 0; padding: 0 13px 12px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent }
 #list.no-match::before { content: attr(data-no-match); display: block; padding: 18px 5px; color: var(--muted); font-size: 13px }
 #list details { padding: 6px 0 }
-#list details + details { border-top: 1px solid #edf0f5 }
+#list details + details { border-top: 1px solid light-dark(#edf0f5, var(--line)) }
 #list details > details { margin-left: 15px; border-left: 1px solid var(--edge); padding: 3px 0 3px 3px; min-width: 180px }
 summary, .signal { display: flex; min-height: 32px; padding: 4px 8px; align-items: center; gap: 9px; border-radius: 6px; cursor: pointer }
 summary { list-style: none; min-height: 35px }
 summary::-webkit-details-marker { display: none }
-summary:hover, .signal:hover { background: #f4f7fb }
-summary .icon { width: 14px; height: 14px; color: #61718a; stroke-width: 2.1 }
+summary:hover, .signal:hover { background: light-dark(#f4f7fb, var(--hover)) }
+summary .icon { width: 14px; height: 14px; color: light-dark(#61718a, var(--muted)); stroke-width: 2.1 }
 details:not([open]) > summary > .icon:first-child { transform: rotate(-90deg) }
-[data-subsystem] > summary { background: #f2f6fc; color: #334d73; font-size: 13px }
+[data-subsystem] > summary { background: light-dark(#f2f6fc, var(--raised)); color: light-dark(#334d73, var(--control)); font-size: 13px }
 [data-subsystem] > summary:hover { background: var(--hover) }
 [data-subsystem] > summary .icon + .icon { width: 16px; height: 16px; color: var(--blue) }
 [data-subsystem] > summary strong { flex-shrink: 1; max-width: none }
@@ -70,76 +70,76 @@ summary span, .signal small { font-size: 12px; color: var(--muted) }
 summary span, summary strong, .signal .description > span { min-width: 0; overflow-wrap: anywhere }
 summary strong { flex-shrink: 0; max-width: 46% }
 .legend span { min-width: 0; white-space: nowrap; text-overflow: ellipsis; overflow: hidden }
-.signal { font-size: 13px; margin: 1px 0; padding-left: 31px; color: #364763; gap: 10px }
+.signal { font-size: 13px; margin: 1px 0; padding-left: 31px; color: light-dark(#364763, var(--control)); gap: 10px }
 .signal .description { display: flex; flex: 1; min-width: 0; flex-wrap: wrap; justify-content: space-between; align-items: center; column-gap: 6px }
 .signal em { display: inline-block; margin-left: 5px; padding: 1px 5px; border-radius: 4px;
-  background: #fff2e3; color: #a84806; font-size: 11px; font-style: normal; font-weight: 600 }
+  background: light-dark(#fff2e3, #432e21); color: light-dark(#a84806, var(--write)); font-size: 11px; font-style: normal; font-weight: 600 }
 #quantity input, .signal input { accent-color: var(--blue); cursor: pointer; flex: none; width: 15px; height: 15px; margin: 0 }
 summary:focus-visible, #quantity input:focus-visible, .signal input:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
 .signal i { width: 17px; flex: none; height: 3px; border-radius: 2px; background: var(--color) }
-.signal:has(:checked) { background: #eff5ff; font-weight: 600; color: #173b7e }
-.signal:has(:checked) small { color: #536b94; font-weight: 400 }
+.signal:has(:checked) { background: light-dark(#eff5ff, var(--selected)); font-weight: 600; color: light-dark(#173b7e, var(--ink)) }
+.signal:has(:checked) small { color: light-dark(#536b94, var(--muted)); font-weight: 400 }
 .bulk { display: flex; align-items: center; justify-content: space-between; height: 43px; padding: 0 12px; border-top: 1px solid var(--line); flex: none }
 .bulk button, #reset-points { font-size: 12px; padding: 6px; color: var(--blue) }
-.bulk button:disabled { color: #acb5c2 }
+.bulk button:disabled { color: light-dark(#acb5c2, #697b96) }
 
-#plots { display: flex; flex: 1; min-width: 0; flex-direction: column; background: #f5f8fc; position: relative }
+#plots { display: flex; flex: 1; min-width: 0; flex-direction: column; background: light-dark(#f5f8fc, var(--canvas)); position: relative }
 #plot-loading {
   position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 1; pointer-events: none;
   display: flex; align-items: center; gap: 9px; padding: 9px 16px; white-space: nowrap; font-size: 13px;
-  color: #334c73; background: white; border: 1px solid var(--line); border-radius: 24px; box-shadow: 0 3px 14px #1b335114;
+  color: light-dark(#334c73, var(--control)); background: var(--surface); border: 1px solid var(--line); border-radius: 24px; box-shadow: 0 3px 14px #1b335114;
 }
 #plot-loading::before {
-  content: ""; width: 13px; height: 13px; border: 2px solid #dae5ff; border-top-color: var(--blue);
+  content: ""; width: 13px; height: 13px; border: 2px solid light-dark(#dae5ff, var(--edge)); border-top-color: var(--blue);
   border-radius: 50%; animation: loading-spin .8s linear infinite;
 }
 @keyframes loading-spin { to { transform: rotate(360deg) } }
 @media (prefers-reduced-motion: reduce) { #plot-loading::before { animation: none } }
 .bar, .axis, .tools, .plot-heading, .legend, .sheets, #tabs, .tab, .cursor-bar { display: flex; align-items: center }
-.bar { height: 57px; padding: 0 19px; gap: 15px; border-bottom: 1px solid var(--line); background: white; flex: none }
+.bar { height: 57px; padding: 0 19px; gap: 15px; border-bottom: 1px solid var(--line); background: var(--surface); flex: none }
 .bar:has(#result-mode:not([hidden])) { height: auto; min-height: 57px; padding-block: 7px; flex-wrap: wrap; row-gap: 5px }
 #result-mode button { flex: auto; padding-inline: 12px }
 .phasor-mode .axis, .phasor-mode .bar > .divider, .phasor-mode #layout, .phasor-mode .tools { display: none }
 .phasor-mode .sheets { margin-top: auto; flex: none }
-#phasor-frequency { padding: 3px 10px; background: var(--soft); border-radius: 5px; font-size: 13px; color: #244baf }
+#phasor-frequency { padding: 3px 10px; background: var(--soft); border-radius: 5px; font-size: 13px; color: light-dark(#244baf, var(--accent)) }
 #phasors {
-  margin: 16px 18px; overflow: auto; border-radius: 10px; background: white; border: 1px solid var(--edge);
+  margin: 16px 18px; overflow: auto; border-radius: 10px; background: var(--surface); border: 1px solid var(--edge);
   box-shadow: 0 1px 3px #1b335108; user-select: text;
 }
 #phasors p { color: var(--muted); text-align: center; padding: 32px 12px }
 #phasor-table { width: 100%; border-spacing: 0; text-align: left; font-size: 13px; font-variant-numeric: tabular-nums }
 #phasor-table th, #phasor-table td { padding: 7px 18px; border-bottom: 1px solid var(--line) }
-#phasor-table thead { position: sticky; top: 0; z-index: 1; background: var(--canvas); color: #475c7c; white-space: nowrap }
+#phasor-table thead { position: sticky; top: 0; z-index: 1; background: var(--canvas); color: light-dark(#475c7c, var(--muted)); white-space: nowrap }
 #phasor-table thead th { padding-block: 11px }
 #phasor-table thead th:nth-child(3) { text-align: center }
-#phasor-table tbody tr:hover { background: #f3f7ff }
+#phasor-table tbody tr:hover { background: light-dark(#f3f7ff, var(--hover)) }
 #phasor-table tbody th { font-weight: 400; color: var(--muted) }
-#phasor-table strong { color: #1f3453; overflow-wrap: anywhere; margin-right: 8px }
-#phasor-table .phasor-block { vertical-align: top; padding-top: 11px; background: #fbfcfe; border-right: 1px solid var(--line) }
+#phasor-table strong { color: light-dark(#1f3453, var(--ink)); overflow-wrap: anywhere; margin-right: 8px }
+#phasor-table .phasor-block { vertical-align: top; padding-top: 11px; background: light-dark(#fbfcfe, var(--raised)); border-right: 1px solid var(--line) }
 #phasor-table .phasor-block div { position: sticky; top: 52px }
 #phasor-table small { display: block; margin-top: 2px; font-size: 12px }
 #phasor-table td, #phasor-table thead th:last-child { text-align: right; white-space: nowrap }
 #phasor-table td { font-size: 14px }
 .polar { display: grid; grid-template-columns: 26px 1fr auto 1fr; align-items: center; gap: 9px; color: var(--muted) }
-.polar span { min-width: 10ch; color: #183f95; font-weight: 550 }
+.polar span { min-width: 10ch; color: light-dark(#183f95, var(--accent)); font-weight: 550 }
 .polar span:last-child { text-align: left }
-.polar svg { width: 26px; height: 26px; fill: none; stroke: #cbd8ec }
+.polar svg { width: 26px; height: 26px; fill: none; stroke: light-dark(#cbd8ec, var(--edge)) }
 .polar svg path[transform] { stroke: var(--blue); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round }
 .axis { color: var(--muted); font-size: 13px; gap: 9px; white-space: nowrap; min-width: 0 }
-#x-axis { color: #22334d; width: 130px }
+#x-axis { color: light-dark(#22334d, var(--ink)); width: 130px }
 .tools { margin-left: auto; gap: 4px }
 .tools .divider { margin-inline: 8px }
-.tools button, #show-list, .camera, #new-sheet, #exit-measure { width: 32px; height: 32px; color: #52627a }
-.tools button:disabled { color: #adb8c9 }
+.tools button, #show-list, .camera, #new-sheet, #exit-measure { width: 32px; height: 32px; color: light-dark(#52627a, var(--muted)) }
+.tools button:disabled { color: light-dark(#adb8c9, #697b96) }
 .tools button[aria-pressed=true]:enabled { color: var(--blue); background: var(--soft) }
 #layout button { width: 34px; flex: none }
 #layout .icon { width: 17px }
 #measure { width: auto; font-size: 13px; font-weight: 550; padding: 0 10px; border: 1px solid var(--edge); gap: 7px }
-#measure[aria-pressed=true] { border-color: #b4caff }
+#measure[aria-pressed=true] { border-color: light-dark(#b4caff, var(--accent)) }
 #workspace-results { flex: 1; overflow: auto; min-height: 0; position: relative; margin-block: 16px }
 #workspace-results:has(> #graphs.individual) { scrollbar-gutter: stable }
 #no-plot { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px }
-#no-plot i { color: #6a8ce7; background: #e7efff; width: 57px; height: 57px; border-radius: 15px }
+#no-plot i { color: light-dark(#6a8ce7, var(--accent)); background: light-dark(#e7efff, var(--selected)); width: 57px; height: 57px; border-radius: 15px }
 #no-plot .icon { width: 32px; height: 32px }
 #no-plot h2 { font-size: 16px; margin: 17px 0 8px }
 #no-plot p { color: var(--muted); font-size: 13px; line-height: 1.9 }
@@ -155,16 +155,16 @@ summary:focus-visible, #quantity input:focus-visible, .signal input:focus-visibl
   /* Keep three rows and their two gaps in view. Extra rows scroll below. */
   grid-auto-rows: minmax(max(190px, (100% - 2 * var(--plot-gap)) / 3), 1fr);
 }
-.plot-card { display: flex; flex-direction: column; container-type: inline-size; border-radius: 10px; background: white; border: 1px solid #dce3ed;
+.plot-card { display: flex; flex-direction: column; container-type: inline-size; border-radius: 10px; background: var(--surface); border: 1px solid light-dark(#dce3ed, var(--line));
   box-shadow: 0 1px 3px #1b335108; min-height: 0; overflow: hidden }
 .plot-heading { height: 45px; flex: none; padding-inline: 19px 12px; gap: 16px }
 .plot-heading h3 { font-size: 14px; white-space: nowrap }
 .svg-badge { margin-left: 8px; padding: 2px 5px; border-radius: 4px; font-size: 11px; font-weight: 500;
-  color: #52627a; background: #f0f3f8; vertical-align: middle; cursor: help }
+  color: light-dark(#52627a, var(--muted)); background: light-dark(#f0f3f8, var(--raised)); vertical-align: middle; cursor: help }
 .legend { flex: 1; min-width: 0; scrollbar-width: thin; overflow: auto; gap: 8px; border-left: 1px solid var(--line); padding-left: 10px }
-.legend button { min-width: 0; flex: none; max-width: 100%; color: #42516a; font-size: 13px; height: 25px; padding-inline: 7px; font-weight: 500 }
+.legend button { min-width: 0; flex: none; max-width: 100%; color: light-dark(#42516a, var(--control)); font-size: 13px; height: 25px; padding-inline: 7px; font-weight: 500 }
 .legend i { width: 22px; height: 3px; border-radius: 3px; flex: none }
-.camera { color: #77869d; flex: none }
+.camera { color: light-dark(#77869d, var(--muted)); flex: none }
 .camera .icon { width: 17px }
 @container (max-width: 720px) {
   .quaternion-panel .legend { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 6px }
@@ -185,8 +185,8 @@ summary:focus-visible, #quantity input:focus-visible, .signal input:focus-visibl
 .native-plot { display: block; cursor: crosshair }
 .native-zoom { fill: rgb(0 0 0 / 40%) }
 .native-hover { position: absolute; top: 16px; pointer-events: none; white-space: pre; padding: 7px 10px;
-  background: white; border: 1px solid #ced8e9; border-radius: 4px; font-size: 12px; color: #41516b }
-.sheets { background: white; border-top: 1px solid var(--line); height: 43px; padding: 0 12px; gap: 8px }
+  background: var(--surface); border: 1px solid light-dark(#ced8e9, var(--edge)); border-radius: 4px; font-size: 12px; color: light-dark(#41516b, var(--control)) }
+.sheets { background: var(--surface); border-top: 1px solid var(--line); height: 43px; padding: 0 12px; gap: 8px }
 #tabs { max-width: calc(100% - 40px); overflow-x: auto; scrollbar-width: thin; gap: 4px }
 .tab { height: 42px; padding: 0 5px; border-bottom: 2px solid transparent; gap: 2px; color: var(--muted) }
 .tab:has([aria-pressed=true]) { color: var(--blue); border-color: var(--blue); font-weight: 600 }
@@ -194,31 +194,31 @@ summary:focus-visible, #quantity input:focus-visible, .signal input:focus-visibl
 .tab button + button { width: 21px; height: 21px }
 .tab .icon { width: 13px; height: 13px }
 #new-sheet:disabled { color: var(--light) }
-#readout { border-top: 1px solid var(--line); background: white; padding: 7px 18px 9px; font-size: 12px }
+#readout { border-top: 1px solid var(--line); background: var(--surface); padding: 7px 18px 9px; font-size: 12px }
 .cursor-bar { gap: 8px; margin-bottom: 4px; color: var(--muted) }
-.cursor-bar [data-cursor] { color: #e44255; font-weight: 600; white-space: nowrap }
+.cursor-bar [data-cursor] { color: light-dark(#e44255, #ff7081); font-weight: 600; white-space: nowrap }
 .cursor-bar [data-cursor]::before { content: ""; border-left: 2px dashed currentColor; margin-right: 5px }
-.cursor-bar [data-cursor="1"] { color: #2467e7 }
+.cursor-bar [data-cursor="1"] { color: light-dark(#2467e7, #75aaff) }
 #reset-points { margin-left: auto }
 .table-scroll { max-height: 17vh; overflow: auto; user-select: text }
 #values { width: 100%; text-align: right; border-collapse: collapse; font-variant-numeric: tabular-nums }
 #values th, #values td { padding: 3px 14px; border-bottom: 1px solid var(--line) }
 #values th:first-child { text-align: left }
 #values thead { position: sticky; top: 0; background: var(--canvas); color: var(--muted) }
-#values thead th:nth-child(2) { color: #e44255 }
-#values thead th:nth-child(3) { color: #2467e7 }
+#values thead th:nth-child(2) { color: light-dark(#e44255, #ff7081) }
+#values thead th:nth-child(3) { color: light-dark(#2467e7, #75aaff) }
 dialog:has(.guide) { width: min(680px, 95vw); max-height: 90dvh }
 .guide table {
   width: 100%; margin-bottom: 18px; border-spacing: 0; border-radius: 9px; overflow: hidden;
   border: 1px solid var(--line); text-align: left; line-height: 1.6;
 }
-.guide caption { text-align: left; margin-bottom: 9px; font-size: 14px; font-weight: 650; color: #1a263a }
+.guide caption { text-align: left; margin-bottom: 9px; font-size: 14px; font-weight: 650; color: var(--ink) }
 .guide th, .guide td { padding: 8px 12px }
 .guide thead { background: var(--hover) }
 .guide tbody th, .guide td { border-top: 1px solid var(--line) }
-.guide tbody th { width: 34%; font-weight: 550; color: #1a263a; background: var(--canvas) }
+.guide tbody th { width: 34%; font-weight: 550; color: var(--ink); background: var(--canvas) }
 .guide small { display: block; color: var(--muted); font-size: 12px; font-weight: 400 }
-.guide kbd { border: 1px solid var(--edge); background: white; color: inherit }
+.guide kbd { border: 1px solid var(--edge); background: var(--surface); color: inherit }
 .guide p:last-child { margin-bottom: 0 }
 #style-form label { display: grid; grid-template-columns: 100px minmax(0, 1fr); align-items: center; margin: 11px 0 }
 #color { cursor: pointer; width: 70px; height: 34px }

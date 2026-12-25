@@ -7,7 +7,9 @@ import unicodedata
 
 from ..codegen import render_module
 from ..i18n import tr
-from . import power
+from ..meshes import load_mesh, mesh_file
+from . import liquid, power, propeller, thermal_liquid, two_phase
+from .refrigerants import get_fluid
 from .electrical import (
     AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, electrical_model,
     physical_blocks, python_paths, validate_diagram,
@@ -151,17 +153,18 @@ def _structures(diagram, parts, project_name):
     return groups
 
 
-def physical_parts(diagram):
+def physical_parts(diagram, *, meshes=None):
     """Resolve the same validated node topology for code generation and 3D previews."""
-    parts, nodes, _ = _physical_parts(diagram)
+    parts, nodes, _ = _physical_parts(diagram, meshes)
     return parts, nodes
 
 
-def _physical_parts(diagram):
+def _physical_parts(diagram, meshes):
     blocks = [block for block in physical_blocks(diagram) if block["type"] not in THREE_PHASE_ROUTING]
     node, grounded = _topology(blocks, diagram)
     nodes = {}
     parts = []
+    models = {}
     for block in blocks:
         spec = COMPONENTS[block["type"]]
         pins = {}
@@ -170,7 +173,14 @@ def _physical_parts(diagram):
             nodes[pins[pin]] = domain
         params = {key["name"]: block["parameters"].get(key["name"], key["default"])
                   for key in spec["parameters"]}
-        initial = spec["initial"] | block.get("initial", {})
+        initial = spec["initial"].copy()
+        if block["type"] in two_phase.STORAGE:
+            fluid = get_fluid(diagram["settings"].get("two_phase_fluid", "Water"))
+            if block["type"] == "TPChamber":
+                initial["h"] = fluid.h
+            else:
+                initial["U"] = fluid.U
+        initial.update(block.get("initial", {}))
         parts.append({
             "name": block["name"],
             "type": block["type"], "modelica_class": spec["modelicaClass"],
@@ -178,12 +188,29 @@ def _physical_parts(diagram):
             "domain": next(iter(spec["pinDomains"].values())),
             "parameters": params, "initial": {k: float(v) for k, v in initial.items()},
         })
+        if "mesh" in block:
+            name = block["mesh"]
+            if meshes is None:
+                file = mesh_file(None, name, bundled=True)
+                if file is None:
+                    raise ValueError(tr("server.meshMissing", name=name))
+                mesh = load_mesh(file)
+            else:
+                mesh = meshes[name]
+            models[name] = mesh
+            parts[-1].update(mesh=name, mesh_points=mesh.points)
+            for axis, length in zip("XYZ", mesh.size):
+                params["length" + axis] = length
     # A dangling Port or unused splitter does not terminate a circuit.
     terminals = Counter(index for part in parts for index in part["pins"].values())
     terminals.update(grounded)
     for part in parts:
         pins = part["pins"]
-        if part["type"] == "StepperMotor":
+        if part["type"] == "TLChamber" or part["type"] in two_phase.STORAGE:
+            part["heat_connected"] = terminals[pins["heatPort"]] > 1
+        elif part["type"] == "PropellerForce":
+            part["diameter"] = propeller.diameter(part, parts, models)
+        elif part["type"] == "StepperMotor":
             part["open_phases"] = []
             for phase in "ab":
                 p, n = pins[phase + "p"], pins[phase + "n"]
@@ -215,19 +242,59 @@ def mechanical_plan(parts, nodes):
     return mechanical, plan_motions(mechanical)
 
 
-def render_physical_module(diagram: dict, project_name: str = "project") -> str:
+def _fixed_temperatures(parts):
+    """An ideal temperature source fixes a difference, so follow it from thermal ground."""
+    fixed = {p["pins"]["p"] for p in parts if p["type"] == "ThermalReference"}
+    links = defaultdict(list)
+    for part in parts:
+        if part["type"] == "TemperatureSource":
+            a, b = part["pins"]["p"], part["pins"]["n"]
+            links[a].append(b)
+            links[b].append(a)
+    stack = list(fixed)
+    while stack:
+        for neighbor in links[stack.pop()]:
+            if neighbor not in fixed:
+                fixed.add(neighbor)
+                stack.append(neighbor)
+    return fixed
+
+
+def render_physical_module(diagram: dict, project_name: str = "project", *, meshes=None) -> str:
     """Render validated blocks and numbers, with a safe class name for the folder."""
     validate_diagram(diagram)
-    parts, nodes, grounded = _physical_parts(diagram)
+    parts, nodes, grounded = _physical_parts(diagram, meshes)
     for part in parts:
         part["model"] = electrical_model(part["type"])
+        if part["domain"] in (thermal_liquid.DOMAIN, two_phase.DOMAIN):
+            fluid = two_phase if part["domain"] == two_phase.DOMAIN else thermal_liquid
+            part["fluid_ports"] = fluid.PORTS[part["type"]]
+            part["fluid_signals"] = fluid.SIGNALS[part["type"]]
+        if part["type"] in liquid.SIGNALS:
+            part["liquid_ports"] = liquid.PORTS[part["type"]]
+            part["liquid_signals"] = liquid.SIGNALS[part["type"]]
     steady = power.steady_buses(parts, grounded)
     if steady is None and any(p["type"] == power.SOURCE for p in parts):
         power.reference_nodes(parts, nodes, grounded)
     groups = _structures(diagram, parts, project_name)
     mechanical, motions = mechanical_plan(parts, nodes)
+    # The heat-port temperature of a two-phase storage is a nonlinear
+    # function of its energy. Directly tying two storage temperatures
+    # together would require differentiating this algebraic constraint.
+    heat_stores = Counter(p["pins"]["heatPort"] for p in parts if "heat_connected" in p)
+    heat_stores.update(p["pins"]["p"] for p in parts if p["type"] == "ThermalMass")
+    heat_conflict = next((p for p in parts if p["type"] in two_phase.STORAGE
+                          and heat_stores[p["pins"]["heatPort"]] > 1), None)
+    if heat_stores:
+        fixed = _fixed_temperatures(parts)
+        for part in parts:
+            if "heat_connected" in part and part["pins"]["heatPort"] in fixed:
+                part["heat_clamp"] = repr(tr("server.delayedHeatClamp", name=part["name"]))
     return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups,
+                         heat_conflict=heat_conflict and repr(tr("server.waterThermalLink", name=heat_conflict["name"])),
                          mechanical=mechanical, motions=motions, grounded_phases=grounded,
                          power_measurements=power.MEASUREMENTS, steady=steady,
+                         isothermal_liquid=diagram["settings"].get("isothermal_liquid", {"fluid": "Water"}),
+                         pressure_conflict=repr(tr("server.liquidPressureConflict")),
                          singular_grid=repr(tr("server.singularGrid")), invalid_grid=repr(tr("server.steadyGrid")),
                          motor_measurements=AC_MOTOR_MEASUREMENTS, igbt_curve=tuple(zip(VCE, IC)))

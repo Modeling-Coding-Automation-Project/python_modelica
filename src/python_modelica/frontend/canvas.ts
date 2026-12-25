@@ -287,7 +287,7 @@ export class Canvas {
     canvas.focus();
   }
 
-  paste(source: Diagram) {
+  paste(source: Diagram, keepNames = false) {
     this.cancel();
     const group = source.blocks.length > 1 || source.blocks[0].diagram ? bounds(source) : undefined;
     if (group) {
@@ -296,7 +296,7 @@ export class Canvas {
     const origin = group ?? source.blocks[0];
     const first = source.blocks[0];
     const next = this.vacant(group ?? this.round(origin), first.type, group, first.rotation);
-    model.paste(source, { x: next.x - origin.x, y: next.y - origin.y });
+    model.paste(source, { x: next.x - origin.x, y: next.y - origin.y }, keepNames);
     canvas.focus();
   }
 

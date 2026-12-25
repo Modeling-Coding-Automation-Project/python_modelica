@@ -1,7 +1,9 @@
 import { quaternionKeys } from './attitude-math.js';
-import { baseDevice, isThreePhaseMotor, isThreePhasePower, Kind, parameterKey, signalLabel } from './symbols.js';
+import {
+  baseDevice, isThermalLiquid, isThreePhaseMotor, isThreePhasePower, isTwoPhaseFluid, Kind, parameterKey, signalLabel,
+} from './symbols.js';
 
-// Physical variables have distinct SI units, but can share a symbol (e.g. v).
+// Group variables by SI unit because their symbols can overlap (e.g. v).
 // Keep controller parameters separate even if both symbol and unit match.
 export const quantities = {
   V: { domain: 'electrical', filter: 'v', label: 'viewer.voltage' },
@@ -9,6 +11,13 @@ export const quantities = {
   Wb: { domain: 'electrical', filter: 'flux', label: 'viewer.fluxLinkage' },
   K: { domain: 'thermal', filter: 'T', label: 'viewer.temperature', relative: 'viewer.temperatureDifference' },
   W: { domain: 'thermal', filter: 'Q_flow', label: 'viewer.heatFlow' },
+  Pa: { domain: 'isothermalLiquid', filter: 'pressure', label: 'viewer.pressure' },
+  'm³/s': { domain: 'isothermalLiquid', filter: 'volumeFlow', label: 'viewer.volumeFlow' },
+  'm³': { domain: 'isothermalLiquid', filter: 'volume', label: 'viewer.volume' },
+  'kg/s': { domain: 'twoPhaseFluid', filter: 'massFlow', label: 'viewer.massFlow' },
+  'J/kg': { domain: 'twoPhaseFluid', filter: 'specificEnergy', label: 'viewer.specificEnergy' },
+  kg: { domain: 'twoPhaseFluid', filter: 'mass', label: 'editor.controller.M' },
+  J: { domain: 'twoPhaseFluid', filter: 'energy', label: 'editor.controller.U' },
   m: { domain: 'translational', filter: 's', label: 'editor.controller.position',
     relative: 'editor.controller.relativePosition' },
   'm/s': { domain: 'translational', filter: 'velocity', label: 'editor.controller.velocity',
@@ -45,17 +54,26 @@ export const nameOf = (s: Signal) => s.block + '.' + s.quantity;
 export const withUnit = (label: string, unit: string) => unit ? label + ' [' + unit + ']' : label;
 export function hasNamedSignals(s: Signal) {
   return s.type === 'Transformer' || baseDevice(s.type) === 'Thyristor' || s.type === 'ContactForce'
+    || (!s.parameter && (quantities[s.unit].domain === 'isothermalLiquid' || s.quantity === 'spool'))
+    || isThermalLiquid(s.type) || isTwoPhaseFluid(s.type) || s.type === 'PropellerForce'
     || s.type === 'StepperMotor' || isThreePhaseMotor(s.type) || s.type === 'TransmissionLine' || isThreePhasePower(s.type);
 }
 export function quantityKey(s: Signal, relative = s.difference) {
   if (s.parameter) return parameterKey(s.type, s.quantity);
-  if (hasNamedSignals(s) && !['v', 'i', 'phi', 'w', 'tau', 'T', 'Q_flow'].includes(s.quantity)) {
+  if (isTwoPhaseFluid(s.type)) return 'editor.controller.' + signalLabel(s.type, s.quantity);
+  if (isThermalLiquid(s.type) && (s.quantity === 'TA' || s.quantity === 'TB')) {
+    return 'editor.controller.' + s.quantity;
+  }
+  // T is thrust for a propeller, but temperature on a thermal port.
+  if (hasNamedSignals(s) && s.unit !== 'K' && !['v', 'i', 'phi', 'w', 'tau', 'Q_flow'].includes(s.quantity)) {
     return 'editor.controller.' + signalLabel(s.type, s.quantity);
   }
   const q = quantities[s.unit];
   return relative && 'relative' in q ? q.relative : q.label;
 }
-export const isFlow = (s: Signal) => !s.parameter && ['A', 'W', 'N', 'N·m'].includes(s.unit);
+export const isEnthalpyFlow = (s: Signal) => !s.parameter && /^H[AB][LV]?$/.test(s.quantity);
+export const isFlow = (s: Signal) => !s.parameter && ['A', 'W', 'm³/s', 'kg/s', 'N', 'N·m'].includes(s.unit);
+export const isQuality = (s: Signal) => !s.parameter && isTwoPhaseFluid(s.type) && s.quantity.startsWith('x');
 
 export interface Project { path: string; revision: string; stale: boolean }
 export interface Result extends Project {

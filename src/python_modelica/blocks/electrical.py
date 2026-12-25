@@ -7,15 +7,20 @@ from textwrap import dedent, indent
 
 from ..i18n import tr
 from ..libraries import check_library_name, split_diagram
+from ..meshes import mesh_key
 from ..simulations.settings import validate_settings
 from ..validation import check_fields, check_number, validate_camera
-from . import multibody, power
+from . import liquid, multibody, power, thermal_liquid, two_phase
+from .refrigerants import check_pressure
 
 
 VARIABLE_UNITS = {
     "electrical": {"v": "V", "i": "A"},
     "threePhase": {},  # A bundle of electrical pins has no scalar branch variables.
     "thermal": {"T": "K", "Q_flow": "W"},
+    thermal_liquid.DOMAIN: {},
+    two_phase.DOMAIN: {},
+    liquid.DOMAIN: {},  # Each port contributes a separate pressure and volume flow.
     "translational": {"s": "m", "v": "m/s", "f": "N"},
     "rotational": {"phi": "rad", "w": "rad/s", "tau": "N·m"},
     "multibody": {},  # A 3D frame's coordinates depend on the component.
@@ -42,7 +47,8 @@ AC_MOTOR_MEASUREMENTS = {
 }
 HARD_STOPS = ("TranslationalHardStop", "RotationalHardStop")
 DISPLAY_UNITS = {"rad": "deg", "rad/s": "deg/s"}
-_DRIVES = {"DCMotor", *multibody.INTERFACES}
+_FLUID_TRANSFERS = {*liquid.BRIDGES, "TLChamber", *two_phase.STORAGE}
+_DRIVES = {"DCMotor", *multibody.INTERFACES, *_FLUID_TRANSFERS}
 _DELAY_KEYS = {"timeConstant", "delaySteps"}
 
 
@@ -61,11 +67,16 @@ def _parameter(kind, name, unit, default, validation=None):
     return parameter
 
 
-def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=False):
+def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=False, measurements=None):
     # Translational and rotational flanges are distinct connection domains.
     category = package.removeprefix("Mechanics.").partition(".")[0]
-    domain = "threePhase" if category == "ThreePhase" else category.lower()
+    domain = {"ThreePhase": "threePhase", "IsothermalLiquid": liquid.DOMAIN,
+              "ThermalLiquid": thermal_liquid.DOMAIN, "TwoPhaseFluid": two_phase.DOMAIN}.get(category, category.lower())
+    if kind == "PropellerForce":
+        domain = "rotational"  # Input flanges, independent of the library category.
     domains = dict.fromkeys(pins, domain)
+    if kind in liquid.FLANGES:
+        domains.update(p=liquid.FLANGES[kind], n=liquid.FLANGES[kind])
     if kind == "DCMotor":
         domains.update(flange="rotational", support="rotational")
     elif kind == "StepperMotor":
@@ -78,11 +89,19 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         domains.update(a="electrical", b="electrical", c="electrical")
     elif kind in multibody.INTERFACES:
         domains.update(frame_b="multibody", frame_a="multibody")
-    if kind in _DRIVES:
-        # tau is already the mechanical torque signal.
-        parameters += (("timeConstant", "s", 0, "nonnegative"), ("delaySteps", "", 0, "delaySteps"))
-    if kind in THREE_PHASE_ROUTING or kind in power.MEASUREMENTS:
+    if domain == two_phase.DOMAIN:
+        initial = two_phase.STORAGE.get(kind, {}).copy()
+        if kind in two_phase.STORAGE:
+            domains["heatPort"] = "thermal"
+    elif domain == thermal_liquid.DOMAIN:
+        initial = {"T": 293.15} if kind in thermal_liquid.STORAGE else {}
+        if kind == "TLChamber":
+            domains["heatPort"] = "thermal"
+    elif domain == liquid.DOMAIN:
+        initial = liquid.INITIAL[kind].copy()
+    elif kind in THREE_PHASE_ROUTING or kind in power.MEASUREMENTS:
         initial = power.INITIAL.copy() if kind in power.RLC else {}
+        measurements = power.MEASUREMENTS.get(kind)
     elif kind == "Transformer":
         initial = dict.fromkeys(TRANSFORMER_SIGNALS, 0)
     elif kind == "Thyristor":
@@ -97,7 +116,15 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         initial = {key: 0 for d in domains.values() for key in VARIABLE_UNITS[d]}
     if kind == "ThermalMass":
         initial["T"] = 293.15
-    fields = [_parameter(kind, *parameter) for parameter in parameters]
+    label_group = category if domain in (liquid.DOMAIN, thermal_liquid.DOMAIN, two_phase.DOMAIN) else kind
+    fields = [_parameter(label_group, *parameter) for parameter in parameters]
+    if kind in _DRIVES:
+        # Use a separate label from valve spool dynamics. tau denotes torque.
+        transfer = "FluidTransfer" if kind in _FLUID_TRANSFERS else kind
+        fields.extend((
+            _parameter(transfer, "timeConstant", "s", 0, "nonnegative"),
+            _parameter(transfer, "delaySteps", "", 0, "delaySteps"),
+        ))
     if with_heat:
         domains["heatPort"] = "thermal"
         initial.update(dict.fromkeys(VARIABLE_UNITS["thermal"], 0))
@@ -115,7 +142,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         "pinDomains": domains,
         "initial": initial,
         "parameters": fields,
-        **({"measurements": power.MEASUREMENTS[kind]} if kind in power.MEASUREMENTS else {}),
+        **({"measurements": measurements} if measurements else {}),
     }
 
 
@@ -260,15 +287,22 @@ CATALOG = [
     _component("Mechanics.Rotational.Sources", "AngularVelocitySource", "Omega", ("w0", "rad/s", 1)),
     multibody.interface(_component, "Rotational"),
     *multibody.components(_component),
+    *liquid.components(_component),
+    *thermal_liquid.components(_component),
+    *two_phase.components(_component),
 ]
 
 COMPONENTS = {entry["type"]: entry for entry in CATALOG}
 
-# Routing entries are available in the editor but have no physical equations.
-# A Port's domain is determined per instance by the connected terminal.
+# These editor blocks have no physical equations. Subsystem pins come from
+# the Ports in its diagram, whose domains are determined per instance.
 PORT = {
     "type": "Port", "prefix": "Port", "modelicaClass": "Modelica.Blocks.Routing.Port",
     "pins": ["p"], "pinDomains": {}, "initial": {}, "parameters": [],
+}
+SUBSYSTEM = {
+    "type": "Subsystem", "prefix": "Subsystem", "modelicaClass": "Modelica.Blocks.Subsystems.Subsystem",
+    "pins": [], "pinDomains": {}, "initial": {}, "parameters": [],
 }
 
 _PARAMETERS = {
@@ -310,7 +344,7 @@ def _check_id(value, used):
     used.add(value)
 
 
-def validate_parameters(kind, name, params):
+def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
     if not isinstance(kind, str) or kind not in _PARAMETERS:
         raise ValueError(tr("server.blockType", name=name))
     # Older version 1 diagrams predate configurable drive delays.
@@ -318,9 +352,11 @@ def validate_parameters(kind, name, params):
     check_fields(params, _PARAMETERS[kind].keys() - optional, tr("server.parameters", name=name),
                  optional=optional)
     for key, value in params.items():
-        validate_parameter(kind, name, key, value)
+        validate_parameter(kind, name, key, value, two_phase_fluid=two_phase_fluid)
     if kind in power.MEASUREMENTS:
         power.validate(kind, name, params)
+    if kind in liquid.BOUNDS:
+        liquid.validate_bounds(kind, name, *(params[k] for k in liquid.BOUNDS[kind]))
     if kind in HARD_STOPS:
         validate_stop_bounds(name, params["lower"], params["upper"])
     if kind == "TriangleGenerator":
@@ -365,12 +401,14 @@ def validate_gate_voltages(name, reference, trigger):
         raise ValueError(tr("server.gateVoltages", name=name))
 
 
-def validate_parameter(kind, name, key, value):
+def validate_parameter(kind, name, key, value, *, two_phase_fluid="Water"):
     """Apply the same limits on save and on controller writes."""
     check_number(value, tr("server.parameter", name=name, field=key))
     rule = _PARAMETERS[kind][key]
     if electrical_model(kind) == "Thyristor" and key == "VTM" and value <= 0.7:
         raise ValueError(tr("server.thyristorVoltage", name=name))
+    if rule == "twoPhasePressure" and two_phase_fluid is not None:
+        check_pressure(two_phase_fluid, value)
     if rule == "rgb" and (not 0 <= value <= 255 or int(value) != value):
         raise ValueError(tr("server.rgbChannel", name=name, key=key))
     if rule == "shape" and value not in multibody.SHAPES:
@@ -381,6 +419,8 @@ def validate_parameter(kind, name, key, value):
         raise ValueError(tr("server.emissivity", name=name))
     if rule == "duty" and not 0 <= value <= 1:
         raise ValueError(tr("server.duty", name=name))
+    if rule in ("fraction", "signedFraction"):
+        liquid.validate_fraction(name, key, value, signed=rule == "signedFraction")
     if rule == "delaySteps" and (type(value) is not int or value < 0):
         raise ValueError(tr("server.delaySteps", name=name))
     if rule in power.OPTIONS and value not in power.OPTIONS[rule]:
@@ -393,12 +433,12 @@ def validate_parameter(kind, name, key, value):
         raise ValueError(tr("server.positiveIntegerParameter", name=name, field=key))
     if rule == "nonnegative" and value < 0:
         raise ValueError(tr("server.nonnegativeParameter", name=name, field=key))
-    if rule == "positive" and value <= 0:
+    if rule in ("positive", "twoPhasePressure") and value <= 0:
         raise ValueError(tr("server.positiveParameter", name=name, field=key))
 
 
 def _validate_initial(block, component):
-    name, initial = block["name"], block["initial"]
+    name, initial = block["name"], block.get("initial", {})
     allowed = component["initial"].keys()
     if allowed == {"v", "i"}:
         # Version 1 electrical blocks specify both values or omit initial.
@@ -408,7 +448,12 @@ def _validate_initial(block, component):
         raise ValueError(tr("server.initialFields", name=name, keys=keys))
     model = electrical_model(block["type"])
     for key, value in initial.items():
-        if (model in multibody.VARIABLES or model in power.RLC or model in ("Transformer", "Thyristor")
+        if model in two_phase.STORAGE:
+            check_number(value, tr("server.initialField", name=name, key=key))
+            two_phase.validate_initial(name, key, value)
+            continue
+        if (model in liquid.SIGNALS or model in multibody.VARIABLES
+                or model in power.RLC or model in ("Transformer", "Thyristor")
                 or key in AC_MOTOR_STATES.get(model, ())):
             check_number(value, tr("server.initialField", name=name, key=key))
             continue
@@ -416,8 +461,10 @@ def _validate_initial(block, component):
         check_number(value, tr(label, name=name))
     if "qw" in allowed:
         multibody.quaternion(component["initial"] | initial, name)
-    if block["type"] == "ThermalMass" and initial.get("T", 0) < 0:
+    if (model == "ThermalMass" or model in thermal_liquid.STORAGE) and initial.get("T", 0) < 0:
         raise ValueError(tr("server.absoluteTemperature", name=name))
+    if model in liquid.SIGNALS:
+        liquid.validate_initial(model, name, block["parameters"], component["initial"] | initial)
 
 
 def write_parameter(kind, key):
@@ -436,7 +483,10 @@ def _validate_controller(block):
         if direction == "read":
             allowed = parameters | set(multibody.signal_keys(COMPONENTS[kind]["initial"]))
             allowed.update(AC_MOTOR_MEASUREMENTS.get(kind, ()))
-            allowed.update(power.MEASUREMENTS.get(kind, ()))
+            allowed.update(COMPONENTS[kind].get("measurements", ()))
+        elif kind in liquid.SIGNALS and kind not in liquid.BRIDGES:
+            # A valve's timeConstant is a physical spool parameter.
+            allowed = parameters
         elif kind in power.MEASUREMENTS:
             allowed = {"V", "f", "phase"} if kind == power.SOURCE and not block["parameters"]["steadyState"] else set()
         elif "multibody" in COMPONENTS[kind]["pinDomains"].values() and kind not in ("WorldForce", "WorldTorque"):
@@ -485,7 +535,7 @@ def _endpoint(endpoint, block_pins):
     return block, pin
 
 
-def _validate_block(block, used_ids, names):
+def _validate_block(block, used_ids, names, fluid):
     kind = block.get("type") if isinstance(block, dict) else None
     required = {"id", "type", "name", "x", "y", "rotation", "parameters"}
     flags = {"flipped", "commented"}
@@ -502,6 +552,8 @@ def _validate_block(block, used_ids, names):
     elif kind == "Port":
         check_fields(block, required, tr("server.block"), optional=flags | {"domain"})
     else:
+        if kind == "Body":
+            flags.update(("mesh", "visible"))
         check_fields(block, required, tr("server.block"), optional=flags | {"initial", "controller"})
     if type(block.get("flipped", False)) is not bool:
         raise ValueError(tr("server.flipped"))
@@ -523,14 +575,21 @@ def _validate_block(block, used_ids, names):
     if kind in ("Subsystem", "Port"):
         check_fields(block["parameters"], set(), tr("server.parameters", name=name))
         return
-    validate_parameters(kind, name, block["parameters"])
+    validate_parameters(kind, name, block["parameters"], two_phase_fluid=fluid)
+    if kind == "Body":
+        if type(block.get("visible", True)) is not bool:
+            raise ValueError(tr("server.bodyVisible", name=name))
+        if block["parameters"]["shape"] == 3:
+            mesh_key(block.get("mesh"))
+        elif "mesh" in block:
+            raise ValueError(tr("server.meshShape", name=name))
     if "controller" in block:
         _validate_controller(block)
-    if "initial" in block:
+    if "initial" in block or kind in liquid.SIGNALS:
         _validate_initial(block, COMPONENTS[kind])
 
 
-def _validate_level(data, used_ids, *, root=False):
+def _validate_level(data, used_ids, *, root=False, fluid=None):
     """Validate local wires and expose only this level's Ports to its parent."""
     required = {"version", "blocks", "connections"}
     if root:
@@ -542,6 +601,7 @@ def _validate_level(data, used_ids, *, root=False):
         raise ValueError(tr("server.diagramArrays"))
     if root:
         validate_settings(data["settings"])
+        fluid = data["settings"].get("two_phase_fluid", "Water")
         if "camera" in data:
             validate_camera(data["camera"])
     if "controller_code" in data:
@@ -552,9 +612,11 @@ def _validate_level(data, used_ids, *, root=False):
     block_pins = {}
     exposed = {}
     for block in data["blocks"]:
-        _validate_block(block, used_ids, names)
+        # A standalone library or inactive subtree has no working fluid.
+        active_fluid = None if isinstance(block, dict) and block.get("commented") else fluid
+        _validate_block(block, used_ids, names, active_fluid)
         if block["type"] == "Subsystem":
-            pins = _validate_level(block["diagram"], used_ids)
+            pins = _validate_level(block["diagram"], used_ids, fluid=active_fluid)
         elif block["type"] == "Port":
             if root:
                 raise ValueError(tr("server.portOutside"))
@@ -586,7 +648,8 @@ def _validate_connections(connections, block_pins, used_ids):
         if None in domains and len(domains) > 1:
             raise ValueError(tr("server.portDomain"))
         if len(domains) != 1:
-            categories = {"multibody": "MultiBody", "threePhase": "ThreePhase"}
+            categories = {"multibody": "MultiBody", "threePhase": "ThreePhase", liquid.DOMAIN: "IsothermalLiquid",
+                          thermal_liquid.DOMAIN: "ThermalLiquid", two_phase.DOMAIN: "TwoPhaseFluid"}
             left, right = (tr("editor.category." + categories.get(d, d.title()))
                            for d in sorted(domains))
             raise ValueError(tr("server.incompatiblePins", left=left, right=right))
@@ -604,6 +667,12 @@ def _validate_connections(connections, block_pins, used_ids):
 def validate_diagram(data: object) -> dict:
     """Return a validated diagram unchanged, or raise ValueError."""
     _validate_level(data, set(), root=True)
+    if data["settings"].get("thermal_liquid_fluid", "ConstantWater") != "ConstantWater":
+        for block in physical_blocks(data):
+            if block["type"] == "TLPipe" and any(
+                "viscosity" in keys for keys in block.get("controller", {}).values()
+            ):
+                raise ValueError(tr("server.thermalLiquidViscosity", name=block["name"]))
     if any("diagram" in b for b in data["blocks"]):
         # Imported diagrams may include several expanded copies of one definition.
         split_diagram(data)

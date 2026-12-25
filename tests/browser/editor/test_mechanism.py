@@ -12,6 +12,69 @@ from tests.browser.helpers import expect, file_command
 from tests.support.circuits import circuit
 
 
+def test_mechanism_icon_buttons_have_localized_tooltips(page, server):
+    ProjectStore(server[0]).create("", "viewer-tools", circuit("Body1"))
+    page.goto(server[3] + "?path=viewer-tools")
+    focus = page.locator("#focus-body")
+    expect(focus).to_be_enabled()
+    focus.hover()
+    expect(focus).to_have_attribute("title", "選択にフォーカス（F）")
+    buttons = page.locator(".toolbar > button, .transport > button")
+
+    def tooltips():
+        return buttons.evaluate_all("""items => items.map(button => {
+            if (button.textContent.trim() || !button.querySelector('svg')) return null;
+            return button.title === button.getAttribute('aria-label') && button.title;
+        })""")
+
+    japanese = tooltips()
+    assert all(japanese)
+    assert "選択したパーツの輪郭をハイライト" in japanese
+    page.click("#lang-toggle")
+    page.click('[data-lang="en"]')
+    expect(focus).to_have_attribute("title", "Focus selection (F)")
+    assert all(en and en != ja for en, ja in zip(tooltips(), japanese, strict=True))
+
+
+def test_outline_follows_only_the_active_body_and_preserves_visibility(page, server):
+    store = ProjectStore(server[0])
+    path = "outline"
+    saved = store.create("", path, circuit("Body1"))
+    # A box on the left and a flat imported triangle on the right, seen face-on.
+    data = circuit("Body1", "Body2")
+    data["camera"] = dict(target=[0, 0, 0], distance=5, yaw=0, pitch=0)
+    data["blocks"][0]["initial"] = {"y": .5, "z": -.5}
+    (server[0] / path / "plate.obj").write_text("v 0 -0.5 -0.5\nv 0 -0.5 0.5\nv 0 0.5 0\nf 1 2 3\n")
+    data["blocks"][1]["initial"] = {"y": -1}
+    data["blocks"][1]["mesh"] = "./plate.obj"
+    data["blocks"][1]["parameters"]["shape"] = 3
+    store.save(path, data, saved["revision"])
+    page.goto(server[3] + "?path=" + path)
+    toggle = page.locator("#highlight")
+    expect(toggle).to_have_attribute("aria-pressed", "false")
+    box = page.locator('.part-name[title="Body1"]')
+    plate = page.locator('.part-name[title="Body2"]')
+    expect(box).to_have_attribute("aria-current", "true")
+    page.click("#grid")
+    rect = page.locator("#viewport").bounding_box()
+
+    def half(right):
+        width = rect["width"] / 2
+        return page.screenshot(clip={**rect, "x": rect["x"] + right * width, "width": width})
+
+    left, right = half(0), half(1)
+    plate.click()
+    assert (half(0), half(1)) == (left, right)
+    toggle.click()
+    expect(toggle).to_have_attribute("aria-pressed", "true")
+    assert half(0) == left and half(1) != right
+    box.click()
+    assert half(0) != left and half(1) == right
+    toggle.click()
+    assert (half(0), half(1)) == (left, right)
+    expect(page.locator("#body-list input:checked")).to_have_count(2)
+
+
 @pytest.mark.parametrize("shape", [0, 1, 2, None], ids=["box", "cylinder", "ellipsoid", "plane"])
 def test_switch_contact_geometry_on_and_off(page, server, shape):
     other, pin = ("Body2", "frame_a") if shape is not None else ("Fixed1", "frame_b")
@@ -88,6 +151,41 @@ def test_body_checkboxes_hide_solids_and_contact_outlines_and_skip_picking(page,
     expect(page.locator("#pose strong")).to_have_text("Body1")
 
 
+def test_hidden_roller_can_be_shown_through_playback_and_defaults_off_on_reopen(page, server):
+    root, _, _, url = server
+    path = "rollers"
+    roller = circuit("Body1")
+    del roller["settings"]
+    roller["blocks"][0].update(name="Roller", visible=False)
+    roller["blocks"][0]["parameters"]["shape"] = 1
+    data = circuit("Body2")
+    data["blocks"].append(dict(id="Track", name="Track", type="Subsystem", parameters={}, diagram=roller,
+                               x=200, y=0, rotation=0))
+    data["settings"].update(time_step=.01, end_time=.1)
+    ProjectStore(root).create("", path, data)
+    file_command(page, "open")
+    page.locator("#folders button", has_text=path).dblclick()
+    expect(page.locator("#dialog")).not_to_be_visible()
+    with page.expect_response(lambda r: r.url.endswith("/api/projects") and r.request.method == "PUT") as saved:
+        page.keyboard.press("Control+s")
+    assert saved.value.ok
+
+    page.goto(url + "?path=" + path)
+    box = page.locator('input[value="Track.Roller"]')
+    expect(page.locator('#body-list input[value="Body2"]')).to_be_checked()
+    expect(box).not_to_be_checked()
+    box.check()
+    expect(page.locator("#pose strong")).to_have_text("Track.Roller")
+    runner.run(root / path)
+    expect(page.locator("#play")).to_be_enabled()
+    expect(box).to_be_checked()
+    page.locator("#seek").fill("0.1")
+    expect(page.locator("#pose .position")).to_contain_text("-0.0490")
+    page.reload()
+    expect(page.locator("#play")).to_be_enabled()
+    expect(box).not_to_be_checked()
+
+
 def test_ellipsoid_picking_and_framing_use_rotated_diameters(page):
     center, picked, distance = page.evaluate("""async () => {
         const {Camera, poses} = await import('/static/build/mechanism-scene.js');
@@ -109,6 +207,102 @@ def test_ellipsoid_picking_and_framing_use_rotated_diameters(page):
     # The last ray passes through a corner of the bounding box outside the ellipsoid.
     assert picked == ["Ball", "Ball", "", ""]
     assert distance == pytest.approx(1 + 4 * 0.65 / math.tan(math.pi / 8))
+
+
+def test_imported_body_uses_file_origin_and_triangle_picking(page):
+    result = page.evaluate("""async () => {
+        const {Camera, poses} = await import('/static/build/mechanism-scene.js');
+        const camera = new Camera();
+        camera.pitch = camera.yaw = 0;
+        const q = Math.SQRT1_2;
+        // A triangular vane in the local XZ plane rotates into the world YZ plane.
+        const triangle = [[1, 5, 3], [3, 5, 3], [2, 5, 5]];
+        const body = {name: 'Vane', shape: 'import', size: [2, .01, 2], centerOffset: [2, 5, 4],
+                      position: [1, 2, 3], quaternion: [q, 0, 0, q],
+                      vertices: new Float32Array(triangle.flatMap(p => [...p, 0, 1, 0, -1, -1, -1]))};
+        const scene = {bodies: [body], time: [], frames: []};
+        camera.fit(scene);
+        const bodies = poses(scene, 0);
+        const scale = camera.distance * camera.tangent;
+        return [bodies[0].center, camera.target, camera.pick(bodies, 0, 0),
+                camera.pick(bodies, .8 / scale, .8 / scale)];
+    }""")
+    center, target, inside, outside = result
+    assert center == pytest.approx([-4, 4, 7])
+    assert target == pytest.approx(center)
+    assert inside == "Vane" and outside == ""  # Inside the bounds but outside the triangle.
+
+
+def test_imported_body_geometry_and_contact_points_follow_visibility(page, server):
+    store = ProjectStore(server[0])
+    path = "mesh-view"
+    saved = store.create("", path, circuit("Body1"))
+    data = circuit("Body1", "Fixed1", "ContactForce1", wires=[
+        ("Body1.frame_a", "ContactForce1.frame_a"), ("Fixed1.frame_b", "ContactForce1.frame_b"),
+    ])
+    data["camera"] = dict(target=[0, 0, 0], distance=5, yaw=0, pitch=0)
+    # Off-centre tetrahedron with a large triangular face looking towards the camera.
+    (server[0] / path / "vane.obj").write_text(
+        "v 4 1 -4\nv 4 1 -2\nv 4 3 -3\nv 4.1 2 -3\nf 1 2 3\nf 1 4 2\nf 2 4 3\nf 3 4 1\n")
+    data["blocks"][0].update(mesh="./vane.obj")
+    data["blocks"][0]["parameters"]["shape"] = 3
+    store.save(path, data, saved["revision"])
+    page.goto(server[3] + "?path=" + path)
+    expect(page.locator("#body-list")).to_contain_text("インポート")
+    page.click("#grid")
+    page.click("#focus-body")
+    viewport = page.locator("#viewport")
+    body = page.locator('#body-list input[value="Body1"]')
+    visible = viewport.screenshot()
+    page.click("#proxies")
+    assert viewport.screenshot() != visible
+    page.click("#proxies")
+    body.uncheck()
+    assert viewport.screenshot() != visible
+    body.check()
+    assert viewport.screenshot() == visible
+
+
+def test_refresh_reuses_meshes_when_one_download_fails(page, server):
+    store = ProjectStore(server[0])
+    path = "mesh-retry"
+    saved = store.create("", path, circuit("Body1"))
+    data = circuit("Body1", "Body2", "Body3")
+    for body, name in zip(data["blocks"], ("a.obj", "b.obj", "a.obj"), strict=True):
+        (server[0] / path / name).write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+        body["mesh"] = "./" + name
+        body["parameters"]["shape"] = 3
+    store.save(path, data, saved["revision"])
+
+    # Hold the first transfer open across refresh and a tab switch. The second
+    # transfer fails once. Only the failed URL should be downloaded again.
+    page.add_init_script("""
+        const send = window.fetch;
+        window.downloads = [];
+        window.fetch = async (url, options) => {
+            if (String(url).startsWith('/api/mechanism/mesh?')) {
+                const file = new URL(url, location.href).searchParams.get('file');
+                const attempt = window.downloads.push(file);
+                if (attempt === 1) await new Promise(resolve => window.resumeMesh = resolve);
+                if (attempt === 2) throw new TypeError();
+            }
+            return send(url, options);
+        };
+    """)
+    page.goto(server[3] + "?path=" + path)
+    page.wait_for_function("downloads.length >= 2")
+    page.click("#refresh")
+    page.evaluate("document.dispatchEvent(new Event('visibilitychange')); resumeMesh()")
+    expect(page.locator("#body-list input")).to_have_count(3)
+    expect(page.locator("#warning")).to_be_hidden()
+    assert page.evaluate("downloads") == ["./a.obj", "./b.obj", "./b.obj"]
+
+    # Changing one file in place produces a new versioned URL.
+    with (server[0] / path / "a.obj").open("a") as file:
+        file.write("# new version\n")
+    page.click("#refresh")
+    page.wait_for_function("downloads.length >= 4")
+    assert page.evaluate("downloads")[-1] == "./a.obj"
 
 
 def test_camera_flight_follows_view_direction(page):
@@ -176,6 +370,91 @@ def test_world_axis_buttons_turn_off_follow_and_redraw_compass(page, server):
         expect(follow).to_have_attribute("aria-pressed", "false")
         views.add(page.locator("#compass").evaluate("canvas => canvas.toDataURL()"))
     assert len(views) == 6
+
+
+def test_follow_position_keeps_eye_offset_while_allowing_camera_rotation(page, server):
+    data = circuit("Body1", "Body2")
+    data["blocks"][0]["initial"] = {"vx": 1, "vy": -2, "vz": 3}
+    data["blocks"][1]["initial"] = {"x": 3}
+    data["settings"].update(time_step=.01, end_time=1, gravity=0)
+    data["camera"] = dict(target=[1, 0, .5], distance=5, yaw=0, pitch=0)
+    ProjectStore(server[0]).create("", "position-follow", data)
+    runner.run(server[0] / "position-follow")
+    page.goto(server[3] + "?path=position-follow")
+    seek = page.locator("#seek")
+    mode = page.locator("#follow-position")
+    viewport = page.locator("#viewport")
+
+    def camera():
+        # The saved target can move during a turn. Check the actual eye in world coordinates.
+        with page.expect_response("**/api/mechanism/camera") as saved:
+            page.click("#save-camera")
+        assert saved.value.ok
+        view = saved.value.request.post_data_json["camera"]
+        yaw, pitch = view["yaw"], view["pitch"]
+        forward = (math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch))
+        eye = [p - view["distance"] * v for p, v in zip(view["target"], forward, strict=True)]
+        return eye, (yaw, pitch)
+
+    # Start off-centre and partway through the motion. Enabling follow must not refit the view.
+    expect(seek).to_be_enabled()
+    seek.fill("0.25")
+    expect(mode).to_have_attribute("aria-pressed", "false")
+    mode.click()
+    expect(mode).to_have_attribute("aria-pressed", "true")
+    assert camera()[0] == pytest.approx([-4, 0, .5])
+    # Inspecting a different part must not redirect the camera.
+    page.locator('.part-name[title="Body2"]').dblclick()
+    expect(page.locator("#following strong")).to_have_text("Body1")
+    seek.fill("0.75")
+    expected = [-3.5, -1, 2]
+    eye, angles = camera()
+    assert eye == pytest.approx(expected)
+    assert angles == (0, 0)
+
+    # No pan, dolly, orbit or keyboard flight can change the eye position.
+    viewport.hover()
+    page.mouse.wheel(0, 100)
+    page.keyboard.press("f")
+    page.keyboard.press("o")
+    expect(page.locator("#fit")).to_be_disabled()
+    rect = viewport.bounding_box()
+    for button in ("middle", "right", "left"):
+        viewport.hover()
+        page.mouse.down(button=button)
+        page.mouse.move(rect["x"] + rect["width"] / 2 + 30, rect["y"] + rect["height"] / 2 + 20)
+        if button == "right":
+            page.keyboard.down("w")
+            page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+            page.keyboard.up("w")
+        page.mouse.up(button=button)
+        eye, new_angles = camera()
+        assert eye == pytest.approx(expected)
+        if button != "middle":
+            assert new_angles != angles
+        angles = new_angles
+
+    page.click("#look-y")
+    expect(mode).to_have_attribute("aria-pressed", "true")
+    page.click("#stop")
+    eye, angles = camera()
+    assert eye == pytest.approx([-4.25, .5, -.25])
+    assert angles == pytest.approx([math.pi / 2, 0])
+    mode.click()
+    expect(mode).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#fit")).to_be_enabled()
+    seek.fill("1")
+    assert camera()[0] == pytest.approx(eye)
+    page.keyboard.press("o")
+    assert camera()[0] != pytest.approx(eye)
+
+    mode.click()
+    expect(page.locator("#following strong")).to_have_text("Body2")
+    page.uncheck('#body-list input[value="Body2"]')
+    expect(mode).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#fit")).to_be_enabled()
+    page.uncheck('#body-list input[value="Body1"]')
+    expect(mode).to_be_disabled()
 
 
 def markers(page):
@@ -303,6 +582,10 @@ def test_joint_selection_and_world_poses_follow_playback(page, server):
     expect(position).to_have_text("0.5196, 0.0000, 1.2000 m")
     expect(quaternion).to_have_text("0.9659, 0.0000, 0.2588, 0.0000")
     both = markers(page)
+    page.click("#highlight")
+    assert markers(page) != both
+    page.click("#highlight")
+    assert markers(page) == both
     first.uncheck()
     expect(name).to_have_text("Revolute2")
     assert markers(page) != both

@@ -6,10 +6,40 @@ import numpy as np
 from numpy.testing import assert_allclose
 import pytest
 
-from src.python_modelica.simulations import runner
+from src.python_modelica.simulations import runner, simulator
 from tests.simulations.test_multibody_interfaces import simulate
 from tests.support.circuits import circuit
 from tests.support.models import load_model
+
+
+@pytest.mark.parametrize("method", ["rk4", "rk45"])
+def test_delayed_cylinder_uses_returned_piston_motion_for_pressure(tmp_path, method):
+    data = circuit("Cylinder1", "TInterface1", "Ref1", "Body1", wires=[
+        ("Cylinder1.p", "TInterface1.p"), ("Cylinder1.n", "TInterface1.n"),
+        ("Ref1.p", "TInterface1.n"), ("TInterface1.frame_b", "Body1.frame_a"),
+    ])
+    data["settings"].update(time_step=.01, end_time=.02, gravity=0, solver=method,
+                            isothermal_liquid=dict(fluid="Water", air_fraction=0))
+    cylinder, port, _, body = data["blocks"]
+    cylinder["parameters"].update(damping=1e4, leakage=0, wallCompliance=4e-9)
+    cylinder["initial"] = dict(s=.05, pA=2e6, pB=1e6)
+    port["initial"] = dict(s=.05)
+    port["parameters"]["delaySteps"] = 1
+    body["parameters"]["m"] = 1000
+    _, y = simulate(tmp_path, data)
+    # No force reaches the body in the first tick. The second tick has a
+    # constant delayed force, so its motion and sealed volumes are known.
+    head = np.pi * .05**2 / 4
+    rod = head - np.pi * .01**2 / 4
+    acceleration = (2e6*head - 1e6*rod) / 1001
+    displacement = .5 * acceleration * .01**2
+    assert_allclose(y["Cylinder1_v"], y["Body1_vx"])
+    assert_allclose(y["Cylinder1_v"], [0, 0, acceleration * .01])
+    bulk = 1 / (1/2.1791e9 + 4e-9)
+    for pin, area, pressure, sign in [("A", head, 2e6, 1), ("B", rod, 1e6, -1)]:
+        volume = 1e-4 + area * .05
+        final = pressure - bulk * np.log1p(sign * area * displacement / volume)
+        assert_allclose(y["Cylinder1_p" + pin], [pressure, pressure, final])
 
 
 @pytest.mark.parametrize("method", ["rk4", "rk45"])
@@ -85,13 +115,16 @@ def test_velocity_drive_delays_and_filters_the_command_only(tmp_path, rotary, se
     assert_allclose(y[port + ("_tau" if rotary else "_f")], reaction, atol=1e-11)
 
 
-def test_delayed_and_direct_axes_in_the_same_model(tmp_path):
+def test_delayed_and_direct_axes_in_the_same_model(tmp_path, monkeypatch):
     data = circuit("F1", "TInterface1", "Body1", "Ref1", "Torque1", "RInterface1", "Body2", "RRef1", wires=[
         ("F1.p", "TInterface1.p"), ("F1.n", "Ref1.p"), ("Ref1.p", "TInterface1.n"),
         ("TInterface1.frame_b", "Body1.frame_a"), ("Torque1.p", "RInterface1.p"),
         ("Torque1.n", "RRef1.p"), ("RRef1.p", "RInterface1.n"), ("RInterface1.frame_b", "Body2.frame_a"),
     ])
-    data["settings"].update(time_step=.01, end_time=.06, gravity=0)
+    # One direct axis keeps both interfaces in a single base-rate solve.
+    data["settings"].update(time_step=.01, end_time=.06, gravity=0, domain_time_steps={"multibody": .04})
+    monkeypatch.setenv("PYTHON_MODELICA_PARALLEL", "1")
+    monkeypatch.setattr(simulator, "_workers", lambda: pytest.fail("No independent scalar solve"))
     force, port, _, _, torque, _, rotor, _ = data["blocks"]
     force["parameters"]["F"] = 3
     port["parameters"]["delaySteps"] = 1
