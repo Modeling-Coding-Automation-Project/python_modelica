@@ -22,6 +22,10 @@
 | `Dconst` | 押しのけ容積 | m³/rev | 2e-05 | 正 |
 | `leakage` | 内部漏れ係数 | m³/(s·Pa) | 1e-12 | 0 以上 |
 | `d` | 回転粘性減衰係数 | N·m·s/rad | 0.001 | 0 以上 |
+| `timeConstant` | 1次遅れの時定数 | s | 0 | 0 以上 |
+| `delaySteps` | むだ時間（ステップ数） | — | 0 | 0 以上の整数 |
+
+式中の $\mathcal{D}(x)$ は [むだ時間と1次遅れ](../../../physical-equations.md#駆動信号のむだ時間と1次遅れ)を順に適用した値です。両方が 0 なら入力をそのまま使います。伝達用の `delaySteps` と `timeConstant` は Controller の Read 専用です。
 
 ## 記録する物理量と初期値
 
@@ -39,4 +43,4 @@
 
 ## 内部の物理方程式
 
-$a=\mathrm{Dconst}/(2\pi)$ として $q_A=-q_B=a w+\mathrm{leakage}\,(p_A-p_B)$、$\tau=-a(p_A-p_B)+d\,w$ です。$\tau$ はブロックに入るトルクで、軸を駆動する出力は $-\tau$ です。A から B に正の差圧を与えると正方向に駆動します。
+$a=\mathrm{Dconst}/(2\pi)$ として $q_A=-q_B=a w+\mathrm{leakage}\,(p_A-p_B)$、$\tau=-\mathcal{D}(a(p_A-p_B))+d\,w$ です。$\tau$ はブロックに入るトルクで、軸を駆動する出力は $-\tau$ です。A から B に正の差圧を与えると正方向に駆動します。

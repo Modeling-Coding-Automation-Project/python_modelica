@@ -11,7 +11,7 @@ from tests.support.circuits import circuit
 from tests.support.liquid_catalog import LIQUID_GROUPS
 
 
-def test_liquid_controller_can_read_every_pin_and_write_every_parameter():
+def test_liquid_controller_can_read_every_pin_and_write_physical_parameters():
     names = [prefix + "1" for group in LIQUID_GROUPS.values() for _, prefix in group]
     diagram = circuit(*names)
     for block in diagram["blocks"]:
@@ -23,7 +23,8 @@ def test_liquid_controller_can_read_every_pin_and_write_every_parameter():
                 assert signals["p" + pin] == "Pa"
                 assert signals["q" + pin] == "m³/s"
         assert set(signals) == entry["initial"].keys() | entry.get("measurements", {}).keys()
-        block["controller"] = {"read": list(signals), "write": list(block["parameters"])}
+        fixed = {"timeConstant", "delaySteps"} if "delaySteps" in block["parameters"] else set()
+        block["controller"] = {"read": list(signals), "write": list(block["parameters"].keys() - fixed)}
     assert validate_diagram(diagram) is diagram
 
 

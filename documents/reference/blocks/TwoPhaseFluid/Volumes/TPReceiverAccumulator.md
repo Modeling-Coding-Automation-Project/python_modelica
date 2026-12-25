@@ -20,6 +20,10 @@
 | キー | 意味 | 内部単位 | 既定値 | 設定範囲 |
 | --- | --- | --- | --- | --- |
 | `V` | タンク容積 | m³ | 0.01 | 正 |
+| `timeConstant` | 1次遅れの時定数 | s | 0 | 0 以上 |
+| `delaySteps` | むだ時間（ステップ数） | — | 0 | 0 以上の整数 |
+
+式中の $\mathcal{D}(x)$ は [むだ時間と1次遅れ](../../../physical-equations.md#駆動信号のむだ時間と1次遅れ)を順に適用した値です。両方が 0 なら入力をそのまま使います。伝達用の `delaySteps` と `timeConstant` は Controller の Read 専用です。
 
 ## 記録する物理量と初期値
 
@@ -67,7 +71,7 @@
 
 $$
 \frac{dM}{dt}=\sum_i m_i,\qquad
-\frac{dU}{dt}=\sum_i H_i+Q_{\mathrm{flow}},\qquad
+\frac{dU}{dt}=\sum_i H_i+\mathcal{D}(Q_{\mathrm{flow}}),\qquad
 h=\frac{U+pV}{M},\qquad v(p,h)=\frac{V}{M}
 $$
 

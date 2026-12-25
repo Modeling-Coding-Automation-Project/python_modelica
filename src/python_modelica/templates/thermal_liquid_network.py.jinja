@@ -32,7 +32,7 @@ class _TLAt(sp.Function):
         return f"{printer._print(self.args[0])}[{self.args[1]}]"
 
 
-def _thermal_liquid_network(blocks):
+def _thermal_liquid_network(blocks, transmit):
     # Gauge pressures and incompressible continuity use the same convention
     # as Isothermal Liquid.
     pressure, boundaries, neighbors = {}, {}, {}
@@ -130,5 +130,5 @@ def _thermal_liquid_network(blocks):
             laws.append((sp.diff(block.T, t), heat / (_TLCapacity(block.T) * volume)))
         elif block._kind == "TLChamber":
             laws.append((block.T, block.heatPort.T))
-            laws.append((block.Q_flow, _TLCapacity(block.T) * block.V * sp.diff(block.T, t) - heat))
+            laws.append((transmit(block, block.Q_flow), _TLCapacity(block.T) * block.V * sp.diff(block.T, t) - heat))
     return dae, outputs, laws

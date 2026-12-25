@@ -27,6 +27,8 @@ class IntervalSamples:
             # Filter time is relative to the real left boundary, even when
             # the output equations evaluate a different observation time.
             view._motor_torque = simulator._motor_torque
+        if view.delays:
+            view._delay_value = simulator._delay_value
         initial = [getattr(view, name) for name in view.state_names]
         self.states = np.tile(np.asarray(initial, dtype=float), (len(times), 1))
         if view._mechanism is not None:

@@ -26,7 +26,19 @@ export function baseDevice(type: Kind) {
   return hasHeatPort(type) ? heatDevices[type].base : type;
 }
 
+export function fluidTransferHint(type: Kind) {
+  if (!isLiquid(type)) return '';
+  if (type === 'TLChamber' || type === 'TPChamber' || type === 'TPReceiverAccumulator') return 'editor.hint.fluidHeat';
+  if (type === 'CylinderCushion') return 'editor.hint.fluidCushion';
+  if (isCylinder(type)) return 'editor.hint.fluidForce';
+  if (isPump(type)) return 'editor.hint.fluidTorque';
+  return '';
+}
+
 export function parameterKey(type: Kind, name: string) {
+  if ((name === 'timeConstant' || name === 'delaySteps') && fluidTransferHint(type)) {
+    return 'editor.parameter.FluidTransfer.' + name;
+  }
   if (isTwoPhaseFluid(type)) return 'editor.parameter.TwoPhaseFluid.' + name;
   if (isThermalLiquid(type)) return 'editor.parameter.ThermalLiquid.' + name;
   if (isLiquid(type)) return 'editor.parameter.IsothermalLiquid.' + name;

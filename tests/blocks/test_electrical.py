@@ -195,15 +195,15 @@ def test_library_order_types_and_units():
     assert units["Orifice"] == ["m", "", "", ""]
     assert units["Pipe"] == ["m", "m", "m", "1/Pa"]
     assert units["Chamber"] == units["Junction"] == ["m³", "1/Pa"]
-    assert units["Pump"] == units["HydMotor"] == ["m³/rev", "m³/(s·Pa)", "N·m·s/rad"]
+    assert units["Pump"] == units["HydMotor"] == ["m³/rev", "m³/(s·Pa)", "N·m·s/rad", "s", ""]
     assert units["V4_3CC"] == ["m³/s", "Pa", "", "s"]
     assert units["TPRes"] == ["Pa", "J/kg"] and units["TPFlow"] == ["kg/s"]
     assert units["TPR"] == ["Pa·s/kg"] and units["TPValve"] == ["Pa·s/kg", ""]
-    assert units["TPTank"] == ["kg"] and units["TPRec"] == ["m³"]
+    assert units["TPTank"] == ["kg", "s", ""] and units["TPRec"] == ["m³", "s", ""]
     assert units["TLRes"] == ["Pa", "K"]
     assert units["TLFlow"] == ["m³/s"] and units["TLPump"] == ["Pa"]
     assert units["TLR"] == ["Pa·s/m³"] and units["TLValve"] == ["Pa·s/m³", ""]
-    assert units["TLPipe"] == ["m", "m", "Pa·s"] and units["TLTank"] == ["m³"]
+    assert units["TLPipe"] == ["m", "m", "Pa·s"] and units["TLTank"] == ["m³", "s", ""]
     assert [(part["type"], p["name"], p["displayUnit"])
             for part in CATALOG for p in part["parameters"] if p["unit"] != p["displayUnit"]] == [
         ("SineVoltage", "phase", "deg"), ("SineCurrent", "phase", "deg"),
@@ -321,13 +321,13 @@ def test_one_port_branch_and_bends(diagram):
         "TLResistance": dict(R=1e9),
         "TLValve": dict(R=1e9, opening=1),
         "TLPipe": dict(D=.01, L=1, viscosity=.001),
-        "TLChamber": dict(V=.001),
+        "TLChamber": dict(V=.001, timeConstant=0, delaySteps=0),
         "TPReservoir": dict(pressure=101325, specificEnthalpy=83600),
         "TPMassFlowSource": dict(massFlowRate=.001),
         "TPResistance": dict(R=1e7),
         "TPValve": dict(R=1e7, opening=1),
-        "TPChamber": dict(mass=.1),
-        "TPReceiverAccumulator": dict(V=.01),
+        "TPChamber": dict(mass=.1, timeConstant=0, delaySteps=0),
+        "TPReceiverAccumulator": dict(V=.01, timeConstant=0, delaySteps=0),
     }
     params["Resistor"]["R"] = -100
     params["Capacitor"]["C"] = 0
@@ -738,6 +738,8 @@ def test_invalid_controller_period(diagram, period):
     ("Tr", {"read": ["v"]}), ("Tr", {"write": ["iCT"]}),
     ("Rheat", {"write": ["delaySteps"]}), ("Rheat", {"write": ["Q_flow"]}),
     ("Motor", {"write": ["timeConstant"]}), ("Motor", {"write": ["delaySteps"]}),
+    ("Cylinder", {"write": ["timeConstant"]}), ("Pump", {"write": ["delaySteps"]}),
+    ("TLTank", {"write": ["delaySteps"]}), ("TPRec", {"write": ["timeConstant"]}),
     ("PMSM", {"write": ["id"]}), ("PMSM", {"write": ["Te"]}), ("PMSM", {"read": ["v"]}),
     ("BLDC", {"write": ["ea"]}), ("BLDC", {"read": ["vd"]}),
     ("IM", {"write": ["psiBeta"]}), ("IM", {"write": ["Te"]}), ("IM", {"read": ["iq"]}),
@@ -867,7 +869,7 @@ def test_invalid_electrical_parameter(diagram, prefix, key, value):
         validate_diagram(diagram)
 
 
-@pytest.mark.parametrize("prefix", ["Motor", "TInterface", "RInterface"])
+@pytest.mark.parametrize("prefix", ["Motor", "TInterface", "RInterface", "Cylinder", "Pump", "TLTank", "TPTank", "TPRec"])
 @pytest.mark.parametrize("key, value", [
     ("timeConstant", -0.1), ("timeConstant", float("inf")), ("timeConstant", True),
     ("delaySteps", -1), ("delaySteps", 0.5), ("delaySteps", True),

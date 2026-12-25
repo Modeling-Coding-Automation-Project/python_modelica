@@ -242,6 +242,24 @@ def mechanical_plan(parts, nodes):
     return mechanical, plan_motions(mechanical)
 
 
+def _fixed_temperatures(parts):
+    """An ideal temperature source fixes a difference, so follow it from thermal ground."""
+    fixed = {p["pins"]["p"] for p in parts if p["type"] == "ThermalReference"}
+    links = defaultdict(list)
+    for part in parts:
+        if part["type"] == "TemperatureSource":
+            a, b = part["pins"]["p"], part["pins"]["n"]
+            links[a].append(b)
+            links[b].append(a)
+    stack = list(fixed)
+    while stack:
+        for neighbor in links[stack.pop()]:
+            if neighbor not in fixed:
+                fixed.add(neighbor)
+                stack.append(neighbor)
+    return fixed
+
+
 def render_physical_module(diagram: dict, project_name: str = "project", *, meshes=None) -> str:
     """Render validated blocks and numbers, with a safe class name for the folder."""
     validate_diagram(diagram)
@@ -267,6 +285,11 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
     heat_stores.update(p["pins"]["p"] for p in parts if p["type"] == "ThermalMass")
     heat_conflict = next((p for p in parts if p["type"] in two_phase.STORAGE
                           and heat_stores[p["pins"]["heatPort"]] > 1), None)
+    if heat_stores:
+        fixed = _fixed_temperatures(parts)
+        for part in parts:
+            if "heat_connected" in part and part["pins"]["heatPort"] in fixed:
+                part["heat_clamp"] = repr(tr("server.delayedHeatClamp", name=part["name"]))
     return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups,
                          heat_conflict=heat_conflict and repr(tr("server.waterThermalLink", name=heat_conflict["name"])),
                          mechanical=mechanical, motions=motions, grounded_phases=grounded,

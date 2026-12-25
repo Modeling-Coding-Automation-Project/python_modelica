@@ -29,8 +29,12 @@
 | `stopStiffness` | 端部のバネ定数 | N/m | 1000000.0 | 正 |
 | `stopDamping` | 端部の減衰係数 | N·s/m | 1000 | 0 以上 |
 | `leakage` | 内部漏れ係数 | m³/(s·Pa) | 1e-12 | 0 以上 |
+| `timeConstant` | 1次遅れの時定数 | s | 0 | 0 以上 |
+| `delaySteps` | むだ時間（ステップ数） | — | 0 | 0 以上の整数 |
 
 組み合わせの条件は `rodDiameter < boreDiameter` です。
+
+式中の $\mathcal{D}(x)$ は [むだ時間と1次遅れ](../../../physical-equations.md#駆動信号のむだ時間と1次遅れ)を順に適用した値です。両方が 0 なら入力をそのまま使います。伝達用の `delaySteps` と `timeConstant` は Controller の Read 専用です。
 
 [壁の体積変化率](../../../../guides/isothermal-liquid.md#部品の弾性)は、圧力が 1 Pa 上がるときに壁の変形によって容積が増える割合です。0 で剛体壁とし、液体の圧縮は引き続き計算します。
 
@@ -61,4 +65,4 @@ q_A=A_1 v+q_l+V_A(1/K_A+c_w)\dot p_A,\qquad
 q_B=-A_2 v-q_l+V_B(1/K_B+c_w)\dot p_B .
 $$
 
-機械端子 p から受ける力は $f=m\dot v+bv+k(s-s_c)+F_d-A_1p_A+A_2p_B$ です。$m,b,k$ は順に `pistonMass`、`damping`、`stopStiffness` です。下端で $s\leq0,\ v<0$ または上端で $s\geq L,\ v>0$ のときだけ $F_d=\mathrm{stopDamping}\,v$ とし、ほかは 0 とします。
+機械端子 p から受ける力は $f=m\dot v+bv+k(s-s_c)+F_d-\mathcal{D}(A_1p_A-A_2p_B)$ です。$m,b,k$ は順に `pistonMass`、`damping`、`stopStiffness` です。下端で $s\leq0,\ v<0$ または上端で $s\geq L,\ v>0$ のときだけ $F_d=\mathrm{stopDamping}\,v$ とし、ほかは 0 とします。

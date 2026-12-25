@@ -47,7 +47,8 @@ AC_MOTOR_MEASUREMENTS = {
 }
 HARD_STOPS = ("TranslationalHardStop", "RotationalHardStop")
 DISPLAY_UNITS = {"rad": "deg", "rad/s": "deg/s"}
-_DRIVES = {"DCMotor", *multibody.INTERFACES}
+_FLUID_TRANSFERS = {*liquid.BRIDGES, "TLChamber", *two_phase.STORAGE}
+_DRIVES = {"DCMotor", *multibody.INTERFACES, *_FLUID_TRANSFERS}
 _DELAY_KEYS = {"timeConstant", "delaySteps"}
 
 
@@ -88,9 +89,6 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         domains.update(a="electrical", b="electrical", c="electrical")
     elif kind in multibody.INTERFACES:
         domains.update(frame_b="multibody", frame_a="multibody")
-    if kind in _DRIVES:
-        # tau is already the mechanical torque signal.
-        parameters += (("timeConstant", "s", 0, "nonnegative"), ("delaySteps", "", 0, "delaySteps"))
     if domain == two_phase.DOMAIN:
         initial = two_phase.STORAGE.get(kind, {}).copy()
         if kind in two_phase.STORAGE:
@@ -120,6 +118,13 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         initial["T"] = 293.15
     label_group = category if domain in (liquid.DOMAIN, thermal_liquid.DOMAIN, two_phase.DOMAIN) else kind
     fields = [_parameter(label_group, *parameter) for parameter in parameters]
+    if kind in _DRIVES:
+        # Use a separate label from valve spool dynamics. tau denotes torque.
+        transfer = "FluidTransfer" if kind in _FLUID_TRANSFERS else kind
+        fields.extend((
+            _parameter(transfer, "timeConstant", "s", 0, "nonnegative"),
+            _parameter(transfer, "delaySteps", "", 0, "delaySteps"),
+        ))
     if with_heat:
         domains["heatPort"] = "thermal"
         initial.update(dict.fromkeys(VARIABLE_UNITS["thermal"], 0))
@@ -479,7 +484,7 @@ def _validate_controller(block):
             allowed = parameters | set(multibody.signal_keys(COMPONENTS[kind]["initial"]))
             allowed.update(AC_MOTOR_MEASUREMENTS.get(kind, ()))
             allowed.update(COMPONENTS[kind].get("measurements", ()))
-        elif kind in liquid.SIGNALS:
+        elif kind in liquid.SIGNALS and kind not in liquid.BRIDGES:
             # A valve's timeConstant is a physical spool parameter.
             allowed = parameters
         elif kind in power.MEASUREMENTS:

@@ -117,19 +117,19 @@ class _RateWindow:
         # Capture controller parameters at the left endpoint. A write at a
         # later tick must not act retroactively over the whole slow interval.
         self.view = copy(simulator)
-        if (simulator._controller or simulator._delays) and hasattr(simulator, "components"):
+        if simulator._controller and hasattr(simulator, "components"):
             self.view.components = deepcopy(simulator.components)
         self.initial = state
         self.state_sum = np.zeros_like(state) if simulator.rate_groups else None
-        self.delayed = dict.fromkeys((key for key, _ in simulator._delays), 0.)
+        self.delayed = np.zeros(len(simulator._delays))
         self.impulse = np.zeros(len(simulator._motor_drives))
         self.speed = np.zeros_like(self.impulse)
 
     def add(self, simulator, state, dt):
         if self.state_sum is not None:
             self.state_sum += state * dt
-        for key in self.delayed:
-            self.delayed[key] += getattr(simulator, key) * dt
+        for i, line in enumerate(simulator._delays):
+            self.delayed[i] += line.motion(dt)[0]
         for i, line in enumerate(simulator._motor_drives):
             self.impulse[i] += line.motion(dt)[0]
             self.speed[i] += simulator._motor_speed[i] * dt
@@ -143,8 +143,8 @@ class _RateWindow:
         if indices is not None:
             state = self.state_sum / duration
             state[indices] = self.initial[indices]
-        for key, integral in self.delayed.items():
-            setattr(self.view, key, integral / duration)
+        if self.delayed.size:
+            self.view._mean_delays = self.delayed / duration
         if self.impulse.size:
             self.view._motor_speed = self.speed / duration
             self.view._mean_torques = self.impulse / duration
@@ -168,7 +168,7 @@ class PhysicalSimulator:
     # The slope of a triangle has a fixed duty of 0.5.
     pulse_names: tuple[tuple[str] | tuple[str, str | float] | tuple[str, str, str], ...] = ()
     fixed_zeros: tuple[str, ...] = ()
-    delays: tuple[tuple[str, int], ...] = ()
+    delays: tuple[tuple[int, float], ...] = ()  # (base steps, time constant in seconds)
     motor_specs: tuple[tuple[str, int, float, float], ...] = ()
     rate_groups: tuple[tuple[int, ...], ...] = ()
     _rk4_steps = ()  # Generated whole-step functions, or None per unsupported group.
@@ -176,6 +176,7 @@ class PhysicalSimulator:
     pulse_groups: tuple[bool, ...] = ()
     motion_stride: int = 1
     _mean_torques = None
+    _mean_delays = None
     output_interval: float | None = None
     phasor_frequency: float | None = None
     _mechanism = None
@@ -245,9 +246,7 @@ class PhysicalSimulator:
         self._controller = controller
         self._motor_drives = [SampledDrive(steps, tau) for _, steps, tau, _ in self.motor_specs]
         self._motor_speed = [0.] * len(self.motor_specs)
-        self._delays = [(target, StepDelay(steps)) for target, steps in self.delays]
-        for target, delay in self._delays:
-            setattr(self, target, delay.value)
+        self._delays = [SampledDrive(steps, tau) for steps, tau in self.delays]
         if multibody is not None:
             self._init_multibody(**multibody)
         self._groups = tuple(self._independent_groups())
@@ -265,6 +264,11 @@ class PhysicalSimulator:
         if self._mean_torques is not None:
             return self._mean_torques[index]
         return self._motor_drives[index].value(t - self.time)
+
+    def _delay_value(self, index, t):
+        if self._mean_delays is not None:
+            return self._mean_delays[index]
+        return self._delays[index].value(t - self.time)
 
     def _set_grid(self):
         self.step_count = count_steps(self.time, self.end_time, self.time_step)
@@ -333,17 +337,17 @@ class PhysicalSimulator:
         if any(getattr(self, name) != 0 for name in self.fixed_zeros):
             raise ValueError(tr("server.regenerate"))
         next_time = self.next_time
-        delay_inputs = self._delay_inputs() if self._delays else ()
+        if self._delays:
+            for line, sample in zip(self._delays, self._delay_inputs(), strict=True):
+                line.set_input(sample)
         self._advance(next_time, samples)
         if samples is not None:
             samples.record()
         for drive in self._motor_drives:
             drive.advance(next_time - self.time)
-        # Hold the old output throughout all integration stages. The input was
-        # sampled at the start of the interval, after the controller's writes.
-        for (target, delay), sample in zip(self._delays, delay_inputs, strict=True):
-            delay.advance(sample)
-            setattr(self, target, delay.value)
+        # Commit history once, regardless of how many trial stages were used.
+        for line in self._delays:
+            line.advance(next_time - self.time)
         self.time = next_time
         self._index += 1
         self._sample()

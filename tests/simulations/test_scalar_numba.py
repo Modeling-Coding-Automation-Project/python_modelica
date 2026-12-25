@@ -96,6 +96,18 @@ def test_compiled_rk4_samples_lagged_torque_in_both_half_steps(tmp_path, monkeyp
     np.testing.assert_allclose(y["J2_w"][1], .01 * (4*middle + last) / 12)
 
 
+def test_compiled_rk4_samples_lagged_hydraulic_force_at_stage_times(tmp_path, monkeypatch):
+    diagram = circuit("Piston1", "M1", "Psrc1", wires=[
+        ("Piston1.A", "Psrc1.A"), ("Piston1.p", "M1.p")])
+    diagram["blocks"][0]["parameters"].update(timeConstant=.002)
+    diagram["blocks"][1]["parameters"]["m"] = 2
+    diagram["settings"].update(time_step=.001, end_time=.002)
+    y = compare_runs(tmp_path, monkeypatch, diagram, kernels=("_jit_rates",))
+    # 1 MPa on a .002 m² piston gives 1000 m/s² once the lag settles.
+    middle, last = -np.expm1([-.25, -.5])
+    np.testing.assert_allclose(y["M1_v"][1], (4*middle + last) / 6)
+
+
 def test_non_compilable_rates_use_python_rk4(tmp_path, monkeypatch):
     diagram = series("D1", "R1", "C1")
     diagram["settings"]["end_time"] = .012

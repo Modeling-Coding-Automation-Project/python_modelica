@@ -23,6 +23,10 @@
 | `dp_nom` | 定格圧力差 | Pa | 1000000.0 | 正 |
 | `cushionLength` | クッション長さ | m | 0.01 | 正 |
 | `minOpening` | 最小開度 | — | 0.01 | 0～1 |
+| `timeConstant` | 1次遅れの時定数 | s | 0 | 0 以上 |
+| `delaySteps` | むだ時間（ステップ数） | — | 0 | 0 以上の整数 |
+
+式中の $\mathcal{D}(x)$ は [むだ時間と1次遅れ](../../../physical-equations.md#駆動信号のむだ時間と1次遅れ)を順に適用した値です。両方が 0 なら入力をそのまま使います。伝達用の `delaySteps` と `timeConstant` は Controller の Read 専用です。
 
 ## 記録する物理量と初期値
 
@@ -42,7 +46,7 @@
 
 差圧を $\Delta p=p_A-p_B$、A から B への流量を $q=q_A=-q_B$ とします。
 
-相対変位 $s$ に対して $u=u_{\min}+(1-u_{\min}) C(s/\mathrm{cushionLength})$、$q=G\,u\,S(\Delta p)$ です。$u_{\min}$ は `minOpening` です。並進側は変位を読むだけなので $f=0$ です。
+相対変位 $s$ に対して $u=u_{\min}+(1-u_{\min}) C(\mathcal{D}(s)/\mathrm{cushionLength})$、$q=G\,u\,S(\Delta p)$ です。$u_{\min}$ は `minOpening` です。並進側は変位を読むだけなので $f=0$ です。
 
 $C(y)=\min(1,\max(0,y))$ は値を 0～1 に制限する関数です。
 

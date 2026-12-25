@@ -21,7 +21,7 @@ def test_two_phase_controller_signals_and_units():
         assert entry["measurements"] == signals
         block["controller"] = {
             "read": [*signals, *entry["initial"]],
-            "write": list(block["parameters"]),
+            "write": list(block["parameters"].keys() - {"timeConstant", "delaySteps"}),
         }
     assert validate_diagram(diagram) is diagram
 

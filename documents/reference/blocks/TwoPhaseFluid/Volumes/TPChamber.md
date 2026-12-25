@@ -20,6 +20,10 @@
 | キー | 意味 | 内部単位 | 既定値 | 設定範囲 |
 | --- | --- | --- | --- | --- |
 | `mass` | 流体質量 | kg | 0.1 | 正 |
+| `timeConstant` | 1次遅れの時定数 | s | 0 | 0 以上 |
+| `delaySteps` | むだ時間（ステップ数） | — | 0 | 0 以上の整数 |
+
+式中の $\mathcal{D}(x)$ は [むだ時間と1次遅れ](../../../physical-equations.md#駆動信号のむだ時間と1次遅れ)を順に適用した値です。両方が 0 なら入力をそのまま使います。伝達用の `delaySteps` と `timeConstant` は Controller の Read 専用です。
 
 ## 記録する物理量と初期値
 
@@ -52,7 +56,7 @@
 
 $$
 p_A=p_B=p,\qquad m_A+m_B=0,\qquad
-M\frac{dh}{dt}=H_A+H_B+Q_{\mathrm{flow}}
+M\frac{dh}{dt}=H_A+H_B+\mathcal{D}(Q_{\mathrm{flow}})
 $$
 
 流入は上流の比エンタルピー、流出は容器内の $h$ を用います。`heatPort` の温度は容器内の $T$ です。外部から加熱するとき $Q_{\mathrm{flow}}>0$ です。容積は $M v(p,h)$ に相当し、蒸発に伴って膨張します。圧力変動に伴う $V\,dp/dt$ は省略しています。

@@ -122,6 +122,8 @@ def _specs():
 
 _SPECS = tuple(_specs())
 PORTS = {kind: ports for _, kind, _, ports, _ in _SPECS}
+# AirChamber and MechanicalPumpLosses only have mechanical terminals.
+BRIDGES = frozenset(kind for kind in FLANGES if PORTS[kind])
 _INITIAL = {
     **dict.fromkeys(("VolumeClosed", "NJunction", "FluidPower2MechTrans", "Accumulator"), {"pA": 0}),
     "DoubleActingCylinder": {"pA": 0, "pB": 0},

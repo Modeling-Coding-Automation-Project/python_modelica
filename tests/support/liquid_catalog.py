@@ -39,7 +39,8 @@ def liquid_defaults():
     change = dict(D_a=.01, D_b=.02)
     rated = dict(q_nom=.001, dp_nom=1e6)
     limit = dict(Dmin=0, Dmax=2e-5)
-    losses = dict(leakage=1e-12, d=.001)
+    transfer = dict(timeConstant=0, delaySteps=0)
+    losses = dict(leakage=1e-12, d=.001, **transfer)
     relief = dict(dp_crack=1e7, dp_open=1.05e7)
     directional = dict(**rated, control=0, timeConstant=.01)
     return {
@@ -52,18 +53,18 @@ def liquid_defaults():
         **dict.fromkeys(("OpenTank", "Tank"), dict(pressure=0)),
         **dict.fromkeys(("VolumeOpen", "CircuitTank"), dict(pressure=0, Vmax=1)),
         "Accumulator": dict(gasVolume=.001, precharge=1e6, exponent=1, wallCompliance=0),
-        "FluidPower2MechRotConst": dict(Dconst=2e-5),
+        "FluidPower2MechRotConst": dict(Dconst=2e-5, **transfer),
         "ConstantDisplacementPump": dict(Dconst=2e-5, **losses),
         "HydraulicMotor": dict(Dconst=2e-5, **losses),
         "PCLSPump": dict(**limit, p_margin=1e6, **losses),
         "PCLSPumpSignalControlled": dict(**limit, p_margin=1e6, p_meas=0, **losses),
         "MechanicalPumpLosses": dict(tauC=.1, d=.001, wSmall=.1),
-        "FluidPower2MechTrans": dict(A_piston=.002, deadVolume=.0001, wallCompliance=0),
+        "FluidPower2MechTrans": dict(A_piston=.002, deadVolume=.0001, wallCompliance=0, **transfer),
         "AirChamber": dict(A_piston=.002, p_precharge=1e6, V_precharge=.001, exponent=1),
         "DoubleActingCylinder": dict(boreDiameter=.05, rodDiameter=.01, strokeLength=.1, deadVolume=.0001,
                                      wallCompliance=0, pistonMass=1, damping=100, stopStiffness=1e6,
-                                     stopDamping=1000, leakage=1e-12),
-        "CylinderCushion": dict(**rated, cushionLength=.01, minOpening=.01),
+                                     stopDamping=1000, leakage=1e-12, **transfer),
+        "CylinderCushion": dict(**rated, cushionLength=.01, minOpening=.01, **transfer),
         "CheckValve": dict(q_nom=.001, dp_open=6000, dp_crack=0),
         "ReliefValve": dict(q_nom=.001, **relief),
         "OpenCircuit": {}, "ShuttleValve": rated,

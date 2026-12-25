@@ -67,7 +67,9 @@
               "p_margin": 4000000.0,
               "p_meas": 29000000.0,
               "leakage": 3.1e-11,
-              "d": 0.02
+              "d": 0.02,
+              "timeConstant": 0,
+              "delaySteps": 0
             }
           },
           {
@@ -755,7 +757,9 @@
             "parameters": {
               "Dconst": 0.0486,
               "leakage": 1.2e-11,
-              "d": 92000
+              "d": 92000,
+              "timeConstant": 0,
+              "delaySteps": 0
             }
           },
           {
@@ -1561,7 +1565,9 @@
                     "damping": 1200000,
                     "stopStiffness": 30000000.0,
                     "stopDamping": 80000.0,
-                    "leakage": 0
+                    "leakage": 0,
+                    "timeConstant": 0,
+                    "delaySteps": 0
                   },
                   "initial": {
                     "s": 1.1974486087,
@@ -1586,7 +1592,9 @@
                     "damping": 1200000,
                     "stopStiffness": 30000000.0,
                     "stopDamping": 80000.0,
-                    "leakage": 0
+                    "leakage": 0,
+                    "timeConstant": 0,
+                    "delaySteps": 0
                   },
                   "initial": {
                     "s": 1.1974486087,
@@ -2579,7 +2587,9 @@
                     "damping": 500000,
                     "stopStiffness": 30000000.0,
                     "stopDamping": 80000.0,
-                    "leakage": 0
+                    "leakage": 0,
+                    "timeConstant": 0,
+                    "delaySteps": 0
                   },
                   "initial": {
                     "s": 1.39414788207,
@@ -3266,7 +3276,9 @@
                     "damping": 250000,
                     "stopStiffness": 30000000.0,
                     "stopDamping": 80000.0,
-                    "leakage": 0
+                    "leakage": 0,
+                    "timeConstant": 0,
+                    "delaySteps": 0
                   },
                   "initial": {
                     "s": 0.87979332516,

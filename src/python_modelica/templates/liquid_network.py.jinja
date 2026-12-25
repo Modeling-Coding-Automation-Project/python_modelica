@@ -128,7 +128,7 @@ def _directional(b, p, path):
     edge("A", tank, minus)
 
 
-def _liquid_laws(b, p, path, store, rate, flow, atmosphere):
+def _liquid_laws(b, p, path, store, rate, flow, atmosphere, transmit):
     """Return the force/torque entering the mechanical flange, if any."""
     def capacity(volume, pressure):
         # Fluid compression and wall expansion both accommodate inflow.
@@ -196,7 +196,7 @@ def _liquid_laws(b, p, path, store, rate, flow, atmosphere):
         rate(b.spool, (b.control-b.spool)/b.timeConstant)
         _directional(b, p, path)
     elif k == "CylinderCushion":
-        opening = b.minOpening + (1-b.minOpening)*_clip(x/b.cushionLength)
+        opening = b.minOpening + (1-b.minOpening)*_clip(transmit(b, x)/b.cushionLength)
         path("A", "B", gain*opening*_root(dp))
         return sp.S.Zero
     elif k == "AirChamber":
@@ -207,7 +207,7 @@ def _liquid_laws(b, p, path, store, rate, flow, atmosphere):
     elif k == "FluidPower2MechTrans":
         flow[b.A] = b.A_piston*v
         store(b.A, capacity(b.deadVolume + b.A_piston*(x+sp.Abs(x))/2, p["A"]))
-        return -p["A"]*b.A_piston
+        return -transmit(b, p["A"]*b.A_piston)
     elif k == "DoubleActingCylinder":
         head = sp.pi*b.boreDiameter**2/4
         rod = head - sp.pi*b.rodDiameter**2/4
@@ -220,7 +220,7 @@ def _liquid_laws(b, p, path, store, rate, flow, atmosphere):
         stop = sp.Piecewise((b.stopDamping*v, ((x <= 0) & (v < 0)) | ((x >= b.strokeLength) & (v > 0))),
                             (0, True))
         return (b.pistonMass*sp.diff(v, t) + b.damping*v + b.stopStiffness*(x-length)
-                + stop - head*p["A"] + rod*p["B"])
+                + stop - transmit(b, head*p["A"] - rod*p["B"]))
     elif k == "MechanicalPumpLosses":
         return b.d*v + b.tauC*sp.tanh(v/b.wSmall)
     else:
@@ -236,10 +236,10 @@ def _liquid_laws(b, p, path, store, rate, flow, atmosphere):
         if k == "HydraulicMotor":
             shaft = -shaft
         path("A", "B", -shaft*v + getattr(b, "leakage", 0)*dp)
-        return shaft*dp + getattr(b, "d", 0)*v
+        return transmit(b, shaft*dp) + getattr(b, "d", 0)*v
 
 
-def _liquid_network(blocks, config):
+def _liquid_network(blocks, config, transmit):
     """One pressure per connected node, with parallel compliances added."""
     from collections import defaultdict
 
@@ -300,7 +300,7 @@ def _liquid_network(blocks, config):
             flow[b.liquid_ports[z]] -= q
 
         p = {key: pressure[pin.node] for key, pin in b.liquid_ports.items()}
-        effort = _liquid_laws(b, p, path, capacities.__setitem__, rate, flow, atmosphere)
+        effort = _liquid_laws(b, p, path, capacities.__setitem__, rate, flow, atmosphere, transmit)
         if b.pins:
             efforts[b.p.flow] = effort
 

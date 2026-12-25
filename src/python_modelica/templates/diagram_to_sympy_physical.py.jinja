@@ -22,6 +22,7 @@ t = sp.Symbol("t", real=True)
 {% set streams = parts | selectattr("domain", "equalto", "thermalLiquid") | list %}
 {% set two_phase = parts | selectattr("domain", "equalto", "twoPhaseFluid") | list %}
 {% set tanks = parts | selectattr("heat_connected", "defined") | list %}
+{% set fluid_bridges = (liquid + tanks) | selectattr("parameters.delaySteps", "defined") | list %}
 {% set pulses = parts | selectattr("type", "equalto", "PulseGenerator") | list %}
 {% set triangles = parts | selectattr("type", "equalto", "TriangleGenerator") | list %}
 {% set comparators = parts | selectattr("type", "equalto", "Comparator") | list %}
@@ -210,6 +211,12 @@ class DelaySteps(sp.Function):
         grid = sp.IndexedBase("t_grid")
         past = sp.Subs(signal, t, grid[k - steps])
         return sp.Piecewise((0, k < steps), (past, True))
+{% endif %}
+{% if fluid_bridges %}
+
+
+class _FluidTransfer(sp.Function):
+    """Sample at the base clock, delay by whole steps, then apply a first-order lag."""
 {% endif %}
 {% if thermal or heaters or tanks %}
 
@@ -723,12 +730,36 @@ class DiagramToSympyPhysical:
 {% else %}
         flows = {}
         laws = []
+{% if liquid or streams or two_phase %}
+{% if fluid_bridges %}
+        # Leave instantaneous paths intact for symbolic elimination.
+        sampled_fluids = {
+            block.delaySteps for block, params in [
+{% for part in fluid_bridges %}
+                (self.components.{{ part.path }}, self.parameters.{{ part.path }}),
+{% endfor %}
+            ] if params.delaySteps or params.timeConstant
+        }
+{% for part in tanks if part.heat_clamp is defined %}
+        if self.components.{{ part.path }}.delaySteps in sampled_fluids:
+            raise ValueError({{ part.heat_clamp }})
+{% endfor %}
+
+        def transmit(block, signal):
+            if block.delaySteps in sampled_fluids:
+                return _FluidTransfer(signal, block.delaySteps, block.timeConstant)
+            return signal
+{% else %}
+        def transmit(block, signal):
+            return signal
+{% endif %}
+{% endif %}
 {% if streams %}
         stream_dae, stream_outputs, stream_laws = _thermal_liquid_network([
 {% for part in streams %}
             self.components.{{ part.path }},
 {% endfor %}
-        ])
+        ], transmit)
         laws.extend(stream_laws)
 {% endif %}
 {% if two_phase %}
@@ -736,7 +767,7 @@ class DiagramToSympyPhysical:
 {% for part in two_phase %}
             self.components.{{ part.path }},
 {% endfor %}
-        ])
+        ], transmit)
         laws.extend(phase_laws)
 {% endif %}
 {% for part in tanks %}
@@ -748,7 +779,7 @@ class DiagramToSympyPhysical:
 {% for part in liquid %}
             self.components.{{ part.path }},
 {% endfor %}
-        ], self.isothermal_liquid)
+        ], self.isothermal_liquid, transmit)
 {% endif %}
 {% if power %}
         power_variables, power_states = [], []

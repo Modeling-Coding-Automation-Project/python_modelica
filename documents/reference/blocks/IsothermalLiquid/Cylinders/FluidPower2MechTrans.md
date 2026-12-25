@@ -22,6 +22,10 @@
 | `A_piston` | ピストン面積 | m² | 0.002 | 正 |
 | `deadVolume` | 死容積 | m³ | 0.0001 | 正 |
 | `wallCompliance` | 壁の体積変化率 | 1/Pa | 0 | 0 以上 |
+| `timeConstant` | 1次遅れの時定数 | s | 0 | 0 以上 |
+| `delaySteps` | むだ時間（ステップ数） | — | 0 | 0 以上の整数 |
+
+式中の $\mathcal{D}(x)$ は [むだ時間と1次遅れ](../../../physical-equations.md#駆動信号のむだ時間と1次遅れ)を順に適用した値です。両方が 0 なら入力をそのまま使います。伝達用の `delaySteps` と `timeConstant` は Controller の Read 専用です。
 
 [壁の体積変化率](../../../../guides/isothermal-liquid.md#部品の弾性)は、圧力が 1 Pa 上がるときに壁の変形によって容積が増える割合です。0 で剛体壁とし、液体の圧縮は引き続き計算します。
 
@@ -41,4 +45,4 @@
 
 ピストン面積を $A$（`A_piston`）、圧力 $p_A$ での液体の体積弾性率を $K$、壁の体積変化率を $c_w$ とします。
 $V=\mathrm{deadVolume}+A\max(s,0)$、$v=\dot s$ として、
-$q_A=Av+V(1/K+c_w)\dot p_A$、$f=-Ap_A$ です。$f$ は機械端子 p から受ける力で、正のゲージ圧ではピストンを押し出します。
+$q_A=Av+V(1/K+c_w)\dot p_A$、$f=-\mathcal{D}(A p_A)$ です。$f$ は機械端子 p から受ける力で、正のゲージ圧ではピストンを押し出します。

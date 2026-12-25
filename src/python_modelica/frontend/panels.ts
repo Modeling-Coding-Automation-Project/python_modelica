@@ -7,7 +7,8 @@ import { bindLiquids, concentrationBounds, editLiquid, isothermalLabel, liquidSe
 import { caption, InputError, quantity, section, settingChoice, settingSelect } from './property-fields.js';
 import { validLibraryPath } from './subsystem-libraries.js';
 import {
-  baseDevice, blockNames, bodyShapes, hasHeatPort, isLiquid, isMultibodyInterface, isRLC, isThreePhaseMotor, isThreePhasePower,
+  baseDevice, blockNames, bodyShapes, fluidTransferHint, hasHeatPort, isLiquid, isMultibodyInterface, isRLC,
+  isThreePhaseMotor, isThreePhasePower,
   isThermalLiquid, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
 } from './symbols.js';
 import {
@@ -590,7 +591,9 @@ function blockFields(b: Block) {
   } else if (model.usesLiquidProperty(b, 'viscosity')) {
     propertyNote = `<p class="initial-note">${caption('editor.liquid.pipeViscosity')} ${caption('editor.liquid.' + model.thermalLiquid.id)}</p>`;
   }
-  const fields = params + propertyNote + ratio + note + heat + power + pressure;
+  const transfer = fluidTransferHint(b.type);
+  const delay = transfer ? `<p class="initial-note">${caption(transfer)}</p>` : '';
+  const fields = params + delay + propertyNote + ratio + note + heat + power + pressure;
   return (fields ? section('editor.parameters', fields) : '') + initialFields(b);
 }
 
@@ -632,8 +635,9 @@ function controllerFields(b: Block) {
   const hints = [b.flipped ? 'editor.controller.flippedHint' : 'editor.controller.hint', hint];
   if ((isThreePhasePower(b.type) || b.type === 'Ground') && phasorAnalysis()) hints.push('editor.power.phasorRead');
   // In liquid valves timeConstant sets the spool dynamics and can be controlled.
-  const readOnlyParameters = isLiquid(b.type) ? [] : ['delaySteps', 'timeConstant', 'steadyState'];
-  if (!isLiquid(b.type) && entry.parameters.some(p => p.name === 'timeConstant')) hints.push('editor.controller.driveDelayHint');
+  const transfer = entry.parameters.some(p => p.name === 'delaySteps');
+  const readOnlyParameters = transfer ? ['delaySteps', 'timeConstant'] : ['steadyState'];
+  if (transfer && !hasHeatPort(b.type)) hints.push('editor.controller.driveDelayHint');
   if (hasUnit('rad/s')) hints.push('editor.controller.angularVelocityHint');
   function checkbox(mode: 'read' | 'write', key: string) {
     // Keep any bindings on inactive blocks removable, without allowing new ones.

@@ -24,7 +24,7 @@ class _TPAt(sp.Function):
         return f"{printer._print(self.args[0])}[{self.args[1]}]"
 
 
-def _two_phase_network(blocks):
+def _two_phase_network(blocks, transmit):
     nodes = {}
     fields, targets, laws, outputs = [], [], [], []
     for block in blocks:
@@ -60,10 +60,11 @@ def _two_phase_network(blocks):
         if not hasattr(block, "heatPort"):
             continue
         advected = sum(values[port.H] for port in block.fluid_ports)
+        heat = transmit(block, block.Q_flow)
         if block._kind == "TPChamber":
             laws.append((block.heatPort.T, values[block.T]))
-            laws.append((block.mass * sp.diff(block.h, t), advected + block.Q_flow))
+            laws.append((block.mass * sp.diff(block.h, t), advected + heat))
         else:
             laws.append((sp.diff(block.M, t), sum(values[port.m] for port in block.fluid_ports)))
-            laws.append((sp.diff(block.U, t), advected + block.Q_flow))
+            laws.append((sp.diff(block.U, t), advected + heat))
     return laws, [sp.Eq(lhs, rhs, evaluate=False) for lhs, rhs in (*outputs, *values.items())]

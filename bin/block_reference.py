@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ["PYTHON_MODELICA_LANG"] = "ja"
 
-from src.python_modelica.blocks import liquid, multibody, power
+from src.python_modelica.blocks import liquid, multibody, power, two_phase
 from src.python_modelica.blocks.electrical import (
     AC_MOTOR_STATES, CATALOG, PORT, SUBSYSTEM, electrical_model,
 )
@@ -154,6 +154,10 @@ def parameters(block):
     result = [table(["キー", "意味", "内部単位", "既定値", "設定範囲"], map(row, block["parameters"]))]
     if limits := BOUNDS.get(electrical_model(kind)):
         result.append("組み合わせの条件は " + limits + " です。")
+    if kind in liquid.BRIDGES or kind == "TLChamber" or kind in two_phase.STORAGE:
+        result.append(r"式中の $\mathcal{D}(x)$ は [むだ時間と1次遅れ](../../../physical-equations.md#駆動信号のむだ時間と1次遅れ)"
+                      "を順に適用した値です。両方が 0 なら入力をそのまま使います。"
+                      "伝達用の `delaySteps` と `timeConstant` は Controller の Read 専用です。")
     if any(p["name"] == "wallCompliance" for p in block["parameters"]):
         result.append("[壁の体積変化率](../../../../guides/isothermal-liquid.md#部品の弾性)は、圧力が 1 Pa 上がるときに"
                       "壁の変形によって容積が増える割合です。0 で剛体壁とし、液体の圧縮は引き続き計算します。")

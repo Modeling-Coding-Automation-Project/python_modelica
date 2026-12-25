@@ -19,7 +19,7 @@ def test_controller_can_measure_thermal_liquid_ports_and_set_parameters():
         assert entry["measurements"] == signals
         block["controller"] = {
             "read": [*signals, *entry["initial"]],
-            "write": list(block["parameters"]),
+            "write": list(block["parameters"].keys() - {"timeConstant", "delaySteps"}),
         }
     assert validate_diagram(diagram) is diagram
 

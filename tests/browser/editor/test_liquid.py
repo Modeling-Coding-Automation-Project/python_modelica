@@ -18,11 +18,16 @@ def check_liquid_terminals(library):
             const pins = [...block.querySelectorAll('[data-pin]')];
             const at = pins.map(p => p.getAttribute('transform'));
             const signals = {...spec.initial, ...spec.measurements};
+            const transfer = spec.parameters.some(p => p.name === 'delaySteps');
             return pins.length !== spec.pins.length || new Set(at).size !== spec.pins.length
                 || at.some(s => s.match(/-?\\d+/g).some(n => n % 10))
                 || pins.some(p => spec.pinDomains[p.dataset.pin] !== p.dataset.domain)
                 || Object.keys(signals).some(k => !document.querySelector('#inspector [data-read="' + k + '"]'))
-                || spec.parameters.some(p => !document.querySelector('#inspector [data-write="' + p.name + '"]'))
+                || spec.parameters.some(p => {
+                    const fixed = transfer && ['timeConstant', 'delaySteps'].includes(p.name);
+                    const write = document.querySelector('#inspector [data-write="' + p.name + '"]');
+                    return !document.querySelector('#inspector [data-read="' + p.name + '"]') || !!write === fixed;
+                })
                 || /undefined|NaN|editor\\./.test(block.textContent + document.querySelector('#inspector').textContent);
         }).map(e => e.dataset.type);
     }""") == []
@@ -348,6 +353,8 @@ def test_liquid_flow_source_and_controlled_orifice(page, place):
 
 def test_liquid_limits_are_checked_before_saving(page):
     for kind, field, value, error in [
+        ("TPReceiverAccumulator", "param=delaySteps", "0.5", "delaySteps"),
+        ("TLChamber", "param=timeConstant", "-0.1", "nonnegative"),
         ("TPReservoir", "param=pressure", "999", "twoPhasePressure"),
         ("TPReservoir", "param=pressure", "10000001", "twoPhasePressure"),
         ("TPChamber", "initial=h", "-1", "nonnegative"),
@@ -374,6 +381,37 @@ def test_liquid_limits_are_checked_before_saving(page):
         quantity.press("Enter")
         expect(quantity).to_have_attribute("data-error", "editor.invalid." + error)
         quantity.press("Escape")
+
+
+def test_fluid_transfer_parameters(page, place, server):
+    for i, (kind, hint) in enumerate([
+        ("DoubleActingCylinder", "ピストン速度"),
+        ("CylinderCushion", "絞りの開度"),
+        ("HydraulicMotor", "トルク"),
+        ("TLChamber", "熱端子"),
+        ("TPChamber", "熱端子"),
+    ]):
+        place(kind, 150 + i % 3 * 190, 140 + i // 3 * 240)
+        expect(page.locator("#inspector")).to_contain_text(hint)
+        expect(page.locator("#inspector")).to_contain_text("1次遅れの時定数")
+        for key, value in (("timeConstant", "0.01"), ("delaySteps", "2")):
+            field = page.locator(f"[data-param={key}]")
+            expect(field).to_have_value("0")
+            field.fill(value)
+            field.press("Enter")
+            page.check(f"[data-read={key}]")
+    switch_language(page, "en")
+    expect(page.locator("#inspector")).to_contain_text("First-order time constant")
+    expect(page.locator("#inspector")).to_contain_text("Delay (steps)")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "fluid-transfer")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("Saved")
+    data = json.loads((server[0] / "fluid-transfer/diagram.json").read_bytes())
+    for block in data["blocks"]:
+        assert block["parameters"]["timeConstant"] == .01
+        assert block["parameters"]["delaySteps"] == 2
+        assert block["controller"] == {"read": ["timeConstant", "delaySteps"]}
 
 
 def test_liquid_motion_ports_and_valve_control(page, place, server):

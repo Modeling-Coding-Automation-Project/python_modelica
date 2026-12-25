@@ -99,7 +99,7 @@
 
 コメント化したブロックも `blocks` と `connections` に情報を残し、名前・ID・パラメータ・配線を通常どおり検証します。`Subsystem` の `commented` が `true` の場合、子孫の状態を変更せずに内部全体を除外します。`Port` では内部端子と対応する上位端子への配線が両方とも計算から外れます。
 
-DCモータ、並進・回転運動インターフェース、プロペラ力の `parameters` では、[駆動信号の1次遅れ](../guides/mechanics.md#ドメイン間の駆動に遅れを設定する)を `timeConstant` [s]、むだ時間を `delaySteps` [ステップ] で指定します。それぞれ省略時は 0 です。回転側の `tau` はトルク [N·m] を表します。
+[DCモータ、並進・回転運動インターフェース、プロペラ力](../guides/mechanics.md#ドメイン間の駆動に遅れを設定する)、[等温液体と機械の間の変換器](../guides/isothermal-liquid.md#機械端子との間の遅れ)、[熱液体](../guides/thermal-liquid.md#熱端子からの伝達の遅れ)と[二相流体](../guides/two-phase-fluid.md#熱端子からの伝達の遅れ)の熱端子付き容器では、`parameters` に `delaySteps`（むだ時間、0 以上の整数）と `timeConstant`（1次遅れの時定数 [s]、0 以上）を指定します。それぞれ省略時は 0 です。回転側の `tau` はトルク [N·m] を表します。
 
 `parameters` と `initial` では、角度・位相を rad（ラジアン）、角速度を rad/s で保存します。エディターはプロパティの入力・表示時にそれぞれ deg（度）、deg/s と相互変換します。例えば回転ジョイントの初期角度に 90 deg、初期角速度に 180 deg/s を入力すると、`initial.phi` は `1.5707963267948966`、`initial.w` は `3.141592653589793` です。
 
@@ -155,7 +155,7 @@ DCモータ、並進・回転運動インターフェース、プロペラ力の
 - [三相交流の電源](#電源)でフェーザ解析を選ぶと、各ブロックの電圧・電流は [Read で複素数として取得](../guides/controller.md#フェーザ解析の電圧と電流を読む)できます。フェーザ解析では `write` を設定できません。
 - 部品の `read` には部品の全パラメータと、上表でその部品に指定できる変数を使えます。接触力ブロックの `gap, fn, ft, fx, fy, fz` も読み取れます。`initial` を省略した場合も、各変数の現在値を取得できます。
 - ボディと球面ジョイントの姿勢は `"controller": {"read": ["q"]}` で4成分をまとめて指定します。`qw`、`qx`、`qy`、`qz` は `initial` で使うキーです。`read` では個別に指定できません。
-- マルチボディの `write` は `WorldForce` と `WorldTorque` の各成分に対応します。機械のインターフェースの軸方向と遅れの設定は読み取り専用です。その他の部品では `delaySteps` と `timeConstant` を除くパラメータを指定できます。直流電圧源では `V` の代わりに `v`、直流電流源では `I` の代わりに `i` も使えます。同じ `write` 配列に `V` と `v`、または `I` と `i` を同時に指定することはできません。
+- マルチボディの `write` は `WorldForce` と `WorldTorque` の各成分に対応します。機械のインターフェースの軸方向と、ドメイン間の伝達用の `delaySteps` と `timeConstant` は読み取り専用です。等温液体の弁ではスプールの時定数 `timeConstant` を `write` に指定できます。直流電圧源では `V` の代わりに `v`、直流電流源では `I` の代わりに `i` も使えます。同じ `write` 配列に `V` と `v`、または `I` と `i` を同時に指定することはできません。
 
 次の交流電流源は振幅、周波数、位相をそれぞれ読み書きします。位相 `phase` はエディターで deg、JSON と制御コードで rad を使います。エディターが入出力時に単位を変換します。
 
@@ -417,8 +417,8 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | `TPMassFlowSource` | `massFlowRate` | — |
 | `TPResistance` | `R` | — |
 | `TPValve` | `R`、`opening` | — |
-| `TPChamber` | `mass` | `{"h": 83600}` |
-| `TPReceiverAccumulator` | `V` | `{"M": 1, "U": 430000}` |
+| `TPChamber` | `mass`、`timeConstant`、`delaySteps` | `{"h": 83600}` |
+| `TPReceiverAccumulator` | `V`、`timeConstant`、`delaySteps` | `{"M": 1, "U": 430000}` |
 
 端子名を末尾に付け、例えば `pA` [Pa]、`uA` [J/kg]、`mA` [kg/s]、`HA` [W]、`TA` [K]、`xA` [無次元] と表記します。容器の内部量は `T`、`x`、`h` [J/kg]、熱端子の熱流量は `Q_flow` [W] です。気液分離タンクでは質量 `M` [kg]、内部エネルギー `U` [J]、液体の体積割合 `level` も記録します。[水の加熱と蒸発の JSON](../../src/python_modelica/examples/water_boiling.json)を参照してください。
 
