@@ -351,6 +351,12 @@
               "qx": 1.424e-05,
               "qy": 0.0001014,
               "qz": 0
+            },
+            "controller": {
+              "read": [
+                "q",
+                "wz"
+              ]
             }
           },
           {
@@ -760,7 +766,7 @@
               "ny": 0,
               "nz": 1,
               "timeConstant": 0,
-              "delaySteps": 0
+              "delaySteps": 1
             },
             "controller": {
               "read": [
@@ -4479,24 +4485,25 @@
   "settings": {
     "time_step": 0.01,
     "controller_time_step": 0.01,
-    "end_time": 38,
+    "end_time": 45,
     "solver": "rk4",
     "gravity": 9.80665,
     "isothermal_liquid": {
       "fluid": "HydraulicOil",
       "temperature": 293.15,
       "air_fraction": 0
-    }
+    },
+    "simulation_mode": "numba"
   },
   "camera": {
     "target": [
-      2.0,
-      1.25,
-      2.8
+      0.0,
+      1.0,
+      2.4
     ],
-    "distance": 20,
-    "yaw": -1.22,
-    "pitch": -0.39
+    "distance": 22,
+    "yaw": -1.5,
+    "pitch": -0.7
   },
-  "controller_code": "# Empty-bucket cycle. Rows are time [s], cylinder strokes [m] and slew angle [rad].\nif not hasattr(self, \"path\"):\n    from scipy.interpolate import PchipInterpolator\n    home = (1.197448609, 1.394147882, .879793325, 0.)\n    self.path = PchipInterpolator(\n        [0, .3, 4.5, 5.6, 6.7, 7.8, 8.9, 11.4, 18.4, 24.9, 25.3, 28.9, 29.3, 35.8, 38],\n        [home, home,\n         (.7836, .9331, .6305, 0.),   # Reach the floor\n         (.8339, 1.0703, .6463, 0.),  # Pull in and curl along the floor\n         (.8922, 1.2130, .7092, 0.),\n         (.9453, 1.3579, .7874, 0.),\n         (.9904, 1.4663, .9402, 0.),\n         (1.1974, 1.4663, .9402, 0.),  # Lift\n         (1.1974, 1.4663, .9402, 0.),  # Hold the load while travelling\n         (1.1974, 1.4663, .9402, 1.0472),  # Slew 60 degrees to the left\n         (1.1974, 1.4663, .9402, 1.0472),\n         (1.1974, 1.2491, .6305, 1.0472),  # Dump\n         (1.1974, 1.2491, .6305, 1.0472),\n         home, home])\n    self.previous = [0.]*4\n    self.last_time = time\n\n# Meter the four spools using measured stroke, slew angle and their rates.\nt = min(time, 38.)\ntarget = self.path(t)\nvelocity = self.path(t, 1)\ndt = time - self.last_time\nself.last_time = time\ndef command(i, position, speed, full_speed, kp, kd, ka):\n    acceleration = (speed - self.previous[i])/dt if dt > 0 else 0.\n    self.previous[i] = speed\n    request = velocity[i] + kp*(target[i] - position) + kd*(velocity[i] - speed)\n    return max(-1., min(1., (request - ka*acceleration)/full_speed))\n\nfor i, drive, rate, ka in [(0, components.Boom.Drive, .17, .07),\n                           (1, components.Stick.Drive, .21, .018),\n                           (2, components.Bucket.Drive, .18, .006)]:\n    drive.Valve.control = command(i, drive.Slide.s, drive.Slide.v, rate, 3.5, .04, ka)\nswing = components.Swing\nswing.Valve.control = command(3, swing.Axis.phi, swing.Axis.w, .63, 3.5, 2., .8)\n\n# Reverse 3 m on the two crawler drives. Only the roller speed is prescribed.\n# A raised cosine starts and stops the rollers smoothly over six seconds.\nfrom math import cos, pi\nphase = max(0., min(1., (time - 12.) / 6.))\nspeed = -.5 * (1. - cos(2.*pi*phase))\nfor bank in (components.Chassis.Rollers_L, components.Chassis.Rollers_R):\n    bank.Drive.w0 = speed / .62"
+  "controller_code": "from math import atan2, cos, pi, sin\n\ntravel_start, duration, slew_start = 12., 12., 25.4\n# Empty-bucket cycle. Rows are time [s], cylinder strokes [m] and slew angle [rad].\nif not hasattr(self, \"path\"):\n    from scipy.interpolate import PchipInterpolator\n    home = (1.197448609, 1.394147882, .879793325, 0.)\n    self.path = PchipInterpolator(\n        [0, .3, 4.5, 5.6, 6.7, 7.8, 8.9, 11.4, slew_start, 31.9, 32.3, 35.9, 36.3, 42.8, 45],\n        [home, home,\n         (.7836, .9331, .6305, 0.),   # Reach the floor\n         (.8339, 1.0703, .6463, 0.),  # Pull in and curl along the floor\n         (.8922, 1.2130, .7092, 0.),\n         (.9453, 1.3579, .7874, 0.),\n         (.9904, 1.4663, .9402, 0.),\n         (1.1974, 1.4663, .9402, 0.),  # Lift\n         (1.1974, 1.4663, .9402, 0.),  # Hold the load while travelling\n         (1.1974, 1.4663, .9402, pi/3),  # Slew 60 degrees to the left\n         (1.1974, 1.4663, .9402, pi/3),\n         (1.1974, 1.2491, .6305, pi/3),  # Dump\n         (1.1974, 1.2491, .6305, pi/3),\n         home, home])\n    self.previous = [0.]*4\n    self.last_time = time\n\n# Meter the four spools using measured stroke, slew angle and their rates.\nt = min(time, self.path.x[-1])\ntarget = self.path(t)\nvelocity = self.path(t, 1)\ndt = time - self.last_time\nself.last_time = time\ndef command(i, position, speed, full_speed, kp, kd, ka, feedforward=0.):\n    acceleration = (speed - self.previous[i])/dt if dt > 0 else 0.\n    self.previous[i] = speed\n    request = velocity[i] + kp*(target[i] - position) + kd*(velocity[i] - speed)\n    return max(-1., min(1., (request + feedforward - ka*acceleration)/full_speed))\n\nfor i, drive, rate, ka in [(0, components.Boom.Drive, .17, .07),\n                           (1, components.Stick.Drive, .21, .018),\n                           (2, components.Bucket.Drive, .18, .006)]:\n    drive.Valve.control = command(i, drive.Slide.s, drive.Slide.v, rate, 3.5, .04, ka)\nswing = components.Swing\n# Feed forward the requested angular acceleration to brake the upper\n# frame before it reaches the target (slew compensation time: 1.2 s).\nslew_acceleration = self.path(t, 2)[3]\nswing.Valve.control = command(3, swing.Axis.phi, swing.Axis.w, .63, 3.5, 2., .8,\n                              feedforward=1.2*slew_acceleration)\n\n# Back up along a left quarter turn. Use chassis yaw and yaw rate for\n# feedback because the rollers slip sideways while steering.\nbase = components.Chassis\nspeed = steering = 0.\nif travel_start <= time < slew_start:\n    qw, qx, qy, qz = base.Carbody.q\n    yaw = atan2(2*(qw*qz + qx*qy), 1 - 2*(qy*qy + qz*qz))\n    phase = min(1., (time - travel_start) / duration)\n    fraction = phase - sin(2*pi*phase)/(2*pi)\n    rate = (1 - cos(2*pi*phase))/duration\n    speed = -3.*rate\n    target_yaw = pi/2 * fraction\n    yaw_rate = pi/2 * rate\n    # The effective half-spacing (3.5 m) accounts for track scrub.\n    steering = 3.5*yaw_rate + 9.*(target_yaw - yaw) + 1.5*(yaw_rate - base.Carbody.wz)\nradius = .62\nbase.Rollers_L.Drive.w0 = (speed - steering)/radius\nbase.Rollers_R.Drive.w0 = (speed + steering)/radius"
 }
