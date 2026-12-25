@@ -10,7 +10,7 @@ from ..blocks.multibody import POSE, QUATERNION, Quaternion, quaternion
 from ..i18n import tr
 from .contact import contact_pairs, evaluate_contacts, step_limit
 from .joints import ANGULAR, FIELDS, Joint
-from .kinematics import revolute_tree
+from .kinematics import joint_tree
 from .settings import ADAPTIVE_SOLVERS, SimulationSettings
 from .simulator import INTEGRATORS, AdaptiveIntegrator
 from .spatial import NUMBA_ENABLED, Motion, Relative, _axis_angle, _product, _rotation, _unit
@@ -217,8 +217,9 @@ class MultibodySystem:
         self.propellers = [joint for joint in self.order if joint.interface == "PropellerForce"]
         self.state = _State(self.frames, self.roots, self.order)
         self.n = len(self.state.y) - self.state.split
-        self._tree_motions = revolute_tree(self.frames, self.roots, self.order, self.n) if NUMBA_ENABLED else None
         self.identity = np.eye(self.n)
+        self._tree_motions = (joint_tree(self.frames, self.roots, self.order, self.state.bases, self.identity)
+                              if NUMBA_ENABLED else None)
         self.zero = np.zeros((3, self.n))
         if coefficients is None:
             from .spatial_symbolic import numerical

@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 from itertools import combinations, product
-from math import hypot
+from math import frexp, hypot, ldexp, sqrt
 
 import numpy as np
 
@@ -176,6 +176,70 @@ def _face_plane(center, extents, half, origin, axes):
             return None
     normal = axes[:, axis] * (1 if local[axis] >= 0 else -1)
     return origin + normal * half[axis], normal
+
+
+@_kernel
+def _square_error(x):
+    # Dekker split of a scaled value, used for compensated sums of squares.
+    c = 134217729. * x
+    hi = c - (c - x)
+    lo = x - hi
+    return (hi * hi - x * x + 2. * hi * lo) + lo * lo
+
+
+@_kernel
+def _length(x, y, z=0., w=0.):
+    # Preserve the precision of math.hypot for the rim direction and slip
+    # regularization. A chain of pairwise norms introduces extra rounding.
+    largest = max(abs(x), abs(y), abs(z), abs(w))
+    if largest == 0.:
+        return 0.
+    exponent = frexp(largest)[1]
+    total, correction = 1., 0.
+    for value in (x, y, z, w):
+        v = ldexp(value, -exponent)
+        sq = v * v
+        s = total + sq
+        correction += ((total - s) + sq) + _square_error(v)
+        total = s
+    length = sqrt((total - 1.) + correction)
+    residual = ((total - 1.) - length * length) + (correction - _square_error(length))
+    return ldexp(length + residual / (2. * length), exponent)
+
+
+@_kernel
+def _cylinder_face(half, pa, qa, box, pb, qb):
+    """Project an elliptical cylinder onto a box face only if it fits completely."""
+    ra, rb = _rotation(qa), _rotation(qb)
+    center, origin = pa + ra @ half, pb + rb @ box
+    directions = rb.T @ ra
+    extents = np.empty(3)
+    for i in range(3):
+        d = directions[i]
+        support = np.zeros(3)
+        if _length(d[0], d[1]) > 1e-13:
+            scaled = d[:2] * half[:2]
+            support[:2] = half[:2] * scaled / _length(scaled[0], scaled[1])
+        if abs(d[2]) > 1e-13:
+            support[2] = np.copysign(half[2], d[2])
+        extents[i] = d @ support
+    plane = _face_plane(center, extents, box, origin, rb)
+    if plane is None:
+        return None
+    surface, normal = plane
+    local = ra.T @ -normal
+    x, y = 1., 0.
+    if _length(local[0], local[1]) > 1e-13:
+        scaled = local[:2] * half[:2]
+        x, y = scaled / _length(scaled[0], scaled[1])
+    offsets = np.empty((8, 3))
+    for i in range(4):
+        for j in range(2):
+            offsets[2*i+j, 0] = x * half[0]
+            offsets[2*i+j, 1] = y * half[1]
+            offsets[2*i+j, 2] = (2*j - 1) * half[2]
+        x, y = -y, x
+    return center + offsets @ ra.T, surface, normal
 
 
 @_kernel
