@@ -1,13 +1,17 @@
 """Check the excavator's hydraulic drives, closed linkages and digging cycle."""
 
+from runpy import run_path
+
 import numpy as np
 from numpy.testing import assert_allclose
 from scipy.spatial.transform import Rotation
 
 from src.python_modelica.app import _load_example
 from src.python_modelica.blocks.electrical import physical_blocks
+from src.python_modelica.blocks.multibody import Quaternion
 from src.python_modelica.projects import ProjectStore
 from src.python_modelica.simulations import runner
+from src.python_modelica.simulations.controller import controller_spec
 
 
 def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
@@ -19,7 +23,7 @@ def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
     ProjectStore(tmp_path).create("", "dig", diagram)
     result = runner.run(tmp_path / "dig")
     t, y = result.time, result.variables
-    assert t[-1] == 45
+    assert_allclose(t, np.linspace(0, 41, 4101), atol=1e-12)
     assert all(np.isfinite(values).all() for values in y.values())
 
     def vector(body, prefix=""):
@@ -54,8 +58,10 @@ def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
     assert_allclose(pin("Bucket.BucketLink", [.197178803, 0, -.687919617]),
                     pin("Bucket.Bucket", [.505585633, 0, .460716963]), atol=1e-6)
 
-    reach, curl, lift, start, peak, stop, slew, dump = np.searchsorted(
-        t, [4.5, 8.9, 11.4, 12, 18, 24, 25.4, 35.9])
+    reach, curl, lift, start, midpoint, stop, slew, dump = np.searchsorted(
+        t, [4.5, 8.9, 11.4, 12, 16, 20, 21.4, 31.9])
+    phase = np.clip((t - 12) / 8, 0, 1)
+    target_yaw = (np.pi / 2) * (phase - np.sin(2 * np.pi * phase) / (2 * np.pi))
     to_chassis = rotation("Chassis.Carbody").inv()
     chassis_spin = vector("Chassis.Carbody", "w")
     # The two banks share a design, but support the vehicle on ten separate contacts.
@@ -65,12 +71,13 @@ def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
     loads = {}
     for side in "LR":
         bank = f"Chassis.Rollers_{side}"
+        assert np.all(np.abs(y[bank + ".Drive_w0"]) <= 3.)
         loads[side] = sum(y[f"{bank}.Contact{i}_fn"] for i in range(1, 6))
         for i in range(1, 6):
             contact = f"{bank}.Contact{i}"
             assert np.all(y[contact + "_fn"] > 0)
             assert np.all(y[contact + "_gap"] > -.005)
-            assert np.hypot(y[contact + "_fx"][peak], y[contact + "_fy"][peak]) > 1000
+            assert np.hypot(y[contact + "_fx"][midpoint], y[contact + "_fy"][midpoint]) > 1000
             # The roller follows the mechanical shaft one sample later, about
             # the local Y axis of the moving chassis.
             assert_allclose(y[f"{bank}.Axle{i}_w"], y[bank + ".Drive_w0"])
@@ -78,8 +85,8 @@ def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
             assert_allclose(to_chassis.apply(spin)[1:, 1], y[bank + ".Drive_w0"][:-1], atol=1e-10)
         yaw = heading(f"Chassis.Track_{side}")
         assert_allclose(yaw[:start], 0, atol=.1)
-        assert_allclose(yaw[peak], 45, atol=1)
-        assert_allclose(yaw[stop:], 90, atol=.5)
+        assert_allclose(yaw[start:stop], np.degrees(target_yaw[start:stop]), atol=3)
+        assert_allclose(yaw[stop:], 90, atol=.1)
     left, right = loads["L"], loads["R"]
     assert_allclose((left + right)[[0, -1]], weight, rtol=.002)
     assert np.ptp(y["Chassis.Carbody_z"]) > 1e-4
@@ -99,19 +106,70 @@ def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
     chassis = vector("Chassis.Carbody")
     assert_allclose(angle[start:stop], angle[start], atol=.01)
     assert_allclose(chassis[:start, :2], 0, atol=.01)
+    # A point just ahead of the chassis origin should trace the commanded
+    # 3 m quarter circle and remain at its endpoint while the upper frame slews.
+    radius = 3 / (np.pi / 2)
+    center = np.array([.29, -radius])
+    target = center + radius * np.column_stack([-np.sin(target_yaw), np.cos(target_yaw)])
+    actual = pin("Chassis.Carbody", [.29, 0, 0])[:, :2]
+    error = np.linalg.norm(actual - target, axis=1)
+    # The outer rollers reach their speed limit midway through the 8 s turn.
+    # Check that the controller recovers the transient lag before slewing.
+    assert_allclose(y["Chassis.Rollers_L.Drive_w0"][midpoint], -3.)
+    assert error.max() < .20
+    assert error[stop:].max() < .03
+    assert error[slew:].max() < .025
     # Measure backward travel in the vehicle frame as both tracks turn left.
     velocity = to_chassis.apply(vector("Chassis.Carbody", "v"))
-    assert velocity[start:stop, 0].max() < .01
-    assert_allclose(velocity[peak, 0], -.5, atol=.03)
+    assert velocity[start:stop, 0].max() < .015
+    assert_allclose(velocity[start:stop, 0].min(), -.75, atol=.035)
     distance = np.linalg.norm(np.diff(chassis[start:stop + 1, :2], axis=0), axis=1).sum()
     assert_allclose(distance, 3, atol=.1)
-    assert_allclose(velocity[stop:, :2], 0, atol=.01)
-    assert_allclose(np.ptp(chassis[stop:, :2], axis=0), 0, atol=.01)
+    assert_allclose(velocity[stop:, :2], 0, atol=.015)
+    assert_allclose(velocity[slew:, :2], 0, atol=.005)
+    assert_allclose(np.ptp(chassis[slew:, :2], axis=0), 0, atol=.01)
     # The upper frame slews only after stopping. Its heading is 90 + 60 degrees.
-    assert_allclose(y["Swing.Axis_phi"][:slew], 0, atol=.01)
+    assert_allclose(y["Swing.Axis_phi"][:slew], 0, atol=np.deg2rad(4))
+    assert abs(y["Swing.Axis_phi"][slew]) < np.deg2rad(.1)
     assert_allclose(y["Swing.Axis_phi"], y["Swing.Motor_phi"], atol=1e-7)
-    assert_allclose(y["Swing.Axis_phi"][(t >= 31.9) & (t <= 36.3)], np.pi / 3, atol=.01)
+    assert_allclose(y["Swing.Axis_phi"][(t >= 27.9) & (t <= 32.3)], np.pi / 3, atol=.01)
     assert_allclose(heading("Swing.UpperFrame")[dump], 150, atol=.5)
     assert_allclose(y["Swing.Axis_phi"][-1], 0, atol=.01)
     relative = to_chassis.apply(vector("Bucket.Bucket") - chassis)
     assert_allclose(relative[-1], relative[0], atol=.02)
+
+
+def test_track_commands_correct_position_and_heading_while_reversing(tmp_path):
+    diagram = _load_example("excavator")
+    spec = controller_spec(diagram)
+    ProjectStore(tmp_path).create("", "dig", diagram)
+    controller = run_path(str(tmp_path / "dig/controller.py"))["Controller"]
+
+    def feedback(forward=0., left=0., yaw_offset=0.):
+        # At 14 s both drives have headroom to correct errors in either direction.
+        nominal_yaw = np.pi / 8 - .25
+        c, s = np.cos(nominal_yaw), np.sin(nominal_yaw)
+        yaw = nominal_yaw + yaw_offset
+        values = {
+            "Chassis.Carbody_x": -.255 + c*forward - s*left,
+            "Chassis.Carbody_y": -.065 + s*forward + c*left,
+            "Chassis.Carbody_q": Quaternion(np.cos(yaw/2), 0., 0., np.sin(yaw/2)),
+            "Chassis.Carbody_vx": -.35, "Chassis.Carbody_vy": -.11, "Chassis.Carbody_wz": np.pi/16,
+        }
+        return [values.get(key, 0.) for key in spec.reads]
+
+    def command(**offsets):
+        step = controller().step
+        step(13.99, *feedback())  # Start each trial with the same history.
+        output = step(14., *feedback(**offsets))
+        writes = dict(zip(spec.writes, output, strict=True))
+        left_drive = writes["Chassis.Rollers_L.Drive_w0"]
+        right_drive = writes["Chassis.Rollers_R.Drive_w0"]
+        return (left_drive + right_drive)/2, right_drive - left_drive
+
+    speed, turn = command()
+    assert speed < 0 < turn
+    assert command(forward=.02)[0] < speed < command(forward=-.02)[0]
+    # Steering left while reversing brings a vehicle left of its path back right.
+    assert command(left=-.02)[1] < turn < command(left=.02)[1]
+    assert command(yaw_offset=.02)[1] < turn < command(yaw_offset=-.02)[1]
