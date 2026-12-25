@@ -660,12 +660,6 @@ def _validate_connections(connections, block_pins, used_ids):
 def validate_diagram(data: object) -> dict:
     """Return a validated diagram unchanged, or raise ValueError."""
     _validate_level(data, set(), root=True)
-    if "isothermal_liquid" in data["settings"]:
-        for block in physical_blocks(data):
-            if block["type"] in liquid.PORTS and any(
-                liquid.FLUID_PARAMETERS.intersection(keys) for keys in block.get("controller", {}).values()
-            ):
-                raise ValueError(tr("server.isothermalLiquidIO", name=block["name"]))
     if data["settings"].get("thermal_liquid_fluid", "ConstantWater") != "ConstantWater":
         for block in physical_blocks(data):
             if block["type"] == "TLPipe" and any(

@@ -65,7 +65,10 @@ def test_valve_thresholds_and_reverse_flow(tmp_path, valve, drop, expected):
 @pytest.mark.parametrize("drop,ratio,scale", [(1, 0, 1), (-1, 0, 0), (-1, .3, -.3), (-1, 1, -1)])
 def test_orifice_reverse_ratio_only_limits_backflow(tmp_path, drop, ratio, scale):
     q, _ = bench(tmp_path, "Orifice1", dict(A=1 + drop, B=1), reverseRatio=ratio)
-    full_flow = 1000 * .62 * pi*.005**2/4 * sqrt(2e6/850)
+    # Default water with 0.5% entrained air at the orifice's mean pressure.
+    p = (1 + drop/2)*1e6
+    rho = (.995*998.21 + .005*1.225) / (.995*np.exp(-p/2.1791e9) + .005*101325/(101325+p))
+    full_flow = 1000 * .62 * pi*.005**2/4 * sqrt(2e6/rho)
     assert_allclose(q["A"], scale * full_flow, atol=1e-12)
 
 

@@ -39,7 +39,7 @@ def test_fluid_and_shaft_connections_are_distinct():
 @pytest.mark.parametrize("name,key,value", [
     ("Expansion1", "D_a", .02), ("Relief1", "dp_crack", 10.5e6), ("Check1", "dp_open", 0),
     ("LSPump1", "Dmin", .001), ("HydMotor1", "Dconst", 0), ("HydMotor1", "Dconst", -1e-5),
-    ("Cylinder1", "rodDiameter", .05), ("Cushion1", "minOpening", -.1), ("Pipe1", "bulkModulus", 0),
+    ("Cylinder1", "rodDiameter", .05), ("Cushion1", "minOpening", -.1), ("Pipe1", "wallCompliance", -1e-9),
     ("Lam1", "opening", -.1), ("Lam1", "opening", 1.1), ("Orifice1", "opening", -.1),
     ("Orifice1", "opening", 1.1), ("Orifice1", "reverseRatio", -.1), ("Orifice1", "reverseRatio", 1.1),
     ("V4_3CC1", "timeConstant", 0), ("V6_3OC1", "control", 1.01),
@@ -100,12 +100,22 @@ def test_liquid_writes_validate_new_limits_together_before_applying(tmp_path, up
 
 @pytest.mark.parametrize("key", ["viscosity", "density", "bulkModulus"])
 @pytest.mark.parametrize("direction", ["read", "write"])
-def test_shared_liquid_cannot_bind_manual_properties(direction, key):
+def test_liquid_properties_are_not_block_parameters(direction, key):
     diagram = circuit("Pipe1", "TLPipe1")
-    diagram["settings"]["isothermal_liquid"] = {"fluid": "Water"}
     pipe, other = diagram["blocks"]
+    # Elasticity belongs to the pipe. Thermal Liquid keeps its own viscosity rule.
+    pipe["controller"] = {direction: ["wallCompliance"]}
     other["controller"] = {direction: ["viscosity"]}
     assert validate_diagram(diagram) is diagram
     pipe["controller"] = {direction: [key]}
+    with pytest.raises(ValueError, match="Pipe1"):
+        validate_diagram(diagram)
+
+
+@pytest.mark.parametrize("key", ["viscosity", "density", "bulkModulus"])
+def test_per_block_fluid_properties_rejected(key):
+    diagram = circuit("Pipe1")
+    assert key not in diagram["blocks"][0]["parameters"]
+    diagram["blocks"][0]["parameters"][key] = 1
     with pytest.raises(ValueError, match="Pipe1"):
         validate_diagram(diagram)

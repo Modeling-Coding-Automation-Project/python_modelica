@@ -535,7 +535,6 @@ function blockFields(b: Block) {
   if (b.type === 'TranslationalFreeEnd') return section('editor.controller.force', '<p>0 N</p>');
   if (b.type === 'RotationalFreeEnd') return section('editor.controller.torque', '<p>0 N·m</p>');
   const entry = catalog.get(b.type)!;
-  const fluid = entry.parameters.some(p => model.usesLiquidProperty(b, p.name));
   const params = entry.parameters.map(p => {
     if (!activeParameter(b, p.name)) return '';
     const label = `${parameterLabel(b.type, p.name)} <span class="alias">(${p.name})</span>`;
@@ -564,7 +563,9 @@ function blockFields(b: Block) {
         </select>${icon('down')}
       </span></label>`;
     }
-    return quantity('param', p.name, label, b.parameters[p.name] ?? p.default, p.unit, { displayUnit: p.displayUnit });
+    const field = quantity('param', p.name, label, b.parameters[p.name] ?? p.default, p.unit, { displayUnit: p.displayUnit });
+    return p.name === 'wallCompliance'
+      ? field + `<p class="initial-note">${caption('editor.isothermal.wallHint')}</p>` : field;
   }).join('');
   const ratio = b.type === 'Comparator'
     ? quantity('param', 'k', parameterLabel(b.type, 'k') + ' (k)', dividerRatio(b.parameters), '', { readOnly: true })
@@ -582,10 +583,15 @@ function blockFields(b: Block) {
     : device === 'Thyristor' ? 'editor.hint.thyristorHeat' : 'editor.hint.semiconductorHeat';
   const heat = hasHeatPort(b.type) ? `<p class="initial-note">${caption(heatKey)}</p>` : '';
   const pressure = b.type === 'TPReservoir' ? fluidPressureRange() : '';
-  const propertyNote = !fluid ? '' : b.type === 'TLPipe'
-    ? `<p class="initial-note">${caption('editor.liquid.pipeViscosity')} ${caption('editor.liquid.' + model.thermalLiquid.id)}</p>`
-    : `<p class="initial-note">${caption('editor.isothermal.fromProject')} ${caption(isothermalLabel(model.isothermalLiquid!.id))}</p>`;
-  return (params ? section('editor.parameters', params + propertyNote + ratio + note + heat + power + pressure) : '') + initialFields(b);
+  let propertyNote = '';
+  if (Object.values(entry.pinDomains).includes('isothermalLiquid')) {
+    propertyNote = `<p class="initial-note">${caption('editor.isothermal.fromProject')}<br>
+      <strong>${caption(isothermalLabel(model.isothermalLiquid.id))}</strong></p>`;
+  } else if (model.usesLiquidProperty(b, 'viscosity')) {
+    propertyNote = `<p class="initial-note">${caption('editor.liquid.pipeViscosity')} ${caption('editor.liquid.' + model.thermalLiquid.id)}</p>`;
+  }
+  const fields = params + propertyNote + ratio + note + heat + power + pressure;
+  return (fields ? section('editor.parameters', fields) : '') + initialFields(b);
 }
 
 function sourceAlias(type: Kind) {

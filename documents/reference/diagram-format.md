@@ -35,7 +35,7 @@
 | `rtol` | 省略可能。可変ステップの相対許容誤差。0 より大きい有限値 | `1e-6` |
 | `atol` | 省略可能。可変ステップの絶対許容誤差。0 より大きい有限値 | `1e-9` |
 | `gravity` | 省略可能。マルチボディの −Z 方向の重力加速度 [m/s²]。0 以上の有限値 | `9.80665` |
-| `isothermal_liquid` | プロジェクト共通の[等温液体の設定](#等温液体)を表すオブジェクト | 省略時はブロックごとに指定 |
+| `isothermal_liquid` | プロジェクト共通の[等温液体の設定](#等温液体)を表すオブジェクト | `{"fluid": "Water"}` |
 | `thermal_liquid_fluid` | プロジェクト共通の[熱液体の識別子](../guides/thermal-liquid.md#液体の選択) | `"ConstantWater"` |
 | `thermal_liquid_concentration` | 水溶液の分率。海水は 0～0.12、ほかの水溶液は質量分率 0～0.6、体積分率 0.1～0.6 | 海水は 0.035、ほかの水溶液は 0.1 |
 | `thermal_liquid_basis` | `"mass"` は質量分率、`"volume"` は体積分率。体積分率は 2 種のグリコール水溶液に対応 | `"mass"` |
@@ -348,7 +348,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 [等温液体と油圧リフト](../guides/isothermal-liquid.md)に各部品の型名、端子、パラメータの意味をまとめています。型名は `ConstPressureSource` や `DoubleActingCylinder` のように指定します。分類ごとのパラメータ名、単位、既定値は[部品定義](../../src/python_modelica/blocks/liquid.py)にあります。
 
-プロジェクト共通の液体を使うときは、`settings` に `isothermal_liquid` を加えます。例えば、混入空気のない 20 ℃ の水で、体積弾性率が圧力とともに増える場合の設定です。
+`settings.isothermal_liquid` はサブシステムを含むすべての等温液体回路に適用します。省略すると水（20 ℃）を使い、混入空気の体積分率は 0.005 です。次の例では空気を含まない 20 ℃ の水を使い、圧力とともに体積弾性率が増加します。
 
 ```json
 {
@@ -374,7 +374,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | `polytropic_index`、`air_density` | 空気のポリトロープ指数と大気圧での空気密度 [kg/m³]。どちらも正 | 1、1.225 |
 | `dissolution`、`critical_pressure` | 空気の溶解を考慮する場合は `true`。完全に溶解する絶対圧 [Pa] は大気圧より高く設定 | `false`、3e6 |
 
-各部品の `parameters` にある `density`、`viscosity`、`bulkModulus` は JSON に残ります。`isothermal_liquid` を省略したときだけこの 3 項目を計算に使い、Controller の Read・Write を許可します。
+`Line`、`NJunction`、`VolumeClosed`、`Accumulator`、`FluidPower2MechTrans`、`DoubleActingCylinder` では、`parameters` に[壁の体積変化率](../guides/isothermal-liquid.md#部品の弾性) `wallCompliance` [1/Pa] を指定します。値は 0 以上で、0 は剛体壁です。液体の密度、粘度、体積弾性率はプロジェクト共通の設定と圧力から計算します。
 
 各液体端子の Read 信号名は `p` または `q` の後ろに端子名を付けます。例えば供給端子 `P` なら圧力 `pP` と流量 `qP` です。回転・並進端子を持つ部品には、対応する機械端子の初期値と Read 信号もあります。方向切換弁でスプール位置を測りながら指令を更新する例です。
 

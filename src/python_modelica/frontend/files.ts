@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { Canvas } from './canvas.js';
-import { config, Diagram, emptyDiagram, model, RootDiagram, uniqueId } from './model.js';
+import { config, Diagram, emptyDiagram, IsothermalProperties, model, RootDiagram, uniqueId } from './model.js';
 import { setPanelVisible } from './panels.js';
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
 
@@ -106,9 +106,18 @@ export class Files {
     };
     model.fetchMesh = (path, file) => api('projects/mesh?' + new URLSearchParams({ path, file }));
     model.fetchExampleMeshes = path => api('projects/example-meshes?' + new URLSearchParams({ path }));
-    model.fetchIsothermalProperties = pressure => api('isothermal-liquid/properties', 'POST', {
-      config: model.settings.isothermal_liquid, pressure,
-    });
+    // The inspector shows this preview on every deselection, even for non-liquid projects.
+    let preview: { key: string; result: Promise<IsothermalProperties> } | undefined;
+    model.fetchIsothermalProperties = pressure => {
+      const data = { config: model.isothermalConfig, pressure };
+      const key = JSON.stringify(data);
+      if (preview?.key !== key) {
+        const result = api<IsothermalProperties>('isothermal-liquid/properties', 'POST', data);
+        preview = { key, result };
+        result.catch(() => { if (preview?.result === result) preview = undefined; });
+      }
+      return preview.result;
+    };
     model.fetchLiquidProperties = temperature => api('thermal-liquid/properties', 'POST', {
       fluid: model.thermalLiquid.id, concentration: model.liquidConcentration,
       basis: model.thermalLiquid.volume ? model.liquidBasis : undefined, temperature,

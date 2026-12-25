@@ -1,6 +1,6 @@
 """Saved simulation settings and the output time grid shared by all solvers."""
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from fractions import Fraction
 import json
 import math
@@ -101,7 +101,7 @@ class SimulationSettings:
     output_interval: float | None = None
     domain_time_steps: dict[str, float] | None = None
     two_phase_fluid: str = "Water"
-    isothermal_liquid: dict | None = None
+    isothermal_liquid: dict = field(default_factory=lambda: {"fluid": "Water"})
     thermal_liquid_fluid: str = "ConstantWater"
     thermal_liquid_concentration: float | None = None
     thermal_liquid_basis: str = "mass"
@@ -111,7 +111,7 @@ class SimulationSettings:
             object.__setattr__(self, "max_step", self.time_step)
         values = asdict(self)
         for key in ("controller_time_step", "output_interval", "domain_time_steps",
-                    "isothermal_liquid", "thermal_liquid_concentration"):
+                    "thermal_liquid_concentration"):
             if values[key] is None:
                 del values[key]
         validate_settings(values)

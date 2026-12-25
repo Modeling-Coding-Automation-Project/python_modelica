@@ -4,7 +4,6 @@ from ..i18n import tr
 
 
 DOMAIN = "isothermalLiquid"
-FLUID_PARAMETERS = {"density", "viscosity", "bulkModulus"}
 FLANGES = {
     **dict.fromkeys(("FluidPower2MechTrans", "AirChamber", "DoubleActingCylinder", "CylinderCushion"),
                     "translational"),
@@ -41,10 +40,9 @@ def _specs():
     yield "Sources", "ConstPressureSource", "Psrc", a, (pressure,)
     yield "Sources", "ConstVolumeSource", "Qvol", ab, (flow_rate,)
 
-    density = ("density", "kg/m³", 850, "positive")
-    pipe = (("D", "m", .01, "positive"), ("L", "m", 1, "positive"), ("viscosity", "Pa·s", .04, "positive"))
-    friction = (*pipe, density, ("roughness", "m", 2.5e-5, "nonnegative"))
-    diameter_change = (("D_a", "m", .01, "positive"), ("D_b", "m", .02, "positive"), density)
+    pipe = (("D", "m", .01, "positive"), ("L", "m", 1, "positive"))
+    friction = (*pipe, ("roughness", "m", 2.5e-5, "nonnegative"))
+    diameter_change = (("D_a", "m", .01, "positive"), ("D_b", "m", .02, "positive"))
     q_nom = ("q_nom", "m³/s", .001, "positive")
     rated = (q_nom, ("dp_nom", "Pa", 1e6, "positive"))
     opening = ("opening", "", 1, "fraction")
@@ -52,14 +50,15 @@ def _specs():
         *diameter_change, ("zeta1", "", 1, "positive"), ("zeta2", "", 1, "positive"))
     yield "Basic", "LaminarRestriction", "Lam", ab, (*pipe, opening)
     yield "Basic", "SharpEdgedOrifice", "Orifice", ab, (
-        ("D", "m", .005, "positive"), ("Cd", "", .62, "positive"), density,
+        ("D", "m", .005, "positive"), ("Cd", "", .62, "positive"),
         opening, ("reverseRatio", "", 1, "fraction"))
     yield "Basic", "SuddenExpansion", "Expansion", ab, diameter_change
     yield "Basic", "WallFriction", "Wall", ab, friction
 
-    bulk = ("bulkModulus", "Pa", 1.5e9, "positive")
-    chamber = (("V", "m³", .001, "positive"), bulk)
-    yield "Lines", "Line", "Pipe", ab, (*friction, bulk)
+    # Fractional increase in enclosed volume per pascal due to wall elasticity.
+    wall = ("wallCompliance", "1/Pa", 0, "nonnegative")
+    chamber = (("V", "m³", .001, "positive"), wall)
+    yield "Lines", "Line", "Pipe", ab, (*friction, wall)
     yield "Lines", "LineNoVolume", "PipeNV", ab, friction
     yield "Lines", "NJunction", "Junction", abc, chamber
 
@@ -72,7 +71,7 @@ def _specs():
     yield "Volumes", "VolumeOpen", "Reservoir", a, tank
     yield "Volumes", "CircuitTank", "CircuitTank", ab, tank
     yield "Volumes", "Accumulator", "Acc", a, (
-        ("gasVolume", "m³", .001, "positive"), ("precharge", "Pa", 1e6, "nonnegative"), exponent, bulk)
+        ("gasVolume", "m³", .001, "positive"), ("precharge", "Pa", 1e6, "nonnegative"), exponent, wall)
 
     displacement = ("Dconst", "m³/rev", 2e-5)
     limits = (("Dmin", "m³/rev", 0), ("Dmax", "m³/rev", 2e-5, "positive"))
@@ -90,12 +89,12 @@ def _specs():
 
     area = ("A_piston", "m²", .002, "positive")
     dead = ("deadVolume", "m³", .0001, "positive")
-    yield "Cylinders", "FluidPower2MechTrans", "Piston", a, (area, dead, bulk)
+    yield "Cylinders", "FluidPower2MechTrans", "Piston", a, (area, dead, wall)
     yield "Cylinders", "AirChamber", "Air", (), (
         area, ("p_precharge", "Pa", 1e6, "nonnegative"), ("V_precharge", "m³", .001, "positive"), exponent)
     yield "Cylinders", "DoubleActingCylinder", "Cylinder", ab, (
         ("boreDiameter", "m", .05, "positive"), ("rodDiameter", "m", .01, "nonnegative"),
-        ("strokeLength", "m", .1, "positive"), dead, bulk,
+        ("strokeLength", "m", .1, "positive"), dead, wall,
         ("pistonMass", "kg", 1, "positive"), ("damping", "N·s/m", 100, "nonnegative"),
         ("stopStiffness", "N/m", 1e6, "positive"), ("stopDamping", "N·s/m", 1000, "nonnegative"), leakage)
     yield "Cylinders", "CylinderCushion", "Cushion", ab, (

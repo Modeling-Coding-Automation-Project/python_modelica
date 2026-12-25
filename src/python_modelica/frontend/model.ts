@@ -176,11 +176,6 @@ export function symbolDomain(type: Kind, portDomain?: Domain) {
   return domain(type, catalog.get(type)!.pins[0]);
 }
 
-function isIsothermalProperty(block: Block, key: string) {
-  return isLiquid(block.type) && liquidDomain(block.type) === 'isothermalLiquid'
-    && ['viscosity', 'density', 'bulkModulus'].includes(key);
-}
-
 export function pins(block: Block): string[] {
   return block.diagram ? block.diagram.blocks.filter(b => b.type === 'Port').map(b => b.id)
     : catalog.get(block.type)!.pins;
@@ -353,10 +348,10 @@ class Model {
   get block() { return this.selected.size === 1 ? this.diagram.blocks.find(b => this.selected.has(b.id)) : undefined; }
   get wire() { return this.selected.size === 1 ? this.diagram.connections.find(w => this.selected.has(w.id)) : undefined; }
   get settings() { return this.root.settings; }
-  get isothermalLiquid() { return isothermalLiquids.get(this.settings.isothermal_liquid?.fluid ?? ''); }
+  get isothermalConfig() { return this.settings.isothermal_liquid ?? { fluid: 'Water' }; }
+  get isothermalLiquid() { return isothermalLiquids.get(this.isothermalConfig.fluid)!; }
   get isothermalParameters() {
-    const preset = this.isothermalLiquid;
-    return preset && { ...preset.defaults, ...this.settings.isothermal_liquid };
+    return { ...this.isothermalLiquid.defaults, ...this.isothermalConfig };
   }
   get thermalLiquid() { return liquids.get(this.settings.thermal_liquid_fluid ?? 'ConstantWater')!; }
   get liquidConcentration() { return this.settings.thermal_liquid_concentration ?? this.thermalLiquid.defaultFraction; }
@@ -364,8 +359,7 @@ class Model {
   get twoPhaseFluid() { return fluids.get(this.settings.two_phase_fluid ?? 'Water')!; }
 
   usesLiquidProperty(block: Block, key: string) {
-    return (this.isothermalLiquid && isIsothermalProperty(block, key))
-      || (key === 'viscosity' && block.type === 'TLPipe' && this.thermalLiquid.id !== 'ConstantWater');
+    return key === 'viscosity' && block.type === 'TLPipe' && this.thermalLiquid.id !== 'ConstantWater';
   }
 
   initialValues(block: Block) {
@@ -605,20 +599,8 @@ class Model {
   }
 
   setIsothermalLiquid(id: string) {
-    const preset = isothermalLiquids.get(id);
-    if (preset === this.isothermalLiquid) return;
-    const settings = { ...this.settings };
-    if (preset) {
-      for (const { block, path, qualifiedName } of walk(this.root)) {
-        if (!block.controller || block.commented || path.some(b => b.commented)) continue;
-        if (Object.values(block.controller).some(keys => keys.some(key => isIsothermalProperty(block, key)))) {
-          toast(t('editor.invalid.isothermalIO', { name: qualifiedName }), true);
-          this.onChange();
-          return;
-        }
-      }
-      settings.isothermal_liquid = { fluid: id };
-    } else delete settings.isothermal_liquid;
+    if (id === this.isothermalLiquid.id) return;
+    const settings = { ...this.settings, isothermal_liquid: { fluid: id } };
     this.commitRoot({ ...this.root, settings });
   }
 

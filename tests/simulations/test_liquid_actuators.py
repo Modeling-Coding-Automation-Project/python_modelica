@@ -124,15 +124,31 @@ def test_pump_shaft_friction_dissipates_in_both_directions(tmp_path, w):
     assert np.all(x["PumpLoss1_tau"] * w >= 0)
 
 
-def test_sealed_piston_pressure_falls_as_chamber_expands(tmp_path):
-    data = driven("Piston1", 0.00025, rotary=False, A_piston=0.002, bulkModulus=1.5e9, deadVolume=1e-4)
+@pytest.mark.parametrize("wall", [0, 4e-9])
+def test_sealed_piston_pressure_falls_as_chamber_expands(tmp_path, wall):
+    data = driven("Piston1", 0.00025, rotary=False, A_piston=0.002, wallCompliance=wall, deadVolume=1e-4)
+    data["settings"]["isothermal_liquid"] = dict(fluid="Custom", bulk_modulus=1.5e9, air_fraction=0)
     data["blocks"][0]["initial"] = {"pA": 1e6}
     t, x = simulate(tmp_path, data)
-    # Constant bulk modulus gives dp = -K dV/V when the inlet is sealed.
-    pressure = 1e6 - 1.5e9 * np.log1p(0.002 * 0.00025 * t / 1e-4)
+    # Constant effective modulus gives dp = -K dV/V when the inlet is sealed.
+    pressure = 1e6 - np.log1p(0.002 * 0.00025 * t / 1e-4) / (1/1.5e9 + wall)
     assert_allclose(x["Piston1_pA"], pressure)
     assert_allclose(x["Piston1_qA"], 0, atol=1e-14)
     assert_allclose(x["Vel1_f"], 0.002 * pressure)
+
+
+def test_sealed_cylinder_wall_elasticity_affects_both_chambers(tmp_path):
+    data = driven("Cylinder1", .001, rotary=False, wallCompliance=4e-9, leakage=0)
+    data["settings"]["isothermal_liquid"] = dict(fluid="Water", air_fraction=0)
+    data["blocks"][0]["initial"] = {"pA": 1e6, "pB": 1e6, "s": .05}
+    data["blocks"][1]["initial"] = {"s": .05}
+    t, x = simulate(tmp_path, data)
+    effective = 1 / (1/2.1791e9 + 4e-9)
+    for pin, area, speed in [("A", pi*.05**2/4, .001), ("B", pi*(.05**2-.01**2)/4, -.001)]:
+        initial_volume = 1e-4 + area*.05
+        pressure = 1e6 - effective * np.log1p(area*speed*t / initial_volume)
+        assert_allclose(x["Cylinder1_p" + pin], pressure)
+        assert_allclose(x["Cylinder1_q" + pin], 0, atol=1e-14)
 
 
 def test_air_chamber_uses_absolute_pressure_for_polytropic_expansion(tmp_path):

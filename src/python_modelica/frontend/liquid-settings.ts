@@ -22,8 +22,8 @@ function option(value: string, key: string) {
 
 export function concentrationBounds(setting: string, basis?: string) {
   const isothermal = setting.startsWith(il);
-  const preset = isothermal ? model.isothermalLiquid! : model.thermalLiquid;
-  basis ??= isothermal ? model.isothermalParameters!.basis : model.liquidBasis;
+  const preset = isothermal ? model.isothermalLiquid : model.thermalLiquid;
+  basis ??= isothermal ? model.isothermalParameters.basis : model.liquidBasis;
   const min = basis === 'volume' ? preset.minVolumeFraction ?? 0 : 0;
   return { min, max: preset.maxFraction! };
 }
@@ -72,12 +72,10 @@ function showCriticalPressure(params: IsothermalParameters) {
 }
 
 function isothermalFields() {
-  const options = option('', label + 'perBlock')
-    + config.isothermalLiquidFluids.map(({ id }) => option(id, isothermalLabel(id))).join('');
+  const options = config.isothermalLiquidFluids.map(({ id }) => option(id, isothermalLabel(id))).join('');
   let fields = settingSelect(il + 'fluid', label + 'type', options);
   const fluid = model.isothermalLiquid;
   const params = model.isothermalParameters;
-  if (!fluid || !params) return fields;
 
   const number = (key: keyof IsothermalParameters, unit = '', text = label + key) =>
     quantity('setting', il + key, caption(text), Number(params[key]), unit);
@@ -146,7 +144,7 @@ async function previewLiquid(prefix: string) {
   output.replaceChildren(result);
   try {
     const values = isothermal
-      ? await model.fetchIsothermalProperties(previewPressure ?? model.isothermalParameters!.atmospheric_pressure)
+      ? await model.fetchIsothermalProperties(previewPressure ?? model.isothermalParameters.atmospheric_pressure)
       : await model.fetchLiquidProperties(previewTemperature);
     if (!result.isConnected) return; // A later request replaced this result.
     let range = '';
@@ -168,7 +166,7 @@ async function previewLiquid(prefix: string) {
 }
 
 function updateIsothermal(change: Partial<IsothermalParameters>) {
-  model.updateSettings({ isothermal_liquid: { ...model.settings.isothermal_liquid!, ...change } });
+  model.updateSettings({ isothermal_liquid: { ...model.isothermalConfig, ...change } });
 }
 
 export function bindLiquids(el: HTMLElement, refresh: () => void) {
@@ -178,29 +176,27 @@ export function bindLiquids(el: HTMLElement, refresh: () => void) {
     field.onchange = () => change(field.value);
   };
   select(tl + 'fluid', model.thermalLiquid.id, id => model.setThermalLiquid(id));
-  select(il + 'fluid', model.isothermalLiquid?.id ?? '', id => model.setIsothermalLiquid(id));
+  select(il + 'fluid', model.isothermalLiquid.id, id => model.setIsothermalLiquid(id));
   const params = model.isothermalParameters;
-  if (params) {
-    for (const key of ['bulk_model', 'pressure_check', 'dissolution'] as const) {
-      select(il + key, String(params[key]), value => {
-        const current = model.isothermalParameters!;
-        if (key === 'dissolution' && value === 'true' &&
-            (current.air_fraction === 1 || current.critical_pressure <= current.atmospheric_pressure)) {
-          toast(t('editor.invalid.isothermalAir'), true);
-        } else updateIsothermal({ [key]: key === 'dissolution' ? value === 'true' : value });
-        refresh();
-      });
-    }
+  for (const key of ['bulk_model', 'pressure_check', 'dissolution'] as const) {
+    select(il + key, String(params[key]), value => {
+      const current = model.isothermalParameters;
+      if (key === 'dissolution' && value === 'true' &&
+          (current.air_fraction === 1 || current.critical_pressure <= current.atmospheric_pressure)) {
+        toast(t('editor.invalid.isothermalAir'), true);
+      } else updateIsothermal({ [key]: key === 'dissolution' ? value === 'true' : value });
+      refresh();
+    });
   }
   for (const prefix of [il, tl]) {
     const isothermal = prefix === il;
     const preset = isothermal ? model.isothermalLiquid : model.thermalLiquid;
-    if (preset?.volume) {
-      const basis = isothermal ? params!.basis! : model.liquidBasis;
+    if (preset.volume) {
+      const basis = isothermal ? params.basis! : model.liquidBasis;
       select(prefix + 'basis', basis, value => {
         const chosen = value === 'volume' ? 'volume' : 'mass';
         const bounds = concentrationBounds(prefix, chosen);
-        const fraction = isothermal ? model.isothermalParameters!.concentration : model.liquidConcentration;
+        const fraction = isothermal ? model.isothermalParameters.concentration : model.liquidConcentration;
         if (fraction! < bounds.min) toast(t('editor.invalid.concentration', bounds), true);
         else if (isothermal) updateIsothermal({ basis: chosen });
         else model.updateSettings({ thermal_liquid_basis: chosen });
@@ -228,7 +224,7 @@ export function editLiquid(input: HTMLInputElement) {
     if (prefix === il) updateIsothermal({ concentration: value });
     else model.updateSettings({ thermal_liquid_concentration: value });
   } else {
-    const current = model.isothermalParameters!;
+    const current = model.isothermalParameters;
     const next = { ...current, [name]: value };
     if (name === 'air_fraction') {
       if (value < 0 || value > 1) throw new InputError('editor.invalid.fraction');

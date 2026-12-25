@@ -76,7 +76,7 @@ def test_thermal_liquid_presets_and_preview(page, place, server):
     liquid.select_option("Glycerol")
     expect(fraction).to_have_value("0.1")
     expect(basis).to_have_count(0)
-    expect(page.locator(".liquid-preview")).to_contain_text("外挿値")
+    expect(page.locator(".liquid-preview:has(#liquid-properties)")).to_contain_text("外挿値")
     liquid.select_option("PropyleneGlycol")
     expect(basis).to_have_value("mass")
     basis.select_option("volume")
@@ -108,7 +108,7 @@ def test_thermal_liquid_presets_and_preview(page, place, server):
 
 def test_jet_a_preview_at_lowest_measured_temperature(page):
     page.get_by_label("液体の種類").select_option("JetA")
-    expect(page.locator(".liquid-preview")).to_contain_text("FuelLib POSF10325")
+    expect(page.locator(".liquid-preview:has(#liquid-properties)")).to_contain_text("FuelLib POSF10325")
     temperature = page.locator("#liquid-temperature")
     temperature.fill("233.15")
     temperature.press("Enter")
@@ -124,7 +124,7 @@ def test_thermal_liquid_fraction_and_two_phase_choice_round_trip(page, place, se
     basis = page.locator("[data-setting=thermal_liquid_basis]")
     page.get_by_label("作動流体").select_option("R134a")
     liquid.select_option("EthyleneGlycol")
-    expect(page.locator(".liquid-preview")).to_contain_text("MEG")
+    expect(page.locator(".liquid-preview:has(#liquid-properties)")).to_contain_text("MEG")
     fraction.fill("0.05")
     fraction.press("Enter")
     basis.select_option("volume")
@@ -133,7 +133,7 @@ def test_thermal_liquid_fraction_and_two_phase_choice_round_trip(page, place, se
     fraction.fill("0.3")
     fraction.press("Enter")
     basis.select_option("volume")
-    expect(page.locator(".liquid-preview")).to_contain_text("AEG")
+    expect(page.locator(".liquid-preview:has(#liquid-properties)")).to_contain_text("AEG")
     expect(fraction).to_have_value("0.3")
     for value in ("0.09", "0.61"):
         fraction.fill(value)

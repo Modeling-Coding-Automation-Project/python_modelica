@@ -34,9 +34,9 @@ LIQUID_GROUPS = {
 
 
 def liquid_defaults():
-    pipe = dict(D=.01, L=1, viscosity=.04)
-    friction = dict(**pipe, density=850, roughness=2.5e-5)
-    change = dict(D_a=.01, D_b=.02, density=850)
+    pipe = dict(D=.01, L=1)
+    friction = dict(**pipe, roughness=2.5e-5)
+    change = dict(D_a=.01, D_b=.02)
     rated = dict(q_nom=.001, dp_nom=1e6)
     limit = dict(Dmin=0, Dmax=2e-5)
     losses = dict(leakage=1e-12, d=.001)
@@ -46,22 +46,22 @@ def liquid_defaults():
         "ConstPressureSource": dict(pressure=1e6), "ConstVolumeSource": dict(flowRate=.0001),
         "LaminarRestriction": dict(**pipe, opening=1), "WallFriction": friction,
         "SuddenExpansion": change, "GenericPressureLoss": dict(**change, zeta1=1, zeta2=1),
-        "SharpEdgedOrifice": dict(D=.005, Cd=.62, density=850, opening=1, reverseRatio=1),
-        "Line": dict(**friction, bulkModulus=1.5e9), "LineNoVolume": friction,
-        **dict.fromkeys(("VolumeClosed", "NJunction"), dict(V=.001, bulkModulus=1.5e9)),
+        "SharpEdgedOrifice": dict(D=.005, Cd=.62, opening=1, reverseRatio=1),
+        "Line": dict(**friction, wallCompliance=0), "LineNoVolume": friction,
+        **dict.fromkeys(("VolumeClosed", "NJunction"), dict(V=.001, wallCompliance=0)),
         **dict.fromkeys(("OpenTank", "Tank"), dict(pressure=0)),
         **dict.fromkeys(("VolumeOpen", "CircuitTank"), dict(pressure=0, Vmax=1)),
-        "Accumulator": dict(gasVolume=.001, precharge=1e6, exponent=1, bulkModulus=1.5e9),
+        "Accumulator": dict(gasVolume=.001, precharge=1e6, exponent=1, wallCompliance=0),
         "FluidPower2MechRotConst": dict(Dconst=2e-5),
         "ConstantDisplacementPump": dict(Dconst=2e-5, **losses),
         "HydraulicMotor": dict(Dconst=2e-5, **losses),
         "PCLSPump": dict(**limit, p_margin=1e6, **losses),
         "PCLSPumpSignalControlled": dict(**limit, p_margin=1e6, p_meas=0, **losses),
         "MechanicalPumpLosses": dict(tauC=.1, d=.001, wSmall=.1),
-        "FluidPower2MechTrans": dict(A_piston=.002, deadVolume=.0001, bulkModulus=1.5e9),
+        "FluidPower2MechTrans": dict(A_piston=.002, deadVolume=.0001, wallCompliance=0),
         "AirChamber": dict(A_piston=.002, p_precharge=1e6, V_precharge=.001, exponent=1),
         "DoubleActingCylinder": dict(boreDiameter=.05, rodDiameter=.01, strokeLength=.1, deadVolume=.0001,
-                                     bulkModulus=1.5e9, pistonMass=1, damping=100, stopStiffness=1e6,
+                                     wallCompliance=0, pistonMass=1, damping=100, stopStiffness=1e6,
                                      stopDamping=1000, leakage=1e-12),
         "CylinderCushion": dict(**rated, cushionLength=.01, minOpening=.01),
         "CheckValve": dict(q_nom=.001, dp_open=6000, dp_crack=0),

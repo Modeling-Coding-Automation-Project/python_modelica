@@ -19,9 +19,9 @@
 | `gasVolume` | 封入時のガス容積 | m³ | 0.001 | 正 |
 | `precharge` | ガス封入圧力 | Pa | 1000000.0 | 0 以上 |
 | `exponent` | ポリトロープ指数 | — | 1 | 正 |
-| `bulkModulus` | 体積弾性率 | Pa | 1500000000.0 | 正 |
+| `wallCompliance` | 壁の体積変化率 | 1/Pa | 0 | 0 以上 |
 
-密度・粘度・体積弾性率の入力と Read・Write はブロックごとに指定する場合に有効です。[共通の液体](../../../../guides/isothermal-liquid.md#液体の選択)を選ぶと圧力に応じて物性値を計算します。
+[壁の体積変化率](../../../../guides/isothermal-liquid.md#部品の弾性)は、圧力が 1 Pa 上がるときに壁の変形によって容積が増える割合です。0 で剛体壁とし、液体の圧縮は引き続き計算します。
 
 ## 記録する物理量と初期値
 
@@ -34,15 +34,15 @@
 
 ## 内部の物理方程式
 
-ガスの計算には絶対圧力 $P=p_A+P_{\rm atm}$、$P_0=\mathrm{precharge}+P_{\rm atm}$ [Pa] を使います。$P_{\rm atm}$ は等温液体の大気圧（既定 101,325 Pa）です。封入時の体積を $V_0$（`gasVolume`）、指数を $n$（`exponent`）、液体の体積弾性率を $K$ とします。
+ガスの計算には絶対圧力 $P=p_A+P_{\rm atm}$、$P_0=\mathrm{precharge}+P_{\rm atm}$ [Pa] を使います。$P_{\rm atm}$ は等温液体の大気圧（既定 101,325 Pa）です。封入時の体積を $V_0$（`gasVolume`）、指数を $n$（`exponent`）、圧力 $p_A$ での液体の体積弾性率を $K$、壁の体積変化率を $c_w$ とします。
 
 $$
 V_g=V_0\left(\frac{P_0}{\max(P,P_0)}\right)^{1/n},\qquad
-q_A=\left(\frac{V_0}{K}+C_g\right)\dot p_A,\qquad
+q_A=\left(V_0(1/K+c_w)+C_g\right)\dot p_A,\qquad
 C_g=\begin{cases}
 0&P<P_0\\
 V_g/(nP)&P\geq P_0
 \end{cases}
 $$
 
-封入圧力に達するまでは液体の圧縮分だけを使い、以後はガスの圧縮による蓄積分を加えます。
+封入圧力に達するまでは液体の圧縮と壁の膨張を考慮し、以後はガスの圧縮による蓄積分を加えます。

@@ -6,12 +6,19 @@ import numpy as np
 from numpy.testing import assert_allclose
 
 from src.python_modelica import ProjectStore
+from src.python_modelica.blocks.isothermal_liquid_properties import get_fluid
 from src.python_modelica.simulations.runner import run
 from tests import ROOT
 
 
 def test_hydraulic_lift_raises_holds_and_lowers_one_tonne(tmp_path):
     diagram = json.loads((ROOT / "src/python_modelica/examples/hydraulic_lift.json").read_bytes())
+    oil = diagram["settings"]["isothermal_liquid"]
+    assert oil["fluid"] == "HydraulicOil"
+    bulk = get_fluid(oil).bulk_modulus(0)
+    parts = {b["name"]: b["parameters"] for b in diagram["blocks"]}
+    for name, target in [("Supply", 1.5e9), ("HoseA", 50e6), ("HoseB", 50e6), ("Cylinder", 200e6)]:
+        assert_allclose(1 / (1 / bulk + parts[name]["wallCompliance"]), target)
     ProjectStore(tmp_path).create("", "lift", diagram)
     result = run(tmp_path / "lift")
     time, v = result.time, result.variables

@@ -40,23 +40,21 @@ def liquid_flow(dp, pilot, curve, a, b, c, *, fluid=None):
     # Direct SymPy observations may instead cover the entire time series.
     vector = isinstance(dp, np.ndarray) or isinstance(pilot, np.ndarray)
     lower, upper, sqrt = (np.minimum, np.maximum, np.sqrt) if vector else (min, max, math.sqrt)
-    if curve in (7, 8, 9):
-        # The second pressure argument is the mean pressure in this
-        # segment. Re-evaluate the fluid inside each junction iteration.
-        if not vector and (a if curve != 8 or dp >= 0 else b) == 0:
-            return 0.  # A closed path stays closed even at extreme trial pressures.
+    if curve in (2, 3, 7):
+        # These curves use the mean pressure as their second argument.
+        # Re-evaluate the fluid inside each junction iteration.
+        if not vector and (b if curve == 3 and dp < 0 else a) == 0:
+            return 0.  # Closed path, even at extreme trial pressures.
         rho = fluid.density(pilot)
-        if curve == 8:  # Orifice or area change
-            curve, a, b = 3, a/sqrt(rho), b/sqrt(rho)
-        else:
-            mu = rho * fluid.kinematic_viscosity
-            if curve == 9:  # Laminar restriction
-                return a*dp/mu
-            curve, a, b = 2, a*mu, b*rho  # Pipe
-    if curve == 2:
+        if curve == 3:  # Orifice or area change
+            opening = np.where(dp >= 0, a, b) if vector else a if dp >= 0 else b
+            return opening * dp / sqrt(rho * upper(abs(dp), 1000.))
+        mu = rho * fluid.kinematic_viscosity
+        if curve == 7:  # Laminar restriction
+            return a*dp/mu
         if vector:
-            return np.vectorize(_pipe_flow, otypes=[float])(dp, a, b, c)
-        return _pipe_flow(dp, a, b, c)
+            return np.vectorize(_pipe_flow, otypes=[float])(dp, a*mu, b*rho, c)
+        return _pipe_flow(dp, a*mu, b*rho, c)
     if curve == 5:  # Load-sensing pump destrokes at the specified margin.
         return lower(1., upper(0., 1 - dp/a))
     if curve == 6:  # Laminar conductance, including a closed path.
@@ -64,8 +62,6 @@ def liquid_flow(dp, pilot, curve, a, b, c, *, fluid=None):
     root = dp / sqrt(upper(abs(dp), 1000.))
     if curve == 1:  # Pilot band, including a spring valve driven by its own drop.
         return root * lower(1., upper(0., (pilot-a)/(b-a)))
-    if curve == 3:
-        return root * (np.where(dp >= 0, a, b) if vector else a if dp >= 0 else b)
     if curve == 4:
         return upper(0., root)
     return root

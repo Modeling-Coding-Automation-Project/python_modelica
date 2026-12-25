@@ -1,7 +1,6 @@
 {
   "server.isothermalLiquidSettings": {"ja": "等温液体の設定が正しくありません。", "en": "Invalid isothermal liquid settings."},
   "server.isothermalLiquidFraction": {"ja": "等温液体の濃度", "en": "isothermal liquid concentration"},
-  "server.isothermalLiquidIO": {"ja": "{name} の密度・粘度・体積弾性率は等温液体の設定で決まります。これらの Read と Write を解除してください。", "en": "Isothermal liquid settings determine the density, viscosity and bulk modulus of {name}. Clear Read and Write for these properties."},
   "server.isothermalLiquidPositive": {"ja": "等温液体の {key} は正の値を指定してください。", "en": "Set isothermal liquid {key} to a positive value."},
   "server.isothermalLiquidMinimum": {"ja": "等温液体の最低有効圧力は大気圧以下とし、その圧力で液体の体積弾性率が正になるように設定してください。", "en": "The minimum valid pressure must not exceed atmospheric pressure. The liquid bulk modulus must be positive at this minimum."},
   "server.isothermalLiquidAir": {"ja": "混入空気の体積分率は 0～1 で指定してください。溶解を考慮するときは 1 未満とし、完全溶解圧力を大気圧より高くしてください。", "en": "Set the entrained air volume fraction between 0 and 1. With dissolution, use a fraction below 1 and a critical pressure above atmospheric pressure."},

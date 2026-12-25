@@ -271,7 +271,7 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
                          heat_conflict=heat_conflict and repr(tr("server.waterThermalLink", name=heat_conflict["name"])),
                          mechanical=mechanical, motions=motions, grounded_phases=grounded,
                          power_measurements=power.MEASUREMENTS, steady=steady,
-                         isothermal_liquid=diagram["settings"].get("isothermal_liquid"),
+                         isothermal_liquid=diagram["settings"].get("isothermal_liquid", {"fluid": "Water"}),
                          pressure_conflict=repr(tr("server.liquidPressureConflict")),
                          singular_grid=repr(tr("server.singularGrid")), invalid_grid=repr(tr("server.steadyGrid")),
                          motor_measurements=AC_MOTOR_MEASUREMENTS, igbt_curve=tuple(zip(VCE, IC)))

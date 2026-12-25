@@ -154,9 +154,9 @@ def parameters(block):
     result = [table(["キー", "意味", "内部単位", "既定値", "設定範囲"], map(row, block["parameters"]))]
     if limits := BOUNDS.get(electrical_model(kind)):
         result.append("組み合わせの条件は " + limits + " です。")
-    if kind in liquid.PORTS and any(p["name"] in liquid.FLUID_PARAMETERS for p in block["parameters"]):
-        result.append("密度・粘度・体積弾性率の入力と Read・Write はブロックごとに指定する場合に有効です。"
-                      "[共通の液体](../../../../guides/isothermal-liquid.md#液体の選択)を選ぶと圧力に応じて物性値を計算します。")
+    if any(p["name"] == "wallCompliance" for p in block["parameters"]):
+        result.append("[壁の体積変化率](../../../../guides/isothermal-liquid.md#部品の弾性)は、圧力が 1 Pa 上がるときに"
+                      "壁の変形によって容積が増える割合です。0 で剛体壁とし、液体の圧縮は引き続き計算します。")
     if kind == "TLPipe":
         result.append("粘度 `viscosity` の入力と Read・Write は **水（物性値一定）** で有効です。"
                       "ほかの液体では管内の温度から粘度を求めます。")

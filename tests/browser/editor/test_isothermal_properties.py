@@ -1,4 +1,4 @@
-"""Isothermal liquid selection, preview and per-block parameter ownership."""
+"""Shared isothermal liquid, property preview and independent wall compliance."""
 
 import json
 
@@ -20,9 +20,9 @@ def test_isothermal_presets_pressure_preview_and_custom_properties(page):
     assert headings[headings.index("熱液体") - 1] == "等温液体"
     fluid = page.get_by_label("使用する液体")
     preview = page.locator("#isothermal-properties")
-    expect(fluid).to_have_value("")
-    expect(preview).to_have_count(0)
-    fluid.select_option("Water")
+    expect(fluid).to_have_value("Water")
+    expect(fluid.locator('option[value=""]')).to_have_count(0)
+    expect(setting(page, "air_fraction")).to_have_value("0.005")
     density = preview.locator("[data-property=density]")
     bulk = preview.locator("[data-property=bulk_modulus]")
     expect(preview.locator("[data-property=reference_density]")).to_contain_text("998.21")
@@ -105,28 +105,39 @@ def test_isothermal_settings_round_trip_and_independent_thermal_liquid(page, pla
     expect(page.locator("#status")).to_contain_text("保存済み")
 
 
-def test_isothermal_preserves_block_values_and_controller_bindings(page, place):
+def test_default_water_edits_and_wall_compliance_are_independent(page, place, server):
+    # A new diagram has no explicit fluid settings until the first edit.
+    enter(setting(page, "air_fraction"), 0)
     pipe = place("Line", 340, 210).locator(".body")
-    fluid = setting(page, "fluid")
-    enter(page.locator("[data-param=viscosity]"), 0.025)
-    for mode, key in (("read", "density"), ("write", "viscosity"), ("write", "bulkModulus")):
-        binding = page.locator(f"[data-{mode}={key}]")
-        binding.check()
-        page.click("#canvas", position={"x": 100, "y": 150})
-        fluid.select_option("Water")
-        expect(page.locator("#toast")).to_contain_text("Pipe1")
-        expect(fluid).to_have_value("")
-        pipe.click()
-        expect(binding).to_be_checked()
-        binding.uncheck()
-    page.click("#canvas", position={"x": 100, "y": 150})
-    fluid.select_option("Water")
-    pipe.click()
+    wall = page.locator("[data-param=wallCompliance]")
+    expect(wall).to_have_value("0")
+    expect(page.locator("#inspector")).to_contain_text("壁の体積変化率")
     expect(page.locator("#inspector")).to_contain_text("水（20 ℃）")
     for key in ("density", "viscosity", "bulkModulus"):
         expect(page.locator(f"[data-param={key}], [data-read={key}], [data-write={key}]")).to_have_count(0)
-    expect(page.locator("[data-write=D]")).to_have_count(1)
-    page.click("#canvas", position={"x": 100, "y": 150})
-    fluid.select_option("")
-    pipe.click()
-    expect(page.locator("[data-param=viscosity]")).to_have_value("0.025")
+    enter(wall, -1)
+    expect(wall).to_have_attribute("data-error", "editor.invalid.nonnegative")
+    wall.press("Escape")
+    enter(wall, 2e-8)
+    page.check("[data-write=wallCompliance]")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "wall-compliance")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    data = json.loads((server[0] / "wall-compliance/diagram.json").read_bytes())
+    assert data["settings"]["isothermal_liquid"] == {"fluid": "Water", "air_fraction": 0}
+    params = data["blocks"][0]["parameters"]
+    assert params["wallCompliance"] == 2e-8
+    assert not {"density", "viscosity", "bulkModulus"}.intersection(params)
+
+    for fluid, description in [("HydraulicOil", "作動油"), ("Water", "水（20 ℃）")]:
+        page.click("#canvas", position={"x": 100, "y": 150})
+        setting(page, "fluid").select_option(fluid)
+        pipe.click()
+        expect(page.locator("#inspector")).to_contain_text(description)
+        assert float(wall.input_value()) == 2e-8
+        expect(page.locator("[data-write=wallCompliance]")).to_be_checked()
+        expect(page.locator("[data-read=wallCompliance]")).to_be_enabled()
+    switch_language(page, "en")
+    expect(page.locator("#inspector")).to_contain_text("Relative wall compliance")
+    expect(page.locator("#inspector")).to_contain_text("Water (20 °C)")

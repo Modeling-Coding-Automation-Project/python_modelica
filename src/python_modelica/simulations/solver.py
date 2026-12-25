@@ -576,10 +576,8 @@ def _thermal_liquid_args(settings):
     return settings.thermal_liquid_fluid, settings.thermal_liquid_concentration, settings.thermal_liquid_basis
 
 
-def _liquid_pressures(parameters, settings):
+def _liquid_pressures(parameters):
     """Only the isothermal ports and internal pipe pressures use this limit."""
-    if not settings.isothermal_liquid:
-        return ()
     return tuple(f"{name}_{key}" for name, _, kind, _ in _parameter_fields(parameters)
                  for key, unit in isothermal.SIGNALS.get(kind, {}).items() if unit == "Pa")
 
@@ -602,7 +600,7 @@ def _compile(equations, parameters, ports, motors, settings):
                 "_IdealDiodeGap": ideal_diode_gap, "_IdealDiodePair": ideal_diode_pair,
                 "_RadiationTemperatures": radiation_temperatures, "_TemperatureAt": getitem}, "numpy"]
 
-    pressures = _liquid_pressures(parameters, settings)
+    pressures = _liquid_pressures(parameters)
     fluid = None
     if pressures:
         fluid, flow, balance = liquid_functions(settings.isothermal_liquid)
@@ -1187,7 +1185,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         radiation=any(expr.has(_RadiationTemperatures) for expr in expressions),
         liquid=bool({"_LiquidFlow", "_LiquidBalance"} & functions),
         isothermal_liquid=repr(settings.isothermal_liquid),
-        liquid_pressures=_liquid_pressures(model.parameters, settings),
+        liquid_pressures=_liquid_pressures(model.parameters),
         thermal_liquid_args=repr(_thermal_liquid_args(settings)) if "_TLStreams" in functions else None,
         two_phase_fluid=repr(settings.two_phase_fluid) if "_TPNetwork" in functions else None,
         fixed_zeros=tuple(p.name for p in fixed), diode_functions=diode_functions,
