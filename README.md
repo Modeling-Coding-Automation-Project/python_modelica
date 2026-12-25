@@ -12,7 +12,11 @@ Python Modelica は、ブロック図で物理システムをモデル化し、�
 
 ## 参考資料
 
-二相流体ドメインの熱物性値については、CoolPropを参考に作成しています。
+熱液体ドメインの熱物性値については、一部FuelLibを参考に作成しています。
+
+[FuelLib](https://github.com/NatLabRockies/FuelLib)
+
+二相流体ドメインの熱物性値については、一部CoolPropを参考に作成しています。
 
 [CoolProp](https://github.com/CoolProp/CoolProp)
 

@@ -1,4 +1,4 @@
-"""Incompressible liquid with advective heat transport and constant water properties."""
+"""Incompressible liquid with advective heat transport and project-specific properties."""
 
 import numpy as np
 
@@ -33,22 +33,17 @@ def components(component):
                         pins=PORTS[kind], measurements=measurements)
 
 
-def _streams(nodes, branches):
-    """Mix incoming streams at junctions, then pick the actual stream at each port.
-
-    The directed network changes on flow reversal. An adiabatic link carries
-    the upstream node temperature. A storage element supplies its own outlet.
-    """
+def _mix(nodes, branches, idle_energy):
+    """Conserve transported energy at each junction, including on flow reversal."""
     matrix = np.zeros((nodes, nodes))
     heat = np.zeros(nodes)
-    for a, b, flow, stores, temperature in branches:
-        a, b = int(a), int(b)
+    for a, b, flow, energy, *_ in branches:
         start, end = (a, b) if flow > 0 else (b, a)
-        if end < 0 or flow == 0:  # A reservoir accepting liquid has no downstream node.
+        if end < 0 or flow == 0:  # An absorbing reservoir has no downstream node.
             continue
         matrix[end, end] += abs(flow)
-        if stores:
-            heat[end] += abs(flow) * temperature
+        if energy is not None:
+            heat[end] += abs(flow) * energy
         else:
             matrix[end, start] -= abs(flow)
 
@@ -56,30 +51,63 @@ def _streams(nodes, branches):
     # temperature datum. Pick 20 °C for the undetermined part only.
     idle = ~matrix.any(axis=1)
     matrix[idle, idle] = 1
-    heat[idle] = 293.15
+    heat[idle] = idle_energy
     try:
-        mixed = np.linalg.solve(matrix, heat)
+        return np.linalg.solve(matrix, heat)
     except np.linalg.LinAlgError:
-        mixed = 293.15 + np.linalg.lstsq(matrix, heat - 293.15 * matrix.sum(axis=1), rcond=None)[0]
-
-    actual = []
-    for a, b, flow, stores, temperature in branches:
-        a, b = int(a), int(b)
-        if stores:
-            actual.append(mixed[a] if flow > 0 else temperature)
-            if b >= 0:
-                actual.append(mixed[b] if flow < 0 else temperature)
-        elif flow == 0:
-            actual.extend((mixed[a], mixed[b]))
-        else:
-            upstream = mixed[a if flow > 0 else b]
-            actual.extend((upstream, upstream))
-    return actual
+        return idle_energy + np.linalg.lstsq(matrix, heat - idle_energy * matrix.sum(axis=1), rcond=None)[0]
 
 
-def stream_temperatures(nodes, *fields):
-    """Accept a single integration stage or vectorized SymPy observations."""
-    if all(np.ndim(value) == 0 for value in fields):
-        return _streams(nodes, np.asarray(fields, dtype=float).reshape(-1, 5))
-    rows = np.stack(np.broadcast_arrays(*fields), axis=-1)
-    return np.asarray([_streams(nodes, row.reshape(-1, 5)) for row in rows]).T
+class ThermalLiquidNetwork:
+    """Bind a working fluid to this project's symbolic operators."""
+
+    def __init__(self, name, concentration, basis):
+        from .thermal_liquid_properties import get_fluid
+
+        self.fluid = get_fluid(name, concentration, basis)
+        self.constant = name == "ConstantWater"
+        self.idle_energy = self.fluid.energy(293.15)
+
+    def viscosity(self, temperature, manual):
+        return manual if self.constant else self.fluid.viscosity(temperature)
+
+    def _streams(self, nodes, fields):
+        branches = []
+        # A prescribed stream can cross many adiabatic links. Only invert
+        # the caloric curve for new mixtures, once per distinct energy.
+        temperatures = {self.idle_energy: 293.15}
+        for i in range(0, len(fields), 7):
+            a, b, flow, stores, temperature, pa, pb = fields[i:i+7]
+            energy = None
+            if stores:
+                energy = self.fluid.energy(temperature)
+                temperatures[energy] = temperature
+            branches.append((int(a), int(b), flow, energy, pa, pb))
+        mixed = _mix(nodes, branches, self.idle_energy)
+        actual = []
+        for a, b, flow, energy, pa, pb in branches:
+            for node, incoming, pressure in ((a, flow, pa), (b, -flow, pb)):
+                if node < 0:
+                    continue
+                if energy is not None:
+                    value = mixed[node] if incoming > 0 else energy
+                elif flow == 0:
+                    value = mixed[node]
+                else:
+                    value = mixed[a if flow > 0 else b]
+                if value not in temperatures:
+                    temperatures[value] = self.fluid.temperature(value)
+                temperature = temperatures[value]
+                if not self.constant:
+                    # Network pressures are gauge values. The fluid validity
+                    # region (including the saturation boundary) uses absolute Pa.
+                    self.fluid.check_state(temperature, pressure + 101325)
+                actual.extend((temperature, value))
+        return actual
+
+    def streams(self, nodes, *fields):
+        """Accept a single integration stage or vectorized SymPy observations."""
+        if all(np.ndim(value) == 0 for value in fields):
+            return self._streams(int(nodes), fields)
+        rows = np.stack(np.broadcast_arrays(*fields), axis=-1)
+        return np.asarray([self._streams(int(nodes), row) for row in rows]).T

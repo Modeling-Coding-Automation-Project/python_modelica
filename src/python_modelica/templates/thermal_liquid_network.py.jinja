@@ -9,8 +9,22 @@ class _ThermalLiquidPort:
     node: int
 
 
+class _TLFlowBalance(sp.Equality):
+    # A pipe's current T determines its viscosity and is known at each
+    # integration stage. Resolve pressures before thermal derivatives.
+    hydraulic_balance = True
+
+
+class _TLViscosity(sp.Function):
+    """Dynamic viscosity [Pa·s] at the pipe temperature or its manual setting."""
+
+
+class _TLCapacity(sp.Function):
+    """Volumetric heat capacity rho(T)*cp(T) [J/(m³ K)]."""
+
+
 class _TLStreams(sp.Function):
-    """Flow-weighted port temperatures, resolved after the hydraulic balance."""
+    """Alternating port temperatures [K] and transported energy densities [J/m³]."""
 
 
 class _TLAt(sp.Function):
@@ -19,10 +33,8 @@ class _TLAt(sp.Function):
 
 
 def _thermal_liquid_network(blocks):
-    # Water with constant density and specific heat. Gauge pressures and
-    # incompressible continuity use the same convention as Isothermal Liquid.
-    capacity = 1000 * 4180  # J/(m³ K)
-    reference = sp.Rational("273.15")
+    # Gauge pressures and incompressible continuity use the same convention
+    # as Isothermal Liquid.
     pressure, boundaries, neighbors = {}, {}, {}
     for block in blocks:
         for port in block.fluid_ports:
@@ -73,7 +85,8 @@ def _thermal_liquid_network(blocks):
         elif kind == "TLFlowSource":
             q = block.flowRate
         elif kind == "TLPipe":
-            q = sp.pi * block.D**4 * drop / (128 * block.viscosity * block.L)
+            mu = _TLViscosity(block.T, block.viscosity)
+            q = sp.pi * block.D**4 * drop / (128 * mu * block.L)
         elif kind == "TLValve":
             # Retain the conductance during elimination, even at zero opening.
             q = _LiquidFlow(drop, 0, 6, block.opening / block.R, 0, 0)
@@ -87,25 +100,26 @@ def _thermal_liquid_network(blocks):
         if node in boundaries:
             flow[boundaries[node].A] = -total
         elif node not in datum:
-            dae.append(eq(total, 0))
+            dae.append(_TLFlowBalance(total, 0, evaluate=False))
 
     # One coupled mixing balance per stage. Each row describes A, B, the
-    # signed A flow, and whether the outlet carries a prescribed temperature.
+    # signed A flow, outlet temperature, and pressures for liquid-state checks.
     indices = {node: i for i, node in enumerate(pressure)}
     fields = []
     for block in blocks:
         outlet = getattr(block, "T", getattr(block, "temperature", None))
         other = indices[block.B.node] if hasattr(block, "B") else -1
         fields.extend((indices[block.A.node], other, flow[block.A],
-                       int(outlet is not None), outlet if outlet is not None else 0))
+                       int(outlet is not None), outlet if outlet is not None else 0,
+                       pressure[block.A.node], pressure[block.B.node] if other >= 0 else 0))
     mix = _TLStreams(len(indices), *fields)
     i = 0
     for block in blocks:
         heat = sp.S.Zero
         for port in block.fluid_ports:
             temp = _TLAt(mix, i)
-            i += 1
-            enthalpy = capacity * flow[port] * (temp - reference)
+            enthalpy = flow[port] * _TLAt(mix, i + 1)
+            i += 2
             heat += enthalpy
             for key, value in ((port.p, pressure[port.node]), (port.q, flow[port]),
                                (port.T, temp), (port.H, enthalpy)):
@@ -113,8 +127,8 @@ def _thermal_liquid_network(blocks):
                     outputs.append(eq(key, value))
         if block._kind == "TLPipe":
             volume = sp.pi * block.D**2 * block.L / 4
-            laws.append((sp.diff(block.T, t), heat / (capacity * volume)))
+            laws.append((sp.diff(block.T, t), heat / (_TLCapacity(block.T) * volume)))
         elif block._kind == "TLChamber":
             laws.append((block.T, block.heatPort.T))
-            laws.append((block.Q_flow, capacity * block.V * sp.diff(block.T, t) - heat))
+            laws.append((block.Q_flow, _TLCapacity(block.T) * block.V * sp.diff(block.T, t) - heat))
     return dae, outputs, laws

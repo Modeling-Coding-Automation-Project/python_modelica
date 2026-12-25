@@ -35,6 +35,9 @@
 | `rtol` | 省略可能。可変ステップの相対許容誤差。0 より大きい有限値 | `1e-6` |
 | `atol` | 省略可能。可変ステップの絶対許容誤差。0 より大きい有限値 | `1e-9` |
 | `gravity` | 省略可能。マルチボディの −Z 方向の重力加速度 [m/s²]。0 以上の有限値 | `9.80665` |
+| `thermal_liquid_fluid` | プロジェクト共通の[熱液体の識別子](../guides/thermal-liquid.md#液体の選択) | `"ConstantWater"` |
+| `thermal_liquid_concentration` | 水溶液の分率。海水は 0～0.12、ほかの水溶液は質量分率 0～0.6、体積分率 0.1～0.6 | 海水は 0.035、ほかの水溶液は 0.1 |
+| `thermal_liquid_basis` | `"mass"` は質量分率、`"volume"` は体積分率。体積分率は 2 種のグリコール水溶液に対応 | `"mass"` |
 | `two_phase_fluid` | 省略可能。プロジェクト全体の二相流体に適用する[作動流体の識別子](../guides/two-phase-fluid.md#作動流体の選択)。例は `"R134a"` | `"Water"` |
 | `controller_time_step` | 省略可能。制御周期（秒）。`time_step` の正の整数倍 | `time_step` に追従 |
 
@@ -356,6 +359,18 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 ```
 
 #### 熱液体
+
+例えば、エチレングリコールを質量分率 30 % で含む水溶液を使う場合、`settings` に次の 3 項目を含めます。
+
+```json
+{
+  "thermal_liquid_fluid": "EthyleneGlycol",
+  "thermal_liquid_concentration": 0.3,
+  "thermal_liquid_basis": "mass"
+}
+```
+
+水、軽油、Jet-A、エンジン油には濃度を指定しません。`TLPipe` の `parameters.viscosity` はどの液体でも JSON に残ります。`ConstantWater` のときだけこの値を計算に使い、Read と Write を許可します。それ以外では管内温度から粘度を求めます。
 
 [熱液体の一覧](../guides/thermal-liquid.md#ブロックと端子)に各ブロックの型名とパラメータをまとめています。`TLReservoir` は `A`、ほかの部品は `A` と `B` が熱液体端子です。`TLChamber` の `heatPort` は熱端子です。`TLPipe` と `TLChamber` には `"initial": {"T": 293.15}` のように絶対温度 [K] を指定できます。省略時は 293.15 K です。
 

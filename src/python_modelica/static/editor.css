@@ -410,6 +410,13 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .solver .icon { margin-left: auto; color: var(--muted); width: 16px; pointer-events: none }
 .position, .initial { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 10px }
 .initial-note { color: var(--muted); font-size: 12px; line-height: 1.65; margin-top: 10px }
+.liquid-preview { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line) }
+.liquid-preview #liquid-properties { font-size: 12px; color: var(--muted); line-height: 1.5 }
+.liquid-preview dl {
+  display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 7px 8px;
+  margin: 10px 0 0;
+}
+.liquid-preview dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink) }
 .vector { min-width: 0; margin: 14px 0 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px }
 .vector:first-of-type:first-child, h3 + .vector { margin-top: 0 }
 .vector legend { color: light-dark(#455677, var(--control)); font-size: 13px; padding: 0; margin-bottom: 5px }

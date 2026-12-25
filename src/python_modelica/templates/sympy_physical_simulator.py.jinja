@@ -35,8 +35,8 @@ from src.python_modelica.blocks.radiation import radiation_temperatures
 {% if two_phase_fluid %}
 from src.python_modelica.blocks.two_phase_flow import two_phase_functions
 {% endif %}
-{% if streams %}
-from src.python_modelica.blocks.thermal_liquid import stream_temperatures
+{% if thermal_liquid_args %}
+from src.python_modelica.blocks.thermal_liquid import ThermalLiquidNetwork
 {% endif %}
 {% if liquid %}
 from src.python_modelica.blocks.liquid_flow import liquid_balance, liquid_flow
@@ -54,6 +54,11 @@ from src.python_modelica.simulations.simulator import PhysicalSimulator, show_fi
 
 
 
+{% if thermal_liquid_args %}
+thermal_liquid = ThermalLiquidNetwork{{ thermal_liquid_args }}
+
+
+{% endif %}
 {% if two_phase_fluid %}
 two_phase_network, two_phase_receiver = two_phase_functions({{ two_phase_fluid }})
 

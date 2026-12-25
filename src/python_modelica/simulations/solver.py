@@ -486,7 +486,8 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
         lhs, rhs = eq.lhs.xreplace(delay_ops), eq.rhs.xreplace(delay_ops)
         terms = lhs.atoms(AppliedUndef) | rhs.atoms(AppliedUndef)
         functions.update(terms)
-        (thermal if any(map(_is_thermal, terms)) else raw).append(lhs - rhs)
+        is_heat = not getattr(eq, "hydraulic_balance", False) and any(map(_is_thermal, terms))
+        (thermal if is_heat else raw).append(lhs - rhs)
     restore = {eq.lhs: eq.rhs.xreplace(delay_ops) for eq in auxiliary}
     if any(re.fullmatch(r"motion[0-9]+", var.func.__name__) for var in functions):
         raise NonExplicitSystemError(tr("server.missingMechanicalReference"))
@@ -570,6 +571,10 @@ def _pulses(expressions):
                    if op.func.__name__ in ("_Pulse", "_Triangle", "_ComparatorInput")}, key=sp.default_sort_key)
 
 
+def _thermal_liquid_args(settings):
+    return settings.thermal_liquid_fluid, settings.thermal_liquid_concentration, settings.thermal_liquid_basis
+
+
 def _compile(equations, parameters, ports, motors, settings):
     values, initial = _parameter_values(parameters, settings)
     states, rates, outputs, start, _, drives, _ = _explicit(equations, values, initial, ports=ports, motors=motors)
@@ -579,7 +584,6 @@ def _compile(equations, parameters, ports, motors, settings):
     # Give CSE plain symbols, including where a state appears in several outputs.
     inputs = {state: sp.Dummy(real=True) for state in (*states, *drives, *ports, *_motor_inputs(motors))}
     modules = [{"_Pulse": pulse_level, "_Triangle": triangle_level, "_ComparatorInput": comparator_input,
-                "_TLStreams": thermal_liquid.stream_temperatures, "_TLAt": getitem,
                 "_LiquidFlow": liquid_flow, "_LiquidBalance": liquid_balance, "_LiquidAt": getitem,
                 "_IGBTCurrent": igbt_current, "_SwitchingGaps": semiconductor_gaps, "_GapAt": getitem,
                 "_ZenerCurrent": zener_current,
@@ -589,6 +593,10 @@ def _compile(equations, parameters, ports, motors, settings):
                 "_IdealDiodeGap": ideal_diode_gap, "_IdealDiodePair": ideal_diode_pair,
                 "_RadiationTemperatures": radiation_temperatures, "_TemperatureAt": getitem}, "numpy"]
 
+    if any(kind in thermal_liquid.PORTS for _, _, kind, _ in _parameter_fields(parameters)):
+        liquid = thermal_liquid.ThermalLiquidNetwork(*_thermal_liquid_args(settings))
+        modules[0].update(_TLStreams=liquid.streams, _TLAt=getitem,
+                          _TLCapacity=liquid.fluid.capacity, _TLViscosity=liquid.viscosity)
     if any(kind in two_phase.PORTS for _, _, kind, _ in _parameter_fields(parameters)):
         network, receiver = two_phase_functions(settings.two_phase_fluid)
         modules[0].update(_TPNetwork=network, _TPReceiver=receiver, _TPAt=getitem)
@@ -827,7 +835,8 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
         "_Pulse": "pulse_level",
         "_Triangle": "triangle_level",
         "_TPNetwork": "two_phase_network", "_TPReceiver": "two_phase_receiver",
-        "_TLStreams": "stream_temperatures",
+        "_TLStreams": "thermal_liquid.streams", "_TLCapacity": "thermal_liquid.fluid.capacity",
+        "_TLViscosity": "thermal_liquid.viscosity",
         "_LiquidFlow": "liquid_flow", "_LiquidBalance": "liquid_balance",
         "_ComparatorInput": "comparator_input",
         "_IGBTCurrent": "igbt_current", "_SwitchingGaps": "semiconductor_gaps",
@@ -1154,7 +1163,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         delays=delays, delay_temps=delay_temps, delay_inputs=inputs,
         radiation=any(expr.has(_RadiationTemperatures) for expr in expressions),
         liquid=bool({"_LiquidFlow", "_LiquidBalance"} & functions),
-        streams="_TLStreams" in functions,
+        thermal_liquid_args=repr(_thermal_liquid_args(settings)) if "_TLStreams" in functions else None,
         two_phase_fluid=repr(settings.two_phase_fluid) if "_TPNetwork" in functions else None,
         fixed_zeros=tuple(p.name for p in fixed), diode_functions=diode_functions,
         states=list(zip(state_members, start.tolist())), state_names=tuple(state_names),

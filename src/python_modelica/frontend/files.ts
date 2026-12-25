@@ -106,6 +106,10 @@ export class Files {
     };
     model.fetchMesh = (path, file) => api('projects/mesh?' + new URLSearchParams({ path, file }));
     model.fetchExampleMeshes = path => api('projects/example-meshes?' + new URLSearchParams({ path }));
+    model.fetchLiquidProperties = temperature => api('thermal-liquid/properties', 'POST', {
+      fluid: model.thermalLiquid.id, concentration: model.liquidConcentration,
+      basis: model.thermalLiquid.volume ? model.liquidBasis : undefined, temperature,
+    });
     input.onchange = async () => {
       const file = input.files?.[0];
       if (!file || this.pending) return;

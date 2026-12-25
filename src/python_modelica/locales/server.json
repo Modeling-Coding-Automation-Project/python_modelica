@@ -1,4 +1,13 @@
 {
+  "server.thermalLiquidFluid": {"ja": "熱液体の種類を選択してください。", "en": "Choose a supported thermal liquid."},
+  "server.thermalLiquidFraction": {"ja": "熱液体の濃度", "en": "thermal liquid concentration"},
+  "server.thermalLiquidBasis": {"ja": "{fluid} では指定された濃度の種類を使用できません。", "en": "This concentration basis is unavailable for {fluid}."},
+  "server.thermalLiquidPure": {"ja": "{fluid} には濃度を指定できません。", "en": "Do not specify a concentration for {fluid}."},
+  "server.thermalLiquidRange": {"ja": "{fluid} の濃度は {low}～{high} で指定してください。", "en": "Set the concentration of {fluid} between {low} and {high}."},
+  "server.thermalLiquidTemperature": {"ja": "{fluid} の温度 {temperature} K が物性の有効範囲（{low}～{high} K）外です。", "en": "The temperature of {fluid} is {temperature} K, outside the valid range of {low} to {high} K."},
+  "server.thermalLiquidEnergy": {"ja": "{fluid} の混合後のエネルギーが物性の有効範囲外です。", "en": "The energy of the mixed {fluid} stream is outside the valid property range."},
+  "server.thermalLiquidPressure": {"ja": "{fluid} の絶対圧力 {pressure} Pa が {temperature} K での有効範囲（{low}～{high} Pa）外です。", "en": "The absolute pressure of {fluid} is {pressure} Pa, outside the valid range of {low} to {high} Pa at {temperature} K."},
+  "server.thermalLiquidViscosity": {"ja": "{name} の粘度は液温で決まります。粘度の Read と Write を解除してください。", "en": "The temperature determines the viscosity of {name}. Clear viscosity Read and Write."},
   "server.twoPhaseFluid": {"ja": "二相流体の作動流体を選択してください。", "en": "Choose a supported two-phase working fluid."},
   "server.refrigerantPressure": {"ja": "{fluid} の絶対圧力 {pressure} Pa は物性表の範囲（{low}～{high} Pa）外です。", "en": "The absolute pressure of {fluid} is {pressure} Pa, outside the table range of {low} to {high} Pa."},
   "server.refrigerantEnthalpy": {"ja": "{fluid} の比エンタルピー {h} J/kg が物性表の範囲外です。現在の圧力での境界値は {limit} J/kg です。", "en": "The specific enthalpy of {fluid} is {h} J/kg, outside the tabulated range. The nearest limit at this pressure is {limit} J/kg."},

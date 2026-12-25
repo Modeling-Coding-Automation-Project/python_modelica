@@ -103,7 +103,8 @@ def ports(block):
         result.append("接続点で圧力は等しく、体積流量の和は 0 です。各端子で部品へ流れ込む向きを正とします。")
     if "thermalLiquid" in groups:
         result.append("接続点ごとに圧力を共有し、流入を正として体積流量とエンタルピー流量の各総和を 0 とします。"
-                      "温度は流れの向きで決まり、合流時は体積流量で重み付けした混合温度を使います。")
+                      "温度は流れの向きで決まります。合流時は単位体積あたりの顕熱を体積流量で加重平均し、混合温度に換算します。")
+        result.append("[液体の種類と濃度](../../../../guides/thermal-liquid.md#液体の選択)はプロジェクト全体で共通です。")
     if "twoPhaseFluid" in groups:
         result.append("接続点で圧力と混合後の比内部エネルギーを共有します。"
                       "ブロックへの流入を正として、質量流量とエンタルピー流量はそれぞれ合計が 0 になります。")
@@ -153,6 +154,9 @@ def parameters(block):
     result = [table(["キー", "意味", "内部単位", "既定値", "設定範囲"], map(row, block["parameters"]))]
     if limits := BOUNDS.get(electrical_model(kind)):
         result.append("組み合わせの条件は " + limits + " です。")
+    if kind == "TLPipe":
+        result.append("粘度 `viscosity` の入力と Read・Write は **水（物性値一定）** で有効です。"
+                      "ほかの液体では管内の温度から粘度を求めます。")
     if kind in power.LINES:
         result.append("`R` と `L` の少なくとも一方を正にします。")
     if kind in power.RLC:

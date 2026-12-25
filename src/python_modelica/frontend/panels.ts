@@ -9,7 +9,7 @@ import {
   isThermalLiquid, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
 } from './symbols.js';
 import {
-  Block, catalog, config, displayQuantity, domain, Domain, domainCategories, Kind, labels, model, pinDomain, pins,
+  Block, catalog, config, displayQuantity, domain, Domain, domainCategories, Kind, labels, LiquidProperties, model, pinDomain, pins,
   propertyUnit, symbolDomain, Terminal, walk,
 } from './model.js';
 import { $, escape, icon, toast } from './ui.js';
@@ -264,9 +264,80 @@ function settingSelect(name: string, label: string, options: string) {
   </label>`;
 }
 
-function settingChoice(name: string, label: string, choices: string[]) {
+function settingChoice(name: string, label: string, choices: string[], prefix = 'editor.') {
   return settingSelect(name, label, choices.map(value =>
-    `<option value="${value}" data-i18n="editor.${value}">${t('editor.' + value)}</option>`).join(''));
+    `<option value="${value}" data-i18n="${prefix}${value}">${t(prefix + value)}</option>`).join(''));
+}
+
+function concentrationBounds(basis = model.liquidBasis) {
+  const min = basis === 'volume' ? model.thermalLiquid.minVolumeFraction ?? 0 : 0;
+  return { min, max: model.thermalLiquid.maxFraction! };
+}
+
+let previewTemperature = 293.15;
+
+function thermalLiquidSettings() {
+  const fluid = model.thermalLiquid;
+  const options = config.thermalLiquidFluids.map(({ id }) => {
+    const key = 'editor.liquid.' + id;
+    return `<option value="${id}" data-i18n="${key}">${t(key)}</option>`;
+  }).join('');
+  let fields = settingSelect('thermal_liquid_fluid', 'editor.liquid.type', options);
+  if (fluid.volume) {
+    fields += settingChoice('thermal_liquid_basis', 'editor.liquid.basis', ['mass', 'volume'], 'editor.liquid.');
+  }
+  if (model.liquidConcentration !== undefined) {
+    const { min, max } = concentrationBounds();
+    const name = fluid.id === 'Seawater' ? 'salinity' : model.liquidBasis;
+    fields += quantity('setting', 'thermal_liquid_concentration',
+      `${caption('editor.liquid.' + name)} <span class="alias">(${min} – ${max})</span>`, model.liquidConcentration, '');
+  }
+  fields += `<p class="initial-note">${caption('editor.liquid.hint')}</p>`;
+  if (fluid.id !== 'ConstantWater') {
+    const source = model.liquidBasis === 'volume' ? fluid.volumeSource! : fluid.source;
+    fields += `<div class="liquid-preview">
+      <label>${caption('editor.liquid.previewTemperature')}
+        <span class="input"><input id="liquid-temperature" type="number" step="any" value="${previewTemperature}"><span>K</span></span>
+      </label>
+      <p class="initial-note">${fluid.id === 'JetA' ? '' : 'CoolProp · '}${escape(source)}
+        ${fluid.id === 'JetA' ? '<br>' + caption('editor.liquid.jetASupplement') : ''}
+        ${fluid.id === 'Glycerol' ? '<br>' + caption('editor.liquid.extrapolation') : ''}</p>
+      <div id="liquid-properties" aria-live="polite"></div>
+    </div>`;
+  }
+  return section('editor.category.ThermalLiquid', fields);
+}
+
+const liquidUnits: [keyof LiquidProperties, string][] = [
+  ['density', 'kg/m³'], ['specific_heat', 'J/(kg·K)'], ['viscosity', 'Pa·s'], ['kinematic_viscosity', 'm²/s'],
+  ['conductivity', 'W/(m·K)'], ['expansion', 'K⁻¹'], ['bulk_modulus', 'Pa'], ['internal_energy', 'J/kg'],
+];
+
+async function previewLiquid() {
+  const output = document.querySelector('#liquid-properties');
+  if (!output) return;
+  const result = document.createElement('div');
+  output.replaceChildren(result);
+  try {
+    const values = await model.fetchLiquidProperties(previewTemperature);
+    // A new temperature or fluid may have replaced the preview while waiting.
+    if (!result.isConnected) return;
+    // Round the freezing-point limit up so the displayed minimum is usable.
+    const low = Math.ceil(values.minT * 100) / 100;
+    const minP = Math.ceil(values.minPressure).toLocaleString('en-US');
+    const maxP = values.maxPressure.toLocaleString('en-US');
+    const range = `<span>${caption('editor.liquid.range')} ${low} – ${values.maxT} K</span>
+      <br>${caption('editor.twoPhaseRange')} ${minP} – ${maxP} Pa`;
+    result.innerHTML = range + `<dl>${liquidUnits.map(([key, unit]) => {
+      const value = values[key];
+      const magnitude = Math.abs(value);
+      const text = magnitude >= 1e6 || (magnitude > 0 && magnitude < 1e-3)
+        ? value.toExponential(4) : Number(value.toPrecision(5));
+      return `<dt>${caption('editor.liquid.' + key)}</dt><dd data-property="${key}">${text} ${unit}</dd>`;
+    }).join('')}</dl>`;
+  } catch (error) {
+    result.textContent = (error as Error).message;
+  }
 }
 
 function fluidPressureRange() {
@@ -327,7 +398,8 @@ function simulationSettings() {
     <p class="initial-note">${caption('editor.worldAxes')}</p>`) + section('editor.controller.settings', `
     ${variable ? timeStepSettings(variable) : ''}
     ${quantity('setting', 'controller_time_step', caption('editor.controller.period'), controller_time_step ?? time_step, 's')}
-    <p class="initial-note">${caption(variable ? 'editor.controller.sampleHint' : 'editor.controller.periodHint')}</p>`) + twoPhaseSettings();
+    <p class="initial-note">${caption(variable ? 'editor.controller.sampleHint' : 'editor.controller.periodHint')}</p>`)
+    + thermalLiquidSettings() + twoPhaseSettings();
 }
 
 function pinName(block: Block, pin: string) {
@@ -550,6 +622,7 @@ const powerChoices: Record<string, string[]> = {
 };
 
 function activeParameter(b: Block, key: string) {
+  if (key === 'viscosity' && model.usesLiquidViscosity(b)) return false;
   if (!isRLC(b.type) || key === 'mode') return true;
   return b.parameters.mode === 2 ? ['V', 'f', 'P', 'Q'].includes(key) : ['R', 'L', 'C'].includes(key);
 }
@@ -565,6 +638,9 @@ function blockFields(b: Block) {
   if (b.type === 'RotationalFreeEnd') return section('editor.controller.torque', '<p>0 N·m</p>');
   const entry = catalog.get(b.type)!;
   const params = entry.parameters.map(p => {
+    if (p.name === 'viscosity' && model.usesLiquidViscosity(b)) {
+      return `<p class="initial-note">${caption('editor.liquid.pipeViscosity')} ${caption('editor.liquid.' + model.thermalLiquid.id)}</p>`;
+    }
     if (!activeParameter(b, p.name)) return '';
     const label = `${parameterLabel(b.type, p.name)} <span class="alias">(${p.name})</span>`;
     const choices = p.validation && powerChoices[p.validation];
@@ -655,6 +731,8 @@ function controllerFields(b: Block) {
   if (!isLiquid(b.type) && entry.parameters.some(p => p.name === 'timeConstant')) hints.push('editor.controller.driveDelayHint');
   if (hasUnit('rad/s')) hints.push('editor.controller.angularVelocityHint');
   function checkbox(mode: 'read' | 'write', key: string) {
+    // Keep any bindings on inactive pipes removable, without allowing new ones.
+    if (key === 'viscosity' && model.usesLiquidViscosity(b) && !b.controller?.[mode]?.includes(key)) return '—';
     const verb = t('editor.controller.' + mode);
     return `<label title="${key} · ${verb}">
       <input type="checkbox" data-${mode}="${key}" value="${key}" aria-label="${key} ${verb}"
@@ -671,7 +749,8 @@ function controllerFields(b: Block) {
       <thead><tr><th scope="col">${caption('editor.controller.signal')}</th><th scope="col" class="read">${caption('editor.controller.read')}</th>
         <th scope="col" class="write">${caption('editor.controller.write')}</th></tr></thead>
       <tbody>
-        ${entry.parameters.filter(p => activeParameter(b, p.name) || b.controller?.read?.includes(p.name))
+        ${entry.parameters.filter(p => activeParameter(b, p.name) || b.controller?.read?.includes(p.name)
+          || (p.name === 'viscosity' && b.controller?.write?.includes(p.name)))
           .map(p => row(p.name, parameterLabel(b.type, p.name),
             !readOnly && !readOnlyParameters.includes(p.name))).join('')}
         ${outputs.map(([key, label]) => row(key, caption('editor.controller.' + label),
@@ -700,7 +779,7 @@ function editController(block: Block, input: HTMLInputElement) {
   const next = { ...block };
   if (controller.read?.length || controller.write?.length) next.controller = controller;
   else delete next.controller;
-  model.update(next, false);
+  model.update(next, input.value === 'viscosity' && model.usesLiquidViscosity(block));
 }
 
 function subsystemFields(block: Block) {
@@ -811,7 +890,8 @@ class InputError extends Error {
 function showError(input: HTMLInputElement, key: string) {
   input.dataset.error = key;
   const { minPressure, maxPressure } = model.twoPhaseFluid;
-  input.setCustomValidity(t(key, { param: input.dataset.param ?? '', min: minPressure, max: maxPressure }));
+  const bounds = key === 'editor.invalid.concentration' ? concentrationBounds() : { min: minPressure, max: maxPressure };
+  input.setCustomValidity(t(key, { param: input.dataset.param ?? '', ...bounds }));
 }
 
 onLanguageChange(() => {
@@ -904,6 +984,25 @@ export function renderInspector() {
   } else {
     el.innerHTML = simulationSettings()
       + `<div class="no-selection">${icon('pointer')}<p>${caption('editor.inspectHint')}</p></div>`;
+    const liquid = el.querySelector<HTMLSelectElement>('[data-setting=thermal_liquid_fluid]')!;
+    liquid.value = model.thermalLiquid.id;
+    liquid.onchange = () => model.setThermalLiquid(liquid.value);
+    const basis = el.querySelector<HTMLSelectElement>('[data-setting=thermal_liquid_basis]');
+    if (basis) {
+      basis.value = model.liquidBasis;
+      basis.onchange = () => {
+        const value = basis.value === 'volume' ? 'volume' : 'mass';
+        const bounds = concentrationBounds(value);
+        if (model.liquidConcentration! < bounds.min) {
+          basis.value = model.liquidBasis;
+          toast(t('editor.invalid.concentration', bounds), true);
+          return;
+        }
+        model.updateSettings({ thermal_liquid_basis: value });
+        renderInspector();
+      };
+    }
+    void previewLiquid();
     const fluid = el.querySelector<HTMLSelectElement>('[data-setting=two_phase_fluid]')!;
     fluid.value = model.twoPhaseFluid.id;
     fluid.onchange = () => model.setTwoPhaseFluid(fluid.value);
@@ -971,7 +1070,12 @@ export function renderInspector() {
       try {
         const current = model.block;
         if (input.dataset.setting || input.dataset.domainStep) editSetting(input);
-        else if (input.id === 'mesh-path' && current?.id === block?.id) {
+        else if (input.id === 'liquid-temperature') {
+          // This is a lookup only, never an initial value or simulation setting.
+          if (Number.isFinite(input.valueAsNumber)) previewTemperature = input.valueAsNumber;
+          input.value = String(previewTemperature);
+          void previewLiquid();
+        } else if (input.id === 'mesh-path' && current?.id === block?.id) {
           if (!validLibraryPath(input.value) || !/\.(obj|stl|fbx|glb)$/i.test(input.value)) {
             throw new InputError('editor.invalid.meshPath');
           }
@@ -1032,6 +1136,14 @@ function isMultiple(period: number, step: number) {
 
 function editSetting(input: HTMLInputElement) {
   const key = input.dataset.setting;
+  if (key === 'thermal_liquid_concentration') {
+    const { min, max } = concentrationBounds();
+    const value = input.valueAsNumber;
+    if (!Number.isFinite(value) || value < min || value > max) throw new InputError('editor.invalid.concentration');
+    model.updateSettings({ thermal_liquid_concentration: value });
+    void previewLiquid();
+    return;
+  }
   if (key === 'output_interval' || key === 'max_step' || key === 'rtol' || key === 'atol' ||
       key === 'gravity' || key === 'end_time') {
     const value = input.valueAsNumber;

@@ -46,7 +46,33 @@ export interface Settings {
   atol?: number;
   controller_time_step?: number;
   gravity?: number;
+  thermal_liquid_fluid?: string;
+  thermal_liquid_concentration?: number;
+  thermal_liquid_basis?: 'mass' | 'volume';
   two_phase_fluid?: string;
+}
+interface ThermalLiquid {
+  id: string;
+  source: string;
+  maxFraction?: number;
+  defaultFraction?: number;
+  volume?: boolean;
+  minVolumeFraction?: number;
+  volumeSource?: string;
+}
+export interface LiquidProperties {
+  minT: number;
+  maxT: number;
+  minPressure: number;
+  maxPressure: number;
+  density: number;
+  specific_heat: number;
+  viscosity: number;
+  kinematic_viscosity: number;
+  conductivity: number;
+  expansion: number;
+  bulk_modulus: number;
+  internal_energy: number;
 }
 export interface TwoPhaseFluid {
   id: string;
@@ -82,6 +108,7 @@ export interface Component {
 }
 export const config: {
   catalog: Component[];
+  thermalLiquidFluids: ThermalLiquid[];
   twoPhaseFluids: TwoPhaseFluid[];
   keywords: string[];
   examples: Record<string, { domain: Domain; diagram: RootDiagram; hasScreenshot: boolean }>;
@@ -92,6 +119,7 @@ export const config: {
   desktop: boolean;
 } = JSON.parse($('#config').textContent!);
 export const catalog = new Map(config.catalog.map(c => [c.type, c]));
+const liquids = new Map(config.thermalLiquidFluids.map(f => [f.id, f]));
 const fluids = new Map(config.twoPhaseFluids.map(f => [f.id, f]));
 const emptyLevel = (): Diagram => ({ version: 1, blocks: [], connections: [] });
 export const emptyDiagram = (): RootDiagram => ({ ...emptyLevel(), settings: config.settings });
@@ -191,6 +219,7 @@ class Model {
   fetchLibrary!: (path: string, name: string) => Promise<Diagram | null>;
   fetchMesh!: (path: string, file: string) => Promise<{ size: Vec; centerOffset: Vec } | null>;
   fetchExampleMeshes!: (path: string) => Promise<Record<string, string>>;
+  fetchLiquidProperties!: (temperature: number) => Promise<LiquidProperties>;
   pendingReference?: Promise<boolean>;
 
   private resolveReference<T>(request: Promise<T>, apply: (source: T) => boolean) {
@@ -287,7 +316,14 @@ class Model {
   get block() { return this.selected.size === 1 ? this.diagram.blocks.find(b => this.selected.has(b.id)) : undefined; }
   get wire() { return this.selected.size === 1 ? this.diagram.connections.find(w => this.selected.has(w.id)) : undefined; }
   get settings() { return this.root.settings; }
+  get thermalLiquid() { return liquids.get(this.settings.thermal_liquid_fluid ?? 'ConstantWater')!; }
+  get liquidConcentration() { return this.settings.thermal_liquid_concentration ?? this.thermalLiquid.defaultFraction; }
+  get liquidBasis() { return this.settings.thermal_liquid_basis ?? 'mass'; }
   get twoPhaseFluid() { return fluids.get(this.settings.two_phase_fluid ?? 'Water')!; }
+
+  usesLiquidViscosity(block: Block) {
+    return block.type === 'TLPipe' && this.thermalLiquid.id !== 'ConstantWater';
+  }
 
   initialValues(block: Block) {
     const initial = { ...catalog.get(block.type)!.initial, ...block.initial };
@@ -523,6 +559,27 @@ class Model {
     if (settings.controller_time_step === undefined) delete settings.controller_time_step;
     if (settings.domain_time_steps === undefined) delete settings.domain_time_steps;
     this.commitRoot({ ...this.root, settings }, false);
+  }
+
+  setThermalLiquid(id: string) {
+    const fluid = liquids.get(id)!;
+    if (fluid === this.thermalLiquid) return;
+    if (id !== 'ConstantWater') {
+      for (const { block, path, qualifiedName } of walk(this.root)) {
+        if (block.type !== 'TLPipe' || block.commented || path.some(b => b.commented)) continue;
+        if (block.controller?.read?.includes('viscosity') || block.controller?.write?.includes('viscosity')) {
+          toast(t('editor.invalid.pipeViscosity', { name: qualifiedName }), true);
+          this.onChange();
+          return;
+        }
+      }
+    }
+    const settings = { ...this.settings, thermal_liquid_fluid: id };
+    delete settings.thermal_liquid_concentration;
+    delete settings.thermal_liquid_basis;
+    if (fluid.defaultFraction !== undefined) settings.thermal_liquid_concentration = fluid.defaultFraction;
+    if (fluid.volume) settings.thermal_liquid_basis = 'mass';
+    this.commitRoot({ ...this.root, settings });
   }
 
   setTwoPhaseFluid(id: string) {

@@ -134,17 +134,24 @@ $$
 
 温度は、[Modelica.Fluid の端子](../../appendix/ModelicaStandardLibrary/Modelica/Fluid/Interfaces.mo)と[容積の熱収支](../../appendix/ModelicaStandardLibrary/Modelica/Fluid/Vessels.mo)に沿って流れの向きで決めます。[OpenModelica の actualStream の例](../../appendix/OpenModelica/testsuite/flattening/modelica/streams/ActualStreamMul1.mo)と同様に、流入時は上流から来る液体の温度、流出時は部品が送り出す液体の温度を使います。
 
-- 合流点では流れ込む各流れの温度を体積流量の絶対値で重み付けして平均します。分岐する水は同じ混合温度で出ていきます。
-- リザーバーは設定温度で、配管と混合タンクは内部温度で水を送り出します。蓄熱しない部品は上流の水温をそのまま下流に渡します。
-- 端子のエンタルピー流量は $H=\rho c_p q (T_{\mathrm{stream}}-273.15)$ [W] です。流量が 0 の端子では熱輸送も 0 です。温度を決める流入も蓄熱もない接続点の表示には 293.15 K を基準に使います。
+[液体と濃度](../guides/thermal-liquid.md#液体の選択)を選ぶと、温度 $T$ における体積熱容量 $C_v(T)$ [J/(m³·K)] と、0 ℃ を基準にした単位体積あたりの顕熱 $E(T)$ [J/m³] を次のように求めます。$c_p$ は質量あたりの定圧比熱です。
+
+$$
+C_v(T)=\rho(T)c_p(T),\qquad E(T)=\int_{273.15}^{T}C_v(\theta)\,d\theta,\qquad H_i=q_iE(T_i).
+$$
+
+- [物性計算](../../src/python_modelica/blocks/thermal_liquid_properties.py)では、表の節点で $C_v$ を計算し、節点間を線形補間します。補間した曲線を区間ごとに積分し、同じ積分式を逆に解いて温度を復元します。水の物性表の下端 273.16 K と基準温度の間の 0.01 K は下端の値を使います。粘度の補間には対数を使います。
+- 既定の水では $C_v=1000\times4180$ が一定です。配管の粘度は `viscosity` で決まります。温度依存の液体では各積分段で管内温度から $\mu(T)$ を求めて流量を決定します。
+- リザーバーは設定温度、配管と混合タンクは内部温度の液体を送り出します。蓄熱しない部品は上流の液温をそのまま下流に渡します。
+- 合流時は流入側の $E(T_i)$ を $|q_i|$ で加重平均し、その値から混合温度を求めます。全端子で $\sum_i H_i=0$ となり、体積熱容量が一定なら温度の加重平均と一致します。流量が 0 の端子では $H_i=0$ です。温度を決める流入も蓄熱もない接続点では 293.15 K を基準にします。
 
 配管と混合タンクは、容積 $V$ 内の温度 $T$ を一様として次式を積分します。熱端子から液体に入る熱流を正とし、配管と熱端子が未接続の混合タンクでは $Q_{\mathrm{flow}}=0$ です。
 
 $$
-\rho c_p V \frac{dT}{dt} = H_A + H_B + Q_{\mathrm{flow}}
+C_v(T) V \frac{dT}{dt} = H_A + H_B + Q_{\mathrm{flow}}
 $$
 
-[部品式と接続式](../../src/python_modelica/templates/thermal_liquid_network.py.jinja)から圧力と流量を求め、積分の各段で[混合温度](../../src/python_modelica/blocks/thermal_liquid.py)を解きます。水の密度は $\rho=1000$ kg/m³、比熱は $c_p=4180$ J/(kg·K) です。
+[部品式と接続式](../../src/python_modelica/templates/thermal_liquid_network.py.jinja)から圧力と流量を求め、積分の各段で[混合温度](../../src/python_modelica/blocks/thermal_liquid.py)を解きます。圧力と温度を独立な状態量として圧縮仕事を解くモデルではありません。水と燃料の HEOS 物性は標準大気圧と飽和圧力の高い方で評価し、実際の端子の絶対圧力 $p+101325$ [Pa] は適用範囲の判定に使います。
 
 ### 二相流体端子
 

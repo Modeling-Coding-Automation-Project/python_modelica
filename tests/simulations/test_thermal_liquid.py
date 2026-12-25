@@ -1,4 +1,4 @@
-"""Pressure, flow, mixing, thermal storage and heat exchange of liquid water."""
+"""Pressure, flow, mixing, thermal storage and heat exchange of thermal liquids."""
 
 from math import pi
 
@@ -6,7 +6,9 @@ import numpy as np
 from numpy.testing import assert_allclose
 import pytest
 
-from src.python_modelica.simulations.runner import run
+from src.python_modelica import ProjectStore
+from src.python_modelica.blocks.thermal_liquid_properties import get_fluid
+from src.python_modelica.simulations.runner import _load_simulator, run
 from src.python_modelica.simulations.settings import SimulationSettings
 from tests.support.circuits import circuit
 from tests.support.models import generate, load_model, solve
@@ -123,3 +125,91 @@ def test_temperature_clamp_supplies_or_removes_the_advected_heat(tmp_path):
     assert_allclose(y["TLTank1_TB"], 310)
     assert_allclose(y["TLTank1_Q_flow"], -418*30)
     assert_allclose(y["TLTank1_HA"] + y["TLTank1_HB"], -y["TLTank1_Q_flow"])
+
+
+@pytest.mark.parametrize("name, concentration", [("Water", None), ("EthyleneGlycol", .3)])
+def test_pipe_viscosity_follows_the_current_temperature_in_a_pressure_network(tmp_path, name, concentration):
+    data = circuit("TLRes1", "TLPipe1", "TLValve1", "TLRes2", wires=[
+        ("TLRes1.A", "TLPipe1.A"), ("TLPipe1.B", "TLValve1.A"), ("TLValve1.B", "TLRes2.A")])
+    source, pipe, valve, sink = data["blocks"]
+    source["parameters"].update(pressure=100, temperature=343.15)
+    sink["parameters"]["pressure"] = 0
+    pipe["parameters"]["viscosity"] = .05  # Manual viscosity only applies to constant water.
+    valve["parameters"]["R"] = 1e6
+    if concentration is not None:
+        data["settings"]["thermal_liquid_concentration"] = concentration
+    _, y = simulate(tmp_path, data, thermal_liquid_fluid=name, end_time=1)
+    fluid = get_fluid(name, concentration)
+    mu = fluid.viscosity(y["TLPipe1_T"])
+    flow = 100 / (128 * mu / (pi * .01**4) + 1e6)
+    assert flow[-1] > flow[0]
+    assert_allclose(y["TLPipe1_qA"], flow)
+    assert_allclose(y["TLValve1_pA"], 1e6 * flow)
+    assert_allclose(y["TLPipe1_HA"], flow * fluid.energy(343.15))
+    assert_allclose(y["TLPipe1_HB"], -flow * fluid.energy(y["TLPipe1_T"]))
+
+
+def test_junction_and_tank_conserve_integrated_volumetric_heat_capacity(tmp_path):
+    data = circuit("TLRes1", "TLFlow1", "TLRes2", "TLR1", "TLTank1", "TLRes3", wires=[
+        ("TLRes1.A", "TLFlow1.A"), ("TLRes2.A", "TLR1.A"), ("TLFlow1.B", "TLTank1.A"),
+        ("TLR1.B", "TLTank1.A"), ("TLTank1.B", "TLRes3.A")])
+    hot, source, cold, _, tank, drain = data["blocks"]
+    hot["parameters"]["temperature"] = 343.15
+    source["parameters"]["flowRate"] = .0003
+    cold["parameters"]["temperature"] = 283.15
+    tank["initial"] = {"T": 293.15}
+    drain["parameters"]["pressure"] = 0
+    t, y = simulate(tmp_path, data, solver="rk45", end_time=.5, thermal_liquid_fluid="EthyleneGlycol",
+                    thermal_liquid_concentration=.3, thermal_liquid_basis="volume")
+    fluid = get_fluid("EthyleneGlycol", .3, "volume")
+    inlet = .75 * fluid.energy(343.15) + .25 * fluid.energy(283.15)
+    assert abs(fluid.temperature(inlet) - 328.15) > .001
+    assert_allclose(y["TLTank1_TA"], fluid.temperature(inlet))
+    assert_allclose(y["TLTank1_HA"] + y["TLFlow1_HB"] + y["TLR1_HB"], 0, atol=1e-8)
+    expected = inlet + (fluid.energy(293.15) - inlet) * np.exp(-.4*t)
+    assert_allclose(fluid.energy(y["TLTank1_T"]), expected)
+
+
+def test_heater_increases_tank_energy_with_no_flow(tmp_path):
+    data = circuit("TLTank1", "Qsrc1", "Tref1", wires=[
+        ("Qsrc1.p", "Tref1.p"), ("Qsrc1.n", "TLTank1.heatPort")])
+    data["blocks"][1]["parameters"]["Q0"] = 50000
+    t, y = simulate(tmp_path, data, thermal_liquid_fluid="Water", end_time=1)
+    fluid = get_fluid("Water")
+    assert_allclose(.001 * (fluid.energy(y["TLTank1_T"]) - fluid.energy(293.15)), 50000 * t, atol=1e-6)
+    assert_allclose(y["TLTank1_Q_flow"], 50000)
+
+
+def test_hot_water_must_remain_liquid_after_the_pressure_drop(tmp_path):
+    data = circuit("TLRes1", "TLR1", "TLRes2", wires=[
+        ("TLRes1.A", "TLR1.A"), ("TLR1.B", "TLRes2.A")])
+    data["settings"].update(thermal_liquid_fluid="Water", end_time=0)
+    # Both reservoir settings are valid separately. Water at 380 K is
+    # liquid at 301325 Pa, but cannot remain liquid at the downstream port.
+    data["blocks"][0]["parameters"].update(pressure=200000, temperature=380)
+    data["blocks"][2]["parameters"]["pressure"] = 0
+    model = load_model(tmp_path, data)
+    with pytest.raises(ValueError, match="101325"):
+        solve(model, SimulationSettings(**data["settings"]))
+    with pytest.raises(ValueError, match="101325"):
+        run(tmp_path / "project")
+
+
+def test_saved_fluid_change_rebuilds_the_kernel_without_affecting_a_running_model(tmp_path):
+    data = circuit("TLRes1", "TLPipe1", "TLRes2", wires=[
+        ("TLRes1.A", "TLPipe1.A"), ("TLPipe1.B", "TLRes2.A")])
+    data["blocks"][0]["parameters"]["pressure"] = 100
+    data["blocks"][2]["parameters"]["pressure"] = 0
+    data["settings"].update(thermal_liquid_fluid="EthyleneGlycol", thermal_liquid_concentration=.1)
+    store = ProjectStore(tmp_path)
+    saved = store.create("", "project", data)
+    folder = tmp_path / "project"
+    first = _load_simulator(folder)
+    data["settings"]["thermal_liquid_concentration"] = .5
+    store.save(**saved)
+    second = _load_simulator(folder)
+    assert first.TLPipe1_qA > second.TLPipe1_qA
+    for sim, fraction in ((first, .1), (second, .5)):
+        sim.step()
+        mu = get_fluid("EthyleneGlycol", fraction).viscosity(293.15)
+        assert_allclose(sim.TLPipe1_qA, 100*pi*.01**4 / (128*mu))

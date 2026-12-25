@@ -16,6 +16,7 @@ from werkzeug.serving import make_server
 
 from .editor import EditorBridge, create_editor_blueprint
 from .blocks.refrigerants import fluid_options
+from .blocks import thermal_liquid_properties
 from .blocks.electrical import CATALOG, KEYWORDS, PORT, SUBSYSTEM, validate_diagram
 from .i18n import COOKIE, DEFAULT, current_language, language, messages, tr
 from .libraries import load_diagram
@@ -23,6 +24,7 @@ from .mechanism import create_mechanism_blueprint
 from .projects import DesktopProjectStore, MAX_DIAGRAM_BYTES, ProjectStore, create_projects_blueprint
 from .simulations.results import create_results_blueprint
 from .simulations.settings import DEFAULT_SETTINGS
+from .validation import check_fields, check_number
 
 HERE = Path(__file__).resolve().parent
 DEFAULT_ROOT = HERE.parents[1] / "work"
@@ -122,9 +124,25 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
         return render_template("index.html", config={
             "catalog": [*CATALOG, PORT, SUBSYSTEM], "keywords": sorted(KEYWORDS),
             "twoPhaseFluids": fluid_options(),
+            "thermalLiquidFluids": thermal_liquid_properties.fluid_options(),
             "examples": examples, "settings": DEFAULT_SETTINGS, "maxBytes": MAX_DIAGRAM_BYTES,
             "viewerPort": viewer_port, "mechanismPort": mechanism_port, "desktop": desktop,
         })
+
+    @app.post("/api/thermal-liquid/properties")
+    def thermal_liquid_preview():
+        try:
+            data = check_fields(request.get_json(silent=True), {"fluid", "temperature"},
+                                tr("server.settings"), optional={"concentration", "basis"})
+            if "concentration" in data:
+                check_number(data["concentration"], tr("server.thermalLiquidFraction"))
+            if data["fluid"] == "ConstantWater":
+                raise ValueError(tr("server.thermalLiquidFluid"))
+            fluid = thermal_liquid_properties.get_fluid(
+                data["fluid"], data.get("concentration"), data.get("basis", "mass"))
+            return fluid.properties(data["temperature"])
+        except ValueError as error:
+            return {"error": str(error)}, 400
 
     @app.post("/api/validate")
     def validate():

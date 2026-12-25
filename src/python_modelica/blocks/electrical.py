@@ -660,6 +660,12 @@ def _validate_connections(connections, block_pins, used_ids):
 def validate_diagram(data: object) -> dict:
     """Return a validated diagram unchanged, or raise ValueError."""
     _validate_level(data, set(), root=True)
+    if data["settings"].get("thermal_liquid_fluid", "ConstantWater") != "ConstantWater":
+        for block in physical_blocks(data):
+            if block["type"] == "TLPipe" and any(
+                "viscosity" in keys for keys in block.get("controller", {}).values()
+            ):
+                raise ValueError(tr("server.thermalLiquidViscosity", name=block["name"]))
     if any("diagram" in b for b in data["blocks"]):
         # Imported diagrams may include several expanded copies of one definition.
         split_diagram(data)
