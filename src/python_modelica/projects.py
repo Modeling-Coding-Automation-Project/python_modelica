@@ -541,7 +541,7 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
     @api.get("/projects/example-meshes")
     def example_meshes():
         path = request.args.get("path")
-        paths = example_mesh_paths(None if path == "" else store._directory(path))
+        paths = example_mesh_paths(None if path == "" else store._directory(path), request.args.get("example"))
         preload(path, paths.values(), bundled=True)
         return paths, 200, {"Cache-Control": "no-store"}
 

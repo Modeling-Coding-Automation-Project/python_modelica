@@ -1,5 +1,6 @@
 """Project-local Body geometry in metres, with the model's frame origin preserved."""
 
+from collections import OrderedDict
 from dataclasses import dataclass
 from functools import cached_property, lru_cache
 import gzip
@@ -16,8 +17,13 @@ from .i18n import tr
 from .libraries import check_library_name
 
 _EXAMPLES = Path(__file__).resolve().parent / "examples"
-_EXPORTS = Path("Quadcopter_3D_model/Exports")
+_EXPORTS = {
+    "multicopter": Path("Quadcopter_3D_model/Exports"),
+    "excavator": Path("Excavator_3D_model/FBX"),
+}
 _MAX_BYTES = 64 * 1024 * 1024
+_CACHE_ENTRIES = 64
+_CACHE_BYTES = 128 * 1024 * 1024
 _EXTENSIONS = {".obj", ".stl", ".fbx", ".glb"}
 
 
@@ -42,11 +48,14 @@ def _local(folder: Path, key: Path) -> Path:
     return path
 
 
-def example_mesh_paths(folder: Path | None) -> dict[str, str]:
-    """Keep the aircraft and its four blades together without replacing local files."""
-    assets = list((_EXAMPLES / _EXPORTS).glob("*.fbx"))
+def example_mesh_paths(folder: Path | None, example: str) -> dict[str, str]:
+    """Keep a complete assembly together without replacing local files."""
+    if example not in _EXPORTS:
+        raise ValueError(tr("server.meshPath"))
+    exports = _EXPORTS[example]
+    assets = list((_EXAMPLES / exports).glob("*.fbx"))
     for index in count(1):
-        directory = _EXPORTS if index == 1 else _EXPORTS.with_name(f"Exports_{index}")
+        directory = exports if index == 1 else exports.with_name(f"{exports.name}_{index}")
         for asset in assets:
             if folder is None:
                 continue
@@ -55,7 +64,7 @@ def example_mesh_paths(folder: Path | None) -> dict[str, str]:
                                    or local.read_bytes() != asset.read_bytes()):
                 break
         else:
-            return {f"./{_EXPORTS.as_posix()}/{asset.name}": f"./{directory.as_posix()}/{asset.name}"
+            return {f"./{exports.as_posix()}/{asset.name}": f"./{directory.as_posix()}/{asset.name}"
                     for asset in assets}
 
 
@@ -67,10 +76,13 @@ def mesh_file(folder: Path | None, name: str, *, source=None, bundled=False) -> 
             path = _local(base, key)
             if path.exists():
                 return path
-    if bundled and key.parent.parent == _EXPORTS.parent and re.fullmatch(r"Exports(?:_[0-9]+)?", key.parent.name):
-        path = _local(_EXAMPLES, _EXPORTS / key.name)
-        if path.exists():
-            return path
+    if bundled:
+        # A local collision can have added a numeric suffix to the export folder.
+        directory = Path(re.sub(r"_[0-9]+$", "", key.parent.as_posix()))
+        if directory in _EXPORTS.values():
+            path = _local(_EXAMPLES, directory / key.name)
+            if path.exists():
+                return path
     if folder is None:
         return None
     raise ValueError(tr("server.meshMissing", name=name))
@@ -148,16 +160,36 @@ def mesh_version(path: Path):
     return material, tuple(stamps)
 
 
-@lru_cache(maxsize=16)
+@lru_cache(maxsize=_CACHE_ENTRIES)
 def _mesh_lock(path: Path):
-    # lru_cache alone permits concurrent misses for the same file.
+    # A viewer can request an asset while the editor is still preparing it.
     return Lock()
+
+
+# A viewer loads all parts of an assembly for the scene, then requests each
+# one's vertices. Bound the cache by decoded size as well as number of parts.
+_cache: OrderedDict[Path, tuple[tuple, Mesh]] = OrderedDict()
+_cache_lock = Lock()
 
 
 def load_mesh(path: Path) -> Mesh:
     try:
         with _mesh_lock(path):
-            return _read_mesh(path, *mesh_version(path))
+            material, stamps = mesh_version(path)
+            with _cache_lock:
+                hit = _cache.get(path)
+                if hit and hit[0] == stamps:
+                    _cache.move_to_end(path)
+                    return hit[1]
+            mesh = _read_mesh(path, material, stamps)
+            with _cache_lock:
+                _cache[path] = stamps, mesh
+                _cache.move_to_end(path)
+                size = sum(len(item.vertices) for _, item in _cache.values())
+                while size > _CACHE_BYTES or len(_cache) > _CACHE_ENTRIES:
+                    _, (_, evicted) = _cache.popitem(last=False)
+                    size -= len(evicted.vertices)
+            return mesh
     except ImportError as error:
         raise ValueError(tr("server.meshDependency")) from error
     except (OSError, ValueError, RuntimeError, IndexError, OverflowError, TypeError, FloatingPointError) as error:
@@ -208,7 +240,6 @@ def _import(path, material):
     return assimp.import_file(str(path), flags)
 
 
-@lru_cache(maxsize=8)
 def _read_mesh(path, material, stamps):
     from .simulations.contact_geometry import mesh_support_points
 

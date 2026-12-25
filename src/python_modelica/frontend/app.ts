@@ -5,7 +5,7 @@ import { connectNearest } from './connect-nearest.js';
 import { openExamples } from './examples.js';
 import { Files } from './files.js';
 import { onLanguageChange, t } from './i18n.js';
-import { config, Diagram, model, RootDiagram, walk } from './model.js';
+import { config, Diagram, model, walk } from './model.js';
 import { initPanels, renderInspector, renderLevel, setPanelVisible, tabProperty } from './panels.js';
 import { groupSelection } from './subsystems.js';
 import { isDark, setTheme } from './theme.js';
@@ -117,11 +117,11 @@ function showMenu(button: HTMLElement) {
   menu.hidden = false;
 }
 
-function insertExample(diagram: RootDiagram) {
+function insertExample(name: string) {
   if (dialog.open) return;
   async function insert() {
     view.cancel();
-    if (!await model.insertExample(diagram)) return;
+    if (!await model.insertExample(name)) return;
     view.fit(true);
     $('#canvas').focus();
   }

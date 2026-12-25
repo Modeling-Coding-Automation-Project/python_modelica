@@ -1,5 +1,6 @@
 """Body file boundaries, SI conversion and mesh transport to the 3D viewer."""
 
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
 import gzip
 from queue import Queue
@@ -213,3 +214,16 @@ def test_failed_mesh_save_preserves_previous_revision(tmp_path):
     with pytest.raises(ValueError):
         store.create("", "missing", imported("./missing.fbx"))
     assert not (tmp_path / "missing").exists()
+
+
+def test_mesh_cache_evicts_by_decoded_vertex_bytes(tmp_path, monkeypatch):
+    monkeypatch.setattr(meshes, "_cache", OrderedDict())
+    paths = [tmp_path / f"{i}.obj" for i in range(3)]
+    for path in paths:
+        path.write_text("v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")
+    first, second = map(load_mesh, paths[:2])
+    monkeypatch.setattr(meshes, "_CACHE_BYTES", 2 * len(first.vertices))
+    assert load_mesh(paths[0]) is first
+    load_mesh(paths[2])
+    assert load_mesh(paths[0]) is first
+    assert load_mesh(paths[1]) is not second

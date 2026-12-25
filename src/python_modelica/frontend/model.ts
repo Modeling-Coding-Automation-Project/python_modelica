@@ -249,7 +249,7 @@ class Model {
   get parent() { return this.trail.at(-2)?.diagram ?? this.root; }
   fetchLibrary!: (path: string, name: string) => Promise<Diagram | null>;
   fetchMesh!: (path: string, file: string) => Promise<{ size: Vec; centerOffset: Vec } | null>;
-  fetchExampleMeshes!: (path: string) => Promise<Record<string, string>>;
+  fetchExampleMeshes!: (path: string, example: string) => Promise<Record<string, string>>;
   fetchLiquidProperties!: (temperature: number) => Promise<LiquidProperties>;
   fetchIsothermalProperties!: (pressure: number) => Promise<IsothermalProperties>;
   pendingReference?: Promise<boolean>;
@@ -403,8 +403,8 @@ class Model {
     this.onChange();
   }
 
-  insertExample(diagram: RootDiagram) {
-    const { camera, ...example } = structuredClone(diagram);
+  insertExample(name: string) {
+    const { camera, ...example } = structuredClone(config.examples[name].diagram);
     const meshes = [...walk(example)].filter(({ block }) => block.mesh);
     const insert = (paths: Record<string, string>) => {
       for (const { block } of meshes) {
@@ -419,11 +419,11 @@ class Model {
       this.replaceWithHistory(example);
       return true;
     };
-    if (this.path && meshes.length) return this.resolveReference(this.fetchExampleMeshes(this.path), insert);
+    if (this.path && meshes.length) return this.resolveReference(this.fetchExampleMeshes(this.path, name), insert);
     insert({});
     // An unsaved example has no local name conflicts. Prepare the bundled
     // files without making insertion or the next edit wait for the server.
-    if (meshes.length) void this.fetchExampleMeshes('').catch(() => {});
+    if (meshes.length) void this.fetchExampleMeshes('', name).catch(() => {});
     return true;
   }
 

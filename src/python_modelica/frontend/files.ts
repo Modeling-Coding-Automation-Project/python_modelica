@@ -105,7 +105,7 @@ export class Files {
       return result.diagram;
     };
     model.fetchMesh = (path, file) => api('projects/mesh?' + new URLSearchParams({ path, file }));
-    model.fetchExampleMeshes = path => api('projects/example-meshes?' + new URLSearchParams({ path }));
+    model.fetchExampleMeshes = (path, example) => api('projects/example-meshes?' + new URLSearchParams({ path, example }));
     // The inspector shows this preview on every deselection, even for non-liquid projects.
     let preview: { key: string; result: Promise<IsothermalProperties> } | undefined;
     model.fetchIsothermalProperties = pressure => {

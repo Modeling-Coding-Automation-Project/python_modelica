@@ -1,0 +1,4343 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "id": "PowerUnit",
+      "name": "PowerUnit",
+      "type": "Subsystem",
+      "x": -590,
+      "y": 310,
+      "rotation": 0,
+      "parameters": {},
+      "width": 200,
+      "height": 140,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {
+            "id": "PowerUnit_T",
+            "name": "T",
+            "type": "Port",
+            "x": 530,
+            "y": -50,
+            "rotation": 0,
+            "parameters": {},
+            "domain": "isothermalLiquid"
+          },
+          {
+            "id": "PowerUnit_P",
+            "name": "P",
+            "type": "Port",
+            "x": 530,
+            "y": 230,
+            "rotation": 0,
+            "parameters": {},
+            "domain": "isothermalLiquid"
+          },
+          {
+            "id": "PowerUnit_Engine",
+            "name": "Engine",
+            "type": "AngularVelocitySource",
+            "x": -490,
+            "y": 0,
+            "rotation": 270,
+            "parameters": {
+              "w0": 209.43951023931953
+            }
+          },
+          {
+            "id": "PowerUnit_Housing",
+            "name": "Housing",
+            "type": "RotationalReference",
+            "x": -220,
+            "y": -300,
+            "rotation": 0,
+            "parameters": {}
+          },
+          {
+            "id": "PowerUnit_Pump",
+            "name": "Pump",
+            "type": "PCLSPumpSignalControlled",
+            "x": -220,
+            "y": 90,
+            "rotation": 0,
+            "parameters": {
+              "Dmin": 3e-05,
+              "Dmax": 0.000525,
+              "p_margin": 4000000.0,
+              "p_meas": 29000000.0,
+              "leakage": 3.1e-11,
+              "d": 0.02
+            }
+          },
+          {
+            "id": "PowerUnit_Sump",
+            "name": "Sump",
+            "type": "Tank",
+            "x": 110,
+            "y": -250,
+            "rotation": 0,
+            "parameters": {
+              "pressure": 500000
+            }
+          },
+          {
+            "id": "PowerUnit_Manifold",
+            "name": "Manifold",
+            "type": "VolumeClosed",
+            "x": 110,
+            "y": 380,
+            "rotation": 90,
+            "parameters": {
+              "V": 0.045,
+              "wallCompliance": 3e-09
+            },
+            "initial": {
+              "pA": 32990000.0
+            }
+          },
+          {
+            "id": "PowerUnit_Relief",
+            "name": "Relief",
+            "type": "ReliefValve",
+            "x": 290,
+            "y": 90,
+            "rotation": 270,
+            "parameters": {
+              "q_nom": 0.022,
+              "dp_open": 35000000.0,
+              "dp_crack": 34000000.0
+            }
+          }
+        ],
+        "connections": [
+          {
+            "id": "PowerUnit_wire1",
+            "from": {
+              "block": "PowerUnit_Engine",
+              "pin": "p"
+            },
+            "to": {
+              "block": "PowerUnit_Pump",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": -490,
+                "y": 90
+              }
+            ]
+          },
+          {
+            "id": "PowerUnit_wire2",
+            "from": {
+              "block": "PowerUnit_Engine",
+              "pin": "n"
+            },
+            "to": {
+              "block": "PowerUnit_Pump",
+              "pin": "n"
+            },
+            "points": [
+              {
+                "x": -490,
+                "y": -160
+              },
+              {
+                "x": -40,
+                "y": -160
+              },
+              {
+                "x": -40,
+                "y": 90
+              }
+            ]
+          },
+          {
+            "id": "PowerUnit_wire3",
+            "from": {
+              "block": "PowerUnit_Engine",
+              "pin": "n"
+            },
+            "to": {
+              "block": "PowerUnit_Housing",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": -490,
+                "y": -160
+              },
+              {
+                "x": -220,
+                "y": -160
+              }
+            ]
+          },
+          {
+            "id": "PowerUnit_wire4",
+            "from": {
+              "block": "PowerUnit_Pump",
+              "pin": "B"
+            },
+            "to": {
+              "block": "PowerUnit_Sump",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": -220,
+                "y": -50
+              },
+              {
+                "x": 110,
+                "y": -50
+              }
+            ]
+          },
+          {
+            "id": "PowerUnit_wire5",
+            "from": {
+              "block": "PowerUnit_Sump",
+              "pin": "A"
+            },
+            "to": {
+              "block": "PowerUnit_Relief",
+              "pin": "B"
+            },
+            "points": [
+              {
+                "x": 110,
+                "y": -50
+              },
+              {
+                "x": 290,
+                "y": -50
+              }
+            ]
+          },
+          {
+            "id": "PowerUnit_wire6",
+            "from": {
+              "block": "PowerUnit_Pump",
+              "pin": "A"
+            },
+            "to": {
+              "block": "PowerUnit_Manifold",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": -220,
+                "y": 230
+              },
+              {
+                "x": 110,
+                "y": 230
+              }
+            ]
+          },
+          {
+            "id": "PowerUnit_wire7",
+            "from": {
+              "block": "PowerUnit_Manifold",
+              "pin": "A"
+            },
+            "to": {
+              "block": "PowerUnit_Relief",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": 110,
+                "y": 230
+              },
+              {
+                "x": 290,
+                "y": 230
+              }
+            ]
+          },
+          {
+            "id": "PowerUnit_wire8",
+            "from": {
+              "block": "PowerUnit_Relief",
+              "pin": "A"
+            },
+            "to": {
+              "block": "PowerUnit_P",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 290,
+                "y": 230
+              }
+            ]
+          },
+          {
+            "id": "PowerUnit_wire9",
+            "from": {
+              "block": "PowerUnit_Relief",
+              "pin": "B"
+            },
+            "to": {
+              "block": "PowerUnit_T",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 290,
+                "y": -50
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "Chassis",
+      "name": "Chassis",
+      "type": "Subsystem",
+      "x": -630,
+      "y": -25,
+      "rotation": 0,
+      "parameters": {},
+      "width": 180,
+      "height": 100,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {
+            "id": "Chassis_Slew",
+            "name": "Slew",
+            "type": "Port",
+            "x": 480,
+            "y": 0,
+            "rotation": 0,
+            "parameters": {},
+            "domain": "multibody"
+          },
+          {
+            "id": "Chassis_Stand",
+            "name": "Stand",
+            "type": "Fixed",
+            "x": -510,
+            "y": 0,
+            "rotation": 0,
+            "parameters": {}
+          },
+          {
+            "id": "Chassis_Carbody",
+            "name": "Carbody",
+            "type": "Body",
+            "x": -310,
+            "y": 200,
+            "rotation": 90,
+            "parameters": {
+              "m": 79411.733,
+              "r_CM_x": -0.0,
+              "r_CM_y": -0.0,
+              "r_CM_z": 1.039064,
+              "I_11": 71369.757284,
+              "I_22": 73549.473812,
+              "I_33": 127514.857917,
+              "I_21": 0.000433,
+              "I_31": -1.9e-05,
+              "I_32": -2.6e-05,
+              "shape": 3,
+              "lengthX": 3.620000123977661,
+              "lengthY": 3.390000104904175,
+              "lengthZ": 1.0965000092983246,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/01_Carbody.fbx"
+          },
+          {
+            "id": "Chassis_Ring",
+            "name": "Ring",
+            "type": "FixedTranslation",
+            "x": 250,
+            "y": 0,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": 0.0,
+              "offset_y": 0.0,
+              "offset_z": 1.5099999905
+            }
+          },
+          {
+            "id": "Chassis_Axle1",
+            "name": "Axle1",
+            "type": "FixedTranslation",
+            "x": -310,
+            "y": -150,
+            "rotation": 270,
+            "parameters": {
+              "offset_x": 0.0,
+              "offset_y": 1.8500000238,
+              "offset_z": 0.6200000048
+            }
+          },
+          {
+            "id": "Chassis_Track_L",
+            "name": "Track_L",
+            "type": "Body",
+            "x": -310,
+            "y": -350,
+            "rotation": 270,
+            "parameters": {
+              "m": 30000.0,
+              "r_CM_x": -0.067723,
+              "r_CM_y": 0.012598,
+              "r_CM_z": -0.043613,
+              "I_11": 7715.734122,
+              "I_22": 119676.458327,
+              "I_33": 118147.300089,
+              "I_21": -25.60403,
+              "I_31": 89.521759,
+              "I_32": -46.554265,
+              "shape": 3,
+              "lengthX": 6.502474308013916,
+              "lengthY": 1.1000007390975952,
+              "lengthZ": 1.2441530227661133,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/02_Track_L.fbx"
+          },
+          {
+            "id": "Chassis_Axle2",
+            "name": "Axle2",
+            "type": "FixedTranslation",
+            "x": 50,
+            "y": -150,
+            "rotation": 270,
+            "parameters": {
+              "offset_x": 0.0,
+              "offset_y": -1.8500000238,
+              "offset_z": 0.6200000048
+            }
+          },
+          {
+            "id": "Chassis_Track_R",
+            "name": "Track_R",
+            "type": "Body",
+            "x": 50,
+            "y": -350,
+            "rotation": 270,
+            "parameters": {
+              "m": 30000.0,
+              "r_CM_x": -0.067723,
+              "r_CM_y": -0.012598,
+              "r_CM_z": -0.043613,
+              "I_11": 7715.734147,
+              "I_22": 119676.458478,
+              "I_33": 118147.300254,
+              "I_21": 25.585156,
+              "I_31": 89.521767,
+              "I_32": 46.55155,
+              "shape": 3,
+              "lengthX": 6.502474308013916,
+              "lengthY": 1.1000007390975952,
+              "lengthZ": 1.2441530227661133,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/03_Track_R.fbx"
+          }
+        ],
+        "connections": [
+          {
+            "id": "Chassis_wire1",
+            "from": {
+              "block": "Chassis_Stand",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Chassis_Ring",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -310,
+                "y": 0
+              }
+            ]
+          },
+          {
+            "id": "Chassis_wire2",
+            "from": {
+              "block": "Chassis_Stand",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Chassis_Carbody",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -310,
+                "y": 0
+              }
+            ]
+          },
+          {
+            "id": "Chassis_wire3",
+            "from": {
+              "block": "Chassis_Ring",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Chassis_Slew",
+              "pin": "p"
+            }
+          },
+          {
+            "id": "Chassis_wire4",
+            "from": {
+              "block": "Chassis_Stand",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Chassis_Axle1",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -310,
+                "y": 0
+              }
+            ]
+          },
+          {
+            "id": "Chassis_wire5",
+            "from": {
+              "block": "Chassis_Axle1",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Chassis_Track_L",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "id": "Chassis_wire6",
+            "from": {
+              "block": "Chassis_Stand",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Chassis_Axle2",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 50,
+                "y": 0
+              }
+            ]
+          },
+          {
+            "id": "Chassis_wire7",
+            "from": {
+              "block": "Chassis_Axle2",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Chassis_Track_R",
+              "pin": "frame_a"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "Swing",
+      "name": "Swing",
+      "type": "Subsystem",
+      "x": -320,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {},
+      "width": 200,
+      "height": 130,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {
+            "id": "Swing_T",
+            "name": "T",
+            "type": "Port",
+            "x": -130,
+            "y": 870,
+            "rotation": 90,
+            "parameters": {},
+            "domain": "isothermalLiquid"
+          },
+          {
+            "id": "Swing_P",
+            "name": "P",
+            "type": "Port",
+            "x": 130,
+            "y": 870,
+            "rotation": 90,
+            "parameters": {},
+            "domain": "isothermalLiquid"
+          },
+          {
+            "id": "Swing_Base",
+            "name": "Base",
+            "type": "Port",
+            "x": -570,
+            "y": -270,
+            "rotation": 180,
+            "parameters": {},
+            "domain": "multibody"
+          },
+          {
+            "id": "Swing_Tip",
+            "name": "Tip",
+            "type": "Port",
+            "x": 560,
+            "y": -270,
+            "rotation": 0,
+            "parameters": {},
+            "domain": "multibody"
+          },
+          {
+            "id": "Swing_Valve",
+            "name": "Valve",
+            "type": "V4_3CC",
+            "x": 0,
+            "y": 640,
+            "rotation": 180,
+            "parameters": {
+              "q_nom": 0.005,
+              "dp_nom": 15000000.0,
+              "control": 0,
+              "timeConstant": 0.06
+            },
+            "controller": {
+              "write": [
+                "control"
+              ]
+            }
+          },
+          {
+            "id": "Swing_Motor",
+            "name": "Motor",
+            "type": "HydraulicMotor",
+            "x": 0,
+            "y": 0,
+            "rotation": 180,
+            "parameters": {
+              "Dconst": 0.0486,
+              "leakage": 1.2e-11,
+              "d": 92000
+            }
+          },
+          {
+            "id": "Swing_Axis",
+            "name": "Axis",
+            "type": "RotationalMultibodyInterface",
+            "x": 0,
+            "y": -240,
+            "rotation": 270,
+            "parameters": {
+              "nx": 0,
+              "ny": 0,
+              "nz": 1,
+              "timeConstant": 0,
+              "delaySteps": 0
+            },
+            "controller": {
+              "read": [
+                "phi",
+                "w"
+              ]
+            }
+          },
+          {
+            "id": "Swing_Housing",
+            "name": "Housing",
+            "type": "RotationalReference",
+            "x": -380,
+            "y": -210,
+            "rotation": 270,
+            "parameters": {}
+          },
+          {
+            "id": "Swing_LineA",
+            "name": "LineA",
+            "type": "VolumeClosed",
+            "x": 440,
+            "y": 510,
+            "rotation": 0,
+            "parameters": {
+              "V": 0.008,
+              "wallCompliance": 1.9e-09
+            },
+            "initial": {
+              "pA": 16600000.0
+            }
+          },
+          {
+            "id": "Swing_LineB",
+            "name": "LineB",
+            "type": "VolumeClosed",
+            "x": -440,
+            "y": 510,
+            "rotation": 180,
+            "parameters": {
+              "V": 0.008,
+              "wallCompliance": 1.9e-09
+            },
+            "initial": {
+              "pA": 16600000.0
+            }
+          },
+          {
+            "id": "Swing_UpperFrame",
+            "name": "UpperFrame",
+            "type": "Body",
+            "x": 160,
+            "y": -490,
+            "rotation": 270,
+            "parameters": {
+              "m": 29503.037,
+              "r_CM_x": -0.757825,
+              "r_CM_y": -0.206374,
+              "r_CM_z": 0.500784,
+              "I_11": 50825.587029,
+              "I_22": 105743.629951,
+              "I_33": 147725.396453,
+              "I_21": 5569.242424,
+              "I_31": 4058.371133,
+              "I_32": 3447.567709,
+              "shape": 3,
+              "lengthX": 6.140000343322754,
+              "lengthY": 4.1640002727508545,
+              "lengthZ": 2.050497889518738,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/04_UpperFrame.fbx"
+          },
+          {
+            "id": "Swing_EngineCoverMount",
+            "name": "EngineCoverMount",
+            "type": "FixedTranslation",
+            "x": -310,
+            "y": -490,
+            "rotation": 270,
+            "parameters": {
+              "offset_x": -2.5699999332,
+              "offset_y": 0.0,
+              "offset_z": 0.4600000381
+            }
+          },
+          {
+            "id": "Swing_EngineCover",
+            "name": "EngineCover",
+            "type": "Body",
+            "x": -310,
+            "y": -680,
+            "rotation": 270,
+            "parameters": {
+              "m": 17000.0,
+              "r_CM_x": 1.011286,
+              "r_CM_y": -0.035233,
+              "r_CM_z": 0.896866,
+              "I_11": 40283.569477,
+              "I_22": 12188.043683,
+              "I_33": 42979.358675,
+              "I_21": -135.427497,
+              "I_31": 485.423041,
+              "I_32": 503.682883,
+              "shape": 3,
+              "lengthX": 2.3300005570054054,
+              "lengthY": 4.0440003871917725,
+              "lengthZ": 2.295999765396118,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/05_EngineCover.fbx"
+          },
+          {
+            "id": "Swing_CabMount",
+            "name": "CabMount",
+            "type": "FixedTranslation",
+            "x": 370,
+            "y": -490,
+            "rotation": 270,
+            "parameters": {
+              "offset_x": -0.1000000015,
+              "offset_y": 1.2920000553,
+              "offset_z": 0.4609999657
+            }
+          },
+          {
+            "id": "Swing_Cab",
+            "name": "Cab",
+            "type": "Body",
+            "x": 370,
+            "y": -680,
+            "rotation": 270,
+            "parameters": {
+              "m": 1250.0,
+              "r_CM_x": 1.073178,
+              "r_CM_y": 0.009174,
+              "r_CM_z": 1.219281,
+              "I_11": 1022.587685,
+              "I_22": 1376.160232,
+              "I_33": 941.34543,
+              "I_21": -8.449291,
+              "I_31": 111.731963,
+              "I_32": -1.142986,
+              "shape": 3,
+              "lengthX": 2.5309999212622643,
+              "lengthY": 1.7920001745224,
+              "lengthZ": 2.632500171661377,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/06_Cab.fbx"
+          },
+          {
+            "id": "Swing_BrakeA",
+            "name": "BrakeA",
+            "type": "ReliefValve",
+            "x": 0,
+            "y": 360,
+            "rotation": 180,
+            "parameters": {
+              "q_nom": 0.006,
+              "dp_open": 28000000.0,
+              "dp_crack": 24000000.0
+            }
+          },
+          {
+            "id": "Swing_BrakeB",
+            "name": "BrakeB",
+            "type": "ReliefValve",
+            "x": 0,
+            "y": 190,
+            "rotation": 0,
+            "parameters": {
+              "q_nom": 0.006,
+              "dp_open": 28000000.0,
+              "dp_crack": 24000000.0
+            }
+          }
+        ],
+        "connections": [
+          {
+            "id": "Swing_wire1",
+            "from": {
+              "block": "Swing_T",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Swing_Valve",
+              "pin": "T"
+            },
+            "points": [
+              {
+                "x": -130,
+                "y": 760
+              },
+              {
+                "x": -30,
+                "y": 760
+              }
+            ]
+          },
+          {
+            "id": "Swing_wire2",
+            "from": {
+              "block": "Swing_P",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Swing_Valve",
+              "pin": "P"
+            },
+            "points": [
+              {
+                "x": 130,
+                "y": 760
+              },
+              {
+                "x": 30,
+                "y": 760
+              }
+            ]
+          },
+          {
+            "id": "Swing_wire3",
+            "from": {
+              "block": "Swing_Valve",
+              "pin": "A"
+            },
+            "to": {
+              "block": "Swing_LineA",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": 30,
+                "y": 510
+              }
+            ]
+          },
+          {
+            "id": "Swing_wire4",
+            "from": {
+              "block": "Swing_Valve",
+              "pin": "B"
+            },
+            "to": {
+              "block": "Swing_LineB",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": -30,
+                "y": 510
+              }
+            ]
+          },
+          {
+            "id": "Swing_wire5",
+            "from": {
+              "block": "Swing_LineA",
+              "pin": "A"
+            },
+            "to": {
+              "block": "Swing_Motor",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": 270,
+                "y": 510
+              },
+              {
+                "x": 270,
+                "y": -110
+              },
+              {
+                "x": 0,
+                "y": -110
+              }
+            ]
+          },
+          {
+            "id": "Swing_wire6",
+            "from": {
+              "block": "Swing_LineB",
+              "pin": "A"
+            },
+            "to": {
+              "block": "Swing_Motor",
+              "pin": "B"
+            },
+            "points": [
+              {
+                "x": -270,
+                "y": 510
+              },
+              {
+                "x": -270,
+                "y": 100
+              },
+              {
+                "x": 0,
+                "y": 100
+              }
+            ]
+          },
+          {
+            "id": "Swing_wire7",
+            "from": {
+              "block": "Swing_Motor",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Swing_Axis",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 200,
+                "y": 0
+              },
+              {
+                "x": 200,
+                "y": -210
+              }
+            ]
+          },
+          {
+            "id": "Swing_wire8",
+            "from": {
+              "block": "Swing_Motor",
+              "pin": "n"
+            },
+            "to": {
+              "block": "Swing_Axis",
+              "pin": "n"
+            },
+            "points": [
+              {
+                "x": -200,
+                "y": 0
+              },
+              {
+                "x": -200,
+                "y": -210
+              }
+            ]
+          },
+          {
+            "id": "Swing_wire9",
+            "from": {
+              "block": "Swing_Axis",
+              "pin": "n"
+            },
+            "to": {
+              "block": "Swing_Housing",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": -200,
+                "y": -210
+              }
+            ]
+          },
+          {
+            "id": "Swing_wire10",
+            "from": {
+              "block": "Swing_Base",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Swing_Axis",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "id": "Swing_wire11",
+            "from": {
+              "block": "Swing_Axis",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Swing_Tip",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 160,
+                "y": -270
+              }
+            ]
+          },
+          {
+            "id": "Swing_wire12",
+            "from": {
+              "block": "Swing_Axis",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Swing_UpperFrame",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 160,
+                "y": -270
+              }
+            ]
+          },
+          {
+            "id": "Swing_wire13",
+            "from": {
+              "block": "Swing_Axis",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Swing_EngineCoverMount",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 160,
+                "y": -270
+              },
+              {
+                "x": 160,
+                "y": -380
+              },
+              {
+                "x": -310,
+                "y": -380
+              }
+            ]
+          },
+          {
+            "id": "Swing_wire14",
+            "from": {
+              "block": "Swing_EngineCoverMount",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Swing_EngineCover",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "id": "Swing_wire15",
+            "from": {
+              "block": "Swing_Axis",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Swing_CabMount",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 370,
+                "y": -270
+              }
+            ]
+          },
+          {
+            "id": "Swing_wire16",
+            "from": {
+              "block": "Swing_CabMount",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Swing_Cab",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "id": "Swing_wire17",
+            "from": {
+              "block": "Swing_BrakeA",
+              "pin": "A"
+            },
+            "to": {
+              "block": "Swing_LineA",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": 270,
+                "y": 360
+              },
+              {
+                "x": 270,
+                "y": 510
+              }
+            ]
+          },
+          {
+            "id": "Swing_wire18",
+            "from": {
+              "block": "Swing_BrakeA",
+              "pin": "B"
+            },
+            "to": {
+              "block": "Swing_LineB",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": -270,
+                "y": 360
+              },
+              {
+                "x": -270,
+                "y": 510
+              }
+            ]
+          },
+          {
+            "id": "Swing_wire19",
+            "from": {
+              "block": "Swing_BrakeB",
+              "pin": "A"
+            },
+            "to": {
+              "block": "Swing_LineB",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": -270,
+                "y": 190
+              },
+              {
+                "x": -270,
+                "y": 510
+              }
+            ]
+          },
+          {
+            "id": "Swing_wire20",
+            "from": {
+              "block": "Swing_BrakeB",
+              "pin": "B"
+            },
+            "to": {
+              "block": "Swing_LineA",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": 270,
+                "y": 190
+              },
+              {
+                "x": 270,
+                "y": 510
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "Boom",
+      "name": "Boom",
+      "type": "Subsystem",
+      "x": 0,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {},
+      "width": 200,
+      "height": 130,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {
+            "id": "Boom_T",
+            "name": "T",
+            "type": "Port",
+            "x": -60,
+            "y": 540,
+            "rotation": 90,
+            "parameters": {},
+            "domain": "isothermalLiquid"
+          },
+          {
+            "id": "Boom_P",
+            "name": "P",
+            "type": "Port",
+            "x": 60,
+            "y": 540,
+            "rotation": 90,
+            "parameters": {},
+            "domain": "isothermalLiquid"
+          },
+          {
+            "id": "Boom_Base",
+            "name": "Base",
+            "type": "Port",
+            "x": -770,
+            "y": -280,
+            "rotation": 180,
+            "parameters": {},
+            "domain": "multibody"
+          },
+          {
+            "id": "Boom_Tip",
+            "name": "Tip",
+            "type": "Port",
+            "x": 840,
+            "y": -280,
+            "rotation": 0,
+            "parameters": {},
+            "domain": "multibody"
+          },
+          {
+            "id": "Boom_Pivot",
+            "name": "Pivot",
+            "type": "Revolute",
+            "x": -470,
+            "y": -280,
+            "rotation": 0,
+            "parameters": {
+              "nx": 0,
+              "ny": 1,
+              "nz": 0,
+              "offset_x": 0.8399999738,
+              "offset_y": -0.1800000072,
+              "offset_z": 0.9100000858,
+              "k": 0,
+              "d": 2000
+            }
+          },
+          {
+            "id": "Boom_Foot",
+            "name": "Foot",
+            "type": "Revolute",
+            "x": -470,
+            "y": 185,
+            "rotation": 0,
+            "parameters": {
+              "nx": 0,
+              "ny": 1,
+              "nz": 0,
+              "offset_x": 1.7400000095,
+              "offset_y": -0.1800000072,
+              "offset_z": 0.6850001812,
+              "k": 0,
+              "d": 2000
+            }
+          },
+          {
+            "id": "Boom_Drive",
+            "name": "Drive",
+            "type": "Subsystem",
+            "x": 0,
+            "y": 210,
+            "rotation": 0,
+            "parameters": {},
+            "width": 240,
+            "height": 150,
+            "diagram": {
+              "version": 1,
+              "blocks": [
+                {
+                  "id": "Boom_Drive_T",
+                  "name": "T",
+                  "type": "Port",
+                  "x": -110,
+                  "y": 550,
+                  "rotation": 90,
+                  "parameters": {},
+                  "domain": "isothermalLiquid"
+                },
+                {
+                  "id": "Boom_Drive_P",
+                  "name": "P",
+                  "type": "Port",
+                  "x": 110,
+                  "y": 550,
+                  "rotation": 90,
+                  "parameters": {},
+                  "domain": "isothermalLiquid"
+                },
+                {
+                  "id": "Boom_Drive_Valve",
+                  "name": "Valve",
+                  "type": "V4_3CC",
+                  "x": 0,
+                  "y": 320,
+                  "rotation": 180,
+                  "parameters": {
+                    "q_nom": 0.011666666666666667,
+                    "dp_nom": 15000000.0,
+                    "control": 0,
+                    "timeConstant": 0.025
+                  },
+                  "controller": {
+                    "write": [
+                      "control"
+                    ]
+                  }
+                },
+                {
+                  "id": "Boom_Drive_Base",
+                  "name": "Base",
+                  "type": "Port",
+                  "x": -700,
+                  "y": -280,
+                  "rotation": 180,
+                  "parameters": {},
+                  "domain": "multibody"
+                },
+                {
+                  "id": "Boom_Drive_Tip",
+                  "name": "Tip",
+                  "type": "Port",
+                  "x": 340,
+                  "y": -280,
+                  "rotation": 0,
+                  "parameters": {},
+                  "domain": "multibody"
+                },
+                {
+                  "id": "Boom_Drive_ClosedLength",
+                  "name": "ClosedLength",
+                  "type": "FixedTranslation",
+                  "x": -480,
+                  "y": -280,
+                  "rotation": 0,
+                  "parameters": {
+                    "offset_x": 0.1632363545,
+                    "offset_y": 0.0,
+                    "offset_z": 2.1839079405
+                  }
+                },
+                {
+                  "id": "Boom_Drive_Slide",
+                  "name": "Slide",
+                  "type": "TranslationalMultibodyInterface",
+                  "x": 0,
+                  "y": -250,
+                  "rotation": 270,
+                  "parameters": {
+                    "nx": 0.074537148179,
+                    "ny": 0.0,
+                    "nz": 0.99721823767,
+                    "timeConstant": 0,
+                    "delaySteps": 0
+                  },
+                  "initial": {
+                    "s": 1.1974486087
+                  },
+                  "controller": {
+                    "read": [
+                      "s",
+                      "v"
+                    ]
+                  }
+                },
+                {
+                  "id": "Boom_Drive_Support",
+                  "name": "Support",
+                  "type": "TranslationalReference",
+                  "x": -240,
+                  "y": -220,
+                  "rotation": 270,
+                  "parameters": {}
+                },
+                {
+                  "id": "Boom_Drive_CylinderL",
+                  "name": "CylinderL",
+                  "type": "DoubleActingCylinder",
+                  "x": -190,
+                  "y": 70,
+                  "rotation": 180,
+                  "parameters": {
+                    "boreDiameter": 0.22,
+                    "rodDiameter": 0.15,
+                    "strokeLength": 1.3,
+                    "deadVolume": 0.009,
+                    "wallCompliance": 1.55e-09,
+                    "pistonMass": 10,
+                    "damping": 350000,
+                    "stopStiffness": 30000000.0,
+                    "stopDamping": 80000.0,
+                    "leakage": 0
+                  },
+                  "initial": {
+                    "s": 1.1974486087,
+                    "pA": 25145570.829,
+                    "pB": 23000000.0
+                  }
+                },
+                {
+                  "id": "Boom_Drive_CylinderR",
+                  "name": "CylinderR",
+                  "type": "DoubleActingCylinder",
+                  "x": 190,
+                  "y": 70,
+                  "rotation": 180,
+                  "parameters": {
+                    "boreDiameter": 0.22,
+                    "rodDiameter": 0.15,
+                    "strokeLength": 1.3,
+                    "deadVolume": 0.009,
+                    "wallCompliance": 1.55e-09,
+                    "pistonMass": 10,
+                    "damping": 350000,
+                    "stopStiffness": 30000000.0,
+                    "stopDamping": 80000.0,
+                    "leakage": 0
+                  },
+                  "initial": {
+                    "s": 1.1974486087,
+                    "pA": 25145570.829,
+                    "pB": 23000000.0
+                  }
+                }
+              ],
+              "connections": [
+                {
+                  "id": "Boom_Drive_wire1",
+                  "from": {
+                    "block": "Boom_Drive_T",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "Boom_Drive_Valve",
+                    "pin": "T"
+                  },
+                  "points": [
+                    {
+                      "x": -110,
+                      "y": 440
+                    },
+                    {
+                      "x": -30,
+                      "y": 440
+                    }
+                  ]
+                },
+                {
+                  "id": "Boom_Drive_wire2",
+                  "from": {
+                    "block": "Boom_Drive_P",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "Boom_Drive_Valve",
+                    "pin": "P"
+                  },
+                  "points": [
+                    {
+                      "x": 110,
+                      "y": 440
+                    },
+                    {
+                      "x": 30,
+                      "y": 440
+                    }
+                  ]
+                },
+                {
+                  "id": "Boom_Drive_wire3",
+                  "from": {
+                    "block": "Boom_Drive_Base",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "Boom_Drive_ClosedLength",
+                    "pin": "frame_a"
+                  }
+                },
+                {
+                  "id": "Boom_Drive_wire4",
+                  "from": {
+                    "block": "Boom_Drive_ClosedLength",
+                    "pin": "frame_b"
+                  },
+                  "to": {
+                    "block": "Boom_Drive_Slide",
+                    "pin": "frame_a"
+                  }
+                },
+                {
+                  "id": "Boom_Drive_wire5",
+                  "from": {
+                    "block": "Boom_Drive_Slide",
+                    "pin": "frame_b"
+                  },
+                  "to": {
+                    "block": "Boom_Drive_Tip",
+                    "pin": "p"
+                  }
+                },
+                {
+                  "id": "Boom_Drive_wire6",
+                  "from": {
+                    "block": "Boom_Drive_Valve",
+                    "pin": "A"
+                  },
+                  "to": {
+                    "block": "Boom_Drive_CylinderL",
+                    "pin": "A"
+                  },
+                  "points": [
+                    {
+                      "x": 30,
+                      "y": 180
+                    },
+                    {
+                      "x": -160,
+                      "y": 180
+                    }
+                  ]
+                },
+                {
+                  "id": "Boom_Drive_wire7",
+                  "from": {
+                    "block": "Boom_Drive_Valve",
+                    "pin": "B"
+                  },
+                  "to": {
+                    "block": "Boom_Drive_CylinderL",
+                    "pin": "B"
+                  },
+                  "points": [
+                    {
+                      "x": -30,
+                      "y": 210
+                    },
+                    {
+                      "x": -220,
+                      "y": 210
+                    }
+                  ]
+                },
+                {
+                  "id": "Boom_Drive_wire8",
+                  "from": {
+                    "block": "Boom_Drive_CylinderL",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "Boom_Drive_Slide",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": -290,
+                      "y": 70
+                    },
+                    {
+                      "x": -290,
+                      "y": -60
+                    },
+                    {
+                      "x": 130,
+                      "y": -60
+                    },
+                    {
+                      "x": 130,
+                      "y": -220
+                    }
+                  ]
+                },
+                {
+                  "id": "Boom_Drive_wire9",
+                  "from": {
+                    "block": "Boom_Drive_CylinderL",
+                    "pin": "n"
+                  },
+                  "to": {
+                    "block": "Boom_Drive_Slide",
+                    "pin": "n"
+                  },
+                  "points": [
+                    {
+                      "x": -90,
+                      "y": 70
+                    },
+                    {
+                      "x": -90,
+                      "y": -105
+                    },
+                    {
+                      "x": -130,
+                      "y": -105
+                    },
+                    {
+                      "x": -130,
+                      "y": -220
+                    }
+                  ]
+                },
+                {
+                  "id": "Boom_Drive_wire10",
+                  "from": {
+                    "block": "Boom_Drive_Valve",
+                    "pin": "A"
+                  },
+                  "to": {
+                    "block": "Boom_Drive_CylinderR",
+                    "pin": "A"
+                  },
+                  "points": [
+                    {
+                      "x": 30,
+                      "y": 180
+                    },
+                    {
+                      "x": 220,
+                      "y": 180
+                    }
+                  ]
+                },
+                {
+                  "id": "Boom_Drive_wire11",
+                  "from": {
+                    "block": "Boom_Drive_Valve",
+                    "pin": "B"
+                  },
+                  "to": {
+                    "block": "Boom_Drive_CylinderR",
+                    "pin": "B"
+                  },
+                  "points": [
+                    {
+                      "x": -30,
+                      "y": 210
+                    },
+                    {
+                      "x": 160,
+                      "y": 210
+                    }
+                  ]
+                },
+                {
+                  "id": "Boom_Drive_wire12",
+                  "from": {
+                    "block": "Boom_Drive_CylinderR",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "Boom_Drive_Slide",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": 90,
+                      "y": 70
+                    },
+                    {
+                      "x": 90,
+                      "y": -60
+                    },
+                    {
+                      "x": 130,
+                      "y": -60
+                    },
+                    {
+                      "x": 130,
+                      "y": -220
+                    }
+                  ]
+                },
+                {
+                  "id": "Boom_Drive_wire13",
+                  "from": {
+                    "block": "Boom_Drive_CylinderR",
+                    "pin": "n"
+                  },
+                  "to": {
+                    "block": "Boom_Drive_Slide",
+                    "pin": "n"
+                  },
+                  "points": [
+                    {
+                      "x": 290,
+                      "y": 70
+                    },
+                    {
+                      "x": 290,
+                      "y": -105
+                    },
+                    {
+                      "x": -130,
+                      "y": -105
+                    },
+                    {
+                      "x": -130,
+                      "y": -220
+                    }
+                  ]
+                },
+                {
+                  "id": "Boom_Drive_wire14",
+                  "from": {
+                    "block": "Boom_Drive_Slide",
+                    "pin": "n"
+                  },
+                  "to": {
+                    "block": "Boom_Drive_Support",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": -130,
+                      "y": -220
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "Boom_Eye",
+            "name": "Eye",
+            "type": "Revolute",
+            "x": 420,
+            "y": 185,
+            "rotation": 180,
+            "parameters": {
+              "nx": 0,
+              "ny": 1,
+              "nz": 0,
+              "offset_x": 1.1524907947,
+              "offset_y": 0.0,
+              "offset_z": 3.1530256271,
+              "k": 0,
+              "d": 2000
+            }
+          },
+          {
+            "id": "Boom_Boom",
+            "name": "Boom",
+            "type": "Body",
+            "x": 0,
+            "y": -470,
+            "rotation": 270,
+            "parameters": {
+              "m": 7226.51426,
+              "r_CM_x": 1.872585,
+              "r_CM_y": 0.0,
+              "r_CM_z": 2.534919,
+              "I_11": 11525.071802,
+              "I_22": 30162.686461,
+              "I_33": 20602.866367,
+              "I_21": -0.003916,
+              "I_31": -9996.709753,
+              "I_32": -0.000196,
+              "shape": 3,
+              "lengthX": 5.971300631761551,
+              "lengthY": 1.7239999175071716,
+              "lengthZ": 4.243997573852539,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/07_Boom.fbx"
+          },
+          {
+            "id": "Boom_LeftSeat",
+            "name": "LeftSeat",
+            "type": "FixedTranslation",
+            "x": -320,
+            "y": 365,
+            "rotation": 90,
+            "parameters": {
+              "offset_x": 0.0,
+              "offset_y": 0.628000021,
+              "offset_z": 0.0
+            }
+          },
+          {
+            "id": "Boom_Boom_L_Cylinder",
+            "name": "Boom_L_Cylinder",
+            "type": "Body",
+            "x": -320,
+            "y": 535,
+            "rotation": 90,
+            "parameters": {
+              "m": 329.35538,
+              "r_CM_x": 0.048317,
+              "r_CM_y": 0.0,
+              "r_CM_z": 0.78703,
+              "I_11": 194.051404,
+              "I_22": 194.447912,
+              "I_33": 7.746826,
+              "I_21": -0.0,
+              "I_31": -13.132347,
+              "I_32": -2e-06,
+              "shape": 3,
+              "lengthX": 0.5249899625778198,
+              "lengthY": 0.5329999923706055,
+              "lengthZ": 2.192910671234131,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/13_Boom_L_Cylinder.fbx"
+          },
+          {
+            "id": "Boom_RightSeat",
+            "name": "RightSeat",
+            "type": "FixedTranslation",
+            "x": -320,
+            "y": 5,
+            "rotation": 270,
+            "parameters": {
+              "offset_x": 0.0,
+              "offset_y": -0.628000021,
+              "offset_z": 0.0
+            }
+          },
+          {
+            "id": "Boom_Boom_R_Cylinder",
+            "name": "Boom_R_Cylinder",
+            "type": "Body",
+            "x": -320,
+            "y": -165,
+            "rotation": 270,
+            "parameters": {
+              "m": 329.35538,
+              "r_CM_x": 0.048317,
+              "r_CM_y": 0.0,
+              "r_CM_z": 0.78703,
+              "I_11": 194.051402,
+              "I_22": 194.447911,
+              "I_33": 7.746826,
+              "I_21": -0.0,
+              "I_31": -13.132347,
+              "I_32": -1e-06,
+              "shape": 3,
+              "lengthX": 0.5249899625778198,
+              "lengthY": 0.5329999327659607,
+              "lengthZ": 2.192910671234131,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/15_Boom_R_Cylinder.fbx"
+          },
+          {
+            "id": "Boom_RodLSeat",
+            "name": "RodLSeat",
+            "type": "FixedTranslation",
+            "x": 260,
+            "y": 365,
+            "rotation": 90,
+            "parameters": {
+              "offset_x": 0.0,
+              "offset_y": 0.628000021,
+              "offset_z": 0.0
+            }
+          },
+          {
+            "id": "Boom_Boom_L_Rod",
+            "name": "Boom_L_Rod",
+            "type": "Body",
+            "x": 260,
+            "y": 535,
+            "rotation": 90,
+            "parameters": {
+              "m": 285.01546,
+              "r_CM_x": -0.031352,
+              "r_CM_y": -0.0,
+              "r_CM_z": -0.419454,
+              "I_11": 69.834096,
+              "I_22": 70.496287,
+              "I_33": 2.801688,
+              "I_21": -0.0,
+              "I_31": -5.038485,
+              "I_32": -0.0,
+              "shape": 3,
+              "lengthX": 0.332516685128212,
+              "lengthY": 0.20600000023841858,
+              "lengthZ": 1.6800456047058105,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/14_Boom_L_Rod.fbx"
+          },
+          {
+            "id": "Boom_RodRSeat",
+            "name": "RodRSeat",
+            "type": "FixedTranslation",
+            "x": 260,
+            "y": 5,
+            "rotation": 270,
+            "parameters": {
+              "offset_x": 0.0,
+              "offset_y": -0.628000021,
+              "offset_z": 0.0
+            }
+          },
+          {
+            "id": "Boom_Boom_R_Rod",
+            "name": "Boom_R_Rod",
+            "type": "Body",
+            "x": 260,
+            "y": -165,
+            "rotation": 270,
+            "parameters": {
+              "m": 285.01546,
+              "r_CM_x": -0.031352,
+              "r_CM_y": -0.0,
+              "r_CM_z": -0.419454,
+              "I_11": 69.834096,
+              "I_22": 70.496287,
+              "I_33": 2.801688,
+              "I_21": -0.0,
+              "I_31": -5.038485,
+              "I_32": -1e-06,
+              "shape": 3,
+              "lengthX": 0.332516685128212,
+              "lengthY": 0.20600000023841858,
+              "lengthZ": 1.6800456047058105,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/16_Boom_R_Rod.fbx"
+          }
+        ],
+        "connections": [
+          {
+            "id": "Boom_wire1",
+            "from": {
+              "block": "Boom_Base",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Boom_Pivot",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -620,
+                "y": -280
+              }
+            ]
+          },
+          {
+            "id": "Boom_wire2",
+            "from": {
+              "block": "Boom_Base",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Boom_Foot",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -620,
+                "y": -280
+              },
+              {
+                "x": -620,
+                "y": 185
+              }
+            ]
+          },
+          {
+            "id": "Boom_wire3",
+            "from": {
+              "block": "Boom_T",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Boom_Drive",
+              "pin": "Boom_Drive_T"
+            }
+          },
+          {
+            "id": "Boom_wire4",
+            "from": {
+              "block": "Boom_P",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Boom_Drive",
+              "pin": "Boom_Drive_P"
+            }
+          },
+          {
+            "id": "Boom_wire5",
+            "from": {
+              "block": "Boom_Foot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Boom_Drive",
+              "pin": "Boom_Drive_Base"
+            }
+          },
+          {
+            "id": "Boom_wire6",
+            "from": {
+              "block": "Boom_Drive",
+              "pin": "Boom_Drive_Tip"
+            },
+            "to": {
+              "block": "Boom_Eye",
+              "pin": "frame_b"
+            }
+          },
+          {
+            "id": "Boom_wire7",
+            "from": {
+              "block": "Boom_Pivot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Boom_Eye",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 580,
+                "y": -280
+              },
+              {
+                "x": 580,
+                "y": 185
+              }
+            ]
+          },
+          {
+            "id": "Boom_wire8",
+            "from": {
+              "block": "Boom_Pivot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Boom_Boom",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 0,
+                "y": -280
+              }
+            ]
+          },
+          {
+            "id": "Boom_wire9",
+            "from": {
+              "block": "Boom_Pivot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Boom_Tip",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 580,
+                "y": -280
+              }
+            ]
+          },
+          {
+            "id": "Boom_wire10",
+            "from": {
+              "block": "Boom_Foot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Boom_LeftSeat",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -320,
+                "y": 185
+              }
+            ]
+          },
+          {
+            "id": "Boom_wire11",
+            "from": {
+              "block": "Boom_LeftSeat",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Boom_Boom_L_Cylinder",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "id": "Boom_wire12",
+            "from": {
+              "block": "Boom_Foot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Boom_RightSeat",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -320,
+                "y": 185
+              }
+            ]
+          },
+          {
+            "id": "Boom_wire13",
+            "from": {
+              "block": "Boom_RightSeat",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Boom_Boom_R_Cylinder",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "id": "Boom_wire14",
+            "from": {
+              "block": "Boom_Eye",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Boom_RodLSeat",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 260,
+                "y": 185
+              }
+            ]
+          },
+          {
+            "id": "Boom_wire15",
+            "from": {
+              "block": "Boom_RodLSeat",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Boom_Boom_L_Rod",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "id": "Boom_wire16",
+            "from": {
+              "block": "Boom_Eye",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Boom_RodRSeat",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 260,
+                "y": 185
+              }
+            ]
+          },
+          {
+            "id": "Boom_wire17",
+            "from": {
+              "block": "Boom_RodRSeat",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Boom_Boom_R_Rod",
+              "pin": "frame_a"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "Stick",
+      "name": "Stick",
+      "type": "Subsystem",
+      "x": 320,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {},
+      "width": 200,
+      "height": 130,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {
+            "id": "Stick_T",
+            "name": "T",
+            "type": "Port",
+            "x": -60,
+            "y": 540,
+            "rotation": 90,
+            "parameters": {},
+            "domain": "isothermalLiquid"
+          },
+          {
+            "id": "Stick_P",
+            "name": "P",
+            "type": "Port",
+            "x": 60,
+            "y": 540,
+            "rotation": 90,
+            "parameters": {},
+            "domain": "isothermalLiquid"
+          },
+          {
+            "id": "Stick_Base",
+            "name": "Base",
+            "type": "Port",
+            "x": -770,
+            "y": -280,
+            "rotation": 180,
+            "parameters": {},
+            "domain": "multibody"
+          },
+          {
+            "id": "Stick_Tip",
+            "name": "Tip",
+            "type": "Port",
+            "x": 840,
+            "y": -280,
+            "rotation": 0,
+            "parameters": {},
+            "domain": "multibody"
+          },
+          {
+            "id": "Stick_Pivot",
+            "name": "Pivot",
+            "type": "Revolute",
+            "x": -470,
+            "y": -280,
+            "rotation": 0,
+            "parameters": {
+              "nx": 0,
+              "ny": 1,
+              "nz": 0,
+              "offset_x": 5.1760603786,
+              "offset_y": 0.0,
+              "offset_z": 3.4769201279,
+              "k": 0,
+              "d": 2000
+            }
+          },
+          {
+            "id": "Stick_Foot",
+            "name": "Foot",
+            "type": "Revolute",
+            "x": -470,
+            "y": 185,
+            "rotation": 0,
+            "parameters": {
+              "nx": 0,
+              "ny": 1,
+              "nz": 0,
+              "offset_x": 1.1825482249,
+              "offset_y": 0.0,
+              "offset_z": 3.6882529259,
+              "k": 0,
+              "d": 2000
+            }
+          },
+          {
+            "id": "Stick_Drive",
+            "name": "Drive",
+            "type": "Subsystem",
+            "x": 0,
+            "y": 210,
+            "rotation": 0,
+            "parameters": {},
+            "width": 240,
+            "height": 150,
+            "diagram": {
+              "version": 1,
+              "blocks": [
+                {
+                  "id": "Stick_Drive_T",
+                  "name": "T",
+                  "type": "Port",
+                  "x": -110,
+                  "y": 550,
+                  "rotation": 90,
+                  "parameters": {},
+                  "domain": "isothermalLiquid"
+                },
+                {
+                  "id": "Stick_Drive_P",
+                  "name": "P",
+                  "type": "Port",
+                  "x": 110,
+                  "y": 550,
+                  "rotation": 90,
+                  "parameters": {},
+                  "domain": "isothermalLiquid"
+                },
+                {
+                  "id": "Stick_Drive_Valve",
+                  "name": "Valve",
+                  "type": "V4_3CC",
+                  "x": 0,
+                  "y": 320,
+                  "rotation": 180,
+                  "parameters": {
+                    "q_nom": 0.01,
+                    "dp_nom": 15000000.0,
+                    "control": 0,
+                    "timeConstant": 0.025
+                  },
+                  "controller": {
+                    "write": [
+                      "control"
+                    ]
+                  }
+                },
+                {
+                  "id": "Stick_Drive_Base",
+                  "name": "Base",
+                  "type": "Port",
+                  "x": -700,
+                  "y": -280,
+                  "rotation": 180,
+                  "parameters": {},
+                  "domain": "multibody"
+                },
+                {
+                  "id": "Stick_Drive_Tip",
+                  "name": "Tip",
+                  "type": "Port",
+                  "x": 340,
+                  "y": -280,
+                  "rotation": 0,
+                  "parameters": {},
+                  "domain": "multibody"
+                },
+                {
+                  "id": "Stick_Drive_ClosedLength",
+                  "name": "ClosedLength",
+                  "type": "FixedTranslation",
+                  "x": -480,
+                  "y": -280,
+                  "rotation": 0,
+                  "parameters": {
+                    "offset_x": 2.4844934448,
+                    "offset_y": 0.0,
+                    "offset_z": 0.5281025682
+                  }
+                },
+                {
+                  "id": "Stick_Drive_Slide",
+                  "name": "Slide",
+                  "type": "TranslationalMultibodyInterface",
+                  "x": 0,
+                  "y": -250,
+                  "rotation": 270,
+                  "parameters": {
+                    "nx": 0.978147025527,
+                    "ny": 0.0,
+                    "nz": 0.207914396933,
+                    "timeConstant": 0,
+                    "delaySteps": 0
+                  },
+                  "initial": {
+                    "s": 1.39414788207
+                  },
+                  "controller": {
+                    "read": [
+                      "s",
+                      "v"
+                    ]
+                  }
+                },
+                {
+                  "id": "Stick_Drive_Support",
+                  "name": "Support",
+                  "type": "TranslationalReference",
+                  "x": -240,
+                  "y": -220,
+                  "rotation": 270,
+                  "parameters": {}
+                },
+                {
+                  "id": "Stick_Drive_Cylinder",
+                  "name": "Cylinder",
+                  "type": "DoubleActingCylinder",
+                  "x": 0,
+                  "y": 70,
+                  "rotation": 180,
+                  "parameters": {
+                    "boreDiameter": 0.25,
+                    "rodDiameter": 0.17,
+                    "strokeLength": 1.5,
+                    "deadVolume": 0.009,
+                    "wallCompliance": 1.55e-09,
+                    "pistonMass": 10,
+                    "damping": 190000,
+                    "stopStiffness": 30000000.0,
+                    "stopDamping": 80000.0,
+                    "leakage": 0
+                  },
+                  "initial": {
+                    "s": 1.39414788207,
+                    "pA": 8018460.2892,
+                    "pB": 23000000.0
+                  }
+                }
+              ],
+              "connections": [
+                {
+                  "id": "Stick_Drive_wire1",
+                  "from": {
+                    "block": "Stick_Drive_T",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "Stick_Drive_Valve",
+                    "pin": "T"
+                  },
+                  "points": [
+                    {
+                      "x": -110,
+                      "y": 440
+                    },
+                    {
+                      "x": -30,
+                      "y": 440
+                    }
+                  ]
+                },
+                {
+                  "id": "Stick_Drive_wire2",
+                  "from": {
+                    "block": "Stick_Drive_P",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "Stick_Drive_Valve",
+                    "pin": "P"
+                  },
+                  "points": [
+                    {
+                      "x": 110,
+                      "y": 440
+                    },
+                    {
+                      "x": 30,
+                      "y": 440
+                    }
+                  ]
+                },
+                {
+                  "id": "Stick_Drive_wire3",
+                  "from": {
+                    "block": "Stick_Drive_Base",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "Stick_Drive_ClosedLength",
+                    "pin": "frame_a"
+                  }
+                },
+                {
+                  "id": "Stick_Drive_wire4",
+                  "from": {
+                    "block": "Stick_Drive_ClosedLength",
+                    "pin": "frame_b"
+                  },
+                  "to": {
+                    "block": "Stick_Drive_Slide",
+                    "pin": "frame_a"
+                  }
+                },
+                {
+                  "id": "Stick_Drive_wire5",
+                  "from": {
+                    "block": "Stick_Drive_Slide",
+                    "pin": "frame_b"
+                  },
+                  "to": {
+                    "block": "Stick_Drive_Tip",
+                    "pin": "p"
+                  }
+                },
+                {
+                  "id": "Stick_Drive_wire6",
+                  "from": {
+                    "block": "Stick_Drive_Valve",
+                    "pin": "A"
+                  },
+                  "to": {
+                    "block": "Stick_Drive_Cylinder",
+                    "pin": "A"
+                  }
+                },
+                {
+                  "id": "Stick_Drive_wire7",
+                  "from": {
+                    "block": "Stick_Drive_Valve",
+                    "pin": "B"
+                  },
+                  "to": {
+                    "block": "Stick_Drive_Cylinder",
+                    "pin": "B"
+                  }
+                },
+                {
+                  "id": "Stick_Drive_wire8",
+                  "from": {
+                    "block": "Stick_Drive_Cylinder",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "Stick_Drive_Slide",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": -180,
+                      "y": 70
+                    },
+                    {
+                      "x": -180,
+                      "y": -60
+                    },
+                    {
+                      "x": 130,
+                      "y": -60
+                    },
+                    {
+                      "x": 130,
+                      "y": -220
+                    }
+                  ]
+                },
+                {
+                  "id": "Stick_Drive_wire9",
+                  "from": {
+                    "block": "Stick_Drive_Cylinder",
+                    "pin": "n"
+                  },
+                  "to": {
+                    "block": "Stick_Drive_Slide",
+                    "pin": "n"
+                  },
+                  "points": [
+                    {
+                      "x": 180,
+                      "y": 70
+                    },
+                    {
+                      "x": 180,
+                      "y": -105
+                    },
+                    {
+                      "x": -130,
+                      "y": -105
+                    },
+                    {
+                      "x": -130,
+                      "y": -220
+                    }
+                  ]
+                },
+                {
+                  "id": "Stick_Drive_wire10",
+                  "from": {
+                    "block": "Stick_Drive_Slide",
+                    "pin": "n"
+                  },
+                  "to": {
+                    "block": "Stick_Drive_Support",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": -130,
+                      "y": -220
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "Stick_Eye",
+            "name": "Eye",
+            "type": "Revolute",
+            "x": 420,
+            "y": 185,
+            "rotation": 180,
+            "parameters": {
+              "nx": 0,
+              "ny": 1,
+              "nz": 0,
+              "offset_x": -0.1453371048,
+              "offset_y": 0.0,
+              "offset_z": 1.0292987823,
+              "k": 0,
+              "d": 2000
+            }
+          },
+          {
+            "id": "Stick_Stick",
+            "name": "Stick",
+            "type": "Body",
+            "x": 0,
+            "y": -470,
+            "rotation": 270,
+            "parameters": {
+              "m": 3327.88972,
+              "r_CM_x": 0.797555,
+              "r_CM_y": 0.0,
+              "r_CM_z": -0.444201,
+              "I_11": 3365.304628,
+              "I_22": 5007.432697,
+              "I_33": 2119.641019,
+              "I_21": -0.000144,
+              "I_31": 2080.997045,
+              "I_32": 0.000106,
+              "shape": 3,
+              "lengthX": 2.68195441365242,
+              "lengthY": 1.1170001029968262,
+              "lengthZ": 3.504819631576538,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/08_Stick.fbx"
+          },
+          {
+            "id": "Stick_Stick_Cylinder",
+            "name": "Stick_Cylinder",
+            "type": "Body",
+            "x": -320,
+            "y": 385,
+            "rotation": 90,
+            "parameters": {
+              "m": 462.13233,
+              "r_CM_x": 1.116519,
+              "r_CM_y": 0.0,
+              "r_CM_z": 0.25078,
+              "I_11": 25.399429,
+              "I_22": 379.115195,
+              "I_33": 361.049919,
+              "I_21": -3.2e-05,
+              "I_31": -75.372117,
+              "I_32": -7e-06,
+              "shape": 3,
+              "lengthX": 2.5861741304397583,
+              "lengthY": 0.33112800121307373,
+              "lengthZ": 0.8713502883911133,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/17_Stick_Cylinder.fbx"
+          },
+          {
+            "id": "Stick_Stick_Rod",
+            "name": "Stick_Rod",
+            "type": "Body",
+            "x": 260,
+            "y": 385,
+            "rotation": 90,
+            "parameters": {
+              "m": 333.235,
+              "r_CM_x": -0.462242,
+              "r_CM_y": -0.0,
+              "r_CM_z": -0.098254,
+              "I_11": 7.456347,
+              "I_22": 99.99967,
+              "I_33": 95.354269,
+              "I_21": -9e-06,
+              "I_31": -19.567579,
+              "I_32": -2e-06,
+              "shape": 3,
+              "lengthX": 1.8110046535730362,
+              "lengthY": 0.21249999850988388,
+              "lengthZ": 0.5869903564453125,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/18_Stick_Rod.fbx"
+          }
+        ],
+        "connections": [
+          {
+            "id": "Stick_wire1",
+            "from": {
+              "block": "Stick_Base",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Stick_Pivot",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -620,
+                "y": -280
+              }
+            ]
+          },
+          {
+            "id": "Stick_wire2",
+            "from": {
+              "block": "Stick_Base",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Stick_Foot",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -620,
+                "y": -280
+              },
+              {
+                "x": -620,
+                "y": 185
+              }
+            ]
+          },
+          {
+            "id": "Stick_wire3",
+            "from": {
+              "block": "Stick_T",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Stick_Drive",
+              "pin": "Stick_Drive_T"
+            }
+          },
+          {
+            "id": "Stick_wire4",
+            "from": {
+              "block": "Stick_P",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Stick_Drive",
+              "pin": "Stick_Drive_P"
+            }
+          },
+          {
+            "id": "Stick_wire5",
+            "from": {
+              "block": "Stick_Foot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Stick_Drive",
+              "pin": "Stick_Drive_Base"
+            }
+          },
+          {
+            "id": "Stick_wire6",
+            "from": {
+              "block": "Stick_Drive",
+              "pin": "Stick_Drive_Tip"
+            },
+            "to": {
+              "block": "Stick_Eye",
+              "pin": "frame_b"
+            }
+          },
+          {
+            "id": "Stick_wire7",
+            "from": {
+              "block": "Stick_Pivot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Stick_Eye",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 580,
+                "y": -280
+              },
+              {
+                "x": 580,
+                "y": 185
+              }
+            ]
+          },
+          {
+            "id": "Stick_wire8",
+            "from": {
+              "block": "Stick_Pivot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Stick_Stick",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 0,
+                "y": -280
+              }
+            ]
+          },
+          {
+            "id": "Stick_wire9",
+            "from": {
+              "block": "Stick_Pivot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Stick_Tip",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 580,
+                "y": -280
+              }
+            ]
+          },
+          {
+            "id": "Stick_wire10",
+            "from": {
+              "block": "Stick_Foot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Stick_Stick_Cylinder",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -320,
+                "y": 185
+              }
+            ]
+          },
+          {
+            "id": "Stick_wire11",
+            "from": {
+              "block": "Stick_Eye",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Stick_Stick_Rod",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 260,
+                "y": 185
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "Bucket",
+      "name": "Bucket",
+      "type": "Subsystem",
+      "x": 640,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {},
+      "width": 200,
+      "height": 130,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {
+            "id": "Bucket_T",
+            "name": "T",
+            "type": "Port",
+            "x": -60,
+            "y": 540,
+            "rotation": 90,
+            "parameters": {},
+            "domain": "isothermalLiquid"
+          },
+          {
+            "id": "Bucket_P",
+            "name": "P",
+            "type": "Port",
+            "x": 60,
+            "y": 540,
+            "rotation": 90,
+            "parameters": {},
+            "domain": "isothermalLiquid"
+          },
+          {
+            "id": "Bucket_Base",
+            "name": "Base",
+            "type": "Port",
+            "x": -770,
+            "y": -280,
+            "rotation": 180,
+            "parameters": {},
+            "domain": "multibody"
+          },
+          {
+            "id": "Bucket_Tip",
+            "name": "Tip",
+            "type": "Port",
+            "x": 840,
+            "y": -280,
+            "rotation": 0,
+            "parameters": {},
+            "domain": "multibody"
+          },
+          {
+            "id": "Bucket_Pivot",
+            "name": "Pivot",
+            "type": "Revolute",
+            "x": -470,
+            "y": -280,
+            "rotation": 0,
+            "parameters": {
+              "nx": 0,
+              "ny": 1,
+              "nz": 0,
+              "offset_x": 1.6980147362,
+              "offset_y": 0.0,
+              "offset_z": -1.4578409195,
+              "k": 0,
+              "d": 2000
+            }
+          },
+          {
+            "id": "Bucket_Foot",
+            "name": "Foot",
+            "type": "Revolute",
+            "x": -470,
+            "y": 185,
+            "rotation": 0,
+            "parameters": {
+              "nx": 0,
+              "ny": 1,
+              "nz": 0,
+              "offset_x": 0.7039923668,
+              "offset_y": 0.0,
+              "offset_z": 0.4927687645,
+              "k": 0,
+              "d": 2000
+            }
+          },
+          {
+            "id": "Bucket_Drive",
+            "name": "Drive",
+            "type": "Subsystem",
+            "x": 0,
+            "y": 210,
+            "rotation": 0,
+            "parameters": {},
+            "width": 240,
+            "height": 150,
+            "diagram": {
+              "version": 1,
+              "blocks": [
+                {
+                  "id": "Bucket_Drive_T",
+                  "name": "T",
+                  "type": "Port",
+                  "x": -110,
+                  "y": 550,
+                  "rotation": 90,
+                  "parameters": {},
+                  "domain": "isothermalLiquid"
+                },
+                {
+                  "id": "Bucket_Drive_P",
+                  "name": "P",
+                  "type": "Port",
+                  "x": 110,
+                  "y": 550,
+                  "rotation": 90,
+                  "parameters": {},
+                  "domain": "isothermalLiquid"
+                },
+                {
+                  "id": "Bucket_Drive_Valve",
+                  "name": "Valve",
+                  "type": "V4_3CC",
+                  "x": 0,
+                  "y": 320,
+                  "rotation": 180,
+                  "parameters": {
+                    "q_nom": 0.006666666666666667,
+                    "dp_nom": 15000000.0,
+                    "control": 0,
+                    "timeConstant": 0.025
+                  },
+                  "controller": {
+                    "write": [
+                      "control"
+                    ]
+                  }
+                },
+                {
+                  "id": "Bucket_Drive_Base",
+                  "name": "Base",
+                  "type": "Port",
+                  "x": -700,
+                  "y": -280,
+                  "rotation": 180,
+                  "parameters": {},
+                  "domain": "multibody"
+                },
+                {
+                  "id": "Bucket_Drive_Tip",
+                  "name": "Tip",
+                  "type": "Port",
+                  "x": 340,
+                  "y": -280,
+                  "rotation": 0,
+                  "parameters": {},
+                  "domain": "multibody"
+                },
+                {
+                  "id": "Bucket_Drive_ClosedLength",
+                  "name": "ClosedLength",
+                  "type": "FixedTranslation",
+                  "x": -480,
+                  "y": -280,
+                  "rotation": 0,
+                  "parameters": {
+                    "offset_x": 1.0493107015,
+                    "offset_y": 0.0,
+                    "offset_z": -0.865186137
+                  }
+                },
+                {
+                  "id": "Bucket_Drive_Slide",
+                  "name": "Slide",
+                  "type": "TranslationalMultibodyInterface",
+                  "x": 0,
+                  "y": -250,
+                  "rotation": 270,
+                  "parameters": {
+                    "nx": 0.771551986393,
+                    "ny": 0.0,
+                    "nz": -0.636166277237,
+                    "timeConstant": 0,
+                    "delaySteps": 0
+                  },
+                  "initial": {
+                    "s": 0.87979332516
+                  },
+                  "controller": {
+                    "read": [
+                      "s",
+                      "v"
+                    ]
+                  }
+                },
+                {
+                  "id": "Bucket_Drive_Support",
+                  "name": "Support",
+                  "type": "TranslationalReference",
+                  "x": -240,
+                  "y": -220,
+                  "rotation": 270,
+                  "parameters": {}
+                },
+                {
+                  "id": "Bucket_Drive_Cylinder",
+                  "name": "Cylinder",
+                  "type": "DoubleActingCylinder",
+                  "x": 0,
+                  "y": 70,
+                  "rotation": 180,
+                  "parameters": {
+                    "boreDiameter": 0.22,
+                    "rodDiameter": 0.16,
+                    "strokeLength": 1.0,
+                    "deadVolume": 0.009,
+                    "wallCompliance": 1.55e-09,
+                    "pistonMass": 10,
+                    "damping": 110000,
+                    "stopStiffness": 30000000.0,
+                    "stopDamping": 80000.0,
+                    "leakage": 0
+                  },
+                  "initial": {
+                    "s": 0.87979332516,
+                    "pA": 8227933.9267,
+                    "pB": 23000000.0
+                  }
+                }
+              ],
+              "connections": [
+                {
+                  "id": "Bucket_Drive_wire1",
+                  "from": {
+                    "block": "Bucket_Drive_T",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "Bucket_Drive_Valve",
+                    "pin": "T"
+                  },
+                  "points": [
+                    {
+                      "x": -110,
+                      "y": 440
+                    },
+                    {
+                      "x": -30,
+                      "y": 440
+                    }
+                  ]
+                },
+                {
+                  "id": "Bucket_Drive_wire2",
+                  "from": {
+                    "block": "Bucket_Drive_P",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "Bucket_Drive_Valve",
+                    "pin": "P"
+                  },
+                  "points": [
+                    {
+                      "x": 110,
+                      "y": 440
+                    },
+                    {
+                      "x": 30,
+                      "y": 440
+                    }
+                  ]
+                },
+                {
+                  "id": "Bucket_Drive_wire3",
+                  "from": {
+                    "block": "Bucket_Drive_Base",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "Bucket_Drive_ClosedLength",
+                    "pin": "frame_a"
+                  }
+                },
+                {
+                  "id": "Bucket_Drive_wire4",
+                  "from": {
+                    "block": "Bucket_Drive_ClosedLength",
+                    "pin": "frame_b"
+                  },
+                  "to": {
+                    "block": "Bucket_Drive_Slide",
+                    "pin": "frame_a"
+                  }
+                },
+                {
+                  "id": "Bucket_Drive_wire5",
+                  "from": {
+                    "block": "Bucket_Drive_Slide",
+                    "pin": "frame_b"
+                  },
+                  "to": {
+                    "block": "Bucket_Drive_Tip",
+                    "pin": "p"
+                  }
+                },
+                {
+                  "id": "Bucket_Drive_wire6",
+                  "from": {
+                    "block": "Bucket_Drive_Valve",
+                    "pin": "A"
+                  },
+                  "to": {
+                    "block": "Bucket_Drive_Cylinder",
+                    "pin": "A"
+                  }
+                },
+                {
+                  "id": "Bucket_Drive_wire7",
+                  "from": {
+                    "block": "Bucket_Drive_Valve",
+                    "pin": "B"
+                  },
+                  "to": {
+                    "block": "Bucket_Drive_Cylinder",
+                    "pin": "B"
+                  }
+                },
+                {
+                  "id": "Bucket_Drive_wire8",
+                  "from": {
+                    "block": "Bucket_Drive_Cylinder",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "Bucket_Drive_Slide",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": -180,
+                      "y": 70
+                    },
+                    {
+                      "x": -180,
+                      "y": -60
+                    },
+                    {
+                      "x": 130,
+                      "y": -60
+                    },
+                    {
+                      "x": 130,
+                      "y": -220
+                    }
+                  ]
+                },
+                {
+                  "id": "Bucket_Drive_wire9",
+                  "from": {
+                    "block": "Bucket_Drive_Cylinder",
+                    "pin": "n"
+                  },
+                  "to": {
+                    "block": "Bucket_Drive_Slide",
+                    "pin": "n"
+                  },
+                  "points": [
+                    {
+                      "x": 180,
+                      "y": 70
+                    },
+                    {
+                      "x": 180,
+                      "y": -105
+                    },
+                    {
+                      "x": -130,
+                      "y": -105
+                    },
+                    {
+                      "x": -130,
+                      "y": -220
+                    }
+                  ]
+                },
+                {
+                  "id": "Bucket_Drive_wire10",
+                  "from": {
+                    "block": "Bucket_Drive_Slide",
+                    "pin": "n"
+                  },
+                  "to": {
+                    "block": "Bucket_Drive_Support",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": -130,
+                      "y": -220
+                    }
+                  ]
+                }
+              ]
+            }
+          },
+          {
+            "id": "Bucket_Eye",
+            "name": "Eye",
+            "type": "Revolute",
+            "x": 420,
+            "y": 185,
+            "rotation": 180,
+            "parameters": {
+              "nx": 0,
+              "ny": 1,
+              "nz": 0,
+              "offset_x": 0.7340946198,
+              "offset_y": 0.0,
+              "offset_z": 0.5257287025,
+              "k": 0,
+              "d": 2000
+            }
+          },
+          {
+            "id": "Bucket_BucketPin",
+            "name": "BucketPin",
+            "type": "Revolute",
+            "x": -470,
+            "y": -660,
+            "rotation": 0,
+            "parameters": {
+              "nx": 0,
+              "ny": 1,
+              "nz": 0,
+              "offset_x": 2.1237025261,
+              "offset_y": 0.0,
+              "offset_z": -2.0807487965,
+              "k": 0,
+              "d": 2000
+            }
+          },
+          {
+            "id": "Bucket_Knuckle",
+            "name": "Knuckle",
+            "type": "Revolute",
+            "x": -70,
+            "y": -460,
+            "rotation": 0,
+            "parameters": {
+              "nx": 0,
+              "ny": 1,
+              "nz": 0,
+              "offset_x": 0.7340946198,
+              "offset_y": 0.0,
+              "offset_z": 0.5257287025,
+              "k": 0,
+              "d": 2000
+            }
+          },
+          {
+            "id": "Bucket_BucketLink",
+            "name": "BucketLink",
+            "type": "Body",
+            "x": 100,
+            "y": -340,
+            "rotation": 90,
+            "parameters": {
+              "m": 670.78854,
+              "r_CM_x": 0.101663,
+              "r_CM_y": 0.0,
+              "r_CM_z": -0.354683,
+              "I_11": 123.709707,
+              "I_22": 77.258461,
+              "I_33": 68.442128,
+              "I_21": 4e-06,
+              "I_31": 17.259381,
+              "I_32": 3e-06,
+              "shape": 3,
+              "lengthX": 0.5105057209730148,
+              "lengthY": 1.1019999980926514,
+              "lengthZ": 1.0012459754943848,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/11_BucketLink.fbx"
+          },
+          {
+            "id": "Bucket_LinkEnd",
+            "name": "LinkEnd",
+            "type": "FixedTranslation",
+            "x": 310,
+            "y": -460,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": 0.1971788034,
+              "offset_y": 0.0,
+              "offset_z": -0.6879196167
+            }
+          },
+          {
+            "id": "Bucket_LinkPin",
+            "name": "LinkPin",
+            "type": "Revolute",
+            "x": 310,
+            "y": -660,
+            "rotation": 0,
+            "parameters": {
+              "nx": 0,
+              "ny": 1,
+              "nz": 0,
+              "offset_x": 0.5055856332,
+              "offset_y": 0.0,
+              "offset_z": 0.4607169628,
+              "k": 0,
+              "d": 2000
+            }
+          },
+          {
+            "id": "Bucket_Bucket",
+            "name": "Bucket",
+            "type": "Body",
+            "x": -70,
+            "y": -850,
+            "rotation": 270,
+            "parameters": {
+              "m": 5119.51058,
+              "r_CM_x": 1.13211,
+              "r_CM_y": 0.0,
+              "r_CM_z": -0.725149,
+              "I_11": 2937.464692,
+              "I_22": 3337.885326,
+              "I_33": 2839.29866,
+              "I_21": -2.9e-05,
+              "I_31": 1053.296735,
+              "I_32": -2e-05,
+              "shape": 3,
+              "lengthX": 2.235146075487137,
+              "lengthY": 1.4669999480247498,
+              "lengthZ": 2.3981313705444336,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/12_Bucket.fbx"
+          },
+          {
+            "id": "Bucket_Bucket_Cylinder",
+            "name": "Bucket_Cylinder",
+            "type": "Body",
+            "x": -320,
+            "y": 385,
+            "rotation": 90,
+            "parameters": {
+              "m": 290.17293,
+              "r_CM_x": 0.600144,
+              "r_CM_y": 0.0,
+              "r_CM_z": -0.480172,
+              "I_11": 45.050364,
+              "I_22": 106.292192,
+              "I_33": 64.831357,
+              "I_21": -6e-06,
+              "I_31": 49.460866,
+              "I_32": 5e-06,
+              "shape": 3,
+              "lengthX": 1.504605770111084,
+              "lengthY": 0.2903040051460266,
+              "lengthZ": 1.298597812652588,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/19_Bucket_Cylinder.fbx"
+          },
+          {
+            "id": "Bucket_Bucket_Rod",
+            "name": "Bucket_Rod",
+            "type": "Body",
+            "x": 260,
+            "y": 385,
+            "rotation": 90,
+            "parameters": {
+              "m": 212.11306,
+              "r_CM_x": -0.137676,
+              "r_CM_y": -0.0,
+              "r_CM_z": 0.113518,
+              "I_11": 6.074317,
+              "I_22": 12.316822,
+              "I_33": 7.999838,
+              "I_21": -1e-06,
+              "I_31": 4.959026,
+              "I_32": 0.0,
+              "shape": 3,
+              "lengthX": 0.764373317360878,
+              "lengthY": 0.20600001513957977,
+              "lengthZ": 0.6730160713195801,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/20_Bucket_Rod.fbx"
+          },
+          {
+            "id": "Bucket_Rocker_LSeat",
+            "name": "Rocker_LSeat",
+            "type": "FixedTranslation",
+            "x": -170,
+            "y": -80,
+            "rotation": 90,
+            "parameters": {
+              "offset_x": 0.0,
+              "offset_y": 0.3740000129,
+              "offset_z": 0.0
+            }
+          },
+          {
+            "id": "Bucket_Rocker_L",
+            "name": "Rocker_L",
+            "type": "Body",
+            "x": -170,
+            "y": 60,
+            "rotation": 90,
+            "parameters": {
+              "m": 174.45649,
+              "r_CM_x": 0.353807,
+              "r_CM_y": 0.023098,
+              "r_CM_z": 0.253382,
+              "I_11": 8.134869,
+              "I_22": 21.070933,
+              "I_33": 13.969154,
+              "I_21": -0.019325,
+              "I_31": -8.577581,
+              "I_32": -0.013839,
+              "shape": 3,
+              "lengthX": 1.0345878601074219,
+              "lengthY": 0.14750009402632713,
+              "lengthZ": 0.8262224197387695,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/09_Rocker_L.fbx"
+          },
+          {
+            "id": "Bucket_Rocker_RSeat",
+            "name": "Rocker_RSeat",
+            "type": "FixedTranslation",
+            "x": 150,
+            "y": -80,
+            "rotation": 90,
+            "parameters": {
+              "offset_x": 0.0,
+              "offset_y": -0.3740000129,
+              "offset_z": 0.0
+            }
+          },
+          {
+            "id": "Bucket_Rocker_R",
+            "name": "Rocker_R",
+            "type": "Body",
+            "x": 150,
+            "y": 60,
+            "rotation": 90,
+            "parameters": {
+              "m": 174.45649,
+              "r_CM_x": 0.353807,
+              "r_CM_y": -0.023098,
+              "r_CM_z": 0.253382,
+              "I_11": 8.134869,
+              "I_22": 21.070931,
+              "I_33": 13.969152,
+              "I_21": 0.019322,
+              "I_31": -8.57758,
+              "I_32": 0.013838,
+              "shape": 3,
+              "lengthX": 1.0345878601074219,
+              "lengthY": 0.14750006049871445,
+              "lengthZ": 0.8262224197387695,
+              "red": 238,
+              "green": 161,
+              "blue": 38
+            },
+            "mesh": "./Excavator_3D_model/FBX/10_Rocker_R.fbx"
+          }
+        ],
+        "connections": [
+          {
+            "id": "Bucket_wire1",
+            "from": {
+              "block": "Bucket_Base",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Bucket_Pivot",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -620,
+                "y": -280
+              }
+            ]
+          },
+          {
+            "id": "Bucket_wire2",
+            "from": {
+              "block": "Bucket_Base",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Bucket_Foot",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -620,
+                "y": -280
+              },
+              {
+                "x": -620,
+                "y": 185
+              }
+            ]
+          },
+          {
+            "id": "Bucket_wire3",
+            "from": {
+              "block": "Bucket_T",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Bucket_Drive",
+              "pin": "Bucket_Drive_T"
+            }
+          },
+          {
+            "id": "Bucket_wire4",
+            "from": {
+              "block": "Bucket_P",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Bucket_Drive",
+              "pin": "Bucket_Drive_P"
+            }
+          },
+          {
+            "id": "Bucket_wire5",
+            "from": {
+              "block": "Bucket_Foot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Bucket_Drive",
+              "pin": "Bucket_Drive_Base"
+            }
+          },
+          {
+            "id": "Bucket_wire6",
+            "from": {
+              "block": "Bucket_Drive",
+              "pin": "Bucket_Drive_Tip"
+            },
+            "to": {
+              "block": "Bucket_Eye",
+              "pin": "frame_b"
+            }
+          },
+          {
+            "id": "Bucket_wire7",
+            "from": {
+              "block": "Bucket_Pivot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Bucket_Eye",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 580,
+                "y": -280
+              },
+              {
+                "x": 580,
+                "y": 185
+              }
+            ]
+          },
+          {
+            "id": "Bucket_wire8",
+            "from": {
+              "block": "Bucket_Base",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Bucket_BucketPin",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -620,
+                "y": -280
+              },
+              {
+                "x": -620,
+                "y": -660
+              }
+            ]
+          },
+          {
+            "id": "Bucket_wire9",
+            "from": {
+              "block": "Bucket_Pivot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Bucket_Knuckle",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -220,
+                "y": -280
+              },
+              {
+                "x": -220,
+                "y": -460
+              }
+            ]
+          },
+          {
+            "id": "Bucket_wire10",
+            "from": {
+              "block": "Bucket_Knuckle",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Bucket_BucketLink",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 100,
+                "y": -460
+              }
+            ]
+          },
+          {
+            "id": "Bucket_wire11",
+            "from": {
+              "block": "Bucket_Knuckle",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Bucket_LinkEnd",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 100,
+                "y": -460
+              }
+            ]
+          },
+          {
+            "id": "Bucket_wire12",
+            "from": {
+              "block": "Bucket_BucketPin",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Bucket_LinkPin",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -70,
+                "y": -660
+              }
+            ]
+          },
+          {
+            "id": "Bucket_wire13",
+            "from": {
+              "block": "Bucket_LinkEnd",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Bucket_LinkPin",
+              "pin": "frame_b"
+            },
+            "points": [
+              {
+                "x": 460,
+                "y": -460
+              },
+              {
+                "x": 460,
+                "y": -660
+              }
+            ]
+          },
+          {
+            "id": "Bucket_wire14",
+            "from": {
+              "block": "Bucket_BucketPin",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Bucket_Bucket",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -70,
+                "y": -660
+              }
+            ]
+          },
+          {
+            "id": "Bucket_wire15",
+            "from": {
+              "block": "Bucket_BucketPin",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Bucket_Tip",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 120,
+                "y": -660
+              },
+              {
+                "x": 120,
+                "y": -780
+              },
+              {
+                "x": 710,
+                "y": -780
+              },
+              {
+                "x": 710,
+                "y": -280
+              }
+            ]
+          },
+          {
+            "id": "Bucket_wire16",
+            "from": {
+              "block": "Bucket_Foot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Bucket_Bucket_Cylinder",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -320,
+                "y": 185
+              }
+            ]
+          },
+          {
+            "id": "Bucket_wire17",
+            "from": {
+              "block": "Bucket_Eye",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Bucket_Bucket_Rod",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 260,
+                "y": 185
+              }
+            ]
+          },
+          {
+            "id": "Bucket_wire18",
+            "from": {
+              "block": "Bucket_Pivot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Bucket_Rocker_LSeat",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -170,
+                "y": -280
+              }
+            ]
+          },
+          {
+            "id": "Bucket_wire19",
+            "from": {
+              "block": "Bucket_Rocker_LSeat",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Bucket_Rocker_L",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "id": "Bucket_wire20",
+            "from": {
+              "block": "Bucket_Pivot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Bucket_Rocker_RSeat",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 150,
+                "y": -280
+              }
+            ]
+          },
+          {
+            "id": "Bucket_wire21",
+            "from": {
+              "block": "Bucket_Rocker_RSeat",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Bucket_Rocker_R",
+              "pin": "frame_a"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "Ground",
+      "name": "Ground",
+      "type": "Subsystem",
+      "x": 950,
+      "y": -25,
+      "rotation": 0,
+      "parameters": {},
+      "width": 180,
+      "height": 100,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {
+            "id": "Ground_Tool",
+            "name": "Tool",
+            "type": "Port",
+            "x": -300,
+            "y": 0,
+            "rotation": 180,
+            "parameters": {},
+            "domain": "multibody"
+          },
+          {
+            "id": "Ground_Contact",
+            "name": "Contact",
+            "type": "ContactForce",
+            "x": -50,
+            "y": 0,
+            "rotation": 0,
+            "parameters": {
+              "k": 8000000.0,
+              "c": 60000,
+              "mu": 0.18,
+              "v_small": 0.15
+            }
+          },
+          {
+            "id": "Ground_Floor",
+            "name": "Floor",
+            "type": "Body",
+            "x": 200,
+            "y": 170,
+            "rotation": 90,
+            "parameters": {
+              "m": 1,
+              "r_CM_x": 14,
+              "r_CM_y": 14,
+              "r_CM_z": 0.08,
+              "I_11": 0.16666666666666666,
+              "I_22": 0.16666666666666666,
+              "I_33": 0.16666666666666666,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 0,
+              "lengthX": 28,
+              "lengthY": 28,
+              "lengthZ": 0.16,
+              "red": 183,
+              "green": 180,
+              "blue": 169
+            },
+            "initial": {
+              "x": -14,
+              "y": -14,
+              "z": -0.16
+            }
+          },
+          {
+            "id": "Ground_Anchor",
+            "name": "Anchor",
+            "type": "Fixed",
+            "x": 200,
+            "y": -170,
+            "rotation": 90,
+            "parameters": {}
+          }
+        ],
+        "connections": [
+          {
+            "id": "Ground_wire1",
+            "from": {
+              "block": "Ground_Tool",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Ground_Contact",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "id": "Ground_wire2",
+            "from": {
+              "block": "Ground_Contact",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Ground_Floor",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 200,
+                "y": 0
+              }
+            ]
+          },
+          {
+            "id": "Ground_wire3",
+            "from": {
+              "block": "Ground_Anchor",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Ground_Floor",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 200,
+                "y": 0
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "wire1",
+      "from": {
+        "block": "Chassis",
+        "pin": "Chassis_Slew"
+      },
+      "to": {
+        "block": "Swing",
+        "pin": "Swing_Base"
+      }
+    },
+    {
+      "id": "wire2",
+      "from": {
+        "block": "PowerUnit",
+        "pin": "PowerUnit_T"
+      },
+      "to": {
+        "block": "Swing",
+        "pin": "Swing_T"
+      },
+      "points": [
+        {
+          "x": -370,
+          "y": 275
+        }
+      ]
+    },
+    {
+      "id": "wire3",
+      "from": {
+        "block": "PowerUnit",
+        "pin": "PowerUnit_P"
+      },
+      "to": {
+        "block": "Swing",
+        "pin": "Swing_P"
+      },
+      "points": [
+        {
+          "x": -270,
+          "y": 345
+        }
+      ]
+    },
+    {
+      "id": "wire4",
+      "from": {
+        "block": "Swing",
+        "pin": "Swing_Tip"
+      },
+      "to": {
+        "block": "Boom",
+        "pin": "Boom_Base"
+      }
+    },
+    {
+      "id": "wire5",
+      "from": {
+        "block": "Swing",
+        "pin": "Swing_T"
+      },
+      "to": {
+        "block": "Boom",
+        "pin": "Boom_T"
+      },
+      "points": [
+        {
+          "x": -370,
+          "y": 275
+        },
+        {
+          "x": -50,
+          "y": 275
+        }
+      ]
+    },
+    {
+      "id": "wire6",
+      "from": {
+        "block": "Swing",
+        "pin": "Swing_P"
+      },
+      "to": {
+        "block": "Boom",
+        "pin": "Boom_P"
+      },
+      "points": [
+        {
+          "x": -270,
+          "y": 345
+        },
+        {
+          "x": 50,
+          "y": 345
+        }
+      ]
+    },
+    {
+      "id": "wire7",
+      "from": {
+        "block": "Boom",
+        "pin": "Boom_Tip"
+      },
+      "to": {
+        "block": "Stick",
+        "pin": "Stick_Base"
+      }
+    },
+    {
+      "id": "wire8",
+      "from": {
+        "block": "Boom",
+        "pin": "Boom_T"
+      },
+      "to": {
+        "block": "Stick",
+        "pin": "Stick_T"
+      },
+      "points": [
+        {
+          "x": -50,
+          "y": 275
+        },
+        {
+          "x": 270,
+          "y": 275
+        }
+      ]
+    },
+    {
+      "id": "wire9",
+      "from": {
+        "block": "Boom",
+        "pin": "Boom_P"
+      },
+      "to": {
+        "block": "Stick",
+        "pin": "Stick_P"
+      },
+      "points": [
+        {
+          "x": 50,
+          "y": 345
+        },
+        {
+          "x": 370,
+          "y": 345
+        }
+      ]
+    },
+    {
+      "id": "wire10",
+      "from": {
+        "block": "Stick",
+        "pin": "Stick_Tip"
+      },
+      "to": {
+        "block": "Bucket",
+        "pin": "Bucket_Base"
+      }
+    },
+    {
+      "id": "wire11",
+      "from": {
+        "block": "Stick",
+        "pin": "Stick_T"
+      },
+      "to": {
+        "block": "Bucket",
+        "pin": "Bucket_T"
+      },
+      "points": [
+        {
+          "x": 270,
+          "y": 275
+        },
+        {
+          "x": 590,
+          "y": 275
+        }
+      ]
+    },
+    {
+      "id": "wire12",
+      "from": {
+        "block": "Stick",
+        "pin": "Stick_P"
+      },
+      "to": {
+        "block": "Bucket",
+        "pin": "Bucket_P"
+      },
+      "points": [
+        {
+          "x": 370,
+          "y": 345
+        },
+        {
+          "x": 690,
+          "y": 345
+        }
+      ]
+    },
+    {
+      "id": "wire13",
+      "from": {
+        "block": "Bucket",
+        "pin": "Bucket_Tip"
+      },
+      "to": {
+        "block": "Ground",
+        "pin": "Ground_Tool"
+      }
+    }
+  ],
+  "settings": {
+    "time_step": 0.01,
+    "controller_time_step": 0.01,
+    "end_time": 31,
+    "solver": "rk4",
+    "gravity": 9.80665,
+    "isothermal_liquid": {
+      "fluid": "HydraulicOil",
+      "temperature": 293.15,
+      "air_fraction": 0
+    }
+  },
+  "camera": {
+    "target": [
+      3.65,
+      1.25,
+      2.8
+    ],
+    "distance": 17,
+    "yaw": -1.22,
+    "pitch": -0.39
+  },
+  "controller_code": "# Empty-bucket cycle. Rows are time [s], cylinder strokes [m] and slew angle [rad].\nif not hasattr(self, \"path\"):\n    from scipy.interpolate import PchipInterpolator\n    home = (1.197448609, 1.394147882, .879793325, 0.)\n    self.path = PchipInterpolator(\n        [0, .3, 4.5, 5.6, 6.7, 7.8, 8.9, 11.4, 17.9, 18.3, 21.9, 22.3, 28.8, 31],\n        [home, home,\n         (.7836, .9331, .6305, 0.),   # Reach the floor\n         (.8339, 1.0703, .6463, 0.),  # Pull in and curl along the floor\n         (.8922, 1.2130, .7092, 0.),\n         (.9453, 1.3579, .7874, 0.),\n         (.9904, 1.4663, .9402, 0.),\n         (1.1974, 1.4663, .9402, 0.),  # Lift\n         (1.1974, 1.4663, .9402, 1.0472),  # Slew 60 degrees to the left\n         (1.1974, 1.4663, .9402, 1.0472),\n         (1.1974, 1.2491, .6305, 1.0472),  # Dump\n         (1.1974, 1.2491, .6305, 1.0472),\n         home, home])\n    self.previous = [0.]*4\n    self.last_time = time\n\n# Meter the four spools using measured stroke, slew angle and their rates.\nt = min(time, 31.)\ntarget = self.path(t)\nvelocity = self.path(t, 1)\ndt = time - self.last_time\nself.last_time = time\ndef command(i, position, speed, full_speed, kp, kd, ka):\n    acceleration = (speed - self.previous[i])/dt if dt > 0 else 0.\n    self.previous[i] = speed\n    request = velocity[i] + kp*(target[i] - position) + kd*(velocity[i] - speed)\n    return max(-1., min(1., (request - ka*acceleration)/full_speed))\n\nfor i, drive, rate, ka in [(0, components.Boom.Drive, .17, .07),\n                           (1, components.Stick.Drive, .21, .018),\n                           (2, components.Bucket.Drive, .18, .006)]:\n    drive.Valve.control = command(i, drive.Slide.s, drive.Slide.v, rate, 3.5, .04, ka)\nswing = components.Swing\nswing.Valve.control = command(3, swing.Axis.phi, swing.Axis.w, .63, 3.5, 2., .8)"
+}

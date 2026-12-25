@@ -7,6 +7,8 @@ import numpy as np
 import pytest
 
 from src.python_modelica.editor import Editor
+from src.python_modelica.meshes import mesh_blocks
+from src.python_modelica.projects import ProjectStore
 from src.python_modelica.simulations.settings import DEFAULT_SETTINGS
 from tests import ROOT
 from tests.browser.editor.helpers import MODULE
@@ -31,7 +33,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(dialog.locator(".threePhase-examples strong")).to_have_text(
         ["PMSMの回転数制御", "BLDC 速度制御", "誘導電動機の回転数制御", "三相マトリックスコンバータ", "IEEE 39 母線システム"])
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却", "ヒートシンク"])
-    expect(dialog.locator(".isothermalLiquid-examples strong")).to_have_text(["油圧リフト"])
+    expect(dialog.locator(".isothermalLiquid-examples strong")).to_have_text(["油圧リフト", "油圧ショベルによる掘削"])
     expect(dialog.locator(".thermalLiquid-examples strong")).to_have_text(["温水によるタンクの加熱"])
     expect(dialog.locator(".twoPhaseFluid-examples strong")).to_have_text(["水の加熱と蒸発", "地中熱源ヒートポンプ"])
     expect(dialog.locator(".multibody-examples strong")).to_have_text(
@@ -53,7 +55,8 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("box_drop", "直方体の落下と衝突", None), ("double_pendulum", "二重振子", None),
         ("four_bar", "四節リンク", None), ("multicopter", "マルチコプターの制御", None),
         ("rotary_inverted_pendulum", "回転型倒立振子", None),
-        ("hydraulic_lift", "油圧リフト", 18), ("liquid_warming", "温水によるタンクの加熱", 4),
+        ("hydraulic_lift", "油圧リフト", 18), ("excavator", "油圧ショベルによる掘削", None),
+        ("liquid_warming", "温水によるタンクの加熱", 4),
         ("water_boiling", "水の加熱と蒸発", 4), ("ground_source_heat_pump", "地中熱源ヒートポンプ", 12),
     ]:
         card = dialog.locator(f"[data-example={name}]")
@@ -83,8 +86,8 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "IEEE 39-Bus System", "Cooling an Object", "Heat Sink",
         "Mass–Spring Oscillator", "Torsional Oscillator",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control",
-        "Rotary Inverted Pendulum", "Hydraulic Lift", "Warming a Tank with Hot Water", "Boiling Water into Steam",
-        "Ground Source Heat Pump",
+        "Rotary Inverted Pendulum", "Hydraulic Lift", "Excavator Digging", "Warming a Tank with Hot Water",
+        "Boiling Water into Steam", "Ground Source Heat Pump",
     ])
     page.keyboard.press("Escape")
     expect(page.locator("#dialog")).to_be_hidden()
@@ -152,7 +155,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
     expect(headings).to_have_count(9)
-    expect(titles).to_have_count(24)
+    expect(titles).to_have_count(25)
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
     titles.click()
@@ -382,7 +385,7 @@ def test_induction_motor_speed_control_example_uses_three_ideal_sources(page, se
 
 def test_hydraulic_lift_connects_the_pump_and_cylinder_and_preserves_valve_control(page, server):
     page.click("[data-action=examples]")
-    page.fill("#example-search", "油圧")
+    page.fill("#example-search", "油圧リフト")
     expect(page.locator("#examples h3:visible")).to_have_text("等温液体")
     page.locator(".isothermalLiquid-examples .example-card:visible").click()
     expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(3)
@@ -471,32 +474,40 @@ def test_four_bar_example_loads_closed_linkage(page):
            has_text="FixedTranslation2.frame_b")).to_have_count(1)
 
 
-def test_multicopter_example_keeps_local_meshes_and_loads_the_bundled_set(page, server):
+@pytest.mark.parametrize("name, directory, filename, count", [
+    ("multicopter", "Quadcopter_3D_model/Exports", "Prop_FR_CCW.fbx", 5),
+    ("excavator", "Excavator_3D_model/FBX", "12_Bucket.fbx", 20),
+])
+def test_example_keeps_local_meshes_and_loads_the_bundled_set(page, server, name, directory, filename, count):
+    project = "existing-" + filename.removesuffix(".fbx")
     page.click("[data-type=Resistor]")
     page.keyboard.press("Control+s")
-    page.fill("#dirname", "existing-aircraft")
+    page.fill("#dirname", project)
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
-    folder = server[0] / "existing-aircraft"
-    local = folder / "Quadcopter_3D_model/Exports/Prop_FR_CCW.fbx"
+    folder = server[0] / project
+    local = folder / directory / filename
     local.parent.mkdir(parents=True)
     local.write_bytes(b"original project file")
-    choose_example(page, "multicopter")
-    page.click("#replace-diagram")
-    expect(page.locator("#drawing .wire")).to_have_count(15)
+    choose_example(page, name)
+    with page.expect_response(f"**/api/projects/example-meshes?path={project}&example={name}") as preload:
+        page.click("#replace-diagram")
+    paths = preload.value.json()
+    assert len(paths) == count
+    expect(page.locator("#status")).to_contain_text("未保存")
     page.keyboard.press("Control+s")
     expect(page.locator("#status")).to_contain_text("保存済み")
-    saved = json.loads((folder / "diagram.json").read_bytes())
+    saved = ProjectStore(server[0]).load(project)["diagram"]
+    assert {b["mesh"] for b in mesh_blocks(saved)} == set(paths.values())
     assert local.read_bytes() == b"original project file"
-    meshes = {folder / b["mesh"] for b in saved["blocks"] if "mesh" in b}
-    exports = ROOT / "src/python_modelica/examples/Quadcopter_3D_model/Exports"
-    assert meshes == {local.parent.with_name("Exports_2") / f.name for f in exports.glob("*.fbx")}
-    for mesh in meshes:
-        assert mesh.read_bytes() == (exports / mesh.name).read_bytes()
+    exports = ROOT / "src/python_modelica/examples" / directory
+    assert set(paths.values()) == {f"./{directory}_2/{f.name}" for f in exports.glob("*.fbx")}
+    for source in exports.glob("*.fbx"):
+        assert (folder / f"{directory}_2" / source.name).read_bytes() == source.read_bytes()
 
 
 def test_multicopter_example_reopens_shared_propeller_drives(page, server):
-    with page.expect_response("**/api/projects/example-meshes?path=") as preload:
+    with page.expect_response("**/api/projects/example-meshes?path=&example=multicopter") as preload:
         choose_example(page, "multicopter")
     assert len(preload.value.json()) == 5
     expect(page.locator("[data-setting=time_step_mode]")).to_have_value("perDomain")

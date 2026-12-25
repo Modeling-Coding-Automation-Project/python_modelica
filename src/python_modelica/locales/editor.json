@@ -136,6 +136,7 @@
   "editor.hint.TLPipe": {"ja": "配管内の液体は一様な温度 T を持ちます。内径と長さで液量が決まります。", "en": "The liquid in the pipe has a uniform temperature T. Inner diameter and length determine the liquid volume."},
   "editor.hint.TLChamber": {"ja": "混合した液体の温度が T です。heatPort を熱回路に接続すると熱交換を計算します。未接続の場合は断熱です。", "en": "T is the temperature of the mixed liquid. Connect heatPort to a thermal network for heat exchange. An unconnected port is insulated."},
   "editor.example.hydraulic_lift": {"ja": "油圧リフト", "en": "Hydraulic Lift"},
+  "editor.example.excavator": {"ja": "油圧ショベルによる掘削", "en": "Excavator Digging"},
   "editor.isothermal.type": {"ja": "使用する液体", "en": "Liquid selection"},
   "editor.isothermal.Water": {"ja": "水（20 ℃）", "en": "Water (20 °C)"},
   "editor.isothermal.WaterTemperature": {"ja": "水（温度指定）", "en": "Water at specified temperature"},

@@ -1,6 +1,6 @@
 import { bounds, draw } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
-import { config, Diagram, Domain, domainCategories, RootDiagram } from './model.js';
+import { config, Diagram, Domain, domainCategories } from './model.js';
 import { $, dialog, escape, icon, modal } from './ui.js';
 
 function diagramThumbnail(diagram: Diagram) {
@@ -107,7 +107,7 @@ function setupRow(section: HTMLElement) {
   };
 }
 
-export function openExamples(insert: (diagram: RootDiagram) => void) {
+export function openExamples(insert: (name: string) => void) {
   const search = $<HTMLInputElement>('#example-search');
   search.value = '';
   modal(t('editor.example.title'), `<div id="examples">
@@ -136,7 +136,7 @@ export function openExamples(insert: (diagram: RootDiagram) => void) {
   for (const card of gallery.querySelectorAll<HTMLButtonElement>('[data-example]')) {
     card.onclick = () => {
       dialog.close();
-      insert(config.examples[card.dataset.example!].diagram);
+      insert(card.dataset.example!);
     };
   }
 }

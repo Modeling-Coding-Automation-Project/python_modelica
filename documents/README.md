@@ -8,7 +8,7 @@
 - [環境構築と起動](guides/getting-started.md) — Docker Compose、Dev Container、ローカル環境での起動と保存先の設定
 - [エディターの操作](guides/editor.md) — プロジェクトの作成、部品の配置、配線、保存・復元、ショートカット
 - [熱回路と電気部品の発熱](guides/thermal.md) — 物体の冷却、ヒートシンクの温度上昇、熱端子の接続、抵抗や半導体の発熱と遅れ
-- [等温液体と油圧リフト](guides/isothermal-liquid.md) — 圧力と体積流量、配管・弁の選択、ポンプやシリンダの軸の接続
+- [等温液体と油圧機器](guides/isothermal-liquid.md) — 圧力と体積流量、配管・弁の選択、油圧リフトと油圧ショベルの操作
 - [熱液体と温水によるタンクの加熱](guides/thermal-liquid.md) — 液体と濃度の選択、温度による物性の変化、混合タンクと熱端子の使い方
 - [二相流体の作動流体と蒸発](guides/two-phase-fluid.md) — 冷媒の選び方、使用できる圧力範囲、水と R134a の加熱例、[地中熱源ヒートポンプ](guides/two-phase-fluid.md#地中熱源ヒートポンプ)
 - [並進運動と回転運動](guides/mechanics.md) — 質量と回転慣性を駆動するモデルの組み方、端子の向き、摩擦と接触

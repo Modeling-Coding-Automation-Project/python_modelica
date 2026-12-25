@@ -346,7 +346,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 #### 等温液体
 
-[等温液体と油圧リフト](../guides/isothermal-liquid.md)に各部品の型名、端子、パラメータの意味をまとめています。型名は `ConstPressureSource` や `DoubleActingCylinder` のように指定します。分類ごとのパラメータ名、単位、既定値は[部品定義](../../src/python_modelica/blocks/liquid.py)にあります。
+[等温液体と油圧機器](../guides/isothermal-liquid.md)に各部品の型名、端子、パラメータの意味をまとめています。型名は `ConstPressureSource` や `DoubleActingCylinder` のように指定します。分類ごとのパラメータ名、単位、既定値は[部品定義](../../src/python_modelica/blocks/liquid.py)にあります。
 
 `settings.isothermal_liquid` はサブシステムを含むすべての等温液体回路に適用します。省略すると水（20 ℃）を使い、混入空気の体積分率は 0.005 です。次の例では空気を含まない 20 ℃ の水を使い、圧力とともに体積弾性率が増加します。
 
