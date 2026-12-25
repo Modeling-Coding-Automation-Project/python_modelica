@@ -5,12 +5,14 @@ from numpy.testing import assert_allclose
 from scipy.spatial.transform import Rotation
 
 from src.python_modelica.app import _load_example
+from src.python_modelica.meshes import mesh_blocks
 from src.python_modelica.projects import ProjectStore
 from src.python_modelica.simulations import runner
 
 
 def test_excavator_digs_lifts_slews_dumps_and_returns(tmp_path):
-    ProjectStore(tmp_path).create("", "dig", _load_example("excavator"))
+    diagram = _load_example("excavator")
+    ProjectStore(tmp_path).create("", "dig", diagram)
     result = runner.run(tmp_path / "dig")
     t, y = result.time, result.variables
     assert t[-1] == 31
@@ -44,6 +46,21 @@ def test_excavator_digs_lifts_slews_dumps_and_returns(tmp_path):
                     pin("Bucket.Bucket", [.505585633, 0, .460716963]), atol=1e-6)
 
     reach, curl, lift, dump = np.searchsorted(t, [4.5, 8.9, 11.4, 21.9])
+    # All imported parts ride on the two tracks. Only the floor is anchored.
+    weight = sum(b["parameters"]["m"] for b in mesh_blocks(diagram)) * diagram["settings"]["gravity"]
+    left, right = y["Chassis.Contact_L_fn"], y["Chassis.Contact_R_fn"]
+    assert_allclose((left + right)[[0, -1]], weight, rtol=.002)
+    for side in "LR":
+        contact = f"Chassis.Contact_{side}"
+        assert np.all(y[contact + "_fn"] > 0)
+        assert np.all(y[contact + "_gap"] > -.005)
+    assert np.ptp(y["Chassis.Carbody_z"]) > 1e-4
+    assert_allclose(y["Ground.Floor_z"], -.16)
+    # Digging transfers some load to the bucket. Slewing left then shifts
+    # the weight from the right track onto the left one.
+    assert (left + right)[reach:curl].min() < .97 * weight
+    assert left[0] < right[0] and left[dump] > right[dump]
+
     force, gap = y["Ground.Contact_fn"], y["Ground.Contact_gap"]
     assert (force[reach:curl] > 0).mean() > .9
     assert -.02 < gap.min() < 0 and gap[lift:].min() > 1

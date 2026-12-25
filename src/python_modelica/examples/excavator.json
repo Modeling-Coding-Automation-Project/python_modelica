@@ -300,11 +300,11 @@
       "name": "Chassis",
       "type": "Subsystem",
       "x": -630,
-      "y": -25,
+      "y": -40,
       "rotation": 0,
       "parameters": {},
       "width": 180,
-      "height": 100,
+      "height": 130,
       "diagram": {
         "version": 1,
         "blocks": [
@@ -312,28 +312,19 @@
             "id": "Chassis_Slew",
             "name": "Slew",
             "type": "Port",
-            "x": 480,
+            "x": 580,
             "y": 0,
             "rotation": 0,
             "parameters": {},
             "domain": "multibody"
           },
           {
-            "id": "Chassis_Stand",
-            "name": "Stand",
-            "type": "Fixed",
-            "x": -510,
-            "y": 0,
-            "rotation": 0,
-            "parameters": {}
-          },
-          {
             "id": "Chassis_Carbody",
             "name": "Carbody",
             "type": "Body",
-            "x": -310,
-            "y": 200,
-            "rotation": 90,
+            "x": -490,
+            "y": 0,
+            "rotation": 180,
             "parameters": {
               "m": 79411.733,
               "r_CM_x": -0.0,
@@ -353,13 +344,20 @@
               "green": 161,
               "blue": 38
             },
-            "mesh": "./Excavator_3D_model/FBX/01_Carbody.fbx"
+            "mesh": "./Excavator_3D_model/FBX/01_Carbody.fbx",
+            "initial": {
+              "z": -0.0035772511,
+              "qw": 0.999999988,
+              "qx": 1.41708155e-05,
+              "qy": -0.000154826362,
+              "qz": 0
+            }
           },
           {
             "id": "Chassis_Ring",
             "name": "Ring",
             "type": "FixedTranslation",
-            "x": 250,
+            "x": 350,
             "y": 0,
             "rotation": 0,
             "parameters": {
@@ -372,8 +370,8 @@
             "id": "Chassis_Axle1",
             "name": "Axle1",
             "type": "FixedTranslation",
-            "x": -310,
-            "y": -150,
+            "x": -190,
+            "y": -140,
             "rotation": 270,
             "parameters": {
               "offset_x": 0.0,
@@ -385,9 +383,9 @@
             "id": "Chassis_Track_L",
             "name": "Track_L",
             "type": "Body",
-            "x": -310,
-            "y": -350,
-            "rotation": 270,
+            "x": -380,
+            "y": -300,
+            "rotation": 180,
             "parameters": {
               "m": 30000.0,
               "r_CM_x": -0.067723,
@@ -413,8 +411,8 @@
             "id": "Chassis_Axle2",
             "name": "Axle2",
             "type": "FixedTranslation",
-            "x": 50,
-            "y": -150,
+            "x": 190,
+            "y": -140,
             "rotation": 270,
             "parameters": {
               "offset_x": 0.0,
@@ -426,9 +424,9 @@
             "id": "Chassis_Track_R",
             "name": "Track_R",
             "type": "Body",
-            "x": 50,
-            "y": -350,
-            "rotation": 270,
+            "x": 380,
+            "y": -300,
+            "rotation": 0,
             "parameters": {
               "m": 30000.0,
               "r_CM_x": -0.067723,
@@ -449,14 +447,52 @@
               "blue": 38
             },
             "mesh": "./Excavator_3D_model/FBX/03_Track_R.fbx"
+          },
+          {
+            "id": "Chassis_Surface",
+            "name": "Surface",
+            "type": "Port",
+            "x": 0,
+            "y": -710,
+            "rotation": 270,
+            "parameters": {},
+            "domain": "multibody"
+          },
+          {
+            "id": "Chassis_Contact_L",
+            "name": "Contact_L",
+            "type": "ContactForce",
+            "x": -190,
+            "y": -450,
+            "rotation": 270,
+            "parameters": {
+              "k": 100000000,
+              "c": 1000000,
+              "mu": 0.6,
+              "v_small": 0.1
+            }
+          },
+          {
+            "id": "Chassis_Contact_R",
+            "name": "Contact_R",
+            "type": "ContactForce",
+            "x": 190,
+            "y": -450,
+            "rotation": 270,
+            "parameters": {
+              "k": 100000000,
+              "c": 1000000,
+              "mu": 0.6,
+              "v_small": 0.1
+            }
           }
         ],
         "connections": [
           {
             "id": "Chassis_wire1",
             "from": {
-              "block": "Chassis_Stand",
-              "pin": "frame_b"
+              "block": "Chassis_Carbody",
+              "pin": "frame_a"
             },
             "to": {
               "block": "Chassis_Ring",
@@ -464,30 +500,17 @@
             },
             "points": [
               {
-                "x": -310,
+                "x": -190,
+                "y": 0
+              },
+              {
+                "x": 190,
                 "y": 0
               }
             ]
           },
           {
             "id": "Chassis_wire2",
-            "from": {
-              "block": "Chassis_Stand",
-              "pin": "frame_b"
-            },
-            "to": {
-              "block": "Chassis_Carbody",
-              "pin": "frame_a"
-            },
-            "points": [
-              {
-                "x": -310,
-                "y": 0
-              }
-            ]
-          },
-          {
-            "id": "Chassis_wire3",
             "from": {
               "block": "Chassis_Ring",
               "pin": "frame_b"
@@ -498,10 +521,10 @@
             }
           },
           {
-            "id": "Chassis_wire4",
+            "id": "Chassis_wire3",
             "from": {
-              "block": "Chassis_Stand",
-              "pin": "frame_b"
+              "block": "Chassis_Carbody",
+              "pin": "frame_a"
             },
             "to": {
               "block": "Chassis_Axle1",
@@ -509,13 +532,13 @@
             },
             "points": [
               {
-                "x": -310,
+                "x": -190,
                 "y": 0
               }
             ]
           },
           {
-            "id": "Chassis_wire5",
+            "id": "Chassis_wire4",
             "from": {
               "block": "Chassis_Axle1",
               "pin": "frame_b"
@@ -523,13 +546,57 @@
             "to": {
               "block": "Chassis_Track_L",
               "pin": "frame_a"
-            }
+            },
+            "points": [
+              {
+                "x": -190,
+                "y": -300
+              }
+            ]
+          },
+          {
+            "id": "Chassis_wire5",
+            "from": {
+              "block": "Chassis_Track_L",
+              "pin": "frame_a"
+            },
+            "to": {
+              "block": "Chassis_Contact_L",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -190,
+                "y": -300
+              }
+            ]
           },
           {
             "id": "Chassis_wire6",
             "from": {
-              "block": "Chassis_Stand",
+              "block": "Chassis_Contact_L",
               "pin": "frame_b"
+            },
+            "to": {
+              "block": "Chassis_Surface",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": -190,
+                "y": -580
+              },
+              {
+                "x": 0,
+                "y": -580
+              }
+            ]
+          },
+          {
+            "id": "Chassis_wire7",
+            "from": {
+              "block": "Chassis_Carbody",
+              "pin": "frame_a"
             },
             "to": {
               "block": "Chassis_Axle2",
@@ -537,13 +604,13 @@
             },
             "points": [
               {
-                "x": 50,
+                "x": 190,
                 "y": 0
               }
             ]
           },
           {
-            "id": "Chassis_wire7",
+            "id": "Chassis_wire8",
             "from": {
               "block": "Chassis_Axle2",
               "pin": "frame_b"
@@ -551,7 +618,51 @@
             "to": {
               "block": "Chassis_Track_R",
               "pin": "frame_a"
-            }
+            },
+            "points": [
+              {
+                "x": 190,
+                "y": -300
+              }
+            ]
+          },
+          {
+            "id": "Chassis_wire9",
+            "from": {
+              "block": "Chassis_Track_R",
+              "pin": "frame_a"
+            },
+            "to": {
+              "block": "Chassis_Contact_R",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 190,
+                "y": -300
+              }
+            ]
+          },
+          {
+            "id": "Chassis_wire10",
+            "from": {
+              "block": "Chassis_Contact_R",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Chassis_Surface",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 190,
+                "y": -580
+              },
+              {
+                "x": 0,
+                "y": -580
+              }
+            ]
           }
         ]
       }
@@ -3976,11 +4087,11 @@
       "name": "Ground",
       "type": "Subsystem",
       "x": 950,
-      "y": -25,
+      "y": -40,
       "rotation": 0,
       "parameters": {},
       "width": 180,
-      "height": 100,
+      "height": 130,
       "diagram": {
         "version": 1,
         "blocks": [
@@ -4048,6 +4159,16 @@
             "y": -170,
             "rotation": 90,
             "parameters": {}
+          },
+          {
+            "id": "Ground_Surface",
+            "name": "Surface",
+            "type": "Port",
+            "x": -50,
+            "y": -170,
+            "rotation": 270,
+            "parameters": {},
+            "domain": "multibody"
           }
         ],
         "connections": [
@@ -4093,6 +4214,27 @@
               {
                 "x": 200,
                 "y": 0
+              }
+            ]
+          },
+          {
+            "id": "Ground_wire4",
+            "from": {
+              "block": "Ground_Surface",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Ground_Floor",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -50,
+                "y": -80
+              },
+              {
+                "x": 200,
+                "y": -80
               }
             ]
           }
@@ -4315,6 +4457,27 @@
         "block": "Ground",
         "pin": "Ground_Tool"
       }
+    },
+    {
+      "id": "wire14",
+      "from": {
+        "block": "Chassis",
+        "pin": "Chassis_Surface"
+      },
+      "to": {
+        "block": "Ground",
+        "pin": "Ground_Surface"
+      },
+      "points": [
+        {
+          "x": -630,
+          "y": -215
+        },
+        {
+          "x": 950,
+          "y": -215
+        }
+      ]
     }
   ],
   "settings": {
