@@ -1,6 +1,5 @@
 import { number, saveFile } from './charts.js';
-import { t } from './i18n.js';
-import { quantityKey, Signal } from './results.js';
+import { quantityLabel, Signal } from './results.js';
 import { labels } from './symbols.js';
 import { $, escape } from './ui.js';
 
@@ -16,7 +15,7 @@ function cells({ signal, amplitude, degrees, rms }: PhasorRow) {
   const angle = degrees === undefined ? '—' : number(degrees) + '°';
   const direction = degrees === undefined ? '' :
     `<path transform="rotate(${-degrees})" d="M0 0H10M6 -3L10 0L6 3"/>`;
-  return `<th scope="row"><strong>${escape(signal.quantity)}</strong> ${escape(t(quantityKey(signal)))}</th>
+  return `<th scope="row"><strong>${escape(signal.quantity)}</strong> ${escape(quantityLabel(signal))}</th>
     <td><div class="polar">
       <svg viewBox="-14 -14 28 28" aria-hidden="true">
         <circle r="12"/><path d="M-12 0H12M0 -12V12"/>${direction}

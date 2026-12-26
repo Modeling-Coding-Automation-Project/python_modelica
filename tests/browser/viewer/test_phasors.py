@@ -11,16 +11,41 @@ from tests.browser.viewer.helpers import PLOTS, PROJECT, filter_quantity, signal
 from tests.support.circuits import circuit
 
 
-@pytest.fixture(scope="module")
-def phasor_project(server):
+def test_transient_line_and_delta_branch_waveforms(page, server):
+    url, store = server
+    data = circuit("Vac3ph1", "TL3ph1", "DeltaLoad1", wires=[
+        ("Vac3ph1.abc", "TL3ph1.abc"), ("TL3ph1.out", "DeltaLoad1.abc"),
+    ])
+    data["blocks"][1]["parameters"]["sections"] = 2
+    data["settings"].update(time_step=.0001, end_time=.001)
+    project = store.create("", "transient-lines", data)
+    store.run(project["path"], project["revision"])
+    page.goto(url + "?path=transient-lines")
+    for key in ("TL3ph1_iLinea_0", "TL3ph1_vLinec_1", "DeltaLoad1_iab"):
+        row = page.locator(f'.signal:has(input[value="{key}"])')
+        expect(row).to_have_attribute("title", key + "  内部物理変数")
+        row.locator("input").check()
+    headings = page.locator(".plot-heading h3")
+    expect(headings).to_have_text(["区間 1 の a 相電流 [A]", "節点 1 の c 相電圧 [V]", "a–b 間の枝電流 [A]"])
+    page.click("#lang-toggle")
+    page.click('[data-lang="en"]')
+    expect(headings).to_have_text(["Section 1 phase a current [A]", "Node 1 phase c voltage [V]", "a–b branch current [A]"])
+
+
+def run_phasor_project(server, name, voltage):
     url, store = server
     diagram = circuit("Vac3ph1", "YLoad1", wires=[("Vac3ph1.abc", "YLoad1.abc")])
-    diagram["blocks"][0]["parameters"].update(V=400, f=50, phase=pi / 8, steadyState=1)
+    diagram["blocks"][0]["parameters"].update(V=voltage, f=50, phase=pi / 8, steadyState=1)
     diagram["blocks"][1]["parameters"].update(mode=0, R=10, L=0, C=0)
     diagram["settings"].update(time_step=0.001, end_time=0.007)
-    project = store.create("", "phasors", diagram)
+    project = store.create("", name, diagram)
     store.run(project["path"], project["revision"])
-    return url + "?path=phasors"
+    return url + "?path=" + name
+
+
+@pytest.fixture(scope="module")
+def phasor_project(server):
+    return run_phasor_project(server, "phasors", 400)
 
 
 def test_polar_table_filters_and_csv(page, phasor_project):
@@ -58,6 +83,17 @@ def test_polar_table_filters_and_csv(page, phasor_project):
     expect(page.locator("#phasors p")).to_be_visible()
     expect(page.locator("#export")).to_be_disabled()
     assert not any("/api/results/series?" in url for url in requests)
+
+
+def test_zero_voltage_has_no_phase(page, server):
+    page.goto(run_phasor_project(server, "zero_voltage", 0))
+    expect(page.locator('#phasor-table [data-signal=YLoad1_va] .polar')).to_have_text("0 V ∠ —")
+    page.click("#export")
+    with page.expect_download() as download:
+        page.click("#csv")
+    with download.value.path().open() as source:
+        rows = {row["signal"]: row for row in csv.DictReader(source)}
+    assert rows["YLoad1_va"]["phase_deg"] == ""
 
 
 def test_switch_to_instantaneous_plot_and_back(page, phasor_project):

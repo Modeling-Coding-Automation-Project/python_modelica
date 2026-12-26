@@ -43,6 +43,7 @@
 | [simulations/simulator.py](../../src/python_modelica/simulations/simulator.py) | 生成したモデルに共通の初期化、時刻管理、`step()`、固定・可変ステップの積分 |
 | [simulations/sampling.py](../../src/python_modelica/simulations/sampling.py) | 可変ステップの補間式から記録時刻の状態量を求め、制御や遅延の履歴を進めずに出力値を計算 |
 | [simulations/runner.py](../../src/python_modelica/simulations/runner.py) | プロジェクトの [run.py](../../src/python_modelica/templates/run.py.jinja) から呼ぶ処理。数値モデルの更新判定、各時刻の値の記録、NPZ 保存、実行結果の表示 |
+| [simulations/signals.py](../../src/python_modelica/simulations/signals.py) | 結果ファイルと波形画面で共有する[記録対象](../reference/simulation.md#計算結果を読み込む)と単位 |
 | [simulations/progress.py](../../src/python_modelica/simulations/progress.py) | 計算済みのステップ数と全ステップ数を Python の子プロセスから Flask に渡す処理 |
 | [simulations/results.py](../../src/python_modelica/simulations/results.py) | 可視化画面専用の読み取り API。プロジェクトの検索、NPZ の検証と変数の取り出し |
 | [codegen.py](../../src/python_modelica/codegen.py) | Jinja テンプレートからの Python コード生成と構文チェック。[リポジトリへのパス](../../src/python_modelica/templates/project_path.py.jinja)を実行用のファイルに設定 |
@@ -94,6 +95,8 @@
 各冷媒の JSON ファイルは圧力順に並べた `[圧力, 液相, 蒸気相]` の配列です。各相の先頭は飽和温度、続く 33 点は比エンタルピー [J/kg] と比体積 [m³/kg] の組です。点の番号を $i=0,\ldots,32$ として、飽和温度から温度限界までの差に $(i/32)^2$ を掛けて飽和温度に加えます。液相の温度限界には `minT`、蒸気相には `maxT` を使います。
 
 ### ブロックリファレンスの更新
+
+ブロックを追加するときは、[signals.py](../../src/python_modelica/simulations/signals.py) の `_port_units` で端子やマルチボディの運動に対応する量を、`_internal_units` でブロックの物理計算に使う中間物理量を確認します。`GET /api/results/data` は中間物理量の信号に `internal: true` を付けます。Write 対象のパラメータは回路図の Controller 設定から追加されます。
 
 [ブロック一覧](../reference/blocks.md)と各ブロックの仕様表は [bin/block_reference.py](../../bin/block_reference.py) で更新します。新しいブロックは `modelicaClass` から先頭の `Modelica.` を除き、分類をディレクトリに、型名をファイル名にします。例えば `Modelica.TwoPhaseFluid.Basic.TPValve` のページは [blocks/TwoPhaseFluid/Basic/TPValve.md](../reference/blocks/TwoPhaseFluid/Basic/TPValve.md) です。
 

@@ -1,4 +1,4 @@
-import { hasNamedSignals, isEnthalpyFlow, isFlow, isQuality, nameOf, quantities, quantityKey, Signal, withUnit } from './results.js';
+import { hasNamedSignals, isEnthalpyFlow, isFlow, isQuality, nameOf, quantities, quantityLabel, Signal, withUnit } from './results.js';
 import { isTwoPhaseFluid } from './symbols.js';
 import { Axes, NativePlot, nearestIndex, Scale } from './native-plot.js';
 import { PlotSamples } from './plot-samples.js';
@@ -77,7 +77,7 @@ function groupLines(lines: Series[], arrangement: Arrangement) {
   const parameters = new Map<string, Series[]>();
   for (const line of lines) {
     if (!line.parameter) continue;
-    const key = line.quantity + ' ' + withUnit(t(quantityKey(line), {}, 'en'), line.unit);
+    const key = line.quantity + ' ' + withUnit(quantityLabel(line, 'en'), line.unit);
     const group = parameters.get(key);
     if (group) group.push(line);
     else parameters.set(key, [line]);
@@ -100,8 +100,8 @@ function panelName(lines: Series[]) {
     return withUnit(t(quantities[first.unit].label), first.unit);
   }
   const both = lines.some(s => s.difference !== first.difference);
-  const key = both && first.unit === 'K' ? 'viewer.temperatures' : quantityKey(first, !both && first.difference);
-  return withUnit(t(key), first.unit);
+  const label = both && first.unit === 'K' ? t('viewer.temperatures') : quantityLabel(first, undefined, !both && first.difference);
+  return withUnit(label, first.unit);
 }
 
 const styleTitle = (line: Series) => t('viewer.editStyle', { name: nameOf(line) });

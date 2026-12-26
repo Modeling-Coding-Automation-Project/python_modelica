@@ -67,6 +67,8 @@ def test_line_rms_and_load_connection(tmp_path, load):
     voltage = line if load == "DeltaLoad1" else source
     current = voltage / 20
     if load == "DeltaLoad1":
+        for branch, expected in zip(("iab", "ibc", "ica"), current, strict=True):
+            assert_allclose(y[load + "_" + branch], expected, atol=1e-10)
         current -= np.roll(current, 1, axis=0)
     assert_allclose(phases(y, load + "_v"), voltage, atol=1e-10)
     assert_allclose(phases(y, load + "_i"), current, atol=1e-10)
@@ -155,8 +157,30 @@ def test_transmission_line_dc_limit_and_return_currents(tmp_path, model):
     assert_allclose(y["TL1_v2"][0], 0, atol=1e-12)
     assert_allclose(y["TL1_v2"][-1], v2)
     assert_allclose(y["TL1_i1"][-1], 12 * g1 + v2 * (0.1 + g2))
+    assert_allclose(y["TL1_iLine_0"], y["TL1_i1"] - 12 * g1, atol=1e-10)
     assert_allclose(y["TL1_i1"], -y["V1_i"], atol=1e-10)
     assert_allclose(y["TL1_i2"], -y["R1_i"], atol=1e-10)
+
+
+def test_transient_line_logs_each_section_with_its_own_units(tmp_path):
+    data = line_drive("YLoad1")
+    data["blocks"][1]["parameters"].update(sections=2, L=0)
+    data["settings"].update(time_step=.001, end_time=.01)
+    y = simulate(tmp_path, data).variables
+    viewer = create_viewer_app(tmp_path, build=False).test_client()
+    info = viewer.get("/api/results/data?path=project").json
+    recorded = {s["key"]: s["unit"] for s in info["signals"]
+                if s["block"] == "TL3ph1" and s.get("internal")}
+    assert len(recorded) == 9
+    for phase in "abc":
+        current = y["YLoad1_i" + phase]
+        for j in (0, 1):
+            key = f"TL3ph1_iLine{phase}_{j}"
+            assert recorded[key] == "A"
+            assert_allclose(y[key], current, atol=1e-10)
+        key = f"TL3ph1_vLine{phase}_1"
+        assert recorded[key] == "V"
+        assert_allclose(y[key], y["YLoad1_v" + phase] + 2.5 * current, atol=1e-10)
 
 
 @pytest.mark.parametrize("tap", [1, 2])
@@ -213,6 +237,10 @@ def test_two_pi_sections_with_tap_and_rated_load(tmp_path, load, q):
     # 30-degree shift from phase to line voltage in the delta branches.
     ph = result.phasors
     assert result.frequency == 50
+    viewer = create_viewer_app(tmp_path, build=False).test_client()
+    info = viewer.get("/api/results/data?path=project").json
+    assert {s["key"] for s in info["signals"]} == set(ph)
+    assert "TL3ph1_iLinea_0" not in ph and "DeltaLoad1_iab" not in ph
     assert_allclose(phases(ph, "Vac3ph1_v"), source[:, 0])
     assert_allclose(phases(ph, "TL3ph1_i"), i * receiver[:, 0] / 2)
     for j, phase in enumerate("abc"):

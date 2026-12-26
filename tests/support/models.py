@@ -7,6 +7,7 @@ import numpy as np
 import sympy as sp
 
 from src.python_modelica import ProjectStore
+from src.python_modelica.simulations import runner
 from src.python_modelica.simulations.solver import SympyPhiscalSolver
 
 
@@ -33,6 +34,22 @@ def generate(model):
 
 def solve(model, settings):
     result = SympyPhiscalSolver().solve(model.generate(), settings, model.parameters)
+    return _check_solution(result)
+
+
+def inspect_solution(model, settings):
+    """Inspect internal equation results in physics tests without publishing them."""
+    result = SympyPhiscalSolver()._solve(model.generate(), settings, model.parameters, logged=None)
+    return _check_solution(result)
+
+
+def inspect_steps(folder):
+    """Inspect the same internal variables on the generated model, without an NPZ."""
+    simulator = runner._load_simulator(folder)
+    return runner._sample(simulator, simulator._computed_names)
+
+
+def _check_solution(result):
     assert isinstance(result.time, np.ndarray)
     for values in result.variables.values():
         assert isinstance(values, np.ndarray) and values.shape == result.time.shape

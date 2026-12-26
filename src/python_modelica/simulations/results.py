@@ -13,18 +13,14 @@ from zlib import error as CompressionError
 import numpy as np
 from flask import Blueprint, Response, request
 
-from ..blocks import liquid, thermal_liquid, two_phase
-from ..blocks.electrical import (
-    AC_MOTOR_MEASUREMENTS, AC_MOTOR_STATES, COMPONENTS, THREE_PHASE_ROUTING, VARIABLE_UNITS,
-    THYRISTOR_SIGNALS, TRANSFORMER_SIGNALS, electrical_model, physical_blocks, write_parameter,
-)
-from ..blocks.multibody import QUATERNION, VARIABLES, signal_keys
+from ..blocks.electrical import physical_blocks
 from ..editor import EditorBridge, event_response
 from ..i18n import tr
 from ..libraries import library_files
 from ..meshes import mesh_blocks, mesh_file
 from ..projects import ProjectStore, RevisionConflict, _load
 from .phasors import instantaneous, polar
+from .signals import scalar_keys, signals as _signals
 
 CHUNK_SAMPLES = 65_536  # 512 KiB of Float64 data
 _CACHE_BYTES = 256 * 1024 * 1024
@@ -169,75 +165,9 @@ def _sample_slice(samples):
     return slice(offset, offset + count)
 
 
-def _signals(blocks):
-    for block in blocks:
-        name, kind = block["name"], block["type"]
-        if kind in THREE_PHASE_ROUTING:
-            continue
-        component = COMPONENTS[kind]
-        domains = tuple(component["pinDomains"].values())
-        # The name v denotes voltage or velocity, depending on the terminals.
-        # Keep each domain of a multi-domain component once, in pin order.
-        for domain in dict.fromkeys(domains):
-            relative = domain != "electrical" and domains.count(domain) == 2 and kind not in ("Mass", "Inertia")
-            units = VARIABLES.get(kind, VARIABLE_UNITS[domain])
-            if domains[0] in (two_phase.DOMAIN, thermal_liquid.DOMAIN):
-                if domain == domains[0]:
-                    units = (two_phase if domain == two_phase.DOMAIN else thermal_liquid).SIGNALS[kind]
-                    relative = False
-                elif kind not in thermal_liquid.FLANGES:
-                    continue  # The tank already includes its thermal port's heat flow.
-            elif kind in liquid.SIGNALS:
-                # The catalog includes every hydraulic port and the optional
-                # mechanical pair. Only motion is relative to the other flange.
-                if domain != domains[0]:
-                    continue
-                units = liquid.SIGNALS[kind]
-                relative = kind in liquid.FLANGES
-            elif kind == "PropellerForce":
-                if domain == "multibody":
-                    units = component["measurements"]
-                    relative = False  # Diameter, thrust and drag are not differences.
-            elif "measurements" in component:
-                if domain != domains[0]:
-                    continue  # The single neutral pin has no independent branch.
-                units = component["measurements"] | {
-                    key: "A" if key.startswith("i") else "V" for key in component["initial"]
-                }
-            elif kind == "Comparator":
-                units = {**units, "vIn": "V", "iDivider": "A"}
-            elif kind == "Transformer":
-                units = TRANSFORMER_SIGNALS
-            elif domain == "electrical" and electrical_model(kind) == "Thyristor":
-                units = THYRISTOR_SIGNALS
-            elif kind in AC_MOTOR_STATES:
-                if domain == "electrical" and "threePhase" in domains:  # No separate neutral branch.
-                    continue
-                if domain in ("threePhase", "electrical"):
-                    units = AC_MOTOR_STATES[kind] | AC_MOTOR_MEASUREMENTS[kind]
-            for quantity in signal_keys(units):
-                if domain == "multibody" and quantity == "q":
-                    yield {"key": f"{name}_q", "block": name, "type": kind,
-                           "quantity": "q", "unit": "",
-                           "components": {k: f"{name}_{k}" for k in QUATERNION}}
-                    continue
-                unit = units[quantity]
-                signal = {"key": f"{name}_{quantity}", "block": name, "type": kind,
-                          "quantity": quantity, "unit": unit}
-                if relative and (quantity in ("T", "s", "v", "phi", "w")
-                                 or (domain == "multibody" and unit and kind != "ContactForce")):
-                    signal["difference"] = True
-                yield signal
-        for key in block.get("controller", {}).get("write", []):
-            quantity = write_parameter(kind, key)
-            unit = next(p["unit"] for p in component["parameters"] if p["name"] == quantity)
-            yield {"key": f"{name}_{quantity}", "block": name, "type": kind,
-                   "quantity": quantity, "unit": unit, "parameter": True}
-
-
 def _payload(cache, folder, revision, blocks, key):
     signals = list(_signals(blocks))
-    keys = {k for s in signals for k in (s["components"].values() if "components" in s else (s["key"],))}
+    keys = set(scalar_keys(signals))
     if key not in (None, "time") and key not in keys:
         raise ValueError(tr("server.resultSignal"))
     file = folder / "result.npz"

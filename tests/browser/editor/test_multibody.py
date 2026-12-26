@@ -134,13 +134,18 @@ def test_propeller_force_ports_properties_and_waveforms(page, place, server):
     expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
     with np.load(server[0] / "propeller/result.npz", allow_pickle=False) as result:
         np.testing.assert_allclose(result["Body1_z"], .2)
+        np.testing.assert_allclose(result["PropellerForce1_D"], 1)
     with page.context.expect_page() as opened:
         page.click("#viewer-link")
     viewer = opened.value
     block = viewer.locator('#list [data-block="PropellerForce1"]')
-    for key, label in [("D", "プロペラ直径 [m]"), ("T", "推力 [N]"), ("Q", "反トルク [N·m]")]:
+    diameter = block.locator('.signal:has(input[value="PropellerForce1_D"])')
+    expect(diameter.locator("small")).to_have_text("プロペラ直径 [m]")
+    expect(diameter).to_have_attribute("title", "PropellerForce1_D  内部物理変数")
+    for key, label in [("T", "推力 [N]"), ("Q", "反トルク [N·m]")]:
         row = block.locator(f'.signal:has(input[value="PropellerForce1_{key}"])')
         expect(row.locator("small")).to_have_text(label)
+        expect(row).to_have_attribute("title", f"PropellerForce1_{key}  マルチボディの運動に関する物理量")
     filter_quantity(viewer, "f")
     expect(block.locator(".signal:visible small")).to_have_text("推力 [N]")
     viewer.close()

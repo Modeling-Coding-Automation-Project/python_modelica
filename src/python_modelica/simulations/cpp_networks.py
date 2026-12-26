@@ -19,7 +19,9 @@ def _fluid_masks(nodes, fields, two_phase):
         a, b = int(fields[i]), int(fields[i + 1])
         if b < 0:  # Reservoir or receiver boundary.
             continue
-        if not fields[i + (5 if two_phase else 3)]:
+        # Type 1 prescribes the outlet state. Turbines (type 2) transport
+        # upstream enthalpy and use the same pressure stencil as resistances.
+        if fields[i + (5 if two_phase else 3)] != 1:
             mixing[a, b] = mixing[b, a] = True
         elif two_phase:
             chambers.append((a, b))

@@ -73,6 +73,8 @@ def test_thyristor_gate_and_control_signals_group_by_unit(page, server):
     page.click('[data-lang="en"]')
     signal(page, "Th1_vControl").check()
     expect(page.locator(".plot-heading h3")).to_have_text("Internal control voltage [V]")
+    expect(page.locator('.signal:has(input[value="Th1_vControl"])')).to_have_attribute(
+        "title", "Th1_vControl  Internal physical variable")
     signal(page, "Th1_vGK").check()
     page.click("#stack")
     expect(page.locator(".plot-heading h3")).to_have_text("Voltage [V]")

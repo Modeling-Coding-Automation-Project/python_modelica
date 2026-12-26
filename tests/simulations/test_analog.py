@@ -10,7 +10,7 @@ from src.python_modelica.simulations import runner
 from src.python_modelica.simulations.settings import SimulationSettings
 from src.python_modelica.simulations.solver import NonExplicitSystemError
 from tests.support.circuits import circuit
-from tests.support.models import load_model, solve
+from tests.support.models import inspect_steps, load_model, solve
 
 
 def simulate(tmp_path, diagram):
@@ -41,7 +41,9 @@ def test_transformer_steps_up_ac_with_open_center_tap(tmp_path):
     assert tr.n2.i == -tr.i2 - tr.iCT
     assert_allclose(values["Tr1_v1"], values["Vac1_v"])
     assert_allclose(values["Tr1_v2"], 2 * values["Vac1_v"])
-    assert_allclose(values[f"u{tr.ct.node}"], -values["Tr1_v2"] / 2)
+    node = f"u{tr.ct.node}"
+    assert node not in values
+    assert_allclose(inspect_steps(tmp_path / "project").variables[node], -values["Tr1_v2"] / 2)
     assert_allclose(values["R1_v"], values["Tr1_v2"])
     assert_allclose(values["Tr1_iCT"], 0)
     assert_allclose(values["Tr1_i2"], -values["R1_i"])

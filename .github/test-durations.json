@@ -15,6 +15,7 @@
   "tests/examples/test_multicopter.py::test_multicopter_takes_off_with_four_counter_rotating_drives": 30.4,
   "tests/examples/test_pmsm_speed_control.py::test_pmsm_speed_tracking_and_three_phase_drive": 6.4,
   "tests/examples/test_pmsm_speed_control.py::test_speed_recovers_when_damper_load_quadruples": 5.7,
+  "tests/examples/test_thermal_power.py::test_steam_turbine_drives_pmsm_and_exports_power_to_grid": 7.6,
   "tests/examples/test_three_phase_inverter.py::test_three_phase_inverter": 31.6,
   "tests/examples/test_three_phase_matrix_converter.py::test_three_phase_matrix_converter": 49.2,
   "tests/examples/test_thyristor_ac_dc.py::test_thyristor_bridge_firing_angle_and_filtered_voltage": 23.0,

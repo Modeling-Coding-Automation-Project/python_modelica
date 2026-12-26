@@ -1,6 +1,7 @@
 import { t } from './i18n.js';
 import {
-  auxiliaryLeads, hasCrossPins, isCylinder, isLiquid, isPump, isThermalLiquid, isTwoPhaseFluid, liquidSymbols, liquidViewBox, pressureMark,
+  auxiliaryLeads, hasCrossPins, hasRotaryShaft, isCylinder, isLiquid, isThermalLiquid, isTwoPhaseFluid,
+  liquidSymbols, liquidViewBox, pressureMark,
 } from './liquid-symbols.js';
 
 export { isLiquid, isThermalLiquid, isTwoPhaseFluid, liquidDomain } from './liquid-symbols.js';
@@ -32,7 +33,8 @@ export function fluidTransferHint(type: Kind) {
   if (type === 'CylinderCushion') return 'editor.hint.fluidCushion';
   if (type === 'TLMechanicalValve') return 'editor.hint.fluidValve';
   if (isCylinder(type)) return 'editor.hint.fluidForce';
-  if (isPump(type)) return 'editor.hint.fluidTorque';
+  if (type === 'TPTurbine') return 'editor.hint.turbineTorque';
+  if (hasRotaryShaft(type)) return 'editor.hint.fluidTorque';
   return '';
 }
 

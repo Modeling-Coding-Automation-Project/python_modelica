@@ -764,12 +764,17 @@ class DiagramToSympyPhysical:
         laws.extend(stream_laws)
 {% endif %}
 {% if two_phase %}
-        phase_laws, phase_outputs = _two_phase_network([
+        phase_laws, phase_outputs, phase_efforts = _two_phase_network([
 {% for part in two_phase %}
             self.components.{{ part.path }},
 {% endfor %}
         ], transmit)
         laws.extend(phase_laws)
+{% if streams %}
+        stream_efforts.update(phase_efforts)
+{% else %}
+        stream_efforts = phase_efforts
+{% endif %}
 {% endif %}
 {% for part in tanks %}
         pin = self.components.{{ part.path }}.heatPort
@@ -795,10 +800,10 @@ class DiagramToSympyPhysical:
         speeds = {}
 {% endif %}
         for block in self.blocks.values():
-{% if liquid or streams %}
+{% if liquid or streams or two_phase %}
             if hasattr(block, "law"):
                 left, right = block.law()
-{% if streams %}
+{% if streams or two_phase %}
             elif hasattr(block, "fluid_ports") and hasattr(block, "motion"):
                 left = block.p.flow
                 right = stream_efforts[left]
@@ -811,7 +816,7 @@ class DiagramToSympyPhysical:
             else:
                 continue
 {% else %}
-{% if multibody or power or two_phase %}
+{% if multibody or power %}
             if not hasattr(block, "law"):
                 continue  # Other components have separate groups of equations.
 {% endif %}

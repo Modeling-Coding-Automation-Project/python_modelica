@@ -14,6 +14,7 @@ def test_three_phase_source_and_load_modes(page, server, place):
     expect(source.locator("[data-pin=abc]")).to_have_attribute("transform", "translate(60 0)")
     expect(source.locator("[data-pin=n]")).to_have_attribute("data-domain", "electrical")
     expect(page.locator("[data-param=phase] + span")).to_have_text("deg")
+    expect(page.locator("[data-read=P]")).to_have_count(0)
     page.fill("[data-param=phase]", "45")
     page.check("[data-write=V]")
     analysis = page.locator("[data-param=steadyState]")

@@ -1,6 +1,7 @@
 """Pressure balance and upwind energy transport for equilibrium two-phase networks."""
 
 from functools import partial
+from math import ceil, exp, log
 
 import numpy as np
 
@@ -99,14 +100,14 @@ def _flows(nodes, rows, default_pressure, solve):
     return p, [-net[row[0]] if m is None else m for row, m in zip(rows, flows)]
 
 
-def _mix(nodes, rows, flows, default_enthalpy, solve):
+def _mix(nodes, rows, flows, default_enthalpy, solve, work):
     """Conserve enthalpy at branches. A reversed flow reverses the upstream end."""
     matrix = np.zeros((nodes, nodes))
     rhs = np.zeros(nodes)
     idle_h = np.full(nodes, default_enthalpy, dtype=float)
     supplied = set()
     downstream = [[] for _ in range(nodes)]
-    for (a, b, _, _, _, h), m in zip(rows, flows):
+    for i, ((a, b, _, _, _, h), m) in enumerate(zip(rows, flows)):
         if b < 0:
             idle_h[a] = h
         if not m:
@@ -121,6 +122,7 @@ def _mix(nodes, rows, flows, default_enthalpy, solve):
         else:
             downstream[start].append(end)
             matrix[end, start] -= abs(m)
+            rhs[end] -= work.get(i, 0.)  # Shaft work leaves the stream before mixing.
     for a, b, _, _, _, h in rows:
         if b >= 0 and h is not None:
             idle_h[a] = idle_h[b] = h
@@ -141,19 +143,64 @@ def _mix(nodes, rows, flows, default_enthalpy, solve):
     return solve(matrix, rhs)
 
 
+def _turbine_torque(fluid, inlet, outlet, h, flow, speed, rated, efficiency):
+    """Expand the vapor fraction isentropically, then apply a wheel speed curve."""
+    if flow <= 0 or inlet <= outlet or speed >= 2*rated or not efficiency:
+        return 0.
+    _, hf, hg, _, _ = fluid.saturation(inlet)
+    if h <= hf:
+        return 0.
+    fluid.saturation(outlet)  # Check the pressure range before taking its logarithm.
+    quality = min(1., (h - hf)/(hg - hf))
+    vapor = max(h, hg)
+    # Along an isentrope dh = v dp. Midpoint integration in log(p)
+    # resolves the large change of specific volume near the exhaust.
+    span = log(outlet/inlet)
+    steps = max(1, ceil(-span * 6))
+    step = span/steps
+    p, hs = inlet, vapor
+    for i in range(steps):
+        mid = inlet * exp((i + .5)*step)
+        h_mid = hs + .5*step*p*fluid.properties(p, hs)[2]
+        hs += step*mid*fluid.properties(mid, h_mid)[2]
+        p = inlet * exp((i + 1)*step)
+    # Peak efficiency at rated speed, finite torque at standstill.
+    return flow * quality * efficiency * (vapor - hs) * (2 - speed/rated) / rated
+
+
 def _network(fluid, nodes, *fields, solve=np.linalg.solve):
     nodes = int(nodes)
-    rows = []
+    rows, turbines = [], {}
     for i in range(0, len(fields), 7):
-        a, b, k, source, pressure, storage, h = fields[i:i+7]
-        if storage and h < 0:
+        a, b, k, source, pressure, branch, h = fields[i:i+7]
+        if branch == 2:  # Turbine: solve its mass flow as a passive resistance.
+            turbines[len(rows)] = (source, pressure, h)  # speed, rated speed, efficiency
+            source = pressure = 0
+        if branch == 1 and h < 0:
             raise ValueError(tr("server.waterState"))
-        rows.append((int(a), int(b), k, source, pressure, h if storage else None))
+        rows.append((int(a), int(b), k, source, pressure, h if branch == 1 else None))
     pressures, flows = _flows(nodes, rows, fluid.pressure, solve)
-    mixed = _mix(nodes, rows, flows, fluid.h, solve)
+    work, torques = {}, {}
+    mixed = _mix(nodes, rows, flows, fluid.h, solve, work)
+    if turbines:
+        # A downstream stage may receive another turbine's exhaust. Update
+        # the energy balance until all inlet enthalpies agree with the work.
+        for _ in range(32):
+            for i, (speed, rated, efficiency) in turbines.items():
+                a, b = rows[i][:2]
+                torques[i] = _turbine_torque(fluid, pressures[a], pressures[b], mixed[a],
+                                             flows[i], speed, rated, efficiency)
+                work[i] = speed * torques[i]
+            updated = _mix(nodes, rows, flows, fluid.h, solve, work)
+            converged = all(abs(updated[rows[i][0]] - mixed[rows[i][0]]) < 1e-7 for i in turbines)
+            mixed = updated
+            if converged:
+                break
+        else:
+            raise ValueError(tr("server.twoPhaseBalance"))
     states = [fluid.properties(p, h) for p, h in zip(pressures, mixed)]
     result = []
-    for (a, b, _, _, _, h), m in zip(rows, flows):
+    for i, ((a, b, _, _, _, h), m) in enumerate(zip(rows, flows)):
         for node, flow in ((a, m), (b, -m)):
             if node < 0:
                 continue
@@ -163,9 +210,13 @@ def _network(fluid, nodes, *fields, solve=np.linalg.solve):
             # a storage supplies its own enthalpy before junction mixing.
             upstream = h if h is not None else mixed[a if m > 0 else b]
             H = flow * (mixed[node] if flow > 0 else upstream)
+            if flow < 0 and i in work:
+                H += work[i]
             result.extend((p, mixed[node]-p*v, flow, H, T, x))
         if b >= 0 and h is not None:
             result.extend(fluid.properties(pressures[a], h)[:2])
+        if i in torques:
+            result.append(torques[i])
     return result
 
 

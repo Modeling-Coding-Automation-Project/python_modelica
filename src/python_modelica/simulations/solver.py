@@ -42,6 +42,7 @@ from ..meshes import project_meshes
 from .controller import ControllerSpec, controller_spec
 from .pulse import advance_pulsed, comparator_input, pulse_level, triangle_level
 from .runner import SimulationResult, project_signature, record, sample_times
+from .signals import physical_names
 from .settings import ADAPTIVE_SOLVERS, SimulationSettings, domain_strides
 from .simulator import INTEGRATORS, AdaptiveIntegrator, PhysicalSimulator, SampledDrive
 
@@ -492,6 +493,12 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
         terms = lhs.atoms(AppliedUndef) | rhs.atoms(AppliedUndef)
         functions.update(terms)
         is_heat = not getattr(eq, "hydraulic_balance", False) and any(map(_is_thermal, terms))
+        if is_heat:
+            # The turbine reads the current h/M/U inside the network operator.
+            # These are stage inputs, not thermal unknowns in the shaft balance.
+            networks = {op: sp.Dummy() for op in eq.atoms(sp.Function) if op.func.__name__ == "_TPNetwork"}
+            if networks:
+                is_heat = any(map(_is_thermal, eq.xreplace(networks).atoms(AppliedUndef)))
         (thermal if is_heat else raw).append(lhs - rhs)
     restore = {eq.lhs: eq.rhs.xreplace(delay_ops) for eq in auxiliary}
     if any(re.fullmatch(r"motion[0-9]+", var.func.__name__) for var in functions):
@@ -674,7 +681,7 @@ def _integrate(time, start, rhs, method, delays, drive, pulses):
     return states, history
 
 
-def _solve_coupled(parameters, settings, method, ports, motors, compiled):
+def _solve_coupled(parameters, settings, method, ports, motors, compiled, logged):
     """Use the same stage and sampling logic for lambdified and generated equations."""
     (names, start, rhs, outputs, evaluators, delays, drive, pulses, interface, coordinates,
      plan, grouped, fluid, pressures) = compiled
@@ -683,6 +690,7 @@ def _solve_coupled(parameters, settings, method, ports, motors, compiled):
         def __init__(self):
             self.state_names = tuple(names)
             self.output_names = tuple(outputs)
+            self.physical_names = logged
             self._liquid = fluid
             self._liquid_pressures = pressures
             self.delays = delays
@@ -740,7 +748,10 @@ class SympyPhiscalSolver:
     """Solve the equations returned by DiagramToSympyPhysical.generate()."""
 
     def solve(self, equations, settings: SimulationSettings, parameters) -> SimulationResult:
-        """Return states, algebraic variables and reconstructed variables at each time."""
+        """Return physical signal samples. Direct solves have no controller writes."""
+        return self._solve(equations, settings, parameters, physical_names(_parameter_fields(parameters)))
+
+    def _solve(self, equations, settings, parameters, logged):
         ports = _interfaces(parameters)
         motors = _motor_specs(parameters)
         frequency = _phasor_frequency(parameters)
@@ -749,12 +760,15 @@ class SympyPhiscalSolver:
             _, _, outputs, *_ = _explicit(equations, values, initial)
             interval = settings.output_interval if settings.solver in ADAPTIVE_SOLVERS else None
             time = sample_times(0., settings.end_time, settings.time_step, interval)
-            return SimulationResult.from_phasors(time, frequency, _peak_values(outputs))
+            peaks = _peak_values(outputs)
+            if logged is not None:
+                peaks = {key: peaks[key] for key in logged}
+            return SimulationResult.from_phasors(time, frequency, peaks)
         compiled = _compile(equations, parameters, ports, motors, settings)
         method = _adaptive(settings) or settings.solver
         with np.errstate(over="raise", invalid="raise", divide="raise"):
             if ports or motors or callable(method) or settings.domain_time_steps:
-                return _solve_coupled(parameters, settings, method, ports, motors, compiled)
+                return _solve_coupled(parameters, settings, method, ports, motors, compiled, logged)
             time = sample_times(0., settings.end_time, settings.time_step)
             names, start, rhs, _, evaluators, delays, drive, pulses, *_, fluid, pressures = compiled
             states, history = _integrate(time, start, rhs, method, delays, drive, pulses)
@@ -778,6 +792,10 @@ class SympyPhiscalSolver:
                 variables.update(series)
         if any(not np.isfinite(series).all() for series in variables.values()):
             raise FloatingPointError(tr("server.nonfiniteResult"))
+        if logged is not None:
+            # Passing just the DAE omits reconstruction equations for the
+            # eliminated port variables.
+            variables = {key: variables[key] for key in logged if key in variables}
         return SimulationResult(time, variables)
 
 
@@ -1308,6 +1326,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         fixed_zeros=tuple(p.name for p in fixed), diode_functions=diode_functions,
         states=list(zip(state_members, start.tolist())), state_names=tuple(state_names),
         output_names=tuple(output_names),
+        physical_names=physical_names(_parameter_fields(model.parameters)),
         phasor_frequency=frequency, phasors=[(_member(name, paths), repr(value)) for name, value in peaks.items()],
         output_groups=output_groups,
     )

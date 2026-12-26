@@ -530,16 +530,19 @@ def test_pmsm_wiring_measurements_and_waveforms(page, server, place):
     expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
     with np.load(server[0] / "pmsm/result.npz", allow_pickle=False) as result:
         assert result["PMSM1_ia"][0] == pytest.approx(-1)
+        assert result["PMSM1_w"][1] > 0
         assert result["PMSM1_Te"][0] == pytest.approx(0.36)
+        assert result["PMSM1_iq"][0] == pytest.approx(2)
     with page.context.expect_page() as opened:
         page.click("#viewer-link")
     viewer = opened.value
     block = viewer.locator('#list [data-block="PMSM1"]')
     expect(block).to_have_attribute("data-domain", "threePhase")
     expect(block.locator(".signal small")).to_have_text([
-        "d 軸電流 [A]", "q 軸電流 [A]", "零相電流 [A]", "a 相電流 [A]", "b 相電流 [A]", "c 相電流 [A]",
-        "a 相電圧 [V]", "b 相電圧 [V]", "c 相電圧 [V]", "d 軸電圧 [V]", "q 軸電圧 [V]", "零相電圧 [V]",
-        "電磁トルク [N·m]", "相対角度 [rad]", "相対角速度 [rad/s]", "トルク [N·m]",
+        "a 相電圧 [V]", "b 相電圧 [V]", "c 相電圧 [V]", "a 相電流 [A]", "b 相電流 [A]", "c 相電流 [A]",
+        "相対角度 [rad]", "相対角速度 [rad/s]", "トルク [N·m]",
+        "d 軸電流 [A]", "q 軸電流 [A]", "零相電流 [A]",
+        "d 軸電圧 [V]", "q 軸電圧 [V]", "零相電圧 [V]", "電磁トルク [N·m]",
     ])
     viewer.click("#stack")
     viewer.check('#list input[value="PMSM1_ia"]')
@@ -549,6 +552,7 @@ def test_pmsm_wiring_measurements_and_waveforms(page, server, place):
     viewer.uncheck('#list input[value="PMSM1_ib"]')
     viewer.fill("#filter", "電磁トルク")
     expect(block.locator(".signal:visible small")).to_have_text("電磁トルク [N·m]")
+    expect(block.locator(".signal:visible")).to_have_attribute("title", "PMSM1_Te  内部物理変数")
     viewer.check('#list input[value="PMSM1_Te"]')
     expect(viewer.locator(".legend")).to_have_text("PMSM1.Te")
     viewer.close()
@@ -581,6 +585,8 @@ def test_bldc_back_emf_measurements_and_waveforms(page, server, place):
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
     with np.load(server[0] / "bldc/result.npz", allow_pickle=False) as result:
+        assert result["BLDC1_w"][0] == pytest.approx(np.pi)
+        assert max(abs(result[f"BLDC1_i{phase}"][1]) for phase in "abc") > 0
         peak = max(abs(result[f"BLDC1_e{phase}"][0]) for phase in "abc")
         assert peak == pytest.approx(0.05 * np.pi)
     with page.context.expect_page() as opened:
@@ -627,6 +633,8 @@ def test_induction_motor_initial_states_and_flux_waveforms(page, server, place):
         assert result["IM1_psiAlpha"][0] == pytest.approx(0.12)
         assert result["IM1_iBeta"][0] == pytest.approx(2)
         assert result["IM1_Te"][0] > 0
+        assert result["IM1_ib"][0] == pytest.approx(np.sqrt(3))
+        assert result["IM1_w"][1] > 0
     with page.context.expect_page() as opened:
         page.click("#viewer-link")
     viewer = opened.value
@@ -636,7 +644,9 @@ def test_induction_motor_initial_states_and_flux_waveforms(page, server, place):
     expect(block.locator(".signal:visible")).to_have_count(2)
     viewer.click("#stack")
     for key in ("psiAlpha", "psiBeta"):
-        block.locator(f'input[value="IM1_{key}"]').check()
+        row = block.locator(f'.signal:has(input[value="IM1_{key}"])')
+        expect(row).to_have_attribute("title", f"IM1_{key}  内部物理変数")
+        row.locator("input").check()
     expect(viewer.locator(".plot-heading h3")).to_have_text("鎖交磁束 [Wb]")
     viewer.close()
 
@@ -730,8 +740,8 @@ def test_stepper_motor_wiring_step_angle_and_waveforms(page, server, place):
     block = viewer.locator('#list [data-block="Stepper1"]')
     expect(block).to_have_attribute("data-domain", "electrical")
     expect(block.locator(".signal small")).to_have_text([
-        "a 相電流 [A]", "b 相電流 [A]", "a 相電圧 [V]", "b 相電圧 [V]", "電磁トルク [N·m]",
-        "相対角度 [rad]", "相対角速度 [rad/s]", "トルク [N·m]",
+        "a 相電流 [A]", "b 相電流 [A]", "a 相電圧 [V]", "b 相電圧 [V]",
+        "相対角度 [rad]", "相対角速度 [rad/s]", "トルク [N·m]", "電磁トルク [N·m]",
     ])
     viewer.check('#list input[value="Stepper1_Te"]')
     expect(viewer.locator(".legend")).to_have_text("Stepper1.Te")

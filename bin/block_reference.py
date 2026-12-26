@@ -19,7 +19,7 @@ from src.python_modelica.blocks.electrical import (
     AC_MOTOR_STATES, CATALOG, FLUID_TRANSFERS, PORT, SUBSYSTEM, electrical_model,
 )
 from src.python_modelica.i18n import messages
-from src.python_modelica.simulations.results import _signals
+from src.python_modelica.simulations.signals import signals as recorded_signals
 
 
 BASE = ROOT / "documents/reference"
@@ -190,9 +190,11 @@ def signal_label(kind, key, unit):
         return "温度差" if kind in ("TemperatureSource", "HeatFlowRateSource", "ThermalResistance",
                                     "ConductiveHeatTransfer", "ConvectiveHeatTransfer", "RadiativeHeatTransfer") else "温度"
     special = {"i": "電流", "v": "電圧", "f": "力", "tau": "トルク", "q": "姿勢クオータニオン",
-               "vIn": "入力電圧", "iDivider": "分圧電流", "Q_flow": "熱流量"}
+               "vIn": "入力電圧", "Q_flow": "熱流量"}
     if key in special:
         return special[key]
+    if kind == "DeltaConnectedLoad" and key in ("iab", "ibc", "ica"):
+        return messages()["viewer.deltaCurrent"]["ja"].format(start=key[1], end=key[2])
     if kind == "TransmissionLine" or kind == "ThreePhaseTransmissionLine" and not key.endswith("2"):
         key = "line_" + key
     if kind == "DeltaConnectedLoad" and key in ("va", "vb", "vc"):
@@ -207,9 +209,10 @@ def signals(block):
     if kind in ("Port", "Subsystem"):
         return ""
     initial = {} if kind == "ContactForce" else block["initial"]
-    rows = []
-    for signal in _signals([{"name": kind, "type": kind}]):
+    rows, intermediate, logged = [], [], set()
+    for signal in recorded_signals([{"name": kind, "type": kind}]):
         key = signal["quantity"]
+        logged.add(key)
         label = signal_label(kind, key, signal["unit"])
         if signal.get("difference") and signal["unit"] in ("m", "m/s", "rad", "rad/s"):
             label = "相対" + label
@@ -218,17 +221,39 @@ def signals(block):
             value = ", ".join(str(initial[k]) for k in multibody.QUATERNION)
         else:
             value = str(initial.get(key, "—"))
-        rows.append([f"`{key}`", label, signal["unit"] or "—", value])
-    if not rows:
+        group = intermediate if signal.get("internal") else rows
+        group.append([f"`{key}`", label, signal["unit"] or "—", value])
+    if not rows and not intermediate:
         return ""
-    result = ["## 記録する物理量と初期値",
-              table(["変数", "意味", "内部単位", "初期値の既定値"], rows)]
+    headers = ["変数", "意味", "内部単位", "初期値の既定値"]
+    result = ["## 記録する物理量と初期値", table(headers, rows)] if rows else []
+    if intermediate:
+        result.extend(["## 記録する中間物理量", table(headers, intermediate)])
+    if kind in power.LINES:
+        phase = "a" if kind == "ThreePhaseTransmissionLine" else ""
+        result.extend(["## 記録する中間物理量",
+                       "過渡解析では送電端から順に、各区間の電流 [A] と区間の境界の電圧 [V] を記録します。"
+                       "電流の添字は 0 から、境界の電圧の添字は 1 から始まります。"
+                       f"例えば `sections = 2` のとき、{'A 相の' if phase else ''}電流は `iLine{phase}_0` と "
+                       f"`iLine{phase}_1`、中間点の電圧は `vLine{phase}_1` です。"
+                       + ("B 相と C 相では `a` を `b`、`c` に置き換えます。" if phase else "")])
+    if kind in power.RLC:
+        result.append("インダクタを使わない場合は `iLa`、`iLb`、`iLc` を、コンデンサを使わない場合は "
+                      "`vCa`、`vCb`、`vCc` を 0 として記録します。")
+    if kind == "DeltaConnectedLoad":
+        result.append("枝電流 `iab`、`ibc`、`ica` は過渡解析でのみ記録します。")
     if initial:
         result.append("初期値は独立な状態変数に使います。接続条件や代数式で決まる量は初期時刻にも計算されます。")
     if kind in INITIAL_LIMITS:
         result.append(INITIAL_LIMITS[kind])
     if "qw" in initial:
         result.append("姿勢 `q` はスカラー成分を先頭とする4成分の組です。長さが 0 の値は指定できません。計算時に単位長さに正規化します。")
+    read_only = [[f"`{key}`", signal_label(kind, key, unit), unit or "—", str(initial.get(key, "—"))]
+                 for key, unit in block.get("measurements", {}).items() if key not in logged]
+    if read_only:
+        result.extend(["## Controller で読み取れる内部量",
+                       "次の量は Read で参照できます。`result.npz` への記録と波形表示の対象外です。",
+                       table(headers, read_only)])
     return "\n\n".join(result)
 
 
@@ -238,6 +263,9 @@ def references():
                 "ライブラリの順に並べています。名前を選ぶと、端子の役割、変数の符号と単位、パラメータ、内部の式を確認できます。"
                 "ファイル名は `diagram.json` の `type` と同じです。",
                 "アクロス変数は同じ接続点で共有する量、スルー変数は接続点で収支をとる量です。"
+                "結果にはこれらの変数と、マルチボディの運動に関する物理量、ブロック内部の物理計算に使う中間物理量を記録します。"
+                "パラメータは Controller で Write に指定したものを記録します。"
+                "各ブロックの表では、[記録する量](simulation.md#計算結果を読み込む)と Read だけで参照できる量を区別しています。",
                 "表の既定値は内部単位で示します。プロパティ欄の角度と角速度には deg と deg/s を使います。"
                 "単位欄の「—」は無次元、初期値欄の「—」は初期値の指定がないことを表します。"]
     current = None

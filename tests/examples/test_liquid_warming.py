@@ -19,11 +19,11 @@ def test_hot_water_warms_mixed_tank(tmp_path):
     assert_allclose(y["Tank1_qA"], 1e-4)
     assert_allclose(y["Tank1_qB"], -1e-4)
     assert_allclose(y["Tank1_Q_flow"], 0)
-    assert_allclose(y["Tank1_TA"], 333.15)
+    assert_allclose(y["Tank1_HA"], 418 * (333.15 - 273.15))
     assert_allclose(y["Tank1_T"], 333.15 - 40 * np.exp(-t / 10), rtol=1e-10)
-    assert_allclose(y["Drain1_TA"], y["Tank1_T"])
-    assert_allclose(y["Tank1_TB"], y["Tank1_T"])
+    assert_allclose(y["Drain1_HA"], -y["Tank1_HB"])
     assert_allclose(y["Tank1_HA"] + y["Tank1_HB"], 418 * (333.15 - y["Tank1_T"]), atol=1e-9)
     with np.load(tmp_path / "project/result.npz", allow_pickle=False) as archive:
-        for key in ("Tank1_T", "Tank1_pA", "Tank1_qA", "Tank1_TA", "Tank1_HA", "Tank1_Q_flow"):
+        assert not {"Tank1_TA", "Tank1_TB", "Drain1_TA"}.intersection(archive.files)
+        for key in ("Tank1_T", "Tank1_pA", "Tank1_qA", "Tank1_HA", "Tank1_Q_flow"):
             assert_allclose(archive[key], y[key])

@@ -14,7 +14,9 @@ def test_flyballs_close_the_throttle_and_reopen_it_under_heavier_load(tmp_path):
     load_model(tmp_path, diagram)
     assert not (tmp_path / "project/controller.py").exists()
     y = run(tmp_path / "project").variables
-    speed, travel, opening = y["Shaft_w"], y["Sleeve_s"], y["Throttle_liftFraction"]
+    speed, travel = y["Shaft_w"], y["Sleeve_s"]
+    opening = y["Throttle_liftFraction"]
+    assert_allclose(opening, np.clip(1 - y["Throttle_s"]/.1, 0, 1))
     assert speed[0] == 0 and opening[0] == 1
     assert speed.max() > 1.04 * speed[-1]
     assert_allclose(speed[-100:] * 30/np.pi, 60, atol=.1)
@@ -24,10 +26,10 @@ def test_flyballs_close_the_throttle_and_reopen_it_under_heavier_load(tmp_path):
         angle = y[f"{side}.Pivot_phi"]
         assert_allclose(travel, .36 * (np.cos(angle[0]) - np.cos(angle)), atol=1e-9)
     assert_allclose(y["Throttle_s"], travel)
-    assert_allclose(opening, np.clip(1 - travel/.1, 0, 1))
+    assert_allclose(y["Throttle_qA"], opening * (y["Throttle_pA"] - y["Throttle_pB"]) / 1.5e9)
     assert_allclose(y["Motor_w"], speed)
     assert_allclose(y["Motor_qA"], -y["Throttle_qB"])
-    assert_allclose(y["Motor_TA"], 333.15)
+    assert_allclose(y["Motor_HA"], 4.18e6 * (333.15 - 273.15) * y["Motor_qA"])
     assert_allclose(y["Motor_tau"][-1], -.09 * speed[-1], atol=1e-5)
 
     # A 50% increase in viscous load opens the valve with a small speed droop.

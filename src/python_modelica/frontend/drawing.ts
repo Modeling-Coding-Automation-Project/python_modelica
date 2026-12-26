@@ -126,6 +126,7 @@ function valueLabel(b: Block) {
     if (b.type === 'TLPump') return compactValue(p.pressureRise, 'Pa');
     if (b.type === 'TLResistance' || b.type === 'TLMechanicalValve') return compactValue(p.R, 'Pa·s/m³');
     if (b.type === 'TPResistance') return compactValue(p.R, 'Pa·s/kg');
+    if (b.type === 'TPTurbine') return 'η = ' + +(p.efficiency * 100).toPrecision(5) + '%';
     if (b.type === 'TPMassFlowSource') return +p.massFlowRate.toPrecision(5) + ' kg/s';
     if ('control' in p) return 'u = ' + p.control;
     if ('opening' in p && (p.opening < 1 || b.type === 'TLValve' || b.type === 'TPValve')) return +(p.opening * 100).toPrecision(5) + '%';

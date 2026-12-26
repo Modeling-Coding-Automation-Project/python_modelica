@@ -71,6 +71,7 @@ const twoPhaseSymbols = {
   TPMassFlowSource: thermalLiquidSymbols.TLFlowSource,
   TPResistance: thermalLiquidSymbols.TLResistance,
   TPValve: thermalLiquidSymbols.TLValve,
+  TPTurbine: 'M0 -60V-25M-16 -25H16L34 25H-34ZM0 25V60M-10 -14L-15 14M0 -14V14M10 -14L15 14',
   TPChamber: inlet + outlet + 'M-25 -24H25V24H-25ZM-13 14l4 -5 6 10 6 -10 6 10 4 -5' + surface + bubbles,
   TPReceiverAccumulator: 'M-60 -20H-25M-60 20H-25M25 -20H60M25 20H60' +
     'M-25 -20a25 12 0 1 1 50 0V20a25 12 0 1 1 -50 0ZM-14 13H14M-8 20H8' + surface + bubbles,
@@ -141,13 +142,14 @@ export function isLiquid(type: string): type is LiquidKind {
   return Object.hasOwn(liquidSymbols, type);
 }
 
-export function isPump(type: LiquidKind) {
+export function hasRotaryShaft(type: LiquidKind) {
   return type === 'ConstantDisplacementPump' || type === 'PCLSPump' || type === 'PCLSPumpSignalControlled'
-    || type === 'HydraulicMotor' || type === 'TLHydraulicMotor' || type === 'FluidPower2MechRotConst';
+    || type === 'HydraulicMotor' || type === 'TLHydraulicMotor' || type === 'FluidPower2MechRotConst'
+    || type === 'TPTurbine';
 }
 
 export function hasCrossPins(type: LiquidKind) {
-  return isPump(type) || type === 'TLMechanicalValve';
+  return hasRotaryShaft(type) || type === 'TLMechanicalValve';
 }
 
 export function isCylinder(type: LiquidKind) {
@@ -159,7 +161,7 @@ export function auxiliaryLeads(type: LiquidKind, cls: string) {
     const base = type === 'TPReceiverAccumulator' ? 32 : 24;
     return `<path${cls} data-domain="thermal" stroke="var(--wire)" d="M0 ${base}V60"/>`;
   }
-  if (isPump(type) || type === 'MechanicalPumpLosses') {
+  if (hasRotaryShaft(type) || type === 'MechanicalPumpLosses') {
     return `<path${cls} data-domain="rotational" stroke="var(--wire)" d="${inlet + outlet}"/>`;
   }
   if (type === 'TLMechanicalValve') {
@@ -177,7 +179,7 @@ export function liquidPin(type: LiquidKind, pin: string) {
   if (type === 'TPReceiverAccumulator') {
     return { x: pin.startsWith('A') ? -60 : 60, y: pin.endsWith('V') ? 20 : -20 };
   }
-  if (isPump(type)) {
+  if (hasRotaryShaft(type)) {
     if (pin === 'LS') return { x: -60, y: 30 };
     if (pin === 'A' || pin === 'B') return { x: 0, y: pin === 'A' ? 60 : -60 };
   }

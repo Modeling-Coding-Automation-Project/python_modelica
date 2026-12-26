@@ -163,6 +163,7 @@ class PhysicalSimulator:
 
     state_names: tuple[str, ...] = ()
     output_names: tuple[str, ...] = ()
+    physical_names: tuple[str, ...] | None = None
     # (frequency,) for triangles, (frequency, duty) for pulses,
     # (frequency, amplitude, reference) for comparators.
     # The slope of a triangle has a fixed duty of 0.5.
@@ -256,10 +257,16 @@ class PhysicalSimulator:
         # Run one solve on the caller thread. Additional groups can use workers.
         jobs = len(self._groups) + int(self._mechanism is not None)
         self._parallel = jobs > 1 and os.environ.get("PYTHON_MODELICA_PARALLEL") == "1"
-        self.variable_names = self.state_names + self.output_names
-        if controller is not None:
-            # The runner samples these live values after each control update.
-            self.variable_names += controller.write_names
+        # Internal states and Read-only measurements remain live for the
+        # controller and numerical checks without allocating log columns.
+        writes = controller.write_names if controller is not None else ()
+        self._computed_names = self.state_names + self.output_names + writes
+        if self.physical_names is None:
+            self.variable_names = self._computed_names
+        else:
+            # Direct DAE solves may omit reconstructed port variables.
+            available = set(self.state_names + self.output_names)
+            self.variable_names = tuple(key for key in self.physical_names if key in available) + writes
         self._set_grid()
         self._sample()
 
@@ -313,7 +320,7 @@ class PhysicalSimulator:
             if speeds != self._motor_speed:
                 self._motor_speed = speeds
                 self._update_outputs()
-        if not all(math.isfinite(getattr(self, name)) for name in self.variable_names):
+        if not all(math.isfinite(getattr(self, name)) for name in self._computed_names):
             raise FloatingPointError(tr("server.nonfiniteResult"))
 
     def _sample(self):

@@ -23,7 +23,7 @@ from .settings import count_steps
 
 def project_signature(folder: Path, *, diagram: dict | None = None) -> str:
     """Identify the saved equations and settings, independently of file timestamps."""
-    digest = sha256(b"python-modelica-simulator-v10\0")
+    digest = sha256(b"python-modelica-simulator-v12\0")
     if codegen.EMBEDDED:
         # Rebuild a simulator that still refers to a source checkout.
         digest.update(b"embedded\0")
@@ -105,6 +105,10 @@ def sample_times(start, end, time_step, output_interval=None):
 
 def record(simulator, progress: RunProgress | None = None) -> SimulationResult:
     """Record at independent log times, including both simulation endpoints."""
+    return _sample(simulator, simulator.variable_names, progress)
+
+
+def _sample(simulator, names, progress=None):
     time = sample_times(simulator.time, simulator.end_time, simulator.time_step, simulator.output_interval)
     if getattr(simulator, "phasor_frequency", None) is not None:
         # Only controller reads need discrete ticks. The phasors themselves
@@ -116,10 +120,10 @@ def record(simulator, progress: RunProgress | None = None) -> SimulationResult:
                     progress.report(index + 1, simulator.step_count)
         elif progress is not None:
             progress.report(simulator.step_count, simulator.step_count)
-        peaks = {name: getattr(simulator, name) for name in simulator.output_names}
+        peaks = {name: getattr(simulator, name) for name in names}
         return SimulationResult.from_phasors(time, simulator.phasor_frequency, peaks)
     every_step = simulator.output_interval in (None, simulator.time_step)
-    variables = {name: np.empty_like(time) for name in simulator.variable_names}
+    variables = {name: np.empty_like(time) for name in names}
     cursor = 0
     for index in range(simulator.step_count + 1):
         if index:

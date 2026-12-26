@@ -25,7 +25,7 @@ class _TPAt(sp.Function):
 
 
 def _two_phase_network(blocks, transmit):
-    nodes = {}
+    nodes, efforts = {}, {}
     fields, targets, laws, outputs = [], [], [], []
     for block in blocks:
         ports = block.fluid_ports
@@ -35,7 +35,7 @@ def _two_phase_network(blocks, transmit):
         a = nodes[ports[0].node]
         kind = block._kind
         # Branch layout: node A, node B (-1 = boundary), conductance,
-        # imposed mass flow, boundary pressure, storage flag, outlet enthalpy.
+        # imposed mass flow, boundary pressure, branch type, outlet enthalpy.
         if kind == "TPReservoir":
             fields.extend((a, -1, 0, 0, block.pressure, 1, block.specificEnthalpy))
         elif kind == "TPReceiverAccumulator":
@@ -52,11 +52,19 @@ def _two_phase_network(blocks, transmit):
                 targets.extend((block.T, block.x))
             elif kind == "TPMassFlowSource":
                 fields.extend((a, b, 0, block.massFlowRate, 0, 0, 0))
+            elif kind == "TPTurbine":
+                # A turbine (type 2) uses the three unused resistance fields
+                # for its shaft speed, nominal speed and isentropic efficiency.
+                fields.extend((a, b, 1/block.R, block.motion[1], block.nominalSpeed, 2, block.efficiency))
+                targets.append(block.p.flow)  # Raw driving torque, before transmission.
             else:
                 fields.extend((a, b, getattr(block, "opening", 1)/block.R, 0, 0, 0, 0))
     network = _TPNetwork(len(nodes), *fields)
     values = {var: _TPAt(network, i) for i, var in enumerate(targets)}
     for block in blocks:
+        if block._kind == "TPTurbine":
+            torque = transmit(block, values.pop(block.p.flow))
+            efforts[block.p.flow] = -torque
         if not hasattr(block, "heatPort"):
             continue
         advected = sum(values[port.H] for port in block.fluid_ports)
@@ -67,4 +75,4 @@ def _two_phase_network(blocks, transmit):
         else:
             laws.append((sp.diff(block.M, t), sum(values[port.m] for port in block.fluid_ports)))
             laws.append((sp.diff(block.U, t), advected + heat))
-    return laws, [sp.Eq(lhs, rhs, evaluate=False) for lhs, rhs in (*outputs, *values.items())]
+    return laws, [sp.Eq(lhs, rhs, evaluate=False) for lhs, rhs in (*outputs, *values.items())], efforts

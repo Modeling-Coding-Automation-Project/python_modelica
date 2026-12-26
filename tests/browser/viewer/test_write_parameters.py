@@ -94,6 +94,7 @@ def test_comparator_shows_trapezoid_and_stepped_output(page, server):
     page.goto(url + "?path=comparator")
     signal(page, "Cmp1_v").check()
     signal(page, "Cmp1_vIn").check()
+    expect(page.locator('.signal:has(input[value="Cmp1_iDivider"]) small')).to_have_text("分圧電流 [A]")
     plots = page.locator(PLOTS)
     expect(plots).to_have_count(2)
     assert plots.evaluate_all("plots => plots.map(p => [p.data[0].name, p.data[0].line.shape])") == [

@@ -57,7 +57,7 @@ def test_semiconductor_losses_heat_mass(tmp_path, name, high, low, voltage, curr
         assert_allclose(v[name + "_Q_flow"], v["Mass1_Q_flow"])
         if tau:
             filtered = power + (0.125 - power) * np.exp(-t / tau)
-            assert_allclose(v[name + "_filtered"], filtered)
+            assert name + "_filtered" not in v
             heat = np.r_[np.zeros(delay), filtered[:-delay]]
             energy = np.r_[0, np.cumsum(heat[:-1] * np.diff(t))]
         else:

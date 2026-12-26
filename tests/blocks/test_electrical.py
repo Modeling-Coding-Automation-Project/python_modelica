@@ -144,6 +144,7 @@ def test_library_order_types_and_units():
         ("Modelica.TwoPhaseFluid." + path, prefix) for path, prefix in [
             ("Sources.TPReservoir", "TPRes"), ("Sources.TPMassFlowSource", "TPFlow"),
             ("Basic.TPResistance", "TPR"), ("Basic.TPValve", "TPValve"),
+            ("Basic.TPTurbine", "Turbine"),
             ("Volumes.TPChamber", "TPTank"), ("Volumes.TPReceiverAccumulator", "TPRec"),
         ]
     ]
@@ -200,6 +201,7 @@ def test_library_order_types_and_units():
     assert units["V4_3CC"] == ["m³/s", "Pa", "", "s"]
     assert units["TPRes"] == ["Pa", "J/kg"] and units["TPFlow"] == ["kg/s"]
     assert units["TPR"] == ["Pa·s/kg"] and units["TPValve"] == ["Pa·s/kg", ""]
+    assert units["Turbine"] == ["Pa·s/kg", "", "rad/s", "s", ""]
     assert units["TPTank"] == ["kg", "s", ""] and units["TPRec"] == ["m³", "s", ""]
     assert units["TLRes"] == ["Pa", "K"]
     assert units["TLFlow"] == ["m³/s"] and units["TLPump"] == ["Pa"]
@@ -220,6 +222,7 @@ def test_library_order_types_and_units():
         ("AngularVelocitySource", "w0", "deg/s"),
         ("FixedRotation", "angle", "deg"),
         ("MechanicalPumpLosses", "wSmall", "deg/s"),
+        ("TPTurbine", "nominalSpeed", "deg/s"),
     ]
 
 
@@ -331,6 +334,7 @@ def test_one_port_branch_and_bends(diagram):
         "TPMassFlowSource": dict(massFlowRate=.001),
         "TPResistance": dict(R=1e7),
         "TPValve": dict(R=1e7, opening=1),
+        "TPTurbine": dict(R=1e7, efficiency=.8, nominalSpeed=100*pi, timeConstant=0, delaySteps=0),
         "TPChamber": dict(mass=.1, timeConstant=0, delaySteps=0),
         "TPReceiverAccumulator": dict(V=.01, timeConstant=0, delaySteps=0),
     }
@@ -456,6 +460,9 @@ def test_pin_domains_and_initial_defaults():
             if prefix in ("TPTank", "TPRec"):
                 pins["heatPort"] = "thermal"
             initial = {"TPRec": {"M": 1, "U": 430000}, "TPTank": {"h": 83600}}.get(prefix, {})
+            if prefix == "Turbine":
+                pins.update(p="rotational", n="rotational")
+                initial = dict(phi=0, w=0, tau=0)
         elif entry["modelicaClass"].startswith("Modelica.ThermalLiquid."):
             pins = {"A": "thermalLiquid"}
             if prefix != "TLRes":
@@ -752,11 +759,14 @@ def test_invalid_controller_period(diagram, period):
     ("Cylinder", {"write": ["timeConstant"]}), ("Pump", {"write": ["delaySteps"]}),
     ("TLTank", {"write": ["delaySteps"]}), ("TPRec", {"write": ["timeConstant"]}),
     ("TLThrottle", {"write": ["liftFraction"]}), ("TLMotor", {"write": ["timeConstant"]}),
+    ("Turbine", {"read": ["shaftPower"]}), ("Turbine", {"write": ["shaftPower"]}),
+    ("Turbine", {"write": ["delaySteps"]}),
     ("PMSM", {"write": ["id"]}), ("PMSM", {"write": ["Te"]}), ("PMSM", {"read": ["v"]}),
     ("BLDC", {"write": ["ea"]}), ("BLDC", {"read": ["vd"]}),
     ("IM", {"write": ["psiBeta"]}), ("IM", {"write": ["Te"]}), ("IM", {"read": ["iq"]}),
     ("PhasePermute", {"read": ["order"]}), ("PhasePermute", {"write": ["order"]}),
     ("PhaseSplitter", {"read": ["i"]}), ("GroundedNeutral", {"read": ["v"]}),
+    ("Vac3ph", {"read": ["P"]}), ("Vac3ph", {"write": ["P"]}),
     ("Vac3ph", {"write": ["steadyState"]}), ("TL", {"write": ["length"]}),
     ("YLoad", {"write": ["P"]}), ("DeltaLoad", {"write": ["R"]}),
     ("RLC", {"write": ["C"]}), ("TL3ph", {"write": ["tap"]}),
@@ -883,6 +893,7 @@ def test_invalid_electrical_parameter(diagram, prefix, key, value):
 
 @pytest.mark.parametrize("prefix", [
     "Motor", "TInterface", "RInterface", "Cylinder", "Pump", "TLTank", "TLThrottle", "TLMotor", "TPTank", "TPRec",
+    "Turbine",
 ])
 @pytest.mark.parametrize("key, value", [
     ("timeConstant", -0.1), ("timeConstant", float("inf")), ("timeConstant", True),

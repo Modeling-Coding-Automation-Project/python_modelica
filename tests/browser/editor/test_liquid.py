@@ -209,7 +209,8 @@ def test_thermal_liquid_change_preserves_viscosity_bindings(page, place):
 def test_two_phase_fluid_library_and_terminal_layout(page):
     page.fill("#search", "二相流体")
     library = page.locator("#two-phase-fluid-blocks")
-    expect(page.locator("#two-phase-fluid .count")).to_have_text("6")
+    expect(page.locator("#two-phase-fluid .count")).to_have_text("7")
+    expect(library.locator("[data-type=TPTurbine]")).to_have_text("蒸気タービン")
     assert library.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
         "Sources", "Basic", "Volumes"]
     check_liquid_terminals(library)
@@ -221,9 +222,13 @@ def test_two_phase_fluid_library_and_terminal_layout(page):
         vapor = receiver.locator(f"[data-pin={side}V]")
         assert vapor.bounding_box()["y"] < liquid.bounding_box()["y"]
     expect(receiver.locator("[data-pin=heatPort]")).to_have_attribute("data-domain", "thermal")
+    library.locator("[data-type=TPTurbine]").click()
+    expect(page.locator("[data-param=nominalSpeed] + span")).to_have_text("deg/s")
+    expect(page.locator("#drawing .block:last-child .block-value")).to_have_text("η = 80%")
     switch_language(page, "en")
     expect(page.locator("#two-phase-fluid")).to_contain_text("Two-Phase Fluid")
     expect(library.locator("[data-type=TPReceiverAccumulator]")).to_have_text("Receiver Accumulator")
+    expect(library.locator("[data-type=TPTurbine]")).to_have_text("Steam Turbine")
 
 
 def test_two_phase_fluid_defaults_and_round_trip(page, place, server):
@@ -362,6 +367,8 @@ def test_liquid_limits_are_checked_before_saving(page):
         ("TPReservoir", "param=pressure", "999", "twoPhasePressure"),
         ("TPReservoir", "param=pressure", "10000001", "twoPhasePressure"),
         ("TPChamber", "initial=h", "-1", "nonnegative"),
+        ("TPTurbine", "param=efficiency", "1.1", "fraction"),
+        ("TPTurbine", "param=nominalSpeed", "0", "positive"),
         ("TPReceiverAccumulator", "initial=M", "0", "positive"),
         ("TPReceiverAccumulator", "initial=U", "-1", "nonnegative"),
         ("TLReservoir", "param=temperature", "-1", "nonnegative"),
@@ -399,6 +406,7 @@ def test_fluid_transfer_parameters(page, place, server):
         ("TLHydraulicMotor", "トルク"),
         ("TLChamber", "熱端子"),
         ("TPChamber", "熱端子"),
+        ("TPTurbine", "蒸気から回転軸"),
     ]):
         place(kind, 100 + i % 4 * 160, 140 + i // 4 * 240)
         expect(page.locator("#inspector")).to_contain_text(hint)

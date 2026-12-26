@@ -35,7 +35,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却", "ヒートシンク"])
     expect(dialog.locator(".isothermalLiquid-examples strong")).to_have_text(["油圧リフト", "油圧ショベルによる掘削"])
     expect(dialog.locator(".thermalLiquid-examples strong")).to_have_text(["温水によるタンクの加熱", "遠心力ガバナー"])
-    expect(dialog.locator(".twoPhaseFluid-examples strong")).to_have_text(["水の加熱と蒸発", "地中熱源ヒートポンプ"])
+    expect(dialog.locator(".twoPhaseFluid-examples strong")).to_have_text(["水の加熱と蒸発", "地中熱源ヒートポンプ", "火力発電"])
     expect(dialog.locator(".multibody-examples strong")).to_have_text(
         ["直方体の落下と衝突", "二重振子", "四節リンク", "マルチコプターの制御", "回転型倒立振子"])
     expect(dialog.locator(".example-nav:visible")).to_have_count(3)
@@ -58,6 +58,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("hydraulic_lift", "油圧リフト", 18), ("excavator", "油圧ショベルによる掘削", None),
         ("liquid_warming", "温水によるタンクの加熱", 4), ("centrifugal_governor", "遠心力ガバナー", None),
         ("water_boiling", "水の加熱と蒸発", 4), ("ground_source_heat_pump", "地中熱源ヒートポンプ", 12),
+        ("thermal_power", "火力発電", 16),
     ]:
         card = dialog.locator(f"[data-example={name}]")
         expect(card).to_have_text(title, use_inner_text=True)
@@ -87,7 +88,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "Mass–Spring Oscillator", "Torsional Oscillator",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control",
         "Rotary Inverted Pendulum", "Hydraulic Lift", "Excavator Digging", "Warming a Tank with Hot Water",
-        "Centrifugal governor", "Boiling Water into Steam", "Ground Source Heat Pump",
+        "Centrifugal governor", "Boiling Water into Steam", "Ground Source Heat Pump", "Thermal Power Generation",
     ])
     page.keyboard.press("Escape")
     expect(page.locator("#dialog")).to_be_hidden()
@@ -153,12 +154,15 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     search.fill("governor")
     expect(headings).to_have_text(["Thermal Liquid"])
     expect(titles).to_have_text(["Centrifugal governor"])
+    search.fill("power generation")
+    expect(headings).to_have_text(["Two-Phase Fluid"])
+    expect(titles).to_have_text(["Thermal Power Generation"])
     search.fill("ヒートシンク")
     expect(headings).to_have_count(0)
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
     expect(headings).to_have_count(9)
-    expect(titles).to_have_count(26)
+    expect(titles).to_have_count(27)
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
     titles.click()
@@ -438,6 +442,18 @@ def test_ground_source_heat_pump_preserves_refrigerant_and_controller(page, serv
     expect(page.get_by_label("作動流体")).to_have_value("R410A")
     expect(page.locator("#drawing .subsystem .block-name")).to_have_text(["Compressor", "GroundLoop", "House"])
     save_and_check_controller_example(page, server, "ground_source_heat_pump")
+
+
+def test_thermal_power_example_connects_the_steam_cycle_to_the_grid(page):
+    choose_example(page, "thermal_power")
+    expect(page.get_by_label("作動流体")).to_have_value("Water")
+    for domain in ("thermal", "twoPhaseFluid", "rotational", "threePhase"):
+        expect(page.locator(f"#drawing .wire[data-domain={domain}]").first).to_be_attached()
+    page.locator('#drawing .block-name:text-is("Turbine")').click()
+    expect(page.locator("#inspector")).to_contain_text("蒸気タービン")
+    expect(page.locator("[data-read=tau]")).to_be_attached()
+    expect(page.locator("#inspector .target-link")).to_have_text([
+        "Boiler.B", "Condenser.A", "Rotor.p", "Housing.p", "Generator.C"])
 
 
 @pytest.mark.parametrize("example, domain", [
