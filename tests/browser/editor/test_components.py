@@ -926,6 +926,46 @@ def test_semiconductor_heat_port(page, place, kind, pins, value, heat_offset):
     assert wire.get_attribute("points").split()[0] != start
 
 
+def test_battery_cell_states_and_waveforms(page, place):
+    cell = place("BatteryCell", 210, 190)
+    expect(cell.locator(".block-value")).to_have_text("31 A·h")
+    expect(cell.locator("[data-pin=heatPort]")).to_have_attribute("transform", "translate(0 60)")
+    expect(page.locator("#inspector [data-initial]")).to_have_count(3)
+    expect(page.locator("[data-initial=vRC] + span")).to_have_text("V")
+    for key, invalid, error in [("soc", "1.01", "fraction"), ("soc", "-0.01", "fraction"),
+                                ("T", "-1", "temperature")]:
+        field = page.locator(f"[data-initial={key}]")
+        field.fill(invalid)
+        field.press("Enter")
+        expect(field).to_have_attribute("data-error", f"editor.invalid.{error}")
+        field.press("Escape")
+    page.fill("[data-initial=soc]", "0.65")
+    page.check("[data-read=soc]")
+    page.check("[data-read=vRC]")
+    expect(page.locator("[data-write=soc]")).to_have_count(0)
+    load = place("Resistor", 210, 415)
+    ground = place("Ground", 475, 415)
+    for pin in ("p", "n"):
+        cell.locator(f"[data-pin={pin}]").drag_to(load.locator(f"[data-pin={pin}]"))
+    cell.locator("[data-pin=n]").drag_to(ground.locator("[data-pin=p]"))
+    page.click("#run")
+    page.fill("#dirname", "cell")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    group = viewer.locator('#list [data-block="Cell1"]')
+    expect(group).to_have_attribute("data-domain", "electrical")
+    filter_quantity(viewer, "soc")
+    expect(viewer.locator("#list .signal:visible small")).to_have_text("充電率")
+    group.locator('input[value="Cell1_soc"]').check()
+    expect(viewer.locator(".plot-heading h3")).to_have_text("充電率")
+    filter_quantity(viewer, "v")
+    expect(group.locator(".signal:visible small")).to_have_text(["電圧 [V]", "分極電圧 [V]"])
+    viewer.close()
+
+
 def test_thermal_connections_rotation_and_round_trip(page, server):
     canvas = page.locator("#canvas")
     page.locator("[data-type=ResistorWithHeatTransfer]").drag_to(

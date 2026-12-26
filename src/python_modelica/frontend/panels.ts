@@ -361,6 +361,7 @@ function signals(type: Kind) {
     || (negativeDomain === 'rotational' && type !== 'Inertia');
   return [
     ['v', 'voltage', 'V'], ['i', 'current', 'A'],
+    ['soc', 'soc', ''], ['vRC', 'vRC', 'V'],
     ['ia', 'ia', 'A'], ['ib', 'ib', 'A'],
     ['vGK', 'vGK', 'V'], ['iGK', 'iGK', 'A'], ['vControl', 'vControl', 'V'],
     ['id', 'id', 'A'], ['iq', 'iq', 'A'], ['iAlpha', 'iAlpha', 'A'], ['iBeta', 'iBeta', 'A'],
@@ -503,7 +504,8 @@ function initialFields(b: Block) {
   const entry = catalog.get(b.type)!;
   if (!Object.keys(entry.initial).length) return '';
   const values = model.initialValues(b);
-  const initial = signals(b.type).map(([key, label, unit]) => quantity('initial', key, caption('editor.initial.' + label),
+  const fields = signals(b.type).filter(([key]) => b.type !== 'BatteryCell' || ['soc', 'vRC', 'T'].includes(key));
+  const initial = fields.map(([key, label, unit]) => quantity('initial', key, caption('editor.initial.' + label),
     values[key], unit)).join('');
   const hint = hasHeatPort(b.type) ? 'editor.initial.heatHint' : isRLC(b.type) ? 'editor.power.initialHint' : 'editor.initial.hint';
   return section('editor.initial', `<div class="initial">${initial}</div><p class="initial-note">${caption(hint)}</p>`);
@@ -576,7 +578,7 @@ function blockFields(b: Block) {
     : b.type === 'ThreePhaseVoltageSource' && b.parameters.steadyState ? 'steadyHint' : '';
   const power = powerNote ? `<p class="initial-note">${caption('editor.power.' + powerNote)}</p>` : '';
   const note = isTwoPhaseFluid(device) || isThermalLiquid(device) || ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'Transformer',
-    'PulseGenerator', 'TriangleGenerator', 'ZenerDiode', 'MOSFET', 'IGBT', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
+    'PulseGenerator', 'TriangleGenerator', 'BatteryCell', 'ZenerDiode', 'MOSFET', 'IGBT', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
     'TranslationalInerter', 'RotationalInerter', 'ForceSource', 'TorqueSource',
     'TranslationalVelocitySource', 'AngularVelocitySource', 'ConstVolumeSource', 'SharpEdgedOrifice'].includes(device)
     ? `<p class="initial-note">${caption('editor.hint.' + device)}</p>` : '';
@@ -1110,7 +1112,8 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (pos) return { ...block, [pos]: value };
   const entry = catalog.get(block.type)!;
   if (initial) {
-    if (initial === 'T' && value < 0 && (block.type === 'ThermalMass' || isLiquid(block.type))) {
+    if (initial === 'soc' && (value < 0 || value > 1)) throw new InputError('editor.invalid.fraction');
+    if (initial === 'T' && value < 0 && (block.type === 'ThermalMass' || block.type === 'BatteryCell' || isLiquid(block.type))) {
       throw new InputError('editor.invalid.temperature');
     }
     const values = { ...model.initialValues(block), [initial]: value };

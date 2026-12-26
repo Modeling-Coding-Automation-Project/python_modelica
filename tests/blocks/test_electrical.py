@@ -68,6 +68,7 @@ def test_library_order_types_and_units():
             ("Sources.ConstantVoltage", "V"), ("Sources.SineVoltage", "Vac"),
             ("Sources.PulseGenerator", "Pulse"), ("Sources.TriangleGenerator", "Triangle"),
             ("Sources.ConstantCurrent", "I"), ("Sources.SineCurrent", "Iac"),
+            ("Sources.BatteryCell", "Cell"),
             ("Circuits.Comparator", "Cmp"),
         ]
     ] + [
@@ -157,6 +158,7 @@ def test_library_order_types_and_units():
     assert units["ZD"] == ["V", "A", "Ω", "V/K", "K", "S", "V", "Ω"]
     assert units["Th"] == ["V", "V", "V", "A", "A", "V", "A", "s", "s", "V", "", "V"]
     assert units["Triangle"] == ["V", "V", "Hz"]
+    assert units["Cell"] == ["A·h", "kg", "J/(kg·K)", ""]
     assert units["OpAmp"] == [] and units["Cmp"] == ["V", "V", "V", "Ω", "V", "Hz"]
     assert units["Motor"] == ["Ω", "H", "N·m/A", "kg·m²", "s", ""]
     assert units["Stepper"] == ["Ω", "H", "N·m/A", "kg·m²", "N·m·s/rad", "rad"]
@@ -239,6 +241,7 @@ def test_one_port_branch_and_bends(diagram):
         "ConstantCurrent": {"I": 1},
         "SineVoltage": {"V": 1, "f": 1, "phase": 0},
         "SineCurrent": {"I": 1, "f": 1, "phase": 0},
+        "BatteryCell": dict(capacity=31, mass=.84, cp=964.92, socMin=.001),
         "PulseGenerator": {"V": 5, "f": 100, "duty": 0.5},
         "TriangleGenerator": {"Vmax": 5, "Vmin": 0, "f": 100},
         "IdealOpAmp": {},
@@ -373,6 +376,9 @@ def test_pin_domains_and_initial_defaults():
         if prefix == "Tr":
             pins = dict.fromkeys(("p1", "n1", "p2", "n2", "ct"), "electrical")
             initial = dict(v1=0, i1=0, v2=0, i2=0, iCT=0)
+        elif prefix == "Cell":
+            pins = dict(p="electrical", n="electrical", heatPort="thermal")
+            initial = dict(v=0, i=0, T=288.15, Q_flow=0, soc=.78, vRC=0)
         elif prefix == "TL":
             pins = dict.fromkeys(("p1", "n1", "p2", "n2"), "electrical")
             initial = {}

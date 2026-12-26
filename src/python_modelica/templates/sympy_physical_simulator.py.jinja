@@ -24,6 +24,9 @@ from src.python_modelica.simulations.pulse import comparator_input
 {% if igbt %}
 from src.python_modelica.blocks.igbt import igbt_current
 {% endif %}
+{% if battery_cells %}
+from src.python_modelica.blocks.battery import coefficient as battery_coefficient
+{% endif %}
 {% if switching %}
 from src.python_modelica.blocks.igbt import semiconductor_gaps
 {% endif %}
@@ -134,6 +137,9 @@ def _jit_rk4{{ name }}(t, y, end, full, p{% if name in varying %}, middle, last{
 {{ indent }})
 {%- endmacro %}
 class SympyPhysicalSimulator(PhysicalSimulator):
+{% if battery_cells %}
+    _battery_cells = {{ battery_cells }}
+{% endif %}
 {% if liquid_pressures %}
     _liquid = isothermal_liquid
     _liquid_pressures = {{ liquid_pressures }}

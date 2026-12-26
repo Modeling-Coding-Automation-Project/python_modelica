@@ -184,6 +184,7 @@ class PhysicalSimulator:
     _coupling = None
     _cpp = None
     _liquid_pressures = ()
+    _battery_cells = ()
     _simulation_warning = None
 
     def _init_multibody(self, parts, *, gravity, method, coefficients):
@@ -328,6 +329,14 @@ class PhysicalSimulator:
         if self._controller is not None and self._controller.apply(self, self._index):
             # Record the algebraic response to the new inputs at this same time.
             self._refresh()
+        # Check only accepted simulation ticks. An RK stage or an interpolated
+        # waveform sample must never terminate the simulation.
+        for name in self._battery_cells:
+            if (getattr(self, name + "_soc") <= getattr(self, name + "_socMin")
+                    and getattr(self, name + "_i", 0) < 0):
+                self.step_count = self._index
+                self._simulation_warning = tr("server.batteryCutoff")
+                break
         if self._coupling and self._motion_time != self.time:
             self._coupling.sample_inputs(self)
         for (name, _, _, k), drive in zip(self.motor_specs, self._motor_drives, strict=True):

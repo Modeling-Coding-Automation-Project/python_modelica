@@ -163,6 +163,7 @@ export const bodyShapes = [
 const symbols = {
   ...liquidSymbols,
   ConstantVoltage: 'M-60 0H-6M-6-30V30M6-16V16M6 0H60M-32-16h12m-6-6v12',
+  BatteryCell: 'M-60 0H-36M-36 -8H-29V8H-36ZM-29 -18H29V18H-29ZM29 0H60M-20 0H-8M-14 -6V6',
   ConstantCurrent: current,
   SineVoltage: voltageSource + sine,
   PulseGenerator: voltageSource,
@@ -274,7 +275,7 @@ export function symbolViewBox(type: Kind) {
   if (type === 'ResistorWithHeatTransfer') return '-40 -68 132 136';
   if (type === 'DiodeWithHeat' || type === 'ZenerDiodeWithHeat' || type === 'Thyristor') return '-66 -68 132 104';
   if (hasHeatPort(type)) return '-66 -68 132 136';
-  if (type === 'Comparator') return '-66 -36 132 104';
+  if (type === 'Comparator' || type === 'BatteryCell') return '-66 -36 132 104';
   if (type === 'MOSFET' || type === 'IGBT') return '-86 -68 132 136';
   return isReference(type) ? '-66 -68 132 72' : '-66 -36 132 72';
 }
@@ -284,6 +285,7 @@ export function symbol(type: Kind, vertical = false, closed = false) {
   if (type === 'IdealClosingSwitch') return path + (closed ? 'M-20 0H20' : 'M-21 -2L24 -25');
   if (type === 'IdealOpAmp') return path + (vertical ? 'M-19 11V21' : 'M-24 16H-14');
   if (type === 'ConstantVoltage') return path + (vertical ? 'M26-22v12' : 'M20-16h12');
+  if (type === 'BatteryCell') return path + (vertical ? 'M14 -6V6' : 'M8 0H20');
   const minus = vertical ? 'M42 -20v12' : 'M36 -14h12';
   if (type === 'SineVoltage') return path + minus;
   if (type === 'PulseGenerator') return path + minus + (vertical
@@ -311,6 +313,7 @@ export function shape(type: Kind, angle: number, { mini, parameters, flipped }: 
     return body + '<g fill="var(--wire)" stroke="none"><circle cx="-31" cy="-36" r="4"/><circle cx="31" cy="-36" r="4"/></g>';
   }
   if (hasHeatPort(type)) return body + `<path class="heat-lead" d="${heatDevices[type].lead}"/>`;
+  if (type === 'BatteryCell') return body + '<path class="heat-lead" d="M0 18V60"/>';
   const powerMark = type === 'ThreePhaseTransmissionLine'
     ? (parameters?.model === 1 ? 'M-10 -14V14H12' : 'M-18 -12H18M-11 -12V14M11 -12V14')
     : powerMarks[type];

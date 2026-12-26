@@ -18,6 +18,7 @@ from sympy.solvers.solveset import NonlinearError
 
 from ..blocks import power, thermal_liquid, two_phase
 from ..blocks import liquid as isothermal
+from ..blocks.battery import coefficient as battery_coefficient
 from ..blocks.two_phase_flow import two_phase_functions
 from ..blocks.diode import ideal_diode_gap, ideal_diode_pair, zener_current
 from ..blocks.diode_symbolic import (
@@ -49,7 +50,8 @@ from .simulator import INTEGRATORS, AdaptiveIntegrator, PhysicalSimulator, Sampl
 _ROOT = Path(__file__).resolve().parents[3]
 # Electrical losses have a continuous filter state upstream of the delay.
 _HEAT_OUTPUTS = {kind for kind, spec in COMPONENTS.items()
-                 if "heatPort" in spec["pins"] and "electrical" in spec["pinDomains"].values()}
+                 if "heatPort" in spec["pins"] and "electrical" in spec["pinDomains"].values()
+                 and kind != "BatteryCell"}
 
 
 class NonExplicitSystemError(ValueError):
@@ -211,7 +213,9 @@ def _parameter_values(parameters, settings):
                 raise ValueError(tr("server.finiteVariable", name=name, field=key))
             if kind in two_phase.STORAGE:
                 two_phase.validate_initial(name, key, value)
-            if (kind == "ThermalMass" or kind in thermal_liquid.STORAGE) and key == "T" and value < 0:
+            if kind == "BatteryCell" and key == "soc":
+                isothermal.validate_fraction(name, key, value, signed=False)
+            if (kind in ("ThermalMass", "BatteryCell") or kind in thermal_liquid.STORAGE) and key == "T" and value < 0:
                 raise ValueError(tr("server.absoluteTemperature", name=name))
             if kind not in FRAME_VARIABLES:
                 initial[f"{name}_{key}"] = float(value)
@@ -482,11 +486,49 @@ def _isolate_components(rows, variables, values):
     return solution
 
 
-def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()):
+def _cell_string(rows, variables, *, keep_network):
+    """Separate one common branch balance from any number of explicit rates.
+
+    Test the actual reduced equations, not the number or names of the cells.
+    A branched circuit or coupled derivatives go through the full DAE solver.
+    """
+    algebraic = [v for v in variables if not isinstance(v, sp.Derivative)]
+    if len(algebraic) != 1 or len(rows) != len(variables):
+        return None
+    rates, balances = {}, []
+    for row in rows:
+        derivatives = row.atoms(sp.Derivative)
+        if not derivatives:
+            balances.append(row)
+            continue
+        if len(derivatives) != 1:
+            return None
+        d = next(iter(derivatives))
+        if d in rates or row.coeff(d) != 1 or (d - row).has(d):
+            return None
+        rates[d] = d - row
+    if len(balances) != 1 or rates.keys() != set(variables) - set(algebraic):
+        return None
+    try:
+        matrix, rhs = sp.linear_eq_to_matrix(balances, algebraic)
+    except NonlinearError:
+        return None
+    if matrix[0].is_zero:
+        return None
+    # Keep the sum of all cell voltages and resistances out of each local
+    # derivative. The generated program evaluates the balance once per stage.
+    network = (tuple(matrix), tuple(rhs)) if keep_network else ()
+    solution = {algebraic[0]: _GapAt(_NETWORK, 0) if keep_network else rhs[0] / matrix[0]}
+    solution.update({d: expr.xreplace(solution) for d, expr in rates.items()})
+    return solution, network
+
+
+def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=(), check_only=False):
     """Isolate the same DAE for numerical evaluation and source generation."""
     dae, auxiliary = equations if isinstance(equations, tuple) else (equations, [])
     delay_ops, delays = _lower_delays([*dae, *auxiliary], values)
     raw, thermal, functions = [], [], set()
+    cells = False
     for eq in dae:
         # Collect unknowns before subtraction can cancel a free variable.
         lhs, rhs = eq.lhs.xreplace(delay_ops), eq.rhs.xreplace(delay_ops)
@@ -494,10 +536,12 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
         functions.update(terms)
         is_heat = not getattr(eq, "hydraulic_balance", False) and any(map(_is_thermal, terms))
         if is_heat:
-            # The turbine reads the current h/M/U inside the network operator.
+            # The turbine reads h/M/U and the cell reads T inside their laws.
             # These are stage inputs, not thermal unknowns in the shaft balance.
-            networks = {op: sp.Dummy() for op in eq.atoms(sp.Function) if op.func.__name__ == "_TPNetwork"}
+            networks = {op: sp.Dummy() for op in eq.atoms(sp.Function)
+                        if op.func.__name__ in ("_TPNetwork", "_BatteryProperty")}
             if networks:
+                cells |= any(op.func.__name__ == "_BatteryProperty" for op in networks)
                 is_heat = any(map(_is_thermal, eq.xreplace(networks).atoms(AppliedUndef)))
         (thermal if is_heat else raw).append(lhs - rhs)
     restore = {eq.lhs: eq.rhs.xreplace(delay_ops) for eq in auxiliary}
@@ -536,14 +580,21 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
     liquid = any(map(is_liquid_pressure, functions))
     isolate = _isolate_components if motors or liquid else _isolate
     rows = [bind(r) for r in raw]
-    network = _switching_matrix(rows, primary_vars) if symbolic and not (motors or ports) else ()
-    if network:
-        solved = {var: _GapAt(_NETWORK, i) for i, var in enumerate(primary_vars)}
+    string = None
+    if cells and not (ports or motors or liquid):
+        string = _cell_string(rows + [bind(r) for r in thermal], primary_vars + thermal_vars,
+                              keep_network=symbolic or check_only)
+    if string is not None:
+        solved, network = string
     else:
-        solved = isolate(rows, primary_vars, values)
-    if thermal:
-        solved.update(_isolate([bind(r).xreplace(solved) for r in thermal], thermal_vars, values,
-                               thermal=True))
+        network = _switching_matrix(rows, primary_vars) if symbolic and not (motors or ports) else ()
+        if network:
+            solved = {var: _GapAt(_NETWORK, i) for i, var in enumerate(primary_vars)}
+        else:
+            solved = isolate(rows, primary_vars, values)
+        if thermal:
+            solved.update(_isolate([bind(r).xreplace(solved) for r in thermal], thermal_vars, values,
+                                   thermal=True))
     rates = [solved[d] for d in derivatives]
     outputs = {var: solved[var] for var in algebraic}
     outputs.update({var: bind(expr).xreplace(solved) for var, expr in restore.items()})
@@ -593,6 +644,10 @@ def _liquid_pressures(parameters):
                  for key, unit in isothermal.SIGNALS.get(kind, {}).items() if unit == "Pa")
 
 
+def _battery_cells(parameters):
+    return {name: data.socMin for name, _, kind, data in _parameter_fields(parameters) if kind == "BatteryCell"}
+
+
 def _compile(equations, parameters, ports, motors, settings):
     values, initial = _parameter_values(parameters, settings)
     states, rates, outputs, start, _, drives, _ = _explicit(equations, values, initial, ports=ports, motors=motors)
@@ -602,6 +657,7 @@ def _compile(equations, parameters, ports, motors, settings):
     # Give CSE plain symbols, including where a state appears in several outputs.
     inputs = {state: sp.Dummy(real=True) for state in (*states, *drives, *ports, *_motor_inputs(motors))}
     modules = [{"_Pulse": pulse_level, "_Triangle": triangle_level, "_ComparatorInput": comparator_input,
+                "_BatteryProperty": battery_coefficient,
                 "_LiquidFlow": liquid_flow, "_LiquidBalance": liquid_balance, "_LiquidAt": getitem,
                 "_IGBTCurrent": igbt_current, "_SwitchingGaps": semiconductor_gaps, "_GapAt": getitem,
                 "_ZenerCurrent": zener_current,
@@ -693,6 +749,9 @@ def _solve_coupled(parameters, settings, method, ports, motors, compiled, logged
             self.physical_names = logged
             self._liquid = fluid
             self._liquid_pressures = pressures
+            self._battery_cells = _battery_cells(parameters)
+            for name, limit in self._battery_cells.items():
+                setattr(self, name + "_socMin", limit)
             self.delays = delays
             self.motor_specs = motors
             self.interface_coordinates = coordinates
@@ -767,7 +826,7 @@ class SympyPhiscalSolver:
         compiled = _compile(equations, parameters, ports, motors, settings)
         method = _adaptive(settings) or settings.solver
         with np.errstate(over="raise", invalid="raise", divide="raise"):
-            if ports or motors or callable(method) or settings.domain_time_steps:
+            if ports or motors or callable(method) or settings.domain_time_steps or _battery_cells(parameters):
                 return _solve_coupled(parameters, settings, method, ports, motors, compiled, logged)
             time = sample_times(0., settings.end_time, settings.time_step)
             names, start, rhs, _, evaluators, delays, drive, pulses, *_, fluid, pressures = compiled
@@ -912,6 +971,7 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
                 cpp_steps=None, group=None):
     """Print NumPy assignments, sharing terms within each evaluation stage."""
     functions = {
+        "_BatteryProperty": "battery_coefficient",
         "_Pulse": "pulse_level",
         "_Triangle": "triangle_level",
         "_TPNetwork": "two_phase_network", "_TPReceiver": "two_phase_receiver",
@@ -950,7 +1010,9 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
         assignments.extend((str(symbol), code(expr)) for symbol, expr in temps)
         n = len(rhs)
         b = ", ".join(map(code, entries[-n:]))
-        if cpp is not None:
+        if n == 1:
+            assignments.append(("network", f"(({b}) / ({code(entries[0])}),)"))
+        elif cpp is not None:
             # Same row-major traversal as _pattern. Key the cache on actual
             # values, even when a previously zero coefficient becomes active.
             slots = [code(value) for original, value in zip(matrix, entries[:-n], strict=True)
@@ -983,7 +1045,9 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
             b = ", ".join(map(code, entries[-n:]))
             assignments.append(("linear", f"self._cpp.module.{operation}({a}, [{x}], [{b}])"))
             return assignments, []
-    temps, results = sp.cse(terms, symbols=symbols, optimizations="basic")
+    # Factoring the same series current once per cell defeats CSE itself.
+    cells = any(f.func.__name__ == "_BatteryProperty" for term in terms for f in term.atoms(sp.Function))
+    temps, results = sp.cse(terms, symbols=symbols, optimizations=None if cells else "basic")
     if step_network and all(_scalar_expression(term, network=True) for term in terms):
         from .cpp_rk4 import network_stage
         step = network_stage(group, step_network, temps, results)
@@ -1080,6 +1144,8 @@ def _signal_domains(parameters, controller):
                 coupled.update(pins.values())
         # Even a sampled bridge needs to exchange its inputs every base tick.
         motor = kind == "DCMotor" or kind in AC_MOTOR_MEASUREMENTS
+        if kind == "BatteryCell":
+            coupled.update(pins.values())
         if kind in _HEAT_OUTPUTS or motor or kind in INTERFACES:
             bridges.update(signals)
         if kind in _HEAT_OUTPUTS:
@@ -1199,7 +1265,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     motors = _motor_specs(model.parameters)
     # Check rank at the actual operating parameters before symbolic elimination
     # can cancel a zero coefficient and hide an undetermined variable.
-    _explicit(equations, values, initial, ports=ports, motors=motors)
+    _explicit(equations, values, initial, ports=ports, motors=motors, check_only=True)
     states, rates, outputs, start, fixed, drives, network = _explicit(
         equations, values, initial, symbolic=True, ports=ports, motors=motors)
     if settings.domain_time_steps:
@@ -1278,7 +1344,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         cpp_products = network_products((*expressions, *interface))
         if ports:
             cpp_response = _pattern(sp.ImmutableMatrix(len(ports), 3 + len(ports), interface)[:, 3:])
-        if network:
+        if network and len(network[1]) > 1:
             matrix, rhs = network
             cpp_network = _pattern(sp.ImmutableMatrix(len(rhs), len(rhs), matrix))
     functions = {op.func.__name__ for expr in expressions for op in expr.atoms(sp.Function)}
@@ -1311,6 +1377,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
                           for op in clocks),
         pulse_outputs="_Pulse" in output_pulses, comparator_input="_ComparatorInput" in output_pulses,
         triangle_outputs="_Triangle" in output_pulses,
+        battery_cells=tuple(_battery_cells(model.parameters)),
         thyristor="_ThyristorRate" in functions, igbt="_IGBTCurrent" in functions,
         switching="_SwitchingGaps" in functions,
         namespaces=namespaces, components=components,

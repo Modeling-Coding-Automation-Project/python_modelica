@@ -29,7 +29,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ["電気", "三相交流", "熱", "並進運動", "回転運動", "マルチボディ", "等温液体", "熱液体", "二相流体"])
     expect(dialog.locator(".electrical-examples strong")).to_have_text(
         ["交流電源の直列RLC回路", "昇圧コンバータ", "三相電圧形インバータ", "LLC共振コンバータ", "サイリスタによるAC-DC変換",
-         "ステッピングモーターの制御"])
+         "ステッピングモーターの制御", "96セルバッテリーパック"])
     expect(dialog.locator(".threePhase-examples strong")).to_have_text(
         ["PMSMの回転数制御", "BLDC 速度制御", "誘導電動機の回転数制御", "三相マトリックスコンバータ", "IEEE 39 母線システム"])
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却", "ヒートシンク"])
@@ -45,6 +45,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("llc", "LLC共振コンバータ", 22),
         ("thyristor_ac_dc", "サイリスタによるAC-DC変換", 15),
         ("stepper_motor_control", "ステッピングモーターの制御", 7),
+        ("battery_pack", "96セルバッテリーパック", 3),
         ("pmsm_speed_control", "PMSMの回転数制御", 10),
         ("bldc_speed_control", "BLDC 速度制御", 18),
         ("induction_motor_speed_control", "誘導電動機の回転数制御", 10),
@@ -82,7 +83,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(page.locator("#dialog-title")).to_have_text("Choose an example")
     expect(page.locator("#examples strong")).to_have_text([
         "AC Series RLC Circuit", "Boost Converter", "Three-Phase Voltage Source Inverter", "LLC Resonant Converter",
-        "Thyristor AC-DC Converter", "Stepper Motor Control",
+        "Thyristor AC-DC Converter", "Stepper Motor Control", "96-Cell Battery Pack",
         "PMSM Speed Control", "BLDC Speed Control", "Induction Motor Speed Control", "Three-Phase Matrix Converter",
         "IEEE 39-Bus System", "Cooling an Object", "Heat Sink",
         "Mass–Spring Oscillator", "Torsional Oscillator",
@@ -162,7 +163,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
     expect(headings).to_have_count(9)
-    expect(titles).to_have_count(27)
+    expect(titles).to_have_count(28)
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
     titles.click()
@@ -331,6 +332,29 @@ def test_three_phase_inverter_example_preserves_pwm_drives_and_controller(page, 
         expect(page.locator("#drawing .block-name")).to_contain_text(["DC", "Triangle", "Cmp"])
         expect(page.locator("#drawing .wire")).to_have_count(5)
         page.click("#subsystem-up")
+
+
+def test_battery_pack_example_saves_shared_modules_and_cells(page, server):
+    choose_example(page, "battery_pack")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "battery_pack")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    source = ROOT / "src/python_modelica/examples/battery_pack"
+    folder = server[0] / "battery_pack"
+    files = {path.relative_to(folder) for path in folder.rglob("diagram.json")}
+    assert {str(path.parent) for path in files} == {".", "BatteryModule", "BatteryCell"}
+    for path in files:
+        assert json.loads((folder / path).read_bytes()) == json.loads((source / path).read_bytes())
+
+    for name, count in [("Pack", 16), ("Module1", 6), ("Cell1", 0)]:
+        page.locator(f'#drawing .subsystem .block-name:text-is("{name}")').dblclick()
+        expect(page.locator("#drawing .subsystem .library-mark")).to_have_count(count)
+    page.locator('#drawing .block-name:text-is("Battery")').click()
+    expect(page.locator("[data-param=capacity]")).to_have_value("31")
+    expect(page.locator("[data-initial=soc]")).to_have_value("0.78")
+    expect(page.locator("[data-initial=T]")).to_have_value("288.15")
+    expect(page.locator("#drawing [data-pin=heatPort]")).to_have_attribute("data-domain", "thermal")
 
 
 def test_matrix_converter_example_saves_one_shared_switch_library(page, server):

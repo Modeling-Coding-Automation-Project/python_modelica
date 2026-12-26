@@ -139,16 +139,23 @@ def _sample(simulator, names, progress=None):
                 cursor = stop
             else:
                 simulator.step()
-        if every_step or (cursor < len(time) and _same_time(time[cursor], simulator.time)):
+        final = index == simulator.step_count
+        if every_step or final or (cursor < len(time) and _same_time(time[cursor], simulator.time)):
             time[cursor] = simulator.time
             for name, values in variables.items():
                 values[cursor] = getattr(simulator, name)
             cursor += 1
         if progress is not None:
-            if index == simulator.step_count and simulator._simulation_warning:
+            if final and simulator._simulation_warning:
                 progress.report(index, simulator.step_count, warning=simulator._simulation_warning)
             else:
                 progress.report(index, simulator.step_count)
+        if final:
+            # The model can stop between log times, even in the final interval.
+            if cursor < len(time):
+                time = time[:cursor]
+                variables = {k: v[:cursor] for k, v in variables.items()}
+            break
     return SimulationResult(time, variables)
 
 

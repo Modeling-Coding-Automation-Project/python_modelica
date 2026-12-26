@@ -79,7 +79,9 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
     domains = dict.fromkeys(pins, domain)
     if kind in FLUID_FLANGES:
         domains.update(p=FLUID_FLANGES[kind], n=FLUID_FLANGES[kind])
-    if kind == "DCMotor":
+    if kind == "BatteryCell":
+        domains["heatPort"] = "thermal"
+    elif kind == "DCMotor":
         domains.update(flange="rotational", support="rotational")
     elif kind == "StepperMotor":
         domains.update(R="rotational", C="rotational")
@@ -120,6 +122,8 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         initial = {key: 0 for d in domains.values() for key in VARIABLE_UNITS[d]}
     if kind == "ThermalMass":
         initial["T"] = 293.15
+    if kind == "BatteryCell":
+        initial.update(T=288.15, soc=0.78, vRC=0)
     label_group = category if domain in (liquid.DOMAIN, thermal_liquid.DOMAIN, two_phase.DOMAIN) else kind
     fields = [_parameter(label_group, *parameter) for parameter in parameters]
     if kind in _DRIVES:
@@ -185,6 +189,9 @@ CATALOG = [
     _component("Electrical.Analog.Sources", "ConstantCurrent", "I", ("I", "A", 1)),
     _component("Electrical.Analog.Sources", "SineCurrent", "Iac",
                ("I", "A", 1), ("f", "Hz", 1), ("phase", "rad", 0)),
+    _component("Electrical.Analog.Sources", "BatteryCell", "Cell",
+               ("capacity", "A·h", 31, "positive"), ("mass", "kg", 0.84, "positive"),
+               ("cp", "J/(kg·K)", 964.92, "positive"), ("socMin", "", 0.001, "fraction")),
     _component("Electrical.Analog.Circuits", "Comparator", "Cmp",
                ("Vref", "V", 0), ("Vps", "V", 15), ("Vns", "V", -15),
                ("R", "Ω", 1000, "positive"), ("Vin", "V", 5, "nonnegative"),
@@ -457,7 +464,7 @@ def _validate_initial(block, component):
             two_phase.validate_initial(name, key, value)
             continue
         if (model in liquid.SIGNALS or model in multibody.VARIABLES
-                or model in power.RLC or model in ("Transformer", "Thyristor")
+                or model in power.RLC or model in ("Transformer", "Thyristor", "BatteryCell")
                 or key in AC_MOTOR_STATES.get(model, ())):
             check_number(value, tr("server.initialField", name=name, key=key))
             continue
@@ -465,7 +472,9 @@ def _validate_initial(block, component):
         check_number(value, tr(label, name=name))
     if "qw" in allowed:
         multibody.quaternion(component["initial"] | initial, name)
-    if (model == "ThermalMass" or model in thermal_liquid.STORAGE) and initial.get("T", 0) < 0:
+    if model == "BatteryCell" and "soc" in initial:
+        liquid.validate_fraction(name, "soc", initial["soc"], signed=False)
+    if (model in ("ThermalMass", "BatteryCell") or model in thermal_liquid.STORAGE) and initial.get("T", 0) < 0:
         raise ValueError(tr("server.absoluteTemperature", name=name))
     if model in liquid.SIGNALS:
         liquid.validate_initial(model, name, block["parameters"], component["initial"] | initial)

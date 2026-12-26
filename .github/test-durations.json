@@ -1,4 +1,5 @@
 {
+  "tests/examples/test_battery_pack.py::test_battery_pack_discharge_and_thermal_chain": 20.7,
   "tests/examples/test_bldc_speed_control.py::test_six_step_bridge_tracks_two_bldc_speed_commands": 23.6,
   "tests/examples/test_centrifugal_governor.py::test_flyballs_close_the_throttle_and_reopen_it_under_heavier_load": 7.4,
   "tests/examples/test_excavator.py::test_excavator_digs_lifts_travels_slews_and_dumps": 199.6,

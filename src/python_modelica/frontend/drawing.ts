@@ -15,7 +15,7 @@ const offsets: Record<string, Point> = {
   p2: { x: 60, y: 60 }, n2: { x: 60, y: -60 }, ct: { x: 60, y: 0 },
   ap: { x: -60, y: 60 }, an: { x: -60, y: 20 }, bp: { x: -60, y: -20 }, bn: { x: -60, y: -60 },
   abc: { x: -60, y: 0 }, a: { x: 60, y: 30 }, b: { x: 60, y: 0 }, c: { x: 60, y: -30 },
-  ref: { x: 0, y: -60 },
+  ref: { x: 0, y: -60 }, heatPort: { x: 0, y: -60 },
   D: { x: 0, y: 60 }, G: { x: -60, y: 0 }, S: { x: 0, y: -60 },
   C: { x: 0, y: 60 }, E: { x: 0, y: -60 },
   A: { x: -60, y: 0 }, K: { x: 60, y: 0 },
@@ -332,6 +332,7 @@ const portSpacing = 21;
 const portGap = (b: Block) => b.type === 'TransmissionLine' ? 50
   : b.type === 'ThreePhaseTransmissionLine' ? 35 : b.type === 'IdealOpAmp' ? 44 : 24;
 const sidePins: Partial<Record<Kind, string>> = {
+  BatteryCell: 'heatPort',
   ResistorWithHeatTransfer: 'heatPort', DiodeWithHeat: 'heatPort', ZenerDiodeWithHeat: 'heatPort',
   MOSFET: 'G', IGBT: 'G', Thyristor: 'G', Comparator: 'ref',
   TLChamber: 'heatPort', TPChamber: 'heatPort', TPReceiverAccumulator: 'heatPort',

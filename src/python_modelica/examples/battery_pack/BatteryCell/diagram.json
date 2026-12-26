@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "blocks": [
+    {"id": "cellP", "name": "P", "type": "Port", "x": -340, "y": 90, "rotation": 180, "parameters": {}, "domain": "electrical"},
+    {"id": "cellN", "name": "N", "type": "Port", "x": 300, "y": 90, "rotation": 0, "parameters": {}, "domain": "electrical"},
+    {"id": "cellA", "name": "A", "type": "Port", "x": -340, "y": -90, "rotation": 180, "parameters": {}, "domain": "thermal"},
+    {"id": "cellB", "name": "B", "type": "Port", "x": 300, "y": -90, "rotation": 0, "parameters": {}, "domain": "thermal"},
+    {"id": "Battery", "name": "Battery", "type": "BatteryCell", "x": 60, "y": 90, "rotation": 0, "parameters": {"capacity": 31, "mass": 0.84, "cp": 964.92, "socMin": 0.001}, "initial": {"soc": 0.78, "vRC": 0, "T": 288.15}},
+    {"id": "Convection", "name": "Convection", "type": "ConvectiveHeatTransfer", "x": -110, "y": -90, "rotation": 0, "parameters": {"h": 5, "A": 0.1019}}
+  ],
+  "connections": [
+    {"id": "cellWire1", "from": {"block": "cellP", "pin": "p"}, "to": {"block": "Battery", "pin": "p"}},
+    {"id": "cellWire2", "from": {"block": "Battery", "pin": "n"}, "to": {"block": "cellN", "pin": "p"}},
+    {"id": "cellWire3", "from": {"block": "cellA", "pin": "p"}, "to": {"block": "Convection", "pin": "p"}},
+    {"id": "cellWire4", "from": {"block": "Convection", "pin": "n"}, "to": {"block": "cellB", "pin": "p"}, "points": [{"x": 60, "y": -90}]},
+    {"id": "cellWire5", "from": {"block": "Convection", "pin": "n"}, "to": {"block": "Battery", "pin": "heatPort"}, "points": [{"x": 60, "y": -90}]}
+  ]
+}

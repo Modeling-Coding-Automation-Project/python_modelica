@@ -53,6 +53,8 @@ def _internal_units(kind, steady, sections):
         return {key: unit for key, unit in motor.items() if key not in terminals}
     if kind == "Comparator":
         return {"iDivider": "A"}
+    if kind == "BatteryCell":
+        return {"soc": "", "vRC": "V"}
     if electrical_model(kind) == "Thyristor":
         return {"vControl": THYRISTOR_SIGNALS["vControl"]}
     if kind in power.RLC:

@@ -18,7 +18,8 @@ t = sp.Symbol("t", real=True)
 {% set mounted_ac_motors = ac_motors | rejectattr("implicit_reference", "defined") | list %}
 {% set multibody = parts | selectattr("domain", "equalto", "multibody") | list %}
 {% set interfaces = mechanical | selectattr("pins.frame_b", "defined") | list %}
-{% set heaters = electrical | selectattr("pins.heatPort", "defined") | list %}
+{% set cells = electrical | selectattr("type", "equalto", "BatteryCell") | list %}
+{% set heaters = electrical | selectattr("pins.heatPort", "defined") | rejectattr("type", "equalto", "BatteryCell") | list %}
 {% set streams = parts | selectattr("domain", "equalto", "thermalLiquid") | list %}
 {% set two_phase = parts | selectattr("domain", "equalto", "twoPhaseFluid") | list %}
 {% set tanks = parts | selectattr("heat_connected", "defined") | list %}
@@ -218,7 +219,13 @@ class DelaySteps(sp.Function):
 class _FluidTransfer(sp.Function):
     """Sample at the base clock, delay by whole steps, then apply a first-order lag."""
 {% endif %}
-{% if thermal or heaters or tanks %}
+{% if cells %}
+
+
+class _BatteryProperty(sp.Function):
+    """Bilinear lookup of Em, R0, R1 and tau at the current SOC and temperature."""
+{% endif %}
+{% if thermal or heaters or tanks or cells %}
 
 
 @dataclass(frozen=True)
@@ -412,7 +419,7 @@ class {{ part.class_name }}:
     potential = (T, p.T)
 {% endif %}
 {% endif %}
-{% if part.heat_connected is defined %}
+{% if part.heat_connected is defined or part.type == "BatteryCell" %}
     heatPort: _HeatPort = _HeatPort(_u{{ part.pins.heatPort }}, Q_flow, {{ part.pins.heatPort }})
 {% elif "heatPort" in part.pins %}
     filtered: sp.Expr = sp.Function("{{ part.name }}_filtered", real=True)(t)
@@ -438,6 +445,21 @@ class {{ part.class_name }}:
         return self.v, self.p.v
 {% elif part.type == "ConstantVoltage" %}
         return self.v, self.V
+{% elif part.type == "BatteryCell" %}
+        # The positive direction of i charges the cell.
+        return self.v, self.Em + self.vRC + self.R0 * self.i
+
+    Em, R0 = _BatteryProperty(0, soc, T), _BatteryProperty(1, soc, T)
+    R1, tau = _BatteryProperty(2, soc, T), _BatteryProperty(3, soc, T)
+
+    def cell_laws(self):
+        losses = self.R0 * self.i**2 + self.vRC**2 / self.R1
+        return [
+            (sp.diff(self.soc, t), self.i / (3600 * self.capacity)),
+            (sp.diff(self.vRC, t), (self.R1 * self.i - self.vRC) / self.tau),
+            (self.T, self.heatPort.T),
+            (sp.diff(self.T, t), (losses + self.Q_flow) / (self.mass * self.cp)),
+        ]
 {% elif part.type == "ConstantCurrent" %}
         return self.i, self.I
 {% elif part.type == "SineVoltage" %}
@@ -596,6 +618,12 @@ class {{ group.class_name }}:
 
 
 def _simplify(expr):
+{% if cells %}
+    # Preserve tabulated cell laws for common subexpression elimination.
+    # A fixed temperature can replace T(t) and still needs dT/dt simplified.
+    if expr.has(_BatteryProperty) and all(d.expr.has(t) for d in expr.atoms(sp.Derivative)):
+        return expr
+{% endif %}
     # Keep independent diode branches from expanding into all combinations.
     branches = expr.atoms(sp.Piecewise, sp.Min{% if thyristors or zeners %}, _SemiconductorLaw{% endif %})
 {% if streams %}
@@ -618,11 +646,21 @@ def _simplify(expr):
 
 
 def _reduce(pairs, variables, states):
-    residuals = [left - right for left, right in pairs]
+    residuals = {i: left - right for i, (left, right) in enumerate(pairs)}
+    # Substitution changes only the balances that contain the eliminated
+    # variable. Index them so large repeated modules stay sparse.
+    uses = {var: set() for var in (*variables, *states)}
+    for i, expr in residuals.items():
+        for var in expr.atoms(sp.Function):
+            if var in uses:
+                uses[var].add(i)
     eliminated = {}
     for var in (*variables, *states):
         choices = []
-        for index, expr in enumerate(residuals):
+        for index in sorted(uses[var]):
+            if index not in residuals:
+                continue
+            expr = residuals[index]
             coeff = expr.coeff(var)
             if coeff not in (1, -1):
                 continue  # R, L and C may be zero.
@@ -630,7 +668,7 @@ def _reduce(pairs, variables, states):
             if rest.has(var):
                 continue
             # Prefer simple substitutions to copying a diode law or a derivative.
-            nonlinear = rest.has(sp.Piecewise, sp.Min{% if two_phase %}, _TPAt{% endif %}{% if thyristors or zeners %}, _SemiconductorLaw{% endif %})
+            nonlinear = rest.has(sp.Piecewise, sp.Min{% if cells %}, _BatteryProperty{% endif %}{% if two_phase %}, _TPAt{% endif %}{% if thyristors or zeners %}, _SemiconductorLaw{% endif %})
             differential = rest.has(sp.Derivative)
             # Do not turn a resistor current into a state by differentiating
             # it in place of a capacitor voltage.
@@ -642,15 +680,20 @@ def _reduce(pairs, variables, states):
             _, index, value = min(choices)
             residuals.pop(index)
             eliminated[var] = value
-            residuals = [r.xreplace({var: value}) for r in residuals]
+            affected = {i for i in uses[var] if i in residuals}
+            for i in affected:
+                residuals[i] = residuals[i].xreplace({var: value})
+            for dep in value.atoms(sp.Function):
+                if dep in uses:
+                    uses[dep].update(affected)
 
-    residuals = [_simplify(r) for r in residuals]
+    residuals = [_simplify(r) for r in residuals.values()]
     dae = [sp.Eq(r, 0, evaluate=False) for r in residuals if r != 0]
 
     # A free variable (e.g. current split between ideal sources) cannot be
     # reconstructed. Keep a constraint involving it in the DAE.
     remaining = set(variables).union(states).difference(eliminated)
-    free = {var for var in remaining if not any(eq.has(var) for eq in dae)}
+    free = remaining.difference(*(eq.atoms(sp.Function) for eq in dae))
     # Back-substitution makes the reconstruction formulas order-independent.
     restored = {}
     for var, expr in reversed(eliminated.items()):
@@ -839,8 +882,12 @@ class DiagramToSympyPhysical:
                 laws.append(block.rotor_law())
 {% endif %}
 {% if heaters %}
-            if hasattr(block, "heatPort"):
+            if hasattr(block, "heat_laws"):
                 laws.extend(block.heat_laws())
+{% endif %}
+{% if cells %}
+            if hasattr(block, "cell_laws"):
+                laws.extend(block.cell_laws())
 {% endif %}
 {% if comparators %}
             if hasattr(block, "input_laws"):
@@ -926,7 +973,7 @@ class DiagramToSympyPhysical:
 {% for part in electrical if part.model not in ("Capacitor", "Diode", "ZenerDiode", "IdealDiode", "Transformer") %}
             self.components.{{ part.path }}.v,
 {% endfor %}
-{% for part in thermal + heaters + tanks %}
+{% for part in thermal + heaters + tanks + cells %}
             self.components.{{ part.path }}.Q_flow,
 {% endfor %}
 {% for part in thermal + heaters if part.type != "ThermalMass" %}
@@ -965,7 +1012,7 @@ class DiagramToSympyPhysical:
 {% for part in streams if "T" in part.initial %}
             self.components.{{ part.path }}.T,
 {% endfor %}
-{% for part in thermal if part.type == "ThermalMass" %}
+{% for part in thermal + cells if part.type in ("ThermalMass", "BatteryCell") %}
             self.components.{{ part.path }}.T,
 {% endfor %}
 {% for part in heaters %}

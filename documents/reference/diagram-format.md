@@ -205,6 +205,7 @@
 | [三角波生成器](physical-equations.md#三角波生成器) | `TriangleGenerator` | Vmax = 5 V、Vmin = 0 V、f = 100 Hz | Vmin < Vmax（どちらも負の値を指定可）、f > 0 |
 | 直流電流源 | `ConstantCurrent` | I = 1 A | 正負ともに可 |
 | 交流電流源 | `SineCurrent` | I = 1 A、f = 1 Hz、phase = 0 rad | いずれも有限値 |
+| [電池セル](blocks/Electrical/Analog/Sources/BatteryCell.md) | `BatteryCell` | capacity = 31 A·h、mass = 0.84 kg、cp = 964.92 J/(kg·K)、socMin = 0.001 | capacity、mass、cp は正、socMin は 0～1。初期値は soc = 0.78、vRC = 0 V、T = 288.15 K |
 | [コンパレータ](physical-equations.md#コンパレータ) | `Comparator` | Vref = 0 V、Vps = 15 V、Vns = −15 V、R = 1000 Ω、Vin = 5 V、f = 10 Hz | Vns < Vps、Vns ≤ Vref ≤ Vps、R > 0、Vin ≥ 0、f > 0 |
 
 配置直後の[変圧器](../guides/editor.md#変圧器で交流電圧を下げる)は左側が一次巻線（上から `p1`、`n1`）、右側が二次巻線（上から `p2`、`ct`、`n2`）です。センタータップ `ct` を使わないときは `connections` にその端子を含めません。`controller` では巻数比 `n` を読み書きできます。`v1`、`i1`、`v2`、`i2`、`iCT` は読み取り専用です。

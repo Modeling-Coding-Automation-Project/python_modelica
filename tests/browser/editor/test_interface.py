@@ -265,7 +265,7 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
             "Basic": ["Ground", "Resistor", "Capacitor", "Inductor", "TransmissionLine", "Transformer", "ResistorWithHeatTransfer",
                       "IdealDiode", "IdealClosingSwitch", "IdealOpAmp"],
             "Sources": ["ConstantVoltage", "SineVoltage", "PulseGenerator", "TriangleGenerator",
-                        "ConstantCurrent", "SineCurrent"],
+                        "ConstantCurrent", "SineCurrent", "BatteryCell"],
             "Circuits": ["Comparator"],
         }),
         ("Thermal", "HeatTransfer", {
@@ -310,14 +310,14 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
     page.fill("#search", "回路")
     expect(page.locator("#blocks .tile:visible")).to_have_text(["コンパレータ"])
     page.fill("#search", "Sources")
-    expect(page.locator("#blocks .tile:visible")).to_have_count(6)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(7)
     expect(page.locator("#thermal-blocks .tile:visible")).to_have_count(2)
     page.fill("#search", "AC Current Source")
     expect(page.locator("#blocks .tile:visible")).to_have_text(["交流電流源"])
     page.fill("#search", "")
     expect(category("Sources")).to_have_attribute("aria-expanded", "false")
     category("Sources").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(29)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(30)
     category("Analog").click()
     expect(page.locator("#blocks .tile:visible")).to_have_text([
         "ダイオード", "熱出力ダイオード", "ツェナーダイオード", "熱出力ツェナーダイオード", "MOSFET", "熱出力MOSFET",
@@ -329,14 +329,14 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
     category("Servomechanisms").click()
     category("SemiconductorsAndConverters").click()
     category("Analog").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(29)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(30)
     page.fill("#search", "withHeat")
     expect(page.locator("#blocks .tile:visible")).to_have_text(
         ["熱出力抵抗", "熱出力ダイオード", "熱出力ツェナーダイオード", "熱出力MOSFET", "熱出力IGBT", "熱出力サイリスタ"])
 
 
 def test_three_phase_library_groups_and_search(page):
-    expect(page.locator("#electric .count")).to_have_text("29")
+    expect(page.locator("#electric .count")).to_have_text("30")
     expect(page.locator("#three-phase")).to_contain_text("三相交流")
     expect(page.locator("#three-phase .count")).to_have_text("11")
     tree = page.locator("#three-phase-blocks")
@@ -378,7 +378,7 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
     expect(page.locator("#lang-menu [data-lang=ja]")).to_have_attribute("aria-checked", "true")
     expect(page.locator("#blocks .tile")).to_have_text(
         ["グラウンド", "抵抗", "キャパシタ", "インダクタ", "送電路", "変圧器", "熱出力抵抗", "理想ダイオード", "理想スイッチ",
-         "理想オペアンプ", "直流電圧源", "交流電圧源", "パルス生成器", "三角波生成器", "直流電流源", "交流電流源",
+         "理想オペアンプ", "直流電圧源", "交流電圧源", "パルス生成器", "三角波生成器", "直流電流源", "交流電流源", "電池セル",
          "コンパレータ", "ダイオード", "熱出力ダイオード", "ツェナーダイオード", "熱出力ツェナーダイオード",
          "MOSFET", "熱出力MOSFET", "IGBT", "熱出力IGBT", "サイリスタ", "熱出力サイリスタ",
          "DCモータ", "ステッピング モーター"])
@@ -393,7 +393,7 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
     expect(page.locator("#blocks .tile")).to_have_text(
         ["Ground", "Resistor", "Capacitor", "Inductor", "Transmission Line", "Transformer", "ResistorwithHeat", "Ideal Diode", "Ideal Switch",
          "Ideal Op Amp", "DC Voltage Source", "AC Voltage Source", "Pulse Generator", "Triangle Generator", "DC Current Source",
-         "AC Current Source", "Comparator", "Diode", "DiodewithHeat", "Zener Diode", "Zener DiodewithHeat",
+         "AC Current Source", "Battery Cell", "Comparator", "Diode", "DiodewithHeat", "Zener Diode", "Zener DiodewithHeat",
          "MOSFET", "MOSFETwithHeat", "IGBT", "IGBTwithHeat", "Thyristor", "ThyristorwithHeat",
          "DC Motor", "Stepper Motor"])
     expect(page.locator("#three-phase-blocks > [data-category]")).to_have_text(["Basic", "Sources", "Electromechanical"])

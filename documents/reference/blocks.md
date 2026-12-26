@@ -31,6 +31,7 @@
 - [三角波生成器（Triangle Generator）](blocks/Electrical/Analog/Sources/TriangleGenerator.md)
 - [直流電流源（DC Current Source）](blocks/Electrical/Analog/Sources/ConstantCurrent.md)
 - [交流電流源（AC Current Source）](blocks/Electrical/Analog/Sources/SineCurrent.md)
+- [電池セル（Battery Cell）](blocks/Electrical/Analog/Sources/BatteryCell.md)
 
 ### アナログ → 回路
 

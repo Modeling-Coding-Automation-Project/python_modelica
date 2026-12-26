@@ -31,9 +31,10 @@ const writeFilter = $('#quantity [data-kind=write]').parentElement!;
 const spool = { filter: 'spool', label: 'editor.controller.spool' };
 const liftFraction = { filter: 'liftFraction', label: 'editor.controller.liftFraction' };
 const quality = { filter: 'quality', label: 'editor.controller.x' };
+const stateOfCharge = { filter: 'soc', label: 'editor.controller.soc' };
 // The liquid's enthalpy flow and heat exchanged at a thermal port both use W.
 const enthalpy = { filter: 'enthalpyFlow', label: 'viewer.enthalpyFlow' };
-for (const { filter, label } of [...Object.values(quantities), spool, liftFraction, quality, enthalpy]) {
+for (const { filter, label } of [...Object.values(quantities), stateOfCharge, spool, liftFraction, quality, enthalpy]) {
   const option = document.createElement('label');
   option.innerHTML = `<input type="checkbox" data-kind="${filter}"><span data-i18n="${label}">${t(label)}</span>`;
   writeFilter.before(option);
@@ -114,6 +115,7 @@ function editStyle(signalKey: string, key: string) {
 
 function filterKind(s: Signal) {
   if (s.parameter) return 'write';
+  if (s.quantity === 'soc') return stateOfCharge.filter;
   if (s.quantity === 'spool') return spool.filter;
   if (s.quantity === 'liftFraction') return liftFraction.filter;
   if (isQuality(s)) return quality.filter;

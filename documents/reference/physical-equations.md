@@ -429,6 +429,7 @@ $k$ は接触剛性、$c$ は減衰係数、$\mu$ は摩擦係数、$v_{\rm smal
 | [三角波生成器](#三角波生成器) | 周期の前半で $V_{\min}$ から $V_{\max}$ まで直線的に上昇し、後半で $V_{\min}$ まで直線的に下降 |
 | 直流電流源 | $i = I$ |
 | 交流電流源 | $i = I\sin(2\pi f t + \mathrm{phase})$ |
+| [電池セル](blocks/Electrical/Analog/Sources/BatteryCell.md) | $v=E_m+R_0 i+v_{RC}$。充電率・分極電圧・温度を積分し、充電率と温度から各段の電気特性を求める |
 | [理想オペアンプ](#理想オペアンプ) | $v_p = v_n$、$i_p = i_n = 0$ |
 | [コンパレータ](#コンパレータ) | $i_p = 0$、$v_{\mathrm{in}} > V_{\mathrm{ref}}$ なら $v = V_{\mathrm{ps}}$、それ以外は $v = V_{\mathrm{ns}}$ |
 | [MOSFET](#mosfet) | $i=g_Q(v_{GS})\,v_{DS}$ |
