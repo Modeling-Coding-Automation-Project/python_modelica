@@ -17,7 +17,10 @@ from src.python_modelica.blocks.thermal_liquid import ThermalLiquidNetwork
 from src.python_modelica.blocks.two_phase_flow import two_phase_functions
 from src.python_modelica.simulations.cpp import MatrixProgram
 from src.python_modelica.simulations.cpp_networks import network_masks, network_products
-from src.python_modelica.simulations.solver import _NETWORK, _SwitchingGaps, _numpy_code, _pattern, _rate_matrix
+from src.python_modelica.simulations.simulator import rk4
+from src.python_modelica.simulations.solver import (
+    _NETWORK, _GapAt, _StepCoefficient, _SwitchingGaps, _numpy_code, _pattern, _rate_matrix,
+)
 
 
 def test_state_matrix_distinguishes_structural_zeros_from_live_coefficients():
@@ -38,6 +41,49 @@ def test_no_build_for_scalar_equations(tmp_path):
     program.compile(None, None)
     assert program.module is None
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.skipif(not shutil.which("cmake"), reason="CMake is optional")
+def test_native_rk4_groups_recompute_each_stage_and_share_immutable_factors(tmp_path):
+    pytest.importorskip("pybind11")
+    x, y, angle, speed = sp.symbols("y[0] y[1] y[2] y[4]")
+    t, gain, tau = sp.symbols("t self.gain self.tau")
+    affine, steps = {}, {}
+    matrix = sp.ImmutableMatrix([[gain, 1], [0, 1]])
+    rhs = (x*t, y)
+    rates = [_GapAt(_NETWORK, 0), _GapAt(_NETWORK, 1)]
+    _numpy_code(rates, {}, (tuple(matrix), rhs), cpp=affine, cpp_steps=steps,
+                name="_rates_0", group=(0, 1))
+    # A state in the matrix can change between stages, so the LU cannot be frozen.
+    _numpy_code(rates, {}, (tuple(matrix.subs(gain, x)), rhs), cpp=affine, cpp_steps=steps,
+                name="_unsafe", group=(0, 1))
+    assert "_unsafe" not in steps
+    inverse = _StepCoefficient(sp.Piecewise((1/tau, tau > 0), (0, True)))
+    # Non-contiguous group with a held state and a negative angle (reverse drive).
+    _numpy_code([speed, speed * sp.Mod(angle, 4) + x + inverse], {}, cpp=affine,
+                cpp_steps=steps, name="_rates_1", group=(2, 4))
+    assert steps["_rates_1"].inputs == ("self.tau", "full[0]")
+    bindings = {name: dict(n=s.size, count=len(s.inputs), varying=False, code=s.code, network=bool(s.setup))
+                for name, s in steps.items()}
+    program = MatrixProgram(tmp_path, _pattern(matrix), {}, affine, rk4=bindings)
+    program.compile(None, None)
+    module = program.module
+    state = np.array([-1., .4])
+    end = .03
+    with patch.object(module, "network", wraps=module.network) as factor:
+        for a in (2., 2., 3.):
+            lu = program.network_factor((a, 1., 1.))
+            result = module.rk4_rates_0(0., state, end, (), lu)
+            expected = rk4(lambda t, z: np.array([(t*z[0] - z[1])/a, z[1]]), 0., state, end)
+            np.testing.assert_allclose(result, expected, rtol=1e-14)
+            # Output evaluation reuses the factor used by the four native solves.
+            np.testing.assert_allclose(program.network((a, 1., 1.), [2., 1.]), [1/a, 1.])
+        assert factor.call_count == 2
+    for lag in (0., .2):
+        result = module.rk4_rates_1(0., state, end, (lag, .7))
+        bias = .7 + (1/lag if lag else 0.)
+        expected = rk4(lambda t, z: np.array([z[1], z[1]*(z[0] % 4) + bias]), 0., state, end)
+        np.testing.assert_allclose(result, expected, rtol=1e-14)
 
 
 @pytest.mark.skipif(not shutil.which("cmake"), reason="CMake is optional")

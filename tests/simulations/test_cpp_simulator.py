@@ -12,6 +12,7 @@ import pytest
 from src.python_modelica.projects import ProjectStore
 from src.python_modelica.simulations.runner import _load_simulator, record
 from tests import ROOT
+from tests.support.circuits import series
 from tests.simulations.test_contact import pair
 from tests.simulations.test_sampled_interfaces import shared_shaft
 
@@ -20,7 +21,7 @@ pytestmark = pytest.mark.skipif(not shutil.which("cmake"), reason="CMake is opti
 
 
 @pytest.mark.parametrize("example, end, signal, kernel", [
-    ("rlc", .01, "C1_v", "affine_rates"),
+    ("rlc", .01, "C1_v", "rk4_rates"),
     ("double_pendulum", .1, "Revolute1_phi", "inertia"),
     ("liquid_warming", 1., "Tank1_T", "balance_3"),
 ])
@@ -60,9 +61,34 @@ def test_cpp_preserves_samples_and_reuses_extension(tmp_path, monkeypatch, examp
     simulator = _load_simulator(folder)
     module = simulator._cpp.module
     assert Path(module.__file__) == extension
+    if kernel == "rk4_rates":
+        # No per-stage callbacks or transfers of A, x and b through Python.
+        simulator._rates = None
+        module.affine_rates = None
     with patch.object(module, kernel, wraps=getattr(module, kernel)) as operation:
         assert simulator.step()
         operation.assert_called()
+        if kernel == "rk4_rates":
+            operation.assert_called_once()
+            with pytest.raises(ValueError, match="input count"):
+                module.rk4_rates(0., np.zeros(2), .01, ())
+
+
+def test_cpp_rk4_follows_ramps_and_partial_last_step(tmp_path):
+    diagram = series("R1", "C1", source="Triangle1")
+    diagram["settings"].update(time_step=.003, end_time=.0115)
+    store = ProjectStore(tmp_path)
+    store.create("", "reference", diagram)
+    reference = record(_load_simulator(tmp_path / "reference"))
+    diagram["settings"]["simulation_mode"] = "cpp"
+    store.create("", "model", diagram)
+    sim = _load_simulator(tmp_path / "model")
+    sim._rates = None
+    assert sim._rk4_steps
+    result = record(sim)
+    np.testing.assert_array_equal(result.time, reference.time)
+    for name, values in reference.variables.items():
+        np.testing.assert_allclose(result.variables[name], values, rtol=1e-11, atol=1e-12, err_msg=name)
 
 
 def test_sampled_shared_shaft_uses_augmented_lu_with_rk45(tmp_path):
@@ -71,6 +97,7 @@ def test_sampled_shared_shaft_uses_augmented_lu_with_rk45(tmp_path):
     ProjectStore(tmp_path).create("", "shaft", data)
     simulator = _load_simulator(tmp_path / "shaft")
     module = simulator._cpp.module
+    assert not simulator._rk4_steps
     # Two shaft velocities, one reaction from the shared axis.
     with patch.object(module, "motion_3", wraps=module.motion_3) as operation:
         result = record(simulator)

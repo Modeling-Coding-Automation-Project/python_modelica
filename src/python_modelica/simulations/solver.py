@@ -827,10 +827,11 @@ _SCALAR_FUNCTIONS = {
 }
 
 
-def _scalar_expression(term):
+def _scalar_expression(term, *, network=False):
     # Only _StepCoefficient prints a lazy scalar if/else. General piecewise
     # expressions use np.select, which requires array-valued conditions.
-    if term.has(sp.Min, sp.Max) or any(f.func not in _SCALAR_FUNCTIONS for f in term.atoms(sp.Function)):
+    functions = _SCALAR_FUNCTIONS | {_GapAt} if network else _SCALAR_FUNCTIONS
+    if term.has(sp.Min, sp.Max) or any(f.func not in functions for f in term.atoms(sp.Function)):
         return False
     return term.atoms(sp.Piecewise) <= {c.args[0] for c in term.atoms(_StepCoefficient)}
 
@@ -842,11 +843,11 @@ class _ScalarKernel:
     formulas: list[str]
     stage: bool
 
-    @property
-    def varying_inputs(self):
-        # Time itself is already a kernel argument. These inputs additionally
-        # depend on the stage time through a Python drive or waveform helper.
-        return any(expr.startswith(("self._motor_torque(", "self._delay_value(", "levels[")) for expr in self.inputs)
+
+def _varying_inputs(inputs):
+    # Time itself is already a kernel argument. These inputs additionally
+    # depend on the stage time through a Python drive or waveform helper.
+    return any(expr.startswith(("self._motor_torque(", "self._delay_value(", "levels[")) for expr in inputs)
 
 
 def _pattern(matrix):
@@ -887,7 +888,8 @@ def _rate_matrix(terms):
     return matrix, states, -offset
 
 
-def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=None, stage=False, cpp=None):
+def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=None, stage=False, cpp=None,
+                cpp_steps=None, group=None):
     """Print NumPy assignments, sharing terms within each evaluation stage."""
     functions = {
         "_Pulse": "pulse_level",
@@ -918,6 +920,7 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
 
     symbols = sp.numbered_symbols("tmp")
     assignments = []
+    step_network = None
     if network and any(expr.has(_NETWORK) for expr in expressions):
         # Compute the shared solve once per stage, before substituting its
         # entries into currents, derivatives and semiconductor losses.
@@ -932,6 +935,9 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
             # values, even when a previously zero coefficient becomes active.
             slots = [code(value) for original, value in zip(matrix, entries[:-n], strict=True)
                      if original.is_zero is not True]
+            if group is not None and all(map(_scalar_expression, terms)):
+                from .cpp_rk4 import network_setup
+                step_network = network_setup(terms[:-n], temps, entries, n, slots, code)
             assignments.append(("network", f"self._cpp.network(({', '.join(slots)},), [{b}])"))
         else:
             a = code(sp.ImmutableMatrix(n, n, entries[:-n]))
@@ -945,6 +951,11 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
             operation = "affine" + name
             cpp[operation] = _pattern(matrix)
             temps, entries = sp.cse([*matrix, *offset], symbols=symbols, optimizations="basic")
+            if group is not None:
+                from .cpp_rk4 import stage_code
+                step = stage_code(cpp[operation], states, temps, entries, group)
+                if step is not None:
+                    cpp_steps[name] = step
             assignments.extend((str(symbol), code(expr)) for symbol, expr in temps)
             n = len(terms)
             a = code(sp.ImmutableMatrix(n, len(states), entries[:-n]))
@@ -953,6 +964,11 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
             assignments.append(("linear", f"self._cpp.module.{operation}({a}, [{x}], [{b}])"))
             return assignments, []
     temps, results = sp.cse(terms, symbols=symbols, optimizations="basic")
+    if step_network and all(_scalar_expression(term, network=True) for term in terms):
+        from .cpp_rk4 import network_stage
+        step = network_stage(group, step_network, temps, results)
+        if step is not None:
+            cpp_steps[name] = step
     # Keep custom device solvers and vectorized piecewise laws in Python.
     # Extract live component fields *after* CSE so both paths share the
     # same arithmetic order, even when the controller changes a parameter.
@@ -1203,15 +1219,22 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     rate_functions = []
     rate_sets = {"_rates": rates}
     rate_sets.update({f"_rates_{i}": [rates[j] for j in group] for i, group in enumerate(plan.groups)})
+    groups = {f"_rates_{i}": group for i, group in enumerate(plan.groups)} or {"_rates": ()}
+    if settings.solver != "rk4":
+        groups = {}
+    cpp_steps = {}
     for name, equations_for_group in rate_sets.items():
         rate_functions.append((name, *_numpy_code(
-            equations_for_group, stage, network, kernels=kernels, name=name, stage=True, cpp=affine)))
+            equations_for_group, stage, network, kernels=kernels, name=name, stage=True, cpp=affine,
+            cpp_steps=cpp_steps, group=groups.get(name))))
     # Direct 3D coupling still calls the single-stage functions with live
     # reaction forces. Only independent scalar jobs use these RK4 entry points.
-    rk4_groups = {}
-    if kernels and settings.solver == "rk4":
-        groups = {f"_rates_{i}": group for i, group in enumerate(plan.groups)} or {"_rates": ()}
-        rk4_groups = {name: group for name, group in groups.items() if name in kernels}
+    steps = kernels if kernels is not None else cpp_steps
+    rk4_groups = {name: group for name, group in groups.items() if name in steps}
+    varying = {name for name in rk4_groups if _varying_inputs(steps[name].inputs)}
+    cpp_rk4 = {name: dict(n=step.size, count=len(step.inputs), varying=name in varying,
+                          code=step.code, network=bool(step.setup))
+               for name, step in cpp_steps.items()}
     members = {
         **params, **_motor_members(motors, "self.time"), **delay_members("self.time"), time: sp.Symbol("self.time"),
         **{state: sp.Symbol(member) for state, member in zip(states, state_members)},
@@ -1260,7 +1283,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         interface_temps=interface_temps, interface_values=interface_values,
         interface_coordinates=_interface_coordinates(ports, interface, states, values),
         motor_specs=motors, plan=plan, rate_functions=rate_functions, kernels=kernels or {},
-        rk4_groups=rk4_groups,
+        rk4_groups=rk4_groups, steps=steps, varying=varying, cpp_rk4=cpp_rk4,
         required_nonzero=tuple(_required_nonzero(controller, equations, values, initial, expressions, ports, motors))
         if controller else (),
         pulse_names=tuple(tuple(arg.name if arg.is_Symbol else float(arg) for arg in op.args[1:])

@@ -142,24 +142,32 @@ public:
         check_lu(lu_.is_valid());
     }
 
-    Array solve(const Array &b) const {
-        const auto rhs = from_numpy<B>(b).matrix.get_row(0);
+    B solve_vector(const B &b) const {
+        const auto rhs = b.matrix.get_row(0);
         // solve_refined would factor again. Repeat its correction on every RHS.
         B result;
         result.matrix.set_row(0, lu_.template refine<1, long double>(
             coefficients_.matrix, rhs, lu_.solve_rhs(rhs)));
-        return to_numpy(result, true);
+        return result;
+    }
+
+    Array solve(const Array &b) const {
+        return to_numpy(solve_vector(from_numpy<B>(b)), true);
     }
 };
 
 // Symbolically generated networks can detect a change before assembling A.
-// The returned callable owns both A and LU and only takes a new RHS.
+// The same immutable factor is callable from Python and from a native RK4 stage.
 template <class A>
-pybind11::cpp_function factor(const Array &a) {
-    check_shape<A>(a);
-    auto solver = std::make_unique<Factorized<A>>();
-    solver->factor(a.data());
-    return pybind11::cpp_function([s = std::move(solver)](const Array &b) { return s->solve(b); });
+void bind_network(pybind11::module_ &m) {
+    pybind11::class_<Factorized<A>>(m, "network", pybind11::module_local())
+        .def(pybind11::init([](const Array &a) {
+            check_shape<A>(a);
+            auto solver = std::make_unique<Factorized<A>>();
+            solver->factor(a.data());
+            return solver;
+        }))
+        .def("__call__", &Factorized<A>::solve);
 }
 
 // Device iterations and multibody solves already supply a numerical matrix.

@@ -113,10 +113,10 @@ def _jit{{ name }}({% if kernel.stage %}t, y, {% endif %}p{% if group %}, full=N
 
 
 {% endfor %}
-{% for name, group in rk4_groups.items() %}
+{% for name, group in rk4_groups.items() if name in kernels %}
 @generated_kernel
-def _jit_rk4{{ name }}(t, y, end, full, p{% if kernels[name].varying_inputs %}, middle, last{% endif %}):
-{% if kernels[name].varying_inputs %}
+def _jit_rk4{{ name }}(t, y, end, full, p{% if name in varying %}, middle, last{% endif %}):
+{% if name in varying %}
     return rk4(_jit{{ name }}, t, y, end,
                (p,{% if group %} full{% endif %}), (middle,{% if group %} full{% endif %}), (last,{% if group %} full{% endif %}))
 {% else %}
@@ -128,7 +128,7 @@ def _jit_rk4{{ name }}(t, y, end, full, p{% if kernels[name].varying_inputs %}, 
 {% endfor %}
 {% macro inputs(name, indent="        ") -%}
 (
-{% for expr in kernels[name].inputs %}
+{% for expr in steps[name].inputs %}
 {{ indent }}    {{ expr }},  # p[{{ loop.index0 }}]
 {% endfor %}
 {{ indent }})
@@ -186,7 +186,7 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% if cpp %}
         self._cpp = MatrixProgram(
             PROJECT, network={{ cpp_network }}, balances={{ cpp_balances }}, affine={{ cpp_affine }},
-            response={{ cpp_response }}, products={{ cpp_products }})
+            response={{ cpp_response }}, products={{ cpp_products }}, rk4={{ cpp_rk4 }})
 {% if switching %}
         self._cpp_gaps = partial(semiconductor_gaps, solve=self._cpp.solve, products=self._cpp)
 {% endif %}
@@ -307,13 +307,26 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% if method_name in rk4_groups %}
 
     def _step{{ method_name }}(self, t, y, end, full, levels_at=None):
-{% if kernels[method_name].varying_inputs %}
+{% set network = cpp and steps[method_name].setup %}
+{% if network %}
+{% for target, expr in network %}
+        {{ target }} = {{ expr }}
+{% endfor %}
+{% endif %}
+{% if method_name in varying %}
         def inputs_at(t):
             levels = levels_at(t) if levels_at is not None else ()
             return {{ inputs(method_name, "            ") }}
 
+{% if cpp %}
+        return self._cpp.module.rk4{{ method_name }}(
+            t, y, end, inputs_at(t) + inputs_at(t + (end - t) / 2) + inputs_at(end){{ ", lu" if network }})
+{% else %}
         return _jit_rk4{{ method_name }}(t, y, end, full, inputs_at(t),
                                   inputs_at(t + (end - t) / 2), inputs_at(end))
+{% endif %}
+{% elif cpp %}
+        return self._cpp.module.rk4{{ method_name }}(t, y, end, {{ inputs(method_name) }}{{ ", lu" if network }})
 {% else %}
         return _jit_rk4{{ method_name }}(t, y, end, full, {{ inputs(method_name) }})
 {% endif %}

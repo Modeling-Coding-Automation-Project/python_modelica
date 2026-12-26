@@ -2,12 +2,14 @@
 
 Masks describe *possible* nonzeros. They come from symbolic expressions,
 immutable body coefficients and connectivity, never from a sampled state.
-Only dimensions and masks enter the build. All values are runtime inputs.
+RK4 kernels also encode the symbolic stage equations. Parameter values
+remain runtime inputs.
 """
 
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from textwrap import indent
 from types import SimpleNamespace
 
 import numpy as np
@@ -57,6 +59,18 @@ class _Source:
         self.solvers.append(name)
         self.functions.append(f'    m.def("{name}", &pm::make_solver<{self.matrix(mask)}::type, {capacity}>);')
 
+    def rk4(self, name, mask, *, n, count, varying, code, network):
+        matrix = self.matrix(mask)
+        factor = f", const pm::Factorized<{matrix}::type> &lu" if network else ""
+        self.functions.append(f"""    m.def("rk4{name}", [](double start, const pm::Array &state,
+                              double end, const pm::Array &inputs{factor}) {{
+        using Matrix = {matrix}::type;
+        auto rate = [&](double t, const pm::Dense<{n}, 1> &z, const double *p) {{
+{indent(code, "            ")}
+        }};
+        return pm::rk4<{n}, {count}, {str(varying).lower()}>(start, state, end, inputs, rate);
+    }});""")
+
     def generate(self):
         deploy = _deploy()
         sources = {}
@@ -71,7 +85,7 @@ class _Source:
         includes = "".join(f'#include "{name}"\n' for name in sources)
         sources["main.cpp"] = (
             '// Structural templates only. Coefficients are supplied at each evaluation.\n'
-            '#include "cpp_matrix.hpp"\n' + includes +
+            '#include "cpp_rk4.hpp"\n' + includes +
             '\nPYBIND11_MODULE(PM_MODULE_NAME, m) {\n' + "\n".join(self.functions) + '\n}\n')
         return sources
 
@@ -183,7 +197,7 @@ def _motion(source, system, coupling, response):
 class MatrixProgram:
     """One instance per simulator, shared by its integration stages and workers."""
 
-    def __init__(self, project, network, balances, affine, *, response=(), products=None):
+    def __init__(self, project, network, balances, affine, *, response=(), products=None, rk4=None):
         self.project = project
         self.response = response
         self.module = None
@@ -192,7 +206,7 @@ class MatrixProgram:
             self._network_mask = np.asarray(network, dtype=bool)
             self._last_network = (None, None)
             matrix = self.source.matrix(network)
-            self.source.functions.append(f'    m.def("network", &pm::factor<{matrix}::type>);')
+            self.source.functions.append(f'    pm::bind_network<{matrix}::type>(m);')
         for n, mask in sorted(balances.items()):
             # Small pressure, flow and switching iterations often alternate
             # among several active sets. Bound storage for larger systems.
@@ -203,6 +217,9 @@ class MatrixProgram:
         for name, mask in affine.items():
             self.source.function(name, dict(a=mask, x=(len(mask[0]), 1), b=(len(mask), 1)),
                                  "pm::to_numpy(a * x + b, true)")
+        for name, step in (rk4 or {}).items():
+            mask = network if step["network"] else affine["affine" + name]
+            self.source.rk4(name, mask, **step)
 
     def compile(self, system, coupling):
         if system is not None and system.n:
@@ -217,6 +234,9 @@ class MatrixProgram:
                 system.cpp = self.module
 
     def network(self, coefficients, rhs):
+        return self.network_factor(coefficients)(rhs)
+
+    def network_factor(self, coefficients):
         # Evaluate all live entries, including PWM edges between controller
         # ticks. Keep the snapshot immutable for concurrent simulator views.
         previous, solve = self._last_network
@@ -225,7 +245,7 @@ class MatrixProgram:
             matrix[self._network_mask] = coefficients
             solve = self.module.network(matrix)
             self._last_network = coefficients, solve
-        return solve(rhs)
+        return solve
 
     def solve(self, matrix, rhs):
         # Some device laws can also run before the initial loop rank is
