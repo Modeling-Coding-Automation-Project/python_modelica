@@ -258,7 +258,8 @@ def test_one_port_branch_and_bends(diagram):
     core = dict(coreMode=0, fieldTable=[0, 200, 400, 600, 800, 1000],
                 densityTable=[0, .81, 1.25, 1.42, 1.48, 1.49])
     assert params == {
-        **{kind: {} for kind in COMPONENTS if kind.endswith("Sensor")},
+        **{kind: {} for kind in COMPONENTS if kind.endswith("Sensor") and kind != "ThreePhaseSensor"},
+        "ThreePhaseSensor": {"movingAverageTime": 0},
         "NonlinearInductor": dict(core, N=10, Gp=1e-9, L=.0002, Lsat=.0001, fluxSat=.000013,
                                   currentTable=[0, .64, 1.28, 1.92, 2.56, 3.2],
                                   fluxTable=[0, .0000129, .00002, .0000227, .0000236, .0000239],
@@ -790,7 +791,7 @@ def test_controller_signals_and_decimal_period(diagram):
             block["controller"]["write"] = [p for p in params if p not in ("coreMode", "L2")]
         if block["id"] == "Vac3ph":
             block["controller"]["write"] = ["V", "f", "phase"]
-        if block["id"] in ("TL", "YLoad", "DeltaLoad", "TL3ph", "RLC"):
+        if block["id"] in ("TL", "YLoad", "DeltaLoad", "TL3ph", "RLC", "TPS"):
             block["controller"]["write"] = []
         if ("multibody" in COMPONENTS[block["type"]]["pinDomains"].values()
                 and block["type"] not in ("WorldForce", "WorldTorque")):
@@ -832,6 +833,7 @@ def test_invalid_controller_period(diagram, period):
     ("IM", {"write": ["psiBeta"]}), ("IM", {"write": ["Te"]}), ("IM", {"read": ["iq"]}),
     ("PhasePermute", {"read": ["order"]}), ("PhasePermute", {"write": ["order"]}),
     ("PhaseSplitter", {"read": ["i"]}), ("GroundedNeutral", {"read": ["v"]}),
+    ("TPS", {"write": ["movingAverageTime"]}),
     ("Vac3ph", {"read": ["P"]}), ("Vac3ph", {"write": ["P"]}),
     ("Vac3ph", {"write": ["steadyState"]}), ("TL", {"write": ["length"]}),
     ("YLoad", {"write": ["P"]}), ("DeltaLoad", {"write": ["R"]}),

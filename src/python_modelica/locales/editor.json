@@ -2,6 +2,8 @@
   "editor.category.Sensors": {"ja": "センサ", "en": "Sensors"},
   "editor.block.ElectricalSensor": {"ja": "電気センサ", "en": "Electrical Sensor"},
   "editor.block.ThreePhaseSensor": {"ja": "三相交流センサ", "en": "Three-Phase AC Sensor"},
+  "editor.parameter.ThreePhaseSensor.movingAverageTime": {"ja": "移動平均時間", "en": "Moving average time"},
+  "editor.hint.ThreePhaseSensor": {"ja": "有効電力 P、無効電力 Q、皮相電力 S を指定した時間で移動平均します。0 秒で移動平均を無効にします。各相の電圧と電流の瞬時値は変わりません。", "en": "Averages active power P, reactive power Q and apparent power S over the specified time. Set 0 s to disable averaging. Instantaneous phase voltages and currents stay unchanged."},
   "editor.block.ThermalSensor": {"ja": "熱センサ", "en": "Thermal Sensor"},
   "editor.block.TranslationalSensor": {"ja": "並進運動センサ", "en": "Translational Sensor"},
   "editor.block.RotationalSensor": {"ja": "回転運動センサ", "en": "Rotational Sensor"},

@@ -695,7 +695,10 @@ class {{ part.class_name }}:
 
 @dataclass
 class {{ part.parameter_class }}:
-    """A sensor does not add parameters or initial conditions."""
+    """Measurement settings, independent of the physical equations."""
+{% for key, value in part.parameters.items() %}
+    {{ key }}: float = {{ value }}
+{% endfor %}
 {% if part.type == "MultiBodySensor" %}
     _sensor = {{ part.descriptor }}
 {% endif %}
@@ -704,6 +707,9 @@ class {{ part.parameter_class }}:
 @dataclass(frozen=True, init=False)
 class {{ part.class_name }}:
     """{{ part.modelica_class }}"""
+{% for key in part.parameters %}
+    {{ key }}: sp.Symbol = sp.Symbol("{{ part.name }}_{{ key }}", real=True)
+{% endfor %}
 {% for key, unit in part.signals.items() %}
     {{ key }} = sp.Function("{{ part.name }}_{{ key }}", {{ "complex" if steady and unit in ("V", "A") else "real" }}=True)(t)
 {% endfor %}
@@ -851,7 +857,7 @@ class DiagramToSympyPhysical:
     def parameter_values(self):
         """Exact substitutions for the current physical parameters."""
         return {
-{% for part in parts %}
+{% for part in parts + sensors %}
 {% for key in part.parameters %}
             self.components.{{ part.path }}.{{ key }}: sp.Rational(str(self.parameters.{{ part.path }}.{{ key }})),
 {% endfor %}

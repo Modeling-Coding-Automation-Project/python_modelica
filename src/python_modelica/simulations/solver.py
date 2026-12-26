@@ -153,6 +153,16 @@ def _motor_specs(parameters):
                  if kind == "DCMotor" and (getattr(data, "delaySteps", 0) or getattr(data, "timeConstant", 0)))
 
 
+def _power_windows(parameters, outputs, plan):
+    """Filter only reconstructed P, Q and S, at the sensor's own output rate."""
+    durations = {f"{name}_{key}": float(data.movingAverageTime)
+                 for name, _, kind, data in _parameter_fields(parameters)
+                 if kind == "ThreePhaseSensor" and data.movingAverageTime > 0
+                 for key in sensors.THREE_PHASE_POWER}
+    return tuple((key, durations[key], plan.output_strides[i] if plan.output_strides else 1)
+                 for i, key in enumerate(outputs) if key in durations)
+
+
 def _motor_inputs(motors):
     """Ordered as (torque, relative speed) for each sampled drive."""
     return tuple(sp.Symbol(f"{name}_{signal}", real=True)
@@ -770,7 +780,7 @@ def _integrate(time, start, rhs, method, delays, drive, pulses):
     return states, history
 
 
-def _solve_coupled(parameters, settings, method, ports, motors, compiled, logged):
+def _solve_coupled(parameters, settings, method, ports, motors, compiled, logged, power_windows):
     """Use the same stage and sampling logic for lambdified and generated equations."""
     (names, start, rhs, outputs, evaluators, delays, drive, pulses, interface, coordinates,
      plan, grouped, fluid, pressures) = compiled
@@ -787,6 +797,7 @@ def _solve_coupled(parameters, settings, method, ports, motors, compiled, logged
                 setattr(self, name + "_socMin", limit)
             self.delays = delays
             self.motor_specs = motors
+            self.power_windows = power_windows
             self.interface_coordinates = coordinates
             self.rate_groups = plan.groups
             self.rate_strides = plan.strides
@@ -857,12 +868,13 @@ class SympyPhiscalSolver:
                 peaks = {key: peaks[key] for key in logged}
             return SimulationResult.from_phasors(time, frequency, peaks)
         compiled = _compile(equations, parameters, ports, motors, settings)
+        names, start, rhs, outputs, evaluators, delays, drive, pulses, _, _, plan, _, fluid, pressures = compiled
+        windows = _power_windows(parameters, outputs, plan)
         method = _adaptive(settings) or settings.solver
         with np.errstate(over="raise", invalid="raise", divide="raise"):
-            if ports or motors or callable(method) or settings.domain_time_steps or _battery_cells(parameters):
-                return _solve_coupled(parameters, settings, method, ports, motors, compiled, logged)
+            if ports or motors or windows or callable(method) or settings.domain_time_steps or _battery_cells(parameters):
+                return _solve_coupled(parameters, settings, method, ports, motors, compiled, logged, windows)
             time = sample_times(0., settings.end_time, settings.time_step)
-            names, start, rhs, _, evaluators, delays, drive, pulses, *_, fluid, pressures = compiled
             states, history = _integrate(time, start, rhs, method, delays, drive, pulses)
             variables = dict(zip(names, states))
             for _, keys, evaluate in evaluators:
@@ -1421,6 +1433,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         interface_temps=interface_temps, interface_values=interface_values,
         interface_coordinates=_interface_coordinates(ports, interface, states, values),
         motor_specs=motors, plan=plan, rate_functions=rate_functions, kernels=kernels or {},
+        power_windows=_power_windows(model.parameters, output_names, plan) if not peaks else (),
         rk4_groups=rk4_groups, steps=steps, varying=varying, cpp_rk4=cpp_rk4,
         required_nonzero=tuple(_required_nonzero(controller, equations, values, initial, expressions, ports, motors))
         if controller else (),

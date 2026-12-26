@@ -412,14 +412,15 @@ def test_matrix_converter_example_saves_one_shared_switch_library(page, server):
     expect(page.locator("#drawing .wire")).to_have_count(56)
     expect(page.locator("#drawing .wire[data-domain=threePhase]")).to_have_count(6)
     expect(page.locator("[data-setting=controller_time_step]")).to_have_value("0.0001")
-    for name, terminals in [
-        ("InputSensor", ["SourcePhases.abc", "SwitchInput.abc", "InputRef.abc"]),
-        ("OutputSensor", ["SwitchOutput.abc", "LoadPhases.abc", "LoadNeutral.abc"]),
+    for name, average, terminals in [
+        ("InputSensor", "0.02", ["SourcePhases.abc", "SwitchInput.abc", "InputRef.abc"]),
+        ("OutputSensor", "0.04", ["SwitchOutput.abc", "LoadPhases.abc", "LoadNeutral.abc"]),
     ]:
         sensor = page.locator(f'#drawing .block:has(.block-name:text-is("{name}"))')
         expect(sensor.locator("[data-pin][data-domain=threePhase]")).to_have_count(3)
         sensor.click()
         expect(page.locator("#inspector .component")).to_contain_text("三相交流センサ")
+        expect(page.locator("#inspector [data-param=movingAverageTime]")).to_have_value(average)
         expect(page.locator("#inspector .connection .target-link")).to_have_text(terminals)
         for key in ("activePower", "reactivePower", "apparentPower"):
             expect(page.locator(f"#inspector [data-read={key}]")).to_be_enabled()

@@ -286,6 +286,10 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 `steadyState` は 0 が **通常（過渡解析）**、1 が **[フェーザ解析](../guides/editor.md#フェーザ解析)** です。フェーザ解析では、すべての電源で `steadyState` を 1 にし、`f` をそろえます。各ブロックの電圧・電流は[複素数のフェーザ](simulation.md#フェーザ解析の結果)で出力します。送電路、負荷、三相 RLC 回路とフェーザ解析の電源は Read 専用です。過渡解析の電源では `V`、`f`、`phase` を Controller から変更できます。
 
+##### センサ
+
+[三相交流センサ](blocks/ThreePhase/Sensors/ThreePhaseSensor.md) の `type` は `ThreePhaseSensor` です。`parameters.movingAverageTime` に有効電力・無効電力・皮相電力の移動平均時間を秒単位で指定します。0 または省略時は移動平均を無効にします。負の値は指定できません。Controller では Read のみ可能です。
+
 ##### 電気機械
 
 [`PMSM`](physical-equations.md#pmsm)、[`BLDC`](physical-equations.md#bldc)、[`InductionMotor`](physical-equations.md#誘導電動機) の三相端子は巻線の始端 `abc` と終端 `abc2`、単相の電気端子は中性点 `n`、回転端子は回転軸 `R` とケース `C` です。`abc2` が未接続なら巻線終端は内部で中性点 `n` にまとまり、Y 結線になります。`abc2` と `n` は同時に接続できません。

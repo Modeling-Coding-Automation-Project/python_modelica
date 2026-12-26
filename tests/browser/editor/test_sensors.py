@@ -1,5 +1,7 @@
 """Passive probes in the editor, controller and waveform viewer."""
 
+import json
+
 import numpy as np
 
 from tests.browser.editor.helpers import open_diagram, screen, switch_language
@@ -25,8 +27,10 @@ def test_sensor_library_and_read_only_measurements(page):
             expect(block.locator(f"[data-pin={pin}]")).to_have_attribute("transform", f"translate({pos})")
         expect(page.locator("#inspector [data-write], #inspector [data-initial]")).to_have_count(0)
         reads = page.locator("#inspector [data-read]").evaluate_all("els => els.map(el => el.dataset.read)")
-        assert sorted(reads) == sorted(entry["measurements"])
+        expected = [p["name"] for p in entry["parameters"]] + list(entry["measurements"])
+        assert sorted(reads) == sorted(expected)
         if entry["type"] == "ThreePhaseSensor":
+            expect(page.locator("[data-param=movingAverageTime]")).to_have_value("0")
             expect(page.locator("[data-read=power]")).to_have_count(0)
             for key, label in [("activePower", "有効電力"), ("reactivePower", "無効電力"), ("apparentPower", "皮相電力")]:
                 expect(page.locator(f".controller-io tr:has([data-read={key}]) th")).to_have_text(f"{label} {key}")
@@ -36,6 +40,40 @@ def test_sensor_library_and_read_only_measurements(page):
     switch_language(page, "en")
     expect(page.locator("#inspector")).to_contain_text("Two-Phase Fluid Sensor")
     expect(page.locator("#inspector")).to_contain_text("Specific internal energy difference")
+
+
+def test_three_phase_sensor_moving_average_setting(page, server):
+    data = circuit("Vac3ph1", "TPS1", "YLoad1", wires=[
+        ("Vac3ph1.abc", "TPS1.p"), ("TPS1.n", "YLoad1.abc"),
+    ])
+    data["blocks"][1]["parameters"].pop("movingAverageTime")
+    open_diagram(page, data, [(-210, 0), (0, 0), (210, 0)])
+    page.locator("#drawing [data-id=TPS1]").click()
+    field = page.locator("[data-param=movingAverageTime]")
+    expect(field).to_have_value("0")
+    expect(field).to_be_editable()
+    expect(page.locator("[data-param=movingAverageTime] + span")).to_have_text("s")
+    expect(page.locator("#inspector")).to_contain_text("移動平均時間")
+    expect(page.locator("#inspector")).to_contain_text("各相の電圧と電流の瞬時値は変わりません")
+    expect(page.locator("[data-write=movingAverageTime]")).to_have_count(0)
+    field.fill("-0.02")
+    field.press("Enter")
+    expect(field).to_have_attribute("data-error", "editor.invalid.nonnegative")
+    field.fill("0.02")
+    field.press("Enter")
+    page.check("[data-read=movingAverageTime]")
+    page.check("[data-read=activePower]")
+    switch_language(page, "en")
+    expect(page.locator("#inspector")).to_contain_text("Moving average time")
+    expect(page.locator("#inspector")).to_contain_text("Set 0 s to disable averaging")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "averaging")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("Saved")
+    folder = server[0] / "averaging"
+    sensor = json.loads((folder / "diagram.json").read_bytes())["blocks"][1]
+    assert sensor["parameters"]["movingAverageTime"] == 0.02
+    assert sensor["controller"] == {"read": ["movingAverageTime", "activePower"]}
 
 
 def test_series_insertion_controller_read_and_power_plot(page, server):

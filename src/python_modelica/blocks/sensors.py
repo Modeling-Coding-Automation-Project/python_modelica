@@ -35,7 +35,9 @@ SPECS = {
 
 def component(make, kind):
     package, prefix, measurements = SPECS[kind]
-    return make(package + ".Sensors", kind, prefix, pins=("p", "n", "ref"), measurements=measurements)
+    parameters = (("movingAverageTime", "s", 0, "nonnegative"),) if kind == "ThreePhaseSensor" else ()
+    return make(package + ".Sensors", kind, prefix, *parameters,
+                pins=("p", "n", "ref"), measurements=measurements)
 
 
 def branch(neighbors, grounded, labels, pins, p, n, ref):

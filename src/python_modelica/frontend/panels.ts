@@ -624,7 +624,7 @@ function blockFields(b: Block) {
     : b.type === 'ThreePhaseVoltageSource' && b.parameters.steadyState ? 'steadyHint' : '';
   const power = powerNote ? `<p class="initial-note">${caption('editor.power.' + powerNote)}</p>` : '';
   const note = isTwoPhaseFluid(device) || isThermalLiquid(device) || isTransistor(device) || isTransformer(device)
-    || ['TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'NonlinearInductor',
+    || ['ThreePhaseSensor', 'TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'NonlinearInductor',
     'PulseGenerator', 'TriangleGenerator', 'BatteryCell', 'ZenerDiode', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
     'TranslationalInerter', 'RotationalInerter', 'ForceSource', 'TorqueSource',
     'TranslationalVelocitySource', 'AngularVelocitySource', 'ConstVolumeSource', 'SharpEdgedOrifice'].includes(device)
@@ -678,7 +678,7 @@ function controllerFields(b: Block) {
   }
   if (!entry.parameters.length && !outputs.length) return '';
   const hasUnit = (unit: string) => entry.parameters.some(p => p.unit === unit) || outputs.some(([, , u]) => u === unit);
-  const readOnly = isMultibodyInterface(b.type)
+  const readOnly = isSensor(b.type) || isMultibodyInterface(b.type)
     || b.type === 'TransmissionLine' || (isThreePhasePower(b.type)
       && (b.type !== 'ThreePhaseVoltageSource' || b.parameters.steadyState === 1))
     || (multibodyKinds.has(b.type) && b.type !== 'WorldForce' && b.type !== 'WorldTorque');

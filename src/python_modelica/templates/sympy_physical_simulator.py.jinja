@@ -178,6 +178,9 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% if motor_specs %}
     motor_specs = {{ motor_specs }}
 {% endif %}
+{% if power_windows %}
+    power_windows = {{ power_windows }}
+{% endif %}
 {% if interface_coordinates %}
     interface_coordinates = {{ interface_coordinates }}
 {% endif %}

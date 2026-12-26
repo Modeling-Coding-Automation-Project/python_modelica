@@ -13,6 +13,8 @@ def test_three_phase_matrix_converter(tmp_path):
     store = ProjectStore(tmp_path)
     diagram = load_diagram(example)
     assert diagram["settings"]["controller_time_step"] == 100e-6
+    assert {b["name"]: b["parameters"]["movingAverageTime"] for b in diagram["blocks"]
+            if b["type"] == "ThreePhaseSensor"} == {"InputSensor": .02, "OutputSensor": .04}
     project = store.create("", "matrix", diagram)
     store.run(project["path"], project["revision"])
     with np.load(tmp_path / "matrix/result.npz", allow_pickle=False) as result:
@@ -66,14 +68,23 @@ def test_three_phase_matrix_converter(tmp_path):
             assert_allclose(result["InputSensor_i" + phase], row_current, atol=1e-8)
             assert_allclose(result["OutputSensor_v" + phase], load[k], atol=1e-8)
             assert_allclose(result["OutputSensor_i" + phase], currents[k], atol=1e-8)
-        for sensor in ("InputSensor", "OutputSensor"):
-            active = result[sensor + "_activePower"]
-            reactive = result[sensor + "_reactivePower"]
-            assert_allclose(result[sensor + "_apparentPower"], np.hypot(active, reactive), atol=1e-8)
-            assert active[window].mean() > 0
-        assert_allclose(result["OutputSensor_activePower"], (load * currents).sum(axis=0), atol=1e-7)
-        assert_allclose(result["InputSensor_activePower"] - result["OutputSensor_activePower"],
-                        switch_losses, atol=1e-7)
+        # Compare each filtered reading with its own one-cycle trailing mean.
+        # The instantaneous balance still holds before the two different filters.
+        raw = {}
+        for sensor, width in (("InputSensor", 10000), ("OutputSensor", 20000)):
+            va, vb, vc = (result[sensor + "_v" + phase] for phase in "abc")
+            ia, ib, ic = (result[sensor + "_i" + phase] for phase in "abc")
+            p = raw[sensor] = va*ia + vb*ib + vc*ic
+            q = ((vb-vc)*ia + (vc-va)*ib + (va-vb)*ic) / np.sqrt(3)
+            end = np.arange(1, len(time) + 1)
+            start = np.maximum(0, end - width)
+            for key, values in (("activePower", p), ("reactivePower", q), ("apparentPower", np.hypot(p, q))):
+                integral = np.r_[0, values.cumsum()]
+                expected = (integral[end] - integral[start]) / (end - start)
+                assert_allclose(result[sensor + "_" + key], expected, atol=1e-7)
+            assert result[sensor + "_activePower"][window].mean() > 0
+        assert_allclose(raw["OutputSensor"], (load * currents).sum(axis=0), atol=1e-7)
+        assert_allclose(raw["InputSensor"] - raw["OutputSensor"], switch_losses, atol=1e-7)
 
         phasors = fundamental(currents, 25)
         assert_allclose(abs(phasors), 8.4, atol=0.1)

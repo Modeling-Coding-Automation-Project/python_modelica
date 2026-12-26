@@ -403,6 +403,8 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
         raise ValueError(tr("server.blockType", name=name))
     # Older version 1 diagrams predate configurable drive delays.
     optional = _DELAY_KEYS if kind in _DRIVES else set()
+    if kind == "ThreePhaseSensor":
+        optional = {"movingAverageTime"}
     check_fields(params, _PARAMETERS[kind].keys() - optional, tr("server.parameters", name=name),
                  optional=optional)
     if kind == "BatteryCell":
@@ -550,6 +552,8 @@ def _validate_controller(block):
             allowed = parameters | set(multibody.signal_keys(COMPONENTS[kind]["initial"]))
             allowed.update(AC_MOTOR_MEASUREMENTS.get(kind, ()))
             allowed.update(COMPONENTS[kind].get("measurements", ()))
+        elif kind in sensors.SPECS:
+            allowed = set()
         elif kind in magnetics.MODELS:
             # The curve type and the presence of a secondary leakage state are structural.
             allowed = parameters - {"coreMode", "L2"}

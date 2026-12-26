@@ -102,6 +102,8 @@ def _probe(block, labels, neighbors, grounded, pins, nodes):
     branches = [sensors.branch(neighbors, grounded, labels, pins, *wire)
                 for wire in zip(*ports, strict=True)]
     result = dict(name=name, type=kind, domain=domain, modelica_class=spec["modelicaClass"],
+                  parameters={p["name"]: block["parameters"].get(p["name"], p["default"])
+                              for p in spec["parameters"]},
                   signals=spec["measurements"], phases=branches, **branches[0])
     if any(b["bypass"] for b in branches):
         result["error"] = repr(tr("server.sensorBypass", name=name))

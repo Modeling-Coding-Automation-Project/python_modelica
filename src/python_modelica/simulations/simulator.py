@@ -15,6 +15,7 @@ from ..blocks.multibody import QUATERNION, signal_keys
 from ..i18n import tr
 from .phasors import format_phasor
 from .pulse import advance_pulsed, pulse_intervals
+from .sampling import MovingAverage
 from .settings import count_steps
 
 
@@ -171,6 +172,7 @@ class PhysicalSimulator:
     fixed_zeros: tuple[str, ...] = ()
     delays: tuple[tuple[int, float], ...] = ()  # (base steps, time constant in seconds)
     motor_specs: tuple[tuple[str, int, float, float], ...] = ()
+    power_windows: tuple[tuple[str, float, int], ...] = ()
     rate_groups: tuple[tuple[int, ...], ...] = ()
     _rk4_steps = ()  # Generated whole-step functions, or None per unsupported group.
     rate_strides: tuple[int, ...] = ()
@@ -247,6 +249,8 @@ class PhysicalSimulator:
         self.end_time = float(end_time)
         self.time = 0.0
         self._controller = controller
+        self._power_averages = [(key, stride, MovingAverage(duration, self.time_step * stride))
+                                for key, duration, stride in self.power_windows]
         self._motor_drives = [SampledDrive(steps, tau) for _, steps, tau, _ in self.motor_specs]
         self._motor_speed = [0.] * len(self.motor_specs)
         self._delays = [SampledDrive(steps, tau) for steps, tau in self.delays]
@@ -295,6 +299,11 @@ class PhysicalSimulator:
     def _update_outputs(self):
         """Generated models with dependent variables override this method."""
 
+    def _average_powers(self, *, commit):
+        for key, stride, average in self._power_averages:
+            if self._output_due(stride):
+                setattr(self, key, average.sample(self.time, getattr(self, key), commit=commit))
+
     def _pulse_values(self):
         return [tuple(getattr(self, key) if isinstance(key, str) else key for key in names)
                 for names in self.pulse_names]
@@ -321,6 +330,7 @@ class PhysicalSimulator:
             if speeds != self._motor_speed:
                 self._motor_speed = speeds
                 self._update_outputs()
+        self._average_powers(commit=True)
         if not all(math.isfinite(getattr(self, name)) for name in self._computed_names):
             raise FloatingPointError(tr("server.nonfiniteResult"))
 

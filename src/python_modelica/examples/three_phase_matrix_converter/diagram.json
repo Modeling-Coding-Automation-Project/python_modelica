@@ -32,11 +32,11 @@
     {"id":"Lw", "name":"Lw", "type":"Inductor", "x":1480, "y":-510, "rotation":0, "parameters":{"L":0.012}},
     {"id":"Rw", "name":"Rw", "type":"Resistor", "x":1720, "y":-510, "rotation":0, "parameters":{"R":8}},
     {"id":"SourcePhases", "name":"SourcePhases", "type":"PhaseSplitter", "x":-980, "y":100, "rotation":0, "parameters":{}, "flipped":true},
-    {"id":"InputSensor", "name":"InputSensor", "type":"ThreePhaseSensor", "x":-760, "y":100, "rotation":0, "parameters":{}},
+    {"id":"InputSensor", "name":"InputSensor", "type":"ThreePhaseSensor", "x":-760, "y":100, "rotation":0, "parameters":{"movingAverageTime":0.02}},
     {"id":"InputRef", "name":"InputRef", "type":"GroundedNeutral", "x":-760, "y":-110, "rotation":0, "parameters":{}},
     {"id":"SwitchInput", "name":"SwitchInput", "type":"PhaseSplitter", "x":-540, "y":100, "rotation":0, "parameters":{}},
     {"id":"SwitchOutput", "name":"SwitchOutput", "type":"PhaseSplitter", "x":760, "y":-110, "rotation":0, "parameters":{}, "flipped":true},
-    {"id":"OutputSensor", "name":"OutputSensor", "type":"ThreePhaseSensor", "x":980, "y":-110, "rotation":0, "parameters":{}},
+    {"id":"OutputSensor", "name":"OutputSensor", "type":"ThreePhaseSensor", "x":980, "y":-110, "rotation":0, "parameters":{"movingAverageTime":0.04}},
     {"id":"LoadPhases", "name":"LoadPhases", "type":"PhaseSplitter", "x":1200, "y":-110, "rotation":0, "parameters":{}},
     {"id":"LoadNeutral", "name":"LoadNeutral", "type":"PhaseSplitter", "x":1720, "y":-700, "rotation":0, "parameters":{}}
   ],
