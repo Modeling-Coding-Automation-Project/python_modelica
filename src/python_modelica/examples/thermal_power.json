@@ -1,42 +1,547 @@
 {
   "version": 1,
-  "settings": {"time_step": 0.0005, "end_time": 1.0, "solver": "rk4", "simulation_mode": "normal", "two_phase_fluid": "Water"},
+  "settings": {
+    "time_step": 0.0005,
+    "controller_time_step": 0.001,
+    "end_time": 2,
+    "solver": "rk4",
+    "simulation_mode": "normal",
+    "two_phase_fluid": "Water"
+  },
+  "controller_code": "# Line の発電機側での有効電力指令 [W]\ntarget_w = 4000.0 if time < 1.0 else 5000.0\ndt = 0.001  # 制御周期 [s]\nkp, ki = 6.0, 42.0\nheat_max = 40000.0  # 熱流量上限 [W]\n\n# 発電機から送電路へ流れる向きが正。50 Hz の1周期で平均する。\nif time == 0:\n    from collections import deque\n    self.samples = deque(maxlen=round(1.0 / (50.0 * dt)))\n    # 起動時は熱流量源の設定値から加熱を始める。\n    self.integral = Furnace_Q0 - kp * target_w\nself.samples.append(Line_va * Line_ia + Line_vb * Line_ib + Line_vc * Line_ic)\npower_w = sum(self.samples) / len(self.samples)\n\n# PI制御。上下限に達したときは、飽和を強める方向の積分を止める。\nerror = target_w - power_w\nheat = kp * error + self.integral\nFurnace_Q0 = min(heat_max, max(0.0, heat))\nif (heat - Furnace_Q0) * error <= 0:\n    self.integral += ki * dt * error",
   "blocks": [
-    {"id": "Boiler", "name": "Boiler", "type": "TPChamber", "x": -470, "y": 320, "rotation": 0, "parameters": {"mass": 0.0015, "timeConstant": 0, "delaySteps": 0}, "initial": {"h": 350000.0}},
-    {"id": "Furnace", "name": "Furnace", "type": "HeatFlowRateSource", "x": -470, "y": 130, "rotation": 90, "parameters": {"Q0": 33000.0}},
-    {"id": "HotRef", "name": "HotRef", "type": "ThermalReference", "x": -470, "y": -40, "rotation": 0, "parameters": {}},
-    {"id": "Turbine", "name": "Turbine", "type": "TPTurbine", "x": -100, "y": 110, "rotation": 0, "parameters": {"R": 75000000.0, "efficiency": 0.8, "nominalSpeed": 157.07963267948966, "timeConstant": 0, "delaySteps": 0}, "flipped": true},
-    {"id": "Condenser", "name": "Condenser", "type": "TPChamber", "x": -330, "y": -230, "rotation": 0, "parameters": {"mass": 0.001, "timeConstant": 0, "delaySteps": 0}, "flipped": true, "initial": {"h": 111000.0}},
-    {"id": "Cooling", "name": "Cooling", "type": "ThermalResistance", "x": -100, "y": -400, "rotation": 0, "parameters": {"R": 0.0015}},
-    {"id": "Seawater", "name": "Seawater", "type": "TemperatureSource", "x": 140, "y": -400, "rotation": 270, "parameters": {"T0": 293.15}},
-    {"id": "ColdRef", "name": "ColdRef", "type": "ThermalReference", "x": 140, "y": -550, "rotation": 0, "parameters": {}},
-    {"id": "FeedPump", "name": "FeedPump", "type": "TPMassFlowSource", "x": -750, "y": 80, "rotation": 90, "parameters": {"massFlowRate": 0.012}},
-    {"id": "Hotwell", "name": "Hotwell", "type": "TPReservoir", "x": -750, "y": -420, "rotation": 270, "parameters": {"pressure": 100000.0, "specificEnthalpy": 111000}},
-    {"id": "Rotor", "name": "Rotor", "type": "Inertia", "x": 130, "y": 110, "rotation": 0, "parameters": {"J": 0.12}, "initial": {"w": 157.07963267948966}},
-    {"id": "Generator", "name": "Generator", "type": "PMSM", "x": 380, "y": 0, "rotation": 0, "parameters": {"N": 2, "psiM": 1.0395957349782348, "Ld": 0.0006, "Lq": 0.0006, "L0": 0.0006, "Rs": 0.2, "J": 0.04, "B": 0.0, "theta0": 0}, "flipped": true, "initial": {"w": 157.07963267948966}},
-    {"id": "Housing", "name": "Housing", "type": "RotationalReference", "x": -280, "y": -40, "rotation": 0, "parameters": {}},
-    {"id": "Line", "name": "Line", "type": "ThreePhaseTransmissionLine", "x": 620, "y": 200, "rotation": 0, "parameters": {"model": 0, "length": 100, "sections": 1, "R": 0.001, "L": 0.0, "C": 0, "G": 0, "tap": 1}},
-    {"id": "Grid", "name": "Grid", "type": "ThreePhaseVoltageSource", "x": 850, "y": 0, "rotation": 90, "parameters": {"V": 400.0, "f": 50, "phase": 3.141592653589793, "steadyState": 0}},
-    {"id": "Neutral", "name": "Neutral", "type": "Ground", "x": 620, "y": -290, "rotation": 0, "parameters": {}}
+    {
+      "id": "Boiler",
+      "name": "Boiler",
+      "type": "TPChamber",
+      "x": -470,
+      "y": 320,
+      "rotation": 0,
+      "parameters": {
+        "mass": 0.0015,
+        "timeConstant": 0,
+        "delaySteps": 0
+      },
+      "initial": {
+        "h": 350000
+      }
+    },
+    {
+      "id": "Furnace",
+      "name": "Furnace",
+      "type": "HeatFlowRateSource",
+      "x": -470,
+      "y": 130,
+      "rotation": 90,
+      "parameters": {
+        "Q0": 33000
+      },
+      "controller": {
+        "write": [
+          "Q0"
+        ]
+      }
+    },
+    {
+      "id": "HotRef",
+      "name": "HotRef",
+      "type": "ThermalReference",
+      "x": -470,
+      "y": -40,
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "id": "Turbine",
+      "name": "Turbine",
+      "type": "TPTurbine",
+      "x": -100,
+      "y": 110,
+      "rotation": 0,
+      "parameters": {
+        "R": 75000000,
+        "efficiency": 0.8,
+        "nominalSpeed": 157.07963267948966,
+        "timeConstant": 0,
+        "delaySteps": 0
+      },
+      "flipped": true
+    },
+    {
+      "id": "Condenser",
+      "name": "Condenser",
+      "type": "TPChamber",
+      "x": -330,
+      "y": -230,
+      "rotation": 0,
+      "parameters": {
+        "mass": 0.001,
+        "timeConstant": 0,
+        "delaySteps": 0
+      },
+      "flipped": true,
+      "initial": {
+        "h": 111000
+      }
+    },
+    {
+      "id": "Cooling",
+      "name": "Cooling",
+      "type": "ThermalResistance",
+      "x": -190,
+      "y": -370,
+      "rotation": 0,
+      "parameters": {
+        "R": 0.0015
+      }
+    },
+    {
+      "id": "Seawater",
+      "name": "Seawater",
+      "type": "TemperatureSource",
+      "x": -50,
+      "y": -480,
+      "rotation": 270,
+      "parameters": {
+        "T0": 293.15
+      }
+    },
+    {
+      "id": "ColdRef",
+      "name": "ColdRef",
+      "type": "ThermalReference",
+      "x": -50,
+      "y": -630,
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "id": "FeedPump",
+      "name": "FeedPump",
+      "type": "TPMassFlowSource",
+      "x": -750,
+      "y": 80,
+      "rotation": 90,
+      "parameters": {
+        "massFlowRate": 0.012
+      }
+    },
+    {
+      "id": "Hotwell",
+      "name": "Hotwell",
+      "type": "TPReservoir",
+      "x": -750,
+      "y": -370,
+      "rotation": 270,
+      "parameters": {
+        "pressure": 100000,
+        "specificEnthalpy": 111000
+      }
+    },
+    {
+      "id": "Rotor",
+      "name": "Rotor",
+      "type": "Inertia",
+      "x": 130,
+      "y": 110,
+      "rotation": 0,
+      "parameters": {
+        "J": 0.12
+      },
+      "initial": {
+        "w": 157.07963267948966
+      }
+    },
+    {
+      "id": "Generator",
+      "name": "Generator",
+      "type": "PMSM",
+      "x": 380,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {
+        "N": 2,
+        "psiM": 1.0395957349782348,
+        "Ld": 0.0006,
+        "Lq": 0.0006,
+        "L0": 0.0006,
+        "Rs": 0.2,
+        "J": 0.04,
+        "B": 0,
+        "theta0": 0
+      },
+      "flipped": true,
+      "initial": {
+        "w": 157.07963267948966
+      }
+    },
+    {
+      "id": "Housing",
+      "name": "Housing",
+      "type": "RotationalReference",
+      "x": -280,
+      "y": -40,
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "id": "Line",
+      "name": "Line",
+      "type": "ThreePhaseTransmissionLine",
+      "x": 620,
+      "y": 200,
+      "rotation": 0,
+      "parameters": {
+        "model": 0,
+        "length": 100,
+        "sections": 1,
+        "R": 0.001,
+        "L": 0,
+        "C": 0,
+        "G": 0,
+        "tap": 1
+      },
+      "controller": {
+        "read": [
+          "va",
+          "vb",
+          "vc",
+          "ia",
+          "ib",
+          "ic"
+        ]
+      }
+    },
+    {
+      "id": "Grid",
+      "name": "Grid",
+      "type": "ThreePhaseVoltageSource",
+      "x": 850,
+      "y": 0,
+      "rotation": 90,
+      "parameters": {
+        "V": 400,
+        "f": 50,
+        "phase": 3.141592653589793,
+        "steadyState": 0
+      }
+    },
+    {
+      "id": "Neutral",
+      "name": "Neutral",
+      "type": "Ground",
+      "x": 620,
+      "y": -290,
+      "rotation": 0,
+      "parameters": {}
+    }
   ],
   "connections": [
-    {"id": "w1", "from": {"block": "HotRef", "pin": "p"}, "to": {"block": "Furnace", "pin": "p"}},
-    {"id": "w2", "from": {"block": "Furnace", "pin": "n"}, "to": {"block": "Boiler", "pin": "heatPort"}},
-    {"id": "w3", "from": {"block": "Boiler", "pin": "B"}, "to": {"block": "Turbine", "pin": "A"}, "points": [{"x": -100, "y": 320}]},
-    {"id": "w4", "from": {"block": "Turbine", "pin": "B"}, "to": {"block": "Condenser", "pin": "A"}, "points": [{"x": -100, "y": -230}]},
-    {"id": "w5", "from": {"block": "Condenser", "pin": "heatPort"}, "to": {"block": "Cooling", "pin": "p"}, "points": [{"x": -330, "y": -400}]},
-    {"id": "w6", "from": {"block": "Cooling", "pin": "n"}, "to": {"block": "Seawater", "pin": "p"}, "points": [{"x": -20, "y": -400}, {"x": -20, "y": -300}, {"x": 140, "y": -300}]},
-    {"id": "w7", "from": {"block": "Seawater", "pin": "n"}, "to": {"block": "ColdRef", "pin": "p"}},
-    {"id": "w8", "from": {"block": "Condenser", "pin": "B"}, "to": {"block": "FeedPump", "pin": "A"}, "points": [{"x": -750, "y": -230}]},
-    {"id": "w9", "from": {"block": "Condenser", "pin": "B"}, "to": {"block": "Hotwell", "pin": "A"}, "points": [{"x": -750, "y": -230}]},
-    {"id": "w10", "from": {"block": "FeedPump", "pin": "B"}, "to": {"block": "Boiler", "pin": "A"}, "points": [{"x": -750, "y": 320}]},
-    {"id": "w11", "from": {"block": "Turbine", "pin": "p"}, "to": {"block": "Rotor", "pin": "p"}},
-    {"id": "w12", "from": {"block": "Rotor", "pin": "n"}, "to": {"block": "Generator", "pin": "R"}, "points": [{"x": 350, "y": 110}]},
-    {"id": "w13", "from": {"block": "Turbine", "pin": "n"}, "to": {"block": "Housing", "pin": "p"}, "points": [{"x": -280, "y": 110}]},
-    {"id": "w14", "from": {"block": "Generator", "pin": "C"}, "to": {"block": "Housing", "pin": "p"}, "points": [{"x": 350, "y": -120}, {"x": -220, "y": -120}, {"x": -220, "y": 110}, {"x": -280, "y": 110}]},
-    {"id": "w15", "from": {"block": "Generator", "pin": "abc"}, "to": {"block": "Line", "pin": "abc"}, "points": [{"x": 410, "y": 200}]},
-    {"id": "w16", "from": {"block": "Line", "pin": "out"}, "to": {"block": "Grid", "pin": "abc"}, "points": [{"x": 850, "y": 200}]},
-    {"id": "w17", "from": {"block": "Generator", "pin": "n"}, "to": {"block": "Neutral", "pin": "p"}, "points": [{"x": 380, "y": -180}, {"x": 620, "y": -180}]},
-    {"id": "w18", "from": {"block": "Grid", "pin": "n"}, "to": {"block": "Neutral", "pin": "p"}, "points": [{"x": 850, "y": -180}, {"x": 620, "y": -180}]}
+    {
+      "id": "w1",
+      "from": {
+        "block": "HotRef",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Furnace",
+        "pin": "p"
+      }
+    },
+    {
+      "id": "w2",
+      "from": {
+        "block": "Furnace",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Boiler",
+        "pin": "heatPort"
+      }
+    },
+    {
+      "id": "w3",
+      "from": {
+        "block": "Boiler",
+        "pin": "B"
+      },
+      "to": {
+        "block": "Turbine",
+        "pin": "A"
+      },
+      "points": [
+        {
+          "x": -100,
+          "y": 320
+        }
+      ]
+    },
+    {
+      "id": "w4",
+      "from": {
+        "block": "Turbine",
+        "pin": "B"
+      },
+      "to": {
+        "block": "Condenser",
+        "pin": "A"
+      },
+      "points": [
+        {
+          "x": -100,
+          "y": -230
+        }
+      ]
+    },
+    {
+      "id": "w5",
+      "from": {
+        "block": "Condenser",
+        "pin": "heatPort"
+      },
+      "to": {
+        "block": "Cooling",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": -330,
+          "y": -400
+        }
+      ]
+    },
+    {
+      "id": "w6",
+      "from": {
+        "block": "Cooling",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Seawater",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": -110,
+          "y": -370
+        },
+        {
+          "x": -50,
+          "y": -370
+        }
+      ]
+    },
+    {
+      "id": "w7",
+      "from": {
+        "block": "Seawater",
+        "pin": "n"
+      },
+      "to": {
+        "block": "ColdRef",
+        "pin": "p"
+      }
+    },
+    {
+      "id": "w8",
+      "from": {
+        "block": "Condenser",
+        "pin": "B"
+      },
+      "to": {
+        "block": "FeedPump",
+        "pin": "A"
+      },
+      "points": [
+        {
+          "x": -750,
+          "y": -230
+        }
+      ]
+    },
+    {
+      "id": "w9",
+      "from": {
+        "block": "Condenser",
+        "pin": "B"
+      },
+      "to": {
+        "block": "Hotwell",
+        "pin": "A"
+      },
+      "points": [
+        {
+          "x": -750,
+          "y": -230
+        }
+      ]
+    },
+    {
+      "id": "w10",
+      "from": {
+        "block": "FeedPump",
+        "pin": "B"
+      },
+      "to": {
+        "block": "Boiler",
+        "pin": "A"
+      },
+      "points": [
+        {
+          "x": -750,
+          "y": 320
+        }
+      ]
+    },
+    {
+      "id": "w11",
+      "from": {
+        "block": "Turbine",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Rotor",
+        "pin": "p"
+      }
+    },
+    {
+      "id": "w12",
+      "from": {
+        "block": "Rotor",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Generator",
+        "pin": "R"
+      },
+      "points": [
+        {
+          "x": 350,
+          "y": 110
+        }
+      ]
+    },
+    {
+      "id": "w13",
+      "from": {
+        "block": "Turbine",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Housing",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": -280,
+          "y": 110
+        }
+      ]
+    },
+    {
+      "id": "w14",
+      "from": {
+        "block": "Generator",
+        "pin": "C"
+      },
+      "to": {
+        "block": "Housing",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 350,
+          "y": -120
+        },
+        {
+          "x": -220,
+          "y": -120
+        },
+        {
+          "x": -220,
+          "y": 110
+        },
+        {
+          "x": -280,
+          "y": 110
+        }
+      ]
+    },
+    {
+      "id": "w15",
+      "from": {
+        "block": "Generator",
+        "pin": "abc"
+      },
+      "to": {
+        "block": "Line",
+        "pin": "abc"
+      },
+      "points": [
+        {
+          "x": 410,
+          "y": 200
+        }
+      ]
+    },
+    {
+      "id": "w16",
+      "from": {
+        "block": "Line",
+        "pin": "out"
+      },
+      "to": {
+        "block": "Grid",
+        "pin": "abc"
+      },
+      "points": [
+        {
+          "x": 850,
+          "y": 200
+        }
+      ]
+    },
+    {
+      "id": "w17",
+      "from": {
+        "block": "Generator",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Neutral",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 380,
+          "y": -180
+        },
+        {
+          "x": 620,
+          "y": -180
+        }
+      ]
+    },
+    {
+      "id": "w18",
+      "from": {
+        "block": "Grid",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Neutral",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 850,
+          "y": -180
+        },
+        {
+          "x": 620,
+          "y": -180
+        }
+      ]
+    }
   ]
 }

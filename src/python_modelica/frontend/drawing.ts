@@ -329,7 +329,8 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
 }
 
 const portSpacing = 21;
-const portGap = (b: Block) => b.type === 'TransmissionLine' ? 50 : b.type === 'IdealOpAmp' ? 44 : 24;
+const portGap = (b: Block) => b.type === 'TransmissionLine' ? 50
+  : b.type === 'ThreePhaseTransmissionLine' ? 35 : b.type === 'IdealOpAmp' ? 44 : 24;
 const sidePins: Partial<Record<Kind, string>> = {
   ResistorWithHeatTransfer: 'heatPort', DiodeWithHeat: 'heatPort', ZenerDiodeWithHeat: 'heatPort',
   MOSFET: 'G', IGBT: 'G', Thyristor: 'G', Comparator: 'ref',

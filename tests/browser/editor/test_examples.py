@@ -444,7 +444,7 @@ def test_ground_source_heat_pump_preserves_refrigerant_and_controller(page, serv
     save_and_check_controller_example(page, server, "ground_source_heat_pump")
 
 
-def test_thermal_power_example_connects_the_steam_cycle_to_the_grid(page):
+def test_thermal_power_example_connects_the_steam_cycle_to_the_grid(page, server):
     choose_example(page, "thermal_power")
     expect(page.get_by_label("作動流体")).to_have_value("Water")
     for domain in ("thermal", "twoPhaseFluid", "rotational", "threePhase"):
@@ -454,6 +454,13 @@ def test_thermal_power_example_connects_the_steam_cycle_to_the_grid(page):
     expect(page.locator("[data-read=tau]")).to_be_attached()
     expect(page.locator("#inspector .target-link")).to_have_text([
         "Boiler.B", "Condenser.A", "Rotor.p", "Housing.p", "Generator.C"])
+    expect(page.locator("#drawing .controller-port")).to_have_count(7)
+    page.locator('#drawing .block-name:text-is("Line")').click()
+    for signal in ("va", "vb", "vc", "ia", "ib", "ic"):
+        expect(page.locator(f"[data-read={signal}]")).to_be_checked()
+    page.locator('#drawing .block-name:text-is("Furnace")').click()
+    expect(page.locator("[data-write=Q0]")).to_be_checked()
+    save_and_check_controller_example(page, server, "thermal_power")
 
 
 @pytest.mark.parametrize("example, domain", [
