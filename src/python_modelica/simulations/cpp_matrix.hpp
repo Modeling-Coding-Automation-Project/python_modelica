@@ -4,7 +4,12 @@
 #include "python_numpy_linalg_lu.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
+#include <cstring>
+#include <list>
+#include <memory>
+#include <iterator>
 #include <limits>
 #include <utility>
 
@@ -66,12 +71,17 @@ void store(const Matrix &matrix, double *data, std::index_sequence<Row...>) {
 } // namespace detail
 
 template <class Matrix>
-Matrix from_numpy(const Array &array) {
+void check_shape(const Array &array) {
     const bool vector = array.ndim() == 1 && Matrix::COLS == 1;
     const bool matrix_shape = array.ndim() == 2 && array.shape(1) == Matrix::COLS;
     if ((!vector && !matrix_shape) || array.shape(0) != Matrix::ROWS) {
         throw pybind11::value_error("Unexpected matrix shape");
     }
+}
+
+template <class Matrix>
+Matrix from_numpy(const Array &array) {
+    check_shape<Matrix>(array);
     Matrix matrix;
     detail::load(matrix, array.data(), std::make_index_sequence<Matrix::ROWS>{});
     return matrix;
@@ -85,6 +95,15 @@ Array to_numpy(const Matrix &matrix, bool vector = false) {
     Array result = vector ? Array(Matrix::ROWS) : Array({Matrix::ROWS, Matrix::COLS});
     detail::store(matrix, result.mutable_data(), std::make_index_sequence<Matrix::ROWS>{});
     return result;
+}
+
+inline void check_lu(bool valid) {
+    if (!valid) {
+        pybind11::gil_scoped_acquire gil;
+        auto linalg = pybind11::module_::import("numpy.linalg");
+        PyErr_SetString(linalg.attr("LinAlgError").ptr(), "Singular matrix");
+        throw pybind11::error_already_set();
+    }
 }
 
 // Solve A X = B. The LU solver pivots once and reuses its factors for all RHS.
@@ -101,14 +120,94 @@ auto solve(const A &a, const B &b) {
         // A fixed absolute cutoff would reject nonsingular small-scale systems.
         lu.set_division_min(std::numeric_limits<double>::denorm_min());
         auto x = lu.template solve_refined<1, long double>(a, b);
-        if (!lu.is_valid()) {
-            pybind11::gil_scoped_acquire gil;
-            auto linalg = pybind11::module_::import("numpy.linalg");
-            PyErr_SetString(linalg.attr("LinAlgError").ptr(), "Singular matrix");
-            throw pybind11::error_already_set();
-        }
+        check_lu(lu.is_valid());
         return x;
     }
+}
+
+// The generated kernels have one RHS at a time. Keep the original matrix
+// for residual correction, together with its pivoted dense or sparse factors.
+template <class A>
+class Factorized {
+    static_assert(A::ROWS == A::COLS);
+    using B = Dense<A::ROWS, 1>;
+    A coefficients_;
+    typename PythonNumpy::LinalgSolverLU<A>::Decomposition_Type lu_;
+
+public:
+    void factor(const double *values) {
+        detail::load(coefficients_, values, std::make_index_sequence<A::ROWS>{});
+        lu_.division_min = std::numeric_limits<double>::denorm_min();
+        lu_.solve(coefficients_.matrix);
+        check_lu(lu_.is_valid());
+    }
+
+    Array solve(const Array &b) const {
+        const auto rhs = from_numpy<B>(b).matrix.get_row(0);
+        // solve_refined would factor again. Repeat its correction on every RHS.
+        B result;
+        result.matrix.set_row(0, lu_.template refine<1, long double>(
+            coefficients_.matrix, rhs, lu_.solve_rhs(rhs)));
+        return to_numpy(result, true);
+    }
+};
+
+// Symbolically generated networks can detect a change before assembling A.
+// The returned callable owns both A and LU and only takes a new RHS.
+template <class A>
+pybind11::cpp_function factor(const Array &a) {
+    check_shape<A>(a);
+    auto solver = std::make_unique<Factorized<A>>();
+    solver->factor(a.data());
+    return pybind11::cpp_function([s = std::move(solver)](const Array &b) { return s->solve(b); });
+}
+
+// Device iterations and multibody solves already supply a numerical matrix.
+// Never retain a reference to its mutable NumPy buffer. Compare every byte,
+// including entries that changed from zero or by a single rounding bit.
+template <class A, std::size_t Capacity>
+class CachedLU {
+    static_assert(Capacity > 0);
+    static constexpr auto bytes = A::ROWS * A::COLS * sizeof(double);
+    struct Entry {
+        std::array<double, A::ROWS * A::COLS> snapshot;
+        Factorized<A> solver;
+    };
+    std::list<Entry> entries_;
+
+public:
+    const Factorized<A> &lookup(const Array &a) {
+        check_shape<A>(a);
+        for (auto it = entries_.begin(); it != entries_.end(); ++it) {
+            if (std::memcmp(it->snapshot.data(), a.data(), bytes) == 0) {
+                entries_.splice(entries_.begin(), entries_, it);
+                return entries_.front().solver;
+            }
+        }
+        if (entries_.size() == Capacity) {
+            entries_.splice(entries_.begin(), entries_, std::prev(entries_.end()));
+        } else {
+            entries_.emplace_front();
+        }
+        auto &entry = entries_.front();
+        std::memcpy(entry.snapshot.data(), a.data(), bytes);
+        try {
+            entry.solver.factor(entry.snapshot.data());
+        } catch (...) {
+            entries_.pop_front();  // Never reuse a failed factorization.
+            throw;
+        }
+        return entry.solver;
+    }
+};
+
+template <class A, std::size_t Capacity>
+pybind11::cpp_function make_solver() {
+    // Keep lookup and solve in one call with the GIL held.
+    return pybind11::cpp_function([cache = std::make_unique<CachedLU<A, Capacity>>()]
+                                  (const Array &a, const Array &b) {
+        return cache->lookup(a).solve(b);
+    });
 }
 
 } // namespace pm

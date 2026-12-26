@@ -1,6 +1,7 @@
 """Check generated sparsity and products against the numerical network operators."""
 
 import shutil
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
@@ -16,7 +17,7 @@ from src.python_modelica.blocks.thermal_liquid import ThermalLiquidNetwork
 from src.python_modelica.blocks.two_phase_flow import two_phase_functions
 from src.python_modelica.simulations.cpp import MatrixProgram
 from src.python_modelica.simulations.cpp_networks import network_masks, network_products
-from src.python_modelica.simulations.solver import _SwitchingGaps, _pattern, _rate_matrix
+from src.python_modelica.simulations.solver import _NETWORK, _SwitchingGaps, _numpy_code, _pattern, _rate_matrix
 
 
 def test_state_matrix_distinguishes_structural_zeros_from_live_coefficients():
@@ -37,6 +38,44 @@ def test_no_build_for_scalar_equations(tmp_path):
     program.compile(None, None)
     assert program.module is None
     assert not list(tmp_path.iterdir())
+
+
+@pytest.mark.skipif(not shutil.which("cmake"), reason="CMake is optional")
+def test_generated_network_refactors_only_when_live_entries_change(tmp_path):
+    pytest.importorskip("pybind11")
+    gate, gain, source = sp.symbols("gate gain source")
+    matrix = sp.ImmutableMatrix([[gain, gate], [0, 2]])
+    network = tuple(matrix), (source, sp.Integer(4))
+    temps, _ = _numpy_code([_NETWORK], {}, network, name="_rates", cpp={})
+    evaluate = compile("\n".join(f"{target} = {expr}" for target, expr in temps), "<network>", "exec")
+
+    def program():
+        instance = MatrixProgram(tmp_path, _pattern(matrix), {2: _pattern(matrix)}, {})
+        instance.compile(None, None)
+        return instance
+
+    first, second = program(), program()
+    # The binary is shared but solver state must be private to each run.
+    assert first.module.__file__ == second.module.__file__
+    assert first.module.balance_2 is not second.module.balance_2
+
+    def solve(instance, gate, gain, source):
+        scope = dict(self=SimpleNamespace(_cpp=instance), gate=gate, gain=gain, source=source)
+        exec(evaluate, scope)
+        return scope["network"]
+
+    with patch.object(first.module, "network", wraps=first.module.network) as factor:
+        np.testing.assert_array_equal(solve(first, 0., 1., 4.), [4., 2.])
+        np.testing.assert_array_equal(solve(second, 2., 1., 4.), [0., 2.])
+        np.testing.assert_array_equal(solve(first, 0., 1., 6.), [6., 2.])
+        assert factor.call_count == 1
+        np.testing.assert_array_equal(solve(first, 2., 1., 6.), [2., 2.])
+        np.testing.assert_array_equal(solve(first, 2., 2., 6.), [1., 2.])
+        assert factor.call_count == 3
+        with pytest.raises(np.linalg.LinAlgError, match="Singular matrix"):
+            solve(first, 2., 0., 6.)
+        np.testing.assert_array_equal(solve(first, 2., 2., 8.), [2., 2.])
+        assert factor.call_count == 4
 
 
 def check_matrices(operator, function, parameter, values):

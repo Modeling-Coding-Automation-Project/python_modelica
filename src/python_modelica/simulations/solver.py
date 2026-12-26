@@ -926,10 +926,16 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
         temps, entries = sp.cse(terms, symbols=symbols)
         assignments.extend((str(symbol), code(expr)) for symbol, expr in temps)
         n = len(rhs)
-        a = code(sp.ImmutableMatrix(n, n, entries[:-n]))
         b = ", ".join(map(code, entries[-n:]))
-        solve = "self._cpp.module.network" if cpp is not None else "np.linalg.solve"
-        assignments.append(("network", f"{solve}({a}, [{b}])"))
+        if cpp is not None:
+            # Same row-major traversal as _pattern. Key the cache on actual
+            # values, even when a previously zero coefficient becomes active.
+            slots = [code(value) for original, value in zip(matrix, entries[:-n], strict=True)
+                     if original.is_zero is not True]
+            assignments.append(("network", f"self._cpp.network(({', '.join(slots)},), [{b}])"))
+        else:
+            a = code(sp.ImmutableMatrix(n, n, entries[:-n]))
+            assignments.append(("network", f"np.linalg.solve({a}, [{b}])"))
         substitutions = {**substitutions, _NETWORK: sp.Symbol("network")}
     terms = [expr.xreplace(substitutions) for expr in expressions]
     if cpp is not None and name.startswith("_rates") and not assignments and all(map(_scalar_expression, terms)):

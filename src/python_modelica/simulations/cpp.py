@@ -8,6 +8,7 @@ Only dimensions and masks enter the build. All values are runtime inputs.
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -31,6 +32,7 @@ class _Source:
     def __init__(self):
         self.patterns = {}
         self.functions = []
+        self.solvers = []
 
     def matrix(self, mask):
         if isinstance(mask, tuple):
@@ -51,8 +53,9 @@ class _Source:
         lines.extend([f"        return {result};", "    });"])
         self.functions.append("\n".join(lines))
 
-    def solve(self, name, mask):
-        self.function(name, dict(a=mask, b=(len(mask), 1)), "pm::to_numpy(pm::solve(a, b), true)")
+    def solve(self, name, mask, capacity=1):
+        self.solvers.append(name)
+        self.functions.append(f'    m.def("{name}", &pm::make_solver<{self.matrix(mask)}::type, {capacity}>);')
 
     def generate(self):
         deploy = _deploy()
@@ -186,9 +189,14 @@ class MatrixProgram:
         self.module = None
         self.source = _Source()
         if network:
-            self.source.solve("network", network)
+            self._network_mask = np.asarray(network, dtype=bool)
+            self._last_network = (None, None)
+            matrix = self.source.matrix(network)
+            self.source.functions.append(f'    m.def("network", &pm::factor<{matrix}::type>);')
         for n, mask in sorted(balances.items()):
-            self.source.solve(f"balance_{n}", mask)
+            # Small pressure, flow and switching iterations often alternate
+            # among several active sets. Bound storage for larger systems.
+            self.source.solve(f"balance_{n}", mask, capacity=8 if n <= 16 else 1)
         if products:
             from .cpp_networks import add_products
             add_products(self.source, products)
@@ -200,9 +208,24 @@ class MatrixProgram:
         if system is not None and system.n:
             _motion(self.source, system, coupling, self.response)
         if self.source.functions:
-            self.module = build_module(self.project, self.source.generate())
+            native = build_module(self.project, self.source.generate())
+            # The binary is shared across runs, the numerical factors are not.
+            self.module = SimpleNamespace(**vars(native))
+            for name in self.source.solvers:
+                setattr(self.module, name, getattr(native, name)())
             if system is not None and system.n:
                 system.cpp = self.module
+
+    def network(self, coefficients, rhs):
+        # Evaluate all live entries, including PWM edges between controller
+        # ticks. Keep the snapshot immutable for concurrent simulator views.
+        previous, solve = self._last_network
+        if previous != coefficients:
+            matrix = np.zeros(self._network_mask.shape)
+            matrix[self._network_mask] = coefficients
+            solve = self.module.network(matrix)
+            self._last_network = coefficients, solve
+        return solve(rhs)
 
     def solve(self, matrix, rhs):
         # Some device laws can also run before the initial loop rank is
