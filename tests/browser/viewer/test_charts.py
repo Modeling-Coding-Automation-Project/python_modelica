@@ -112,6 +112,24 @@ def test_same_local_name_in_subsystems_has_distinct_signals(page, server):
     assert plot.evaluate("p => p.data.map(s => s.y[1])") == [10, 20, 30]
 
 
+def test_plots_fill_available_width_when_toggling_variable_list(page):
+    page.set_viewport_size({"width": 1920, "height": 1080})
+    signal(page, "R1_v").check()
+    plots = page.locator("#plots")
+    full_width = page.locator("main").bounding_box()["width"]
+    sidebar_width = page.locator("#signals").bounding_box()["width"]
+    initial_width = full_width - sidebar_width
+    assert plots.bounding_box()["width"] == initial_width
+    chart_width = page.locator(PLOTS).bounding_box()["width"]
+
+    for button, extra in [("#hide-list", sidebar_width), ("#show-list", 0)]:
+        page.click(button)
+        assert plots.bounding_box()["width"] == initial_width + extra
+        page.wait_for_function("""([selector, width]) =>
+            document.querySelector(selector)?._fullLayout?.width === width""",
+            arg=[PLOTS, chart_width + extra])
+
+
 def test_individual_charts_fill_three_by_three_in_check_order(page, server):
     base, store = server
     names = [f"R{i}" for i in range(1, 11)]
