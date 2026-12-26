@@ -1,6 +1,6 @@
 """Physical signals shared by the recorder and waveform viewer."""
 
-from ..blocks import liquid, magnetics, multibody, power, thermal_liquid, two_phase
+from ..blocks import liquid, magnetics, multibody, power, sensors, thermal_liquid, two_phase
 from ..blocks.electrical import (
     AC_MOTOR_MEASUREMENTS, AC_MOTOR_STATES, CHANNEL_SIGNALS, COMPONENTS, THREE_PHASE_ROUTING,
     THYRISTOR_SIGNALS, TRANSFORMER_SIGNALS, VARIABLE_UNITS, electrical_model, write_parameter,
@@ -96,6 +96,9 @@ def _signal_groups(kind, steady, sections):
     if kind in THREE_PHASE_ROUTING or kind == "Subsystem":
         return
     domains = tuple(COMPONENTS[kind]["pinDomains"].values())
+    if kind in sensors.SPECS:
+        yield domains[0], COMPONENTS[kind]["measurements"], False
+        return
     for domain in dict.fromkeys(domains):
         relative = domains.count(domain) == 2 and kind not in ("Mass", "Inertia")
         yield domain, _port_units(kind, domain), relative

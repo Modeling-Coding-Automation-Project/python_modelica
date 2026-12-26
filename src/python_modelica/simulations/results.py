@@ -78,7 +78,7 @@ def _series(archive, key, length=None):
 class _Member:
     values: np.ndarray
     frequency: float | None = None
-    phasors: dict[str, complex] | None = None
+    phasors: dict[str, complex | float] | None = None
 
     @property
     def nbytes(self):
@@ -109,7 +109,7 @@ def _read_archive(file, keys, key, length):
             # request then needs only the samples in the requested time slice.
             if key == "time" and "frequency" in archive.files:
                 frequency = float(_scalar(archive, "frequency", "iuf"))
-                peaks = {k: complex(_scalar(archive, k, "c")) for k in keys}
+                peaks = {k: _scalar(archive, k, "f" if k.endswith("_power") else "c") for k in keys}
                 if (not math.isfinite(frequency) or frequency <= 0
                         or not all(math.isfinite(abs(z)) for z in peaks.values())):
                     raise ValueError
@@ -181,7 +181,11 @@ def _payload(cache, folder, revision, blocks, key):
             for signal in signals:
                 if signal["key"] not in grid.phasors:
                     raise ValueError(tr("server.resultSignals"))
-                signal["phasor"] = polar(grid.phasors[signal["key"]])
+                value = grid.phasors[signal["key"]]
+                if isinstance(value, complex):
+                    signal["phasor"] = polar(value)
+                else:
+                    signal["constant"] = value
         return data
     region = _sample_slice(len(time))
     if grid.phasors is not None and key != "time":

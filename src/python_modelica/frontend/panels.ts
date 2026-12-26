@@ -8,7 +8,7 @@ import { caption, InputError, quantity, section, settingChoice, settingSelect } 
 import { validLibraryPath } from './subsystem-libraries.js';
 import {
   baseDevice, blockNames, bodyShapes, fluidTransferHint, hasHeatPort, isLiquid, isMultibodyInterface, isRLC,
-  isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
+  isSensor, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
   isThermalLiquid, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
 } from './symbols.js';
 import {
@@ -362,6 +362,7 @@ const liquidInitial: Record<string, [string, string]> = {
 // Signal order and units depend on the domain (v can mean voltage or velocity).
 function signals(type: Kind) {
   const { initial } = catalog.get(type)!;
+  if (isSensor(type)) return []; // All sensor outputs come from the catalog's measurements.
   if (isLiquid(type)) return Object.keys(initial).map(key => [key, ...liquidInitial[key]]);
   if (isRLC(type)) return Object.keys(initial).map(key => [key, key, key.startsWith('i') ? 'A' : 'V']);
   if (isTransformer(type)) return Object.keys(initial).map(key =>
@@ -658,9 +659,12 @@ function controllerFields(b: Block) {
   if (b.type === 'PhasePermute') return '';
   const alias = sourceAlias(b.type);
   const entry = catalog.get(b.type)!;
+  const phasor = (isThreePhasePower(b.type) || b.type === 'Ground' || b.type === 'ThreePhaseSensor'
+    || b.type === 'ElectricalSensor') && phasorAnalysis();
   const outputs = signals(b.type);
   for (const [key, unit] of Object.entries(entry.measurements ?? {})) {
-    outputs.push([key, signalLabel(b.type, key), unit]);
+    const label = phasor && key === 'power' ? 'sensor.activePower' : signalLabel(b.type, key);
+    outputs.push([key, label, unit]);
   }
   if (b.type === 'StepperMotor') {
     outputs.push(['va', 'va', 'V'], ['vb', 'vb', 'V'], ['Te', 'Te', 'N·m']);
@@ -684,8 +688,9 @@ function controllerFields(b: Block) {
     : b.type === 'IdealClosingSwitch' ? 'editor.controller.switchHint'
     : hasHeatPort(b.type) ? 'editor.controller.delayHint'
     : hasUnit('rad') ? 'editor.controller.angleHint' : '';
-  const hints = [b.flipped ? 'editor.controller.flippedHint' : 'editor.controller.hint', hint];
-  if ((isThreePhasePower(b.type) || b.type === 'Ground') && phasorAnalysis()) hints.push('editor.power.phasorRead');
+  const hints = [isSensor(b.type) ? 'editor.controller.sensor.readHint'
+    : b.flipped ? 'editor.controller.flippedHint' : 'editor.controller.hint', hint];
+  if (phasor) hints.push('editor.power.phasorRead');
   // In liquid valves timeConstant sets the spool dynamics and can be controlled.
   const transfer = entry.parameters.some(p => p.name === 'delaySteps');
   const readOnlyParameters = transfer ? ['delaySteps', 'timeConstant'] : ['steadyState'];
@@ -784,7 +789,8 @@ function fields(b: Block) {
   const entry = catalog.get(b.type)!;
   const links = connected(b);
   const comment = b.commented ? 'editor.commentHint' : model.insideComment ? 'editor.parentCommentHint' : '';
-  const pinHint = isThreePhaseMotor(b.type) || b.type === 'StepperMotor' || isThreePhasePower(b.type) || b.type === 'TransmissionLine'
+  const pinHint = isSensor(b.type) ? `<p class="initial-note">${caption(b.type === 'MultiBodySensor' ? 'editor.hint.multibodySensor' : 'editor.hint.sensor')}</p>`
+    : isThreePhaseMotor(b.type) || b.type === 'StepperMotor' || isThreePhasePower(b.type) || b.type === 'TransmissionLine'
     || ['IdealOpAmp', 'Comparator', 'GroundedNeutral', 'PhasePermute', 'PhaseSplitter'].includes(b.type)
     ? `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>` : '';
   return `<section>

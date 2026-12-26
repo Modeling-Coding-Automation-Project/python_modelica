@@ -7,7 +7,7 @@ import {
 } from './model.js';
 import {
   baseDevice, hasCornerPins, hasHeatPort, hasSplitFrame, heatDevices, isReference, isRLC, isThreePhaseMotor, largeSymbolCaption,
-  isTransformer, isTransistor, multibodyKinds, shape, symbolRotation, symbolViewBox,
+  isSensor, isTransformer, isTransistor, multibodyKinds, shape, symbolRotation, symbolViewBox,
 } from './symbols.js';
 import { escape } from './ui.js';
 
@@ -82,6 +82,7 @@ function compactValue(value: number, unit: string) {
 }
 
 function valueLabel(b: { type: Kind; parameters: Record<string, number> }) {
+  if (isSensor(b.type)) return '';
   if (b.type === 'Port' || b.type === 'Fixed' || b.type === 'PhaseSplitter' || b.type === 'PhasePermute') return '';
   if (b.type === 'Ground' || b.type === 'GroundedNeutral') return '0 V';
   if (isThreePhaseMotor(b.type)) return 'N = ' + b.parameters.N;
@@ -291,7 +292,9 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
   const title = `${escape(b.name)}.${escape(name)} · ${label}`;
   const device = baseDevice(b.type);
   let designation = '';
-  if (isLiquid(b.type) && pins(b).length > 1 && pin !== 'heatPort') {
+  if (isSensor(b.type)) {
+    designation = pinLabel(pin === 'ref' ? '16 -18' : `${-Math.sign(x) * 12} -11`, pin);
+  } else if (isLiquid(b.type) && pins(b).length > 1 && pin !== 'heatPort') {
     const horizontal = Math.abs(x) > Math.abs(y);
     const at = horizontal ? `${-Math.sign(x) * (pin.length > 2 ? 21 : 13)} -11`
       : `${x > 0 ? 12 : -12} ${Math.sign(y) * 13}`;
@@ -380,13 +383,13 @@ function labelPosition(b: Block, label: string, value: string) {
     return { anchor: left ? 'end' : 'start', dx: left ? -36 : 36, nameY, valueY: nameY + 21 };
   }
   const reference = isReference(b.type);
-  const sidePin = sidePins[b.type];
+  const sidePin = isSensor(b.type) ? 'ref' : sidePins[b.type];
   if (sidePin) {
     // Keep captions opposite the third terminal as the component rotates.
     const side = terminalDirection(b, sidePin);
     const gap = b.type === 'CounterbalanceValve' ? 51 : b.type === 'Comparator' ? 42 : b.type === 'ZenerDiodeWithHeat' ? 40
       : b.type === 'TPReceiverAccumulator' ? 44
-      : b.type === 'Thyristor' || b.type === 'DiodeWithHeat' || b.type === 'TLChamber' || b.type === 'TPChamber' ? 34
+      : isSensor(b.type) || b.type === 'Thyristor' || b.type === 'DiodeWithHeat' || b.type === 'TLChamber' || b.type === 'TPChamber' ? 34
       : b.type === 'IGBT' ? 30 : 26;
     if (side.x) {
       const left = side.x > 0;
@@ -431,7 +434,7 @@ function controllerPorts(b: Block, sideLabels: boolean) {
     : hasCornerPins(b.type) || b.type === 'Thyristor' || hasGateAndHeat(b.type) ? 76
     : b.type === 'TransmissionLine' && sideLabels ? 48
     : hasSplitFrame(b.type) ? (sideLabels ? 72 : 83)
-    : b.type === 'IdealOpAmp' || b.type === 'Comparator' ? 55
+    : b.type === 'IdealOpAmp' || b.type === 'Comparator' || isSensor(b.type) ? 55
     : sideLabels && !isReference(b.type) && b.type !== 'IGBT' ? 23 : 48;
   return (['write', 'read'] as const).map(mode => {
     const keys = ports[mode] ?? [];
@@ -500,7 +503,7 @@ function blockShape(b: Block, selected: ReadonlySet<string> | null, mini: boolea
   const [x, y, width, height] = isLiquid(b.type) && largeSymbolCaption(b.type, b.rotation) ? [-96, -96, 192, 192]
     : hasSplitFrame(b.type) ? (vertical ? [-86, -94, 172, 188] : [-66, -86, 132, 172])
     : hasCornerPins(b.type) ? (vertical ? [-76, -76, 152, 152] : [-76, -94, 152, 188])
-    : sidePins[b.type] || hasHeatPort(b.type) ? [-76, -76, 152, 152]
+    : sidePins[b.type] || isSensor(b.type) || hasHeatPort(b.type) ? [-76, -76, 152, 152]
     : vertical ? [-44, -76, 88, 152] : b.type === 'Port' ? [-76, -52, 152, 84] : [-76, -56, 152, 112];
   const name = escape(b.name);
   // Keep the number visible even for names like FixedTranslation12.

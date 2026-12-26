@@ -16,7 +16,7 @@ from sympy.core.function import AppliedUndef
 from sympy.printing.numpy import NumPyPrinter
 from sympy.solvers.solveset import NonlinearError
 
-from ..blocks import battery, power, thermal_liquid, two_phase
+from ..blocks import battery, power, sensors, thermal_liquid, two_phase
 from ..blocks import liquid as isothermal
 from ..blocks.two_phase_flow import two_phase_functions
 from ..blocks.diode import ideal_diode_gap, ideal_diode_pair, zener_current
@@ -131,6 +131,8 @@ def _multibody_parts(parameters):
             parts.append(dict(name=name, type=kind, pins=data._frames, parameters=params, initial=initial))
             if hasattr(data, "_mesh_points"):
                 parts[-1]["mesh_points"] = data._mesh_points
+        elif kind == "MultiBodySensor":
+            parts.append(dict(data._sensor, pins={}, initial={}, parameters={}))
         elif kind in INTERFACES:
             params = asdict(data)
             initial = {key: params.pop(key) for key in COMPONENTS[kind]["initial"]}
@@ -197,8 +199,9 @@ def _phasor_frequency(parameters):
 
 
 def _peak_values(outputs):
-    # The solved auxiliary equations contain constant complex peak values.
-    result = {var.func.__name__: complex(value) for var, value in outputs.items()}
+    # The sensor's active power is a real constant, independent of phase.
+    result = {var.func.__name__: float(value) if var.is_real else complex(value)
+              for var, value in outputs.items()}
     if not all(math.isfinite(abs(value)) for value in result.values()):
         raise FloatingPointError(tr("server.nonfiniteResult"))
     return result
@@ -726,7 +729,7 @@ def _compile(equations, parameters, ports, motors, settings):
     grouped = [compile_numpy([rates[i] for i in group], clocks if not plan.pulses or plan.pulses[j] else ())
                for j, group in enumerate(plan.groups)]
     evaluators = [(stride, tuple(group), compile_numpy(group.values()))
-                  for stride, group in _output_groups(outputs, plan)]
+                  for (stride, _), group in _output_groups(outputs, plan, parameters).items()]
     return (names, start, compile_numpy(rates, clocks), output_names, evaluators,
             delays, drive, pulses, interface, coordinates, plan, grouped, fluid, pressures)
 
@@ -872,7 +875,7 @@ class SympyPhiscalSolver:
                 from .multibody import MultibodySystem
 
                 system = MultibodySystem(parts, settings.gravity)
-                series = {key: np.empty_like(time) for key in system.sample()}
+                series = {key: np.empty_like(time) for key in system.sample(names_only=True)}
                 for index, t in enumerate(time):
                     if index:
                         system.step(t - time[index - 1], method, {})
@@ -1143,13 +1146,20 @@ class _RatePlan:
     output_strides: tuple[int, ...] = ()
 
 
-def _output_groups(outputs, plan):
-    """Share subexpressions among observables on the same clock."""
+def _output_groups(outputs, plan, parameters):
+    """Keep sensor expressions out of the plant's common-subexpression elimination.
+
+    Otherwise adding a probe can change rounding in existing controller inputs.
+    Sensor definitions follow the plant equations in the auxiliary list.
+    """
+    measured = {f"{name}_{key}" for name, _, kind, _ in _parameter_fields(parameters)
+                if kind in sensors.SPECS for key in COMPONENTS[kind]["measurements"]}
     groups = {}
     for i, (var, expr) in enumerate(outputs.items()):
         stride = plan.output_strides[i] if plan.output_strides else 1
-        groups.setdefault(stride, {})[var.func.__name__] = expr
-    return groups.items()
+        name = var.func.__name__
+        groups.setdefault((stride, name in measured), {})[name] = expr
+    return groups
 
 
 def _signal_domains(parameters, controller):
@@ -1194,7 +1204,8 @@ def _signal_domains(parameters, controller):
             interfaces.add(domain)
             if not (data.delaySteps or data.timeConstant):
                 coupled.update((domain, "multibody"))
-        if domain in conductors:
+        # Probes read existing signals and never couple integration clocks.
+        if domain in conductors and kind not in sensors.SPECS:
             conductors[domain].update(data._electrical_nodes)
             domains.update({f"u{node}": domain for node in data._electrical_nodes})
         domains.update(signals)
@@ -1361,11 +1372,20 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     peaks = _peak_values(outputs) if frequency is not None else {}
     output_groups = []
     if not peaks:
-        for stride, group in _output_groups(outputs, plan):
+        groups = _output_groups(outputs, plan, model.parameters)
+        for (stride, measured), group in groups.items():
+            kernel = f"_sensors_{stride}" if measured else f"_outputs_{stride}"
+            expressions = group.values()
+            if measured:
+                # Reuse values just computed on this clock, including expensive
+                # network results, without reading a held value from another rate.
+                known = {expr: sp.Symbol(_member(name, paths))
+                         for name, expr in groups.get((stride, False), {}).items() if not expr.is_number}
+                expressions = [expr.xreplace(known) for expr in expressions]
             temps, formulas = _numpy_code(
-                group.values(), members, network, kernels=kernels, name=f"_outputs_{stride}", cpp=affine)
+                expressions, members, network, kernels=kernels, name=kernel, cpp=affine)
             targets = (_member(name, paths) for name in group)
-            output_groups.append((stride, temps, list(zip(targets, formulas, strict=True))))
+            output_groups.append((stride, kernel, temps, list(zip(targets, formulas, strict=True))))
     delay_temps, inputs = _numpy_code(samples, members, network, kernels=kernels, name="_delay", cpp=affine)
     expressions = (*rates, *outputs.values(), *samples, *coefficients)
     cpp_network, cpp_balances, cpp_response, cpp_products = [], {}, [], {}

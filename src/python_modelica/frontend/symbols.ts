@@ -1,11 +1,24 @@
 import { t } from './i18n.js';
+import type { Domain } from './model.js';
 import {
   auxiliaryLeads, hasCrossPins, hasRotaryShaft, isCylinder, isLiquid, isThermalLiquid, isTwoPhaseFluid,
   liquidSymbols, liquidViewBox, pressureMark,
 } from './liquid-symbols.js';
 
 export { isLiquid, isThermalLiquid, isTwoPhaseFluid, liquidDomain } from './liquid-symbols.js';
-export type Kind = keyof typeof symbols | keyof typeof heatDevices;
+export type Kind = keyof typeof symbols | keyof typeof heatDevices | keyof typeof sensorDomains;
+
+// Result files contain the block type and units, but no port catalog. A
+// sensor's domain cannot be inferred from a unit such as W or m/s.
+export const sensorDomains = {
+  ElectricalSensor: 'electrical', ThreePhaseSensor: 'threePhase', ThermalSensor: 'thermal',
+  TranslationalSensor: 'translational', RotationalSensor: 'rotational', MultiBodySensor: 'multibody',
+  IsothermalLiquidSensor: 'isothermalLiquid', ThermalLiquidSensor: 'thermalLiquid', TwoPhaseFluidSensor: 'twoPhaseFluid',
+} satisfies Record<string, Domain>;
+
+export function isSensor(type: Kind): type is keyof typeof sensorDomains {
+  return type in sensorDomains;
+}
 
 // Each thermal variant reuses the electrical symbol. The port coordinates
 // follow the diagram (+Y up), while the lead is drawn in SVG (+Y down).
@@ -76,6 +89,14 @@ export function isThreePhasePower(type: Kind) {
 
 // Controller and waveform labels distinguish line-to-line voltages and line ends.
 export function signalLabel(type: Kind, key: string) {
+  if (isSensor(type)) {
+    if (type === 'TranslationalSensor' && key === 'v') return 'relativeVelocity';
+    if (key === 'power') {
+      if (type === 'ElectricalSensor' || type === 'ThreePhaseSensor') return 'sensor.electricPower';
+      if (type === 'IsothermalLiquidSensor' || type === 'ThermalLiquidSensor') return 'sensor.hydraulicPower';
+    }
+    return ['va', 'vb', 'vc', 'ia', 'ib', 'ic', 'temperature', 'h', 'x'].includes(key) ? key : 'sensor.' + key;
+  }
   if (type === 'NonlinearInductor' && key === 'iMag') return 'windingCurrent';
   if (isTwoPhaseFluid(type) && key === 'T') return 'temperature';
   if (isTwoPhaseFluid(type) && (key === 'pA' || key === 'pB')) return 'absolute_' + key;
@@ -273,7 +294,7 @@ const symbols = {
 
 // Lazy labels follow the selected language in both the editor and the viewer.
 export const labels = Object.defineProperties({}, Object.fromEntries(
-  [...Object.keys(symbols), ...Object.keys(heatDevices)].map(type =>
+  [...Object.keys(symbols), ...Object.keys(heatDevices), ...Object.keys(sensorDomains)].map(type =>
     [type, { enumerable: true, get: () => t('editor.block.' + type) }]),
 )) as Record<Kind, string>;
 
@@ -294,13 +315,16 @@ export function symbolViewBox(type: Kind) {
   if (type === 'ResistorWithHeatTransfer') return '-40 -68 132 136';
   if (type === 'DiodeWithHeat' || type === 'ZenerDiodeWithHeat' || type === 'Thyristor') return '-66 -68 132 104';
   if (hasHeatPort(type)) return '-66 -68 132 136';
-  if (type === 'Comparator' || type === 'BatteryCell') return '-66 -36 132 104';
+  if (isSensor(type) || type === 'Comparator' || type === 'BatteryCell') return '-66 -36 132 104';
   if (isTransistor(type)) return '-86 -68 132 136';
   return isReference(type) ? '-66 -68 132 72' : '-66 -36 132 72';
 }
 
 export function symbol(type: Kind, vertical = false, closed = false) {
-  const path = symbols[baseDevice(type)];
+  const device = baseDevice(type);
+  // The upper arrow points p → n. The lower arrow runs from ref towards p.
+  if (isSensor(device)) return 'M-60 0H-36M36 0H60M-36 -25H36V25H-36ZM0 60V10H-23M-15 3L-23 10L-15 17M-23 -9H23M15 -16L23 -9L15 -2';
+  const path = symbols[device];
   if (type === 'IdealClosingSwitch') return path + (closed ? 'M-20 0H20' : 'M-21 -2L24 -25');
   if (type === 'IdealOpAmp') return path + (vertical ? 'M-19 11V21' : 'M-24 16H-14');
   if (type === 'ConstantVoltage') return path + (vertical ? 'M26-22v12' : 'M20-16h12');

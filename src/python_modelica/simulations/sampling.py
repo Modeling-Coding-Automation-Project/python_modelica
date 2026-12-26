@@ -93,7 +93,7 @@ class IntervalSamples:
                     view._coupling.sample(view, at=time)
                 if system.cuts:
                     system._observe_cuts(system.state.y, time - self.start)
-                for key, value in system.observations().items():
+                for key, value in system.observations(view).items():
                     setattr(view, key, value)
             view.time = time
             view._update_outputs()

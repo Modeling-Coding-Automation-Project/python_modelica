@@ -45,7 +45,7 @@ class SimulationResult:
     time: np.ndarray
     variables: Mapping[str, np.ndarray]
     frequency: float | None = None
-    phasors: dict[str, complex] | None = None
+    phasors: dict[str, complex | float] | None = None
 
     @classmethod
     def from_phasors(cls, time, frequency, phasors):

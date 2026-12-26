@@ -43,7 +43,7 @@ class CoupledMotion:
         motion[self.system.state.split:][self.u] = table[:, 1]
         return table[:, 2], table[:, 3:]
 
-    def _solve(self, motion, loads, dt, effort, response):
+    def _solve(self, motion, loads, dt, effort, response, *, measure=False):
         # SymPy eliminates the 1D network in terms of a free port variable L.
         # In SI units F = effort + response @ L and a_1D = F - L.
         # With B mapping speeds to joint rates, impose B a_3D = a_1D
@@ -67,6 +67,8 @@ class CoupledMotion:
             solution = solve(matrix, vector)
         except np.linalg.LinAlgError as error:
             raise ValueError(tr("server.interfaceLoop", name=", ".join(self.names))) from error
+        if measure:
+            self.reactions = solution[system.n + len(effort):]
         return solution[:system.n], solution[system.n:system.n + len(effort)]
 
     def sample(self, simulator, *, at=None):
@@ -83,7 +85,8 @@ class CoupledMotion:
         if self.system.cuts and not np.allclose(previous, speeds[self.u], rtol=1e-12, atol=1e-13):
             self.system._project(motion)
             self.system._observe_cuts(motion, 0.)
-        _, simulator._transfer = self._solve(motion, self.loads(simulator), dt, *terms)
+        self.acceleration, simulator._transfer = self._solve(
+            motion, self.loads(simulator), dt, *terms, measure=bool(self.system.sensors))
 
     def step(self, simulator, end, samples=None):
         system = self.system
@@ -227,7 +230,7 @@ class SampledMotion(CoupledMotion):
         self.prescribe(motion, time - simulator.time)
         return (drive,)
 
-    def _solve(self, motion, loads, dt, drive=None):
+    def _solve(self, motion, loads, dt, drive=None, *, measure=False):
         system = self.system
         mass, rhs, jac, target = system.dynamics(motion, loads, dt)
         applied = np.zeros(len(self.names)) if drive is None else drive.copy()
@@ -247,6 +250,8 @@ class SampledMotion(CoupledMotion):
                 target = np.concatenate((acceleration, target))
         mass = mass + self.inertia if system.cpp is None else system.cpp.add_inertia(mass, self.inertia)
         solution = system._solve(mass, rhs, jac, target, reactions=True)
+        if measure:
+            self.reactions = solution[system.n + len(self.rows):]
         if drive is None:
             return solution[:system.n], None
         # The scalar equations report effort on the input side of the delay.

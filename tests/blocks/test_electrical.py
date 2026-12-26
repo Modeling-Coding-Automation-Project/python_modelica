@@ -87,6 +87,7 @@ def test_library_order_types_and_units():
     ] + [
         ("Modelica.Electrical.Servomechanisms.DCMotor", "Motor"),
         ("Modelica.Electrical.Servomechanisms.StepperMotor", "Stepper"),
+        ("Modelica.Electrical.Sensors.ElectricalSensor", "ES"),
         ("Modelica.ThreePhase.Basic.GroundedNeutral", "GroundedNeutral"),
         ("Modelica.ThreePhase.Basic.PhasePermute", "PhasePermute"),
         ("Modelica.ThreePhase.Basic.PhaseSplitter", "PhaseSplitter"),
@@ -98,6 +99,7 @@ def test_library_order_types_and_units():
         ("Modelica.ThreePhase.Electromechanical.PMSM", "PMSM"),
         ("Modelica.ThreePhase.Electromechanical.BLDC", "BLDC"),
         ("Modelica.ThreePhase.Electromechanical.InductionMotor", "IM"),
+        ("Modelica.ThreePhase.Sensors.ThreePhaseSensor", "TPS"),
     ] + [
         ("Modelica.Thermal.HeatTransfer." + path, prefix) for path, prefix in [
             ("Sources.TemperatureSource", "Tsrc"), ("Sources.HeatFlowRateSource", "Qsrc"),
@@ -108,6 +110,8 @@ def test_library_order_types_and_units():
             ("Components.ThermalResistance", "Rth"), ("Components.ThermalReference", "Tref"),
         ]
     ] + [
+        ("Modelica.Thermal.Sensors.ThermalSensor", "TS"),
+    ] + [
         ("Modelica.Mechanics.Translational." + path, prefix) for path, prefix in [
             ("Components.Mass", "M"), ("Components.TranslationalSpring", "Spring"),
             ("Components.TranslationalDamper", "Damp"), ("Components.TranslationalInerter", "Inerter"),
@@ -115,6 +119,7 @@ def test_library_order_types_and_units():
             ("Constraints.TranslationalHardStop", "Stop"), ("Constraints.TranslationalFriction", "Fric"),
             ("Sources.ForceSource", "F"), ("Sources.TranslationalVelocitySource", "Vel"),
             ("Interfaces.TranslationalMultibodyInterface", "TInterface"),
+            ("Sensors.TranslationalSensor", "TrS"),
         ]
     ] + [
         ("Modelica.Mechanics.Rotational." + path, prefix) for path, prefix in [
@@ -124,6 +129,7 @@ def test_library_order_types_and_units():
             ("Constraints.RotationalHardStop", "RStop"), ("Constraints.RotationalFriction", "RFric"),
             ("Sources.TorqueSource", "Torque"), ("Sources.AngularVelocitySource", "Omega"),
             ("Interfaces.RotationalMultibodyInterface", "RInterface"),
+            ("Sensors.RotationalSensor", "RS"),
         ]
     ] + [
         ("Modelica.MultiBody." + package + "." + kind, kind) for package, kind in [
@@ -135,8 +141,12 @@ def test_library_order_types_and_units():
             ("ContactForces", "ContactForce"),
         ]
     ] + [
+        ("Modelica.MultiBody.Sensors.MultiBodySensor", "MBS"),
+    ] + [
         ("Modelica.IsothermalLiquid." + package + "." + kind, prefix)
         for package, entries in LIQUID_GROUPS.items() for kind, prefix in entries
+    ] + [
+        ("Modelica.IsothermalLiquid.Sensors.IsothermalLiquidSensor", "ILS"),
     ] + [
         ("Modelica.ThermalLiquid." + path, prefix) for path, prefix in [
             ("Sources.TLReservoir", "TLRes"), ("Sources.TLFlowSource", "TLFlow"),
@@ -144,6 +154,7 @@ def test_library_order_types_and_units():
             ("Basic.TLValve", "TLValve"), ("Basic.TLMechanicalValve", "TLThrottle"),
             ("Basic.TLHydraulicMotor", "TLMotor"), ("Lines.TLPipe", "TLPipe"),
             ("Volumes.TLChamber", "TLTank"),
+            ("Sensors.ThermalLiquidSensor", "TLS"),
         ]
     ] + [
         ("Modelica.TwoPhaseFluid." + path, prefix) for path, prefix in [
@@ -151,6 +162,7 @@ def test_library_order_types_and_units():
             ("Basic.TPResistance", "TPR"), ("Basic.TPValve", "TPValve"),
             ("Basic.TPTurbine", "Turbine"),
             ("Volumes.TPChamber", "TPTank"), ("Volumes.TPReceiverAccumulator", "TPRec"),
+            ("Sensors.TwoPhaseFluidSensor", "TPFS"),
         ]
     ]
     units = {part["prefix"]: [p["unit"] for p in part["parameters"]] for part in CATALOG}
@@ -246,6 +258,7 @@ def test_one_port_branch_and_bends(diagram):
     core = dict(coreMode=0, fieldTable=[0, 200, 400, 600, 800, 1000],
                 densityTable=[0, .81, 1.25, 1.42, 1.48, 1.49])
     assert params == {
+        **{kind: {} for kind in COMPONENTS if kind.endswith("Sensor")},
         "NonlinearInductor": dict(core, N=10, Gp=1e-9, L=.0002, Lsat=.0001, fluxSat=.000013,
                                   currentTable=[0, .64, 1.28, 1.92, 2.56, 3.2],
                                   fluxTable=[0, .0000129, .00002, .0000227, .0000236, .0000239],
@@ -394,9 +407,17 @@ def test_legacy_drive_parameters(diagram, overrides):
 
 
 def test_pin_domains_and_initial_defaults():
+    sensor_domains = {
+        "ES": "electrical", "TPS": "threePhase", "TS": "thermal", "TrS": "translational",
+        "RS": "rotational", "MBS": "multibody", "ILS": "isothermalLiquid",
+        "TLS": "thermalLiquid", "TPFS": "twoPhaseFluid",
+    }
     for entry in CATALOG:
         prefix = entry["prefix"]
-        if prefix == "Tr":
+        if prefix in sensor_domains:
+            pins = dict.fromkeys(("p", "n", "ref"), sensor_domains[prefix])
+            initial = {}
+        elif prefix == "Tr":
             pins = dict.fromkeys(("p1", "n1", "p2", "n2", "ct"), "electrical")
             initial = dict(v1=0, i1=0, v2=0, i2=0, iCT=0)
         elif prefix == "NL":

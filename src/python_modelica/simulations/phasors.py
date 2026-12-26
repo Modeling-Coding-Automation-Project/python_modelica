@@ -15,12 +15,16 @@ def polar(peak):
 
 
 def format_phasor(peak):
+    if not isinstance(peak, complex):
+        return f"{peak:.12g}"
     phase = f"{math.degrees(cmath.phase(peak)):.12g}°" if peak else "—"
     return f"{abs(peak):.12g} ∠ {phase}"
 
 
 def instantaneous(time, frequency, peak):
-    """Recover a real sine-referenced waveform from one complex peak phasor."""
+    """Reconstruct a sine-referenced phasor or repeat a real DC measurement."""
+    if not isinstance(peak, complex):
+        return np.full_like(time, peak, dtype=float)
     angle = (2 * np.pi * frequency) * time
     return peak.real * np.sin(angle) + peak.imag * np.cos(angle)
 

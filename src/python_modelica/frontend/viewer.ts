@@ -1,6 +1,7 @@
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
 import {
-  blockNames, isLiquid, isThreePhaseMotor, isThreePhasePower, labels, liquidDomain, multibodyKinds, shape, symbolRotation, symbolViewBox,
+  blockNames, isLiquid, isSensor, isThreePhaseMotor, isThreePhasePower, labels, liquidDomain, multibodyKinds,
+  sensorDomains, shape, symbolRotation, symbolViewBox,
 } from './symbols.js';
 import { language, onLanguageChange, t } from './i18n.js';
 import { Arrangement, Charts, number, Style } from './charts.js';
@@ -9,7 +10,7 @@ import { onThemeChange } from './theme.js';
 import { PhasorRow, renderPhasors, savePhasors } from './phasors.js';
 import { SubsystemNode, subsystemTree } from './subsystem-tree.js';
 import {
-  isEnthalpyFlow, isFlow, isQuality, nameOf, Project, quantities, quantityLabel, Result, ResultChanged, Signal, traces, WaveformError, Waveforms, withUnit,
+  isEnthalpyFlow, isFlow, isPower, isQuality, nameOf, Project, quantities, quantityLabel, Result, ResultChanged, Signal, traces, WaveformError, Waveforms, withUnit,
 } from './results.js';
 
 interface EditorResult { path: string | null; result: string | null; dirty: boolean; running: boolean }
@@ -34,9 +35,10 @@ const quality = { filter: 'quality', label: 'editor.controller.x' };
 const stateOfCharge = { filter: 'soc', label: 'editor.controller.soc' };
 // Core flux and the motor winding's flux linkage are both measured in Wb.
 const coreFlux = { filter: 'coreFlux', label: 'editor.controller.flux' };
-// The liquid's enthalpy flow and heat exchanged at a thermal port both use W.
+// Heat, enthalpy flow, and transmitted power all use W.
 const enthalpy = { filter: 'enthalpyFlow', label: 'viewer.enthalpyFlow' };
-for (const { filter, label } of [...Object.values(quantities), coreFlux, stateOfCharge, spool, liftFraction, quality, enthalpy]) {
+const power = { filter: 'power', label: 'viewer.power' };
+for (const { filter, label } of [...Object.values(quantities), coreFlux, stateOfCharge, spool, liftFraction, quality, enthalpy, power]) {
   const option = document.createElement('label');
   option.innerHTML = `<input type="checkbox" data-kind="${filter}"><span data-i18n="${label}">${t(label)}</span>`;
   writeFilter.before(option);
@@ -123,6 +125,7 @@ function filterKind(s: Signal) {
   if (s.quantity === 'liftFraction') return liftFraction.filter;
   if (isQuality(s)) return quality.filter;
   if (isEnthalpyFlow(s)) return enthalpy.filter;
+  if (isPower(s)) return power.filter;
   return quantities[s.unit].filter;
 }
 
@@ -135,7 +138,8 @@ function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
       const angle = symbolRotation(s.type);
       group = document.createElement('details');
       group.dataset.block = s.block;
-      if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
+      if (isSensor(s.type)) group.dataset.domain = sensorDomains[s.type];
+      else if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
       else if (isLiquid(s.type)) group.dataset.domain = liquidDomain(s.type);
       else if (isThreePhaseMotor(s.type) || isThreePhasePower(s.type)) group.dataset.domain = 'threePhase';
       else if (!s.parameter) group.dataset.domain = quantities[s.unit].domain;
@@ -210,7 +214,8 @@ function translateList() {
       ? description + ' (WXYZ)' : withUnit(description, s.unit);
     const label = nameOf(s) + ' ' + description;
     const motion = multibodyKinds.has(s.type) || (s.type === 'PropellerForce' && ['T', 'Q'].includes(s.quantity));
-    const kind = s.parameter ? 'viewer.writeParameter' : s.internal ? 'viewer.internal' : motion ? 'viewer.motion'
+    const kind = s.parameter ? 'viewer.writeParameter' : isSensor(s.type) ? 'viewer.measurement'
+      : s.internal ? 'viewer.internal' : motion ? 'viewer.motion'
       : isFlow(s) ? 'viewer.through' : 'viewer.across';
     row.querySelector('input')!.setAttribute('aria-label', s.parameter ? label + ' ' + t(kind) : label);
     row.title = s.components ? traces(s).map(nameOf).join(', ') : s.key + '  ' + t(kind);

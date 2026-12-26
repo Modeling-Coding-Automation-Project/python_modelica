@@ -362,12 +362,11 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% if output_names and not phasor_frequency %}
 
     def _update_outputs(self):
-{% for stride, temps, outputs in output_groups %}
+{% for stride, name, temps, outputs in output_groups %}
 {% if stride > 1 %}
         if self._output_due({{ stride }}):
 {% endif %}
 {% set indent = "            " if stride > 1 else "        " %}
-{% set name = "_outputs_" ~ stride %}
 {% if name in kernels %}
 {{ indent }}(
 {% for target, expr in outputs %}

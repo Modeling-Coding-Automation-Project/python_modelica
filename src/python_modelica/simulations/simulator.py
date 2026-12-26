@@ -219,7 +219,7 @@ class PhysicalSimulator:
         for part in parts:
             if QUATERNION[0] in part["initial"] and not hasattr(type(self), part["name"] + "_qw"):
                 self._bind_quaternion(part["name"])
-        self.output_names += tuple(self._mechanism.sample())
+        self.output_names += tuple(self._mechanism.sample(names_only=True))
 
     @classmethod
     def _bind_quaternion(cls, name):
@@ -308,7 +308,7 @@ class PhysicalSimulator:
         if self._mechanism is not None and self._motion_time == self.time:
             if self._coupling:
                 self._coupling.sample(self)
-            for name, value in self._mechanism.observations().items():
+            for name, value in self._mechanism.observations(self).items():
                 setattr(self, name, value)
         self._update_outputs()
         if self._liquid_pressures and self._simulation_warning is None:

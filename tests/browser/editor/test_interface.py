@@ -321,8 +321,9 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
     page.fill("#search", "")
     expect(category("Sources")).to_have_attribute("aria-expanded", "false")
     category("Sources").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(35)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(36)
     category("Analog").click()
+    category("Sensors").click()
     expect(page.locator("#blocks .tile:visible")).to_have_text([
         "ダイオード", "熱出力ダイオード", "ツェナーダイオード", "熱出力ツェナーダイオード", "MOSFET", "熱出力MOSFET",
         "PチャネルMOSFET", "NチャネルJFET", "PチャネルJFET", "IGBT", "熱出力IGBT", "サイリスタ", "熱出力サイリスタ", "DCモータ", "ステッピング モーター"])
@@ -332,17 +333,18 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
     expect(page.locator("#blocks .tile:visible")).to_have_count(0)
     category("Servomechanisms").click()
     category("SemiconductorsAndConverters").click()
+    category("Sensors").click()
     category("Analog").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(35)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(36)
     page.fill("#search", "withHeat")
     expect(page.locator("#blocks .tile:visible")).to_have_text(
         ["熱出力抵抗", "熱出力ダイオード", "熱出力ツェナーダイオード", "熱出力MOSFET", "熱出力IGBT", "熱出力サイリスタ"])
 
 
 def test_three_phase_library_groups_and_search(page):
-    expect(page.locator("#electric .count")).to_have_text("35")
+    expect(page.locator("#electric .count")).to_have_text("36")
     expect(page.locator("#three-phase")).to_contain_text("三相交流")
-    expect(page.locator("#three-phase .count")).to_have_text("11")
+    expect(page.locator("#three-phase .count")).to_have_text("12")
     tree = page.locator("#three-phase-blocks")
     expect(tree.locator(":scope > .tile")).to_have_count(0)
     for group, label, kinds in [
@@ -350,6 +352,7 @@ def test_three_phase_library_groups_and_search(page):
                             "WyeConnectedLoad", "ThreePhaseRLC", "ThreePhaseTransmissionLine"]),
         ("Sources", "電源", ["ThreePhaseVoltageSource"]),
         ("Electromechanical", "電気機械", ["PMSM", "BLDC", "InductionMotor"]),
+        ("Sensors", "センサ", ["ThreePhaseSensor"]),
     ]:
         category = tree.locator(f":scope > [data-category={group}]")
         expect(category).to_contain_text(label)
@@ -359,6 +362,7 @@ def test_three_phase_library_groups_and_search(page):
             assert f"Modelica.ThreePhase.{group}.{kind}" in tile.get_attribute("title")
             expect(tile.locator(".preview")).to_have_attribute("data-domain", "threePhase")
 
+    tree.locator("[data-category=Sensors]").click()
     tree.locator("[data-category=Basic]").click()
     expect(page.locator("#blocks [data-category=Basic]")).to_have_attribute("aria-expanded", "true")
     expect(tree.locator(".tile:visible")).to_have_text(["三相交流電圧源", "PMSM", "BLDC", "誘導電動機"])
@@ -387,11 +391,11 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
          "コンパレータ", "ダイオード", "熱出力ダイオード", "ツェナーダイオード", "熱出力ツェナーダイオード",
          "MOSFET", "熱出力MOSFET", "PチャネルMOSFET", "NチャネルJFET", "PチャネルJFET",
          "IGBT", "熱出力IGBT", "サイリスタ", "熱出力サイリスタ",
-         "DCモータ", "ステッピング モーター"])
+         "DCモータ", "ステッピング モーター", "電気センサ"])
     expect(page.locator("#three-phase-blocks .tile")).to_have_text(
-        ["三相接地", "相順変換", "相分離", "Δ結線負荷", "Y結線負荷", "RLC回路", "送電路", "三相交流電圧源", "PMSM", "BLDC", "誘導電動機"])
+        ["三相接地", "相順変換", "相分離", "Δ結線負荷", "Y結線負荷", "RLC回路", "送電路", "三相交流電圧源", "PMSM", "BLDC", "誘導電動機", "三相交流センサ"])
     expect(page.locator("#thermal-blocks .tile")).to_have_text(
-        ["温度源", "熱流量源", "熱伝導", "熱対流", "熱放射", "熱絶縁", "熱質量", "熱抵抗", "熱基準点"])
+        ["温度源", "熱流量源", "熱伝導", "熱対流", "熱放射", "熱絶縁", "熱質量", "熱抵抗", "熱基準点", "熱センサ"])
     page.click("[data-type=ConstantVoltage]")
     page.fill("[data-param=V]", "12")
     page.press("[data-param=V]", "Enter")
@@ -403,18 +407,18 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
          "AC Current Source", "Battery Cell", "Comparator", "Diode", "DiodewithHeat", "Zener Diode", "Zener DiodewithHeat",
          "MOSFET", "MOSFETwithHeat", "P-Channel MOSFET", "N-Channel JFET", "P-Channel JFET",
          "IGBT", "IGBTwithHeat", "Thyristor", "ThyristorwithHeat",
-         "DC Motor", "Stepper Motor"])
-    expect(page.locator("#three-phase-blocks > [data-category]")).to_have_text(["Basic", "Sources", "Electromechanical"])
+         "DC Motor", "Stepper Motor", "Electrical Sensor"])
+    expect(page.locator("#three-phase-blocks > [data-category]")).to_have_text(["Basic", "Sources", "Electromechanical", "Sensors"])
     expect(page.locator("[data-category=ThreePhase]")).to_contain_text("Three-Phase AC")
     expect(page.locator("#three-phase-blocks .tile")).to_have_text(
         ["Grounded Neutral (Three-Phase)", "Phase Permute", "Phase Splitter", "Delta-Connected Load", "Wye-Connected Load",
-         "RLC circuit", "Transmission Line", "Three-PhaseVoltageSource", "PMSM", "BLDC", "Induction Motor"])
+         "RLC circuit", "Transmission Line", "Three-PhaseVoltageSource", "PMSM", "BLDC", "Induction Motor", "Three-Phase AC Sensor"])
     expect(page.locator("[data-category=Circuits]")).to_have_text("Circuits")
     expect(page.locator("[data-category=SemiconductorsAndConverters]")).to_contain_text("Semiconductors and Converters")
     expect(page.locator("[data-category=Servomechanisms]")).to_contain_text("Servomechanisms")
     expect(page.locator("#thermal-blocks .tile")).to_have_text(
         ["Temperature Source", "Heat Flow Rate Source", "Conductive Heat Transfer", "Convective Heat Transfer",
-         "Radiative Heat Transfer", "Perfect Insulator", "Thermal Mass", "Thermal Resistance", "Thermal Reference"])
+         "Radiative Heat Transfer", "Perfect Insulator", "Thermal Mass", "Thermal Resistance", "Thermal Reference", "Thermal Sensor"])
     expect(page.locator("#status")).to_contain_text("Unsaved changes")
     expect(page.locator("#run")).to_have_text("Run")
     expect(page.locator("#inspector")).to_contain_text("DC Voltage Source")

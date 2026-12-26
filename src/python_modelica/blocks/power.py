@@ -94,7 +94,7 @@ def steady_buses(parts, grounded):
     conductors = {pin for bus in buses for pin in bus}
     if len(frequencies) != 1 or len(conductors) != 3 * len(buses) or conductors & neutrals:
         return False
-    return {"ports": terminals, "grounded": sorted(grounded_buses)}
+    return {"ports": terminals, "grounded": sorted(grounded_buses), "nodes": list(buses)}
 
 
 def reference_nodes(parts, nodes, grounded):

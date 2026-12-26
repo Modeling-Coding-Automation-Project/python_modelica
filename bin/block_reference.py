@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ["PYTHON_MODELICA_LANG"] = "ja"
 
-from src.python_modelica.blocks import liquid, multibody, power
+from src.python_modelica.blocks import liquid, multibody, power, sensors
 from src.python_modelica.blocks.electrical import (
     AC_MOTOR_STATES, CATALOG, FLUID_TRANSFERS, PORT, SUBSYSTEM, electrical_model,
 )
@@ -101,6 +101,11 @@ def ports(block):
     groups = dict.fromkeys(pins.values())
     result = [table(["端子", "ドメイン", "アクロス変数", "スルー変数"], (
         [", ".join(f"`{pin}`" for pin in pins if pins[pin] == domain), *DOMAINS[domain]] for domain in groups))]
+    if kind in sensors.SPECS:
+        result.append("線路に直列に挿入し、左の `p` から右の `n` に伝わる向きを正とします。"
+                      "下の `ref` は計測の基準端子で、スルー変数は常に 0 です。"
+                      "計測値はすべて自動で記録され、Controller の Read に指定できます。")
+        return "\n\n".join(result)
     if "multibody" in groups:
         result.append("直接つないだフレームの位置と姿勢は一致し、同じ座標系に換算した力とトルクは接続点で釣り合います。")
     if "isothermalLiquid" in groups:
@@ -192,6 +197,17 @@ def parameters(block):
 
 
 def signal_label(kind, key, unit):
+    if kind in sensors.SPECS:
+        if kind == "TranslationalSensor" and key == "v":
+            key = "relativeVelocity"
+        elif key not in ("va", "vb", "vc", "ia", "ib", "ic", "temperature", "h", "x"):
+            if key == "power":
+                if kind in ("ElectricalSensor", "ThreePhaseSensor"):
+                    key = "electricPower"
+                elif kind in ("IsothermalLiquidSensor", "ThermalLiquidSensor"):
+                    key = "hydraulicPower"
+            key = "sensor." + key
+        return messages()["editor.controller." + key]["ja"]
     if kind == "NonlinearInductor" and key == "iMag":
         return "巻線電流"
     if unit == "m/s":
@@ -280,7 +296,7 @@ def references():
                 "ファイル名は `diagram.json` の `type` と同じです。",
                 "アクロス変数は同じ接続点で共有する量、スルー変数は接続点で収支をとる量です。"
                 "結果にはこれらの変数と、マルチボディの運動に関する物理量、ブロック内部の物理計算に使う中間物理量を記録します。"
-                "パラメータは Controller で Write に指定したものを記録します。"
+                "センサの計測値も記録します。パラメータは Controller で Write に指定したものを記録します。"
                 "各ブロックの表では、[記録する量](simulation.md#計算結果を読み込む)と Read だけで参照できる量を区別しています。",
                 "表の既定値は内部単位で示します。プロパティ欄の角度と角速度には deg と deg/s を使います。"
                 "単位欄の「—」は無次元、初期値欄の「—」は初期値の指定がないことを表します。"]

@@ -690,6 +690,24 @@ class {{ part.class_name }}:
         ]
 {% endif %}
 {% endfor %}
+{% for part in sensors %}
+
+
+@dataclass
+class {{ part.parameter_class }}:
+    """A sensor does not add parameters or initial conditions."""
+{% if part.type == "MultiBodySensor" %}
+    _sensor = {{ part.descriptor }}
+{% endif %}
+
+
+@dataclass(frozen=True, init=False)
+class {{ part.class_name }}:
+    """{{ part.modelica_class }}"""
+{% for key in part.signals %}
+    {{ key }} = sp.Function("{{ part.name }}_{{ key }}", {{ "complex" if steady and key != "power" else "real" }}=True)(t)
+{% endfor %}
+{% endfor %}
 {% for group in groups %}
 
 
@@ -824,7 +842,7 @@ class DiagramToSympyPhysical:
         self.parameters = {{ groups[-1].parameter_class }}()
         self.components = {{ groups[-1].class_name }}()
         self.blocks = {
-{% for part in parts %}
+{% for part in parts + sensors %}
             "{{ part.name }}": self.components.{{ part.path }},
 {% endfor %}
         }
@@ -851,6 +869,9 @@ class DiagramToSympyPhysical:
 {% endif %}
     def generate(self) -> tuple[list[sp.Equality], list[sp.Equality]]:
         """Return the reduced DAE and direct equations for eliminated variables."""
+{% for probe in sensors if probe.error is defined %}
+        raise ValueError({{ probe.error }})
+{% endfor %}
 {% if heat_conflict %}
         raise ValueError({{ heat_conflict }})
 {% endif %}
@@ -869,7 +890,7 @@ class DiagramToSympyPhysical:
             self.components.{{ part.path }},
 {% endfor %}
         ]
-        return _steady_network(elements, grounds)
+        return _steady_network(self, elements, grounds)
 {% else %}
         flows = {}
         laws = []
@@ -958,7 +979,7 @@ class DiagramToSympyPhysical:
             else:
                 continue
 {% else %}
-{% if multibody or power %}
+{% if multibody or power or sensors %}
             if not hasattr(block, "law"):
                 continue  # Other components have separate groups of equations.
 {% endif %}
@@ -1139,7 +1160,6 @@ class DiagramToSympyPhysical:
             self.components.{{ part.path }}.filtered,
 {% endfor %}
         ]
-{% if mechanical or liquid or streams or two_phase %}
         dae, auxiliary = _reduce(pairs, variables, states)
 {% if two_phase %}
         auxiliary += phase_outputs
@@ -1185,10 +1205,10 @@ class DiagramToSympyPhysical:
         auxiliary = [row for row in auxiliary if row.lhs not in coupled]
 {% endif %}
 {% endif %}
-        return dae, auxiliary
-{% else %}
-        return _reduce(pairs, variables, states)
+{% if sensors | rejectattr("type", "equalto", "MultiBodySensor") | list %}
+{% include "sensor_outputs.py.jinja" %}
 {% endif %}
+        return dae, auxiliary
 {% endif %}
 
 

@@ -1,7 +1,7 @@
 import { t } from './i18n.js';
 import { quaternionKeys } from './attitude-math.js';
 import {
-  baseDevice, isThermalLiquid, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
+  baseDevice, isSensor, isThermalLiquid, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
   isTwoPhaseFluid, Kind, parameterKey, signalLabel,
 } from './symbols.js';
 
@@ -13,6 +13,7 @@ export const quantities = {
   Wb: { domain: 'electrical', filter: 'flux', label: 'viewer.fluxLinkage' },
   K: { domain: 'thermal', filter: 'T', label: 'viewer.temperature', relative: 'viewer.temperatureDifference' },
   W: { domain: 'thermal', filter: 'Q_flow', label: 'viewer.heatFlow' },
+  'W/K': { domain: 'thermal', filter: 'entropyFlow', label: 'editor.controller.sensor.entropyFlow' },
   Pa: { domain: 'isothermalLiquid', filter: 'pressure', label: 'viewer.pressure' },
   'm³/s': { domain: 'isothermalLiquid', filter: 'volumeFlow', label: 'viewer.volumeFlow' },
   'm³': { domain: 'isothermalLiquid', filter: 'volume', label: 'viewer.volume' },
@@ -38,6 +39,7 @@ export type Signal = {
   block: string;
   type: Kind;
   phasor?: { amplitude: number; phase: number; rms: number };
+  constant?: number;
   components?: Record<typeof quaternionKeys[number], string>;
   difference?: boolean;
   internal?: boolean;
@@ -56,7 +58,7 @@ export function traces(signal: Signal): Signal[] {
 export const nameOf = (s: Signal) => s.block + '.' + s.quantity;
 export const withUnit = (label: string, unit: string) => unit ? label + ' [' + unit + ']' : label;
 export function hasNamedSignals(s: Signal) {
-  return s.internal || isTransformer(s.type) || isTransistor(s.type) || baseDevice(s.type) === 'Thyristor'
+  return s.internal || isSensor(s.type) || isTransformer(s.type) || isTransistor(s.type) || baseDevice(s.type) === 'Thyristor'
     || s.type === 'ContactForce'
     || (!s.parameter && quantities[s.unit].domain === 'isothermalLiquid')
     || isThermalLiquid(s.type) || isTwoPhaseFluid(s.type) || s.type === 'PropellerForce'
@@ -64,6 +66,8 @@ export function hasNamedSignals(s: Signal) {
 }
 function quantityKey(s: Signal, relative: boolean | undefined) {
   if (s.parameter) return parameterKey(s.type, s.quantity);
+  if (s.constant !== undefined && isPower(s)) return 'editor.controller.sensor.activePower';
+  if (isSensor(s.type)) return 'editor.controller.' + signalLabel(s.type, s.quantity);
   // T denotes thrust at a propeller, temperature at a thermal port or in a pipe.
   // TA, TB etc. identify specific fluid ports, with their own translations.
   if (hasNamedSignals(s) && !(s.quantity === 'T' && s.unit === 'K')
@@ -90,8 +94,9 @@ export function quantityLabel(s: Signal, locale?: 'ja' | 'en', relative = s.diff
   }
   return t(quantityKey(s, relative), {}, locale);
 }
-export const isEnthalpyFlow = (s: Signal) => !s.parameter && /^H[AB][LV]?$/.test(s.quantity);
-export const isQuality = (s: Signal) => !s.parameter && isTwoPhaseFluid(s.type) && s.quantity.startsWith('x');
+export const isPower = (s: Signal) => !s.parameter && s.quantity === 'power';
+export const isEnthalpyFlow = (s: Signal) => !s.parameter && (s.quantity === 'H' || /^H[AB][LV]?$/.test(s.quantity));
+export const isQuality = (s: Signal) => !s.parameter && (isTwoPhaseFluid(s.type) || s.type === 'TwoPhaseFluidSensor') && s.quantity.startsWith('x');
 export const isFlow = (s: Signal) => !s.parameter && ['A', 'W', 'm³/s', 'kg/s', 'N', 'N·m'].includes(s.unit);
 
 export interface Project { path: string; revision: string; stale: boolean }

@@ -29,10 +29,10 @@ def test_multibody_categories_and_shape_properties(page, server):
     expect(page.locator("#library-tree > #multibody")).to_contain_text("マルチボディ")
     root = page.locator("#multibody-blocks")
     expect(root.locator("[data-category]")).to_have_text(
-        ["駆動源 Sources", "ジョイント Joints", "固定変換 Transforms", "ボディ Body", "接触力 Contact Forces"])
+        ["駆動源 Sources", "ジョイント Joints", "固定変換 Transforms", "ボディ Body", "接触力 Contact Forces", "センサ Sensors"])
     expect(root.locator(".tile")).to_have_text([
         "力源", "トルク源", "プロペラ力", "並進ジョイント", "回転ジョイント", "円筒ジョイント", "ユニバーサルジョイント",
-        "平面ジョイント", "球面ジョイント", "固定並進", "固定回転", "ボディ", "固定", "接触力",
+        "平面ジョイント", "球面ジョイント", "固定並進", "固定回転", "ボディ", "固定", "接触力", "マルチボディセンサ",
     ])
     expect(page.locator("#mechanism-link")).to_have_attribute("href", server[3])
     gravity = page.locator("[data-setting=gravity]")
@@ -79,7 +79,7 @@ def test_multibody_categories_and_shape_properties(page, server):
     expect(root.locator(".tile")).to_have_text([
         "World Force", "World Torque", "Propeller Force", "Prismatic Joint", "Revolute Joint", "Cylindrical Joint",
         "Universal Joint", "Planar Joint", "Spherical Joint", "Fixed Translation", "Fixed Rotation",
-        "Body", "Fixed", "Contact Force",
+        "Body", "Fixed", "Contact Force", "MultiBody Sensor",
     ])
     expect(page.locator("[data-param=shape] option:checked")).to_have_text("Cylinder")
     page.keyboard.press("Control+s")

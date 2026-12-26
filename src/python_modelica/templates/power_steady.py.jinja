@@ -16,7 +16,7 @@ def _line_admittance(p, jw):
     return np.array([[d/p.tap**2, -1/p.tap], [-1/p.tap, a]]) / b
 
 
-def _steady_network(elements, grounds):
+def _steady_network(model, elements, grounds):
     """Solve the positive-sequence network and emit complex peak phasors for ABC."""
     import numpy as np
 
@@ -100,4 +100,30 @@ def _steady_network(elements, grounds):
         phases(b, "i", current)
     for ground in grounds:
         auxiliary.extend(sp.Eq(x, 0, evaluate=False) for x in (ground.v, ground.i))
+{% if sensors %}
+    # Phase voltages are measured at the bus, even for a delta-connected
+    # load whose own voltage outputs are line-to-line.
+    potentials = {node: np.sqrt(2) * voltage[i] * factor
+                  for i, bus in enumerate({{ steady.nodes }})
+                  for node, factor in zip(bus, (1, shift, shift.conjugate()))}
+    peaks = {eq.lhs: eq.rhs for eq in auxiliary}
+
+    def measure(sensor, phase, node, ref, downstream, sign):
+        v = complex(potentials.get(node, 0) - potentials.get(ref, 0))
+        i = sign * sum((complex(getattr(model.blocks[name], pin).flow.xreplace(peaks))
+                        for name, pin in downstream), 0j)
+        auxiliary.extend((sp.Eq(getattr(sensor, "v" + phase), v, evaluate=False),
+                          sp.Eq(getattr(sensor, "i" + phase), i, evaluate=False)))
+        return (v * i.conjugate()).real / 2
+
+{% for sensor in sensors if sensor.error is not defined %}
+    probe = model.components.{{ sensor.path }}
+    active = 0.
+{% for phase in sensor.phases %}
+    active += measure(probe, "{{ 'abc'[loop.index0] if sensor.type == 'ThreePhaseSensor' else '' }}", {{ phase.node }}, {{ phase.ref }},
+                      {{ phase.downstream }}, {{ phase.sign }})
+{% endfor %}
+    auxiliary.append(sp.Eq(probe.power, active, evaluate=False))
+{% endfor %}
+{% endif %}
     return [], auxiliary

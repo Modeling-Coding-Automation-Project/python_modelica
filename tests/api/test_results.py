@@ -143,7 +143,9 @@ def test_physical_log_matches_waveform_catalog_for_every_block():
         shown = []
         for signal in signals([{"name": kind, "type": kind, "parameters": params}]):
             # Heat and enthalpy flows are through variables measured in watts.
-            if signal["unit"] == "W":
+            if kind.endswith("Sensor"):
+                assert block["measurements"][signal["quantity"]] == signal["unit"]
+            elif signal["unit"] == "W":
                 assert signal["quantity"] in {"Q_flow", "HA", "HB", "HAL", "HBL", "HAV", "HBV"}, kind
             shown.extend(signal["components"].values() if "components" in signal else [signal["key"]])
         assert len(shown) == len(set(shown)) == len(columns), kind

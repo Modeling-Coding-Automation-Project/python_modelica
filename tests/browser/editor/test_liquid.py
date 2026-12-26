@@ -36,10 +36,10 @@ def check_liquid_terminals(library):
 def test_liquid_library_and_terminal_layout(page):
     page.fill("#search", "等温液体")
     library = page.locator("#isothermal-liquid-blocks")
-    expect(page.locator("#isothermal-liquid .count")).to_have_text("46")
+    expect(page.locator("#isothermal-liquid .count")).to_have_text("47")
     expect(library).not_to_contain_text("可変")
     assert library.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
-        "Sources", "Basic", "Lines", "Volumes", "MotorsPumps", "Cylinders", "Valves", "DirectionalValves"]
+        "Sources", "Basic", "Lines", "Volumes", "MotorsPumps", "Cylinders", "Valves", "DirectionalValves", "Sensors"]
     check_liquid_terminals(library)
     switch_language(page, "en")
     expect(page.locator("#isothermal-liquid")).to_contain_text("Isothermal Liquid")
@@ -50,9 +50,9 @@ def test_liquid_library_and_terminal_layout(page):
 def test_thermal_liquid_library_and_terminal_layout(page):
     page.fill("#search", "熱液体")
     library = page.locator("#thermal-liquid-blocks")
-    expect(page.locator("#thermal-liquid .count")).to_have_text("9")
+    expect(page.locator("#thermal-liquid .count")).to_have_text("10")
     assert library.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
-        "Sources", "Basic", "Lines", "Volumes"]
+        "Sources", "Basic", "Lines", "Volumes", "Sensors"]
     expect(library.locator("[data-type=TLChamber]")).to_have_text("混合タンク")
     expect(library.locator("[data-type=TLMechanicalValve]")).to_have_text("機械式絞り弁")
     expect(library.locator("[data-type=TLHydraulicMotor]")).to_have_text("液圧モーター")
@@ -209,11 +209,12 @@ def test_thermal_liquid_change_preserves_viscosity_bindings(page, place):
 def test_two_phase_fluid_library_and_terminal_layout(page):
     page.fill("#search", "二相流体")
     library = page.locator("#two-phase-fluid-blocks")
-    expect(page.locator("#two-phase-fluid .count")).to_have_text("7")
+    expect(page.locator("#two-phase-fluid .count")).to_have_text("8")
     expect(library.locator("[data-type=TPTurbine]")).to_have_text("蒸気タービン")
     assert library.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
-        "Sources", "Basic", "Volumes"]
+        "Sources", "Basic", "Volumes", "Sensors"]
     check_liquid_terminals(library)
+    library.locator("[data-type=TPReceiverAccumulator]").click()
     expect(page.locator("[data-initial=M] + span")).to_have_text("kg")
     expect(page.locator("[data-initial=U] + span")).to_have_text("J")
     receiver = page.locator("#drawing .block:last-child")

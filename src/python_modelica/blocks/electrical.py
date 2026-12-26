@@ -10,7 +10,7 @@ from ..libraries import check_library_name, split_diagram
 from ..meshes import mesh_key
 from ..simulations.settings import validate_settings
 from ..validation import check_fields, check_number, validate_camera
-from . import battery, liquid, magnetics, multibody, power, thermal_liquid, two_phase
+from . import battery, liquid, magnetics, multibody, power, sensors, thermal_liquid, two_phase
 from .refrigerants import check_pressure
 
 
@@ -98,7 +98,9 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         domains.update(a="electrical", b="electrical", c="electrical")
     elif kind in multibody.INTERFACES:
         domains.update(frame_b="multibody", frame_a="multibody")
-    if kind in two_phase.FLANGES or kind in thermal_liquid.FLANGES:
+    if kind in sensors.SPECS:
+        initial = {}
+    elif kind in two_phase.FLANGES or kind in thermal_liquid.FLANGES:
         initial = dict.fromkeys(VARIABLE_UNITS[domains["p"]], 0)
     elif domain == two_phase.DOMAIN:
         initial = two_phase.STORAGE.get(kind, {}).copy()
@@ -258,6 +260,7 @@ CATALOG = [
                ("k", "N·m/A", 0.05, "nonnegative"), ("J", "kg·m²", 1e-5, "positive"),
                ("B", "N·m·s/rad", 0.001, "nonnegative"), ("stepAngle", "rad", math.pi / 100, "positive"),
                pins=("ap", "an", "bp", "bn")),
+    sensors.component(_component, "ElectricalSensor"),
     _component("ThreePhase.Basic", "GroundedNeutral", "GroundedNeutral", pins=("abc",)),
     _component("ThreePhase.Basic", "PhasePermute", "PhasePermute",
                ("order", "", 231, "phaseOrder"), pins=("abc", "out")),
@@ -280,6 +283,7 @@ CATALOG = [
                ("Llr", "H", 0.005, "positive"), ("Lm", "H", 0.12, "positive"),
                ("J", "kg·m²", 0.01, "nonnegative"), ("B", "N·m·s/rad", 0.001, "nonnegative"),
                pins=("abc", "n")),
+    sensors.component(_component, "ThreePhaseSensor"),
     _component("Thermal.HeatTransfer.Sources", "TemperatureSource", "Tsrc", ("T0", "K", 293.15)),
     _component("Thermal.HeatTransfer.Sources", "HeatFlowRateSource", "Qsrc", ("Q0", "W", 1)),
     _component("Thermal.HeatTransfer.Components", "ConductiveHeatTransfer", "Cond",
@@ -295,6 +299,7 @@ CATALOG = [
     _component("Thermal.HeatTransfer.Components", "ThermalResistance", "Rth",
                ("R", "K/W", 1, "positive")),
     _component("Thermal.HeatTransfer.Components", "ThermalReference", "Tref", pins=("p",)),
+    sensors.component(_component, "ThermalSensor"),
     _component("Mechanics.Translational.Components", "Mass", "M", ("m", "kg", 1, "positive")),
     _component("Mechanics.Translational.Components", "TranslationalSpring", "Spring",
                ("k", "N/m", 10, "positive"), ("s0", "m", 0)),
@@ -312,6 +317,7 @@ CATALOG = [
     _component("Mechanics.Translational.Sources", "ForceSource", "F", ("F", "N", 1)),
     _component("Mechanics.Translational.Sources", "TranslationalVelocitySource", "Vel", ("v0", "m/s", 1)),
     multibody.interface(_component, "Translational"),
+    sensors.component(_component, "TranslationalSensor"),
     _component("Mechanics.Rotational.Components", "Inertia", "J", ("J", "kg·m²", 1, "positive")),
     _component("Mechanics.Rotational.Components", "RotationalSpring", "RSpring",
                ("k", "N·m/rad", 10, "positive"), ("phi0", "rad", 0)),
@@ -329,10 +335,15 @@ CATALOG = [
     _component("Mechanics.Rotational.Sources", "TorqueSource", "Torque", ("tau0", "N·m", 1)),
     _component("Mechanics.Rotational.Sources", "AngularVelocitySource", "Omega", ("w0", "rad/s", 1)),
     multibody.interface(_component, "Rotational"),
+    sensors.component(_component, "RotationalSensor"),
     *multibody.components(_component),
+    sensors.component(_component, "MultiBodySensor"),
     *liquid.components(_component),
+    sensors.component(_component, "IsothermalLiquidSensor"),
     *thermal_liquid.components(_component),
+    sensors.component(_component, "ThermalLiquidSensor"),
     *two_phase.components(_component),
+    sensors.component(_component, "TwoPhaseFluidSensor"),
 ]
 
 COMPONENTS = {entry["type"]: entry for entry in CATALOG}

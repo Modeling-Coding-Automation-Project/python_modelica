@@ -4,7 +4,7 @@
 
 ライブラリの順に並べています。名前を選ぶと、端子の役割、変数の符号と単位、パラメータ、内部の式を確認できます。ファイル名は `diagram.json` の `type` と同じです。
 
-アクロス変数は同じ接続点で共有する量、スルー変数は接続点で収支をとる量です。結果にはこれらの変数と、マルチボディの運動に関する物理量、ブロック内部の物理計算に使う中間物理量を記録します。パラメータは Controller で Write に指定したものを記録します。各ブロックの表では、[記録する量](simulation.md#計算結果を読み込む)と Read だけで参照できる量を区別しています。
+アクロス変数は同じ接続点で共有する量、スルー変数は接続点で収支をとる量です。結果にはこれらの変数と、マルチボディの運動に関する物理量、ブロック内部の物理計算に使う中間物理量を記録します。センサの計測値も記録します。パラメータは Controller で Write に指定したものを記録します。各ブロックの表では、[記録する量](simulation.md#計算結果を読み込む)と Read だけで参照できる量を区別しています。
 
 表の既定値は内部単位で示します。プロパティ欄の角度と角速度には deg と deg/s を使います。単位欄の「—」は無次元、初期値欄の「—」は初期値の指定がないことを表します。
 
@@ -60,6 +60,10 @@
 - [DCモータ（DC Motor）](blocks/Electrical/Servomechanisms/DCMotor.md)
 - [ステッピング モーター（Stepper Motor）](blocks/Electrical/Servomechanisms/StepperMotor.md)
 
+### センサ
+
+- [電気センサ（Electrical Sensor）](blocks/Electrical/Sensors/ElectricalSensor.md)
+
 ## 三相交流
 
 ### 基本素子
@@ -82,6 +86,10 @@
 - [BLDC](blocks/ThreePhase/Electromechanical/BLDC.md)
 - [誘導電動機（Induction Motor）](blocks/ThreePhase/Electromechanical/InductionMotor.md)
 
+### センサ
+
+- [三相交流センサ（Three-Phase AC Sensor）](blocks/ThreePhase/Sensors/ThreePhaseSensor.md)
+
 ## 熱
 
 ### 熱伝達 → 熱源
@@ -98,6 +106,10 @@
 - [熱質量（Thermal Mass）](blocks/Thermal/HeatTransfer/Components/ThermalMass.md)
 - [熱抵抗（Thermal Resistance）](blocks/Thermal/HeatTransfer/Components/ThermalResistance.md)
 - [熱基準点（Thermal Reference）](blocks/Thermal/HeatTransfer/Components/ThermalReference.md)
+
+### センサ
+
+- [熱センサ（Thermal Sensor）](blocks/Thermal/Sensors/ThermalSensor.md)
 
 ## 機械
 
@@ -124,6 +136,10 @@
 
 - [並進運動インターフェース（Translational Multibody Interface）](blocks/Mechanics/Translational/Interfaces/TranslationalMultibodyInterface.md)
 
+### 並進運動 → センサ
+
+- [並進運動センサ（Translational Sensor）](blocks/Mechanics/Translational/Sensors/TranslationalSensor.md)
+
 ### 回転運動 → 機械素子
 
 - [回転慣性（Inertia）](blocks/Mechanics/Rotational/Components/Inertia.md)
@@ -146,6 +162,10 @@
 ### 回転運動 → インターフェース
 
 - [回転運動インターフェース（Rotational Multibody Interface）](blocks/Mechanics/Rotational/Interfaces/RotationalMultibodyInterface.md)
+
+### 回転運動 → センサ
+
+- [回転運動センサ（Rotational Sensor）](blocks/Mechanics/Rotational/Sensors/RotationalSensor.md)
 
 ## マルチボディ
 
@@ -177,6 +197,10 @@
 ### 接触力
 
 - [接触力（Contact Force）](blocks/MultiBody/ContactForces/ContactForce.md)
+
+### センサ
+
+- [マルチボディセンサ（MultiBody Sensor）](blocks/MultiBody/Sensors/MultiBodySensor.md)
 
 ## 等温液体
 
@@ -250,6 +274,10 @@
 - [オープン式セクショナル弁（タンデム）（Tandem Open Center Sectional Valve）](blocks/IsothermalLiquid/DirectionalValves/SV6_3OCTandem.md)
 - [クローズド式セクショナル弁（並列）（Parallel Closed Center Sectional Valve）](blocks/IsothermalLiquid/DirectionalValves/SV6_3CCParallel.md)
 
+### センサ
+
+- [等温液体センサ（Isothermal Liquid Sensor）](blocks/IsothermalLiquid/Sensors/IsothermalLiquidSensor.md)
+
 ## 熱液体
 
 ### 圧力源・流量源
@@ -273,6 +301,10 @@
 
 - [混合タンク（Mixing Tank）](blocks/ThermalLiquid/Volumes/TLChamber.md)
 
+### センサ
+
+- [熱液体センサ（Thermal Liquid Sensor）](blocks/ThermalLiquid/Sensors/ThermalLiquidSensor.md)
+
 ## 二相流体
 
 ### 圧力源・流量源
@@ -290,6 +322,10 @@
 
 - [定質量チャンバー（Constant-Mass Chamber）](blocks/TwoPhaseFluid/Volumes/TPChamber.md)
 - [気液分離タンク（Receiver Accumulator）](blocks/TwoPhaseFluid/Volumes/TPReceiverAccumulator.md)
+
+### センサ
+
+- [二相流体センサ（Two-Phase Fluid Sensor）](blocks/TwoPhaseFluid/Sensors/TwoPhaseFluidSensor.md)
 
 ## ブロック
 

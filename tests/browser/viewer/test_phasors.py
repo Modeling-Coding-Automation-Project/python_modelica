@@ -96,6 +96,32 @@ def test_zero_voltage_has_no_phase(page, server):
     assert rows["YLoad1_va"]["phase_deg"] == ""
 
 
+def test_three_phase_probe_exports_signed_power_without_phase(page, server):
+    url, store = server
+    diagram = circuit("Vac3ph1", "YLoad1", "TPS1", wires=[
+        ("Vac3ph1.abc", "TPS1.n"), ("TPS1.p", "YLoad1.abc"),
+    ])
+    diagram["blocks"][0]["parameters"].update(V=400, f=50, steadyState=1)
+    diagram["blocks"][1]["parameters"].update(mode=0, R=10, L=0, C=0)
+    project = store.create("", "reverse-power", diagram)
+    store.run(project["path"], project["revision"])
+    page.goto(url + "?path=reverse-power")
+    row = page.locator('#phasor-table [data-signal="TPS1_power"]')
+    expect(row.locator("td")).to_have_text(["-16000 W", "—"])
+    expect(row).to_contain_text("有効電力")
+    page.click("#export")
+    with page.expect_download() as download:
+        page.click("#csv")
+    with download.value.path().open() as source:
+        rows = {row["signal"]: row for row in csv.DictReader(source)}
+    assert rows["TPS1_va"]["constant"] == ""
+    assert rows["TPS1_power"]["phase_deg"] == ""
+    assert float(rows["TPS1_power"]["constant"]) == pytest.approx(-16000)
+    signal(page, "TPS1_power").check()
+    page.click("#show-waveforms")
+    np.testing.assert_allclose(page.locator(PLOTS).evaluate("p => Array.from(p.data[0].y)"), -16000)
+
+
 def test_switch_to_instantaneous_plot_and_back(page, phasor_project):
     page.goto(phasor_project)
     signal(page, "YLoad1_va").check()

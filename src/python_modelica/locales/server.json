@@ -1,4 +1,6 @@
 {
+  "server.sensorBypass": {"ja": "{name} の p と n が別の配線でもつながっており、通過量を特定できません。センサを線路に直列に挿入してください。", "en": "A wire bypasses {name} between p and n. Insert the sensor in series to measure the through variable."},
+  "server.sensorUnconnected": {"ja": "{name} の p または n を計測する線路につないでください。ref は基準点につなぐか、開放してください。", "en": "Connect p or n of {name} to the line to measure. Connect ref to a valid reference or leave it open."},
   "server.coreMode": {"ja": "{name} の磁化特性を 0、1、2 のいずれかで指定してください。", "en": "Select core mode 0, 1 or 2 for {name}."},
   "server.coreInductances": {"ja": "{name} の飽和インダクタンス Lsat は未飽和インダクタンス L 以下にしてください。", "en": "Set saturated inductance Lsat at or below unsaturated inductance L for {name}."},
   "server.coreTable": {"ja": "{name} の {x} と {y} は同じ点数の単調増加する配列にしてください。原点から始めるか、正負両方の値を含め、2 点以上指定してください。", "en": "Use strictly increasing arrays of equal length for {name}.{x} and {y}. Include at least two points starting at the origin or spanning both signs."},
