@@ -1,5 +1,7 @@
 """Connect unused physical terminals in the current diagram as one edit."""
 
+import pytest
+
 from tests.browser.editor.helpers import open_diagram
 from tests.browser.helpers import expect
 from tests.support.circuits import circuit
@@ -149,14 +151,14 @@ def test_nearest_uses_the_top_run_and_bottom_return_of_a_physical_circuit(page):
     }
 
 
-def test_nearest_prefers_a_level_connection_when_one_side_has_more_ports(page):
+@pytest.mark.parametrize(("offset", "expected"), [(20, "R3.p"), (400, "R2.p")])
+def test_nearest_weighs_horizontal_and_vertical_distances_equally(page, offset, expected):
     data = circuit("R1", "R2", "R3", wires=[("R2.n", "R3.n")])
-    open_diagram(page, data, [(-250, 0), (240, 0), (0, 20)])
+    open_diagram(page, data, [(-250, 0), (240, 0), (0, offset)])
     original = pairs(page)
     page.click("[data-menu=Edit]")
     page.click("#menu [data-action=connect-nearest]")
-    # R1.p is forbidden and the vertical offset of R3.p outweighs its shorter reach.
-    assert pairs(page) == original | {frozenset(("R1.n", "R2.p"))}
+    assert pairs(page) == original | {frozenset(("R1.n", expected))}
 
 
 def test_nearest_rejects_conflicting_bindings_across_a_subsystem_without_partial_edits(page):

@@ -119,7 +119,7 @@ function match({ inputs, outputs }: Group, deadline: number): Assignment | null 
         (input.domain && output.domain && input.domain !== output.domain)) return Infinity;
     const dx = input.x - output.x;
     const backwards = dx < 0 && input.y !== bottomIn && output.y !== bottomOut;
-    const distance = Math.abs(dx) + 100 * Math.abs(input.y - output.y);
+    const distance = Math.abs(dx) + Math.abs(input.y - output.y);
     const weight = distance + (backwards ? 100 * Math.abs(dx) : 0);
     largest = Math.max(largest, weight);
     return weight;
