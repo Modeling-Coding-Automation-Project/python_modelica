@@ -5,6 +5,7 @@ import numpy as np
 
 DOMAIN = "thermalLiquid"
 STORAGE = {"TLChamber", "TLPipe"}
+FLANGES = {"TLMechanicalValve": "translational", "TLHydraulicMotor": "rotational"}
 _RESISTANCE = ("R", "Pa·s/m³", 1e9, "positive")
 _SPECS = (
     ("Sources", "TLReservoir", "TLRes", ("pressure", "Pa", 100000), ("temperature", "K", 293.15, "nonnegative")),
@@ -12,6 +13,9 @@ _SPECS = (
     ("Sources", "TLPump", "TLPump", ("pressureRise", "Pa", 100000)),
     ("Basic", "TLResistance", "TLR", _RESISTANCE),
     ("Basic", "TLValve", "TLValve", _RESISTANCE, ("opening", "", 1, "fraction")),
+    ("Basic", "TLMechanicalValve", "TLThrottle", _RESISTANCE, ("stroke", "m", .1, "positive")),
+    ("Basic", "TLHydraulicMotor", "TLMotor", ("Dconst", "m³/rev", 2e-5, "positive"),
+     ("leakage", "m³/(s·Pa)", 1e-12, "nonnegative")),
     ("Lines", "TLPipe", "TLPipe", ("D", "m", .01, "positive"), ("L", "m", 1, "positive"),
      ("viscosity", "Pa·s", .001, "positive")),
     ("Volumes", "TLChamber", "TLTank", ("V", "m³", .001, "positive")),
@@ -21,6 +25,7 @@ SIGNALS = {
     kind: {**{key + pin: unit for pin in ports for key, unit in
               (("p", "Pa"), ("q", "m³/s"), ("T", "K"), ("H", "W"))},
            **({"T": "K"} if kind in STORAGE else {}),
+           **({"liftFraction": ""} if kind == "TLMechanicalValve" else {}),
            **({"Q_flow": "W"} if kind == "TLChamber" else {})}
     for kind, ports in PORTS.items()
 }

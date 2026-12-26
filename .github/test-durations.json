@@ -1,5 +1,6 @@
 {
   "tests/examples/test_bldc_speed_control.py::test_six_step_bridge_tracks_two_bldc_speed_commands": 23.6,
+  "tests/examples/test_centrifugal_governor.py::test_flyballs_close_the_throttle_and_reopen_it_under_heavier_load": 7.4,
   "tests/examples/test_excavator.py::test_excavator_digs_lifts_travels_slews_and_dumps": 199.6,
   "tests/examples/test_four_bar.py::test_four_bar_projection_codegen_and_reference": 3.9,
   "tests/examples/test_four_bar.py::test_four_bar_with_compliant_contact_keeps_pins_closed[radau]": 2.2,

@@ -22,7 +22,7 @@ t = sp.Symbol("t", real=True)
 {% set streams = parts | selectattr("domain", "equalto", "thermalLiquid") | list %}
 {% set two_phase = parts | selectattr("domain", "equalto", "twoPhaseFluid") | list %}
 {% set tanks = parts | selectattr("heat_connected", "defined") | list %}
-{% set fluid_bridges = (liquid + tanks) | selectattr("parameters.delaySteps", "defined") | list %}
+{% set fluid_bridges = (liquid + streams + two_phase) | selectattr("parameters.delaySteps", "defined") | list %}
 {% set pulses = parts | selectattr("type", "equalto", "PulseGenerator") | list %}
 {% set triangles = parts | selectattr("type", "equalto", "TriangleGenerator") | list %}
 {% set comparators = parts | selectattr("type", "equalto", "Comparator") | list %}
@@ -299,8 +299,9 @@ class {{ part.class_name }}:
 {% for key in part.parameters %}
     {{ key }}: sp.Symbol = sp.Symbol("{{ part.name }}_{{ key }}", real=True)
 {% endfor %}
-{% if part.fluid_ports is defined %}
+{% if part.fluid_ports is defined or part.liquid_ports is defined %}
     _kind = "{{ part.type }}"
+{% if part.fluid_ports is defined %}
 {% for key in part.fluid_signals if key not in part.initial %}
     {{ key }} = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
 {% endfor %}
@@ -312,8 +313,7 @@ class {{ part.class_name }}:
 {% endif %}
 {% endfor %}
     fluid_ports = ({% for pin in part.fluid_ports %}{{ pin }}, {% endfor %})
-{% elif part.liquid_ports is defined %}
-    _kind = "{{ part.type }}"
+{% else %}
 {% for key in part.liquid_signals if key not in part.initial %}
     {{ key }} = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
 {% endfor %}
@@ -322,6 +322,7 @@ class {{ part.class_name }}:
 {% endfor %}
     liquid_ports = { {% for pin in part.liquid_ports %}"{{ pin }}": {{ pin }}, {% endfor %}}
     storage = ({% for pin in part.liquid_ports if "p" ~ pin in part.initial %}p{{ pin }}, {% endfor %})
+{% endif %}
 {% if "p" in part.pins %}
 {% include "mechanical_component.py.jinja" %}
     coordinates = ({{ part.position }}, {{ part.speed }})
@@ -417,9 +418,9 @@ class {{ part.class_name }}:
     filtered: sp.Expr = sp.Function("{{ part.name }}_filtered", real=True)(t)
     heatPort: _HeatPort = _HeatPort(_u{{ part.pins.heatPort }}, -Q_flow, {{ part.pins.heatPort }})
 {% endif %}
-{% if part.fluid_ports is defined %}
-    pins = {{ "(heatPort,)" if part.heat_connected is defined else "()" }}
-{% elif part.liquid_ports is defined %}
+{% if part.heat_connected is defined %}
+    pins = (heatPort,)
+{% elif part.liquid_ports is defined or part.fluid_ports is defined %}
     pins = {{ "(p, n)" if "p" in part.pins else "()" }}  # Liquid ports are balanced separately.
 {% elif part.idle_shaft is defined %}
     pins = (n,)  # Empty shaft at rest. Its p motion is already fixed to n.
@@ -755,7 +756,7 @@ class DiagramToSympyPhysical:
 {% endif %}
 {% endif %}
 {% if streams %}
-        stream_dae, stream_outputs, stream_laws = _thermal_liquid_network([
+        stream_dae, stream_outputs, stream_laws, stream_efforts = _thermal_liquid_network([
 {% for part in streams %}
             self.components.{{ part.path }},
 {% endfor %}
@@ -794,18 +795,23 @@ class DiagramToSympyPhysical:
         speeds = {}
 {% endif %}
         for block in self.blocks.values():
+{% if liquid or streams %}
+            if hasattr(block, "law"):
+                left, right = block.law()
+{% if streams %}
+            elif hasattr(block, "fluid_ports") and hasattr(block, "motion"):
+                left = block.p.flow
+                right = stream_efforts[left]
+{% endif %}
 {% if liquid %}
-            if hasattr(block, "liquid_ports"):
-                if not block.pins:
-                    continue
+            elif hasattr(block, "liquid_ports") and block.pins:
                 left = block.p.flow
                 right = efforts[left]
-            elif hasattr(block, "law"):
-                left, right = block.law()
+{% endif %}
             else:
                 continue
 {% else %}
-{% if multibody or power or streams or two_phase %}
+{% if multibody or power or two_phase %}
             if not hasattr(block, "law"):
                 continue  # Other components have separate groups of equations.
 {% endif %}

@@ -65,7 +65,7 @@ export function quantityKey(s: Signal, relative = s.difference) {
     return 'editor.controller.' + s.quantity;
   }
   // T is thrust for a propeller, but temperature on a thermal port.
-  if (hasNamedSignals(s) && s.unit !== 'K' && !['v', 'i', 'phi', 'w', 'tau', 'Q_flow'].includes(s.quantity)) {
+  if (hasNamedSignals(s) && s.unit !== 'K' && !['v', 'i', 's', 'f', 'phi', 'w', 'tau', 'Q_flow'].includes(s.quantity)) {
     return 'editor.controller.' + signalLabel(s.type, s.quantity);
   }
   const q = quantities[s.unit];

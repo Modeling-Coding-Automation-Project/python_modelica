@@ -7,7 +7,8 @@ from tests.support.circuits import circuit
 
 
 def test_controller_can_measure_thermal_liquid_ports_and_set_parameters():
-    diagram = circuit("TLRes1", "TLFlow1", "TLPump1", "TLR1", "TLValve1", "TLPipe1", "TLTank1")
+    diagram = circuit("TLRes1", "TLFlow1", "TLPump1", "TLR1", "TLValve1",
+                      "TLThrottle1", "TLMotor1", "TLPipe1", "TLTank1")
     units = {"p": "Pa", "q": "m³/s", "T": "K", "H": "W"}
     for block in diagram["blocks"]:
         kind = block["type"]
@@ -16,12 +17,25 @@ def test_controller_can_measure_thermal_liquid_ports_and_set_parameters():
         signals = {key + pin: unit for pin in pins for key, unit in units.items()}
         if kind == "TLChamber":
             signals["Q_flow"] = "W"
+        if kind == "TLMechanicalValve":
+            signals["liftFraction"] = ""
         assert entry["measurements"] == signals
         block["controller"] = {
             "read": [*signals, *entry["initial"]],
             "write": list(block["parameters"].keys() - {"timeConstant", "delaySteps"}),
         }
     assert validate_diagram(diagram) is diagram
+
+
+def test_thermal_liquid_valve_and_motor_use_distinct_mechanical_domains():
+    diagram = circuit("TLThrottle1", "TLMotor1", "Ref1", "RRef1", wires=[
+        ("TLThrottle1.B", "TLMotor1.A"), ("TLThrottle1.n", "Ref1.p"), ("TLMotor1.n", "RRef1.p"),
+    ])
+    assert validate_diagram(diagram) is diagram
+    diagram["connections"][0]["from"]["pin"] = "p"
+    diagram["connections"][0]["to"]["pin"] = "p"
+    with pytest.raises(ValueError, match="並進.*回転|回転.*並進"):
+        validate_diagram(diagram)
 
 
 def test_only_the_chamber_heat_port_connects_to_a_thermal_network():
@@ -49,6 +63,8 @@ def test_reversed_flow_and_closed_valve_are_valid_settings():
 @pytest.mark.parametrize("name,key,value", [
     ("TLRes1", "temperature", -.01), ("TLR1", "R", 0), ("TLValve1", "R", -1),
     ("TLValve1", "opening", -.01), ("TLValve1", "opening", 1.01),
+    ("TLThrottle1", "R", 0), ("TLThrottle1", "stroke", 0),
+    ("TLMotor1", "Dconst", 0), ("TLMotor1", "leakage", -1e-12),
     ("TLPipe1", "D", 0), ("TLPipe1", "L", 0), ("TLPipe1", "viscosity", 0),
     ("TLTank1", "V", 0),
 ])

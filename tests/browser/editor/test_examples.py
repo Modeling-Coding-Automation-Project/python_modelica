@@ -34,7 +34,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ["PMSMの回転数制御", "BLDC 速度制御", "誘導電動機の回転数制御", "三相マトリックスコンバータ", "IEEE 39 母線システム"])
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却", "ヒートシンク"])
     expect(dialog.locator(".isothermalLiquid-examples strong")).to_have_text(["油圧リフト", "油圧ショベルによる掘削"])
-    expect(dialog.locator(".thermalLiquid-examples strong")).to_have_text(["温水によるタンクの加熱"])
+    expect(dialog.locator(".thermalLiquid-examples strong")).to_have_text(["温水によるタンクの加熱", "遠心力ガバナー"])
     expect(dialog.locator(".twoPhaseFluid-examples strong")).to_have_text(["水の加熱と蒸発", "地中熱源ヒートポンプ"])
     expect(dialog.locator(".multibody-examples strong")).to_have_text(
         ["直方体の落下と衝突", "二重振子", "四節リンク", "マルチコプターの制御", "回転型倒立振子"])
@@ -56,7 +56,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("four_bar", "四節リンク", None), ("multicopter", "マルチコプターの制御", None),
         ("rotary_inverted_pendulum", "回転型倒立振子", None),
         ("hydraulic_lift", "油圧リフト", 18), ("excavator", "油圧ショベルによる掘削", None),
-        ("liquid_warming", "温水によるタンクの加熱", 4),
+        ("liquid_warming", "温水によるタンクの加熱", 4), ("centrifugal_governor", "遠心力ガバナー", None),
         ("water_boiling", "水の加熱と蒸発", 4), ("ground_source_heat_pump", "地中熱源ヒートポンプ", 12),
     ]:
         card = dialog.locator(f"[data-example={name}]")
@@ -87,7 +87,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "Mass–Spring Oscillator", "Torsional Oscillator",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control",
         "Rotary Inverted Pendulum", "Hydraulic Lift", "Excavator Digging", "Warming a Tank with Hot Water",
-        "Boiling Water into Steam", "Ground Source Heat Pump",
+        "Centrifugal governor", "Boiling Water into Steam", "Ground Source Heat Pump",
     ])
     page.keyboard.press("Escape")
     expect(page.locator("#dialog")).to_be_hidden()
@@ -150,12 +150,15 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     search.fill("speed control")
     expect(headings).to_have_text(["Three-Phase AC"])
     expect(titles).to_have_text(["PMSM Speed Control", "BLDC Speed Control", "Induction Motor Speed Control"])
+    search.fill("governor")
+    expect(headings).to_have_text(["Thermal Liquid"])
+    expect(titles).to_have_text(["Centrifugal governor"])
     search.fill("ヒートシンク")
     expect(headings).to_have_count(0)
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
     expect(headings).to_have_count(9)
-    expect(titles).to_have_count(25)
+    expect(titles).to_have_count(26)
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
     titles.click()
@@ -408,6 +411,23 @@ def test_thermal_liquid_example_loads_a_flow_path_through_the_tank(page):
     group = page.locator("#drawing .subsystem")
     expect(group.locator("[data-pin][data-domain=thermalLiquid]")).to_have_count(2)
     expect(group.locator("[data-pin][data-domain=thermal]")).to_have_count(1)
+
+
+def test_centrifugal_governor_connects_liquid_and_mechanism_without_controller(page, server):
+    page.click("[data-action=examples]")
+    page.fill("#example-search", "ガバナー")
+    expect(page.locator("#examples h3:visible")).to_have_text("熱液体")
+    page.locator(".thermalLiquid-examples .example-card:visible").click()
+    for domain in ("thermalLiquid", "multibody"):
+        expect(page.locator(f"#drawing .wire[data-domain={domain}]").first).to_be_attached()
+    expect(page.locator("#drawing .controller-port")).to_have_count(0)
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "governor")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    folder = server[0] / "governor"
+    assert not json.loads((folder / "diagram.json").read_bytes()).get("controller_code")
+    assert not (folder / "controller.py").exists()
 
 
 def test_ground_source_heat_pump_preserves_refrigerant_and_controller(page, server):

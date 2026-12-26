@@ -182,10 +182,11 @@ def _signals(blocks):
             relative = domain != "electrical" and domains.count(domain) == 2 and kind not in ("Mass", "Inertia")
             units = VARIABLES.get(kind, VARIABLE_UNITS[domain])
             if domains[0] in (two_phase.DOMAIN, thermal_liquid.DOMAIN):
-                if domain != domains[0]:
+                if domain == domains[0]:
+                    units = (two_phase if domain == two_phase.DOMAIN else thermal_liquid).SIGNALS[kind]
+                    relative = False
+                elif kind not in thermal_liquid.FLANGES:
                     continue  # The tank already includes its thermal port's heat flow.
-                units = (two_phase if domain == two_phase.DOMAIN else thermal_liquid).SIGNALS[kind]
-                relative = False
             elif kind in liquid.SIGNALS:
                 # The catalog includes every hydraulic port and the optional
                 # mechanical pair. Only motion is relative to the other flange.

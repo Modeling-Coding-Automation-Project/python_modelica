@@ -136,7 +136,8 @@ def test_library_order_types_and_units():
         ("Modelica.ThermalLiquid." + path, prefix) for path, prefix in [
             ("Sources.TLReservoir", "TLRes"), ("Sources.TLFlowSource", "TLFlow"),
             ("Sources.TLPump", "TLPump"), ("Basic.TLResistance", "TLR"),
-            ("Basic.TLValve", "TLValve"), ("Lines.TLPipe", "TLPipe"),
+            ("Basic.TLValve", "TLValve"), ("Basic.TLMechanicalValve", "TLThrottle"),
+            ("Basic.TLHydraulicMotor", "TLMotor"), ("Lines.TLPipe", "TLPipe"),
             ("Volumes.TLChamber", "TLTank"),
         ]
     ] + [
@@ -203,6 +204,8 @@ def test_library_order_types_and_units():
     assert units["TLRes"] == ["Pa", "K"]
     assert units["TLFlow"] == ["m³/s"] and units["TLPump"] == ["Pa"]
     assert units["TLR"] == ["Pa·s/m³"] and units["TLValve"] == ["Pa·s/m³", ""]
+    assert units["TLThrottle"] == ["Pa·s/m³", "m", "s", ""]
+    assert units["TLMotor"] == ["m³/rev", "m³/(s·Pa)", "s", ""]
     assert units["TLPipe"] == ["m", "m", "Pa·s"] and units["TLTank"] == ["m³", "s", ""]
     assert [(part["type"], p["name"], p["displayUnit"])
             for part in CATALOG for p in part["parameters"] if p["unit"] != p["displayUnit"]] == [
@@ -320,6 +323,8 @@ def test_one_port_branch_and_bends(diagram):
         "TLPump": dict(pressureRise=1e5),
         "TLResistance": dict(R=1e9),
         "TLValve": dict(R=1e9, opening=1),
+        "TLMechanicalValve": dict(R=1e9, stroke=.1, timeConstant=0, delaySteps=0),
+        "TLHydraulicMotor": dict(Dconst=2e-5, leakage=1e-12, timeConstant=0, delaySteps=0),
         "TLPipe": dict(D=.01, L=1, viscosity=.001),
         "TLChamber": dict(V=.001, timeConstant=0, delaySteps=0),
         "TPReservoir": dict(pressure=101325, specificEnthalpy=83600),
@@ -458,6 +463,12 @@ def test_pin_domains_and_initial_defaults():
             if prefix == "TLTank":
                 pins["heatPort"] = "thermal"
             initial = {"T": 293.15} if prefix in ("TLPipe", "TLTank") else {}
+            if prefix == "TLThrottle":
+                pins.update(p="translational", n="translational")
+                initial = dict(s=0, v=0, f=0)
+            if prefix == "TLMotor":
+                pins.update(p="rotational", n="rotational")
+                initial = dict(phi=0, w=0, tau=0)
         else:
             pins = {"p": "electrical"} if prefix == "GND" else {"p": "electrical", "n": "electrical"}
             initial = {"v": 0, "i": 0}
@@ -740,6 +751,7 @@ def test_invalid_controller_period(diagram, period):
     ("Motor", {"write": ["timeConstant"]}), ("Motor", {"write": ["delaySteps"]}),
     ("Cylinder", {"write": ["timeConstant"]}), ("Pump", {"write": ["delaySteps"]}),
     ("TLTank", {"write": ["delaySteps"]}), ("TPRec", {"write": ["timeConstant"]}),
+    ("TLThrottle", {"write": ["liftFraction"]}), ("TLMotor", {"write": ["timeConstant"]}),
     ("PMSM", {"write": ["id"]}), ("PMSM", {"write": ["Te"]}), ("PMSM", {"read": ["v"]}),
     ("BLDC", {"write": ["ea"]}), ("BLDC", {"read": ["vd"]}),
     ("IM", {"write": ["psiBeta"]}), ("IM", {"write": ["Te"]}), ("IM", {"read": ["iq"]}),
@@ -869,7 +881,9 @@ def test_invalid_electrical_parameter(diagram, prefix, key, value):
         validate_diagram(diagram)
 
 
-@pytest.mark.parametrize("prefix", ["Motor", "TInterface", "RInterface", "Cylinder", "Pump", "TLTank", "TPTank", "TPRec"])
+@pytest.mark.parametrize("prefix", [
+    "Motor", "TInterface", "RInterface", "Cylinder", "Pump", "TLTank", "TLThrottle", "TLMotor", "TPTank", "TPRec",
+])
 @pytest.mark.parametrize("key, value", [
     ("timeConstant", -0.1), ("timeConstant", float("inf")), ("timeConstant", True),
     ("delaySteps", -1), ("delaySteps", 0.5), ("delaySteps", True),

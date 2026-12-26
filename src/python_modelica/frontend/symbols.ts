@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import {
-  auxiliaryLeads, isCylinder, isLiquid, isPump, isThermalLiquid, isTwoPhaseFluid, liquidSymbols, liquidViewBox, pressureMark,
+  auxiliaryLeads, hasCrossPins, isCylinder, isLiquid, isPump, isThermalLiquid, isTwoPhaseFluid, liquidSymbols, liquidViewBox, pressureMark,
 } from './liquid-symbols.js';
 
 export { isLiquid, isThermalLiquid, isTwoPhaseFluid, liquidDomain } from './liquid-symbols.js';
@@ -30,6 +30,7 @@ export function fluidTransferHint(type: Kind) {
   if (!isLiquid(type)) return '';
   if (type === 'TLChamber' || type === 'TPChamber' || type === 'TPReceiverAccumulator') return 'editor.hint.fluidHeat';
   if (type === 'CylinderCushion') return 'editor.hint.fluidCushion';
+  if (type === 'TLMechanicalValve') return 'editor.hint.fluidValve';
   if (isCylinder(type)) return 'editor.hint.fluidForce';
   if (isPump(type)) return 'editor.hint.fluidTorque';
   return '';
@@ -95,7 +96,7 @@ export function hasCornerPins(type: Kind) {
 // Large symbols keep both captions clear of the leads.
 export function largeSymbolCaption(type: Kind, angle: number) {
   if (isLiquid(type)) {
-    if (isPump(type)) return 'side';
+    if (hasCrossPins(type)) return 'side';
     if (type.startsWith('V4_') || type.startsWith('V6_')) return angle % 180 ? 'center' : 'side';
     if (type.startsWith('SV6_') || isCylinder(type)) return angle % 180 ? 'side' : 'center';
   }

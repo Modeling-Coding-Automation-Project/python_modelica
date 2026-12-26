@@ -72,7 +72,7 @@ def _thermal_liquid_network(blocks, transmit):
 
     dae, outputs, laws = [], [], []
     balance = dict.fromkeys(pressure, sp.S.Zero)
-    flow = {}
+    flow, efforts = {}, {}
     for block in blocks:
         kind = block._kind
         if kind == "TLReservoir":
@@ -87,9 +87,23 @@ def _thermal_liquid_network(blocks, transmit):
         elif kind == "TLPipe":
             mu = _TLViscosity(block.T, block.viscosity)
             q = sp.pi * block.D**4 * drop / (128 * mu * block.L)
-        elif kind == "TLValve":
+        elif kind in ("TLValve", "TLMechanicalValve"):
+            if kind == "TLMechanicalValve":
+                # A balanced spool is closed by positive travel. The stops
+                # and linkage, if present, supply the mechanical reactions.
+                travel = transmit(block, block.motion[0]) / block.stroke
+                opening = sp.Piecewise((1, travel <= 0), (0, travel >= 1), (1 - travel, True))
+                outputs.append(eq(block.liftFraction, opening))
+                efforts[block.p.flow] = sp.S.Zero
+            else:
+                opening = block.opening
             # Retain the conductance during elimination, even at zero opening.
-            q = _LiquidFlow(drop, 0, 6, block.opening / block.R, 0, 0)
+            q = _LiquidFlow(drop, 0, 6, opening / block.R, 0, 0)
+        elif kind == "TLHydraulicMotor":
+            displacement = block.Dconst / (2 * sp.pi)
+            q = displacement * block.motion[1] + block.leakage * drop
+            # Through variables are positive into the component.
+            efforts[block.p.flow] = -transmit(block, displacement * drop)
         else:
             q = drop / block.R
         flow[block.A] = q
@@ -131,4 +145,4 @@ def _thermal_liquid_network(blocks, transmit):
         elif block._kind == "TLChamber":
             laws.append((block.T, block.heatPort.T))
             laws.append((transmit(block, block.Q_flow), _TLCapacity(block.T) * block.V * sp.diff(block.T, t) - heat))
-    return dae, outputs, laws
+    return dae, outputs, laws, efforts

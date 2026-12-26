@@ -14,6 +14,7 @@ const pilot = 'M0 -60V-19';
 const pump = 'M0 -60V-25M0 25V60' + circle;
 const pumpArrow = 'M-8 -12L0 -24L8 -12Z';
 const motorArrow = 'M-8 -21L0 -9L8 -21Z';
+const throttle = inlet + outlet + 'M-25 -15L25 15V-15L-25 15Z';
 const compensator = 'M-43 -11V-32H-22M-29 -39L-22 -32L-29 -25';
 const piston = 'M-40 -20H40V20H-40ZM-4 -20V20H4V-20Z';
 const chambers = 'M-30 60V20M30 60V20';
@@ -52,7 +53,9 @@ const thermalLiquidSymbols = {
   TLFlowSource: inlet + circle + outlet + flow,
   TLPump: inlet + circle + outlet + 'M7 -10L24 0L7 10ZM-22 30L-12 22M22 30L12 22M-22 30H22',
   TLResistance: 'M-60 0H-30M30 0H60M-30 -15L-12 -6H12L30 -15V15L12 6H-12L-30 15Z',
-  TLValve: inlet + outlet + 'M-25 -15L25 15V-15L-25 15ZM0 0V-21M-12 -21H12',
+  TLValve: throttle + 'M0 0V-21M-12 -21H12',
+  TLMechanicalValve: throttle,
+  TLHydraulicMotor: pump + motorArrow,
   TLPipe: 'M-60 0H-31M31 0H60M-31 -11H31V11H-31ZM-23 -16V16M23 -16V16M-14 0H14',
   TLChamber: inlet + outlet + 'M-25 -24H25V24H-25ZM-18 -9q9 -7 18 0t18 0M-12 7H12M-8 14H8',
 };
@@ -140,7 +143,11 @@ export function isLiquid(type: string): type is LiquidKind {
 
 export function isPump(type: LiquidKind) {
   return type === 'ConstantDisplacementPump' || type === 'PCLSPump' || type === 'PCLSPumpSignalControlled'
-    || type === 'HydraulicMotor' || type === 'FluidPower2MechRotConst';
+    || type === 'HydraulicMotor' || type === 'TLHydraulicMotor' || type === 'FluidPower2MechRotConst';
+}
+
+export function hasCrossPins(type: LiquidKind) {
+  return isPump(type) || type === 'TLMechanicalValve';
 }
 
 export function isCylinder(type: LiquidKind) {
@@ -155,6 +162,9 @@ export function auxiliaryLeads(type: LiquidKind, cls: string) {
   if (isPump(type) || type === 'MechanicalPumpLosses') {
     return `<path${cls} data-domain="rotational" stroke="var(--wire)" d="${inlet + outlet}"/>`;
   }
+  if (type === 'TLMechanicalValve') {
+    return `<path${cls} data-domain="translational" stroke="var(--wire)" d="M0 -60V0M-12 21H12M0 21V60"/>`;
+  }
   if (isCylinder(type) || type === 'AirChamber') {
     return `<path${cls} data-domain="translational" stroke="var(--wire)" d="M-60 0H-40M4 0H60"/>`;
   }
@@ -163,6 +173,7 @@ export function auxiliaryLeads(type: LiquidKind, cls: string) {
 
 export function liquidPin(type: LiquidKind, pin: string) {
   if (pin === 'heatPort') return { x: 0, y: -60 };
+  if (type === 'TLMechanicalValve' && (pin === 'p' || pin === 'n')) return { x: 0, y: pin === 'p' ? 60 : -60 };
   if (type === 'TPReceiverAccumulator') {
     return { x: pin.startsWith('A') ? -60 : 60, y: pin.endsWith('V') ? 20 : -20 };
   }
@@ -194,7 +205,7 @@ export function liquidViewBox(type: LiquidKind) {
   if (type === 'TLChamber' || type === 'TPChamber' || type === 'TPReceiverAccumulator') return '-66 -38 132 104';
   if (type.startsWith('SV6_')) return '-96 -78 192 144';
   if (type.startsWith('V6_') || type.startsWith('V4_')) return '-87 -78 174 166';
-  if (isPump(type)) return '-66 -66 132 132';
+  if (hasCrossPins(type)) return '-66 -66 132 132';
   if (isCylinder(type)) return '-66 -34 132 100';
   if (['ShuttleValve', 'NJunction', 'CounterbalanceValve', 'PostPCValve'].includes(type)) return '-66 -66 132 112';
   if (type === 'Tank' || type === 'OpenTank') return '-66 -68 132 72';

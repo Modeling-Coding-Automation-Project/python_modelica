@@ -1,6 +1,6 @@
 import { commentedWire, terminalKey } from './connectivity.js';
 import { t } from './i18n.js';
-import { isCylinder, isLiquid, isPump, liquidPin } from './liquid-symbols.js';
+import { hasCrossPins, isCylinder, isLiquid, liquidPin } from './liquid-symbols.js';
 import { Block, catalog, Diagram, displayQuantity, Domain, domain, Kind, labels, pinDomain, pins, Point, symbolDomain, Terminal, Wire } from './model.js';
 import {
   baseDevice, hasCornerPins, hasHeatPort, hasSplitFrame, heatDevices, isReference, isRLC, isThreePhaseMotor, largeSymbolCaption,
@@ -124,7 +124,7 @@ function valueLabel(b: Block) {
     const p = b.parameters;
     if (b.type === 'TLReservoir') return compactValue(p.pressure, 'Pa') + ' · ' + +p.temperature.toPrecision(6) + ' K';
     if (b.type === 'TLPump') return compactValue(p.pressureRise, 'Pa');
-    if (b.type === 'TLResistance') return compactValue(p.R, 'Pa·s/m³');
+    if (b.type === 'TLResistance' || b.type === 'TLMechanicalValve') return compactValue(p.R, 'Pa·s/m³');
     if (b.type === 'TPResistance') return compactValue(p.R, 'Pa·s/kg');
     if (b.type === 'TPMassFlowSource') return +p.massFlowRate.toPrecision(5) + ' kg/s';
     if ('control' in p) return 'u = ' + p.control;
@@ -344,7 +344,7 @@ function hasGateAndHeat(type: Kind) {
 function labelPosition(b: Block, label: string, value: string) {
   const caption = largeSymbolCaption(b.type, b.rotation);
   if (isLiquid(b.type) && caption) {
-    if (isPump(b.type)) return { anchor: 'start', dx: 41, nameY: 38, valueY: 59 };
+    if (hasCrossPins(b.type)) return { anchor: 'start', dx: 41, nameY: 38, valueY: 59 };
     // Keep the caption clear of the rod, work ports and optional pilot line.
     const section = b.type.startsWith('SV6_');
     const direction = isCylinder(b.type) || section ? terminalDirection(b, 'A')

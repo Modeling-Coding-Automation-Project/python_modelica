@@ -14,9 +14,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ["PYTHON_MODELICA_LANG"] = "ja"
 
-from src.python_modelica.blocks import liquid, multibody, power, two_phase
+from src.python_modelica.blocks import liquid, multibody, power
 from src.python_modelica.blocks.electrical import (
-    AC_MOTOR_STATES, CATALOG, PORT, SUBSYSTEM, electrical_model,
+    AC_MOTOR_STATES, CATALOG, FLUID_TRANSFERS, PORT, SUBSYSTEM, electrical_model,
 )
 from src.python_modelica.i18n import messages
 from src.python_modelica.simulations.results import _signals
@@ -154,7 +154,7 @@ def parameters(block):
     result = [table(["キー", "意味", "内部単位", "既定値", "設定範囲"], map(row, block["parameters"]))]
     if limits := BOUNDS.get(electrical_model(kind)):
         result.append("組み合わせの条件は " + limits + " です。")
-    if kind in liquid.BRIDGES or kind == "TLChamber" or kind in two_phase.STORAGE:
+    if kind in FLUID_TRANSFERS:
         result.append(r"式中の $\mathcal{D}(x)$ は [むだ時間と1次遅れ](../../../physical-equations.md#駆動信号のむだ時間と1次遅れ)"
                       "を順に適用した値です。両方が 0 なら入力をそのまま使います。"
                       "伝達用の `delaySteps` と `timeConstant` は Controller の Read 専用です。")

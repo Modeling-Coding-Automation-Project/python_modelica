@@ -50,14 +50,18 @@ def test_liquid_library_and_terminal_layout(page):
 def test_thermal_liquid_library_and_terminal_layout(page):
     page.fill("#search", "熱液体")
     library = page.locator("#thermal-liquid-blocks")
-    expect(page.locator("#thermal-liquid .count")).to_have_text("7")
+    expect(page.locator("#thermal-liquid .count")).to_have_text("9")
     assert library.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
         "Sources", "Basic", "Lines", "Volumes"]
     expect(library.locator("[data-type=TLChamber]")).to_have_text("混合タンク")
+    expect(library.locator("[data-type=TLMechanicalValve]")).to_have_text("機械式絞り弁")
+    expect(library.locator("[data-type=TLHydraulicMotor]")).to_have_text("液圧モーター")
     check_liquid_terminals(library)
     switch_language(page, "en")
     expect(page.locator("#thermal-liquid")).to_contain_text("Thermal Liquid")
     expect(library.locator("[data-type=TLChamber]")).to_have_text("Mixing Tank")
+    expect(library.locator("[data-type=TLMechanicalValve]")).to_have_text("Mechanically Operated Valve")
+    expect(library.locator("[data-type=TLHydraulicMotor]")).to_have_text("Hydraulic Motor")
 
 
 def test_thermal_liquid_presets_and_preview(page, place, server):
@@ -364,6 +368,9 @@ def test_liquid_limits_are_checked_before_saving(page):
         ("TLPipe", "initial=T", "-1", "temperature"),
         ("TLChamber", "initial=T", "-1", "temperature"),
         ("TLValve", "param=opening", "1.1", "fraction"),
+        ("TLMechanicalValve", "param=stroke", "0", "positive"),
+        ("TLHydraulicMotor", "param=Dconst", "0", "positive"),
+        ("TLHydraulicMotor", "param=leakage", "-0.001", "nonnegative"),
         ("CounterbalanceValve", "initial=spool", "-0.1", "fraction"),
         ("LaminarRestriction", "param=opening", "-0.1", "fraction"),
         ("SharpEdgedOrifice", "param=opening", "1.1", "fraction"),
@@ -388,10 +395,12 @@ def test_fluid_transfer_parameters(page, place, server):
         ("DoubleActingCylinder", "ピストン速度"),
         ("CylinderCushion", "絞りの開度"),
         ("HydraulicMotor", "トルク"),
+        ("TLMechanicalValve", "弁の開度"),
+        ("TLHydraulicMotor", "トルク"),
         ("TLChamber", "熱端子"),
         ("TPChamber", "熱端子"),
     ]):
-        place(kind, 150 + i % 3 * 190, 140 + i // 3 * 240)
+        place(kind, 100 + i % 4 * 160, 140 + i // 4 * 240)
         expect(page.locator("#inspector")).to_contain_text(hint)
         expect(page.locator("#inspector")).to_contain_text("1次遅れの時定数")
         for key, value in (("timeConstant", "0.01"), ("delaySteps", "2")):

@@ -47,6 +47,27 @@ def test_liquid_filters_and_pressure_flow_overlay(page, server):
     expect(page.locator(".plot-heading h3")).to_have_text("Pressure and volumetric flow rate")
 
 
+def test_thermal_liquid_mechanical_ports_and_valve_opening(page, server):
+    base, store = server
+    store.create("", "throttle", circuit("TLThrottle1", "TLMotor1"))
+    liquid = "pA qA TA HA pB qB TB HB"
+    keys = {"TLThrottle1": liquid + " liftFraction s v f", "TLMotor1": liquid + " phi w tau"}
+    columns = {f"{block}_{key}": [0, 1] for block, fields in keys.items() for key in fields.split()}
+    np.savez_compressed(store.root / "throttle/result.npz", time=[0, 1], **columns)
+    page.goto(base + "?path=throttle")
+    descriptions = page.locator("#list .signal:visible small")
+    for kind, label in [("s", "相対変位 [m]"), ("velocity", "相対速度 [m/s]"), ("f", "力 [N]"),
+                        ("phi", "相対角度 [rad]"), ("w", "相対角速度 [rad/s]"), ("tau", "トルク [N·m]"),
+                        ("liftFraction", "開度")]:
+        filter_quantity(page, kind)
+        expect(descriptions).to_have_text([label])
+    signal(page, "TLThrottle1_liftFraction").check()
+    expect(page.locator(".plot-heading h3")).to_have_text("開度")
+    page.click("#lang-toggle")
+    page.click('[data-lang="en"]')
+    expect(page.locator(".plot-heading h3")).to_have_text("Opening fraction")
+
+
 def test_thermal_liquid_example_temperature_and_distinct_energy_flows(page, server):
     base, store = server
     project = store.create("", "warming", _load_example("liquid_warming"))

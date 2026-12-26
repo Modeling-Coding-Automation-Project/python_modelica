@@ -115,7 +115,7 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             ("box_drop", "multibody"), ("double_pendulum", "multibody"), ("four_bar", "multibody"),
             ("multicopter", "multibody"), ("rotary_inverted_pendulum", "multibody"),
             ("hydraulic_lift", "isothermalLiquid"), ("excavator", "isothermalLiquid"),
-            ("liquid_warming", "thermalLiquid"),
+            ("liquid_warming", "thermalLiquid"), ("centrifugal_governor", "thermalLiquid"),
             ("water_boiling", "twoPhaseFluid"), ("ground_source_heat_pump", "twoPhaseFluid"),
         )
     }

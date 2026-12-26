@@ -24,7 +24,9 @@ from ..blocks.diode_symbolic import (
     _IdealDiodeGap, _IdealDiodePair, _InverseExp, _LimitedExp, _diode_laws, _inverse_exp, _limited_exp,
     opposed_diodes,
 )
-from ..blocks.electrical import AC_MOTOR_MEASUREMENTS, COMPONENTS, validate_diagram, validate_parameters
+from ..blocks.electrical import (
+    AC_MOTOR_MEASUREMENTS, COMPONENTS, FLUID_MECHANICAL_BRIDGES, validate_diagram, validate_parameters,
+)
 from ..blocks.igbt import igbt_current, semiconductor_gaps
 from ..blocks.liquid_flow import liquid_balance, liquid_flow, liquid_functions
 from ..blocks.liquid_symbolic import is_liquid_pressure, isolate_liquid
@@ -1047,12 +1049,13 @@ def _signal_domains(parameters, controller):
         pins = COMPONENTS[kind]["pinDomains"]
         domain = next(iter(pins.values()))
         signals = {f"{name}_{key}": domain for key in _component_keys(kind, data)}
-        if kind in isothermal.BRIDGES:
+        mechanical_bridge = kind in FLUID_MECHANICAL_BRIDGES
+        if mechanical_bridge:
             for key in ("s", "v", "f", "phi", "w", "tau"):
                 if f"{name}_{key}" in signals:
                     signals[f"{name}_{key}"] = pins["p"]
         heat_bridge = (kind == "TLChamber" or kind in two_phase.STORAGE) and data._heat_connected
-        if kind in isothermal.BRIDGES or heat_bridge:
+        if mechanical_bridge or heat_bridge:
             if getattr(data, "delaySteps", 0) or getattr(data, "timeConstant", 0):
                 bridges.update(signals)
             else:

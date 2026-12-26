@@ -254,6 +254,8 @@
 
 - [流路抵抗（Flow Resistance）](blocks/ThermalLiquid/Basic/TLResistance.md)
 - [バルブ（Valve）](blocks/ThermalLiquid/Basic/TLValve.md)
+- [機械式絞り弁（Mechanically Operated Valve）](blocks/ThermalLiquid/Basic/TLMechanicalValve.md)
+- [液圧モーター（Hydraulic Motor）](blocks/ThermalLiquid/Basic/TLHydraulicMotor.md)
 
 ### 配管
 

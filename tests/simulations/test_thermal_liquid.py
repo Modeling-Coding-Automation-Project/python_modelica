@@ -27,6 +27,48 @@ def simulate(tmp_path, diagram, **settings):
     return result.time, result.variables
 
 
+@pytest.mark.parametrize("delay", [0, 2])
+def test_balanced_throttle_limits_opening_and_transports_reverse_flow(tmp_path, delay):
+    data = circuit("TLRes1", "TLThrottle1", "TLRes2", "Vel1", "Ref1", wires=[
+        ("TLRes1.A", "TLThrottle1.A"), ("TLThrottle1.B", "TLRes2.A"),
+        ("TLThrottle1.p", "Vel1.p"), ("TLThrottle1.n", "Ref1.p"), ("Vel1.n", "Ref1.p")])
+    low, valve, high, drive, _ = data["blocks"]
+    low["parameters"]["pressure"] = 0
+    high["parameters"]["temperature"] = 330
+    valve["parameters"].update(stroke=.05, delaySteps=delay)
+    drive["parameters"]["v0"] = 1
+    t, y = simulate(tmp_path, data)
+    opening = np.clip(1 - (t - .01*delay)/.05, 0, 1)
+    assert_allclose(y["TLThrottle1_s"], t, atol=1e-14)
+    assert_allclose(y["TLThrottle1_f"], 0)
+    assert_allclose(y["TLThrottle1_liftFraction"], opening, atol=1e-14)
+    assert_allclose(y["TLThrottle1_qA"], -1e-4*opening, atol=1e-16)
+    assert_allclose(y["TLThrottle1_qB"], -y["TLThrottle1_qA"])
+    assert_allclose(y["TLRes1_TA"][opening > .01], 330)
+
+
+@pytest.mark.parametrize("delay, lag", [(0, 0), (2, .04)])
+def test_hydraulic_motor_power_and_torque_transfer(tmp_path, delay, lag):
+    data = circuit("TLRes1", "TLMotor1", "TLRes2", "Omega1", "RRef1", wires=[
+        ("TLRes1.A", "TLMotor1.A"), ("TLMotor1.B", "TLRes2.A"),
+        ("TLMotor1.p", "Omega1.p"), ("TLMotor1.n", "RRef1.p"), ("Omega1.n", "RRef1.p")])
+    supply, motor, outlet, drive, _ = data["blocks"]
+    supply["parameters"]["pressure"] = 3e5
+    outlet["parameters"]["pressure"] = 1e5
+    motor["parameters"].update(Dconst=2e-5, leakage=1e-11, delaySteps=delay, timeConstant=lag)
+    drive["parameters"]["w0"] = 20*pi
+    t, y = simulate(tmp_path, data)
+    torque = y["TLMotor1_tau"]
+    gain = -np.expm1(-np.maximum(t-.01*delay, 0)/lag) if lag else 1
+    assert_allclose(torque, -gain*2e5*2e-5/(2*pi))
+    assert_allclose(y["Omega1_tau"], -torque)
+    assert_allclose(y["TLMotor1_qA"], 10*2e-5 + 2e5*1e-11)
+    assert_allclose(y["TLMotor1_qB"], -y["TLMotor1_qA"])
+    if not delay:
+        # Hydraulic power less output shaft power equals the leakage loss.
+        assert_allclose(2e5*y["TLMotor1_qA"] + torque*y["TLMotor1_w"], 1e-11*(2e5)**2)
+
+
 @pytest.mark.parametrize("direction", [1, -1])
 def test_laminar_pipe_transports_upstream_water(tmp_path, direction):
     data = circuit("TLRes1", "TLPipe1", "TLRes2", wires=[

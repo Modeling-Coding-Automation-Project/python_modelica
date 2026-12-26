@@ -159,6 +159,11 @@ $$
 
 [熱液体の部品](../guides/thermal-liquid.md)では、同じ接続点でゲージ圧を共有し、部品への体積流量 $q$ の和を 0 とします。流路抵抗は $q_A=(p_A-p_B)/R$、バルブはその流量に開度を掛けます。配管には円管の層流抵抗 $R=128\mu L/(\pi D^4)$ を使います。
 
+[遠心力ガバナー](../guides/thermal-liquid.md#遠心力ガバナー)では、機械端子を持つ 2 つの部品で流量と運動を結びます。各部品の圧力差を $\Delta p=p_A-p_B$、[むだ時間と1次遅れ](#駆動信号のむだ時間と1次遅れ)を $\mathcal{D}$ とします。
+
+- [機械式絞り弁](blocks/ThermalLiquid/Basic/TLMechanicalValve.md)では、弁棒の相対変位 $s$ と全閉ストローク $S$ から開度 $u=\min(1,\max(0,1-\mathcal{D}(s)/S))$ を求め、$q_A=-q_B=u\Delta p/R$ とします。弁棒にかかる液圧の力は釣り合い、$f=0$ です。
+- [液圧モーター](blocks/ThermalLiquid/Basic/TLHydraulicMotor.md)では、1 rad あたりの押しのけ容積 $d$、軸の相対角速度 $\omega$、内部漏れ係数 $C$ から $q_A=-q_B=d\omega+C\Delta p$ を求めます。軸からモーターに入るトルクは $\tau=-\mathcal{D}(d\Delta p)$ です。
+
 温度は、[Modelica.Fluid の端子](../../appendix/ModelicaStandardLibrary/Modelica/Fluid/Interfaces.mo)と[容積の熱収支](../../appendix/ModelicaStandardLibrary/Modelica/Fluid/Vessels.mo)に沿って流れの向きで決めます。[OpenModelica の actualStream の例](../../appendix/OpenModelica/testsuite/flattening/modelica/streams/ActualStreamMul1.mo)と同様に、流入時は上流から来る液体の温度、流出時は部品が送り出す液体の温度を使います。
 
 [液体と濃度](../guides/thermal-liquid.md#液体の選択)を選ぶと、温度 $T$ における体積熱容量 $C_v(T)$ [J/(m³·K)] と、0 ℃ を基準にした単位体積あたりの顕熱 $E(T)$ [J/m³] を次のように求めます。$c_p$ は質量あたりの定圧比熱です。

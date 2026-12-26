@@ -47,8 +47,10 @@ AC_MOTOR_MEASUREMENTS = {
 }
 HARD_STOPS = ("TranslationalHardStop", "RotationalHardStop")
 DISPLAY_UNITS = {"rad": "deg", "rad/s": "deg/s"}
-_FLUID_TRANSFERS = {*liquid.BRIDGES, "TLChamber", *two_phase.STORAGE}
-_DRIVES = {"DCMotor", *multibody.INTERFACES, *_FLUID_TRANSFERS}
+FLUID_FLANGES = liquid.FLANGES | thermal_liquid.FLANGES
+FLUID_MECHANICAL_BRIDGES = {*liquid.BRIDGES, *thermal_liquid.FLANGES}
+FLUID_TRANSFERS = {*FLUID_MECHANICAL_BRIDGES, "TLChamber", *two_phase.STORAGE}
+_DRIVES = {"DCMotor", *multibody.INTERFACES, *FLUID_TRANSFERS}
 _DELAY_KEYS = {"timeConstant", "delaySteps"}
 
 
@@ -75,8 +77,8 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
     if kind == "PropellerForce":
         domain = "rotational"  # Input flanges, independent of the library category.
     domains = dict.fromkeys(pins, domain)
-    if kind in liquid.FLANGES:
-        domains.update(p=liquid.FLANGES[kind], n=liquid.FLANGES[kind])
+    if kind in FLUID_FLANGES:
+        domains.update(p=FLUID_FLANGES[kind], n=FLUID_FLANGES[kind])
     if kind == "DCMotor":
         domains.update(flange="rotational", support="rotational")
     elif kind == "StepperMotor":
@@ -97,6 +99,8 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         initial = {"T": 293.15} if kind in thermal_liquid.STORAGE else {}
         if kind == "TLChamber":
             domains["heatPort"] = "thermal"
+        elif kind in thermal_liquid.FLANGES:
+            initial = dict.fromkeys(VARIABLE_UNITS[domains["p"]], 0)
     elif domain == liquid.DOMAIN:
         initial = liquid.INITIAL[kind].copy()
     elif kind in THREE_PHASE_ROUTING or kind in power.MEASUREMENTS:
@@ -120,7 +124,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
     fields = [_parameter(label_group, *parameter) for parameter in parameters]
     if kind in _DRIVES:
         # Use a separate label from valve spool dynamics. tau denotes torque.
-        transfer = "FluidTransfer" if kind in _FLUID_TRANSFERS else kind
+        transfer = "FluidTransfer" if kind in FLUID_TRANSFERS else kind
         fields.extend((
             _parameter(transfer, "timeConstant", "s", 0, "nonnegative"),
             _parameter(transfer, "delaySteps", "", 0, "delaySteps"),

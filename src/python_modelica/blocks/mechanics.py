@@ -2,8 +2,7 @@
 
 from collections import Counter, defaultdict
 
-from .electrical import AC_MOTOR_STATES
-from .liquid import FLANGES
+from .electrical import AC_MOTOR_STATES, FLUID_FLANGES
 from .multibody import INTERFACES
 
 
@@ -38,7 +37,7 @@ def plan_motions(parts):
     terminals = Counter(node for part in parts for node in part["pins"].values())
     for part in parts:
         kind, pins = part["type"], part["pins"]
-        domain = FLANGES.get(kind, part["domain"])
+        domain = FLUID_FLANGES.get(kind, part["domain"])
         fields = ("s", "v", "f") if domain == "translational" else ("phi", "w", "tau")
         part["position"], part["speed"], part["effort"] = fields
         part["rigid"] = kind in ("Mass", "Inertia")
@@ -51,7 +50,7 @@ def plan_motions(parts):
             edges.append((1, shaft, support, part))
             continue
         p, n = pins["p"], pins.get("n")
-        if kind in FLANGES and terminals[n] == 1:
+        if kind in FLUID_FLANGES and terminals[n] == 1:
             connect(n, origin)
             part["implicit_reference"] = n
         if kind == "PropellerForce":
