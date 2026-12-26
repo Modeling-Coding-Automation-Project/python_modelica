@@ -1,5 +1,10 @@
 {
+  "server.coreMode": {"ja": "{name} の磁化特性を 0、1、2 のいずれかで指定してください。", "en": "Select core mode 0, 1 or 2 for {name}."},
+  "server.coreInductances": {"ja": "{name} の飽和インダクタンス Lsat は未飽和インダクタンス L 以下にしてください。", "en": "Set saturated inductance Lsat at or below unsaturated inductance L for {name}."},
+  "server.coreTable": {"ja": "{name} の {x} と {y} は同じ点数の単調増加する配列にしてください。原点から始めるか、正負両方の値を含め、2 点以上指定してください。", "en": "Use strictly increasing arrays of equal length for {name}.{x} and {y}. Include at least two points starting at the origin or spanning both signs."},
   "server.batteryCutoff": {"ja": "電池セルのSOCが放電停止値に達したため、シミュレーションを終了しました。", "en": "Simulation stopped because a cell reached its discharge cutoff SOC."},
+  "server.batteryAxis": {"ja": "{name} の {key} には昇順で重複のない数値を2点以上指定してください。SOC は 0～1、温度は 0 K 以上です。", "en": "Enter at least two strictly increasing values for {name}.{key}. SOC must be between 0 and 1 and temperature at least 0 K."},
+  "server.batteryDimensions": {"ja": "{name} の {key} は温度軸とSOC軸に合わせて {rows} 行 {columns} 列の配列にしてください。", "en": "Enter {name}.{key} as an array with {rows} temperature rows and {columns} SOC columns."},
   "server.isothermalLiquidSettings": {"ja": "等温液体の設定が正しくありません。", "en": "Invalid isothermal liquid settings."},
   "server.isothermalLiquidFraction": {"ja": "等温液体の濃度", "en": "isothermal liquid concentration"},
   "server.isothermalLiquidPositive": {"ja": "等温液体の {key} は正の値を指定してください。", "en": "Set isothermal liquid {key} to a positive value."},

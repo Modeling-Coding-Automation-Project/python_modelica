@@ -16,9 +16,8 @@ from sympy.core.function import AppliedUndef
 from sympy.printing.numpy import NumPyPrinter
 from sympy.solvers.solveset import NonlinearError
 
-from ..blocks import power, thermal_liquid, two_phase
+from ..blocks import battery, power, thermal_liquid, two_phase
 from ..blocks import liquid as isothermal
-from ..blocks.battery import coefficient as battery_coefficient
 from ..blocks.two_phase_flow import two_phase_functions
 from ..blocks.diode import ideal_diode_gap, ideal_diode_pair, zener_current
 from ..blocks.diode_symbolic import (
@@ -28,7 +27,8 @@ from ..blocks.diode_symbolic import (
 from ..blocks.electrical import (
     AC_MOTOR_MEASUREMENTS, COMPONENTS, FLUID_MECHANICAL_BRIDGES, validate_diagram, validate_parameters,
 )
-from ..blocks.igbt import igbt_current, semiconductor_gaps
+from ..blocks.fet import fet_current, gate_junction
+from ..blocks.igbt import fet_gaps, igbt_current, semiconductor_gaps
 from ..blocks.liquid_flow import liquid_balance, liquid_flow, liquid_functions
 from ..blocks.liquid_symbolic import is_liquid_pressure, isolate_liquid
 from ..blocks.thyristor import thyristor_current, thyristor_gate, thyristor_rate
@@ -60,6 +60,10 @@ class NonExplicitSystemError(ValueError):
 
 class _SwitchingGaps(sp.Function):
     """Values of i - v in coupled semiconductor branches."""
+
+
+class _FetGaps(sp.Function):
+    """Semiconductor balance with a second independent voltage per channel."""
 
 
 class _GapAt(sp.Function):
@@ -228,11 +232,13 @@ def _parameter_values(parameters, settings):
             for key in (*power.MEASUREMENTS[kind], *power.line_internals(kind, data.sections)):
                 initial[f"{name}_{key}"] = 0.
         for key, value in part.items():
+            if isinstance(value, (tuple, list)):  # Validated tables are not scalar parameters.
+                continue
             values[sp.Symbol(f"{name}_{key}", real=True)] = sp.Rational(str(value))
     return values, initial
 
 
-_SWITCHES = ("_IGBTCurrent", "_ThyristorCurrent", "_ThyristorGate", "_ZenerCurrent")
+_SWITCHES = ("_IGBTCurrent", "_ThyristorCurrent", "_ThyristorGate", "_ZenerCurrent", "_GateJunction", "_FetCurrent")
 
 
 def _switching_gaps(gaps, devices, solution, free):
@@ -240,7 +246,7 @@ def _switching_gaps(gaps, devices, solution, free):
     if devices:
         # The IGBT drive and SCR state must be independent of the active
         # segments. The SCR gate junction has its own row in the balance.
-        switches = []
+        switches, gate_rows = [], []
         counts = [0] * len(_SWITCHES)
         for op in devices:
             mode = _SWITCHES.index(op.func.__name__)
@@ -249,6 +255,11 @@ def _switching_gaps(gaps, devices, solution, free):
             if op.func.__name__ == "_IGBTCurrent":
                 gate, threshold, leakage = parameters
                 parameters = [gate - threshold, leakage]
+            elif op.func.__name__ == "_FetCurrent":
+                # Source degeneration or a finite gate resistor feeds the
+                # instantaneous branch currents back into Vgs = C*d + e.
+                gate = parameters.pop(0).xreplace(devices).xreplace(solution)
+                gate_rows.append(gate)
             for param in parameters:
                 drive = param.xreplace(solution)
                 if drive.has(*free):
@@ -256,7 +267,16 @@ def _switching_gaps(gaps, devices, solution, free):
                 switches.append(drive)
         # x = A*d + b. The second argument is y = d - x for each device.
         matrix, rhs = sp.linear_eq_to_matrix([x.xreplace(solution) for x, _ in gaps.values()], list(gaps))
-        shared = _SwitchingGaps(*counts, len(gaps), *switches, *matrix.row_join(-rhs))
+        if any(counts[4:]):
+            if gate_rows:
+                try:
+                    coefficients, constant = sp.linear_eq_to_matrix(gate_rows, list(gaps))
+                except NonlinearError as exc:
+                    raise NonExplicitSystemError(tr("server.nonlinearConstraints")) from exc
+                switches.extend(coefficients.row_join(-constant))
+            shared = _FetGaps(*counts, len(gaps), *switches, *matrix.row_join(-rhs))
+        else:
+            shared = _SwitchingGaps(*counts[:4], len(gaps), *switches, *matrix.row_join(-rhs))
         return {d: _GapAt(shared, j) for j, d in enumerate(gaps)}
 
     # Solve independent diodes and pairs such as a center-tapped rectifier.
@@ -648,6 +668,13 @@ def _battery_cells(parameters):
     return {name: data.socMin for name, _, kind, data in _parameter_fields(parameters) if kind == "BatteryCell"}
 
 
+def _battery_tables(parameters):
+    # Parameter fields follow the depth-first physical block order used by
+    # diagram_to_sympy_physical, including separate library instances.
+    return battery.table_pool(vars(data) for _, _, kind, data in _parameter_fields(parameters)
+                              if kind == "BatteryCell")
+
+
 def _compile(equations, parameters, ports, motors, settings):
     values, initial = _parameter_values(parameters, settings)
     states, rates, outputs, start, _, drives, _ = _explicit(equations, values, initial, ports=ports, motors=motors)
@@ -657,9 +684,9 @@ def _compile(equations, parameters, ports, motors, settings):
     # Give CSE plain symbols, including where a state appears in several outputs.
     inputs = {state: sp.Dummy(real=True) for state in (*states, *drives, *ports, *_motor_inputs(motors))}
     modules = [{"_Pulse": pulse_level, "_Triangle": triangle_level, "_ComparatorInput": comparator_input,
-                "_BatteryProperty": battery_coefficient,
                 "_LiquidFlow": liquid_flow, "_LiquidBalance": liquid_balance, "_LiquidAt": getitem,
                 "_IGBTCurrent": igbt_current, "_SwitchingGaps": semiconductor_gaps, "_GapAt": getitem,
+                "_FetCurrent": fet_current, "_GateJunction": gate_junction, "_FetGaps": fet_gaps,
                 "_ZenerCurrent": zener_current,
                 "_ThyristorCurrent": thyristor_current, "_ThyristorGate": thyristor_gate,
                 "_ThyristorRate": thyristor_rate,
@@ -667,6 +694,9 @@ def _compile(equations, parameters, ports, motors, settings):
                 "_IdealDiodeGap": ideal_diode_gap, "_IdealDiodePair": ideal_diode_pair,
                 "_RadiationTemperatures": radiation_temperatures, "_TemperatureAt": getitem}, "numpy"]
 
+    tables, indices = _battery_tables(parameters)
+    if tables:
+        modules[0]["_BatteryProperty"] = battery.make_lookup(tables, indices)
     pressures = _liquid_pressures(parameters)
     fluid = None
     if pressures:
@@ -868,7 +898,7 @@ def _member(name: str, members: dict) -> str:
 
 
 def _component_keys(kind, data):
-    keys = [f.name for f in fields(data)]
+    keys = [f.name for f in fields(data) if not isinstance(getattr(data, f.name), (tuple, list))]
     if kind in ("Mass", "Inertia"):
         keys.append("load")  # Effort at p, distinct from the body's net load
     if kind == "DCMotor":
@@ -981,6 +1011,7 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
         "_LiquidBulk": "isothermal_liquid.bulk_modulus",
         "_ComparatorInput": "comparator_input",
         "_IGBTCurrent": "igbt_current", "_SwitchingGaps": "semiconductor_gaps",
+        "_FetCurrent": "fet_current", "_GateJunction": "gate_junction", "_FetGaps": "fet_gaps",
         "_ZenerCurrent": "zener_current",
         "_ThyristorCurrent": "thyristor_current", "_ThyristorGate": "thyristor_gate",
         "_ThyristorRate": "thyristor_rate",
@@ -990,7 +1021,7 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
     }
     if cpp is not None:
         functions.update(_TPNetwork="self._cpp_two_phase", _TLStreams="self._cpp_streams",
-                         _LiquidBalance="self._cpp_liquid", _SwitchingGaps="self._cpp_gaps",
+                         _LiquidBalance="self._cpp_liquid", _SwitchingGaps="self._cpp_gaps", _FetGaps="self._cpp_fets",
                          _RadiationTemperatures="self._cpp_radiation")
     printer = NumPyPrinter({"user_functions": functions})
 
@@ -1378,7 +1409,9 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         pulse_outputs="_Pulse" in output_pulses, comparator_input="_ComparatorInput" in output_pulses,
         triangle_outputs="_Triangle" in output_pulses,
         battery_cells=tuple(_battery_cells(model.parameters)),
+        battery_tables=_battery_tables(model.parameters),
         thyristor="_ThyristorRate" in functions, igbt="_IGBTCurrent" in functions,
+        fet=bool({"_FetCurrent", "_GateJunction"} & functions), fet_balance="_FetGaps" in functions,
         switching="_SwitchingGaps" in functions,
         namespaces=namespaces, components=components,
         parameters=[(_member(p.name, paths), int(value) if p.name.endswith("_delaySteps") else float(value))

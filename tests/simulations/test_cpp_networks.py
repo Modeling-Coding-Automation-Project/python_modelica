@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 import sympy as sp
 
-from src.python_modelica.blocks.igbt import semiconductor_gaps
+from src.python_modelica.blocks.igbt import fet_gaps, semiconductor_gaps
 from src.python_modelica.blocks.liquid_flow import liquid_balance
 from src.python_modelica.blocks.liquid_symbolic import _LiquidBalance
 from src.python_modelica.blocks.radiation import radiation_temperatures
@@ -19,7 +19,7 @@ from src.python_modelica.simulations.cpp import MatrixProgram
 from src.python_modelica.simulations.cpp_networks import network_masks, network_products
 from src.python_modelica.simulations.simulator import rk4
 from src.python_modelica.simulations.solver import (
-    _NETWORK, _GapAt, _StepCoefficient, _SwitchingGaps, _numpy_code, _pattern, _rate_matrix,
+    _NETWORK, _FetGaps, _GapAt, _StepCoefficient, _SwitchingGaps, _numpy_code, _pattern, _rate_matrix,
 )
 
 
@@ -153,6 +153,15 @@ def test_switches_liquid_and_radiation_share_a_solver_by_size():
     assert check_matrices(radiation, radiation_temperatures, x, [330, 350]) == {2: upper}
     nested = sp.Function("_LiquidAt")(liquid, 0)
     assert network_masks([switches, nested, radiation]) == {2: [[True, True], [True, True]]}
+
+
+def test_gate_feedback_adds_a_channel_coupling_to_the_cpp_solve():
+    x = sp.Symbol("x")
+    # The only off-diagonal entry comes from Vgs of the second FET.
+    channels = _FetGaps(0, 0, 0, 0, 0, 2, 2, 1, -2, .001, 0, 1, -2, .001, 0,
+                        0, 0, x, .1, 0, 0, .1, 0, -1, 0, .1, -1)
+    assert network_products([channels])["gates_2_2"] == [[False, False], [True, False]]
+    assert check_matrices(channels, fet_gaps, x, [-3., 1.]) == {2: [[True, False], [True, True]]}
 
 
 def test_thermal_liquid_flow_reversal_and_storage():

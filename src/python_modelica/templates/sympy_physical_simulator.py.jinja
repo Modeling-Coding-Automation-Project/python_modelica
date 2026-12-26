@@ -24,8 +24,16 @@ from src.python_modelica.simulations.pulse import comparator_input
 {% if igbt %}
 from src.python_modelica.blocks.igbt import igbt_current
 {% endif %}
+{% if fet %}
+from src.python_modelica.blocks.fet import fet_current, gate_junction
+{% endif %}
+{% if fet_balance %}
+from src.python_modelica.blocks.igbt import fet_gaps
+{% endif %}
 {% if battery_cells %}
-from src.python_modelica.blocks.battery import coefficient as battery_coefficient
+from src.python_modelica.blocks.battery import make_lookup
+
+battery_coefficient = make_lookup(*{{ battery_tables }})
 {% endif %}
 {% if switching %}
 from src.python_modelica.blocks.igbt import semiconductor_gaps
@@ -196,6 +204,9 @@ class SympyPhysicalSimulator(PhysicalSimulator):
             response={{ cpp_response }}, products={{ cpp_products }}, rk4={{ cpp_rk4 }})
 {% if switching %}
         self._cpp_gaps = partial(semiconductor_gaps, solve=self._cpp.solve, products=self._cpp)
+{% endif %}
+{% if fet_balance %}
+        self._cpp_fets = partial(fet_gaps, solve=self._cpp.solve, products=self._cpp)
 {% endif %}
 {% if liquid or liquid_pressures %}
         self._cpp_liquid = partial(liquid_balance, solve=self._cpp.solve, products=self._cpp)

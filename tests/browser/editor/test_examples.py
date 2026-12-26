@@ -6,7 +6,9 @@ from textwrap import indent
 import numpy as np
 import pytest
 
+from src.python_modelica.blocks.electrical import physical_blocks
 from src.python_modelica.editor import Editor
+from src.python_modelica.libraries import read_diagrams
 from src.python_modelica.meshes import mesh_blocks
 from src.python_modelica.projects import ProjectStore
 from src.python_modelica.simulations.settings import DEFAULT_SETTINGS
@@ -196,6 +198,38 @@ def test_example_search_resets_the_scrolled_row_and_recalculates_arrows(page):
     expect(row.locator("[data-slide=previous]")).to_be_hidden()
 
 
+@pytest.mark.parametrize("width, slots, step", [(1600, 5, 4), (1280, 4, 4), (840, 3, 3), (640, 2, 2)])
+def test_example_arrows_slide_up_to_four_cards_and_align_with_each_end(page, width, slots, step):
+    page.set_viewport_size({"width": width, "height": 800})
+    page.emulate_media(reduced_motion="reduce")
+    # Combine two categories so even the widest row needs multiple clicks.
+    page.evaluate("""async () => {
+        const {config} = await import('/static/build/model.js');
+        for (const example of Object.values(config.examples)) {
+            if (example.domain === 'threePhase') example.domain = 'electrical';
+        }
+    }""")
+    page.click("[data-action=examples]")
+    row = page.locator(".electrical-examples")
+    cards = row.locator("[data-example]")
+    strip = row.locator(".example-strip").bounding_box()
+    previous = row.locator("[data-slide=previous]")
+    following = row.locator("[data-slide=next]")
+    end = cards.count() - slots
+    for start in range(0, end, step):
+        following.click()
+        first = cards.nth(min(start + step, end)).bounding_box()
+        assert first["x"] == pytest.approx(strip["x"], abs=1)
+    expect(following).to_be_hidden()
+    last = cards.last.bounding_box()
+    assert last["x"] + last["width"] == pytest.approx(strip["x"] + strip["width"], abs=1)
+    for start in range(end, 0, -step):
+        previous.click()
+        first = cards.nth(max(start - step, 0)).bounding_box()
+        assert first["x"] == pytest.approx(strip["x"], abs=1)
+    expect(previous).to_be_hidden()
+
+
 def test_example_arrows_slide_only_when_the_row_overflows(page):
     page.click("[data-action=examples]")
     row = page.locator(".multibody-examples")
@@ -355,6 +389,18 @@ def test_battery_pack_example_saves_shared_modules_and_cells(page, server):
     expect(page.locator("[data-initial=soc]")).to_have_value("0.78")
     expect(page.locator("[data-initial=T]")).to_have_value("288.15")
     expect(page.locator("#drawing [data-pin=heatPort]")).to_have_attribute("data-domain", "thermal")
+
+    page.click("#edit-battery-tables")
+    resistance = page.locator("#battery-tables [data-param=R0Table]")
+    table = json.loads(resistance.input_value())
+    table[0][0] = 0.02
+    resistance.fill(json.dumps(table))
+    page.click("#battery-apply")
+    page.keyboard.press("Control+s")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    cells = [b for b in physical_blocks(read_diagrams(folder)[0]) if b["type"] == "BatteryCell"]
+    assert len(cells) == 96
+    assert all(cell["parameters"]["R0Table"] == table for cell in cells)
 
 
 def test_matrix_converter_example_saves_one_shared_switch_library(page, server):

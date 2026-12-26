@@ -88,8 +88,8 @@ def test_transformer_windings_center_tap_and_waveforms(page, server, place):
     secondary_ground = place("Ground", 435, 430)
 
     page.fill("#search", "transformer")
-    tile = page.locator("#blocks .tile:visible")
-    expect(tile).to_have_text("変圧器")
+    expect(page.locator("#blocks .tile:visible")).to_have_text(["変圧器", "非線形変圧器"])
+    tile = page.locator("#blocks .tile[data-type=Transformer]")
     expect(tile.locator(".preview .pin")).to_have_count(5)
     expect(tile.locator(".preview circle")).to_have_count(2)  # Polarity dots
     transformer = place("Transformer", 320, 230)
@@ -924,6 +924,117 @@ def test_semiconductor_heat_port(page, place, kind, pins, value, heat_offset):
     start = wire.get_attribute("points").split()[0]
     page.keyboard.press("r")
     assert wire.get_attribute("points").split()[0] != start
+
+
+def test_battery_lookup_tables(page, place, server):
+    place("BatteryCell", 210, 190)
+    button = page.locator("#edit-battery-tables")
+    expect(button).to_contain_text("ルックアップテーブル")
+    expect(page.locator("[data-read$=Table], [data-write$=Table]")).to_have_count(0)
+    expect(page.locator("[data-write=capacity]")).to_have_count(1)
+    button.click()
+    expect(page.locator("#battery-tables textarea")).to_have_count(6)
+
+    def field(key):
+        return page.locator(f"#battery-tables [data-param={key}]")
+
+    reference = json.loads(field("EmTable").input_value())
+    assert np.shape(reference) == (3, 10)
+    field("socTable").fill("[0, 1.2]")
+    page.click("#battery-apply")
+    expect(page.locator("#battery-error")).to_contain_text("0 から 1")
+    for key, bad, valid in [
+        ("socTable", "[0, 0.5, 0.5]", "[0., .5, 1.0,]"),
+        ("temperatureTable", "[-1, 300]", "[+280., 3.0e2]"),
+        ("EmTable", "[[3, 3.5], [3.2, 3.7, 4.2]]", "[[3.0, 3.5, 4.0],\n [3.2, 3.7, 4.2]]"),
+        ("R0Table", "[[0, 1, 2], [1, 2, 3]]", "[[1.e-3, .002, .003], [.002, .003, .004]]"),
+        ("R1Table", "[[1, 1, 1], [1, 1, 1e999]]", "[[.01, .02, .03], [.02, .03, .04]]"),
+        ("tauTable", "[[1, 2, 3], [4, 5, '6']]", "[[1, 2, 3], [4, 5, 6]]"),
+    ]:
+        field(key).fill(bad)
+        page.click("#battery-apply")
+        expect(page.locator("#battery-error")).to_contain_text(key)
+        expect(field(key)).to_be_focused()
+        field(key).fill(valid)
+    page.click("#battery-apply")
+    expect(page.locator("#dialog")).not_to_be_visible()
+    page.keyboard.press("Control+z")
+    button.click()
+    assert json.loads(field("EmTable").input_value()) == reference
+    field("socTable").fill("[0, 1]")
+    page.click("#battery-cancel")
+    page.keyboard.press("Control+y")
+    page.keyboard.press("Control+d")
+    button.click()
+    page.click("#battery-reset")
+    page.click("#battery-apply")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "cell-tables")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    saved = json.loads((server[0] / "cell-tables/diagram.json").read_bytes())
+    first, second = [block["parameters"] for block in saved["blocks"]]
+    assert first["socTable"] == [0, 0.5, 1] and first["temperatureTable"] == [280, 300]
+    assert first["R0Table"][0] == [0.001, 0.002, 0.003]
+    assert first["EmTable"] == [[3, 3.5, 4], [3.2, 3.7, 4.2]]
+    assert second["EmTable"] == reference
+
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="cell-tables").click()
+    page.click("#submit")
+    switch_language(page, "en")
+    page.locator("#canvas .block-name", has_text="Cell1").click()
+    expect(button).to_contain_text("Edit lookup tables")
+    button.click()
+    assert json.loads(field("tauTable").input_value()) == [[1, 2, 3], [4, 5, 6]]
+
+
+def test_battery_lookup_preview_interpolates_without_changing_initial_values(page, place):
+    place("BatteryCell", 210, 190)
+    page.click("#edit-battery-tables")
+    chart, value = page.locator("#battery-chart"), page.locator("#battery-value")
+    expect(chart.locator("polyline")).to_have_count(3)
+    expect(page.locator("#battery-title")).to_have_text("開回路電圧 Em [V]")
+    expect(page.locator("#battery-charge")).to_have_value("0.78")
+    expect(page.locator("#battery-temperature")).to_have_value("288.15")
+    for key, unit in [("R0", "Ω"), ("R1", "Ω"), ("tau", "s")]:
+        page.click(f"[data-curve={key}Table]")
+        expect(value).to_contain_text(unit)
+    page.fill("#battery-tables [data-param=socTable]", "[.1, .4, 1]")
+    expect(chart).to_be_hidden()
+    expect(page.locator("#battery-message")).to_contain_text("tauTable")
+    page.fill("#battery-tables [data-param=temperatureTable]", "[280, 300]")
+    # Preview this matrix as soon as it fits the new axes, even while the other tables are invalid.
+    voltage = page.locator("#battery-tables [data-param=EmTable]")
+    voltage.fill("[[3, 3.3, 4.2], [3.4, 3.7, 4.6]]")
+    expect(chart).to_be_visible()
+    expect(chart.locator("polyline")).to_have_count(2)
+    expect(page.locator("#battery-legend span")).to_have_text(["280 K", "300 K"])
+    expect(page.locator("[data-curve=EmTable]")).to_have_attribute("aria-pressed", "true")
+    page.fill("#battery-charge", "0.25")
+    page.fill("#battery-temperature", "290")
+    expect(value).to_have_text("3.35 V")
+    voltage.fill("[[3, 3.3, 4.2], [3.4, 3.9, 4.6]]")
+    expect(value).to_have_text("3.4 V")
+    page.fill("#battery-temperature", "350")
+    page.fill("#battery-charge", "0")
+    expect(value).to_have_text("3.4 V")  # Both axes clamp to the nearest edge.
+    page.fill("#battery-charge", "")
+    expect(chart.locator(".lookup-marker circle")).to_have_count(0)
+    plot = chart.locator("rect").bounding_box()
+    page.mouse.move(plot["x"] + .5 * plot["width"], plot["y"] + .5 * plot["height"])
+    page.mouse.down()
+    expect(chart.locator(".lookup-marker circle")).to_have_count(1)
+    assert float(page.input_value("#battery-charge")) == pytest.approx(.5, abs=.01)
+    page.mouse.move(plot["x"] + .8 * plot["width"], plot["y"] + .5 * plot["height"])
+    page.mouse.up()
+    assert float(page.input_value("#battery-charge")) == pytest.approx(.8, abs=.01)
+    page.click("#battery-reset")
+    expect(chart.locator("polyline")).to_have_count(3)
+    page.click("#battery-apply")
+    expect(page.locator("#inspector [data-initial=soc]")).to_have_value("0.78")
+    expect(page.locator("#inspector [data-initial=T]")).to_have_value("288.15")
 
 
 def test_battery_cell_states_and_waveforms(page, place):

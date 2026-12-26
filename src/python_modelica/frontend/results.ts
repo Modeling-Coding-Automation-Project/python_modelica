@@ -1,7 +1,8 @@
 import { t } from './i18n.js';
 import { quaternionKeys } from './attitude-math.js';
 import {
-  baseDevice, isThermalLiquid, isThreePhaseMotor, isThreePhasePower, isTwoPhaseFluid, Kind, parameterKey, signalLabel,
+  baseDevice, isThermalLiquid, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
+  isTwoPhaseFluid, Kind, parameterKey, signalLabel,
 } from './symbols.js';
 
 // Group variables by SI unit because their symbols can overlap (e.g. v).
@@ -55,7 +56,8 @@ export function traces(signal: Signal): Signal[] {
 export const nameOf = (s: Signal) => s.block + '.' + s.quantity;
 export const withUnit = (label: string, unit: string) => unit ? label + ' [' + unit + ']' : label;
 export function hasNamedSignals(s: Signal) {
-  return s.internal || s.type === 'Transformer' || baseDevice(s.type) === 'Thyristor' || s.type === 'ContactForce'
+  return s.internal || isTransformer(s.type) || isTransistor(s.type) || baseDevice(s.type) === 'Thyristor'
+    || s.type === 'ContactForce'
     || (!s.parameter && quantities[s.unit].domain === 'isothermalLiquid')
     || isThermalLiquid(s.type) || isTwoPhaseFluid(s.type) || s.type === 'PropellerForce'
     || s.type === 'StepperMotor' || isThreePhaseMotor(s.type) || s.type === 'TransmissionLine' || isThreePhasePower(s.type);

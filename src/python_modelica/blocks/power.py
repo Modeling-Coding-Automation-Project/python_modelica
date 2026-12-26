@@ -107,8 +107,9 @@ def reference_nodes(parts, nodes, grounded):
             references.add(pins["p"])
         # Neither a shared mechanical shaft nor an isolated transformer
         # winding provides an electrical reference to another circuit.
-        if part["type"] == "Transformer":
-            groups = [(pins["p1"], pins["n1"]), (pins["p2"], pins["n2"], pins["ct"])]
+        if part["type"] in ("Transformer", "NonlinearTransformer"):
+            secondary = tuple(pins[key] for key in ("p2", "n2", "ct") if key in pins)
+            groups = [(pins["p1"], pins["n1"]), secondary]
         else:
             groups = [tuple(node for node in pins.values() if nodes[node] == "electrical")]
         for terminals in groups:

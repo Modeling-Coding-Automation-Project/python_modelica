@@ -10,6 +10,7 @@ t = sp.Symbol("t", real=True)
 {% set power = parts | selectattr("type", "in", power_measurements) | list %}
 {% set electrical = parts | selectattr("domain", "equalto", "electrical") | rejectattr("type", "in", motor_measurements) | rejectattr("type", "in", power_measurements) | list %}
 {% set transformers = electrical | selectattr("type", "equalto", "Transformer") | list %}
+{% set cores = electrical | selectattr("core_vectors", "defined") | list %}
 {% set thermal = parts | selectattr("domain", "equalto", "thermal") | list %}
 {% set liquid = parts | selectattr("liquid_ports", "defined") | list %}
 {% set motors = parts | selectattr("type", "equalto", "DCMotor") | list %}
@@ -28,6 +29,8 @@ t = sp.Symbol("t", real=True)
 {% set triangles = parts | selectattr("type", "equalto", "TriangleGenerator") | list %}
 {% set comparators = parts | selectattr("type", "equalto", "Comparator") | list %}
 {% set igbts = parts | selectattr("model", "equalto", "IGBT") | list %}
+{% set jfets = electrical | selectattr("type", "in", ("NChannelJFET", "PChannelJFET")) | list %}
+{% set fets = jfets + (electrical | selectattr("type", "equalto", "PChannelMOSFET") | list) %}
 {% set zeners = electrical | selectattr("model", "equalto", "ZenerDiode") | list %}
 {% set thyristors = electrical | selectattr("model", "equalto", "Thyristor") | list %}
 {% for node, domain in nodes.items() if domain in ("electrical", "thermal") %}
@@ -40,7 +43,7 @@ _u{{ node }} = sp.Function("{{ 'u' if domain == 'electrical' else 'theta' }}{{ n
 {% if mechanical %}
 {% include "mechanical_nodes.py.jinja" %}
 {% endif %}
-{% if thyristors or zeners %}
+{% if thyristors or zeners or fets %}
 
 # Keep the constitutive laws separate during elimination. Use
 # .rewrite(sp.Piecewise) to inspect their explicit characteristics.
@@ -52,6 +55,33 @@ class _SemiconductorLaw(sp.Function):
 
     def _eval_rewrite_as_Piecewise(self, *args, **hints):
         return self._curve(*args)
+{% endif %}
+{% if fets %}
+
+
+class _FetCurrent(_SemiconductorLaw):
+    """Shichman-Hodges channel in either direction, positive from D to S."""
+
+    @staticmethod
+    def _curve(v, gate, sign, threshold, beta, modulation):
+        # Exchanging D and S interchanges the two squared overdrives.
+        u = sign * (gate - threshold)
+        w = u - sign * v
+        source = sp.Piecewise((u**2, u > 0), (0, True))
+        drain = sp.Piecewise((w**2, w > 0), (0, True))
+        return sign * beta * (source - drain) * (1 + modulation * sp.Abs(v))
+{% endif %}
+{% if jfets %}
+
+
+class _GateJunction(_SemiconductorLaw):
+    """JFET diode current from G to D or S, including reverse leakage."""
+
+    @staticmethod
+    def _curve(v, sign, saturation, vt):
+        z = sign * v / vt
+        exponential = sp.Piecewise((sp.exp(40) * (1 + z - 40), z > 40), (sp.exp(z), True))
+        return sign * saturation * (exponential - 1)
 {% endif %}
 {% if zeners %}
 
@@ -221,9 +251,16 @@ class _FluidTransfer(sp.Function):
 {% endif %}
 {% if cells %}
 
+_BATTERY_TABLES = {{ battery_tables }}
+
 
 class _BatteryProperty(sp.Function):
     """Bilinear lookup of Em, R0, R1 and tau at the current SOC and temperature."""
+
+    def _eval_is_positive(self):
+        # Both resistances and the time constant are positive at every knot.
+        if self.args[0] in (1, 2, 3):
+            return True
 {% endif %}
 {% if thermal or heaters or tanks or cells %}
 
@@ -291,6 +328,16 @@ class {{ part.parameter_class }}:
 {% for key, value in part.parameters.items() %}
     {{ key }}: {{ 'int' if key == 'delaySteps' else 'float' }} = {{ value }}
 {% endfor %}
+{% if part.type == "BatteryCell" %}
+{% for key in battery_keys %}
+    {{ key }}: tuple = _BATTERY_TABLES[{{ part.table_index }}][{{ loop.index0 }}]
+{% endfor %}
+{% endif %}
+{% if part.core_vectors is defined %}
+{% for key, vector in part.core_vectors.items() %}
+    {{ key }}: tuple = {{ vector }}
+{% endfor %}
+{% endif %}
 {% for key, value in part.initial.items() %}
     {{ key }}: float = {{ value }}
 {% endfor %}
@@ -348,14 +395,27 @@ class {{ part.class_name }}:
 {% include "power_component.py.jinja" %}
 {% elif part.type in motor_measurements %}
 {% include "ac_motor_component.py.jinja" %}
-{% elif part.type == "Transformer" %}
+{% elif part.type in ("Transformer", "NonlinearTransformer") %}
     p1: _Pin = _Pin(_u{{ part.pins.p1 }}, i1, {{ part.pins.p1 }})
     n1: _Pin = _Pin(_u{{ part.pins.n1 }}, -i1, {{ part.pins.n1 }})
     p2: _Pin = _Pin(_u{{ part.pins.p2 }}, i2, {{ part.pins.p2 }})
+{% if part.type == "Transformer" %}
     n2: _Pin = _Pin(_u{{ part.pins.n2 }}, -i2 - iCT, {{ part.pins.n2 }})
     ct: _Pin = _Pin(_u{{ part.pins.ct }}, iCT, {{ part.pins.ct }})
+{% else %}
+    n2: _Pin = _Pin(_u{{ part.pins.n2 }}, -i2, {{ part.pins.n2 }})
+{% endif %}
     potential = (v1, p1.v - n1.v)
-{% elif part.model == "MOSFET" %}
+{% elif part.type in ("NChannelJFET", "PChannelJFET") %}
+    polarity = {{ 1 if part.type == "NChannelJFET" else -1 }}
+    vt = sp.Rational("1.380649e-23") * Tj / sp.Rational("1.602176634e-19")
+    D: _Pin = _Pin(_u{{ part.pins.D }}, i, {{ part.pins.D }})
+    iGD = _GateJunction(_u{{ part.pins.G }} - D.v, polarity, Is, vt)
+    iGS = _GateJunction(_u{{ part.pins.G }} - _u{{ part.pins.S }}, polarity, Is, vt)
+    G: _Pin = _Pin(_u{{ part.pins.G }}, iGD + iGS, {{ part.pins.G }})
+    S: _Pin = _Pin(_u{{ part.pins.S }}, -i - G.i, {{ part.pins.S }})
+    potential = (v, D.v - S.v)
+{% elif part.model in ("MOSFET", "PChannelMOSFET") %}
     D: _Pin = _Pin(_u{{ part.pins.D }}, i, {{ part.pins.D }})
     G: _Pin = _Pin(_u{{ part.pins.G }}, sp.S.Zero, {{ part.pins.G }})
     S: _Pin = _Pin(_u{{ part.pins.S }}, -i, {{ part.pins.S }})
@@ -449,8 +509,8 @@ class {{ part.class_name }}:
         # The positive direction of i charges the cell.
         return self.v, self.Em + self.vRC + self.R0 * self.i
 
-    Em, R0 = _BatteryProperty(0, soc, T), _BatteryProperty(1, soc, T)
-    R1, tau = _BatteryProperty(2, soc, T), _BatteryProperty(3, soc, T)
+    Em, R0 = _BatteryProperty(0, soc, T, {{ part.cell_index }}), _BatteryProperty(1, soc, T, {{ part.cell_index }})
+    R1, tau = _BatteryProperty(2, soc, T, {{ part.cell_index }}), _BatteryProperty(3, soc, T, {{ part.cell_index }})
 
     def cell_laws(self):
         losses = self.R0 * self.i**2 + self.vRC**2 / self.R1
@@ -473,6 +533,18 @@ class {{ part.class_name }}:
         conducting = self.G.v - self.S.v > self.Vth
         conductance = sp.Piecewise((1 / self.Ron, conducting), (self.Goff, True))
         return self.i, conductance * self.v
+{% elif part.type in ("NChannelJFET", "PChannelJFET") %}
+        return self.i + self.iGD, _FetCurrent(
+            self.v, self.G.v - self.S.v, self.polarity, self.Vth, self.beta, self.lambdaCh)
+
+    def gate_laws(self):
+        return [(self.vGS, self.G.v - self.S.v), (self.iG, self.G.i)]
+{% elif part.type == "PChannelMOSFET" %}
+        return self.i, self.Goff * self.v + _FetCurrent(
+            self.v, self.G.v - self.S.v, -1, self.Vth, self.K / 2, self.lambdaCh)
+
+    def gate_laws(self):
+        return [(self.vGS, self.G.v - self.S.v)]
 {% elif part.model == "IGBT" %}
         return self.i, _IGBTCurrent(self.v, self.G.v - self.E.v, self.Vth, self.Goff)
 {% elif part.model == "Thyristor" %}
@@ -519,6 +591,30 @@ class {{ part.class_name }}:
         return self.i, self.C * sp.diff(self.v, t)
 {% elif part.type == "Inductor" %}
         return self.v, self.L * sp.diff(self.i, t)
+{% elif part.type == "NonlinearInductor" %}
+        return self.i, self.iMag + self.Gp * self.v
+
+    def core_laws(self, data):
+        return [
+            (self.v, self.N * sp.diff(self.flux, t)),
+            (self.iMag, _magnetization(self, data, self.N)),
+        ]
+{% elif part.type == "NonlinearTransformer" %}
+        return self.v2, self.p2.v - self.n2.v
+
+    def core_laws(self, data):
+        # Both currents enter dotted terminals. Refer excitation to the primary.
+        ratio = self.N2 / self.N1
+        emf = self.Rm * (self.i1 + ratio * self.i2 - self.iMag)
+        secondary = self.R2 * self.i2 + ratio * emf
+        if data.L2:
+            secondary += self.L2 * sp.diff(self.i2, t)
+        return [
+            (self.v1, self.R1 * self.i1 + self.L1 * sp.diff(self.i1, t) + emf),
+            (self.v2, secondary),
+            (emf, self.N1 * sp.diff(self.flux, t)),
+            (self.iMag, _magnetization(self, data, self.N1)),
+        ]
 {% elif part.type == "Transformer" %}
         # n = primary turns / full secondary turns. p1 and p2 are dotted.
         return self.v1, self.n * self.v2
@@ -617,6 +713,9 @@ class {{ group.class_name }}:
 {% endfor %}
 
 
+{% if cores %}
+{% include "magnetization.py.jinja" %}
+{% endif %}
 def _simplify(expr):
 {% if cells %}
     # Preserve tabulated cell laws for common subexpression elimination.
@@ -625,7 +724,7 @@ def _simplify(expr):
         return expr
 {% endif %}
     # Keep independent diode branches from expanding into all combinations.
-    branches = expr.atoms(sp.Piecewise, sp.Min{% if thyristors or zeners %}, _SemiconductorLaw{% endif %})
+    branches = expr.atoms(sp.Piecewise, sp.Min{% if thyristors or zeners or fets %}, _SemiconductorLaw{% endif %})
 {% if streams %}
     branches.update(expr.atoms(_TLAt))
 {% endif %}
@@ -668,7 +767,7 @@ def _reduce(pairs, variables, states):
             if rest.has(var):
                 continue
             # Prefer simple substitutions to copying a diode law or a derivative.
-            nonlinear = rest.has(sp.Piecewise, sp.Min{% if cells %}, _BatteryProperty{% endif %}{% if two_phase %}, _TPAt{% endif %}{% if thyristors or zeners %}, _SemiconductorLaw{% endif %})
+            nonlinear = rest.has(sp.Piecewise, sp.Min{% if cells %}, _BatteryProperty{% endif %}{% if two_phase %}, _TPAt{% endif %}{% if thyristors or zeners or fets %}, _SemiconductorLaw{% endif %})
             differential = rest.has(sp.Derivative)
             # Do not turn a resistor current into a state by differentiating
             # it in place of a capacitor voltage.
@@ -893,7 +992,7 @@ class DiagramToSympyPhysical:
             if hasattr(block, "input_laws"):
                 laws.extend(block.input_laws())
 {% endif %}
-{% if thyristors %}
+{% if thyristors or fets %}
             if hasattr(block, "gate_laws"):
                 laws.extend(block.gate_laws())
 {% endif %}
@@ -910,6 +1009,9 @@ class DiagramToSympyPhysical:
         del flows[{{ node }}]  # GroundedNeutral supplies the return current.
 {% endfor %}
 
+{% for part in cores %}
+        laws.extend(self.components.{{ part.path }}.core_laws(self.parameters.{{ part.path }}))
+{% endfor %}
         pairs = [(total, sp.S.Zero) for total in flows.values()] + laws + potentials
 {% if motors %}
         # A direct drive retains the simultaneous electrical/mechanical equations.
@@ -960,6 +1062,12 @@ class DiagramToSympyPhysical:
 {% for part in thyristors %}
             self.components.{{ part.path }}.iGK, self.components.{{ part.path }}.vGK,
 {% endfor %}
+{% for part in fets %}
+            self.components.{{ part.path }}.vGS,
+{% if part.type != "PChannelMOSFET" %}
+            self.components.{{ part.path }}.iG,
+{% endif %}
+{% endfor %}
 {% for part in electrical if part.type == "Ground" %}
             self.components.{{ part.path }}.i,
 {% endfor %}
@@ -967,10 +1075,16 @@ class DiagramToSympyPhysical:
             self.components.{{ part.path }}.i1, self.components.{{ part.path }}.i2, self.components.{{ part.path }}.iCT,
             self.components.{{ part.path }}.v1, self.components.{{ part.path }}.v2,
 {% endfor %}
-{% for part in electrical if part.type not in ("Inductor", "DCMotor", "Ground", "Transformer") %}
+{% for part in cores %}
+            self.components.{{ part.path }}.iMag,
+{% if part.type == "NonlinearTransformer" %}
+            self.components.{{ part.path }}.v1, self.components.{{ part.path }}.v2,
+{% endif %}
+{% endfor %}
+{% for part in electrical if part.type not in ("Inductor", "DCMotor", "Ground", "Transformer", "NonlinearTransformer") %}
             self.components.{{ part.path }}.i,
 {% endfor %}
-{% for part in electrical if part.model not in ("Capacitor", "Diode", "ZenerDiode", "IdealDiode", "Transformer") %}
+{% for part in electrical if part.model not in ("Capacitor", "Diode", "ZenerDiode", "IdealDiode", "Transformer", "NonlinearTransformer") %}
             self.components.{{ part.path }}.v,
 {% endfor %}
 {% for part in thermal + heaters + tanks + cells %}
@@ -1008,6 +1122,12 @@ class DiagramToSympyPhysical:
 {% endfor %}
 {% for part in parts if part.type in ("Inductor", "DCMotor") %}
             self.components.{{ part.path }}.i,
+{% endfor %}
+{% for part in cores %}
+            self.components.{{ part.path }}.flux,
+{% if part.type == "NonlinearTransformer" %}
+            self.components.{{ part.path }}.i1, self.components.{{ part.path }}.i2,
+{% endif %}
 {% endfor %}
 {% for part in streams if "T" in part.initial %}
             self.components.{{ part.path }}.T,

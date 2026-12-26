@@ -94,6 +94,9 @@ function panelName(lines: Series[]) {
   }
   if (!first.parameter && lines.some(s => s.quantity !== first.quantity) && lines.some(hasNamedSignals)) {
     if (first.unit === '') return t(lines.every(isQuality) ? 'editor.controller.x' : 'viewer.dimensionless');
+    if (first.unit === 'Wb' && lines.some(s => s.quantity === 'flux')) {
+      return withUnit(t('editor.controller.flux') + ' / ' + t('viewer.fluxLinkage'), first.unit);
+    }
     if (lines.some(isEnthalpyFlow)) {
       return withUnit(t(lines.every(isEnthalpyFlow) ? 'viewer.enthalpyFlow' : 'viewer.energyFlow'), first.unit);
     }

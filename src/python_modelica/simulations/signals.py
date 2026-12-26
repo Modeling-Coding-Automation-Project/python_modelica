@@ -1,8 +1,8 @@
 """Physical signals shared by the recorder and waveform viewer."""
 
-from ..blocks import liquid, multibody, power, thermal_liquid, two_phase
+from ..blocks import liquid, magnetics, multibody, power, thermal_liquid, two_phase
 from ..blocks.electrical import (
-    AC_MOTOR_MEASUREMENTS, AC_MOTOR_STATES, COMPONENTS, THREE_PHASE_ROUTING,
+    AC_MOTOR_MEASUREMENTS, AC_MOTOR_STATES, CHANNEL_SIGNALS, COMPONENTS, THREE_PHASE_ROUTING,
     THYRISTOR_SIGNALS, TRANSFORMER_SIGNALS, VARIABLE_UNITS, electrical_model, write_parameter,
 )
 
@@ -34,8 +34,12 @@ def _port_units(kind, domain):
             return power.PHASE_SIGNALS
         if kind == "Comparator":
             return {"v": "V", "i": "A", "vIn": "V"}
+        if kind in CHANNEL_SIGNALS:
+            return CHANNEL_SIGNALS[kind]
         if kind == "Transformer":
             return TRANSFORMER_SIGNALS
+        if kind == "NonlinearTransformer":
+            return {key: unit for key, unit in TRANSFORMER_SIGNALS.items() if key != "iCT"}
         if electrical_model(kind) == "Thyristor":
             return {"v": "V", "i": "A", "vGK": "V", "iGK": "A"}
     return VARIABLE_UNITS[domain]
@@ -55,6 +59,8 @@ def _internal_units(kind, steady, sections):
         return {"iDivider": "A"}
     if kind == "BatteryCell":
         return {"soc": "", "vRC": "V"}
+    if kind in magnetics.MODELS:
+        return magnetics.INTERNAL
     if electrical_model(kind) == "Thyristor":
         return {"vControl": THYRISTOR_SIGNALS["vControl"]}
     if kind in power.RLC:

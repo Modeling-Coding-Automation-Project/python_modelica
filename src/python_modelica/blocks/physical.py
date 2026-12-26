@@ -8,7 +8,7 @@ import unicodedata
 from ..codegen import render_module
 from ..i18n import tr
 from ..meshes import load_mesh, mesh_file
-from . import liquid, power, propeller, thermal_liquid, two_phase
+from . import battery, liquid, magnetics, power, propeller, thermal_liquid, two_phase
 from .refrigerants import get_fluid
 from .electrical import (
     AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, electrical_model,
@@ -264,8 +264,18 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
     """Render validated blocks and numbers, with a safe class name for the folder."""
     validate_diagram(diagram)
     parts, nodes, grounded = _physical_parts(diagram, meshes)
+    cells = [p for p in parts if p["type"] == "BatteryCell"]
+    tables, indices = battery.table_pool(p["parameters"] for p in cells)
+    for i, part in enumerate(cells):
+        # The cell law takes a small integer index. The lookup data belong to
+        # the parameter dataclass, not to the scalar symbolic equations.
+        part.update(cell_index=i, table_index=indices[i])
+        for key in battery.TABLES:
+            del part["parameters"][key]
     for part in parts:
         part["model"] = electrical_model(part["type"])
+        if part["type"] in magnetics.MODELS:
+            part["core_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in magnetics.VECTORS}
         if part["domain"] in (thermal_liquid.DOMAIN, two_phase.DOMAIN):
             fluid = two_phase if part["domain"] == two_phase.DOMAIN else thermal_liquid
             part["fluid_ports"] = fluid.PORTS[part["type"]]
@@ -291,6 +301,7 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
             if "heat_connected" in part and part["pins"]["heatPort"] in fixed:
                 part["heat_clamp"] = repr(tr("server.delayedHeatClamp", name=part["name"]))
     return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups,
+                         battery_tables=tables, battery_keys=tuple(battery.TABLES),
                          heat_conflict=heat_conflict and repr(tr("server.waterThermalLink", name=heat_conflict["name"])),
                          mechanical=mechanical, motions=motions, grounded_phases=grounded,
                          power_measurements=power.MEASUREMENTS, steady=steady,

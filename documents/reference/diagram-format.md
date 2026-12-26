@@ -93,7 +93,7 @@
 | `rotation` | 図記号の反時計回りの回転角度 [deg]。整数の 0、90、180、270 のいずれか |
 | `flipped` | 省略可能な真偽値。既定値は `false`。`true` では回転後の図記号と端子をブロックの中心で左右反転 |
 | `commented` | 省略可能な真偽値。既定値は `false`。`true` でブロックを[コメント化](../guides/editor.md#ブロックをコメント化する)し、接続する配線とともに計算対象から除外 |
-| `parameters` | 部品ごとのパラメータ名と数値の組み合わせ |
+| `parameters` | 部品ごとのパラメータ名と数値の組み合わせ。[電池セルの特性表](blocks/Electrical/Analog/Sources/BatteryCell.md#ルックアップテーブルの入力例)と非線形インダクタ・非線形変圧器の磁化特性表には数値の配列を使用 |
 | `initial` | 省略可能。部品ごとの[初期値](#初期値)を有限の数値で指定 |
 | `controller` | 省略可能。コントローラが読み書きする信号名を `read` と `write` の配列で指定 |
 
@@ -109,7 +109,9 @@
 
 | 部品 | `initial` の項目 | 指定例 |
 | --- | --- | --- |
-| 電気端子のみの部品（変圧器、サイリスタ、送電路を除く） | 指定する場合は電圧 `v` [V] と電流 `i` [A] の両方が必要 | `{"v": 1.5, "i": 0}` |
+| 電気端子のみの部品（変圧器、非線形磁気部品、JFET、PチャネルMOSFET、サイリスタ、送電路を除く） | 指定する場合は電圧 `v` [V] と電流 `i` [A] の両方が必要 | `{"v": 1.5, "i": 0}` |
+| 非線形インダクタ、非線形変圧器 | 磁束 `flux` [Wb]。変圧器では一次電流 `i1` [A]、`L2 > 0` のとき二次電流 `i2` [A] も指定可能 | `{"flux": 0.00001}` |
+| N・PチャネルJFET、PチャネルMOSFET | 電圧と電流は回路から計算。初期状態の指定は不要 | `{}` |
 | Δ結線負荷、Y結線負荷、三相の RLC回路 | 過渡解析の初期枝電流 `iLa`、`iLb`、`iLc` [A]、初期コンデンサ電圧 `vCa`、`vCb`、`vCc` [V]。省略時は 0 | `{"iLa": 1, "iLb": -1}` |
 | 三相交流電圧源、送電路 | 初期値なし | `{}` |
 | 変圧器 | 電圧 `v1`、`v2` [V] と電流 `i1`、`i2`、`iCT` [A] の一部または全部。いずれも回路の方程式から決まる | `{"iCT": 0}` |
@@ -193,8 +195,10 @@
 | 抵抗 | `Resistor` | R = 1 Ω | 正負ともに可 |
 | キャパシタ | `Capacitor` | C = 1 F | C ≥ 0 |
 | インダクタ | `Inductor` | L = 1 H | L ≥ 0 |
+| [非線形インダクタ](blocks/Electrical/Analog/Basic/NonlinearInductor.md) | `NonlinearInductor` | N = 10、Gp = 1e-9 S、L = 200 µH、Lsat = 100 µH、fluxSat = 13 µWb | `coreMode` で単一飽和点 (0)、磁束と電流の表 (1)、磁束密度と磁界の表 (2) を選択 |
 | [送電路](../guides/editor.md#送電路) | `TransmissionLine` | 電気端子 `p1`、`n1`、`p2`、`n2` | [三相の送電路](#三相交流)と共通の設定から `tap` を除いたもの |
 | [変圧器](physical-equations.md#変圧器) | `Transformer` | n = 1 | 巻数比 n > 0（一次巻数 / 二次巻線全体の巻数） |
+| [非線形変圧器](blocks/Electrical/Analog/Basic/NonlinearTransformer.md) | `NonlinearTransformer` | N1 = 100、N2 = 200、Rm = 100 Ω、L1 = 100 µH、L2 = 0 H | 各巻線に `p1`、`n1` と `p2`、`n2` を使用。`coreMode` は非線形インダクタと共通 |
 | 熱出力抵抗 | `ResistorWithHeatTransfer` | R = 1 Ω、tau = 0 s、delaySteps = 0 | R・tau は 0 以上、delaySteps は 0 以上の整数 |
 | 理想ダイオード | `IdealDiode` | `parameters` は `{}` | 導通時の電圧と遮断時の電流は 0 |
 | 理想スイッチ | `IdealClosingSwitch` | control = 0、Ron = 1e-5 Ω、Goff = 1e-5 S | control は 0（開）か 1（閉）、Ron・Goff は 0 以上 |
@@ -205,7 +209,7 @@
 | [三角波生成器](physical-equations.md#三角波生成器) | `TriangleGenerator` | Vmax = 5 V、Vmin = 0 V、f = 100 Hz | Vmin < Vmax（どちらも負の値を指定可）、f > 0 |
 | 直流電流源 | `ConstantCurrent` | I = 1 A | 正負ともに可 |
 | 交流電流源 | `SineCurrent` | I = 1 A、f = 1 Hz、phase = 0 rad | いずれも有限値 |
-| [電池セル](blocks/Electrical/Analog/Sources/BatteryCell.md) | `BatteryCell` | capacity = 31 A·h、mass = 0.84 kg、cp = 964.92 J/(kg·K)、socMin = 0.001 | capacity、mass、cp は正、socMin は 0～1。初期値は soc = 0.78、vRC = 0 V、T = 288.15 K |
+| [電池セル](blocks/Electrical/Analog/Sources/BatteryCell.md) | `BatteryCell` | capacity = 31 A·h、mass = 0.84 kg、cp = 964.92 J/(kg·K)、socMin = 0.001、socTable、temperatureTable、EmTable、R0Table、R1Table、tauTable | capacity、mass、cp は正、socMin は 0～1。特性表は温度ごとに 1 行、SOC ごとに 1 列。初期値は soc = 0.78、vRC = 0 V、T = 288.15 K |
 | [コンパレータ](physical-equations.md#コンパレータ) | `Comparator` | Vref = 0 V、Vps = 15 V、Vns = −15 V、R = 1000 Ω、Vin = 5 V、f = 10 Hz | Vns < Vps、Vns ≤ Vref ≤ Vps、R > 0、Vin ≥ 0、f > 0 |
 
 配置直後の[変圧器](../guides/editor.md#変圧器で交流電圧を下げる)は左側が一次巻線（上から `p1`、`n1`）、右側が二次巻線（上から `p2`、`ct`、`n2`）です。センタータップ `ct` を使わないときは `connections` にその端子を含めません。`controller` では巻数比 `n` を読み書きできます。`v1`、`i1`、`v2`、`i2`、`iCT` は読み取り専用です。
@@ -229,6 +233,9 @@
 | ダイオード | `Diode` | Ids = 1e-6 A、Vt = 0.04 V、Maxexp = 15、R = 1e8 Ω | Ids ≥ 0、Vt・Maxexp・R は正 |
 | [ツェナーダイオード](physical-equations.md#ツェナーダイオード) | `ZenerDiode` | VZ = 15 V、IZ = 0.005 A、ZZ = 10 Ω、SZ = 0.013 V/K、Tj = 298.15 K、Goff = 3e-9 S、Vf = 0.7 V、Ron = 1 Ω | VZ・IZ・ZZ・Ron は正、Tj・Goff・Vf は 0 以上、SZ は正負とも指定可 |
 | MOSFET | `MOSFET` | Vth = 2.5 V、Ron = 0.01 Ω、Goff = 1e-8 S | Vth ≥ 0、Ron > 0、Goff ≥ 0 |
+| [PチャネルMOSFET](blocks/Electrical/SemiconductorsAndConverters/PChannelMOSFET.md) | `PChannelMOSFET` | Vth = −1.4 V、K = 2 A/V²、lambdaCh = 0、Goff = 1e-10 S | K > 0、lambdaCh、Goff ≥ 0 |
+| [NチャネルJFET](blocks/Electrical/SemiconductorsAndConverters/NChannelJFET.md) | `NChannelJFET` | Vth = −2.3 V、beta = 6.2e-4 A/V²、lambdaCh = 0.003 1/V、Is = 5e-10 A、Tj = 298.15 K | beta、Tj > 0、lambdaCh、Is ≥ 0 |
+| [PチャネルJFET](blocks/Electrical/SemiconductorsAndConverters/PChannelJFET.md) | `PChannelJFET` | Vth = 2 V、beta = 1e-4 A/V²、lambdaCh = 0、Is = 1e-14 A、Tj = 298.15 K | beta、Tj > 0、lambdaCh、Is ≥ 0 |
 | [IGBT](physical-equations.md#igbt) | `IGBT` | Vth = 6 V、Goff = 1e-5 S | Vth ≥ 0、Goff ≥ 0 |
 | [サイリスタ](physical-equations.md#サイリスタ) | `Thyristor` | VDRM = 100 V、VRRM = 100 V、VTM = 1.7 V、IH = 0.006 A、ITM = 25 A、VGT = 0.7 V、IGT = 0.005 A、TON = 1e-6 s、TOFF = 15e-6 s、Vt = 0.04 V、Nbv = 0.74、vRef = 0.65 V | すべて正、VTM > 0.7 V、vRef < VGT |
 
@@ -236,7 +243,7 @@
 
 ツェナーダイオードの電気端子はアノード `p` とカソード `n` です。温度補正後のツェナー電圧 `B = VZ + SZ * (Tj - 298.15)` に対して `B > IZ * ZZ`、`IZ > Goff * B` を満たす値を指定します。`controller` では上表の 8 パラメータを読み書きでき、`v` と `i` は読み取り専用です。
 
-MOSFET の回転前の端子は、上がドレイン `D`、左がゲート `G`、下がソース `S` です。配線には大文字の端子名を使います。昇圧コンバータではパルス生成器の正端子 `{"block": "pulse", "pin": "p"}` をゲート `{"block": "q", "pin": "G"}` に接続し、負端子 `n` をソース `S` に接続します。
+MOSFET と JFET の回転前の端子は、上がドレイン `D`、左がゲート `G`、下がソース `S` です。配線には大文字の端子名を使います。昇圧コンバータではパルス生成器の正端子 `{"block": "pulse", "pin": "p"}` をゲート `{"block": "q", "pin": "G"}` に接続し、負端子 `n` をソース `S` に接続します。
 
 `v` はドレインとソースの電位差、`i` はドレインから流れ込む電流です。ゲートとソースの電位差がしきい値電圧 `Vth` を超えるとオン抵抗 `Ron`、しきい値以下ではオフコンダクタンス `Goff` が[ドレイン電流を決めます](physical-equations.md#mosfet)。
 

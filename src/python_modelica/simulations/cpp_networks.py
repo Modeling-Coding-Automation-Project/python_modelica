@@ -40,13 +40,25 @@ def _fluid_masks(nodes, fields, two_phase):
         yield size, pressure
 
 
+def _switch_masks(name, args):
+    """A maps branch gaps to voltages, C to gate-source voltages."""
+    n = int(args[6] if name == "_FetGaps" else args[4])
+    width = n * (n + 1)
+    a = _coefficients(n, args[-width:])
+    mask = a | np.eye(n, dtype=bool)
+    gates = None
+    if name == "_FetGaps" and args[5]:
+        first, count = sum(map(int, args[:5])), int(args[5])
+        gates = _coefficients(count, args[-width - count*(n + 1):-width])
+        mask[first:first + count] |= gates
+    return n, a, mask, gates
+
+
 def _operator_masks(name, args):
-    if name == "_SwitchingGaps":
+    if name in ("_SwitchingGaps", "_FetGaps"):
         # The device parameters precede [A | b]. All possible active
-        # segments and diode clamps use entries from I or A.
-        size = int(args[4])
-        mask = _coefficients(size, args[-size * (size + 1):])
-        np.fill_diagonal(mask, True)
+        # tangents and diode clamps use entries from I, A or C.
+        size, _, mask, _ = _switch_masks(name, args)
         yield size, mask
     elif name == "_LiquidBalance":
         size, curves = map(int, args[:2])
@@ -63,12 +75,13 @@ def _operator_masks(name, args):
 
 
 def _operator_products(name, args):
-    if name == "_SwitchingGaps":
-        n = int(args[4])
-        a = _coefficients(n, args[-n * (n + 1):])
+    if name in ("_SwitchingGaps", "_FetGaps"):
+        n, a, mask, gates = _switch_masks(name, args)
         yield f"complement_{n}", a
         yield f"switch_{n}", a
-        yield f"error_{n}", a | np.eye(n, dtype=bool)
+        yield f"error_{n}", mask
+        if gates is not None:
+            yield f"gates_{n}_{len(gates)}", gates
     elif name == "_LiquidBalance":
         n, count = map(int, args[:2])
         split = 2 + n * (n + count + 1)
@@ -127,8 +140,8 @@ def add_products(source, products):
             source.function(name, dict(a=mask, d=vector, b=vector),
                             "[&]() { const auto x = a * d + b; return pybind11::make_tuple("
                             "pm::to_numpy(x, true), pm::to_numpy(d - x, true)); }()")
-        elif kind in ("drops", "error"):
-            sign = "+" if kind == "drops" else "-"
+        elif kind in ("drops", "gates", "error"):
+            sign = "-" if kind == "error" else "+"
             source.function(name, dict(a=mask, x=(m, 1), b=vector), f"pm::to_numpy(a * x {sign} b, true)")
         else:
             # [A | B] represents A*x + B*y in pressure and radiation balances.

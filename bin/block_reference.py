@@ -54,10 +54,14 @@ RULES = {
     "lineModel": "0 π 形、1 L 形", "steadyState": "0 過渡解析、1 フェーザ解析",
     "shape": "0 直方体、1 円筒、2 球、3 インポート", "rgb": "0～255 の整数",
     "control": "0 開、1 閉", "fraction": "0～1", "duty": "0～1", "epsilon": "0～1",
+    "coreMode": "0 単一飽和点、1 磁束と電流、2 磁束密度と磁界",
+    "coreTable": "2 点以上の単調増加配列",
     "signedFraction": "−1～1",
     "twoPhasePressure": "作動流体の物性表の圧力範囲内",
 }
 BOUNDS = {
+    "NonlinearInductor": "`Lsat ≤ L`",
+    "NonlinearTransformer": "`Lsat ≤ L`",
     "TriangleGenerator": "`Vmin < Vmax`",
     "Comparator": "`Vns < Vps`、`Vns ≤ Vref ≤ Vps`",
     "Thyristor": "`vRef < VGT`、`VTM > 0.7 V`",
@@ -149,6 +153,16 @@ def parameters(block):
         unit = p["unit"] or "—"
         if p["displayUnit"] != p["unit"]:
             unit += f"（入力は {p['displayUnit']}）"
+        if p.get("validation") == "batteryTable":
+            key, data = p["name"], p["default"]
+            if key in ("socTable", "temperatureTable"):
+                size = f"{len(data)} 点"
+                limit = "0～1" if key == "socTable" else "0 以上"
+                rule = f"{limit}、昇順で重複のない 2 点以上"
+            else:
+                size = f"{len(data)} 行 × {len(data[0])} 列"
+                rule = "有限の実数" if key == "EmTable" else "正"
+            return [f"`{key}`", p["label"], unit, size, rule]
         return [f"`{p['name']}`", p["label"], unit, str(p["default"]), RULES[p.get("validation")]]
 
     result = [table(["キー", "意味", "内部単位", "既定値", "設定範囲"], map(row, block["parameters"]))]
@@ -178,6 +192,8 @@ def parameters(block):
 
 
 def signal_label(kind, key, unit):
+    if kind == "NonlinearInductor" and key == "iMag":
+        return "巻線電流"
     if unit == "m/s":
         return "速度" + key[1:].upper()
     if unit == "rad/s":

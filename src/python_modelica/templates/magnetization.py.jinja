@@ -1,0 +1,30 @@
+def _magnetization(core, data, turns):
+    """Invert the continuous magnetization curve. Flux per turn is the state."""
+    flux = core.flux
+    if data.coreMode == 0:
+        knee = core.fluxSat
+        at_knee = turns * knee / core.L
+        return sp.Piecewise(
+            (-at_knee + turns * (flux + knee) / core.Lsat, flux < -knee),
+            (turns * flux / core.L, flux <= knee),
+            (at_knee + turns * (flux - knee) / core.Lsat, True),
+        )
+
+    # Convert B(H) using B = flux / area, i = H * path length / turns.
+    if data.coreMode == 1:
+        x, y = data.fluxTable, data.currentTable
+        at, scale = flux, 1
+    else:
+        x, y = data.densityTable, data.fieldTable
+        at, scale = flux / core.coreArea, core.coreLength / turns
+    points = [(sp.Rational(str(a)), sp.Rational(str(b))) for a, b in zip(x, y)]
+    if x[0] == 0:
+        points = [(-a, -b) for a, b in points[:0:-1]] + points
+    # Extend the outer slopes past the measured range.
+    segments = []
+    for (a, b), (c, d) in zip(points, points[1:]):
+        line = b + (at - a) * (d - b) / (c - a)
+        segments.append((line, at <= c if c != points[-1][0] else True))
+    return scale * sp.Piecewise(*segments)
+
+

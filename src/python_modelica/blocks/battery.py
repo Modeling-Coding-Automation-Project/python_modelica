@@ -1,9 +1,11 @@
-"""SOC- and temperature-dependent properties of a 31 Ah lithium-ion cell."""
+"""Editable SOC- and temperature-dependent cell properties."""
 
 from functools import lru_cache
 
 import numpy as np
 
+from ..i18n import tr
+from ..validation import check_number
 
 # Physical calibration from Battery_Pack/battery_pack_model_data.sldd in
 # battery-modeling-solutions-with-simscape-and-measured-data (MathWorks).
@@ -54,6 +56,52 @@ _CELL = np.array([
 ])
 
 
+TABLES = {
+    "socTable": ("", _SOC.tolist()),
+    "temperatureTable": ("K", _TEMPERATURE.tolist()),
+    "EmTable": ("V", _CELL[:, :, 0].tolist()),
+    "R0Table": ("Ω", _CELL[:, :, 1].tolist()),
+    "R1Table": ("Ω", _CELL[:, :, 2].tolist()),
+    "tauTable": ("s", _CELL[:, :, 3].tolist()),
+}
+
+
+def validate_tables(name, parameters):
+    """Check the two shared axes before checking any temperature-by-SOC table."""
+    soc, temperature = parameters["socTable"], parameters["temperatureTable"]
+    for key, grid in (("socTable", soc), ("temperatureTable", temperature)):
+        if not isinstance(grid, (list, tuple)) or len(grid) < 2:
+            raise ValueError(tr("server.batteryAxis", name=name, key=key))
+        label = tr("server.parameter", name=name, field=key)
+        for value in grid:
+            check_number(value, label)
+        if (grid[0] < 0 or (key == "socTable" and grid[-1] > 1)
+                or any(a >= b for a, b in zip(grid, grid[1:]))):
+            raise ValueError(tr("server.batteryAxis", name=name, key=key))
+    for key in ("EmTable", "R0Table", "R1Table", "tauTable"):
+        table = parameters[key]
+        if (not isinstance(table, (list, tuple)) or len(table) != len(temperature)
+                or any(not isinstance(row, (list, tuple)) or len(row) != len(soc) for row in table)):
+            raise ValueError(tr("server.batteryDimensions", name=name, key=key,
+                                rows=len(temperature), columns=len(soc)))
+        label = tr("server.parameter", name=name, field=key)
+        for row in table:
+            for value in row:
+                check_number(value, label)
+                if key != "EmTable" and value <= 0:
+                    raise ValueError(tr("server.positiveParameter", name=name, field=key))
+
+
+def table_pool(cells):
+    """Share identical, immutable calibration data across repeated library cells."""
+    pool, indices = {}, []
+    for params in cells:
+        data = (tuple(params["socTable"]), tuple(params["temperatureTable"]),
+                *(tuple(map(tuple, params[k])) for k in ("EmTable", "R0Table", "R1Table", "tauTable")))
+        indices.append(pool.setdefault(data, len(pool)))
+    return tuple(pool), tuple(indices)
+
+
 def _interval(grid, x):
     x = np.clip(x, grid[0], grid[-1])
     i = np.searchsorted(grid[1:-1], x)
@@ -61,21 +109,33 @@ def _interval(grid, x):
     return i, fraction[..., None]
 
 
-def properties(soc, temperature):
+def properties(soc, temperature, calibration=(_SOC, _TEMPERATURE, _CELL)):
     """Return (Em, R0, R1, tau) for broadcastable charge fractions and kelvins."""
-    i, s = _interval(_SOC, soc)
-    j, t = _interval(_TEMPERATURE, temperature)
-    cold = (1 - s) * _CELL[j, i] + s * _CELL[j, i + 1]
-    warm = (1 - s) * _CELL[j + 1, i] + s * _CELL[j + 1, i + 1]
+    charges, temperatures, values = calibration
+    i, s = _interval(charges, soc)
+    j, t = _interval(temperatures, temperature)
+    cold = (1 - s) * values[j, i] + s * values[j, i + 1]
+    warm = (1 - s) * values[j + 1, i] + s * values[j + 1, i + 1]
     return tuple(np.moveaxis((1 - t) * cold + t * warm, -1, 0))
 
 
-# Generated scalar equations query several coefficients at the same state.
-_scalar_properties = lru_cache(maxsize=128)(properties)
+def make_lookup(tables, indices):
+    """Bind calibration once per model, outside integrator stages and SymPy expressions."""
+    curves = [(np.asarray(s, float), np.asarray(t, float), np.asarray(values, float).transpose(1, 2, 0))
+              for s, t, *values in tables]
+
+    @lru_cache(maxsize=128)
+    def scalar(curve, soc, temperature):
+        return properties(soc, temperature, curves[curve])
+
+    def lookup(index, soc, temperature, cell=0):
+        curve = indices[cell]
+        if np.isscalar(soc) and np.isscalar(temperature):
+            return float(scalar(curve, soc, temperature)[index])
+        return properties(soc, temperature, curves[curve])[index]
+
+    return lookup
 
 
-def coefficient(index, soc, temperature):
-    """Select a property by zero-based index for generated equations."""
-    if np.isscalar(soc) and np.isscalar(temperature):
-        return float(_scalar_properties(soc, temperature)[index])
-    return properties(soc, temperature)[index]
+# Standalone lookup for the catalog's reference cell.
+coefficient = make_lookup(*table_pool([{k: value for k, (_, value) in TABLES.items()}]))

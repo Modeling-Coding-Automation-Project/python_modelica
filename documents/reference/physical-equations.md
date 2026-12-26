@@ -417,6 +417,8 @@ $k$ は接触剛性、$c$ は減衰係数、$\mu$ は摩擦係数、$v_{\rm smal
 | 熱出力抵抗 | $v = R i$、遅れを適用する前の発熱は $P = R i^2$ |
 | キャパシタ | $i = C \frac{dv}{dt}$ |
 | インダクタ | $v = L \frac{di}{dt}$ |
+| [非線形インダクタ](blocks/Electrical/Analog/Basic/NonlinearInductor.md) | $v=N\,d\Phi/dt$、$i=i_m(\Phi)+G_p v$。飽和点または特性表から巻線電流を求める |
+| [非線形変圧器](blocks/Electrical/Analog/Basic/NonlinearTransformer.md) | $N_1\,d\Phi/dt=R_m(i_1+(N_2/N_1)i_2-i_m(\Phi))$。両巻線の直列抵抗・漏れインダクタンスによる電圧降下を含む |
 | [変圧器](#変圧器) | $v_1 = n v_2$、$n i_1 + i_2 + i_{\mathrm{CT}}/2 = 0$ |
 | 理想スイッチ | 開なら $i=G_{\mathrm{off}}v$、閉なら $v=R_{\mathrm{on}}i$ |
 | 理想ダイオード | $i \ge 0,\ v \le 0,\ iv = 0$ |
@@ -433,6 +435,8 @@ $k$ は接触剛性、$c$ は減衰係数、$\mu$ は摩擦係数、$v_{\rm smal
 | [理想オペアンプ](#理想オペアンプ) | $v_p = v_n$、$i_p = i_n = 0$ |
 | [コンパレータ](#コンパレータ) | $i_p = 0$、$v_{\mathrm{in}} > V_{\mathrm{ref}}$ なら $v = V_{\mathrm{ps}}$、それ以外は $v = V_{\mathrm{ns}}$ |
 | [MOSFET](#mosfet) | $i=g_Q(v_{GS})\,v_{DS}$ |
+| [PチャネルMOSFET](blocks/Electrical/SemiconductorsAndConverters/PChannelMOSFET.md) | $i=i_{\rm ch}(v_{DS},v_{GS})+G_{\rm off}v_{DS}$。ゲートは絶縁 |
+| [NチャネルJFET](blocks/Electrical/SemiconductorsAndConverters/NChannelJFET.md)、[PチャネルJFET](blocks/Electrical/SemiconductorsAndConverters/PChannelJFET.md) | Shichman–Hodges のチャネル電流と、ゲートからソース・ドレインへの接合電流を合成 |
 | [IGBT](#igbt) | オン時の順方向電流は特性表から補間。それ以外は $i=G_{\mathrm{off}}v_{CE}$ |
 | [サイリスタ](#サイリスタ) | ゲート電流で点弧し、アノード電流が保持電流を上回る間は導通を維持 |
 | 熱出力ダイオード、熱出力ツェナーダイオード、熱出力MOSFET、熱出力IGBT | 各素子の電気側の式に従い、遅れを適用する前の発熱は $P = v i$ |

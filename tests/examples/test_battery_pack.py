@@ -48,7 +48,7 @@ def test_battery_pack_discharge_and_thermal_chain(tmp_path):
     temperature = cells("Battery_T")
     assert_allclose(temperature[:, 0], 288.15)
     flux = cells("Convection_Q_flow")
-    assert_allclose(flux, -5 * .1019 * np.diff(temperature, axis=0, prepend=288.15), atol=1e-9)
+    assert_allclose(flux, -100 * .1019 * np.diff(temperature, axis=0, prepend=288.15), atol=1e-9)
     assert_allclose(y["Pack.Insulator_Q_flow"], 0, atol=1e-9)
     cell_heat = cells("Battery_Q_flow")
     assert_allclose(cell_heat, -np.diff(flux, axis=0, append=0), atol=1e-9)
@@ -56,12 +56,15 @@ def test_battery_pack_discharge_and_thermal_chain(tmp_path):
 
     # Independent integration of the series current and 96 RC and heat
     # balances with DOP853. Interpolate the cutoff between accepted ticks.
-    assert_allclose(np.interp([0, 100], t, current), [202.91385, 184.82235], atol=.03)
-    assert_allclose(np.interp(100, t, soc[0]), .608329, atol=5e-5)
-    assert_allclose(np.interp(100, t, cells("Battery_vRC")[0]), -.38175, atol=.001)
-    assert_allclose(np.interp(100, t, temperature[0]), 329.234, atol=.03)
-    assert_allclose(np.interp(100, t, temperature[5]), 330.533, atol=.03)
-    assert_allclose(np.interp(.001, soc[0, ::-1], t[::-1]), 485.237, atol=.05)
+    assert_allclose(np.interp([0, 100], t, current), [202.91385, 184.82468], atol=.03)
+    assert_allclose(np.interp(100, t, soc[0]), .608327, atol=5e-5)
+    assert_allclose(np.interp(100, t, cells("Battery_vRC")[0]), -.36908, atol=.001)
+    assert_allclose(np.interp(100, t, temperature[0]), 315.964, atol=.03)
+    assert_allclose(np.interp(100, t, temperature[5]), 330.528, atol=.03)
+    cutoff = np.interp(.001, soc[0, ::-1], t[::-1])
+    assert_allclose(cutoff, 485.235, atol=.05)
+    assert_allclose(np.interp(cutoff, t, temperature[0]), 359.432, atol=.03)
+    assert_allclose(np.interp(cutoff, t, temperature.max(axis=0)), 479.612, atol=.03)
     with np.load(folder / "result.npz", allow_pickle=False) as archive:
         assert_allclose(archive["time"], t)
         assert_allclose(archive["Pack.Module16.Cell6.Battery_T"], temperature[-1])

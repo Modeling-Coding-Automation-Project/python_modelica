@@ -70,3 +70,42 @@ def test_temperature_source_removes_cell_losses(tmp_path):
     losses = r0*y["Cell1_i"]**2 + y["Cell1_vRC"]**2/r1
     assert_allclose(y["Cell1_Q_flow"], -losses)
     assert_allclose(y["Tsrc1_Q_flow"], losses)
+
+
+def test_each_cell_uses_its_own_tables_in_direct_and_generated_equations(tmp_path):
+    # Deliberately use reverse alphabetical order. Cell identifiers in the
+    # lookup must follow the diagram even when the solver sorts state names.
+    data = circuit("Cell2", "Cell1", "I1", "GND1", wires=[
+        ("Cell2.p", "I1.p"), ("Cell2.n", "Cell1.p"),
+        ("Cell1.n", "I1.n"), ("Cell1.n", "GND1.p"),
+    ])
+    data["settings"].update(time_step=.01, end_time=.5)
+    for i, block in enumerate(data["blocks"][:2]):
+        block["initial"] = {"soc": .25, "T": 290}
+        block["parameters"].update(
+            socTable=[0, .5, 1], temperatureTable=[280, 320],
+            EmTable=[[3+i, 3.2+i, 4+i], [3.4+i, 3.6+i, 4.4+i]],
+            R0Table=[[.1+i]*3]*2, R1Table=[[.2+i]*3]*2, tauTable=[[2+i]*3]*2,
+        )
+    model = load_model(tmp_path, data)
+    direct = solve(model, SimulationSettings(**data["settings"]))
+    generated = run(tmp_path / "project")
+    for i, name in enumerate(("Cell2", "Cell1")):
+        for result in direct, generated:
+            y = result.variables
+            rc = -(.2+i) * (1 - np.exp(-result.time / (2+i)))
+            assert_allclose(y[name+"_vRC"], rc, atol=1e-11)
+            em = 3 + i + .4*y[name+"_soc"] + .01*(y[name+"_T"] - 280)
+            assert_allclose(y[name+"_v"], em - (.1+i) + rc, atol=1e-11)
+            assert_allclose(y[name+"_T"], direct.variables[name+"_T"])
+    assert generated.variables["Cell1_T"][-1] > generated.variables["Cell2_T"][-1]
+
+
+def test_positive_resistance_table_allows_series_diode(tmp_path):
+    data = series("R1", "D1", source="Cell1")
+    data["settings"].update(time_step=.01, end_time=.05)
+    model = load_model(tmp_path, data)
+    for result in solve(model, SimulationSettings(**data["settings"])), run(tmp_path / "project"):
+        y = result.variables
+        assert np.all(y["R1_i"] > 0)
+        assert_allclose(y["Cell1_v"], y["R1_v"] + y["D1_v"])

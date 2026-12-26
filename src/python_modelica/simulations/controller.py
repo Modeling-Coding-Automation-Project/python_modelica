@@ -7,7 +7,7 @@ import runpy
 
 import numpy as np
 
-from ..blocks import liquid
+from ..blocks import liquid, magnetics
 from ..blocks.electrical import (
     HARD_STOPS, ZENER_LIMIT_KEYS, controller_body, electrical_model, physical_blocks, python_paths, validate_parameter,
     validate_comparator_voltages, validate_gate_voltages, validate_stop_bounds, validate_voltage_limits,
@@ -85,6 +85,8 @@ class ControllerRuntime:
         self._zeners = {name for kind, name, key in targets
                         if electrical_model(kind) == "ZenerDiode" and key in ZENER_LIMIT_KEYS}
         self._two_phase_fluid = two_phase_fluid
+        self._cores = {name for kind, name, key in targets
+                       if kind in magnetics.MODELS and key in ("L", "Lsat")}
         self._period = period
         self._required_nonzero = required_nonzero
         self._patterns = ()
@@ -147,6 +149,9 @@ class ControllerRuntime:
         for name in self._thyristors:
             voltages = (f"{name}_{key}" for key in ("vRef", "VGT"))
             validate_gate_voltages(name, *(updates.get(k, getattr(simulator, k)) for k in voltages))
+        for name in self._cores:
+            fields = (f"{name}_{key}" for key in ("L", "Lsat"))
+            magnetics.check_inductances(name, *(updates.get(k, getattr(simulator, k)) for k in fields))
         for member in self._required_nonzero:
             if updates.get(member, getattr(simulator, member)) != 0:
                 continue
