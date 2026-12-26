@@ -94,10 +94,11 @@ export class Files {
   private pending?: 'file' | 'save' | 'run';
   private runDiagram?: RootDiagram;
   private queuedSave?: SaveRequest;
-  private completed?: { path: string; diagram: RootDiagram };
+  private lastRun?: { path: string; diagram?: RootDiagram; elapsedSeconds: number };
 
   get running() { return !!this.runDiagram; }
   get saveQueued() { return !!this.queuedSave; }
+  get lastRunSeconds() { return this.lastRun?.elapsedSeconds; }
 
   constructor(private view: Canvas) {
     model.fetchLibrary = async (path, name) => {
@@ -163,12 +164,14 @@ export class Files {
   }
 
   runStatus() {
-    if (this.completed && (this.completed.diagram !== model.root || this.completed.path !== model.path || model.dirty)) {
-      this.completed = undefined;
+    if (this.lastRun && this.lastRun.path !== model.path) this.lastRun = undefined;
+    if (this.lastRun?.diagram && (this.lastRun.diagram !== model.root || model.dirty)) {
+      // Editing invalidates the completion status, but not the last successful duration.
+      this.lastRun.diagram = undefined;
     }
     if (this.running) return t(this.pending === 'save' ? 'editor.waitingForSave' : 'editor.running');
     if (this.pending === 'save') return t('editor.saving');
-    return this.completed ? t('editor.completed') : '';
+    return this.lastRun?.diagram ? t('editor.completed') : '';
   }
 
   command(action: string) {
@@ -239,7 +242,7 @@ export class Files {
     // Keep the exact run request even while a manual save is still in flight.
     this.runDiagram = model.root;
     if (!this.pending) this.pending = model.dirty ? 'save' : 'run';
-    this.completed = undefined;
+    if (this.lastRun) this.lastRun.diagram = undefined;
     $('#toast').hidden = true;
     this.view.cancel();
     model.onChange(false);
@@ -295,13 +298,13 @@ export class Files {
         }
         const runId = uniqueId();
         stopProgress = watchProgress(path, runId);
-        const response = await api<{ result: string; warning?: string } | { cancelled: true }>(
+        const response = await api<{ result: string; elapsedSeconds: number; warning?: string } | { cancelled: true }>(
           'projects/run', 'POST', { path, revision: model.revision, runId });
         if ('cancelled' in response) {
           toast(t('editor.cancelled'));
           return;
         }
-        this.completed = { path, diagram };
+        this.lastRun = { path, diagram, elapsedSeconds: response.elapsedSeconds };
         const saved = t('editor.file.results', { path: response.result });
         toast(response.warning ? saved + ' ' + response.warning : saved, !!response.warning);
       } else if (!fromQueue) toast(t('editor.file.saved'));

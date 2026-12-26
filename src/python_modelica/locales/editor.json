@@ -832,6 +832,8 @@
   "editor.cancelling": {"ja": "キャンセル中…", "en": "Cancelling…"},
   "editor.cancelled": {"ja": "シミュレーションをキャンセルしました。", "en": "Simulation cancelled."},
   "editor.completed": {"ja": "実行完了", "en": "Run complete"},
+  "editor.lastRun": {"ja": "前回処理時間: {seconds}秒", "en": "Last run: {seconds} s"},
+  "editor.lastRunShort": {"ja": "前回処理時間: 1秒以下", "en": "Last run: 1 s or less"},
   "editor.preparing": {"ja": "準備中", "en": "Preparing"},
   "editor.savingResults": {"ja": "結果を保存中", "en": "Saving results"},
   "editor.closed": {"ja": "プロジェクトなし", "en": "No project"},

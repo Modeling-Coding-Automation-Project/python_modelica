@@ -353,6 +353,9 @@ def test_cancel_running_simulation_keeps_previous_result_and_allows_rerun(page, 
     page.click("#submit")
     expect(status).to_contain_text("実行完了", timeout=15000)
     expect(cancel).to_be_hidden()
+    duration = page.locator("footer #last-run-time")
+    expect(duration).to_be_visible()
+    previous_time = duration.inner_text()
     folder = server[0] / "実行キャンセル"
     archive = folder / "result.npz"
     previous = archive.read_bytes()
@@ -371,6 +374,7 @@ def test_cancel_running_simulation_keeps_previous_result_and_allows_rerun(page, 
     expect(page.locator("#run-meter")).to_be_hidden()
     expect(page.locator("#dialog")).to_be_hidden()
     expect(status).not_to_contain_text("実行完了")
+    expect(duration).to_have_text(previous_time)
     assert archive.read_bytes() == previous
 
     script.write_text(source, encoding="utf-8")
@@ -382,15 +386,23 @@ def test_cancel_running_simulation_keeps_previous_result_and_allows_rerun(page, 
         np.testing.assert_allclose(result["V1_v"], 7)
 
 
-def test_run_saves_then_executes_and_reports_python_errors(page, server):
+def test_run_saves_then_executes_and_reports_python_errors(page, server, monkeypatch):
     load_rc(page)
     run = page.locator('[data-action="run"]')
     status = page.locator("footer #status")
+    duration = page.locator("footer #last-run-time")
+    expect(duration).to_be_hidden()
+    # Include the exact one-second boundary without relying on runner speed.
+    clock = iter([10., 11., 20., 23.25, 30.])
+    monkeypatch.setattr(projects, "perf_counter", lambda: next(clock))
     page.fill("[data-setting=end_time]", "0.002")
     run.click()
     page.fill("#dirname", "実行テスト")
     page.click("#submit")
     expect(status).to_contain_text("実行完了", timeout=15000)
+    expect(duration).to_have_text("前回処理時間: 1秒以下")
+    expect(duration).to_be_visible()
+    assert status.bounding_box()["x"] < duration.bounding_box()["x"] < page.locator("#block-count").bounding_box()["x"]
     folder = server[0] / "実行テスト"
     scripts = [folder / MODULE, folder / "run.py"]
     assert all(script.is_file() for script in scripts)
@@ -410,6 +422,10 @@ def test_run_saves_then_executes_and_reports_python_errors(page, server):
     expect(status).to_contain_text("実行中")
     expect(run).to_be_disabled()
     expect(status).to_contain_text("実行完了", timeout=15000)
+    expect(duration).to_have_text("前回処理時間: 3.25秒")
+    switch_language(page, "en")
+    expect(duration).to_have_text("Last run: 3.25 s")
+    switch_language(page, "ja")
     assert all(script.is_file() for script in scripts)
     assert json.loads((folder / "diagram.json").read_bytes())["settings"]["end_time"] == 0.001
     assert "150" in generated_parameters(folder / MODULE)
@@ -427,11 +443,13 @@ def test_run_saves_then_executes_and_reports_python_errors(page, server):
     expect(page.locator("footer #run-progress")).to_be_hidden()
     expect(page.locator("footer #run-percent")).to_be_hidden()
     expect(status).not_to_contain_text("実行完了")
+    expect(duration).to_have_text("前回処理時間: 3.25秒")
     assert archive.read_bytes() == before
     page.click("#dismiss-error")
     expect(run).to_be_enabled()
     file_command(page, "close")
     expect(run).to_be_disabled()
+    expect(duration).to_be_hidden()
 
 
 def test_run_without_ground_shows_error(page, server):

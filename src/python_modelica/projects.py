@@ -13,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import perf_counter
 
 from flask import Blueprint, Response, jsonify, request
 
@@ -380,7 +381,12 @@ class ProjectStore:
                         raise ValueError(tr("server.scriptMissing", name=name))
                 self._running[folder] = active
             try:
-                return self._execute(folder, active)
+                # Include runner startup, code generation, compilation and result publication.
+                started = perf_counter()
+                output = self._execute(folder, active)
+                if "result" in output:
+                    output["elapsedSeconds"] = perf_counter() - started
+                return output
             finally:
                 with self._lock:
                     del self._running[folder]

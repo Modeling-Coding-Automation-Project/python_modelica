@@ -500,6 +500,7 @@ footer > span, footer button { gap: 7px; white-space: pre }
 #status b { width: 7px; height: 7px; background: #1fba82; border-radius: 50%; margin-right: 2px }
 #status.dirty b { background: #f5a623 }
 #status.running b { background: var(--blue) }
+#last-run-time { font-variant-numeric: tabular-nums }
 #run-meter { color: var(--blue); font-variant-numeric: tabular-nums; font-weight: 600 }
 #run-progress {
   appearance: none; width: clamp(90px, 14vw, 200px); height: 8px; overflow: hidden;
@@ -592,6 +593,7 @@ dialog:has(#run-error, #controller-code) { width: min(600px, 95vw) }
   .tile .preview { width: 38px }
   header { gap: 17px; padding: 0 16px }
   nav > button { padding: 7px }
+  #status.running ~ #last-run-time { display: none }
 }
 @media (max-width: 960px) {
   #status.running ~ .model-count { display: none }
@@ -601,8 +603,8 @@ dialog:has(#run-error, #controller-code) { width: min(600px, 95vw) }
   .project { max-width: 32vw }
 }
 @media (max-width: 860px) {
-  #status.running ~ #coordinates, #status.running ~ #coordinates + .divider { display: none }
-  #status.running ~ button:first-of-type { margin-left: auto }
+  :is(#status.running, #last-run-time:not([hidden])) ~ :is(#coordinates, #coordinates + .divider) { display: none }
+  :is(#status.running, #last-run-time:not([hidden])) ~ button:first-of-type { margin-left: auto }
   body { grid-template-rows: 56px minmax(0, 1fr) 34px }
   aside { position: absolute; top: 0; bottom: 0; box-shadow: 0 2px 16px #0d22381a }
   #properties { right: 0 }
@@ -635,6 +637,9 @@ dialog:has(#run-error, #controller-code) { width: min(600px, 95vw) }
 }
 @media (max-width: 560px) {
   #status.running ~ button { display: none }
+  body:has(#last-run-time:not([hidden])) { grid-template-rows: 56px minmax(0, 1fr) auto }
+  footer:has(#last-run-time:not([hidden])) { min-height: 34px; flex-wrap: wrap; row-gap: 0 }
+  #status:not(.running) ~ #last-run-time:not([hidden]) + .divider { display: block; flex-basis: 100%; height: 0 }
   body:not(.viewer) .brand { display: none }
   header .menubar { gap: 0 }
   header .project { gap: 3px }
