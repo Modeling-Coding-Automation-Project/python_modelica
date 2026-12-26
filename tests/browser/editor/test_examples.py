@@ -61,7 +61,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("hydraulic_lift", "油圧リフト", 18), ("excavator", "油圧ショベルによる掘削", None),
         ("liquid_warming", "温水によるタンクの加熱", 4), ("centrifugal_governor", "遠心力ガバナー", None),
         ("water_boiling", "水の加熱と蒸発", 4), ("ground_source_heat_pump", "地中熱源ヒートポンプ", 12),
-        ("thermal_power", "火力発電", 16),
+        ("thermal_power", "火力発電", 21),
     ]:
         card = dialog.locator(f"[data-example={name}]")
         expect(card).to_have_text(title, use_inner_text=True)
@@ -530,17 +530,26 @@ def test_ground_source_heat_pump_preserves_refrigerant_and_controller(page, serv
 def test_thermal_power_example_connects_the_steam_cycle_to_the_grid(page, server):
     choose_example(page, "thermal_power")
     expect(page.get_by_label("作動流体")).to_have_value("Water")
-    for domain in ("thermal", "twoPhaseFluid", "rotational", "threePhase"):
-        expect(page.locator(f"#drawing .wire[data-domain={domain}]").first).to_be_attached()
+    for domain, count in [("thermal", 5), ("twoPhaseFluid", 7), ("rotational", 6), ("threePhase", 4), ("electrical", 2)]:
+        expect(page.locator(f"#drawing .wire[data-domain={domain}]")).to_have_count(count)
     page.locator('#drawing .block-name:text-is("Turbine")').click()
     expect(page.locator("#inspector")).to_contain_text("蒸気タービン")
     expect(page.locator("[data-read=tau]")).to_be_attached()
     expect(page.locator("#inspector .target-link")).to_have_text([
-        "Boiler.B", "Condenser.A", "Rotor.p", "Housing.p", "Generator.C"])
-    expect(page.locator("#drawing .controller-port")).to_have_count(7)
+        "TPFS1.n", "Condenser.A", "TPFS1.ref", "Rotor.p", "Housing.p", "Generator.C"])
+    for name, targets in [
+        ("TPFS1", ["Boiler.B", "Turbine.A", "Condenser.A", "Turbine.B"]),
+        ("RS1", ["Rotor.n", "Generator.R", "Housing1.p"]),
+        ("TPS1", ["Generator.abc", "Line.abc", "GroundedNeutral1.abc"]),
+    ]:
+        page.locator(f'#drawing .block-name:text-is("{name}")').click()
+        expect(page.locator("#inspector .target-link")).to_have_text(targets)
+        if name == "TPS1":
+            expect(page.locator("#inspector [data-read=activePower]")).to_be_checked()
+    expect(page.locator("#drawing .controller-port")).to_have_count(2)
     page.locator('#drawing .block-name:text-is("Line")').click()
     for signal in ("va", "vb", "vc", "ia", "ib", "ic"):
-        expect(page.locator(f"[data-read={signal}]")).to_be_checked()
+        expect(page.locator(f"[data-read={signal}]")).not_to_be_checked()
     page.locator('#drawing .block-name:text-is("Furnace")').click()
     expect(page.locator("[data-write=Q0]")).to_be_checked()
     save_and_check_controller_example(page, server, "thermal_power")

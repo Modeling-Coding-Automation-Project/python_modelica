@@ -26,6 +26,8 @@ def test_steam_turbine_drives_pmsm_and_exports_power_to_grid(tmp_path):
     assert steam[0] < hf < hg < steam[-1]
     assert_allclose(y["Turbine_pA"], 1e6)
     assert_allclose(y["Turbine_pB"], 1e5)
+    assert_allclose(y["TPFS1_dp"], y["Turbine_pA"] - y["Turbine_pB"])
+    assert_allclose(y["TPFS1_H"], y["Turbine_HA"])
     assert_allclose(y["Turbine_mA"], .012)
     assert_allclose(y["Hotwell_mA"], 0, atol=1e-12)
     _, liquid, vapor, _, _ = saturation(1e5)
@@ -37,12 +39,14 @@ def test_steam_turbine_drives_pmsm_and_exports_power_to_grid(tmp_path):
     shaft = -y["Turbine_tau"] * y["Turbine_w"]
     assert_allclose(shaft, y["Turbine_HA"] + y["Turbine_HB"], atol=1e-8)
     assert_allclose(y["Turbine_w"], y["Generator_w"])
+    assert_allclose(y["RS1_power"], y["Generator_tau"] * y["Generator_w"], atol=1e-8)
     assert_allclose(y["Generator_w"][-1] * 30/np.pi, 1500, atol=.1)
     assert_allclose(shaft[steam <= hf], 0)
 
     # Source currents point into the grid. The line dissipates I²R per phase.
     power = sum(y["Grid_v"+k] * y["Grid_i"+k] for k in "abc")
-    sent = sum(y["Line_v"+k] * y["Line_i"+k] for k in "abc")
+    sent = y["TPS1_activePower"]
+    assert_allclose(sent, sum(y["Line_v"+k] * y["Line_i"+k] for k in "abc"), atol=1e-8)
     assert_allclose(sent, -sum(y["Generator_v"+k] * y["Generator_i"+k] for k in "abc"))
     losses = .1 * sum(y["Line_i"+k]**2 for k in "abc")
     assert_allclose(sent, power + losses, atol=1e-8)
@@ -65,15 +69,10 @@ def test_furnace_responds_to_measured_power_and_recovers_from_saturation(tmp_pat
     controller = run_path(str(tmp_path / "project/controller.py"))["Controller"]()
     dt = data["settings"]["controller_time_step"]
 
-    def sample(tick, power):
-        # Each phase contributes to the same total active power.
-        i = power / 300
-        return controller.step(tick * dt, 200, -100, -100, i, -i/2, -i/2)
-
     # Keep power at zero long enough to saturate the heater, then raise
     # the measured power above the 4 kW command without changing the command.
     for index in range(200):
-        heat = sample(index, 0)
+        heat = controller.step(index * dt, TPS1_activePower=0)
     assert heat == 40000
-    recovery = [sample(index, 4500) for index in range(200, 221)]
+    recovery = [controller.step(index * dt, TPS1_activePower=4500) for index in range(200, 221)]
     assert 0 < recovery[-1] < recovery[0] < heat
