@@ -20,6 +20,17 @@ from ..i18n import tr
 
 _SIMULATIONS = Path(__file__).resolve().parent
 EXTERNAL_LIBRARIES = _SIMULATIONS.parents[2] / "external_libraries"
+# Check the actual build inputs. The Windows distribution ships these files
+# without Git metadata, and an uninitialized checkout can have empty folders.
+NUMPY_DEPLOY = Path("python_numpy_to_cpp/python_numpy/numpy_deploy.py")
+_REQUIRED_FILES = (
+    Path("base_utility_cpp/base_utility/base_utility.hpp"),
+    Path("python_math_to_cpp/base_math/base_math.hpp"),
+    Path("python_math_to_cpp/python_math/python_math.hpp"),
+    Path("python_numpy_to_cpp/base_matrix/base_matrix.hpp"),
+    Path("python_numpy_to_cpp/python_numpy/python_numpy_linalg_lu.hpp"),
+    NUMPY_DEPLOY,
+)
 _TOOLCHAIN = _SIMULATIONS.parents[2] / "llvm-mingw" if EMBEDDED and os.name == "nt" else None
 # The portable application uses its own Clang and LLD. Link libc++ and
 # libunwind statically so loading a cached .pyd never needs the tools on PATH.
@@ -31,12 +42,18 @@ _WINDOWS_FLAGS = (
 )
 _INCLUDES = (
     _SIMULATIONS,
-    EXTERNAL_LIBRARIES / "base_utility_cpp/base_utility",
-    EXTERNAL_LIBRARIES / "python_math_to_cpp/base_math",
-    EXTERNAL_LIBRARIES / "python_math_to_cpp/python_math",
-    EXTERNAL_LIBRARIES / "python_numpy_to_cpp/base_matrix",
-    EXTERNAL_LIBRARIES / "python_numpy_to_cpp/python_numpy",
+    *(EXTERNAL_LIBRARIES / file.parent for file in _REQUIRED_FILES if file.suffix == ".hpp"),
 )
+
+
+def library_warning() -> str | None:
+    """Recheck on selection and before code generation, even in a running editor."""
+    missing = dict.fromkeys(file.parts[0] for file in _REQUIRED_FILES
+                            if not (EXTERNAL_LIBRARIES / file).is_file())
+    if not missing:
+        return None
+    return tr("server.cppBundledLibraries" if EMBEDDED else "server.cppSubmodules",
+              names="\n".join(missing))
 
 
 def _cmake(sources: dict[str, str]) -> str:

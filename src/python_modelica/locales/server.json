@@ -181,6 +181,8 @@
   "server.simulationModeChoice": {"ja": "シミュレーションモードには normal、numba、cpp のいずれかを指定してください。", "en": "Choose normal, numba or cpp as the simulation mode."},
   "server.numbaMissing": {"ja": "Numba を読み込めません。実行環境に Numba をインストールするか、シミュレーションモードをノーマルに変更してください。", "en": "Cannot load Numba. Install Numba in the simulation environment or switch the simulation mode to Normal."},
   "server.cppMissing": {"ja": "C++ モードに必要な {dependency} が見つかりません。", "en": "C++ mode requires {dependency}, which could not be found."},
+  "server.cppSubmodules": {"ja": "C++ モードに必要なサブモジュールのファイルが不足しています。\n{names}\n\nリポジトリのルートで次のコマンドを実行してください。\ngit submodule update --init", "en": "Files are missing from the following C++ submodules.\n{names}\n\nRun this command from the repository root.\ngit submodule update --init"},
+  "server.cppBundledLibraries": {"ja": "C++ モードに必要なライブラリのファイルが不足しています。\n{names}\n\nWindows 版の配布ファイルをもう一度展開してください。", "en": "Files are missing from the following C++ libraries.\n{names}\n\nExtract the Windows distribution again."},
   "server.cppBuildFailed": {"ja": "C++ モジュールのビルドに失敗しました。{error}", "en": "Failed to build the C++ module. {error}"},
   "server.positiveSolverOption": {"ja": "{key} は 0 より大きい値を指定してください。", "en": "{key} must be greater than zero."},
   "server.integrationFailed": {"ja": "{method} で時間積分できませんでした。{error}", "en": "{method} failed to integrate the model. {error}"},

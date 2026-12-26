@@ -6,9 +6,28 @@ from unittest.mock import patch
 
 import pytest
 
-from src.python_modelica.simulations import cpp_build
+from src.python_modelica.simulations import cpp, cpp_build
 
 pybind11 = pytest.importorskip("pybind11")
+
+
+def test_missing_cpp_libraries_report_only_incomplete_submodules(tmp_path, monkeypatch):
+    monkeypatch.setattr(cpp_build, "EXTERNAL_LIBRARIES", tmp_path)
+    for file in cpp_build._REQUIRED_FILES:
+        (tmp_path / file).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / file).touch()
+    assert cpp_build.library_warning() is None
+    (tmp_path / cpp_build.NUMPY_DEPLOY).unlink()
+    (tmp_path / "python_math_to_cpp/base_math/base_math.hpp").unlink()
+    (tmp_path / "python_math_to_cpp/python_math/python_math.hpp").unlink()
+    with pytest.raises(ValueError, match="git submodule update --init") as error:
+        cpp._deploy()
+    message = str(error.value)
+    assert "base_utility_cpp" not in message
+    assert message.count("python_math_to_cpp") == message.count("python_numpy_to_cpp") == 1
+    monkeypatch.setattr(cpp_build, "EMBEDDED", True)
+    bundled = cpp_build.library_warning()
+    assert "Windows" in bundled and "git submodule" not in bundled
 
 
 @pytest.mark.skipif(not shutil.which("cmake"), reason="CMake is optional")

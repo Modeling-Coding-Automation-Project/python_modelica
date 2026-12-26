@@ -1033,6 +1033,8 @@
   "editor.normal": {"ja": "ノーマル", "en": "Normal"},
   "editor.numba": {"ja": "アクセラレータ（Numba）", "en": "Accelerator (Numba)"},
   "editor.cpp": {"ja": "アクセラレータ（C++）", "en": "Accelerator (C++)"},
+  "editor.cppRecheck": {"ja": "再確認", "en": "Check again"},
+  "editor.cppCheckFailed": {"ja": "C++ ライブラリの状態を確認できませんでした。", "en": "Could not check the C++ libraries."},
   "editor.solver": {"ja": "ソルバー", "en": "Solver"},
   "editor.solverType": {"ja": "ステップ方式", "en": "Step type"},
   "editor.fixed": {"ja": "固定", "en": "Fixed"},

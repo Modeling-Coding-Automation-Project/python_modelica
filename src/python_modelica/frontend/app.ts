@@ -285,10 +285,11 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (ctrl && ['a', 'x', 'c', 'v'].includes(key) && (e.shiftKey || e.altKey || field instanceof HTMLSelectElement)) return;
+  if (ctrl && key === 'c' && disabled('copy')) return; // Allow copying instructions from the inspector.
   if (key === 'l' && (e.shiftKey || e.altKey)) return;
   if (key === ' ' && !ctrl && !e.altKey) {
     if (e.target instanceof HTMLElement && e.target.matches(
-      '#run, #inspector summary, .panel-toggle, .library-actions button, [aria-haspopup=dialog], #block-search button, #subsystem-up, [data-action=group], [data-action=enter-subsystem]')) return;
+      '#run, #inspector summary, #cpp-warning button, .panel-toggle, .library-actions button, [aria-haspopup=dialog], #block-search button, #subsystem-up, [data-action=group], [data-action=enter-subsystem]')) return;
     e.preventDefault();
     if (!e.repeat) view.pressSpace();
     return;

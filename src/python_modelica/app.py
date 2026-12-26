@@ -22,6 +22,7 @@ from .i18n import COOKIE, DEFAULT, current_language, language, messages, tr
 from .libraries import load_diagram
 from .mechanism import create_mechanism_blueprint
 from .projects import DesktopProjectStore, MAX_DIAGRAM_BYTES, ProjectStore, create_projects_blueprint
+from .simulations.cpp_build import library_warning
 from .simulations.results import create_results_blueprint
 from .simulations.settings import DEFAULT_SETTINGS
 from .validation import check_fields, check_number
@@ -131,6 +132,10 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             "examples": examples, "settings": DEFAULT_SETTINGS, "maxBytes": MAX_DIAGRAM_BYTES,
             "viewerPort": viewer_port, "mechanismPort": mechanism_port, "desktop": desktop,
         })
+
+    @app.get("/api/cpp/libraries")
+    def cpp_libraries():
+        return {"warning": library_warning()}, 200, {"Cache-Control": "no-store"}
 
     @app.post("/api/isothermal-liquid/properties")
     def isothermal_liquid_preview():

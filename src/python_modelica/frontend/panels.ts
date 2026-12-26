@@ -291,6 +291,10 @@ function simulationSettings() {
     ${variable ? '' : timeStepSettings(variable)}
     ${quantity('setting', 'end_time', caption('editor.endTime'), end_time, 's')}
     ${settingChoice('simulation_mode', 'editor.simulationMode', simulationModes)}
+    <div id="cpp-warning" hidden>
+      <p id="cpp-message" role="alert"></p>
+      <button type="button">${icon('refresh')}${caption('editor.cppRecheck')}</button>
+    </div>
     ${settingChoice('solver_type', 'editor.solverType', ['fixed', 'variable'])}
     ${settingChoice('solver', 'editor.solver', methods)}${adaptive}`) + samples + section('editor.controller.settings', `
     ${variable ? timeStepSettings(variable) : ''}
@@ -299,6 +303,30 @@ function simulationSettings() {
     ${quantity('setting', 'gravity', caption('editor.gravity'), model.settings.gravity ?? 9.80665, 'm/s²')}
     <p class="initial-note">${caption('editor.worldAxes')}</p>`)
     + liquidSettings() + twoPhaseSettings();
+}
+
+let cppCheck = 0;
+async function checkCppLibraries() {
+  const request = ++cppCheck;
+  const warning = document.getElementById('cpp-warning');
+  if (!warning) return;
+  if (model.settings.simulation_mode !== 'cpp') {
+    warning.hidden = true;
+    $('#cpp-message').textContent = '';
+    return;
+  }
+  let message: string | null;
+  try {
+    const response = await fetch('/api/cpp/libraries');
+    if (!response.ok) throw Error();
+    message = (await response.json()).warning;
+  } catch {
+    message = t('editor.cppCheckFailed');
+  }
+  // A later selection, language change or retry supersedes this response.
+  if (request !== cppCheck || !warning.isConnected) return;
+  $('#cpp-message').textContent = message;
+  warning.hidden = !message;
 }
 
 function pinName(block: Block, pin: string) {
@@ -830,6 +858,7 @@ function showError(input: HTMLInputElement, key: string) {
 onLanguageChange(() => {
   // The selection count is interpolated and cannot use a static data-i18n label.
   if (model.selected.size > 1) renderInspector();
+  void checkCppLibraries();
   for (const input of document.querySelectorAll<HTMLInputElement>('#inspector input[data-error]')) {
     if (input.validity.customError) showError(input, input.dataset.error!);
   }
@@ -930,9 +959,13 @@ export function renderInspector() {
     };
     const mode = el.querySelector<HTMLSelectElement>('[data-setting=simulation_mode]')!;
     mode.value = model.settings.simulation_mode ?? 'normal';
+    mode.setAttribute('aria-describedby', 'cpp-message');
+    $('#cpp-warning button').onclick = checkCppLibraries;
+    void checkCppLibraries();
     mode.onchange = () => {
       const value = simulationModes.find(option => option === mode.value);
       if (value) model.updateSettings({ simulation_mode: value });
+      void checkCppLibraries();
     };
     const stepType = el.querySelector<HTMLSelectElement>('[data-setting=solver_type]')!;
     stepType.value = variableStep() ? 'variable' : 'fixed';

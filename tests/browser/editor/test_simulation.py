@@ -7,6 +7,7 @@ import numpy as np
 import pytest
 
 from src.python_modelica import ProjectStore, projects
+from src.python_modelica.simulations import cpp_build
 from tests.browser.editor.helpers import MODULE, generated_parameters, load_rc, switch_language
 from tests.browser.helpers import expect, file_command
 
@@ -49,6 +50,34 @@ def test_simulation_mode_round_trip(page, server, accelerator, label):
     page.keyboard.press("Control+s")
     expect(page.locator("#status")).to_contain_text("Saved")
     assert json.loads(path.read_bytes())["settings"] == dict(settings, simulation_mode="normal")
+
+
+def test_cpp_library_warning_rechecks_without_reloading(page, tmp_path, monkeypatch):
+    names = ("base_utility_cpp", "python_math_to_cpp", "python_numpy_to_cpp")
+    for name in names:
+        (tmp_path / name).mkdir()
+    monkeypatch.setattr(cpp_build, "EXTERNAL_LIBRARIES", tmp_path)
+    mode = page.locator("[data-setting=simulation_mode]")
+    warning = page.locator("#cpp-warning")
+    expect(warning).to_be_hidden()
+    mode.select_option("cpp")
+    expect(warning).to_contain_text("git submodule update --init")
+    for name in names:
+        expect(warning).to_contain_text(name)
+    mode.select_option("numba")
+    expect(warning).to_be_hidden()
+    page.keyboard.press("Control+z")
+    expect(mode).to_have_value("cpp")
+    expect(warning).to_contain_text("サブモジュール")
+    switch_language(page, "en")
+    expect(warning).to_contain_text("submodules")
+
+    for file in cpp_build._REQUIRED_FILES:
+        (tmp_path / file).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / file).touch()
+    warning.get_by_role("button", name="Check again").click()
+    expect(warning).to_be_hidden()
+    expect(mode).to_have_value("cpp")
 
 
 def test_domain_sample_times_validate_and_round_trip(page, server):

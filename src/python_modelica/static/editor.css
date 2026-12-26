@@ -401,7 +401,14 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .component strong { font-size: 15px }
 :lang(ja) .component[title$=".StepperMotor"] strong { word-break: keep-all }
 #inspector label, #picker label { display: block; font-size: 13px; color: light-dark(#566379, var(--control)); font-weight: 500 }
-#inspector label + label, #inspector .vector + label { margin-top: 13px }
+#inspector label + label, #inspector .vector + label, #cpp-warning + label { margin-top: 13px }
+#cpp-warning {
+  margin-top: 9px; padding: 10px 12px; border-radius: 7px; border: 1px solid light-dark(#f1d196, #865922);
+  background: light-dark(#fff8e9, #372811); color: light-dark(#844005, #ffd596); font-size: 12px; line-height: 1.6;
+}
+#cpp-warning p { user-select: text; white-space: pre-line; overflow-wrap: anywhere }
+#cpp-warning button { margin: 6px 0 0 auto; padding: 3px 6px; font-weight: 600 }
+#cpp-warning button .icon { width: 14px; height: 14px }
 #inspector .input, #block-name, #dirname { color: light-dark(#1e2a42, var(--ink)); margin-top: 7px; font-size: 14px; font-weight: 400 }
 .alias { font-weight: 400 }
 .input span { color: light-dark(#647389, var(--muted)); font-size: 13px; white-space: nowrap }

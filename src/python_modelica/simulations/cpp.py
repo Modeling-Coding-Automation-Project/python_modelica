@@ -14,14 +14,13 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from ..i18n import tr
-from .cpp_build import EXTERNAL_LIBRARIES, build_module
+from . import cpp_build
 
 
 def _deploy():
-    path = EXTERNAL_LIBRARIES / "python_numpy_to_cpp/python_numpy/numpy_deploy.py"
-    if not path.is_file():
-        raise ValueError(tr("server.cppMissing", dependency=str(path)))
+    if warning := cpp_build.library_warning():
+        raise ValueError(warning)
+    path = cpp_build.EXTERNAL_LIBRARIES / cpp_build.NUMPY_DEPLOY
     spec = spec_from_file_location("numpy_deploy", path)
     module = module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -225,7 +224,7 @@ class MatrixProgram:
         if system is not None and system.n:
             _motion(self.source, system, coupling, self.response)
         if self.source.functions:
-            native = build_module(self.project, self.source.generate())
+            native = cpp_build.build_module(self.project, self.source.generate())
             # The binary is shared across runs, the numerical factors are not.
             self.module = SimpleNamespace(**vars(native))
             for name in self.source.solvers:
