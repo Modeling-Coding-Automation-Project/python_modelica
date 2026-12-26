@@ -7,46 +7,77 @@ import numpy as np
 import pytest
 
 from src.python_modelica import ProjectStore, projects
+from src.python_modelica.simulations import cpp_build
 from tests.browser.editor.helpers import MODULE, generated_parameters, load_rc, switch_language
 from tests.browser.helpers import expect, file_command
 
 
-def test_simulation_mode_round_trip(page, server):
+@pytest.mark.parametrize("accelerator, label", [("numba", "アクセラレータ（Numba）"), ("cpp", "アクセラレータ（C++）")])
+def test_simulation_mode_round_trip(page, server, accelerator, label):
     load_rc(page)
     mode = page.get_by_label("シミュレーションモード")
     expect(mode).to_have_value("normal")
-    expect(mode.locator("option")).to_have_text(["ノーマル", "アクセラレータ（Numba）"])
-    mode.select_option(label="アクセラレータ（Numba）")
+    expect(mode.locator("option")).to_have_text(["ノーマル", "アクセラレータ（Numba）", "アクセラレータ（C++）"])
+    mode.select_option(label=label)
     page.keyboard.press("Control+z")
     expect(mode).to_have_value("normal")
     page.keyboard.press("Control+y")
-    expect(mode).to_have_value("numba")
+    expect(mode).to_have_value(accelerator)
     page.locator("[data-setting=solver_type]").select_option("variable")
     page.locator("[data-setting=solver]").select_option("radau")
-    expect(mode).to_have_value("numba")
+    expect(mode).to_have_value(accelerator)
 
     page.keyboard.press("Control+s")
-    page.fill("#dirname", "simulation-mode")
+    name = "simulation-mode-" + accelerator
+    page.fill("#dirname", name)
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
-    path = server[0] / "simulation-mode/diagram.json"
+    path = server[0] / name / "diagram.json"
     settings = json.loads(path.read_bytes())["settings"]
-    assert settings["simulation_mode"] == "numba"
+    assert settings["simulation_mode"] == accelerator
     assert settings["solver"] == "radau"
 
     file_command(page, "close")
     file_command(page, "open")
-    page.locator("#folders button", has_text="simulation-mode").click()
+    page.locator("#folders button", has_text=name).click()
     page.click("#submit")
-    expect(mode).to_have_value("numba")
+    expect(mode).to_have_value(accelerator)
     switch_language(page, "en")
     mode = page.get_by_label("Simulation mode")
-    expect(mode.locator("option")).to_have_text(["Normal", "Accelerator (Numba)"])
-    expect(mode).to_have_value("numba")
+    expect(mode.locator("option")).to_have_text(["Normal", "Accelerator (Numba)", "Accelerator (C++)"])
+    expect(mode).to_have_value(accelerator)
     mode.select_option(label="Normal")
     page.keyboard.press("Control+s")
     expect(page.locator("#status")).to_contain_text("Saved")
     assert json.loads(path.read_bytes())["settings"] == dict(settings, simulation_mode="normal")
+
+
+def test_cpp_library_warning_rechecks_without_reloading(page, tmp_path, monkeypatch):
+    names = ("base_utility_cpp", "python_math_to_cpp", "python_numpy_to_cpp")
+    for name in names:
+        (tmp_path / name).mkdir()
+    monkeypatch.setattr(cpp_build, "EXTERNAL_LIBRARIES", tmp_path)
+    mode = page.locator("[data-setting=simulation_mode]")
+    warning = page.locator("#cpp-warning")
+    expect(warning).to_be_hidden()
+    mode.select_option("cpp")
+    expect(warning).to_contain_text("git submodule update --init")
+    for name in names:
+        expect(warning).to_contain_text(name)
+    mode.select_option("numba")
+    expect(warning).to_be_hidden()
+    page.keyboard.press("Control+z")
+    expect(mode).to_have_value("cpp")
+    expect(warning).to_contain_text("サブモジュール")
+    switch_language(page, "en")
+    expect(warning).to_contain_text("submodules")
+
+    for file in cpp_build._REQUIRED_FILES:
+        (tmp_path / file).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / file).touch()
+    warning.get_by_role("button", name="Check again").click()
+    expect(warning).to_be_hidden()
+    expect(mode).to_have_value("cpp")
 
 
 def test_domain_sample_times_validate_and_round_trip(page, server):
@@ -351,6 +382,9 @@ def test_cancel_running_simulation_keeps_previous_result_and_allows_rerun(page, 
     page.click("#submit")
     expect(status).to_contain_text("実行完了", timeout=15000)
     expect(cancel).to_be_hidden()
+    duration = page.locator("footer #last-run-time")
+    expect(duration).to_be_visible()
+    previous_time = duration.inner_text()
     folder = server[0] / "実行キャンセル"
     archive = folder / "result.npz"
     previous = archive.read_bytes()
@@ -369,6 +403,7 @@ def test_cancel_running_simulation_keeps_previous_result_and_allows_rerun(page, 
     expect(page.locator("#run-meter")).to_be_hidden()
     expect(page.locator("#dialog")).to_be_hidden()
     expect(status).not_to_contain_text("実行完了")
+    expect(duration).to_have_text(previous_time)
     assert archive.read_bytes() == previous
 
     script.write_text(source, encoding="utf-8")
@@ -380,15 +415,23 @@ def test_cancel_running_simulation_keeps_previous_result_and_allows_rerun(page, 
         np.testing.assert_allclose(result["V1_v"], 7)
 
 
-def test_run_saves_then_executes_and_reports_python_errors(page, server):
+def test_run_saves_then_executes_and_reports_python_errors(page, server, monkeypatch):
     load_rc(page)
     run = page.locator('[data-action="run"]')
     status = page.locator("footer #status")
+    duration = page.locator("footer #last-run-time")
+    expect(duration).to_be_hidden()
+    # Include the exact one-second boundary without relying on runner speed.
+    clock = iter([10., 11., 20., 23.25, 30.])
+    monkeypatch.setattr(projects, "perf_counter", lambda: next(clock))
     page.fill("[data-setting=end_time]", "0.002")
     run.click()
     page.fill("#dirname", "実行テスト")
     page.click("#submit")
     expect(status).to_contain_text("実行完了", timeout=15000)
+    expect(duration).to_have_text("前回処理時間: 1秒以下")
+    expect(duration).to_be_visible()
+    assert status.bounding_box()["x"] < duration.bounding_box()["x"] < page.locator("#block-count").bounding_box()["x"]
     folder = server[0] / "実行テスト"
     scripts = [folder / MODULE, folder / "run.py"]
     assert all(script.is_file() for script in scripts)
@@ -408,6 +451,10 @@ def test_run_saves_then_executes_and_reports_python_errors(page, server):
     expect(status).to_contain_text("実行中")
     expect(run).to_be_disabled()
     expect(status).to_contain_text("実行完了", timeout=15000)
+    expect(duration).to_have_text("前回処理時間: 3.25秒")
+    switch_language(page, "en")
+    expect(duration).to_have_text("Last run: 3.25 s")
+    switch_language(page, "ja")
     assert all(script.is_file() for script in scripts)
     assert json.loads((folder / "diagram.json").read_bytes())["settings"]["end_time"] == 0.001
     assert "150" in generated_parameters(folder / MODULE)
@@ -425,11 +472,13 @@ def test_run_saves_then_executes_and_reports_python_errors(page, server):
     expect(page.locator("footer #run-progress")).to_be_hidden()
     expect(page.locator("footer #run-percent")).to_be_hidden()
     expect(status).not_to_contain_text("実行完了")
+    expect(duration).to_have_text("前回処理時間: 3.25秒")
     assert archive.read_bytes() == before
     page.click("#dismiss-error")
     expect(run).to_be_enabled()
     file_command(page, "close")
     expect(run).to_be_disabled()
+    expect(duration).to_be_hidden()
 
 
 def test_run_without_ground_shows_error(page, server):

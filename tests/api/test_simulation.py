@@ -33,7 +33,8 @@ def test_run_grounded_project(project):
     client, folder, body = project
     response = client.post("/api/projects/run", json=body)
     assert response.status_code == 200
-    assert response.json == {"result": "result.npz"}
+    assert response.json["result"] == "result.npz"
+    assert response.json["elapsedSeconds"] > 0
     with np.load(folder / response.json["result"], allow_pickle=False) as result:
         np.testing.assert_allclose(result["time"], [0, 0.001, 0.002])
         for key, value in {"GND1_v": 0, "GND2_v": 0, "GND1_i": -0.12,
@@ -186,6 +187,7 @@ def test_isothermal_pressure_warning_reaches_editor_with_saved_results(tmp_path)
     store = projects.ProjectStore(tmp_path)
     saved = store.create("", "water", data)
     result = store.run(saved["path"], saved["revision"])
+    assert result["elapsedSeconds"] > 0
     assert "1.0 Pa" in result["warning"]
     with np.load(tmp_path / "water" / result["result"]) as measurements:
         assert measurements["Tank1_pA"][0] == -101325

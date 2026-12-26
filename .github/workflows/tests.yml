@@ -22,6 +22,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
+          submodules: true
       - &setup-python
         uses: actions/setup-python@v7
         with:
@@ -31,19 +32,23 @@ jobs:
       - &install-dependencies
         name: Install test dependencies
         run: >-
-          python -m pip install "Flask>=3.0" sympy numpy scipy numba plotly assimp_py==1.2.0
+          python -m pip install "Flask>=3.0" sympy numpy scipy numba pybind11 plotly assimp_py==1.2.0
           pytest pytest-split==0.11.0 pytest-xdist==3.9.0
 
       - name: Run non-browser tests
-        # Balance expensive simulations across runners. Keep module fixtures
-        # together within each runner and avoid parallel BLAS in each worker.
+        # Both runners must use the same committed timings to partition the
+        # suite. Without this file pytest-split balances only test counts.
+        # Keep module fixtures together within each runner.
         env:
           OPENBLAS_NUM_THREADS: '1'
-        run: >-
-          python -m pytest -q -ra tests --ignore=tests/browser
-          --splits ${{ strategy.job-total }} --group ${{ matrix.group }}
-          --splitting-algorithm least_duration --durations-path .github/test-durations.json
-          -n 2 --dist=loadfile --no-loadscope-reorder --durations=10
+        run: |
+          if [[ ! -f .github/test-durations.json ]]; then
+            echo "::warning file=.github/test-durations.json::Missing timing data. Python jobs may be unbalanced."
+          fi
+          python -m pytest -q -ra tests --ignore=tests/browser \
+            --splits ${{ strategy.job-total }} --group ${{ matrix.group }} \
+            --splitting-algorithm least_duration --durations-path .github/test-durations.json \
+            -n 2 --dist=loadfile --no-loadscope-reorder --durations=10
 
   browser:
     name: Browser ${{ matrix.group }}

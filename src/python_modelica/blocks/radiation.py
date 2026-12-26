@@ -5,7 +5,7 @@ import numpy as np
 from ..i18n import tr
 
 
-def _solve(linear, fourth, load):
+def _solve(linear, fourth, load, solve, module):
     # Solve A T + B T^4 = load, with powers taken elementwise. Prescribed
     # temperatures and thermal masses have already been absorbed into load.
     if len(load) == 1:
@@ -29,20 +29,33 @@ def _solve(linear, fourth, load):
     else:
         # Several radiating nodes share the same nonlinear balance. A damped
         # Newton step keeps the iterates on the physical (nonnegative) branch.
-        t = np.full(len(load), 293.15)
+        n = len(load)
+        if module is not None:
+            balance = getattr(module, f"residual_{n}_{n}")
+            scaling = getattr(module, f"scale_{n}")
+            jacobian = getattr(module, f"jacobian_{n}")
+
+        def error(t):
+            if module is not None:
+                return balance(linear, t, fourth, t**4, load)
+            return linear @ t + fourth @ (t**4) - load
+
+        t = np.full(n, 293.15)
         for _ in range(80):
-            residual = linear @ t + fourth @ (t**4) - load
-            scale = 1 + abs(load) + abs(linear) @ t + abs(fourth) @ (t**4)
+            residual = error(t)
+            scale = (1 + abs(load) + abs(linear) @ t + abs(fourth) @ (t**4) if module is None else
+                     scaling(abs(linear), t, abs(fourth), t**4, 1 + abs(load)))
             if np.all(abs(residual) <= 1e-12 * scale):
                 return t
             try:
-                step = np.linalg.solve(linear + fourth * (4 * t**3), residual)
+                matrix = linear + fourth * (4 * t**3) if module is None else jacobian(linear, fourth, 4 * t**3)
+                step = solve(matrix, residual)
             except np.linalg.LinAlgError as exc:
                 raise ValueError(tr("server.radiationConstraint")) from exc
             for _ in range(24):
                 trial = t - step
                 if np.all(trial >= 0):
-                    err = linear @ trial + fourth @ (trial**4) - load
+                    err = error(trial)
                     if np.max(abs(err) / scale) < np.max(abs(residual) / scale):
                         t = trial
                         break
@@ -52,11 +65,13 @@ def _solve(linear, fourth, load):
     raise ValueError(tr("server.radiationConstraint"))
 
 
-def radiation_temperatures(count, *coefficients):
+def radiation_temperatures(count, *coefficients, solve=np.linalg.solve, products=None):
     """Evaluate one integrator stage or broadcast across saved samples."""
+    module = products.module if products is not None else None
+
     def evaluate(row):
         data = np.asarray(row, dtype=float).reshape(count, 2 * count + 1)
-        return _solve(data[:, :count], data[:, count:-1], data[:, -1])
+        return _solve(data[:, :count], data[:, count:-1], data[:, -1], solve, module)
 
     if all(np.ndim(value) == 0 for value in coefficients):
         return evaluate(coefficients)

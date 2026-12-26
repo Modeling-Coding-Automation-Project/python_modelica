@@ -199,7 +199,7 @@ def test_motor_and_interface_exchange_once_per_tick_in_series(tmp_path, method, 
     assert_allclose(np.diff(y["Motor1_i"]), -.01 * y["Body1_wz"][:-1], atol=1e-12)
 
 
-def test_shared_shaft_retains_its_single_velocity_and_load_split(tmp_path):
+def shared_shaft():
     data = circuit("RInterface1", "RInterface2", "Torque1", "Body1", "Body2", "RRef1", wires=[
         ("Torque1.p", "RInterface1.p"), ("Torque1.p", "RInterface2.p"),
         ("Torque1.n", "RRef1.p"), ("RRef1.p", "RInterface1.n"), ("RRef1.p", "RInterface2.n"),
@@ -211,7 +211,11 @@ def test_shared_shaft_retains_its_single_velocity_and_load_split(tmp_path):
     data["blocks"][2]["parameters"]["tau0"] = 8
     for body, inertia in zip(data["blocks"][3:5], (1, 3)):
         body["parameters"].update(r_CM_x=0, r_CM_y=0, I_33=inertia)
-    t, y = simulate(tmp_path, data)
+    return data
+
+
+def test_shared_shaft_retains_its_single_velocity_and_load_split(tmp_path):
+    t, y = simulate(tmp_path, shared_shaft())
     assert_allclose(y["Body1_wz"], 2*np.maximum(t-.02, 0), atol=1e-12)
     assert_allclose(y["Body2_wz"], y["Body1_wz"], atol=1e-12)
     assert_allclose(y["RInterface1_tau"][2:], 2)

@@ -100,6 +100,7 @@ def test_joule_power_filter_and_sample_delay(tmp_path, method, tau, delay):
     assert_allclose(v["Rheat1_v"], 12)
     assert_allclose(v["Rheat1_T"], v["Mass1_T"])
     assert_allclose(v["Rheat1_Q_flow"], v["Mass1_Q_flow"])
+    assert "Rheat1_filtered" not in v
     if tau:
         x = -0.01 / tau
         factor = 1 + x
@@ -108,7 +109,6 @@ def test_joule_power_filter_and_sample_delay(tmp_path, method, tau, delay):
         elif method in ("rk45", "radau"):
             factor = np.exp(x)
         drive = 24 * (1 - factor**np.arange(len(t)))
-        assert_allclose(v["Rheat1_filtered"], drive)
     else:
         drive = np.full_like(t, 24)
     delivered = np.zeros_like(t)

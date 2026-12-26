@@ -32,7 +32,7 @@ def test_source_and_branch_observations_follow_the_domain_clock(tmp_path, solver
     ticks[-1] = .010
     source = np.sin(2 * np.pi * ticks)
     assert_allclose(y["Vac1_v"], source)
-    assert_allclose(y["u0"], source)
+    assert_allclose(y["R1_v"] + y.get("C1_v", 0), source, atol=1e-12)
     assert_allclose(y["R1_i"], (source - y.get("C1_v", 0)) / 100)
     assert bool(simulator.state_names) == capacitor
 

@@ -15,6 +15,7 @@ from ..blocks.multibody import QUATERNION, signal_keys
 from ..i18n import tr
 from .phasors import format_phasor
 from .pulse import advance_pulsed, pulse_intervals
+from .sampling import MovingAverage
 from .settings import count_steps
 
 
@@ -163,6 +164,7 @@ class PhysicalSimulator:
 
     state_names: tuple[str, ...] = ()
     output_names: tuple[str, ...] = ()
+    physical_names: tuple[str, ...] | None = None
     # (frequency,) for triangles, (frequency, duty) for pulses,
     # (frequency, amplitude, reference) for comparators.
     # The slope of a triangle has a fixed duty of 0.5.
@@ -170,6 +172,7 @@ class PhysicalSimulator:
     fixed_zeros: tuple[str, ...] = ()
     delays: tuple[tuple[int, float], ...] = ()  # (base steps, time constant in seconds)
     motor_specs: tuple[tuple[str, int, float, float], ...] = ()
+    power_windows: tuple[tuple[str, float, int], ...] = ()
     rate_groups: tuple[tuple[int, ...], ...] = ()
     _rk4_steps = ()  # Generated whole-step functions, or None per unsupported group.
     rate_strides: tuple[int, ...] = ()
@@ -181,7 +184,9 @@ class PhysicalSimulator:
     phasor_frequency: float | None = None
     _mechanism = None
     _coupling = None
+    _cpp = None
     _liquid_pressures = ()
+    _battery_cells = ()
     _simulation_warning = None
 
     def _init_multibody(self, parts, *, gravity, method, coefficients):
@@ -216,7 +221,7 @@ class PhysicalSimulator:
         for part in parts:
             if QUATERNION[0] in part["initial"] and not hasattr(type(self), part["name"] + "_qw"):
                 self._bind_quaternion(part["name"])
-        self.output_names += tuple(self._mechanism.sample())
+        self.output_names += tuple(self._mechanism.sample(names_only=True))
 
     @classmethod
     def _bind_quaternion(cls, name):
@@ -244,19 +249,29 @@ class PhysicalSimulator:
         self.end_time = float(end_time)
         self.time = 0.0
         self._controller = controller
+        self._power_averages = [(key, stride, MovingAverage(duration, self.time_step * stride))
+                                for key, duration, stride in self.power_windows]
         self._motor_drives = [SampledDrive(steps, tau) for _, steps, tau, _ in self.motor_specs]
         self._motor_speed = [0.] * len(self.motor_specs)
         self._delays = [SampledDrive(steps, tau) for steps, tau in self.delays]
         if multibody is not None:
             self._init_multibody(**multibody)
+        if self._cpp is not None:
+            self._cpp.compile(self._mechanism, self._coupling)
         self._groups = tuple(self._independent_groups())
         # Run one solve on the caller thread. Additional groups can use workers.
         jobs = len(self._groups) + int(self._mechanism is not None)
         self._parallel = jobs > 1 and os.environ.get("PYTHON_MODELICA_PARALLEL") == "1"
-        self.variable_names = self.state_names + self.output_names
-        if controller is not None:
-            # The runner samples these live values after each control update.
-            self.variable_names += controller.write_names
+        # Internal states and Read-only measurements remain live for the
+        # controller and numerical checks without allocating log columns.
+        writes = controller.write_names if controller is not None else ()
+        self._computed_names = self.state_names + self.output_names + writes
+        if self.physical_names is None:
+            self.variable_names = self._computed_names
+        else:
+            # Direct DAE solves may omit reconstructed port variables.
+            available = set(self.state_names + self.output_names)
+            self.variable_names = tuple(key for key in self.physical_names if key in available) + writes
         self._set_grid()
         self._sample()
 
@@ -284,6 +299,11 @@ class PhysicalSimulator:
     def _update_outputs(self):
         """Generated models with dependent variables override this method."""
 
+    def _average_powers(self, *, commit):
+        for key, stride, average in self._power_averages:
+            if self._output_due(stride):
+                setattr(self, key, average.sample(self.time, getattr(self, key), commit=commit))
+
     def _pulse_values(self):
         return [tuple(getattr(self, key) if isinstance(key, str) else key for key in names)
                 for names in self.pulse_names]
@@ -297,7 +317,7 @@ class PhysicalSimulator:
         if self._mechanism is not None and self._motion_time == self.time:
             if self._coupling:
                 self._coupling.sample(self)
-            for name, value in self._mechanism.observations().items():
+            for name, value in self._mechanism.observations(self).items():
                 setattr(self, name, value)
         self._update_outputs()
         if self._liquid_pressures and self._simulation_warning is None:
@@ -310,7 +330,8 @@ class PhysicalSimulator:
             if speeds != self._motor_speed:
                 self._motor_speed = speeds
                 self._update_outputs()
-        if not all(math.isfinite(getattr(self, name)) for name in self.variable_names):
+        self._average_powers(commit=True)
+        if not all(math.isfinite(getattr(self, name)) for name in self._computed_names):
             raise FloatingPointError(tr("server.nonfiniteResult"))
 
     def _sample(self):
@@ -318,6 +339,14 @@ class PhysicalSimulator:
         if self._controller is not None and self._controller.apply(self, self._index):
             # Record the algebraic response to the new inputs at this same time.
             self._refresh()
+        # Check only accepted simulation ticks. An RK stage or an interpolated
+        # waveform sample must never terminate the simulation.
+        for name in self._battery_cells:
+            if (getattr(self, name + "_soc") <= getattr(self, name + "_socMin")
+                    and getattr(self, name + "_i", 0) < 0):
+                self.step_count = self._index
+                self._simulation_warning = tr("server.batteryCutoff")
+                break
         if self._coupling and self._motion_time != self.time:
             self._coupling.sample_inputs(self)
         for (name, _, _, k), drive in zip(self.motor_specs, self._motor_drives, strict=True):

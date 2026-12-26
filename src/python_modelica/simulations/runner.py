@@ -23,7 +23,7 @@ from .settings import count_steps
 
 def project_signature(folder: Path, *, diagram: dict | None = None) -> str:
     """Identify the saved equations and settings, independently of file timestamps."""
-    digest = sha256(b"python-modelica-simulator-v8\0")
+    digest = sha256(b"python-modelica-simulator-v12\0")
     if codegen.EMBEDDED:
         # Rebuild a simulator that still refers to a source checkout.
         digest.update(b"embedded\0")
@@ -45,7 +45,7 @@ class SimulationResult:
     time: np.ndarray
     variables: Mapping[str, np.ndarray]
     frequency: float | None = None
-    phasors: dict[str, complex] | None = None
+    phasors: dict[str, complex | float] | None = None
 
     @classmethod
     def from_phasors(cls, time, frequency, phasors):
@@ -105,6 +105,10 @@ def sample_times(start, end, time_step, output_interval=None):
 
 def record(simulator, progress: RunProgress | None = None) -> SimulationResult:
     """Record at independent log times, including both simulation endpoints."""
+    return _sample(simulator, simulator.variable_names, progress)
+
+
+def _sample(simulator, names, progress=None):
     time = sample_times(simulator.time, simulator.end_time, simulator.time_step, simulator.output_interval)
     if getattr(simulator, "phasor_frequency", None) is not None:
         # Only controller reads need discrete ticks. The phasors themselves
@@ -116,10 +120,10 @@ def record(simulator, progress: RunProgress | None = None) -> SimulationResult:
                     progress.report(index + 1, simulator.step_count)
         elif progress is not None:
             progress.report(simulator.step_count, simulator.step_count)
-        peaks = {name: getattr(simulator, name) for name in simulator.output_names}
+        peaks = {name: getattr(simulator, name) for name in names}
         return SimulationResult.from_phasors(time, simulator.phasor_frequency, peaks)
     every_step = simulator.output_interval in (None, simulator.time_step)
-    variables = {name: np.empty_like(time) for name in simulator.variable_names}
+    variables = {name: np.empty_like(time) for name in names}
     cursor = 0
     for index in range(simulator.step_count + 1):
         if index:
@@ -135,16 +139,23 @@ def record(simulator, progress: RunProgress | None = None) -> SimulationResult:
                 cursor = stop
             else:
                 simulator.step()
-        if every_step or (cursor < len(time) and _same_time(time[cursor], simulator.time)):
+        final = index == simulator.step_count
+        if every_step or final or (cursor < len(time) and _same_time(time[cursor], simulator.time)):
             time[cursor] = simulator.time
             for name, values in variables.items():
                 values[cursor] = getattr(simulator, name)
             cursor += 1
         if progress is not None:
-            if index == simulator.step_count and simulator._simulation_warning:
+            if final and simulator._simulation_warning:
                 progress.report(index, simulator.step_count, warning=simulator._simulation_warning)
             else:
                 progress.report(index, simulator.step_count)
+        if final:
+            # The model can stop between log times, even in the final interval.
+            if cursor < len(time):
+                time = time[:cursor]
+                variables = {k: v[:cursor] for k, v in variables.items()}
+            break
     return SimulationResult(time, variables)
 
 

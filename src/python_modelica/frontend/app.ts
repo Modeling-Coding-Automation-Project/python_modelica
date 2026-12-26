@@ -1,4 +1,6 @@
 import { editAttitude } from './attitude.js';
+import { editBatteryTables } from './battery-tables.js';
+import { editCoreTable } from './core-table.js';
 import { BlockSearch } from './block-search.js';
 import { Canvas } from './canvas.js';
 import { connectNearest } from './connect-nearest.js';
@@ -75,6 +77,12 @@ function refresh(refreshFields = true) {
     : status || t(dirty ? 'editor.dirty' : model.path !== null ? 'editor.saved' : 'editor.ready');
   $('#status').classList.toggle('dirty', dirty);
   $('#status').classList.toggle('running', files.running);
+  const seconds = files.lastRunSeconds;
+  const duration = $('#last-run-time');
+  duration.hidden = seconds === undefined;
+  if (seconds !== undefined) {
+    duration.textContent = seconds <= 1 ? t('editor.lastRunShort') : t('editor.lastRun', { seconds: seconds.toFixed(2) });
+  }
   $('#run').setAttribute('aria-busy', String(files.running));
   $('#run span').textContent = files.running ? status : t('editor.run');
   $('#empty').hidden = model.closed || model.diagram.blocks.length !== 0;
@@ -173,6 +181,8 @@ function execute(action: string) {
     case 'lightMode': setTheme('light'); break;
     case 'darkMode': setTheme('dark'); break;
     case 'examples': openExamples(insertExample); break;
+    case 'edit-battery-tables': if (b?.type === 'BatteryCell') editBatteryTables(b); break;
+    case 'edit-core-table': if (b?.parameters.coreMode) editCoreTable(b); break;
     case 'edit-attitude': if (b?.type === 'Body') editAttitude(b); break;
     case 'select': case 'wire': case 'hand': view.cancel(action); break;
     case 'grid': view.grid = !view.grid; view.render(); break;
@@ -275,10 +285,11 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (ctrl && ['a', 'x', 'c', 'v'].includes(key) && (e.shiftKey || e.altKey || field instanceof HTMLSelectElement)) return;
+  if (ctrl && key === 'c' && disabled('copy')) return; // Allow copying instructions from the inspector.
   if (key === 'l' && (e.shiftKey || e.altKey)) return;
   if (key === ' ' && !ctrl && !e.altKey) {
     if (e.target instanceof HTMLElement && e.target.matches(
-      '#run, #inspector summary, .panel-toggle, .library-actions button, [aria-haspopup=dialog], #block-search button, #subsystem-up, [data-action=group], [data-action=enter-subsystem]')) return;
+      '#run, #inspector summary, #cpp-warning button, .panel-toggle, .library-actions button, [aria-haspopup=dialog], #block-search button, #subsystem-up, [data-action=group], [data-action=enter-subsystem]')) return;
     e.preventDefault();
     if (!e.repeat) view.pressSpace();
     return;

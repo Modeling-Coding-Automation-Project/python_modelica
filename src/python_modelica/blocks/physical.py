@@ -8,7 +8,7 @@ import unicodedata
 from ..codegen import render_module
 from ..i18n import tr
 from ..meshes import load_mesh, mesh_file
-from . import liquid, power, propeller, thermal_liquid, two_phase
+from . import battery, liquid, magnetics, power, propeller, sensors, thermal_liquid, two_phase
 from .refrigerants import get_fluid
 from .electrical import (
     AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, electrical_model,
@@ -40,6 +40,8 @@ def _edges(diagram, grounded):
         domains = {"p": block.get("domain")} if kind == "Port" else COMPONENTS[kind]["pinDomains"]
         for pin, domain in domains.items():
             terminals[key, pin] = _conductors(key, pin, domain)
+        if kind in sensors.SPECS:
+            yield from zip(terminals[key, "p"], terminals[key, "n"], strict=True)
         if kind == "TransmissionLine":
             # Both ends share the shielding conductor.
             yield (key, "n1"), (key, "n2")
@@ -89,7 +91,30 @@ def _topology(blocks, diagram):
                     labels[other] = index
                     stack.append(other)
         index += 1
-    return labels, sorted({labels[pin] for pin in grounded if pin in labels})
+    return labels, neighbors, grounded
+
+
+def _probe(block, labels, neighbors, grounded, pins, nodes):
+    name, kind = block["name"], block["type"]
+    spec = COMPONENTS[kind]
+    domain = spec["pinDomains"]["p"]
+    ports = (_conductors(block["id"], key, domain) for key in ("p", "n", "ref"))
+    branches = [sensors.branch(neighbors, grounded, labels, pins, *wire)
+                for wire in zip(*ports, strict=True)]
+    result = dict(name=name, type=kind, domain=domain, modelica_class=spec["modelicaClass"],
+                  parameters={p["name"]: block["parameters"].get(p["name"], p["default"])
+                              for p in spec["parameters"]},
+                  signals=spec["measurements"], phases=branches, **branches[0])
+    if any(b["bypass"] for b in branches):
+        result["error"] = repr(tr("server.sensorBypass", name=name))
+    # Some unconnected terminals (e.g. an internal star point) do not
+    # expose a physical node. Observing them must not enable that terminal.
+    elif any(b["node"] not in nodes or (b["ref"] is not None and b["ref"] not in nodes)
+             for b in branches):
+        result["error"] = repr(tr("server.sensorUnconnected", name=name))
+    if kind == "MultiBodySensor":
+        result["descriptor"] = {k: result[k] for k in ("name", "type", "node", "ref", "downstream")}
+    return result
 
 
 def _class_name(name: str) -> str:
@@ -159,9 +184,11 @@ def physical_parts(diagram, *, meshes=None):
     return parts, nodes
 
 
-def _physical_parts(diagram, meshes):
-    blocks = [block for block in physical_blocks(diagram) if block["type"] not in THREE_PHASE_ROUTING]
-    node, grounded = _topology(blocks, diagram)
+def _physical_parts(diagram, meshes, probes=None):
+    components = list(physical_blocks(diagram))
+    blocks = [b for b in components if b["type"] not in THREE_PHASE_ROUTING and b["type"] not in sensors.SPECS]
+    node, neighbors, earth = _topology(blocks, diagram)
+    grounded = sorted({node[pin] for pin in earth if pin in node})
     nodes = {}
     parts = []
     models = {}
@@ -232,6 +259,10 @@ def _physical_parts(diagram, meshes):
             part["internal_input"] = terminals[pins["p"]] == 1
             if terminals[pins["ref"]] == 1:
                 del nodes[pins.pop("ref")]
+    if probes is not None and any(b["type"] in sensors.SPECS for b in components):
+        pins = {wire: (b["name"], pin) for b in blocks for wire, pin, _ in _physical_pins(b)}
+        probes.extend(_probe(b, node, neighbors, earth, pins, nodes)
+                      for b in components if b["type"] in sensors.SPECS)
     return parts, nodes, grounded
 
 
@@ -263,9 +294,20 @@ def _fixed_temperatures(parts):
 def render_physical_module(diagram: dict, project_name: str = "project", *, meshes=None) -> str:
     """Render validated blocks and numbers, with a safe class name for the folder."""
     validate_diagram(diagram)
-    parts, nodes, grounded = _physical_parts(diagram, meshes)
+    probes = []
+    parts, nodes, grounded = _physical_parts(diagram, meshes, probes)
+    cells = [p for p in parts if p["type"] == "BatteryCell"]
+    tables, indices = battery.table_pool(p["parameters"] for p in cells)
+    for i, part in enumerate(cells):
+        # The cell law takes a small integer index. The lookup data belong to
+        # the parameter dataclass, not to the scalar symbolic equations.
+        part.update(cell_index=i, table_index=indices[i])
+        for key in battery.TABLES:
+            del part["parameters"][key]
     for part in parts:
         part["model"] = electrical_model(part["type"])
+        if part["type"] in magnetics.MODELS:
+            part["core_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in magnetics.VECTORS}
         if part["domain"] in (thermal_liquid.DOMAIN, two_phase.DOMAIN):
             fluid = two_phase if part["domain"] == two_phase.DOMAIN else thermal_liquid
             part["fluid_ports"] = fluid.PORTS[part["type"]]
@@ -276,7 +318,7 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
     steady = power.steady_buses(parts, grounded)
     if steady is None and any(p["type"] == power.SOURCE for p in parts):
         power.reference_nodes(parts, nodes, grounded)
-    groups = _structures(diagram, parts, project_name)
+    groups = _structures(diagram, parts + probes, project_name)
     mechanical, motions = mechanical_plan(parts, nodes)
     # The heat-port temperature of a two-phase storage is a nonlinear
     # function of its energy. Directly tying two storage temperatures
@@ -290,7 +332,8 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
         for part in parts:
             if "heat_connected" in part and part["pins"]["heatPort"] in fixed:
                 part["heat_clamp"] = repr(tr("server.delayedHeatClamp", name=part["name"]))
-    return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups,
+    return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups, sensors=probes,
+                         battery_tables=tables, battery_keys=tuple(battery.TABLES),
                          heat_conflict=heat_conflict and repr(tr("server.waterThermalLink", name=heat_conflict["name"])),
                          mechanical=mechanical, motions=motions, grounded_phases=grounded,
                          power_measurements=power.MEASUREMENTS, steady=steady,

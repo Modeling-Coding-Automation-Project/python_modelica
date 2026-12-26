@@ -5,6 +5,7 @@ import numpy as np
 
 DOMAIN = "thermalLiquid"
 STORAGE = {"TLChamber", "TLPipe"}
+FLANGES = {"TLMechanicalValve": "translational", "TLHydraulicMotor": "rotational"}
 _RESISTANCE = ("R", "Pa·s/m³", 1e9, "positive")
 _SPECS = (
     ("Sources", "TLReservoir", "TLRes", ("pressure", "Pa", 100000), ("temperature", "K", 293.15, "nonnegative")),
@@ -12,6 +13,9 @@ _SPECS = (
     ("Sources", "TLPump", "TLPump", ("pressureRise", "Pa", 100000)),
     ("Basic", "TLResistance", "TLR", _RESISTANCE),
     ("Basic", "TLValve", "TLValve", _RESISTANCE, ("opening", "", 1, "fraction")),
+    ("Basic", "TLMechanicalValve", "TLThrottle", _RESISTANCE, ("stroke", "m", .1, "positive")),
+    ("Basic", "TLHydraulicMotor", "TLMotor", ("Dconst", "m³/rev", 2e-5, "positive"),
+     ("leakage", "m³/(s·Pa)", 1e-12, "nonnegative")),
     ("Lines", "TLPipe", "TLPipe", ("D", "m", .01, "positive"), ("L", "m", 1, "positive"),
      ("viscosity", "Pa·s", .001, "positive")),
     ("Volumes", "TLChamber", "TLTank", ("V", "m³", .001, "positive")),
@@ -21,6 +25,7 @@ SIGNALS = {
     kind: {**{key + pin: unit for pin in ports for key, unit in
               (("p", "Pa"), ("q", "m³/s"), ("T", "K"), ("H", "W"))},
            **({"T": "K"} if kind in STORAGE else {}),
+           **({"liftFraction": ""} if kind == "TLMechanicalValve" else {}),
            **({"Q_flow": "W"} if kind == "TLChamber" else {})}
     for kind, ports in PORTS.items()
 }
@@ -33,7 +38,7 @@ def components(component):
                         pins=PORTS[kind], measurements=measurements)
 
 
-def _mix(nodes, branches, idle_energy):
+def _mix(nodes, branches, idle_energy, solve):
     """Conserve transported energy at each junction, including on flow reversal."""
     matrix = np.zeros((nodes, nodes))
     heat = np.zeros(nodes)
@@ -53,7 +58,7 @@ def _mix(nodes, branches, idle_energy):
     matrix[idle, idle] = 1
     heat[idle] = idle_energy
     try:
-        return np.linalg.solve(matrix, heat)
+        return solve(matrix, heat)
     except np.linalg.LinAlgError:
         return idle_energy + np.linalg.lstsq(matrix, heat - idle_energy * matrix.sum(axis=1), rcond=None)[0]
 
@@ -71,7 +76,7 @@ class ThermalLiquidNetwork:
     def viscosity(self, temperature, manual):
         return manual if self.constant else self.fluid.viscosity(temperature)
 
-    def _streams(self, nodes, fields):
+    def _streams(self, nodes, fields, solve):
         branches = []
         # A prescribed stream can cross many adiabatic links. Only invert
         # the caloric curve for new mixtures, once per distinct energy.
@@ -83,7 +88,7 @@ class ThermalLiquidNetwork:
                 energy = self.fluid.energy(temperature)
                 temperatures[energy] = temperature
             branches.append((int(a), int(b), flow, energy, pa, pb))
-        mixed = _mix(nodes, branches, self.idle_energy)
+        mixed = _mix(nodes, branches, self.idle_energy, solve)
         actual = []
         for a, b, flow, energy, pa, pb in branches:
             for node, incoming, pressure in ((a, flow, pa), (b, -flow, pb)):
@@ -105,9 +110,9 @@ class ThermalLiquidNetwork:
                 actual.extend((temperature, value))
         return actual
 
-    def streams(self, nodes, *fields):
+    def streams(self, nodes, *fields, solve=np.linalg.solve):
         """Accept a single integration stage or vectorized SymPy observations."""
         if all(np.ndim(value) == 0 for value in fields):
-            return self._streams(int(nodes), fields)
+            return self._streams(int(nodes), fields, solve)
         rows = np.stack(np.broadcast_arrays(*fields), axis=-1)
-        return np.asarray([self._streams(int(nodes), row) for row in rows]).T
+        return np.asarray([self._streams(int(nodes), row, solve) for row in rows]).T

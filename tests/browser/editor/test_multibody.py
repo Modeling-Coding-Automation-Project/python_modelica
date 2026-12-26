@@ -29,10 +29,10 @@ def test_multibody_categories_and_shape_properties(page, server):
     expect(page.locator("#library-tree > #multibody")).to_contain_text("マルチボディ")
     root = page.locator("#multibody-blocks")
     expect(root.locator("[data-category]")).to_have_text(
-        ["駆動源 Sources", "ジョイント Joints", "固定変換 Transforms", "ボディ Body", "接触力 Contact Forces"])
+        ["駆動源 Sources", "ジョイント Joints", "固定変換 Transforms", "ボディ Body", "接触力 Contact Forces", "センサ Sensors"])
     expect(root.locator(".tile")).to_have_text([
         "力源", "トルク源", "プロペラ力", "並進ジョイント", "回転ジョイント", "円筒ジョイント", "ユニバーサルジョイント",
-        "平面ジョイント", "球面ジョイント", "固定並進", "固定回転", "ボディ", "固定", "接触力",
+        "平面ジョイント", "球面ジョイント", "固定並進", "固定回転", "ボディ", "固定", "接触力", "マルチボディセンサ",
     ])
     expect(page.locator("#mechanism-link")).to_have_attribute("href", server[3])
     gravity = page.locator("[data-setting=gravity]")
@@ -79,7 +79,7 @@ def test_multibody_categories_and_shape_properties(page, server):
     expect(root.locator(".tile")).to_have_text([
         "World Force", "World Torque", "Propeller Force", "Prismatic Joint", "Revolute Joint", "Cylindrical Joint",
         "Universal Joint", "Planar Joint", "Spherical Joint", "Fixed Translation", "Fixed Rotation",
-        "Body", "Fixed", "Contact Force",
+        "Body", "Fixed", "Contact Force", "MultiBody Sensor",
     ])
     expect(page.locator("[data-param=shape] option:checked")).to_have_text("Cylinder")
     page.keyboard.press("Control+s")
@@ -134,13 +134,18 @@ def test_propeller_force_ports_properties_and_waveforms(page, place, server):
     expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
     with np.load(server[0] / "propeller/result.npz", allow_pickle=False) as result:
         np.testing.assert_allclose(result["Body1_z"], .2)
+        np.testing.assert_allclose(result["PropellerForce1_D"], 1)
     with page.context.expect_page() as opened:
         page.click("#viewer-link")
     viewer = opened.value
     block = viewer.locator('#list [data-block="PropellerForce1"]')
-    for key, label in [("D", "プロペラ直径 [m]"), ("T", "推力 [N]"), ("Q", "反トルク [N·m]")]:
+    diameter = block.locator('.signal:has(input[value="PropellerForce1_D"])')
+    expect(diameter.locator("small")).to_have_text("プロペラ直径 [m]")
+    expect(diameter).to_have_attribute("title", "PropellerForce1_D  内部物理変数")
+    for key, label in [("T", "推力 [N]"), ("Q", "反トルク [N·m]")]:
         row = block.locator(f'.signal:has(input[value="PropellerForce1_{key}"])')
         expect(row.locator("small")).to_have_text(label)
+        expect(row).to_have_attribute("title", f"PropellerForce1_{key}  マルチボディの運動に関する物理量")
     filter_quantity(viewer, "f")
     expect(block.locator(".signal:visible small")).to_have_text("推力 [N]")
     viewer.close()

@@ -3,14 +3,18 @@ import json
 import os
 import struct
 from concurrent.futures import ThreadPoolExecutor
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
 from flask import Flask
 
 from src.python_modelica.app import create_viewer_app
-from src.python_modelica.simulations import results
+from src.python_modelica.blocks.electrical import COMPONENTS
+from src.python_modelica.simulations import results, runner
+from src.python_modelica.simulations.signals import physical_names, signals
 from tests.support.circuits import circuit
+from tests.support.models import load_model
 from tests.support.results import project
 
 
@@ -130,6 +134,53 @@ def test_subsystem_series_require_qualified_keys(client, tmp_path):
     assert [s["key"] for s in info["signals"]] == ["Load.R1_v", "Load.R1_i"]
     assert series(client, info, "Load.R1_v").data == struct.pack("<dd", 3, 4)
     assert series(client, info, "R1_v").status_code == 400
+
+
+def test_physical_log_matches_waveform_catalog_for_every_block():
+    for kind, block in COMPONENTS.items():
+        params = {p["name"]: p["default"] for p in block["parameters"]}
+        columns = physical_names([(kind, "", kind, SimpleNamespace(**params))])
+        shown = []
+        for signal in signals([{"name": kind, "type": kind, "parameters": params}]):
+            # Heat and enthalpy flows are through variables measured in watts.
+            if kind.endswith("Sensor"):
+                assert block["measurements"][signal["quantity"]] == signal["unit"]
+            elif signal["unit"] == "W":
+                assert signal["quantity"] in {"Q_flow", "HA", "HB", "HAL", "HBL", "HAV", "HBV"}, kind
+            shown.extend(signal["components"].values() if "components" in signal else [signal["key"]])
+        assert len(shown) == len(set(shown)) == len(columns), kind
+        assert set(shown) == set(columns), kind
+
+
+def test_motor_states_are_logged_independently_of_controller_reads(client, tmp_path):
+    diagram = circuit("IM1", "V1", "GND1", wires=[("V1.n", "GND1.p")])
+    motor, source, _ = diagram["blocks"]
+    motor["initial"] = {"psiAlpha": 0.15}
+    motor["controller"] = {"read": ["psiAlpha"]}
+    source["controller"] = {"write": ["v"]}
+    diagram["controller_code"] = "V1_v = 10 * IM1_psiAlpha"
+    diagram["settings"].update(time_step=1e-4, end_time=.001)
+    load_model(tmp_path / "work", diagram)
+    folder = tmp_path / "work/project"
+    result = runner.run(folder)
+    expected = {"IM1_" + key for key in "va vb vc ia ib ic phi w tau".split()}
+    internal = {"IM1_" + key for key in "iAlpha iBeta i0 psiAlpha psiBeta vAlpha vBeta v0 Te".split()}
+    expected.update(internal)
+    expected.update(("V1_v", "V1_i", "V1_V", "GND1_v", "GND1_i"))
+    assert set(result.variables) == expected
+    with np.load(folder / "result.npz", allow_pickle=False) as archive:
+        assert set(archive.files) == {"time", *expected}
+        assert archive["V1_V"][0] == pytest.approx(1.5)
+        assert archive["V1_V"][-1] < archive["V1_V"][0]
+        np.testing.assert_allclose(archive["V1_V"], archive["V1_v"])
+    info = client.get("/api/results/data?path=project").json
+    assert {s["key"] for s in info["signals"]} == expected
+    assert {s["key"] for s in info["signals"] if s.get("internal")} == internal
+    for key in internal:
+        data = series(client, info, key)
+        assert data.status_code == 200
+        np.testing.assert_array_equal(np.frombuffer(data.data, dtype="<f8"), result.variables[key])
+    assert series(client, info, "IM1_Rs").status_code == 400
 
 
 def test_only_write_parameters_follow_their_blocks_physical_signals(client, tmp_path):

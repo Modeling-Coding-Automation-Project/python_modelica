@@ -67,7 +67,7 @@ def liquid_flow(dp, pilot, curve, a, b, c, *, fluid=None):
     return root
 
 
-def _balance(n, count, data, flow_law):
+def _balance(n, count, data, flow_law, solve, module):
     """Solve A*x + B*f(C*x+d) = rhs, using Pa and m³/s at the external ports."""
     split = n*(n+count+1)
     rows = data[:split].reshape(n, n+count+1)
@@ -83,18 +83,26 @@ def _balance(n, count, data, flow_law):
             raise ValueError(tr("server.liquidBalance"))
         matrix, rhs = rows[:, :-1], rows[:, -1]
         try:
-            return np.linalg.solve(matrix, rhs)
+            return solve(matrix, rhs)
         except np.linalg.LinAlgError:
             pressure = np.linalg.lstsq(matrix, rhs, rcond=None)[0]
-            if np.max(abs(matrix @ pressure - rhs)) > 1e-12:
+            error = (matrix @ pressure - rhs if module is None else
+                     getattr(module, f"error_{n}")(matrix, pressure, rhs))
+            if np.max(abs(error)) > 1e-12:
                 raise ValueError(tr("server.liquidBalance")) from None
             return pressure
     args = data[split:].reshape(count, 2*(n+1)+4)
     pressure = args[:, :2*(n+1)].reshape(2*count, n+1)
+    if module is not None:
+        drop = getattr(module, f"drops_{n}_{count}")
+        balance = getattr(module, f"residual_{n}_{count}")
 
     def residual(x):
-        drops = (pressure[:, :-1] @ x + pressure[:, -1]).reshape(count, 2)
-        flows = [flow_law(dp, sense, *params) for (dp, sense), params in zip(drops, args[:, -4:])]
+        drops = (pressure[:, :-1] @ x + pressure[:, -1] if module is None else
+                 drop(pressure[:, :-1], x, pressure[:, -1]))
+        flows = [flow_law(dp, sense, *params) for (dp, sense), params in zip(drops.reshape(count, 2), args[:, -4:])]
+        if module is not None:
+            return balance(rows[:, :n], x, rows[:, n:-1], flows, rows[:, -1])
         return rows[:, :n] @ x + rows[:, n:-1] @ flows - rows[:, -1]
 
     # For one junction use a bracket: a closed valve can have zero slope
@@ -119,12 +127,13 @@ def _balance(n, count, data, flow_law):
     raise ValueError(tr("server.liquidBalance"))
 
 
-def liquid_balance(n, count, *coefficients, flow_law=liquid_flow):
+def liquid_balance(n, count, *coefficients, flow_law=liquid_flow, solve=np.linalg.solve, products=None):
     """Support both the stage-wise simulator and vectorized SymPy observations."""
+    module = products.module if products is not None else None
     if all(np.ndim(x) == 0 for x in coefficients):
-        return _balance(n, count, np.asarray(coefficients, dtype=float), flow_law)
+        return _balance(n, count, np.asarray(coefficients, dtype=float), flow_law, solve, module)
     rows = np.stack(np.broadcast_arrays(*coefficients), axis=-1)
-    return np.asarray([_balance(n, count, row, flow_law) for row in rows]).T
+    return np.asarray([_balance(n, count, row, flow_law, solve, module) for row in rows]).T
 
 
 def liquid_functions(config):

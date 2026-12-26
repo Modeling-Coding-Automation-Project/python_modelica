@@ -1,0 +1,45 @@
+        def measure_fluid(sensor, kind, terminals, reference, downstream):
+            # Only observe solved physical ports. No extra pressure balance,
+            # mixing volume or transport equation is introduced by a sensor.
+            def ports(pins):
+                return [getattr(self.blocks[name], pin) for name, pin in pins]
+
+            line, datum, loads = ports(terminals), ports(reference), ports(downstream)
+
+            def at(node, key):
+                if not node:
+                    return sp.S.Zero
+                if key == "T" and kind == "ThermalLiquidSensor" and len(node) > 2:
+                    # At a junction the streams leaving the node carry its
+                    # mixed temperature. A source may supply a different T.
+                    return sp.Piecewise(*[(port.T, port.q > 0) for port in node],
+                                        (node[0].T, True))
+                return getattr(node[0], key)
+
+            def difference(key):
+                return at(line, key) - at(datum, key)
+
+            def through(key):
+                # Flow into each load is positive from p to n.
+                return sum((getattr(port, key) for port in loads), sp.S.Zero)
+
+            values = {"dp": difference("p")}
+            if kind != "IsothermalLiquidSensor":
+                values.update(dT=difference("T"), H=through("H"))
+            if kind == "TwoPhaseFluidSensor":
+                m = through("m")
+                # Keep the denominator finite even when both branches of a
+                # vectorized observation are evaluated at zero mass flow.
+                idle = sp.Piecewise((1, sp.Eq(m, 0)), (0, True))
+                values.update(du=difference("u"), m=m, x=at(line, "x"),
+                              h=values["H"] * (1 - idle) / (m + idle))
+            else:
+                q = through("q")
+                values.update(qFlow=q, power=values["dp"] * q)
+            sensor_outputs.extend(sp.Eq(getattr(sensor, key), value, evaluate=False)
+                                  for key, value in values.items())
+
+{% for sensor in sensors if sensor.type in fluid_sensor_kinds %}
+        measure_fluid(self.components.{{ sensor.path }}, "{{ sensor.type }}",
+                      {{ sensor.terminals }}, {{ sensor.reference }}, {{ sensor.downstream }})
+{% endfor %}

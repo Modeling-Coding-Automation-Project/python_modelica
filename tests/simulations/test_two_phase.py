@@ -8,7 +8,7 @@ from src.python_modelica.blocks.water import properties, receiver_state, saturat
 from src.python_modelica.simulations.runner import _load_simulator, run
 from src.python_modelica.simulations.settings import SimulationSettings
 from tests.support.circuits import circuit
-from tests.support.models import generate, load_model, solve
+from tests.support.models import generate, inspect_steps, load_model, solve
 
 
 def simulate(tmp_path, diagram, **settings):
@@ -69,6 +69,64 @@ def test_pressure_drop_flashes_water(tmp_path):
     assert_allclose(y["TPR1_HB"], -y["TPR1_HA"])
 
 
+@pytest.mark.parametrize("speed, vapor, reverse", [
+    (0, True, False), (150, True, False), (300, True, False),
+    (150, False, False), (150, True, True),
+])
+def test_turbine_converts_only_forward_steam_expansion_to_work(tmp_path, speed, vapor, reverse):
+    data = circuit("TPRes1", "Turbine1", "TPRes2", "Omega1", "RRef1", wires=[
+        ("TPRes1.A", "Turbine1.A"), ("Turbine1.B", "TPRes2.A"),
+        ("Turbine1.p", "Omega1.p"), ("Turbine1.n", "RRef1.p"), ("Omega1.n", "RRef1.p")])
+    inlet, turbine, outlet, drive, _ = data["blocks"]
+    if reverse:
+        inlet, outlet = outlet, inlet
+    h = saturation(1e6)[2] if vapor else 300000
+    inlet["parameters"].update(pressure=1e6, specificEnthalpy=h)
+    outlet["parameters"]["pressure"] = 1e5
+    turbine["parameters"].update(R=9e7, nominalSpeed=150)
+    drive["parameters"]["w0"] = speed
+    _, y = simulate(tmp_path, data, end_time=.1)
+    assert "Turbine1_shaftPower" not in y
+    torque = -y["Turbine1_tau"]
+    power = torque * y["Turbine1_w"]
+    assert_allclose(y["Turbine1_mA"], -.01 if reverse else .01)
+    assert_allclose(y["Omega1_tau"], torque)
+    assert_allclose(power, speed * torque)
+    assert_allclose(y["Turbine1_HA"] + y["Turbine1_HB"], power, atol=1e-9)
+    assert_allclose(y[outlet["name"] + "_HA"], .01*h - power)
+    if vapor and not reverse and speed < 300:
+        assert np.all(torque > 0)
+        if speed == 150:
+            assert np.all((power > 3000) & (power < 3400))
+            hf, hg = saturation(1e5)[1:3]
+            outlet_h = y["Turbine1_HB"] / y["Turbine1_mB"]
+            assert np.all((hf < outlet_h) & (outlet_h < hg))
+    else:
+        assert_allclose(torque, 0)
+
+
+@pytest.mark.parametrize("delay, lag", [(0, 0), (1, .025)])
+def test_turbines_in_series_start_a_common_shaft_from_rest(tmp_path, delay, lag):
+    data = circuit("TPRes1", "Turbine1", "Turbine2", "TPRes2", "J1", "RRef1", wires=[
+        ("TPRes1.A", "Turbine1.A"), ("Turbine1.B", "Turbine2.A"), ("Turbine2.B", "TPRes2.A"),
+        ("Turbine1.p", "J1.p"), ("Turbine2.p", "J1.p"),
+        ("Turbine1.n", "RRef1.p"), ("Turbine2.n", "RRef1.p")])
+    inlet, first, second, outlet, _, _ = data["blocks"]
+    inlet["parameters"].update(pressure=1e6, specificEnthalpy=saturation(1e6)[2])
+    outlet["parameters"]["pressure"] = 1e5
+    for stage in (first, second):
+        stage["parameters"].update(R=4.5e7, nominalSpeed=150, delaySteps=delay, timeConstant=lag)
+    _, y = simulate(tmp_path, data, time_step=.01, end_time=.1)
+    assert_allclose(y["J1_w"][:delay+1], 0)
+    assert np.all(np.diff(y["J1_w"][delay:]) > 0)
+    assert_allclose(y["Turbine1_HB"], -y["Turbine2_HA"])
+    assert_allclose(y["Turbine1_uB"], y["Turbine2_uA"])
+    assert_allclose(y["Turbine1_pB"], y["Turbine2_pA"])
+    if not delay:
+        power = sum(-y[f"Turbine{i}_tau"] * y[f"Turbine{i}_w"] for i in (1, 2))
+        assert_allclose(power, -y["TPRes1_HA"] - y["TPRes2_HA"], atol=1e-9)
+
+
 def test_constant_mass_chamber_reverse_flow_and_cooling(tmp_path):
     diagram = circuit("TPRes1", "TPTank1", "TPR1", "TPRes2", "Qsrc1", "Tref1", wires=[
         ("TPRes1.A", "TPTank1.A"), ("TPTank1.B", "TPR1.A"), ("TPR1.B", "TPRes2.A"),
@@ -101,7 +159,9 @@ def test_rigid_receiver_separates_outlets_and_balances_mass_and_energy(tmp_path)
                     (5000 + y["TPRec1_HAV"] + y["TPRec1_HBL"])[:-1])
     assert_allclose(y["TPRec1_h"]*y["TPRec1_M"], y["TPRec1_U"] + .01*y["TPRec1_pAL"])
     assert np.all(np.diff(y["TPRec1_T"]) > 0)
-    assert np.all(np.diff(y["TPRec1_level"]) < 0)
+    assert "TPRec1_level" not in y
+    level = inspect_steps(tmp_path / "project").variables["TPRec1_level"]
+    assert np.all(np.diff(level) < 0)
 
 
 def test_controller_shuts_valve_and_reverses_flow(tmp_path):

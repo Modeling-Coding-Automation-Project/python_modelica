@@ -81,6 +81,14 @@ print(model.components.LoadA.R1.i)  # LoadA.R1_i(t)
 
 配線でつながった端子は、電気回路では電位を、熱回路では温度を、等温液体と熱液体では圧力を、二相流体では絶対圧力と比内部エネルギーを、並進運動では位置・速度を、回転運動では角度・角速度を共有します。マルチボディではフレームの原点と姿勢を共有します。配線の向き、曲がり方、部品の表示位置は方程式に影響しません。
 
+### センサによる計測
+
+[センサ](../guides/editor.md#センサで線路の途中を計測する)の `p` と `n` を配線としてまとめてから、各ドメインの式を立てます。`ref` は基準点を読み取るための端子です。センサは収支式に新しい項を追加せず、状態変数や初期値も持ちません。
+
+スルー変数の計測では、計測対象のセンサを境に配線を分け、`n` 側の各端子から部品に流入する量を合計します。別のセンサやサブシステムのポートを経由する枝も含みます。アクロス変数は `p` と `ref` の差です。三相交流では各相で同じ計算をします。例えば電気センサの電力は、`generate()` の補助式を `restore[model.blocks["ES1"].power]` で参照できます。
+
+[マルチボディセンサ](blocks/MultiBody/Sensors/MultiBodySensor.md)は、計測時の加速度と拘束反力から各フレームの力とトルクを復元します。連成時はその時刻の解を再利用し、単独の機構では計測時に運動方程式を追加で解きます。仕事率の計算にはワールド座標系の速度と角速度を使います。`ref` は位置偏差と距離の基準になります。
+
 ### 電気端子
 
 1. 配線で直接または間接につながった電気端子を1つの接続点にまとめます。
@@ -159,6 +167,11 @@ $$
 
 [熱液体の部品](../guides/thermal-liquid.md)では、同じ接続点でゲージ圧を共有し、部品への体積流量 $q$ の和を 0 とします。流路抵抗は $q_A=(p_A-p_B)/R$、バルブはその流量に開度を掛けます。配管には円管の層流抵抗 $R=128\mu L/(\pi D^4)$ を使います。
 
+[遠心力ガバナー](../guides/thermal-liquid.md#遠心力ガバナー)では、機械端子を持つ 2 つの部品で流量と運動を結びます。各部品の圧力差を $\Delta p=p_A-p_B$、[むだ時間と1次遅れ](#駆動信号のむだ時間と1次遅れ)を $\mathcal{D}$ とします。
+
+- [機械式絞り弁](blocks/ThermalLiquid/Basic/TLMechanicalValve.md)では、弁棒の相対変位 $s$ と全閉ストローク $S$ から開度 $u=\min(1,\max(0,1-\mathcal{D}(s)/S))$ を求め、$q_A=-q_B=u\Delta p/R$ とします。弁棒にかかる液圧の力は釣り合い、$f=0$ です。
+- [液圧モーター](blocks/ThermalLiquid/Basic/TLHydraulicMotor.md)では、1 rad あたりの押しのけ容積 $d$、軸の相対角速度 $\omega$、内部漏れ係数 $C$ から $q_A=-q_B=d\omega+C\Delta p$ を求めます。軸からモーターに入るトルクは $\tau=-\mathcal{D}(d\Delta p)$ です。
+
 温度は、[Modelica.Fluid の端子](../../appendix/ModelicaStandardLibrary/Modelica/Fluid/Interfaces.mo)と[容積の熱収支](../../appendix/ModelicaStandardLibrary/Modelica/Fluid/Vessels.mo)に沿って流れの向きで決めます。[OpenModelica の actualStream の例](../../appendix/OpenModelica/testsuite/flattening/modelica/streams/ActualStreamMul1.mo)と同様に、流入時は上流から来る液体の温度、流出時は部品が送り出す液体の温度を使います。
 
 [液体と濃度](../guides/thermal-liquid.md#液体の選択)を選ぶと、温度 $T$ における体積熱容量 $C_v(T)$ [J/(m³·K)] と、0 ℃ を基準にした単位体積あたりの顕熱 $E(T)$ [J/m³] を次のように求めます。$c_p$ は質量あたりの定圧比熱です。
@@ -188,7 +201,7 @@ $$
 \sum_i m_i=0,\qquad \sum_i H_i=0,\qquad u=h-pv.
 $$
 
-[流路の計算](../../src/python_modelica/blocks/two_phase_flow.py)では、流路抵抗の $m_A=(p_A-p_B)/R$、バルブの $m_A=\mathrm{opening}(p_A-p_B)/R$、質量流量源の指定値、定質量チャンバーの $p_A=p_B$ を使って圧力と流量を求めます。圧力境界のない連結部分は 1 点を[作動流体の既定圧力](../guides/two-phase-fluid.md#作動流体の選択)に設定し、その点でも質量収支を検査します。圧力を直接指定する端子は 1 接続点につき 1 個です。
+[流路の計算](../../src/python_modelica/blocks/two_phase_flow.py)では、流路抵抗と蒸気タービンの $m_A=(p_A-p_B)/R$、バルブの $m_A=\mathrm{opening}(p_A-p_B)/R$、質量流量源の指定値、定質量チャンバーの $p_A=p_B$ を使って圧力と流量を求めます。圧力境界のない連結部分は 1 点を[作動流体の既定圧力](../guides/two-phase-fluid.md#作動流体の選択)に設定し、その点でも質量収支を検査します。圧力を直接指定する端子は 1 接続点につき 1 個です。
 
 接続点へ流れ込む各流れの上流側比エンタルピーを $h_i$ とし、流出元の部品で $m_i<0$ となることから、合流後の値は次式になります。
 
@@ -196,7 +209,9 @@ $$
 h_{\mathrm{mix}}=\frac{\sum_{m_i<0}|m_i|h_i}{\sum_{m_i<0}|m_i|}.
 $$
 
-部品へ入る流れには $H_i=m_i h_{\mathrm{mix}}$、部品から出る流れには $H_i=m_i h_i$ を使います。流路は上流の比エンタルピーをそのまま出口へ渡し、流れが反転すると上流側も入れ替わります。流れのない点では接続する容器やリザーバーの値を使います。比エンタルピーが定まらない点や蓄熱要素のない閉じた循環流には、作動流体の既定の供給比エンタルピーを用います。
+部品へ入る流れには $H_i=m_i h_{\mathrm{mix}}$、部品から出る流れには $H_i=m_i h_i$ を使います。質量流量源、流路抵抗、バルブは上流の比エンタルピーをそのまま出口へ渡し、流れが反転すると上流側も入れ替わります。流れのない点では接続する容器やリザーバーの値を使います。比エンタルピーが定まらない点や蓄熱要素のない閉じた循環流には、作動流体の既定の供給比エンタルピーを用います。
+
+[蒸気タービン](blocks/TwoPhaseFluid/Basic/TPTurbine.md)は A から B へ流れる蒸気の等エントロピー膨張を $dh_s=v\,dp$ で近似し、蒸気流量、効率、角速度から駆動トルク $\tau_d$ を求めます。流体のエンタルピー流量の差 $H_A+H_B=\omega\tau_d$ が軸の仕事率に相当します。回転端子に渡すトルクには[むだ時間と1次遅れ](#駆動信号のむだ時間と1次遅れ)を設定でき、機械側の軸出力は $\omega\mathcal{D}(\tau_d)$ です。
 
 [定質量チャンバー](blocks/TwoPhaseFluid/Volumes/TPChamber.md)は圧力一定の近似で $M\,dh/dt=H_A+H_B+\mathcal{D}(Q_{\mathrm{flow}})$ を積分し、圧力変化による仕事項 $V\,dp/dt$ を省きます。[気液分離タンク](blocks/TwoPhaseFluid/Volumes/TPReceiverAccumulator.md)は一定容積 $V$ で $dM/dt=\sum_i m_i$、$dU/dt=\sum_i H_i+\mathcal{D}(Q_{\mathrm{flow}})$ を積分し、$v(p,(U+pV)/M)=V/M$ を満たす圧力を二分法で求めます。熱流量 $Q_{\mathrm{flow}}$ は容器に入る向きが正です。$\mathcal{D}$ は熱端子で測った熱流量に[むだ時間と1次遅れ](#駆動信号のむだ時間と1次遅れ)を適用します。
 
@@ -410,6 +425,8 @@ $k$ は接触剛性、$c$ は減衰係数、$\mu$ は摩擦係数、$v_{\rm smal
 | 熱出力抵抗 | $v = R i$、遅れを適用する前の発熱は $P = R i^2$ |
 | キャパシタ | $i = C \frac{dv}{dt}$ |
 | インダクタ | $v = L \frac{di}{dt}$ |
+| [非線形インダクタ](blocks/Electrical/Analog/Basic/NonlinearInductor.md) | $v=N\,d\Phi/dt$、$i=i_m(\Phi)+G_p v$。飽和点または特性表から巻線電流を求める |
+| [非線形変圧器](blocks/Electrical/Analog/Basic/NonlinearTransformer.md) | $N_1\,d\Phi/dt=R_m(i_1+(N_2/N_1)i_2-i_m(\Phi))$。両巻線の直列抵抗・漏れインダクタンスによる電圧降下を含む |
 | [変圧器](#変圧器) | $v_1 = n v_2$、$n i_1 + i_2 + i_{\mathrm{CT}}/2 = 0$ |
 | 理想スイッチ | 開なら $i=G_{\mathrm{off}}v$、閉なら $v=R_{\mathrm{on}}i$ |
 | 理想ダイオード | $i \ge 0,\ v \le 0,\ iv = 0$ |
@@ -422,9 +439,12 @@ $k$ は接触剛性、$c$ は減衰係数、$\mu$ は摩擦係数、$v_{\rm smal
 | [三角波生成器](#三角波生成器) | 周期の前半で $V_{\min}$ から $V_{\max}$ まで直線的に上昇し、後半で $V_{\min}$ まで直線的に下降 |
 | 直流電流源 | $i = I$ |
 | 交流電流源 | $i = I\sin(2\pi f t + \mathrm{phase})$ |
+| [電池セル](blocks/Electrical/Analog/Sources/BatteryCell.md) | $v=E_m+R_0 i+v_{RC}$。充電率・分極電圧・温度を積分し、充電率と温度から各段の電気特性を求める |
 | [理想オペアンプ](#理想オペアンプ) | $v_p = v_n$、$i_p = i_n = 0$ |
 | [コンパレータ](#コンパレータ) | $i_p = 0$、$v_{\mathrm{in}} > V_{\mathrm{ref}}$ なら $v = V_{\mathrm{ps}}$、それ以外は $v = V_{\mathrm{ns}}$ |
 | [MOSFET](#mosfet) | $i=g_Q(v_{GS})\,v_{DS}$ |
+| [PチャネルMOSFET](blocks/Electrical/SemiconductorsAndConverters/PChannelMOSFET.md) | $i=i_{\rm ch}(v_{DS},v_{GS})+G_{\rm off}v_{DS}$。ゲートは絶縁 |
+| [NチャネルJFET](blocks/Electrical/SemiconductorsAndConverters/NChannelJFET.md)、[PチャネルJFET](blocks/Electrical/SemiconductorsAndConverters/PChannelJFET.md) | Shichman–Hodges のチャネル電流と、ゲートからソース・ドレインへの接合電流を合成 |
 | [IGBT](#igbt) | オン時の順方向電流は特性表から補間。それ以外は $i=G_{\mathrm{off}}v_{CE}$ |
 | [サイリスタ](#サイリスタ) | ゲート電流で点弧し、アノード電流が保持電流を上回る間は導通を維持 |
 | 熱出力ダイオード、熱出力ツェナーダイオード、熱出力MOSFET、熱出力IGBT | 各素子の電気側の式に従い、遅れを適用する前の発熱は $P = v i$ |
@@ -480,6 +500,8 @@ $$
 ### 三相交流の負荷と送電路
 
 [三相交流電圧源](../guides/editor.md#三相交流の電源と負荷)の入力 $V$ は線間実効値です。A、B、C 相の中性点に対する電圧はそれぞれ $v_k=\sqrt{2/3}\,V\sin(2\pi f t+\mathrm{phase}+\theta_k)$、$\theta_k=0,-2\pi/3,+2\pi/3$ です。電位基準がない独立回路では三相交流電圧源の中性点を 1 か所、基準電位にします。
+
+過渡解析で記録した各相の電圧と電流から、電源への流入を正とする三相の瞬時電力 $P=\sum_{k=a,b,c}v_k i_k$ を求められます。[火力発電の例](../guides/two-phase-fluid.md#火力発電)では三相交流電圧源が電力系統を表し、送電路を通って系統に届く電力が正の値になります。
 
 三相の RLC 回路は同じ相の端子間、Y 結線負荷は各相と中性点の間、Δ 結線負荷は AB、BC、CA 間に同じ値の枝を 1 本ずつ持ちます。各枝の過渡解析では次の式から未使用素子の項を外します。Δ の A 相線電流は $i_a=i_{ab}-i_{ca}$ で、B、C 相も順に同様です。
 

@@ -9,6 +9,7 @@ export { labels, type Kind } from './symbols.js';
 
 export type Tool = 'hand' | 'wire' | 'select';
 export interface Point { x: number; y: number }
+export type ParameterArray = number[] | number[][];
 export interface Block extends Point {
   id: string;
   name: string;
@@ -16,7 +17,7 @@ export interface Block extends Point {
   rotation: number;
   flipped?: boolean;
   commented?: boolean;
-  parameters: Record<string, number>;
+  parameters: Record<string, number | ParameterArray>;
   mesh?: string;
   visible?: boolean;
   initial?: Record<string, number>;
@@ -35,11 +36,12 @@ export const domainCategories = {
 };
 export type Domain = keyof typeof domainCategories;
 export interface Wire { id: string; from: Terminal; to: Terminal; points?: Point[] }
+export const simulationModes = ['normal', 'numba', 'cpp'] as const;
 export interface Settings {
   time_step: number;
   domain_time_steps?: Partial<Record<Domain, number>>;
   end_time: number;
-  simulation_mode?: 'normal' | 'numba';
+  simulation_mode?: typeof simulationModes[number];
   solver: 'rk4' | 'euler' | 'rk45' | 'radau';
   output_interval?: number;
   max_step?: number;
@@ -131,8 +133,8 @@ export interface Component {
   pinDomains: Record<string, Domain>;
   initial: Record<string, number>;
   measurements?: Record<string, string>;
-  parameters: { name: string; unit: string; displayUnit: string; label: string; default: number;
-    validation?: 'positive' | 'positiveInteger' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' | 'duty'
+  parameters: { name: string; unit: string; displayUnit: string; label: string; default: number | ParameterArray;
+    validation?: 'batteryTable' | 'coreTable' | 'coreMode' | 'positive' | 'positiveInteger' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' | 'duty'
       | 'fraction' | 'signedFraction' | 'twoPhasePressure'
       | 'shape' | 'rgb' | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
 }
@@ -157,6 +159,13 @@ const emptyLevel = (): Diagram => ({ version: 1, blocks: [], connections: [] });
 export const emptyDiagram = (): RootDiagram => ({ ...emptyLevel(), settings: config.settings });
 export const same = (a: Terminal, b: Terminal) => a.block === b.block && a.pin === b.pin;
 export const domain = (type: Kind, pin: Terminal['pin']) => catalog.get(type)!.pinDomains[pin];
+
+// Symbols and scalar-only component formulas use the numeric part of the catalog.
+export function scalarParameters(parameters: Block['parameters']): Record<string, number> {
+  if (!Object.values(parameters).some(Array.isArray)) return parameters as Record<string, number>;
+  return Object.fromEntries(Object.entries(parameters).filter((entry): entry is [string, number] =>
+    typeof entry[1] === 'number'));
+}
 
 // Initial values follow the catalog's angle and angular velocity convention.
 // Diagrams and controller signals keep their SI units.
@@ -634,7 +643,7 @@ class Model {
     // clamp a custom pressure, including in nested subsystems and libraries.
     for (const { block, path, qualifiedName } of walk(this.root)) {
       if (block.type !== 'TPReservoir' || block.commented || path.some(b => b.commented)) continue;
-      const { pressure } = block.parameters;
+      const { pressure } = scalarParameters(block.parameters);
       if (pressure !== from.pressure && (pressure < to.minPressure || pressure > to.maxPressure)) {
         toast(t('editor.invalid.twoPhaseChange', {
           name: qualifiedName, pressure, min: to.minPressure, max: to.maxPressure,

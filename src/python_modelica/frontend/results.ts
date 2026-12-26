@@ -1,6 +1,8 @@
+import { t } from './i18n.js';
 import { quaternionKeys } from './attitude-math.js';
 import {
-  baseDevice, isThermalLiquid, isThreePhaseMotor, isThreePhasePower, isTwoPhaseFluid, Kind, parameterKey, signalLabel,
+  baseDevice, isSensor, isThermalLiquid, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
+  isTwoPhaseFluid, Kind, parameterKey, signalLabel,
 } from './symbols.js';
 
 // Group variables by SI unit because their symbols can overlap (e.g. v).
@@ -8,9 +10,12 @@ import {
 export const quantities = {
   V: { domain: 'electrical', filter: 'v', label: 'viewer.voltage' },
   A: { domain: 'electrical', filter: 'i', label: 'viewer.current' },
+  var: { domain: 'electrical', filter: 'reactivePower', label: 'editor.controller.sensor.reactivePower' },
+  VA: { domain: 'electrical', filter: 'apparentPower', label: 'editor.controller.sensor.apparentPower' },
   Wb: { domain: 'electrical', filter: 'flux', label: 'viewer.fluxLinkage' },
   K: { domain: 'thermal', filter: 'T', label: 'viewer.temperature', relative: 'viewer.temperatureDifference' },
   W: { domain: 'thermal', filter: 'Q_flow', label: 'viewer.heatFlow' },
+  'W/K': { domain: 'thermal', filter: 'entropyFlow', label: 'editor.controller.sensor.entropyFlow' },
   Pa: { domain: 'isothermalLiquid', filter: 'pressure', label: 'viewer.pressure' },
   'm³/s': { domain: 'isothermalLiquid', filter: 'volumeFlow', label: 'viewer.volumeFlow' },
   'm³': { domain: 'isothermalLiquid', filter: 'volume', label: 'viewer.volume' },
@@ -31,13 +36,23 @@ export const quantities = {
   '': { domain: 'multibody', filter: 'quaternion', label: 'editor.controller.quaternion' },
 } as const;
 
+// The three-phase sensor's active power and other sensors' transmitted
+// power use W, like heat flow. Keep P, Q and S together in plots and filters.
+const { V, A, ...otherUnits } = quantities;
+export const waveformGroups = {
+  V, A, activePower: { filter: 'activePower', label: 'editor.controller.sensor.activePower' },
+  ...otherUnits, power: { filter: 'power', label: 'viewer.power' },
+};
+
 export type Signal = {
   key: string;
   block: string;
   type: Kind;
   phasor?: { amplitude: number; phase: number; rms: number };
+  constant?: number;
   components?: Record<typeof quaternionKeys[number], string>;
   difference?: boolean;
+  internal?: boolean;
 } & (
   { parameter?: false; quantity: string; unit: keyof typeof quantities } |
   { parameter: true; quantity: string; unit: string }
@@ -53,27 +68,46 @@ export function traces(signal: Signal): Signal[] {
 export const nameOf = (s: Signal) => s.block + '.' + s.quantity;
 export const withUnit = (label: string, unit: string) => unit ? label + ' [' + unit + ']' : label;
 export function hasNamedSignals(s: Signal) {
-  return s.type === 'Transformer' || baseDevice(s.type) === 'Thyristor' || s.type === 'ContactForce'
-    || (!s.parameter && (quantities[s.unit].domain === 'isothermalLiquid' || s.quantity === 'spool'))
+  return s.internal || isSensor(s.type) || isTransformer(s.type) || isTransistor(s.type) || baseDevice(s.type) === 'Thyristor'
+    || s.type === 'ContactForce'
+    || (!s.parameter && quantities[s.unit].domain === 'isothermalLiquid')
     || isThermalLiquid(s.type) || isTwoPhaseFluid(s.type) || s.type === 'PropellerForce'
     || s.type === 'StepperMotor' || isThreePhaseMotor(s.type) || s.type === 'TransmissionLine' || isThreePhasePower(s.type);
 }
-export function quantityKey(s: Signal, relative = s.difference) {
+function quantityKey(s: Signal, relative: boolean | undefined) {
   if (s.parameter) return parameterKey(s.type, s.quantity);
-  if (isTwoPhaseFluid(s.type)) return 'editor.controller.' + signalLabel(s.type, s.quantity);
-  if (isThermalLiquid(s.type) && (s.quantity === 'TA' || s.quantity === 'TB')) {
-    return 'editor.controller.' + s.quantity;
-  }
-  // T is thrust for a propeller, but temperature on a thermal port.
-  if (hasNamedSignals(s) && s.unit !== 'K' && !['v', 'i', 'phi', 'w', 'tau', 'Q_flow'].includes(s.quantity)) {
+  if (s.constant !== undefined && isPower(s)) return 'editor.controller.sensor.activePower';
+  if (isSensor(s.type)) return 'editor.controller.' + signalLabel(s.type, s.quantity);
+  // T denotes thrust at a propeller, temperature at a thermal port or in a pipe.
+  // TA, TB etc. identify specific fluid ports, with their own translations.
+  if (hasNamedSignals(s) && !(s.quantity === 'T' && s.unit === 'K')
+    && !['v', 'i', 's', 'f', 'phi', 'w', 'tau', 'Q_flow'].includes(s.quantity)) {
     return 'editor.controller.' + signalLabel(s.type, s.quantity);
   }
   const q = quantities[s.unit];
   return relative && 'relative' in q ? q.relative : q.label;
 }
-export const isEnthalpyFlow = (s: Signal) => !s.parameter && /^H[AB][LV]?$/.test(s.quantity);
+export function quantityLabel(s: Signal, locale?: 'ja' | 'en', relative = s.difference) {
+  if (s.internal && (s.type === 'TransmissionLine' || s.type === 'ThreePhaseTransmissionLine')) {
+    const line = /^([iv])Line([abc]?)_(\d+)$/.exec(s.quantity);
+    if (line) {
+      const [, symbol, phase, index] = line;
+      // Section j spans nodes j and j+1, starting from the sending end.
+      const current = symbol === 'i';
+      const key = phase ? (current ? 'viewer.phaseLineCurrent' : 'viewer.phaseLineVoltage')
+        : (current ? 'viewer.lineCurrent' : 'viewer.lineVoltage');
+      return t(key, { phase, index: current ? Number(index) + 1 : index }, locale);
+    }
+  }
+  if (s.internal && s.type === 'DeltaConnectedLoad' && /^i(ab|bc|ca)$/.test(s.quantity)) {
+    return t('viewer.deltaCurrent', { start: s.quantity[1], end: s.quantity[2] }, locale);
+  }
+  return t(quantityKey(s, relative), {}, locale);
+}
+export const isPower = (s: Signal) => !s.parameter && (s.quantity === 'power' || s.quantity === 'activePower');
+export const isEnthalpyFlow = (s: Signal) => !s.parameter && (s.quantity === 'H' || /^H[AB][LV]?$/.test(s.quantity));
+export const isQuality = (s: Signal) => !s.parameter && (isTwoPhaseFluid(s.type) || s.type === 'TwoPhaseFluidSensor') && s.quantity.startsWith('x');
 export const isFlow = (s: Signal) => !s.parameter && ['A', 'W', 'm³/s', 'kg/s', 'N', 'N·m'].includes(s.unit);
-export const isQuality = (s: Signal) => !s.parameter && isTwoPhaseFluid(s.type) && s.quantity.startsWith('x');
 
 export interface Project { path: string; revision: string; stale: boolean }
 export interface Result extends Project {

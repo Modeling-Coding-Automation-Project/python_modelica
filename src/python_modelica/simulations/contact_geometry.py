@@ -372,7 +372,7 @@ def _partial_box_face(first, ca, ra, second, cb, rb, forces_only):
             for i in indices]
 
 
-def contact_points(first, a, second, b, name, *, forces_only=False):
+def contact_points(first, a, second, b, name, *, forces_only=False, solve=np.linalg.solve):
     """Yield (midpoint, normal from B to A, signed separation) in world axes."""
     if NUMBA_ENABLED and forces_only and first.kind == "sphere" and second.kind == "box":
         if _sphere_box_separated(a.position, a.quaternion, first.half,
@@ -416,7 +416,7 @@ def contact_points(first, a, second, b, name, *, forces_only=False):
             yield ca - (first.half[0] + .5 * gap) * normal, normal, gap
             return
     if first.kind == second.kind == "sphere":
-        point = _ellipsoids(first, ca, ra, second, cb, rb)
+        point = _ellipsoids(first, ca, ra, second, cb, rb, solve)
         if point is not None:
             yield point
             return
@@ -475,7 +475,7 @@ def _round_cylinder(first, ca, ra, second, cb):
     return ca + point @ directions, normal, gap
 
 
-def _ellipsoids(first, ca, ra, second, cb, rb):
+def _ellipsoids(first, ca, ra, second, cb, rb, solve):
     """Find the shared surface normal by Newton iteration in its tangent plane."""
     delta = ca - cb
     if not hypot(*delta):
@@ -499,7 +499,7 @@ def _ellipsoids(first, ca, ra, second, cb, rb):
             return (ca + cb - a + b) / 2, normal, gap
         curvature = (qa - np.outer(a, a)) / da + (qb - np.outer(b, b)) / db
         jac = curvature + gap * np.eye(3) + (da + db) * np.outer(normal, normal)
-        normal += np.linalg.solve(jac, tangent)
+        normal += solve(jac, tangent)
         normal /= hypot(*normal)
     return None
 

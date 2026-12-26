@@ -36,10 +36,10 @@ def check_liquid_terminals(library):
 def test_liquid_library_and_terminal_layout(page):
     page.fill("#search", "等温液体")
     library = page.locator("#isothermal-liquid-blocks")
-    expect(page.locator("#isothermal-liquid .count")).to_have_text("46")
+    expect(page.locator("#isothermal-liquid .count")).to_have_text("47")
     expect(library).not_to_contain_text("可変")
     assert library.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
-        "Sources", "Basic", "Lines", "Volumes", "MotorsPumps", "Cylinders", "Valves", "DirectionalValves"]
+        "Sources", "Basic", "Lines", "Volumes", "MotorsPumps", "Cylinders", "Valves", "DirectionalValves", "Sensors"]
     check_liquid_terminals(library)
     switch_language(page, "en")
     expect(page.locator("#isothermal-liquid")).to_contain_text("Isothermal Liquid")
@@ -50,14 +50,18 @@ def test_liquid_library_and_terminal_layout(page):
 def test_thermal_liquid_library_and_terminal_layout(page):
     page.fill("#search", "熱液体")
     library = page.locator("#thermal-liquid-blocks")
-    expect(page.locator("#thermal-liquid .count")).to_have_text("7")
+    expect(page.locator("#thermal-liquid .count")).to_have_text("10")
     assert library.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
-        "Sources", "Basic", "Lines", "Volumes"]
+        "Sources", "Basic", "Lines", "Volumes", "Sensors"]
     expect(library.locator("[data-type=TLChamber]")).to_have_text("混合タンク")
+    expect(library.locator("[data-type=TLMechanicalValve]")).to_have_text("機械式絞り弁")
+    expect(library.locator("[data-type=TLHydraulicMotor]")).to_have_text("液圧モーター")
     check_liquid_terminals(library)
     switch_language(page, "en")
     expect(page.locator("#thermal-liquid")).to_contain_text("Thermal Liquid")
     expect(library.locator("[data-type=TLChamber]")).to_have_text("Mixing Tank")
+    expect(library.locator("[data-type=TLMechanicalValve]")).to_have_text("Mechanically Operated Valve")
+    expect(library.locator("[data-type=TLHydraulicMotor]")).to_have_text("Hydraulic Motor")
 
 
 def test_thermal_liquid_presets_and_preview(page, place, server):
@@ -205,10 +209,12 @@ def test_thermal_liquid_change_preserves_viscosity_bindings(page, place):
 def test_two_phase_fluid_library_and_terminal_layout(page):
     page.fill("#search", "二相流体")
     library = page.locator("#two-phase-fluid-blocks")
-    expect(page.locator("#two-phase-fluid .count")).to_have_text("6")
+    expect(page.locator("#two-phase-fluid .count")).to_have_text("8")
+    expect(library.locator("[data-type=TPTurbine]")).to_have_text("蒸気タービン")
     assert library.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
-        "Sources", "Basic", "Volumes"]
+        "Sources", "Basic", "Volumes", "Sensors"]
     check_liquid_terminals(library)
+    library.locator("[data-type=TPReceiverAccumulator]").click()
     expect(page.locator("[data-initial=M] + span")).to_have_text("kg")
     expect(page.locator("[data-initial=U] + span")).to_have_text("J")
     receiver = page.locator("#drawing .block:last-child")
@@ -217,9 +223,13 @@ def test_two_phase_fluid_library_and_terminal_layout(page):
         vapor = receiver.locator(f"[data-pin={side}V]")
         assert vapor.bounding_box()["y"] < liquid.bounding_box()["y"]
     expect(receiver.locator("[data-pin=heatPort]")).to_have_attribute("data-domain", "thermal")
+    library.locator("[data-type=TPTurbine]").click()
+    expect(page.locator("[data-param=nominalSpeed] + span")).to_have_text("deg/s")
+    expect(page.locator("#drawing .block:last-child .block-value")).to_have_text("η = 80%")
     switch_language(page, "en")
     expect(page.locator("#two-phase-fluid")).to_contain_text("Two-Phase Fluid")
     expect(library.locator("[data-type=TPReceiverAccumulator]")).to_have_text("Receiver Accumulator")
+    expect(library.locator("[data-type=TPTurbine]")).to_have_text("Steam Turbine")
 
 
 def test_two_phase_fluid_defaults_and_round_trip(page, place, server):
@@ -358,12 +368,17 @@ def test_liquid_limits_are_checked_before_saving(page):
         ("TPReservoir", "param=pressure", "999", "twoPhasePressure"),
         ("TPReservoir", "param=pressure", "10000001", "twoPhasePressure"),
         ("TPChamber", "initial=h", "-1", "nonnegative"),
+        ("TPTurbine", "param=efficiency", "1.1", "fraction"),
+        ("TPTurbine", "param=nominalSpeed", "0", "positive"),
         ("TPReceiverAccumulator", "initial=M", "0", "positive"),
         ("TPReceiverAccumulator", "initial=U", "-1", "nonnegative"),
         ("TLReservoir", "param=temperature", "-1", "nonnegative"),
         ("TLPipe", "initial=T", "-1", "temperature"),
         ("TLChamber", "initial=T", "-1", "temperature"),
         ("TLValve", "param=opening", "1.1", "fraction"),
+        ("TLMechanicalValve", "param=stroke", "0", "positive"),
+        ("TLHydraulicMotor", "param=Dconst", "0", "positive"),
+        ("TLHydraulicMotor", "param=leakage", "-0.001", "nonnegative"),
         ("CounterbalanceValve", "initial=spool", "-0.1", "fraction"),
         ("LaminarRestriction", "param=opening", "-0.1", "fraction"),
         ("SharpEdgedOrifice", "param=opening", "1.1", "fraction"),
@@ -388,10 +403,13 @@ def test_fluid_transfer_parameters(page, place, server):
         ("DoubleActingCylinder", "ピストン速度"),
         ("CylinderCushion", "絞りの開度"),
         ("HydraulicMotor", "トルク"),
+        ("TLMechanicalValve", "弁の開度"),
+        ("TLHydraulicMotor", "トルク"),
         ("TLChamber", "熱端子"),
         ("TPChamber", "熱端子"),
+        ("TPTurbine", "蒸気から回転軸"),
     ]):
-        place(kind, 150 + i % 3 * 190, 140 + i // 3 * 240)
+        place(kind, 100 + i % 4 * 160, 140 + i // 4 * 240)
         expect(page.locator("#inspector")).to_contain_text(hint)
         expect(page.locator("#inspector")).to_contain_text("1次遅れの時定数")
         for key, value in (("timeConstant", "0.01"), ("delaySteps", "2")):

@@ -1,0 +1,60 @@
+
+        # Observe the solved circuit. No sensor unknown enters node balance,
+        # state selection or elimination.
+        sensor_outputs = []
+{% set fluid_sensor_kinds = ("IsothermalLiquidSensor", "ThermalLiquidSensor", "TwoPhaseFluidSensor") %}
+{% set scalar_probes = sensors | rejectattr("type", "in", fluid_sensor_kinds + ("MultiBodySensor",)) | list %}
+{% if sensors | selectattr("type", "in", fluid_sensor_kinds) | list %}
+{% include "sensor_fluid.py.jinja" %}
+{% endif %}
+{% if scalar_probes %}
+
+        def through(terminals, sign):
+            return sign * sum((getattr(self.blocks[name], pin).flow for name, pin in terminals), sp.S.Zero)
+
+        def observe(probe, **values):
+            sensor_outputs.extend(sp.Eq(getattr(probe, key), value, evaluate=False)
+                                  for key, value in values.items())
+{% for probe in scalar_probes if probe.error is not defined %}
+
+        probe = self.components.{{ probe.path }}
+{% if probe.type == "ThreePhaseSensor" %}
+{% for phase in probe.phases %}
+        v{{ loop.index }} = _u{{ phase.node }} - {{ "_u" ~ phase.ref if phase.ref is not none else "sp.S.Zero" }}
+        i{{ loop.index }} = through({{ phase.downstream }}, {{ phase.sign }})
+{% endfor %}
+        # Instantaneous p-q power, positive Q for lagging current in ABC order.
+        active = v1*i1 + v2*i2 + v3*i3
+        reactive = ((v2 - v3)*i1 + (v3 - v1)*i2 + (v1 - v2)*i3) / sp.sqrt(3)
+        observe(probe, va=v1, vb=v2, vc=v3, ia=i1, ib=i2, ic=i3, activePower=active,
+                reactivePower=reactive, apparentPower=sp.sqrt(active**2 + reactive**2))
+{% else %}
+        flow = through({{ probe.downstream }}, {{ probe.sign }})
+{% if probe.type in ("ElectricalSensor", "ThermalSensor") %}
+        across = _u{{ probe.node }} - {{ "_u" ~ probe.ref if probe.ref is not none else "sp.S.Zero" }}
+{% if probe.type == "ElectricalSensor" %}
+        observe(probe, v=across, i=flow, power=across * flow)
+{% else %}
+        temperature = _u{{ probe.node }}
+        zero = sp.Piecewise((1, sp.Eq(temperature, 0)), (0, True))
+        observe(probe, T=across, Q_flow=flow, temperature=temperature,
+                entropyFlow=flow * (1 - zero) / (temperature + zero))
+{% endif %}
+{% else %}
+        position = _q{{ probe.node }} - {{ "_q" ~ probe.ref if probe.ref is not none else "sp.S.Zero" }}
+        speed = _vel{{ probe.node }} - {{ "_vel" ~ probe.ref if probe.ref is not none else "sp.S.Zero" }}
+{% if probe.type == "TranslationalSensor" %}
+        observe(probe, s=position, v=speed, f=flow, power=flow * speed)
+{% else %}
+        observe(probe, phi=position, w=speed, tau=flow, power=flow * speed)
+{% endif %}
+{% endif %}
+{% endif %}
+{% endfor %}
+{% endif %}
+        reduced = {eq.lhs: eq.rhs for eq in auxiliary}
+{% if motors %}
+        reduced.update({key: value.xreplace(reduced) for key, value in direct.items()})
+{% endif %}
+        auxiliary.extend(sp.Eq(eq.lhs, eq.rhs.xreplace(reduced), evaluate=False)
+                         for eq in sensor_outputs)

@@ -8,6 +8,10 @@ from types import SimpleNamespace
 {% endif %}
 import numpy as np
 
+{% if cpp %}
+from functools import partial
+from src.python_modelica.simulations.cpp import MatrixProgram
+{% endif %}
 {% if pulse_outputs %}
 from src.python_modelica.simulations.pulse import pulse_level
 {% endif %}
@@ -19,6 +23,17 @@ from src.python_modelica.simulations.pulse import comparator_input
 {% endif %}
 {% if igbt %}
 from src.python_modelica.blocks.igbt import igbt_current
+{% endif %}
+{% if fet %}
+from src.python_modelica.blocks.fet import fet_current, gate_junction
+{% endif %}
+{% if fet_balance %}
+from src.python_modelica.blocks.igbt import fet_gaps
+{% endif %}
+{% if battery_cells %}
+from src.python_modelica.blocks.battery import make_lookup
+
+battery_coefficient = make_lookup(*{{ battery_tables }})
 {% endif %}
 {% if switching %}
 from src.python_modelica.blocks.igbt import semiconductor_gaps
@@ -109,10 +124,10 @@ def _jit{{ name }}({% if kernel.stage %}t, y, {% endif %}p{% if group %}, full=N
 
 
 {% endfor %}
-{% for name, group in rk4_groups.items() %}
+{% for name, group in rk4_groups.items() if name in kernels %}
 @generated_kernel
-def _jit_rk4{{ name }}(t, y, end, full, p{% if kernels[name].varying_inputs %}, middle, last{% endif %}):
-{% if kernels[name].varying_inputs %}
+def _jit_rk4{{ name }}(t, y, end, full, p{% if name in varying %}, middle, last{% endif %}):
+{% if name in varying %}
     return rk4(_jit{{ name }}, t, y, end,
                (p,{% if group %} full{% endif %}), (middle,{% if group %} full{% endif %}), (last,{% if group %} full{% endif %}))
 {% else %}
@@ -124,12 +139,15 @@ def _jit_rk4{{ name }}(t, y, end, full, p{% if kernels[name].varying_inputs %}, 
 {% endfor %}
 {% macro inputs(name, indent="        ") -%}
 (
-{% for expr in kernels[name].inputs %}
+{% for expr in steps[name].inputs %}
 {{ indent }}    {{ expr }},  # p[{{ loop.index0 }}]
 {% endfor %}
 {{ indent }})
 {%- endmacro %}
 class SympyPhysicalSimulator(PhysicalSimulator):
+{% if battery_cells %}
+    _battery_cells = {{ battery_cells }}
+{% endif %}
 {% if liquid_pressures %}
     _liquid = isothermal_liquid
     _liquid_pressures = {{ liquid_pressures }}
@@ -147,6 +165,7 @@ class SympyPhysicalSimulator(PhysicalSimulator):
     _integrate = staticmethod({{ method }})
 {% endif %}
     output_names = {{ output_names }}
+    physical_names = {{ physical_names }}
 {% if phasor_frequency %}
     phasor_frequency = {{ phasor_frequency }}
 {% endif %}
@@ -158,6 +177,9 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% endif %}
 {% if motor_specs %}
     motor_specs = {{ motor_specs }}
+{% endif %}
+{% if power_windows %}
+    power_windows = {{ power_windows }}
 {% endif %}
 {% if interface_coordinates %}
     interface_coordinates = {{ interface_coordinates }}
@@ -179,6 +201,29 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% endif %}
 
     def __init__(self, *, time_step={{ time_step }}, end_time={{ end_time }}):
+{% if cpp %}
+        self._cpp = MatrixProgram(
+            PROJECT, network={{ cpp_network }}, balances={{ cpp_balances }}, affine={{ cpp_affine }},
+            response={{ cpp_response }}, products={{ cpp_products }}, rk4={{ cpp_rk4 }})
+{% if switching %}
+        self._cpp_gaps = partial(semiconductor_gaps, solve=self._cpp.solve, products=self._cpp)
+{% endif %}
+{% if fet_balance %}
+        self._cpp_fets = partial(fet_gaps, solve=self._cpp.solve, products=self._cpp)
+{% endif %}
+{% if liquid or liquid_pressures %}
+        self._cpp_liquid = partial(liquid_balance, solve=self._cpp.solve, products=self._cpp)
+{% endif %}
+{% if radiation %}
+        self._cpp_radiation = partial(radiation_temperatures, solve=self._cpp.solve, products=self._cpp)
+{% endif %}
+{% if thermal_liquid_args %}
+        self._cpp_streams = partial(thermal_liquid.streams, solve=self._cpp.solve)
+{% endif %}
+{% if two_phase_fluid %}
+        self._cpp_two_phase = partial(two_phase_network, solve=self._cpp.solve)
+{% endif %}
+{% endif %}
 {% if namespaces %}
         self.components = SimpleNamespace()
 {% for path in namespaces %}
@@ -270,22 +315,39 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% for target, expr in temps %}
         {{ target }} = {{ expr }}
 {% endfor %}
+{% if cpp and ("affine" ~ method_name) in cpp_affine %}
+        return linear
+{% else %}
         return np.array([
 {% for expr in expressions %}
             {{ expr }},
 {% endfor %}
         ], dtype=float)
 {% endif %}
+{% endif %}
 {% if method_name in rk4_groups %}
 
     def _step{{ method_name }}(self, t, y, end, full, levels_at=None):
-{% if kernels[method_name].varying_inputs %}
+{% set network = cpp and steps[method_name].setup %}
+{% if network %}
+{% for target, expr in network %}
+        {{ target }} = {{ expr }}
+{% endfor %}
+{% endif %}
+{% if method_name in varying %}
         def inputs_at(t):
             levels = levels_at(t) if levels_at is not None else ()
             return {{ inputs(method_name, "            ") }}
 
+{% if cpp %}
+        return self._cpp.module.rk4{{ method_name }}(
+            t, y, end, inputs_at(t) + inputs_at(t + (end - t) / 2) + inputs_at(end){{ ", lu" if network }})
+{% else %}
         return _jit_rk4{{ method_name }}(t, y, end, full, inputs_at(t),
                                   inputs_at(t + (end - t) / 2), inputs_at(end))
+{% endif %}
+{% elif cpp %}
+        return self._cpp.module.rk4{{ method_name }}(t, y, end, {{ inputs(method_name) }}{{ ", lu" if network }})
 {% else %}
         return _jit_rk4{{ method_name }}(t, y, end, full, {{ inputs(method_name) }})
 {% endif %}
@@ -303,12 +365,11 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% if output_names and not phasor_frequency %}
 
     def _update_outputs(self):
-{% for stride, temps, outputs in output_groups %}
+{% for stride, name, temps, outputs in output_groups %}
 {% if stride > 1 %}
         if self._output_due({{ stride }}):
 {% endif %}
 {% set indent = "            " if stride > 1 else "        " %}
-{% set name = "_outputs_" ~ stride %}
 {% if name in kernels %}
 {{ indent }}(
 {% for target, expr in outputs %}

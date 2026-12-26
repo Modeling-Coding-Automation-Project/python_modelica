@@ -29,7 +29,7 @@
 | `domain_time_steps` | [ドメイン別のサンプル時間](simulation.md#ドメイン別のサンプル時間)（秒）。キーは `electrical`、`threePhase`、`thermal`、`translational`、`rotational`、`multibody`、`isothermalLiquid`、`thermalLiquid`、`twoPhaseFluid`。値は `time_step` の正の整数倍で、省略したドメインには `time_step` を使用 | 省略時は一括 |
 | `output_interval` | 省略可能。可変ステップの[結果の記録](simulation.md#結果の記録)に使う出力間隔（秒）。0 より大きい有限値。基準周期の整数倍でなくても指定できます | 省略時は `time_step` |
 | `end_time` | 終了時刻（秒）。0 以上の有限値 | `1` |
-| `simulation_mode` | 省略可能。`"normal"` はノーマル、`"numba"` は[アクセラレータ（Numba）](simulation.md#numba-で数値計算を高速化する) | `"normal"` |
+| `simulation_mode` | 省略可能。`"normal"` はノーマル、`"numba"` は[アクセラレータ（Numba）](simulation.md#numba-で数値計算を高速化する)、`"cpp"` は[アクセラレータ（C++）](simulation.md#c-で行列計算を実行する) | `"normal"` |
 | `solver` | 固定ステップは `"rk4"` または `"euler"`。可変ステップは `"rk45"` または `"radau"` | `"rk4"` |
 | `max_step` | 省略可能。可変ステップの最大ステップサイズ（秒）。0 より大きい有限値 | 省略時は `time_step` |
 | `rtol` | 省略可能。可変ステップの相対許容誤差。0 より大きい有限値 | `1e-6` |
@@ -93,13 +93,13 @@
 | `rotation` | 図記号の反時計回りの回転角度 [deg]。整数の 0、90、180、270 のいずれか |
 | `flipped` | 省略可能な真偽値。既定値は `false`。`true` では回転後の図記号と端子をブロックの中心で左右反転 |
 | `commented` | 省略可能な真偽値。既定値は `false`。`true` でブロックを[コメント化](../guides/editor.md#ブロックをコメント化する)し、接続する配線とともに計算対象から除外 |
-| `parameters` | 部品ごとのパラメータ名と数値の組み合わせ |
+| `parameters` | 部品ごとのパラメータ名と数値の組み合わせ。[電池セルの特性表](blocks/Electrical/Analog/Sources/BatteryCell.md#ルックアップテーブルの入力例)と非線形インダクタ・非線形変圧器の磁化特性表には数値の配列を使用 |
 | `initial` | 省略可能。部品ごとの[初期値](#初期値)を有限の数値で指定 |
 | `controller` | 省略可能。コントローラが読み書きする信号名を `read` と `write` の配列で指定 |
 
 コメント化したブロックも `blocks` と `connections` に情報を残し、名前・ID・パラメータ・配線を通常どおり検証します。`Subsystem` の `commented` が `true` の場合、子孫の状態を変更せずに内部全体を除外します。`Port` では内部端子と対応する上位端子への配線が両方とも計算から外れます。
 
-[DCモータ、並進・回転運動インターフェース、プロペラ力](../guides/mechanics.md#ドメイン間の駆動に遅れを設定する)、[等温液体と機械の間の変換器](../guides/isothermal-liquid.md#機械端子との間の遅れ)、[熱液体](../guides/thermal-liquid.md#熱端子からの伝達の遅れ)と[二相流体](../guides/two-phase-fluid.md#熱端子からの伝達の遅れ)の熱端子付き容器では、`parameters` に `delaySteps`（むだ時間、0 以上の整数）と `timeConstant`（1次遅れの時定数 [s]、0 以上）を指定します。それぞれ省略時は 0 です。回転側の `tau` はトルク [N·m] を表します。
+[DCモータ、並進・回転運動インターフェース、プロペラ力](../guides/mechanics.md#ドメイン間の駆動に遅れを設定する)、[等温液体の機械端子付き部品](../guides/isothermal-liquid.md#機械端子との間の遅れ)、[熱液体の機械式絞り弁と液圧モーター](../guides/thermal-liquid.md#機械端子との間の遅れ)、[蒸気タービン](blocks/TwoPhaseFluid/Basic/TPTurbine.md)、[熱液体](../guides/thermal-liquid.md#熱端子からの伝達の遅れ)と[二相流体](../guides/two-phase-fluid.md#熱端子からの伝達の遅れ)の熱端子付き容器では、`parameters` に `delaySteps`（むだ時間、0 以上の整数）と `timeConstant`（1次遅れの時定数 [s]、0 以上）を指定します。それぞれ省略時は 0 です。回転側の `tau` はトルク [N·m] を表します。
 
 `parameters` と `initial` では、角度・位相を rad（ラジアン）、角速度を rad/s で保存します。エディターはプロパティの入力・表示時にそれぞれ deg（度）、deg/s と相互変換します。例えば回転ジョイントの初期角度に 90 deg、初期角速度に 180 deg/s を入力すると、`initial.phi` は `1.5707963267948966`、`initial.w` は `3.141592653589793` です。
 
@@ -109,7 +109,9 @@
 
 | 部品 | `initial` の項目 | 指定例 |
 | --- | --- | --- |
-| 電気端子のみの部品（変圧器、サイリスタ、送電路を除く） | 指定する場合は電圧 `v` [V] と電流 `i` [A] の両方が必要 | `{"v": 1.5, "i": 0}` |
+| 電気端子のみの部品（変圧器、非線形磁気部品、JFET、PチャネルMOSFET、サイリスタ、送電路を除く） | 指定する場合は電圧 `v` [V] と電流 `i` [A] の両方が必要 | `{"v": 1.5, "i": 0}` |
+| 非線形インダクタ、非線形変圧器 | 磁束 `flux` [Wb]。変圧器では一次電流 `i1` [A]、`L2 > 0` のとき二次電流 `i2` [A] も指定可能 | `{"flux": 0.00001}` |
+| N・PチャネルJFET、PチャネルMOSFET | 電圧と電流は回路から計算。初期状態の指定は不要 | `{}` |
 | Δ結線負荷、Y結線負荷、三相の RLC回路 | 過渡解析の初期枝電流 `iLa`、`iLb`、`iLc` [A]、初期コンデンサ電圧 `vCa`、`vCb`、`vCc` [V]。省略時は 0 | `{"iLa": 1, "iLb": -1}` |
 | 三相交流電圧源、送電路 | 初期値なし | `{}` |
 | 変圧器 | 電圧 `v1`、`v2` [V] と電流 `i1`、`i2`、`iCT` [A] の一部または全部。いずれも回路の方程式から決まる | `{"iCT": 0}` |
@@ -193,8 +195,10 @@
 | 抵抗 | `Resistor` | R = 1 Ω | 正負ともに可 |
 | キャパシタ | `Capacitor` | C = 1 F | C ≥ 0 |
 | インダクタ | `Inductor` | L = 1 H | L ≥ 0 |
+| [非線形インダクタ](blocks/Electrical/Analog/Basic/NonlinearInductor.md) | `NonlinearInductor` | N = 10、Gp = 1e-9 S、L = 200 µH、Lsat = 100 µH、fluxSat = 13 µWb | `coreMode` で単一飽和点 (0)、磁束と電流の表 (1)、磁束密度と磁界の表 (2) を選択 |
 | [送電路](../guides/editor.md#送電路) | `TransmissionLine` | 電気端子 `p1`、`n1`、`p2`、`n2` | [三相の送電路](#三相交流)と共通の設定から `tap` を除いたもの |
 | [変圧器](physical-equations.md#変圧器) | `Transformer` | n = 1 | 巻数比 n > 0（一次巻数 / 二次巻線全体の巻数） |
+| [非線形変圧器](blocks/Electrical/Analog/Basic/NonlinearTransformer.md) | `NonlinearTransformer` | N1 = 100、N2 = 200、Rm = 100 Ω、L1 = 100 µH、L2 = 0 H | 各巻線に `p1`、`n1` と `p2`、`n2` を使用。`coreMode` は非線形インダクタと共通 |
 | 熱出力抵抗 | `ResistorWithHeatTransfer` | R = 1 Ω、tau = 0 s、delaySteps = 0 | R・tau は 0 以上、delaySteps は 0 以上の整数 |
 | 理想ダイオード | `IdealDiode` | `parameters` は `{}` | 導通時の電圧と遮断時の電流は 0 |
 | 理想スイッチ | `IdealClosingSwitch` | control = 0、Ron = 1e-5 Ω、Goff = 1e-5 S | control は 0（開）か 1（閉）、Ron・Goff は 0 以上 |
@@ -205,6 +209,7 @@
 | [三角波生成器](physical-equations.md#三角波生成器) | `TriangleGenerator` | Vmax = 5 V、Vmin = 0 V、f = 100 Hz | Vmin < Vmax（どちらも負の値を指定可）、f > 0 |
 | 直流電流源 | `ConstantCurrent` | I = 1 A | 正負ともに可 |
 | 交流電流源 | `SineCurrent` | I = 1 A、f = 1 Hz、phase = 0 rad | いずれも有限値 |
+| [電池セル](blocks/Electrical/Analog/Sources/BatteryCell.md) | `BatteryCell` | capacity = 31 A·h、mass = 0.84 kg、cp = 964.92 J/(kg·K)、socMin = 0.001、socTable、temperatureTable、EmTable、R0Table、R1Table、tauTable | capacity、mass、cp は正、socMin は 0～1。特性表は温度ごとに 1 行、SOC ごとに 1 列。初期値は soc = 0.78、vRC = 0 V、T = 288.15 K |
 | [コンパレータ](physical-equations.md#コンパレータ) | `Comparator` | Vref = 0 V、Vps = 15 V、Vns = −15 V、R = 1000 Ω、Vin = 5 V、f = 10 Hz | Vns < Vps、Vns ≤ Vref ≤ Vps、R > 0、Vin ≥ 0、f > 0 |
 
 配置直後の[変圧器](../guides/editor.md#変圧器で交流電圧を下げる)は左側が一次巻線（上から `p1`、`n1`）、右側が二次巻線（上から `p2`、`ct`、`n2`）です。センタータップ `ct` を使わないときは `connections` にその端子を含めません。`controller` では巻数比 `n` を読み書きできます。`v1`、`i1`、`v2`、`i2`、`iCT` は読み取り専用です。
@@ -213,7 +218,7 @@
 
 [理想オペアンプとコンパレータ](../guides/editor.md#理想オペアンプとコンパレータを使う)は右側が出力 `out` です。配置直後の理想オペアンプは左上が非反転入力 `p`、左下が反転入力 `n` です。コンパレータは左側が入力 `p`、下側が入出力共通の基準端子 `ref` です。`ref` が未接続のときの基準電位は 0 V です。両部品の `v` は出力電圧、`i` は `out` に流れ込む電流で、コントローラでは読み取り専用です。
 
-コンパレータの `Vin` と `f` は入力が未接続のときに使う台形波の振幅と周波数です。外部入力を使う場合も両値を保存します。分圧比 `k` は電源電圧 `Vps`、`Vns` と基準電圧 `Vref` から計算するため、`parameters` には含めません。入力電圧 `vIn` と分圧電流 `iDivider` は可視化用の計算結果です。`initial` や `controller` の信号には指定できません。
+コンパレータの `Vin` と `f` は入力が未接続のときに使う台形波の振幅と周波数です。外部入力を使う場合も両値を保存します。分圧比 `k` は電源電圧 `Vps`、`Vns` と基準電圧 `Vref` から計算するため、`parameters` には含めません。入力電圧 `vIn` と分圧電流 `iDivider` は波形表示で確認できます。`initial` や `controller` の信号には指定できません。
 
 グラウンドには初期値を指定する必要がありません。次の例では配線の端点を `{"block": "g", "pin": "p"}` と表します。
 
@@ -228,6 +233,9 @@
 | ダイオード | `Diode` | Ids = 1e-6 A、Vt = 0.04 V、Maxexp = 15、R = 1e8 Ω | Ids ≥ 0、Vt・Maxexp・R は正 |
 | [ツェナーダイオード](physical-equations.md#ツェナーダイオード) | `ZenerDiode` | VZ = 15 V、IZ = 0.005 A、ZZ = 10 Ω、SZ = 0.013 V/K、Tj = 298.15 K、Goff = 3e-9 S、Vf = 0.7 V、Ron = 1 Ω | VZ・IZ・ZZ・Ron は正、Tj・Goff・Vf は 0 以上、SZ は正負とも指定可 |
 | MOSFET | `MOSFET` | Vth = 2.5 V、Ron = 0.01 Ω、Goff = 1e-8 S | Vth ≥ 0、Ron > 0、Goff ≥ 0 |
+| [PチャネルMOSFET](blocks/Electrical/SemiconductorsAndConverters/PChannelMOSFET.md) | `PChannelMOSFET` | Vth = −1.4 V、K = 2 A/V²、lambdaCh = 0、Goff = 1e-10 S | K > 0、lambdaCh、Goff ≥ 0 |
+| [NチャネルJFET](blocks/Electrical/SemiconductorsAndConverters/NChannelJFET.md) | `NChannelJFET` | Vth = −2.3 V、beta = 6.2e-4 A/V²、lambdaCh = 0.003 1/V、Is = 5e-10 A、Tj = 298.15 K | beta、Tj > 0、lambdaCh、Is ≥ 0 |
+| [PチャネルJFET](blocks/Electrical/SemiconductorsAndConverters/PChannelJFET.md) | `PChannelJFET` | Vth = 2 V、beta = 1e-4 A/V²、lambdaCh = 0、Is = 1e-14 A、Tj = 298.15 K | beta、Tj > 0、lambdaCh、Is ≥ 0 |
 | [IGBT](physical-equations.md#igbt) | `IGBT` | Vth = 6 V、Goff = 1e-5 S | Vth ≥ 0、Goff ≥ 0 |
 | [サイリスタ](physical-equations.md#サイリスタ) | `Thyristor` | VDRM = 100 V、VRRM = 100 V、VTM = 1.7 V、IH = 0.006 A、ITM = 25 A、VGT = 0.7 V、IGT = 0.005 A、TON = 1e-6 s、TOFF = 15e-6 s、Vt = 0.04 V、Nbv = 0.74、vRef = 0.65 V | すべて正、VTM > 0.7 V、vRef < VGT |
 
@@ -235,7 +243,7 @@
 
 ツェナーダイオードの電気端子はアノード `p` とカソード `n` です。温度補正後のツェナー電圧 `B = VZ + SZ * (Tj - 298.15)` に対して `B > IZ * ZZ`、`IZ > Goff * B` を満たす値を指定します。`controller` では上表の 8 パラメータを読み書きでき、`v` と `i` は読み取り専用です。
 
-MOSFET の回転前の端子は、上がドレイン `D`、左がゲート `G`、下がソース `S` です。配線には大文字の端子名を使います。昇圧コンバータではパルス生成器の正端子 `{"block": "pulse", "pin": "p"}` をゲート `{"block": "q", "pin": "G"}` に接続し、負端子 `n` をソース `S` に接続します。
+MOSFET と JFET の回転前の端子は、上がドレイン `D`、左がゲート `G`、下がソース `S` です。配線には大文字の端子名を使います。昇圧コンバータではパルス生成器の正端子 `{"block": "pulse", "pin": "p"}` をゲート `{"block": "q", "pin": "G"}` に接続し、負端子 `n` をソース `S` に接続します。
 
 `v` はドレインとソースの電位差、`i` はドレインから流れ込む電流です。ゲートとソースの電位差がしきい値電圧 `Vth` を超えるとオン抵抗 `Ron`、しきい値以下ではオフコンダクタンス `Goff` が[ドレイン電流を決めます](physical-equations.md#mosfet)。
 
@@ -252,7 +260,7 @@ IGBT の回転前の端子は、上がコレクタ `C`、左がゲート `G`、�
 
 DCモータの回転・左右反転前の上辺には左から電気端子 `p` と回転軸 F（`flange`）、下辺には左から電気端子 `n` と筐体 S（`support`）があります。`phi` と `w` は軸から筐体の値を引いた相対角度と相対角速度です。`support` が未接続の場合、筐体は固定されます。電機子抵抗 `R`、電機子インダクタンス `L`、トルク定数 `k`、ローターの慣性モーメント `J` を指定します。[逆起電力の計算](physical-equations.md#dcモータ)にも同じ `k` を使います。
 
-ステッピング モーターの電気端子は A 相の `ap`（A+）と `an`（A−）、B 相の `bp`（B+）と `bn`（B−）です。回転端子は軸 `R` とケース `C` です。`Rs` と `L` は各巻線の値です。基本ステップ角 `stepAngle` はエディターで度、JSON で rad を使います。例えば 1.8° は `0.031415926535897934` です。巻線電圧 `va`、`vb` [V] と電磁トルク `Te` [N·m] は計算結果として読み取れます。
+ステッピング モーターの電気端子は A 相の `ap`（A+）と `an`（A−）、B 相の `bp`（B+）と `bn`（B−）です。回転端子は軸 `R` とケース `C` です。`Rs` と `L` は各巻線の値です。基本ステップ角 `stepAngle` はエディターで度、JSON で rad を使います。例えば 1.8° は `0.031415926535897934` です。巻線電圧 `va`、`vb` [V] と電磁トルク `Te` [N·m] は波形表示と Controller の Read で参照できます。
 
 #### 三相交流
 
@@ -277,6 +285,10 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 [三相交流電圧源](../guides/editor.md#三相交流の電源と負荷) の `type` は `ThreePhaseVoltageSource`、端子は三相の `abc` と電気の `n`、既定値は `{"V":400,"f":60,"phase":0,"steadyState":0}` です。`V` は線間実効値 [V]、`f` は周波数 [Hz]、`phase` は A 相の位相 [rad] です。プロパティでの位相入力は [deg] です。
 
 `steadyState` は 0 が **通常（過渡解析）**、1 が **[フェーザ解析](../guides/editor.md#フェーザ解析)** です。フェーザ解析では、すべての電源で `steadyState` を 1 にし、`f` をそろえます。各ブロックの電圧・電流は[複素数のフェーザ](simulation.md#フェーザ解析の結果)で出力します。送電路、負荷、三相 RLC 回路とフェーザ解析の電源は Read 専用です。過渡解析の電源では `V`、`f`、`phase` を Controller から変更できます。
+
+##### センサ
+
+[三相交流センサ](blocks/ThreePhase/Sensors/ThreePhaseSensor.md) の `type` は `ThreePhaseSensor` です。`parameters.movingAverageTime` に有効電力・無効電力・皮相電力の移動平均時間を秒単位で指定します。0 または省略時は移動平均を無効にします。負の値は指定できません。Controller では Read のみ可能です。
 
 ##### 電気機械
 
@@ -403,11 +415,13 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 [熱液体の一覧](../guides/thermal-liquid.md#ブロックと端子)に各ブロックの型名とパラメータをまとめています。`TLReservoir` は `A`、ほかの部品は `A` と `B` が熱液体端子です。`TLChamber` の `heatPort` は熱端子です。`TLPipe` と `TLChamber` には `"initial": {"T": 293.15}` のように絶対温度 [K] を指定できます。省略時は 293.15 K です。
 
-各端子の変数は `pA` [Pa]、`qA` [m³/s]、`TA` [K]、`HA` [W] のように、末尾に端子名を付けます。配管と混合タンクは内部温度 `T`、混合タンクは熱端子の熱流量 `Q_flow` も持ちます。[温水によるタンクの加熱の JSON](../../src/python_modelica/examples/liquid_warming.json)を参照してください。
+圧力 `pA` [Pa]、体積流量 `qA` [m³/s]、エンタルピー流量 `HA` [W] のように、末尾に端子名を付けます。混合タンクの熱端子では温度 `T` [K] と熱流量 `Q_flow` [W] も記録します。中間物理量として配管の内部温度 `T` と機械式絞り弁の開度 `liftFraction` を記録します。端子の液温 `TA`、`TB` は Controller の Read で参照できます。[温水によるタンクの加熱の JSON](../../src/python_modelica/examples/liquid_warming.json)を参照してください。
+
+`TLMechanicalValve` の `p` と `n` は並進端子、`TLHydraulicMotor` の `p` と `n` は回転端子です。機械式絞り弁の開度 `liftFraction` は相対変位 `s` から計算します。[遠心力ガバナーの JSON](../../src/python_modelica/examples/centrifugal_governor.json)では、両部品を機械のインターフェースを介してマルチボディ機構に接続しています。
 
 #### 二相流体
 
-[二相流体の各ブロック](blocks.md#二相流体)のパラメータは SI 単位です。`TPReservoir` は `A`、`TPReceiverAccumulator` は液体側の `AL`・`BL` と蒸気側の `AV`・`BV`、ほかの部品は `A`・`B` を持ちます。容器には熱端子 `heatPort` があります。
+[二相流体の各ブロック](blocks.md#二相流体)のパラメータは SI 単位です。`TPReservoir` は `A`、`TPReceiverAccumulator` は液体側の `AL`・`BL` と蒸気側の `AV`・`BV`、ほかの部品は `A`・`B` を持ちます。容器には熱端子 `heatPort`、蒸気タービンには軸 `p` とケース `n` の回転端子があります。
 
 `settings.two_phase_fluid` で物性表を選びます。JSON を直接編集するときは、リザーバーの `pressure` [Pa] と `specificEnthalpy` [J/kg]、容器の `initial` も[指定した流体の圧力範囲と初期状態](../guides/two-phase-fluid.md#作動流体の選択)に合わせてください。明示した数値はそのまま使われます。
 
@@ -417,10 +431,13 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | `TPMassFlowSource` | `massFlowRate` | — |
 | `TPResistance` | `R` | — |
 | `TPValve` | `R`、`opening` | — |
+| `TPTurbine` | `R`、`efficiency`、`nominalSpeed`、`timeConstant`、`delaySteps` | `{"phi": 0, "w": 0, "tau": 0}` |
 | `TPChamber` | `mass`、`timeConstant`、`delaySteps` | `{"h": 83600}` |
 | `TPReceiverAccumulator` | `V`、`timeConstant`、`delaySteps` | `{"M": 1, "U": 430000}` |
 
-端子名を末尾に付け、例えば `pA` [Pa]、`uA` [J/kg]、`mA` [kg/s]、`HA` [W]、`TA` [K]、`xA` [無次元] と表記します。容器の内部量は `T`、`x`、`h` [J/kg]、熱端子の熱流量は `Q_flow` [W] です。気液分離タンクでは質量 `M` [kg]、内部エネルギー `U` [J]、液体の体積割合 `level` も記録します。[水の加熱と蒸発の JSON](../../src/python_modelica/examples/water_boiling.json)を参照してください。
+絶対圧力 `pA` [Pa]、比内部エネルギー `uA` [J/kg]、質量流量 `mA` [kg/s]、エンタルピー流量 `HA` [W] のように、末尾に端子名を付けます。容器の熱端子では温度 `T` [K] と熱流量 `Q_flow` [W] も記録します。中間物理量として端子の温度 `TA` と乾き度 `xA`、容器内の乾き度 `x` と比エンタルピー `h` [J/kg]、気液分離タンクの質量 `M` [kg] と内部エネルギー `U` [J] を記録します。液体の体積割合 `level` は Controller の Read で参照できます。[水の加熱と蒸発の JSON](../../src/python_modelica/examples/water_boiling.json)を参照してください。
+
+`TPTurbine` の定格角速度 `nominalSpeed` は rad/s で保存し、プロパティ欄では deg/s で指定します。[火力発電](../guides/two-phase-fluid.md#火力発電)ではこの軸に PMSM を接続しています。
 
 #### 機械 → 並進運動
 
@@ -483,7 +500,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | 固定 | `Fixed` | `frame_b` | `parameters` は `{}` |
 | 接触力 | `ContactForce` | `frame_a, frame_b` | `k` は 10000 N/m、`c` は 100 N·s/m、`mu` は 0.4、`v_small` は 0.01 m/s |
 
-`PropellerForce` の `initial` は機械回転端子の `phi, w, tau` を使います。`CT` の符号で推力の向きを指定します。`CQ` と `rho` は 0 以上です。`D` は接続先のボディから求めます。`D, T, Q` は計算結果として記録し、Controller の Read に指定できます。
+`PropellerForce` の `initial` は機械回転端子の `phi, w, tau` を使います。`CT` の符号で推力の向きを指定します。`CQ` と `rho` は 0 以上です。`D` は接続先のボディから求めます。直径 `D`、推力 `T` と反トルク `Q` は波形表示と Controller の Read で参照できます。
 
 ジョイントには上表の軸・支点に加え、次の[バネとダンパー](../guides/multibody.md#ジョイントのバネとダンパーを設定する)の係数を `parameters` に指定します。すべて 0 以上で、無効にする係数には既定値の 0 を指定します。並進の単位はバネ定数が N/m、減衰係数が N·s/m、回転の単位はそれぞれ N·m/rad、N·m·s/rad です。
 

@@ -7,7 +7,7 @@ from tests.support.circuits import circuit
 
 
 def test_two_phase_controller_signals_and_units():
-    diagram = circuit("TPRes1", "TPFlow1", "TPR1", "TPValve1", "TPTank1", "TPRec1")
+    diagram = circuit("TPRes1", "TPFlow1", "TPR1", "TPValve1", "Turbine1", "TPTank1", "TPRec1")
     units = {"p": "Pa", "u": "J/kg", "m": "kg/s", "H": "W", "T": "K", "x": ""}
     for block in diagram["blocks"]:
         kind = block["type"]
@@ -36,6 +36,8 @@ def test_two_phase_and_thermal_liquid_cannot_share_a_node():
     ("TPRes1", "pressure", 999), ("TPRes1", "pressure", 10000001),
     ("TPRes1", "specificEnthalpy", -1), ("TPValve1", "opening", 1.1),
     ("TPR1", "R", 0), ("TPRec1", "V", 0), ("TPTank1", "mass", 0),
+    ("Turbine1", "R", 0), ("Turbine1", "nominalSpeed", 0),
+    ("Turbine1", "efficiency", -.01), ("Turbine1", "efficiency", 1.01),
 ])
 def test_invalid_parameters(name, key, value):
     diagram = circuit(name)

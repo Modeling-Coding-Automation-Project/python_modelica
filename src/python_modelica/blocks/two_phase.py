@@ -1,8 +1,11 @@
 """Two-phase fluid components. Each fluid port has two across and two through variables."""
 
+from math import pi
+
 from ..i18n import tr
 
 DOMAIN = "twoPhaseFluid"
+FLANGES = {"TPTurbine": "rotational"}
 STORAGE = {"TPChamber": {"h": 83600}, "TPReceiverAccumulator": {"M": 1, "U": 430000}}
 _R = ("R", "Pa·s/kg", 1e7, "positive")
 _SPECS = (
@@ -11,6 +14,8 @@ _SPECS = (
     ("Sources", "TPMassFlowSource", "TPFlow", ("massFlowRate", "kg/s", .001)),
     ("Basic", "TPResistance", "TPR", _R),
     ("Basic", "TPValve", "TPValve", _R, ("opening", "", 1, "fraction")),
+    ("Basic", "TPTurbine", "Turbine", _R, ("efficiency", "", .8, "fraction"),
+     ("nominalSpeed", "rad/s", 100*pi, "positive")),
     ("Volumes", "TPChamber", "TPTank", ("mass", "kg", .1, "positive")),
     ("Volumes", "TPReceiverAccumulator", "TPRec", ("V", "m³", .01, "positive")),
 )

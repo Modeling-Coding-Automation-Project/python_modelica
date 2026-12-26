@@ -1,0 +1,110 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.25, "end_time": 500, "solver": "rk4", "simulation_mode": "normal"},
+  "blocks": [
+    {
+      "id": "Pack",
+      "name": "Pack",
+      "type": "Subsystem",
+      "x": -200,
+      "y": 40,
+      "rotation": 0,
+      "parameters": {},
+      "flipped": true,
+      "width": 200,
+      "height": 160,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {"id": "packP", "name": "P", "type": "Port", "x": -650, "y": 320, "rotation": 180, "parameters": {}, "domain": "electrical"},
+          {"id": "packN", "name": "N", "type": "Port", "x": -650, "y": -320, "rotation": 180, "parameters": {}, "domain": "electrical"},
+          {"id": "Ambient", "name": "Ambient", "type": "TemperatureSource", "x": -650, "y": 140, "rotation": 270, "parameters": {"T0": 288.15}},
+          {"id": "Reference", "name": "Reference", "type": "ThermalReference", "x": -650, "y": -40, "rotation": 0, "parameters": {}},
+          {"id": "Insulator", "name": "Insulator", "type": "PerfectInsulator", "x": -610, "y": -180, "rotation": 90, "parameters": {}},
+          {"id": "Module1", "name": "Module1", "type": "Subsystem", "x": -310, "y": 300, "rotation": 0, "parameters": {}, "library": "./BatteryModule"},
+          {"id": "Module2", "name": "Module2", "type": "Subsystem", "x": -70, "y": 300, "rotation": 0, "parameters": {}, "library": "./BatteryModule"},
+          {"id": "Module3", "name": "Module3", "type": "Subsystem", "x": 170, "y": 300, "rotation": 0, "parameters": {}, "library": "./BatteryModule"},
+          {"id": "Module4", "name": "Module4", "type": "Subsystem", "x": 410, "y": 300, "rotation": 0, "parameters": {}, "library": "./BatteryModule"},
+          {"id": "Module5", "name": "Module5", "type": "Subsystem", "x": 410, "y": 100, "rotation": 180, "parameters": {}, "library": "./BatteryModule"},
+          {"id": "Module6", "name": "Module6", "type": "Subsystem", "x": 170, "y": 100, "rotation": 180, "parameters": {}, "library": "./BatteryModule"},
+          {"id": "Module7", "name": "Module7", "type": "Subsystem", "x": -70, "y": 100, "rotation": 180, "parameters": {}, "library": "./BatteryModule"},
+          {"id": "Module8", "name": "Module8", "type": "Subsystem", "x": -310, "y": 100, "rotation": 180, "parameters": {}, "library": "./BatteryModule"},
+          {"id": "Module9", "name": "Module9", "type": "Subsystem", "x": -310, "y": -100, "rotation": 0, "parameters": {}, "library": "./BatteryModule"},
+          {"id": "Module10", "name": "Module10", "type": "Subsystem", "x": -70, "y": -100, "rotation": 0, "parameters": {}, "library": "./BatteryModule"},
+          {"id": "Module11", "name": "Module11", "type": "Subsystem", "x": 170, "y": -100, "rotation": 0, "parameters": {}, "library": "./BatteryModule"},
+          {"id": "Module12", "name": "Module12", "type": "Subsystem", "x": 410, "y": -100, "rotation": 0, "parameters": {}, "library": "./BatteryModule"},
+          {"id": "Module13", "name": "Module13", "type": "Subsystem", "x": 410, "y": -300, "rotation": 180, "parameters": {}, "library": "./BatteryModule"},
+          {"id": "Module14", "name": "Module14", "type": "Subsystem", "x": 170, "y": -300, "rotation": 180, "parameters": {}, "library": "./BatteryModule"},
+          {"id": "Module15", "name": "Module15", "type": "Subsystem", "x": -70, "y": -300, "rotation": 180, "parameters": {}, "library": "./BatteryModule"},
+          {"id": "Module16", "name": "Module16", "type": "Subsystem", "x": -310, "y": -300, "rotation": 180, "parameters": {}, "library": "./BatteryModule"}
+        ],
+        "connections": [
+          {"id": "packWire1", "from": {"block": "packP", "pin": "p"}, "to": {"block": "Module1", "pin": "P"}},
+          {"id": "packWire2", "from": {"block": "Ambient", "pin": "p"}, "to": {"block": "Module1", "pin": "A"}, "points": [{"x": -650, "y": 280}]},
+          {"id": "packWire3", "from": {"block": "Ambient", "pin": "n"}, "to": {"block": "Reference", "pin": "p"}},
+          {"id": "packWire4", "from": {"block": "Module1", "pin": "N"}, "to": {"block": "Module2", "pin": "P"}},
+          {"id": "packWire5", "from": {"block": "Module1", "pin": "B"}, "to": {"block": "Module2", "pin": "A"}},
+          {"id": "packWire6", "from": {"block": "Module2", "pin": "N"}, "to": {"block": "Module3", "pin": "P"}},
+          {"id": "packWire7", "from": {"block": "Module2", "pin": "B"}, "to": {"block": "Module3", "pin": "A"}},
+          {"id": "packWire8", "from": {"block": "Module3", "pin": "N"}, "to": {"block": "Module4", "pin": "P"}},
+          {"id": "packWire9", "from": {"block": "Module3", "pin": "B"}, "to": {"block": "Module4", "pin": "A"}},
+          {"id": "packWire10", "from": {"block": "Module4", "pin": "N"}, "to": {"block": "Module5", "pin": "P"}, "points": [{"x": 600, "y": 320}, {"x": 600, "y": 80}]},
+          {"id": "packWire11", "from": {"block": "Module4", "pin": "B"}, "to": {"block": "Module5", "pin": "A"}, "points": [{"x": 560, "y": 280}, {"x": 560, "y": 120}]},
+          {"id": "packWire12", "from": {"block": "Module5", "pin": "N"}, "to": {"block": "Module6", "pin": "P"}},
+          {"id": "packWire13", "from": {"block": "Module5", "pin": "B"}, "to": {"block": "Module6", "pin": "A"}},
+          {"id": "packWire14", "from": {"block": "Module6", "pin": "N"}, "to": {"block": "Module7", "pin": "P"}},
+          {"id": "packWire15", "from": {"block": "Module6", "pin": "B"}, "to": {"block": "Module7", "pin": "A"}},
+          {"id": "packWire16", "from": {"block": "Module7", "pin": "N"}, "to": {"block": "Module8", "pin": "P"}},
+          {"id": "packWire17", "from": {"block": "Module7", "pin": "B"}, "to": {"block": "Module8", "pin": "A"}},
+          {"id": "packWire18", "from": {"block": "Module8", "pin": "N"}, "to": {"block": "Module9", "pin": "P"}, "points": [{"x": -460, "y": 80}, {"x": -460, "y": -80}]},
+          {"id": "packWire19", "from": {"block": "Module8", "pin": "B"}, "to": {"block": "Module9", "pin": "A"}, "points": [{"x": -500, "y": 120}, {"x": -500, "y": -120}]},
+          {"id": "packWire20", "from": {"block": "Module9", "pin": "N"}, "to": {"block": "Module10", "pin": "P"}},
+          {"id": "packWire21", "from": {"block": "Module9", "pin": "B"}, "to": {"block": "Module10", "pin": "A"}},
+          {"id": "packWire22", "from": {"block": "Module10", "pin": "N"}, "to": {"block": "Module11", "pin": "P"}},
+          {"id": "packWire23", "from": {"block": "Module10", "pin": "B"}, "to": {"block": "Module11", "pin": "A"}},
+          {"id": "packWire24", "from": {"block": "Module11", "pin": "N"}, "to": {"block": "Module12", "pin": "P"}},
+          {"id": "packWire25", "from": {"block": "Module11", "pin": "B"}, "to": {"block": "Module12", "pin": "A"}},
+          {"id": "packWire26", "from": {"block": "Module12", "pin": "N"}, "to": {"block": "Module13", "pin": "P"}, "points": [{"x": 600, "y": -80}, {"x": 600, "y": -320}]},
+          {"id": "packWire27", "from": {"block": "Module12", "pin": "B"}, "to": {"block": "Module13", "pin": "A"}, "points": [{"x": 560, "y": -120}, {"x": 560, "y": -280}]},
+          {"id": "packWire28", "from": {"block": "Module13", "pin": "N"}, "to": {"block": "Module14", "pin": "P"}},
+          {"id": "packWire29", "from": {"block": "Module13", "pin": "B"}, "to": {"block": "Module14", "pin": "A"}},
+          {"id": "packWire30", "from": {"block": "Module14", "pin": "N"}, "to": {"block": "Module15", "pin": "P"}},
+          {"id": "packWire31", "from": {"block": "Module14", "pin": "B"}, "to": {"block": "Module15", "pin": "A"}},
+          {"id": "packWire32", "from": {"block": "Module15", "pin": "N"}, "to": {"block": "Module16", "pin": "P"}},
+          {"id": "packWire33", "from": {"block": "Module15", "pin": "B"}, "to": {"block": "Module16", "pin": "A"}},
+          {"id": "packWire34", "from": {"block": "Module16", "pin": "N"}, "to": {"block": "packN", "pin": "p"}},
+          {"id": "packWire35", "from": {"block": "Module16", "pin": "B"}, "to": {"block": "Insulator", "pin": "p"}, "points": [{"x": -610, "y": -280}]}
+        ]
+      }
+    },
+    {
+      "id": "Load",
+      "name": "Load",
+      "type": "Subsystem",
+      "x": 200,
+      "y": 40,
+      "rotation": 0,
+      "parameters": {},
+      "width": 200,
+      "height": 160,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {"id": "loadP", "name": "P", "type": "Port", "x": -170, "y": 130, "rotation": 180, "parameters": {}, "domain": "electrical"},
+          {"id": "loadN", "name": "N", "type": "Port", "x": -170, "y": -130, "rotation": 180, "parameters": {}, "domain": "electrical"},
+          {"id": "Resistor", "name": "Resistor", "type": "Resistor", "x": 100, "y": 0, "rotation": 270, "parameters": {"R": 1}}
+        ],
+        "connections": [
+          {"id": "loadWire1", "from": {"block": "loadP", "pin": "p"}, "to": {"block": "Resistor", "pin": "p"}, "points": [{"x": 100, "y": 130}]},
+          {"id": "loadWire2", "from": {"block": "loadN", "pin": "p"}, "to": {"block": "Resistor", "pin": "n"}, "points": [{"x": 100, "y": -130}]}
+        ]
+      }
+    },
+    {"id": "Ground", "name": "Ground", "type": "Ground", "x": 0, "y": -130, "rotation": 0, "parameters": {}}
+  ],
+  "connections": [
+    {"id": "rootWire1", "from": {"block": "Pack", "pin": "packP"}, "to": {"block": "Load", "pin": "loadP"}},
+    {"id": "rootWire2", "from": {"block": "Pack", "pin": "packN"}, "to": {"block": "Load", "pin": "loadN"}, "points": [{"x": 0, "y": 0}]},
+    {"id": "rootWire3", "from": {"block": "Pack", "pin": "packN"}, "to": {"block": "Ground", "pin": "p"}, "points": [{"x": 0, "y": 0}]}
+  ]
+}

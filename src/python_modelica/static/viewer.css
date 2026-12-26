@@ -18,6 +18,7 @@ select:hover { border-color: light-dark(#a6b8d5, var(--accent)) }
   border-radius: 9px; box-shadow: 0 8px 26px #21334d1f; color: inherit }
 #formats button { font-size: 13px; padding: 10px; justify-content: space-between; width: 100%; gap: 26px }
 #formats small { color: var(--muted) }
+.viewer main { display: flex }
 #signals { width: clamp(260px, 21vw, 312px); flex: none; border-right: 1px solid var(--edge); left: 0 }
 #signals h2 { height: 57px }
 #count { margin-left: 0; color: light-dark(#4d6590, var(--control)); background: light-dark(#eff3fa, var(--raised)); font-variant-numeric: tabular-nums }

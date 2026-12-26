@@ -22,6 +22,7 @@ from .i18n import COOKIE, DEFAULT, current_language, language, messages, tr
 from .libraries import load_diagram
 from .mechanism import create_mechanism_blueprint
 from .projects import DesktopProjectStore, MAX_DIAGRAM_BYTES, ProjectStore, create_projects_blueprint
+from .simulations.cpp_build import library_warning
 from .simulations.results import create_results_blueprint
 from .simulations.settings import DEFAULT_SETTINGS
 from .validation import check_fields, check_number
@@ -104,7 +105,7 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
         for name, domain in (
             ("rlc", "electrical"), ("boost", "electrical"), ("three_phase_inverter", "electrical"),
             ("llc", "electrical"), ("thyristor_ac_dc", "electrical"),
-            ("stepper_motor_control", "electrical"),
+            ("stepper_motor_control", "electrical"), ("battery_pack", "electrical"),
             ("pmsm_speed_control", "threePhase"),
             ("bldc_speed_control", "threePhase"),
             ("induction_motor_speed_control", "threePhase"),
@@ -115,8 +116,9 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             ("box_drop", "multibody"), ("double_pendulum", "multibody"), ("four_bar", "multibody"),
             ("multicopter", "multibody"), ("rotary_inverted_pendulum", "multibody"),
             ("hydraulic_lift", "isothermalLiquid"), ("excavator", "isothermalLiquid"),
-            ("liquid_warming", "thermalLiquid"),
+            ("liquid_warming", "thermalLiquid"), ("centrifugal_governor", "thermalLiquid"),
             ("water_boiling", "twoPhaseFluid"), ("ground_source_heat_pump", "twoPhaseFluid"),
+            ("thermal_power", "twoPhaseFluid"),
         )
     }
 
@@ -130,6 +132,10 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             "examples": examples, "settings": DEFAULT_SETTINGS, "maxBytes": MAX_DIAGRAM_BYTES,
             "viewerPort": viewer_port, "mechanismPort": mechanism_port, "desktop": desktop,
         })
+
+    @app.get("/api/cpp/libraries")
+    def cpp_libraries():
+        return {"warning": library_warning()}, 200, {"Cache-Control": "no-store"}
 
     @app.post("/api/isothermal-liquid/properties")
     def isothermal_liquid_preview():

@@ -1,10 +1,24 @@
 import { t } from './i18n.js';
+import type { Domain } from './model.js';
 import {
-  auxiliaryLeads, isCylinder, isLiquid, isPump, isThermalLiquid, isTwoPhaseFluid, liquidSymbols, liquidViewBox, pressureMark,
+  auxiliaryLeads, hasCrossPins, hasRotaryShaft, isCylinder, isLiquid, isThermalLiquid, isTwoPhaseFluid,
+  liquidSymbols, liquidViewBox, pressureMark,
 } from './liquid-symbols.js';
 
 export { isLiquid, isThermalLiquid, isTwoPhaseFluid, liquidDomain } from './liquid-symbols.js';
-export type Kind = keyof typeof symbols | keyof typeof heatDevices;
+export type Kind = keyof typeof symbols | keyof typeof heatDevices | keyof typeof sensorDomains;
+
+// Result files contain the block type and units, but no port catalog. A
+// sensor's domain cannot be inferred from a unit such as W or m/s.
+export const sensorDomains = {
+  ElectricalSensor: 'electrical', ThreePhaseSensor: 'threePhase', ThermalSensor: 'thermal',
+  TranslationalSensor: 'translational', RotationalSensor: 'rotational', MultiBodySensor: 'multibody',
+  IsothermalLiquidSensor: 'isothermalLiquid', ThermalLiquidSensor: 'thermalLiquid', TwoPhaseFluidSensor: 'twoPhaseFluid',
+} satisfies Record<string, Domain>;
+
+export function isSensor(type: Kind): type is keyof typeof sensorDomains {
+  return type in sensorDomains;
+}
 
 // Each thermal variant reuses the electrical symbol. The port coordinates
 // follow the diagram (+Y up), while the lead is drawn in SVG (+Y down).
@@ -30,8 +44,10 @@ export function fluidTransferHint(type: Kind) {
   if (!isLiquid(type)) return '';
   if (type === 'TLChamber' || type === 'TPChamber' || type === 'TPReceiverAccumulator') return 'editor.hint.fluidHeat';
   if (type === 'CylinderCushion') return 'editor.hint.fluidCushion';
+  if (type === 'TLMechanicalValve') return 'editor.hint.fluidValve';
   if (isCylinder(type)) return 'editor.hint.fluidForce';
-  if (isPump(type)) return 'editor.hint.fluidTorque';
+  if (type === 'TPTurbine') return 'editor.hint.turbineTorque';
+  if (hasRotaryShaft(type)) return 'editor.hint.fluidTorque';
   return '';
 }
 
@@ -73,6 +89,15 @@ export function isThreePhasePower(type: Kind) {
 
 // Controller and waveform labels distinguish line-to-line voltages and line ends.
 export function signalLabel(type: Kind, key: string) {
+  if (isSensor(type)) {
+    if (type === 'TranslationalSensor' && key === 'v') return 'relativeVelocity';
+    if (key === 'power') {
+      if (type === 'ElectricalSensor') return 'sensor.electricPower';
+      if (type === 'IsothermalLiquidSensor' || type === 'ThermalLiquidSensor') return 'sensor.hydraulicPower';
+    }
+    return ['va', 'vb', 'vc', 'ia', 'ib', 'ic', 'temperature', 'h', 'x'].includes(key) ? key : 'sensor.' + key;
+  }
+  if (type === 'NonlinearInductor' && key === 'iMag') return 'windingCurrent';
   if (isTwoPhaseFluid(type) && key === 'T') return 'temperature';
   if (isTwoPhaseFluid(type) && (key === 'pA' || key === 'pB')) return 'absolute_' + key;
   if (isLiquid(type) && key === 'Q_flow') return 'heatFlow';
@@ -87,15 +112,24 @@ export function hasSplitFrame(type: Kind) {
   return type === 'DCMotor' || isThreePhaseMotor(type) || isMultibodyInterface(type);
 }
 
+export function isTransformer(type: Kind) {
+  return type === 'Transformer' || type === 'NonlinearTransformer';
+}
+
+export function isTransistor(type: Kind) {
+  return type === 'MOSFET' || type === 'IGBT' || type === 'PChannelMOSFET'
+    || type === 'NChannelJFET' || type === 'PChannelJFET';
+}
+
 // These symbols use the same square footprint with horizontal leads at the corners.
 export function hasCornerPins(type: Kind) {
-  return type === 'Transformer' || type === 'StepperMotor';
+  return isTransformer(type) || type === 'StepperMotor';
 }
 
 // Large symbols keep both captions clear of the leads.
 export function largeSymbolCaption(type: Kind, angle: number) {
   if (isLiquid(type)) {
-    if (isPump(type)) return 'side';
+    if (hasCrossPins(type)) return 'side';
     if (type.startsWith('V4_') || type.startsWith('V6_')) return angle % 180 ? 'center' : 'side';
     if (type.startsWith('SV6_') || isCylinder(type)) return angle % 180 ? 'side' : 'center';
   }
@@ -129,6 +163,12 @@ const ground = 'M-60 0H-30M-30-36V36M-18-24V24M-6-12V12';
 // Positive current enters p (on the left before rotation) and exits n.
 const current = source + 'M0 -27V27M35 -7L50 0L35 7';
 const resistor = 'M-60 0h24M-36-14h72v28h-72ZM36 0h24';
+const inductor = 'M-60 0H-40' + 'a10 11 0 0 1 20 0'.repeat(4) + 'H60';
+const transformer = 'M-60 -60H-24V-48' + 'a13 12 0 0 1 0 24'.repeat(4) + 'V60H-60' +
+  'M60 -60H24V-48' + 'a13 12 0 0 0 0 24'.repeat(4) + 'V60H60M-4 -48V48M4 -48V48';
+const mosfet = 'M0 -60V-19H-20M0 60V0H-20M0 19H-20' +
+  'M-20 -24V-14M-20 -5V5M-20 14V24M-29 -21V21M-60 0H-29';
+const jfet = 'M0 -60V-19H-20M0 60V19H-20M-20 -24V24M-60 0H-20';
 const diode = 'M-60 0H-17M-17-21 17 0-17 21ZM17-21V21M17 0H60';
 const amplifier = 'M-30 -32V32L30 0ZM30 0H60';
 const transfer = 'M-60 0H-34M34 0H60M-34 -22V22M34 -22V22';
@@ -160,14 +200,17 @@ export const bodyShapes = [
 const symbols = {
   ...liquidSymbols,
   ConstantVoltage: 'M-60 0H-6M-6-30V30M6-16V16M6 0H60M-32-16h12m-6-6v12',
+  BatteryCell: 'M-60 0H-36M-36 -8H-29V8H-36ZM-29 -18H29V18H-29ZM29 0H60M-20 0H-8M-14 -6V6',
   ConstantCurrent: current,
   SineVoltage: voltageSource + sine,
   PulseGenerator: voltageSource,
   TriangleGenerator: voltageSource,
   IdealOpAmp: amplifier + 'M-60 -20H-30M-60 20H-30M-24 -16H-14M-19 -21V-11',
   Comparator: amplifier + 'M-60 0H-30M-20 8H-8V-8H4M0 16V60',
-  MOSFET: 'M0 -60V-19H-20M0 60V0H-20M-10 -5L-20 0L-10 5M0 19H-20' +
-    'M-20 -24V-14M-20 -5V5M-20 14V24M-29 -21V21M-60 0H-29',
+  MOSFET: mosfet + 'M-10 -5L-20 0L-10 5',
+  PChannelMOSFET: mosfet + 'M-14 -5L-4 0L-14 5',
+  NChannelJFET: jfet + 'M-32 -6L-20 0L-32 6',
+  PChannelJFET: jfet + 'M-24 -6L-36 0L-24 6',
   IGBT: 'M-41 0a30 30 0 1 0 60 0a30 30 0 1 0 -60 0M-60 0H-29M-29 -15V15M-20 -18V18' +
     'M0 -60V-22L-20 -5M-20 5L0 22V60M-14 17L-2 20L-7 9',
   Thyristor: diode + 'M17 -11L30 -24V-60',
@@ -190,9 +233,10 @@ const symbols = {
   IdealClosingSwitch: 'M-60 0H-28a4 4 0 1 0 8 0a4 4 0 1 0 -8 0M60 0H28a4 4 0 1 0 -8 0a4 4 0 1 0 8 0',
   Resistor: resistor,
   Capacitor: 'M-60 0H-7M-7-26V26M7-26V26M7 0H60',
-  Inductor: 'M-60 0H-40a10 11 0 0 1 20 0a10 11 0 0 1 20 0a10 11 0 0 1 20 0a10 11 0 0 1 20 0H60',
-  Transformer: 'M-60 -60H-24V-48' + 'a13 12 0 0 1 0 24'.repeat(4) + 'V60H-60' +
-    'M60 -60H24V-48' + 'a13 12 0 0 0 0 24'.repeat(4) + 'V60H60M24 0H60M-4 -48V48M4 -48V48',
+  Inductor: inductor,
+  NonlinearInductor: inductor + 'M-22 19L22 -26H34',
+  Transformer: transformer + 'M24 0H60',
+  NonlinearTransformer: transformer + 'M-38 30L38 -30H48',
   TransmissionLine: 'M-60 -30H-18V-16' + 'a6 7 0 0 1 12 0'.repeat(3) +
     'V-30H60M-60 30H60M30 -30V-4M22 -4H38M22 4H38M30 4V30',
   Diode: diode,
@@ -250,7 +294,7 @@ const symbols = {
 
 // Lazy labels follow the selected language in both the editor and the viewer.
 export const labels = Object.defineProperties({}, Object.fromEntries(
-  [...Object.keys(symbols), ...Object.keys(heatDevices)].map(type =>
+  [...Object.keys(symbols), ...Object.keys(heatDevices), ...Object.keys(sensorDomains)].map(type =>
     [type, { enumerable: true, get: () => t('editor.block.' + type) }]),
 )) as Record<Kind, string>;
 
@@ -271,16 +315,20 @@ export function symbolViewBox(type: Kind) {
   if (type === 'ResistorWithHeatTransfer') return '-40 -68 132 136';
   if (type === 'DiodeWithHeat' || type === 'ZenerDiodeWithHeat' || type === 'Thyristor') return '-66 -68 132 104';
   if (hasHeatPort(type)) return '-66 -68 132 136';
-  if (type === 'Comparator') return '-66 -36 132 104';
-  if (type === 'MOSFET' || type === 'IGBT') return '-86 -68 132 136';
+  if (isSensor(type) || type === 'Comparator' || type === 'BatteryCell') return '-66 -36 132 104';
+  if (isTransistor(type)) return '-86 -68 132 136';
   return isReference(type) ? '-66 -68 132 72' : '-66 -36 132 72';
 }
 
 export function symbol(type: Kind, vertical = false, closed = false) {
-  const path = symbols[baseDevice(type)];
+  const device = baseDevice(type);
+  // The upper arrow points p → n. The lower arrow runs from ref towards p.
+  if (isSensor(device)) return 'M-60 0H-36M36 0H60M-36 -25H36V25H-36ZM0 60V10H-23M-15 3L-23 10L-15 17M-23 -9H23M15 -16L23 -9L15 -2';
+  const path = symbols[device];
   if (type === 'IdealClosingSwitch') return path + (closed ? 'M-20 0H20' : 'M-21 -2L24 -25');
   if (type === 'IdealOpAmp') return path + (vertical ? 'M-19 11V21' : 'M-24 16H-14');
   if (type === 'ConstantVoltage') return path + (vertical ? 'M26-22v12' : 'M20-16h12');
+  if (type === 'BatteryCell') return path + (vertical ? 'M14 -6V6' : 'M8 0H20');
   const minus = vertical ? 'M42 -20v12' : 'M36 -14h12';
   if (type === 'SineVoltage') return path + minus;
   if (type === 'PulseGenerator') return path + minus + (vertical
@@ -304,10 +352,11 @@ export function shape(type: Kind, angle: number, { mini, parameters, flipped }: 
     return body + `<path${cls} transform="rotate(${angle})${flipped ? ' scale(-1 1)' : ''}" d="${pressureMark}"/>`;
   }
   if (isLiquid(type)) return body + auxiliaryLeads(type, cls);
-  if (type === 'Transformer') {
+  if (isTransformer(type)) {
     return body + '<g fill="var(--wire)" stroke="none"><circle cx="-31" cy="-36" r="4"/><circle cx="31" cy="-36" r="4"/></g>';
   }
   if (hasHeatPort(type)) return body + `<path class="heat-lead" d="${heatDevices[type].lead}"/>`;
+  if (type === 'BatteryCell') return body + '<path class="heat-lead" d="M0 18V60"/>';
   const powerMark = type === 'ThreePhaseTransmissionLine'
     ? (parameters?.model === 1 ? 'M-10 -14V14H12' : 'M-18 -12H18M-11 -12V14M11 -12V14')
     : powerMarks[type];

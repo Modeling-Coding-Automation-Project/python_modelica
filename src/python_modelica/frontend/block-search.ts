@@ -76,6 +76,11 @@ export class BlockSearch {
       const params = (catalog.get(block.type)?.parameters ?? []).map(({ name, unit, displayUnit, default: fallback }) => {
         if (model.usesLiquidProperty(block, name)) return '';
         const value = block.parameters[name] ?? fallback;
+        if (Array.isArray(value)) {
+          if (!match && JSON.stringify(value).includes(query)) match = true;
+          const dimensions = Array.isArray(value[0]) ? value.length + ' × ' + value[0].length : value.length;
+          return `<span>${name} [${dimensions}] ${displayUnit}</span>`;
+        }
         const { shown } = displayQuantity(value, unit, displayUnit);
         if (String(value).includes(query) || String(shown).includes(query)) match = true;
         return `<span>${name} = ${shown} ${displayUnit}</span>`;

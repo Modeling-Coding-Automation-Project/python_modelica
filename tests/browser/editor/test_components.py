@@ -88,8 +88,8 @@ def test_transformer_windings_center_tap_and_waveforms(page, server, place):
     secondary_ground = place("Ground", 435, 430)
 
     page.fill("#search", "transformer")
-    tile = page.locator("#blocks .tile:visible")
-    expect(tile).to_have_text("変圧器")
+    expect(page.locator("#blocks .tile:visible")).to_have_text(["変圧器", "非線形変圧器"])
+    tile = page.locator("#blocks .tile[data-type=Transformer]")
     expect(tile.locator(".preview .pin")).to_have_count(5)
     expect(tile.locator(".preview circle")).to_have_count(2)  # Polarity dots
     transformer = place("Transformer", 320, 230)
@@ -530,16 +530,19 @@ def test_pmsm_wiring_measurements_and_waveforms(page, server, place):
     expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
     with np.load(server[0] / "pmsm/result.npz", allow_pickle=False) as result:
         assert result["PMSM1_ia"][0] == pytest.approx(-1)
+        assert result["PMSM1_w"][1] > 0
         assert result["PMSM1_Te"][0] == pytest.approx(0.36)
+        assert result["PMSM1_iq"][0] == pytest.approx(2)
     with page.context.expect_page() as opened:
         page.click("#viewer-link")
     viewer = opened.value
     block = viewer.locator('#list [data-block="PMSM1"]')
     expect(block).to_have_attribute("data-domain", "threePhase")
     expect(block.locator(".signal small")).to_have_text([
-        "d 軸電流 [A]", "q 軸電流 [A]", "零相電流 [A]", "a 相電流 [A]", "b 相電流 [A]", "c 相電流 [A]",
-        "a 相電圧 [V]", "b 相電圧 [V]", "c 相電圧 [V]", "d 軸電圧 [V]", "q 軸電圧 [V]", "零相電圧 [V]",
-        "電磁トルク [N·m]", "相対角度 [rad]", "相対角速度 [rad/s]", "トルク [N·m]",
+        "a 相電圧 [V]", "b 相電圧 [V]", "c 相電圧 [V]", "a 相電流 [A]", "b 相電流 [A]", "c 相電流 [A]",
+        "相対角度 [rad]", "相対角速度 [rad/s]", "トルク [N·m]",
+        "d 軸電流 [A]", "q 軸電流 [A]", "零相電流 [A]",
+        "d 軸電圧 [V]", "q 軸電圧 [V]", "零相電圧 [V]", "電磁トルク [N·m]",
     ])
     viewer.click("#stack")
     viewer.check('#list input[value="PMSM1_ia"]')
@@ -549,6 +552,7 @@ def test_pmsm_wiring_measurements_and_waveforms(page, server, place):
     viewer.uncheck('#list input[value="PMSM1_ib"]')
     viewer.fill("#filter", "電磁トルク")
     expect(block.locator(".signal:visible small")).to_have_text("電磁トルク [N·m]")
+    expect(block.locator(".signal:visible")).to_have_attribute("title", "PMSM1_Te  内部物理変数")
     viewer.check('#list input[value="PMSM1_Te"]')
     expect(viewer.locator(".legend")).to_have_text("PMSM1.Te")
     viewer.close()
@@ -581,6 +585,8 @@ def test_bldc_back_emf_measurements_and_waveforms(page, server, place):
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
     with np.load(server[0] / "bldc/result.npz", allow_pickle=False) as result:
+        assert result["BLDC1_w"][0] == pytest.approx(np.pi)
+        assert max(abs(result[f"BLDC1_i{phase}"][1]) for phase in "abc") > 0
         peak = max(abs(result[f"BLDC1_e{phase}"][0]) for phase in "abc")
         assert peak == pytest.approx(0.05 * np.pi)
     with page.context.expect_page() as opened:
@@ -627,6 +633,8 @@ def test_induction_motor_initial_states_and_flux_waveforms(page, server, place):
         assert result["IM1_psiAlpha"][0] == pytest.approx(0.12)
         assert result["IM1_iBeta"][0] == pytest.approx(2)
         assert result["IM1_Te"][0] > 0
+        assert result["IM1_ib"][0] == pytest.approx(np.sqrt(3))
+        assert result["IM1_w"][1] > 0
     with page.context.expect_page() as opened:
         page.click("#viewer-link")
     viewer = opened.value
@@ -636,7 +644,9 @@ def test_induction_motor_initial_states_and_flux_waveforms(page, server, place):
     expect(block.locator(".signal:visible")).to_have_count(2)
     viewer.click("#stack")
     for key in ("psiAlpha", "psiBeta"):
-        block.locator(f'input[value="IM1_{key}"]').check()
+        row = block.locator(f'.signal:has(input[value="IM1_{key}"])')
+        expect(row).to_have_attribute("title", f"IM1_{key}  内部物理変数")
+        row.locator("input").check()
     expect(viewer.locator(".plot-heading h3")).to_have_text("鎖交磁束 [Wb]")
     viewer.close()
 
@@ -730,8 +740,8 @@ def test_stepper_motor_wiring_step_angle_and_waveforms(page, server, place):
     block = viewer.locator('#list [data-block="Stepper1"]')
     expect(block).to_have_attribute("data-domain", "electrical")
     expect(block.locator(".signal small")).to_have_text([
-        "a 相電流 [A]", "b 相電流 [A]", "a 相電圧 [V]", "b 相電圧 [V]", "電磁トルク [N·m]",
-        "相対角度 [rad]", "相対角速度 [rad/s]", "トルク [N·m]",
+        "a 相電流 [A]", "b 相電流 [A]", "a 相電圧 [V]", "b 相電圧 [V]",
+        "相対角度 [rad]", "相対角速度 [rad/s]", "トルク [N·m]", "電磁トルク [N·m]",
     ])
     viewer.check('#list input[value="Stepper1_Te"]')
     expect(viewer.locator(".legend")).to_have_text("Stepper1.Te")
@@ -914,6 +924,157 @@ def test_semiconductor_heat_port(page, place, kind, pins, value, heat_offset):
     start = wire.get_attribute("points").split()[0]
     page.keyboard.press("r")
     assert wire.get_attribute("points").split()[0] != start
+
+
+def test_battery_lookup_tables(page, place, server):
+    place("BatteryCell", 210, 190)
+    button = page.locator("#edit-battery-tables")
+    expect(button).to_contain_text("ルックアップテーブル")
+    expect(page.locator("[data-read$=Table], [data-write$=Table]")).to_have_count(0)
+    expect(page.locator("[data-write=capacity]")).to_have_count(1)
+    button.click()
+    expect(page.locator("#battery-tables textarea")).to_have_count(6)
+
+    def field(key):
+        return page.locator(f"#battery-tables [data-param={key}]")
+
+    reference = json.loads(field("EmTable").input_value())
+    assert np.shape(reference) == (3, 10)
+    field("socTable").fill("[0, 1.2]")
+    page.click("#battery-apply")
+    expect(page.locator("#battery-error")).to_contain_text("0 から 1")
+    for key, bad, valid in [
+        ("socTable", "[0, 0.5, 0.5]", "[0., .5, 1.0,]"),
+        ("temperatureTable", "[-1, 300]", "[+280., 3.0e2]"),
+        ("EmTable", "[[3, 3.5], [3.2, 3.7, 4.2]]", "[[3.0, 3.5, 4.0],\n [3.2, 3.7, 4.2]]"),
+        ("R0Table", "[[0, 1, 2], [1, 2, 3]]", "[[1.e-3, .002, .003], [.002, .003, .004]]"),
+        ("R1Table", "[[1, 1, 1], [1, 1, 1e999]]", "[[.01, .02, .03], [.02, .03, .04]]"),
+        ("tauTable", "[[1, 2, 3], [4, 5, '6']]", "[[1, 2, 3], [4, 5, 6]]"),
+    ]:
+        field(key).fill(bad)
+        page.click("#battery-apply")
+        expect(page.locator("#battery-error")).to_contain_text(key)
+        expect(field(key)).to_be_focused()
+        field(key).fill(valid)
+    page.click("#battery-apply")
+    expect(page.locator("#dialog")).not_to_be_visible()
+    page.keyboard.press("Control+z")
+    button.click()
+    assert json.loads(field("EmTable").input_value()) == reference
+    field("socTable").fill("[0, 1]")
+    page.click("#battery-cancel")
+    page.keyboard.press("Control+y")
+    page.keyboard.press("Control+d")
+    button.click()
+    page.click("#battery-reset")
+    page.click("#battery-apply")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "cell-tables")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    saved = json.loads((server[0] / "cell-tables/diagram.json").read_bytes())
+    first, second = [block["parameters"] for block in saved["blocks"]]
+    assert first["socTable"] == [0, 0.5, 1] and first["temperatureTable"] == [280, 300]
+    assert first["R0Table"][0] == [0.001, 0.002, 0.003]
+    assert first["EmTable"] == [[3, 3.5, 4], [3.2, 3.7, 4.2]]
+    assert second["EmTable"] == reference
+
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="cell-tables").click()
+    page.click("#submit")
+    switch_language(page, "en")
+    page.locator("#canvas .block-name", has_text="Cell1").click()
+    expect(button).to_contain_text("Edit lookup tables")
+    button.click()
+    assert json.loads(field("tauTable").input_value()) == [[1, 2, 3], [4, 5, 6]]
+
+
+def test_battery_lookup_preview_interpolates_without_changing_initial_values(page, place):
+    place("BatteryCell", 210, 190)
+    page.click("#edit-battery-tables")
+    chart, value = page.locator("#battery-chart"), page.locator("#battery-value")
+    expect(chart.locator("polyline")).to_have_count(3)
+    expect(page.locator("#battery-title")).to_have_text("開回路電圧 Em [V]")
+    expect(page.locator("#battery-charge")).to_have_value("0.78")
+    expect(page.locator("#battery-temperature")).to_have_value("288.15")
+    for key, unit in [("R0", "Ω"), ("R1", "Ω"), ("tau", "s")]:
+        page.click(f"[data-curve={key}Table]")
+        expect(value).to_contain_text(unit)
+    page.fill("#battery-tables [data-param=socTable]", "[.1, .4, 1]")
+    expect(chart).to_be_hidden()
+    expect(page.locator("#battery-message")).to_contain_text("tauTable")
+    page.fill("#battery-tables [data-param=temperatureTable]", "[280, 300]")
+    # Preview this matrix as soon as it fits the new axes, even while the other tables are invalid.
+    voltage = page.locator("#battery-tables [data-param=EmTable]")
+    voltage.fill("[[3, 3.3, 4.2], [3.4, 3.7, 4.6]]")
+    expect(chart).to_be_visible()
+    expect(chart.locator("polyline")).to_have_count(2)
+    expect(page.locator("#battery-legend span")).to_have_text(["280 K", "300 K"])
+    expect(page.locator("[data-curve=EmTable]")).to_have_attribute("aria-pressed", "true")
+    page.fill("#battery-charge", "0.25")
+    page.fill("#battery-temperature", "290")
+    expect(value).to_have_text("3.35 V")
+    voltage.fill("[[3, 3.3, 4.2], [3.4, 3.9, 4.6]]")
+    expect(value).to_have_text("3.4 V")
+    page.fill("#battery-temperature", "350")
+    page.fill("#battery-charge", "0")
+    expect(value).to_have_text("3.4 V")  # Both axes clamp to the nearest edge.
+    page.fill("#battery-charge", "")
+    expect(chart.locator(".lookup-marker circle")).to_have_count(0)
+    plot = chart.locator("rect").bounding_box()
+    page.mouse.move(plot["x"] + .5 * plot["width"], plot["y"] + .5 * plot["height"])
+    page.mouse.down()
+    expect(chart.locator(".lookup-marker circle")).to_have_count(1)
+    assert float(page.input_value("#battery-charge")) == pytest.approx(.5, abs=.01)
+    page.mouse.move(plot["x"] + .8 * plot["width"], plot["y"] + .5 * plot["height"])
+    page.mouse.up()
+    assert float(page.input_value("#battery-charge")) == pytest.approx(.8, abs=.01)
+    page.click("#battery-reset")
+    expect(chart.locator("polyline")).to_have_count(3)
+    page.click("#battery-apply")
+    expect(page.locator("#inspector [data-initial=soc]")).to_have_value("0.78")
+    expect(page.locator("#inspector [data-initial=T]")).to_have_value("288.15")
+
+
+def test_battery_cell_states_and_waveforms(page, place):
+    cell = place("BatteryCell", 210, 190)
+    expect(cell.locator(".block-value")).to_have_text("31 A·h")
+    expect(cell.locator("[data-pin=heatPort]")).to_have_attribute("transform", "translate(0 60)")
+    expect(page.locator("#inspector [data-initial]")).to_have_count(3)
+    expect(page.locator("[data-initial=vRC] + span")).to_have_text("V")
+    for key, invalid, error in [("soc", "1.01", "fraction"), ("soc", "-0.01", "fraction"),
+                                ("T", "-1", "temperature")]:
+        field = page.locator(f"[data-initial={key}]")
+        field.fill(invalid)
+        field.press("Enter")
+        expect(field).to_have_attribute("data-error", f"editor.invalid.{error}")
+        field.press("Escape")
+    page.fill("[data-initial=soc]", "0.65")
+    page.check("[data-read=soc]")
+    page.check("[data-read=vRC]")
+    expect(page.locator("[data-write=soc]")).to_have_count(0)
+    load = place("Resistor", 210, 415)
+    ground = place("Ground", 475, 415)
+    for pin in ("p", "n"):
+        cell.locator(f"[data-pin={pin}]").drag_to(load.locator(f"[data-pin={pin}]"))
+    cell.locator("[data-pin=n]").drag_to(ground.locator("[data-pin=p]"))
+    page.click("#run")
+    page.fill("#dirname", "cell")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    group = viewer.locator('#list [data-block="Cell1"]')
+    expect(group).to_have_attribute("data-domain", "electrical")
+    filter_quantity(viewer, "soc")
+    expect(viewer.locator("#list .signal:visible small")).to_have_text("充電率")
+    group.locator('input[value="Cell1_soc"]').check()
+    expect(viewer.locator(".plot-heading h3")).to_have_text("充電率")
+    filter_quantity(viewer, "v")
+    expect(group.locator(".signal:visible small")).to_have_text(["電圧 [V]", "分極電圧 [V]"])
+    viewer.close()
 
 
 def test_thermal_connections_rotation_and_round_trip(page, server):

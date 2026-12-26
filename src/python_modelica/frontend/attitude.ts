@@ -2,7 +2,7 @@ import { normalizeAttitude, Quaternion, quaternionKeys, rotateAttitude, Rotation
 import { attitudePreview } from './attitude-preview.js';
 import { t } from './i18n.js';
 import { fetchMesh } from './mechanism-scene.js';
-import { Block, catalog, model } from './model.js';
+import { Block, catalog, model, scalarParameters } from './model.js';
 import { $, dialog, icon, modal } from './ui.js';
 
 const identity: Quaternion = [1, 0, 0, 0];
@@ -82,7 +82,7 @@ export function editAttitude(block: Block) {
     <button id="attitude-apply" class="primary">${text('apply')}</button>
   </div>`);
 
-  const preview = attitudePreview($<HTMLCanvasElement>('#attitude-preview'), block.parameters);
+  const preview = attitudePreview($<HTMLCanvasElement>('#attitude-preview'), scalarParameters(block.parameters));
   $('#attitude-reset-view').onclick = preview.resetView;
   const controller = new AbortController();
   dialog.addEventListener('close', () => {

@@ -1,10 +1,66 @@
-"""Read-only observations inside a physical step, using adaptive dense output."""
+"""Sampled measurements and read-only observations inside physical steps."""
 
+from collections import deque
 from copy import copy, deepcopy
 
 import numpy as np
 
 from ..i18n import tr
+
+
+class MovingAverage:
+    """Trailing mean of sampled values, weighted by the duration of each tick.
+
+    Each sample covers the interval ending at its timestamp. Count the initial
+    sample as one tick so a window of N ticks averages the last N values,
+    including the current one. Clip the oldest interval for fractional windows.
+    """
+
+    def __init__(self, duration, period):
+        self.duration = duration
+        self.start = -period
+        self.history = deque()
+        self.integral = 0.
+
+    def sample(self, time, value, *, commit):
+        history = self.history
+        start = max(self.start, time - self.duration)
+        previous = history[-1][0] if history else self.start
+        if previous <= start:
+            # No overlap, including windows shorter than one sample.
+            if commit:
+                history.clear()
+                history.append((time, value))
+                self.start = start
+                self.integral = (time - start) * value
+            return value
+
+        area = self.integral
+        if previous == time:
+            # The controller changed the instantaneous response at this tick.
+            last_start = history[-2][0] if len(history) > 1 else self.start
+            area += (time - last_start) * (value - history[-1][1])
+            if commit:
+                history[-1] = (time, value)
+        else:
+            cursor = self.start
+            expired = 0
+            for end, old in history:
+                if cursor >= start:
+                    break
+                area -= (min(start, end) - cursor) * old
+                if end <= start:
+                    expired += 1
+                cursor = end
+            area += (time - previous) * value
+            if commit:
+                for _ in range(expired):
+                    history.popleft()
+                history.append((time, value))
+        if commit:
+            self.start = start
+            self.integral = area
+        return area / (time - start)
 
 
 class IntervalSamples:
@@ -93,10 +149,11 @@ class IntervalSamples:
                     view._coupling.sample(view, at=time)
                 if system.cuts:
                     system._observe_cuts(system.state.y, time - self.start)
-                for key, value in system.observations().items():
+                for key, value in system.observations(view).items():
                     setattr(view, key, value)
             view.time = time
             view._update_outputs()
+            view._average_powers(commit=False)
             for name, values in self.variables.items():
                 values[i] = getattr(view, name)
         if any(not np.isfinite(values).all() for values in self.variables.values()):

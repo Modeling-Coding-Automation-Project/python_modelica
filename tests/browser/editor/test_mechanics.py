@@ -12,18 +12,18 @@ from tests.browser.helpers import expect, file_command
 def test_mechanical_library_and_localized_properties(page):
     page.fill("#search", "機械")
     root = page.locator("#mechanics-blocks")
-    expect(page.locator("#mechanics .count")).to_have_text("22")
+    expect(page.locator("#mechanics .count")).to_have_text("24")
     groups = root.locator(":scope > [data-category]")
     expect(groups).to_have_count(2)
     for group, label in zip(groups.all(), ["並進運動", "回転運動"], strict=True):
         expect(group).to_contain_text(label)
         branch = page.locator("#" + group.get_attribute("aria-controls"))
         assert branch.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
-            "Components", "Constraints", "Sources", "Interfaces"]
-        expect(branch.locator(".tile")).to_have_count(11)
+            "Components", "Constraints", "Sources", "Interfaces", "Sensors"]
+        expect(branch.locator(".tile")).to_have_count(12)
 
     groups.first.click()
-    expect(root.locator(".tile:visible")).to_have_count(11)
+    expect(root.locator(".tile:visible")).to_have_count(12)
     page.fill("#search", "Multibody Interface")
     expect(root.locator(".tile")).to_have_text(["並進運動インターフェース", "回転運動インターフェース"])
     switch_language(page, "en")

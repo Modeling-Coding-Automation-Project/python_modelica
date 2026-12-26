@@ -1,0 +1,1695 @@
+{
+  "version": 1,
+  "settings": {
+    "time_step": 0.01,
+    "end_time": 6,
+    "solver": "rk4",
+    "gravity": 9.80665,
+    "simulation_mode": "normal"
+  },
+  "blocks": [
+    {
+      "id": "Supply",
+      "name": "Supply",
+      "type": "TLReservoir",
+      "x": -790,
+      "y": 110,
+      "rotation": 0,
+      "parameters": {
+        "pressure": 400000,
+        "temperature": 333.15
+      },
+      "flipped": true
+    },
+    {
+      "id": "Throttle",
+      "name": "Throttle",
+      "type": "TLMechanicalValve",
+      "x": -570,
+      "y": 110,
+      "rotation": 0,
+      "parameters": {
+        "R": 1500000000,
+        "stroke": 0.1,
+        "timeConstant": 0,
+        "delaySteps": 0
+      }
+    },
+    {
+      "id": "Motor",
+      "name": "Motor",
+      "type": "TLHydraulicMotor",
+      "x": -220,
+      "y": -230,
+      "rotation": 0,
+      "parameters": {
+        "Dconst": 6.3e-05,
+        "leakage": 5e-11,
+        "timeConstant": 0,
+        "delaySteps": 0
+      },
+      "flipped": true
+    },
+    {
+      "id": "Outlet",
+      "name": "Outlet",
+      "type": "TLReservoir",
+      "x": -220,
+      "y": -440,
+      "rotation": 270,
+      "parameters": {
+        "pressure": 200000,
+        "temperature": 293.15
+      }
+    },
+    {
+      "id": "Guide",
+      "name": "Guide",
+      "type": "TranslationalReference",
+      "x": -570,
+      "y": -100,
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "id": "Stops",
+      "name": "Stops",
+      "type": "TranslationalHardStop",
+      "x": -230,
+      "y": 300,
+      "rotation": 270,
+      "parameters": {
+        "lower": 0,
+        "upper": 0.1,
+        "k": 2000,
+        "d": 36
+      }
+    },
+    {
+      "id": "Sleeve",
+      "name": "Sleeve",
+      "type": "TranslationalMultibodyInterface",
+      "x": -20,
+      "y": 300,
+      "rotation": 0,
+      "parameters": {
+        "nx": 0,
+        "ny": 0,
+        "nz": 1,
+        "timeConstant": 0,
+        "delaySteps": 0
+      }
+    },
+    {
+      "id": "Housing",
+      "name": "Housing",
+      "type": "RotationalReference",
+      "x": -570,
+      "y": -620,
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "id": "Load",
+      "name": "Load",
+      "type": "RotationalDamper",
+      "x": -20,
+      "y": -350,
+      "rotation": 270,
+      "parameters": {
+        "d": 0.09
+      }
+    },
+    {
+      "id": "Shaft",
+      "name": "Shaft",
+      "type": "RotationalMultibodyInterface",
+      "x": 200,
+      "y": -350,
+      "rotation": 0,
+      "parameters": {
+        "nx": 0,
+        "ny": 0,
+        "nz": 1,
+        "timeConstant": 0,
+        "delaySteps": 0
+      }
+    },
+    {
+      "id": "Base",
+      "name": "Base",
+      "type": "Fixed",
+      "x": 230,
+      "y": -590,
+      "rotation": 90,
+      "parameters": {}
+    },
+    {
+      "id": "GuideHeight",
+      "name": "GuideHeight",
+      "type": "FixedTranslation",
+      "x": 120,
+      "y": 80,
+      "rotation": 180,
+      "parameters": {
+        "offset_x": 0,
+        "offset_y": 0,
+        "offset_z": 0.2116
+      }
+    },
+    {
+      "id": "Right",
+      "name": "Right",
+      "type": "Subsystem",
+      "x": 650,
+      "y": 160,
+      "rotation": 0,
+      "parameters": {},
+      "width": 180,
+      "height": 200,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {
+            "id": "Right_Collar",
+            "name": "Collar",
+            "type": "Port",
+            "x": -570,
+            "y": 190,
+            "rotation": 180,
+            "parameters": {},
+            "domain": "multibody"
+          },
+          {
+            "id": "Right_Spindle",
+            "name": "Spindle",
+            "type": "Port",
+            "x": -570,
+            "y": -40,
+            "rotation": 180,
+            "parameters": {},
+            "domain": "multibody"
+          },
+          {
+            "id": "Right_Pivot",
+            "name": "Pivot",
+            "type": "Revolute",
+            "x": -350,
+            "y": -40,
+            "rotation": 0,
+            "parameters": {
+              "nx": 0,
+              "ny": -1,
+              "nz": 0,
+              "offset_x": 0.044,
+              "offset_y": 0,
+              "offset_z": 0.55,
+              "k": 0,
+              "d": 0.35
+            },
+            "initial": {
+              "phi": 0.34816602127296103
+            }
+          },
+          {
+            "id": "Right_Elbow",
+            "name": "Elbow",
+            "type": "Revolute",
+            "x": -100,
+            "y": -40,
+            "rotation": 0,
+            "parameters": {
+              "nx": 0,
+              "ny": -1,
+              "nz": 0,
+              "offset_x": 0,
+              "offset_y": 0,
+              "offset_z": -0.18,
+              "k": 0,
+              "d": 0
+            },
+            "initial": {
+              "phi": -0.6963320425459221
+            }
+          },
+          {
+            "id": "Right_Pin",
+            "name": "Pin",
+            "type": "Revolute",
+            "x": 310,
+            "y": -40,
+            "rotation": 0,
+            "parameters": {
+              "nx": 0,
+              "ny": -1,
+              "nz": 0,
+              "offset_x": 0,
+              "offset_y": 0,
+              "offset_z": -0.18,
+              "k": 0,
+              "d": 0
+            },
+            "initial": {
+              "phi": 0.34816602127296103
+            }
+          },
+          {
+            "id": "Right_Attachment",
+            "name": "Attachment",
+            "type": "FixedTranslation",
+            "x": -100,
+            "y": 190,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": 0.044,
+              "offset_y": 0,
+              "offset_z": 0
+            }
+          },
+          {
+            "id": "Right_ArmMount",
+            "name": "ArmMount",
+            "type": "FixedTranslation",
+            "x": -70,
+            "y": -350,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -0.009,
+              "offset_y": -0.009,
+              "offset_z": -0.3
+            }
+          },
+          {
+            "id": "Right_Arm",
+            "name": "Arm",
+            "type": "Body",
+            "x": 150,
+            "y": -350,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.05,
+              "r_CM_x": 0.009,
+              "r_CM_y": 0.009,
+              "r_CM_z": 0.15,
+              "I_11": 0.0003760125,
+              "I_22": 0.0003760125,
+              "I_33": 2.025e-06,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 1,
+              "lengthX": 0.018,
+              "lengthY": 0.018,
+              "lengthZ": 0.3,
+              "red": 197,
+              "green": 116,
+              "blue": 46
+            }
+          },
+          {
+            "id": "Right_BallMount",
+            "name": "BallMount",
+            "type": "FixedTranslation",
+            "x": -70,
+            "y": -510,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -0.042,
+              "offset_y": -0.042,
+              "offset_z": -0.342
+            }
+          },
+          {
+            "id": "Right_Ball",
+            "name": "Ball",
+            "type": "Body",
+            "x": 150,
+            "y": -510,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.35,
+              "r_CM_x": 0.042,
+              "r_CM_y": 0.042,
+              "r_CM_z": 0.042,
+              "I_11": 0.00024696,
+              "I_22": 0.00024696,
+              "I_33": 0.00024696,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 2,
+              "lengthX": 0.084,
+              "lengthY": 0.084,
+              "lengthZ": 0.084,
+              "red": 42,
+              "green": 58,
+              "blue": 70
+            }
+          },
+          {
+            "id": "Right_LinkMount",
+            "name": "LinkMount",
+            "type": "FixedTranslation",
+            "x": 200,
+            "y": -190,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -0.007,
+              "offset_y": -0.007,
+              "offset_z": -0.18
+            }
+          },
+          {
+            "id": "Right_Link",
+            "name": "Link",
+            "type": "Body",
+            "x": 420,
+            "y": -190,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.04,
+              "r_CM_x": 0.007,
+              "r_CM_y": 0.007,
+              "r_CM_z": 0.09,
+              "I_11": 0.00010849,
+              "I_22": 0.00010849,
+              "I_33": 9.8e-07,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 1,
+              "lengthX": 0.014,
+              "lengthY": 0.014,
+              "lengthZ": 0.18,
+              "red": 236,
+              "green": 170,
+              "blue": 68
+            }
+          }
+        ],
+        "connections": [
+          {
+            "id": "Right_wire1",
+            "from": {
+              "block": "Right_Collar",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Right_Attachment",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "id": "Right_wire2",
+            "from": {
+              "block": "Right_Attachment",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Right_Pin",
+              "pin": "frame_b"
+            },
+            "points": [
+              {
+                "x": 490,
+                "y": 190
+              },
+              {
+                "x": 490,
+                "y": -40
+              }
+            ]
+          },
+          {
+            "id": "Right_wire3",
+            "from": {
+              "block": "Right_Spindle",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Right_Pivot",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "id": "Right_wire4",
+            "from": {
+              "block": "Right_Pivot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Right_Elbow",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -230,
+                "y": -40
+              }
+            ]
+          },
+          {
+            "id": "Right_wire5",
+            "from": {
+              "block": "Right_Elbow",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Right_Pin",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 0,
+                "y": -40
+              }
+            ]
+          },
+          {
+            "id": "Right_wire6",
+            "from": {
+              "block": "Right_Pivot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Right_ArmMount",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -230,
+                "y": -40
+              },
+              {
+                "x": -230,
+                "y": -350
+              }
+            ]
+          },
+          {
+            "id": "Right_wire7",
+            "from": {
+              "block": "Right_ArmMount",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Right_Arm",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "id": "Right_wire8",
+            "from": {
+              "block": "Right_Pivot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Right_BallMount",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -230,
+                "y": -40
+              },
+              {
+                "x": -230,
+                "y": -350
+              },
+              {
+                "x": -230,
+                "y": -510
+              }
+            ]
+          },
+          {
+            "id": "Right_wire9",
+            "from": {
+              "block": "Right_BallMount",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Right_Ball",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "id": "Right_wire10",
+            "from": {
+              "block": "Right_Elbow",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Right_LinkMount",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 0,
+                "y": -40
+              },
+              {
+                "x": 0,
+                "y": -190
+              }
+            ]
+          },
+          {
+            "id": "Right_wire11",
+            "from": {
+              "block": "Right_LinkMount",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Right_Link",
+              "pin": "frame_a"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "Left",
+      "name": "Left",
+      "type": "Subsystem",
+      "x": 650,
+      "y": -100,
+      "rotation": 0,
+      "parameters": {},
+      "width": 180,
+      "height": 200,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {
+            "id": "Left_Collar",
+            "name": "Collar",
+            "type": "Port",
+            "x": -570,
+            "y": 190,
+            "rotation": 180,
+            "parameters": {},
+            "domain": "multibody"
+          },
+          {
+            "id": "Left_Spindle",
+            "name": "Spindle",
+            "type": "Port",
+            "x": -570,
+            "y": -40,
+            "rotation": 180,
+            "parameters": {},
+            "domain": "multibody"
+          },
+          {
+            "id": "Left_Pivot",
+            "name": "Pivot",
+            "type": "Revolute",
+            "x": -350,
+            "y": -40,
+            "rotation": 0,
+            "parameters": {
+              "nx": 0,
+              "ny": 1,
+              "nz": 0,
+              "offset_x": -0.044,
+              "offset_y": 0,
+              "offset_z": 0.55,
+              "k": 0,
+              "d": 0.35
+            },
+            "initial": {
+              "phi": 0.34816602127296103
+            }
+          },
+          {
+            "id": "Left_Elbow",
+            "name": "Elbow",
+            "type": "Revolute",
+            "x": -100,
+            "y": -40,
+            "rotation": 0,
+            "parameters": {
+              "nx": 0,
+              "ny": 1,
+              "nz": 0,
+              "offset_x": 0,
+              "offset_y": 0,
+              "offset_z": -0.18,
+              "k": 0,
+              "d": 0
+            },
+            "initial": {
+              "phi": -0.6963320425459221
+            }
+          },
+          {
+            "id": "Left_Pin",
+            "name": "Pin",
+            "type": "Revolute",
+            "x": 310,
+            "y": -40,
+            "rotation": 0,
+            "parameters": {
+              "nx": 0,
+              "ny": 1,
+              "nz": 0,
+              "offset_x": 0,
+              "offset_y": 0,
+              "offset_z": -0.18,
+              "k": 0,
+              "d": 0
+            },
+            "initial": {
+              "phi": 0.34816602127296103
+            }
+          },
+          {
+            "id": "Left_Attachment",
+            "name": "Attachment",
+            "type": "FixedTranslation",
+            "x": -100,
+            "y": 190,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -0.044,
+              "offset_y": 0,
+              "offset_z": 0
+            }
+          },
+          {
+            "id": "Left_ArmMount",
+            "name": "ArmMount",
+            "type": "FixedTranslation",
+            "x": -70,
+            "y": -350,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -0.009,
+              "offset_y": -0.009,
+              "offset_z": -0.3
+            }
+          },
+          {
+            "id": "Left_Arm",
+            "name": "Arm",
+            "type": "Body",
+            "x": 150,
+            "y": -350,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.05,
+              "r_CM_x": 0.009,
+              "r_CM_y": 0.009,
+              "r_CM_z": 0.15,
+              "I_11": 0.0003760125,
+              "I_22": 0.0003760125,
+              "I_33": 2.025e-06,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 1,
+              "lengthX": 0.018,
+              "lengthY": 0.018,
+              "lengthZ": 0.3,
+              "red": 197,
+              "green": 116,
+              "blue": 46
+            }
+          },
+          {
+            "id": "Left_BallMount",
+            "name": "BallMount",
+            "type": "FixedTranslation",
+            "x": -70,
+            "y": -510,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -0.042,
+              "offset_y": -0.042,
+              "offset_z": -0.342
+            }
+          },
+          {
+            "id": "Left_Ball",
+            "name": "Ball",
+            "type": "Body",
+            "x": 150,
+            "y": -510,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.35,
+              "r_CM_x": 0.042,
+              "r_CM_y": 0.042,
+              "r_CM_z": 0.042,
+              "I_11": 0.00024696,
+              "I_22": 0.00024696,
+              "I_33": 0.00024696,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 2,
+              "lengthX": 0.084,
+              "lengthY": 0.084,
+              "lengthZ": 0.084,
+              "red": 42,
+              "green": 58,
+              "blue": 70
+            }
+          },
+          {
+            "id": "Left_LinkMount",
+            "name": "LinkMount",
+            "type": "FixedTranslation",
+            "x": 200,
+            "y": -190,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -0.007,
+              "offset_y": -0.007,
+              "offset_z": -0.18
+            }
+          },
+          {
+            "id": "Left_Link",
+            "name": "Link",
+            "type": "Body",
+            "x": 420,
+            "y": -190,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.04,
+              "r_CM_x": 0.007,
+              "r_CM_y": 0.007,
+              "r_CM_z": 0.09,
+              "I_11": 0.00010849,
+              "I_22": 0.00010849,
+              "I_33": 9.8e-07,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 1,
+              "lengthX": 0.014,
+              "lengthY": 0.014,
+              "lengthZ": 0.18,
+              "red": 236,
+              "green": 170,
+              "blue": 68
+            }
+          }
+        ],
+        "connections": [
+          {
+            "id": "Left_wire1",
+            "from": {
+              "block": "Left_Collar",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Left_Attachment",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "id": "Left_wire2",
+            "from": {
+              "block": "Left_Attachment",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Left_Pin",
+              "pin": "frame_b"
+            },
+            "points": [
+              {
+                "x": 490,
+                "y": 190
+              },
+              {
+                "x": 490,
+                "y": -40
+              }
+            ]
+          },
+          {
+            "id": "Left_wire3",
+            "from": {
+              "block": "Left_Spindle",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Left_Pivot",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "id": "Left_wire4",
+            "from": {
+              "block": "Left_Pivot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Left_Elbow",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -230,
+                "y": -40
+              }
+            ]
+          },
+          {
+            "id": "Left_wire5",
+            "from": {
+              "block": "Left_Elbow",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Left_Pin",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 0,
+                "y": -40
+              }
+            ]
+          },
+          {
+            "id": "Left_wire6",
+            "from": {
+              "block": "Left_Pivot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Left_ArmMount",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -230,
+                "y": -40
+              },
+              {
+                "x": -230,
+                "y": -350
+              }
+            ]
+          },
+          {
+            "id": "Left_wire7",
+            "from": {
+              "block": "Left_ArmMount",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Left_Arm",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "id": "Left_wire8",
+            "from": {
+              "block": "Left_Pivot",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Left_BallMount",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -230,
+                "y": -40
+              },
+              {
+                "x": -230,
+                "y": -350
+              },
+              {
+                "x": -230,
+                "y": -510
+              }
+            ]
+          },
+          {
+            "id": "Left_wire9",
+            "from": {
+              "block": "Left_BallMount",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Left_Ball",
+              "pin": "frame_a"
+            }
+          },
+          {
+            "id": "Left_wire10",
+            "from": {
+              "block": "Left_Elbow",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Left_LinkMount",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 0,
+                "y": -40
+              },
+              {
+                "x": 0,
+                "y": -190
+              }
+            ]
+          },
+          {
+            "id": "Left_wire11",
+            "from": {
+              "block": "Left_LinkMount",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Left_Link",
+              "pin": "frame_a"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "CollarMount",
+      "name": "CollarMount",
+      "type": "FixedTranslation",
+      "x": 650,
+      "y": 420,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -0.048,
+        "offset_y": -0.048,
+        "offset_z": -0.0225
+      }
+    },
+    {
+      "id": "Collar",
+      "name": "Collar",
+      "type": "Body",
+      "x": 870,
+      "y": 420,
+      "rotation": 0,
+      "parameters": {
+        "m": 0.14,
+        "r_CM_x": 0.048,
+        "r_CM_y": 0.048,
+        "r_CM_z": 0.0225,
+        "I_11": 0.000104265,
+        "I_22": 0.000104265,
+        "I_33": 0.00016128,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 1,
+        "lengthX": 0.096,
+        "lengthY": 0.096,
+        "lengthZ": 0.045,
+        "red": 236,
+        "green": 170,
+        "blue": 68
+      }
+    },
+    {
+      "id": "CrownMount",
+      "name": "CrownMount",
+      "type": "FixedTranslation",
+      "x": 650,
+      "y": -320,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -0.052,
+        "offset_y": -0.052,
+        "offset_z": 0.533
+      }
+    },
+    {
+      "id": "Crown",
+      "name": "Crown",
+      "type": "Body",
+      "x": 870,
+      "y": -320,
+      "rotation": 0,
+      "parameters": {
+        "m": 0.18,
+        "r_CM_x": 0.052,
+        "r_CM_y": 0.052,
+        "r_CM_z": 0.017,
+        "I_11": 0.00013902,
+        "I_22": 0.00013902,
+        "I_33": 0.00024336,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 1,
+        "lengthX": 0.104,
+        "lengthY": 0.104,
+        "lengthZ": 0.034,
+        "red": 236,
+        "green": 170,
+        "blue": 68
+      }
+    },
+    {
+      "id": "PostMount",
+      "name": "PostMount",
+      "type": "FixedTranslation",
+      "x": 650,
+      "y": -480,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -0.015,
+        "offset_y": -0.015,
+        "offset_z": 0
+      }
+    },
+    {
+      "id": "Post",
+      "name": "Post",
+      "type": "Body",
+      "x": 870,
+      "y": -480,
+      "rotation": 0,
+      "parameters": {
+        "m": 0.45,
+        "r_CM_x": 0.015,
+        "r_CM_y": 0.015,
+        "r_CM_z": 0.29000000000000004,
+        "I_11": 0.0126403125,
+        "I_22": 0.0126403125,
+        "I_33": 5.0625e-05,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 1,
+        "lengthX": 0.03,
+        "lengthY": 0.03,
+        "lengthZ": 0.5800000000000001,
+        "red": 119,
+        "green": 138,
+        "blue": 149
+      }
+    },
+    {
+      "id": "FlywheelMount",
+      "name": "FlywheelMount",
+      "type": "FixedTranslation",
+      "x": 650,
+      "y": -640,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -0.19,
+        "offset_y": -0.19,
+        "offset_z": 0.004
+      }
+    },
+    {
+      "id": "Flywheel",
+      "name": "Flywheel",
+      "type": "Body",
+      "x": 870,
+      "y": -640,
+      "rotation": 0,
+      "parameters": {
+        "m": 4,
+        "r_CM_x": 0.19,
+        "r_CM_y": 0.19,
+        "r_CM_z": 0.021,
+        "I_11": 0.036688,
+        "I_22": 0.036688,
+        "I_33": 0.0722,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 1,
+        "lengthX": 0.38,
+        "lengthY": 0.38,
+        "lengthZ": 0.042,
+        "red": 26,
+        "green": 109,
+        "blue": 108
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "wire1",
+      "from": {
+        "block": "Supply",
+        "pin": "A"
+      },
+      "to": {
+        "block": "Throttle",
+        "pin": "A"
+      }
+    },
+    {
+      "id": "wire2",
+      "from": {
+        "block": "Throttle",
+        "pin": "B"
+      },
+      "to": {
+        "block": "Motor",
+        "pin": "A"
+      },
+      "points": [
+        {
+          "x": -220,
+          "y": 110
+        }
+      ]
+    },
+    {
+      "id": "wire3",
+      "from": {
+        "block": "Motor",
+        "pin": "B"
+      },
+      "to": {
+        "block": "Outlet",
+        "pin": "A"
+      }
+    },
+    {
+      "id": "wire4",
+      "from": {
+        "block": "Throttle",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Stops",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": -570,
+          "y": 420
+        },
+        {
+          "x": -230,
+          "y": 420
+        }
+      ]
+    },
+    {
+      "id": "wire5",
+      "from": {
+        "block": "Sleeve",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Stops",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": -50,
+          "y": 420
+        },
+        {
+          "x": -230,
+          "y": 420
+        }
+      ]
+    },
+    {
+      "id": "wire6",
+      "from": {
+        "block": "Throttle",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Stops",
+        "pin": "n"
+      },
+      "points": [
+        {
+          "x": -570,
+          "y": 10
+        },
+        {
+          "x": -340,
+          "y": 10
+        },
+        {
+          "x": -340,
+          "y": 180
+        },
+        {
+          "x": -230,
+          "y": 180
+        }
+      ]
+    },
+    {
+      "id": "wire7",
+      "from": {
+        "block": "Stops",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Sleeve",
+        "pin": "n"
+      },
+      "points": [
+        {
+          "x": -230,
+          "y": 180
+        },
+        {
+          "x": -50,
+          "y": 180
+        }
+      ]
+    },
+    {
+      "id": "wire8",
+      "from": {
+        "block": "Guide",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Throttle",
+        "pin": "n"
+      },
+      "points": [
+        {
+          "x": -700,
+          "y": 10
+        },
+        {
+          "x": -570,
+          "y": 10
+        }
+      ]
+    },
+    {
+      "id": "wire9",
+      "from": {
+        "block": "Motor",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Load",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": -20,
+          "y": -230
+        }
+      ]
+    },
+    {
+      "id": "wire10",
+      "from": {
+        "block": "Load",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Shaft",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": -20,
+          "y": -230
+        },
+        {
+          "x": 170,
+          "y": -230
+        }
+      ]
+    },
+    {
+      "id": "wire11",
+      "from": {
+        "block": "Motor",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Housing",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": -570,
+          "y": -230
+        },
+        {
+          "x": -570,
+          "y": -500
+        }
+      ]
+    },
+    {
+      "id": "wire12",
+      "from": {
+        "block": "Housing",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Load",
+        "pin": "n"
+      },
+      "points": [
+        {
+          "x": -570,
+          "y": -500
+        },
+        {
+          "x": -20,
+          "y": -500
+        }
+      ]
+    },
+    {
+      "id": "wire13",
+      "from": {
+        "block": "Load",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Shaft",
+        "pin": "n"
+      },
+      "points": [
+        {
+          "x": -20,
+          "y": -500
+        },
+        {
+          "x": 170,
+          "y": -500
+        }
+      ]
+    },
+    {
+      "id": "wire14",
+      "from": {
+        "block": "Base",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Shaft",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "wire15",
+      "from": {
+        "block": "Shaft",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "GuideHeight",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 230,
+          "y": -150
+        },
+        {
+          "x": 230,
+          "y": 80
+        }
+      ]
+    },
+    {
+      "id": "wire16",
+      "from": {
+        "block": "GuideHeight",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Sleeve",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 10,
+          "y": 80
+        }
+      ]
+    },
+    {
+      "id": "wire17",
+      "from": {
+        "block": "Sleeve",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Right",
+        "pin": "Right_Collar"
+      },
+      "points": [
+        {
+          "x": 10,
+          "y": 420
+        },
+        {
+          "x": 380,
+          "y": 420
+        },
+        {
+          "x": 380,
+          "y": 210
+        }
+      ]
+    },
+    {
+      "id": "wire18",
+      "from": {
+        "block": "Shaft",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Right",
+        "pin": "Right_Spindle"
+      },
+      "points": [
+        {
+          "x": 230,
+          "y": -150
+        },
+        {
+          "x": 460,
+          "y": -150
+        },
+        {
+          "x": 460,
+          "y": 110
+        }
+      ]
+    },
+    {
+      "id": "wire19",
+      "from": {
+        "block": "Sleeve",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Left",
+        "pin": "Left_Collar"
+      },
+      "points": [
+        {
+          "x": 10,
+          "y": 420
+        },
+        {
+          "x": 380,
+          "y": 420
+        },
+        {
+          "x": 380,
+          "y": -50
+        }
+      ]
+    },
+    {
+      "id": "wire20",
+      "from": {
+        "block": "Shaft",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Left",
+        "pin": "Left_Spindle"
+      },
+      "points": [
+        {
+          "x": 230,
+          "y": -150
+        },
+        {
+          "x": 460,
+          "y": -150
+        }
+      ]
+    },
+    {
+      "id": "wire21",
+      "from": {
+        "block": "Sleeve",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CollarMount",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 10,
+          "y": 420
+        },
+        {
+          "x": 380,
+          "y": 420
+        }
+      ]
+    },
+    {
+      "id": "wire22",
+      "from": {
+        "block": "CollarMount",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Collar",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "wire23",
+      "from": {
+        "block": "Shaft",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CrownMount",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 230,
+          "y": -150
+        },
+        {
+          "x": 460,
+          "y": -150
+        },
+        {
+          "x": 460,
+          "y": -320
+        }
+      ]
+    },
+    {
+      "id": "wire24",
+      "from": {
+        "block": "CrownMount",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Crown",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "wire25",
+      "from": {
+        "block": "Shaft",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "PostMount",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 230,
+          "y": -150
+        },
+        {
+          "x": 460,
+          "y": -150
+        },
+        {
+          "x": 460,
+          "y": -320
+        },
+        {
+          "x": 460,
+          "y": -480
+        }
+      ]
+    },
+    {
+      "id": "wire26",
+      "from": {
+        "block": "PostMount",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Post",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "wire27",
+      "from": {
+        "block": "Shaft",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "FlywheelMount",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 230,
+          "y": -150
+        },
+        {
+          "x": 460,
+          "y": -150
+        },
+        {
+          "x": 460,
+          "y": -320
+        },
+        {
+          "x": 460,
+          "y": -480
+        },
+        {
+          "x": 460,
+          "y": -640
+        }
+      ]
+    },
+    {
+      "id": "wire28",
+      "from": {
+        "block": "FlywheelMount",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Flywheel",
+        "pin": "frame_a"
+      }
+    }
+  ]
+}

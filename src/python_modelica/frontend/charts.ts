@@ -1,4 +1,7 @@
-import { hasNamedSignals, isEnthalpyFlow, isFlow, isQuality, nameOf, quantities, quantityKey, Signal, withUnit } from './results.js';
+import {
+  hasNamedSignals, isEnthalpyFlow, isFlow, isPower, isQuality, nameOf, quantities, quantityLabel,
+  Signal, waveformGroups, withUnit,
+} from './results.js';
 import { isTwoPhaseFluid } from './symbols.js';
 import { Axes, NativePlot, nearestIndex, Scale } from './native-plot.js';
 import { PlotSamples } from './plot-samples.js';
@@ -45,8 +48,9 @@ function plotPosition(el: Graph, event: MouseEvent) {
 // The right-hand axis carries the through variable. Position and angle
 // keep their own panels so that neither shares an axis with velocity.
 const overlays = [
-  ['V', 'A'], ['Wb'], ['K', 'W'], ['Pa', 'm³/s'], ['m³'], ['absolutePressure', 'kg/s'], ['J/kg'], ['kg'], ['J'],
-  ['m'], ['m/s', 'N'], ['rad'], ['rad/s', 'N·m'], [''],
+  ['V', 'A'], ['activePower'], ['var'], ['VA'], ['Wb'], ['K', 'W'],
+  ['Pa', 'm³/s'], ['m³'], ['twoPhasePressure', 'kg/s'], ['J/kg'], ['kg'], ['J'],
+  ['m'], ['m/s', 'N'], ['rad'], ['rad/s', 'N·m'], [''], ['W/K'], ['power'],
 ];
 const pairTitles = {
   electrical: 'viewer.mixed', thermal: 'viewer.thermalPair',
@@ -65,19 +69,21 @@ function groupLines(lines: Series[], arrangement: Arrangement) {
     else separate.set(line.signalKey, [line]);
   }
   if (arrangement === 'individual') return [...separate.values()];
-  const groups = arrangement === 'overlay' ? overlays : Object.keys(quantities).map(unit => [unit]);
-  // Pair absolute pressure with mass flow and gauge pressure with volume flow.
+  // Keep power separate from the temperature / heat-flow graph despite sharing W.
+  const groups = arrangement === 'overlay' ? overlays : Object.keys(waveformGroups).map(key => [key]);
+  // Two-phase pressures and pressure differences pair with mass flow.
   const panels = groups.map(group => lines.filter(s => {
     if (s.components || s.parameter) return false;
-    const absolute = arrangement === 'overlay' && s.unit === 'Pa' && isTwoPhaseFluid(s.type);
-    return group.includes(absolute ? 'absolutePressure' : s.unit);
+    if (isPower(s)) return group.includes(s.quantity);
+    const twoPhase = arrangement === 'overlay' && s.unit === 'Pa' && (isTwoPhaseFluid(s.type) || s.type === 'TwoPhaseFluidSensor');
+    return group.includes(twoPhase ? 'twoPhasePressure' : s.unit);
   }));
   // A parameter symbol can have different meanings, even with the same unit
   // (e.g. voltage and amplitude). Group by a fixed locale across language changes.
   const parameters = new Map<string, Series[]>();
   for (const line of lines) {
     if (!line.parameter) continue;
-    const key = line.quantity + ' ' + withUnit(t(quantityKey(line), {}, 'en'), line.unit);
+    const key = line.quantity + ' ' + withUnit(quantityLabel(line, 'en'), line.unit);
     const group = parameters.get(key);
     if (group) group.push(line);
     else parameters.set(key, [line]);
@@ -89,19 +95,23 @@ function panelName(lines: Series[]) {
   const [first] = lines;
   if (!first.parameter && lines.some(s => s.unit !== first.unit)) {
     if (lines.some(isEnthalpyFlow)) return t('viewer.liquidEnergyPair');
-    if (lines.some(s => s.unit === 'kg/s')) return t('viewer.twoPhasePair');
+    if (lines.some(s => s.unit === 'kg/s')) return t(lines.some(s => s.quantity === 'dp') ? 'viewer.massFlowPair' : 'viewer.twoPhasePair');
     return t(pairTitles[quantities[first.unit].domain]);
   }
+  if (isPower(first) && lines.some(s => quantityLabel(s) !== quantityLabel(first))) return withUnit(t('viewer.power'), first.unit);
   if (!first.parameter && lines.some(s => s.quantity !== first.quantity) && lines.some(hasNamedSignals)) {
     if (first.unit === '') return t(lines.every(isQuality) ? 'editor.controller.x' : 'viewer.dimensionless');
+    if (first.unit === 'Wb' && lines.some(s => s.quantity === 'flux')) {
+      return withUnit(t('editor.controller.flux') + ' / ' + t('viewer.fluxLinkage'), first.unit);
+    }
     if (lines.some(isEnthalpyFlow)) {
       return withUnit(t(lines.every(isEnthalpyFlow) ? 'viewer.enthalpyFlow' : 'viewer.energyFlow'), first.unit);
     }
     return withUnit(t(quantities[first.unit].label), first.unit);
   }
   const both = lines.some(s => s.difference !== first.difference);
-  const key = both && first.unit === 'K' ? 'viewer.temperatures' : quantityKey(first, !both && first.difference);
-  return withUnit(t(key), first.unit);
+  const label = both && first.unit === 'K' ? t('viewer.temperatures') : quantityLabel(first, undefined, !both && first.difference);
+  return withUnit(label, first.unit);
 }
 
 const styleTitle = (line: Series) => t('viewer.editStyle', { name: nameOf(line) });

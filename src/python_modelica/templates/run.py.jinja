@@ -5,7 +5,7 @@ import os
 {% include "project_path.py.jinja" %}
 
 if __name__ == "__main__":
-    # Set the mode in this simulation process before importing the numerical kernels.
+    # Override inherited Numba flags before importing kernels, including in C++ mode.
     from src.python_modelica.simulations.settings import SimulationSettings
 
     settings = SimulationSettings.from_json(PROJECT / "diagram.json")

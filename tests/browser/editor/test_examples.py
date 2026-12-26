@@ -6,7 +6,9 @@ from textwrap import indent
 import numpy as np
 import pytest
 
+from src.python_modelica.blocks.electrical import physical_blocks
 from src.python_modelica.editor import Editor
+from src.python_modelica.libraries import read_diagrams
 from src.python_modelica.meshes import mesh_blocks
 from src.python_modelica.projects import ProjectStore
 from src.python_modelica.simulations.settings import DEFAULT_SETTINGS
@@ -29,13 +31,13 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ["電気", "三相交流", "熱", "並進運動", "回転運動", "マルチボディ", "等温液体", "熱液体", "二相流体"])
     expect(dialog.locator(".electrical-examples strong")).to_have_text(
         ["交流電源の直列RLC回路", "昇圧コンバータ", "三相電圧形インバータ", "LLC共振コンバータ", "サイリスタによるAC-DC変換",
-         "ステッピングモーターの制御"])
+         "ステッピングモーターの制御", "96セルバッテリーパック"])
     expect(dialog.locator(".threePhase-examples strong")).to_have_text(
         ["PMSMの回転数制御", "BLDC 速度制御", "誘導電動機の回転数制御", "三相マトリックスコンバータ", "IEEE 39 母線システム"])
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却", "ヒートシンク"])
     expect(dialog.locator(".isothermalLiquid-examples strong")).to_have_text(["油圧リフト", "油圧ショベルによる掘削"])
-    expect(dialog.locator(".thermalLiquid-examples strong")).to_have_text(["温水によるタンクの加熱"])
-    expect(dialog.locator(".twoPhaseFluid-examples strong")).to_have_text(["水の加熱と蒸発", "地中熱源ヒートポンプ"])
+    expect(dialog.locator(".thermalLiquid-examples strong")).to_have_text(["温水によるタンクの加熱", "遠心力ガバナー"])
+    expect(dialog.locator(".twoPhaseFluid-examples strong")).to_have_text(["水の加熱と蒸発", "地中熱源ヒートポンプ", "火力発電"])
     expect(dialog.locator(".multibody-examples strong")).to_have_text(
         ["直方体の落下と衝突", "二重振子", "四節リンク", "マルチコプターの制御", "回転型倒立振子"])
     expect(dialog.locator(".example-nav:visible")).to_have_count(3)
@@ -45,10 +47,11 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("llc", "LLC共振コンバータ", 22),
         ("thyristor_ac_dc", "サイリスタによるAC-DC変換", 15),
         ("stepper_motor_control", "ステッピングモーターの制御", 7),
+        ("battery_pack", "96セルバッテリーパック", 3),
         ("pmsm_speed_control", "PMSMの回転数制御", 10),
         ("bldc_speed_control", "BLDC 速度制御", 18),
         ("induction_motor_speed_control", "誘導電動機の回転数制御", 10),
-        ("three_phase_matrix_converter", "三相マトリックスコンバータ", 28),
+        ("three_phase_matrix_converter", "三相マトリックスコンバータ", 36),
         ("ieee_39_bus", "IEEE 39 母線システム", 75),
         ("cooling", "物体の冷却", 4), ("heatsink", "ヒートシンク", 8),
         ("mass_spring", "質量とバネの振動", 5), ("torsional_spring", "回転軸のねじり振動", 5),
@@ -56,8 +59,9 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("four_bar", "四節リンク", None), ("multicopter", "マルチコプターの制御", None),
         ("rotary_inverted_pendulum", "回転型倒立振子", None),
         ("hydraulic_lift", "油圧リフト", 18), ("excavator", "油圧ショベルによる掘削", None),
-        ("liquid_warming", "温水によるタンクの加熱", 4),
+        ("liquid_warming", "温水によるタンクの加熱", 4), ("centrifugal_governor", "遠心力ガバナー", None),
         ("water_boiling", "水の加熱と蒸発", 4), ("ground_source_heat_pump", "地中熱源ヒートポンプ", 12),
+        ("thermal_power", "火力発電", 21),
     ]:
         card = dialog.locator(f"[data-example={name}]")
         expect(card).to_have_text(title, use_inner_text=True)
@@ -81,13 +85,13 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(page.locator("#dialog-title")).to_have_text("Choose an example")
     expect(page.locator("#examples strong")).to_have_text([
         "AC Series RLC Circuit", "Boost Converter", "Three-Phase Voltage Source Inverter", "LLC Resonant Converter",
-        "Thyristor AC-DC Converter", "Stepper Motor Control",
+        "Thyristor AC-DC Converter", "Stepper Motor Control", "96-Cell Battery Pack",
         "PMSM Speed Control", "BLDC Speed Control", "Induction Motor Speed Control", "Three-Phase Matrix Converter",
         "IEEE 39-Bus System", "Cooling an Object", "Heat Sink",
         "Mass–Spring Oscillator", "Torsional Oscillator",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control",
         "Rotary Inverted Pendulum", "Hydraulic Lift", "Excavator Digging", "Warming a Tank with Hot Water",
-        "Boiling Water into Steam", "Ground Source Heat Pump",
+        "Centrifugal governor", "Boiling Water into Steam", "Ground Source Heat Pump", "Thermal Power Generation",
     ])
     page.keyboard.press("Escape")
     expect(page.locator("#dialog")).to_be_hidden()
@@ -150,12 +154,18 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     search.fill("speed control")
     expect(headings).to_have_text(["Three-Phase AC"])
     expect(titles).to_have_text(["PMSM Speed Control", "BLDC Speed Control", "Induction Motor Speed Control"])
+    search.fill("governor")
+    expect(headings).to_have_text(["Thermal Liquid"])
+    expect(titles).to_have_text(["Centrifugal governor"])
+    search.fill("power generation")
+    expect(headings).to_have_text(["Two-Phase Fluid"])
+    expect(titles).to_have_text(["Thermal Power Generation"])
     search.fill("ヒートシンク")
     expect(headings).to_have_count(0)
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
     expect(headings).to_have_count(9)
-    expect(titles).to_have_count(25)
+    expect(titles).to_have_count(28)
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
     titles.click()
@@ -186,6 +196,38 @@ def test_example_search_resets_the_scrolled_row_and_recalculates_arrows(page):
            ).to_be_in_viewport(ratio=0.99)
     expect(row.locator("[data-slide=next]")).to_be_visible()
     expect(row.locator("[data-slide=previous]")).to_be_hidden()
+
+
+@pytest.mark.parametrize("width, slots, step", [(1600, 5, 4), (1280, 4, 4), (840, 3, 3), (640, 2, 2)])
+def test_example_arrows_slide_up_to_four_cards_and_align_with_each_end(page, width, slots, step):
+    page.set_viewport_size({"width": width, "height": 800})
+    page.emulate_media(reduced_motion="reduce")
+    # Combine two categories so even the widest row needs multiple clicks.
+    page.evaluate("""async () => {
+        const {config} = await import('/static/build/model.js');
+        for (const example of Object.values(config.examples)) {
+            if (example.domain === 'threePhase') example.domain = 'electrical';
+        }
+    }""")
+    page.click("[data-action=examples]")
+    row = page.locator(".electrical-examples")
+    cards = row.locator("[data-example]")
+    strip = row.locator(".example-strip").bounding_box()
+    previous = row.locator("[data-slide=previous]")
+    following = row.locator("[data-slide=next]")
+    end = cards.count() - slots
+    for start in range(0, end, step):
+        following.click()
+        first = cards.nth(min(start + step, end)).bounding_box()
+        assert first["x"] == pytest.approx(strip["x"], abs=1)
+    expect(following).to_be_hidden()
+    last = cards.last.bounding_box()
+    assert last["x"] + last["width"] == pytest.approx(strip["x"] + strip["width"], abs=1)
+    for start in range(end, 0, -step):
+        previous.click()
+        first = cards.nth(max(start - step, 0)).bounding_box()
+        assert first["x"] == pytest.approx(strip["x"], abs=1)
+    expect(previous).to_be_hidden()
 
 
 def test_example_arrows_slide_only_when_the_row_overflows(page):
@@ -299,6 +341,7 @@ def test_three_phase_inverter_example_preserves_pwm_drives_and_controller(page, 
     expect(page.locator("#drawing .subsystem .block-name")).to_have_text(
         [f"PWM{i}" for i in range(1, 7)])
     expect(page.locator("#drawing .subsystem .library-mark")).to_have_count(6)
+    expect(page.locator("[data-setting=simulation_mode]")).to_have_value("cpp")
     expect(page.locator("[data-setting=time_step]")).to_have_value("0.00001")
     expect(page.locator("[data-setting=controller_time_step]")).to_have_value("0.0001")
     expect(page.locator("[data-setting=end_time]")).to_have_value("0.05")
@@ -325,13 +368,62 @@ def test_three_phase_inverter_example_preserves_pwm_drives_and_controller(page, 
         page.click("#subsystem-up")
 
 
+def test_battery_pack_example_saves_shared_modules_and_cells(page, server):
+    choose_example(page, "battery_pack")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "battery_pack")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    source = ROOT / "src/python_modelica/examples/battery_pack"
+    folder = server[0] / "battery_pack"
+    files = {path.relative_to(folder) for path in folder.rglob("diagram.json")}
+    assert {str(path.parent) for path in files} == {".", "BatteryModule", "BatteryCell"}
+    for path in files:
+        assert json.loads((folder / path).read_bytes()) == json.loads((source / path).read_bytes())
+
+    for name, count in [("Pack", 16), ("Module1", 6), ("Cell1", 0)]:
+        page.locator(f'#drawing .subsystem .block-name:text-is("{name}")').dblclick()
+        expect(page.locator("#drawing .subsystem .library-mark")).to_have_count(count)
+    page.locator('#drawing .block-name:text-is("Battery")').click()
+    expect(page.locator("[data-param=capacity]")).to_have_value("31")
+    expect(page.locator("[data-initial=soc]")).to_have_value("0.78")
+    expect(page.locator("[data-initial=T]")).to_have_value("288.15")
+    expect(page.locator("#drawing [data-pin=heatPort]")).to_have_attribute("data-domain", "thermal")
+
+    page.click("#edit-battery-tables")
+    resistance = page.locator("#battery-tables [data-param=R0Table]")
+    table = json.loads(resistance.input_value())
+    table[0][0] = 0.02
+    resistance.fill(json.dumps(table))
+    page.click("#battery-apply")
+    page.keyboard.press("Control+s")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    cells = [b for b in physical_blocks(read_diagrams(folder)[0]) if b["type"] == "BatteryCell"]
+    assert len(cells) == 96
+    assert all(cell["parameters"]["R0Table"] == table for cell in cells)
+
+
 def test_matrix_converter_example_saves_one_shared_switch_library(page, server):
     page.click("[data-action=examples]")
     page.fill("#example-search", "マトリックス")
     page.locator(".threePhase-examples .example-card:visible").click()
     expect(page.locator("#drawing .subsystem .library-mark")).to_have_count(9)
-    expect(page.locator("#drawing .wire")).to_have_count(41)
+    expect(page.locator("[data-setting=simulation_mode]")).to_have_value("cpp")
+    expect(page.locator("#drawing .wire")).to_have_count(56)
+    expect(page.locator("#drawing .wire[data-domain=threePhase]")).to_have_count(6)
     expect(page.locator("[data-setting=controller_time_step]")).to_have_value("0.0001")
+    for name, average, terminals in [
+        ("InputSensor", "0.02", ["SourcePhases.abc", "SwitchInput.abc", "InputRef.abc"]),
+        ("OutputSensor", "0.04", ["SwitchOutput.abc", "LoadPhases.abc", "LoadNeutral.abc"]),
+    ]:
+        sensor = page.locator(f'#drawing .block:has(.block-name:text-is("{name}"))')
+        expect(sensor.locator("[data-pin][data-domain=threePhase]")).to_have_count(3)
+        sensor.click()
+        expect(page.locator("#inspector .component")).to_contain_text("三相交流センサ")
+        expect(page.locator("#inspector [data-param=movingAverageTime]")).to_have_value(average)
+        expect(page.locator("#inspector .connection .target-link")).to_have_text(terminals)
+        for key in ("activePower", "reactivePower", "apparentPower"):
+            expect(page.locator(f"#inspector [data-read={key}]")).to_be_enabled()
     example = ROOT / "src/python_modelica/examples/three_phase_matrix_converter"
     folder, sample = save_and_check_controller_example(page, server, example.name)
     switches = [b for b in sample["blocks"] if b["type"] == "Subsystem"]
@@ -408,6 +500,23 @@ def test_thermal_liquid_example_loads_a_flow_path_through_the_tank(page):
     expect(group.locator("[data-pin][data-domain=thermal]")).to_have_count(1)
 
 
+def test_centrifugal_governor_connects_liquid_and_mechanism_without_controller(page, server):
+    page.click("[data-action=examples]")
+    page.fill("#example-search", "ガバナー")
+    expect(page.locator("#examples h3:visible")).to_have_text("熱液体")
+    page.locator(".thermalLiquid-examples .example-card:visible").click()
+    for domain in ("thermalLiquid", "multibody"):
+        expect(page.locator(f"#drawing .wire[data-domain={domain}]").first).to_be_attached()
+    expect(page.locator("#drawing .controller-port")).to_have_count(0)
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "governor")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    folder = server[0] / "governor"
+    assert not json.loads((folder / "diagram.json").read_bytes()).get("controller_code")
+    assert not (folder / "controller.py").exists()
+
+
 def test_ground_source_heat_pump_preserves_refrigerant_and_controller(page, server):
     page.click("[data-action=examples]")
     page.fill("#example-search", "地中熱")
@@ -416,6 +525,34 @@ def test_ground_source_heat_pump_preserves_refrigerant_and_controller(page, serv
     expect(page.get_by_label("作動流体")).to_have_value("R410A")
     expect(page.locator("#drawing .subsystem .block-name")).to_have_text(["Compressor", "GroundLoop", "House"])
     save_and_check_controller_example(page, server, "ground_source_heat_pump")
+
+
+def test_thermal_power_example_connects_the_steam_cycle_to_the_grid(page, server):
+    choose_example(page, "thermal_power")
+    expect(page.get_by_label("作動流体")).to_have_value("Water")
+    for domain, count in [("thermal", 5), ("twoPhaseFluid", 7), ("rotational", 6), ("threePhase", 4), ("electrical", 2)]:
+        expect(page.locator(f"#drawing .wire[data-domain={domain}]")).to_have_count(count)
+    page.locator('#drawing .block-name:text-is("Turbine")').click()
+    expect(page.locator("#inspector")).to_contain_text("蒸気タービン")
+    expect(page.locator("[data-read=tau]")).to_be_attached()
+    expect(page.locator("#inspector .target-link")).to_have_text([
+        "TPFS1.n", "Condenser.A", "TPFS1.ref", "Rotor.p", "Housing.p", "Generator.C"])
+    for name, targets in [
+        ("TPFS1", ["Boiler.B", "Turbine.A", "Condenser.A", "Turbine.B"]),
+        ("RS1", ["Rotor.n", "Generator.R", "Housing1.p"]),
+        ("TPS1", ["Generator.abc", "Line.abc", "GroundedNeutral1.abc"]),
+    ]:
+        page.locator(f'#drawing .block-name:text-is("{name}")').click()
+        expect(page.locator("#inspector .target-link")).to_have_text(targets)
+        if name == "TPS1":
+            expect(page.locator("#inspector [data-read=activePower]")).to_be_checked()
+    expect(page.locator("#drawing .controller-port")).to_have_count(2)
+    page.locator('#drawing .block-name:text-is("Line")').click()
+    for signal in ("va", "vb", "vc", "ia", "ib", "ic"):
+        expect(page.locator(f"[data-read={signal}]")).not_to_be_checked()
+    page.locator('#drawing .block-name:text-is("Furnace")').click()
+    expect(page.locator("[data-write=Q0]")).to_be_checked()
+    save_and_check_controller_example(page, server, "thermal_power")
 
 
 @pytest.mark.parametrize("example, domain", [

@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "blocks": [
+    {"id": "P", "name": "P", "type": "Port", "x": -790, "y": 40, "rotation": 180, "parameters": {}, "domain": "electrical"},
+    {"id": "N", "name": "N", "type": "Port", "x": 790, "y": 40, "rotation": 0, "parameters": {}, "domain": "electrical"},
+    {"id": "A", "name": "A", "type": "Port", "x": -790, "y": -40, "rotation": 180, "parameters": {}, "domain": "thermal"},
+    {"id": "B", "name": "B", "type": "Port", "x": 790, "y": -40, "rotation": 0, "parameters": {}, "domain": "thermal"},
+    {"id": "Cell1", "name": "Cell1", "type": "Subsystem", "x": -550, "y": 0, "rotation": 0, "parameters": {}, "library": "./BatteryCell", "width": 140, "height": 160},
+    {"id": "Cell2", "name": "Cell2", "type": "Subsystem", "x": -330, "y": 0, "rotation": 0, "parameters": {}, "library": "./BatteryCell", "width": 140, "height": 160},
+    {"id": "Cell3", "name": "Cell3", "type": "Subsystem", "x": -110, "y": 0, "rotation": 0, "parameters": {}, "library": "./BatteryCell", "width": 140, "height": 160},
+    {"id": "Cell4", "name": "Cell4", "type": "Subsystem", "x": 110, "y": 0, "rotation": 0, "parameters": {}, "library": "./BatteryCell", "width": 140, "height": 160},
+    {"id": "Cell5", "name": "Cell5", "type": "Subsystem", "x": 330, "y": 0, "rotation": 0, "parameters": {}, "library": "./BatteryCell", "width": 140, "height": 160},
+    {"id": "Cell6", "name": "Cell6", "type": "Subsystem", "x": 550, "y": 0, "rotation": 0, "parameters": {}, "library": "./BatteryCell", "width": 140, "height": 160}
+  ],
+  "connections": [
+    {"id": "moduleWire1", "from": {"block": "P", "pin": "p"}, "to": {"block": "Cell1", "pin": "cellP"}},
+    {"id": "moduleWire2", "from": {"block": "A", "pin": "p"}, "to": {"block": "Cell1", "pin": "cellA"}},
+    {"id": "moduleWire3", "from": {"block": "Cell1", "pin": "cellN"}, "to": {"block": "Cell2", "pin": "cellP"}},
+    {"id": "moduleWire4", "from": {"block": "Cell1", "pin": "cellB"}, "to": {"block": "Cell2", "pin": "cellA"}},
+    {"id": "moduleWire5", "from": {"block": "Cell2", "pin": "cellN"}, "to": {"block": "Cell3", "pin": "cellP"}},
+    {"id": "moduleWire6", "from": {"block": "Cell2", "pin": "cellB"}, "to": {"block": "Cell3", "pin": "cellA"}},
+    {"id": "moduleWire7", "from": {"block": "Cell3", "pin": "cellN"}, "to": {"block": "Cell4", "pin": "cellP"}},
+    {"id": "moduleWire8", "from": {"block": "Cell3", "pin": "cellB"}, "to": {"block": "Cell4", "pin": "cellA"}},
+    {"id": "moduleWire9", "from": {"block": "Cell4", "pin": "cellN"}, "to": {"block": "Cell5", "pin": "cellP"}},
+    {"id": "moduleWire10", "from": {"block": "Cell4", "pin": "cellB"}, "to": {"block": "Cell5", "pin": "cellA"}},
+    {"id": "moduleWire11", "from": {"block": "Cell5", "pin": "cellN"}, "to": {"block": "Cell6", "pin": "cellP"}},
+    {"id": "moduleWire12", "from": {"block": "Cell5", "pin": "cellB"}, "to": {"block": "Cell6", "pin": "cellA"}},
+    {"id": "moduleWire13", "from": {"block": "Cell6", "pin": "cellN"}, "to": {"block": "N", "pin": "p"}},
+    {"id": "moduleWire14", "from": {"block": "Cell6", "pin": "cellB"}, "to": {"block": "B", "pin": "p"}}
+  ]
+}

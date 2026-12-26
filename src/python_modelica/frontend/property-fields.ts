@@ -30,7 +30,7 @@ export function settingSelect(name: string, label: string, options: string) {
   </label>`;
 }
 
-export function settingChoice(name: string, label: string, choices: string[], prefix = 'editor.') {
+export function settingChoice(name: string, label: string, choices: readonly string[], prefix = 'editor.') {
   return settingSelect(name, label, choices.map(value =>
     `<option value="${value}" data-i18n="${prefix}${value}">${t(prefix + value)}</option>`).join(''));
 }

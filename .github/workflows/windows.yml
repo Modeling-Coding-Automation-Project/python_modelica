@@ -16,6 +16,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          submodules: true
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13.17'
@@ -46,6 +47,14 @@ jobs:
             Get-Content -LiteralPath (Join-Path $desktop 'python_modelica.log') -ErrorAction SilentlyContinue
             throw "Desktop test failed with exit code $($process.ExitCode)"
           }
+
+      - name: Compile, run and reuse C++ models without system build tools
+        shell: pwsh
+        run: |
+          $desktop = Join-Path $env:RUNNER_TEMP '動作確認 Windows'
+          $runtime = Get-ChildItem -LiteralPath (Join-Path $desktop '_runtime') -Directory | Select-Object -First 1
+          $env:PATH = "$($runtime.FullName);$env:SystemRoot\System32;$env:SystemRoot"
+          & (Join-Path $runtime.FullName 'python.exe') -I -B -X utf8 src/windows/smoke_cpp.py $desktop
 
       - name: Collect the portable distribution
         shell: pwsh

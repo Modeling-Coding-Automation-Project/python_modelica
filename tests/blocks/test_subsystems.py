@@ -58,6 +58,8 @@ def test_nested_electrothermal_controller_round_trip_and_result_signals(tmp_path
     assert store.load("project")["diagram"] == diagram
     store.run("project", saved["revision"])
     with np.load(tmp_path / "project/result.npz", allow_pickle=False) as result:
+        assert "Load.Cell.Rheat1_filtered" not in result
+        assert_allclose(result["Load.Cell.Rheat1_R"], 6)
         assert_allclose(result["Load.Cell.Rheat1_i"], 2)
         assert_allclose(result["Load.Cell.R1_i"], 0.12)
         assert_allclose(result["V1_i"], -2.12)

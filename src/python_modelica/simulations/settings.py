@@ -60,7 +60,7 @@ def validate_settings(settings):
         settings.get("thermal_liquid_concentration"), settings.get("thermal_liquid_basis", "mass"))
     if "two_phase_fluid" in settings:
         validate_fluid(settings["two_phase_fluid"])
-    if "simulation_mode" in settings and settings["simulation_mode"] not in ("normal", "numba"):
+    if "simulation_mode" in settings and settings["simulation_mode"] not in ("normal", "numba", "cpp"):
         raise ValueError(tr("server.simulationModeChoice"))
     if "gravity" in settings:
         check_number(settings["gravity"], tr("server.gravity"))

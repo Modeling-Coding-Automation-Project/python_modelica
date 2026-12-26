@@ -37,8 +37,8 @@ def test_thyristor_heat_combines_gate_thermal_and_write_signals(page, server):
     expect(page.locator("#list summary:visible span")).to_have_text("熱出力サイリスタ")
     small = page.locator("#list .signal:visible small")
     expect(small).to_have_text([
-        "電圧 [V]", "電流 [A]", "ゲート・カソード間電圧 [V]", "ゲート電流 [A]", "内部制御電圧 [V]",
-        "温度 [K]", "熱流量 [W]", "ゲートトリガ電流 [A]", "時定数 [s]",
+        "電圧 [V]", "電流 [A]", "ゲート・カソード間電圧 [V]", "ゲート電流 [A]",
+        "温度 [K]", "熱流量 [W]", "内部制御電圧 [V]", "ゲートトリガ電流 [A]", "時定数 [s]",
     ])
     page.click("#lang-toggle")
     page.click('[data-lang="en"]')

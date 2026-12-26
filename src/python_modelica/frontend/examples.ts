@@ -68,6 +68,7 @@ function setupRow(section: HTMLElement) {
   const [previous, next] = row.querySelectorAll<HTMLButtonElement>('.example-nav');
   const cards = [...strip.querySelectorAll<HTMLButtonElement>('.example-card')];
   let visible = cards;
+  let step = 0;
 
   function updateArrows() {
     previous.disabled = strip.scrollLeft <= 1;
@@ -81,11 +82,12 @@ function setupRow(section: HTMLElement) {
     const slots = Math.max(1, Math.floor((row.clientWidth + gap) / (width + gap)));
     previous.hidden = next.hidden = visible.length <= slots;
     strip.style.setProperty('--slots', String(Math.min(slots, visible.length)));
+    // Keep every card reachable on narrow rows. Native scrolling clamps the last move at either end.
+    step = next.hidden ? 0 : visible[Math.min(4, slots)].offsetLeft - visible[0].offsetLeft;
     updateArrows();
   }
-  const step = () => visible[1].offsetLeft - visible[0].offsetLeft;
-  previous.onclick = () => strip.scrollBy({ left: -step() });
-  next.onclick = () => strip.scrollBy({ left: step() });
+  previous.onclick = () => strip.scrollBy({ left: -step });
+  next.onclick = () => strip.scrollBy({ left: step });
   strip.onscroll = updateArrows;
   if (cards.length > 1) {
     const observer = new ResizeObserver(fit);

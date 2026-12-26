@@ -1,6 +1,7 @@
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
 import {
-  blockNames, isLiquid, isThreePhaseMotor, isThreePhasePower, labels, liquidDomain, multibodyKinds, shape, symbolRotation, symbolViewBox,
+  blockNames, isLiquid, isSensor, isThreePhaseMotor, isThreePhasePower, labels, liquidDomain, multibodyKinds,
+  sensorDomains, shape, symbolRotation, symbolViewBox,
 } from './symbols.js';
 import { language, onLanguageChange, t } from './i18n.js';
 import { Arrangement, Charts, number, Style } from './charts.js';
@@ -9,7 +10,8 @@ import { onThemeChange } from './theme.js';
 import { PhasorRow, renderPhasors, savePhasors } from './phasors.js';
 import { SubsystemNode, subsystemTree } from './subsystem-tree.js';
 import {
-  isEnthalpyFlow, isFlow, isQuality, nameOf, Project, quantities, quantityKey, Result, ResultChanged, Signal, traces, WaveformError, Waveforms, withUnit,
+  isEnthalpyFlow, isFlow, isPower, isQuality, nameOf, Project, quantities, quantityLabel, Result,
+  ResultChanged, Signal, traces, WaveformError, waveformGroups, Waveforms, withUnit,
 } from './results.js';
 
 interface EditorResult { path: string | null; result: string | null; dirty: boolean; running: boolean }
@@ -27,13 +29,16 @@ const quantityToggle = $('#quantity-toggle');
 const quantityFilter = $('#quantity');
 const allQuantities = $<HTMLInputElement>('#quantity [data-kind=""]');
 const writeFilter = $('#quantity [data-kind=write]').parentElement!;
-// Dimensionless quantities need distinct filters.
+// Dimensionless variables need distinct filters.
 const spool = { filter: 'spool', label: 'editor.controller.spool' };
+const liftFraction = { filter: 'liftFraction', label: 'editor.controller.liftFraction' };
 const quality = { filter: 'quality', label: 'editor.controller.x' };
-const level = { filter: 'level', label: 'editor.controller.level' };
-// The liquid's enthalpy flow and heat exchanged at a thermal port both use W.
+const stateOfCharge = { filter: 'soc', label: 'editor.controller.soc' };
+// Core flux and the motor winding's flux linkage are both measured in Wb.
+const coreFlux = { filter: 'coreFlux', label: 'editor.controller.flux' };
+// Enthalpy flow also uses W.
 const enthalpy = { filter: 'enthalpyFlow', label: 'viewer.enthalpyFlow' };
-for (const { filter, label } of [...Object.values(quantities), spool, quality, level, enthalpy]) {
+for (const { filter, label } of [...Object.values(waveformGroups), coreFlux, stateOfCharge, spool, liftFraction, quality, enthalpy]) {
   const option = document.createElement('label');
   option.innerHTML = `<input type="checkbox" data-kind="${filter}"><span data-i18n="${label}">${t(label)}</span>`;
   writeFilter.before(option);
@@ -114,10 +119,13 @@ function editStyle(signalKey: string, key: string) {
 
 function filterKind(s: Signal) {
   if (s.parameter) return 'write';
+  if (s.quantity === 'flux') return coreFlux.filter;
+  if (s.quantity === 'soc') return stateOfCharge.filter;
   if (s.quantity === 'spool') return spool.filter;
+  if (s.quantity === 'liftFraction') return liftFraction.filter;
   if (isQuality(s)) return quality.filter;
-  if (s.quantity === 'level') return level.filter;
   if (isEnthalpyFlow(s)) return enthalpy.filter;
+  if (isPower(s)) return s.quantity;
   return quantities[s.unit].filter;
 }
 
@@ -130,7 +138,8 @@ function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
       const angle = symbolRotation(s.type);
       group = document.createElement('details');
       group.dataset.block = s.block;
-      if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
+      if (isSensor(s.type)) group.dataset.domain = sensorDomains[s.type];
+      else if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
       else if (isLiquid(s.type)) group.dataset.domain = liquidDomain(s.type);
       else if (isThreePhaseMotor(s.type) || isThreePhasePower(s.type)) group.dataset.domain = 'threePhase';
       else if (!s.parameter) group.dataset.domain = quantities[s.unit].domain;
@@ -199,12 +208,14 @@ function translateList() {
   xAxis.options[0].text = t('viewer.time');
   list.dataset.noMatch = t('viewer.noMatch');
   for (const [s, row] of signalRows) {
-    const description = t(quantityKey(s));
+    const description = quantityLabel(s);
     row.parentElement!.querySelector('summary span')!.textContent = labels[s.type];
     row.querySelector('small')!.textContent = s.components
       ? description + ' (WXYZ)' : withUnit(description, s.unit);
     const label = nameOf(s) + ' ' + description;
-    const kind = s.parameter ? 'viewer.writeParameter' : s.unit === 'Wb' ? 'viewer.fluxLinkage'
+    const motion = multibodyKinds.has(s.type) || (s.type === 'PropellerForce' && ['T', 'Q'].includes(s.quantity));
+    const kind = s.parameter ? 'viewer.writeParameter' : isSensor(s.type) ? 'viewer.measurement'
+      : s.internal ? 'viewer.internal' : motion ? 'viewer.motion'
       : isFlow(s) ? 'viewer.through' : 'viewer.across';
     row.querySelector('input')!.setAttribute('aria-label', s.parameter ? label + ' ' + t(kind) : label);
     row.title = s.components ? traces(s).map(nameOf).join(', ') : s.key + '  ' + t(kind);
@@ -216,8 +227,8 @@ function visible(s: Signal) {
   const term = search.value.toLowerCase().trim();
   return !term || [s.key, nameOf(s), s.unit && '[' + s.unit + ']', s.type, blockNames(s.type),
     ...(s.components ? traces(s).flatMap(c => [c.key, nameOf(c)]) : []),
-    s.parameter ? t('viewer.writeParameter') : '',
-    t(quantityKey(s), {}, 'ja'), t(quantityKey(s), {}, 'en')].some(value => value.toLowerCase().includes(term));
+    s.parameter ? t('viewer.writeParameter') : s.internal ? t('viewer.internal') : '',
+    quantityLabel(s, 'ja'), quantityLabel(s, 'en')].some(value => value.toLowerCase().includes(term));
 }
 
 function updateQuantities() {

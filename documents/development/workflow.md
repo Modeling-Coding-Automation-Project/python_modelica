@@ -37,9 +37,13 @@
 | [simulations/controller.py](../../src/python_modelica/simulations/controller.py) | Read・Write の順序と変数の対応、制御時刻での呼び出し、書き込み値の検証 |
 | [controller_codegen.py](../../src/python_modelica/controller_codegen.py) | [controller.py の初期生成](../../src/python_modelica/templates/controller.py.jinja)とユーザー処理を保持した引数・戻り値の更新 |
 | [simulations/solver.py](../../src/python_modelica/simulations/solver.py) | 解の一意性の判定、微分項の分離、NumPy の計算式への変換、[数値モデルの生成](../../src/python_modelica/templates/sympy_physical_simulator.py.jinja) |
+| [simulations/cpp.py](../../src/python_modelica/simulations/cpp.py)・[cpp_networks.py](../../src/python_modelica/simulations/cpp_networks.py) | 行列の寸法と非ゼロになり得る要素の判定、`numpy_deploy.py` による行列型の生成、C++ 関数の定義 |
+| [simulations/cpp_rk4.py](../../src/python_modelica/simulations/cpp_rk4.py)・[cpp_rk4.hpp](../../src/python_modelica/simulations/cpp_rk4.hpp) | SymPy の式から各段の計算を生成し、固定ステップの RK4 の4段と状態更新を C++ で一括実行 |
+| [simulations/cpp_matrix.hpp](../../src/python_modelica/simulations/cpp_matrix.hpp)・[cpp_build.py](../../src/python_modelica/simulations/cpp_build.py) | NumPy 配列と C++ 行列の変換、LU 分解による求解、pybind11 [拡張モジュールのビルドと再利用](../reference/simulation.md#初回のビルドと再利用) |
 | [simulations/simulator.py](../../src/python_modelica/simulations/simulator.py) | 生成したモデルに共通の初期化、時刻管理、`step()`、固定・可変ステップの積分 |
 | [simulations/sampling.py](../../src/python_modelica/simulations/sampling.py) | 可変ステップの補間式から記録時刻の状態量を求め、制御や遅延の履歴を進めずに出力値を計算 |
 | [simulations/runner.py](../../src/python_modelica/simulations/runner.py) | プロジェクトの [run.py](../../src/python_modelica/templates/run.py.jinja) から呼ぶ処理。数値モデルの更新判定、各時刻の値の記録、NPZ 保存、実行結果の表示 |
+| [simulations/signals.py](../../src/python_modelica/simulations/signals.py) | 結果ファイルと波形画面で共有する[記録対象](../reference/simulation.md#計算結果を読み込む)と単位 |
 | [simulations/progress.py](../../src/python_modelica/simulations/progress.py) | 計算済みのステップ数と全ステップ数を Python の子プロセスから Flask に渡す処理 |
 | [simulations/results.py](../../src/python_modelica/simulations/results.py) | 可視化画面専用の読み取り API。プロジェクトの検索、NPZ の検証と変数の取り出し |
 | [codegen.py](../../src/python_modelica/codegen.py) | Jinja テンプレートからの Python コード生成と構文チェック。[リポジトリへのパス](../../src/python_modelica/templates/project_path.py.jinja)を実行用のファイルに設定 |
@@ -91,6 +95,8 @@
 各冷媒の JSON ファイルは圧力順に並べた `[圧力, 液相, 蒸気相]` の配列です。各相の先頭は飽和温度、続く 33 点は比エンタルピー [J/kg] と比体積 [m³/kg] の組です。点の番号を $i=0,\ldots,32$ として、飽和温度から温度限界までの差に $(i/32)^2$ を掛けて飽和温度に加えます。液相の温度限界には `minT`、蒸気相には `maxT` を使います。
 
 ### ブロックリファレンスの更新
+
+ブロックを追加するときは、[signals.py](../../src/python_modelica/simulations/signals.py) の `_port_units` で端子やマルチボディの運動に対応する量を、`_internal_units` でブロックの物理計算に使う中間物理量を確認します。`GET /api/results/data` は中間物理量の信号に `internal: true` を付けます。Write 対象のパラメータは回路図の Controller 設定から追加されます。
 
 [ブロック一覧](../reference/blocks.md)と各ブロックの仕様表は [bin/block_reference.py](../../bin/block_reference.py) で更新します。新しいブロックは `modelicaClass` から先頭の `Modelica.` を除き、分類をディレクトリに、型名をファイル名にします。例えば `Modelica.TwoPhaseFluid.Basic.TPValve` のページは [blocks/TwoPhaseFluid/Basic/TPValve.md](../reference/blocks/TwoPhaseFluid/Basic/TPValve.md) です。
 
@@ -197,10 +203,11 @@ tsc --project src/python_modelica --watch
 
 ## テスト
 
-テストには pytest を使用します。[Numba による高速化](../reference/simulation.md#numba-で数値計算を高速化する)の比較テストは Numba があるときに実行します。
+テストには pytest を使用します。[Numba による高速化](../reference/simulation.md#numba-で数値計算を高速化する)の比較テストは Numba があるときに実行します。C++ のテストでは実際に拡張モジュールをビルドするため、[コンパイラーと CMake](../guides/getting-started.md#c-モードの準備)も用意します。
 
 ```sh
-python -m pip install pytest numba assimp_py==1.2.0
+git submodule update --init
+python -m pip install pytest numba pybind11 assimp_py==1.2.0
 ```
 
 ブラウザテストも実行する場合は、同じ Python 環境に Playwright と Chromium を用意します。Playwright が未インストールの場合、ブラウザテストはスキップされます。
@@ -219,7 +226,7 @@ python -m pytest -q -ra tests
 [GitHub Actions のテスト](../../.github/workflows/tests.yml) は `develop` ブランチへのプッシュ時に、最大8ジョブを並列実行します。`pytest-split` が[実行時間の記録](../../.github/test-durations.json)を使ってテストを振り分けます。未記録のテストには、同じ種類のジョブで収集した記録済みテストの平均時間を使います。いずれかのジョブが失敗しても、ほかのジョブは最後まで実行します。
 
 - **Python 1～2** では、`tests/` から `tests/browser/` を除いたテストを対象に、`least_duration` で時間がかかるテストから順に合計時間が短いジョブへ割り当てます。各ジョブでは `pytest-xdist` の2ワーカーがファイル単位で分担し、OpenBLAS は各ワーカーで1スレッドに制限します。
-- **Browser 1～6** では、`tests/browser/` のテストを収集順に並べ、予想実行時間の合計を目安に6分割します。同じパッケージ内のテストをまとめることで、テスト用サーバーの起動回数を抑えます。
+- **Browser 1～6** では、`tests/browser/` のテストを収集順に並べ、予想実行時間の合計を目安に6分割します。ブラウザテストの所要時間が未登録のときは、件数を基準に分割します。同じパッケージ内のテストをまとめることで、テスト用サーバーの起動回数を抑えます。
 
 新しいテストは `tests/` 以下に `test_*.py` として追加すると自動で収集されます。依存関係を追加するときは `tests.yml` の `Install test dependencies`（共通）または `Install browser dependencies`（ブラウザ専用）を更新し、実行ログで意図しないスキップがないか確認してください。
 
@@ -234,7 +241,7 @@ python -m pytest -q -ra tests/browser --splits 6 --group 1 \
   --durations-path .github/test-durations.json --durations=10
 ```
 
-実行時間に偏りが出たら、各ジョブの末尾に表示される所要時間の上位10件を確認します。`test-durations.json` には、重いシミュレーションや特に短いブラウザテストなど、配分に影響するテストの ID と実測秒数を記録します。全ジョブで同じ記録を使うため、更新したファイルはリポジトリに含めます。
+実行時間に偏りが出たら、各ジョブの末尾に表示される所要時間の上位10件を確認します。`.github/test-durations.json` には、Python テストでは実測で2秒以上かかるものを目安に、テスト ID と所要秒数を記録します。パラメータ化したテストは `[...]` を含む ID ごとに記録します。両ジョブで同じ記録を使うため、更新したファイルはリポジトリに含めます。ファイルが欠落しているときは、ワークフローに警告が表示され、件数を基準に分割します。
 
 対象を絞るときは、確認したい機能のフォルダやテストファイルを指定します。フォルダを指定すると、その下のサブフォルダも対象になります。
 

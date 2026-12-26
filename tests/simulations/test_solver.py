@@ -88,8 +88,9 @@ def test_rc_with_changed_resistance_and_partial_last_step(tmp_path, solver):
     assert_allclose(v["C1_v"], 12 + (1.5 - 12) * decay, atol=2e-8, rtol=0)
     assert_allclose(v["R1_i"], (12 - v["C1_v"]) / 80)
     assert_allclose(v["C1_i"], v["R1_i"])
-    assert_allclose(v["u0"], 12)
-    assert_allclose(v["u2"], v["C1_v"])
+    assert_allclose(v["V1_v"], 12)
+    assert_allclose(v["R1_v"] + v["C1_v"], v["V1_v"])
+    assert "u0" not in v and "u2" not in v
 
 
 @pytest.mark.parametrize("duration, samples", [(0, 1), (0.0001, 41)])
@@ -299,7 +300,7 @@ def test_one_reference_equation_fixes_only_the_common_voltage_offset(tmp_path):
     # Fixing a single potential in the equations is sufficient for uniqueness.
     for reference in (0, 5):
         constrained = [*dae, sp.Eq(source.n.v, reference)]
-        result = solver.solve((constrained, auxiliary), settings, model.parameters)
+        result = solver._solve((constrained, auxiliary), settings, model.parameters, logged=None)
         assert_allclose(result.variables["u0"], reference + 12)
         assert_allclose(result.variables["u1"], reference)
         assert_allclose(result.variables["R1_v"], 12)
@@ -352,7 +353,7 @@ def test_series_rlc_with_diode_and_saved_default_settings(tmp_path):
     result = solve(model, settings)
     assert_allclose(result.time, np.linspace(0, 1, 1001))
     v = result.variables
-    assert len(v) == 16
+    assert set(v) == {f"{block}_{key}" for block in model.blocks for key in ("v", "i")}
     assert_allclose(v["GND1_v"], 0)
     assert_allclose(v["GND1_i"], 0)
     assert_allclose(v["L1_i"], v["D1_i"])
