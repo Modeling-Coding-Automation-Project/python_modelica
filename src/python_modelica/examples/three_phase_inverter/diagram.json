@@ -1113,7 +1113,7 @@
     "end_time": 0.05,
     "controller_time_step": 0.0001,
     "solver": "rk4",
-    "simulation_mode": "normal"
+    "simulation_mode": "cpp"
   },
   "controller_code": "from math import pi, sin\n\n# 三角波の谷で次の 1 周期分の指令を更新する。各相の位相差は 120°。\nfrequency = 60.0\ncarrier = 10000.0\nmodulation = 0.9\nangle = 2 * pi * frequency * (time + 0.5 / carrier)\nshift = 2 * pi / 3\n\n# 上下アームに同じ直流電圧を与える。下アームは比較の極性を反転する。\ncomponents.PWM1.DC.V = components.PWM2.DC.V = 2.5 * (1 + modulation * sin(angle))\ncomponents.PWM3.DC.V = components.PWM4.DC.V = 2.5 * (1 + modulation * sin(angle - shift))\ncomponents.PWM5.DC.V = components.PWM6.DC.V = 2.5 * (1 + modulation * sin(angle - 2 * shift))"
 }

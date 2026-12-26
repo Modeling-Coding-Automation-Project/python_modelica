@@ -299,6 +299,7 @@ def test_three_phase_inverter_example_preserves_pwm_drives_and_controller(page, 
     expect(page.locator("#drawing .subsystem .block-name")).to_have_text(
         [f"PWM{i}" for i in range(1, 7)])
     expect(page.locator("#drawing .subsystem .library-mark")).to_have_count(6)
+    expect(page.locator("[data-setting=simulation_mode]")).to_have_value("cpp")
     expect(page.locator("[data-setting=time_step]")).to_have_value("0.00001")
     expect(page.locator("[data-setting=controller_time_step]")).to_have_value("0.0001")
     expect(page.locator("[data-setting=end_time]")).to_have_value("0.05")
@@ -330,6 +331,7 @@ def test_matrix_converter_example_saves_one_shared_switch_library(page, server):
     page.fill("#example-search", "マトリックス")
     page.locator(".threePhase-examples .example-card:visible").click()
     expect(page.locator("#drawing .subsystem .library-mark")).to_have_count(9)
+    expect(page.locator("[data-setting=simulation_mode]")).to_have_value("cpp")
     expect(page.locator("#drawing .wire")).to_have_count(41)
     expect(page.locator("[data-setting=controller_time_step]")).to_have_value("0.0001")
     example = ROOT / "src/python_modelica/examples/three_phase_matrix_converter"
