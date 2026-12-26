@@ -39,6 +39,8 @@ python run_python_modelica.py
 
 ## C++ モードの準備
 
+[Windows 配布版の EXE](windows.md#c-で行列計算を実行する) にはコンパイラーを含む実行環境が入っています。追加の準備は不要です。
+
 [アクセラレータ（C++）](../reference/simulation.md#c-で行列計算を実行する) をソースから使う場合は、リポジトリのルートで次のコマンドを実行し、行列計算に使う 3 つのサブモジュールを `external_libraries/` に取得します。リポジトリの更新後も同じコマンドでバージョンを合わせます。
 
 ```sh
@@ -49,7 +51,7 @@ git submodule update --init
 
 - **Docker Compose と Dev Container** では、ホストで上記のコマンドを実行します。ビルドツールと pybind11 はイメージに含まれます。
 - **Ubuntu** で標準の Python を使う場合は `sudo apt install build-essential cmake python3-dev` を実行し、アプリを起動する Python 環境に `python -m pip install pybind11` で pybind11 を追加します。
-- **Windows** では [CMake と MSVC を用意](windows.md#c-で行列計算を実行する)します。ソースから使う場合は Python の開発用ヘッダーとライブラリを含む構成で Python をインストールし、`python -m pip install pybind11` を実行します。[配布版の EXE](windows.md) には Python 側の依存ファイルと上記のサブモジュールが含まれます。
+- **Windows** でソースから使う場合は、例えば Visual Studio 2022 Build Tools の「C++ によるデスクトップ開発」で MSVC と Windows SDK をインストールし、CMake 3.21 以降の `cmake` を `PATH` から実行できるようにします。Python の開発用ヘッダーとライブラリを含む構成で Python をインストールし、`python -m pip install pybind11` を実行します。
 
 ## 画面を開く
 

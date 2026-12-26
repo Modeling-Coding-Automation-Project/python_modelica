@@ -6,7 +6,7 @@ import shutil
 import subprocess
 import sys
 import sysconfig
-from tempfile import TemporaryDirectory
+from tempfile import TemporaryDirectory, TemporaryFile
 from urllib.request import urlopen
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -15,6 +15,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 PYTHON = "3.13.17"
 EMBED_SHA256 = "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"
+LLVM_MINGW = "20261215"
+LLVM_SHA256 = "3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797"
 
 
 def embed_python(runtime: Path):
@@ -75,6 +77,48 @@ def copy_cpp_support(runtime: Path):
                             ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
 
 
+def install_compiler(runtime: Path):
+    """Ship just the x64 C++ compiler, linker, headers, runtime and notices."""
+    package = f"llvm-mingw-{LLVM_MINGW}-ucrt-x86_64"
+    url = f"https://github.com/mstorsjo/llvm-mingw/releases/download/{LLVM_MINGW}/{package}.zip"
+    with TemporaryFile() as download:
+        with urlopen(url, timeout=180) as response:
+            shutil.copyfileobj(response, download)
+        download.seek(0)
+        if hashlib.file_digest(download, "sha256").hexdigest() != LLVM_SHA256:
+            raise ValueError(f"SHA-256 mismatch for {url}")
+        with ZipFile(download) as archive:
+            extract_compiler(archive, package + "/", runtime / "llvm-mingw")
+
+
+def extract_compiler(archive: ZipFile, prefix: str, target: Path):
+    # Use the actual Clang driver as clang++.exe, without the multi-target
+    # wrapper, debugger, bundled Python or tools for other architectures.
+    files = {
+        "LICENSE.TXT", "bin/clang-23.exe", "bin/ld.lld.exe", "bin/libLLVM-23.dll",
+        "bin/libclang-cpp.dll", "bin/libc++.dll", "bin/libunwind.dll",
+        "lib/clang/23/lib/windows/libclang_rt.builtins-x86_64.a",
+    }
+    files.update("x86_64-w64-mingw32/lib/" + name for name in (
+        "crtbegin.o", "crtend.o", "dllcrt2.o", "libc++.a", "libc++abi.a", "libunwind.a",
+        "libmingw32.a", "libmingwex.a", "libmoldname.a", "libmsvcrt.a",
+        "libadvapi32.a", "libshell32.a", "libuser32.a", "libkernel32.a",
+    ))
+    directories = ("include/", "lib/clang/23/include/", "x86_64-w64-mingw32/share/mingw32/")
+    for entry in archive.infolist():
+        name = entry.filename.removeprefix(prefix)
+        if entry.is_dir() or not (name in files or name.startswith(directories)):
+            continue
+        path = target / ("bin/clang++.exe" if name == "bin/clang-23.exe" else name)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with archive.open(entry) as source, path.open("wb") as output:
+            shutil.copyfileobj(source, output)
+        files.discard(name)
+    if files:
+        raise FileNotFoundError(f"Missing LLVM-MinGW files: {sorted(files)}")
+    (target / "version.txt").write_text(LLVM_SHA256, encoding="ascii")
+
+
 def copy_sources(runtime: Path):
     app = ROOT / "src/python_modelica"
     for source in (app / "frontend").glob("*.ts"):
@@ -108,6 +152,7 @@ def main():
         embed_python(runtime)
         copy_sources(runtime)
         copy_cpp_support(runtime)
+        install_compiler(runtime)
         install_packages(runtime)
         install_msvc(runtime)
         archive = stage / "runtime.zip"

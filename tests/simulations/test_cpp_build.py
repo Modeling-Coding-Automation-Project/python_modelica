@@ -66,6 +66,21 @@ def test_signature_tracks_dependency_headers_and_flags(tmp_path, monkeypatch):
     assert second != cpp_build._module_name({}, pybind11)
 
 
+def test_packaged_build_tracks_its_own_compiler_and_options(tmp_path, monkeypatch):
+    monkeypatch.setattr(cpp_build, "_TOOLCHAIN", tmp_path)
+    version = tmp_path / "version.txt"
+    version.write_text("first")
+    first = cpp_build._module_name({}, pybind11)
+    # The embedded compiler does not use a developer's local CMake settings.
+    monkeypatch.setenv("CMAKE_GENERATOR", "Ninja")
+    assert cpp_build._module_name({}, pybind11) == first
+    version.write_text("second")
+    second = cpp_build._module_name({}, pybind11)
+    assert second != first
+    monkeypatch.setattr(cpp_build, "_WINDOWS_FLAGS", ("-O2",))
+    assert cpp_build._module_name({}, pybind11) != second
+
+
 def test_sources_must_remain_below_gen_code(tmp_path):
     with pytest.raises(ValueError):
         cpp_build.build_module(tmp_path, {"main.cpp": "", "../other.hpp": ""})

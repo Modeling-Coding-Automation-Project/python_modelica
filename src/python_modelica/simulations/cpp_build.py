@@ -14,11 +14,21 @@ import sysconfig
 from tempfile import TemporaryDirectory
 from types import ModuleType
 
+from ..codegen import EMBEDDED
 from ..i18n import tr
 
 
 _SIMULATIONS = Path(__file__).resolve().parent
 EXTERNAL_LIBRARIES = _SIMULATIONS.parents[2] / "external_libraries"
+_TOOLCHAIN = _SIMULATIONS.parents[2] / "llvm-mingw" if EMBEDDED and os.name == "nt" else None
+# The portable application uses its own Clang and LLD. Link libc++ and
+# libunwind statically so loading a cached .pyd never needs the tools on PATH.
+_WINDOWS_FLAGS = (
+    "--no-default-config", "--target=x86_64-w64-mingw32", "-stdlib=libc++",
+    "-rtlib=compiler-rt", "-unwindlib=libunwind", "-fuse-ld=lld", "-shared", "-static",
+    "-std=c++17", "-O3", "-DNDEBUG", "-fno-fast-math", "-ffp-contract=off",
+    "-ftemplate-depth=4096", "-fbracket-depth=4096", "-s",
+)
 _INCLUDES = (
     _SIMULATIONS,
     EXTERNAL_LIBRARIES / "base_utility_cpp/base_utility",
@@ -67,10 +77,16 @@ endif()
 
 def _module_name(sources: dict[str, str], pybind11) -> str:
     """Include the generated build rules, numerical headers and Python ABI."""
-    flags = {key: os.environ.get(key) for key in (
-        "CXX", "CXXFLAGS", "LDFLAGS", "CL", "_CL_", "CMAKE_GENERATOR",
-        "CMAKE_GENERATOR_PLATFORM", "CMAKE_GENERATOR_TOOLSET", "CMAKE_TOOLCHAIN_FILE",
-    )}
+    if _TOOLCHAIN is not None:
+        version = _TOOLCHAIN / "version.txt"
+        if not version.is_file():
+            raise ValueError(tr("server.cppMissing", dependency=version))
+        flags = {"llvm-mingw": version.read_text(encoding="ascii"), "options": _WINDOWS_FLAGS}
+    else:
+        flags = {key: os.environ.get(key) for key in (
+            "CXX", "CXXFLAGS", "LDFLAGS", "CL", "_CL_", "CMAKE_GENERATOR",
+            "CMAKE_GENERATOR_PLATFORM", "CMAKE_GENERATOR_TOOLSET", "CMAKE_TOOLCHAIN_FILE",
+        )}
     signature = (sys.version, sysconfig.get_platform(), sysconfig.get_config_var("EXT_SUFFIX"),
                  pybind11.__version__, flags, sources)
     digest = sha256(json.dumps(signature, sort_keys=True).encode())
@@ -96,28 +112,43 @@ def _write_sources(directory: Path, sources: dict[str, str]) -> None:
                 pending.replace(path)
 
 
-def _compile(sources: dict[str, str], name: str, target: Path, pybind11_dir: str) -> None:
+def _commands(sources: dict[str, str], name: str, target: Path, pybind11):
+    lib = Path(sys.base_prefix) / "libs" / f"python{sys.version_info.major}{sys.version_info.minor}.lib"
+    if _TOOLCHAIN is not None:
+        compiler = _TOOLCHAIN / "bin/clang++.exe"
+        for dependency in (compiler, _TOOLCHAIN / "bin/ld.lld.exe", lib):
+            if not dependency.is_file():
+                raise ValueError(tr("server.cppMissing", dependency=dependency))
+        includes = ("gen_code", *_INCLUDES, pybind11.get_include(), sysconfig.get_path("include"))
+        units = [f"gen_code/{file}" for file in sorted(sources) if file.endswith(".cpp")]
+        return ([
+            compiler, *_WINDOWS_FLAGS, f"-DPM_MODULE_NAME={name}",
+            *(f"-I{directory}" for directory in includes), *units, lib, "-o", f"build/{target.name}",
+        ],)
+
     cmake = shutil.which("cmake")
     if not cmake:
         raise ValueError(tr("server.cppMissing", dependency="CMake >= 3.18"))
+    python = [f"-DPython_EXECUTABLE={Path(sys.executable).as_posix()}"]
+    if os.name == "nt" and lib.is_file():
+        python.extend([f"-DPython_LIBRARY={lib.as_posix()}",
+                       f"-DPython_INCLUDE_DIR={Path(sysconfig.get_path('include')).as_posix()}"])
+    return (
+        [cmake, "-S", "gen_code", "-B", "build", "-DCMAKE_BUILD_TYPE=Release",
+         *python, f"-Dpybind11_DIR={Path(pybind11.get_cmake_dir()).as_posix()}",
+         f"-DPM_MODULE_NAME={name}"],
+        [cmake, "--build", "build", "--config", "Release", "--parallel", "2"],
+    )
+
+
+def _compile(sources: dict[str, str], name: str, target: Path, pybind11) -> None:
     # A private snapshot isolates concurrent builds and avoids CMake interpreting
     # special characters in project paths. Only publish a complete extension.
     with TemporaryDirectory() as temporary:
         stage = Path(temporary).resolve()
         _write_sources(stage / "gen_code", sources)
-        python = [f"-DPython_EXECUTABLE={Path(sys.executable).as_posix()}"]
-        if os.name == "nt":
-            # An embedded Windows interpreter has no Python registry entry.
-            lib = Path(sys.base_prefix) / "libs" / f"python{sys.version_info.major}{sys.version_info.minor}.lib"
-            if lib.is_file():
-                python.extend([f"-DPython_LIBRARY={lib.as_posix()}",
-                               f"-DPython_INCLUDE_DIR={Path(sysconfig.get_path('include')).as_posix()}"])
-        for command in (
-            [cmake, "-S", "gen_code", "-B", "build", "-DCMAKE_BUILD_TYPE=Release",
-             *python, f"-Dpybind11_DIR={Path(pybind11_dir).as_posix()}",
-             f"-DPM_MODULE_NAME={name}"],
-            [cmake, "--build", "build", "--config", "Release", "--parallel", "2"],
-        ):
+        (stage / "build").mkdir()
+        for command in _commands(sources, name, target, pybind11):
             result = subprocess.run(command, cwd=stage, stdout=subprocess.PIPE,
                                     stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
                                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
@@ -164,5 +195,5 @@ def build_module(project: Path, sources: dict[str, str]) -> ModuleType:
         raise ValueError(tr("server.targetNotFile", name=target.name))
     if not target.is_file():
         target.parent.mkdir(exist_ok=True)
-        _compile(sources, name, target, pybind11.get_cmake_dir())
+        _compile(sources, name, target, pybind11)
     return _load(name, target)

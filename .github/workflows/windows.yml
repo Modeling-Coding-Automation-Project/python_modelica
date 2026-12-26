@@ -48,26 +48,13 @@ jobs:
             throw "Desktop test failed with exit code $($process.ExitCode)"
           }
 
-      - name: Compile and run a model with the embedded Python
+      - name: Compile, run and reuse C++ models without system build tools
         shell: pwsh
         run: |
           $desktop = Join-Path $env:RUNNER_TEMP '動作確認 Windows'
           $runtime = Get-ChildItem -LiteralPath (Join-Path $desktop '_runtime') -Directory | Select-Object -First 1
-          @'
-          import json
-          from pathlib import Path
-          import sys
-          from src.python_modelica.projects import ProjectStore
-
-          root = Path(sys.executable).parent
-          example = root / "src/python_modelica/examples/double_pendulum.json"
-          diagram = json.loads(example.read_bytes())
-          diagram["settings"].update(simulation_mode="cpp", end_time=0.01)
-          store = ProjectStore(Path(sys.argv[1]))
-          saved = store.create("", "cpp", diagram)
-          store.run("cpp", saved["revision"])
-          assert any((store.root / "cpp/build").glob("*.pyd"))
-          '@ | & (Join-Path $runtime.FullName 'python.exe') -I -B -X utf8 - $desktop
+          $env:PATH = "$($runtime.FullName);$env:SystemRoot\System32;$env:SystemRoot"
+          & (Join-Path $runtime.FullName 'python.exe') -I -B -X utf8 src/windows/smoke_cpp.py $desktop
 
       - name: Collect the portable distribution
         shell: pwsh
