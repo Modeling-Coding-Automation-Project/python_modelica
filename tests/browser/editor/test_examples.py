@@ -51,7 +51,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("pmsm_speed_control", "PMSMの回転数制御", 10),
         ("bldc_speed_control", "BLDC 速度制御", 18),
         ("induction_motor_speed_control", "誘導電動機の回転数制御", 10),
-        ("three_phase_matrix_converter", "三相マトリックスコンバータ", 28),
+        ("three_phase_matrix_converter", "三相マトリックスコンバータ", 36),
         ("ieee_39_bus", "IEEE 39 母線システム", 75),
         ("cooling", "物体の冷却", 4), ("heatsink", "ヒートシンク", 8),
         ("mass_spring", "質量とバネの振動", 5), ("torsional_spring", "回転軸のねじり振動", 5),
@@ -409,8 +409,20 @@ def test_matrix_converter_example_saves_one_shared_switch_library(page, server):
     page.locator(".threePhase-examples .example-card:visible").click()
     expect(page.locator("#drawing .subsystem .library-mark")).to_have_count(9)
     expect(page.locator("[data-setting=simulation_mode]")).to_have_value("cpp")
-    expect(page.locator("#drawing .wire")).to_have_count(41)
+    expect(page.locator("#drawing .wire")).to_have_count(56)
+    expect(page.locator("#drawing .wire[data-domain=threePhase]")).to_have_count(6)
     expect(page.locator("[data-setting=controller_time_step]")).to_have_value("0.0001")
+    for name, terminals in [
+        ("InputSensor", ["SourcePhases.abc", "SwitchInput.abc", "InputRef.abc"]),
+        ("OutputSensor", ["SwitchOutput.abc", "LoadPhases.abc", "LoadNeutral.abc"]),
+    ]:
+        sensor = page.locator(f'#drawing .block:has(.block-name:text-is("{name}"))')
+        expect(sensor.locator("[data-pin][data-domain=threePhase]")).to_have_count(3)
+        sensor.click()
+        expect(page.locator("#inspector .component")).to_contain_text("三相交流センサ")
+        expect(page.locator("#inspector .connection .target-link")).to_have_text(terminals)
+        for key in ("activePower", "reactivePower", "apparentPower"):
+            expect(page.locator(f"#inspector [data-read={key}]")).to_be_enabled()
     example = ROOT / "src/python_modelica/examples/three_phase_matrix_converter"
     folder, sample = save_and_check_controller_example(page, server, example.name)
     switches = [b for b in sample["blocks"] if b["type"] == "Subsystem"]
