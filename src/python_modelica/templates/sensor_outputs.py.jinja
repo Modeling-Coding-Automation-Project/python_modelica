@@ -23,7 +23,11 @@
         v{{ loop.index }} = _u{{ phase.node }} - {{ "_u" ~ phase.ref if phase.ref is not none else "sp.S.Zero" }}
         i{{ loop.index }} = through({{ phase.downstream }}, {{ phase.sign }})
 {% endfor %}
-        observe(probe, va=v1, vb=v2, vc=v3, ia=i1, ib=i2, ic=i3, power=v1*i1 + v2*i2 + v3*i3)
+        # Instantaneous p-q power, positive Q for lagging current in ABC order.
+        active = v1*i1 + v2*i2 + v3*i3
+        reactive = ((v2 - v3)*i1 + (v3 - v1)*i2 + (v1 - v2)*i3) / sp.sqrt(3)
+        observe(probe, va=v1, vb=v2, vc=v3, ia=i1, ib=i2, ic=i3, activePower=active,
+                reactivePower=reactive, apparentPower=sp.sqrt(active**2 + reactive**2))
 {% else %}
         flow = through({{ probe.downstream }}, {{ probe.sign }})
 {% if probe.type in ("ElectricalSensor", "ThermalSensor") %}

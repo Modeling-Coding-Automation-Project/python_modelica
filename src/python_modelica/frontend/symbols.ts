@@ -92,7 +92,7 @@ export function signalLabel(type: Kind, key: string) {
   if (isSensor(type)) {
     if (type === 'TranslationalSensor' && key === 'v') return 'relativeVelocity';
     if (key === 'power') {
-      if (type === 'ElectricalSensor' || type === 'ThreePhaseSensor') return 'sensor.electricPower';
+      if (type === 'ElectricalSensor') return 'sensor.electricPower';
       if (type === 'IsothermalLiquidSensor' || type === 'ThermalLiquidSensor') return 'sensor.hydraulicPower';
     }
     return ['va', 'vb', 'vc', 'ia', 'ib', 'ic', 'temperature', 'h', 'x'].includes(key) ? key : 'sensor.' + key;

@@ -202,7 +202,7 @@ def signal_label(kind, key, unit):
             key = "relativeVelocity"
         elif key not in ("va", "vb", "vc", "ia", "ib", "ic", "temperature", "h", "x"):
             if key == "power":
-                if kind in ("ElectricalSensor", "ThreePhaseSensor"):
+                if kind == "ElectricalSensor":
                     key = "electricPower"
                 elif kind in ("IsothermalLiquidSensor", "ThermalLiquidSensor"):
                     key = "hydraulicPower"

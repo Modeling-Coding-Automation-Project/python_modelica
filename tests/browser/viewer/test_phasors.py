@@ -102,24 +102,36 @@ def test_three_phase_probe_exports_signed_power_without_phase(page, server):
         ("Vac3ph1.abc", "TPS1.n"), ("TPS1.p", "YLoad1.abc"),
     ])
     diagram["blocks"][0]["parameters"].update(V=400, f=50, steadyState=1)
-    diagram["blocks"][1]["parameters"].update(mode=0, R=10, L=0, C=0)
+    # Reversed probe and 8 + j6 Ω per phase. Only apparent power stays positive.
+    diagram["blocks"][1]["parameters"].update(mode=0, R=8, L=6 / (2*pi*50), C=0)
     project = store.create("", "reverse-power", diagram)
     store.run(project["path"], project["revision"])
     page.goto(url + "?path=reverse-power")
-    row = page.locator('#phasor-table [data-signal="TPS1_power"]')
-    expect(row.locator("td")).to_have_text(["-16000 W", "—"])
-    expect(row).to_contain_text("有効電力")
+    values = [
+        ("activePower", "有効電力", -12800, "W"),
+        ("reactivePower", "無効電力", -9600, "var"),
+        ("apparentPower", "皮相電力", 16000, "VA"),
+    ]
+    for key, label, value, unit in values:
+        row = page.locator(f'#phasor-table [data-signal="TPS1_{key}"]')
+        expect(row.locator("td")).to_have_text([f"{value} {unit}", "—"])
+        expect(row).to_contain_text(label)
     page.click("#export")
     with page.expect_download() as download:
         page.click("#csv")
     with download.value.path().open() as source:
         rows = {row["signal"]: row for row in csv.DictReader(source)}
     assert rows["TPS1_va"]["constant"] == ""
-    assert rows["TPS1_power"]["phase_deg"] == ""
-    assert float(rows["TPS1_power"]["constant"]) == pytest.approx(-16000)
-    signal(page, "TPS1_power").check()
+    for key, _, value, unit in values:
+        row = rows["TPS1_" + key]
+        assert row["phase_deg"] == "" and row["unit"] == unit
+        assert float(row["constant"]) == pytest.approx(value)
+        signal(page, "TPS1_" + key).check()
     page.click("#show-waveforms")
-    np.testing.assert_allclose(page.locator(PLOTS).evaluate("p => Array.from(p.data[0].y)"), -16000)
+    page.click("#overlay")
+    expect(page.locator(".plot-heading h3")).to_have_text([f"{label} [{unit}]" for _, label, _, unit in values])
+    for plot, (_, _, value, _) in zip(page.locator(PLOTS).all(), values, strict=True):
+        np.testing.assert_allclose(plot.evaluate("p => Array.from(p.data[0].y)"), value)
 
 
 def test_switch_to_instantaneous_plot_and_back(page, phasor_project):

@@ -1,9 +1,11 @@
 """Passive three-terminal probes. Only the through path joins physical nodes."""
 
+THREE_PHASE_POWER = {"activePower": "W", "reactivePower": "var", "apparentPower": "VA"}
+
 SPECS = {
     "ElectricalSensor": ("Electrical", "ES", {"v": "V", "i": "A", "power": "W"}),
     "ThreePhaseSensor": ("ThreePhase", "TPS", {
-        "va": "V", "vb": "V", "vc": "V", "ia": "A", "ib": "A", "ic": "A", "power": "W",
+        "va": "V", "vb": "V", "vc": "V", "ia": "A", "ib": "A", "ic": "A", **THREE_PHASE_POWER,
     }),
     "ThermalSensor": ("Thermal", "TS", {
         "T": "K", "Q_flow": "W", "temperature": "K", "entropyFlow": "W/K",

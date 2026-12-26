@@ -26,6 +26,12 @@ def test_sensor_library_and_read_only_measurements(page):
         expect(page.locator("#inspector [data-write], #inspector [data-initial]")).to_have_count(0)
         reads = page.locator("#inspector [data-read]").evaluate_all("els => els.map(el => el.dataset.read)")
         assert sorted(reads) == sorted(entry["measurements"])
+        if entry["type"] == "ThreePhaseSensor":
+            expect(page.locator("[data-read=power]")).to_have_count(0)
+            for key, label in [("activePower", "有効電力"), ("reactivePower", "無効電力"), ("apparentPower", "皮相電力")]:
+                expect(page.locator(f".controller-io tr:has([data-read={key}]) th")).to_have_text(f"{label} {key}")
+                page.check(f"[data-read={key}]")
+                expect(block.locator(f".controller-port.read[data-signal={key}]")).to_be_visible()
         expect(page.locator("#inspector")).not_to_contain_text("editor.")
     switch_language(page, "en")
     expect(page.locator("#inspector")).to_contain_text("Two-Phase Fluid Sensor")

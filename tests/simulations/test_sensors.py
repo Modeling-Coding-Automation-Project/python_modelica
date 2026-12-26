@@ -1,5 +1,7 @@
 """Three-terminal through/across measurements in generated and direct models."""
 
+import math
+
 import numpy as np
 from numpy.testing import assert_allclose
 import pytest
@@ -102,23 +104,57 @@ def test_three_phase_sensor_uses_bus_potential_and_line_current(tmp_path, steady
         ("Vac3ph1.abc", "TPS1.p"), ("TPS1.n", "DeltaLoad1.abc"), ("TPS1.ref", "GroundedNeutral1.abc")])
     data["blocks"][0]["parameters"].update(V=400, f=50, steadyState=steady)
     data["blocks"][1]["parameters"].update(R=60)
-    data["blocks"][2]["controller"] = {"read": ["power"]}
-    data["controller_code"] = "assert abs(TPS1_power - 8000) < 1e-6"
+    data["blocks"][2]["controller"] = {"read": ["activePower"]}
+    data["controller_code"] = "assert abs(TPS1_activePower - 8000) < 1e-6"
     y = simulate(tmp_path, data).variables
     for phase in "abc":
         assert_allclose(y["TPS1_v" + phase], y["Vac3ph1_v" + phase], atol=1e-10)
         assert_allclose(y["TPS1_i" + phase], y["DeltaLoad1_i" + phase], atol=1e-10)
-    assert_allclose(y["TPS1_power"], 8000)
+    assert_allclose(y["TPS1_activePower"], 8000)
+    assert "TPS1_power" not in y
+    assert_allclose(y["TPS1_reactivePower"], 0, atol=1e-10)
+    assert_allclose(y["TPS1_apparentPower"], 8000)
+
+
+@pytest.mark.parametrize("steady", [0, 1])
+@pytest.mark.parametrize("q, reverse", [(4000, False), (-4000, False), (4000, True)])
+def test_three_phase_power_triangle_and_direction(tmp_path, steady, q, reverse):
+    source, load = ("n", "p") if reverse else ("p", "n")
+    data = circuit("Vac3ph1", "TPS1", "YLoad1", wires=[
+        ("Vac3ph1.abc", "TPS1." + source), ("TPS1." + load, "YLoad1.abc")])
+    data["settings"].update(time_step=5e-5)
+    data["blocks"][0]["parameters"].update(V=400, f=50, phase=np.pi / 8, steadyState=steady)
+    data["blocks"][2]["parameters"].update(mode=2, V=400, f=50, P=3000, Q=q)
+    if not steady and q > 0:
+        # Start the parallel inductors in sinusoidal steady state.
+        data["blocks"][2]["initial"] = {
+            "iL" + phase: -math.sqrt(2 / 3) * q / 400 * math.cos(math.pi / 8 + shift * 2 * math.pi / 3)
+            for phase, shift in zip("abc", (0, -1, 1))}
+    sign = -1 if reverse else 1
+    expected = {"activePower": sign * 3000, "reactivePower": sign * q, "apparentPower": 5000}
+    data["blocks"][1]["controller"] = {"read": list(expected)}
+    data["controller_code"] = "\n".join(
+        f"assert abs(TPS1_{key} - ({value})) < 1e-5" for key, value in expected.items())
+    y = simulate(tmp_path, data).variables
+    with np.load(tmp_path / "project/result.npz", allow_pickle=False) as archive:
+        for key, value in expected.items():
+            signal = "TPS1_" + key
+            assert_allclose(y[signal], value, atol=1e-5, rtol=0)
+            assert archive[signal].dtype == np.float64
+            assert archive[signal].shape == (() if steady else y[signal].shape)
+            assert_allclose(archive[signal], value, atol=1e-5, rtol=0)
     if steady:
         viewer = create_viewer_app(tmp_path, build=False).test_client()
         info = viewer.get("/api/results/data?path=project").json
-        power = next(s for s in info["signals"] if s["key"] == "TPS1_power")
-        assert power["constant"] == pytest.approx(8000)
-        assert "phasor" not in power
-        response = viewer.get("/api/results/series", query_string={
-            "path": "project", "revision": info["revision"], "key": "TPS1_power", "offset": 1, "count": 3,
-        })
-        assert_allclose(np.frombuffer(response.data, dtype="<f8"), [8000]*3)
+        signals = {s["key"]: s for s in info["signals"]}
+        for key, value in expected.items():
+            power = signals["TPS1_" + key]
+            assert power["constant"] == pytest.approx(value)
+            assert "phasor" not in power
+            response = viewer.get("/api/results/series", query_string={
+                "path": "project", "revision": info["revision"], "key": power["key"], "offset": 1, "count": 3,
+            })
+            assert_allclose(np.frombuffer(response.data, dtype="<f8"), [value]*3)
 
 
 def test_thermal_entropy_flow_and_temperature_difference(tmp_path):

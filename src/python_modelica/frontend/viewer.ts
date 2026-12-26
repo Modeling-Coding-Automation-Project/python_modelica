@@ -10,7 +10,8 @@ import { onThemeChange } from './theme.js';
 import { PhasorRow, renderPhasors, savePhasors } from './phasors.js';
 import { SubsystemNode, subsystemTree } from './subsystem-tree.js';
 import {
-  isEnthalpyFlow, isFlow, isPower, isQuality, nameOf, Project, quantities, quantityLabel, Result, ResultChanged, Signal, traces, WaveformError, Waveforms, withUnit,
+  isEnthalpyFlow, isFlow, isPower, isQuality, nameOf, Project, quantities, quantityLabel, Result,
+  ResultChanged, Signal, traces, WaveformError, waveformGroups, Waveforms, withUnit,
 } from './results.js';
 
 interface EditorResult { path: string | null; result: string | null; dirty: boolean; running: boolean }
@@ -35,10 +36,9 @@ const quality = { filter: 'quality', label: 'editor.controller.x' };
 const stateOfCharge = { filter: 'soc', label: 'editor.controller.soc' };
 // Core flux and the motor winding's flux linkage are both measured in Wb.
 const coreFlux = { filter: 'coreFlux', label: 'editor.controller.flux' };
-// Heat, enthalpy flow, and transmitted power all use W.
+// Enthalpy flow also uses W.
 const enthalpy = { filter: 'enthalpyFlow', label: 'viewer.enthalpyFlow' };
-const power = { filter: 'power', label: 'viewer.power' };
-for (const { filter, label } of [...Object.values(quantities), coreFlux, stateOfCharge, spool, liftFraction, quality, enthalpy, power]) {
+for (const { filter, label } of [...Object.values(waveformGroups), coreFlux, stateOfCharge, spool, liftFraction, quality, enthalpy]) {
   const option = document.createElement('label');
   option.innerHTML = `<input type="checkbox" data-kind="${filter}"><span data-i18n="${label}">${t(label)}</span>`;
   writeFilter.before(option);
@@ -125,7 +125,7 @@ function filterKind(s: Signal) {
   if (s.quantity === 'liftFraction') return liftFraction.filter;
   if (isQuality(s)) return quality.filter;
   if (isEnthalpyFlow(s)) return enthalpy.filter;
-  if (isPower(s)) return power.filter;
+  if (isPower(s)) return s.quantity;
   return quantities[s.unit].filter;
 }
 

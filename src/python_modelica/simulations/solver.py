@@ -199,7 +199,7 @@ def _phasor_frequency(parameters):
 
 
 def _peak_values(outputs):
-    # The sensor's active power is a real constant, independent of phase.
+    # Power readings are real constants, independent of the waveform phase.
     result = {var.func.__name__: float(value) if var.is_real else complex(value)
               for var, value in outputs.items()}
     if not all(math.isfinite(abs(value)) for value in result.values()):

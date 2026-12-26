@@ -114,16 +114,22 @@ def _steady_network(model, elements, grounds):
                         for name, pin in downstream), 0j)
         auxiliary.extend((sp.Eq(getattr(sensor, "v" + phase), v, evaluate=False),
                           sp.Eq(getattr(sensor, "i" + phase), i, evaluate=False)))
-        return (v * i.conjugate()).real / 2
+        return v * i.conjugate() / 2  # Both phasors use peak amplitudes.
 
 {% for sensor in sensors if sensor.error is not defined %}
     probe = model.components.{{ sensor.path }}
-    active = 0.
+    total = 0j
 {% for phase in sensor.phases %}
-    active += measure(probe, "{{ 'abc'[loop.index0] if sensor.type == 'ThreePhaseSensor' else '' }}", {{ phase.node }}, {{ phase.ref }},
-                      {{ phase.downstream }}, {{ phase.sign }})
+    total += measure(probe, "{{ 'abc'[loop.index0] if sensor.type == 'ThreePhaseSensor' else '' }}", {{ phase.node }}, {{ phase.ref }},
+                     {{ phase.downstream }}, {{ phase.sign }})
 {% endfor %}
-    auxiliary.append(sp.Eq(probe.power, active, evaluate=False))
+{% if sensor.type == "ThreePhaseSensor" %}
+    auxiliary.append(sp.Eq(probe.activePower, total.real, evaluate=False))
+    auxiliary.append(sp.Eq(probe.reactivePower, total.imag, evaluate=False))
+    auxiliary.append(sp.Eq(probe.apparentPower, abs(total), evaluate=False))
+{% else %}
+    auxiliary.append(sp.Eq(probe.power, total.real, evaluate=False))
+{% endif %}
 {% endfor %}
 {% endif %}
     return [], auxiliary

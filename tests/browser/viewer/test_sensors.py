@@ -8,6 +8,28 @@ from tests.browser.viewer.helpers import filter_quantity, signal
 from tests.support.circuits import circuit
 
 
+def test_three_phase_power_filters_and_units_in_transient_analysis(page, server):
+    url, store = server
+    diagram = circuit("Vac3ph1", "TPS1", "YLoad1", wires=[
+        ("Vac3ph1.abc", "TPS1.p"), ("TPS1.n", "YLoad1.abc"),
+    ])
+    diagram["blocks"][0]["parameters"]["steadyState"] = 0
+    diagram["settings"].update(time_step=.0001, end_time=.001)
+    project = store.create("", "three-phase-probe", diagram)
+    store.run(project["path"], project["revision"])
+    page.goto(url + "?path=three-phase-probe")
+    for key in ("activePower", "reactivePower", "apparentPower"):
+        filter_quantity(page, key)
+        expect(page.locator("#list .signal:visible input")).to_have_value("TPS1_" + key)
+        signal(page, "TPS1_" + key).check()
+    page.click("#stack")
+    headings = page.locator(".plot-heading h3")
+    expect(headings).to_have_text(["有効電力 [W]", "無効電力 [var]", "皮相電力 [VA]"])
+    page.click("#lang-toggle")
+    page.click('[data-lang="en"]')
+    expect(headings).to_have_text(["Active power [W]", "Reactive power [var]", "Apparent power [VA]"])
+
+
 def test_sensor_filters_distinguish_heat_enthalpy_and_transmitted_power(page, server):
     url, store = server
     diagram = circuit("TS1", "MBS1", "TLS1", "TPFS1")

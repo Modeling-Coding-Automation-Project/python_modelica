@@ -704,8 +704,8 @@ class {{ part.parameter_class }}:
 @dataclass(frozen=True, init=False)
 class {{ part.class_name }}:
     """{{ part.modelica_class }}"""
-{% for key in part.signals %}
-    {{ key }} = sp.Function("{{ part.name }}_{{ key }}", {{ "complex" if steady and key != "power" else "real" }}=True)(t)
+{% for key, unit in part.signals.items() %}
+    {{ key }} = sp.Function("{{ part.name }}_{{ key }}", {{ "complex" if steady and unit in ("V", "A") else "real" }}=True)(t)
 {% endfor %}
 {% endfor %}
 {% for group in groups %}

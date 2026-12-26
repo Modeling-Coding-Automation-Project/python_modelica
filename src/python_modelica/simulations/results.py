@@ -14,6 +14,7 @@ import numpy as np
 from flask import Blueprint, Response, request
 
 from ..blocks.electrical import physical_blocks
+from ..blocks.sensors import THREE_PHASE_POWER
 from ..editor import EditorBridge, event_response
 from ..i18n import tr
 from ..libraries import library_files
@@ -25,6 +26,7 @@ from .signals import scalar_keys, signals as _signals
 CHUNK_SAMPLES = 65_536  # 512 KiB of Float64 data
 _CACHE_BYTES = 256 * 1024 * 1024
 _CACHE_ENTRIES = 256
+_POWER_SUFFIXES = tuple("_" + name for name in ("power", *THREE_PHASE_POWER))
 
 
 def _diagram_version(folder):
@@ -109,7 +111,7 @@ def _read_archive(file, keys, key, length):
             # request then needs only the samples in the requested time slice.
             if key == "time" and "frequency" in archive.files:
                 frequency = float(_scalar(archive, "frequency", "iuf"))
-                peaks = {k: _scalar(archive, k, "f" if k.endswith("_power") else "c") for k in keys}
+                peaks = {k: _scalar(archive, k, "f" if k.endswith(_POWER_SUFFIXES) else "c") for k in keys}
                 if (not math.isfinite(frequency) or frequency <= 0
                         or not all(math.isfinite(abs(z)) for z in peaks.values())):
                     raise ValueError

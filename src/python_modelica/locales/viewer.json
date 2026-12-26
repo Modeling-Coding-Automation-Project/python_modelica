@@ -12,7 +12,7 @@
   "viewer.rms": {"ja": "実効値", "en": "RMS"},
   "viewer.phasorHint": {"ja": "変数にチェックを入れると選択した行だけを表示します", "en": "Check variables to show only the selected rows"},
   "viewer.savePhasors": {"ja": "表示中のフェーザを保存", "en": "Save displayed phasors"},
-  "viewer.guide.phasorHelp": {"ja": "電圧と電流の振幅（波高値）、位相、実効値を表示します。位相は正弦波を基準とした角度です。振幅が 0 のとき、位相は「—」で示します。検索や変数の種類で行を絞り込めます。変数にチェックを入れると選択した行だけを表示します。「瞬時波形」に切り替えると選択した変数の時間変化を確認できます。", "en": "The table shows peak amplitude, phase and RMS for voltages and currents. Phase is measured in degrees relative to a sine wave. A dash indicates undefined phase at zero amplitude. Use search or variable type to filter the rows. Check variables to show only those rows, then switch to Instantaneous waveforms to plot them against time."},
+  "viewer.guide.phasorHelp": {"ja": "電圧と電流の振幅（波高値）、位相、実効値を表示します。位相は正弦波を基準とした角度です。振幅が 0 のとき、位相は「—」で示します。三相交流センサの有効電力 [W]、無効電力 [var]、皮相電力 [VA] は定常値として表示します。検索や変数の種類で行を絞り込めます。変数にチェックを入れると選択した行だけを表示します。「瞬時波形」に切り替えると選択した変数の時間変化を確認できます。", "en": "The table shows peak amplitude, phase and RMS for voltages and currents. Phase is measured in degrees relative to a sine wave. A dash indicates undefined phase at zero amplitude. The three-phase sensor reports active power [W], reactive power [var] and apparent power [VA] as steady values. Use search or variable type to filter the rows. Check variables to show only those rows, then switch to Instantaneous waveforms to plot them against time."},
   "viewer.fluxLinkage": {"ja": "鎖交磁束", "en": "Flux linkage"},
   "viewer.lineCurrent": {"ja": "区間 {index} の電流", "en": "Section {index} current"},
   "viewer.lineVoltage": {"ja": "節点 {index} の電圧", "en": "Node {index} voltage"},

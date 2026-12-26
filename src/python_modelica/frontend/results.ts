@@ -10,6 +10,8 @@ import {
 export const quantities = {
   V: { domain: 'electrical', filter: 'v', label: 'viewer.voltage' },
   A: { domain: 'electrical', filter: 'i', label: 'viewer.current' },
+  var: { domain: 'electrical', filter: 'reactivePower', label: 'editor.controller.sensor.reactivePower' },
+  VA: { domain: 'electrical', filter: 'apparentPower', label: 'editor.controller.sensor.apparentPower' },
   Wb: { domain: 'electrical', filter: 'flux', label: 'viewer.fluxLinkage' },
   K: { domain: 'thermal', filter: 'T', label: 'viewer.temperature', relative: 'viewer.temperatureDifference' },
   W: { domain: 'thermal', filter: 'Q_flow', label: 'viewer.heatFlow' },
@@ -33,6 +35,14 @@ export const quantities = {
   'N·m': { domain: 'rotational', filter: 'tau', label: 'editor.controller.torque' },
   '': { domain: 'multibody', filter: 'quaternion', label: 'editor.controller.quaternion' },
 } as const;
+
+// The three-phase sensor's active power and other sensors' transmitted
+// power use W, like heat flow. Keep P, Q and S together in plots and filters.
+const { V, A, ...otherUnits } = quantities;
+export const waveformGroups = {
+  V, A, activePower: { filter: 'activePower', label: 'editor.controller.sensor.activePower' },
+  ...otherUnits, power: { filter: 'power', label: 'viewer.power' },
+};
 
 export type Signal = {
   key: string;
@@ -94,7 +104,7 @@ export function quantityLabel(s: Signal, locale?: 'ja' | 'en', relative = s.diff
   }
   return t(quantityKey(s, relative), {}, locale);
 }
-export const isPower = (s: Signal) => !s.parameter && s.quantity === 'power';
+export const isPower = (s: Signal) => !s.parameter && (s.quantity === 'power' || s.quantity === 'activePower');
 export const isEnthalpyFlow = (s: Signal) => !s.parameter && (s.quantity === 'H' || /^H[AB][LV]?$/.test(s.quantity));
 export const isQuality = (s: Signal) => !s.parameter && (isTwoPhaseFluid(s.type) || s.type === 'TwoPhaseFluidSensor') && s.quantity.startsWith('x');
 export const isFlow = (s: Signal) => !s.parameter && ['A', 'W', 'm³/s', 'kg/s', 'N', 'N·m'].includes(s.unit);
