@@ -849,9 +849,47 @@ class _ScalarKernel:
         return any(expr.startswith(("self._motor_torque(", "self._delay_value(", "levels[")) for expr in self.inputs)
 
 
-def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=None, stage=False):
+def _pattern(matrix):
+    # Only prune entries that SymPy proves zero for all parameters and times.
+    return [[entry.is_zero is not True for entry in row] for row in matrix.tolist()]
+
+
+def _rate_matrix(terms):
+    """Recover A @ x + b for a block of states, keeping coefficients live.
+
+    For example a motor's rotor angle can enter sin/cos in A. The currents
+    and speed can still form a linear block at each integration stage.
+    """
+    symbols = {s for term in terms for s in term.free_symbols if s.name.startswith("y[")}
+    for term in terms:
+        for op in term.atoms(sp.Function, sp.Pow):
+            symbols.difference_update(op.free_symbols)
+    # In bilinear terms take the first state factor into the vector and
+    # use the remaining factors as coefficients. Traverse in expression
+    # order so the generated sparsity is reproducible across processes.
+    for term in terms:
+        for op in sp.preorder_traversal(term):
+            if op.is_Mul:
+                factors = (arg.free_symbols & symbols for arg in op.args)
+                first = False
+                for factor in factors:
+                    if first:
+                        symbols.difference_update(factor)
+                    elif factor:
+                        first = True
+    states = sorted(symbols, key=str)
+    if not states:
+        return None
+    try:
+        matrix, offset = sp.linear_eq_to_matrix(terms, states)
+    except NonlinearError:
+        return None
+    return matrix, states, -offset
+
+
+def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=None, stage=False, cpp=None):
     """Print NumPy assignments, sharing terms within each evaluation stage."""
-    printer = NumPyPrinter({"user_functions": {
+    functions = {
         "_Pulse": "pulse_level",
         "_Triangle": "triangle_level",
         "_TPNetwork": "two_phase_network", "_TPReceiver": "two_phase_receiver",
@@ -867,7 +905,12 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
         "_LimitedExp": "limited_exp", "_InverseExp": "inverse_exp",
         "_IdealDiodeGap": "ideal_diode_gap", "_IdealDiodePair": "ideal_diode_pair",
         "_RadiationTemperatures": "radiation_temperatures",
-    }})
+    }
+    if cpp is not None:
+        functions.update(_TPNetwork="self._cpp_two_phase", _TLStreams="self._cpp_streams",
+                         _LiquidBalance="self._cpp_liquid", _SwitchingGaps="self._cpp_gaps",
+                         _RadiationTemperatures="self._cpp_radiation")
+    printer = NumPyPrinter({"user_functions": functions})
 
     def code(expr):
         # A subsystem may itself be called numpy.
@@ -885,9 +928,24 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
         n = len(rhs)
         a = code(sp.ImmutableMatrix(n, n, entries[:-n]))
         b = ", ".join(map(code, entries[-n:]))
-        assignments.append(("network", f"np.linalg.solve({a}, [{b}])"))
+        solve = "self._cpp.module.network" if cpp is not None else "np.linalg.solve"
+        assignments.append(("network", f"{solve}({a}, [{b}])"))
         substitutions = {**substitutions, _NETWORK: sp.Symbol("network")}
     terms = [expr.xreplace(substitutions) for expr in expressions]
+    if cpp is not None and name.startswith("_rates") and not assignments and all(map(_scalar_expression, terms)):
+        block = _rate_matrix(terms)
+        if block is not None:
+            matrix, states, offset = block
+            operation = "affine" + name
+            cpp[operation] = _pattern(matrix)
+            temps, entries = sp.cse([*matrix, *offset], symbols=symbols, optimizations="basic")
+            assignments.extend((str(symbol), code(expr)) for symbol, expr in temps)
+            n = len(terms)
+            a = code(sp.ImmutableMatrix(n, len(states), entries[:-n]))
+            x = ", ".join(map(str, states))
+            b = ", ".join(map(code, entries[-n:]))
+            assignments.append(("linear", f"self._cpp.module.{operation}({a}, [{x}], [{b}])"))
+            return assignments, []
     temps, results = sp.cse(terms, symbols=symbols, optimizations="basic")
     # Keep custom device solvers and vectorized piecewise laws in Python.
     # Extract live component fields *after* CSE so both paths share the
@@ -1124,8 +1182,10 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
              **{state: sp.Symbol(f"y[{i}]") for i, state in enumerate(states)}}
     interface = _interface_values(ports, outputs)
     kernels = {} if settings.simulation_mode == "numba" else None
+    cpp = settings.simulation_mode == "cpp"
+    affine = {} if cpp else None
     interface_temps, interface_values = _numpy_code(
-        interface, stage, kernels=kernels, name="_interface", stage=True)
+        interface, stage, kernels=kernels, name="_interface", stage=True, cpp=affine)
     delays = tuple(spec for spec, _ in drives.values())
     samples = [expr for _, expr in drives.values()]
     coefficients = [x for row in network for x in row]
@@ -1139,7 +1199,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     rate_sets.update({f"_rates_{i}": [rates[j] for j in group] for i, group in enumerate(plan.groups)})
     for name, equations_for_group in rate_sets.items():
         rate_functions.append((name, *_numpy_code(
-            equations_for_group, stage, network, kernels=kernels, name=name, stage=True)))
+            equations_for_group, stage, network, kernels=kernels, name=name, stage=True, cpp=affine)))
     # Direct 3D coupling still calls the single-stage functions with live
     # reaction forces. Only independent scalar jobs use these RK4 entry points.
     rk4_groups = {}
@@ -1156,11 +1216,21 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     if not peaks:
         for stride, group in _output_groups(outputs, plan):
             temps, formulas = _numpy_code(
-                group.values(), members, network, kernels=kernels, name=f"_outputs_{stride}")
+                group.values(), members, network, kernels=kernels, name=f"_outputs_{stride}", cpp=affine)
             targets = (_member(name, paths) for name in group)
             output_groups.append((stride, temps, list(zip(targets, formulas, strict=True))))
-    delay_temps, inputs = _numpy_code(samples, members, network, kernels=kernels, name="_delay")
+    delay_temps, inputs = _numpy_code(samples, members, network, kernels=kernels, name="_delay", cpp=affine)
     expressions = (*rates, *outputs.values(), *samples, *coefficients)
+    cpp_network, cpp_balances, cpp_response, cpp_products = [], {}, [], {}
+    if cpp:
+        from .cpp_networks import network_masks, network_products
+        cpp_balances = network_masks((*expressions, *interface))
+        cpp_products = network_products((*expressions, *interface))
+        if ports:
+            cpp_response = _pattern(sp.ImmutableMatrix(len(ports), 3 + len(ports), interface)[:, 3:])
+        if network:
+            matrix, rhs = network
+            cpp_network = _pattern(sp.ImmutableMatrix(len(rhs), len(rhs), matrix))
     functions = {op.func.__name__ for expr in expressions for op in expr.atoms(sp.Function)}
     diode_functions = [name for func, name in ((_LimitedExp, "limited_exp"), (_InverseExp, "inverse_exp"),
                                               (_IdealDiodeGap, "ideal_diode_gap"),
@@ -1175,6 +1245,8 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         spatial = list(source(multibody, spatial_equations(multibody)))
     return render_module(
         "sympy_physical_simulator.py", folder=folder, signature=signature,
+        cpp=cpp, cpp_network=cpp_network, cpp_balances=cpp_balances, cpp_affine=affine,
+        cpp_response=cpp_response, cpp_products=cpp_products,
         multibody=multibody, spatial=spatial, gravity=settings.gravity,
         method=settings.solver, adaptive=_adaptive(settings),
         time_step=settings.time_step, end_time=settings.end_time, output_interval=settings.output_interval,

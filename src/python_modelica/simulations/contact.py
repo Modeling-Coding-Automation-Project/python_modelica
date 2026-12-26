@@ -137,7 +137,7 @@ def _cylinder_contact(half, pa, qa, la, wa, box, pb, qb, lb, wb,
     return minimum, load, friction, resultant
 
 
-def evaluate_contacts(contacts, poses, velocities, rhs, output=None):
+def evaluate_contacts(contacts, poses, velocities, rhs, output=None, *, cpp=None):
     """Apply opposite world forces at each contact and report the resultant on A."""
     for contact in contacts:
         min_gap, normal_load = np.inf, 0.
@@ -161,18 +161,27 @@ def evaluate_contacts(contacts, poses, velocities, rhs, output=None):
                         friction += sign * tangent
                         resultant += sign * force
                     continue
-            points = contact_points(first, a, second, b, contact.name, forces_only=output is None)
+            points = contact_points(first, a, second, b, contact.name, forces_only=output is None,
+                                    solve=getattr(cpp, "ellipsoid", np.linalg.solve))
             for point, normal, gap in points:
                 min_gap = min(min_gap, gap)
                 if gap >= 0:
                     continue
-                ja, jb = _point_jacobian(a, point), _point_jacobian(b, point)
-                relative = (ja - jb) @ velocities
+                if cpp is None:
+                    ja, jb = _point_jacobian(a, point), _point_jacobian(b, point)
+                    relative = (ja - jb) @ velocities
+                else:
+                    ja, jb, relative = cpp.contact_speed(
+                        a.linear, a.angular, _skew(point - a.position),
+                        b.linear, b.angular, _skew(point - b.position), velocities)
                 fn, tangent, force = _point_force(contact.parameters, normal, gap, relative)
                 if rhs is not None:
                     # Each transpose maps F to both translation and r × F.
                     # Apply before summing so different lever arms are retained.
-                    rhs += ja.T @ force - jb.T @ force
+                    if cpp is None:
+                        rhs += ja.T @ force - jb.T @ force
+                    else:
+                        rhs[:] = cpp.contact_force(rhs, ja, jb, force)
                 if output is not None:
                     normal_load += fn
                     friction += sign * tangent

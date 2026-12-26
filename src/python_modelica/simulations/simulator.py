@@ -181,6 +181,7 @@ class PhysicalSimulator:
     phasor_frequency: float | None = None
     _mechanism = None
     _coupling = None
+    _cpp = None
     _liquid_pressures = ()
     _simulation_warning = None
 
@@ -249,6 +250,8 @@ class PhysicalSimulator:
         self._delays = [SampledDrive(steps, tau) for steps, tau in self.delays]
         if multibody is not None:
             self._init_multibody(**multibody)
+        if self._cpp is not None:
+            self._cpp.compile(self._mechanism, self._coupling)
         self._groups = tuple(self._independent_groups())
         # Run one solve on the caller thread. Additional groups can use workers.
         jobs = len(self._groups) + int(self._mechanism is not None)

@@ -207,6 +207,8 @@ class _State:
 class MultibodySystem:
     """All connected bodies and contact pairs share the same integration stages."""
 
+    cpp = None
+
     def __init__(self, parts, gravity, coefficients=None, *, preview=False):
         self.gravity = np.array([0., 0., -gravity])
         self.frames, joints = _topology(parts)
@@ -269,7 +271,7 @@ class MultibodySystem:
     def _mass(self, poses):
         mass, rhs = np.zeros((self.n, self.n)), np.zeros(self.n)
         for node, bodies in self.inertias.items():
-            poses[node].add_inertia(mass, rhs, bodies, self.gravity)
+            poses[node].add_inertia(mass, rhs, bodies, self.gravity, self.cpp)
         return mass, rhs
 
     def _constraints(self, poses, u, *, rhs=None, dt=0.):
@@ -285,9 +287,16 @@ class MultibodySystem:
                 q, mapping = joint.cut_motion(relative, dt)
                 rhs += mapping.T @ joint.effort(q, mapping @ u)
             values, jac, bias = relative.coordinates(u)
-            residuals.append(joint.constraint @ values - joint.target)
-            matrices.append(joint.constraint @ jac)
-            biases.append(joint.constraint @ bias)
+            if self.cpp is None:
+                residuals.append(joint.constraint @ values - joint.target)
+                matrices.append(joint.constraint @ jac)
+                biases.append(joint.constraint @ bias)
+            else:
+                project = getattr(self.cpp, f"constraint_{len(joint.constraint)}")
+                residual, rows, acceleration = project(joint.constraint, values, joint.target, jac, bias)
+                residuals.append(residual)
+                matrices.append(rows)
+                biases.append(acceleration)
         return np.concatenate(residuals), np.vstack(matrices), np.concatenate(biases)
 
     def _independent(self, jac, *, assembled=False):
@@ -375,7 +384,7 @@ class MultibodySystem:
                     self.rank = len(basis)
                 if len(basis):
                     mass, _ = self._mass(poses)
-                    rows, target = basis @ jac, -basis @ (jac @ u)
+                    rows, target = self._project_rows(basis, jac, jac @ u)
                     if self.driven:
                         # Project passive velocities only. The scalar network
                         # owns the driven velocity even at a command change.
@@ -384,6 +393,7 @@ class MultibodySystem:
                         left, singular, _ = np.linalg.svd(rows, full_matrices=False)
                         independent = left[:, singular > 1e-10].T
                         rows, target = independent @ rows, independent @ target
+                    self.projection_rank = len(rows)
                     u[:] += self._solve(mass, np.zeros_like(u), rows, target)
                     if self.driven and np.linalg.norm(jac @ u) > 1e-9 * (1 + np.linalg.norm(u)):
                         raise ValueError(tr("server.loopAssembly", names=self.loop_names))
@@ -398,12 +408,19 @@ class MultibodySystem:
                 self.state.displace(y, delta)
         raise ValueError(tr("server.loopAssembly", names=self.loop_names))
 
+    def _project_rows(self, basis, jac, bias):
+        if self.cpp is not None and len(basis):
+            rows, projected = self.cpp.project(basis, jac, bias)
+            return rows, -projected
+        return basis @ jac, -basis @ bias
+
     def _solve(self, mass, rhs, jac=None, target=None, *, reactions=False):
         if jac is not None and len(jac):
             mass = np.block([[mass, -jac.T], [jac, np.zeros((len(jac), len(jac)))]])
             rhs = np.concatenate((rhs, target))
         try:
-            solution = np.linalg.solve(mass, rhs)
+            solve = getattr(self.cpp, f"motion_{len(mass)}", np.linalg.solve) if self.cpp else np.linalg.solve
+            solution = solve(mass, rhs)
             return solution if reactions else solution[:self.n]
         except np.linalg.LinAlgError as exc:
             raise ValueError(tr("server.multibodySingular")) from exc
@@ -415,7 +432,10 @@ class MultibodySystem:
         mass, rhs = self._mass(poses)
         for node, (force, torque) in loads.items():
             motion = poses[node]
-            rhs += motion.linear.T @ force + motion.angular.T @ torque
+            if self.cpp is None:
+                rhs += motion.linear.T @ force + motion.angular.T @ torque
+            else:
+                rhs = self.cpp.load(rhs, motion.linear, motion.angular, force, torque)
         for joint in self.loaded_joints:
             rhs[joint.speeds] += joint.effort(y[joint.coordinates], u[joint.speeds])
         for joint in self.propellers:
@@ -426,11 +446,11 @@ class MultibodySystem:
             speed = u[joint.speeds.start]
             thrust, drag = joint.propeller_load(speed)
             rhs += (hub.linear.T @ axis) * thrust - (hub.angular.T @ axis) * copysign(drag, speed)
-        evaluate_contacts(self.contacts, poses, u, rhs)
+        evaluate_contacts(self.contacts, poses, u, rhs, cpp=self.cpp)
         if self.cuts:
             _, jac, bias = self._constraints(poses, u, rhs=rhs, dt=dt)
             basis = self._independent(jac)
-            return mass, rhs, basis @ jac, -basis @ bias
+            return mass, rhs, *self._project_rows(basis, jac, bias)
         return mass, rhs, None, None
 
     def rates(self, y, loads, dt=0.):
@@ -480,7 +500,7 @@ class MultibodySystem:
         for joint in self.propellers:
             thrust, drag = joint.propeller_load(u[joint.speeds.start])
             record(joint.name, ("D", "T", "Q"), (joint.diameter, thrust, drag))
-        evaluate_contacts(self.contacts, poses, u, None, output)
+        evaluate_contacts(self.contacts, poses, u, None, output, cpp=self.cpp)
         return output
 
     def sample(self):

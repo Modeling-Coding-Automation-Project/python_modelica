@@ -35,11 +35,12 @@ export const domainCategories = {
 };
 export type Domain = keyof typeof domainCategories;
 export interface Wire { id: string; from: Terminal; to: Terminal; points?: Point[] }
+export const simulationModes = ['normal', 'numba', 'cpp'] as const;
 export interface Settings {
   time_step: number;
   domain_time_steps?: Partial<Record<Domain, number>>;
   end_time: number;
-  simulation_mode?: 'normal' | 'numba';
+  simulation_mode?: typeof simulationModes[number];
   solver: 'rk4' | 'euler' | 'rk45' | 'radau';
   output_interval?: number;
   max_step?: number;

@@ -8,6 +8,10 @@ from types import SimpleNamespace
 {% endif %}
 import numpy as np
 
+{% if cpp %}
+from functools import partial
+from src.python_modelica.simulations.cpp import MatrixProgram
+{% endif %}
 {% if pulse_outputs %}
 from src.python_modelica.simulations.pulse import pulse_level
 {% endif %}
@@ -179,6 +183,26 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% endif %}
 
     def __init__(self, *, time_step={{ time_step }}, end_time={{ end_time }}):
+{% if cpp %}
+        self._cpp = MatrixProgram(
+            PROJECT, network={{ cpp_network }}, balances={{ cpp_balances }}, affine={{ cpp_affine }},
+            response={{ cpp_response }}, products={{ cpp_products }})
+{% if switching %}
+        self._cpp_gaps = partial(semiconductor_gaps, solve=self._cpp.solve, products=self._cpp)
+{% endif %}
+{% if liquid or liquid_pressures %}
+        self._cpp_liquid = partial(liquid_balance, solve=self._cpp.solve, products=self._cpp)
+{% endif %}
+{% if radiation %}
+        self._cpp_radiation = partial(radiation_temperatures, solve=self._cpp.solve, products=self._cpp)
+{% endif %}
+{% if thermal_liquid_args %}
+        self._cpp_streams = partial(thermal_liquid.streams, solve=self._cpp.solve)
+{% endif %}
+{% if two_phase_fluid %}
+        self._cpp_two_phase = partial(two_phase_network, solve=self._cpp.solve)
+{% endif %}
+{% endif %}
 {% if namespaces %}
         self.components = SimpleNamespace()
 {% for path in namespaces %}
@@ -270,11 +294,15 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% for target, expr in temps %}
         {{ target }} = {{ expr }}
 {% endfor %}
+{% if cpp and ("affine" ~ method_name) in cpp_affine %}
+        return linear
+{% else %}
         return np.array([
 {% for expr in expressions %}
             {{ expr }},
 {% endfor %}
         ], dtype=float)
+{% endif %}
 {% endif %}
 {% if method_name in rk4_groups %}
 

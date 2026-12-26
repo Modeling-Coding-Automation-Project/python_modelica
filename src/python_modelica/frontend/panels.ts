@@ -13,7 +13,7 @@ import {
 } from './symbols.js';
 import {
   Block, catalog, config, displayQuantity, domain, Domain, domainCategories, Kind, labels, model, pinDomain, pins,
-  propertyUnit, symbolDomain, Terminal, walk,
+  propertyUnit, simulationModes, symbolDomain, Terminal, walk,
 } from './model.js';
 import { $, escape, icon, toast } from './ui.js';
 
@@ -290,7 +290,7 @@ function simulationSettings() {
     ${phasorAnalysis() ? `<p class="initial-note">${caption('editor.power.steadySampling')}</p>` : ''}
     ${variable ? '' : timeStepSettings(variable)}
     ${quantity('setting', 'end_time', caption('editor.endTime'), end_time, 's')}
-    ${settingChoice('simulation_mode', 'editor.simulationMode', ['normal', 'numba'])}
+    ${settingChoice('simulation_mode', 'editor.simulationMode', simulationModes)}
     ${settingChoice('solver_type', 'editor.solverType', ['fixed', 'variable'])}
     ${settingChoice('solver', 'editor.solver', methods)}${adaptive}`) + samples + section('editor.controller.settings', `
     ${variable ? timeStepSettings(variable) : ''}
@@ -905,8 +905,8 @@ export function renderInspector() {
     const mode = el.querySelector<HTMLSelectElement>('[data-setting=simulation_mode]')!;
     mode.value = model.settings.simulation_mode ?? 'normal';
     mode.onchange = () => {
-      const value = mode.value;
-      if (value === 'normal' || value === 'numba') model.updateSettings({ simulation_mode: value });
+      const value = simulationModes.find(option => option === mode.value);
+      if (value) model.updateSettings({ simulation_mode: value });
     };
     const stepType = el.querySelector<HTMLSelectElement>('[data-setting=solver_type]')!;
     stepType.value = variableStep() ? 'variable' : 'fixed';

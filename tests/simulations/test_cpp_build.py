@@ -1,0 +1,72 @@
+"""Check the native build and reuse of a generated pybind11 extension."""
+
+from pathlib import Path
+import shutil
+from unittest.mock import patch
+
+import pytest
+
+from src.python_modelica.simulations import cpp_build
+
+pybind11 = pytest.importorskip("pybind11")
+
+
+@pytest.mark.skipif(not shutil.which("cmake"), reason="CMake is optional")
+def test_compile_and_reload_from_unrelated_directory(tmp_path, monkeypatch):
+    project = tmp_path / "回路 A;1"
+    generated = project / "gen_code"
+    generated.mkdir(parents=True)
+    other = generated / "leftover.cpp"
+    other.write_text("#error not part of the current model")
+    monkeypatch.chdir(tmp_path.parent)
+    sources = {
+        "main.cpp": """
+#include <pybind11/pybind11.h>
+extern int read_coefficient();
+PYBIND11_MODULE(PM_MODULE_NAME, m) {
+    m.def("read", &read_coefficient);
+}
+""",
+        "model/kernel.cpp": """
+#include "parameters/values.hpp"
+int read_coefficient() { return coefficient; }
+""",
+        "parameters/values.hpp": "constexpr int coefficient = 3;",
+    }
+    first = cpp_build.build_module(project, sources)
+    assert first.read() == 3
+    assert Path(first.__file__).parent == project / "build"
+    files = [generated / filename for filename in (*sources, "CMakeLists.txt")]
+    times = {path: path.stat().st_mtime_ns for path in files}
+    moved = tmp_path / "別のプロジェクト"
+    shutil.copytree(project, moved)
+    with patch("subprocess.run", side_effect=AssertionError("unexpected rebuild")):
+        assert cpp_build.build_module(project, dict(reversed(sources.items()))) is first
+        assert times == {path: path.stat().st_mtime_ns for path in files}
+        copied = cpp_build.build_module(moved, sources)
+        assert copied.read() == 3
+        assert Path(copied.__file__).parent == moved / "build"
+
+    sources["parameters/values.hpp"] = "constexpr int coefficient = 7;"
+    second = cpp_build.build_module(project, sources)
+    assert second.read() == 7 and first.read() == 3
+    assert second.__file__ != first.__file__
+    assert other.read_text() == "#error not part of the current model"
+
+
+def test_signature_tracks_dependency_headers_and_flags(tmp_path, monkeypatch):
+    monkeypatch.setattr(cpp_build, "_INCLUDES", (tmp_path,))
+    header = tmp_path / "matrix.hpp"
+    header.write_text("#define SIZE 4")
+    first = cpp_build._module_name({}, pybind11)
+    header.write_text("#define SIZE 8")
+    second = cpp_build._module_name({}, pybind11)
+    assert first != second
+    monkeypatch.setenv("CXXFLAGS", "-DSOME_FLAG")
+    assert second != cpp_build._module_name({}, pybind11)
+
+
+def test_sources_must_remain_below_gen_code(tmp_path):
+    with pytest.raises(ValueError):
+        cpp_build.build_module(tmp_path, {"main.cpp": "", "../other.hpp": ""})
+    assert not (tmp_path / "other.hpp").exists()

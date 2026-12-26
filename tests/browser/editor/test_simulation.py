@@ -11,38 +11,40 @@ from tests.browser.editor.helpers import MODULE, generated_parameters, load_rc, 
 from tests.browser.helpers import expect, file_command
 
 
-def test_simulation_mode_round_trip(page, server):
+@pytest.mark.parametrize("accelerator, label", [("numba", "アクセラレータ（Numba）"), ("cpp", "アクセラレータ（C++）")])
+def test_simulation_mode_round_trip(page, server, accelerator, label):
     load_rc(page)
     mode = page.get_by_label("シミュレーションモード")
     expect(mode).to_have_value("normal")
-    expect(mode.locator("option")).to_have_text(["ノーマル", "アクセラレータ（Numba）"])
-    mode.select_option(label="アクセラレータ（Numba）")
+    expect(mode.locator("option")).to_have_text(["ノーマル", "アクセラレータ（Numba）", "アクセラレータ（C++）"])
+    mode.select_option(label=label)
     page.keyboard.press("Control+z")
     expect(mode).to_have_value("normal")
     page.keyboard.press("Control+y")
-    expect(mode).to_have_value("numba")
+    expect(mode).to_have_value(accelerator)
     page.locator("[data-setting=solver_type]").select_option("variable")
     page.locator("[data-setting=solver]").select_option("radau")
-    expect(mode).to_have_value("numba")
+    expect(mode).to_have_value(accelerator)
 
     page.keyboard.press("Control+s")
-    page.fill("#dirname", "simulation-mode")
+    name = "simulation-mode-" + accelerator
+    page.fill("#dirname", name)
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
-    path = server[0] / "simulation-mode/diagram.json"
+    path = server[0] / name / "diagram.json"
     settings = json.loads(path.read_bytes())["settings"]
-    assert settings["simulation_mode"] == "numba"
+    assert settings["simulation_mode"] == accelerator
     assert settings["solver"] == "radau"
 
     file_command(page, "close")
     file_command(page, "open")
-    page.locator("#folders button", has_text="simulation-mode").click()
+    page.locator("#folders button", has_text=name).click()
     page.click("#submit")
-    expect(mode).to_have_value("numba")
+    expect(mode).to_have_value(accelerator)
     switch_language(page, "en")
     mode = page.get_by_label("Simulation mode")
-    expect(mode.locator("option")).to_have_text(["Normal", "Accelerator (Numba)"])
-    expect(mode).to_have_value("numba")
+    expect(mode.locator("option")).to_have_text(["Normal", "Accelerator (Numba)", "Accelerator (C++)"])
+    expect(mode).to_have_value(accelerator)
     mode.select_option(label="Normal")
     page.keyboard.press("Control+s")
     expect(page.locator("#status")).to_contain_text("Saved")

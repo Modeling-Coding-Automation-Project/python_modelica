@@ -33,7 +33,7 @@ def igbt_current(voltage, gate, threshold, leakage):
                     _SLOPE[segment] * voltage + _OFFSET[segment], leakage * voltage)
 
 
-def _solve(count, anodes, gates, zeners, size, data):
+def _solve(count, anodes, gates, zeners, size, data, solve, module):
     # d = i - v for each semiconductor. The linear network gives x = A*d + b
     # and y = d - x. For an IGBT (x,y) = (-v,i), for an ideal diode the two
     # arguments of min(i,-v) can occur in either order.
@@ -48,7 +48,8 @@ def _solve(count, anodes, gates, zeners, size, data):
     first_zener = count + anodes + gates
     first_diode = first_zener + zeners
     a, b = rows[:, :-1], rows[:, -1]
-    identity = np.eye(size)
+    base = np.eye(size) - a if module is None else getattr(module, f"complement_{size}")(a)
+    switch = getattr(module, f"switch_{size}") if module is not None else None
     x, y = b, -b
     clamps = x[first_diode:] < y[first_diode:]
     # Each active I-V segment has an exact linear solution. Re-select
@@ -69,7 +70,7 @@ def _solve(count, anodes, gates, zeners, size, data):
         if previous == active:
             return d
         previous = active
-        matrix = identity - a
+        matrix = base.copy()
         load = b.copy()
         # For each IGBT, y = -gain*x + offset. For a diode the smaller
         # of x and y must be zero; the initial matrix already imposes y=0.
@@ -85,7 +86,7 @@ def _solve(count, anodes, gates, zeners, size, data):
             if clamp:
                 matrix[j], load[j] = a[j], -b[j]
         try:
-            updated = np.linalg.solve(matrix, load)
+            updated = solve(matrix, load)
         except np.linalg.LinAlgError as exc:
             # With zero leakage, an open bridge can leave an inductor
             # without a current path. Switch the diode whose current must
@@ -93,7 +94,8 @@ def _solve(count, anodes, gates, zeners, size, data):
             # circuit solution.
             if len(clamps) or zeners:
                 trial = np.linalg.lstsq(matrix, load, rcond=None)[0]
-                error = matrix @ trial - load
+                error = (matrix @ trial - load if module is None else
+                         getattr(module, f"error_{size}")(matrix, trial, load))
                 tol = 1e-12 * max(1, np.max(np.abs(load)))
                 # A current-driven Zener with zero leakage cannot stay
                 # open. The residual gives the required current direction.
@@ -115,18 +117,22 @@ def _solve(count, anodes, gates, zeners, size, data):
         if d is not None and np.max(np.abs(updated - d)) <= 1e-12 * max(1, np.max(np.abs(updated))):
             return updated
         d = updated
-        x = a @ d + b
-        y = d - x
+        if switch is None:
+            x = a @ d + b
+            y = d - x
+        else:
+            x, y = switch(a, d, b)
         clamps = x[first_diode:] < y[first_diode:]
     raise ValueError(tr("server.nonlinearConstraints"))
 
 
-def semiconductor_gaps(count, anodes, gates, zeners, size, *coefficients):
+def semiconductor_gaps(count, anodes, gates, zeners, size, *coefficients, solve=np.linalg.solve, products=None):
     """Solve one integration stage or the vector of recorded time samples."""
+    module = products.module if products is not None else None
     if all(np.isscalar(value) or np.ndim(value) == 0 for value in coefficients):
-        return _solve(count, anodes, gates, zeners, size, np.asarray(coefficients, dtype=float))
+        return _solve(count, anodes, gates, zeners, size, np.asarray(coefficients, dtype=float), solve, module)
     rows = np.stack(np.broadcast_arrays(*coefficients), axis=-1)
-    return np.asarray([_solve(count, anodes, gates, zeners, size, row) for row in rows]).T
+    return np.asarray([_solve(count, anodes, gates, zeners, size, row, solve, module) for row in rows]).T
 
 
 def switching_gaps(count, anodes, gates, size, *coefficients):

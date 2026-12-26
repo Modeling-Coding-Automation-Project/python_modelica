@@ -948,6 +948,7 @@
   "editor.simulationMode": {"ja": "シミュレーションモード", "en": "Simulation mode"},
   "editor.normal": {"ja": "ノーマル", "en": "Normal"},
   "editor.numba": {"ja": "アクセラレータ（Numba）", "en": "Accelerator (Numba)"},
+  "editor.cpp": {"ja": "アクセラレータ（C++）", "en": "Accelerator (C++)"},
   "editor.solver": {"ja": "ソルバー", "en": "Solver"},
   "editor.solverType": {"ja": "ステップ方式", "en": "Step type"},
   "editor.fixed": {"ja": "固定", "en": "Fixed"},

@@ -1,0 +1,211 @@
+"""Fixed-shape matrix operations of one generated simulation.
+
+Masks describe *possible* nonzeros. They come from symbolic expressions,
+immutable body coefficients and connectivity, never from a sampled state.
+Only dimensions and masks enter the build. All values are runtime inputs.
+"""
+
+from importlib.util import module_from_spec, spec_from_file_location
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+import numpy as np
+
+from ..i18n import tr
+from .cpp_build import EXTERNAL_LIBRARIES, build_module
+
+
+def _deploy():
+    path = EXTERNAL_LIBRARIES / "python_numpy_to_cpp/python_numpy/numpy_deploy.py"
+    if not path.is_file():
+        raise ValueError(tr("server.cppMissing", dependency=str(path)))
+    spec = spec_from_file_location("numpy_deploy", path)
+    module = module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.NumpyDeploy
+
+
+class _Source:
+    """Intern matrix types across operations, including identical CSR patterns."""
+
+    def __init__(self):
+        self.patterns = {}
+        self.functions = []
+
+    def matrix(self, mask):
+        if isinstance(mask, tuple):
+            mask = np.ones(mask, dtype=bool)
+        mask = np.asarray(mask, dtype=bool)
+        key = mask.shape, mask.tobytes()
+        if key not in self.patterns:
+            self.patterns[key] = (f"matrix_{len(self.patterns)}", mask)
+        # NumpyDeploy appends the Python variable name to the file name.
+        return self.patterns[key][0] + "_slots"
+
+    def function(self, name, inputs, result):
+        # Names and expressions are exclusively supplied by the generator.
+        args = ", ".join(f"const pm::Array &in_{key}" for key in inputs)
+        lines = [f'    m.def("{name}", []({args}) {{']
+        for key, shape in inputs.items():
+            lines.append(f"        const auto {key} = pm::from_numpy<{self.matrix(shape)}::type>(in_{key});")
+        lines.extend([f"        return {result};", "    });"])
+        self.functions.append("\n".join(lines))
+
+    def solve(self, name, mask):
+        self.function(name, dict(a=mask, b=(len(mask), 1)), "pm::to_numpy(pm::solve(a, b), true)")
+
+    def generate(self):
+        deploy = _deploy()
+        sources = {}
+        with TemporaryDirectory() as folder:
+            for name, mask in self.patterns.values():
+                slots = mask.astype(np.float64)
+                # Explicit availability also keeps diagonal patterns sparse.
+                available = mask if mask.any() and not mask.all() else None
+                header = Path(deploy.generate_matrix_cpp_code(
+                    slots, SparseAvailable=available, file_name=name, output_dir=folder))
+                sources[header.name] = header.read_text(encoding="utf-8")
+        includes = "".join(f'#include "{name}"\n' for name in sources)
+        sources["main.cpp"] = (
+            '// Structural templates only. Coefficients are supplied at each evaluation.\n'
+            '#include "cpp_matrix.hpp"\n' + includes +
+            '\nPYBIND11_MODULE(PM_MODULE_NAME, m) {\n' + "\n".join(self.functions) + '\n}\n')
+        return sources
+
+
+def _mass_mask(system):
+    """Only coordinates on a body's path to its root can affect its inertia."""
+    n = system.n
+    active = {node: np.zeros(n, dtype=bool) for node in system.roots}
+    for node, (_, speeds) in system.state.bases.items():
+        active[node][speeds] = True
+    for joint in system.order:
+        active[joint.child] = active[joint.parent].copy()
+        active[joint.child][joint.speeds] = True
+    mask = np.zeros((n, n), dtype=bool)
+    for node in system.inertias:
+        mask |= np.outer(active[node], active[node])
+    return mask
+
+
+def _augmented(mask, rows):
+    """Append a constraint Jacobian and a structurally zero multiplier block."""
+    if not rows:
+        return mask
+    jac = np.ones((rows, len(mask)), dtype=bool)
+    return np.block([[mask, jac.T], [jac, np.zeros((rows, rows), dtype=bool)]])
+
+
+def _motion(source, system, coupling, response):
+    from .interfaces import SampledMotion
+
+    n = system.n
+    rank = system.rank if system.cuts else 0
+    mass = _mass_mask(system)
+    # The same kernel handles each moving body. Zero coefficients shared by
+    # all local Newton-Euler matrices can be excluded even as bodies rotate.
+    inertias = [a != 0 for bodies in system.inertias.values() for a, _ in bodies]
+    if inertias:
+        source.function("body_frame", dict(r=(3, 3), v=(3, n), w=(3, n), a=(3, 1),
+                                           alpha=(3, 1), omega=(3, 1), g=(3, 1)),
+                        "pybind11::make_tuple(pm::to_numpy(concatenate_vertically(r * v, r * w)), "
+                        "pm::to_numpy(concatenate_vertically(r * a, r * alpha), true), "
+                        "pm::to_numpy(r * omega, true), pm::to_numpy(r * g, true))")
+        source.function("inertia", dict(m=mass, b=(n, 1), i=np.logical_or.reduce(inertias),
+                                        j=(6, n), bias=(6, 1), load=(6, 1)),
+                        "pybind11::make_tuple(pm::to_numpy(m + j.transpose() * i * j), "
+                        "pm::to_numpy(b + j.transpose() * (load - i * bias), true))")
+    if any(frame.sources for frame in system.frames.values()):
+        source.function("load", dict(b=(n, 1), v=(3, n), w=(3, n), f=(3, 1), t=(3, 1)),
+                        "pm::to_numpy(b + (v.transpose() * f + w.transpose() * t), true)")
+    if system.contacts:
+        # The number of active points can change. Each point still uses two
+        # 3 x n Jacobians and a skew-symmetric lever-arm matrix per body.
+        skew = ~np.eye(3, dtype=bool)
+        source.function("contact_speed", dict(va=(3, n), wa=(3, n), ra=skew,
+                                              vb=(3, n), wb=(3, n), rb=skew, u=(n, 1)),
+                        "[&]() { const auto a = va - ra * wa; const auto b = vb - rb * wb; "
+                        "return pybind11::make_tuple(pm::to_numpy(a), pm::to_numpy(b), "
+                        "pm::to_numpy((a - b) * u, true)); }()")
+        source.function("contact_force", dict(rhs=(n, 1), a=(3, n), b=(3, n), f=(3, 1)),
+                        "pm::to_numpy(rhs + (a.transpose() * f - b.transpose() * f), true)")
+        if any(a.kind == b.kind == "sphere" for contact in system.contacts for a, b, _ in contact.pairs):
+            source.solve("ellipsoid", np.ones((3, 3), dtype=bool))
+    if system.cuts:
+        for rows in sorted({len(j.constraint) for j in system.cuts}):
+            mask = np.logical_or.reduce([j.constraint != 0 for j in system.cuts if len(j.constraint) == rows])
+            source.function(f"constraint_{rows}", dict(c=mask, v=(12, 1), t=(rows, 1), j=(12, n), b=(12, 1)),
+                            "pybind11::make_tuple(pm::to_numpy(c * v - t, true), "
+                            "pm::to_numpy(c * j), pm::to_numpy(c * b, true))")
+    # Projection and the acceleration solve can have different dimensions.
+    solves = {}
+    if rank:
+        constraints = sum(len(j.constraint) for j in system.cuts)
+        source.function("project", dict(p=(rank, constraints), j=(constraints, n), b=(constraints, 1)),
+                        "pybind11::make_tuple(pm::to_numpy(p * j), pm::to_numpy(p * b, true))")
+        size = system.projection_rank
+        solves[n + size] = _augmented(mass, size)
+    if coupling is None:
+        solves[n + rank] = _augmented(mass, rank)
+    else:
+        k = len(coupling.names)
+        mapping = coupling.mapping != 0
+        if isinstance(coupling, SampledMotion):
+            # Condensation may couple any pair of driven coordinates.
+            driven = mapping.any(axis=0)
+            augmented = mass | np.outer(driven, driven)
+            rows = rank + len(coupling.rows)
+            mask = _augmented(augmented, rows)
+            solves[len(mask)] = mask | solves.get(len(mask), False)
+            source.function("add_inertia", dict(m=mass, i=np.outer(driven, driven)),
+                            "pm::to_numpy(m + i)")
+            source.function("drive", dict(a=(k, k), v=(k, 1)), "pm::to_numpy(a * v, true)")
+        else:
+            response = np.asarray(response, dtype=bool)
+            identity = np.eye(k, dtype=bool)
+            source.function("interface", dict(b=mapping, r=response, eye=identity,
+                                              f=(k, 1), rhs=(n, 1)),
+                            "pybind11::make_tuple(pm::to_numpy(b.transpose() * r), "
+                            "pm::to_numpy(eye - r), pm::to_numpy(rhs + b.transpose() * f, true))")
+            coupled = np.block([[mass, mapping.T @ response], [mapping, identity | response]])
+            mask = _augmented(coupled, rank)
+            if rank:
+                mask[n:n+k, n+k:] = False
+                mask[n+k:, n:n+k] = False
+            source.solve("coupled", mask)
+    for size, mask in solves.items():
+        source.solve(f"motion_{size}", mask)
+
+
+class MatrixProgram:
+    """One instance per simulator, shared by its integration stages and workers."""
+
+    def __init__(self, project, network, balances, affine, *, response=(), products=None):
+        self.project = project
+        self.response = response
+        self.module = None
+        self.source = _Source()
+        if network:
+            self.source.solve("network", network)
+        for n, mask in sorted(balances.items()):
+            self.source.solve(f"balance_{n}", mask)
+        if products:
+            from .cpp_networks import add_products
+            add_products(self.source, products)
+        for name, mask in affine.items():
+            self.source.function(name, dict(a=mask, x=(len(mask[0]), 1), b=(len(mask), 1)),
+                                 "pm::to_numpy(a * x + b, true)")
+
+    def compile(self, system, coupling):
+        if system is not None and system.n:
+            _motion(self.source, system, coupling, self.response)
+        if self.source.functions:
+            self.module = build_module(self.project, self.source.generate())
+            if system is not None and system.n:
+                system.cpp = self.module
+
+    def solve(self, matrix, rhs):
+        # Some device laws can also run before the initial loop rank is
+        # established. Never send an unexpected dimension to a fixed kernel.
+        operation = getattr(self.module, f"balance_{len(matrix)}", np.linalg.solve)
+        return operation(matrix, rhs)

@@ -1,0 +1,114 @@
+#pragma once
+
+#include <pybind11/numpy.h>
+#include "python_numpy_linalg_lu.hpp"
+
+#include <algorithm>
+#include <cstddef>
+#include <limits>
+#include <utility>
+
+namespace pm {
+
+using Array = pybind11::array_t<double, pybind11::array::c_style | pybind11::array::forcecast>;
+
+template <std::size_t Rows, std::size_t Cols>
+using Dense = PythonNumpy::Matrix<PythonNumpy::DefDense, double, Rows, Cols>;
+
+namespace detail {
+
+// Expand only stored columns of sparse matrices. This keeps the number of
+// set/get instantiations proportional to the number of nonzero slots.
+template <class Pattern, std::size_t Start, std::size_t... I>
+auto sparse_columns(std::index_sequence<I...>) {
+    using Indices = PythonNumpy::CSRIndicesFromSparseAvailable<Pattern>;
+    return std::index_sequence<Indices::list[Start + I]...>{};
+}
+
+template <class Matrix, std::size_t Row>
+auto columns() {
+    if constexpr (PythonNumpy::Is_Sparse_Matrix<Matrix>::value) {
+        using Pattern = typename Matrix::SparseAvailable_Type;
+        using Pointers = PythonNumpy::CSRPointersFromSparseAvailable<Pattern>;
+        constexpr auto start = Pointers::list[Row];
+        constexpr auto count = Pointers::list[Row + 1] - start;
+        return sparse_columns<Pattern, start>(std::make_index_sequence<count>{});
+    } else if constexpr (PythonNumpy::Is_Diag_Matrix<Matrix>::value) {
+        return std::index_sequence<Row>{};
+    } else {
+        return std::make_index_sequence<Matrix::COLS>{};
+    }
+}
+
+template <std::size_t Row, class Matrix, std::size_t... Col>
+void load_row(Matrix &matrix, const double *row, std::index_sequence<Col...>) {
+    (matrix.template set<Row, Col>(row[Col]), ...);
+}
+
+template <std::size_t Row, class Matrix, std::size_t... Col>
+void store_row(const Matrix &matrix, double *row, std::index_sequence<Col...>) {
+    ((row[Col] = matrix.template get<Row, Col>()), ...);
+}
+
+template <class Matrix, std::size_t... Row>
+void load(Matrix &matrix, const double *data, std::index_sequence<Row...>) {
+    (load_row<Row>(matrix, data + Row * Matrix::COLS, columns<Matrix, Row>()), ...);
+}
+
+template <class Matrix, std::size_t... Row>
+void store(const Matrix &matrix, double *data, std::index_sequence<Row...>) {
+    if constexpr (!PythonNumpy::Is_Dense_Matrix<Matrix>::value) {
+        std::fill_n(data, Matrix::ROWS * Matrix::COLS, 0.0);
+    }
+    (store_row<Row>(matrix, data + Row * Matrix::COLS, columns<Matrix, Row>()), ...);
+}
+
+} // namespace detail
+
+template <class Matrix>
+Matrix from_numpy(const Array &array) {
+    const bool vector = array.ndim() == 1 && Matrix::COLS == 1;
+    const bool matrix_shape = array.ndim() == 2 && array.shape(1) == Matrix::COLS;
+    if ((!vector && !matrix_shape) || array.shape(0) != Matrix::ROWS) {
+        throw pybind11::value_error("Unexpected matrix shape");
+    }
+    Matrix matrix;
+    detail::load(matrix, array.data(), std::make_index_sequence<Matrix::ROWS>{});
+    return matrix;
+}
+
+template <class Matrix>
+Array to_numpy(const Matrix &matrix, bool vector = false) {
+    if (vector && Matrix::COLS != 1) {
+        throw pybind11::value_error("Expected a column vector");
+    }
+    Array result = vector ? Array(Matrix::ROWS) : Array({Matrix::ROWS, Matrix::COLS});
+    detail::store(matrix, result.mutable_data(), std::make_index_sequence<Matrix::ROWS>{});
+    return result;
+}
+
+// Solve A X = B. The LU solver pivots once and reuses its factors for all RHS.
+template <class A, class B>
+auto solve(const A &a, const B &b) {
+    static_assert(A::ROWS == A::COLS && A::ROWS == B::ROWS, "Incompatible LU dimensions");
+    if constexpr (!PythonNumpy::Is_Dense_Matrix<B>::value) {
+        return solve(a, b.create_dense());
+    } else if constexpr (PythonNumpy::Is_Diag_Matrix<A>::value) {
+        // The library's diagonal overload resets the pivot threshold.
+        return solve(a.create_dense(), b);
+    } else {
+        auto lu = PythonNumpy::make_LinalgSolverLU<A>();
+        // A fixed absolute cutoff would reject nonsingular small-scale systems.
+        lu.set_division_min(std::numeric_limits<double>::denorm_min());
+        auto x = lu.template solve_refined<1, long double>(a, b);
+        if (!lu.is_valid()) {
+            pybind11::gil_scoped_acquire gil;
+            auto linalg = pybind11::module_::import("numpy.linalg");
+            PyErr_SetString(linalg.attr("LinAlgError").ptr(), "Singular matrix");
+            throw pybind11::error_already_set();
+        }
+        return x;
+    }
+}
+
+} // namespace pm

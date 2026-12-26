@@ -7,7 +7,7 @@ import numpy as np
 from ..i18n import tr
 
 
-def _flows(nodes, rows, default_pressure):
+def _flows(nodes, rows, default_pressure, solve):
     """Solve node pressures and the unknown mass flows through ideal chambers."""
     boundaries = {}
     chamber_count = 0
@@ -71,7 +71,7 @@ def _flows(nodes, rows, default_pressure):
         matrix[node, node] = 1
         rhs[node] = p - reference[node]
     try:
-        solution = np.linalg.solve(matrix, rhs)
+        solution = solve(matrix, rhs)
     except np.linalg.LinAlgError as error:
         raise ValueError(tr("server.twoPhaseBalance")) from error
 
@@ -99,7 +99,7 @@ def _flows(nodes, rows, default_pressure):
     return p, [-net[row[0]] if m is None else m for row, m in zip(rows, flows)]
 
 
-def _mix(nodes, rows, flows, default_enthalpy):
+def _mix(nodes, rows, flows, default_enthalpy, solve):
     """Conserve enthalpy at branches. A reversed flow reverses the upstream end."""
     matrix = np.zeros((nodes, nodes))
     rhs = np.zeros(nodes)
@@ -138,10 +138,10 @@ def _mix(nodes, rows, flows, default_enthalpy):
         matrix[node] = 0
         matrix[node, node] = 1
         rhs[node] = idle_h[node]
-    return np.linalg.solve(matrix, rhs)
+    return solve(matrix, rhs)
 
 
-def _network(fluid, nodes, *fields):
+def _network(fluid, nodes, *fields, solve=np.linalg.solve):
     nodes = int(nodes)
     rows = []
     for i in range(0, len(fields), 7):
@@ -149,8 +149,8 @@ def _network(fluid, nodes, *fields):
         if storage and h < 0:
             raise ValueError(tr("server.waterState"))
         rows.append((int(a), int(b), k, source, pressure, h if storage else None))
-    pressures, flows = _flows(nodes, rows, fluid.pressure)
-    mixed = _mix(nodes, rows, flows, fluid.h)
+    pressures, flows = _flows(nodes, rows, fluid.pressure, solve)
+    mixed = _mix(nodes, rows, flows, fluid.h, solve)
     states = [fluid.properties(p, h) for p, h in zip(pressures, mixed)]
     result = []
     for (a, b, _, _, _, h), m in zip(rows, flows):
@@ -172,10 +172,10 @@ def _network(fluid, nodes, *fields):
 def _vectorized(function):
     # The generated integrator uses scalar stages. The direct SymPy path can
     # reconstruct a whole vector of observations in a single call.
-    def evaluate(*args):
+    def evaluate(*args, **kwargs):
         if not any(np.ndim(x) for x in args):
-            return function(*args)
-        return np.asarray([function(*row) for row in zip(*np.broadcast_arrays(*args))]).T
+            return function(*args, **kwargs)
+        return np.asarray([function(*row, **kwargs) for row in zip(*np.broadcast_arrays(*args))]).T
     return evaluate
 
 

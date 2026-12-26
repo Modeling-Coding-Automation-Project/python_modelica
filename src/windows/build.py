@@ -53,6 +53,28 @@ def install_msvc(runtime: Path):
         shutil.copyfile(runtime / "packages/PySide6" / filename, runtime / filename)
 
 
+def copy_cpp_support(runtime: Path):
+    # The embeddable distribution omits the development files needed by
+    # pybind11. The build interpreter has the same version and architecture.
+    shutil.copytree(sysconfig.get_path("include"), runtime / "include")
+    (runtime / "libs").mkdir()
+    shutil.copyfile(Path(sys.base_prefix) / "libs/python313.lib", runtime / "libs/python313.lib")
+
+    for name, folders in (
+        ("base_utility_cpp", ("base_utility",)),
+        ("python_math_to_cpp", ("base_math", "python_math")),
+        ("python_numpy_to_cpp", ("base_matrix", "python_numpy")),
+    ):
+        source = ROOT / "external_libraries" / name
+        target = runtime / "external_libraries" / name
+        target.mkdir(parents=True)
+        shutil.copyfile(source / "LICENSE.txt", target / "LICENSE.txt")
+        for folder in folders:
+            # python_numpy also provides numpy_deploy.py for matrix generation.
+            shutil.copytree(source / folder, target / folder,
+                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+
+
 def copy_sources(runtime: Path):
     app = ROOT / "src/python_modelica"
     for source in (app / "frontend").glob("*.ts"):
@@ -85,6 +107,7 @@ def main():
         runtime = stage / "runtime"
         embed_python(runtime)
         copy_sources(runtime)
+        copy_cpp_support(runtime)
         install_packages(runtime)
         install_msvc(runtime)
         archive = stage / "runtime.zip"

@@ -50,16 +50,21 @@ class CoupledMotion:
         # and apply B.T F to the bodies. The unit inertia cancels exactly.
         system, B = self.system, self.mapping
         mass, rhs, jac, target = system.dynamics(motion, loads, dt)
-        matrix = np.block([[mass, -B.T @ response],
-                           [B, np.eye(len(effort)) - response]])
-        vector = np.concatenate((rhs + B.T @ effort, effort))
+        identity = np.eye(len(effort))
+        if system.cpp is None:
+            upper, lower, forces = B.T @ response, identity - response, rhs + B.T @ effort
+        else:
+            upper, lower, forces = system.cpp.interface(B, response, identity, effort, rhs)
+        matrix = np.block([[mass, -upper], [B, lower]])
+        vector = np.concatenate((forces, effort))
         if jac is not None and len(jac):
             extended = np.pad(jac, ((0, 0), (0, len(effort))))
             matrix = np.block([[matrix, -extended.T],
                                [extended, np.zeros((len(jac), len(jac)))]])
             vector = np.concatenate((vector, target))
         try:
-            solution = np.linalg.solve(matrix, vector)
+            solve = system.cpp.coupled if system.cpp is not None else np.linalg.solve
+            solution = solve(matrix, vector)
         except np.linalg.LinAlgError as error:
             raise ValueError(tr("server.interfaceLoop", name=", ".join(self.names))) from error
         return solution[:system.n], solution[system.n:system.n + len(effort)]
@@ -152,6 +157,10 @@ class SampledMotion(CoupledMotion):
         self.velocity = {i for i in self.drives if table[i, 3 + i] == 1}
         self.origin = table[:, 0].copy()
         self.response = None
+        # Shared shafts add constraint rows beyond prescribed velocities.
+        # Their count is needed before the first C++ solve is generated.
+        if simulator._cpp is not None:
+            self._condense(table[:, 3:])
         if self.separate:
             # The mechanical spanning tree may store a flange coordinate on
             # a mass, a motor or the interface itself. Only restore free motion.
@@ -192,9 +201,14 @@ class SampledMotion(CoupledMotion):
             motion[self.q[i]] = self.origin[i] + distance
             motion[self.system.state.split + self.u[i]] = speed
 
+    def _drive(self, matrix, vector):
+        if self.system.cpp is not None:
+            return self.system.cpp.drive(matrix, vector)
+        return matrix @ vector
+
     def _sample_drives(self, table):
         self._condense(table[:, 3:])
-        drive = self.inverse @ table[:, 2]
+        drive = self._drive(self.inverse, table[:, 2])
         for i, line in self.drives.items():
             line.set_input(table[i, 1] if i in self.velocity else drive[i])
         return drive
@@ -207,7 +221,7 @@ class SampledMotion(CoupledMotion):
 
     def _assemble(self, simulator, time, state, motion):
         table = simulator._interface_data(time, state).reshape(len(self.names), -1)
-        drive = self._sample_drives(table) if time == simulator.time else self.inverse @ table[:, 2]
+        drive = self._sample_drives(table) if time == simulator.time else self._drive(self.inverse, table[:, 2])
         motion[self.q] = table[:, 0]
         motion[self.system.state.split:][self.u] = table[:, 1]
         self.prescribe(motion, time - simulator.time)
@@ -220,7 +234,7 @@ class SampledMotion(CoupledMotion):
         for i, line in self.drives.items():
             if i not in self.velocity:
                 applied[i] = line.value(dt)
-        rhs[self.u] += self.projector @ applied
+        rhs[self.u] += self._drive(self.projector, applied)
         if len(self.rows):
             commanded = np.zeros(len(self.names))
             for i in self.velocity:
@@ -231,11 +245,12 @@ class SampledMotion(CoupledMotion):
             else:
                 jac = np.vstack((self.rows, jac))
                 target = np.concatenate((acceleration, target))
-        solution = system._solve(mass + self.inertia, rhs, jac, target, reactions=True)
+        mass = mass + self.inertia if system.cpp is None else system.cpp.add_inertia(mass, self.inertia)
+        solution = system._solve(mass, rhs, jac, target, reactions=True)
         if drive is None:
             return solution[:system.n], None
         # The scalar equations report effort on the input side of the delay.
-        transfer = drive - self.inverse @ solution[self.u]
+        transfer = drive - self._drive(self.inverse, solution[self.u])
         if len(self.rows):
             transfer += self.constraint.T @ solution[system.n:system.n + len(self.rows)]
         return solution[:system.n], transfer

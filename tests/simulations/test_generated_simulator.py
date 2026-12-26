@@ -1,6 +1,7 @@
 """Check generated electrical models and the shared numerical runtime."""
 
 import ast
+import os
 import runpy
 import subprocess
 import sys
@@ -113,6 +114,20 @@ def test_generated_run_delegates_to_shared_runner(tmp_path):
         shared_run.assert_not_called()
         assert run() is shared_run.return_value
         shared_run.assert_called_once_with(project)
+
+
+@pytest.mark.parametrize("mode, expected_numba", [("normal", "0"), ("numba", "1"), ("cpp", "0")])
+def test_generated_main_overrides_inherited_numba_flag(tmp_path, monkeypatch, mode, expected_numba):
+    project = tmp_path / "project"
+    diagram = series("R1")
+    diagram["settings"]["simulation_mode"] = mode
+    ProjectStore(tmp_path).create("", project.name, diagram)
+    assert SimulationSettings.from_json(project / "diagram.json").simulation_mode == mode
+    monkeypatch.setenv("PYTHON_MODELICA_NUMBA", "0" if expected_numba == "1" else "1")
+    with patch("src.python_modelica.simulations.runner.main", autospec=True) as main:
+        runpy.run_path(str(project / "run.py"), run_name="__main__")
+        main.assert_called_once_with(project)
+    assert os.environ["PYTHON_MODELICA_NUMBA"] == expected_numba
 
 
 @pytest.mark.parametrize("loads", [("R1",), ("R1", "C1"), ("L1", "C1")], ids=["dc", "rc", "lc"])

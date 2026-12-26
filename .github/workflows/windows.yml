@@ -16,6 +16,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          submodules: true
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13.17'
@@ -46,6 +47,27 @@ jobs:
             Get-Content -LiteralPath (Join-Path $desktop 'python_modelica.log') -ErrorAction SilentlyContinue
             throw "Desktop test failed with exit code $($process.ExitCode)"
           }
+
+      - name: Compile and run a model with the embedded Python
+        shell: pwsh
+        run: |
+          $desktop = Join-Path $env:RUNNER_TEMP '動作確認 Windows'
+          $runtime = Get-ChildItem -LiteralPath (Join-Path $desktop '_runtime') -Directory | Select-Object -First 1
+          @'
+          import json
+          from pathlib import Path
+          import sys
+          from src.python_modelica.projects import ProjectStore
+
+          root = Path(sys.executable).parent
+          example = root / "src/python_modelica/examples/double_pendulum.json"
+          diagram = json.loads(example.read_bytes())
+          diagram["settings"].update(simulation_mode="cpp", end_time=0.01)
+          store = ProjectStore(Path(sys.argv[1]))
+          saved = store.create("", "cpp", diagram)
+          store.run("cpp", saved["revision"])
+          assert any((store.root / "cpp/build").glob("*.pyd"))
+          '@ | & (Join-Path $runtime.FullName 'python.exe') -I -B -X utf8 - $desktop
 
       - name: Collect the portable distribution
         shell: pwsh
