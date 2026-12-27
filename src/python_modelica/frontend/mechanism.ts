@@ -58,14 +58,12 @@ function paint() {
 onThemeChange(paint);
 
 function updateSelection() {
-  if (camera.followPosition && !parts.checked.has(camera.followPosition.name)) camera.followPosition = undefined;
-  const following = camera.followPosition;
+  if (camera.following && !parts.checked.has(camera.following.name)) camera.following = undefined;
+  const following = camera.following;
   const active = Boolean(following);
   if (active || !parts.active) set(follow, false);
   set(followPosition, active);
-  followPosition.disabled = !parts.active;
-  focusOrigin.disabled = fit.disabled = speed.disabled = active;
-  focusBody.disabled = follow.disabled = active || !parts.active;
+  focusBody.disabled = follow.disabled = followPosition.disabled = !parts.active;
   $('#following strong').textContent = following?.name ?? '';
   $('#following').hidden = $('#follow-hint').hidden = !active;
   $('#navigation-hint').hidden = active;
@@ -74,13 +72,14 @@ function updateSelection() {
 function showPose(track = true) {
   parts.update(bodies);
   parts.update(frames);
-  const following = camera.followPosition;
+  const following = camera.following;
   const item = partPose(following?.name ?? parts.active);
   if (!item) return;
   if (following) {
-    // Keep a world-space offset, independent of both camera and part rotation.
-    if (track) camera.eye = add(anchor(item), following.offset);
-    else camera.followPosition = { name: item.name, offset: add(camera.eye, anchor(item), -1) };
+    // Translate the current view by the part's displacement. Navigation stays independent.
+    const position = anchor(item);
+    if (track) camera.target = add(camera.target, add(position, following.anchor, -1));
+    following.anchor = position;
   } else if (track && pressed(follow)) camera.target = anchor(item);
 }
 
@@ -159,7 +158,6 @@ viewport.addEventListener('webglcontextrestored', () => { setupRenderer(); label
 new ResizeObserver(resize).observe(viewport);
 
 function focus() {
-  if (camera.followPosition) return;
   const item = partPose(parts.active);
   if (item && 'center' in item) {
     const diameter = item.shape === 'sphere' ? Math.max(...item.size) : Math.hypot(...item.size);
@@ -191,13 +189,17 @@ for (const axis of ['X', 'Y', 'Z'] as const) {
   $('#look-negative-' + axis.toLowerCase()).onclick = () => look(-1);
 }
 follow.onclick = () => {
+  if (camera.following) {
+    camera.following = undefined;
+    updateSelection();
+  }
   set(follow, !pressed(follow));
   if (pressed(follow)) focus();
 };
 followPosition.onclick = () => {
   release();
-  const item = camera.followPosition ? undefined : partPose(parts.active);
-  camera.followPosition = item && { name: item.name, offset: add(camera.eye, anchor(item), -1) };
+  const item = camera.following ? undefined : partPose(parts.active);
+  camera.following = item && { name: item.name, anchor: anchor(item) };
   updateSelection();
 };
 for (const toggle of [grid, highlight, proxies]) {
@@ -215,20 +217,19 @@ viewport.onpointerdown = event => {
   viewport.focus();
   viewport.setPointerCapture(event.pointerId);
   drag = { button: event.button, x: event.clientX, y: event.clientY };
-  flying = event.button === 2 && !camera.followPosition;
+  flying = event.button === 2;
 };
 viewport.onpointermove = event => {
   if (!drag) return;
   const dx = event.movementX, dy = event.movementY;
   if (!dx && !dy) return;
   if (drag.button === 1 || event.buttons === 3) {
-    if (camera.followPosition) return;
     set(follow, false);
     const [right, up] = camera.basis;
     const scale = 2 * camera.distance * camera.tangent / viewport.clientHeight;
     camera.target = add(add(camera.target, right, -dx * scale), up, dy * scale);
   } else {
-    const orbit = drag.button === 0 && !camera.followPosition;
+    const orbit = drag.button === 0;
     if (!orbit) set(follow, false);
     camera.turn(dx, dy, orbit);
   }
@@ -250,7 +251,6 @@ viewport.onpointercancel = release;
 window.addEventListener('blur', release);
 viewport.onwheel = event => {
   event.preventDefault();
-  if (camera.followPosition) return;
   if (flying) {
     const index = speed.selectedIndex - Math.sign(event.deltaY);
     speed.selectedIndex = Math.max(0, Math.min(index, speed.length - 1));
@@ -330,8 +330,8 @@ function timeline(keepView = false) {
   seek.max = String(duration());
   $('#duration').textContent = timeText(duration());
   // Reopening starts at t=0 even if the offset was saved mid-playback.
-  // A live model edit instead keeps the current eye and updates the offset.
-  sample(0, !keepView && Boolean(camera.followPosition));
+  // A live model edit instead keeps the current eye and resets the anchor.
+  sample(0, !keepView && Boolean(camera.following));
   labels();
   paint();
 }
@@ -420,7 +420,7 @@ async function poll() {
       if (signal.aborted) return;
       Object.assign(scene, tracks);
       pendingPlayback = undefined;
-      if (initialView && !camera.followPosition && initialView === JSON.stringify(camera.view)) camera.fit(scene);
+      if (initialView && !camera.following && initialView === JSON.stringify(camera.view)) camera.fit(scene);
       timeline();
     }
     $('#warning').hidden = true;

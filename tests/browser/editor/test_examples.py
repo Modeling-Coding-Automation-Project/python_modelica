@@ -656,21 +656,22 @@ def test_example_keeps_local_meshes_and_loads_the_bundled_set(page, server, name
         assert (folder / f"{directory}_2" / source.name).read_bytes() == source.read_bytes()
 
 
-def test_fighter_opens_with_four_wings_and_a_tracking_camera(page, server):
+def test_fighter_opens_with_fixed_and_hinged_wings_and_a_tracking_camera(page, server):
     choose_example(page, "fighter")
-    expect(page.locator("#drawing .wire[data-domain=multibody]")).to_have_count(12)
+    expect(page.locator("#drawing .wire[data-domain=multibody]")).to_have_count(7)
     expect(page.locator("[data-setting=simulation_mode]")).to_have_value("cpp")
     page.locator("#drawing .block[data-id=Left] .block-name").click()
-    expect(page.locator("[data-param=S]")).to_have_value("21")
-    expect(page.locator("[data-write=incidence]")).to_be_checked()
+    expect(page.locator("[data-param=S]")).to_have_value("19")
+    expect(page.locator("[data-write=incidence]")).not_to_be_checked()
     folder, sample = save_and_check_controller_example(page, server, "fighter")
     assert sample["camera"]["followPosition"]["name"] == "Airframe"
-    assert sum(b["type"] == "FixedWingForce" for b in sample["blocks"]) == 4
+    assert sum(b["type"] == "FixedWingForce" for b in physical_blocks(sample)) == 10
     assert len(list((folder / "Fighter_3D_model/Exports").glob("*.fbx"))) == 40
     page.locator("#drawing .subsystem[data-id=Geometry]").dblclick()
     expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(16)
     expect(page.locator("#drawing .block[data-id$='_Hinge']")).to_have_count(8)
     expect(page.locator("#drawing .block[data-id$='_Drive']")).to_have_count(8)
+    expect(page.locator("#drawing .block[data-id$='_Aero']")).to_have_count(8)
 
 
 def test_multicopter_example_reopens_shared_propeller_drives(page, server):

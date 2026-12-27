@@ -36,20 +36,38 @@ def check_control_surfaces(diagram, t, y, vector, attitude):
             relative = (attitude.inv() * body).as_rotvec()
             assert_allclose(relative, phi[:, None] * axis / np.linalg.norm(axis), atol=1e-10)
 
+            # Reconstruct the air velocity at the moving centre of pressure
+            # independently from recorded rigid-body velocities and poses.
+            mount = blocks[name + "_Center"]["parameters"]
+            arm = body.apply([mount["offset_" + k] for k in "xyz"])
+            velocity = vector(name + "_v") + np.cross(vector(name + "_w"), arm)
+            if part == "Rudder":
+                cant = blocks[name + "_Cant"]["parameters"]["angle"]
+                body = body * Rotation.from_euler("x", cant)
+            u, _, w = body.inv().apply(velocity).T
+            aero = name + "_Aero_"
+            speed = np.hypot(u, w)
+            assert_allclose(y[aero + "alpha"], np.arctan2(-w, u), atol=1e-11)
+            assert_allclose(y[aero + "speed"], speed, atol=1e-10)
+
+            # Resolve the world force along the section flow and its normal.
+            fx, fy, fz = body.inv().apply(vector(aero + "f")).T
+            assert_allclose(fy, 0, atol=1e-9)
+            assert_allclose((u*fz - w*fx)/speed, y[aero + "lift"], atol=1e-8)
+            assert_allclose((u*fx + w*fz)/speed, -y[aero + "drag"], atol=1e-8)
+
     # Both leading edges droop in the climb. The flaperons move together
     # for lift and differentially in opposite directions on the two turns.
-    for side, wing in zip("LR", ("Left", "Right")):
+    for side in "LR":
         leading = angles["LE_Flap", side]
         flap = angles["Flaperon", side]
         assert leading.min() >= 0
         assert leading[t == 6].item() > np.deg2rad(3) and flap[t == 6].item() < 0
-        assert_allclose(y[wing + "_incidence"], .045 * leading - .06 * flap, atol=1e-12)
     left, right = angles["Flaperon", "L"], angles["Flaperon", "R"]
     assert left[t == 18].item() > 0 > right[t == 18].item()
     assert right[t == 33].item() > 0 > left[t == 33].item()
-    for part, signal, gain in (("Stabilator", "Tail_incidence", .25), ("Rudder", "Fin_incidence", .04)):
-        mean = (angles[part, "L"] + angles[part, "R"]) / 2
-        assert_allclose(y[signal], y[signal][0] - gain * mean, atol=1e-12)
+    lift_difference = y["Geometry.Flaperon_L_Aero_lift"] - y["Geometry.Flaperon_R_Aero_lift"]
+    assert lift_difference[t == 18].item() < 0 < lift_difference[t == 33].item()
 
 
 def test_fighter_climbs_banks_both_ways_and_recovers_level_flight(tmp_path):
@@ -87,9 +105,11 @@ def test_fighter_climbs_banks_both_ways_and_recovers_level_flight(tmp_path):
     assert_allclose(local[:, 1:], 0, atol=1e-9)
     assert np.all((local[:, 0] >= 0) & (local[:, 0] <= 115000))
     assert local[t == 10, 0].item() > local[0, 0] > local[t == 52, 0].item()
-    air = sum(vector(name + "_f") for name in ("Left", "Right", "Tail", "Fin"))
+    wings = [b for b in physical_blocks(diagram) if b["type"] == "FixedWingForce"]
+    assert len(wings) == 10
+    for wing in wings:
+        assert wing["parameters"]["incidence"] == 0
+        assert not wing.get("controller", {}).get("write")
+    air = sum(vector(wing["name"] + "_f") for wing in wings)
     assert_allclose(air[0] + thrust[0], [0, 0, 16000*9.80665], atol=100)
     check_control_surfaces(diagram, t, y, vector, attitude)
-    assert np.ptp(y["Left_incidence"]) > .005
-    assert np.ptp(y["Fin_incidence"]) > .003
-    assert np.ptp(y["Tail_incidence"]) > .04

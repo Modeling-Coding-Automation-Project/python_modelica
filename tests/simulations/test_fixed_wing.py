@@ -2,6 +2,7 @@
 
 from math import atan2, hypot
 
+import numpy as np
 from numpy.testing import assert_allclose
 import pytest
 
@@ -73,6 +74,32 @@ def test_quadratic_drag_updates_within_each_integration_step():
     for _ in range(20):
         model.step(.05, "rk4", {})
     assert_allclose(model.sample()["Body_vx"], 5., rtol=1e-7)
+
+
+def test_hinged_wing_uses_its_own_angle_and_point_velocity_without_a_controller(tmp_path):
+    data = circuit("FixedWingForce1", "FixedTranslation1", "RInterface1", "Omega1", "Body1", "Fixed1", wires=[
+        ("Fixed1.frame_b", "RInterface1.frame_a"), ("RInterface1.frame_b", "Body1.frame_a"),
+        ("Omega1.p", "RInterface1.p"), ("Omega1.n", "RInterface1.n"),
+        ("Body1.frame_a", "FixedTranslation1.frame_a"), ("FixedTranslation1.frame_b", "FixedWingForce1.frame_b"),
+    ])
+    data["settings"].update(time_step=.01, end_time=.2, gravity=0)
+    wing, mount, hinge, drive = data["blocks"][:4]
+    wing["parameters"].update(windX=-10, S=2, rho=1, CLalpha=4, CD0=0, k=0)
+    mount["parameters"]["offset_x"] = 1
+    hinge["parameters"].update(ny=1, nz=0)
+    drive["parameters"]["w0"] = 1
+    t, y = simulate(tmp_path, data)
+    # The point 1 m ahead of the hinge rotates around +Y. Its velocity
+    # relative to the air is (10 - sin(t), 0, -cos(t)) in the world frame.
+    s, c = np.sin(t), np.cos(t)
+    speed = np.hypot(10 - s, c)
+    alpha = np.arctan2(1 - 10*s, 10*c)
+    lift = speed**2 * 4 * alpha
+    fx, fz = c*lift/speed, (10 - s)*lift/speed
+    assert_allclose(y["FixedWingForce1_alpha"], alpha, atol=1e-12)
+    assert_allclose(y["FixedWingForce1_fx"], fx, atol=1e-11)
+    assert_allclose(y["FixedWingForce1_fz"], fz, atol=1e-11)
+    assert_allclose(y["RInterface1_tau"], c*fz + s*fx, atol=1e-11)
 
 
 def test_incidence_command_immediately_updates_the_wind_tunnel_support(tmp_path):
