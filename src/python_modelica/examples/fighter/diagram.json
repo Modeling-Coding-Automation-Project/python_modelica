@@ -8,24 +8,6 @@
     "controller_time_step": 0.02,
     "simulation_mode": "cpp"
   },
-  "camera": {
-    "target": [
-      -1.25,
-      -0.21,
-      598.93
-    ],
-    "distance": 17.5,
-    "yaw": 0.5,
-    "pitch": -0.68,
-    "followPosition": {
-      "name": "Airframe",
-      "offset": [
-        -13.765673372827317,
-        -6.733793841094214,
-        9.652577732204348
-      ]
-    }
-  },
   "blocks": [
     {
       "id": "Airframe",
@@ -37,14 +19,14 @@
       "parameters": {
         "m": 15999.961,
         "r_CM_x": 2.9404255e-06,
-        "r_CM_y": 0.0,
+        "r_CM_y": 0,
         "r_CM_z": 5.330537e-07,
         "I_11": 34999.8283033909,
         "I_22": 179999.4877335613,
         "I_33": 204999.3868111547,
-        "I_21": 0.0,
+        "I_21": 0,
         "I_31": -0.03407577,
-        "I_32": 0.0,
+        "I_32": 0,
         "shape": 3,
         "lengthX": 14.460000038146973,
         "lengthY": 4.22346830368042,
@@ -105,7 +87,7 @@
             "rotation": 0,
             "parameters": {
               "offset_x": 5.246,
-              "offset_y": 0.0,
+              "offset_y": 0,
               "offset_z": 0.498
             }
           },
@@ -119,7 +101,7 @@
             "parameters": {
               "m": 0.001,
               "r_CM_x": -1.49781,
-              "r_CM_y": -0.0,
+              "r_CM_y": 0,
               "r_CM_z": 0.44372,
               "I_11": 0.0001,
               "I_22": 0.0001,
@@ -161,7 +143,7 @@
               "m": 0.001,
               "r_CM_x": -0.55429,
               "r_CM_y": 1.975,
-              "r_CM_z": 0.0,
+              "r_CM_z": 0,
               "I_11": 0.0001,
               "I_22": 0.0001,
               "I_33": 0.0001,
@@ -202,7 +184,7 @@
               "m": 0.001,
               "r_CM_x": -0.55429,
               "r_CM_y": -1.975,
-              "r_CM_z": 0.0,
+              "r_CM_z": 0,
               "I_11": 0.0001,
               "I_22": 0.0001,
               "I_33": 0.0001,
@@ -405,8 +387,8 @@
             "rotation": 0,
             "parameters": {
               "m": 0.001,
-              "r_CM_x": -0.0,
-              "r_CM_y": 0.0,
+              "r_CM_x": 0,
+              "r_CM_y": 0,
               "r_CM_z": -0.0175,
               "I_11": 0.0001,
               "I_22": 0.0001,
@@ -446,8 +428,8 @@
             "rotation": 0,
             "parameters": {
               "m": 0.001,
-              "r_CM_x": -0.0,
-              "r_CM_y": 0.0,
+              "r_CM_x": 0,
+              "r_CM_y": 0,
               "r_CM_z": -0.0175,
               "I_11": 0.0001,
               "I_22": 0.0001,
@@ -720,7 +702,7 @@
             "rotation": 0,
             "parameters": {
               "offset_x": 0.203,
-              "offset_y": 0.0,
+              "offset_y": 0,
               "offset_z": 0.913
             }
           },
@@ -734,7 +716,7 @@
             "parameters": {
               "m": 0.001,
               "r_CM_x": 0.94,
-              "r_CM_y": 0.0,
+              "r_CM_y": 0,
               "r_CM_z": -0.07642,
               "I_11": 0.0001,
               "I_22": 0.0001,
@@ -761,7 +743,7 @@
             "rotation": 0,
             "parameters": {
               "offset_x": 1.16,
-              "offset_y": 0.0,
+              "offset_y": 0,
               "offset_z": 0.561
             }
           },
@@ -774,8 +756,8 @@
             "rotation": 0,
             "parameters": {
               "m": 0.001,
-              "r_CM_x": 0.0,
-              "r_CM_y": 0.0,
+              "r_CM_x": 0,
+              "r_CM_y": 0,
               "r_CM_z": 0.0345,
               "I_11": 0.0001,
               "I_22": 0.0001,
@@ -966,8 +948,8 @@
             "rotation": 0,
             "parameters": {
               "offset_x": -6.22,
-              "offset_y": 0.0,
-              "offset_z": 0.0
+              "offset_y": 0,
+              "offset_z": 0
             }
           },
           {
@@ -980,8 +962,8 @@
             "parameters": {
               "m": 0.001,
               "r_CM_x": 0.132,
-              "r_CM_y": 0.0,
-              "r_CM_z": 0.0,
+              "r_CM_y": 0,
+              "r_CM_z": 0,
               "I_11": 0.0001,
               "I_22": 0.0001,
               "I_33": 0.0001,
@@ -1007,8 +989,8 @@
             "rotation": 0,
             "parameters": {
               "offset_x": -6.22,
-              "offset_y": 0.0,
-              "offset_z": 0.0
+              "offset_y": 0,
+              "offset_z": 0
             }
           },
           {
@@ -1021,8 +1003,8 @@
             "parameters": {
               "m": 0.001,
               "r_CM_x": -0.7855,
-              "r_CM_y": -0.0,
-              "r_CM_z": 0.0,
+              "r_CM_y": 0,
+              "r_CM_z": 0,
               "I_11": 0.0001,
               "I_22": 0.0001,
               "I_33": 0.0001,
@@ -1130,7 +1112,7 @@
             "rotation": 0,
             "parameters": {
               "offset_x": 4.115,
-              "offset_y": 0.0,
+              "offset_y": 0,
               "offset_z": -0.69
             }
           },
@@ -1144,7 +1126,7 @@
             "parameters": {
               "m": 0.001,
               "r_CM_x": -0.079,
-              "r_CM_y": 0.0,
+              "r_CM_y": 0,
               "r_CM_z": -0.60894,
               "I_11": 0.0001,
               "I_22": 0.0001,
@@ -1172,7 +1154,7 @@
             "rotation": 0,
             "parameters": {
               "offset_x": 4.312,
-              "offset_y": 0.0,
+              "offset_y": 0,
               "offset_z": -1.961
             }
           },
@@ -1185,9 +1167,9 @@
             "rotation": 0,
             "parameters": {
               "m": 0.001,
-              "r_CM_x": -0.0,
-              "r_CM_y": 0.0,
-              "r_CM_z": 0.0,
+              "r_CM_x": 0,
+              "r_CM_y": 0,
+              "r_CM_z": 0,
               "I_11": 0.0001,
               "I_22": 0.0001,
               "I_33": 0.0001,
@@ -1395,9 +1377,9 @@
             "rotation": 0,
             "parameters": {
               "m": 0.001,
-              "r_CM_x": 0.0,
-              "r_CM_y": 0.0,
-              "r_CM_z": 0.0,
+              "r_CM_x": 0,
+              "r_CM_y": 0,
+              "r_CM_z": 0,
               "I_11": 0.0001,
               "I_22": 0.0001,
               "I_33": 0.0001,
@@ -1437,9 +1419,9 @@
             "rotation": 0,
             "parameters": {
               "m": 0.001,
-              "r_CM_x": 0.0,
-              "r_CM_y": 0.0,
-              "r_CM_z": 0.0,
+              "r_CM_x": 0,
+              "r_CM_y": 0,
+              "r_CM_z": 0,
               "I_11": 0.0001,
               "I_22": 0.0001,
               "I_33": 0.0001,
@@ -1862,9 +1844,9 @@
               ]
             },
             "parameters": {
-              "nx": 0.0,
-              "ny": 1.0,
-              "nz": 0.0,
+              "nx": 0,
+              "ny": 1,
+              "nz": 0,
               "timeConstant": 0,
               "delaySteps": 0
             }
@@ -1898,9 +1880,9 @@
               ]
             },
             "parameters": {
-              "nx": 0.0,
-              "ny": 1.0,
-              "nz": 0.0,
+              "nx": 0,
+              "ny": 1,
+              "nz": 0,
               "timeConstant": 0,
               "delaySteps": 0
             }
@@ -2012,7 +1994,7 @@
             "type": "FixedWingForce",
             "x": -940,
             "y": -740,
-            "rotation": 180,
+            "rotation": 0,
             "parameters": {
               "S": 0.75,
               "rho": 1.225,
@@ -2030,7 +2012,8 @@
               "read": [
                 "drag"
               ]
-            }
+            },
+            "flipped": true
           },
           {
             "id": "LE_Flap_R_Center",
@@ -2051,7 +2034,7 @@
             "type": "FixedWingForce",
             "x": 480,
             "y": -740,
-            "rotation": 180,
+            "rotation": 0,
             "parameters": {
               "S": 0.75,
               "rho": 1.225,
@@ -2069,7 +2052,8 @@
               "read": [
                 "drag"
               ]
-            }
+            },
+            "flipped": true
           },
           {
             "id": "Flaperon_L_Center",
@@ -2090,7 +2074,7 @@
             "type": "FixedWingForce",
             "x": -940,
             "y": -140,
-            "rotation": 180,
+            "rotation": 0,
             "parameters": {
               "S": 1.25,
               "rho": 1.225,
@@ -2108,7 +2092,8 @@
               "read": [
                 "drag"
               ]
-            }
+            },
+            "flipped": true
           },
           {
             "id": "Flaperon_R_Center",
@@ -2129,7 +2114,7 @@
             "type": "FixedWingForce",
             "x": 480,
             "y": -140,
-            "rotation": 180,
+            "rotation": 0,
             "parameters": {
               "S": 1.25,
               "rho": 1.225,
@@ -2147,7 +2132,8 @@
               "read": [
                 "drag"
               ]
-            }
+            },
+            "flipped": true
           },
           {
             "id": "Stabilator_L_Center",
@@ -2168,12 +2154,12 @@
             "type": "FixedWingForce",
             "x": -940,
             "y": 460,
-            "rotation": 180,
+            "rotation": 0,
             "parameters": {
               "S": 2,
               "rho": 1.225,
               "incidence": 0,
-              "CL0": 0.0,
+              "CL0": 0,
               "CLalpha": 2.5,
               "CLmax": 1.4,
               "CD0": 0.012,
@@ -2186,7 +2172,8 @@
               "read": [
                 "drag"
               ]
-            }
+            },
+            "flipped": true
           },
           {
             "id": "Stabilator_R_Center",
@@ -2207,12 +2194,12 @@
             "type": "FixedWingForce",
             "x": 480,
             "y": 460,
-            "rotation": 180,
+            "rotation": 0,
             "parameters": {
               "S": 2,
               "rho": 1.225,
               "incidence": 0,
-              "CL0": 0.0,
+              "CL0": 0,
               "CLalpha": 2.5,
               "CLmax": 1.4,
               "CD0": 0.012,
@@ -2225,7 +2212,8 @@
               "read": [
                 "drag"
               ]
-            }
+            },
+            "flipped": true
           },
           {
             "id": "Rudder_L_Center",
@@ -2246,12 +2234,12 @@
             "type": "FixedWingForce",
             "x": -940,
             "y": 1060,
-            "rotation": 180,
+            "rotation": 0,
             "parameters": {
               "S": 0.55,
               "rho": 1.225,
               "incidence": 0,
-              "CL0": 0.0,
+              "CL0": 0,
               "CLalpha": 1.6,
               "CLmax": 1.4,
               "CD0": 0.022,
@@ -2264,7 +2252,8 @@
               "read": [
                 "drag"
               ]
-            }
+            },
+            "flipped": true
           },
           {
             "id": "Rudder_L_Cant",
@@ -2299,12 +2288,12 @@
             "type": "FixedWingForce",
             "x": 480,
             "y": 1060,
-            "rotation": 180,
+            "rotation": 0,
             "parameters": {
               "S": 0.55,
               "rho": 1.225,
               "incidence": 0,
-              "CL0": 0.0,
+              "CL0": 0,
               "CLalpha": 1.6,
               "CLmax": 1.4,
               "CD0": 0.022,
@@ -2317,7 +2306,8 @@
               "read": [
                 "drag"
               ]
-            }
+            },
+            "flipped": true
           },
           {
             "id": "Rudder_R_Cant",
@@ -2549,18 +2539,6 @@
             ]
           },
           {
-            "id": "Geom_wire13",
-            "from": {
-              "block": "LE_Flap_L_Center",
-              "pin": "frame_b"
-            },
-            "to": {
-              "block": "LE_Flap_L_Aero",
-              "pin": "frame_b"
-            },
-            "points": []
-          },
-          {
             "id": "Geom_wire14",
             "from": {
               "block": "Geometry_A",
@@ -2673,18 +2651,6 @@
                 "y": -740
               }
             ]
-          },
-          {
-            "id": "Geom_wire20",
-            "from": {
-              "block": "LE_Flap_R_Center",
-              "pin": "frame_b"
-            },
-            "to": {
-              "block": "LE_Flap_R_Aero",
-              "pin": "frame_b"
-            },
-            "points": []
           },
           {
             "id": "Geom_wire21",
@@ -2801,18 +2767,6 @@
             ]
           },
           {
-            "id": "Geom_wire27",
-            "from": {
-              "block": "Flaperon_L_Center",
-              "pin": "frame_b"
-            },
-            "to": {
-              "block": "Flaperon_L_Aero",
-              "pin": "frame_b"
-            },
-            "points": []
-          },
-          {
             "id": "Geom_wire28",
             "from": {
               "block": "Geometry_A",
@@ -2925,18 +2879,6 @@
                 "y": -140
               }
             ]
-          },
-          {
-            "id": "Geom_wire34",
-            "from": {
-              "block": "Flaperon_R_Center",
-              "pin": "frame_b"
-            },
-            "to": {
-              "block": "Flaperon_R_Aero",
-              "pin": "frame_b"
-            },
-            "points": []
           },
           {
             "id": "Geom_wire35",
@@ -3119,18 +3061,6 @@
             ]
           },
           {
-            "id": "Geom_wire45",
-            "from": {
-              "block": "Stabilator_L_Center",
-              "pin": "frame_b"
-            },
-            "to": {
-              "block": "Stabilator_L_Aero",
-              "pin": "frame_b"
-            },
-            "points": []
-          },
-          {
             "id": "Geom_wire46",
             "from": {
               "block": "Geometry_A",
@@ -3243,18 +3173,6 @@
                 "y": 460
               }
             ]
-          },
-          {
-            "id": "Geom_wire52",
-            "from": {
-              "block": "Stabilator_R_Center",
-              "pin": "frame_b"
-            },
-            "to": {
-              "block": "Stabilator_R_Aero",
-              "pin": "frame_b"
-            },
-            "points": []
           },
           {
             "id": "Geom_wire53",
@@ -3449,18 +3367,6 @@
             "points": []
           },
           {
-            "id": "Geom_wire64",
-            "from": {
-              "block": "Rudder_L_Cant",
-              "pin": "frame_b"
-            },
-            "to": {
-              "block": "Rudder_L_Aero",
-              "pin": "frame_b"
-            },
-            "points": []
-          },
-          {
             "id": "Geom_wire65",
             "from": {
               "block": "Geometry_A",
@@ -3583,18 +3489,6 @@
             "to": {
               "block": "Rudder_R_Cant",
               "pin": "frame_a"
-            },
-            "points": []
-          },
-          {
-            "id": "Geom_wire72",
-            "from": {
-              "block": "Rudder_R_Cant",
-              "pin": "frame_b"
-            },
-            "to": {
-              "block": "Rudder_R_Aero",
-              "pin": "frame_b"
             },
             "points": []
           },
@@ -4389,6 +4283,97 @@
               "pin": "frame_a"
             },
             "points": []
+          },
+          {
+            "id": "e10ba08d-eb13f0f2-62ece279",
+            "from": {
+              "block": "Rudder_L_Aero",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Rudder_L_Cant",
+              "pin": "frame_b"
+            },
+            "points": []
+          },
+          {
+            "id": "a8f4d230-d7fdaae0-5650b40f",
+            "from": {
+              "block": "Stabilator_L_Aero",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Stabilator_L_Center",
+              "pin": "frame_b"
+            },
+            "points": []
+          },
+          {
+            "id": "104bc15d-48e8e222-27e25214",
+            "from": {
+              "block": "Flaperon_L_Aero",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Flaperon_L_Center",
+              "pin": "frame_b"
+            },
+            "points": []
+          },
+          {
+            "id": "1b9c82f3-d60d7bea-bf1c4246",
+            "from": {
+              "block": "LE_Flap_L_Center",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "LE_Flap_L_Aero",
+              "pin": "frame_b"
+            }
+          },
+          {
+            "id": "87a836b6-ba6fc50a-9bf35a4d",
+            "from": {
+              "block": "LE_Flap_R_Center",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "LE_Flap_R_Aero",
+              "pin": "frame_b"
+            }
+          },
+          {
+            "id": "5b9989e6-2e0c2b58-8db77982",
+            "from": {
+              "block": "Flaperon_R_Center",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Flaperon_R_Aero",
+              "pin": "frame_b"
+            }
+          },
+          {
+            "id": "1b3324a-79eabf6c-9a4e4d0",
+            "from": {
+              "block": "Stabilator_R_Center",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Stabilator_R_Aero",
+              "pin": "frame_b"
+            }
+          },
+          {
+            "id": "ef0b186f-c40de6ea-d3168804",
+            "from": {
+              "block": "Rudder_R_Cant",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Rudder_R_Aero",
+              "pin": "frame_b"
+            }
           }
         ]
       }
@@ -4632,5 +4617,23 @@
       ]
     }
   ],
-  "controller_code": "from math import asin, atan2, cos, exp, hypot, pi, sin, tan\nimport numpy as np\n\n# 架空の固定翼機。機体座標の +X は前、+Y は左、+Z は上。\nmass, g, cruise = 16000., 9.80665, 125.\n\ndef limit(x, bound):\n    return max(-bound, min(bound, x))\n\ndef ramp(start, stop):\n    # 両端で速度と加速度がゼロになる指令とその時間微分\n    s = max(0., min(1., (time - start)/(stop - start)))\n    duration = stop - start\n    return (s**3*(10 - 15*s + 6*s*s), 30*s*s*(1 - s)**2/duration,\n            60*s*(1 - s)*(1 - 2*s)/duration**2)\n\nup, climb, climb_acc = ramp(3, 17)\ndown, descent, descent_acc = ramp(45, 59)\nheight_ref = 600 + 100*(up - down)\nvz_ref = 100*(climb - descent) + .32*(height_ref - Airframe_z)\nbank_ref = (pi/6)*(-ramp(16, 20)[0] + 2*ramp(29, 37)[0] - ramp(46, 50)[0])\n\n# 位置・姿勢を読み、速度と角速度を機体座標に変換する。\nw, x, y, z = Airframe_q\nR = np.array([\n    [1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],\n    [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)],\n    [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])\nu, v, h = R.T @ [Airframe_vx, Airframe_vy, Airframe_vz]\np, q, r = R.T @ [Airframe_wx, Airframe_wy, Airframe_wz]\nbank = atan2(R[2, 1], R[2, 2])\npitch = asin(limit(R[2, 0], 1.))\nif time == 0:\n    self.level_pitch = pitch\n    self.thrust = hypot(Jet_fx, Jet_fy, Jet_fz)\n    self.last_time = time\nspeed = max(40., hypot(u, v, h))\n\n# 高度とバンク角から機首上げ角を指令する。水平飛行時の姿勢を基準にする。\nload = (1 + 100*(climb_acc - descent_acc)/g)/max(.6, cos(bank))\ngamma = limit((vz_ref + .5*(vz_ref - Airframe_vz))/speed, .18)\npitch_ref = gamma + (self.level_pitch + .083*(load - 1))*cos(bank)\nturn_rate = -g*tan(bank)/speed\nbeta = atan2(v, u)\n\n# 目標角加速度と、ジャイロの変化から求めた実際の角加速度を比較する。\nroll_acc = 14*(bank_ref - bank) - 6*(p - turn_rate*sin(pitch))\npitch_acc = 12*(pitch - pitch_ref) - 5*(q - turn_rate*sin(bank)*cos(pitch))\nyaw_acc = 4*(turn_rate*cos(bank)*cos(pitch) + 1.6*beta - r)\ndt = time - self.last_time\nself.last_time = time\nrates = np.array([p, q, r])\nacc = (rates - self.rates)/dt if dt else np.zeros(3)\nself.rates = rates\n\n# 左右の舵に共通の指令と差動指令を配分する。角加速度偏差から舵角を修正する。\nwing = components.Geometry\ndroop = min(4*pi/180, max(0., load - 1)*.26)\ndifferential = (wing.Flaperon_L_Hinge.phi - wing.Flaperon_R_Hinge.phi)/2\nelevator = (wing.Stabilator_L_Hinge.phi + wing.Stabilator_R_Hinge.phi)/2\nrudder = (wing.Rudder_L_Hinge.phi + wing.Rudder_R_Hinge.phi)/2\ndifferential -= .09*(roll_acc - acc[0])\nelevator -= .28*(pitch_acc - acc[1])\nrudder -= 2.1*(yaw_acc - acc[2])\n\n# 8 個のヒンジを角速度源で駆動。中立位置を 0 rad とし、舵角と舵角速度を制限する。\ndef servo(drive, hinge, target, travel):\n    drive.w0 = limit((limit(target, travel*pi/180) - hinge.phi)/.06, 60*pi/180)\n\nservo(wing.LE_Flap_L_Drive, wing.LE_Flap_L_Hinge, droop, 4)\nservo(wing.LE_Flap_R_Drive, wing.LE_Flap_R_Hinge, droop, 4)\nservo(wing.Flaperon_L_Drive, wing.Flaperon_L_Hinge, -1.15*droop + differential, 6)\nservo(wing.Flaperon_R_Drive, wing.Flaperon_R_Hinge, -1.15*droop - differential, 6)\nservo(wing.Stabilator_L_Drive, wing.Stabilator_L_Hinge, elevator, 8)\nservo(wing.Stabilator_R_Drive, wing.Stabilator_R_Hinge, elevator, 8)\nservo(wing.Rudder_L_Drive, wing.Rudder_L_Hinge, rudder, 15)\nservo(wing.Rudder_R_Drive, wing.Rudder_R_Hinge, rudder, 15)\n\n# ジェットの推力指令は測定した抗力と上昇を補償し、時定数 0.45 s で追従する。\ndrag = (Left_drag + Right_drag + wing.LE_Flap_L_Aero.drag + wing.LE_Flap_R_Aero.drag\n        + wing.Flaperon_L_Aero.drag + wing.Flaperon_R_Aero.drag\n        + wing.Stabilator_L_Aero.drag + wing.Stabilator_R_Aero.drag\n        + wing.Rudder_L_Aero.drag + wing.Rudder_R_Aero.drag)\ndemand = drag + mass*(.75*(cruise - speed) + g*vz_ref/speed)\nself.thrust += (1 - exp(-dt/.45))*(max(0., min(115000., demand)) - self.thrust)\nJet_fx, Jet_fy, Jet_fz = self.thrust * R[:, 0]\n"
+  "controller_code": "from math import asin, atan2, cos, exp, hypot, pi, sin, tan\nimport numpy as np\n\n# 架空の固定翼機。機体座標の +X は前、+Y は左、+Z は上。\nmass, g, cruise = 16000., 9.80665, 125.\n\ndef limit(x, bound):\n    return max(-bound, min(bound, x))\n\ndef ramp(start, stop):\n    # 両端で速度と加速度がゼロになる指令とその時間微分\n    s = max(0., min(1., (time - start)/(stop - start)))\n    duration = stop - start\n    return (s**3*(10 - 15*s + 6*s*s), 30*s*s*(1 - s)**2/duration,\n            60*s*(1 - s)*(1 - 2*s)/duration**2)\n\nup, climb, climb_acc = ramp(3, 17)\ndown, descent, descent_acc = ramp(45, 59)\nheight_ref = 600 + 100*(up - down)\nvz_ref = 100*(climb - descent) + .32*(height_ref - Airframe_z)\nbank_ref = (pi/6)*(-ramp(16, 20)[0] + 2*ramp(29, 37)[0] - ramp(46, 50)[0])\n\n# 位置・姿勢を読み、速度と角速度を機体座標に変換する。\nw, x, y, z = Airframe_q\nR = np.array([\n    [1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],\n    [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)],\n    [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])\nu, v, h = R.T @ [Airframe_vx, Airframe_vy, Airframe_vz]\np, q, r = R.T @ [Airframe_wx, Airframe_wy, Airframe_wz]\nbank = atan2(R[2, 1], R[2, 2])\npitch = asin(limit(R[2, 0], 1.))\nif time == 0:\n    self.level_pitch = pitch\n    self.thrust = hypot(Jet_fx, Jet_fy, Jet_fz)\n    self.last_time = time\nspeed = max(40., hypot(u, v, h))\n\n# 高度とバンク角から機首上げ角を指令する。水平飛行時の姿勢を基準にする。\nload = (1 + 100*(climb_acc - descent_acc)/g)/max(.6, cos(bank))\ngamma = limit((vz_ref + .5*(vz_ref - Airframe_vz))/speed, .18)\npitch_ref = gamma + (self.level_pitch + .083*(load - 1))*cos(bank)\nturn_rate = -g*tan(bank)/speed\nbeta = atan2(v, u)\n\n# 目標角加速度と、ジャイロの変化から求めた実際の角加速度を比較する。\nroll_acc = 14*(bank_ref - bank) - 6*(p - turn_rate*sin(pitch))\npitch_acc = 12*(pitch - pitch_ref) - 5*(q - turn_rate*sin(bank)*cos(pitch))\nyaw_acc = 4*(turn_rate*cos(bank)*cos(pitch) + 1.6*beta - r)\ndt = time - self.last_time\nself.last_time = time\nrates = np.array([p, q, r])\nacc = (rates - self.rates)/dt if dt else np.zeros(3)\nself.rates = rates\n\n# 左右の舵に共通の指令と差動指令を配分する。角加速度偏差から舵角を修正する。\nwing = components.Geometry\ndroop = min(4*pi/180, max(0., load - 1)*.26)\ndifferential = (wing.Flaperon_L_Hinge.phi - wing.Flaperon_R_Hinge.phi)/2\nelevator = (wing.Stabilator_L_Hinge.phi + wing.Stabilator_R_Hinge.phi)/2\nrudder = (wing.Rudder_L_Hinge.phi + wing.Rudder_R_Hinge.phi)/2\ndifferential -= .09*(roll_acc - acc[0])\nelevator -= .28*(pitch_acc - acc[1])\nrudder -= 2.1*(yaw_acc - acc[2])\n\n# 8 個のヒンジを角速度源で駆動。中立位置を 0 rad とし、舵角と舵角速度を制限する。\ndef servo(drive, hinge, target, travel):\n    drive.w0 = limit((limit(target, travel*pi/180) - hinge.phi)/.06, 60*pi/180)\n\nservo(wing.LE_Flap_L_Drive, wing.LE_Flap_L_Hinge, droop, 4)\nservo(wing.LE_Flap_R_Drive, wing.LE_Flap_R_Hinge, droop, 4)\nservo(wing.Flaperon_L_Drive, wing.Flaperon_L_Hinge, -1.15*droop + differential, 6)\nservo(wing.Flaperon_R_Drive, wing.Flaperon_R_Hinge, -1.15*droop - differential, 6)\nservo(wing.Stabilator_L_Drive, wing.Stabilator_L_Hinge, elevator, 8)\nservo(wing.Stabilator_R_Drive, wing.Stabilator_R_Hinge, elevator, 8)\nservo(wing.Rudder_L_Drive, wing.Rudder_L_Hinge, rudder, 15)\nservo(wing.Rudder_R_Drive, wing.Rudder_R_Hinge, rudder, 15)\n\n# ジェットの推力指令は測定した抗力と上昇を補償し、時定数 0.45 s で追従する。\ndrag = (Left_drag + Right_drag + wing.LE_Flap_L_Aero.drag + wing.LE_Flap_R_Aero.drag\n        + wing.Flaperon_L_Aero.drag + wing.Flaperon_R_Aero.drag\n        + wing.Stabilator_L_Aero.drag + wing.Stabilator_R_Aero.drag\n        + wing.Rudder_L_Aero.drag + wing.Rudder_R_Aero.drag)\ndemand = drag + mass*(.75*(cruise - speed) + g*vz_ref/speed)\nself.thrust += (1 - exp(-dt/.45))*(max(0., min(115000., demand)) - self.thrust)\nJet_fx, Jet_fy, Jet_fz = self.thrust * R[:, 0]\n",
+  "camera": {
+    "target": [
+      -1.25,
+      -0.21,
+      598.93
+    ],
+    "distance": 17.5,
+    "yaw": 0.5,
+    "pitch": -0.68,
+    "followPosition": {
+      "name": "Airframe",
+      "offset": [
+        -13.765673372827317,
+        -6.733793841094214,
+        9.652577732204348
+      ]
+    }
+  }
 }
