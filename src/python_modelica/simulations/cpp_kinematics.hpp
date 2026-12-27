@@ -12,7 +12,7 @@ namespace pm::spatial {
 
 // One immutable traversal plan per mechanism. Only the trial state, root
 // poses and result buffer vary between evaluations, including parallel ones.
-class JointTree {
+class JointTree : private FrameLayout {
     using Index = pybind11::ssize_t;
     enum Kind { Translation, FixedRotation, Revolute, Prismatic };
     struct Link {
@@ -23,10 +23,6 @@ class JointTree {
     std::vector<Index> roots_;
     std::vector<Link> links_;
     Index n_ = 0, coordinates_ = 0;
-
-    // One row per frame: position, quaternion, angular velocity, linear and
-    // angular bias accelerations, then two row-major 3 x n Jacobians.
-    static constexpr Index Q = 3, Omega = 7, Bias = 10, Alpha = 13, Jacobians = 16;
 
     static void add(double *dst, Vec3 value, Index stride = 1) {
         for (int i = 0; i < 3; ++i)

@@ -125,21 +125,14 @@ class Motion:
         return Motion(self.position, _product(self.quaternion, delta), self.linear,
                       angular, omega, self.acceleration, alpha)
 
-    def add_inertia(self, matrix, rhs, bodies, gravity, cpp=None):
+    def add_inertia(self, matrix, rhs, bodies, gravity):
         # Transform the velocity Jacobian and bias to the local frame of the
         # Newton-Euler equations. The accelerations are inertial derivatives.
-        if cpp is None:
-            jac, bias, w, g = _body_frame(self.quaternion, self.linear, self.angular, self.omega,
-                                         self.acceleration, self.alpha, gravity)
-        else:
-            jac, bias, w, g = cpp.body_frame(_rotation(self.quaternion).T, self.linear, self.angular,
-                                              self.acceleration, self.alpha, self.omega, gravity)
+        jac, bias, w, g = _body_frame(self.quaternion, self.linear, self.angular, self.omega,
+                                     self.acceleration, self.alpha, gravity)
         for inertia, force in bodies:
             load = force(w[0], w[1], w[2], g[0], g[1], g[2])
-            if cpp is None:
-                _project_inertia(matrix, rhs, inertia, jac, bias, np.asarray(load))
-            else:
-                matrix[:], rhs[:] = cpp.inertia(matrix, rhs, inertia, jac, bias, load)
+            _project_inertia(matrix, rhs, inertia, jac, bias, np.asarray(load))
 
 
 @_kernel

@@ -87,7 +87,8 @@ class _Source:
             # All mechanisms share these implementations. Joint connectivity,
             # contact shapes and parameters are data supplied at initialization.
             includes += '#include "cpp_kinematics.hpp"\n#include "cpp_contact.hpp"\n'
-            bindings = "    pm::bind_kinematics(m);\n    pm::bind_contact(m);\n"
+            includes += '#include "cpp_dynamics.hpp"\n'
+            bindings = "    pm::bind_kinematics(m);\n    pm::bind_contact(m);\n    pm::bind_dynamics(m);\n"
         sources["main.cpp"] = (
             '// Structural templates only. Coefficients are supplied at each evaluation.\n'
             '#include "cpp_rk4.hpp"\n' + includes +
@@ -124,22 +125,6 @@ def _motion(source, system, coupling, response):
     n = system.n
     rank = system.rank if system.cuts else 0
     mass = _mass_mask(system)
-    # The same kernel handles each moving body. Zero coefficients shared by
-    # all local Newton-Euler matrices can be excluded even as bodies rotate.
-    inertias = [a != 0 for bodies in system.inertias.values() for a, _ in bodies]
-    if inertias:
-        source.function("body_frame", dict(r=(3, 3), v=(3, n), w=(3, n), a=(3, 1),
-                                           alpha=(3, 1), omega=(3, 1), g=(3, 1)),
-                        "pybind11::make_tuple(pm::to_numpy(concatenate_vertically(r * v, r * w)), "
-                        "pm::to_numpy(concatenate_vertically(r * a, r * alpha), true), "
-                        "pm::to_numpy(r * omega, true), pm::to_numpy(r * g, true))")
-        source.function("inertia", dict(m=mass, b=(n, 1), i=np.logical_or.reduce(inertias),
-                                        j=(6, n), bias=(6, 1), load=(6, 1)),
-                        "pybind11::make_tuple(pm::to_numpy(m + j.transpose() * i * j), "
-                        "pm::to_numpy(b + j.transpose() * (load - i * bias), true))")
-    if any(frame.sources for frame in system.frames.values()):
-        source.function("load", dict(b=(n, 1), v=(3, n), w=(3, n), f=(3, 1), t=(3, 1)),
-                        "pm::to_numpy(b + (v.transpose() * f + w.transpose() * t), true)")
     if system.contacts:
         # The number of active points can change. Each point still uses two
         # 3 x n Jacobians and a skew-symmetric lever-arm matrix per body.

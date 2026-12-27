@@ -86,7 +86,7 @@ def test_one_call_for_many_blocks_and_pairs_preserves_moments(module):
     second = contact.Contact("Second", dict(first.parameters, k=200, c=40), [(body, ground, -sign)])
     system.contacts.append(second)
     expected = evaluate(system)
-    cpp = SimpleNamespace(prepare_contacts=module.prepare_contacts, JointTree=module.JointTree)
+    cpp = SimpleNamespace(**vars(module))
     system.bind_cpp(cpp)
     nodes, keys, apply = cpp.contact_batch
     run = Mock(wraps=apply)

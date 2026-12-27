@@ -3,8 +3,8 @@
 Run from the updated checkout, for example:
     python bin/benchmark_examples.py --before ../before box_drop four_bar > timings.csv
 
-Omit the Example names to measure the whole gallery. Both checkouts need the
-C++ dependencies. Each mode starts a fresh interpreter with its own project.
+Omit the Example names to measure the whole gallery. Use --cpp-only to compare
+the two C++ versions. Each mode starts a fresh interpreter with its own project.
 """
 
 import argparse
@@ -53,6 +53,7 @@ def measure(name, mode, folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--before", type=Path, required=True, help="baseline source checkout")
+    parser.add_argument("--cpp-only", action="store_true", help="skip normal and Numba runs")
     parser.add_argument("examples", nargs="*", help="Example identifiers such as box_drop")
     args = parser.parse_args()
     examples = ROOT / "src/python_modelica/examples"
@@ -64,10 +65,11 @@ def main():
     env = dict(os.environ, OPENBLAS_NUM_THREADS="1", NUMBA_NUM_THREADS="1", OMP_NUM_THREADS="1",
                MKL_NUM_THREADS="1", BLIS_NUM_THREADS="1", PYTHON_MODELICA_PARALLEL="0")
     output = csv.writer(sys.stdout, lineterminator="\n")
-    output.writerow(["sample", *MODES, "cpp_speedup", *(f"{m}_{i}" for m in MODES for i in (1, 2, 3))])
+    modes = ("cpp_before", "cpp_after") if args.cpp_only else MODES
+    output.writerow(["sample", *modes, "cpp_speedup", *(f"{m}_{i}" for m in modes for i in (1, 2, 3))])
     for name in args.examples or sorted(names):
         trials = {}
-        for mode in MODES:
+        for mode in modes:
             print(name, mode, file=sys.stderr, flush=True)
             env["PYTHON_MODELICA_NUMBA"] = "1" if mode == "numba" else "0"
             with TemporaryDirectory() as temp:
@@ -76,8 +78,9 @@ def main():
                                cwd=ROOT if mode == "cpp_after" else args.before, env=env,
                                stdout=sys.stderr, check=True)
                 trials[mode] = json.loads((folder / "timings.json").read_bytes())
-        middle = [median(trials[m]) for m in MODES]
-        output.writerow([name, *middle, middle[2] / middle[3], *(t for m in MODES for t in trials[m])])
+        middle = {m: median(trials[m]) for m in modes}
+        speedup = middle["cpp_before"] / middle["cpp_after"]
+        output.writerow([name, *middle.values(), speedup, *(t for m in modes for t in trials[m])])
         sys.stdout.flush()
 
 

@@ -4,6 +4,12 @@
 
 namespace pm::spatial {
 
+// Frame row shared by kinematics and dynamics. The two Jacobians after
+// the fixed fields are row-major 3 x n arrays.
+struct FrameLayout {
+    static constexpr int Q = 3, Omega = 7, Bias = 10, Alpha = 13, Jacobians = 16;
+};
+
 using Vec3 = std::array<double, 3>;
 using Quat = std::array<double, 4>; // Scalar first, local to world.
 using Rotation = std::array<Vec3, 3>; // Columns are local axes in world coordinates.

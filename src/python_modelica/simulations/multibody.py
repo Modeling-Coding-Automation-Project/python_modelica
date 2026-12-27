@@ -10,7 +10,7 @@ from ..blocks.multibody import POSE, QUATERNION, Quaternion, quaternion
 from ..i18n import tr
 from .contact import contact_pairs, evaluate_contacts, pack_contacts, step_limit
 from .joints import ANGULAR, FIELDS, Joint
-from .kinematics import joint_tree
+from .kinematics import frame_data, joint_tree
 from .multibody_sensor import record_sensors
 from .settings import ADAPTIVE_SOLVERS, SimulationSettings
 from .simulator import INTEGRATORS, AdaptiveIntegrator
@@ -265,6 +265,22 @@ class MultibodySystem:
         self.cpp = module
         self._tree_motions = joint_tree(self.frames, self.roots, self.order, self.state.bases,
                                         self.identity, cpp=module)
+        # JointTree emits its rows in traversal order. Keep a separate row
+        # for massless frames, which can still carry external loads.
+        nodes = [*self.roots, *(joint.child for joint in self.order)]
+        self._frame_rows = rows = {node: i for i, node in enumerate(nodes)}
+        bodies = []
+        for node, coefficients in self.inertias.items():
+            for body, (inertia, _) in zip(self.frames[node].bodies, coefficients, strict=True):
+                p = body["parameters"]
+                center = tuple(p["r_CM_" + axis] for axis in "xyz")
+                tensor = tuple(p["I_" + key] for key in ("11", "22", "33", "21", "31", "32"))
+                bodies.append((rows[node], inertia, center, tensor))
+        springs = [(j.coordinates.start, j.speeds.start, j.kind == "Spherical", j.stiffness, j.damping)
+                   for j in self.loaded_joints]
+        propellers = [(rows[j.a], rows[j.b], j.speeds.start, j.n, j.thrust_gain, j.drag_gain)
+                      for j in self.propellers]
+        module.assembly = module.prepare_assembly(self.n, self.state.split, len(nodes), bodies, springs, propellers)
         if self.contacts:
             module.contact_batch = pack_contacts(self.contacts, module)
 
@@ -288,10 +304,30 @@ class MultibodySystem:
             poses[joint.child] = joint.follow(poses[joint.parent], y, u)
         return poses
 
-    def _mass(self, poses):
+    def _mass(self, poses, loads=None, y=None):
+        if self.cpp is not None:
+            rows = self._frame_rows
+            applied = [(rows[node], *pair) for node, pair in loads.items()] if loads else ()
+            return self.cpp.assembly(frame_data(poses, rows, self.n), self.gravity, applied, y)
         mass, rhs = np.zeros((self.n, self.n)), np.zeros(self.n)
         for node, bodies in self.inertias.items():
-            poses[node].add_inertia(mass, rhs, bodies, self.gravity, self.cpp)
+            poses[node].add_inertia(mass, rhs, bodies, self.gravity)
+        if y is None:  # Velocity projection needs only the body contributions.
+            return mass, rhs
+        u = y[self.state.split:]
+        for node, (force, torque) in loads.items():
+            motion = poses[node]
+            rhs += motion.linear.T @ force + motion.angular.T @ torque
+        for joint in self.loaded_joints:
+            rhs[joint.speeds] += joint.effort(y[joint.coordinates], u[joint.speeds])
+        for joint in self.propellers:
+            # Apply the external wrench at the moving hub. Its spatial Jacobian
+            # includes the arm moment and reflects drag back to the motor shaft.
+            hub = poses[joint.b]
+            axis = _rotation(poses[joint.a].quaternion) @ joint.n
+            speed = u[joint.speeds.start]
+            thrust, drag = joint.propeller_load(speed)
+            rhs += (hub.linear.T @ axis) * thrust - (hub.angular.T @ axis) * copysign(drag, speed)
         return mass, rhs
 
     def _constraints(self, poses, u, *, rhs=None, dt=0.):
@@ -449,23 +485,7 @@ class MultibodySystem:
         """Assemble M a = rhs and any independent loop acceleration constraints."""
         poses = self.motions(y)
         u = y[self.state.split:]
-        mass, rhs = self._mass(poses)
-        for node, (force, torque) in loads.items():
-            motion = poses[node]
-            if self.cpp is None:
-                rhs += motion.linear.T @ force + motion.angular.T @ torque
-            else:
-                rhs = self.cpp.load(rhs, motion.linear, motion.angular, force, torque)
-        for joint in self.loaded_joints:
-            rhs[joint.speeds] += joint.effort(y[joint.coordinates], u[joint.speeds])
-        for joint in self.propellers:
-            # Apply the external wrench at the moving hub. Its spatial Jacobian
-            # includes the arm moment and reflects drag back to the motor shaft.
-            hub = poses[joint.b]
-            axis = _rotation(poses[joint.a].quaternion) @ joint.n
-            speed = u[joint.speeds.start]
-            thrust, drag = joint.propeller_load(speed)
-            rhs += (hub.linear.T @ axis) * thrust - (hub.angular.T @ axis) * copysign(drag, speed)
+        mass, rhs = self._mass(poses, loads, y)
         evaluate_contacts(self.contacts, poses, u, rhs, cpp=self.cpp)
         if self.cuts:
             _, jac, bias = self._constraints(poses, u, rhs=rhs, dt=dt)
