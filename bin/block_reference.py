@@ -215,6 +215,8 @@ def parameters(block):
 
 
 def signal_label(kind, key, unit):
+    if kind == "FixedWingForce":
+        return messages()["editor.controller.wing." + key]["ja"]
     if kind == "FrictionClutch" and key in ("S", "M"):
         return messages()["editor.controller." + ("slipSpeed" if key == "S" else "clutchState")]["ja"]
     if kind == "TorqueConverter" and key in ("wI", "wT"):
@@ -262,7 +264,7 @@ def signals(block):
     kind = block["type"]
     if kind in ("Port", "Subsystem"):
         return ""
-    initial = {} if kind == "ContactForce" else block["initial"]
+    initial = {} if kind in ("ContactForce", "FixedWingForce") else block["initial"]
     rows, intermediate, logged = [], [], set()
     for signal in recorded_signals([{"name": kind, "type": kind}]):
         key = signal["quantity"]

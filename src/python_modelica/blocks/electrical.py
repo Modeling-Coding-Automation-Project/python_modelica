@@ -598,8 +598,8 @@ def _validate_controller(block):
             allowed = parameters
         elif kind in power.MEASUREMENTS:
             allowed = {"V", "f", "phase"} if kind == power.SOURCE and not block["parameters"]["steadyState"] else set()
-        elif "multibody" in COMPONENTS[kind]["pinDomains"].values() and kind not in ("WorldForce", "WorldTorque"):
-            allowed = set()
+        elif "multibody" in COMPONENTS[kind]["pinDomains"].values():
+            allowed = set(multibody.LOAD_FIELDS.get(kind, ()))
         else:
             allowed = parameters - _DELAY_KEYS
             if alias:

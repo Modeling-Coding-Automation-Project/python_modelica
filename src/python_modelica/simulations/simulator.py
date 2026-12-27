@@ -11,7 +11,7 @@ import os
 
 import numpy as np
 
-from ..blocks.multibody import QUATERNION, signal_keys
+from ..blocks.multibody import LOAD_FIELDS, QUATERNION, signal_keys
 from ..i18n import tr
 from .brakes import advance_braked
 from .phasors import format_phasor
@@ -222,7 +222,7 @@ class PhysicalSimulator:
             self._coupling = (SampledMotion(self._mechanism, names, drives, self, table)
                               if drives else CoupledMotion(self._mechanism, names))
         self._loads = tuple(f"{p['name']}_{key}" for p in parts
-                            if p["type"] in ("WorldForce", "WorldTorque") for key in p["parameters"])
+                            for key in LOAD_FIELDS.get(p["type"], ()))
         for part in parts:
             if QUATERNION[0] in part["initial"] and not hasattr(type(self), part["name"] + "_qw"):
                 self._bind_quaternion(part["name"])

@@ -369,6 +369,8 @@ function signals(type: Kind) {
     [key, key, key === 'flux' ? 'Wb' : key.startsWith('v') ? 'V' : 'A']);
   if (type === 'ContactForce') return ['gap', 'fn', 'ft', 'fx', 'fy', 'fz']
     .map(key => [key, key, key === 'gap' ? 'm' : 'N']);
+  if (type === 'FixedWingForce') return Object.keys(initial)
+    .map(key => [key, signalLabel(type, key), key === 'speed' ? 'm/s' : key === 'alpha' ? 'rad' : 'N']);
   if (type === 'Body' || type === 'Spherical') {
     const vectors = type === 'Body' ? bodyVectors : sphericalVectors;
     // The four initial components form a single controller argument and port.
@@ -471,6 +473,11 @@ function multibodyFields(b: Block) {
   if (b.type === 'ContactForce') {
     return section('editor.mb.contactLaw', entry.parameters.map(param => scalar(param.name)).join('')
       + note('frictionHint') + note('contactHint'));
+  }
+  if (b.type === 'FixedWingForce') {
+    return section('editor.parameters', scalar('S') + scalar('incidence') + scalar('rho')
+      + vector('editor.mb.wind', 'm/s', ['windX', 'windY', 'windZ']) + note('wingHint'))
+      + section('editor.mb.aerodynamics', ['CL0', 'CLalpha', 'CLmax', 'CD0', 'k'].map(scalar).join(''));
   }
   if (b.type === 'FixedRotation' || b.type === 'FixedTranslation') {
     const fields = b.type === 'FixedTranslation'
@@ -732,7 +739,7 @@ function controllerFields(b: Block) {
           .filter(p => activeParameter(b, p.name) || b.controller?.read?.includes(p.name)
             || b.controller?.write?.includes(p.name))
           .map(p => row(p.name, parameterLabel(b.type, p.name),
-            !readOnly && !readOnlyParameters.includes(p.name))).join('')}
+            b.type === 'FixedWingForce' ? p.name === 'incidence' : !readOnly && !readOnlyParameters.includes(p.name))).join('')}
         ${outputs.map(([key, label]) => row(key, caption('editor.controller.' + label),
           key === alias)).join('')}
       </tbody>

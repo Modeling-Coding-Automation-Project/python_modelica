@@ -435,11 +435,11 @@ export function renderer(canvas: HTMLCanvasElement) {
 }
 
 export const lightMarkers = {
-  axes: ['#d43c41', '#03804b', '#2d63d8'], WorldForce: '#007c78', WorldTorque: '#b74f0a',
+  axes: ['#d43c41', '#03804b', '#2d63d8'], WorldForce: '#007c78', WorldTorque: '#b74f0a', FixedWingForce: '#7340b3',
   accent: '#2459dc', ink: '#20375b', backdrop: 'white',
 };
 export const darkMarkers = {
-  axes: ['#ff858a', '#67dfac', '#82adff'], WorldForce: '#59d7cc', WorldTorque: '#feb578',
+  axes: ['#ff858a', '#67dfac', '#82adff'], WorldForce: '#59d7cc', WorldTorque: '#feb578', FixedWingForce: '#c59aff',
   accent: '#82adff', ink: '#e4ebf6', backdrop: '#101725',
 };
 export const markerColors = () => isDark() ? darkMarkers : lightMarkers;

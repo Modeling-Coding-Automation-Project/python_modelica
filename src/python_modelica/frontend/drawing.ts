@@ -113,6 +113,7 @@ function valueLabel(b: { type: Kind; parameters: Record<string, number> }) {
   if (b.type === 'IdealDiode' || b.type === 'IdealOpAmp') return labels[b.type];
   if (b.type === 'RadiativeHeatTransfer') return 'ε = ' + b.parameters.epsilon;
   if (b.type === 'Body') return b.parameters.m + ' kg';
+  if (b.type === 'FixedWingForce') return 'S = ' + b.parameters.S + ' m²';
   if (b.type === 'ContactForce') return 'k = ' + b.parameters.k + ' N/m';
   if (b.type === 'FixedRotation') return degrees(b.parameters.angle) + ' deg';
   if (b.type === 'FixedTranslation' || b.type === 'Spherical') {

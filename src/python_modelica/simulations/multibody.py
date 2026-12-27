@@ -6,7 +6,7 @@ from math import copysign
 
 import numpy as np
 
-from ..blocks.multibody import POSE, QUATERNION, Quaternion, quaternion
+from ..blocks.multibody import POSE, QUATERNION, VARIABLES, Quaternion, quaternion
 from ..i18n import tr
 from .contact import contact_pairs, evaluate_contacts, pack_contacts, step_limit
 from .joints import ANGULAR, FIELDS, Joint
@@ -15,8 +15,16 @@ from .multibody_sensor import record_sensors
 from .settings import ADAPTIVE_SOLVERS, SimulationSettings
 from .simulator import INTEGRATORS, AdaptiveIntegrator
 from .spatial import NUMBA_ENABLED, Motion, Relative, _axis_angle, _product, _rotation, _unit
+from .wing import wing_force
 
 _SPEED_FIELDS = ("vx", "vy", "vz", *ANGULAR)
+
+
+@dataclass
+class _WingLoads:
+    """Held commands and external wrenches for the current integration interval."""
+    world: dict
+    inputs: dict
 
 
 @dataclass
@@ -24,6 +32,7 @@ class _Frame:
     node: int
     bodies: list = field(default_factory=list)
     sources: list = field(default_factory=list)
+    wings: list = field(default_factory=list)
     fixed: tuple[np.ndarray, np.ndarray] | None = None  # world position and quaternion
 
     def anchor(self):
@@ -65,6 +74,8 @@ def _topology(parts):
             if node in anchors:
                 raise ValueError(tr("server.multibodyParents", name=part["name"]))
             anchors.add(node)
+        elif kind == "FixedWingForce":
+            frame.wings.append(part)
         elif kind in FIELDS:
             joints.append(Joint(part))
         else:
@@ -95,7 +106,7 @@ def _topology(parts):
             raise ValueError(tr("server.multibodyParents", name=joint.name))
     for node, frame in frames.items():
         if node not in children and node not in parents and frame.fixed is None and not frame.bodies:
-            raise ValueError(tr("server.multibodySource", name=frame.sources[0]["name"]))
+            raise ValueError(tr("server.multibodySource", name=(frame.sources or frame.wings)[0]["name"]))
     return frames, joints
 
 
@@ -218,6 +229,8 @@ class MultibodySystem:
         if self.sensors:
             parts = [part for part in parts if part["type"] != "MultiBodySensor"]
         self.frames, joints = _topology(parts)
+        self.wings = [part for part in parts if part["type"] == "FixedWingForce"]
+        self.last_inputs = {}
         # Preview needs the frame poses even while a contact pin is unwired.
         self.contacts = [] if preview else contact_pairs(parts)
         self.roots, self.order, self.cuts = _forest(self.frames, joints)
@@ -237,7 +250,6 @@ class MultibodySystem:
             self.sensor_pins = {part["name"]: part["pins"] for part in parts}
             self.sensor_anchors = {part["name"]: part["pins"]["frame_b"]
                                    for part in parts if part["type"] == "Fixed"}
-            self.sensor_inputs = {}
         # A rigid transform inherits its parent's mobility. World-fixed frames
         # have zero velocity Jacobians but still supply poses for contacts and output.
         moving = set(self.state.bases)
@@ -503,11 +515,25 @@ class MultibodySystem:
         except np.linalg.LinAlgError as exc:
             raise ValueError(tr("server.multibodySingular")) from exc
 
+    def loads(self, inputs):
+        world = {node: f.load(inputs) for node, f in self.frames.items() if f.sources}
+        # Unlike prescribed world forces, air loads depend on each RK stage.
+        return _WingLoads(world, inputs) if self.wings else world
+
     def dynamics(self, y, loads, dt=0.):
         """Assemble M a = rhs and any independent loop acceleration constraints."""
         poses = self.motions(y)
         u = y[self.state.split:]
+        commands = None
+        if isinstance(loads, _WingLoads):
+            loads, commands = loads.world, loads.inputs
         mass, rhs = self._mass(poses, loads, y)
+        for wing in self.wings:
+            pose = poses[wing["pins"]["frame_b"]]
+            angle = commands.get(wing["name"] + "_incidence") if commands else None
+            force = wing_force(wing["parameters"], pose, u, angle)[4:]
+            # The point's velocity Jacobian includes the moment arm about the CG.
+            rhs += pose.linear.T @ force
         evaluate_contacts(self.contacts, poses, u, rhs, cpp=self.cpp)
         if self.cuts:
             _, jac, bias = self._constraints(poses, u, rhs=rhs, dt=dt)
@@ -564,6 +590,12 @@ class MultibodySystem:
         for joint in self.propellers:
             thrust, drag = joint.propeller_load(u[joint.speeds.start])
             record(joint.name, ("D", "T", "Q"), (joint.diameter, thrust, drag))
+        for wing in self.wings:
+            name = wing["name"]
+            pose = poses[wing["pins"]["frame_b"]]
+            key = name + "_incidence"
+            angle = self.last_inputs.get(key) if simulator is None else getattr(simulator, key)
+            record(name, VARIABLES["FixedWingForce"], wing_force(wing["parameters"], pose, u, angle))
         if self.sensors:
             record_sensors(self, poses, u, simulator, record, names_only)
         evaluate_contacts(self.contacts, poses, u, None, output, cpp=self.cpp)
@@ -582,8 +614,8 @@ class MultibodySystem:
 
     def step(self, h, method, inputs, *, boundary=None):
         """Hold controller loads while updating reaction and contact forces at every stage."""
-        if self.sensors:
-            self.sensor_inputs = inputs.copy()  # Also used by standalone sample() calls.
+        if self.sensors or self.wings:
+            self.last_inputs = inputs.copy()  # Also used by standalone sample() calls.
         if not self.n:
             return
         try:
@@ -605,7 +637,7 @@ class MultibodySystem:
         if isinstance(method, str) and method in ADAPTIVE_SOLVERS:
             method = AdaptiveIntegrator(ADAPTIVE_SOLVERS[method], h,
                                         SimulationSettings.rtol, SimulationSettings.atol)
-        loads = {node: f.load(inputs) for node, f in self.frames.items() if f.sources}
+        loads = self.loads(inputs)
         integrate = method if callable(method) else INTEGRATORS[method]
         rates = self.rates if boundary is None else boundary.rates
         y = self.state.y

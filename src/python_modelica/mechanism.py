@@ -9,7 +9,7 @@ from flask import Blueprint, Response, request
 import numpy as np
 
 from .blocks.electrical import physical_blocks
-from .blocks.multibody import INTERFACES, JOINT_COEFFICIENTS, POSE, SHAPES, interface_joint, quaternion
+from .blocks.multibody import INTERFACES, JOINT_COEFFICIENTS, LOAD_FIELDS, POSE, SHAPES, interface_joint, quaternion
 from .blocks.physical import mechanical_plan, physical_parts
 from .editor import EditorBridge, TabChannel, event_response
 from .i18n import tr
@@ -21,8 +21,10 @@ from .simulations.multibody import MultibodySystem
 from .simulations.results import CHUNK_SAMPLES, _diagram_version, _metadata, _SeriesCache
 from .simulations.settings import DEFAULT_GRAVITY
 from .simulations.spatial import _rotation
+from .simulations.wing import wing_force
 
-_SOURCE_FIELDS = {"WorldForce": ("fx", "fy", "fz"), "WorldTorque": ("tx", "ty", "tz")}
+# Display the resulting air load, not the wing's incidence command.
+_SOURCE_FIELDS = {**LOAD_FIELDS, "FixedWingForce": LOAD_FIELDS["WorldForce"]}
 
 
 def _proxies(spatial, bodies, poses):
@@ -87,7 +89,10 @@ def _preview(data, diagram, meshes):
                         quaternion=pose.quaternion.tolist())
             if kind in _SOURCE_FIELDS:
                 # Loads are resolved in world coordinates even on a rotating frame.
-                item["vector"] = [p[key] for key in _SOURCE_FIELDS[kind]]
+                if kind == "FixedWingForce":
+                    item["vector"] = list(wing_force(p, pose, system.state.y[system.state.split:])[-3:])
+                else:
+                    item["vector"] = [p[key] for key in _SOURCE_FIELDS[kind]]
                 data["sources"].append(item)
             else:
                 data["joints"].append(item)
@@ -120,6 +125,7 @@ def _frame_tracks(system, parts, bodies, columns, count):
     """Locate joint and load frames even when traversing in reverse or closing a loop."""
     by_name = {j.name: j.b for j in system.order + system.cuts}
     by_name.update((p["name"], node) for node, frame in system.frames.items() for p in frame.sources)
+    by_name.update((p["name"], p["pins"]["frame_b"]) for p in system.wings)
     nodes = [by_name[part["name"]] for part in parts]
     # A part sharing its frame with a body already has an exact pose track.
     if all(system.frames[node].bodies for node in nodes):
@@ -145,10 +151,14 @@ def _frame_tracks(system, parts, bodies, columns, count):
 
 def _playback(data, system, diagram, file, result, cache, *, binary=False):
     bodies, joints, sources = data["bodies"], data["joints"], data["sources"]
-    writes = {b["name"]: b.get("controller", {}).get("write", [])
-              for b in physical_blocks(diagram) if b["type"] in _SOURCE_FIELDS}
+    recorded = {b["name"]: b.get("controller", {}).get("write", [])
+                for b in physical_blocks(diagram) if b["type"] in _SOURCE_FIELDS}
+    # The wing reports the resultant force even with a fixed incidence angle.
+    for source in sources:
+        if source["type"] == "FixedWingForce":
+            recorded[source["name"]] = _SOURCE_FIELDS[source["type"]]
     keys = {f"{b['name']}_{k}" for b in bodies for k in POSE}
-    keys.update(f"{name}_{k}" for name, fields in writes.items() for k in fields)
+    keys.update(f"{name}_{k}" for name, fields in recorded.items() for k in fields)
     if joints or sources:
         keys.update(f"{j.name}_{k}" for j in system.order for k in j.qkeys)
     time = cache.get(file, result, keys, "time")
@@ -165,7 +175,7 @@ def _playback(data, system, diagram, file, result, cache, *, binary=False):
     markers = _frame_tracks(system, joints + sources, tracks, columns, len(indices)) if joints or sources else []
     loads = []
     for source in sources:
-        fields = writes[source["name"]]
+        fields = recorded[source["name"]]
         # Unwritten components keep their configured values at every sample.
         vectors = np.broadcast_to(source["vector"], (len(indices), 3))
         if fields:
@@ -182,7 +192,7 @@ def _playback(data, system, diagram, file, result, cache, *, binary=False):
     data["frames"] = [track.ravel().tolist() for track in tracks.values()]
     data["jointFrames"] = [track.ravel().tolist() for track in markers[:len(joints)]]
     data["sourceFrames"] = [track.ravel().tolist() for track in markers[len(joints):]]
-    data["sourceVectors"] = [v.ravel().tolist() if writes[s["name"]] else []
+    data["sourceVectors"] = [v.ravel().tolist() if recorded[s["name"]] else []
                              for s, v in zip(sources, loads, strict=True)]
 
 

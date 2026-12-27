@@ -12,7 +12,7 @@
 - [熱液体の流れと熱輸送](guides/thermal-liquid.md) — 液体と濃度の選択、温度による物性の変化、温水によるタンクの加熱、[遠心力ガバナー](guides/thermal-liquid.md#遠心力ガバナー)
 - [二相流体の作動流体と蒸発](guides/two-phase-fluid.md) — 冷媒の選び方、使用できる圧力範囲、水と R134a の加熱例、[地中熱源ヒートポンプ](guides/two-phase-fluid.md#地中熱源ヒートポンプ)、[火力発電](guides/two-phase-fluid.md#火力発電)
 - [並進運動と回転運動](guides/mechanics.md) — 質量と回転慣性を駆動するモデルの組み方、端子の向き、[摩擦クラッチとトルクコンバーター](guides/mechanics.md#動力伝達)、摩擦と接触
-- [マルチボディと機構ビューア](guides/multibody.md) — 剛体の配置、ジョイント、閉ループ、接触力、カメラ操作と再生
+- [マルチボディと機構ビューア](guides/multibody.md) — 剛体の配置、ジョイント、閉ループ、接触力、固定翼力、カメラ操作と再生
 - [Python でコントローラを実装する](guides/controller.md) — Read・Write、制御周期、`Controller.step()` の記述例と更新方法
 - [計算結果の可視化](guides/viewer.md) — 各ドメインの波形、2点計測、HTML・CSV・PNG の書き出し
 
@@ -27,6 +27,8 @@
 | [台車とアーム](guides/multibody.json) | 並進ジョイントと回転ジョイントをつないだ運動 |
 | [四節リンク](../src/python_modelica/examples/four_bar.json) | 2 つの固定点を結ぶ閉ループの運動 |
 | [球の落下と反発](guides/contact.json) | 床との隙間、接触時の法線力と反発高さ |
+
+[戦闘機の飛行制御](guides/multibody.md#戦闘機の飛行制御)は **Example → マルチボディ** から開くと、保存時に 3D モデルもプロジェクトにコピーされます。
 
 ## リファレンス
 

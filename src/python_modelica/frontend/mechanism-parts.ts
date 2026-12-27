@@ -21,7 +21,7 @@ const format = (n: number) => Math.abs(n) >= 1e5 || (n !== 0 && Math.abs(n) < 0.
 
 function symbol(part: Part) {
   if ('vector' in part) {
-    const glyph = part.type === 'WorldForce' ? 'up' : 'rotate';
+    const glyph = part.type === 'WorldTorque' ? 'rotate' : 'up';
     const color = `light-dark(${lightMarkers[part.type]}, ${darkMarkers[part.type]})`;
     return `<i class="source-symbol" style="color:${color}">${icon(glyph)}</i>`;
   }
@@ -60,7 +60,7 @@ function details(part: Part, current: boolean) {
   const description = 'size' in part
     ? part.size.map(n => part.shape === 'import' ? +n.toPrecision(5) : n).join(' × ') + ' m' : 'frame_b';
   const source = 'vector' in part;
-  const quantity = source ? (part.type === 'WorldForce' ? 'mechanism.force' : 'mechanism.torque') : 'mechanism.quaternion';
+  const quantity = source ? (part.type === 'WorldTorque' ? 'mechanism.torque' : 'mechanism.force') : 'mechanism.quaternion';
   return `<article class="part-pose" ${current ? 'id="pose" aria-current="true"' : ''}>
     <div>${symbol(part)}<strong title="${name}">${name.replaceAll('.', '.<wbr>')}</strong><span class="dimensions">${description}</span></div>
     <div>${label(source ? 'mechanism.applicationPoint' : 'mechanism.position')}<small>XYZ</small></div>
@@ -205,7 +205,7 @@ export class PartsPane {
       if (!fields) continue;
       fields.position.textContent = pose.position.map(format).join(', ') + ' m';
       fields.value.textContent = 'vector' in pose
-        ? pose.vector.map(format).join(', ') + (pose.type === 'WorldForce' ? ' N' : ' N·m')
+        ? pose.vector.map(format).join(', ') + (pose.type === 'WorldTorque' ? ' N·m' : ' N')
         : pose.quaternion.map(format).join(', ');
     }
   }

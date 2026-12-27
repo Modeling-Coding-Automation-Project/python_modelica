@@ -34,6 +34,13 @@ VARIABLES = {
     "FixedTranslation": {}, "FixedRotation": {},
     "ContactForce": {"gap": "m", "fn": "N", "ft": "N", "fx": "N", "fy": "N", "fz": "N"},
     "WorldForce": {}, "WorldTorque": {},
+    "FixedWingForce": {"speed": "m/s", "alpha": "rad", "lift": "N", "drag": "N", "fx": "N", "fy": "N", "fz": "N"},
+}
+
+# Controller inputs held between communication instants.
+LOAD_FIELDS = {
+    "WorldForce": ("fx", "fy", "fz"), "WorldTorque": ("tx", "ty", "tz"),
+    "FixedWingForce": ("incidence",),
 }
 
 # Parameter suffixes in generalized speed order. Repeated suffixes share a
@@ -104,6 +111,12 @@ def components(component):
     yield component("MultiBody.Sources", "PropellerForce", "PropellerForce", *_axis(),
                     ("CT", "", 0.1), ("CQ", "", 0.01, "nonnegative"),
                     ("rho", "kg/m³", 1.225, "nonnegative"), measurements=PROPELLER_MEASUREMENTS)
+    yield component("MultiBody.Sources", "FixedWingForce", "FixedWingForce",
+                    ("S", "m²", 1, "positive"), ("rho", "kg/m³", 1.225, "nonnegative"),
+                    ("incidence", "rad", 0), ("CL0", "", 0), ("CLalpha", "1/rad", 5, "nonnegative"),
+                    ("CLmax", "", 1.4, "positive"), ("CD0", "", .02, "nonnegative"),
+                    ("k", "", .06, "nonnegative"), *(("wind" + a, "m/s", 0) for a in "XYZ"),
+                    pins=("frame_b",))
     frames = ("frame_a", "frame_b")
     for kind, axes in (
         ("Prismatic", _axis("x")), ("Revolute", _axis()), ("Cylindrical", _axis()),

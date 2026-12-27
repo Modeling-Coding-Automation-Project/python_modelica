@@ -338,6 +338,38 @@ def test_force_and_torque_share_a_rotating_offset_without_rotating_the_loads(tmp
     np.testing.assert_array_equal(np.frombuffer(raw.data, dtype="<f8"), expected.ravel())
 
 
+@pytest.mark.parametrize("controlled", [False, True])
+def test_fixed_wing_marker_tracks_air_load_at_the_mount(tmp_path, controlled):
+    data = circuit("Body1", "FixedTranslation1", "FixedWingForce1", wires=[
+        ("Body1.frame_a", "FixedTranslation1.frame_a"), ("FixedTranslation1.frame_b", "FixedWingForce1.frame_b"),
+    ])
+    data["settings"].update(time_step=.001, end_time=.004)
+    body, mount, wing = data["blocks"]
+    body["initial"] = dict(vx=10)
+    mount["parameters"]["offset_x"] = 1
+    wing["parameters"].update(S=2, rho=1, CL0=0, CLalpha=4, CLmax=1, CD0=.02, k=0, incidence=.1)
+    if controlled:
+        wing["controller"] = {"write": ["incidence"]}
+        data["controller_code"] = "FixedWingForce1_incidence = 0.1 - 5 * time"
+    store = ProjectStore(tmp_path)
+    store.create("", "wing", data)
+    client = create_mechanism_app(store, build=False).test_client()
+    source, = client.get("/api/mechanism").json["sources"]
+    assert source["type"] == "FixedWingForce"
+    assert_allclose(source["position"], [1, 0, 0])
+    assert_allclose(source["vector"], [-2, 0, 40])
+    result = runner.run(tmp_path / "wing")
+    scene = client.get("/api/mechanism").json
+    forces = np.column_stack([result.variables["FixedWingForce1_f" + a] for a in "xyz"])
+    assert np.ptp(forces[:, 2]) > 1
+    assert_allclose(scene["sourceVectors"][0], forces.ravel())
+    raw = client.get("/api/mechanism/playback", query_string=dict(
+        path="wing", revision=scene["revision"], offset=0))
+    samples = np.frombuffer(raw.data, dtype="<f8").reshape(len(result.time), -1)
+    assert_allclose(samples[:, -3:], forces)
+    assert_allclose(samples[:, -10:-3], np.reshape(scene["sourceFrames"][0], (-1, 7)))
+
+
 def test_body_mounted_sources_use_recorded_writes_and_keep_constant_components(tmp_path):
     data = circuit("Body1", "WorldTorque1", "WorldForce1", wires=[
         ("Body1.frame_a", "WorldForce1.frame_b"), ("Body1.frame_a", "WorldTorque1.frame_b"),

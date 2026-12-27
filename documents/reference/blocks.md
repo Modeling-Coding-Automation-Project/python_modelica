@@ -179,6 +179,7 @@
 - [力源（World Force）](blocks/MultiBody/Sources/WorldForce.md)
 - [トルク源（World Torque）](blocks/MultiBody/Sources/WorldTorque.md)
 - [プロペラ力（Propeller Force）](blocks/MultiBody/Sources/PropellerForce.md)
+- [固定翼力（Fixed Wing Force）](blocks/MultiBody/Sources/FixedWingForce.md)
 
 ### ジョイント
 

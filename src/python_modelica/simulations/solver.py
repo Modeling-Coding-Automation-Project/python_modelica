@@ -33,7 +33,7 @@ from ..blocks.igbt import fet_gaps, igbt_current, semiconductor_gaps
 from ..blocks.liquid_flow import liquid_balance, liquid_flow, liquid_functions
 from ..blocks.liquid_symbolic import is_liquid_pressure, isolate_liquid
 from ..blocks.thyristor import thyristor_current, thyristor_gate, thyristor_rate
-from ..blocks.multibody import INTERFACES, VARIABLES as FRAME_VARIABLES, interface_joint
+from ..blocks.multibody import INTERFACES, LOAD_FIELDS, VARIABLES as FRAME_VARIABLES, interface_joint
 from ..blocks.physical import render_physical_module
 from ..blocks.radiation import radiation_temperatures
 from ..blocks.radiation_symbolic import _RadiationTemperatures, isolate_radiation
@@ -836,9 +836,8 @@ def _solve_coupled(parameters, settings, method, ports, motors, compiled, logged
                 setattr(self, name, float(value))
             parts = _multibody_parts(parameters)
             for part in parts:
-                if part["type"] in ("WorldForce", "WorldTorque"):
-                    for key, value in part["parameters"].items():
-                        setattr(self, part["name"] + "_" + key, value)
+                for key in LOAD_FIELDS.get(part["type"], ()):
+                    setattr(self, part["name"] + "_" + key, part["parameters"][key])
             multibody = dict(parts=parts, gravity=settings.gravity, method=method, coefficients=None) if parts else None
             super().__init__(settings.time_step, settings.end_time, multibody=multibody)
 
@@ -1240,7 +1239,7 @@ def _control_dependencies(controller, interface, outputs, network):
 
     # Frame loads enter the reaction and sensor calculations outside SymPy.
     loads = {f"{name}_{key}" for kind, name, key in controller.targets
-             if kind in ("WorldForce", "WorldTorque")}
+             if kind in LOAD_FIELDS}
     return tuple(sorted(dependencies(interface) | loads)), tuple(sorted(dependencies(outputs)))
 
 

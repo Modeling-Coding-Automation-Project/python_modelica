@@ -36,7 +36,7 @@ class CoupledMotion:
 
     def loads(self, simulator):
         commands = {key: getattr(simulator, key) for key in simulator._loads}
-        return {node: f.load(commands) for node, f in self.system.frames.items() if f.sources}
+        return self.system.loads(commands)
 
     def _assemble(self, simulator, time, state, motion):
         table = simulator._interface_data(time, state).reshape(len(self.names), -1)

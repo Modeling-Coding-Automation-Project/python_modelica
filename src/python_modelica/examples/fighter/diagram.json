@@ -1,0 +1,4234 @@
+{
+  "version": 1,
+  "settings": {
+    "time_step": 0.02,
+    "end_time": 70,
+    "solver": "rk4",
+    "gravity": 9.80665,
+    "controller_time_step": 0.02,
+    "simulation_mode": "cpp"
+  },
+  "camera": {
+    "target": [
+      -1.25,
+      -0.21,
+      598.93
+    ],
+    "distance": 17.5,
+    "yaw": 0.5,
+    "pitch": -0.68,
+    "followPosition": {
+      "name": "Airframe",
+      "offset": [
+        -13.765673372827317,
+        -6.733793841094214,
+        9.652577732204348
+      ]
+    }
+  },
+  "blocks": [
+    {
+      "id": "Airframe",
+      "name": "Airframe",
+      "type": "Body",
+      "x": 230,
+      "y": -160,
+      "rotation": 0,
+      "parameters": {
+        "m": 15999.961,
+        "r_CM_x": 2.9404255e-06,
+        "r_CM_y": 0.0,
+        "r_CM_z": 5.330537e-07,
+        "I_11": 34999.8283033909,
+        "I_22": 179999.4877335613,
+        "I_33": 204999.3868111547,
+        "I_21": 0.0,
+        "I_31": -0.03407577,
+        "I_32": 0.0,
+        "shape": 3,
+        "lengthX": 14.460000038146973,
+        "lengthY": 4.22346830368042,
+        "lengthZ": 2.2652809619903564,
+        "red": 83,
+        "green": 95,
+        "blue": 107
+      },
+      "mesh": "./Fighter_3D_model/Exports/01_Fuselage.fbx",
+      "initial": {
+        "z": 600,
+        "vx": 125,
+        "qw": 0.9995367617139421,
+        "qy": -0.030434552443005358
+      },
+      "controller": {
+        "read": [
+          "z",
+          "vx",
+          "vy",
+          "vz",
+          "q",
+          "wx",
+          "wy",
+          "wz"
+        ]
+      }
+    },
+    {
+      "id": "Geometry",
+      "name": "Geometry",
+      "type": "Subsystem",
+      "x": 230,
+      "y": 160,
+      "rotation": 0,
+      "parameters": {},
+      "width": 160,
+      "height": 90,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {
+            "id": "Geometry_A",
+            "name": "A",
+            "type": "Port",
+            "x": -1840,
+            "y": -1070,
+            "rotation": 180,
+            "parameters": {},
+            "domain": "multibody"
+          },
+          {
+            "id": "Geom_M2",
+            "name": "Mount02",
+            "type": "FixedTranslation",
+            "x": 300,
+            "y": -950,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": 5.246,
+              "offset_y": 0.0,
+              "offset_z": 0.498
+            }
+          },
+          {
+            "id": "Geom_B2",
+            "name": "Canopy",
+            "type": "Body",
+            "x": 540,
+            "y": -950,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -1.49781,
+              "r_CM_y": -0.0,
+              "r_CM_z": 0.44372,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 3.3311800956726074,
+              "lengthY": 1.2085962295532227,
+              "lengthZ": 1.087340384721756,
+              "red": 85,
+              "green": 81,
+              "blue": 77
+            },
+            "mesh": "./Fighter_3D_model/Exports/02_Canopy.fbx"
+          },
+          {
+            "id": "Geom_M3",
+            "name": "Mount03",
+            "type": "FixedTranslation",
+            "x": 300,
+            "y": -760,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -0.501708,
+              "offset_y": 1.4,
+              "offset_z": 0.113
+            }
+          },
+          {
+            "id": "Geom_B3",
+            "name": "Wing_L",
+            "type": "Body",
+            "x": 540,
+            "y": -760,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.55429,
+              "r_CM_y": 1.975,
+              "r_CM_z": 0.0,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 6.228000164031982,
+              "lengthY": 3.9500001299574024,
+              "lengthZ": 0.44249725341796875,
+              "red": 98,
+              "green": 107,
+              "blue": 118
+            },
+            "mesh": "./Fighter_3D_model/Exports/03_Wing_L.fbx"
+          },
+          {
+            "id": "Geom_M4",
+            "name": "Mount04",
+            "type": "FixedTranslation",
+            "x": 300,
+            "y": -570,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -0.501708,
+              "offset_y": -1.4,
+              "offset_z": 0.113
+            }
+          },
+          {
+            "id": "Geom_B4",
+            "name": "Wing_R",
+            "type": "Body",
+            "x": 540,
+            "y": -570,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.55429,
+              "r_CM_y": -1.975,
+              "r_CM_z": 0.0,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 6.228000164031982,
+              "lengthY": 3.9500002714605102,
+              "lengthZ": 0.44249725341796875,
+              "red": 95,
+              "green": 108,
+              "blue": 119
+            },
+            "mesh": "./Fighter_3D_model/Exports/04_Wing_R.fbx"
+          },
+          {
+            "id": "Geom_M5",
+            "name": "Mount05",
+            "type": "FixedTranslation",
+            "x": -1490,
+            "y": -960,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": 0.557571,
+              "offset_y": 2.0478,
+              "offset_z": 0.096272
+            }
+          },
+          {
+            "id": "Geom_B5",
+            "name": "LE_Flap_L",
+            "type": "Body",
+            "x": -960,
+            "y": -620,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.71468,
+              "r_CM_y": 1.51878,
+              "r_CM_z": -0.00364,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 3.1769235134124756,
+              "lengthY": 3.0375502104812226,
+              "lengthZ": 0.2777165025472641,
+              "red": 95,
+              "green": 109,
+              "blue": 123
+            },
+            "mesh": "./Fighter_3D_model/Exports/05_LE_Flap_L.fbx"
+          },
+          {
+            "id": "Geom_M6",
+            "name": "Mount06",
+            "type": "FixedTranslation",
+            "x": -610,
+            "y": -960,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": 0.557571,
+              "offset_y": -2.0478,
+              "offset_z": 0.096272
+            }
+          },
+          {
+            "id": "Geom_B6",
+            "name": "LE_Flap_R",
+            "type": "Body",
+            "x": -80,
+            "y": -620,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.71468,
+              "r_CM_y": -1.51878,
+              "r_CM_z": -0.00364,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 3.1769230365753174,
+              "lengthY": 3.03755076417859,
+              "lengthZ": 0.2777165025472641,
+              "red": 95,
+              "green": 109,
+              "blue": 123
+            },
+            "mesh": "./Fighter_3D_model/Exports/06_LE_Flap_R.fbx"
+          },
+          {
+            "id": "Geom_M7",
+            "name": "Mount07",
+            "type": "FixedTranslation",
+            "x": -1490,
+            "y": -450,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -2.515251,
+              "offset_y": 2.19395,
+              "offset_z": 0.092498
+            }
+          },
+          {
+            "id": "Geom_B7",
+            "name": "Flaperon_L",
+            "type": "Body",
+            "x": -960,
+            "y": -110,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.70535,
+              "r_CM_y": 1.44372,
+              "r_CM_z": -0.00358,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.3898720741271973,
+              "lengthY": 2.8874501021987413,
+              "lengthZ": 0.27656926214694977,
+              "red": 101,
+              "green": 115,
+              "blue": 128
+            },
+            "mesh": "./Fighter_3D_model/Exports/07_Flaperon_L.fbx"
+          },
+          {
+            "id": "Geom_M8",
+            "name": "Mount08",
+            "type": "FixedTranslation",
+            "x": -610,
+            "y": -450,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -2.515251,
+              "offset_y": -2.19395,
+              "offset_z": 0.092498
+            }
+          },
+          {
+            "id": "Geom_B8",
+            "name": "Flaperon_R",
+            "type": "Body",
+            "x": -80,
+            "y": -110,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.70535,
+              "r_CM_y": -1.44372,
+              "r_CM_z": -0.00358,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.3898720741271973,
+              "lengthY": 2.8874499788719437,
+              "lengthZ": 0.27656926214694977,
+              "red": 101,
+              "green": 115,
+              "blue": 128
+            },
+            "mesh": "./Fighter_3D_model/Exports/08_Flaperon_R.fbx"
+          },
+          {
+            "id": "Geom_M9",
+            "name": "Mount09",
+            "type": "FixedTranslation",
+            "x": 300,
+            "y": -380,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -1.203754,
+              "offset_y": 2.7351,
+              "offset_z": -0.088961
+            }
+          },
+          {
+            "id": "Geom_B9",
+            "name": "Roll_Port_L",
+            "type": "Body",
+            "x": 540,
+            "y": -380,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.0,
+              "r_CM_y": 0.0,
+              "r_CM_z": -0.0175,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 0.4620000720024109,
+              "lengthY": 0.46199989318847656,
+              "lengthZ": 0.07900000363588333,
+              "red": 80,
+              "green": 89,
+              "blue": 99
+            },
+            "mesh": "./Fighter_3D_model/Exports/09_Roll_Port_L.fbx"
+          },
+          {
+            "id": "Geom_M10",
+            "name": "Mount10",
+            "type": "FixedTranslation",
+            "x": 300,
+            "y": -190,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -1.203754,
+              "offset_y": -2.7351,
+              "offset_z": -0.088961
+            }
+          },
+          {
+            "id": "Geom_B10",
+            "name": "Roll_Port_R",
+            "type": "Body",
+            "x": 540,
+            "y": -190,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.0,
+              "r_CM_y": 0.0,
+              "r_CM_z": -0.0175,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 0.4620000720024109,
+              "lengthY": 0.46199989318847656,
+              "lengthZ": 0.07900000363588333,
+              "red": 80,
+              "green": 89,
+              "blue": 99
+            },
+            "mesh": "./Fighter_3D_model/Exports/10_Roll_Port_R.fbx"
+          },
+          {
+            "id": "Geom_M11",
+            "name": "Mount11",
+            "type": "FixedTranslation",
+            "x": -1490,
+            "y": 60,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -5.915062,
+              "offset_y": 1.382422,
+              "offset_z": -0.036904
+            }
+          },
+          {
+            "id": "Geom_B11",
+            "name": "Stabilator_L",
+            "type": "Body",
+            "x": -960,
+            "y": 400,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": 0.05806,
+              "r_CM_y": 0.86908,
+              "r_CM_z": -0.02073,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 3.7140002250671387,
+              "lengthY": 2.699000209569931,
+              "lengthZ": 0.34172776341438293,
+              "red": 92,
+              "green": 105,
+              "blue": 119
+            },
+            "mesh": "./Fighter_3D_model/Exports/11_Stabilator_L.fbx"
+          },
+          {
+            "id": "Geom_M12",
+            "name": "Mount12",
+            "type": "FixedTranslation",
+            "x": -610,
+            "y": 60,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -5.915062,
+              "offset_y": -1.382422,
+              "offset_z": -0.036904
+            }
+          },
+          {
+            "id": "Geom_B12",
+            "name": "Stabilator_R",
+            "type": "Body",
+            "x": -80,
+            "y": 400,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": 0.05806,
+              "r_CM_y": -0.86908,
+              "r_CM_z": -0.02073,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 3.7140002250671387,
+              "lengthY": 2.6990002393722534,
+              "lengthZ": 0.34172776341438293,
+              "red": 92,
+              "green": 105,
+              "blue": 119
+            },
+            "mesh": "./Fighter_3D_model/Exports/12_Stabilator_R.fbx"
+          },
+          {
+            "id": "Geom_M13",
+            "name": "Mount13",
+            "type": "FixedTranslation",
+            "x": 300,
+            "y": 0,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -4.032274,
+              "offset_y": 1.251337,
+              "offset_z": 0.216457
+            }
+          },
+          {
+            "id": "Geom_B13",
+            "name": "Fin_L",
+            "type": "Body",
+            "x": 540,
+            "y": 0,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.37523,
+              "r_CM_y": 0.47694,
+              "r_CM_z": 1.19347,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 3.884999990463257,
+              "lengthY": 1.3275690376758575,
+              "lengthZ": 2.751029744744301,
+              "red": 103,
+              "green": 112,
+              "blue": 120
+            },
+            "mesh": "./Fighter_3D_model/Exports/13_Fin_L.fbx"
+          },
+          {
+            "id": "Geom_M14",
+            "name": "Mount14",
+            "type": "FixedTranslation",
+            "x": 300,
+            "y": 190,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -4.032274,
+              "offset_y": -1.251337,
+              "offset_z": 0.216457
+            }
+          },
+          {
+            "id": "Geom_B14",
+            "name": "Fin_R",
+            "type": "Body",
+            "x": 540,
+            "y": 190,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.37523,
+              "r_CM_y": -0.47694,
+              "r_CM_z": 1.19347,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 3.884999990463257,
+              "lengthY": 1.3275692462921143,
+              "lengthZ": 2.751029744744301,
+              "red": 103,
+              "green": 112,
+              "blue": 120
+            },
+            "mesh": "./Fighter_3D_model/Exports/14_Fin_R.fbx"
+          },
+          {
+            "id": "Geom_M15",
+            "name": "Mount15",
+            "type": "FixedTranslation",
+            "x": -1490,
+            "y": 570,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -5.217784,
+              "offset_y": 1.370375,
+              "offset_z": 0.492375
+            }
+          },
+          {
+            "id": "Geom_B15",
+            "name": "Rudder_L",
+            "type": "Body",
+            "x": -960,
+            "y": 910,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.56971,
+              "r_CM_y": 0.42293,
+              "r_CM_z": 1.00989,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.1181317623704672,
+              "lengthY": 0.9828909039497375,
+              "lengthZ": 2.0788899958133698,
+              "red": 115,
+              "green": 117,
+              "blue": 113
+            },
+            "mesh": "./Fighter_3D_model/Exports/15_Rudder_L.fbx"
+          },
+          {
+            "id": "Geom_M16",
+            "name": "Mount16",
+            "type": "FixedTranslation",
+            "x": -610,
+            "y": 570,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -5.217784,
+              "offset_y": -1.370375,
+              "offset_z": 0.492375
+            }
+          },
+          {
+            "id": "Geom_B16",
+            "name": "Rudder_R",
+            "type": "Body",
+            "x": -80,
+            "y": 910,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.56971,
+              "r_CM_y": -0.42293,
+              "r_CM_z": 1.00989,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.118131523951888,
+              "lengthY": 0.9828910231590271,
+              "lengthZ": 2.0788899958133698,
+              "red": 115,
+              "green": 117,
+              "blue": 113
+            },
+            "mesh": "./Fighter_3D_model/Exports/16_Rudder_R.fbx"
+          },
+          {
+            "id": "Geom_M17",
+            "name": "Mount17",
+            "type": "FixedTranslation",
+            "x": 300,
+            "y": 380,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": 0.203,
+              "offset_y": 0.0,
+              "offset_z": 0.913
+            }
+          },
+          {
+            "id": "Geom_B17",
+            "name": "Fan_Door",
+            "type": "Body",
+            "x": 540,
+            "y": 380,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": 0.94,
+              "r_CM_y": 0.0,
+              "r_CM_z": -0.07642,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.9940003231167793,
+              "lengthY": 1.834383487701416,
+              "lengthZ": 0.2909138798713684,
+              "red": 106,
+              "green": 119,
+              "blue": 133
+            },
+            "mesh": "./Fighter_3D_model/Exports/17_Fan_Door.fbx"
+          },
+          {
+            "id": "Geom_M18",
+            "name": "Mount18",
+            "type": "FixedTranslation",
+            "x": 300,
+            "y": 570,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": 1.16,
+              "offset_y": 0.0,
+              "offset_z": 0.561
+            }
+          },
+          {
+            "id": "Geom_B18",
+            "name": "Lift_Fan",
+            "type": "Body",
+            "x": 540,
+            "y": 570,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": 0.0,
+              "r_CM_y": 0.0,
+              "r_CM_z": 0.0345,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.5360000133514404,
+              "lengthY": 1.5360000133514404,
+              "lengthZ": 0.2330000400543213,
+              "red": 94,
+              "green": 100,
+              "blue": 109
+            },
+            "mesh": "./Fighter_3D_model/Exports/18_Lift_Fan.fbx"
+          },
+          {
+            "id": "Geom_M19",
+            "name": "Mount19",
+            "type": "FixedTranslation",
+            "x": 300,
+            "y": 760,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": 1.137,
+              "offset_y": 0.822774,
+              "offset_z": -0.690243
+            }
+          },
+          {
+            "id": "Geom_B19",
+            "name": "Fan_Outlet_L",
+            "type": "Body",
+            "x": 540,
+            "y": 760,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": 0.02744,
+              "r_CM_y": -0.38328,
+              "r_CM_z": -0.09289,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.8968645930290222,
+              "lengthY": 0.8615786843001842,
+              "lengthZ": 0.2646316885948181,
+              "red": 59,
+              "green": 72,
+              "blue": 87
+            },
+            "mesh": "./Fighter_3D_model/Exports/19_Fan_Outlet_L.fbx"
+          },
+          {
+            "id": "Geom_M20",
+            "name": "Mount20",
+            "type": "FixedTranslation",
+            "x": 300,
+            "y": 950,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": 1.137,
+              "offset_y": -0.822774,
+              "offset_z": -0.690243
+            }
+          },
+          {
+            "id": "Geom_B20",
+            "name": "Fan_Outlet_R",
+            "type": "Body",
+            "x": 540,
+            "y": 950,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": 0.02744,
+              "r_CM_y": 0.38328,
+              "r_CM_z": -0.09289,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.8968644738197327,
+              "lengthY": 0.8615788407623768,
+              "lengthZ": 0.2646316885948181,
+              "red": 59,
+              "green": 72,
+              "blue": 87
+            },
+            "mesh": "./Fighter_3D_model/Exports/20_Fan_Outlet_R.fbx"
+          },
+          {
+            "id": "Geom_M21",
+            "name": "Mount21",
+            "type": "FixedTranslation",
+            "x": 840,
+            "y": -950,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -0.534,
+              "offset_y": 0.679833,
+              "offset_z": 0.812301
+            }
+          },
+          {
+            "id": "Geom_B21",
+            "name": "Aux_Inlet_L",
+            "type": "Body",
+            "x": 1080,
+            "y": -950,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.00529,
+              "r_CM_y": 0.20666,
+              "r_CM_z": -0.1346,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.077414631843567,
+              "lengthY": 0.4827614575624466,
+              "lengthZ": 0.38938555121421814,
+              "red": 59,
+              "green": 71,
+              "blue": 84
+            },
+            "mesh": "./Fighter_3D_model/Exports/21_Aux_Inlet_L.fbx"
+          },
+          {
+            "id": "Geom_M22",
+            "name": "Mount22",
+            "type": "FixedTranslation",
+            "x": 840,
+            "y": -760,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -0.534,
+              "offset_y": -0.679833,
+              "offset_z": 0.812301
+            }
+          },
+          {
+            "id": "Geom_B22",
+            "name": "Aux_Inlet_R",
+            "type": "Body",
+            "x": 1080,
+            "y": -760,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.00529,
+              "r_CM_y": -0.20666,
+              "r_CM_z": -0.1346,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.0774146914482117,
+              "lengthY": 0.4827616661787033,
+              "lengthZ": 0.38938555121421814,
+              "red": 59,
+              "green": 71,
+              "blue": 84
+            },
+            "mesh": "./Fighter_3D_model/Exports/22_Aux_Inlet_R.fbx"
+          },
+          {
+            "id": "Geom_M23",
+            "name": "Mount23",
+            "type": "FixedTranslation",
+            "x": 840,
+            "y": -570,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -6.22,
+              "offset_y": 0.0,
+              "offset_z": 0.0
+            }
+          },
+          {
+            "id": "Geom_B23",
+            "name": "Exhaust_Collar",
+            "type": "Body",
+            "x": 1080,
+            "y": -570,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": 0.132,
+              "r_CM_y": 0.0,
+              "r_CM_z": 0.0,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 0.5579997301101685,
+              "lengthY": 1.534000039100647,
+              "lengthZ": 1.534000039100647,
+              "red": 108,
+              "green": 114,
+              "blue": 123
+            },
+            "mesh": "./Fighter_3D_model/Exports/23_Exhaust_Collar.fbx"
+          },
+          {
+            "id": "Geom_M24",
+            "name": "Mount24",
+            "type": "FixedTranslation",
+            "x": 840,
+            "y": -380,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -6.22,
+              "offset_y": 0.0,
+              "offset_z": 0.0
+            }
+          },
+          {
+            "id": "Geom_B24",
+            "name": "Nozzle",
+            "type": "Body",
+            "x": 1080,
+            "y": -380,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.7855,
+              "r_CM_y": -0.0,
+              "r_CM_z": 0.0,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.3929997086524963,
+              "lengthY": 1.5210000276565552,
+              "lengthZ": 1.537588357925415,
+              "red": 98,
+              "green": 104,
+              "blue": 111
+            },
+            "mesh": "./Fighter_3D_model/Exports/24_Nozzle.fbx"
+          },
+          {
+            "id": "Geom_M25",
+            "name": "Mount25",
+            "type": "FixedTranslation",
+            "x": 840,
+            "y": -190,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -5.12,
+              "offset_y": 0.699271,
+              "offset_z": -0.489994
+            }
+          },
+          {
+            "id": "Geom_B25",
+            "name": "Nozzle_Door_L",
+            "type": "Body",
+            "x": 1080,
+            "y": -190,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": 0.07255,
+              "r_CM_y": -0.27653,
+              "r_CM_z": -0.12799,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.708909034729004,
+              "lengthY": 0.8324877768754959,
+              "lengthZ": 0.32975712418556213,
+              "red": 75,
+              "green": 87,
+              "blue": 100
+            },
+            "mesh": "./Fighter_3D_model/Exports/25_Nozzle_Door_L.fbx"
+          },
+          {
+            "id": "Geom_M26",
+            "name": "Mount26",
+            "type": "FixedTranslation",
+            "x": 840,
+            "y": 0,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -5.12,
+              "offset_y": -0.699271,
+              "offset_z": -0.489994
+            }
+          },
+          {
+            "id": "Geom_B26",
+            "name": "Nozzle_Door_R",
+            "type": "Body",
+            "x": 1080,
+            "y": 0,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": 0.07255,
+              "r_CM_y": 0.27653,
+              "r_CM_z": -0.12799,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.7089090943336487,
+              "lengthY": 0.8324875086545944,
+              "lengthZ": 0.32975712418556213,
+              "red": 75,
+              "green": 87,
+              "blue": 100
+            },
+            "mesh": "./Fighter_3D_model/Exports/26_Nozzle_Door_R.fbx"
+          },
+          {
+            "id": "Geom_M27",
+            "name": "Mount27",
+            "type": "FixedTranslation",
+            "x": 840,
+            "y": 190,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": 4.115,
+              "offset_y": 0.0,
+              "offset_z": -0.69
+            }
+          },
+          {
+            "id": "Geom_B27",
+            "name": "Nose_Gear",
+            "type": "Body",
+            "x": 1080,
+            "y": 190,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.079,
+              "r_CM_y": 0.0,
+              "r_CM_z": -0.60894,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.2139997482299805,
+              "lengthY": 0.5,
+              "lengthZ": 1.4738798141479492,
+              "red": 142,
+              "green": 150,
+              "blue": 157
+            },
+            "mesh": "./Fighter_3D_model/Exports/27_Nose_Gear.fbx",
+            "visible": false
+          },
+          {
+            "id": "Geom_M28",
+            "name": "Mount28",
+            "type": "FixedTranslation",
+            "x": 840,
+            "y": 380,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": 4.312,
+              "offset_y": 0.0,
+              "offset_z": -1.961
+            }
+          },
+          {
+            "id": "Geom_B28",
+            "name": "Nose_Wheel",
+            "type": "Body",
+            "x": 1080,
+            "y": 380,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.0,
+              "r_CM_y": 0.0,
+              "r_CM_z": 0.0,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 0.6379997730255127,
+              "lengthY": 0.3297559916973114,
+              "lengthZ": 0.6380000114440918,
+              "red": 122,
+              "green": 128,
+              "blue": 133
+            },
+            "mesh": "./Fighter_3D_model/Exports/28_Nose_Wheel.fbx",
+            "visible": false
+          },
+          {
+            "id": "Geom_M29",
+            "name": "Mount29",
+            "type": "FixedTranslation",
+            "x": 840,
+            "y": 570,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": 4.018,
+              "offset_y": 0.237,
+              "offset_z": -0.756
+            }
+          },
+          {
+            "id": "Geom_B29",
+            "name": "Nose_Door_L",
+            "type": "Body",
+            "x": 1080,
+            "y": 570,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": 0.01812,
+              "r_CM_y": 0.07418,
+              "r_CM_z": -0.16936,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.1653292179107666,
+              "lengthY": 0.20918863266706467,
+              "lengthZ": 0.36520320177078247,
+              "red": 114,
+              "green": 124,
+              "blue": 134
+            },
+            "mesh": "./Fighter_3D_model/Exports/29_Nose_Door_L.fbx",
+            "visible": false
+          },
+          {
+            "id": "Geom_M30",
+            "name": "Mount30",
+            "type": "FixedTranslation",
+            "x": 840,
+            "y": 760,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": 4.018,
+              "offset_y": -0.237,
+              "offset_z": -0.756
+            }
+          },
+          {
+            "id": "Geom_B30",
+            "name": "Nose_Door_R",
+            "type": "Body",
+            "x": 1080,
+            "y": 760,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": 0.01812,
+              "r_CM_y": -0.07418,
+              "r_CM_z": -0.16936,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.1653292179107666,
+              "lengthY": 0.20918860286474228,
+              "lengthZ": 0.36520320177078247,
+              "red": 114,
+              "green": 124,
+              "blue": 134
+            },
+            "mesh": "./Fighter_3D_model/Exports/30_Nose_Door_R.fbx",
+            "visible": false
+          },
+          {
+            "id": "Geom_M31",
+            "name": "Mount31",
+            "type": "FixedTranslation",
+            "x": 840,
+            "y": 950,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -1.345,
+              "offset_y": 1.285,
+              "offset_z": -0.514
+            }
+          },
+          {
+            "id": "Geom_B31",
+            "name": "Main_Gear_L",
+            "type": "Body",
+            "x": 1080,
+            "y": 950,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.07051,
+              "r_CM_y": 0.14725,
+              "r_CM_z": -0.651,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.6339800357818604,
+              "lengthY": 0.9335001111030579,
+              "lengthZ": 1.5339999794960022,
+              "red": 141,
+              "green": 149,
+              "blue": 155
+            },
+            "mesh": "./Fighter_3D_model/Exports/31_Main_Gear_L.fbx",
+            "visible": false
+          },
+          {
+            "id": "Geom_M32",
+            "name": "Mount32",
+            "type": "FixedTranslation",
+            "x": 1380,
+            "y": -950,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -1.345,
+              "offset_y": -1.285,
+              "offset_z": -0.514
+            }
+          },
+          {
+            "id": "Geom_B32",
+            "name": "Main_Gear_R",
+            "type": "Body",
+            "x": 1620,
+            "y": -950,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.07051,
+              "r_CM_y": -0.14725,
+              "r_CM_z": -0.651,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.6339800357818604,
+              "lengthY": 0.9335001409053802,
+              "lengthZ": 1.5339999794960022,
+              "red": 141,
+              "green": 149,
+              "blue": 155
+            },
+            "mesh": "./Fighter_3D_model/Exports/32_Main_Gear_R.fbx",
+            "visible": false
+          },
+          {
+            "id": "Geom_M33",
+            "name": "Mount33",
+            "type": "FixedTranslation",
+            "x": 1380,
+            "y": -760,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -1.69,
+              "offset_y": 1.692,
+              "offset_z": -1.836
+            }
+          },
+          {
+            "id": "Geom_B33",
+            "name": "Main_Wheel_L",
+            "type": "Body",
+            "x": 1620,
+            "y": -760,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": 0.0,
+              "r_CM_y": 0.0,
+              "r_CM_z": 0.0,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 0.8880000114440918,
+              "lengthY": 0.4340357780456543,
+              "lengthZ": 0.8880000114440918,
+              "red": 122,
+              "green": 128,
+              "blue": 133
+            },
+            "mesh": "./Fighter_3D_model/Exports/33_Main_Wheel_L.fbx",
+            "visible": false
+          },
+          {
+            "id": "Geom_M34",
+            "name": "Mount34",
+            "type": "FixedTranslation",
+            "x": 1380,
+            "y": -570,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -1.69,
+              "offset_y": -1.692,
+              "offset_z": -1.836
+            }
+          },
+          {
+            "id": "Geom_B34",
+            "name": "Main_Wheel_R",
+            "type": "Body",
+            "x": 1620,
+            "y": -570,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": 0.0,
+              "r_CM_y": 0.0,
+              "r_CM_z": 0.0,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 0.8880000114440918,
+              "lengthY": 0.4340357780456543,
+              "lengthZ": 0.8880000114440918,
+              "red": 122,
+              "green": 128,
+              "blue": 133
+            },
+            "mesh": "./Fighter_3D_model/Exports/34_Main_Wheel_R.fbx",
+            "visible": false
+          },
+          {
+            "id": "Geom_M35",
+            "name": "Mount35",
+            "type": "FixedTranslation",
+            "x": 1380,
+            "y": -380,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -1.52,
+              "offset_y": 1.57,
+              "offset_z": -0.496
+            }
+          },
+          {
+            "id": "Geom_B35",
+            "name": "Main_Door_L",
+            "type": "Body",
+            "x": 1620,
+            "y": -380,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": 0.06846,
+              "r_CM_y": 0.22517,
+              "r_CM_z": -0.33906,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.4176076650619507,
+              "lengthY": 0.47920521441847086,
+              "lengthZ": 0.7551422417163849,
+              "red": 96,
+              "green": 109,
+              "blue": 123
+            },
+            "mesh": "./Fighter_3D_model/Exports/35_Main_Door_L.fbx",
+            "visible": false
+          },
+          {
+            "id": "Geom_M36",
+            "name": "Mount36",
+            "type": "FixedTranslation",
+            "x": 1380,
+            "y": -190,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -1.52,
+              "offset_y": -1.57,
+              "offset_z": -0.496
+            }
+          },
+          {
+            "id": "Geom_B36",
+            "name": "Main_Door_R",
+            "type": "Body",
+            "x": 1620,
+            "y": -190,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": 0.06846,
+              "r_CM_y": -0.22517,
+              "r_CM_z": -0.33906,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.4176076650619507,
+              "lengthY": 0.47920522652566433,
+              "lengthZ": 0.7551422417163849,
+              "red": 96,
+              "green": 109,
+              "blue": 123
+            },
+            "mesh": "./Fighter_3D_model/Exports/36_Main_Door_R.fbx",
+            "visible": false
+          },
+          {
+            "id": "Geom_M37",
+            "name": "Mount37",
+            "type": "FixedTranslation",
+            "x": 1380,
+            "y": 0,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": 4.018,
+              "offset_y": 0.237,
+              "offset_z": -0.756
+            }
+          },
+          {
+            "id": "Geom_B37",
+            "name": "Nose_Cover_L",
+            "type": "Body",
+            "x": 1620,
+            "y": 0,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.0495,
+              "r_CM_y": -0.0917,
+              "r_CM_z": 0.01332,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.6589999198913574,
+              "lengthY": 0.2870001308619976,
+              "lengthZ": 0.23950588703155518,
+              "red": 85,
+              "green": 99,
+              "blue": 114
+            },
+            "mesh": "./Fighter_3D_model/Exports/37_Nose_Cover_L.fbx"
+          },
+          {
+            "id": "Geom_M38",
+            "name": "Mount38",
+            "type": "FixedTranslation",
+            "x": 1380,
+            "y": 190,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": 4.018,
+              "offset_y": -0.237,
+              "offset_z": -0.756
+            }
+          },
+          {
+            "id": "Geom_B38",
+            "name": "Nose_Cover_R",
+            "type": "Body",
+            "x": 1620,
+            "y": 190,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": -0.0495,
+              "r_CM_y": 0.0917,
+              "r_CM_z": 0.01332,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.6589999198913574,
+              "lengthY": 0.2870001383125782,
+              "lengthZ": 0.2395085096359253,
+              "red": 85,
+              "green": 99,
+              "blue": 114
+            },
+            "mesh": "./Fighter_3D_model/Exports/38_Nose_Cover_R.fbx"
+          },
+          {
+            "id": "Geom_M39",
+            "name": "Mount39",
+            "type": "FixedTranslation",
+            "x": 1380,
+            "y": 380,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -1.52,
+              "offset_y": 1.57,
+              "offset_z": -0.496
+            }
+          },
+          {
+            "id": "Geom_B39",
+            "name": "Main_Cover_L",
+            "type": "Body",
+            "x": 1620,
+            "y": 380,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": 0.008,
+              "r_CM_y": -0.2775,
+              "r_CM_z": -0.14048,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.8940001726150513,
+              "lengthY": 0.679000087082386,
+              "lengthZ": 0.18241560459136963,
+              "red": 85,
+              "green": 99,
+              "blue": 114
+            },
+            "mesh": "./Fighter_3D_model/Exports/39_Main_Cover_L.fbx"
+          },
+          {
+            "id": "Geom_M40",
+            "name": "Mount40",
+            "type": "FixedTranslation",
+            "x": 1380,
+            "y": 570,
+            "rotation": 0,
+            "parameters": {
+              "offset_x": -1.52,
+              "offset_y": -1.57,
+              "offset_z": -0.496
+            }
+          },
+          {
+            "id": "Geom_B40",
+            "name": "Main_Cover_R",
+            "type": "Body",
+            "x": 1620,
+            "y": 570,
+            "rotation": 0,
+            "parameters": {
+              "m": 0.001,
+              "r_CM_x": 0.008,
+              "r_CM_y": 0.2775,
+              "r_CM_z": -0.14048,
+              "I_11": 0.0001,
+              "I_22": 0.0001,
+              "I_33": 0.0001,
+              "I_21": 0,
+              "I_31": 0,
+              "I_32": 0,
+              "shape": 3,
+              "lengthX": 1.8940001726150513,
+              "lengthY": 0.6790000796318054,
+              "lengthZ": 0.18241584300994873,
+              "red": 85,
+              "green": 99,
+              "blue": 114
+            },
+            "mesh": "./Fighter_3D_model/Exports/40_Main_Cover_R.fbx"
+          },
+          {
+            "id": "LE_Flap_L_Hinge",
+            "name": "LE_Flap_L_Hinge",
+            "type": "RotationalMultibodyInterface",
+            "x": -1170,
+            "y": -770,
+            "rotation": 0,
+            "controller": {
+              "read": [
+                "phi"
+              ]
+            },
+            "parameters": {
+              "nx": -0.604304,
+              "ny": 0.796488,
+              "nz": -0.020568,
+              "timeConstant": 0,
+              "delaySteps": 0
+            }
+          },
+          {
+            "id": "LE_Flap_L_Drive",
+            "name": "LE_Flap_L_Drive",
+            "type": "AngularVelocitySource",
+            "x": -1490,
+            "y": -770,
+            "rotation": 270,
+            "controller": {
+              "write": [
+                "w0"
+              ]
+            },
+            "parameters": {
+              "w0": 0
+            }
+          },
+          {
+            "id": "LE_Flap_R_Hinge",
+            "name": "LE_Flap_R_Hinge",
+            "type": "RotationalMultibodyInterface",
+            "x": -290,
+            "y": -770,
+            "rotation": 0,
+            "controller": {
+              "read": [
+                "phi"
+              ]
+            },
+            "parameters": {
+              "nx": 0.604304,
+              "ny": 0.796488,
+              "nz": 0.020568,
+              "timeConstant": 0,
+              "delaySteps": 0
+            }
+          },
+          {
+            "id": "LE_Flap_R_Drive",
+            "name": "LE_Flap_R_Drive",
+            "type": "AngularVelocitySource",
+            "x": -610,
+            "y": -770,
+            "rotation": 270,
+            "controller": {
+              "write": [
+                "w0"
+              ]
+            },
+            "parameters": {
+              "w0": 0
+            }
+          },
+          {
+            "id": "Flaperon_L_Hinge",
+            "name": "Flaperon_L_Hinge",
+            "type": "RotationalMultibodyInterface",
+            "x": -1170,
+            "y": -260,
+            "rotation": 0,
+            "controller": {
+              "read": [
+                "phi"
+              ]
+            },
+            "parameters": {
+              "nx": -0.025908,
+              "ny": 0.999331,
+              "nz": -0.025806,
+              "timeConstant": 0,
+              "delaySteps": 0
+            }
+          },
+          {
+            "id": "Flaperon_L_Drive",
+            "name": "Flaperon_L_Drive",
+            "type": "AngularVelocitySource",
+            "x": -1490,
+            "y": -260,
+            "rotation": 270,
+            "controller": {
+              "write": [
+                "w0"
+              ]
+            },
+            "parameters": {
+              "w0": 0
+            }
+          },
+          {
+            "id": "Flaperon_R_Hinge",
+            "name": "Flaperon_R_Hinge",
+            "type": "RotationalMultibodyInterface",
+            "x": -290,
+            "y": -260,
+            "rotation": 0,
+            "controller": {
+              "read": [
+                "phi"
+              ]
+            },
+            "parameters": {
+              "nx": 0.025908,
+              "ny": 0.999331,
+              "nz": 0.025806,
+              "timeConstant": 0,
+              "delaySteps": 0
+            }
+          },
+          {
+            "id": "Flaperon_R_Drive",
+            "name": "Flaperon_R_Drive",
+            "type": "AngularVelocitySource",
+            "x": -610,
+            "y": -260,
+            "rotation": 270,
+            "controller": {
+              "write": [
+                "w0"
+              ]
+            },
+            "parameters": {
+              "w0": 0
+            }
+          },
+          {
+            "id": "Stabilator_L_Hinge",
+            "name": "Stabilator_L_Hinge",
+            "type": "RotationalMultibodyInterface",
+            "x": -1170,
+            "y": 250,
+            "rotation": 0,
+            "controller": {
+              "read": [
+                "phi"
+              ]
+            },
+            "parameters": {
+              "nx": 0.0,
+              "ny": 1.0,
+              "nz": 0.0,
+              "timeConstant": 0,
+              "delaySteps": 0
+            }
+          },
+          {
+            "id": "Stabilator_L_Drive",
+            "name": "Stabilator_L_Drive",
+            "type": "AngularVelocitySource",
+            "x": -1490,
+            "y": 250,
+            "rotation": 270,
+            "controller": {
+              "write": [
+                "w0"
+              ]
+            },
+            "parameters": {
+              "w0": 0
+            }
+          },
+          {
+            "id": "Stabilator_R_Hinge",
+            "name": "Stabilator_R_Hinge",
+            "type": "RotationalMultibodyInterface",
+            "x": -290,
+            "y": 250,
+            "rotation": 0,
+            "controller": {
+              "read": [
+                "phi"
+              ]
+            },
+            "parameters": {
+              "nx": 0.0,
+              "ny": 1.0,
+              "nz": 0.0,
+              "timeConstant": 0,
+              "delaySteps": 0
+            }
+          },
+          {
+            "id": "Stabilator_R_Drive",
+            "name": "Stabilator_R_Drive",
+            "type": "AngularVelocitySource",
+            "x": -610,
+            "y": 250,
+            "rotation": 270,
+            "controller": {
+              "write": [
+                "w0"
+              ]
+            },
+            "parameters": {
+              "w0": 0
+            }
+          },
+          {
+            "id": "Rudder_L_Hinge",
+            "name": "Rudder_L_Hinge",
+            "type": "RotationalMultibodyInterface",
+            "x": -1170,
+            "y": 760,
+            "rotation": 0,
+            "controller": {
+              "read": [
+                "phi"
+              ]
+            },
+            "parameters": {
+              "nx": -0.265697,
+              "ny": 0.381894,
+              "nz": 0.885191,
+              "timeConstant": 0,
+              "delaySteps": 0
+            }
+          },
+          {
+            "id": "Rudder_L_Drive",
+            "name": "Rudder_L_Drive",
+            "type": "AngularVelocitySource",
+            "x": -1490,
+            "y": 760,
+            "rotation": 270,
+            "controller": {
+              "write": [
+                "w0"
+              ]
+            },
+            "parameters": {
+              "w0": 0
+            }
+          },
+          {
+            "id": "Rudder_R_Hinge",
+            "name": "Rudder_R_Hinge",
+            "type": "RotationalMultibodyInterface",
+            "x": -290,
+            "y": 760,
+            "rotation": 0,
+            "controller": {
+              "read": [
+                "phi"
+              ]
+            },
+            "parameters": {
+              "nx": -0.265697,
+              "ny": -0.381894,
+              "nz": 0.885191,
+              "timeConstant": 0,
+              "delaySteps": 0
+            }
+          },
+          {
+            "id": "Rudder_R_Drive",
+            "name": "Rudder_R_Drive",
+            "type": "AngularVelocitySource",
+            "x": -610,
+            "y": 760,
+            "rotation": 270,
+            "controller": {
+              "write": [
+                "w0"
+              ]
+            },
+            "parameters": {
+              "w0": 0
+            }
+          }
+        ],
+        "connections": [
+          {
+            "id": "Geom_wire1",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M2",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 150,
+                "y": -1070
+              },
+              {
+                "x": 150,
+                "y": -950
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire2",
+            "from": {
+              "block": "Geom_M2",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B2",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire3",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M3",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 150,
+                "y": -1070
+              },
+              {
+                "x": 150,
+                "y": -760
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire4",
+            "from": {
+              "block": "Geom_M3",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B3",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire5",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M4",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 150,
+                "y": -1070
+              },
+              {
+                "x": 150,
+                "y": -570
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire6",
+            "from": {
+              "block": "Geom_M4",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B4",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire7",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M5",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -1670,
+                "y": -1070
+              },
+              {
+                "x": -1670,
+                "y": -960
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire8",
+            "from": {
+              "block": "Geom_M5",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "LE_Flap_L_Hinge",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -1140,
+                "y": -960
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire9",
+            "from": {
+              "block": "LE_Flap_L_Hinge",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B5",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -1140,
+                "y": -620
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire10",
+            "from": {
+              "block": "LE_Flap_L_Drive",
+              "pin": "p"
+            },
+            "to": {
+              "block": "LE_Flap_L_Hinge",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": -1490,
+                "y": -660
+              },
+              {
+                "x": -1200,
+                "y": -660
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire11",
+            "from": {
+              "block": "LE_Flap_L_Drive",
+              "pin": "n"
+            },
+            "to": {
+              "block": "LE_Flap_L_Hinge",
+              "pin": "n"
+            },
+            "points": [
+              {
+                "x": -1490,
+                "y": -880
+              },
+              {
+                "x": -1200,
+                "y": -880
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire12",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M6",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -790,
+                "y": -1070
+              },
+              {
+                "x": -790,
+                "y": -960
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire13",
+            "from": {
+              "block": "Geom_M6",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "LE_Flap_R_Hinge",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -260,
+                "y": -960
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire14",
+            "from": {
+              "block": "LE_Flap_R_Hinge",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B6",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -260,
+                "y": -620
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire15",
+            "from": {
+              "block": "LE_Flap_R_Drive",
+              "pin": "p"
+            },
+            "to": {
+              "block": "LE_Flap_R_Hinge",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": -610,
+                "y": -660
+              },
+              {
+                "x": -320,
+                "y": -660
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire16",
+            "from": {
+              "block": "LE_Flap_R_Drive",
+              "pin": "n"
+            },
+            "to": {
+              "block": "LE_Flap_R_Hinge",
+              "pin": "n"
+            },
+            "points": [
+              {
+                "x": -610,
+                "y": -880
+              },
+              {
+                "x": -320,
+                "y": -880
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire17",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M7",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -1670,
+                "y": -1070
+              },
+              {
+                "x": -1670,
+                "y": -450
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire18",
+            "from": {
+              "block": "Geom_M7",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Flaperon_L_Hinge",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -1140,
+                "y": -450
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire19",
+            "from": {
+              "block": "Flaperon_L_Hinge",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B7",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -1140,
+                "y": -110
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire20",
+            "from": {
+              "block": "Flaperon_L_Drive",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Flaperon_L_Hinge",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": -1490,
+                "y": -150
+              },
+              {
+                "x": -1200,
+                "y": -150
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire21",
+            "from": {
+              "block": "Flaperon_L_Drive",
+              "pin": "n"
+            },
+            "to": {
+              "block": "Flaperon_L_Hinge",
+              "pin": "n"
+            },
+            "points": [
+              {
+                "x": -1490,
+                "y": -370
+              },
+              {
+                "x": -1200,
+                "y": -370
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire22",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M8",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -790,
+                "y": -1070
+              },
+              {
+                "x": -790,
+                "y": -450
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire23",
+            "from": {
+              "block": "Geom_M8",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Flaperon_R_Hinge",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -260,
+                "y": -450
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire24",
+            "from": {
+              "block": "Flaperon_R_Hinge",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B8",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -260,
+                "y": -110
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire25",
+            "from": {
+              "block": "Flaperon_R_Drive",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Flaperon_R_Hinge",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": -610,
+                "y": -150
+              },
+              {
+                "x": -320,
+                "y": -150
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire26",
+            "from": {
+              "block": "Flaperon_R_Drive",
+              "pin": "n"
+            },
+            "to": {
+              "block": "Flaperon_R_Hinge",
+              "pin": "n"
+            },
+            "points": [
+              {
+                "x": -610,
+                "y": -370
+              },
+              {
+                "x": -320,
+                "y": -370
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire27",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M9",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 150,
+                "y": -1070
+              },
+              {
+                "x": 150,
+                "y": -380
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire28",
+            "from": {
+              "block": "Geom_M9",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B9",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire29",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M10",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 150,
+                "y": -1070
+              },
+              {
+                "x": 150,
+                "y": -190
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire30",
+            "from": {
+              "block": "Geom_M10",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B10",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire31",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M11",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -1670,
+                "y": -1070
+              },
+              {
+                "x": -1670,
+                "y": 60
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire32",
+            "from": {
+              "block": "Geom_M11",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Stabilator_L_Hinge",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -1140,
+                "y": 60
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire33",
+            "from": {
+              "block": "Stabilator_L_Hinge",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B11",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -1140,
+                "y": 400
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire34",
+            "from": {
+              "block": "Stabilator_L_Drive",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Stabilator_L_Hinge",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": -1490,
+                "y": 360
+              },
+              {
+                "x": -1200,
+                "y": 360
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire35",
+            "from": {
+              "block": "Stabilator_L_Drive",
+              "pin": "n"
+            },
+            "to": {
+              "block": "Stabilator_L_Hinge",
+              "pin": "n"
+            },
+            "points": [
+              {
+                "x": -1490,
+                "y": 140
+              },
+              {
+                "x": -1200,
+                "y": 140
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire36",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M12",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -790,
+                "y": -1070
+              },
+              {
+                "x": -790,
+                "y": 60
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire37",
+            "from": {
+              "block": "Geom_M12",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Stabilator_R_Hinge",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -260,
+                "y": 60
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire38",
+            "from": {
+              "block": "Stabilator_R_Hinge",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B12",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -260,
+                "y": 400
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire39",
+            "from": {
+              "block": "Stabilator_R_Drive",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Stabilator_R_Hinge",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": -610,
+                "y": 360
+              },
+              {
+                "x": -320,
+                "y": 360
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire40",
+            "from": {
+              "block": "Stabilator_R_Drive",
+              "pin": "n"
+            },
+            "to": {
+              "block": "Stabilator_R_Hinge",
+              "pin": "n"
+            },
+            "points": [
+              {
+                "x": -610,
+                "y": 140
+              },
+              {
+                "x": -320,
+                "y": 140
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire41",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M13",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 150,
+                "y": -1070
+              },
+              {
+                "x": 150,
+                "y": 0
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire42",
+            "from": {
+              "block": "Geom_M13",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B13",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire43",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M14",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 150,
+                "y": -1070
+              },
+              {
+                "x": 150,
+                "y": 190
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire44",
+            "from": {
+              "block": "Geom_M14",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B14",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire45",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M15",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -1670,
+                "y": -1070
+              },
+              {
+                "x": -1670,
+                "y": 570
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire46",
+            "from": {
+              "block": "Geom_M15",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Rudder_L_Hinge",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -1140,
+                "y": 570
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire47",
+            "from": {
+              "block": "Rudder_L_Hinge",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B15",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -1140,
+                "y": 910
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire48",
+            "from": {
+              "block": "Rudder_L_Drive",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Rudder_L_Hinge",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": -1490,
+                "y": 870
+              },
+              {
+                "x": -1200,
+                "y": 870
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire49",
+            "from": {
+              "block": "Rudder_L_Drive",
+              "pin": "n"
+            },
+            "to": {
+              "block": "Rudder_L_Hinge",
+              "pin": "n"
+            },
+            "points": [
+              {
+                "x": -1490,
+                "y": 650
+              },
+              {
+                "x": -1200,
+                "y": 650
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire50",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M16",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -790,
+                "y": -1070
+              },
+              {
+                "x": -790,
+                "y": 570
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire51",
+            "from": {
+              "block": "Geom_M16",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Rudder_R_Hinge",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -260,
+                "y": 570
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire52",
+            "from": {
+              "block": "Rudder_R_Hinge",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B16",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": -260,
+                "y": 910
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire53",
+            "from": {
+              "block": "Rudder_R_Drive",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Rudder_R_Hinge",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": -610,
+                "y": 870
+              },
+              {
+                "x": -320,
+                "y": 870
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire54",
+            "from": {
+              "block": "Rudder_R_Drive",
+              "pin": "n"
+            },
+            "to": {
+              "block": "Rudder_R_Hinge",
+              "pin": "n"
+            },
+            "points": [
+              {
+                "x": -610,
+                "y": 650
+              },
+              {
+                "x": -320,
+                "y": 650
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire55",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M17",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 150,
+                "y": -1070
+              },
+              {
+                "x": 150,
+                "y": 380
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire56",
+            "from": {
+              "block": "Geom_M17",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B17",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire57",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M18",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 150,
+                "y": -1070
+              },
+              {
+                "x": 150,
+                "y": 570
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire58",
+            "from": {
+              "block": "Geom_M18",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B18",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire59",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M19",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 150,
+                "y": -1070
+              },
+              {
+                "x": 150,
+                "y": 760
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire60",
+            "from": {
+              "block": "Geom_M19",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B19",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire61",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M20",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 150,
+                "y": -1070
+              },
+              {
+                "x": 150,
+                "y": 950
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire62",
+            "from": {
+              "block": "Geom_M20",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B20",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire63",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M21",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 690,
+                "y": -1070
+              },
+              {
+                "x": 690,
+                "y": -950
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire64",
+            "from": {
+              "block": "Geom_M21",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B21",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire65",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M22",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 690,
+                "y": -1070
+              },
+              {
+                "x": 690,
+                "y": -760
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire66",
+            "from": {
+              "block": "Geom_M22",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B22",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire67",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M23",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 690,
+                "y": -1070
+              },
+              {
+                "x": 690,
+                "y": -570
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire68",
+            "from": {
+              "block": "Geom_M23",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B23",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire69",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M24",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 690,
+                "y": -1070
+              },
+              {
+                "x": 690,
+                "y": -380
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire70",
+            "from": {
+              "block": "Geom_M24",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B24",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire71",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M25",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 690,
+                "y": -1070
+              },
+              {
+                "x": 690,
+                "y": -190
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire72",
+            "from": {
+              "block": "Geom_M25",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B25",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire73",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M26",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 690,
+                "y": -1070
+              },
+              {
+                "x": 690,
+                "y": 0
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire74",
+            "from": {
+              "block": "Geom_M26",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B26",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire75",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M27",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 690,
+                "y": -1070
+              },
+              {
+                "x": 690,
+                "y": 190
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire76",
+            "from": {
+              "block": "Geom_M27",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B27",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire77",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M28",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 690,
+                "y": -1070
+              },
+              {
+                "x": 690,
+                "y": 380
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire78",
+            "from": {
+              "block": "Geom_M28",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B28",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire79",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M29",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 690,
+                "y": -1070
+              },
+              {
+                "x": 690,
+                "y": 570
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire80",
+            "from": {
+              "block": "Geom_M29",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B29",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire81",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M30",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 690,
+                "y": -1070
+              },
+              {
+                "x": 690,
+                "y": 760
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire82",
+            "from": {
+              "block": "Geom_M30",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B30",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire83",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M31",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 690,
+                "y": -1070
+              },
+              {
+                "x": 690,
+                "y": 950
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire84",
+            "from": {
+              "block": "Geom_M31",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B31",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire85",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M32",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 1230,
+                "y": -1070
+              },
+              {
+                "x": 1230,
+                "y": -950
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire86",
+            "from": {
+              "block": "Geom_M32",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B32",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire87",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M33",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 1230,
+                "y": -1070
+              },
+              {
+                "x": 1230,
+                "y": -760
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire88",
+            "from": {
+              "block": "Geom_M33",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B33",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire89",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M34",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 1230,
+                "y": -1070
+              },
+              {
+                "x": 1230,
+                "y": -570
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire90",
+            "from": {
+              "block": "Geom_M34",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B34",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire91",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M35",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 1230,
+                "y": -1070
+              },
+              {
+                "x": 1230,
+                "y": -380
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire92",
+            "from": {
+              "block": "Geom_M35",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B35",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire93",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M36",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 1230,
+                "y": -1070
+              },
+              {
+                "x": 1230,
+                "y": -190
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire94",
+            "from": {
+              "block": "Geom_M36",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B36",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire95",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M37",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 1230,
+                "y": -1070
+              },
+              {
+                "x": 1230,
+                "y": 0
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire96",
+            "from": {
+              "block": "Geom_M37",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B37",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire97",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M38",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 1230,
+                "y": -1070
+              },
+              {
+                "x": 1230,
+                "y": 190
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire98",
+            "from": {
+              "block": "Geom_M38",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B38",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire99",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M39",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 1230,
+                "y": -1070
+              },
+              {
+                "x": 1230,
+                "y": 380
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire100",
+            "from": {
+              "block": "Geom_M39",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B39",
+              "pin": "frame_a"
+            },
+            "points": []
+          },
+          {
+            "id": "Geom_wire101",
+            "from": {
+              "block": "Geometry_A",
+              "pin": "p"
+            },
+            "to": {
+              "block": "Geom_M40",
+              "pin": "frame_a"
+            },
+            "points": [
+              {
+                "x": 1230,
+                "y": -1070
+              },
+              {
+                "x": 1230,
+                "y": 570
+              }
+            ]
+          },
+          {
+            "id": "Geom_wire102",
+            "from": {
+              "block": "Geom_M40",
+              "pin": "frame_b"
+            },
+            "to": {
+              "block": "Geom_B40",
+              "pin": "frame_a"
+            },
+            "points": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "Left",
+      "name": "Left",
+      "type": "FixedWingForce",
+      "x": -660,
+      "y": -320,
+      "rotation": 0,
+      "parameters": {
+        "S": 21,
+        "rho": 1.225,
+        "incidence": 0,
+        "CL0": 0.12,
+        "CLalpha": 4.4,
+        "CLmax": 1.4,
+        "CD0": 0.026,
+        "k": 0.078,
+        "windX": 0,
+        "windY": 0,
+        "windZ": 0
+      },
+      "controller": {
+        "read": [
+          "fx",
+          "fy",
+          "fz",
+          "drag",
+          "incidence"
+        ],
+        "write": [
+          "incidence"
+        ]
+      }
+    },
+    {
+      "id": "LeftMount",
+      "name": "LeftMount",
+      "type": "FixedTranslation",
+      "x": -190,
+      "y": -320,
+      "rotation": 180,
+      "parameters": {
+        "offset_x": 0,
+        "offset_y": 2.75,
+        "offset_z": 0
+      }
+    },
+    {
+      "id": "Right",
+      "name": "Right",
+      "type": "FixedWingForce",
+      "x": -660,
+      "y": -160,
+      "rotation": 0,
+      "parameters": {
+        "S": 21,
+        "rho": 1.225,
+        "incidence": 0,
+        "CL0": 0.12,
+        "CLalpha": 4.4,
+        "CLmax": 1.4,
+        "CD0": 0.026,
+        "k": 0.078,
+        "windX": 0,
+        "windY": 0,
+        "windZ": 0
+      },
+      "controller": {
+        "read": [
+          "fx",
+          "fy",
+          "fz",
+          "drag",
+          "incidence"
+        ],
+        "write": [
+          "incidence"
+        ]
+      }
+    },
+    {
+      "id": "RightMount",
+      "name": "RightMount",
+      "type": "FixedTranslation",
+      "x": -190,
+      "y": -160,
+      "rotation": 180,
+      "parameters": {
+        "offset_x": 0,
+        "offset_y": -2.75,
+        "offset_z": 0
+      }
+    },
+    {
+      "id": "Tail",
+      "name": "Tail",
+      "type": "FixedWingForce",
+      "x": -660,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {
+        "S": 7,
+        "rho": 1.225,
+        "incidence": -0.06087850559454811,
+        "CL0": 0,
+        "CLalpha": 3.8,
+        "CLmax": 1.4,
+        "CD0": 0.012,
+        "k": 0.08,
+        "windX": 0,
+        "windY": 0,
+        "windZ": 0
+      },
+      "controller": {
+        "read": [
+          "fx",
+          "fy",
+          "fz",
+          "drag",
+          "incidence"
+        ],
+        "write": [
+          "incidence"
+        ]
+      }
+    },
+    {
+      "id": "TailMount",
+      "name": "TailMount",
+      "type": "FixedTranslation",
+      "x": -190,
+      "y": 0,
+      "rotation": 180,
+      "parameters": {
+        "offset_x": -5.5,
+        "offset_y": 0,
+        "offset_z": 0
+      }
+    },
+    {
+      "id": "Fin",
+      "name": "Fin",
+      "type": "FixedWingForce",
+      "x": -660,
+      "y": 160,
+      "rotation": 0,
+      "parameters": {
+        "S": 5,
+        "rho": 1.225,
+        "incidence": 0,
+        "CL0": 0,
+        "CLalpha": 3.6,
+        "CLmax": 1.4,
+        "CD0": 0.01,
+        "k": 0.09,
+        "windX": 0,
+        "windY": 0,
+        "windZ": 0
+      },
+      "controller": {
+        "read": [
+          "fx",
+          "fy",
+          "fz",
+          "drag",
+          "incidence"
+        ],
+        "write": [
+          "incidence"
+        ]
+      }
+    },
+    {
+      "id": "FinMount",
+      "name": "FinMount",
+      "type": "FixedTranslation",
+      "x": -190,
+      "y": 160,
+      "rotation": 180,
+      "parameters": {
+        "offset_x": -5.5,
+        "offset_y": 0,
+        "offset_z": 0
+      }
+    },
+    {
+      "id": "Upright",
+      "name": "Upright",
+      "type": "FixedRotation",
+      "x": -420,
+      "y": 160,
+      "rotation": 180,
+      "parameters": {
+        "nx": 1,
+        "ny": 0,
+        "nz": 0,
+        "angle": 1.5707963267948966
+      }
+    },
+    {
+      "id": "Jet",
+      "name": "Jet",
+      "type": "WorldForce",
+      "x": -660,
+      "y": 320,
+      "rotation": 0,
+      "parameters": {
+        "fx": 16450,
+        "fy": 0,
+        "fz": 1003
+      },
+      "controller": {
+        "read": [
+          "fx",
+          "fy",
+          "fz"
+        ],
+        "write": [
+          "fx",
+          "fy",
+          "fz"
+        ]
+      }
+    },
+    {
+      "id": "Nozzle",
+      "name": "Nozzle",
+      "type": "FixedTranslation",
+      "x": -190,
+      "y": 320,
+      "rotation": 180,
+      "parameters": {
+        "offset_x": -6.22,
+        "offset_y": 0,
+        "offset_z": 0
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "wire1",
+      "from": {
+        "block": "Left",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "LeftMount",
+        "pin": "frame_b"
+      },
+      "points": []
+    },
+    {
+      "id": "wire2",
+      "from": {
+        "block": "LeftMount",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "Airframe",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 0,
+          "y": -320
+        },
+        {
+          "x": 0,
+          "y": -160
+        }
+      ]
+    },
+    {
+      "id": "wire3",
+      "from": {
+        "block": "Right",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "RightMount",
+        "pin": "frame_b"
+      },
+      "points": []
+    },
+    {
+      "id": "wire4",
+      "from": {
+        "block": "RightMount",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "Airframe",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 0,
+          "y": -160
+        }
+      ]
+    },
+    {
+      "id": "wire5",
+      "from": {
+        "block": "Tail",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "TailMount",
+        "pin": "frame_b"
+      },
+      "points": []
+    },
+    {
+      "id": "wire6",
+      "from": {
+        "block": "TailMount",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "Airframe",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 0,
+          "y": 0
+        },
+        {
+          "x": 0,
+          "y": -160
+        }
+      ]
+    },
+    {
+      "id": "wire7",
+      "from": {
+        "block": "Fin",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Upright",
+        "pin": "frame_b"
+      },
+      "points": []
+    },
+    {
+      "id": "wire8",
+      "from": {
+        "block": "Upright",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "FinMount",
+        "pin": "frame_b"
+      },
+      "points": []
+    },
+    {
+      "id": "wire9",
+      "from": {
+        "block": "FinMount",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "Airframe",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 0,
+          "y": 160
+        },
+        {
+          "x": 0,
+          "y": -160
+        }
+      ]
+    },
+    {
+      "id": "wire10",
+      "from": {
+        "block": "Jet",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Nozzle",
+        "pin": "frame_b"
+      },
+      "points": []
+    },
+    {
+      "id": "wire11",
+      "from": {
+        "block": "Nozzle",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "Airframe",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 0,
+          "y": 320
+        },
+        {
+          "x": 0,
+          "y": -160
+        }
+      ]
+    },
+    {
+      "id": "wire12",
+      "from": {
+        "block": "Geometry",
+        "pin": "Geometry_A"
+      },
+      "to": {
+        "block": "Airframe",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 0,
+          "y": 160
+        },
+        {
+          "x": 0,
+          "y": -160
+        }
+      ]
+    }
+  ],
+  "controller_code": "from math import asin, atan2, cos, exp, hypot, pi, sin, tan\nimport numpy as np\n\n# 架空の固定翼機。機体座標の +X は前、+Y は左、+Z は上。\nmass, g, cruise = 16000., 9.80665, 125.\narm, tail = 2.75, 5.5\nif time == 0:\n    self.trim = Tail_incidence\n    self.thrust = hypot(Jet_fx, Jet_fy, Jet_fz)\n    self.last_time = time\n\ndef limit(x, bound):\n    return max(-bound, min(bound, x))\n\ndef ramp(start, stop):\n    # 両端で速度と加速度がゼロになる指令とその時間微分\n    s = max(0., min(1., (time - start)/(stop - start)))\n    duration = stop - start\n    return (s**3*(10 - 15*s + 6*s*s), 30*s*s*(1 - s)**2/duration,\n            60*s*(1 - s)*(1 - 2*s)/duration**2)\n\nup, climb, climb_acc = ramp(3, 17)\ndown, descent, descent_acc = ramp(45, 59)\nheight_ref = 600 + 100*(up - down)\nvz_ref = 100*(climb - descent) + .32*(height_ref - Airframe_z)\nbank_ref = (pi/6)*(-ramp(16, 20)[0] + 2*ramp(29, 37)[0] - ramp(46, 50)[0])\n\n# 位置・姿勢を読み、速度と角速度を機体座標に変換する。\nw, x, y, z = Airframe_q\nR = np.array([\n    [1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],\n    [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)],\n    [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])\nu, v, h = R.T @ [Airframe_vx, Airframe_vy, Airframe_vz]\np, q, r = R.T @ [Airframe_wx, Airframe_wy, Airframe_wz]\nbank = atan2(R[2, 1], R[2, 2])\npitch = asin(limit(R[2, 0], 1.))\nspeed = max(40., hypot(u, v, h))\npressure = .5 * 1.225 * speed**2\n\n# 旋回で減る揚力の鉛直成分を補い、高度指令を機首上げ角に変換する。\nvertical = mass*(g + 100*(climb_acc - descent_acc)) - self.thrust*sin(pitch)\ncl = vertical/(pressure*42*max(.6, cos(bank)))\nalpha = (cl - .12)/4.4 - .5*(Left_incidence + Right_incidence)\ngamma = limit((vz_ref + .5*(vz_ref - Airframe_vz))/speed, .18)\npitch_ref = gamma + alpha*cos(bank)\nturn_rate = -g*tan(bank)/speed\nbeta = atan2(v, u)\n\n# 目標角加速度から必要な機体軸トルクを求める。\nroll_acc = 14*(bank_ref - bank) - 6*(p - turn_rate*sin(pitch))\npitch_acc = 12*(pitch - pitch_ref) - 5*(q - turn_rate*sin(bank)*cos(pitch))\nyaw_acc = 4*(turn_rate*cos(bank)*cos(pitch) + 1.6*beta - r)\nmx = 35000*roll_acc + (205000-180000)*q*r\nmy = 180000*pitch_acc + (35000-205000)*r*p\nmz = 205000*yaw_acc + (180000-35000)*p*q\n\n# 測定した翼力から現時点のモーメントを復元する。\n# 動圧と揚力傾斜を使って不足分を左右主翼の差動、水平尾翼、垂直尾翼に配分する。\ndifference = R.T @ [Left_fx-Right_fx, Left_fy-Right_fy, Left_fz-Right_fz]\nelevator = R.T @ [Tail_fx, Tail_fy, Tail_fz]\nrudder = R.T @ [Fin_fx, Fin_fy, Fin_fz]\nroll_cmd = .5*(Left_incidence - Right_incidence) + (mx - arm*difference[2])/(arm*pressure*42*4.4)\ntail_cmd = Tail_incidence + (my - tail*elevator[2])/(tail*pressure*7*3.8)\nfin_cmd = Fin_incidence + (mz + tail*rudder[1] + arm*difference[0])/(tail*pressure*5*3.6)\n\n# 8 個のヒンジを角速度源で駆動。中立位置を 0 rad とし、舵角と舵角速度を制限する。\ndef servo(drive, hinge, target, travel):\n    angle = hinge.phi\n    drive.w0 = limit((limit(target, travel*pi/180) - angle)/.06, 60*pi/180)\n    return angle\n\n# 必要揚力に応じて前縁と後縁を下げ、後縁には左右逆向きのロール指令を重ねる。\n# +Y 回りで前縁は下向き、後縁は上向き。方向舵の正方向は後縁が機体右側へ動く向き。\nwing = components.Geometry\ndroop = limit(max(0., cl - .39)*.65, 4*pi/180)\nflap_gain, tail_gain, fin_gain = .06, .25, .04\nleft_le = servo(wing.LE_Flap_L_Drive, wing.LE_Flap_L_Hinge, droop, 4)\nright_le = servo(wing.LE_Flap_R_Drive, wing.LE_Flap_R_Hinge, droop, 4)\nleft_flap = servo(wing.Flaperon_L_Drive, wing.Flaperon_L_Hinge, -.5*droop - roll_cmd/flap_gain, 6)\nright_flap = servo(wing.Flaperon_R_Drive, wing.Flaperon_R_Hinge, -.5*droop + roll_cmd/flap_gain, 6)\ntail_target = (self.trim - tail_cmd)/tail_gain\nleft_tail = servo(wing.Stabilator_L_Drive, wing.Stabilator_L_Hinge, tail_target, 8)\nright_tail = servo(wing.Stabilator_R_Drive, wing.Stabilator_R_Hinge, tail_target, 8)\nleft_fin = servo(wing.Rudder_L_Drive, wing.Rudder_L_Hinge, -fin_cmd/fin_gain, 15)\nright_fin = servo(wing.Rudder_R_Drive, wing.Rudder_R_Hinge, -fin_cmd/fin_gain, 15)\n\n# 実際のヒンジ角を固定翼力の等価取付角に換算する。水平尾翼は初期トリムからの差分。\nLeft_incidence = .045*left_le - flap_gain*left_flap\nRight_incidence = .045*right_le - flap_gain*right_flap\nTail_incidence = self.trim - tail_gain*(left_tail + right_tail)/2\nFin_incidence = -fin_gain*(left_fin + right_fin)/2\n\n# ジェットの推力指令は抗力と上昇を補償し、時定数 0.45 s で追従する。\ndrag = Left_drag + Right_drag + Tail_drag + Fin_drag\ndemand = drag + mass*(.75*(cruise - speed) + g*vz_ref/speed)\ndt = time - self.last_time\nself.last_time = time\nself.thrust += (1 - exp(-dt/.45))*(max(0., min(115000., demand)) - self.thrust)\nJet_fx, Jet_fy, Jet_fz = self.thrust * R[:, 0]\n"
+}

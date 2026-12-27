@@ -90,6 +90,7 @@ export function isThreePhasePower(type: Kind) {
 
 // Controller and waveform labels distinguish line-to-line voltages and line ends.
 export function signalLabel(type: Kind, key: string) {
+  if (type === 'FixedWingForce') return 'wing.' + key;
   if (isSensor(type)) {
     if (type === 'TranslationalSensor' && key === 'v') return 'relativeVelocity';
     if (key === 'power') {
@@ -141,7 +142,7 @@ export function largeSymbolCaption(type: Kind, angle: number) {
 }
 
 export const multibodyKinds = new Set<Kind>([
-  'WorldForce', 'WorldTorque', 'Prismatic', 'Revolute', 'Cylindrical', 'Universal', 'Planar', 'Spherical',
+  'WorldForce', 'WorldTorque', 'FixedWingForce', 'Prismatic', 'Revolute', 'Cylindrical', 'Universal', 'Planar', 'Spherical',
   'FixedTranslation', 'FixedRotation', 'Body', 'Fixed', 'ContactForce',
 ]);
 
@@ -284,6 +285,7 @@ const symbols = {
   PropellerForce: rotationalDrive,
   WorldForce: 'M-29 -25H28V25H-29ZM28 0H60M-17 0H16L5 -11M16 0L5 11',
   WorldTorque: 'M-29 -25H28V25H-29ZM28 0H60' + rotation,
+  FixedWingForce: 'M-29 -25H28V25H-29ZM28 0H60M-21 15Q-4 -1 17 3C25 5 22 15 12 14Q-6 12 -21 15ZM2 -1V-19M-5 -12L2 -19L9 -12',
   Prismatic: 'M-60 0H-34V-13H0V13H-34V0M0 -6H33V6H0M33 0H60M-14 -23H28M-8 -29L-14 -23L-8 -17M22 -29L28 -23L22 -17',
   Revolute: 'M-60 0H-18M18 0H60M-18 0a18 18 0 1 0 36 0a18 18 0 1 0 -36 0M-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M-23 15A28 28 0 0 1 19 -20L7 -19M19 -20L17 -31',
   Cylindrical: 'M-60 0H-33V-14H1V14H-33V0M1 -6H34V6H1M34 0H60M-27 -25H6M-21 -31L-27 -25L-21 -19M0 -31L6 -25L0 -19M17 -16a8 16 0 1 1 -6 27l-2 10m2 -10 10 4',

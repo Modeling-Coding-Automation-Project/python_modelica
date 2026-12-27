@@ -135,6 +135,7 @@ def test_library_order_types_and_units():
     ] + [
         ("Modelica.MultiBody." + package + "." + kind, kind) for package, kind in [
             ("Sources", "WorldForce"), ("Sources", "WorldTorque"), ("Sources", "PropellerForce"),
+            ("Sources", "FixedWingForce"),
             ("Joints", "Prismatic"), ("Joints", "Revolute"), ("Joints", "Cylindrical"),
             ("Joints", "Universal"), ("Joints", "Planar"), ("Joints", "Spherical"),
             ("Transforms", "FixedTranslation"), ("Transforms", "FixedRotation"),
@@ -196,6 +197,7 @@ def test_library_order_types_and_units():
     assert units["Vac3ph"] == ["V", "Hz", "rad", ""]
     assert units["TInterface"] == units["RInterface"] == ["", "", "", "s", ""]
     assert units["PropellerForce"] == ["", "", "", "", "", "kg/m³", "s", ""]
+    assert units["FixedWingForce"] == ["m²", "kg/m³", "rad", "", "1/rad", "", "", "", "m/s", "m/s", "m/s"]
     assert units["Fixed"] == []
     assert units["ContactForce"] == ["N/m", "N·s/m", "", "m/s"]
     linear, rotational = ["N/m", "N·s/m"], ["N·m/rad", "N·m·s/rad"]
@@ -248,6 +250,7 @@ def test_library_order_types_and_units():
         ("RotationalHardStop", "lower", "deg"), ("RotationalHardStop", "upper", "deg"),
         ("RotationalFriction", "wSmall", "deg/s"),
         ("AngularVelocitySource", "w0", "deg/s"),
+        ("FixedWingForce", "incidence", "deg"),
         ("FixedRotation", "angle", "deg"),
         ("MechanicalPumpLosses", "wSmall", "deg/s"),
         ("HydraulicDiscBrake", "wSmall", "deg/s"),
@@ -358,6 +361,8 @@ def test_one_port_branch_and_bends(diagram):
         "AngularVelocitySource": {"w0": 1},
         "RotationalMultibodyInterface": dict(nx=0, ny=0, nz=1, timeConstant=0, delaySteps=0),
         "WorldForce": {"fx": 0, "fy": 0, "fz": 0},
+        "FixedWingForce": dict(S=1, rho=1.225, incidence=0, CL0=0, CLalpha=5, CLmax=1.4, CD0=.02,
+                               k=.06, windX=0, windY=0, windZ=0),
         "WorldTorque": {"tx": 0, "ty": 0, "tz": 0},
         "PropellerForce": dict(nx=0, ny=0, nz=1, CT=.1, CQ=.01, rho=1.225,
                                timeConstant=0, delaySteps=0),
@@ -505,6 +510,9 @@ def test_pin_domains_and_initial_defaults():
         elif prefix == "Body":
             pins = {"frame_a": "multibody"}
             initial = dict(x=0, y=0, z=0, qw=1, qx=0, qy=0, qz=0, vx=0, vy=0, vz=0, wx=0, wy=0, wz=0)
+        elif prefix == "FixedWingForce":
+            pins = {"frame_b": "multibody"}
+            initial = dict(speed=0, alpha=0, lift=0, drag=0, fx=0, fy=0, fz=0)
         elif prefix in ("WorldForce", "WorldTorque", "Fixed"):
             pins, initial = {"frame_b": "multibody"}, {}
         elif entry["modelicaClass"].startswith("Modelica.MultiBody."):
@@ -572,6 +580,8 @@ def test_pin_domains_and_initial_defaults():
     ("FixedRotation", {"nz": 0}), ("Fixed", {"r_x": 1}),
     ("Body", {"lengthX": 0}), ("Body", {"lengthY": -1}), ("Body", {"lengthZ": 0}),
     ("ContactForce", {"radius": 0.5}), ("ContactForce", {"lengthX": 1}),
+    ("FixedWingForce", {"S": 0}), ("FixedWingForce", {"rho": -1}), ("FixedWingForce", {"CLmax": 0}),
+    ("FixedWingForce", {"k": -1}), ("FixedWingForce", {"CD0": -.01}),
     ("ContactForce", {"k": 0}), ("ContactForce", {"c": -1}),
     ("ContactForce", {"mu": -0.1}), ("ContactForce", {"v_small": 0}),
 ])
@@ -815,6 +825,8 @@ def test_controller_signals_and_decimal_period(diagram):
         if ("multibody" in COMPONENTS[block["type"]]["pinDomains"].values()
                 and block["type"] not in ("WorldForce", "WorldTorque")):
             block["controller"]["write"] = []
+        if block["type"] == "FixedWingForce":
+            block["controller"]["write"] = ["incidence"]
     assert validate_diagram(diagram) == diagram
     for block in diagram["blocks"]:
         if block["id"] in ("V", "I"):
@@ -867,6 +879,7 @@ def test_invalid_controller_period(diagram, period):
     ("Body", {"write": ["q"]}), ("Spherical", {"write": ["q"]}),
     ("Revolute", {"read": ["q"]}),
     ("Spherical", {"write": ["offset_x"]}), ("Cylindrical", {"write": ["nz"]}),
+    ("FixedWingForce", {"write": ["lift"]}), ("FixedWingForce", {"write": ["S"]}),
     ("ContactForce", {"write": ["k"]}), ("ContactForce", {"write": ["fn"]}),
 ])
 def test_invalid_controller_signals(diagram, block, options):

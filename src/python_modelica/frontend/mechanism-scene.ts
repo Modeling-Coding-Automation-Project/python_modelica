@@ -81,8 +81,8 @@ export async function fetchMesh(url: string, signal: AbortSignal) {
 
 export interface Joint extends Part { type: string }
 export interface Source extends Part {
-  type: 'WorldForce' | 'WorldTorque';
-  vector: Vec; // world components, independent of the orientation of frame_b
+  type: 'WorldForce' | 'WorldTorque' | 'FixedWingForce';
+  vector: Vec; // world components at the origin of frame_b
 }
 export type MarkerPose = (Joint | Source) & { axes: Basis };
 
@@ -97,7 +97,7 @@ export interface Scene {
   jointFrames?: number[][]; // frame_b poses on the same time grid
   sources?: Source[];
   sourceFrames?: number[][];
-  sourceVectors?: number[][]; // XYZ samples for controlled sources, empty for constants
+  sourceVectors?: number[][]; // XYZ samples of varying loads, empty for constants
   proxies?: ContactProxy[];
 }
 
@@ -167,7 +167,7 @@ export function markerPoses(scene: Scene, seconds: number): MarkerPose[] {
   const sample = interval(scene.time, seconds);
   const joints = samplePoses(scene.joints ?? [], scene.jointFrames ?? [], sample);
   const sources = samplePoses(scene.sources ?? [], scene.sourceFrames ?? [], sample);
-  // The controller holds each command until the next sample, even during motion.
+  // Hold each sampled force or torque until the next sample, including commands.
   sources.forEach((source, i) => {
     const values = scene.sourceVectors?.[i];
     const start = 3 * sample.low;
