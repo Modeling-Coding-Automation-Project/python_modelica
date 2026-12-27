@@ -83,7 +83,9 @@ class CoupledMotion:
         speeds = motion[self.system.state.split:]
         previous = speeds[self.u]
         terms = self._assemble(simulator, time, state, motion)
-        if self.system.cuts and not np.allclose(previous, speeds[self.u], rtol=1e-12, atol=1e-13):
+        self.projected = bool(self.system.cuts) and not np.allclose(previous, speeds[self.u],
+                                                                   rtol=1e-12, atol=1e-13)
+        if self.projected:
             self.system._project(motion)
             self.system._observe_cuts(motion, 0.)
         self.acceleration, simulator._transfer = self._solve(

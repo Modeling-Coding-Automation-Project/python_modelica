@@ -82,13 +82,14 @@ class _Source:
                     slots, SparseAvailable=available, file_name=name, output_dir=folder))
                 sources[header.name] = header.read_text(encoding="utf-8")
         includes = "".join(f'#include "{name}"\n' for name in sources)
-        bindings = ""
+        includes += '#include "cpp_outputs.hpp"\n'
+        bindings = '    m.def("prepare_outputs", &pm::outputs::prepare);\n'
         if multibody:
             # All mechanisms share these implementations. Joint connectivity,
             # contact shapes and parameters are data supplied at initialization.
             includes += '#include "cpp_kinematics.hpp"\n#include "cpp_contact.hpp"\n'
             includes += '#include "cpp_dynamics.hpp"\n'
-            bindings = "    pm::bind_kinematics(m);\n    pm::bind_contact(m);\n    pm::bind_dynamics(m);\n"
+            bindings += "    pm::bind_kinematics(m);\n    pm::bind_contact(m);\n    pm::bind_dynamics(m);\n"
         sources["main.cpp"] = (
             '// Structural templates only. Coefficients are supplied at each evaluation.\n'
             '#include "cpp_rk4.hpp"\n' + includes +

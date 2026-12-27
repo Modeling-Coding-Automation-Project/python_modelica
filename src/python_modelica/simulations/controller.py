@@ -103,6 +103,7 @@ class ControllerRuntime:
 
     def apply(self, simulator, index) -> bool:
         """Validate all writes before changing any parameter. Report whether outputs need updating."""
+        self.changed = ()
         if index % self._stride or (self._partial and index == simulator.step_count):
             # Between control ticks only the carrier advances. No reads or step() calls.
             if not self._patterns:
@@ -171,4 +172,5 @@ class ControllerRuntime:
             raise ValueError(tr("server.controllerSingular", name=name, field=key))
         for member, value in updates.items():
             setattr(simulator, member, value)
+        self.changed = tuple(updates)
         return bool(updates)

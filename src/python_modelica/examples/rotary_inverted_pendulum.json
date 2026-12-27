@@ -1366,7 +1366,7 @@
     "gravity": 9.80665,
     "max_step": 0.002,
     "rtol": 1e-06,
-    "simulation_mode": "numba",
+    "simulation_mode": "cpp",
     "solver": "rk45",
     "time_step": 0.001,
     "output_interval": 0.0025

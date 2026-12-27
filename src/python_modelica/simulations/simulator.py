@@ -191,6 +191,8 @@ class PhysicalSimulator:
     _liquid_pressures = ()
     _battery_cells = ()
     _simulation_warning = None
+    _signal_paths = None
+    _control_dependencies = None
 
     def _init_multibody(self, parts, *, gravity, method, coefficients):
         from .multibody import MultibodySystem
@@ -240,12 +242,28 @@ class PhysicalSimulator:
     def _bind_component(cls, name, path, keys):
         """Let getattr/setattr use result keys without copying or synchronizing values."""
         component = attrgetter("components." + path)
+        if "_signal_paths" not in vars(cls):
+            cls._signal_paths = {}
+        owner = ("components", *path.split("."))
         for key in signal_keys(keys):
             def write(simulator, value, field=key):
                 setattr(component(simulator), field, value)
 
             read = attrgetter(f"components.{path}.{key}")
             setattr(cls, f"{name}_{key}", property(read, write))
+            cls._signal_paths[f"{name}_{key}"] = owner, key
+
+    def _prepare_outputs(self, names, columns=None):
+        """Group public signal keys by owner, keeping synthetic properties live."""
+        if self._cpp is None or self._cpp.module is None:
+            return None
+        layout = {}
+        paths = self._signal_paths or {}
+        for name in names:
+            # A dot in a public key is not necessarily an attribute separator.
+            owner, field = paths.get(name, ((), name))
+            layout.setdefault(owner, {})[name] = field
+        return self._cpp.module.prepare_outputs(layout, columns)
 
     def __init__(self, time_step: float, end_time: float, *, controller=None, multibody=None):
         self.time_step = float(time_step)
@@ -269,6 +287,7 @@ class PhysicalSimulator:
         # controller and numerical checks without allocating log columns.
         writes = controller.write_names if controller is not None else ()
         self._computed_names = self.state_names + self.output_names + writes
+        self._check_outputs = self._prepare_outputs(self._computed_names)
         if self.physical_names is None:
             self.variable_names = self._computed_names
         else:
@@ -299,7 +318,7 @@ class PhysicalSimulator:
         if self._controller is not None:
             self._controller.set_grid(self._start, self.time_step, self.end_time)
 
-    def _update_outputs(self):
+    def _update_outputs(self, *, repeat=False):
         """Generated models with dependent variables override this method."""
 
     def _average_powers(self, *, commit):
@@ -311,18 +330,33 @@ class PhysicalSimulator:
         return [tuple(getattr(self, key) if isinstance(key, str) else key for key in names)
                 for names in self.pulse_names]
 
-    def _refresh(self):
+    def _refresh(self, *, control=False):
         if self.phasor_frequency is not None:
             # Immutable phasors have already been assigned by the generated model.
             if self._index == 0 and not all(math.isfinite(abs(getattr(self, name))) for name in self.output_names):
                 raise FloatingPointError(tr("server.nonfiniteResult"))
             return
-        if self._mechanism is not None and self._motion_time == self.time:
+        motion = self._mechanism is not None and self._motion_time == self.time
+        repeat = False
+        if control and self._control_dependencies is not None:
+            ports, outputs = self._control_dependencies
+            changed = self._controller.changed
+            # A projection can alter joint velocities even with identical inputs.
+            # A new coupling solution can change any transfer-dependent output.
+            if motion and not (self._coupling and self._coupling.projected):
+                motion = not ports.isdisjoint(changed)
+            if not motion and outputs.isdisjoint(changed):
+                return  # Controller writes were validated before being committed.
+            repeat = not motion
+        if motion:
             if self._coupling:
                 self._coupling.sample(self)
             for name, value in self._mechanism.observations(self).items():
                 setattr(self, name, value)
-        self._update_outputs()
+        if repeat:
+            self._update_outputs(repeat=True)
+        else:
+            self._update_outputs()
         if self._liquid_pressures and self._simulation_warning is None:
             # Check converged pressures, never the trial values visited by
             # the nonlinear solver or an interpolated logging sample.
@@ -334,14 +368,16 @@ class PhysicalSimulator:
                 self._motor_speed = speeds
                 self._update_outputs()
         self._average_powers(commit=True)
-        if not all(math.isfinite(getattr(self, name)) for name in self._computed_names):
+        finite = (self._check_outputs(self) if self._check_outputs is not None
+                  else all(math.isfinite(getattr(self, name)) for name in self._computed_names))
+        if not finite:
             raise FloatingPointError(tr("server.nonfiniteResult"))
 
     def _sample(self):
         self._refresh()
         if self._controller is not None and self._controller.apply(self, self._index):
             # Record the algebraic response to the new inputs at this same time.
-            self._refresh()
+            self._refresh(control=True)
         if self.clutch_states:
             # Use the new clutch commands before capturing a small residual
             # slip. Update both shafts from the same pre-engagement velocities.

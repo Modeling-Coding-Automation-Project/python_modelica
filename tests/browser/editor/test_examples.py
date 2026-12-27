@@ -583,6 +583,7 @@ def test_box_drop_example_inserts_the_fixed_floor_and_contact(page):
     choose_example(page, "box_drop")
     expect(page.locator(
         "#drawing .wire[data-domain=multibody]")).to_have_count(3)
+    expect(page.locator("[data-setting=simulation_mode]")).to_have_value("numba")
     expect(page.locator("[data-setting=solver]")).to_have_value("rk45")
     expect(page.locator("[data-setting=max_step]")).to_have_value("0.005")
     expect(page.locator("[data-setting=end_time]")).to_have_value("6")
@@ -706,7 +707,7 @@ def test_rotary_inverted_pendulum_preserves_subsystems_and_controller(page, serv
            ).to_have_text(["DCMotorModel", "PendulumModel"])
     expect(page.locator(
         "#drawing .wire[data-domain=rotational]")).to_have_count(2)
-    expect(page.locator("[data-setting=simulation_mode]")).to_have_value("numba")
+    expect(page.locator("[data-setting=simulation_mode]")).to_have_value("cpp")
     expect(page.locator("[data-setting=solver]")).to_have_value("rk45")
     expect(page.locator("[data-setting=time_step]")).to_have_value("0.001")
     expect(page.locator("[data-setting=max_step]")).to_have_value("0.002")
@@ -726,7 +727,7 @@ def test_rotary_inverted_pendulum_preserves_subsystems_and_controller(page, serv
     expect(page.locator("#status")).to_contain_text("保存済み")
     folder = server[0] / "inverted"
     diagram = json.loads((folder / "diagram.json").read_bytes())
-    assert diagram["settings"]["simulation_mode"] == "numba"
+    assert diagram["settings"]["simulation_mode"] == "cpp"
     controller = (folder / "controller.py").read_text(encoding="utf-8")
     assert indent(diagram["controller_code"], " " * 8) in controller
 

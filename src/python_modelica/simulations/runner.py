@@ -23,7 +23,7 @@ from .settings import count_steps
 
 def project_signature(folder: Path, *, diagram: dict | None = None) -> str:
     """Identify the saved equations and settings, independently of file timestamps."""
-    digest = sha256(b"python-modelica-simulator-v12\0")
+    digest = sha256(b"python-modelica-simulator-v13\0")
     if codegen.EMBEDDED:
         # Rebuild a simulator that still refers to a source checkout.
         digest.update(b"embedded\0")
@@ -124,6 +124,7 @@ def _sample(simulator, names, progress=None):
         return SimulationResult.from_phasors(time, simulator.phasor_frequency, peaks)
     every_step = simulator.output_interval in (None, simulator.time_step)
     variables = {name: np.empty_like(time) for name in names}
+    collect = simulator._prepare_outputs(variables, variables) if getattr(simulator, "_cpp", None) else None
     cursor = 0
     for index in range(simulator.step_count + 1):
         if index:
@@ -142,8 +143,11 @@ def _sample(simulator, names, progress=None):
         final = index == simulator.step_count
         if every_step or final or (cursor < len(time) and _same_time(time[cursor], simulator.time)):
             time[cursor] = simulator.time
-            for name, values in variables.items():
-                values[cursor] = getattr(simulator, name)
+            if collect is not None:
+                collect(simulator, cursor)
+            else:
+                for name, values in variables.items():
+                    values[cursor] = getattr(simulator, name)
             cursor += 1
         if progress is not None:
             if final and simulator._simulation_warning:

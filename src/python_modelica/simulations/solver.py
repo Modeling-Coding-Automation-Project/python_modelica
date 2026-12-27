@@ -1043,8 +1043,24 @@ def _rate_matrix(terms):
     return matrix, states, -offset
 
 
+@dataclass
+class _RepeatedOutputs:
+    """Outputs that might change after a controller write at the current tick."""
+    indices: set[int]
+    temps: set[str]
+
+    def include_dependencies(self, temps, results):
+        # Trace back through the existing CSE, without factoring the equations
+        # a second time or changing the rounding of the original expressions.
+        needed = set().union(*(results[i].free_symbols for i in self.indices))
+        for symbol, expr in reversed(temps):
+            if symbol in needed:
+                self.temps.add(str(symbol))
+                needed.update(expr.free_symbols)
+
+
 def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=None, stage=False, cpp=None,
-                cpp_steps=None, group=None):
+                cpp_steps=None, group=None, repeat=None):
     """Print NumPy assignments, sharing terms within each evaluation stage."""
     functions = {
         "_BrakeTorque": "brake_torque", "_BrakeRate": "brake_rate", "_ContactSpeed": "contact_speed",
@@ -1128,6 +1144,8 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
     # Factoring the same series current once per cell defeats CSE itself.
     cells = any(f.func.__name__ == "_BatteryProperty" for term in terms for f in term.atoms(sp.Function))
     temps, results = sp.cse(terms, symbols=symbols, optimizations=None if cells else "basic")
+    if repeat is not None:
+        repeat.include_dependencies(temps, results)
     if step_network and all(_scalar_expression(term, network=True) for term in terms):
         from .cpp_rk4 import network_stage
         step = network_stage(group, step_network, temps, results)
@@ -1206,6 +1224,24 @@ def _output_groups(outputs, plan, parameters):
         name = var.func.__name__
         groups.setdefault((stride, name in measured), {})[name] = expr
     return groups
+
+
+def _control_dependencies(controller, interface, outputs, network):
+    """Writable parameters used by each observation pass at a fixed time and state."""
+    targets = {f"{name}_{key}" for _, name, key in controller.targets}
+
+    def dependencies(expressions):
+        symbols = set().union(*(expr.free_symbols for expr in expressions))
+        if _NETWORK in symbols:
+            for entries in network:
+                for term in entries:
+                    symbols.update(term.free_symbols)
+        return targets.intersection(symbol.name for symbol in symbols)
+
+    # Frame loads enter the reaction and sensor calculations outside SymPy.
+    loads = {f"{name}_{key}" for kind, name, key in controller.targets
+             if kind in ("WorldForce", "WorldTorque")}
+    return tuple(sorted(dependencies(interface) | loads)), tuple(sorted(dependencies(outputs)))
 
 
 def _signal_domains(parameters, controller):
@@ -1418,6 +1454,10 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     }
     frequency = _phasor_frequency(model.parameters)
     peaks = _peak_values(outputs) if frequency is not None else {}
+    # A sampled motor can change its own feedback speed during the first pass.
+    control_dependencies = None
+    if cpp and controller and controller.targets and not motors:
+        control_dependencies = _control_dependencies(controller, interface, outputs.values(), network)
     output_groups = []
     if not peaks:
         groups = _output_groups(outputs, plan, model.parameters)
@@ -1430,10 +1470,28 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
                 known = {expr: sp.Symbol(_member(name, paths))
                          for name, expr in groups.get((stride, False), {}).items() if not expr.is_number}
                 expressions = [expr.xreplace(known) for expr in expressions]
+            # Keep network solves and sensor groups (including moving averages)
+            # intact. For pure scalar expressions, guard the invariant subset.
+            repeat = None
+            if control_dependencies and not network and not measured:
+                commands = set(control_dependencies[1])
+                indices = {i for i, expr in enumerate(expressions)
+                           if not commands.isdisjoint(s.name for s in expr.free_symbols)}
+                if len(indices) < len(group) and all(_scalar_expression(e.xreplace(members)) for e in expressions):
+                    repeat = _RepeatedOutputs(indices, set())
             temps, formulas = _numpy_code(
-                expressions, members, network, kernels=kernels, name=kernel, cpp=affine)
+                expressions, members, network, kernels=kernels, name=kernel, cpp=affine, repeat=repeat)
             targets = (_member(name, paths) for name in group)
-            output_groups.append((stride, kernel, temps, list(zip(targets, formulas, strict=True))))
+            assignments = list(zip(targets, formulas, strict=True))
+            if repeat is not None:
+                # Shared temporaries must precede both sets of assignments.
+                if repeat.indices:
+                    output_groups.append((stride, kernel, False,
+                                          [t for t in temps if t[0] in repeat.temps],
+                                          [a for i, a in enumerate(assignments) if i in repeat.indices]))
+                temps = [t for t in temps if t[0] not in repeat.temps]
+                assignments = [a for i, a in enumerate(assignments) if i not in repeat.indices]
+            output_groups.append((stride, kernel, repeat is not None, temps, assignments))
     delay_temps, inputs = _numpy_code(samples, members, network, kernels=kernels, name="_delay", cpp=affine)
     lock_temps, lock_speeds = _numpy_code(locks.values(), members) if locks else ([], [])
     expressions = (*rates, *outputs.values(), *samples, *coefficients)
@@ -1467,6 +1525,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         method=settings.solver, adaptive=_adaptive(settings),
         time_step=settings.time_step, end_time=settings.end_time, output_interval=settings.output_interval,
         controller=controller, controller_time_step=settings.controller_time_step,
+        control_dependencies=control_dependencies,
         interface_temps=interface_temps, interface_values=interface_values,
         interface_coordinates=_interface_coordinates(ports, interface, states, values),
         brake_coordinates=brakes,

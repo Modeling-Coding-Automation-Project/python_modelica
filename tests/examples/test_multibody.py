@@ -58,7 +58,7 @@ def test_double_pendulum_loses_energy_to_both_joint_dampers(tmp_path):
 def test_rotary_inverted_pendulum_drives_the_arm_to_balance_the_link(tmp_path):
     diagram = json.loads((ROOT / "src/python_modelica/examples/rotary_inverted_pendulum.json").read_bytes())
     # The initial correction crosses upright without the bumper hitting the stopper.
-    diagram["settings"]["end_time"] = 0.1
+    diagram["settings"].update(end_time=0.1, simulation_mode="numba")
     load_model(tmp_path, diagram)
     result = runner.run(tmp_path / "project")
     y = result.variables

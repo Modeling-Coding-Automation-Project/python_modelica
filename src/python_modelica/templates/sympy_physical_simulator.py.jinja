@@ -219,6 +219,9 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% if fixed_zeros %}
     fixed_zeros = {{ fixed_zeros }}
 {% endif %}
+{% if control_dependencies %}
+    _control_dependencies = frozenset({{ control_dependencies[0] }}), frozenset({{ control_dependencies[1] }})
+{% endif %}
 
     def __init__(self, *, time_step={{ time_step }}, end_time={{ end_time }}):
 {% if cpp %}
@@ -396,12 +399,14 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% endif %}
 {% if output_names and not phasor_frequency %}
 
-    def _update_outputs(self):
-{% for stride, name, temps, outputs in output_groups %}
+    def _update_outputs(self{{ ", *, repeat=False" if control_dependencies }}):
+{% for stride, name, first_only, temps, outputs in output_groups %}
 {% if stride > 1 %}
-        if self._output_due({{ stride }}):
+        if {{ "not repeat and " if first_only }}self._output_due({{ stride }}):
+{% elif first_only %}
+        if not repeat:
 {% endif %}
-{% set indent = "            " if stride > 1 else "        " %}
+{% set indent = "            " if first_only or stride > 1 else "        " %}
 {% if name in kernels %}
 {{ indent }}(
 {% for target, expr in outputs %}

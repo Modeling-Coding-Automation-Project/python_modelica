@@ -157,3 +157,45 @@ def test_two_ellipsoids_transfer_momentum_at_a_moving_contact(tmp_path):
         project.assert_called()
     for name, reference in expected.variables.items():
         np.testing.assert_allclose(result.variables[name], reference, rtol=1e-9, atol=1e-10, err_msg=name)
+
+
+def test_native_signal_plan_follows_live_components_and_checks_hidden_values(tmp_path):
+    from copy import copy, deepcopy
+
+    from tests.simulations.test_subsystems import branch
+
+    diagram = circuit()
+    diagram["blocks"].append(branch("__drive", series("R1", "C1"), "drive"))
+    diagram["settings"].update(simulation_mode="cpp", time_step=.001, end_time=.002)
+    ProjectStore(tmp_path).create("", "nested", diagram)
+    sim = _load_simulator(tmp_path / "nested")
+    module = sim._cpp.module
+    assert sim._check_outputs is not None
+    key = "__drive.C1_v"
+    other = copy(sim)
+    other.components = deepcopy(sim.components)
+    setattr(other, key, 17.)
+    column = np.zeros(2)
+    write = sim._prepare_outputs([key], {key: column})
+    write(sim, 0)
+    write(other, 1)
+    np.testing.assert_array_equal(column, [getattr(sim, key), 17.])
+    with pytest.raises(IndexError):
+        write(sim, 2)
+    with pytest.raises(IndexError):
+        write(sim, -1)
+    with pytest.raises(TypeError):
+        sim._prepare_outputs([key], {key: np.zeros(2, dtype=np.float32)})
+    column.flags.writeable = False
+    with pytest.raises(ValueError):
+        write(sim, 0)
+    with patch.object(module, "prepare_outputs", wraps=module.prepare_outputs) as prepare:
+        recorded = record(sim)
+        prepare.assert_called_once()
+    assert recorded.variables[key][-1] == getattr(sim, key)
+    # A check reads all computed values even when only a subset is logged.
+    other.variable_names = ()
+    setattr(other, key, np.nan)
+    assert not other._check_outputs(other)
+    with pytest.raises(FloatingPointError):
+        other._refresh()

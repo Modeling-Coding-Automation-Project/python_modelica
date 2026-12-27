@@ -16,7 +16,7 @@ from src.python_modelica.simulations.controller import controller_spec
 
 def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
     diagram = _load_example("excavator")
-    assert diagram["settings"]["simulation_mode"] == "numba"
+    assert diagram["settings"]["simulation_mode"] == "cpp"
     blocks = list(physical_blocks(diagram))
     axes = [b for b in blocks if b["type"] == "RotationalMultibodyInterface"]
     slides = [b for b in blocks if b["type"] == "TranslationalMultibodyInterface"]
@@ -24,6 +24,8 @@ def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
     assert {b["name"] for b in slides} == {"Boom.Drive.Slide", "Stick.Drive.Slide", "Bucket.Drive.Slide"}
     assert all(b["parameters"]["delaySteps"] == b["parameters"]["timeConstant"] == 0
                for b in axes + slides)
+    # Keep the physics checks runnable without a C++ toolchain.
+    diagram["settings"]["simulation_mode"] = "numba"
     ProjectStore(tmp_path).create("", "dig", diagram)
     result = runner.run(tmp_path / "dig")
     t, y = result.time, result.variables
