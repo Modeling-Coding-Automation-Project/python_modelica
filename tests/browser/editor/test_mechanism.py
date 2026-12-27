@@ -412,6 +412,17 @@ def test_follow_position_keeps_eye_offset_while_allowing_camera_rotation(page, s
     assert eye == pytest.approx(expected)
     assert angles == (0, 0)
 
+    # The viewer starts at t=0. Restore the saved offset from Body1 even if
+    # Body2 was selected when the camera was saved partway through playback.
+    page.reload()
+    expect(seek).to_be_enabled()
+    expect(mode).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#following strong")).to_have_text("Body1")
+    assert camera()[0] == pytest.approx([-4.25, .5, -.25])
+    seek.fill("0.75")
+    assert camera()[0] == pytest.approx(expected)
+    page.locator('.part-name[title="Body2"]').click()
+
     # No pan, dolly, orbit or keyboard flight can change the eye position.
     viewport.hover()
     page.mouse.wheel(0, 100)
@@ -455,6 +466,57 @@ def test_follow_position_keeps_eye_offset_while_allowing_camera_rotation(page, s
     expect(page.locator("#fit")).to_be_enabled()
     page.uncheck('#body-list input[value="Body1"]')
     expect(mode).to_be_disabled()
+
+
+def test_editor_restores_followed_joint_and_viewer_can_clear_it(page, server):
+    root, _, _, url = server
+    data = json.loads((ROOT / "src/python_modelica/examples/double_pendulum.json").read_bytes())
+    path = "follow-joint"
+    ProjectStore(root).create("", path, data)
+    file_command(page, "open")
+    page.locator("#folders button", has_text=path).dblclick()
+    expect(page.locator("#dialog")).not_to_be_visible()
+    viewer = page.context.new_page()
+    viewer.goto(url + "?path=" + path)
+    joint = viewer.locator('#joint-list input[value="Revolute2"]')
+    joint.check()
+    mode = viewer.locator("#follow-position")
+    mode.click()
+    viewer.click("#look-negative-y")
+    with page.expect_response(lambda r: r.url.endswith("/api/projects") and r.request.method == "PUT") as saved:
+        page.keyboard.press("Control+s")
+    assert saved.value.ok
+    file = root / path / "diagram.json"
+    camera = json.loads(file.read_bytes())["camera"]
+    assert camera["followPosition"]["name"] == "Revolute2"
+    assert camera["yaw"] == -math.pi / 2
+    viewer.reload()
+    expect(mode).to_have_attribute("aria-pressed", "true")
+    expect(joint).to_be_checked()
+    expect(viewer.locator("#pose strong")).to_have_text("Revolute2")
+    expect(viewer.locator("#following strong")).to_have_text("Revolute2")
+    joint.uncheck()
+    viewer.keyboard.press("Control+s")
+    expect(viewer.locator("#toast")).to_contain_text("保存しました")
+    assert "followPosition" not in json.loads(file.read_bytes())["camera"]
+    viewer.reload()
+    expect(viewer.locator("#save-camera")).to_be_enabled()
+    expect(mode).to_have_attribute("aria-pressed", "false")
+    expect(viewer.locator("#fit")).to_be_enabled()
+
+
+def test_missing_follow_target_keeps_saved_view_without_locking_controls(page, server):
+    data = circuit("Body1")
+    view = dict(target=[1, 2, 3], distance=5, yaw=1, pitch=.2)
+    data["camera"] = dict(view, followPosition=dict(name="Arm.OldBody", offset=[1, 2, 3]))
+    ProjectStore(server[0]).create("", "missing-target", data)
+    page.goto(server[3] + "?path=missing-target")
+    expect(page.locator("#save-camera")).to_be_enabled()
+    expect(page.locator("#follow-position")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#fit")).to_be_enabled()
+    with page.expect_response("**/api/mechanism/camera") as saved:
+        page.click("#save-camera")
+    assert saved.value.request.post_data_json["camera"] == view
 
 
 def markers(page):

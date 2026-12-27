@@ -37,6 +37,7 @@
 - [Example の計算時間](reference/example-timings.md) — 第 1・2 段階の運動学・接触力の一括化前後とノーマル、Numba を比較
 - [質量行列・荷重の一括化による効果](reference/example-timings-stage3.md) — 全 Example で第 3 段階の変更前後の C++ を比較
 - [出力更新と波形記録の効率化による効果](reference/example-timings-stage4.md) — 第 4 段階の C++ の計算時間と全信号の照合結果
+- [閉ループ拘束の一括計算による効果](reference/example-timings-stage5.md) — 第 5 段階の C++ の計算時間、拘束誤差と全信号の照合結果
 - [Python API](reference/python-api.md) — ブラウザの表示操作、プロジェクトの読み書きと実行、回路図の検証
 
 ## 開発

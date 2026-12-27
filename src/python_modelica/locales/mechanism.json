@@ -6,7 +6,7 @@
   "mechanism.cameraSaved": {"ja": "カメラの視点を保存しました。", "en": "Camera view saved."},
   "mechanism.cameraSaveError": {"ja": "カメラの視点を保存できませんでした。", "en": "Could not save the camera view."},
   "mechanism.invalidCamera": {"ja": "カメラの位置または向きが不正です。", "en": "Invalid camera position or orientation."},
-  "mechanism.cameraHelp": {"ja": "Ctrl+S で現在の視点を保存します。エディターで同じプロジェクトを保存したときも、開いている機構ビューアの視点を保存します。次回は保存した視点で開きます。", "en": "Press Ctrl+S to save the current view. Saving the same project in the editor also captures the open viewer’s camera. The saved view is restored when you reopen the project."},
+  "mechanism.cameraHelp": {"ja": "Ctrl+S またはエディターで同じプロジェクトを保存すると、現在の視点を保存します。追従中は対象のパーツとカメラの相対位置も保存し、次回開いたときに追従を再開します。", "en": "Press Ctrl+S or save the same project in the editor to save the current view. If the camera is following a part, it will resume following that part at the same offset when you reopen the project."},
   "mechanism.guide": {"ja": "カメラと再生の操作", "en": "Camera and playback controls"},
   "mechanism.viewport": {"ja": "機構の3D表示", "en": "3D mechanism viewport"},
   "mechanism.parts": {"ja": "パーツ", "en": "Parts"},

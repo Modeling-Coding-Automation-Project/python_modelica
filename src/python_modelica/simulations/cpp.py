@@ -89,7 +89,9 @@ class _Source:
             # contact shapes and parameters are data supplied at initialization.
             includes += '#include "cpp_kinematics.hpp"\n#include "cpp_contact.hpp"\n'
             includes += '#include "cpp_dynamics.hpp"\n'
+            includes += '#include "cpp_constraints.hpp"\n'
             bindings += "    pm::bind_kinematics(m);\n    pm::bind_contact(m);\n    pm::bind_dynamics(m);\n"
+            bindings += '    m.def("prepare_constraints", &pm::constraints::prepare);\n'
         sources["main.cpp"] = (
             '// Structural templates only. Coefficients are supplied at each evaluation.\n'
             '#include "cpp_rk4.hpp"\n' + includes +
@@ -139,12 +141,6 @@ def _motion(source, system, coupling, response):
                         "pm::to_numpy(rhs + (a.transpose() * f - b.transpose() * f), true)")
         if any(a.kind == b.kind == "sphere" for contact in system.contacts for a, b, _ in contact.pairs):
             source.solve("ellipsoid", np.ones((3, 3), dtype=bool))
-    if system.cuts:
-        for rows in sorted({len(j.constraint) for j in system.cuts}):
-            mask = np.logical_or.reduce([j.constraint != 0 for j in system.cuts if len(j.constraint) == rows])
-            source.function(f"constraint_{rows}", dict(c=mask, v=(12, 1), t=(rows, 1), j=(12, n), b=(12, 1)),
-                            "pybind11::make_tuple(pm::to_numpy(c * v - t, true), "
-                            "pm::to_numpy(c * j), pm::to_numpy(c * b, true))")
     # Projection and the acceleration solve can have different dimensions.
     solves = {}
     if rank:

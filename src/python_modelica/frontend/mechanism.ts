@@ -3,7 +3,7 @@ import { drawMarkers } from './mechanism-markers.js';
 import { PartsPane } from './mechanism-parts.js';
 import { Playback, PlaybackChanged } from './mechanism-playback.js';
 import { compass, renderer } from './mechanism-render.js';
-import { add, Camera, fetchMesh, MarkerPose, markerPoses, Pose, poses, Scene, Vec } from './mechanism-scene.js';
+import { add, Camera, fetchMesh, MarkerPose, markerPoses, Pose, poses, Scene } from './mechanism-scene.js';
 import { onThemeChange } from './theme.js';
 import { $, dialog, toast } from './ui.js';
 
@@ -32,7 +32,6 @@ let pendingPlayback: Playback | undefined;
 let initialView: string | undefined;
 let bodies: Pose[] = [];
 let frames: MarkerPose[] = [];
-let following: { name: string; offset: Vec } | undefined;
 const parts = new PartsPane(() => { updateSelection(); showPose(); paint(); }, focus);
 let seconds = 0;
 let playing = false;
@@ -59,7 +58,8 @@ function paint() {
 onThemeChange(paint);
 
 function updateSelection() {
-  if (following && !parts.checked.has(following.name)) following = undefined;
+  if (camera.followPosition && !parts.checked.has(camera.followPosition.name)) camera.followPosition = undefined;
+  const following = camera.followPosition;
   const active = Boolean(following);
   if (active || !parts.active) set(follow, false);
   set(followPosition, active);
@@ -74,12 +74,13 @@ function updateSelection() {
 function showPose(track = true) {
   parts.update(bodies);
   parts.update(frames);
+  const following = camera.followPosition;
   const item = partPose(following?.name ?? parts.active);
   if (!item) return;
   if (following) {
     // Keep a world-space offset, independent of both camera and part rotation.
     if (track) camera.eye = add(anchor(item), following.offset);
-    else following.offset = add(camera.eye, anchor(item), -1);
+    else camera.followPosition = { name: item.name, offset: add(camera.eye, anchor(item), -1) };
   } else if (track && pressed(follow)) camera.target = anchor(item);
 }
 
@@ -158,7 +159,7 @@ viewport.addEventListener('webglcontextrestored', () => { setupRenderer(); label
 new ResizeObserver(resize).observe(viewport);
 
 function focus() {
-  if (following) return;
+  if (camera.followPosition) return;
   const item = partPose(parts.active);
   if (item && 'center' in item) {
     const diameter = item.shape === 'sphere' ? Math.max(...item.size) : Math.hypot(...item.size);
@@ -195,8 +196,8 @@ follow.onclick = () => {
 };
 followPosition.onclick = () => {
   release();
-  const item = following ? undefined : partPose(parts.active);
-  following = item && { name: item.name, offset: add(camera.eye, anchor(item), -1) };
+  const item = camera.followPosition ? undefined : partPose(parts.active);
+  camera.followPosition = item && { name: item.name, offset: add(camera.eye, anchor(item), -1) };
   updateSelection();
 };
 for (const toggle of [grid, highlight, proxies]) {
@@ -214,20 +215,20 @@ viewport.onpointerdown = event => {
   viewport.focus();
   viewport.setPointerCapture(event.pointerId);
   drag = { button: event.button, x: event.clientX, y: event.clientY };
-  flying = event.button === 2 && !following;
+  flying = event.button === 2 && !camera.followPosition;
 };
 viewport.onpointermove = event => {
   if (!drag) return;
   const dx = event.movementX, dy = event.movementY;
   if (!dx && !dy) return;
   if (drag.button === 1 || event.buttons === 3) {
-    if (following) return;
+    if (camera.followPosition) return;
     set(follow, false);
     const [right, up] = camera.basis;
     const scale = 2 * camera.distance * camera.tangent / viewport.clientHeight;
     camera.target = add(add(camera.target, right, -dx * scale), up, dy * scale);
   } else {
-    const orbit = drag.button === 0 && !following;
+    const orbit = drag.button === 0 && !camera.followPosition;
     if (!orbit) set(follow, false);
     camera.turn(dx, dy, orbit);
   }
@@ -249,7 +250,7 @@ viewport.onpointercancel = release;
 window.addEventListener('blur', release);
 viewport.onwheel = event => {
   event.preventDefault();
-  if (following) return;
+  if (camera.followPosition) return;
   if (flying) {
     const index = speed.selectedIndex - Math.sign(event.deltaY);
     speed.selectedIndex = Math.max(0, Math.min(index, speed.length - 1));
@@ -324,12 +325,13 @@ function labels() {
 }
 onLanguageChange(labels);
 
-function timeline() {
+function timeline(keepView = false) {
   play.disabled = stop.disabled = playback.disabled = seek.disabled = !duration();
   seek.max = String(duration());
   $('#duration').textContent = timeText(duration());
-  // Saving can move the body's center. Resume tracking only on playback or seek.
-  sample(0, false);
+  // Reopening starts at t=0 even if the offset was saved mid-playback.
+  // A live model edit instead keeps the current eye and updates the offset.
+  sample(0, !keepView && Boolean(camera.followPosition));
   labels();
   paint();
 }
@@ -337,7 +339,7 @@ function timeline() {
 function load(data: Scene & { playback?: boolean }) {
   setPlaying(false);
   const keepView = scene.path === data.path && scene.bodies.length > 0;
-  if (!keepView) following = undefined;
+  if (!keepView) camera.restore(data);
   const keep = keepView ? parts.active : '';
   scene = data;
   pendingPlayback = data.playback ? new Playback(data) : undefined;
@@ -346,10 +348,9 @@ function load(data: Scene & { playback?: boolean }) {
   if (!keep || parts.active !== keep) set(follow, false);
   updateSelection();
   saveCamera.disabled = !data.path || !data.bodies.length;
-  if (!keepView && data.bodies.length) camera.restore(data);
   // Fit the trajectory only if the user has not moved the initial camera.
   initialView = !keepView && !data.camera && pendingPlayback ? JSON.stringify(camera.view) : undefined;
-  timeline();
+  timeline(keepView);
 }
 
 async function projects() {
@@ -419,7 +420,7 @@ async function poll() {
       if (signal.aborted) return;
       Object.assign(scene, tracks);
       pendingPlayback = undefined;
-      if (initialView && !following && initialView === JSON.stringify(camera.view)) camera.fit(scene);
+      if (initialView && !camera.followPosition && initialView === JSON.stringify(camera.view)) camera.fit(scene);
       timeline();
     }
     $('#warning').hidden = true;

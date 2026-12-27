@@ -25,11 +25,20 @@ def check_number(value, label):
     raise ValueError(tr("server.finite", label=label))
 
 
+def _vector3(value):
+    return isinstance(value, list) and len(value) == 3 and all(_finite(v) for v in value)
+
+
 def validate_camera(camera: object) -> dict:
-    if (not isinstance(camera, dict) or camera.keys() != {"target", "distance", "yaw", "pitch"}
-            or not isinstance(camera["target"], list) or len(camera["target"]) != 3
-            or not all(_finite(v) for v in camera["target"])
+    if (not isinstance(camera, dict) or camera.keys() - {"followPosition"} != {"target", "distance", "yaw", "pitch"}
+            or not _vector3(camera["target"])
             or not all(_finite(camera[k]) for k in ("distance", "yaw", "pitch"))
             or camera["distance"] <= 0 or abs(camera["pitch"]) > math.pi / 2):
         raise ValueError(tr("mechanism.invalidCamera"))
+    if "followPosition" in camera:
+        follow = camera["followPosition"]
+        if (not isinstance(follow, dict) or follow.keys() != {"name", "offset"}
+                or not isinstance(follow["name"], str) or not follow["name"].strip()
+                or not _vector3(follow["offset"])):
+            raise ValueError(tr("mechanism.invalidCamera"))
     return camera

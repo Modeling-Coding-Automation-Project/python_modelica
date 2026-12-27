@@ -659,6 +659,7 @@ def test_multicopter_example_reopens_shared_propeller_drives(page, server):
     with page.expect_response("**/api/projects/example-meshes?path=&example=multicopter") as preload:
         choose_example(page, "multicopter")
     assert len(preload.value.json()) == 5
+    expect(page.locator("[data-setting=simulation_mode]")).to_have_value("cpp")
     expect(page.locator("[data-setting=time_step_mode]")).to_have_value("perDomain")
     expect(page.locator("[data-domain-step=threePhase]")).to_have_value("0.0002")
     expect(page.locator("[data-domain-step=multibody]")).to_have_value("0.002")
@@ -669,6 +670,7 @@ def test_multicopter_example_reopens_shared_propeller_drives(page, server):
     expect(page.locator("[data-param=offset_y]")).to_have_value("0.0813173")
     expect(page.locator("[data-param=offset_z]")).to_have_value("0.0705")
     folder, sample = save_and_check_controller_example(page, server, "multicopter")
+    assert sample["settings"]["simulation_mode"] == "cpp"
     drives = {b["name"]: b["library"] for b in sample["blocks"] if b["type"] == "Subsystem"}
     assert drives == {"Drive_FL": "./Drive_CW", "Drive_RR": "./Drive_CW",
                       "Drive_FR": "./Drive_CCW", "Drive_RL": "./Drive_CCW"}

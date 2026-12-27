@@ -256,6 +256,7 @@ export interface CameraView {
   distance: number;
   yaw: number;
   pitch: number;
+  followPosition?: { name: string; offset: Vec };
 }
 
 export class Camera {
@@ -263,6 +264,7 @@ export class Camera {
   distance = 5;
   yaw = 0.96;
   pitch = -0.45;
+  followPosition?: CameraView['followPosition'];
   aspect = 1;
   readonly tangent = Math.tan(Math.PI / 8); // 45° vertical field of view
 
@@ -276,12 +278,13 @@ export class Camera {
   set eye(position: Vec) { this.target = add(position, this.basis[2], this.distance); }
 
   get view(): CameraView {
-    const { target, distance, yaw, pitch } = this;
-    return { target, distance, yaw, pitch };
+    const { target, distance, yaw, pitch, followPosition } = this;
+    return { target, distance, yaw, pitch, followPosition };
   }
 
   restore(scene: Scene) {
     // Keep the current viewport aspect ratio, even on a different display.
+    this.followPosition = undefined;
     Object.assign(this, scene.camera ?? new Camera().view);
     if (!scene.camera) this.fit(scene);
   }

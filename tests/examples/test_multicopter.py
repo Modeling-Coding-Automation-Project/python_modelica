@@ -33,6 +33,7 @@ def test_multicopter_position_and_attitude_commands(tmp_path):
     settings = data["settings"]
     assert settings["time_step"] == settings["controller_time_step"] == .0002
     assert settings["domain_time_steps"] == {"multibody": .002}
+    assert settings["simulation_mode"] == "cpp"
     assert settings["end_time"] == 27
     assert controller_spec(data).reads[:10] == tuple(
         "Airframe_" + field for field in ("x", "y", "z", "vx", "vy", "vz", "q", "wx", "wy", "wz"))
@@ -87,7 +88,8 @@ def test_multicopter_takes_off_with_four_counter_rotating_drives(tmp_path):
     examples = ROOT / "src/python_modelica/examples"
     data = _load_example("multicopter")
     # Run the electrical and multibody solvers through the start of ascent.
-    data["settings"]["end_time"] = .5
+    # Keep the flight checks independent of the optional native toolchain.
+    data["settings"].update(end_time=.5, simulation_mode="numba")
     store = ProjectStore(tmp_path)
     saved = store.create("", "aircraft", data)
     folder = tmp_path / "aircraft"

@@ -281,6 +281,23 @@ class MultibodySystem:
         propellers = [(rows[j.a], rows[j.b], j.speeds.start, j.n, j.thrust_gain, j.drag_gain)
                       for j in self.propellers]
         module.assembly = module.prepare_assembly(self.n, self.state.split, len(nodes), bodies, springs, propellers)
+        if self.cuts:
+            cuts = []
+            self._cut_loads = []
+            for i, joint in enumerate(self.cuts):
+                dampers = []
+                if joint.has_spring_damper:
+                    # Springs need the accepted winding, and a universal joint's
+                    # axes depend on its pose. Keep their existing recovery law.
+                    if joint.stiffness.any() or joint.kind == "Universal":
+                        self._cut_loads.append(i)
+                    else:
+                        zero = (0., 0., 0.)
+                        rotations = np.eye(3) if joint.kind == "Spherical" else joint.axes
+                        axes = [(axis, zero) for axis in joint.slides] + [(zero, axis) for axis in rotations]
+                        dampers = [(*pair, d) for pair, d in zip(axes, joint.damping, strict=True) if d]
+                cuts.append((rows[joint.a], rows[joint.b], joint.constraint, joint.target, dampers))
+            module.constraints = module.prepare_constraints(self.n, len(nodes), cuts)
         if self.contacts:
             module.contact_batch = pack_contacts(self.contacts, module)
 
@@ -331,6 +348,14 @@ class MultibodySystem:
         return mass, rhs
 
     def _constraints(self, poses, u, *, rhs=None, dt=0.):
+        if self.cpp is not None:
+            result = self.cpp.constraints(frame_data(poses, self._frame_rows, self.n), u, rhs)
+            if rhs is not None:
+                for i in self._cut_loads:
+                    joint = self.cuts[i]
+                    relative = Relative.between(poses[joint.a], poses[joint.b], u)
+                    self._add_cut_load(joint, relative, u, dt, rhs)
+            return result
         # Radau can pass a strided column. Share one contiguous vector across
         # all cut joints and reuse the same compiled matrix products.
         if NUMBA_ENABLED:
@@ -339,21 +364,18 @@ class MultibodySystem:
         for joint in self.cuts:
             relative = Relative.between(poses[joint.a], poses[joint.b], u)
             if rhs is not None and joint.has_spring_damper:
-                # Virtual work maps a cut joint's effort back to the tree.
-                q, mapping = joint.cut_motion(relative, dt)
-                rhs += mapping.T @ joint.effort(q, mapping @ u)
+                self._add_cut_load(joint, relative, u, dt, rhs)
             values, jac, bias = relative.coordinates(u)
-            if self.cpp is None:
-                residuals.append(joint.constraint @ values - joint.target)
-                matrices.append(joint.constraint @ jac)
-                biases.append(joint.constraint @ bias)
-            else:
-                project = getattr(self.cpp, f"constraint_{len(joint.constraint)}")
-                residual, rows, acceleration = project(joint.constraint, values, joint.target, jac, bias)
-                residuals.append(residual)
-                matrices.append(rows)
-                biases.append(acceleration)
+            residuals.append(joint.constraint @ values - joint.target)
+            matrices.append(joint.constraint @ jac)
+            biases.append(joint.constraint @ bias)
         return np.concatenate(residuals), np.vstack(matrices), np.concatenate(biases)
+
+    @staticmethod
+    def _add_cut_load(joint, relative, u, dt, rhs):
+        # Virtual work maps a cut joint's effort back to the tree.
+        q, mapping = joint.cut_motion(relative, dt)
+        rhs += mapping.T @ joint.effort(q, mapping @ u)
 
     def _independent(self, jac, *, assembled=False):
         # A planar 4R loop in space has three redundant reactions. Work in

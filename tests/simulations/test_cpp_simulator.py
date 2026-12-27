@@ -23,6 +23,7 @@ pytestmark = pytest.mark.skipif(not shutil.which("cmake"), reason="CMake is opti
 @pytest.mark.parametrize("example, end, signal, kernel", [
     ("rlc", .01, "C1_v", "rk4_rates"),
     ("double_pendulum", .1, "Revolute1_phi", "assembly"),
+    ("four_bar", .1, "Revolute4_w", "constraints"),
     ("liquid_warming", 1., "Tank1_T", "balance_3"),
 ])
 def test_cpp_preserves_samples_and_reuses_extension(tmp_path, monkeypatch, example, end, signal, kernel):
