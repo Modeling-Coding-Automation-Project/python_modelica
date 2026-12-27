@@ -6,7 +6,8 @@ import pytest
 
 from src.python_modelica.blocks import liquid
 from src.python_modelica.blocks.electrical import COMPONENTS, validate_diagram
-from src.python_modelica.simulations.controller import ControllerRuntime
+from src.python_modelica.blocks.physical import physical_parts
+from src.python_modelica.simulations.controller import ControllerRuntime, controller_spec
 from tests.support.circuits import circuit
 from tests.support.liquid_catalog import LIQUID_GROUPS
 
@@ -28,6 +29,20 @@ def test_liquid_controller_can_read_every_pin_and_write_physical_parameters():
     assert validate_diagram(diagram) is diagram
 
 
+@pytest.mark.parametrize("overrides", [{}, {"staticFrictionRatio": 1.25}])
+def test_disc_brake_and_controller_share_legacy_friction_default(overrides):
+    diagram = circuit("Brake1")
+    brake = diagram["blocks"][0]
+    del brake["parameters"]["staticFrictionRatio"]
+    brake["parameters"].update(overrides)
+    brake["controller"] = {"read": ["staticFrictionRatio"], "write": ["staticFrictionRatio"]}
+    parts, _ = physical_parts(validate_diagram(diagram))
+    expected = overrides.get("staticFrictionRatio", 1.0)
+    assert parts[0]["parameters"]["staticFrictionRatio"] == expected
+    assert controller_spec(diagram).defaults == (expected,)
+    assert ("staticFrictionRatio" in brake["parameters"]) == bool(overrides)
+
+
 def test_fluid_and_shaft_connections_are_distinct():
     diagram = circuit("Pump1", "Cylinder1", "J1", "M1", wires=[
         ("Pump1.A", "Cylinder1.A"), ("Pump1.p", "J1.p"), ("Cylinder1.p", "M1.p")])
@@ -41,7 +56,7 @@ def test_fluid_and_shaft_connections_are_distinct():
     ("Expansion1", "D_a", .02), ("Relief1", "dp_crack", 10.5e6), ("Check1", "dp_open", 0),
     ("LSPump1", "Dmin", .001), ("HydMotor1", "Dconst", 0), ("HydMotor1", "Dconst", -1e-5),
     ("Brake1", "A_piston", 0), ("Brake1", "mu", -.1), ("Brake1", "effectiveRadius", 0),
-    ("Brake1", "wSmall", 0), ("Brake1", "V", 0),
+    ("Brake1", "staticFrictionRatio", .99), ("Brake1", "wSmall", 0), ("Brake1", "V", 0),
     ("Cylinder1", "rodDiameter", .05), ("Cushion1", "minOpening", -.1), ("Pipe1", "wallCompliance", -1e-9),
     ("Lam1", "opening", -.1), ("Lam1", "opening", 1.1), ("Orifice1", "opening", -.1),
     ("Orifice1", "opening", 1.1), ("Orifice1", "reverseRatio", -.1), ("Orifice1", "reverseRatio", 1.1),

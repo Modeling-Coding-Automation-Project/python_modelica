@@ -390,6 +390,7 @@ def test_liquid_limits_are_checked_before_saving(page):
         ("HydraulicMotor", "param=Dconst", "-0.00001", "positive"),
         ("HydraulicDiscBrake", "param=effectiveRadius", "0", "positive"),
         ("HydraulicDiscBrake", "param=mu", "-0.1", "nonnegative"),
+        ("HydraulicDiscBrake", "param=staticFrictionRatio", "0.9", "atLeastOne"),
         ("CheckValve", "param=dp_crack", "6000", "limits"),
         ("SuddenExpansion", "param=D_b", "0.01", "limits"),
         ("DoubleActingCylinder", "param=rodDiameter", "0.05", "limits"),

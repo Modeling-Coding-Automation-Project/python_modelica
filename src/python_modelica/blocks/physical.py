@@ -11,7 +11,7 @@ from ..meshes import load_mesh, mesh_file
 from . import battery, liquid, magnetics, power, propeller, sensors, thermal_liquid, two_phase
 from .refrigerants import get_fluid
 from .electrical import (
-    AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, electrical_model,
+    AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, block_parameters, electrical_model,
     physical_blocks, python_paths, validate_diagram,
 )
 from .igbt import IC, VCE
@@ -102,8 +102,7 @@ def _probe(block, labels, neighbors, grounded, pins, nodes):
     branches = [sensors.branch(neighbors, grounded, labels, pins, *wire)
                 for wire in zip(*ports, strict=True)]
     result = dict(name=name, type=kind, domain=domain, modelica_class=spec["modelicaClass"],
-                  parameters={p["name"]: block["parameters"].get(p["name"], p["default"])
-                              for p in spec["parameters"]},
+                  parameters=block_parameters(block),
                   signals=spec["measurements"], phases=branches, **branches[0])
     if any(b["bypass"] for b in branches):
         result["error"] = repr(tr("server.sensorBypass", name=name))
@@ -198,8 +197,7 @@ def _physical_parts(diagram, meshes, probes=None):
         for conductor, pin, domain in _physical_pins(block):
             pins[pin] = node[conductor]
             nodes[pins[pin]] = domain
-        params = {key["name"]: block["parameters"].get(key["name"], key["default"])
-                  for key in spec["parameters"]}
+        params = block_parameters(block)
         initial = spec["initial"].copy()
         if block["type"] in two_phase.STORAGE:
             fluid = get_fluid(diagram["settings"].get("two_phase_fluid", "Water"))

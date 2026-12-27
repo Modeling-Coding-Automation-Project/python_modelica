@@ -398,13 +398,21 @@ def _check_id(value, used):
     used.add(value)
 
 
+def block_parameters(block):
+    """Apply catalog defaults to older diagrams without changing their saved fields."""
+    return {p["name"]: block["parameters"].get(p["name"], p["default"])
+            for p in COMPONENTS[block["type"]]["parameters"]}
+
+
 def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
     if not isinstance(kind, str) or kind not in _PARAMETERS:
         raise ValueError(tr("server.blockType", name=name))
-    # Older version 1 diagrams predate configurable drive delays.
+    # Some version 1 diagrams predate these parameters.
     optional = _DELAY_KEYS if kind in _DRIVES else set()
     if kind == "ThreePhaseSensor":
         optional = {"movingAverageTime"}
+    elif kind == "HydraulicDiscBrake":
+        optional = optional | {"staticFrictionRatio"}
     check_fields(params, _PARAMETERS[kind].keys() - optional, tr("server.parameters", name=name),
                  optional=optional)
     if kind == "BatteryCell":
@@ -497,6 +505,8 @@ def validate_parameter(kind, name, key, value, *, two_phase_fluid="Water"):
         raise ValueError(tr("server.positiveIntegerParameter", name=name, field=key))
     if rule == "nonnegative" and value < 0:
         raise ValueError(tr("server.nonnegativeParameter", name=name, field=key))
+    if rule == "atLeastOne" and value < 1:
+        raise ValueError(tr("server.atLeastOneParameter", name=name, field=key))
     if rule in ("positive", "twoPhasePressure") and value <= 0:
         raise ValueError(tr("server.positiveParameter", name=name, field=key))
 

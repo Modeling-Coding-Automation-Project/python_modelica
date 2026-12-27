@@ -13,6 +13,7 @@ import numpy as np
 
 from ..blocks.multibody import QUATERNION, signal_keys
 from ..i18n import tr
+from .brakes import advance_braked
 from .phasors import format_phasor
 from .pulse import advance_pulsed, pulse_intervals
 from .sampling import MovingAverage
@@ -171,6 +172,7 @@ class PhysicalSimulator:
     pulse_names: tuple[tuple[str] | tuple[str, str | float] | tuple[str, str, str], ...] = ()
     fixed_zeros: tuple[str, ...] = ()
     delays: tuple[tuple[int, float], ...] = ()  # (base steps, time constant in seconds)
+    brake_coordinates = ()
     motor_specs: tuple[tuple[str, int, float, float], ...] = ()
     power_windows: tuple[tuple[str, float, int], ...] = ()
     rate_groups: tuple[tuple[int, ...], ...] = ()
@@ -437,6 +439,8 @@ class PhysicalSimulator:
         if samples is not None:
             integrate = samples.scalar(integrate, indices)
         with np.errstate(over="raise", invalid="raise", divide="raise"):
+            if self.brake_coordinates:
+                return advance_braked(integrate, rate, self.time, y, end, pulses, self, indices)
             if pulses:
                 return advance_pulsed(integrate, rate, self.time, y, end, pulses)
             return integrate(rate, self.time, y, end)

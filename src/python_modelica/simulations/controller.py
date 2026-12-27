@@ -9,9 +9,9 @@ import numpy as np
 
 from ..blocks import liquid, magnetics
 from ..blocks.electrical import (
-    HARD_STOPS, ZENER_LIMIT_KEYS, controller_body, electrical_model, physical_blocks, python_paths, validate_parameter,
-    validate_comparator_voltages, validate_gate_voltages, validate_stop_bounds, validate_voltage_limits,
-    validate_zener, write_parameter,
+    HARD_STOPS, ZENER_LIMIT_KEYS, block_parameters, controller_body, electrical_model, physical_blocks, python_paths,
+    validate_comparator_voltages, validate_gate_voltages, validate_parameter, validate_stop_bounds,
+    validate_voltage_limits, validate_zener, write_parameter,
 )
 from ..i18n import tr
 from .pulse import PulsePattern
@@ -41,10 +41,13 @@ def controller_spec(diagram: dict) -> ControllerSpec | None:
             for key in keys:
                 paths[f"{name}_{key}"] = f"{path}.{key}"
         reads.extend(f"{name}_{key}" for key in signals.get("read", []))
-        for key in signals.get("write", []):
+        if not signals.get("write"):
+            continue
+        parameters = block_parameters(block)
+        for key in signals["write"]:
             writes.append(f"{name}_{key}")
             parameter = write_parameter(kind, key)
-            defaults.append(float(block["parameters"][parameter]))
+            defaults.append(float(parameters[parameter]))
             targets.append((kind, name, parameter))
     if not reads and not writes:
         return None

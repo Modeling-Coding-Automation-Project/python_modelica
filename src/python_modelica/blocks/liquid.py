@@ -89,8 +89,9 @@ def _specs():
 
     area = ("A_piston", "m²", .002, "positive")
     yield "Brakes", "HydraulicDiscBrake", "Brake", a, (
-        area, ("mu", "", .4, "nonnegative"), ("effectiveRadius", "m", .125, "positive"),
-        ("wSmall", "rad/s", .5, "positive"), ("V", "m³", 2e-5, "positive"), wall)
+        area, ("mu", "", .4, "nonnegative"), ("staticFrictionRatio", "", 1.0, "atLeastOne"),
+        ("effectiveRadius", "m", .125, "positive"), ("wSmall", "rad/s", .5, "positive"),
+        ("V", "m³", 2e-5, "positive"), wall)
 
     dead = ("deadVolume", "m³", .0001, "positive")
     yield "Cylinders", "FluidPower2MechTrans", "Piston", a, (area, dead, wall)

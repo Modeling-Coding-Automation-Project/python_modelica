@@ -493,8 +493,8 @@ def test_hydraulic_brake_preserves_pedal_valves_and_rotor(page, server):
     choose_example(page, "hydraulic_brake")
     expect(page.locator("#drawing .wire[data-domain=translational]")).to_have_count(6)
     expect(page.locator("#drawing .wire[data-domain=isothermalLiquid]")).to_have_count(4)
-    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(3)
-    expect(page.locator("#drawing .controller-port.write text")).to_have_text(["F", "opening", "opening"])
+    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(4)
+    expect(page.locator("#drawing .controller-port.write text")).to_have_text(["F", "opening", "opening", "tau0"])
     save_and_check_controller_example(page, server, "hydraulic_brake")
 
 

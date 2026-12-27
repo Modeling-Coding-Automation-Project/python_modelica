@@ -109,6 +109,7 @@
   "server.parameters": {"ja": "{name} のパラメータ", "en": "the parameters of {name}"},
   "server.parameter": {"ja": "{name} の {field}", "en": "{name}.{field}"},
   "server.nonnegativeParameter": {"ja": "{name} の {field} は 0 以上にしてください。", "en": "{name}.{field} must be at least 0."},
+  "server.atLeastOneParameter": {"ja": "{name} の {field} は 1 以上にしてください。", "en": "{name}.{field} must be at least 1."},
   "server.positiveParameter": {"ja": "{name} の {field} は 0 より大きくしてください。", "en": "{name}.{field} must be greater than 0."},
   "server.positiveIntegerParameter": {"ja": "{name} の {field} には正の整数を指定してください。", "en": "Set {name}.{field} to a positive integer."},
   "server.powerOption": {"ja": "{name} の {field} には選択肢にある値を指定してください。", "en": "Choose a valid option for {name}.{field}."},

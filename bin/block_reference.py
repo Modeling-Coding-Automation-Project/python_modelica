@@ -47,7 +47,7 @@ DOMAINS = {
     "twoPhaseFluid": ("二相流体", "絶対圧 [Pa]、比内部エネルギー [J/kg]", "質量流量 [kg/s]、エネルギー流量 [W]"),
 }
 RULES = {
-    None: "有限の実数", "positive": "正", "nonnegative": "0 以上",
+    None: "有限の実数", "positive": "正", "nonnegative": "0 以上", "atLeastOne": "1 以上",
     "positiveInteger": "正の整数", "delaySteps": "0 以上の整数",
     "lineSections": "1～32 の整数", "phaseOrder": "123、132、213、231、312、321",
     "loadMode": "0 直列、1 並列、2 定格電力", "rlcMode": "0 直列、1 並列",

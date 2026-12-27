@@ -6,6 +6,7 @@ from copy import copy
 import numpy as np
 
 from ..i18n import tr
+from .brakes import advance_braked
 from .contact import step_limit
 from .pulse import advance_pulsed
 from .simulator import INTEGRATORS
@@ -128,8 +129,12 @@ class CoupledMotion:
                     stop = min(t + limit, end)
                     if not stop > t:
                         raise ValueError(tr("server.nonfiniteResult"))
-                state = (advance_pulsed(integrate, rate, t, state, stop, pulses) if pulses
-                         else integrate(rate, t, state, stop))
+                if simulator.brake_coordinates:
+                    group = indices if simulator.rate_groups else None
+                    state = advance_braked(integrate, rate, t, state, stop, pulses, simulator, group)
+                else:
+                    state = (advance_pulsed(integrate, rate, t, state, stop, pulses) if pulses
+                             else integrate(rate, t, state, stop))
                 if not np.isfinite(state).all():
                     raise ValueError(tr("server.nonfiniteResult"))
                 motion[self.keep] = state[n:]

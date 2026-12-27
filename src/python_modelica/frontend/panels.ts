@@ -1192,6 +1192,7 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (device === 'Thyristor' && param === 'VTM' && value <= 0.7) throw new InputError('editor.invalid.thyristorOnVoltage');
   if (rule === 'rgb' && (!Number.isInteger(value) || value < 0 || value > 255)) throw new InputError('editor.invalid.rgb');
   if (rule === 'nonnegative' && value < 0) throw new InputError('editor.invalid.nonnegative');
+  if (rule === 'atLeastOne' && value < 1) throw new InputError('editor.invalid.atLeastOne');
   if (rule === 'positive' && value <= 0) throw new InputError('editor.invalid.positive');
   if (rule === 'twoPhasePressure' && (value < model.twoPhaseFluid.minPressure || value > model.twoPhaseFluid.maxPressure)) {
     throw new InputError('editor.invalid.twoPhasePressure');

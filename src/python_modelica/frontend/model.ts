@@ -135,7 +135,7 @@ export interface Component {
   measurements?: Record<string, string>;
   parameters: { name: string; unit: string; displayUnit: string; label: string; default: number | ParameterArray;
     validation?: 'batteryTable' | 'coreTable' | 'coreMode' | 'positive' | 'positiveInteger' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' | 'duty'
-      | 'fraction' | 'signedFraction' | 'twoPhasePressure'
+      | 'fraction' | 'signedFraction' | 'atLeastOne' | 'twoPhasePressure'
       | 'shape' | 'rgb' | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
 }
 export const config: {
