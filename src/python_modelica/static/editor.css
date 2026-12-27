@@ -544,7 +544,7 @@ dialog::backdrop { background: light-dark(#13213a47, #02061794) }
 .buttons .primary, .buttons .danger, .buttons [data-action=new] { border: none; min-width: 86px }
 .buttons .danger { background: #cc3045; color: white }
 .buttons .danger:hover:not(:disabled) { background: #b12639 }
-#edit-battery-tables, #edit-core-table { width: 100%; margin-top: 14px; color: var(--blue) }
+.edit-tables { width: 100%; margin-top: 14px; color: var(--blue) }
 dialog:has(#battery-tables) { width: min(1640px, 96vw); max-height: 96dvh; padding: 20px }
 dialog:has(#battery-tables) .dialog-heading { margin-bottom: 12px }
 dialog:has(#battery-tables) h2 { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
@@ -552,19 +552,19 @@ dialog:has(#battery-tables) #dialog-body { display: flex; flex-direction: column
 #battery-editor { display: grid; grid-template-columns: minmax(0, 1fr) clamp(386px, 34vw, 520px); min-height: 0; gap: 18px; font-size: 13px }
 #battery-tables { overflow-y: auto; padding: 3px }
 #battery-tables p, #battery-tables code { color: var(--muted); font-weight: 400 }
-#battery-tables p, #core-tables p { user-select: text; font-size: 12px; line-height: 1.6 }
-#battery-tables label, #core-tables label { display: block; margin-top: 10px; color: var(--control); font-weight: 600 }
+#battery-tables p, .curve-tables p { user-select: text; font-size: 12px; line-height: 1.6 }
+#battery-tables label, .curve-tables label { display: block; margin-top: 10px; color: var(--control); font-weight: 600 }
 #battery-tables label.previewed { color: var(--accent) }
-#battery-tables code, #core-tables code { margin-left: 6px }
-#battery-tables textarea, #core-tables textarea {
+#battery-tables code, .curve-tables code { margin-left: 6px }
+#battery-tables textarea, .curve-tables textarea {
   display: block; width: 100%; margin-top: 4px; padding: 7px 9px; resize: vertical;
   field-sizing: content; min-height: 34px; max-height: 160px; font: 12px/1.45 ui-monospace, Consolas, monospace; border-radius: 6px;
   color: var(--ink); background: var(--canvas); border: 1px solid var(--edge); scrollbar-width: thin;
 }
 #battery-tables .previewed textarea { border-color: color-mix(in srgb, var(--accent) 55%, var(--surface)); background: var(--surface) }
-#battery-tables textarea:focus, #core-tables textarea:focus { outline: 2px solid var(--blue) }
+#battery-tables textarea:focus, .curve-tables textarea:focus { outline: 2px solid var(--blue) }
 #battery-tables [aria-invalid=true]:focus { outline-color: light-dark(#bd2339, #ff94a6) }
-#battery-preview, #core-preview {
+#battery-preview, .curve-preview {
   display: flex; flex-direction: column; min-width: 0; overflow-y: auto; margin: 3px 0;
   border: 1px solid var(--edge); border-radius: 10px; background: var(--canvas); padding: 17px;
 }
@@ -593,20 +593,19 @@ dialog:has(#battery-tables) #dialog-body { display: flex; flex-direction: column
 }
 #battery-display p { color: var(--muted); font-size: 12px; line-height: 1.6 }
 #battery-message { margin: auto; padding: 24px 10px; color: var(--control) }
-#battery-error, #core-error { color: light-dark(#bd2339, #ff94a6); font-size: 13px; margin-top: 8px }
-#battery-reset, #core-reset { margin-right: auto; border: none; padding-inline: 6px; color: var(--control) }
-dialog:has(#core-editor) { width: min(970px, 95vw) }
-#core-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 18px; font-size: 13px }
-#core-tables { padding: 3px }
-#core-tables p, #core-tables code { color: var(--muted); font-weight: 400 }
-#core-tables #core-error { color: light-dark(#bd2339, #ff94a6) }
-#core-preview h3 { font-size: 14px }
-#core-chart { cursor: crosshair; touch-action: none; margin-top: 10px; aspect-ratio: 466 / 290 }
-#core-preview output { text-align: center; color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums }
+#battery-error, .curve-tables [role=alert] { color: light-dark(#bd2339, #ff94a6); font-size: 13px; margin-top: 8px }
+#battery-reset, .curve-reset { margin-right: auto; border: none; padding-inline: 6px; color: var(--control) }
+dialog:has(.curve-editor) { width: min(970px, 95vw) }
+.curve-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 18px; font-size: 13px }
+.curve-tables { padding: 3px }
+.curve-tables p, .curve-tables code { color: var(--muted); font-weight: 400 }
+.curve-preview h3 { font-size: 14px }
+.curve-preview .lookup-plot { cursor: crosshair; touch-action: none; margin-top: 10px; aspect-ratio: 466 / 290 }
+.curve-preview output { text-align: center; color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums }
 @media (max-width: 750px) {
-  #core-editor { grid-template-columns: minmax(0, 1fr) }
+  .curve-editor { grid-template-columns: minmax(0, 1fr) }
 }
-dialog:has(#battery-tables, #core-editor) .buttons { margin-top: 14px; padding-top: 14px; flex-wrap: wrap; border-top: 1px solid var(--line) }
+dialog:has(#battery-tables, .curve-editor) .buttons { margin-top: 14px; padding-top: 14px; flex-wrap: wrap; border-top: 1px solid var(--line) }
 @media (max-width: 1150px) {
   #battery-chart { font-size: 14px }
 }

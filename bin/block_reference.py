@@ -48,6 +48,7 @@ DOMAINS = {
 }
 RULES = {
     None: "有限の実数", "positive": "正", "nonnegative": "0 以上", "atLeastOne": "1 以上",
+    "nonpositive": "0 以下", "directionality": "0 双方向、1 一方向", "initialLock": "0 解放、1 締結",
     "positiveInteger": "正の整数", "delaySteps": "0 以上の整数",
     "lineSections": "1～32 の整数", "phaseOrder": "123、132、213、231、312、321",
     "loadMode": "0 直列、1 並列、2 定格電力", "rlcMode": "0 直列、1 並列",
@@ -68,6 +69,7 @@ BOUNDS = {
     "ZenerDiode": "補正電圧 `B = VZ + SZ (Tj − 298.15)` に対し `B > IZ × ZZ`、`IZ > Goff × B`",
     "TranslationalHardStop": "`lower < upper`",
     "RotationalHardStop": "`lower < upper`",
+    "FrictionClutch": "`tP ≥ tK`、双方向ではさらに `tM ≤ −tK`",
     **{kind: f"`{lo} < {hi}`" for kind, (lo, hi) in liquid.BOUNDS.items()},
 }
 INITIAL_LIMITS = {
@@ -134,6 +136,13 @@ def ports(block):
             continue
         if kind in ("Mass", "Inertia"):
             result.append(f"両端は一体で動きます。`{pos}` と `{speed}` は両端に共通、`{force} = p.{force} + n.{force}` です。")
+        elif kind == "FrictionClutch":
+            result.append("左の `p` が基準軸 B、右の `n` が従動軸 F です。`phi` と `w` は B から F の値を引いた相対量で、"
+                          "滑り角速度は逆向きの `S = −w` です。`tau = p.tau = −n.tau` です。")
+        elif kind == "TorqueConverter":
+            result.append("左の `p` がインペラ I、右の `n` がタービン T です。`phi` と `w` は I から T の値を引いた相対量です。"
+                          "`tau = p.tau`、`tauT = n.tau` は各軸から部品に加わる向きを正とします。"
+                          "ステータが反力を受けるため、両トルクの和は 0 とは限りません。")
         elif pins.get("n") == domain:
             result.append(f"`{pos}` と `{speed}` は `p` から `n` の値を引いた相対量です。`{force} = p.{force} = −n.{force}` です。")
         elif kind in AC_MOTOR_STATES or kind == "DCMotor":
@@ -158,6 +167,10 @@ def parameters(block):
         unit = p["unit"] or "—"
         if p["displayUnit"] != p["unit"]:
             unit += f"（入力は {p['displayUnit']}）"
+        if p.get("validation") == "converterTable":
+            rule = {"speedRatioTable": "0 から 1 までの厳密な昇順",
+                    "torqueRatioTable": "1 以上、末尾は 1"}.get(p["name"], "0 以上、末尾は 0")
+            return [f"`{p['name']}`", p["label"], unit, f"{len(p['default'])} 点", rule]
         if p.get("validation") == "batteryTable":
             key, data = p["name"], p["default"]
             if key in ("socTable", "temperatureTable"):
@@ -173,6 +186,11 @@ def parameters(block):
     result = [table(["キー", "意味", "内部単位", "既定値", "設定範囲"], map(row, block["parameters"]))]
     if limits := BOUNDS.get(electrical_model(kind)):
         result.append("組み合わせの条件は " + limits + " です。")
+    if kind == "TorqueConverter":
+        curves = [p for p in block["parameters"] if p.get("validation") == "converterTable"]
+        defaults = zip(*(p["default"] for p in curves), strict=True)
+        result.append("4 つの配列は同じ長さで、それぞれ 2 点以上を指定します。既定の特性は次のとおりです。")
+        result.append(table([f"`{p['name']}`" for p in curves], (map(str, values) for values in defaults)))
     if kind in FLUID_TRANSFERS:
         result.append(r"式中の $\mathcal{D}(x)$ は [むだ時間と1次遅れ](../../../physical-equations.md#駆動信号のむだ時間と1次遅れ)"
                       "を順に適用した値です。両方が 0 なら入力をそのまま使います。"
@@ -197,6 +215,10 @@ def parameters(block):
 
 
 def signal_label(kind, key, unit):
+    if kind == "FrictionClutch" and key in ("S", "M"):
+        return messages()["editor.controller." + ("slipSpeed" if key == "S" else "clutchState")]["ja"]
+    if kind == "TorqueConverter" and key in ("wI", "wT"):
+        return messages()["editor.controller." + key]["ja"]
     if kind in sensors.SPECS:
         if kind == "TranslationalSensor" and key == "v":
             key = "relativeVelocity"

@@ -50,7 +50,7 @@ function plotPosition(el: Graph, event: MouseEvent) {
 const overlays = [
   ['V', 'A'], ['activePower'], ['var'], ['VA'], ['Wb'], ['K', 'W'],
   ['Pa', 'm³/s'], ['m³'], ['twoPhasePressure', 'kg/s'], ['J/kg'], ['kg'], ['J'],
-  ['m'], ['m/s', 'N'], ['rad'], ['rad/s', 'N·m'], [''], ['W/K'], ['power'],
+  ['m'], ['m/s', 'N'], ['rad'], ['rad/s', 'N·m'], [''], ['W/K'], ['power'], ['lossPower'],
 ];
 const pairTitles = {
   electrical: 'viewer.mixed', thermal: 'viewer.thermalPair',
@@ -401,7 +401,8 @@ export class Charts {
     this.container.append(card);
     // Hold discrete signals until the next sample when plotting against time.
     const samples = lines.map(s => {
-      const switched = s.quantity === 'v' && (s.type === 'PulseGenerator' || s.type === 'Comparator');
+      const switched = (s.quantity === 'v' && (s.type === 'PulseGenerator' || s.type === 'Comparator'))
+        || (s.quantity === 'M' && s.type === 'FrictionClutch');
       return new PlotSamples(this.x.values, s.values, !this.x.key && (s.parameter || switched));
     });
     const traces = lines.map((s, i) => trace(s, samples[i], mixed && isFlow(s)));

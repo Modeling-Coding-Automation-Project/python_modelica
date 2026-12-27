@@ -10,7 +10,7 @@ from ..libraries import check_library_name, split_diagram
 from ..meshes import mesh_key
 from ..simulations.settings import validate_settings
 from ..validation import check_fields, check_number, validate_camera
-from . import battery, liquid, magnetics, multibody, power, sensors, thermal_liquid, two_phase
+from . import battery, liquid, magnetics, multibody, power, sensors, thermal_liquid, torque_converter, two_phase
 from .refrigerants import check_pressure
 
 
@@ -325,6 +325,15 @@ CATALOG = [
                ("d", "N·m·s/rad", 1, "nonnegative")),
     _component("Mechanics.Rotational.Components", "RotationalInerter", "RInerter",
                ("b", "kg·m²", 1, "positive")),
+    _component("Mechanics.Rotational.Driveline", "FrictionClutch", "Clutch",
+               ("tK", "N·m", 10, "nonnegative"), ("tP", "N·m", 15, "nonnegative"),
+               ("tM", "N·m", -15, "nonpositive"), ("wTol", "rad/s", .001, "positive"),
+               ("unidirectional", "", 0, "directionality"), ("initialLocked", "", 0, "initialLock"),
+               measurements={"S": "rad/s", "M": "", "lossPower": "W"}),
+    _component("Mechanics.Rotational.Driveline", "TorqueConverter", "Converter",
+               *torque_converter.parameters(),
+               measurements={"wI": "rad/s", "wT": "rad/s", "tauT": "N·m",
+                             "speedRatio": "", "torqueRatio": "", "lossPower": "W"}),
     _component("Mechanics.Rotational.Constraints", "RotationalReference", "RRef", pins=("p",)),
     _component("Mechanics.Rotational.Constraints", "RotationalFreeEnd", "RFree", pins=("p",)),
     _component("Mechanics.Rotational.Constraints", "RotationalHardStop", "RStop",
@@ -418,11 +427,15 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
     if kind == "BatteryCell":
         battery.validate_tables(name, params)
     for key, value in params.items():
-        if _PARAMETERS[kind][key] in ("batteryTable", "coreTable"):
+        if _PARAMETERS[kind][key] in ("batteryTable", "coreTable", "converterTable"):
             continue
         validate_parameter(kind, name, key, value, two_phase_fluid=two_phase_fluid)
     if kind in magnetics.MODELS:
         magnetics.validate(name, params)
+    if kind == "TorqueConverter":
+        torque_converter.validate(name, params)
+    if kind == "FrictionClutch":
+        validate_clutch(name, params["tK"], params["tP"], params["tM"], params["unidirectional"])
     if kind in power.MEASUREMENTS:
         power.validate(kind, name, params)
     if kind in liquid.BOUNDS:
@@ -439,6 +452,11 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
         validate_gate_voltages(name, params["vRef"], params["VGT"])
     if kind in multibody.VARIABLES or kind in multibody.INTERFACES:
         multibody.validate_geometry(kind, name, params)
+
+
+def validate_clutch(name, kinetic, upper, lower, one_way):
+    if upper < kinetic or (not one_way and lower > -kinetic):
+        raise ValueError(tr("server.clutchLimits", name=name))
 
 
 def validate_stop_bounds(name, lower, upper):
@@ -485,6 +503,12 @@ def validate_parameter(kind, name, key, value, *, two_phase_fluid="Water"):
         raise ValueError(tr("server.shapeCode", name=name))
     if rule == "control" and value not in (0, 1):
         raise ValueError(tr("server.switchControl", name=name))
+    if rule == "directionality" and value not in (0, 1):
+        raise ValueError(tr("server.directionality", name=name))
+    if rule == "initialLock" and value not in (0, 1):
+        raise ValueError(tr("server.initialLock", name=name))
+    if rule == "nonpositive" and value > 0:
+        raise ValueError(tr("server.nonpositiveParameter", name=name, field=key))
     if rule == "epsilon" and not 0 <= value <= 1:
         raise ValueError(tr("server.emissivity", name=name))
     if rule == "duty" and not 0 <= value <= 1:
@@ -556,7 +580,7 @@ def _validate_controller(block):
     if not isinstance(options, dict) or not options.keys() <= {"read", "write"}:
         raise ValueError(tr("server.controllerKeys", name=name))
     parameters = set() if kind in THREE_PHASE_ROUTING else {
-        k for k, rule in _PARAMETERS[kind].items() if rule not in ("batteryTable", "coreTable")}
+        k for k, rule in _PARAMETERS[kind].items() if rule not in ("batteryTable", "coreTable", "converterTable")}
     for direction, keys in options.items():
         if direction == "read":
             allowed = parameters | set(multibody.signal_keys(COMPONENTS[kind]["initial"]))
@@ -564,6 +588,8 @@ def _validate_controller(block):
             allowed.update(COMPONENTS[kind].get("measurements", ()))
         elif kind in sensors.SPECS:
             allowed = set()
+        elif kind == "FrictionClutch":
+            allowed = parameters - {"unidirectional", "initialLocked"}
         elif kind in magnetics.MODELS:
             # The curve type and the presence of a secondary leakage state are structural.
             allowed = parameters - {"coreMode", "L2"}

@@ -16,7 +16,7 @@ from sympy.core.function import AppliedUndef
 from sympy.printing.numpy import NumPyPrinter
 from sympy.solvers.solveset import NonlinearError
 
-from ..blocks import battery, power, sensors, thermal_liquid, two_phase
+from ..blocks import battery, power, sensors, thermal_liquid, torque_converter, two_phase
 from ..blocks import liquid as isothermal
 from ..blocks.brake_symbolic import brake_inputs, brake_laws, brake_reactions, hold_directions
 from ..blocks.two_phase_flow import two_phase_functions
@@ -41,7 +41,7 @@ from ..codegen import render_module
 from ..i18n import tr
 from ..libraries import library_files, load_diagram
 from ..meshes import project_meshes
-from .brakes import brake_rate, brake_torque
+from .brakes import brake_rate, brake_torque, clutch_capacity, clutch_speed, contact_speed
 from .controller import ControllerSpec, controller_spec
 from .pulse import advance_pulsed, comparator_input, pulse_level, triangle_level
 from .runner import SimulationResult, project_signature, record, sample_times
@@ -637,17 +637,18 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
     outputs.update({var: bind(expr).xreplace(solved) for var, expr in restore.items()})
 
     drives = {key: (spec, bind(expr).xreplace(solved)) for key, (spec, expr) in delays.items()}
+    locks = {}
     if brakes:
-        reactions = brake_reactions(brakes, bind, solved, time, ports)
+        reactions, locks, measured = brake_reactions(brakes, bind, solved, time, ports, states)
         rates = hold_directions(states, [expr.xreplace(reactions) for expr in rates])
-        outputs = {var: expr.xreplace(reactions) for var, expr in outputs.items()}
+        outputs = {var: expr.xreplace(reactions).xreplace(measured) for var, expr in outputs.items()}
         drives = {key: (spec, expr.xreplace(reactions)) for key, (spec, expr) in drives.items()}
     allowed = {time, *delays, *ports, *_motor_inputs(motors)}
     if symbolic:
         allowed.update(values)
     if network:
         allowed.add(_NETWORK)
-    for expr in (*rates, *outputs.values(), *(expr for _, expr in drives.values()),
+    for expr in (*rates, *outputs.values(), *locks.values(), *(expr for _, expr in drives.values()),
                  *(x for row in network for x in row)):
         if (expr.free_symbols - allowed
                 or expr.has(sp.Derivative, sp.zoo, sp.nan, sp.oo, -sp.oo)
@@ -667,7 +668,7 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
         if missing:
             variables = ", ".join(sorted(missing))
             raise NonExplicitSystemError(tr("server.missingVariables", variables=variables))
-    return states, rates, outputs, start, bindings, drives, network
+    return states, rates, outputs, start, bindings, drives, network, locks
 
 
 def _pulses(expressions):
@@ -697,16 +698,23 @@ def _battery_tables(parameters):
                               if kind == "BatteryCell")
 
 
+def _converter_tables(parameters):
+    return tuple(tuple(tuple(getattr(data, key)) for key in torque_converter.VECTORS)
+                 for _, _, kind, data in _parameter_fields(parameters) if kind == "TorqueConverter")
+
+
 def _compile(equations, parameters, ports, motors, settings):
     values, initial = _parameter_values(parameters, settings)
-    states, rates, outputs, start, _, drives, _ = _explicit(equations, values, initial, ports=ports, motors=motors)
+    states, rates, outputs, start, _, drives, _, locks = _explicit(
+        equations, values, initial, ports=ports, motors=motors)
     names = [state.func.__name__ for state in states]
     output_names = [var.func.__name__ for var in outputs]
     time = sp.Symbol("t", real=True)
     # Give CSE plain symbols, including where a state appears in several outputs.
     inputs = {state: sp.Dummy(real=True) for state in (*states, *drives, *ports, *_motor_inputs(motors))}
     modules = [{"_Pulse": pulse_level, "_Triangle": triangle_level, "_ComparatorInput": comparator_input,
-                "_BrakeTorque": brake_torque, "_BrakeRate": brake_rate,
+                "_BrakeTorque": brake_torque, "_BrakeRate": brake_rate, "_ContactSpeed": contact_speed,
+                "_ClutchCapacity": clutch_capacity, "_ClutchSpeed": clutch_speed,
                 "_LiquidFlow": liquid_flow, "_LiquidBalance": liquid_balance, "_LiquidAt": getitem,
                 "_IGBTCurrent": igbt_current, "_SwitchingGaps": semiconductor_gaps, "_GapAt": getitem,
                 "_FetCurrent": fet_current, "_GateJunction": gate_junction, "_FetGaps": fet_gaps,
@@ -720,6 +728,9 @@ def _compile(equations, parameters, ports, motors, settings):
     tables, indices = _battery_tables(parameters)
     if tables:
         modules[0]["_BatteryProperty"] = battery.make_lookup(tables, indices)
+    converters = _converter_tables(parameters)
+    if converters:
+        modules[0].update(_TorqueConverter=torque_converter.make_lookup(converters), _ConverterAt=getitem)
     pressures = _liquid_pressures(parameters)
     fluid = None
     if pressures:
@@ -751,8 +762,9 @@ def _compile(equations, parameters, ports, motors, settings):
                for j, group in enumerate(plan.groups)]
     evaluators = [(stride, tuple(group), compile_numpy(group.values()))
                   for (stride, _), group in _output_groups(outputs, plan, parameters).items()]
+    capture = (tuple(s.func.__name__ for s in locks), compile_numpy(locks.values())) if locks else None
     return (names, start, compile_numpy(rates, clocks + slips), output_names, evaluators,
-            delays, drive, pulses, interface, coordinates, plan, grouped, fluid, pressures, brakes)
+            delays, drive, pulses, interface, coordinates, plan, grouped, fluid, pressures, brakes, capture)
 
 
 def _adaptive(settings):
@@ -794,7 +806,7 @@ def _integrate(time, start, rhs, method, delays, drive, pulses):
 def _solve_coupled(parameters, settings, method, ports, motors, compiled, logged, power_windows):
     """Use the same stage and sampling logic for lambdified and generated equations."""
     (names, start, rhs, outputs, evaluators, delays, drive, pulses, interface, coordinates,
-     plan, grouped, fluid, pressures, brakes) = compiled
+     plan, grouped, fluid, pressures, brakes, capture) = compiled
 
     class Model(PhysicalSimulator):
         def __init__(self):
@@ -811,6 +823,8 @@ def _solve_coupled(parameters, settings, method, ports, motors, compiled, logged
             self.power_windows = power_windows
             self.interface_coordinates = coordinates
             self.brake_coordinates = brakes
+            if capture:
+                self.clutch_states = capture[0]
             self.rate_groups = plan.groups
             self.rate_strides = plan.strides
             self.motion_stride = plan.motion_stride
@@ -843,6 +857,9 @@ def _solve_coupled(parameters, settings, method, ports, motors, compiled, logged
 
         def _pulse_values(self):
             return pulses
+
+        def _clutch_speeds(self):
+            return capture[1](self.time, *self._args(self.time, (getattr(self, key) for key in names)))
 
         def _delay_inputs(self):
             return drive(self.time, *self._args(self.time, (getattr(self, key) for key in names)))
@@ -880,7 +897,8 @@ class SympyPhiscalSolver:
                 peaks = {key: peaks[key] for key in logged}
             return SimulationResult.from_phasors(time, frequency, peaks)
         compiled = _compile(equations, parameters, ports, motors, settings)
-        names, start, rhs, outputs, evaluators, delays, drive, pulses, _, _, plan, _, fluid, pressures, brakes = compiled
+        (names, start, rhs, outputs, evaluators, delays, drive, pulses, _, _, plan, _,
+         fluid, pressures, brakes, _) = compiled
         windows = _power_windows(parameters, outputs, plan)
         method = _adaptive(settings) or settings.solver
         with np.errstate(over="raise", invalid="raise", divide="raise"):
@@ -1029,7 +1047,9 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
                 cpp_steps=None, group=None):
     """Print NumPy assignments, sharing terms within each evaluation stage."""
     functions = {
-        "_BrakeTorque": "brake_torque", "_BrakeRate": "brake_rate",
+        "_BrakeTorque": "brake_torque", "_BrakeRate": "brake_rate", "_ContactSpeed": "contact_speed",
+        "_ClutchCapacity": "clutch_capacity", "_ClutchSpeed": "clutch_speed",
+        "_TorqueConverter": "converter_lookup",
         "_BatteryProperty": "battery_coefficient",
         "_Pulse": "pulse_level",
         "_Triangle": "triangle_level",
@@ -1334,7 +1354,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     # Check rank at the actual operating parameters before symbolic elimination
     # can cancel a zero coefficient and hide an undetermined variable.
     _explicit(equations, values, initial, ports=ports, motors=motors, check_only=True)
-    states, rates, outputs, start, fixed, drives, network = _explicit(
+    states, rates, outputs, start, fixed, drives, network, locks = _explicit(
         equations, values, initial, symbolic=True, ports=ports, motors=motors)
     if settings.domain_time_steps:
         # A constant lag cannot be bypassed. Eliminate the inactive branch
@@ -1415,6 +1435,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
             targets = (_member(name, paths) for name in group)
             output_groups.append((stride, kernel, temps, list(zip(targets, formulas, strict=True))))
     delay_temps, inputs = _numpy_code(samples, members, network, kernels=kernels, name="_delay", cpp=affine)
+    lock_temps, lock_speeds = _numpy_code(locks.values(), members) if locks else ([], [])
     expressions = (*rates, *outputs.values(), *samples, *coefficients)
     cpp_network, cpp_balances, cpp_response, cpp_products = [], {}, [], {}
     if cpp:
@@ -1449,6 +1470,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         interface_temps=interface_temps, interface_values=interface_values,
         interface_coordinates=_interface_coordinates(ports, interface, states, values),
         brake_coordinates=brakes,
+        clutch_states=tuple(s.func.__name__ for s in locks), lock_temps=lock_temps, lock_speeds=lock_speeds,
         motor_specs=motors, plan=plan, rate_functions=rate_functions, kernels=kernels or {},
         power_windows=_power_windows(model.parameters, output_names, plan) if not peaks else (),
         rk4_groups=rk4_groups, steps=steps, varying=varying, cpp_rk4=cpp_rk4,
@@ -1460,6 +1482,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         triangle_outputs="_Triangle" in output_pulses,
         battery_cells=tuple(_battery_cells(model.parameters)),
         battery_tables=_battery_tables(model.parameters),
+        converter_tables=_converter_tables(model.parameters),
         thyristor="_ThyristorRate" in functions, igbt="_IGBTCurrent" in functions,
         fet=bool({"_FetCurrent", "_GateJunction"} & functions), fet_balance="_FetGaps" in functions,
         switching="_SwitchingGaps" in functions,

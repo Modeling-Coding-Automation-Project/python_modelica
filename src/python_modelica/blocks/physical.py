@@ -8,7 +8,7 @@ import unicodedata
 from ..codegen import render_module
 from ..i18n import tr
 from ..meshes import load_mesh, mesh_file
-from . import battery, liquid, magnetics, power, propeller, sensors, thermal_liquid, two_phase
+from . import battery, liquid, magnetics, power, propeller, sensors, thermal_liquid, torque_converter, two_phase
 from .refrigerants import get_fluid
 from .electrical import (
     AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, block_parameters, electrical_model,
@@ -302,10 +302,16 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
         part.update(cell_index=i, table_index=indices[i])
         for key in battery.TABLES:
             del part["parameters"][key]
+    converters = [p for p in parts if p["type"] == "TorqueConverter"]
+    for i, part in enumerate(converters):
+        part["converter_index"] = i
+        part["parameter_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in torque_converter.VECTORS}
     for part in parts:
         part["model"] = electrical_model(part["type"])
+        if part["type"] in ("FrictionClutch", "TorqueConverter"):
+            part["driveline"] = COMPONENTS[part["type"]]["measurements"]
         if part["type"] in magnetics.MODELS:
-            part["core_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in magnetics.VECTORS}
+            part["parameter_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in magnetics.VECTORS}
         if part["domain"] in (thermal_liquid.DOMAIN, two_phase.DOMAIN):
             fluid = two_phase if part["domain"] == two_phase.DOMAIN else thermal_liquid
             part["fluid_ports"] = fluid.PORTS[part["type"]]

@@ -1,9 +1,9 @@
 import { editAttitude } from './attitude.js';
 import { editBatteryTables } from './battery-tables.js';
-import { editCoreTable } from './core-table.js';
 import { BlockSearch } from './block-search.js';
 import { Canvas } from './canvas.js';
 import { connectNearest } from './connect-nearest.js';
+import { editCurves } from './curve-editor.js';
 import { openExamples } from './examples.js';
 import { Files } from './files.js';
 import { onLanguageChange, t } from './i18n.js';
@@ -182,7 +182,8 @@ function execute(action: string) {
     case 'darkMode': setTheme('dark'); break;
     case 'examples': openExamples(insertExample); break;
     case 'edit-battery-tables': if (b?.type === 'BatteryCell') editBatteryTables(b); break;
-    case 'edit-core-table': if (b?.parameters.coreMode) editCoreTable(b); break;
+    case 'edit-core-table': if (b?.parameters.coreMode) editCurves(b); break;
+    case 'edit-converter-table': if (b?.type === 'TorqueConverter') editCurves(b); break;
     case 'edit-attitude': if (b?.type === 'Body') editAttitude(b); break;
     case 'select': case 'wire': case 'hand': view.cancel(action); break;
     case 'grid': view.grid = !view.grid; view.render(); break;

@@ -125,6 +125,7 @@ def test_library_order_types_and_units():
         ("Modelica.Mechanics.Rotational." + path, prefix) for path, prefix in [
             ("Components.Inertia", "J"), ("Components.RotationalSpring", "RSpring"),
             ("Components.RotationalDamper", "RDamp"), ("Components.RotationalInerter", "RInerter"),
+            ("Driveline.FrictionClutch", "Clutch"), ("Driveline.TorqueConverter", "Converter"),
             ("Constraints.RotationalReference", "RRef"), ("Constraints.RotationalFreeEnd", "RFree"),
             ("Constraints.RotationalHardStop", "RStop"), ("Constraints.RotationalFriction", "RFric"),
             ("Sources.TorqueSource", "Torque"), ("Sources.AngularVelocitySource", "Omega"),
@@ -211,6 +212,8 @@ def test_library_order_types_and_units():
     assert units["Mass"] == ["kg", "J/(kg·K)"] and units["Rth"] == ["K/W"]
     assert units["M"] == units["Inerter"] == ["kg"]
     assert units["J"] == units["RInerter"] == ["kg·m²"]
+    assert units["Clutch"] == ["N·m", "N·m", "N·m", "rad/s", "", ""]
+    assert units["Converter"] == ["", "", "N·m/rpm²", "N·m/rpm²", ""]
     assert units["Stop"] == ["m", "m", "N/m", "N·s/m"]
     assert units["RStop"] == ["rad", "rad", "N·m/rad", "N·m·s/rad"]
     assert units["Fric"] == units["F"] + units["Vel"] == ["N", "m/s"]
@@ -241,6 +244,7 @@ def test_library_order_types_and_units():
         ("PMSM", "theta0", "deg"),
         ("BLDC", "theta0", "deg"),
         ("RotationalSpring", "phi0", "deg"),
+        ("FrictionClutch", "wTol", "deg/s"),
         ("RotationalHardStop", "lower", "deg"), ("RotationalHardStop", "upper", "deg"),
         ("RotationalFriction", "wSmall", "deg/s"),
         ("AngularVelocitySource", "w0", "deg/s"),
@@ -337,6 +341,15 @@ def test_one_port_branch_and_bends(diagram):
         "RotationalSpring": {"k": 10, "phi0": 0},
         "RotationalDamper": {"d": 1},
         "RotationalInerter": {"b": 1},
+        "FrictionClutch": dict(tK=10, tP=15, tM=-15, wTol=.001, unidirectional=0, initialLocked=0),
+        "TorqueConverter": dict(
+            speedRatioTable=[0, .5, .6, .7, .8, .87, .92, .94, .96, .97, 1],
+            torqueRatioTable=[2.232, 1.5462, 1.4058, 1.2746, 1.1528, 1.0732, 1.0192, 1, 1, 1, 1],
+            driveCapacityTable=[.72558e-4, .66322e-4, .63463e-4, .59042e-4, .51331e-4, .4144e-4,
+                                .29287e-4, .22444e-4, .12186e-4, .04386e-4, 0],
+            coastCapacityTable=[.5079e-4, .4643e-4, .4442e-4, .4133e-4, .3593e-4, .2901e-4,
+                                .205e-4, .1571e-4, .0853e-4, .0307e-4, 0],
+            capacityScale=1),
         "RotationalReference": {},
         "RotationalFreeEnd": {},
         "RotationalHardStop": {"lower": -1, "upper": 1, "k": 1000, "d": 10},
@@ -783,6 +796,8 @@ def test_controller_signals_and_decimal_period(diagram):
             variables = ["v1", "i1", "v2", "i2"]
         if block["id"] == "PropellerForce":
             variables = [*variables, "D", "T", "Q"]
+        if block["id"] in ("Clutch", "Converter"):
+            variables = [*variables, *COMPONENTS[block["type"]]["measurements"]]
         if block["id"] in ("Vac3ph", "YLoad", "DeltaLoad", "TL3ph", "RLC"):
             variables = [*variables, "va", "vb", "vc", "ia", "ib", "ic"]
             if block["id"] == "TL3ph":
@@ -791,6 +806,8 @@ def test_controller_signals_and_decimal_period(diagram):
         block["controller"] = {"read": [*params, *variables], "write": [p for p in params if p not in delay_keys]}
         if block["id"] in ("NL", "NTr"):
             block["controller"]["write"] = [p for p in params if p not in ("coreMode", "L2")]
+        if block["id"] == "Clutch":
+            block["controller"]["write"] = [p for p in params if p not in ("unidirectional", "initialLocked")]
         if block["id"] == "Vac3ph":
             block["controller"]["write"] = ["V", "f", "phase"]
         if block["id"] in ("TL", "YLoad", "DeltaLoad", "TL3ph", "RLC", "TPS"):

@@ -8,7 +8,11 @@
     n = {{ flange }}(_q{{ n }}, _vel{{ n }}, {{ f }} - _load, {{ n }})
 {% else %}
     p = {{ flange }}(_q{{ p }}, _vel{{ p }}, {{ f }}, {{ p }})
-{% if n is not none %}
+{% if part.type == "TorqueConverter" %}
+    # The fixed stator absorbs the torque difference between the shafts.
+    _curve = _TorqueConverter({{ part.converter_index }}, p.w, _vel{{ n }}, capacityScale)
+    n = _RotationalFlange(_q{{ n }}, _vel{{ n }}, _ConverterAt(_curve, 1), {{ n }})
+{% elif n is not none %}
     n = {{ flange }}(_q{{ n }}, _vel{{ n }}, {{ "sp.S.Zero" if part.rigid else "-" ~ f }}, {{ n }})
 {% endif %}
 {% endif %}
@@ -16,4 +20,20 @@
     motion = (p.{{ q }}, p.{{ v }})
 {% else %}
     motion = (p.{{ q }} - n.{{ q }}, p.{{ v }} - n.{{ v }})
+{% endif %}
+{% if part.type == "TorqueConverter" %}
+
+    def driveline_outputs(self):
+        loss = self.p.w * _ConverterAt(self._curve, 0) + self.n.w * self.n.tau
+        return ((self.wI, self.p.w), (self.wT, self.n.w), (self.tauT, self.n.tau),
+                (self.speedRatio, _ConverterAt(self._curve, 2)), (self.torqueRatio, _ConverterAt(self._curve, 3)),
+                (self.lossPower, loss))
+
+{% elif part.type == "FrictionClutch" %}
+
+    def driveline_outputs(self):
+        # The reference defines slip as follower minus base, opposite to w.
+        slip = self.n.w - self.p.w
+        return ((self.S, slip), (self.M, sp.sign(slip)), (self.lossPower, self.tK * sp.Abs(slip)))
+
 {% endif %}

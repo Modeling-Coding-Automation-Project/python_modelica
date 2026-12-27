@@ -173,6 +173,7 @@ class PhysicalSimulator:
     fixed_zeros: tuple[str, ...] = ()
     delays: tuple[tuple[int, float], ...] = ()  # (base steps, time constant in seconds)
     brake_coordinates = ()
+    clutch_states = ()
     motor_specs: tuple[tuple[str, int, float, float], ...] = ()
     power_windows: tuple[tuple[str, float, int], ...] = ()
     rate_groups: tuple[tuple[int, ...], ...] = ()
@@ -341,6 +342,16 @@ class PhysicalSimulator:
         if self._controller is not None and self._controller.apply(self, self._index):
             # Record the algebraic response to the new inputs at this same time.
             self._refresh()
+        if self.clutch_states:
+            # Use the new clutch commands before capturing a small residual
+            # slip. Update both shafts from the same pre-engagement velocities.
+            changed = False
+            for name, speed in zip(self.clutch_states, self._clutch_speeds(), strict=True):
+                if getattr(self, name) != speed:
+                    setattr(self, name, float(speed))
+                    changed = True
+            if changed:
+                self._refresh()
         # Check only accepted simulation ticks. An RK stage or an interpolated
         # waveform sample must never terminate the simulation.
         for name in self._battery_cells:

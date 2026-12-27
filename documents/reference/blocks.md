@@ -147,6 +147,11 @@
 - [回転ダンパー（Rotational Damper）](blocks/Mechanics/Rotational/Components/RotationalDamper.md)
 - [回転慣性（Rotational Inerter）](blocks/Mechanics/Rotational/Components/RotationalInerter.md)
 
+### 回転運動 → 動力伝達
+
+- [摩擦クラッチ（Friction Clutch）](blocks/Mechanics/Rotational/Driveline/FrictionClutch.md)
+- [トルクコンバーター（Torque Converter）](blocks/Mechanics/Rotational/Driveline/TorqueConverter.md)
+
 ### 回転運動 → 拘束と摩擦
 
 - [回転の基準（Rotational Reference）](blocks/Mechanics/Rotational/Constraints/RotationalReference.md)

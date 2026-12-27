@@ -12,18 +12,20 @@ from tests.browser.helpers import expect, file_command
 def test_mechanical_library_and_localized_properties(page):
     page.fill("#search", "機械")
     root = page.locator("#mechanics-blocks")
-    expect(page.locator("#mechanics .count")).to_have_text("24")
+    expect(page.locator("#mechanics .count")).to_have_text("26")
     groups = root.locator(":scope > [data-category]")
     expect(groups).to_have_count(2)
     for group, label in zip(groups.all(), ["並進運動", "回転運動"], strict=True):
         expect(group).to_contain_text(label)
         branch = page.locator("#" + group.get_attribute("aria-controls"))
-        assert branch.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
-            "Components", "Constraints", "Sources", "Interfaces", "Sensors"]
-        expect(branch.locator(".tile")).to_have_count(12)
+        categories = ["Components", "Constraints", "Sources", "Interfaces", "Sensors"]
+        if label == "回転運動":
+            categories.insert(1, "Driveline")
+        assert branch.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == categories
+        expect(branch.locator(".tile")).to_have_count(14 if label == "回転運動" else 12)
 
     groups.first.click()
-    expect(root.locator(".tile:visible")).to_have_count(12)
+    expect(root.locator(".tile:visible")).to_have_count(14)
     page.fill("#search", "Multibody Interface")
     expect(root.locator(".tile")).to_have_text(["並進運動インターフェース", "回転運動インターフェース"])
     switch_language(page, "en")
@@ -55,6 +57,111 @@ def test_mechanical_library_and_localized_properties(page):
     page.fill("[data-param=upper]", "90")
     page.press("[data-param=upper]", "Enter")
     expect(page.locator("#drawing .block-value").last).to_have_text("-45 … 90 deg")
+
+
+def test_friction_clutch_direction_and_limits(page, place):
+    page.fill("#search", "動力伝達")
+    expect(page.locator("#mechanics-blocks .tile")).to_have_text(["摩擦クラッチ", "トルクコンバーター"])
+    clutch = place("FrictionClutch", 320, 220)
+    expect(page.locator("#block-name")).to_have_value("Clutch1")
+    expect(clutch.locator(".pin-label")).to_have_text(["B", "F"])
+    expect(page.locator("#inspector")).to_contain_text("基準軸 B（p）")
+    expect(page.locator("[data-param=wTol] + span")).to_have_text("deg/s")
+    expect(page.locator(".controller-io")).to_contain_text("クラッチ状態")
+    for name in ("unidirectional", "initialLocked", "S", "M", "lossPower"):
+        expect(page.locator(f"[data-read={name}]")).to_have_count(1)
+        expect(page.locator(f"[data-write={name}]")).to_have_count(0)
+    expect(page.locator("[data-write]")).to_have_count(4)
+    for name, value, error in [("tK", "16", "clutchLimits"), ("tP", "8", "clutchLimits"),
+                               ("tM", "-8", "clutchLimits"), ("tM", "1", "nonpositive"),
+                               ("wTol", "0", "positive")]:
+        field = page.locator(f"[data-param={name}]")
+        field.fill(value)
+        field.press("Enter")
+        expect(field).to_have_attribute("data-error", "editor.invalid." + error)
+        field.press("Escape")
+    direction = page.locator("[data-param=unidirectional]")
+    direction.select_option("1")
+    page.fill("[data-param=tM]", "0")
+    page.press("[data-param=tM]", "Enter")
+    direction.select_option("0")
+    expect(direction).to_have_value("1")
+    expect(page.locator("#toast")).to_contain_text("−tK")
+    page.fill("[data-param=tK]", "0")
+    page.press("[data-param=tK]", "Enter")
+    direction.select_option("0")
+    expect(direction).to_have_value("0")
+    expect(clutch.locator(".block-value")).to_have_text("tK = 0 N·m")
+    switch_language(page, "en")
+    expect(page.locator("#mechanics-blocks .tile")).to_have_text(["Friction Clutch", "Torque Converter"])
+    expect(direction.locator("option:checked")).to_have_text("Bidirectional")
+    expect(page.locator(".controller-io")).to_contain_text("Slip speed")
+
+
+def test_clutch_initial_lock_state_and_controller_read(page, place, server):
+    place("FrictionClutch", 320, 220)
+    initial = page.locator("[data-param=initialLocked]")
+    expect(initial).to_have_value("0")
+    expect(initial.locator("option:checked")).to_have_text("解放")
+    initial.select_option("1")
+    expect(initial.locator("option:checked")).to_have_text("締結")
+    expect(page.locator("#inspector")).to_contain_text("角運動量を保って")
+    page.check("[data-read=initialLocked]")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "clutch-initial-lock")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    diagram = json.loads((server[0] / "clutch-initial-lock/diagram.json").read_bytes())
+    assert diagram["blocks"][0]["parameters"]["initialLocked"] == 1
+    assert diagram["blocks"][0]["controller"]["read"] == ["initialLocked"]
+    switch_language(page, "en")
+    expect(initial.locator("option:checked")).to_have_text("Locked")
+    initial.select_option("0")
+    expect(initial.locator("option:checked")).to_have_text("Unlocked")
+    expect(page.locator("#inspector")).not_to_contain_text("angular momentum")
+
+
+def test_torque_converter_curves_and_saved_parameters(page, place, server):
+    converter = place("TorqueConverter", 320, 220)
+    expect(page.locator("#block-name")).to_have_value("Converter1")
+    expect(converter.locator(".pin-label")).to_have_text(["I", "T"])
+    expect(page.locator("#inspector")).to_contain_text("タービン T（n）")
+    for key in ("wI", "wT", "tauT", "speedRatio", "torqueRatio", "lossPower"):
+        expect(page.locator(f"[data-read={key}]")).to_have_count(1)
+    expect(page.locator("[data-read$=Table]")).to_have_count(0)
+    expect(page.locator("[data-write]")).to_have_attribute("data-write", "capacityScale")
+    page.fill("[data-param=capacityScale]", "0.75")
+    page.press("[data-param=capacityScale]", "Enter")
+    expect(converter.locator(".block-value")).to_have_text("× 0.75")
+    page.click("#edit-converter-table")
+    expect(page.locator("#converter-chart circle title")).to_have_count(11)
+    values = {"speedRatioTable": [0, .5, 1], "torqueRatioTable": [2, 1.4, 1],
+              "driveCapacityTable": [8e-5, 6e-5, 0], "coastCapacityTable": [6e-5, 4e-5, 0]}
+    for name, knots in values.items():
+        page.fill(f"[data-param={name}]", str(knots))
+    expect(page.locator("#converter-preview output")).to_have_text("0.5 → 0.00004 N·m/rpm²")
+    for name, invalid in [("speedRatioTable", "[0, 0, 1]"), ("speedRatioTable", "[.1, .5, 1]"),
+                          ("torqueRatioTable", "[2, .5, 1]"), ("torqueRatioTable", "[2, 1.2, 1.1]"),
+                          ("driveCapacityTable", "[1, 0]"), ("driveCapacityTable", "[2, 1, .1]"),
+                          ("coastCapacityTable", "[2, -1, 0]"), ("coastCapacityTable", "[1e400, 1, 0]")]:
+        page.fill(f"[data-param={name}]", invalid)
+        expect(page.locator("#converter-error")).to_be_visible()
+        expect(page.locator("#converter-apply")).to_be_disabled()
+        page.fill(f"[data-param={name}]", str(values[name]))
+        expect(page.locator("#converter-apply")).to_be_enabled()
+    page.select_option("#converter-curve", "1")
+    expect(page.locator("#converter-preview output")).to_have_text("0.5 → 1.4")
+    page.click("#converter-apply")
+    page.click("#edit-converter-table")
+    page.click("#converter-reset")
+    expect(page.locator("#converter-chart circle title")).to_have_count(11)
+    page.click("#converter-cancel")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "torque-converter")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    diagram = json.loads((server[0] / "torque-converter/diagram.json").read_bytes())
+    assert diagram["blocks"][0]["parameters"] == {**values, "capacityScale": .75}
 
 
 @pytest.mark.parametrize("motion,drive,axis,fields", [

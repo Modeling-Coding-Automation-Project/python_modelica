@@ -156,6 +156,7 @@ Write に指定できる項目は部品によって異なります。
 - [等温液体](isothermal-liquid.md#液体の選択)では、弁のスプールの時定数 `timeConstant` や開度、配管やシリンダの[壁の体積変化率](isothermal-liquid.md#部品の弾性) `wallCompliance` を指定できます。
 - [熱液体](thermal-liquid.md)では、リザーバーの供給温度やバルブの開度などを指定できます。配管の粘度 `viscosity` は **水（物性値一定）** のときだけ Read と Write に指定できます。
 - [二相流体](two-phase-fluid.md)では、供給圧力や比エンタルピー、質量流量やバルブの開度などを指定できます。
+- [動力伝達](mechanics.md#動力伝達)では、摩擦クラッチの `tK`、`tP`、`tM`、`wTol` とトルクコンバーターの `capacityScale` を指定できます。クラッチの `unidirectional` と `initialLocked` は Read 専用、コンバーターの特性表は Read・Write ともに対象外です。
 - マルチボディでは力源とトルク源の各成分を指定できます。
 
 [並進運動・回転運動インターフェース](mechanics.md#マルチボディと接続する)のパラメータ、DCモータや流体ブロックでドメイン間の伝達に使う時定数 `timeConstant` とむだ時間 `delaySteps` は Read 専用です。プロジェクト共通の流体物性は Controller 入出力の対象外です。

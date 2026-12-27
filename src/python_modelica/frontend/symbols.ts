@@ -99,6 +99,8 @@ export function signalLabel(type: Kind, key: string) {
     return ['va', 'vb', 'vc', 'ia', 'ib', 'ic', 'temperature', 'h', 'x'].includes(key) ? key : 'sensor.' + key;
   }
   if (type === 'NonlinearInductor' && key === 'iMag') return 'windingCurrent';
+  if (type === 'FrictionClutch' && key === 'S') return 'slipSpeed';
+  if (type === 'FrictionClutch' && key === 'M') return 'clutchState';
   if (isTwoPhaseFluid(type) && key === 'T') return 'temperature';
   if (isTwoPhaseFluid(type) && (key === 'pA' || key === 'pB')) return 'absolute_' + key;
   if (isLiquid(type) && key === 'Q_flow') return 'heatFlow';
@@ -268,6 +270,11 @@ const symbols = {
   RotationalSpring: 'M-60 0H-41C-37 -26 -13 -26 -18 0S-34 26 -29 0S-3 -26 -8 0S-24 26 -19 0S7 -26 2 0S-14 26 -9 0S17 -26 12 0S-4 26 1 0S27 -26 22 0S6 26 11 0S37 -26 32 0H60',
   RotationalDamper: 'M-60 0H-25M25 0H60M-25 0a25 25 0 1 0 50 0a25 25 0 1 0 -50 0M-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M-25 0H-13M6 -6L16 -16M-6 6L-16 16',
   RotationalInerter: shaft + 'M-34 -21V21M34 -21V21M-34 0H-19M19 0H34' + wheel,
+  FrictionClutch: 'M-60 0H-15M15 0H60M-15 -24H-5V24H-15ZM5 -24H15V24H5Z'
+    + 'M-36 -14H-22l-6 -6M-22 -14l-6 6M36 14H22l6 -6M22 14l6 6',
+  TorqueConverter: 'M-60 0H-26M26 0H60M-4 -26C-34 -26 -34 26 -4 26ZM4 -26C34 -26 34 26 4 26Z'
+    + 'M-23 -12Q-13 -6 -4 -15M-26 0Q-14 7 -4 -3M-23 12Q-12 19 -4 9'
+    + 'M23 12Q13 6 4 15M26 0Q14 -7 4 3M23 -12Q12 -19 4 -9',
   RotationalReference: support + 'M-43 -18a7 18 0 1 0 0 36a7 18 0 1 0 0 -36',
   RotationalFreeEnd: 'M-60 0H-19' + wheel,
   RotationalHardStop: 'M-60 0H-25M25 0H60M-18 -18a25 25 0 1 0 36 0M-18 -18l9 9m27 -9-9 9M0 -24V6M-6 0H6',

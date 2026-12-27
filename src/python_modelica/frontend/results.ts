@@ -42,6 +42,7 @@ const { V, A, ...otherUnits } = quantities;
 export const waveformGroups = {
   V, A, activePower: { filter: 'activePower', label: 'editor.controller.sensor.activePower' },
   ...otherUnits, power: { filter: 'power', label: 'viewer.power' },
+  lossPower: { filter: 'lossPower', label: 'editor.controller.lossPower' },
 };
 
 export type Signal = {
@@ -76,7 +77,7 @@ export function hasNamedSignals(s: Signal) {
 }
 function quantityKey(s: Signal, relative: boolean | undefined) {
   if (s.parameter) return parameterKey(s.type, s.quantity);
-  if (s.constant !== undefined && isPower(s)) return 'editor.controller.sensor.activePower';
+  if (s.constant !== undefined && isPower(s) && s.quantity !== 'lossPower') return 'editor.controller.sensor.activePower';
   if (isSensor(s.type)) return 'editor.controller.' + signalLabel(s.type, s.quantity);
   // T denotes thrust at a propeller, temperature at a thermal port or in a pipe.
   // TA, TB etc. identify specific fluid ports, with their own translations.
@@ -104,7 +105,7 @@ export function quantityLabel(s: Signal, locale?: 'ja' | 'en', relative = s.diff
   }
   return t(quantityKey(s, relative), {}, locale);
 }
-export const isPower = (s: Signal) => !s.parameter && (s.quantity === 'power' || s.quantity === 'activePower');
+export const isPower = (s: Signal) => !s.parameter && ['power', 'activePower', 'lossPower'].includes(s.quantity);
 export const isEnthalpyFlow = (s: Signal) => !s.parameter && (s.quantity === 'H' || /^H[AB][LV]?$/.test(s.quantity));
 export const isQuality = (s: Signal) => !s.parameter && (isTwoPhaseFluid(s.type) || s.type === 'TwoPhaseFluidSensor') && s.quantity.startsWith('x');
 export const isFlow = (s: Signal) => !s.parameter && ['A', 'W', 'm³/s', 'kg/s', 'N', 'N·m'].includes(s.unit);

@@ -107,6 +107,8 @@ function valueLabel(b: { type: Kind; parameters: Record<string, number> }) {
   if (b.type === 'RotationalReference') return '0 deg';
   if (b.type === 'TranslationalFreeEnd') return '0 N';
   if (b.type === 'RotationalFreeEnd') return '0 N·m';
+  if (b.type === 'FrictionClutch') return 'tK = ' + compactValue(b.parameters.tK, 'N·m');
+  if (b.type === 'TorqueConverter') return '× ' + b.parameters.capacityScale;
   if (b.type === 'PerfectInsulator') return '0 W';
   if (b.type === 'IdealDiode' || b.type === 'IdealOpAmp') return labels[b.type];
   if (b.type === 'RadiativeHeatTransfer') return 'ε = ' + b.parameters.epsilon;
@@ -294,6 +296,9 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
   let designation = '';
   if (isSensor(b.type)) {
     designation = pinLabel(pin === 'ref' ? '16 -18' : `${-Math.sign(x) * 12} -11`, pin);
+  } else if (b.type === 'FrictionClutch' || b.type === 'TorqueConverter') {
+    const [p, n] = b.type === 'FrictionClutch' ? ['B', 'F'] : ['I', 'T'];
+    designation = pinLabel(`${-Math.sign(x) * 13} -11`, pin === 'p' ? p : n);
   } else if (isLiquid(b.type) && pins(b).length > 1 && pin !== 'heatPort') {
     const horizontal = Math.abs(x) > Math.abs(y);
     const at = horizontal ? `${-Math.sign(x) * (pin.length > 2 ? 21 : 13)} -11`

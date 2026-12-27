@@ -555,12 +555,19 @@ function dividerRatio(parameters: Block['parameters']) {
   return Number(((Vref - Vns) / (Vps - Vns)).toPrecision(12));
 }
 
-const powerChoices: Record<string, string[]> = {
+function validClutchLimits(parameters: Block['parameters']) {
+  const { tK, tP, tM, unidirectional } = scalarParameters(parameters);
+  return tP >= tK && (unidirectional === 1 || tM <= -tK);
+}
+
+const parameterChoices: Record<string, string[]> = {
   coreMode: ['singleKnee', 'fluxCurrent', 'bhCurve'],
   loadMode: ['series', 'parallel', 'rated'],
   rlcMode: ['series', 'parallel'],
   lineModel: ['pi', 'l'],
   steadyState: ['transient', 'steady'],
+  directionality: ['bidirectional', 'unidirectional'],
+  initialLock: ['unlocked', 'locked'],
 };
 
 function activeParameter(b: Block, key: string) {
@@ -587,10 +594,11 @@ function blockFields(b: Block) {
     const value = b.parameters[p.name] ?? p.default;
     if (Array.isArray(value) || !activeParameter(b, p.name)) return '';
     const label = `${parameterLabel(b.type, p.name)} <span class="alias">(${p.name})</span>`;
-    const choices = p.validation && powerChoices[p.validation];
+    const choices = p.validation && parameterChoices[p.validation];
     if (choices) {
+      const prefix = b.type === 'FrictionClutch' ? 'editor.clutch.' : 'editor.power.';
       const options = choices.map((mode, i) =>
-        `<option value="${i}" data-i18n="editor.power.${mode}">${t('editor.power.' + mode)}</option>`);
+        `<option value="${i}" data-i18n="${prefix}${mode}">${t(prefix + mode)}</option>`);
       return `<label>${label}<span class="input solver">
         <select data-param="${p.name}">${options.join('')}</select>${icon('down')}
       </span></label>`;
@@ -623,10 +631,12 @@ function blockFields(b: Block) {
   const powerNote = isRLC(b.type) ? (b.parameters.mode === 2 ? 'ratedHint' : 'valuesHint')
     : b.type === 'ThreePhaseVoltageSource' && b.parameters.steadyState ? 'steadyHint' : '';
   const power = powerNote ? `<p class="initial-note">${caption('editor.power.' + powerNote)}</p>` : '';
+  const lock = b.type === 'FrictionClutch' && b.parameters.initialLocked
+    ? `<p class="initial-note">${caption('editor.clutch.initialLockHint')}</p>` : '';
   const note = isTwoPhaseFluid(device) || isThermalLiquid(device) || isTransistor(device) || isTransformer(device)
     || ['ThreePhaseSensor', 'TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'NonlinearInductor',
     'PulseGenerator', 'TriangleGenerator', 'BatteryCell', 'ZenerDiode', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
-    'TranslationalInerter', 'RotationalInerter', 'ForceSource', 'TorqueSource',
+    'TranslationalInerter', 'RotationalInerter', 'FrictionClutch', 'TorqueConverter', 'ForceSource', 'TorqueSource',
     'TranslationalVelocitySource', 'AngularVelocitySource', 'ConstVolumeSource', 'SharpEdgedOrifice'].includes(device)
     ? `<p class="initial-note">${caption('editor.hint.' + device)}</p>` : '';
   const heatKey = device === 'Resistor' ? 'editor.hint.ResistorWithHeatTransfer'
@@ -642,11 +652,12 @@ function blockFields(b: Block) {
   }
   const transfer = fluidTransferHint(b.type);
   const delay = transfer ? `<p class="initial-note">${caption(transfer)}</p>` : '';
-  const tables = b.type === 'BatteryCell' ? `<button class="secondary" id="edit-battery-tables" data-action="edit-battery-tables"
-    aria-haspopup="dialog" aria-controls="dialog">${icon('grid')}${caption('editor.battery.edit')}</button>`
-    : b.parameters.coreMode ? `<button class="secondary" id="edit-core-table" data-action="edit-core-table"
-    aria-haspopup="dialog" aria-controls="dialog">${icon('chart')}${caption('editor.core.edit')}</button>` : '';
-  const fields = params + tables + delay + propertyNote + ratio + note + heat + power + pressure;
+  const table = b.type === 'BatteryCell' ? 'battery' : b.type === 'TorqueConverter' ? 'converter'
+    : b.parameters.coreMode ? 'core' : '';
+  const action = table === 'battery' ? 'edit-battery-tables' : `edit-${table}-table`;
+  const tables = table ? `<button class="secondary edit-tables" id="${action}" data-action="${action}"
+    aria-haspopup="dialog" aria-controls="dialog">${icon(table === 'battery' ? 'grid' : 'chart')}${caption(`editor.${table}.edit`)}</button>` : '';
+  const fields = params + tables + delay + propertyNote + ratio + note + lock + heat + power + pressure;
   return (fields ? section('editor.parameters', fields) : '') + initialFields(b);
 }
 
@@ -694,6 +705,7 @@ function controllerFields(b: Block) {
   // In liquid valves timeConstant sets the spool dynamics and can be controlled.
   const transfer = entry.parameters.some(p => p.name === 'delaySteps');
   const readOnlyParameters = transfer ? ['delaySteps', 'timeConstant'] : ['steadyState'];
+  if (b.type === 'FrictionClutch') readOnlyParameters.push('unidirectional', 'initialLocked');
   if (b.type === 'NonlinearInductor' || b.type === 'NonlinearTransformer') readOnlyParameters.push('coreMode', 'L2');
   if (transfer && !hasHeatPort(b.type)) hints.push('editor.controller.driveDelayHint');
   if (hasUnit('rad/s')) hints.push('editor.controller.angularVelocityHint');
@@ -925,7 +937,7 @@ export function renderInspector() {
     }
     for (const choice of el.querySelectorAll<HTMLSelectElement>('select[data-param]:not([data-param=shape])')) {
       const key = choice.dataset.param!;
-      choice.value = String(block.parameters[key]);
+      choice.value = String(block.parameters[key] ?? catalog.get(block.type)!.parameters.find(p => p.name === key)!.default);
       choice.onchange = () => {
         const current = model.block;
         if (current?.id === block.id) {
@@ -935,7 +947,12 @@ export function renderInspector() {
             return;
           }
           const next = { ...current, parameters: { ...current.parameters, [key]: Number(choice.value) } };
-          if (key === 'mode' || key === 'steadyState' || key === 'coreMode') {
+          if (key === 'unidirectional' && !validClutchLimits(next.parameters)) {
+            choice.value = String(current.parameters[key]);
+            toast(t('editor.invalid.clutchLimits'), true);
+            return;
+          }
+          if (key === 'mode' || key === 'steadyState' || key === 'coreMode' || key === 'initialLocked') {
             model.update(next);
             return;
           }
@@ -1192,6 +1209,7 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (device === 'Thyristor' && param === 'VTM' && value <= 0.7) throw new InputError('editor.invalid.thyristorOnVoltage');
   if (rule === 'rgb' && (!Number.isInteger(value) || value < 0 || value > 255)) throw new InputError('editor.invalid.rgb');
   if (rule === 'nonnegative' && value < 0) throw new InputError('editor.invalid.nonnegative');
+  if (rule === 'nonpositive' && value > 0) throw new InputError('editor.invalid.nonpositive');
   if (rule === 'atLeastOne' && value < 1) throw new InputError('editor.invalid.atLeastOne');
   if (rule === 'positive' && value <= 0) throw new InputError('editor.invalid.positive');
   if (rule === 'twoPhasePressure' && (value < model.twoPhaseFluid.minPressure || value > model.twoPhaseFluid.maxPressure)) {
@@ -1218,6 +1236,9 @@ function edited(block: Block, input: HTMLInputElement): Block {
   }
   if (rule === 'delaySteps' && (!Number.isSafeInteger(value) || value < 0)) throw new InputError('editor.invalid.delaySteps');
   const parameters = { ...block.parameters, [param!]: value };
+  if (block.type === 'FrictionClutch' && !validClutchLimits(parameters)) {
+    throw new InputError('editor.invalid.clutchLimits');
+  }
   if (isLiquid(block.type)) validateLiquid(block.type, parameters, model.initialValues(block));
   if (isRLC(block.type)) {
     const { R, L, C, P, Q, mode } = parameters;

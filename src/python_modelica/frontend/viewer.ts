@@ -34,11 +34,12 @@ const spool = { filter: 'spool', label: 'editor.controller.spool' };
 const liftFraction = { filter: 'liftFraction', label: 'editor.controller.liftFraction' };
 const quality = { filter: 'quality', label: 'editor.controller.x' };
 const stateOfCharge = { filter: 'soc', label: 'editor.controller.soc' };
+const driveline = ['clutchState', 'speedRatio', 'torqueRatio'].map(filter => ({ filter, label: 'editor.controller.' + filter }));
 // Core flux and the motor winding's flux linkage are both measured in Wb.
 const coreFlux = { filter: 'coreFlux', label: 'editor.controller.flux' };
 // Enthalpy flow also uses W.
 const enthalpy = { filter: 'enthalpyFlow', label: 'viewer.enthalpyFlow' };
-for (const { filter, label } of [...Object.values(waveformGroups), coreFlux, stateOfCharge, spool, liftFraction, quality, enthalpy]) {
+for (const { filter, label } of [...Object.values(waveformGroups), ...driveline, coreFlux, stateOfCharge, spool, liftFraction, quality, enthalpy]) {
   const option = document.createElement('label');
   option.innerHTML = `<input type="checkbox" data-kind="${filter}"><span data-i18n="${label}">${t(label)}</span>`;
   writeFilter.before(option);
@@ -123,6 +124,8 @@ function filterKind(s: Signal) {
   if (s.quantity === 'soc') return stateOfCharge.filter;
   if (s.quantity === 'spool') return spool.filter;
   if (s.quantity === 'liftFraction') return liftFraction.filter;
+  if (s.type === 'FrictionClutch' && s.quantity === 'M') return 'clutchState';
+  if (s.quantity === 'speedRatio' || s.quantity === 'torqueRatio') return s.quantity;
   if (isQuality(s)) return quality.filter;
   if (isEnthalpyFlow(s)) return enthalpy.filter;
   if (isPower(s)) return s.quantity;
@@ -141,6 +144,7 @@ function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
       if (isSensor(s.type)) group.dataset.domain = sensorDomains[s.type];
       else if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
       else if (isLiquid(s.type)) group.dataset.domain = liquidDomain(s.type);
+      else if (s.type === 'FrictionClutch' || s.type === 'TorqueConverter') group.dataset.domain = 'rotational';
       else if (isThreePhaseMotor(s.type) || isThreePhasePower(s.type)) group.dataset.domain = 'threePhase';
       else if (!s.parameter) group.dataset.domain = quantities[s.unit].domain;
       group.innerHTML = `<summary title="${escape(s.block)}">${icon('down')}

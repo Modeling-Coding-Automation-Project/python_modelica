@@ -136,6 +136,7 @@ export interface Component {
   parameters: { name: string; unit: string; displayUnit: string; label: string; default: number | ParameterArray;
     validation?: 'batteryTable' | 'coreTable' | 'coreMode' | 'positive' | 'positiveInteger' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' | 'duty'
       | 'fraction' | 'signedFraction' | 'atLeastOne' | 'twoPhasePressure'
+      | 'converterTable' | 'nonpositive' | 'directionality' | 'initialLock'
       | 'shape' | 'rgb' | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
 }
 export const config: {

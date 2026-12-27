@@ -10,7 +10,7 @@ import numpy as np
 from ..blocks import liquid, magnetics
 from ..blocks.electrical import (
     HARD_STOPS, ZENER_LIMIT_KEYS, block_parameters, controller_body, electrical_model, physical_blocks, python_paths,
-    validate_comparator_voltages, validate_gate_voltages, validate_parameter, validate_stop_bounds,
+    validate_clutch, validate_comparator_voltages, validate_gate_voltages, validate_parameter, validate_stop_bounds,
     validate_voltage_limits, validate_zener, write_parameter,
 )
 from ..i18n import tr
@@ -77,6 +77,7 @@ class ControllerRuntime:
         self.write_names = tuple(f"{name}_{key}" for _, name, key in targets)
         self._stop_bounds = {name for kind, name, key in targets
                              if kind in HARD_STOPS and key in ("lower", "upper")}
+        self._clutches = {name for kind, name, _ in targets if kind == "FrictionClutch"}
         self._liquid_bounds = {(kind, name) for kind, name, key in targets
                                if key in liquid.BOUNDS.get(kind, ())}
         self._triangles = {name for kind, name, key in targets
@@ -136,6 +137,9 @@ class ControllerRuntime:
             lower, upper = f"{name}_lower", f"{name}_upper"
             validate_stop_bounds(name, updates.get(lower, getattr(simulator, lower)),
                                  updates.get(upper, getattr(simulator, upper)))
+        for name in self._clutches:
+            members = (f"{name}_{key}" for key in ("tK", "tP", "tM", "unidirectional"))
+            validate_clutch(name, *(updates.get(k, getattr(simulator, k)) for k in members))
         for kind, name in self._liquid_bounds:
             keys = (f"{name}_{key}" for key in liquid.BOUNDS[kind])
             liquid.validate_bounds(kind, name, *(updates.get(k, getattr(simulator, k)) for k in keys))

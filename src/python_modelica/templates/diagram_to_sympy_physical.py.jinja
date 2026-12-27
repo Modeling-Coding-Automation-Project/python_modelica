@@ -10,7 +10,7 @@ t = sp.Symbol("t", real=True)
 {% set power = parts | selectattr("type", "in", power_measurements) | list %}
 {% set electrical = parts | selectattr("domain", "equalto", "electrical") | rejectattr("type", "in", motor_measurements) | rejectattr("type", "in", power_measurements) | list %}
 {% set transformers = electrical | selectattr("type", "equalto", "Transformer") | list %}
-{% set cores = electrical | selectattr("core_vectors", "defined") | list %}
+{% set cores = electrical | selectattr("parameter_vectors", "defined") | list %}
 {% set thermal = parts | selectattr("domain", "equalto", "thermal") | list %}
 {% set liquid = parts | selectattr("liquid_ports", "defined") | list %}
 {% set motors = parts | selectattr("type", "equalto", "DCMotor") | list %}
@@ -19,6 +19,8 @@ t = sp.Symbol("t", real=True)
 {% set mounted_ac_motors = ac_motors | rejectattr("implicit_reference", "defined") | list %}
 {% set multibody = parts | selectattr("domain", "equalto", "multibody") | list %}
 {% set interfaces = mechanical | selectattr("pins.frame_b", "defined") | list %}
+{% set clutches = mechanical | selectattr("type", "equalto", "FrictionClutch") | list %}
+{% set converters = mechanical | selectattr("type", "equalto", "TorqueConverter") | list %}
 {% set cells = electrical | selectattr("type", "equalto", "BatteryCell") | list %}
 {% set heaters = electrical | selectattr("pins.heatPort", "defined") | rejectattr("type", "equalto", "BatteryCell") | list %}
 {% set streams = parts | selectattr("domain", "equalto", "thermalLiquid") | list %}
@@ -42,6 +44,25 @@ _u{{ node }} = sp.Function("{{ 'u' if domain == 'electrical' else 'theta' }}{{ n
 {% endfor %}
 {% if mechanical %}
 {% include "mechanical_nodes.py.jinja" %}
+{% endif %}
+{% if clutches %}
+
+
+class _FrictionClutch(sp.Function):
+    """The slip and torque limits are resolved with the shaft balances."""
+{% endif %}
+{% if converters %}
+
+
+class _TorqueConverter(sp.Function):
+    """Two-mode characteristic at the absolute impeller and turbine speeds."""
+
+
+class _ConverterAt(sp.Function):
+    """Reuse a single table evaluation for both torques and ratios."""
+
+    def _numpycode(self, printer):
+        return f"{printer._print(self.args[0])}[{self.args[1]}]"
 {% endif %}
 {% if thyristors or zeners or fets %}
 
@@ -333,11 +354,9 @@ class {{ part.parameter_class }}:
     {{ key }}: tuple = _BATTERY_TABLES[{{ part.table_index }}][{{ loop.index0 }}]
 {% endfor %}
 {% endif %}
-{% if part.core_vectors is defined %}
-{% for key, vector in part.core_vectors.items() %}
+{% for key, vector in (part.parameter_vectors | default({})).items() %}
     {{ key }}: tuple = {{ vector }}
 {% endfor %}
-{% endif %}
 {% for key, value in part.initial.items() %}
     {{ key }}: float = {{ value }}
 {% endfor %}
@@ -386,6 +405,9 @@ class {{ part.class_name }}:
     {{ pin }} = {{ node }}
 {% endfor %}
 {% elif part.domain in ("translational", "rotational") %}
+{% for key in part.driveline | default({}) %}
+    {{ key }} = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
+{% endfor %}
 {% include "mechanical_component.py.jinja" %}
     coordinates = ({{ part.position }}, {{ part.speed }})
 {% if "frame_b" in part.pins %}
@@ -763,6 +785,12 @@ def _simplify(expr):
     # Keep the clipped, periodic back-EMF functions intact during elimination.
     branches.update(expr.atoms(sp.Abs))
 {% endif %}
+{% if converters %}
+    branches.update(expr.atoms(_ConverterAt))
+{% endif %}
+{% if clutches %}
+    branches.update(expr.atoms(_FrictionClutch))
+{% endif %}
     switches = {pw: sp.Dummy() for pw in branches}
     result = sp.simplify(expr.xreplace(switches), ratio=1)
     return result.xreplace({symbol: pw for pw, symbol in switches.items()})
@@ -999,6 +1027,10 @@ class DiagramToSympyPhysical:
                 bindings = {key: value for key, value in zip(block.coordinates, block.motion) if key != value}
                 measurements.extend(sp.Eq(k, v, evaluate=False) for k, v in bindings.items())
                 left, right = left.xreplace(bindings), right.xreplace(bindings)
+{% if clutches or converters %}
+                if hasattr(block, "driveline_outputs"):
+                    measurements.extend(sp.Eq(k, v, evaluate=False) for k, v in block.driveline_outputs())
+{% endif %}
 {% endif %}
             laws.append((left, right))
             if getattr(block, "potential", None) is not None:

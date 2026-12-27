@@ -11,6 +11,10 @@
         return self.{{ f }}, sp.S.Zero
 {% elif part.type.endswith("Spring") %}
         return self.{{ f }}, self.k * (self.{{ q }} - self.{{ q }}0)
+{% elif part.type == "TorqueConverter" %}
+        return self.tau, _ConverterAt(self._curve, 0)
+{% elif part.type == "FrictionClutch" %}
+        return self.tau, _FrictionClutch(self.w, self.tK, self.tP, self.tM, self.wTol, self.unidirectional, self.initialLocked)
 {% elif part.type.endswith("Damper") %}
         return self.{{ f }}, self.d * self.{{ v }}
 {% elif part.type.endswith("Friction") %}

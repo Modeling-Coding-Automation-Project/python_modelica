@@ -89,6 +89,8 @@ def _internal_units(kind, steady, sections):
         return units
     if kind == "PropellerForce":
         return {"D": "m"}
+    if kind in ("FrictionClutch", "TorqueConverter"):
+        return COMPONENTS[kind]["measurements"]
     return {}
 
 

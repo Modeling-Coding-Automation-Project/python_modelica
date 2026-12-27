@@ -13,7 +13,13 @@ from functools import partial
 from src.python_modelica.simulations.cpp import MatrixProgram
 {% endif %}
 {% if brake_coordinates %}
-from src.python_modelica.simulations.brakes import brake_rate, brake_torque
+from src.python_modelica.simulations.brakes import brake_rate, brake_torque, contact_speed
+{% endif %}
+{% if clutch_states %}
+from src.python_modelica.simulations.brakes import clutch_capacity, clutch_speed
+{% endif %}
+{% if converter_tables %}
+from src.python_modelica.blocks.torque_converter import make_lookup as make_converter_lookup
 {% endif %}
 {% if pulse_outputs %}
 from src.python_modelica.simulations.pulse import pulse_level
@@ -74,6 +80,11 @@ from src.python_modelica.simulations.simulator import PhysicalSimulator, show_fi
 
 
 
+{% if converter_tables %}
+converter_lookup = make_converter_lookup({{ converter_tables }})
+
+
+{% endif %}
 {% if liquid_pressures %}
 isothermal_liquid, liquid_flow, liquid_balance = liquid_functions({{ isothermal_liquid }})
 
@@ -190,6 +201,9 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% if brake_coordinates %}
     brake_coordinates = {{ brake_coordinates }}
 {% endif %}
+{% if clutch_states %}
+    clutch_states = {{ clutch_states }}
+{% endif %}
 {% if plan.groups %}
     rate_groups = {{ plan.groups }}
 {% endif %}
@@ -278,6 +292,18 @@ class SympyPhysicalSimulator(PhysicalSimulator):
         )
 {% endif %}
         super().__init__(time_step, end_time{% if controller %}, controller=controller{% endif %}{% if multibody %}, multibody=multibody{% endif %})
+{% if clutch_states %}
+
+    def _clutch_speeds(self):
+{% for target, expr in lock_temps %}
+        {{ target }} = {{ expr }}
+{% endfor %}
+        return (
+{% for expr in lock_speeds %}
+            {{ expr }},
+{% endfor %}
+        )
+{% endif %}
 {% if delays %}
 
     def _delay_inputs(self):

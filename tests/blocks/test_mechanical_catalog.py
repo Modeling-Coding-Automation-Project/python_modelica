@@ -19,12 +19,33 @@ from tests.support.circuits import circuit
     ("Stop1", "k", 0), ("RStop1", "d", -1),
     ("F1", "F", False), ("Torque1", "tau0", float("nan")),
     ("Vel1", "v0", float("inf")), ("Omega1", "w0", None),
+    ("Clutch1", "tK", -1), ("Clutch1", "tP", 9), ("Clutch1", "tM", -9),
+    ("Clutch1", "tM", 1), ("Clutch1", "wTol", 0), ("Clutch1", "unidirectional", 2),
+    ("Clutch1", "initialLocked", -1), ("Converter1", "capacityScale", -1),
 ])
 def test_invalid_mechanical_parameter(name, key, value):
     diagram = circuit(name)
     diagram["blocks"][0]["parameters"][key] = value
     with pytest.raises(ValueError, match=name + ".*" + key):
         validate_diagram(diagram)
+
+
+def test_clutch_controller_validates_limits_together_before_applying_changes(tmp_path):
+    (tmp_path / "controller.py").write_text(
+        "class Controller:\n"
+        "    def step(self, time):\n"
+        "        return 20 + time, 20, -20\n", encoding="utf-8")
+    targets = [("FrictionClutch", "Clutch1", key) for key in ("tK", "tP", "tM")]
+    controller = ControllerRuntime(tmp_path, reads=(), targets=targets, period=None)
+    controller.set_grid(0, 1, 2)
+    sim = SimpleNamespace(time=0, fixed_zeros=(), Clutch1_tK=10, Clutch1_tP=15, Clutch1_tM=-15,
+                          Clutch1_unidirectional=0)
+    assert controller.apply(sim, 0)
+    assert (sim.Clutch1_tK, sim.Clutch1_tP, sim.Clutch1_tM) == (20, 20, -20)
+    sim.time = 1
+    with pytest.raises(ValueError, match="Clutch1.*tK"):
+        controller.apply(sim, 1)
+    assert (sim.Clutch1_tK, sim.Clutch1_tP, sim.Clutch1_tM) == (20, 20, -20)
 
 
 @pytest.mark.parametrize("name", ["Stop1", "RStop1"])
