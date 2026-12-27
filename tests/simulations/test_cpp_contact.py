@@ -1,0 +1,176 @@
+"""Compare the native contact batch with the same poses in the reference solver."""
+
+from concurrent.futures import ThreadPoolExecutor
+import math
+import shutil
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import numpy as np
+from numpy.testing import assert_allclose
+import pytest
+
+from src.python_modelica.simulations import contact
+from src.python_modelica.simulations.cpp import MatrixProgram
+from tests.simulations.test_contact import mechanism, pair
+
+
+@pytest.fixture(scope="module")
+def module(tmp_path_factory):
+    pytest.importorskip("pybind11")
+    if not shutil.which("cmake"):
+        pytest.skip("CMake is required to compile the C++ kernels")
+    program = MatrixProgram(tmp_path_factory.mktemp("contacts"), [], {}, {})
+    program.compile(mechanism(pair(0, "Body2")), None)
+    return program.module
+
+
+def model(shape, floor="box", *, reverse=False, x=0., z=-.04, k=12000):
+    data = pair(shape, "Fixed1" if floor == "plane" else "Body2")
+    body, ground, block = data["blocks"]
+    if shape != 2:
+        body["parameters"].update(lengthX=.8, lengthY=.6, lengthZ=.4)
+    body["initial"] = dict(x=x, z=z, qw=math.cos(.025), qx=math.sin(.025), vx=.2, vz=-.1, wx=2, wy=.7)
+    if floor == "box":
+        ground["parameters"].update(lengthX=6, lengthY=6, lengthZ=.1)
+        ground["initial"] = dict(x=-3, y=-3, z=-.1, vx=.3, wz=-.1)
+    elif floor == "sphere":
+        ground["parameters"].update(shape=2)
+        ground["initial"] = dict(z=-1, vy=.3)
+    block["parameters"].update(k=k, c=300, mu=.4, v_small=1 if reverse else .01)
+    if reverse:
+        for wire in data["connections"]:
+            wire["to"]["pin"] = "frame_b" if wire["to"]["pin"] == "frame_a" else "frame_a"
+    return mechanism(data)
+
+
+def evaluate(system, cpp=None, *, on_force=None):
+    y = system.state.y
+    # Adaptive solvers may supply a strided column.
+    speeds = np.column_stack((y[system.state.split:], np.zeros(system.n)))[:, 0]
+    rhs = np.linspace(-3., 2., system.n)
+    output = {}
+    args = system.contacts, system.motions(y), speeds
+    contact.evaluate_contacts(*args, rhs, cpp=cpp, on_force=on_force)
+    contact.evaluate_contacts(*args, None, output, cpp=cpp)
+    return rhs, output
+
+
+def check(actual, reference):
+    assert_allclose(actual[0], reference[0], atol=1e-10, rtol=1e-12)
+    assert list(actual[1]) == list(reference[1])
+    assert_allclose(list(actual[1].values()), list(reference[1].values()), atol=1e-10, rtol=1e-12)
+
+
+@pytest.mark.parametrize("shape,floor,x", [
+    (0, "box", .2), (1, "box", .2), (2, "box", .2), (2, "box", 2.55),
+    (0, "plane", .2), (1, "plane", .2), (2, "plane", .2), (2, "sphere", .02),
+])
+@pytest.mark.parametrize("reverse", [True, False])
+def test_supports_moving_frames_in_both_orders(module, monkeypatch, shape, floor, x, reverse):
+    system = model(shape, floor, reverse=reverse, x=x)
+    cpp = SimpleNamespace(**vars(module))
+    system.bind_cpp(cpp)
+    expected = evaluate(system)
+    assert expected[1]["ContactForce1_fn"] > 0
+    monkeypatch.setattr(contact, "contact_points", Mock(side_effect=AssertionError("unexpected fallback")))
+    check(evaluate(system, cpp), expected)
+
+
+def test_one_call_for_many_blocks_and_pairs_preserves_moments(module):
+    system = model(0)
+    first, = system.contacts
+    body, ground, sign = first.pairs[0]
+    roller = model(1).contacts[0].pairs[0][0]
+    first.pairs.append((roller, ground, sign))
+    second = contact.Contact("Second", dict(first.parameters, k=200, c=40), [(body, ground, -sign)])
+    system.contacts.append(second)
+    expected = evaluate(system)
+    cpp = SimpleNamespace(prepare_contacts=module.prepare_contacts, JointTree=module.JointTree)
+    system.bind_cpp(cpp)
+    nodes, keys, apply = cpp.contact_batch
+    run = Mock(wraps=apply)
+    cpp.contact_batch = nodes, keys, run
+    check(evaluate(system, cpp), expected)
+    assert run.call_count == 2  # one for dynamics and one for the observation
+
+
+def test_opposing_friction_forces_on_a_spinning_box_still_apply_a_torque(module):
+    data = pair(0)
+    # Rotate around the center of the footprint, not around the frame origin.
+    data["blocks"][0]["initial"] = dict(z=-.01, vx=.5, vy=-.5, wz=1.)
+    system = mechanism(data)
+    expected = evaluate(system)
+    system.bind_cpp(SimpleNamespace(**vars(module)))
+    actual = evaluate(system, system.cpp)
+    check(actual, expected)
+    assert_allclose(actual[1]["ContactForce1_ft"], 0., atol=1e-12)
+    assert actual[0][-1] < 0.
+
+
+def test_overhang_falls_back_once_without_double_applying_the_first_pair(module, monkeypatch):
+    system = model(0, x=2.8, z=-.14)
+    overhang, = system.contacts
+    body, floor, sign = overhang.pairs[0]
+    # The first pair fits, but the second projects beyond the finite floor.
+    plane = contact.Shape(floor.node, None, "plane", np.zeros(3))
+    overhang.pairs.insert(0, (body, plane, sign))
+    system.contacts.insert(0, contact.Contact("Before", overhang.parameters, [(body, plane, sign)]))
+    system.contacts.append(contact.Contact("After", overhang.parameters, [(body, plane, -sign)]))
+    expected = evaluate(system)
+    assert expected[1]["Before_fn"] > 0
+    cpp = SimpleNamespace(**vars(module))
+    system.bind_cpp(cpp)
+    fallback = Mock(wraps=contact._evaluate_contacts)
+    monkeypatch.setattr(contact, "_evaluate_contacts", fallback)
+    check(evaluate(system, cpp), expected)
+    assert [call.args[0] for call in fallback.call_args_list] == [(overhang,), (overhang,)]
+
+
+def test_sensor_receives_each_common_point_with_force_on_a(module):
+    system = model(1, reverse=True)
+    cpp = SimpleNamespace(**vars(module))
+    system.bind_cpp(cpp)
+    expected, actual = [], []
+    reference = evaluate(system, on_force=lambda *item: expected.append(item))
+    check(evaluate(system, cpp, on_force=lambda *item: actual.append(item)), reference)
+    assert len(actual) == len(expected) == 4
+    for (name, *pair_a), (key, *pair_b) in zip(actual, expected, strict=True):
+        assert name == key
+        assert_allclose(pair_a, pair_b, atol=1e-10, rtol=1e-12)
+
+
+def test_shared_module_keeps_each_models_parameters_and_positive_gaps(module):
+    systems = [model(0, k=300.), model(1, k=1e4), model(2, z=.9)]
+    expected = [evaluate(system) for system in systems]
+    assert expected[-1][1]["ContactForce1_gap"] > 0
+    for system in systems:
+        system.bind_cpp(SimpleNamespace(**vars(module)))
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = pool.map(lambda system: evaluate(system, system.cpp), systems * 2)
+        for result, reference in zip(results, expected * 2, strict=True):
+            check(result, reference)
+
+
+def test_coincident_spheres_preserve_the_contact_name_in_the_error(module):
+    system = model(2, "sphere")
+    system.bind_cpp(SimpleNamespace(**vars(module)))
+    a, b, _ = system.contacts[0].pairs[0]
+    poses = system.motions(system.state.y)
+    poses[b.node] = poses[a.node]
+    with pytest.raises(ValueError, match="ContactForce1"):
+        contact.evaluate_contacts(system.contacts, poses, np.zeros(system.n), None, {}, cpp=system.cpp)
+
+
+def test_native_contact_validates_jacobians_and_in_place_rhs(module):
+    system = model(0)
+    system.bind_cpp(SimpleNamespace(**vars(module)))
+    poses = system.motions(system.state.y)
+    args = system.contacts, poses, np.zeros(system.n)
+    for rhs in (np.zeros(system.n)[::-1], np.zeros(system.n - 1), np.zeros(system.n, dtype=int)):
+        with pytest.raises(ValueError, match="RHS"):
+            contact.evaluate_contacts(*args, rhs, cpp=system.cpp)
+    body = system.contacts[0].pairs[0][0]
+    poses[body.node].linear = poses[body.node].linear[:, :-1]
+    with pytest.raises(ValueError, match="frame shape"):
+        contact.evaluate_contacts(*args, None, {}, cpp=system.cpp)

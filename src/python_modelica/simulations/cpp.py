@@ -1,4 +1,4 @@
-"""Fixed-shape matrix operations of one generated simulation.
+"""Native matrix operations and multibody kernels for one simulation.
 
 Masks describe *possible* nonzeros. They come from symbolic expressions,
 immutable body coefficients and connectivity, never from a sampled state.
@@ -70,7 +70,7 @@ class _Source:
         return pm::rk4<{n}, {count}, {str(varying).lower()}>(start, state, end, inputs, rate);
     }});""")
 
-    def generate(self):
+    def generate(self, *, multibody=False):
         deploy = _deploy()
         sources = {}
         with TemporaryDirectory() as folder:
@@ -82,10 +82,16 @@ class _Source:
                     slots, SparseAvailable=available, file_name=name, output_dir=folder))
                 sources[header.name] = header.read_text(encoding="utf-8")
         includes = "".join(f'#include "{name}"\n' for name in sources)
+        bindings = ""
+        if multibody:
+            # All mechanisms share these implementations. Joint connectivity,
+            # contact shapes and parameters are data supplied at initialization.
+            includes += '#include "cpp_kinematics.hpp"\n#include "cpp_contact.hpp"\n'
+            bindings = "    pm::bind_kinematics(m);\n    pm::bind_contact(m);\n"
         sources["main.cpp"] = (
             '// Structural templates only. Coefficients are supplied at each evaluation.\n'
             '#include "cpp_rk4.hpp"\n' + includes +
-            '\nPYBIND11_MODULE(PM_MODULE_NAME, m) {\n' + "\n".join(self.functions) + '\n}\n')
+            '\nPYBIND11_MODULE(PM_MODULE_NAME, m) {\n' + bindings + "\n".join(self.functions) + '\n}\n')
         return sources
 
 
@@ -221,16 +227,17 @@ class MatrixProgram:
             self.source.rk4(name, mask, **step)
 
     def compile(self, system, coupling):
-        if system is not None and system.n:
+        multibody = system is not None and system.n > 0
+        if multibody:
             _motion(self.source, system, coupling, self.response)
         if self.source.functions:
-            native = cpp_build.build_module(self.project, self.source.generate())
+            native = cpp_build.build_module(self.project, self.source.generate(multibody=multibody))
             # The binary is shared across runs, the numerical factors are not.
             self.module = SimpleNamespace(**vars(native))
             for name in self.source.solvers:
                 setattr(self.module, name, getattr(native, name)())
-            if system is not None and system.n:
-                system.cpp = self.module
+            if multibody:
+                system.bind_cpp(self.module)
 
     def network(self, coefficients, rhs):
         return self.network_factor(coefficients)(rhs)

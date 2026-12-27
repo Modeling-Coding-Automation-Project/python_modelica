@@ -8,7 +8,7 @@ import numpy as np
 
 from ..blocks.multibody import POSE, QUATERNION, Quaternion, quaternion
 from ..i18n import tr
-from .contact import contact_pairs, evaluate_contacts, step_limit
+from .contact import contact_pairs, evaluate_contacts, pack_contacts, step_limit
 from .joints import ANGULAR, FIELDS, Joint
 from .kinematics import joint_tree
 from .multibody_sensor import record_sensors
@@ -259,6 +259,14 @@ class MultibodySystem:
         if self.contacts:
             evaluate_contacts(self.contacts, self.motions(self.state.y), self.state.y[self.state.split:],
                               None, self._initial_contact)
+
+    def bind_cpp(self, module):
+        """Prepare each mechanism once, after assembly and native library loading."""
+        self.cpp = module
+        self._tree_motions = joint_tree(self.frames, self.roots, self.order, self.state.bases,
+                                        self.identity, cpp=module)
+        if self.contacts:
+            module.contact_batch = pack_contacts(self.contacts, module)
 
     def motions(self, y):
         if self._tree_motions is not None:

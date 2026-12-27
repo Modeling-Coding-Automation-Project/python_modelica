@@ -12,7 +12,7 @@ import pytest
 from src.python_modelica.projects import ProjectStore
 from src.python_modelica.simulations.runner import _load_simulator, record
 from tests import ROOT
-from tests.support.circuits import series
+from tests.support.circuits import circuit, series
 from tests.simulations.test_contact import pair
 from tests.simulations.test_sampled_interfaces import shared_shaft
 
@@ -106,6 +106,33 @@ def test_sampled_shared_shaft_uses_augmented_lu_with_rk45(tmp_path):
         np.testing.assert_allclose(result.variables[body + "_wz"], 2 * np.maximum(result.time - .02, 0), atol=1e-11)
 
 
+def test_slider_hits_plane_with_native_kinematics_and_contact(tmp_path):
+    data = circuit("Prismatic1", "Body1", "Fixed1", "ContactForce1", wires=[
+        ("Fixed1.frame_b", "Prismatic1.frame_a"), ("Prismatic1.frame_b", "Body1.frame_a"),
+        ("Body1.frame_a", "ContactForce1.frame_a"), ("ContactForce1.frame_b", "Fixed1.frame_b"),
+    ])
+    slide, body = data["blocks"][:2]
+    slide["parameters"].update(nx=0, nz=1)
+    slide["initial"] = dict(s=.001, v=-1)
+    body["parameters"]["shape"] = 0
+    data["settings"].update(time_step=.00025, end_time=.02, gravity=0.)
+    store = ProjectStore(tmp_path)
+    store.create("", "reference", data)
+    expected = record(_load_simulator(tmp_path / "reference"))
+    data["settings"]["simulation_mode"] = "cpp"
+    store.create("", "impact", data)
+    simulator = _load_simulator(tmp_path / "impact")
+    assert simulator._mechanism._tree_motions is not None
+    with patch("src.python_modelica.simulations.joints.Joint.follow", side_effect=AssertionError), \
+            patch("src.python_modelica.simulations.contact._evaluate_contacts", side_effect=AssertionError):
+        result = record(simulator)
+    load = result.variables["ContactForce1_fn"]
+    assert load[0] == 0 and load.max() > 0
+    np.testing.assert_array_equal(result.time, expected.time)
+    for name, reference in expected.variables.items():
+        np.testing.assert_allclose(result.variables[name], reference, rtol=1e-9, atol=1e-10, err_msg=name)
+
+
 def test_two_ellipsoids_transfer_momentum_at_a_moving_contact(tmp_path):
     data = pair(other="Body2")
     a, b, contact = data["blocks"]
@@ -122,6 +149,7 @@ def test_two_ellipsoids_transfer_momentum_at_a_moving_contact(tmp_path):
     store.create("", "contact", data)
     simulator = _load_simulator(tmp_path / "contact")
     module = simulator._cpp.module
+    assert module.contact_batch is None
     with patch.object(module, "ellipsoid", wraps=module.ellipsoid) as solve, \
             patch.object(module, "contact_force", wraps=module.contact_force) as project:
         result = record(simulator)

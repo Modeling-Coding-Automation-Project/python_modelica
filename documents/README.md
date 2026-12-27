@@ -34,6 +34,7 @@
 - [回路図の JSON 形式](reference/diagram-format.md) — ブロックと接続の構造、端子、座標、部品ごとのパラメータ
 - [SymPy による方程式の導出](reference/physical-equations.md) — 部品式、接続条件、微分代数方程式、剛体の運動方程式と拘束式
 - [時間シミュレーション](reference/simulation.md) — 数値モデルの生成、固定・可変ステップの設定、ステップ実行、NPZ の保存と読み込み
+- [Example の計算時間](reference/example-timings.md) — 全 Example でノーマル、Numba、マルチボディ処理の変更前後の C++ を比較
 - [Python API](reference/python-api.md) — ブラウザの表示操作、プロジェクトの読み書きと実行、回路図の検証
 
 ## 開発
