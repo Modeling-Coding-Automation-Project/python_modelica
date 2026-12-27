@@ -30,6 +30,16 @@ def test_pressure_torque_lags_but_drag_and_flow_do_not(tmp_path, device):
     assert_allclose(y[device + "_qA"], -10*volume/(2*pi) + 5e5*params.get("leakage", 0))
 
 
+def test_brake_delays_pad_force_but_tracks_shaft_reversal_immediately(tmp_path):
+    data = driven("Brake1", 10, pressures={"A": 1e6}, delaySteps=2, timeConstant=.004)
+    data["blocks"][1]["controller"] = {"write": ["w0"]}
+    data["controller_code"] = "Omega1_w0 = 10 if time < .01 else -10"
+    load_model(tmp_path, data)
+    result = runner.run(tmp_path / "project")
+    gain = -np.expm1(-np.maximum(result.time-.002, 0)/.004)
+    assert_allclose(result.variables["Brake1_tau"], gain * np.where(result.time < .01, 200, -200))
+
+
 @pytest.mark.parametrize("device", ["Piston1", "Cylinder1"])
 def test_piston_force_delay_preserves_local_damping_and_velocity(tmp_path, device):
     pressures = {"A": 2e6}

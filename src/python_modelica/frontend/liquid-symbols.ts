@@ -115,6 +115,8 @@ export const liquidSymbols = {
   PCLSPumpSignalControlled: pump + pumpArrow + variable + compensator,
   PCLSPump: pump + pumpArrow + variable + compensator + 'M-60 -30H-43',
   HydraulicMotor: pump + motorArrow,
+  HydraulicDiscBrake: 'M0 -60V-36H-30V-11H-18V-25H-30M0 -36H25V0M18 -18H25' +
+    'M-18 -28H-10V-8H-18ZM10 -28H18V-8H10Z',
   CheckValve: check,
   ReliefValve: valve + spring + 'M-34 0V-29H0V-19',
   Anticavitation_ReliefValve: valve + spring + 'M-34 0V-30H-7M34 0V-30H11M11 -40L1 -30L11 -20M-10 -30a6 6 0 1 0 12 0a6 6 0 1 0 -12 0',
@@ -145,7 +147,7 @@ export function isLiquid(type: string): type is LiquidKind {
 export function hasRotaryShaft(type: LiquidKind) {
   return type === 'ConstantDisplacementPump' || type === 'PCLSPump' || type === 'PCLSPumpSignalControlled'
     || type === 'HydraulicMotor' || type === 'TLHydraulicMotor' || type === 'FluidPower2MechRotConst'
-    || type === 'TPTurbine';
+    || type === 'HydraulicDiscBrake' || type === 'TPTurbine';
 }
 
 export function hasCrossPins(type: LiquidKind) {
@@ -162,7 +164,9 @@ export function auxiliaryLeads(type: LiquidKind, cls: string) {
     return `<path${cls} data-domain="thermal" stroke="var(--wire)" d="M0 ${base}V60"/>`;
   }
   if (hasRotaryShaft(type) || type === 'MechanicalPumpLosses') {
-    return `<path${cls} data-domain="rotational" stroke="var(--wire)" d="${inlet + outlet}"/>`;
+    // The brake shaft ends at the disc between the pads. Its support attaches to the caliper.
+    const shaft = type === 'HydraulicDiscBrake' ? 'M-60 0H-4M-4 -28H4V28H-4Z' : inlet;
+    return `<path${cls} data-domain="rotational" stroke="var(--wire)" d="${shaft + outlet}"/>`;
   }
   if (type === 'TLMechanicalValve') {
     return `<path${cls} data-domain="translational" stroke="var(--wire)" d="M0 -60V0M-12 21H12M0 21V60"/>`;

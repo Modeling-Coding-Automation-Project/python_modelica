@@ -241,6 +241,10 @@
 - [油圧モータ（Hydraulic Motor）](blocks/IsothermalLiquid/MotorsPumps/HydraulicMotor.md)
 - [ポンプの機械損失（Mechanical Pump Losses）](blocks/IsothermalLiquid/MotorsPumps/MechanicalPumpLosses.md)
 
+### ブレーキ
+
+- [油圧ディスクブレーキ（Hydraulic Disc Brake）](blocks/IsothermalLiquid/Brakes/HydraulicDiscBrake.md)
+
 ### シリンダ
 
 - [油圧並進変換器（Translational Hydraulic Converter）](blocks/IsothermalLiquid/Cylinders/FluidPower2MechTrans.md)

@@ -386,7 +386,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | `polytropic_index`、`air_density` | 空気のポリトロープ指数と大気圧での空気密度 [kg/m³]。どちらも正 | 1、1.225 |
 | `dissolution`、`critical_pressure` | 空気の溶解を考慮する場合は `true`。完全に溶解する絶対圧 [Pa] は大気圧より高く設定 | `false`、3e6 |
 
-`Line`、`NJunction`、`VolumeClosed`、`Accumulator`、`FluidPower2MechTrans`、`DoubleActingCylinder` では、`parameters` に[壁の体積変化率](../guides/isothermal-liquid.md#部品の弾性) `wallCompliance` [1/Pa] を指定します。値は 0 以上で、0 は剛体壁です。液体の密度、粘度、体積弾性率はプロジェクト共通の設定と圧力から計算します。
+`Line`、`NJunction`、`VolumeClosed`、`Accumulator`、`HydraulicDiscBrake`、`FluidPower2MechTrans`、`DoubleActingCylinder` では、`parameters` に[壁の体積変化率](../guides/isothermal-liquid.md#部品の弾性) `wallCompliance` [1/Pa] を指定します。値は 0 以上で、0 は剛体壁です。液体の密度、粘度、体積弾性率はプロジェクト共通の設定と圧力から計算します。
 
 各液体端子の Read 信号名は `p` または `q` の後ろに端子名を付けます。例えば供給端子 `P` なら圧力 `pP` と流量 `qP` です。回転・並進端子を持つ部品には、対応する機械端子の初期値と Read 信号もあります。方向切換弁でスプール位置を測りながら指令を更新する例です。
 

@@ -47,6 +47,7 @@ export function fluidTransferHint(type: Kind) {
   if (type === 'TLMechanicalValve') return 'editor.hint.fluidValve';
   if (isCylinder(type)) return 'editor.hint.fluidForce';
   if (type === 'TPTurbine') return 'editor.hint.turbineTorque';
+  if (type === 'HydraulicDiscBrake') return 'editor.hint.fluidBrake';
   if (hasRotaryShaft(type)) return 'editor.hint.fluidTorque';
   return '';
 }

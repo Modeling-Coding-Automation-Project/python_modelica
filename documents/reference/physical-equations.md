@@ -138,6 +138,8 @@ $$
 
 等温液体と機械端子の間の伝達を $\mathcal{D}$ で表します。[むだ時間と1次遅れ](#駆動信号のむだ時間と1次遅れ)を設定した複動シリンダでは、伸び方向の油圧力は $\mathcal{D}(p_A A_1-p_B A_2)$ です。ピストンの運動による流量 $A_1v$ は現在の速度から計算します。ポンプとモータでは差圧によるトルク、シリンダクッションでは絞り開度を決める相対変位に $\mathcal{D}$ を適用します。
 
+[油圧ディスクブレーキ](blocks/IsothermalLiquid/Brakes/HydraulicDiscBrake.md)は油室への流入量 $q_A=C\,dp_A/dt$ からキャリパー圧を求めます。片側のパッドを押す力 $F=\mathcal{D}(A\max(p_A,0))$ と現在の相対角速度 $w$ を使い、回転軸に $-2\mu r F\tanh(w/w_{\rm small})$ のトルクを加えます。
+
 #### 等温液体の物性
 
 [液体の設定](../guides/isothermal-liquid.md#液体の選択)はプロジェクト全体で共通です。[物性計算](../../src/python_modelica/blocks/isothermal_liquid_properties.py)ではゲージ圧 $p$ に大気圧 $P_0$ を加え、絶対圧 $P=P_0+p$ を求めます。空気を含まない液体の大気圧での密度を $\rho_0$、体積弾性率を $K_0$ とします。体積弾性率が一定なら $g=0$、圧力に対して線形なら $g$ は正の増加率です。$d\ln\rho_L/dP=1/K_L$ より、

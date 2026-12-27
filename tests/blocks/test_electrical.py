@@ -221,6 +221,7 @@ def test_library_order_types_and_units():
     assert units["Pipe"] == ["m", "m", "m", "1/Pa"]
     assert units["Chamber"] == units["Junction"] == ["m³", "1/Pa"]
     assert units["Pump"] == units["HydMotor"] == ["m³/rev", "m³/(s·Pa)", "N·m·s/rad", "s", ""]
+    assert units["Brake"] == ["m²", "", "m", "rad/s", "m³", "1/Pa", "s", ""]
     assert units["V4_3CC"] == ["m³/s", "Pa", "", "s"]
     assert units["TPRes"] == ["Pa", "J/kg"] and units["TPFlow"] == ["kg/s"]
     assert units["TPR"] == ["Pa·s/kg"] and units["TPValve"] == ["Pa·s/kg", ""]
@@ -245,6 +246,7 @@ def test_library_order_types_and_units():
         ("AngularVelocitySource", "w0", "deg/s"),
         ("FixedRotation", "angle", "deg"),
         ("MechanicalPumpLosses", "wSmall", "deg/s"),
+        ("HydraulicDiscBrake", "wSmall", "deg/s"),
         ("TPTurbine", "nominalSpeed", "deg/s"),
     ]
 

@@ -35,7 +35,8 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(dialog.locator(".threePhase-examples strong")).to_have_text(
         ["PMSMの回転数制御", "BLDC 速度制御", "誘導電動機の回転数制御", "三相マトリックスコンバータ", "IEEE 39 母線システム"])
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却", "ヒートシンク"])
-    expect(dialog.locator(".isothermalLiquid-examples strong")).to_have_text(["油圧リフト", "油圧ショベルによる掘削"])
+    expect(dialog.locator(".isothermalLiquid-examples strong")).to_have_text(
+        ["油圧リフト", "油圧ブレーキ", "油圧ショベルによる掘削"])
     expect(dialog.locator(".thermalLiquid-examples strong")).to_have_text(["温水によるタンクの加熱", "遠心力ガバナー"])
     expect(dialog.locator(".twoPhaseFluid-examples strong")).to_have_text(["水の加熱と蒸発", "地中熱源ヒートポンプ", "火力発電"])
     expect(dialog.locator(".multibody-examples strong")).to_have_text(
@@ -58,7 +59,8 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("box_drop", "直方体の落下と衝突", None), ("double_pendulum", "二重振子", None),
         ("four_bar", "四節リンク", None), ("multicopter", "マルチコプターの制御", None),
         ("rotary_inverted_pendulum", "回転型倒立振子", None),
-        ("hydraulic_lift", "油圧リフト", 18), ("excavator", "油圧ショベルによる掘削", None),
+        ("hydraulic_lift", "油圧リフト", 18), ("hydraulic_brake", "油圧ブレーキ", 12),
+        ("excavator", "油圧ショベルによる掘削", None),
         ("liquid_warming", "温水によるタンクの加熱", 4), ("centrifugal_governor", "遠心力ガバナー", None),
         ("water_boiling", "水の加熱と蒸発", 4), ("ground_source_heat_pump", "地中熱源ヒートポンプ", 12),
         ("thermal_power", "火力発電", 21),
@@ -90,7 +92,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "IEEE 39-Bus System", "Cooling an Object", "Heat Sink",
         "Mass–Spring Oscillator", "Torsional Oscillator",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control",
-        "Rotary Inverted Pendulum", "Hydraulic Lift", "Excavator Digging", "Warming a Tank with Hot Water",
+        "Rotary Inverted Pendulum", "Hydraulic Lift", "Hydraulic Brake", "Excavator Digging", "Warming a Tank with Hot Water",
         "Centrifugal governor", "Boiling Water into Steam", "Ground Source Heat Pump", "Thermal Power Generation",
     ])
     page.keyboard.press("Escape")
@@ -165,7 +167,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
     expect(headings).to_have_count(9)
-    expect(titles).to_have_count(28)
+    expect(titles).to_have_count(29)
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
     titles.click()
@@ -485,6 +487,15 @@ def test_hydraulic_lift_connects_the_pump_and_cylinder_and_preserves_valve_contr
     expect(page.locator("#drawing .wire[data-domain=translational]")).to_have_count(6)
     expect(page.locator("#drawing .controller-port.write text")).to_have_text(["control", "opening"])
     save_and_check_controller_example(page, server, "hydraulic_lift")
+
+
+def test_hydraulic_brake_preserves_pedal_valves_and_rotor(page, server):
+    choose_example(page, "hydraulic_brake")
+    expect(page.locator("#drawing .wire[data-domain=translational]")).to_have_count(6)
+    expect(page.locator("#drawing .wire[data-domain=isothermalLiquid]")).to_have_count(4)
+    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(3)
+    expect(page.locator("#drawing .controller-port.write text")).to_have_text(["F", "opening", "opening"])
+    save_and_check_controller_example(page, server, "hydraulic_brake")
 
 
 def test_thermal_liquid_example_loads_a_flow_path_through_the_tank(page):

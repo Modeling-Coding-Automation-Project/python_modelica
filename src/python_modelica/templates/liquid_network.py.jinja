@@ -144,8 +144,13 @@ def _liquid_laws(b, p, path, store, rate, flow, atmosphere, transmit):
     if k in ("ConstPressureSource", "OpenTank", "Tank",
              "CircuitTank", "VolumeOpen", "OpenCircuit"):
         return  # Pressure boundaries absorb the node imbalance. OpenCircuit is plugged.
-    if k in ("VolumeClosed", "NJunction"):
+    if k in ("VolumeClosed", "NJunction", "HydraulicDiscBrake"):
         store(b.A, capacity(b.V, p["A"]))
+        if k == "HydraulicDiscBrake":
+            # Both faces see the same pad load. Only delay the clamping
+            # force so friction always opposes the current relative motion.
+            normal = transmit(b, b.A_piston*(p["A"] + sp.Abs(p["A"]))/2)
+            return 2*b.mu*b.effectiveRadius*normal*sp.tanh(v/b.wSmall)
     elif k == "Accumulator":
         # Polytropic gas uses absolute pressure. Below precharge only the
         # residual liquid is compressed, until the gas starts to displace.

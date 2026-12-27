@@ -40,6 +40,8 @@ def test_fluid_and_shaft_connections_are_distinct():
 @pytest.mark.parametrize("name,key,value", [
     ("Expansion1", "D_a", .02), ("Relief1", "dp_crack", 10.5e6), ("Check1", "dp_open", 0),
     ("LSPump1", "Dmin", .001), ("HydMotor1", "Dconst", 0), ("HydMotor1", "Dconst", -1e-5),
+    ("Brake1", "A_piston", 0), ("Brake1", "mu", -.1), ("Brake1", "effectiveRadius", 0),
+    ("Brake1", "wSmall", 0), ("Brake1", "V", 0),
     ("Cylinder1", "rodDiameter", .05), ("Cushion1", "minOpening", -.1), ("Pipe1", "wallCompliance", -1e-9),
     ("Lam1", "opening", -.1), ("Lam1", "opening", 1.1), ("Orifice1", "opening", -.1),
     ("Orifice1", "opening", 1.1), ("Orifice1", "reverseRatio", -.1), ("Orifice1", "reverseRatio", 1.1),
