@@ -182,8 +182,10 @@ function execute(action: string) {
     case 'darkMode': setTheme('dark'); break;
     case 'examples': openExamples(insertExample); break;
     case 'edit-battery-tables': if (b?.type === 'BatteryCell') editBatteryTables(b); break;
-    case 'edit-core-table': if (b?.parameters.coreMode) editCurves(b); break;
-    case 'edit-converter-table': if (b?.type === 'TorqueConverter') editCurves(b); break;
+    case 'edit-core-table':
+    case 'edit-converter-table':
+    case 'edit-polynomial-table':
+    case 'edit-mechanical-table': if (b) editCurves(b); break;
     case 'edit-attitude': if (b?.type === 'Body') editAttitude(b); break;
     case 'select': case 'wire': case 'hand': view.cancel(action); break;
     case 'grid': view.grid = !view.grid; view.render(); break;

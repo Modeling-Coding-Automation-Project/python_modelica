@@ -185,7 +185,7 @@ function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
       else if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
       else if (isGasForce(s.type)) group.dataset.domain = 'gas';
       else if (isLiquid(s.type)) group.dataset.domain = liquidDomain(s.type);
-      else if (s.type === 'FrictionClutch' || s.type === 'TorqueConverter') group.dataset.domain = 'rotational';
+      else if (['FrictionClutch', 'TorqueConverter', 'VariableRatioTransmission'].includes(s.type)) group.dataset.domain = 'rotational';
       else if (isThreePhaseMotor(s.type) || isThreePhasePower(s.type)) group.dataset.domain = 'threePhase';
       else if (!s.parameter) group.dataset.domain = quantities[s.unit].domain;
       group.innerHTML = `<summary title="${escape(s.block)}">${icon('down')}

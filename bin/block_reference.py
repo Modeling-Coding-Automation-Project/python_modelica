@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ["PYTHON_MODELICA_LANG"] = "ja"
 
-from src.python_modelica.blocks import gas, liquid, multibody, power, sensors
+from src.python_modelica.blocks import gas, liquid, multibody, nonlinear_mechanics, power, sensors
 from src.python_modelica.blocks.electrical import (
     AC_MOTOR_STATES, CATALOG, FLUID_TRANSFERS, PORT, SUBSYSTEM, electrical_model,
 )
@@ -51,6 +51,9 @@ DOMAINS = {
 RULES = {
     None: "有限の実数", "positive": "正", "nonnegative": "0 以上", "atLeastOne": "1 以上",
     "nonpositive": "0 以下", "directionality": "0 双方向、1 一方向", "initialLock": "0 解放、1 締結",
+    "parameterization": "0 多項式、1 ルックアップテーブル", "symmetry": "0 正負対称、1 正負を個別に指定",
+    "interpolation": "0 線形、1 滑らか（PCHIP）", "extrapolation": "0 線形、1 端点の値を保持、2 範囲外でエラー",
+    "reverse": "0 同方向、1 逆方向", "losses": "0 伝達損失なし、1 一定効率",
     "positiveInteger": "正の整数", "delaySteps": "0 以上の整数",
     "lineSections": "1～32 の整数", "phaseOrder": "123、132、213、231、312、321",
     "loadMode": "0 直列、1 並列、2 定格電力", "rlcMode": "0 直列、1 並列",
@@ -150,6 +153,12 @@ def ports(block):
             continue
         if kind in ("Mass", "Inertia"):
             result.append(f"両端は一体で動きます。`{pos}` と `{speed}` は両端に共通、`{force} = p.{force} + n.{force}` です。")
+        elif kind in nonlinear_mechanics.MODELS:
+            result.append(f"左の R が `p`、右の C が `n` です。`{pos}` と `{speed}` は R から C の値を引いた相対量です。"
+                          f"`{force} = p.{force} = −n.{force}` で、R からブロックに加わる向きを正とします。")
+        elif kind == "VariableRatioTransmission":
+            result.append("左の `p` が入力軸 B、右の `n` が出力軸 F です。`phi` と `w` は B から F の値を引いた相対量です。"
+                          "`tau = p.tau`、`tauF = n.tau` は各軸からブロックに加わる向きを正とします。")
         elif kind == "FrictionClutch":
             result.append("左の `p` が基準軸 B、右の `n` が従動軸 F です。`phi` と `w` は B から F の値を引いた相対量で、"
                           "滑り角速度は逆向きの `S = −w` です。`tau = p.tau = −n.tau` です。")
@@ -181,8 +190,16 @@ def parameters(block):
         unit = p["unit"] or "—"
         if p["displayUnit"] != p["unit"]:
             unit += f"（入力は {p['displayUnit']}）"
-        if kind in ("GasCompressor", "DCDCConverter") and p["name"] == "efficiency":
+        if kind in ("GasCompressor", "DCDCConverter", "VariableRatioTransmission") and p["name"] == "efficiency":
             return ["`efficiency`", p["label"], unit, str(p["default"]), "0 より大きく 1 以下"]
+        if p.get("validation") == "mechanicalTable":
+            if p["name"] in ("coefficients", "negativeCoefficients"):
+                rule = "1～5 次の係数を 5 個"
+                if kind.endswith("Spring"):
+                    rule += "、最高次の非ゼロ係数は正"
+                return [f"`{p['name']}`", p["label"], unit + "（1 次）", str(p["default"]), rule]
+            rule = "重複のない昇順" if p["name"] == "inputTable" else "入力が 0 のとき出力も 0"
+            return [f"`{p['name']}`", p["label"], unit, f"{len(p['default'])} 点", rule]
         if p.get("validation") == "converterTable":
             rule = {"speedRatioTable": "0 から 1 までの厳密な昇順",
                     "torqueRatioTable": "1 以上、末尾は 1"}.get(p["name"], "0 以上、末尾は 0")
@@ -207,6 +224,20 @@ def parameters(block):
         defaults = zip(*(p["default"] for p in curves), strict=True)
         result.append("4 つの配列は同じ長さで、それぞれ 2 点以上を指定します。既定の特性は次のとおりです。")
         result.append(table([f"`{p['name']}`" for p in curves], (map(str, values) for values in defaults)))
+    if kind in nonlinear_mechanics.MODELS:
+        result.append("プロパティの **特性の指定方法** で多項式かルックアップテーブルを選ぶと、対応する編集ボタンが表示されます。"
+                      "編集画面のグラフをクリックまたはドラッグすると、入力に対応する出力を確認できます。")
+        result.append("**多項式係数を編集** では 1 次から 5 次までの係数を順に入力し、使わない次数には 0 を入れます。"
+                      "正負対称では両側に `coefficients` を使い、正負を個別に指定すると負側には `negativeCoefficients` を使います。")
+        result.append("**ルックアップテーブルを編集** では、上段の入力と下段の出力を同じ点数で指定します。"
+                      "線形補間は 2 点以上、滑らかな補間は 3 点以上必要です。原点を省略すると計算時に (0, 0) を補います。"
+                      "既定のテーブルは次のとおりです。")
+        axis, effort = ([f"`{p['name']}`", *map(str, p["default"])] for p in block["parameters"]
+                        if p["name"] in ("inputTable", "effortTable"))
+        result.append(table(axis, [effort]))
+        result.append("点と点の間は直線、または傾きが連続する区分 3 次エルミート補間（PCHIP）で結びます。"
+                      "範囲外では、端点の接線に沿って延長するか、端点の値を保つか、エラーで計算を停止します。"
+                      "テーブルの正負の特性は入力した点で決まり、多項式の対称性の設定は使いません。")
     if kind in FLUID_TRANSFERS:
         result.append(r"式中の $\mathcal{D}(x)$ は [むだ時間と1次遅れ](../../../physical-equations.md#駆動信号のむだ時間と1次遅れ)"
                       "を順に適用した値です。両方が 0 なら入力をそのまま使います。"
@@ -246,6 +277,8 @@ def signal_label(kind, key, unit):
     if kind == "FrictionClutch" and key in ("S", "M"):
         return messages()["editor.controller." + ("slipSpeed" if key == "S" else "clutchState")]["ja"]
     if kind == "TorqueConverter" and key in ("wI", "wT"):
+        return messages()["editor.controller." + key]["ja"]
+    if kind == "VariableRatioTransmission" and key in ("wB", "wF", "twist"):
         return messages()["editor.controller." + key]["ja"]
     if kind in sensors.SPECS:
         if kind == "TranslationalSensor" and key == "v":

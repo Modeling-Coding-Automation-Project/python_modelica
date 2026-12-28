@@ -119,6 +119,8 @@
 - [並進質量（Mass）](blocks/Mechanics/Translational/Components/Mass.md)
 - [並進バネ（Translational Spring）](blocks/Mechanics/Translational/Components/TranslationalSpring.md)
 - [並進ダンパー（Translational Damper）](blocks/Mechanics/Translational/Components/TranslationalDamper.md)
+- [非線形並進バネ（Nonlinear Translational Spring）](blocks/Mechanics/Translational/Components/NonlinearTranslationalSpring.md)
+- [非線形並進ダンパー（Nonlinear Translational Damper）](blocks/Mechanics/Translational/Components/NonlinearTranslationalDamper.md)
 - [並進慣性（Translational Inerter）](blocks/Mechanics/Translational/Components/TranslationalInerter.md)
 
 ### 並進運動 → 拘束と摩擦
@@ -146,12 +148,15 @@
 - [回転慣性（Inertia）](blocks/Mechanics/Rotational/Components/Inertia.md)
 - [回転バネ（Rotational Spring）](blocks/Mechanics/Rotational/Components/RotationalSpring.md)
 - [回転ダンパー（Rotational Damper）](blocks/Mechanics/Rotational/Components/RotationalDamper.md)
+- [非線形回転バネ（Nonlinear Rotational Spring）](blocks/Mechanics/Rotational/Components/NonlinearRotationalSpring.md)
+- [非線形回転ダンパー（Nonlinear Rotational Damper）](blocks/Mechanics/Rotational/Components/NonlinearRotationalDamper.md)
 - [回転慣性（Rotational Inerter）](blocks/Mechanics/Rotational/Components/RotationalInerter.md)
 
 ### 回転運動 → 動力伝達
 
 - [摩擦クラッチ（Friction Clutch）](blocks/Mechanics/Rotational/Driveline/FrictionClutch.md)
 - [トルクコンバーター（Torque Converter）](blocks/Mechanics/Rotational/Driveline/TorqueConverter.md)
+- [可変速比変速機（Variable Ratio Transmission）](blocks/Mechanics/Rotational/Driveline/VariableRatioTransmission.md)
 
 ### 回転運動 → 拘束と摩擦
 

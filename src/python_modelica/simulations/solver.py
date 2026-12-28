@@ -16,7 +16,7 @@ from sympy.core.function import AppliedUndef
 from sympy.printing.numpy import NumPyPrinter
 from sympy.solvers.solveset import NonlinearError
 
-from ..blocks import battery, gas, power, sensors, thermal_liquid, torque_converter, two_phase
+from ..blocks import battery, gas, nonlinear_mechanics, power, sensors, thermal_liquid, torque_converter, two_phase
 from ..blocks import liquid as isothermal
 from ..blocks.brake_symbolic import brake_inputs, brake_laws, brake_reactions, hold_directions
 from ..blocks.dc_converter import dc_input
@@ -252,6 +252,10 @@ def _parameter_values(parameters, settings):
         if kind in _HEAT_OUTPUTS:
             initial[f"{name}_filtered"] = initial[f"{name}_Q_flow"]
         validate_parameters(kind, name, part, two_phase_fluid=settings.two_phase_fluid)
+        if kind == "VariableRatioTransmission":
+            # The initial base torque specifies the elastic preload before
+            # adding the instantaneous damper and bearing reactions.
+            initial[f"{name}_twist"] = -data.tau / data.kp
         if kind in power.LINES and not steady:
             # A transient line starts unenergized. Directly imposed terminal
             # voltages are eliminated and follow their sources from t=0.
@@ -632,12 +636,13 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
     laws = _diode_laws(expressions)
     brakes = brake_laws(expressions)
 
-    # A zero resistance or saturation current can change which diode law
-    # is invertible. Specialize those structural zeros before elimination.
+    # Structural zeros change which equations can be solved. In particular
+    # disabling transmission losses removes a nonlinear power-direction
+    # switch from the balance on a massless shaft.
     bindings = values
     if symbolic:
         bindings = {p: v for p, v in values.items()
-                    if laws and v == 0 and p.name.endswith(("_R", "_Ids"))}
+                    if v == 0 and (p.name.endswith("_losses") or laws and p.name.endswith(("_R", "_Ids")))}
         # In particular keep 1 / (Ron if closed else 1) as a single division.
         laws.update({pw: _StepCoefficient(pw) for expr in expressions
                      for pw in expr.atoms(sp.Piecewise)
@@ -749,6 +754,12 @@ def _converter_tables(parameters):
                  for _, _, kind, data in _parameter_fields(parameters) if kind == "TorqueConverter")
 
 
+def _mechanical_curves(parameters):
+    keys = (*nonlinear_mechanics.OPTIONS, *nonlinear_mechanics.VECTORS)
+    return tuple((name, {key: getattr(data, key) for key in keys})
+                 for name, _, kind, data in _parameter_fields(parameters) if kind in nonlinear_mechanics.MODELS)
+
+
 def _compile(equations, parameters, ports, motors, settings):
     values, initial = _parameter_values(parameters, settings)
     states, rates, outputs, start, _, drives, _, locks = _explicit(
@@ -777,6 +788,9 @@ def _compile(equations, parameters, ports, motors, settings):
     converters = _converter_tables(parameters)
     if converters:
         modules[0].update(_TorqueConverter=torque_converter.make_lookup(converters), _ConverterAt=getitem)
+    curves = _mechanical_curves(parameters)
+    if curves:
+        modules[0]["_MechanicalCurve"] = nonlinear_mechanics.make_lookup(curves)
     pressures = _liquid_pressures(parameters)
     fluid = None
     if pressures:
@@ -1115,6 +1129,7 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
         "_BrakeTorque": "brake_torque", "_BrakeRate": "brake_rate", "_ContactSpeed": "contact_speed",
         "_ClutchCapacity": "clutch_capacity", "_ClutchSpeed": "clutch_speed",
         "_TorqueConverter": "converter_lookup",
+        "_MechanicalCurve": "mechanical_lookup",
         "_BatteryProperty": "battery_coefficient",
         "_DCInput": "dc_input",
         "_Pulse": "pulse_level",
@@ -1598,6 +1613,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         dc_input="_DCInput" in functions,
         battery_tables=_battery_tables(model.parameters),
         converter_tables=_converter_tables(model.parameters),
+        mechanical_curves=_mechanical_curves(model.parameters),
         thyristor="_ThyristorRate" in functions, igbt="_IGBTCurrent" in functions,
         fet=bool({"_FetCurrent", "_GateJunction"} & functions), fet_balance="_FetGaps" in functions,
         switching="_SwitchingGaps" in functions,

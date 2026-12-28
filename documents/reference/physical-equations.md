@@ -244,6 +244,8 @@ $$
 | 並進慣性、回転慣性（Inerter） | $e=b\dot u$。両端の相対加速度に比例 |
 | バネ | $e=k(q-q_0)$ |
 | ダンパー | $e=du$（$d$ は減衰係数） |
+| 非線形バネ | $e=C(q+\mathrm{preload})$ |
+| 非線形ダンパー | $e=C(u)$ |
 | 基準 | $q=u=0$。反力または反トルクを接続条件から決定 |
 | 端子終端 | $e=0$ |
 | 接触摩擦 | $e=e_c\tanh(u/u_{\mathrm{small}})$ |
@@ -251,16 +253,19 @@ $$
 | 並進力源、回転トルク源 | $e=-F$ または $e=-\tau_0$。正の設定で端子 `p` 側の物体を正方向に駆動 |
 | 並進速度源、回転角速度源 | $u=v_0$ または $u=\omega_0$。位置と角度は積分して求める |
 
+[非線形バネとダンパー](../guides/mechanics.md#非線形バネとダンパー)の[特性曲線](../../src/python_modelica/blocks/nonlinear_mechanics.py)は、多項式の場合 $C(x)=\operatorname{sgn}(x)\sum_{j=1}^5 c_j |x|^j$ です。正負を個別に指定した場合は $x<0$ で負側の係数列を使います。特性表の場合は原点を含む点列に対して線形補間または区分 3 次エルミート補間を行います。
+
 [座標を選ぶ処理](../../src/python_modelica/blocks/mechanics.py)では、まず基準と剛体の両端を拘束します。続いて速度源、質量・回転慣性・DCモータ・インターフェース、慣性要素、バネの順に独立な座標を選び、残りの部品の運動をその差から復元します。同じ質量に並列につないだバネとダンパーには質量の位置・速度を使います。質量を持たない直列バネの中間点では、力の釣り合いと、その時間微分から位置と速度を求めます。
 
 [機械部品の式を生成するテンプレート](../../src/python_modelica/templates/mechanical_law.py.jinja)では、接触摩擦の力やトルクをゼロ速度の近くで滑らかに変化させます。ハードストップでは、上下限に達してさらに押し込む向きに動く間だけ減衰項が働きます。
 
 ### 回転軸間の動力伝達
 
-[動力伝達](../guides/mechanics.md#動力伝達)の 2 部品では $w=\omega_p-\omega_n$、$\tau=\tau_p$ です。両軸から入る動力の和を損失動力 `lossPower` として記録します。
+[動力伝達](../guides/mechanics.md#動力伝達)の各部品では $w=\omega_p-\omega_n$、$\tau=\tau_p$ です。損失動力 `lossPower` は、両軸から入る動力の和から弾性エネルギーの増加率を差し引いた値です。
 
 - [摩擦クラッチ](blocks/Mechanics/Rotational/Driveline/FrictionClutch.md)では $\tau_n=-\tau_p$ です。滑り角速度は $S=\omega_n-\omega_p$、滑り中の損失は $t_K|S|$ です。静止摩擦で両軸の角速度を等しく保てるときは締結し、損失が 0 になります。
 - [トルクコンバーター](blocks/Mechanics/Rotational/Driveline/TorqueConverter.md)では、固定したステータが反力を受けるため、インペラの $\tau_p$ とタービンの $\tau_n$ を個別に求めます。駆動時は速度比に応じてトルクを増幅し、惰行時はトルク比を 1 とします。損失は $\tau_p\omega_p+\tau_n\omega_n$ です。
+- [可変速比変速機](blocks/Mechanics/Rotational/Driveline/VariableRatioTransmission.md)では、符号付き変速比を $g$ とし、$g\omega_n-\omega_p$ から伝達部のねじれ角を積分します。変速比が 0 に近づくと伝達トルクを滑らかに減らし、残ったねじれを緩和します。
 
 ### 機械とマルチボディの連成
 

@@ -1,6 +1,7 @@
 import { quaternionKeys } from './attitude-math.js';
 import { Canvas, coordinates } from './canvas.js';
 import { activeConnections, connectedTerminals } from './connectivity.js';
+import { curveEditor, mechanicalTableChoices } from './curve-editor.js';
 import { preview } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
 import { bindLiquids, concentrationBounds, editLiquid, isothermalLabel, liquidSettings } from './liquid-settings.js';
@@ -9,7 +10,7 @@ import { caption, InputError, quantity, section, settingChoice, settingSelect } 
 import { validLibraryPath } from './subsystem-libraries.js';
 import {
   baseDevice, blockNames, bodyShapes, fluidTransferHint, hasHeatPort, isLiquid, isMultibodyInterface, isRLC,
-  isSensor, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
+  isNonlinearMechanics, isSensor, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
   isGas, isThermalLiquid, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
 } from './symbols.js';
 import {
@@ -569,7 +570,8 @@ function initialFields(b: Block) {
   });
   const initial = fields.map(([key, label, unit]) => quantity('initial', key, caption('editor.initial.' + label),
     values[key], unit)).join('');
-  const hint = hasHeatPort(b.type) ? 'editor.initial.heatHint' : isRLC(b.type) ? 'editor.power.initialHint' : 'editor.initial.hint';
+  const hint = b.type === 'VariableRatioTransmission' ? 'editor.initial.transmissionHint'
+    : hasHeatPort(b.type) ? 'editor.initial.heatHint' : isRLC(b.type) ? 'editor.power.initialHint' : 'editor.initial.hint';
   return section('editor.initial', `<div class="initial">${initial}</div><p class="initial-note">${caption(hint)}</p>`);
 }
 
@@ -591,10 +593,22 @@ const parameterChoices: Record<string, string[]> = {
   steadyState: ['transient', 'steady'],
   directionality: ['bidirectional', 'unidirectional'],
   initialLock: ['unlocked', 'locked'],
+  parameterization: ['polynomial', 'lookup'],
+  symmetry: ['symmetric', 'twoSided'],
+  ...mechanicalTableChoices,
+  reverse: ['sameDirection', 'oppositeDirection'],
+  losses: ['lossless', 'constantEfficiency'],
 };
 
 function activeParameter(b: Block, key: string) {
   if (model.usesLiquidProperty(b, key)) return false;
+  if (isNonlinearMechanics(b.type)) {
+    if (key === 'symmetry') return b.parameters.parameterization === 0;
+    if (key === 'interpolation' || key === 'extrapolation') return b.parameters.parameterization === 1;
+  }
+  if (b.type === 'VariableRatioTransmission' && (key === 'efficiency' || key === 'powerThreshold')) {
+    return b.parameters.losses === 1;
+  }
   if (b.type === 'NonlinearInductor' || b.type === 'NonlinearTransformer') {
     if (['L', 'Lsat', 'fluxSat'].includes(key)) return b.parameters.coreMode === 0;
     if (['coreArea', 'coreLength'].includes(key)) return b.parameters.coreMode === 2;
@@ -619,7 +633,8 @@ function blockFields(b: Block) {
     const label = `${parameterLabel(b.type, p.name)} <span class="alias">(${p.name})</span>`;
     const choices = p.validation && parameterChoices[p.validation];
     if (choices) {
-      const prefix = b.type === 'FrictionClutch' ? 'editor.clutch.' : 'editor.power.';
+      const prefix = b.type === 'FrictionClutch' ? 'editor.clutch.'
+        : isNonlinearMechanics(b.type) || b.type === 'VariableRatioTransmission' ? 'editor.mechanical.' : 'editor.power.';
       const options = choices.map((mode, i) =>
         `<option value="${i}" data-i18n="${prefix}${mode}">${t(prefix + mode)}</option>`);
       return `<label>${label}<span class="input solver">
@@ -657,6 +672,7 @@ function blockFields(b: Block) {
   const lock = b.type === 'FrictionClutch' && b.parameters.initialLocked
     ? `<p class="initial-note">${caption('editor.clutch.initialLockHint')}</p>` : '';
   const note = isGas(device) || isTwoPhaseFluid(device) || isThermalLiquid(device) || isTransistor(device) || isTransformer(device)
+    || isNonlinearMechanics(device) || device === 'VariableRatioTransmission'
     || ['ThreePhaseSensor', 'TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'NonlinearInductor', 'DCDCConverter',
     'PulseGenerator', 'TriangleGenerator', 'BatteryCell', 'ZenerDiode', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
     'TranslationalInerter', 'RotationalInerter', 'FrictionClutch', 'TorqueConverter', 'ForceSource', 'TorqueSource',
@@ -677,8 +693,7 @@ function blockFields(b: Block) {
   }
   const transfer = fluidTransferHint(b.type);
   const delay = transfer ? `<p class="initial-note">${caption(transfer)}</p>` : '';
-  const table = b.type === 'BatteryCell' ? 'battery' : b.type === 'TorqueConverter' ? 'converter'
-    : b.parameters.coreMode ? 'core' : '';
+  const table = b.type === 'BatteryCell' ? 'battery' : curveEditor(b);
   const action = table === 'battery' ? 'edit-battery-tables' : `edit-${table}-table`;
   const tables = table ? `<button class="secondary edit-tables" id="${action}" data-action="${action}"
     aria-haspopup="dialog" aria-controls="dialog">${icon(table === 'battery' ? 'grid' : 'chart')}${caption(`editor.${table}.edit`)}</button>` : '';
@@ -731,6 +746,7 @@ function controllerFields(b: Block) {
   const transfer = entry.parameters.some(p => p.name === 'delaySteps');
   const readOnlyParameters = transfer ? ['delaySteps', 'timeConstant'] : ['steadyState'];
   if (b.type === 'FrictionClutch') readOnlyParameters.push('unidirectional', 'initialLocked');
+  if (b.type === 'VariableRatioTransmission') readOnlyParameters.push('reverse', 'losses');
   if (b.type === 'NonlinearInductor' || b.type === 'NonlinearTransformer') readOnlyParameters.push('coreMode', 'L2');
   if (transfer && !hasHeatPort(b.type)) hints.push('editor.controller.driveDelayHint');
   if (hasUnit('rad/s')) hints.push('editor.controller.angularVelocityHint');
@@ -754,6 +770,7 @@ function controllerFields(b: Block) {
         <th scope="col" class="write">${caption('editor.controller.write')}</th></tr></thead>
       <tbody>
         ${entry.parameters.filter(p => !Array.isArray(p.default))
+          .filter(p => !isNonlinearMechanics(b.type) || p.name === 'preload')
           .filter(p => activeParameter(b, p.name) || b.controller?.read?.includes(p.name)
             || b.controller?.write?.includes(p.name))
           .map(p => row(p.name, parameterLabel(b.type, p.name),
@@ -978,7 +995,12 @@ export function renderInspector() {
             toast(t('editor.invalid.clutchLimits'), true);
             return;
           }
-          if (key === 'mode' || key === 'steadyState' || key === 'coreMode' || key === 'initialLocked') {
+          if (key === 'interpolation' && choice.value === '1' && (current.parameters.inputTable as number[]).length < 3) {
+            choice.value = '0';
+            toast(t('editor.mechanical.smoothMinimum'), true);
+            return;
+          }
+          if (['mode', 'steadyState', 'coreMode', 'initialLocked', 'parameterization', 'losses'].includes(key)) {
             model.update(next);
             return;
           }
@@ -1254,6 +1276,7 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (rule === 'epsilon' && (value < 0 || value > 1)) throw new InputError('editor.invalid.epsilon');
   if (rule === 'duty' && (value < 0 || value > 1)) throw new InputError('editor.invalid.duty');
   if (rule === 'fraction' && (value < 0 || value > 1)) throw new InputError('editor.invalid.fraction');
+  if (device === 'VariableRatioTransmission' && param === 'efficiency' && !value) throw new InputError('editor.invalid.positive');
   if (rule === 'signedFraction' && Math.abs(value) > 1) throw new InputError('editor.invalid.signedFraction');
   if (param === 'lower' || param === 'upper') {
     // Compare the visible limits too: converting 1 rad to degrees and back

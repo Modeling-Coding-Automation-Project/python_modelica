@@ -154,6 +154,7 @@ export interface Component {
     validation?: 'batteryTable' | 'coreTable' | 'coreMode' | 'positive' | 'positiveInteger' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' | 'duty'
       | 'fraction' | 'signedFraction' | 'atLeastOne' | 'twoPhasePressure'
       | 'converterTable' | 'nonpositive' | 'directionality' | 'initialLock'
+      | 'mechanicalTable' | 'parameterization' | 'symmetry' | 'interpolation' | 'extrapolation' | 'reverse' | 'losses'
       | 'shape' | 'rgb' | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
 }
 export const config: {

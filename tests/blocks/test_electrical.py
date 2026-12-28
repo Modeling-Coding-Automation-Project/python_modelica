@@ -115,7 +115,8 @@ def test_library_order_types_and_units():
     ] + [
         ("Modelica.Mechanics.Translational." + path, prefix) for path, prefix in [
             ("Components.Mass", "M"), ("Components.TranslationalSpring", "Spring"),
-            ("Components.TranslationalDamper", "Damp"), ("Components.TranslationalInerter", "Inerter"),
+            ("Components.TranslationalDamper", "Damp"), ("Components.NonlinearTranslationalSpring", "NLSpring"),
+            ("Components.NonlinearTranslationalDamper", "NLDamp"), ("Components.TranslationalInerter", "Inerter"),
             ("Constraints.TranslationalReference", "Ref"), ("Constraints.TranslationalFreeEnd", "Free"),
             ("Constraints.TranslationalHardStop", "Stop"), ("Constraints.TranslationalFriction", "Fric"),
             ("Sources.ForceSource", "F"), ("Sources.TranslationalVelocitySource", "Vel"),
@@ -125,8 +126,10 @@ def test_library_order_types_and_units():
     ] + [
         ("Modelica.Mechanics.Rotational." + path, prefix) for path, prefix in [
             ("Components.Inertia", "J"), ("Components.RotationalSpring", "RSpring"),
-            ("Components.RotationalDamper", "RDamp"), ("Components.RotationalInerter", "RInerter"),
+            ("Components.RotationalDamper", "RDamp"), ("Components.NonlinearRotationalSpring", "NLRSpring"),
+            ("Components.NonlinearRotationalDamper", "NLRDamp"), ("Components.RotationalInerter", "RInerter"),
             ("Driveline.FrictionClutch", "Clutch"), ("Driveline.TorqueConverter", "Converter"),
+            ("Driveline.VariableRatioTransmission", "Transmission"),
             ("Constraints.RotationalReference", "RRef"), ("Constraints.RotationalFreeEnd", "RFree"),
             ("Constraints.RotationalHardStop", "RStop"), ("Constraints.RotationalFriction", "RFric"),
             ("Sources.TorqueSource", "Torque"), ("Sources.AngularVelocitySource", "Omega"),
@@ -227,6 +230,11 @@ def test_library_order_types_and_units():
     assert units["J"] == units["RInerter"] == ["kg·m²"]
     assert units["Clutch"] == ["N·m", "N·m", "N·m", "rad/s", "", ""]
     assert units["Converter"] == ["", "", "N·m/rpm²", "N·m/rpm²", ""]
+    assert units["Transmission"] == ["", "", "N·m/rad", "N·m·s/rad", "", "", "", "W", "N·m·s/rad", "N·m·s/rad"]
+    assert units["NLSpring"] == ["", "", "N/m", "N/m", "m", "N", "", "", "m"]
+    assert units["NLDamp"] == ["", "", "N·s/m", "N·s/m", "m/s", "N", "", ""]
+    assert units["NLRSpring"] == ["", "", "N·m/rad", "N·m/rad", "rad", "N·m", "", "", "rad"]
+    assert units["NLRDamp"] == ["", "", "N·m·s/rad", "N·m·s/rad", "rad/s", "N·m", "", ""]
     assert units["Stop"] == ["m", "m", "N/m", "N·s/m"]
     assert units["RStop"] == ["rad", "rad", "N·m/rad", "N·m·s/rad"]
     assert units["Fric"] == units["F"] + units["Vel"] == ["N", "m/s"]
@@ -262,6 +270,7 @@ def test_library_order_types_and_units():
         ("PMSM", "theta0", "deg"),
         ("BLDC", "theta0", "deg"),
         ("RotationalSpring", "phi0", "deg"),
+        ("NonlinearRotationalSpring", "preload", "deg"),
         ("FrictionClutch", "wTol", "deg/s"),
         ("RotationalHardStop", "lower", "deg"), ("RotationalHardStop", "upper", "deg"),
         ("RotationalFriction", "wSmall", "deg/s"),
@@ -284,6 +293,8 @@ def test_one_port_branch_and_bends(diagram):
     rlc = dict(mode=0, R=10, L=0, C=0)
     core = dict(coreMode=0, fieldTable=[0, 200, 400, 600, 800, 1000],
                 densityTable=[0, .81, 1.25, 1.42, 1.48, 1.49])
+    curve = dict(parameterization=0, symmetry=0, interpolation=0, extrapolation=0,
+                 inputTable=[-1, -.5, -.3, -.1, .1, .3, .5, 1])
     assert params == {
         **{kind: {} for kind in COMPONENTS if kind.endswith("Sensor") and kind != "ThreePhaseSensor"},
         "ThreePhaseSensor": {"movingAverageTime": 0},
@@ -350,6 +361,12 @@ def test_one_port_branch_and_bends(diagram):
         "ThermalReference": {},
         "Mass": {"m": 1},
         "TranslationalSpring": {"k": 10, "s0": 0},
+        "NonlinearTranslationalSpring": dict(
+            curve, coefficients=[100, 0, 10, 0, 1], negativeCoefficients=[1000, -10, 100, 0, 0],
+            effortTable=[-1000, -400, -200, -50, 50, 200, 400, 1000], interpolation=1, preload=0),
+        "NonlinearTranslationalDamper": dict(
+            curve, coefficients=[10, 0, 1, 0, .1], negativeCoefficients=[100, -1, 10, 0, 0],
+            effortTable=[-100, -40, -20, -5, 5, 20, 40, 100]),
         "TranslationalDamper": {"d": 1},
         "TranslationalInerter": {"b": 1},
         "TranslationalReference": {},
@@ -364,6 +381,14 @@ def test_one_port_branch_and_bends(diagram):
         "Inertia": {"J": 1},
         "RotationalSpring": {"k": 10, "phi0": 0},
         "RotationalDamper": {"d": 1},
+        "NonlinearRotationalSpring": dict(
+            curve, coefficients=[1, 0, .1, 0, .01], negativeCoefficients=[10, -.1, 1, 0, 0],
+            effortTable=[-10, -4, -2, -.5, .5, 2, 4, 10], preload=0),
+        "NonlinearRotationalDamper": dict(
+            curve, coefficients=[.0001, 0, 1e-5, 0, 1e-6], negativeCoefficients=[.001, -1e-5, .0001, 0, 0],
+            effortTable=[-.0001, -4e-5, -2e-5, -5e-6, 5e-6, 2e-5, 4e-5, .0001]),
+        "VariableRatioTransmission": dict(ratio=1, reverse=0, kp=5e5, kv=200, ratioThreshold=.01,
+                                          losses=0, efficiency=.8, powerThreshold=.001, muB=0, muF=0),
         "RotationalInerter": {"b": 1},
         "FrictionClutch": dict(tK=10, tP=15, tM=-15, wTol=.001, unidirectional=0, initialLocked=0),
         "TorqueConverter": dict(
@@ -854,6 +879,8 @@ def test_controller_signals_and_decimal_period(diagram):
     for block in diagram["blocks"]:
         params = [] if block["type"] == "PhasePermute" else [
             k for k, v in block["parameters"].items() if not isinstance(v, list)]
+        if block["id"] in ("NLSpring", "NLRSpring", "NLDamp", "NLRDamp"):
+            params = [k for k in params if k == "preload"]
         variables = COMPONENTS[block["type"]]["initial"]
         if block["type"] in ("Body", "Spherical"):
             variables = [v for v in variables if v not in ("qw", "qx", "qy", "qz")] + ["q"]
@@ -867,7 +894,7 @@ def test_controller_signals_and_decimal_period(diagram):
             variables = ["v1", "i1", "v2", "i2"]
         if block["id"] == "PropellerForce":
             variables = [*variables, "D", "T", "Q"]
-        if block["id"] in ("Clutch", "Converter", "JetForce", "IntakeDrag"):
+        if block["id"] in ("Clutch", "Converter", "Transmission", "JetForce", "IntakeDrag"):
             variables = [*variables, *COMPONENTS[block["type"]]["measurements"]]
         if block["id"] in ("Vac3ph", "YLoad", "DeltaLoad", "TL3ph", "RLC"):
             variables = [*variables, "va", "vb", "vc", "ia", "ib", "ic"]
@@ -879,6 +906,8 @@ def test_controller_signals_and_decimal_period(diagram):
             block["controller"]["write"] = [p for p in params if p not in ("coreMode", "L2")]
         if block["id"] == "Clutch":
             block["controller"]["write"] = [p for p in params if p not in ("unidirectional", "initialLocked")]
+        if block["id"] == "Transmission":
+            block["controller"]["write"] = [p for p in params if p not in ("reverse", "losses")]
         if block["id"] == "Vac3ph":
             block["controller"]["write"] = ["V", "f", "phase"]
         if block["id"] in ("TL", "YLoad", "DeltaLoad", "TL3ph", "RLC", "TPS"):
@@ -913,6 +942,9 @@ def test_invalid_controller_period(diagram, period):
     ("Vac", {"write": ["v"]}), ("Iac", {"write": ["i"]}), ("SW", {"write": ["i"]}),
     ("Pulse", {"write": ["v"]}), ("Q", {"write": ["control"]}),
     ("NL", {"write": ["coreMode"]}), ("NTr", {"write": ["L2"]}),
+    ("NLSpring", {"write": ["interpolation"]}), ("NLRSpring", {"read": ["inputTable"]}),
+    ("NLDamp", {"write": ["coefficients"]}), ("NLRDamp", {"write": ["symmetry"]}),
+    ("Transmission", {"write": ["reverse"]}), ("Transmission", {"write": ["losses"]}),
     ("NTr", {"read": ["fieldTable"]}), ("NL", {"write": ["currentTable"]}),
     ("Tr", {"read": ["v"]}), ("Tr", {"write": ["iCT"]}),
     ("DCDC", {"write": ["Q_flow"]}), ("DCDC", {"write": ["v2"]}),

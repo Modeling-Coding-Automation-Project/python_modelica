@@ -8,7 +8,8 @@ import unicodedata
 from ..codegen import render_module
 from ..i18n import tr
 from ..meshes import load_mesh, mesh_file
-from . import battery, gas, liquid, magnetics, power, propeller, sensors, thermal_liquid, torque_converter, two_phase
+from . import (battery, gas, liquid, magnetics, nonlinear_mechanics, power, propeller, sensors,
+               thermal_liquid, torque_converter, two_phase)
 from .refrigerants import get_fluid
 from .electrical import (
     AC_MOTOR_MEASUREMENTS, COMPONENTS, FLUID_HEAT_PORTS, THREE_PHASE_ROUTING, active_blocks, block_parameters,
@@ -310,10 +311,14 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
     for i, part in enumerate(converters):
         part["converter_index"] = i
         part["parameter_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in torque_converter.VECTORS}
+    curves = [p for p in parts if p["type"] in nonlinear_mechanics.MODELS]
+    for i, part in enumerate(curves):
+        part["curve_index"] = i
+        part["parameter_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in nonlinear_mechanics.VECTORS}
     fluids = {fluid.DOMAIN: fluid for fluid in (gas, thermal_liquid, two_phase)}
     for part in parts:
         part["model"] = electrical_model(part["type"])
-        if part["type"] in ("FrictionClutch", "TorqueConverter"):
+        if part["type"] in ("FrictionClutch", "TorqueConverter", "VariableRatioTransmission"):
             part["driveline"] = COMPONENTS[part["type"]]["measurements"]
         if part["type"] in magnetics.MODELS:
             part["parameter_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in magnetics.VECTORS}

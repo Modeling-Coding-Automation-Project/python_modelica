@@ -26,12 +26,36 @@ export function isAxis(value: unknown): value is number[] {
   return isVector(value) && value.length >= 2 && value.every((n, i) => !i || n > value[i - 1]);
 }
 
-// Use the same edge clamping as the bilinear interpolation in blocks/battery.py.
-export function interpolate(axis: number[], row: number[], at: number) {
+// Shape-preserving cubic Hermite slopes. A change of direction creates a
+// horizontal tangent, so the curve stays between adjacent table values.
+function pchipSlopes(axis: number[], row: number[]) {
+  const h = axis.slice(1).map((v, i) => v - axis[i]);
+  const slope = h.map((width, i) => (row[i + 1] - row[i]) / width);
+  function endpoint(i: number, j: number) {
+    const m = slope[i] + h[i] * (slope[i] - slope[j]) / (h[i] + h[j]);
+    if (Math.sign(m) !== Math.sign(slope[i])) return 0;
+    return Math.abs(m) > 3 * Math.abs(slope[i]) ? 3 * slope[i] : m;
+  }
+  return axis.map((_, i) => {
+    if (!i) return endpoint(0, 1);
+    if (i === h.length) return endpoint(i - 1, i - 2);
+    const before = slope[i - 1], after = slope[i];
+    if (!before || !after || Math.sign(before) !== Math.sign(after)) return 0;
+    const a = 2 * h[i] + h[i - 1], b = h[i] + 2 * h[i - 1];
+    return (a + b) / (a / before + b / after);
+  });
+}
+
+export function interpolate(axis: number[], row: number[], at: number, slopes?: number[]) {
   if (at <= axis[0]) return row[0];
   if (at >= axis.at(-1)!) return row.at(-1)!;
   const i = axis.findIndex(v => v >= at);
   const weight = (at - axis[i - 1]) / (axis[i] - axis[i - 1]);
+  if (slopes) {
+    const u = 1 - weight, width = axis[i] - axis[i - 1];
+    return u * u * ((1 + 2 * weight) * row[i - 1] + weight * width * slopes[i - 1])
+      + weight * weight * ((1 + 2 * u) * row[i] - u * width * slopes[i]);
+  }
   return (1 - weight) * row[i - 1] + weight * row[i];
 }
 
@@ -60,7 +84,8 @@ function ticks(min: number, max: number, count: number) {
 /** Draw validated lookup knots. A wider x range shows the constant extension at either end. */
 export function plotLookup(chart: SVGSVGElement, axis: number[], rows: number[][],
                            xLabel: string, labels: string[], unit: string,
-                           [left, right]: [number, number] = [axis[0], axis.at(-1)!]) {
+                           [left, right]: [number, number] = [axis[0], axis.at(-1)!],
+                           style: 'linear' | 'smooth' | 'sampled' = 'linear') {
   let min = Infinity, max = -Infinity;
   for (const row of rows) for (const value of row) {
     min = Math.min(min, value);
@@ -79,13 +104,20 @@ export function plotLookup(chart: SVGSVGElement, axis: number[], rows: number[][
   for (const { value, label } of ticks(min, max, 6)) {
     grid.push(`<path d="M0 ${y(value)}h${width}"/><text x="-8" y="${y(value) + 4}" text-anchor="end">${label}</text>`);
   }
+  const tangents = style === 'smooth' ? rows.map(row => pchipSlopes(axis, row)) : [];
   const lines = rows.map((row, i) => {
-    const points = row.map((v, j) => `${x(axis[j])},${y(v)}`).join(' ');
-    const dots = row.map((v, j) => `<circle cx="${x(axis[j])}" cy="${y(v)}" r="3">
+    const slopes = tangents[i];
+    const points = row.map((v, j) => `${x(axis[j])},${y(v)}`);
+    // Cubic Bézier control points encode the same tangents as the probe.
+    const line = slopes ? `<path d="M${points[0]} ${points.slice(1).map((point, j) => {
+      const step = (axis[j + 1] - axis[j]) / 3;
+      return `C${x(axis[j] + step)},${y(row[j] + step * slopes[j])} `
+        + `${x(axis[j + 1] - step)},${y(row[j + 1] - step * slopes[j + 1])} ${point}`;
+    }).join(' ')}" fill="none"/>`
+      : `<polyline points="0,${y(row[0])} ${points.join(' ')} ${width},${y(row.at(-1)!)}" fill="none" stroke-linejoin="round"/>`;
+    const dots = style === 'sampled' ? '' : row.map((v, j) => `<circle cx="${x(axis[j])}" cy="${y(v)}" r="3">
       <title>${escape(labels[i])} · ${escape(xLabel)} ${axis[j]} · ${v} ${escape(unit)}</title></circle>`).join('');
-    return `<g stroke="${curveColor(i)}" stroke-width="2" fill="var(--surface)">
-      <polyline points="0,${y(row[0])} ${points} ${width},${y(row.at(-1)!)}" fill="none" stroke-linejoin="round"/>
-      ${dots}</g>`;
+    return `<g stroke="${curveColor(i)}" stroke-width="2" fill="var(--surface)">${line}${dots}</g>`;
   });
 
   chart.setAttribute('viewBox', '0 0 466 290');
@@ -114,5 +146,6 @@ export function plotLookup(chart: SVGSVGElement, axis: number[], rows: number[][
     };
     chart.onpointermove = e => { if (chart.hasPointerCapture(e.pointerId)) move(e); };
   }
-  return { mark, pick };
+  const valueAt = (at: number, i = 0) => interpolate(axis, rows[i], at, tangents[i]);
+  return { mark, pick, valueAt };
 }

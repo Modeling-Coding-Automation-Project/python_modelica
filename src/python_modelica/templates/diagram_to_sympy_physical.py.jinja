@@ -22,6 +22,8 @@ t = sp.Symbol("t", real=True)
 {% set interfaces = mechanical | selectattr("pins.frame_b", "defined") | list %}
 {% set clutches = mechanical | selectattr("type", "equalto", "FrictionClutch") | list %}
 {% set converters = mechanical | selectattr("type", "equalto", "TorqueConverter") | list %}
+{% set mechanical_curves = mechanical | selectattr("curve_index", "defined") | list %}
+{% set transmissions = mechanical | selectattr("type", "equalto", "VariableRatioTransmission") | list %}
 {% set cells = electrical | selectattr("type", "equalto", "BatteryCell") | list %}
 {% set heaters = electrical | selectattr("pins.heatPort", "defined") | rejectattr("type", "equalto", "BatteryCell") | list %}
 {% set filtered_heaters = heaters | rejectattr("type", "equalto", "DCDCConverter") | list %}
@@ -54,6 +56,12 @@ _u{{ node }} = sp.Function("{{ 'u' if domain == 'electrical' else 'theta' }}{{ n
 
 class _FrictionClutch(sp.Function):
     """The slip and torque limits are resolved with the shaft balances."""
+{% endif %}
+{% if mechanical_curves %}
+
+
+class _MechanicalCurve(sp.Function):
+    """Signed force or torque at relative deformation or speed."""
 {% endif %}
 {% if converters %}
 
@@ -827,8 +835,15 @@ def _simplify(expr):
     # Keep the clipped, periodic back-EMF functions intact during elimination.
     branches.update(expr.atoms(sp.Abs))
 {% endif %}
+{% if mechanical_curves %}
+    branches.update(expr.atoms(_MechanicalCurve))
+{% endif %}
 {% if converters %}
     branches.update(expr.atoms(_ConverterAt))
+{% endif %}
+{% if transmissions %}
+    # Keep the smooth direction switch intact in the efficiency balance.
+    branches.update(expr.atoms(sp.tanh))
 {% endif %}
 {% if clutches %}
     branches.update(expr.atoms(_FrictionClutch))
@@ -1098,7 +1113,11 @@ class DiagramToSympyPhysical:
                 bindings = {key: value for key, value in zip(block.coordinates, block.motion) if key != value}
                 measurements.extend(sp.Eq(k, v, evaluate=False) for k, v in bindings.items())
                 left, right = left.xreplace(bindings), right.xreplace(bindings)
-{% if clutches or converters %}
+{% if transmissions %}
+                if hasattr(block, "twist_law"):
+                    laws.append(block.twist_law())
+{% endif %}
+{% if clutches or converters or transmissions %}
                 if hasattr(block, "driveline_outputs"):
                     measurements.extend(sp.Eq(k, v, evaluate=False) for k, v in block.driveline_outputs())
 {% endif %}

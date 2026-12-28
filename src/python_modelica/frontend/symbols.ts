@@ -189,6 +189,23 @@ const diode = 'M-60 0H-17M-17-21 17 0-17 21ZM17-21V21M17 0H60';
 const amplifier = 'M-30 -32V32L30 0ZM30 0H60';
 const transfer = 'M-60 0H-34M34 0H60M-34 -22V22M34 -22V22';
 const shaft = 'M-60 0H-34M34 0H60';
+const translationalSpring = 'M-60 0H-40L-32 -18-16 18 0 -18 16 18 32 -18 40 0H60';
+const translationalDamper = shaft + 'M24 -19H-34V19H24M6 -14V14M6 0H34';
+const rotationalSpring = 'M-60 0H-41C-37 -26 -13 -26 -18 0S-34 26 -29 0S-3 -26 -8 0S-24 26 -19 0S7 -26 2 0S-14 26 -9 0S17 -26 12 0S-4 26 1 0S27 -26 22 0S6 26 11 0S37 -26 32 0H60';
+const rotationalDamper = 'M-60 0H-25M25 0H60M-25 0a25 25 0 1 0 50 0a25 25 0 1 0 -50 0M-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M-25 0H-13';
+// The bent diagonal marks a nonlinear characteristic, as on a nonlinear inductor.
+const nonlinearMark = 'M-28 30L28 -30H40';
+const nonlinearMechanics = {
+  NonlinearTranslationalSpring: translationalSpring + nonlinearMark,
+  NonlinearTranslationalDamper: translationalDamper + nonlinearMark,
+  NonlinearRotationalSpring: rotationalSpring + nonlinearMark,
+  NonlinearRotationalDamper: rotationalDamper + 'M-6 -6L-16 -16M6 6L16 16' + nonlinearMark,
+};
+
+export function isNonlinearMechanics(type: Kind): type is keyof typeof nonlinearMechanics {
+  return type in nonlinearMechanics;
+}
+
 const support = 'M-60 0H-26M-26 -29V29M-26 -28l14 10m-14 2 14 10m-14 2 14 10m-14 2 14 10m-14 2 14 10';
 const wheel = 'M-19 0a19 19 0 1 0 38 0a19 19 0 1 0 -38 0M-7 0a7 7 0 1 0 14 0a7 7 0 1 0 -14 0';
 const rotation = 'M-14 -2a14 14 0 1 1 8 15M-22 -9l8 9 8 -9';
@@ -274,8 +291,9 @@ const symbols = {
   ThermalResistance: 'M-60 0H-40L-32 -16-16 16 0 -16 16 16 32 -16 40 0H60',
   ThermalReference: 'M-60 0H-31M-31 -24V24L-4 0Z',
   Mass: shaft + 'M-34 -24H34V11H-34ZM-24 18a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M12 18a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M-39 25H39',
-  TranslationalSpring: 'M-60 0H-40L-32 -18-16 18 0 -18 16 18 32 -18 40 0H60',
-  TranslationalDamper: shaft + 'M24 -19H-34V19H24M6 -14V14M6 0H34',
+  TranslationalSpring: translationalSpring,
+  TranslationalDamper: translationalDamper,
+  ...nonlinearMechanics,
   TranslationalInerter: shaft + 'M-34 0V-22H19M-19 22H34V0' + wheel,
   TranslationalReference: support,
   TranslationalFreeEnd: 'M-60 0H-15M-15 0a15 15 0 1 0 30 0a15 15 0 1 0 -30 0',
@@ -285,14 +303,16 @@ const symbols = {
   TranslationalVelocitySource: source + 'M-11 -7L0 15 11 -7M-11 -15H11L6 -20',
   TranslationalMultibodyInterface: leftFrame + 'M-48 0H-12M-22 -10L-12 0L-22 10M-38 -10L-48 0L-38 10',
   Inertia: 'M-60 0H-23M23 0H60M-23 0a8 25 0 0 1 8 -25H15a8 25 0 1 1 0 50H-15a8 25 0 0 1 -8 -25M15 -25a8 25 0 1 0 0 50',
-  RotationalSpring: 'M-60 0H-41C-37 -26 -13 -26 -18 0S-34 26 -29 0S-3 -26 -8 0S-24 26 -19 0S7 -26 2 0S-14 26 -9 0S17 -26 12 0S-4 26 1 0S27 -26 22 0S6 26 11 0S37 -26 32 0H60',
-  RotationalDamper: 'M-60 0H-25M25 0H60M-25 0a25 25 0 1 0 50 0a25 25 0 1 0 -50 0M-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M-25 0H-13M6 -6L16 -16M-6 6L-16 16',
+  RotationalSpring: rotationalSpring,
+  RotationalDamper: rotationalDamper + 'M6 -6L16 -16M-6 6L-16 16',
   RotationalInerter: shaft + 'M-34 -21V21M34 -21V21M-34 0H-19M19 0H34' + wheel,
   FrictionClutch: 'M-60 0H-15M15 0H60M-15 -24H-5V24H-15ZM5 -24H15V24H5Z'
     + 'M-36 -14H-22l-6 -6M-22 -14l-6 6M36 14H22l6 -6M22 14l6 6',
   TorqueConverter: 'M-60 0H-26M26 0H60M-4 -26C-34 -26 -34 26 -4 26ZM4 -26C34 -26 34 26 4 26Z'
     + 'M-23 -12Q-13 -6 -4 -15M-26 0Q-14 7 -4 -3M-23 12Q-12 19 -4 9'
     + 'M23 12Q13 6 4 15M26 0Q14 -7 4 3M23 -12Q12 -19 4 -9',
+  VariableRatioTransmission: shaft + 'M-34 0a19 19 0 1 0 38 0a19 19 0 1 0 -38 0M8 0a13 13 0 1 0 26 0a13 13 0 1 0 -26 0'
+    + 'M-12 -19L23 -13M-12 19L23 13M-32 29L26 -29M14 -27L26 -29L24 -17',
   RotationalReference: support + 'M-43 -18a7 18 0 1 0 0 36a7 18 0 1 0 0 -36',
   RotationalFreeEnd: 'M-60 0H-19' + wheel,
   RotationalHardStop: 'M-60 0H-25M25 0H60M-18 -18a25 25 0 1 0 36 0M-18 -18l9 9m27 -9-9 9M0 -24V6M-6 0H6',

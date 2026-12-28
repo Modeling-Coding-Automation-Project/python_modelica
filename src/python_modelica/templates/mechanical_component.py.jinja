@@ -12,6 +12,19 @@
     # The fixed stator absorbs the torque difference between the shafts.
     _curve = _TorqueConverter({{ part.converter_index }}, p.w, _vel{{ n }}, capacityScale)
     n = _RotationalFlange(_q{{ n }}, _vel{{ n }}, _ConverterAt(_curve, 1), {{ n }})
+{% elif part.type == "VariableRatioTransmission" %}
+    # Positive port torques enter the gearbox. At synchronism wB = g*wF.
+    _g = (1 - 2 * reverse) * ratio
+    _u = sp.Abs(ratio) / ratioThreshold
+    _engaged = sp.Piecewise((_u**2 * (3 - 2 * _u), _u < 1), (1, True))
+    _slip = _g * _vel{{ n }} - p.w
+    _base = -_engaged * (kp * twist + kv * _slip)
+    _drive = _g * _base
+    # Solve the two-way efficiency balance for the follower torque. Smooth
+    # the change of power direction about zero without dividing by speed.
+    _skew = losses * (1 - efficiency) * sp.tanh(4 * _drive * _vel{{ n }} / powerThreshold)
+    _follower = -_drive * (1 + efficiency - _skew) / (1 + efficiency + _skew)
+    n = _RotationalFlange(_q{{ n }}, _vel{{ n }}, _follower + muF * _vel{{ n }}, {{ n }})
 {% elif n is not none %}
     n = {{ flange }}(_q{{ n }}, _vel{{ n }}, {{ "sp.S.Zero" if part.rigid else "-" ~ f }}, {{ n }})
 {% endif %}
@@ -27,6 +40,22 @@
         loss = self.p.w * _ConverterAt(self._curve, 0) + self.n.w * self.n.tau
         return ((self.wI, self.p.w), (self.wT, self.n.w), (self.tauT, self.n.tau),
                 (self.speedRatio, _ConverterAt(self._curve, 2)), (self.torqueRatio, _ConverterAt(self._curve, 3)),
+                (self.lossPower, loss))
+
+{% elif part.type == "VariableRatioTransmission" %}
+
+    def twist_law(self):
+        # When disengaged, stored twist relaxes without transmitting torque.
+        return (sp.diff(self.twist, t), self._engaged * self._slip
+                - (1 - self._engaged) * self.kp / self.kv * self.twist)
+
+    def driveline_outputs(self):
+        # Exclude the reversible energy flow into the elastic element.
+        loss = (self.muB * self.p.w**2 + self.muF * self.n.w**2
+                + self._engaged * self.kv * self._slip**2
+                + (1 - self._engaged) * (self.kp * self.twist)**2 / self.kv
+                + (self._drive + self._follower) * self.n.w)
+        return ((self.wB, self.p.w), (self.wF, self.n.w), (self.tauF, self.n.tau),
                 (self.lossPower, loss))
 
 {% elif part.type == "FrictionClutch" %}

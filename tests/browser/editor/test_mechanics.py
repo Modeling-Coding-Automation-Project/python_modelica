@@ -12,7 +12,7 @@ from tests.browser.helpers import expect, file_command
 def test_mechanical_library_and_localized_properties(page):
     page.fill("#search", "機械")
     root = page.locator("#mechanics-blocks")
-    expect(page.locator("#mechanics .count")).to_have_text("26")
+    expect(page.locator("#mechanics .count")).to_have_text("31")
     groups = root.locator(":scope > [data-category]")
     expect(groups).to_have_count(2)
     for group, label in zip(groups.all(), ["並進運動", "回転運動"], strict=True):
@@ -22,10 +22,10 @@ def test_mechanical_library_and_localized_properties(page):
         if label == "回転運動":
             categories.insert(1, "Driveline")
         assert branch.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == categories
-        expect(branch.locator(".tile")).to_have_count(14 if label == "回転運動" else 12)
+        expect(branch.locator(".tile")).to_have_count(17 if label == "回転運動" else 14)
 
     groups.first.click()
-    expect(root.locator(".tile:visible")).to_have_count(14)
+    expect(root.locator(".tile:visible")).to_have_count(17)
     page.fill("#search", "Multibody Interface")
     expect(root.locator(".tile")).to_have_text(["並進運動インターフェース", "回転運動インターフェース"])
     switch_language(page, "en")
@@ -59,9 +59,28 @@ def test_mechanical_library_and_localized_properties(page):
     expect(page.locator("#drawing .block-value").last).to_have_text("-45 … 90 deg")
 
 
+def test_nonlinear_mechanical_symbols_and_pin_names(page, place):
+    paths = set()
+    for kind, x, y in [
+        ("NonlinearTranslationalSpring", 150, 160), ("NonlinearTranslationalDamper", 350, 160),
+        ("NonlinearRotationalSpring", 150, 320), ("NonlinearRotationalDamper", 350, 320),
+        ("VariableRatioTransmission", 550, 320),
+    ]:
+        block = place(kind, x, y)
+        path = block.locator(".symbol").get_attribute("d")
+        assert path and path not in paths
+        paths.add(path)
+        if kind.startswith("Nonlinear"):
+            linear = kind.removeprefix("Nonlinear")
+            assert path != page.locator(f"[data-type={linear}] .preview path").first.get_attribute("d")
+            expect(block.locator(".pin-label")).to_have_text(["R", "C"])
+        else:
+            expect(block.locator(".pin-label")).to_have_text(["B", "F"])
+
+
 def test_friction_clutch_direction_and_limits(page, place):
     page.fill("#search", "動力伝達")
-    expect(page.locator("#mechanics-blocks .tile")).to_have_text(["摩擦クラッチ", "トルクコンバーター"])
+    expect(page.locator("#mechanics-blocks .tile")).to_have_text(["摩擦クラッチ", "トルクコンバーター", "可変速比変速機"])
     clutch = place("FrictionClutch", 320, 220)
     expect(page.locator("#block-name")).to_have_value("Clutch1")
     expect(clutch.locator(".pin-label")).to_have_text(["B", "F"])
@@ -93,7 +112,8 @@ def test_friction_clutch_direction_and_limits(page, place):
     expect(direction).to_have_value("0")
     expect(clutch.locator(".block-value")).to_have_text("tK = 0 N·m")
     switch_language(page, "en")
-    expect(page.locator("#mechanics-blocks .tile")).to_have_text(["Friction Clutch", "Torque Converter"])
+    expect(page.locator("#mechanics-blocks .tile")).to_have_text(
+        ["Friction Clutch", "Torque Converter", "Variable Ratio Transmission"])
     expect(direction.locator("option:checked")).to_have_text("Bidirectional")
     expect(page.locator(".controller-io")).to_contain_text("Slip speed")
 
