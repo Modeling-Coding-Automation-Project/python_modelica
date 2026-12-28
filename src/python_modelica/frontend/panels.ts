@@ -492,6 +492,10 @@ function multibodyFields(b: Block) {
       : vector('editor.mb.axis', '', ['nx', 'ny', 'nz']) + scalar('angle');
     return section('editor.parameters', fields + note('transformHint'));
   }
+  if (b.type === 'IntakeDrag') {
+    return section('editor.parameters', vector('editor.mb.wind', 'm/s', ['windX', 'windY', 'windZ'])
+      + `<p class="initial-note">${caption('editor.hint.IntakeDrag')}</p>` + gasPropertyNote());
+  }
   if (isMultibodyInterface(b.type)) {
     const axis = vector('editor.mb.axis', '', ['nx', 'ny', 'nz']);
     if (b.type === 'JetForce') {

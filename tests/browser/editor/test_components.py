@@ -430,6 +430,7 @@ def test_split_frame_leads_follow_rotation_and_flip(page):
             ['RotationalMultibodyInterface', ['p', 'frame_b'], ['n', 'frame_a']],
             ['PropellerForce', ['p', 'frame_b'], ['n', 'frame_a']],
             ['JetForce', ['A', 'frame_b'], ['B', 'frame_a']],
+            ['IntakeDrag', ['A', 'frame_b'], ['B', 'frame_a']],
         ]) {
             for (const [rotation, dx, dy] of [[0, 0, 1], [90, -1, 0], [180, 0, -1], [270, 1, 0]]) {
                 for (const flipped of [false, true]) {

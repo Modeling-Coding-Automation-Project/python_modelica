@@ -347,6 +347,7 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
                          isothermal_liquid=diagram["settings"].get("isothermal_liquid", {"fluid": "Water"}),
                          gas_node_error=repr(tr("server.gasNode")),
                          gas_conflict=repr(tr("server.gasConflict")),
+                         gas_intake_loop=repr(tr("server.gasIntakeLoop")),
                          pressure_conflict=repr(tr("server.liquidPressureConflict")),
                          singular_grid=repr(tr("server.singularGrid")), invalid_grid=repr(tr("server.steadyGrid")),
                          motor_measurements=AC_MOTOR_MEASUREMENTS, igbt_curve=tuple(zip(VCE, IC)))

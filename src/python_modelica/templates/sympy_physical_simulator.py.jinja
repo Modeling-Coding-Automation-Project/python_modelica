@@ -332,7 +332,7 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% if interface_values %}
 
     def _interface_data(self, t, y):
-        # Joint rows (position, speed, effort, transfer coefficients), then net jet loads.
+        # Joint rows (position, speed, effort, transfer coefficients), then gas loads and inlet flows.
 {% if "_interface" in kernels %}
         return _jit_interface(t, np.asarray(y, dtype=float), {{ inputs("_interface") }})
 {% else %}

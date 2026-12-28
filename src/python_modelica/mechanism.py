@@ -8,9 +8,10 @@ from urllib.parse import urlencode
 from flask import Blueprint, Response, request
 import numpy as np
 
+from .blocks import gas
 from .blocks.electrical import physical_blocks
 from .blocks.multibody import (
-    INTERFACES, JOINT_COEFFICIENTS, LOAD_FIELDS, POSE, SHAPES, interface_joint, jet_part, quaternion,
+    INTERFACES, JOINT_COEFFICIENTS, LOAD_FIELDS, POSE, SHAPES, gas_frame_part, interface_joint, quaternion,
 )
 from .blocks.physical import mechanical_plan, physical_parts
 from .editor import EditorBridge, TabChannel, event_response
@@ -26,7 +27,7 @@ from .simulations.spatial import _rotation
 from .simulations.wing import wing_force
 
 # These sources report the resulting world force even without a controller.
-_COMPUTED_FORCES = {"FixedWingForce", "JetForce"}
+_COMPUTED_FORCES = {"FixedWingForce", *gas.FRAME_INPUTS}
 _SOURCE_FIELDS = LOAD_FIELDS | dict.fromkeys(_COMPUTED_FORCES, LOAD_FIELDS["WorldForce"])
 
 
@@ -74,8 +75,8 @@ def _preview(data, diagram, meshes):
     for part in parts:
         if part["type"] in INTERFACES:
             spatial.append(interface_joint(part))
-        elif part["type"] == "JetForce":
-            spatial.append(jet_part(part))
+        elif part["type"] in gas.FRAME_INPUTS:
+            spatial.append(gas_frame_part(part["name"], part["type"], part["parameters"], part["pins"]))
         elif part["domain"] == "multibody":
             spatial.append(part)
     if not spatial:
@@ -100,9 +101,9 @@ def _preview(data, diagram, meshes):
                 # Loads are resolved in world coordinates even on a rotating frame.
                 if kind == "FixedWingForce":
                     item["vector"] = list(wing_force(p, pose, system.state.y[system.state.split:])[-3:])
-                elif kind == "JetForce":
-                    # The gas network determines thrust during the solve.
-                    item["vector"] = system.jet_forces[name].tolist()
+                elif kind in gas.FRAME_INPUTS:
+                    # The gas network determines the load during the solve.
+                    item["vector"] = system.gas_forces[name].tolist()
                 else:
                     item["vector"] = [p[key] for key in _SOURCE_FIELDS[kind]]
                 data["sources"].append(item)

@@ -81,7 +81,7 @@ export async function fetchMesh(url: string, signal: AbortSignal) {
 
 export interface Joint extends Part { type: string }
 export interface Source extends Part {
-  type: 'WorldForce' | 'WorldTorque' | 'FixedWingForce' | 'JetForce';
+  type: 'WorldForce' | 'WorldTorque' | 'FixedWingForce' | 'JetForce' | 'IntakeDrag';
   vector: Vec; // world components at the origin of frame_b
 }
 export type MarkerPose = (Joint | Source) & { axes: Basis };

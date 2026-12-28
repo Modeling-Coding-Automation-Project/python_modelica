@@ -180,6 +180,7 @@
 - [トルク源（World Torque）](blocks/MultiBody/Sources/WorldTorque.md)
 - [プロペラ力（Propeller Force）](blocks/MultiBody/Sources/PropellerForce.md)
 - [ジェット推力（Jet Force）](blocks/MultiBody/Sources/JetForce.md)
+- [吸気抵抗（Intake Drag）](blocks/MultiBody/Sources/IntakeDrag.md)
 - [固定翼力（Fixed Wing Force）](blocks/MultiBody/Sources/FixedWingForce.md)
 
 ### ジョイント

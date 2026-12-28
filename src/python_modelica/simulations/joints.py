@@ -4,6 +4,7 @@ from math import atan2, hypot, tau
 
 import numpy as np
 
+from ..blocks.gas import FRAME_INPUTS
 from ..blocks.multibody import JOINT_COEFFICIENTS, QUATERNION
 from .spatial import _axis_angle, _basis, _conjugate, _rotation, _unit
 
@@ -18,7 +19,7 @@ FIELDS = {
     "Planar": (("s1", "s2", "phi"), ("v1", "v2", "w")),
     "Spherical": (QUATERNION, ANGULAR),
     "FixedTranslation": ((), ()),
-    "JetForce": ((), ()),
+    **dict.fromkeys(FRAME_INPUTS, ((), ())),
     "FixedRotation": ((), ()),
 }
 
@@ -43,9 +44,8 @@ def _rotation_vector(q):
 class Joint:
     def __init__(self, part):
         self.name, self.kind = part["name"], part["type"]
-        if self.kind == "JetForce":
-            # The nozzle is rigidly attached to its mount. The exhaust acts
-            # externally at B, not as a pair of opposing joint reactions.
+        if self.kind in FRAME_INPUTS:
+            # Gas momentum changes apply an external force at rigid frame B.
             self.kind = "FixedTranslation"
         self.interface = part.get("interface")
         self.a, self.b = part["pins"]["frame_a"], part["pins"]["frame_b"]

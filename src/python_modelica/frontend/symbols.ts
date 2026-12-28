@@ -1,11 +1,11 @@
 import { t } from './i18n.js';
 import type { Domain } from './model.js';
 import {
-  auxiliaryLeads, hasCrossPins, hasRotaryShaft, isCylinder, isGas, isLiquid, isThermalLiquid, isTwoPhaseFluid,
+  auxiliaryLeads, hasCrossPins, hasRotaryShaft, isCylinder, isGas, isGasForce, isLiquid, isThermalLiquid, isTwoPhaseFluid,
   liquidSymbols, liquidViewBox, pressureMark,
 } from './liquid-symbols.js';
 
-export { isGas, isLiquid, isThermalLiquid, isTwoPhaseFluid, liquidDomain } from './liquid-symbols.js';
+export { isGas, isGasForce, isLiquid, isThermalLiquid, isTwoPhaseFluid, liquidDomain } from './liquid-symbols.js';
 export type Kind = keyof typeof symbols | keyof typeof heatDevices | keyof typeof sensorDomains;
 
 // Result files contain the block type and units, but no port catalog. A
@@ -59,7 +59,7 @@ export function parameterKey(type: Kind, name: string) {
     return 'editor.parameter.FluidTransfer.' + name;
   }
   if (isTwoPhaseFluid(type)) return 'editor.parameter.TwoPhaseFluid.' + name;
-  if (isGas(type) && type !== 'JetForce') return 'editor.parameter.Gas.' + name;
+  if (isGas(type) && !isGasForce(type)) return 'editor.parameter.Gas.' + name;
   if (isThermalLiquid(type)) return 'editor.parameter.ThermalLiquid.' + name;
   if (isLiquid(type)) return 'editor.parameter.IsothermalLiquid.' + name;
   const source = hasHeatPort(type) && (name === 'tau' || name === 'delaySteps')
@@ -69,7 +69,7 @@ export function parameterKey(type: Kind, name: string) {
 
 export function isMultibodyInterface(type: Kind) {
   return type === 'TranslationalMultibodyInterface' || type === 'RotationalMultibodyInterface'
-    || type === 'PropellerForce' || type === 'JetForce';
+    || type === 'PropellerForce' || isGasForce(type);
 }
 
 const motorM = 'M-10 5V-15L0 0L10 -15V5';
@@ -95,8 +95,9 @@ export function isThreePhasePower(type: Kind) {
 // Controller and waveform labels distinguish line-to-line voltages and line ends.
 export function signalLabel(type: Kind, key: string) {
   if (type === 'FixedWingForce') return 'wing.' + key;
-  if (type === 'JetForce') {
+  if (isGasForce(type)) {
     if (key === 'f' || key === 'thrust') return 'jet.' + key;
+    if (key === 'speed' || key === 'drag' || key === 'axialDrag') return 'intake.' + key;
     if (/^f[xyz]$/.test(key)) return 'frame.' + key;
   }
   if (isSensor(type)) {
@@ -199,6 +200,7 @@ const rotationalDrive = leftFrame + 'M-45 0a15 15 0 1 1 9 14M-52 -7L-45 1L-38 -7
 const interfaceRight = rightFrame + 'Z' +
   'M30 -20L48 -10V10L30 20L12 10V-10ZM12 -10L30 0L48 -10M30 0V20';
 const jetRight = rightFrame + 'ZM30 21V-21M16 -7L30 -21L44 -7';
+const intakeRight = rightFrame + 'ZM30 -21V21M16 7L30 21L44 7';
 const propellerRight = rightFrame + 'ZM25 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0' +
   'M34 -3C40 -11 56 -12 54 -4Q52 -1 35 1M31 5C35 14 27 29 21 23Q20 20 27 4M25 -2C16 -3 7 -17 15 -19Q18 -19 29 -5';
 // Array indices are the Body.shape values in diagram.json.
@@ -297,6 +299,7 @@ const symbols = {
   JetForce: leftFrame + 'M-48 -24H-12L-23 3V10H-37V3ZM-30 16V28M-40 16L-43 24M-20 16L-17 24',
   WorldForce: 'M-29 -25H28V25H-29ZM28 0H60M-17 0H16L5 -11M16 0L5 11',
   WorldTorque: 'M-29 -25H28V25H-29ZM28 0H60' + rotation,
+  IntakeDrag: leftFrame + 'M-50 -8Q-43 -8 -43 2V24H-17V2Q-17 -8 -10 -8M-30 -27V8M-38 0L-30 8L-22 0',
   FixedWingForce: 'M-29 -25H28V25H-29ZM28 0H60M-21 15Q-4 -1 17 3C25 5 22 15 12 14Q-6 12 -21 15ZM2 -1V-19M-5 -12L2 -19L9 -12',
   Prismatic: 'M-60 0H-34V-13H0V13H-34V0M0 -6H33V6H0M33 0H60M-14 -23H28M-8 -29L-14 -23L-8 -17M22 -29L28 -23L22 -17',
   Revolute: 'M-60 0H-18M18 0H60M-18 0a18 18 0 1 0 36 0a18 18 0 1 0 -36 0M-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M-23 15A28 28 0 0 1 19 -20L7 -19M19 -20L17 -31',
@@ -399,7 +402,7 @@ export function shape(type: Kind, angle: number, { mini, parameters, flipped }: 
   }
   if (isMultibodyInterface(type)) {
     const right = type === 'PropellerForce' ? propellerRight
-      : type === 'JetForce' ? jetRight : interfaceRight;
+      : type === 'JetForce' ? jetRight : type === 'IntakeDrag' ? intakeRight : interfaceRight;
     return body + `<path${cls} data-domain="multibody" stroke="var(--wire)" d="${right}"/>`;
   }
   if (type === 'StepperMotor') {

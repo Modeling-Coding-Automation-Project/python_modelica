@@ -905,7 +905,7 @@ class DiagramToSympyPhysical:
 {% endfor %}
         }
 
-{% if multibody or interfaces or (gases | selectattr("type", "equalto", "JetForce") | list) %}
+{% if multibody or interfaces or (gases | selectattr("pins.frame_b", "defined") | list) %}
     def generate_multibody(self):
         """Local Newton-Euler matrices and relative-pose constraints by component."""
         from src.python_modelica.simulations.solver import _multibody_parts

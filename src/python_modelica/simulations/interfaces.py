@@ -13,7 +13,7 @@ from .simulator import INTEGRATORS
 
 
 class CoupledMotion:
-    """Synchronize joint motion and external jet loads at every solver stage."""
+    """Synchronize joint motion and gas inputs at every solver stage."""
 
     separate = False
 
@@ -35,7 +35,7 @@ class CoupledMotion:
         self.keep = keep
 
     def _table(self, simulator, time, state):
-        table, self.system.jet_thrust = simulator._spatial_inputs(time, state, len(self.names))
+        table, self.system.gas_inputs = simulator._spatial_inputs(time, state, len(self.names))
         return table
 
     def loads(self, simulator):
@@ -170,7 +170,7 @@ class SampledMotion(CoupledMotion):
 
     def __init__(self, system, names, drives, simulator, table):
         super().__init__(system, names)
-        self.separate = not system.jets and len(drives) == len(names)
+        self.separate = not system.gas_mounts and len(drives) == len(names)
         self.drives = {i: drives[name] for i, name in enumerate(names) if name in drives}
         # A row with unit response prescribes velocity; applying an independent
         # force to it as well would overconstrain the joint.

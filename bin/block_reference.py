@@ -116,9 +116,13 @@ def ports(block):
     if "isothermalLiquid" in groups:
         result.append("接続点で圧力は等しく、体積流量の和は 0 です。各端子で部品へ流れ込む向きを正とします。")
     if "gas" in groups:
-        result.append("気体の接続点にはリザーバー、気体チャンバー、燃焼室のいずれかの端子を1つ接続し、絶対圧力を共有します。"
-                      "ブロックへの流入を正として、質量流量とエンタルピー流量の和はそれぞれ 0 です。"
-                      "流路の温度は流れが運ぶ比エンタルピーから決まります。")
+        if kind == "IntakeDrag":
+            result.append("気体端子 `A` と `B` は、接続先のリザーバー、気体チャンバー、燃焼室のいずれか1つと"
+                          "絶対圧力と温度を共有します。リザーバーと圧縮機の間に直接入れられます。")
+        else:
+            result.append("気体の接続点にはリザーバー、気体チャンバー、燃焼室のいずれかの端子を1つ接続し、絶対圧力を共有します。"
+                          "ブロックへの流入を正として、質量流量とエンタルピー流量の和はそれぞれ 0 です。"
+                          "流路の温度は流れが運ぶ比エンタルピーから決まります。")
         result.append("[混合気体の物性設定](../../../../guides/gas.md)で指定した3成分の質量分率、比気体定数、"
                       "温度に応じた定圧比熱をプロジェクト全体で共有します。")
     if "thermalLiquid" in groups:
@@ -230,7 +234,9 @@ def signal_label(kind, key, unit):
         return messages()["editor.controller.exitVelocity"]["ja"]
     if kind == "JetForce" and key in ("f", "thrust"):
         return messages()["editor.controller.jet." + key]["ja"]
-    if kind == "JetForce" and key in ("fx", "fy", "fz"):
+    if kind == "IntakeDrag" and key in ("speed", "drag", "axialDrag"):
+        return messages()["editor.controller.intake." + key]["ja"]
+    if kind in ("JetForce", "IntakeDrag") and key in ("fx", "fy", "fz"):
         return messages()["editor.controller.frame." + key]["ja"]
     if kind == "FixedWingForce":
         return messages()["editor.controller.wing." + key]["ja"]

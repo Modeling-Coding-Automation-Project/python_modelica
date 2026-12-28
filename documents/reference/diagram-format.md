@@ -444,7 +444,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 #### 気体
 
-[排気ノズル](blocks/Gas/Nozzles/GasNozzle.md) `GasNozzle` は気体端子 `A, B` と機械並進端子 `p, n` を持ちます。マルチボディに直接推力を加える場合は[ジェット推力](#マルチボディ) `JetForce` を使います。気体端子には共通の[混合気体の物性](../guides/gas.md#混合気体の物性設定)を適用します。部品ごとの端子とパラメータは[気体のブロック一覧](blocks.md#気体)から確認できます。
+[排気ノズル](blocks/Gas/Nozzles/GasNozzle.md) `GasNozzle` は気体端子 `A, B` と機械並進端子 `p, n` を持ちます。マルチボディに直接力を加える場合は[ジェット推力](#マルチボディ) `JetForce` と[吸気抵抗](#マルチボディ) `IntakeDrag` が使えます。気体端子には共通の[混合気体の物性](../guides/gas.md#混合気体の物性設定)を適用します。部品ごとの端子とパラメータは[気体のブロック一覧](blocks.md#気体)から確認できます。
 
 #### 機械 → 並進運動
 
@@ -499,6 +499,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | [固定翼力](../guides/multibody.md#固定翼力を接続する) | `FixedWingForce` | `frame_b` | `S` は 1 m²、`rho` は 1.225 kg/m³、`incidence` は 0 rad、`CL0` は 0、`CLalpha` は 5 /rad、`CLmax` は 1.4、`CD0` は 0.02、`k` は 0.06、`windX, windY, windZ` は各 0 m/s |
 | [プロペラ力](../guides/multibody.md#プロペラ力を接続する) | `PropellerForce` | `p, n, frame_b, frame_a` | `nx, ny, nz` は (0, 0, 1)、`CT` は 0.1、`CQ` は 0.01、`rho` は 1.225 kg/m³、`timeConstant` は 0 s、`delaySteps` は 0 |
 | [ジェット推力](../guides/multibody.md#ジェット推力を接続する) | `JetForce` | `A, B, frame_b, frame_a` | `area` は 0.001 m²、`nx, ny, nz` は (1, 0, 0)、`intakeDrag` は 0 N |
+| [吸気抵抗](../guides/multibody.md#吸気抵抗を接続する) | `IntakeDrag` | `A, B, frame_b, frame_a` | `windX, windY, windZ` は各 0 m/s |
 | 並進ジョイント | `Prismatic` | `frame_a, frame_b` | `nx, ny, nz` は (1, 0, 0)、`offset_x, offset_y, offset_z` は各 0 |
 | 回転ジョイント | `Revolute` | `frame_a, frame_b` | `nx, ny, nz` は (0, 0, 1)、`offset_x, offset_y, offset_z` は各 0 |
 | 円筒ジョイント | `Cylindrical` | `frame_a, frame_b` | 回転ジョイントと同じ |
@@ -514,6 +515,8 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 `PropellerForce` の `initial` は機械回転端子の `phi, w, tau` を使います。`CT` の符号で推力の向きを指定します。`CQ` と `rho` は 0 以上です。`D` は接続先のボディから求めます。直径 `D`、推力 `T` と反トルク `Q` は波形表示と Controller の Read で参照できます。
 
 `JetForce` は気体端子 `A` を入口、`B` を出口とします。`frame_a` と `frame_b` は剛結され、共通原点に正味推力が作用します。出口面積 `area` は正、吸気抵抗 `intakeDrag` は 0 以上です。軸方向は取り付けフレームの局所座標でゼロ以外のベクトルを指定します。総推力 `thrust`、正味推力 `f`、ワールド座標での力 `fx, fy, fz` を記録します。
+
+`IntakeDrag` は気体端子 `A` を外気側、`B` を圧縮機側とします。`windX, windY, windZ` はワールド座標で指定します。剛結された `frame_a` と `frame_b` の共通原点で対気速度 `speed`、抵抗の大きさ `drag`、局所 −X を正とする抵抗成分 `axialDrag`、ワールド座標での力 `fx, fy, fz` を記録します。`JetForce` と併用するときは、抵抗を二重に引かないように `JetForce` の `intakeDrag` を 0 N にします。
 
 ジョイントには上表の軸・支点に加え、次の[バネとダンパー](../guides/multibody.md#ジョイントのバネとダンパーを設定する)の係数を `parameters` に指定します。すべて 0 以上で、無効にする係数には既定値の 0 を指定します。並進の単位はバネ定数が N/m、減衰係数が N·s/m、回転の単位はそれぞれ N·m/rad、N·m·s/rad です。
 

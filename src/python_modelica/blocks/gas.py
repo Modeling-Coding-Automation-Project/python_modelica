@@ -23,7 +23,13 @@ _SPECS = (
     ("Nozzles", "GasNozzle", "GNozzle", _AREA),
 )
 PORTS = {kind: ("A",) if kind == "GasReservoir" else ("A", "B") for _, kind, *_ in _SPECS}
-PORTS["JetForce"] = PORTS["GasNozzle"]
+# The spatial solver consumes one live scalar per gas device at each stage.
+FRAME_INPUTS = {"JetForce": "f", "IntakeDrag": "mA"}
+FRAME_MEASUREMENTS = {
+    "JetForce": {"fx": "N", "fy": "N", "fz": "N"},
+    "IntakeDrag": {"speed": "m/s", "drag": "N", "axialDrag": "N", "fx": "N", "fy": "N", "fz": "N"},
+}
+PORTS.update(dict.fromkeys(FRAME_INPUTS, ("A", "B")))
 PORT_UNITS = {"p": "Pa", "T": "K", "m": "kg/s", "H": "W"}
 FUEL_UNITS = {"pfuel": "Pa", "qfuel": "m³/s", "Tfuel": "K", "Hfuel": "W"}
 INTERNAL = {
@@ -42,7 +48,14 @@ def jet_force(component, axis):
     """A gas nozzle with a rigid mount and a force applied at its outlet frame."""
     return component("MultiBody.Sources", "JetForce", "JetForce", _AREA, *axis,
                      ("intakeDrag", "N", 0, "nonnegative"), pins=PORTS["JetForce"],
-                     measurements=SIGNALS["JetForce"] | {k: "N" for k in ("fx", "fy", "fz")})
+                     measurements=SIGNALS["JetForce"] | FRAME_MEASUREMENTS["JetForce"])
+
+
+def intake_drag(component):
+    """An ideal gas passage mounted at the air capture point."""
+    return component("MultiBody.Sources", "IntakeDrag", "IntakeDrag",
+                     *(("wind" + axis, "m/s", 0) for axis in "XYZ"), pins=PORTS["IntakeDrag"],
+                     measurements=SIGNALS["IntakeDrag"] | FRAME_MEASUREMENTS["IntakeDrag"])
 
 
 def components(component):

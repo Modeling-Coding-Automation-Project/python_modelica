@@ -59,9 +59,38 @@ def _gas_network(blocks, transmit, liquid_outputs):
             states[port.node] = state
             mass[port.node] = energy[port.node] = sp.S.Zero
 
+    # A zero-loss intake has no volume or independent pressure. Propagate
+    # each reservoir/volume state through its tree of ideal passages, then
+    # recover each passage's mass and energy flows from its own branches.
+    links = {}
+    for i, block in enumerate(blocks):
+        if block._kind == "IntakeDrag":
+            a, b = block.fluid_ports
+            links.setdefault(a.node, []).append((i, a, b))
+            links.setdefault(b.node, []).append((i, b, a))
+    passages = []
+    visited = set()
+    pending = list(states)
+    while pending and links:
+        node = pending.pop()
+        for i, parent, child in links.pop(node, ()):
+            if i in visited:
+                continue
+            if child.node in states:
+                if states[node] is states[child.node]:
+                    raise ValueError({{ gas_intake_loop }})
+                raise ValueError({{ gas_conflict }})
+            states[child.node] = states[node]
+            mass[child.node] = energy[child.node] = sp.S.Zero
+            visited.add(i)
+            passages.append((parent, child))
+            pending.append(child.node)
+    if links:
+        raise ValueError({{ gas_node_error }})
+
     for block in blocks:
         kind = block._kind
-        if kind == "GasReservoir" or hasattr(block, "V"):
+        if kind in ("GasReservoir", "IntakeDrag") or hasattr(block, "V"):
             continue
         a, b = block.fluid_ports
         if a.node not in states or b.node not in states:
@@ -94,6 +123,14 @@ def _gas_network(blocks, transmit, liquid_outputs):
         elif hasattr(block, "motion"):
             outputs[block.power] = _GasAt(op, 5)
             efforts[block.p.flow] = transmit(block, _GasAt(op, 6))
+
+    for parent, child in reversed(passages):
+        p, temp = states[parent.node]
+        m, heat = mass[child.node], energy[child.node]
+        mass[parent.node] += m
+        energy[parent.node] += heat
+        outputs.update({parent.p: p, parent.T: temp, parent.m: -m, parent.H: -heat,
+                        child.p: p, child.T: temp, child.m: m, child.H: heat})
 
     for block in blocks:
         if block._kind != "GasReservoir" and not hasattr(block, "V"):

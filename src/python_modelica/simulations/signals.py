@@ -26,8 +26,8 @@ def _port_units(kind, domain):
     if domain == "multibody":
         if kind == "PropellerForce":
             return {"T": "N", "Q": "N·m"}
-        if kind == "JetForce":
-            return {"fx": "N", "fy": "N", "fz": "N"}
+        if kind in gas.FRAME_MEASUREMENTS:
+            return gas.FRAME_MEASUREMENTS[kind]
         return multibody.VARIABLES.get(kind, {})
     if domain in ("electrical", "threePhase"):
         if domain == "electrical" and "threePhase" in COMPONENTS[kind]["pinDomains"].values():

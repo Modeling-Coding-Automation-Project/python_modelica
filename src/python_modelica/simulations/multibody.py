@@ -6,6 +6,7 @@ from math import copysign
 
 import numpy as np
 
+from ..blocks.gas import FRAME_INPUTS
 from ..blocks.multibody import POSE, QUATERNION, VARIABLES, Quaternion, quaternion
 from ..i18n import tr
 from .contact import contact_pairs, evaluate_contacts, pack_contacts, step_limit
@@ -77,8 +78,8 @@ def _topology(parts):
         elif kind == "FixedWingForce":
             frame.wings.append(part)
         elif kind in FIELDS:
-            if kind == "JetForce":
-                # An open inlet-side frame must not fix a free nozzle to world.
+            if kind in FRAME_INPUTS:
+                # An open mounting frame must not fix a free body to world.
                 frames.setdefault(pins["frame_a"], _Frame(pins["frame_a"]))
             joints.append(Joint(part))
         else:
@@ -233,11 +234,13 @@ class MultibodySystem:
             parts = [part for part in parts if part["type"] != "MultiBodySensor"]
         self.frames, joints = _topology(parts)
         self.wings = [part for part in parts if part["type"] == "FixedWingForce"]
-        self.jets = [part for part in parts if part["type"] == "JetForce"]
-        self.jet_axes = [_unit(np.array([part["parameters"]["n" + k] for k in "xyz"]), part["name"])
-                         for part in self.jets]
-        self.jet_thrust = np.zeros(len(self.jets))
-        self.jet_forces = {part["name"]: np.zeros(3) for part in self.jets}
+        self.gas_mounts = [part for part in parts if part["type"] in FRAME_INPUTS]
+        self.jet_axes = {p["name"]: _unit(np.array([p["parameters"]["n" + k] for k in "xyz"]), p["name"])
+                         for p in self.gas_mounts if p["type"] == "JetForce"}
+        self.intake_winds = {p["name"]: np.array([p["parameters"]["wind" + k] for k in "XYZ"])
+                             for p in self.gas_mounts if p["type"] == "IntakeDrag"}
+        self.gas_inputs = np.zeros(len(self.gas_mounts))
+        self.gas_forces = {p["name"]: np.zeros(3) for p in self.gas_mounts}
         self.last_inputs = {}
         # Preview needs the frame poses even while a contact pin is unwired.
         self.contacts = [] if preview else contact_pairs(parts)
@@ -542,16 +545,20 @@ class MultibodySystem:
             force = wing_force(wing["parameters"], pose, u, angle)[4:]
             # The point's velocity Jacobian includes the moment arm about the CG.
             rhs += pose.linear.T @ force
-        if self.jets:
-            # Use the same stage's gas state and nozzle orientation. The point
-            # Jacobian accounts for the moment arm about the centre of mass.
+        if self.gas_mounts:
+            # Use this stage's through-flow and point velocity, including
+            # rotation about the body origin. Only captured air adds drag.
             forces = {}
-            for part, axis, thrust in zip(self.jets, self.jet_axes, self.jet_thrust, strict=True):
+            for part, value in zip(self.gas_mounts, self.gas_inputs, strict=True):
+                name = part["name"]
                 pose = poses[part["pins"]["frame_b"]]
-                force = thrust * (_rotation(pose.quaternion) @ axis)
+                if part["type"] == "IntakeDrag":
+                    force = -max(0., value) * (pose.linear @ u - self.intake_winds[name])
+                else:
+                    force = value * (_rotation(pose.quaternion) @ self.jet_axes[name])
                 rhs += pose.linear.T @ force
-                forces[part["name"]] = force
-            self.jet_forces = forces
+                forces[name] = force
+            self.gas_forces = forces
         evaluate_contacts(self.contacts, poses, u, rhs, cpp=self.cpp)
         if self.cuts:
             _, jac, bias = self._constraints(poses, u, rhs=rhs, dt=dt)
@@ -608,8 +615,15 @@ class MultibodySystem:
         for joint in self.propellers:
             thrust, drag = joint.propeller_load(u[joint.speeds.start])
             record(joint.name, ("D", "T", "Q"), (joint.diameter, thrust, drag))
-        for name, force in self.jet_forces.items():
+        for part in self.gas_mounts:
+            name = part["name"]
+            force = self.gas_forces[name]
             record(name, ("fx", "fy", "fz"), force)
+            if part["type"] == "IntakeDrag":
+                pose = poses[part["pins"]["frame_b"]]
+                speed = np.linalg.norm(pose.linear @ u - self.intake_winds[name])
+                axial = -_rotation(pose.quaternion)[:, 0] @ force
+                record(name, ("speed", "drag", "axialDrag"), (speed, np.linalg.norm(force), axial))
         for wing in self.wings:
             name = wing["name"]
             pose = poses[wing["pins"]["frame_b"]]

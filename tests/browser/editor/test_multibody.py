@@ -31,7 +31,7 @@ def test_multibody_categories_and_shape_properties(page, server):
     expect(root.locator("[data-category]")).to_have_text(
         ["駆動源 Sources", "ジョイント Joints", "固定変換 Transforms", "ボディ Body", "接触力 Contact Forces", "センサ Sensors"])
     expect(root.locator(".tile")).to_have_text([
-        "力源", "トルク源", "プロペラ力", "ジェット推力", "固定翼力", "並進ジョイント", "回転ジョイント", "円筒ジョイント", "ユニバーサルジョイント",
+        "力源", "トルク源", "プロペラ力", "ジェット推力", "吸気抵抗", "固定翼力", "並進ジョイント", "回転ジョイント", "円筒ジョイント", "ユニバーサルジョイント",
         "平面ジョイント", "球面ジョイント", "固定並進", "固定回転", "ボディ", "固定", "接触力", "マルチボディセンサ",
     ])
     expect(page.locator("#mechanism-link")).to_have_attribute("href", server[3])
@@ -77,7 +77,7 @@ def test_multibody_categories_and_shape_properties(page, server):
     expect(page.locator("#inspector")).to_contain_text("Enter angular velocity in deg/s")
     expect(page.locator("[data-read=q]")).to_be_checked()
     expect(root.locator(".tile")).to_have_text([
-        "World Force", "World Torque", "Propeller Force", "Jet Force", "Fixed Wing Force", "Prismatic Joint", "Revolute Joint", "Cylindrical Joint",
+        "World Force", "World Torque", "Propeller Force", "Jet Force", "Intake Drag", "Fixed Wing Force", "Prismatic Joint", "Revolute Joint", "Cylindrical Joint",
         "Universal Joint", "Planar Joint", "Spherical Joint", "Fixed Translation", "Fixed Rotation",
         "Body", "Fixed", "Contact Force", "MultiBody Sensor",
     ])

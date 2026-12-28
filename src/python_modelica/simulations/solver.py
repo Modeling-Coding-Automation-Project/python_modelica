@@ -34,7 +34,7 @@ from ..blocks.igbt import fet_gaps, igbt_current, semiconductor_gaps
 from ..blocks.liquid_flow import liquid_balance, liquid_flow, liquid_functions
 from ..blocks.liquid_symbolic import is_liquid_pressure, isolate_liquid
 from ..blocks.thyristor import thyristor_current, thyristor_gate, thyristor_rate
-from ..blocks.multibody import INTERFACES, LOAD_FIELDS, VARIABLES as FRAME_VARIABLES, interface_joint, jet_part
+from ..blocks.multibody import INTERFACES, LOAD_FIELDS, VARIABLES as FRAME_VARIABLES, gas_frame_part, interface_joint
 from ..blocks.physical import render_physical_module
 from ..blocks.radiation import radiation_temperatures
 from ..blocks.radiation_symbolic import _RadiationTemperatures, isolate_radiation
@@ -134,8 +134,8 @@ def _multibody_parts(parameters):
             parts.append(dict(name=name, type=kind, pins=data._frames, parameters=params, initial=initial))
             if hasattr(data, "_mesh_points"):
                 parts[-1]["mesh_points"] = data._mesh_points
-        elif kind == "JetForce":
-            parts.append(jet_part(dict(name=name, parameters=asdict(data), pins=data._frames)))
+        elif kind in gas.FRAME_INPUTS:
+            parts.append(gas_frame_part(name, kind, asdict(data), data._frames))
         elif kind == "MultiBodySensor":
             parts.append(dict(data._sensor, pins={}, initial={}, parameters={}))
         elif kind in INTERFACES:
@@ -188,11 +188,11 @@ def _interface_values(ports, outputs, parameters):
         if position.has(*ports) or speed.has(*ports):
             raise NonExplicitSystemError(tr("server.interfaceLoop", name=name))
         values.extend((position, speed, -constant[0], *response))
-    # Jet loads are explicit functions of the gas state. Append one scalar
-    # per nozzle in the same traversal order as the spatial parts.
+    # Keep gas inputs in the same traversal order as the spatial parts.
     for name, _, kind, _ in _parameter_fields(parameters):
-        if kind == "JetForce":
-            values.append(outputs[sp.Function(name + "_f", real=True)(time)])
+        if kind in gas.FRAME_INPUTS:
+            signal = sp.Function(f"{name}_{gas.FRAME_INPUTS[kind]}", real=True)(time)
+            values.append(outputs[signal])
     return values
 
 
@@ -1268,7 +1268,7 @@ def _signal_domains(parameters, controller):
         pins = COMPONENTS[kind]["pinDomains"]
         domain = next(iter(pins.values()))
         signals = {f"{name}_{key}": domain for key in _component_keys(kind, data)}
-        if kind == "JetForce":
+        if kind in gas.FRAME_INPUTS:
             bridges.update(signals)
             coupled.update(pins.values())
         mechanical_bridge = kind in FLUID_MECHANICAL_BRIDGES

@@ -135,7 +135,7 @@ def test_library_order_types_and_units():
     ] + [
         ("Modelica.MultiBody." + package + "." + kind, kind) for package, kind in [
             ("Sources", "WorldForce"), ("Sources", "WorldTorque"), ("Sources", "PropellerForce"),
-            ("Sources", "JetForce"), ("Sources", "FixedWingForce"),
+            ("Sources", "JetForce"), ("Sources", "IntakeDrag"), ("Sources", "FixedWingForce"),
             ("Joints", "Prismatic"), ("Joints", "Revolute"), ("Joints", "Cylindrical"),
             ("Joints", "Universal"), ("Joints", "Planar"), ("Joints", "Spherical"),
             ("Transforms", "FixedTranslation"), ("Transforms", "FixedRotation"),
@@ -202,6 +202,7 @@ def test_library_order_types_and_units():
     assert units["RLC"] == ["", "Ω", "H", "F"]
     assert units["DeltaLoad"] == units["YLoad"] == [*units["RLC"], "V", "Hz", "W", "var"]
     assert units["Vac3ph"] == ["V", "Hz", "rad", ""]
+    assert units["IntakeDrag"] == ["m/s"] * 3
     assert units["JetForce"] == ["m²", "", "", "", "N"]
     assert units["TInterface"] == units["RInterface"] == ["", "", "", "s", ""]
     assert units["PropellerForce"] == ["", "", "", "", "", "kg/m³", "s", ""]
@@ -354,6 +355,7 @@ def test_one_port_branch_and_bends(diagram):
         "TranslationalFriction": {"Fc": 1, "vSmall": 0.01},
         "ForceSource": {"F": 1},
         "TranslationalVelocitySource": {"v0": 1},
+        "IntakeDrag": dict(windX=0, windY=0, windZ=0),
         "JetForce": dict(area=.001, nx=1, ny=0, nz=0, intakeDrag=0),
         "TranslationalMultibodyInterface": dict(nx=1, ny=0, nz=0, timeConstant=0, delaySteps=0),
         "Inertia": {"J": 1},
@@ -526,7 +528,7 @@ def test_pin_domains_and_initial_defaults():
                 pins["out"] = "threePhase"
             elif prefix == "PhaseSplitter":
                 pins.update(a="electrical", b="electrical", c="electrical")
-        elif prefix == "JetForce":
+        elif prefix in ("JetForce", "IntakeDrag"):
             pins = dict(A="gas", B="gas", frame_b="multibody", frame_a="multibody")
             initial = {}
         elif prefix in ("TInterface", "RInterface", "PropellerForce"):
@@ -846,7 +848,7 @@ def test_controller_signals_and_decimal_period(diagram):
             variables = ["v1", "i1", "v2", "i2"]
         if block["id"] == "PropellerForce":
             variables = [*variables, "D", "T", "Q"]
-        if block["id"] in ("Clutch", "Converter", "JetForce"):
+        if block["id"] in ("Clutch", "Converter", "JetForce", "IntakeDrag"):
             variables = [*variables, *COMPONENTS[block["type"]]["measurements"]]
         if block["id"] in ("Vac3ph", "YLoad", "DeltaLoad", "TL3ph", "RLC"):
             variables = [*variables, "va", "vb", "vc", "ia", "ib", "ic"]

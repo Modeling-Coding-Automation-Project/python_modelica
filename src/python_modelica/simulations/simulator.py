@@ -195,7 +195,7 @@ class PhysicalSimulator:
     _control_dependencies = None
 
     def _spatial_inputs(self, time, state, count):
-        """Split the joint table and explicit nozzle loads evaluated together."""
+        """Split the joint table and gas inputs evaluated together."""
         values = self._interface_data(time, state)
         end = count * (3 + count)
         return values[:end].reshape(count, 3 + count), values[end:]
@@ -222,7 +222,7 @@ class PhysicalSimulator:
                 part["initial"] = dict(zip(part["initial"], (row[0], speed), strict=True))
         self._mechanism = MultibodySystem(parts, gravity, coefficients)
         self._motion_method = method
-        if interfaces or self._mechanism.jets:
+        if interfaces or self._mechanism.gas_mounts:
             from .interfaces import CoupledMotion, SampledMotion
             names = [p["name"] for p in interfaces]
             self._coupling = (SampledMotion(self._mechanism, names, drives, self, table)

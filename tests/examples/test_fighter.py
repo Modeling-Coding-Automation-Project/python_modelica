@@ -75,7 +75,12 @@ def test_fighter_climbs_banks_both_ways_and_recovers_level_flight(tmp_path):
     assert diagram["settings"]["simulation_mode"] == "cpp"
     blocks = {b["name"]: b for b in diagram["blocks"]}
     assert blocks["Jet"]["type"] == "JetForce"
-    assert blocks["Jet"]["controller"]["write"] == ["intakeDrag"]
+    assert blocks["Jet"]["parameters"]["intakeDrag"] == 0
+    assert not blocks["Jet"]["controller"]["write"]
+    assert blocks["Ram"]["type"] == "IntakeDrag"
+    assert blocks["Ram"]["controller"] == {"read": ["axialDrag"], "write": []}
+    assert "Compressor_mA" not in diagram["controller_code"]
+    assert "Jet_intakeDrag" not in diagram["controller_code"]
     assert blocks["NozzleBody"]["mesh"].endswith("24_Nozzle.fbx")
     assert not any(b["type"] in ("GasNozzle", "WorldForce", "ForceSource") for b in blocks.values())
     # Exercise the full controller without requiring a native toolchain.
@@ -123,9 +128,20 @@ def test_fighter_climbs_banks_both_ways_and_recovers_level_flight(tmp_path):
     area = blocks["Jet"]["parameters"]["area"]
     assert_allclose(y["Jet_thrust"], y["Jet_mA"]*y["Jet_exitVelocity"]
                     + area*(y["Jet_exitPressure"] - y["Ambient_pA"]))
-    assert_allclose(y["Jet_intakeDrag"], y["Compressor_mA"]*speed)
-    assert_allclose(y["Jet_f"], y["Jet_thrust"] - y["Jet_intakeDrag"], atol=1e-8)
+    assert_allclose(y["Jet_f"], y["Jet_thrust"])
     assert_allclose(local[:, 0], y["Jet_f"], atol=1e-8)
+    # The intake is ahead of the origin, so pitch and yaw contribute to
+    # airspeed there. Check its separate world load and the axial feedback.
+    assert_allclose(y["Ram_mA"], y["Compressor_mA"])
+    arm = attitude.apply([2.5, 0, 0])
+    velocity = vector("Airframe_v") + np.cross(vector("Airframe_w"), arm)
+    ram = vector("Ram_f")
+    assert_allclose(ram, -velocity*y["Ram_mA"][:, None], atol=1e-9)
+    assert_allclose(y["Ram_speed"], np.linalg.norm(velocity, axis=1))
+    assert_allclose(y["Ram_drag"], np.linalg.norm(ram, axis=1))
+    assert_allclose(y["Ram_axialDrag"], -attitude.inv().apply(ram)[:, 0])
+    assert_allclose(attitude.inv().apply(thrust + ram)[:, 0],
+                    y["Jet_f"] - y["Ram_axialDrag"], atol=1e-8)
     # The actual nozzle mesh is held by frame_b, 6.22 m aft of the fuselage.
     offset = attitude.inv().apply(vector("NozzleBody_") - vector("Airframe_"))
     assert_allclose(offset - [-6.22, 0, 0], 0, atol=1e-9)
@@ -138,5 +154,5 @@ def test_fighter_climbs_banks_both_ways_and_recovers_level_flight(tmp_path):
         assert wing["parameters"]["incidence"] == 0
         assert not wing.get("controller", {}).get("write")
     air = sum(vector(wing["name"] + "_f") for wing in wings)
-    assert_allclose(air[0] + thrust[0], [0, 0, 16000*9.80665], atol=100)
+    assert_allclose(air[0] + thrust[0] + ram[0], [0, 0, 16000*9.80665], atol=100)
     check_control_surfaces(diagram, t, y, vector, attitude)

@@ -92,8 +92,14 @@ const gasSymbols = {
   GasNozzle: 'M-60 0H-25M25 0H60M-25 -23L15 -8H25V8H15L-25 23ZM-14 0H7L0 -6M7 0L0 6',
 };
 
-export function isGas(type: string): type is keyof typeof gasSymbols | 'JetForce' {
-  return type === 'JetForce' || Object.hasOwn(gasSymbols, type);
+type GasForce = 'JetForce' | 'IntakeDrag';
+
+export function isGasForce(type: string): type is GasForce {
+  return type === 'JetForce' || type === 'IntakeDrag';
+}
+
+export function isGas(type: string): type is keyof typeof gasSymbols | GasForce {
+  return isGasForce(type) || Object.hasOwn(gasSymbols, type);
 }
 
 export function liquidDomain(type: LiquidKind) {

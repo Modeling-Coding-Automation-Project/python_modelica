@@ -82,7 +82,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
               "ThermalLiquid": thermal_liquid.DOMAIN, "TwoPhaseFluid": two_phase.DOMAIN}.get(category, category.lower())
     if kind == "PropellerForce":
         domain = "rotational"  # Input flanges, independent of the library category.
-    elif kind == "JetForce":
+    elif kind in gas.FRAME_INPUTS:
         domain = gas.DOMAIN
     domains = dict.fromkeys(pins, domain)
     if kind in FLUID_FLANGES:
@@ -99,7 +99,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         domains.update(n="electrical")
     elif kind == "PhaseSplitter":
         domains.update(a="electrical", b="electrical", c="electrical")
-    elif kind in multibody.INTERFACES or kind == "JetForce":
+    elif kind in multibody.INTERFACES or kind in gas.FRAME_INPUTS:
         domains.update(frame_b="multibody", frame_a="multibody")
     if kind in sensors.SPECS:
         initial = {}
@@ -458,7 +458,7 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
         validate_zener(name, *(params[key] for key in ZENER_LIMIT_KEYS))
     if electrical_model(kind) == "Thyristor":
         validate_gate_voltages(name, params["vRef"], params["VGT"])
-    if kind in multibody.VARIABLES or kind in multibody.INTERFACES or kind == "JetForce":
+    if kind in multibody.VARIABLES or kind in multibody.INTERFACES or kind in gas.FRAME_INPUTS:
         multibody.validate_geometry(kind, name, params)
 
 

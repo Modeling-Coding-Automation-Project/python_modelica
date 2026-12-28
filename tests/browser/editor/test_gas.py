@@ -166,3 +166,51 @@ def test_jet_force_connects_gas_and_two_rigidly_joined_frames(page, place, serve
     expect(page.locator("#play")).to_be_enabled()
     page.check('#source-list input[value="JetForce1"]')
     expect(page.locator("#pose .vector")).to_have_text(f"{force_xyz[0, 0]:.4f}, 0.0000, 0.0000 N")
+
+
+def test_intake_drag_uses_gas_flow_and_frame_airspeed(page, place, server):
+    page.fill("[data-setting=end_time]", "0.01")
+    page.fill("[data-setting=gravity]", "0")
+    inlet = place("GasReservoir", 100, 120)
+    outlet = place("GasReservoir", 540, 490)
+    flow = place("GasMassFlowSource", 270, 490)
+    page.fill("[data-param=massFlowRate]", "2")
+    mount = place("Body", 540, 320)
+    page.fill("[data-initial=vx]", "8")
+    intake = place("Body", 540, 120)
+    page.fill("[data-initial=vx]", "8")
+    ram = place("IntakeDrag", 270, 220)
+    expect(page.locator("#inspector .preview .pin")).to_have_count(4)
+    expect(page.locator("#inspector .gas-summary")).to_contain_text("N2 75%")
+    expect(page.locator("[data-write]")).to_have_count(0)
+    for key in ("pA", "TB", "mA", "HB", "speed", "drag", "axialDrag", "fx", "fy", "fz"):
+        expect(page.locator(f"[data-read={key}]")).to_have_count(1)
+    page.fill("[data-param=windX]", "3")
+    for key, target, other in [
+        ("A", inlet, "A"), ("B", flow, "A"),
+        ("frame_a", mount, "frame_a"), ("frame_b", intake, "frame_a"),
+    ]:
+        ram.locator(f"[data-pin={key}]").drag_to(target.locator(f"[data-pin={other}]"))
+    flow.locator("[data-pin=B]").drag_to(outlet.locator("[data-pin=A]"))
+    page.click("#run")
+    page.fill("#dirname", "intake")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "intake/result.npz", allow_pickle=False) as result:
+        assert result["Body1_vx"][-1] < 8
+        np.testing.assert_allclose(result["IntakeDrag1_speed"][0], 5)
+        np.testing.assert_allclose(result["IntakeDrag1_drag"][0], 10)
+        np.testing.assert_allclose(result["IntakeDrag1_axialDrag"][0], 10)
+        np.testing.assert_allclose(result["IntakeDrag1_fx"][0], -10)
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    for key, label in [("speed", "吸気口の対気速度 [m/s]"), ("drag", "吸気抵抗の大きさ [N]"),
+                       ("axialDrag", "軸方向の吸気抵抗（局所 −X が正） [N]")]:
+        row = viewer.locator(f'.signal:has(input[value="IntakeDrag1_{key}"])')
+        expect(row.locator("small")).to_have_text(label)
+    viewer.close()
+    page.goto(server[3] + "?path=intake")
+    expect(page.locator("#play")).to_be_enabled()
+    page.check('#source-list input[value="IntakeDrag1"]')
+    expect(page.locator("#pose .vector")).to_contain_text("-10.0000,")

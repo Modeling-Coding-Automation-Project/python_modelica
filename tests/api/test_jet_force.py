@@ -60,6 +60,38 @@ def test_probes_measure_thrust_split_and_moment_on_rotating_mount(tmp_path, reve
     assert_allclose(power, -y["MBS1_power"] - y["MBS3_power"])
 
 
+def test_intake_and_nozzle_load_the_same_body_once_without_a_controller(tmp_path):
+    data = circuit("GRes1", "IntakeDrag1", "JetForce1", "GRes2", "Body1", "MBS1", "MBS2", wires=[
+        ("GRes1.A", "IntakeDrag1.A"), ("IntakeDrag1.B", "JetForce1.A"),
+        ("JetForce1.B", "GRes2.A"), ("IntakeDrag1.frame_b", "MBS1.p"),
+        ("MBS1.n", "Body1.frame_a"), ("JetForce1.frame_a", "MBS2.p"),
+        ("MBS2.n", "Body1.frame_a"),
+    ])
+    data["settings"].update(gravity=0, time_step=.005, end_time=.2)
+    data["blocks"][0]["parameters"]["pressure"] = 250000
+    body = data["blocks"][4]
+    body["parameters"].update(m=3, r_CM_x=0, r_CM_y=0, r_CM_z=0)
+    body["initial"] = dict(vx=100)
+    store = ProjectStore(tmp_path)
+    store.create("", "engine", data)
+    result = runner.run(tmp_path / "engine")
+    y = result.variables
+    flow, thrust = y["JetForce1_mA"][0], y["JetForce1_thrust"][0]
+    assert flow > 0 and thrust > 0
+    # With fixed boundary states the exact solution of m dv/dt = T - q v
+    # tends to T/q. The two probes see the separate loads at their mounts.
+    speed = thrust/flow + (100 - thrust/flow)*np.exp(-flow*result.time/3)
+    assert_allclose(y["Body1_vx"], speed)
+    assert_allclose(y["IntakeDrag1_mA"], flow)
+    assert_allclose(y["MBS1_fx"], -flow*speed)
+    assert_allclose(y["MBS2_fx"], thrust)
+    scene = create_mechanism_app(store, build=False).test_client().get("/api/mechanism").json
+    assert {s["type"] for s in scene["sources"]} == {"IntakeDrag", "JetForce"}
+    for source, values in zip(scene["sources"], scene["sourceVectors"], strict=True):
+        force = -flow*speed if source["type"] == "IntakeDrag" else thrust
+        assert_allclose(values[::3], force)
+
+
 def test_force_marker_tracks_rotating_nozzle_and_recorded_world_force(tmp_path):
     store = ProjectStore(tmp_path)
     store.create("", "jet", _jet())

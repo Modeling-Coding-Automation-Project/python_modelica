@@ -80,9 +80,9 @@ def _port_loads(system, poses, u, simulator):
         for source in frame.sources:
             add(source["name"], "frame_b", -np.asarray(frame.load(inputs, [source])))
 
-    # Apply exhaust thrust once at B. The rigid mount then transmits the
-    # remaining load across A after accounting for the nozzle body's inertia.
-    for name, force in system.jet_forces.items():
+    # The gas momentum enters once at B. The rigid mount transmits the
+    # remaining load across A after accounting for the attached inertia.
+    for name, force in system.gas_forces.items():
         add(name, "frame_b", -np.array([force, np.zeros(3)]))
 
     def contact(name, point, force):

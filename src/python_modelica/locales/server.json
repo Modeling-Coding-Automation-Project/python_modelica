@@ -1,5 +1,6 @@
 {
   "server.gasNode": {"ja": "気体の各接続点にはリザーバ、チャンバー、燃焼室のいずれかを接続してください。直列の流路の間には気体チャンバーを接続できます。", "en": "Connect each gas junction to a reservoir, chamber or combustor. Add a gas chamber between series flow devices."},
+  "server.gasIntakeLoop": {"ja": "吸気抵抗を迂回する配線や、圧力損失のない流路だけの閉路では流量を決定できません。吸気抵抗を流路に直列に接続してください。", "en": "Flow is indeterminate through a bypassed intake or a loop of ideal passages. Connect the intake in series with the flow path."},
   "server.gasConflict": {"ja": "気体の同じ接続点に複数の圧力境界または容積があります。間に絞りなどを追加してください。", "en": "Multiple gas pressures or volumes share one junction. Separate them with a flow device."},
   "server.gasFuelReverse": {"ja": "燃焼室からの燃料の逆流は扱えません。燃料供給圧と流量を確認してください。", "en": "Reverse fuel flow from a combustor is unsupported. Check supply pressure and flow."},
   "server.gasPositivePressure": {"ja": "気体の絶対圧力が 0 以下です。初期圧力、容積、計算刻みを確認してください。", "en": "Nonpositive absolute gas pressure. Check initial pressure, volume and time step."},
