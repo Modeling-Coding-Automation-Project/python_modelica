@@ -10,7 +10,7 @@ from .fet import fet_line, junction_line
 from .thyristor import anode_line, gate_line
 
 
-# Default on-state I-V data, simplified N-channel IGBT (IGBT.pdf, p. 17).
+# Default on-state I-V data for the N-channel IGBT.
 VCE = (0, 1.1, 1.3, 1.45, 1.75, 2.25, 2.7)
 IC = (0, 10, 50, 100, 200, 400, 600)
 _SLOPE = np.diff(IC) / np.diff(VCE)

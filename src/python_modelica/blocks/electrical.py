@@ -395,7 +395,7 @@ _INITIAL_LABELS = {
 # For constant sources the imposed branch variable is also a writable setpoint.
 WRITE_ALIASES = {"ConstantVoltage": "v", "ConstantCurrent": "i"}
 
-# Ordinary identifiers and reserved words from OpenModelica/OMParser/modelica.g4.
+# Ordinary identifiers and reserved words for block names.
 KEYWORDS = set("""
     algorithm and annotation block break class connect connector constant
     constrainedby der discrete each else elseif elsewhen encapsulated end

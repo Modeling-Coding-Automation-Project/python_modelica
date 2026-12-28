@@ -28,7 +28,7 @@ def simulate(path, data):
 
 
 def test_dc_motor_unit_step_with_free_shaft(tmp_path):
-    # OpenModelica/OMCompiler/Examples/dcmotor.mo: 0.2 w'' + 10 w' + w = 1, i = w'.
+    # The free shaft obeys 0.2 w'' + 10 w' + w = 1, with i = w'.
     data = json.loads((ROOT / "documents/guides/dc-motor.json").read_bytes())
     t, x = simulate(tmp_path, data)
     assert_allclose(t, np.linspace(0, 50, 50001))

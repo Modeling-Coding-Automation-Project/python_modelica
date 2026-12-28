@@ -236,7 +236,7 @@ def test_rk4_evaluates_the_sine_at_each_stage(tmp_path, source, load):
 
 
 @pytest.mark.parametrize("closed", [0, 1])
-def test_switch_uses_msl_resistance_or_conductance(tmp_path, closed):
+def test_switch_uses_on_resistance_and_off_conductance(tmp_path, closed):
     diagram = series("SW1", "R1")
     diagram["settings"] = {"time_step": 0.01, "end_time": 0, "solver": "euler"}
     switch = diagram["blocks"][2]["parameters"]

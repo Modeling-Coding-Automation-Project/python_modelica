@@ -15,8 +15,7 @@ def test_defaults_and_independent_settings():
     first.gas["components"][0]["cp"][0][1] = 555
     assert SimulationSettings().gas == defaults()
     gas = get_fluid(defaults())
-    # Reference values from Modelica.Media.IdealGases.Common.Functions.cp_T
-    # for the 75/15/10 mass blend of N2/O2/CO2.
+    # The default mass fractions are 75% N2, 15% O2 and 10% CO2.
     assert_allclose(gas.R, 280.47181936)
     assert_allclose([gas.cp(t) for t in (300, 900, 1200)], [1002.098, 1140.648, 1198.256], rtol=1e-6)
     assert_allclose(gas.h(1200)-gas.h(600), 682380.72, rtol=.001)

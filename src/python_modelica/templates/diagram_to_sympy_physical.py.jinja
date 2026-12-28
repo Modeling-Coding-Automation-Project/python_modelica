@@ -698,7 +698,7 @@ class {{ part.class_name }}:
         # Rotor inertia depends on absolute shaft acceleration, even on a moving mount.
         return self.J * sp.diff(self.flange.w, t), self.driveTorque + self.flange.tau
 {% elif part.model == "ZenerDiode" %}
-        # TI JADA026, equations (1) and (4). Tj is specified in kelvin.
+        # Tj is in kelvin. The reference temperature is 298.15 K.
         breakdown = self.VZ + self.SZ * (self.Tj - sp.Rational(29815, 100))
         return self.i, _ZenerCurrent(self.v, breakdown, self.IZ, self.ZZ, self.Goff, self.Vf, self.Ron)
 {% elif part.model == "Diode" %}

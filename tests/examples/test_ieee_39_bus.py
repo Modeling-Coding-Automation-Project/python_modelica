@@ -1,4 +1,4 @@
-"""PNNL's IEEE39bus_original_Modified_v34 operating point (60 Hz, 100 MVA base)."""
+"""IEEE 39-bus operating point at 60 Hz on a 100 MVA base."""
 
 from collections import defaultdict
 import json
@@ -12,7 +12,7 @@ from src.python_modelica.simulations.runner import run
 
 
 EXAMPLE = Path(__file__).parents[2] / "src/python_modelica/examples/ieee_39_bus.json"
-# Line-to-line RMS in volts from the rounded bus records, before solving.
+# Expected line-to-line RMS voltages in bus number order, in volts.
 VOLTAGES = [
     361332.3, 361794.6, 355363.8, 346238.55, 346700.85, 347504.7, 343833.9, 343499.25,
     354684.15, 350827.05, 349274.55, 153978.44, 349850.7, 348967.5, 350261.25,

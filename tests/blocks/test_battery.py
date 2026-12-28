@@ -7,8 +7,8 @@ import pytest
 from src.python_modelica.blocks.battery import coefficient, properties
 
 
-# Reference points from the unrounded 31 Ah calibration, including the
-# initial state of the demonstration and a point above room temperature.
+# Check the 31 Ah cell at the table boundaries, the example's initial
+# state and intermediate temperatures.
 @pytest.mark.parametrize("soc, temperature, expected", [
     (0, 278.15, (3.495875961, .009999981169, .0049994777, 9.915886619)),
     (.6168084, 293.15, (3.757732636, .007966577728, .001918547811, 29.60350797)),

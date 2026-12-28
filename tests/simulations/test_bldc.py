@@ -24,8 +24,8 @@ def simulate(tmp_path, data):
 
 @pytest.mark.parametrize("pairs, direction, offset", [(1, 1, 0), (4, -1, pi / 6)])
 def test_open_winding_trapezoids_over_one_mechanical_turn(tmp_path, pairs, direction, offset):
-    # ブラシレス DC モーター制御入門, pp. 5–9. The phase EMFs have 120°
-    # plateaus and 60° ramps. Rotating backwards reverses polarity as well.
+    # The phase EMFs have 120° plateaus and 60° ramps.
+    # Reversing rotation also reverses the polarity.
     data = circuit("BLDC1")
     speed = direction * 2 * pi / 0.24
     motor = data["blocks"][0]

@@ -52,7 +52,7 @@ def test_fighter_copies_and_assembles_local_parts_about_the_mass_center(tmp_path
         origin = attitude.inv().apply(np.subtract(body["position"], fuselage["position"]))
         positions[index] = origin
         if body["visible"]:
-            # The published model dimensions refer to undeflected surfaces.
+            # Measure the aircraft with the control surfaces in neutral.
             vertices.append(origin + load_mesh(folder / part["mesh"]).positions)
         p = part["parameters"]
         center = origin + relative.apply([p[f"r_CM_{a}"] for a in "xyz"])

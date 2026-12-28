@@ -191,7 +191,7 @@ function valueLabel(b: { type: Kind; parameters: Record<string, number> }) {
   return name === 'Vt' ? 'Vt = ' + amplitude : amplitude;
 }
 
-// Diagram coordinates follow Modelica (positive Y up, positive rotation counterclockwise).
+// Diagram coordinates have positive Y up and positive rotation counterclockwise.
 function rotate({ x, y }: Point, angle: number): Point {
   const i = angle / 90;
   return { x: [x, -y, -x, y][i], y: [y, x, -y, -x][i] };

@@ -174,7 +174,7 @@ $$
 - [機械式絞り弁](blocks/ThermalLiquid/Basic/TLMechanicalValve.md)では、弁棒の相対変位 $s$ と全閉ストローク $S$ から開度 $u=\min(1,\max(0,1-\mathcal{D}(s)/S))$ を求め、$q_A=-q_B=u\Delta p/R$ とします。弁棒にかかる液圧の力は釣り合い、$f=0$ です。
 - [液圧モーター](blocks/ThermalLiquid/Basic/TLHydraulicMotor.md)では、1 rad あたりの押しのけ容積 $d$、軸の相対角速度 $\omega$、内部漏れ係数 $C$ から $q_A=-q_B=d\omega+C\Delta p$ を求めます。軸からモーターに入るトルクは $\tau=-\mathcal{D}(d\Delta p)$ です。
 
-温度は、[Modelica.Fluid の端子](../../appendix/ModelicaStandardLibrary/Modelica/Fluid/Interfaces.mo)と[容積の熱収支](../../appendix/ModelicaStandardLibrary/Modelica/Fluid/Vessels.mo)に沿って流れの向きで決めます。[OpenModelica の actualStream の例](../../appendix/OpenModelica/testsuite/flattening/modelica/streams/ActualStreamMul1.mo)と同様に、流入時は上流から来る液体の温度、流出時は部品が送り出す液体の温度を使います。
+熱液体端子の温度は流れの向きで決まります。流入時は上流から来る液体の温度、流出時は部品が送り出す液体の温度を使います。
 
 [液体と濃度](../guides/thermal-liquid.md#液体の選択)を選ぶと、温度 $T$ における体積熱容量 $C_v(T)$ [J/(m³·K)] と、0 ℃ を基準にした単位体積あたりの顕熱 $E(T)$ [J/m³] を次のように求めます。$c_p$ は質量あたりの定圧比熱です。
 
@@ -217,7 +217,7 @@ $$
 
 [定質量チャンバー](blocks/TwoPhaseFluid/Volumes/TPChamber.md)は圧力一定の近似で $M\,dh/dt=H_A+H_B+\mathcal{D}(Q_{\mathrm{flow}})$ を積分し、圧力変化による仕事項 $V\,dp/dt$ を省きます。[気液分離タンク](blocks/TwoPhaseFluid/Volumes/TPReceiverAccumulator.md)は一定容積 $V$ で $dM/dt=\sum_i m_i$、$dU/dt=\sum_i H_i+\mathcal{D}(Q_{\mathrm{flow}})$ を積分し、$v(p,(U+pV)/M)=V/M$ を満たす圧力を二分法で求めます。熱流量 $Q_{\mathrm{flow}}$ は容器に入る向きが正です。$\mathcal{D}$ は熱端子で測った熱流量に[むだ時間と1次遅れ](#駆動信号のむだ時間と1次遅れ)を適用します。
 
-**飽和物性と乾き度**　[水](../../src/python_modelica/blocks/water.py)には IAPWS-IF97 の飽和表を、[冷媒](../../src/python_modelica/blocks/refrigerants.py)には CoolProp の流体定義から作成した[物性表](../../src/python_modelica/blocks/refrigerant_data/)を使います。圧力の対数に対して、水は線形補間、冷媒は近傍 4 点での 3 次ラグランジュ補間を行います。飽和温度、比エンタルピー、液体の比体積にはその値を、蒸気の比体積には対数値を使います。飽和液を $f$、飽和蒸気を $g$ と書くと、二相域 $h_f\le h\le h_g$ での乾き度、温度、比体積は次式になります。
+**飽和物性と乾き度**　[水](../../src/python_modelica/blocks/water.py)の飽和物性は圧力ごとの表で近似します。[冷媒](../../src/python_modelica/blocks/refrigerants.py)には CoolProp の流体定義から作成した[物性表](../../src/python_modelica/blocks/refrigerant_data/)を使います。圧力の対数に対して、水は線形補間、冷媒は近傍 4 点での 3 次ラグランジュ補間を行います。飽和温度、比エンタルピー、液体の比体積にはその値を、蒸気の比体積には対数値を使います。飽和液を $f$、飽和蒸気を $g$ と書くと、二相域 $h_f\le h\le h_g$ での乾き度、温度、比体積は次式になります。
 
 $$
 x=\frac{h-h_f}{h_g-h_f},\quad T=(1-x)T_f+xT_g,\quad
@@ -231,8 +231,6 @@ $$
 **単相の冷媒**　圧縮液と過熱蒸気には別々の表を使います。各圧力で飽和温度に近いほど細かく温度を刻み、比エンタルピーと比体積を記録しています。まず飽和物性と同じ方法で指定圧力の表を補間し、その中で指定した比エンタルピーに対して近傍 4 点から温度と比体積を 3 次ラグランジュ補間します。
 
 冷媒の物性表は三重点温度から、物性式の上限温度と 600 K のうち低い方までを収録しています。比エンタルピーは 0 J/kg 以上かつ指定圧力で表がカバーする範囲内とします。冷媒ごとの圧力・温度の範囲と既定値は [catalog.json](../../src/python_modelica/blocks/refrigerant_data/catalog.json) にあります。
-
-端子と容器の参考資料は[二相流体のモデル化](../../appendix/二相流体のモデル化.pdf)と [Receiver Accumulator](../../appendix/Receiver%20Accumulator.pdf)、水の飽和物性の参考実装は [Modelica.Media.Water.IF97_Utilities](../../appendix/ModelicaStandardLibrary/Modelica/Media/Water/IF97_Utilities.mo) です。
 
 ### 機械端子
 
@@ -541,7 +539,7 @@ $$
 
 ### ツェナーダイオード
 
-Texas Instruments『ツェナー ダイオードの概要』（`appendix/jada026.pdf`、図 2-3、式 1・4）を参考にした静特性モデルです。アノード `p` とカソード `n` の電位差を $v=p.v-n.v$、アノードから流れ込む電流を $i$ とします。[定電圧回路](../guides/editor.md#ツェナーダイオードで電圧を安定させる)のように逆方向で使うと、降伏時の電圧と電流は負になります。
+ツェナーダイオードの静特性を 3 区間の直線で近似します。アノード `p` とカソード `n` の電位差を $v=p.v-n.v$、アノードから流れ込む電流を $i$ とします。[定電圧回路](../guides/editor.md#ツェナーダイオードで電圧を安定させる)のように逆方向で使うと、降伏時の電圧と電流は負になります。
 
 公称ツェナー電圧 $V_Z$ は 25 ℃ で逆方向に試験電流 $I_Z$ を流したときの電圧の大きさです。接合温度 $T_j$ [K] と温度係数 $S_Z$ [V/K] で補正した値を $B$、漏れ電流の直線と降伏時の直線が交わる逆電圧の大きさを $V_k$ とします。
 
@@ -561,7 +559,7 @@ $$
 
 降伏領域ではツェナーインピーダンス $Z_Z$ に従って逆電流の増加分 $\Delta I$ に対し逆電圧が $Z_Z\Delta I$ 増えます。例えば既定値では 5 mA で 15 V、10 mA で 15.05 V です。
 
-[既定値](diagram-format.md#電気--半導体とコンバータ)のうち、15 V、5 mA、温度係数 13 mV/K は同資料 6.1.1 節の BZX84WC15V の例に基づきます。`ZZ`、`Goff`、`Vf`、`Ron` はシミュレーション用の設定例です。接合容量と過電力による破壊は扱いません。[熱出力ツェナーダイオード](../guides/thermal.md#電気部品の発熱を熱回路に渡す)の熱端子温度は `Tj` に自動反映されません。
+[既定値](diagram-format.md#電気--半導体とコンバータ)は公称ツェナー電圧 15 V、試験電流 5 mA、温度係数 13 mV/K です。`ZZ`、`Goff`、`Vf`、`Ron` はシミュレーション用の設定例です。接合容量と過電力による破壊は扱いません。[熱出力ツェナーダイオード](../guides/thermal.md#電気部品の発熱を熱回路に渡す)の熱端子温度は `Tj` に自動反映されません。
 
 ### 三相交流の負荷と送電路
 
@@ -645,7 +643,7 @@ $$
 
 ### コンパレータ
 
-[Modelica Standard Library 3.2.3 の Comparator 例](https://github.com/modelica/ModelicaStandardLibrary/blob/v3.2.3/Modelica/Electrical/Analog/Examples/OpAmps.mo#L482-L546)の入力波形、分圧、出力の切り替えを、1つのブロックの式で表します。入力端子 `p` の電流は 0 A です。入力電圧 `vIn` が基準電圧 `Vref` に等しいときは、負側電源電圧 `Vns` を出力します。
+入力波形、分圧、出力の切り替えを 1 つのブロックで表します。入力端子 `p` の電流は 0 A です。入力電圧 `vIn` が基準電圧 `Vref` に等しいときは、負側電源電圧 `Vns` を出力します。
 
 電源電圧と基準電圧は $V_{\mathrm{ns}} < V_{\mathrm{ps}}$、$V_{\mathrm{ns}} \le V_{\mathrm{ref}} \le V_{\mathrm{ps}}$ を満たすように選びます。可変抵抗の全抵抗値を $R>0$、正側と負側の抵抗値をそれぞれ $R_1$、$R_2$ とすると、分圧比 $k$ と分圧電流 `iDivider` は次の式で決まります。
 
@@ -702,7 +700,7 @@ $I_{\mathrm{on}}$ は次の特性表を区間ごとに直線で補間した値�
 
 ### サイリスタ
 
-`Modelica.Electrical.Analog.Semiconductors.Thyristor` を参考にした[3 端子の電気モデル](../../src/python_modelica/blocks/thyristor.py)です。順方向電圧をかけてゲートに十分な電流を流すと点弧します。その後ゲート電流を 0 A に戻しても、アノード電流 $i$ が保持電流 $I_H$ を上回る間は導通を続けます。内部制御電圧 $u$（`vControl`）を状態変数とし、点弧・消弧時の過渡応答を表します。電圧の急変による誤点弧は扱いません。
+アノード、カソード、ゲートを持つ[3 端子の電気モデル](../../src/python_modelica/blocks/thyristor.py)です。順方向電圧をかけてゲートに十分な電流を流すと点弧します。その後ゲート電流を 0 A に戻しても、アノード電流 $i$ が保持電流 $I_H$ を上回る間は導通を続けます。内部制御電圧 $u$（`vControl`）を状態変数とし、点弧・消弧時の過渡応答を表します。電圧の急変による誤点弧は扱いません。
 
 ゲート電流 $i_{GK}$ は、ゲート・カソード間電圧 $v_{GK}$ に対して折れ点 $v_{\mathrm{ref}}$ で傾きが変わります。
 
@@ -793,7 +791,7 @@ $\omega_R$ は軸の絶対角速度、$\tau$ は外部から軸に加わるト�
 
 計算には [PMSM](#pmsm) と同じ振幅保存形の $\alpha,\beta,0$ 変換を使います。中性点が浮いた Y 結線では零相電流 $i_0=0$ ですが、台形波には零相成分があるため、零相電圧 $v_0=(e_a+e_b+e_c)/3$ は時間とともに変わります。全相を開放すると各巻線の電流は 0 になり、巻線電圧は逆起電力と一致します。
 
-MathWorks『ブラシレス DC モーター制御入門』（`appendix/ブラシレス DC モーター制御入門.pdf`）の 5 ページを逆起電力の波形、9・13 ページを [6 ステップの通電切り替え](../guides/controller.md#bldc-速度制御)の参考にしています。
+BLDC 速度制御の例では、[6 ステップの通電切り替え](../guides/controller.md#bldc-速度制御)でモーターを駆動します。
 
 ### 誘導電動機
 
@@ -822,8 +820,6 @@ $\tau$ は外部から軸に加わるトルクです。ケースには電磁ト�
 
 平衡三相の正弦波で定常運転するとき、電源周波数 $f>0$ に対する同期回転数は $60f/N$ [rpm]、すべりは $s=(2\pi f-N\omega)/(2\pi f)$ です。回転子枝のインピーダンスは $R_r/s+j2\pi f L_{\ell r}$ に相当します。過渡計算では上記の微分方程式を使うため、同期速度でもすべりによる除算は生じません。
 
-参考資料は [『誘導電動機の可変速制御に関する基礎実験』第 2 章・第 8 章](../../appendix/A3.pdf) と [『誘導電動機の等価回路・V/F制御・ベクトル制御を解説』](../../appendix/誘導電動機の等価回路・VF制御・ベクトル制御を解説.pdf) です。
-
 ### ステッピング モーター
 
 [2 相バイポーラ型](../guides/editor.md#ステッピング-モーターを回す)の永久磁石ステッピングモーターです。ケース `C` に対する軸 `R` の相対角度を $\phi$、相対角速度を $\omega$ とします。基本ステップ角 $\alpha$（`stepAngle`）だけ軸が回ると、電気角 $\theta$ は $\pi/2$ 進みます。A 相と B 相の逆起電力をそれぞれ $e_a,e_b$ とします。
@@ -845,8 +841,6 @@ J\dot\omega_R &= T_e - B\omega + \tau.
 $$
 
 $\omega_R$ は軸の絶対角速度、$\tau$ は外部から軸に加わるトルクです。例えば A 相を正方向に励磁して軸が $\phi=0$ で静止しているときに B 相の正方向へ励磁を切り替えると、正のトルクが発生します。無負荷で B 相の励磁を保つと、軸は $\phi=\alpha$ に近づきます。軸の運動は慣性モーメント $J$ と粘性減衰係数 $B$ を含む運動方程式で決まるため、負荷や励磁の切り替え周期によっては[指令したステップ数](../guides/controller.md#ステッピングモーターの制御)に追従できないことがあります。
-
-巻線の構成と励磁方法はミネベアミツミの資料（`appendix/ステッピングモータとは.pdf`）、位置と速度の指令例は MathWorks の資料（`appendix/制御付きステッピングモータ.pdf`）を参考にしています。
 
 ### DCモータ
 

@@ -13,8 +13,7 @@ from ..i18n import tr
 from ..validation import check_fields, check_number
 
 
-# NASA Glenn coefficients evaluated using Modelica.Media.IdealGases.Common
-# SingleGasesData and Functions.cp_T. No Modelica runtime is required.
+# Temperatures [K] shared by the component heat capacity tables [J/(kg·K)].
 _T = (200, 250, 300, 400, 500, 600, 700, 800, 900, 1000, 1200, 1400, 1600, 1800, 2000, 2250, 2500, 2750, 3000)
 _COMPONENTS = (
     ("N2", .75, 296.804743,

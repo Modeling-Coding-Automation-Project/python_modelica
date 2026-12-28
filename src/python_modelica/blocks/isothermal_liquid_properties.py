@@ -21,8 +21,8 @@ _COMMON = dict(bulk_model="constant", bulk_gain=6, atmospheric_pressure=101325,
 
 
 def _options():
-    yield dict(id="Water", source="Simscape IL", temperature=False, defaults=_COMMON)
-    yield dict(id="HydraulicOil", source="OpenHydraulics GenericOil", temperature=True,
+    yield dict(id="Water", source="", temperature=False, defaults=_COMMON)
+    yield dict(id="HydraulicOil", source="", temperature=True,
                defaults=dict(_COMMON, temperature=293.15))
     for info in thermal_liquid_properties.fluid_options():
         if info["id"] == "ConstantWater":
@@ -50,7 +50,7 @@ def _reference(name, values):
         return data["density"], data["bulk_modulus"], data["kinematic_viscosity"], None, None
     t = values["temperature"]
     if name == "HydraulicOil":
-        # OpenHydraulics.Fluids.GenericOil, Tait density and Walther viscosity.
+        # Tait density and Walther viscosity.
         low, high = 253.15, 373.15
         if not low <= t <= high:
             raise ValueError(tr("server.thermalLiquidTemperature", fluid=name, temperature=t,

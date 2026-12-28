@@ -41,7 +41,7 @@ function mixture(prefix: string, preset: LiquidPreset, fraction?: number, basis 
 function sourceNote(preset: LiquidPreset, basis?: string) {
   const source = basis === 'volume' ? preset.volumeSource! : preset.source;
   if (!source) return '';
-  const prefix = ['JetA', 'HydraulicOil'].includes(preset.id) || source === 'Simscape IL' ? '' : 'CoolProp · ';
+  const prefix = preset.id === 'JetA' ? '' : 'CoolProp · ';
   return `<p class="initial-note">${prefix}${escape(source)}
     ${preset.id === 'JetA' ? '<br>' + caption('editor.liquid.jetASupplement') : ''}
     ${preset.id === 'Glycerol' ? '<br>' + caption('editor.liquid.extrapolation') : ''}</p>`;

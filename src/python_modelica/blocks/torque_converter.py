@@ -14,7 +14,6 @@ _RPM = 30 / math.pi
 
 
 def parameters():
-    # Simscape Driveline, Torque Converter, Two-mode characteristics (pp. 5–6).
     return (
         ("speedRatioTable", "", [0, .5, .6, .7, .8, .87, .92, .94, .96, .97, 1], "converterTable"),
         ("torqueRatioTable", "", [2.232, 1.5462, 1.4058, 1.2746, 1.1528, 1.0732, 1.0192, 1, 1, 1, 1],

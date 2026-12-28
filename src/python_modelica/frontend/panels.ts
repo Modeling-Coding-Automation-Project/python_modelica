@@ -114,8 +114,7 @@ function initLibrary(view: Canvas) {
   const groups = new Map<string, ReturnType<typeof addCategory>>();
   const collapsed = new Set<string>();
   const searchCollapsed = new Set<string>();
-  // The catalog follows MSL package.order. Omit the outer Modelica package
-  // and the final class name when building the expandable package hierarchy.
+  // Omit the root package and final class name when building the category tree.
   const entries = config.catalog.map(({ type, prefix, modelicaClass }) => {
     const categories = modelicaClass.split('.').slice(1, -1);
     const names = categories.flatMap(name => {

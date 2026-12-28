@@ -20,7 +20,9 @@ def test_isothermal_presets_pressure_preview_and_custom_properties(page):
     assert headings[headings.index("熱液体") - 1] == "等温液体"
     fluid = page.get_by_label("使用する液体")
     preview = page.locator("#isothermal-properties")
+    source = page.locator(".liquid-preview:has(#isothermal-properties) .initial-note")
     expect(fluid).to_have_value("Water")
+    expect(source).to_have_count(0)
     expect(fluid.locator('option[value=""]')).to_have_count(0)
     expect(setting(page, "air_fraction")).to_have_value("0.005")
     density = preview.locator("[data-property=density]")
@@ -36,6 +38,7 @@ def test_isothermal_presets_pressure_preview_and_custom_properties(page):
     enter(page.locator("#isothermal-pressure"), 1101325)
     expect(bulk).to_contain_text("2.1851e+9")
     fluid.select_option("HydraulicOil")
+    expect(source).to_have_count(0)
     expect(preview).to_contain_text("253.15 – 373.15 K")
     enter(setting(page, "temperature"), 313.15)
     expect(preview.locator("dd")).to_have_count(6)
@@ -48,6 +51,7 @@ def test_isothermal_presets_pressure_preview_and_custom_properties(page):
     expect(preview.locator("[data-property=kinematic_viscosity]")).to_contain_text("4.0000e-5")
     for name in ["JetA", "Glycerol", "Seawater", "SAE5W30", "Diesel", "WaterTemperature", "PropyleneGlycol"]:
         fluid.select_option(name)
+        expect(source).to_contain_text("FuelLib" if name == "JetA" else "CoolProp")
         expect(preview.locator("dd")).to_have_count(6)
         expect(setting(page, "density")).to_have_count(0)
     expect(page.get_by_label("液体の種類")).to_have_value("ConstantWater")
