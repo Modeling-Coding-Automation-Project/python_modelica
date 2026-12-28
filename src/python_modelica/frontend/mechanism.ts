@@ -1,5 +1,6 @@
 import { onLanguageChange, t } from './i18n.js';
 import { drawMarkers } from './mechanism-markers.js';
+import { drawNavball } from './mechanism-navball.js';
 import { PartsPane } from './mechanism-parts.js';
 import { Playback, PlaybackChanged } from './mechanism-playback.js';
 import { compass, renderer } from './mechanism-render.js';
@@ -24,6 +25,7 @@ const follow = $<HTMLButtonElement>('#follow');
 const followPosition = $<HTMLButtonElement>('#follow-position');
 const grid = $('#grid');
 const highlight = $('#highlight');
+const navball = $<HTMLButtonElement>('#toggle-navball');
 const proxies = $('#proxies');
 const camera = new Camera();
 const keys = new Set<string>();
@@ -54,6 +56,7 @@ function paint() {
   drawMarkers(markers, camera, frames.filter(item => parts.checked.has(item.name)), parts.active, triad.canvas,
     showOutline);
   compass(triad, camera);
+  drawNavball(pressed(navball) ? partPose(parts.active) : undefined);
 }
 onThemeChange(paint);
 
@@ -63,7 +66,7 @@ function updateSelection() {
   const active = Boolean(following);
   if (active || !parts.active) set(follow, false);
   set(followPosition, active);
-  focusBody.disabled = follow.disabled = followPosition.disabled = !parts.active;
+  navball.disabled = focusBody.disabled = follow.disabled = followPosition.disabled = !parts.active;
   $('#following strong').textContent = following?.name ?? '';
   $('#following').hidden = $('#follow-hint').hidden = !active;
   $('#navigation-hint').hidden = active;
@@ -202,7 +205,7 @@ followPosition.onclick = () => {
   camera.following = item && { name: item.name, anchor: anchor(item) };
   updateSelection();
 };
-for (const toggle of [grid, highlight, proxies]) {
+for (const toggle of [grid, highlight, proxies, navball]) {
   toggle.onclick = () => { set(toggle, !pressed(toggle)); paint(); };
 }
 

@@ -685,7 +685,7 @@ def test_fighter_opens_with_fixed_and_hinged_wings_and_a_tracking_camera(page, s
     file_command(page, "open")
     page.locator("#folders button", has_text="fighter").click()
     page.click("#submit")
-    expect(page.locator("[data-setting=end_time]")).to_have_value("70")
+    expect(page.locator("[data-setting=end_time]")).to_have_value("171")
     for name in ("NozzleYaw", "NozzlePitch"):
         expect(page.locator(f"#drawing [data-id={name}] [data-signal=phi]")).to_have_count(1)
         expect(page.locator(f"#drawing [data-id={name}Drive] [data-signal=w0]")).to_have_count(1)

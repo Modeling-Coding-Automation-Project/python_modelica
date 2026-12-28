@@ -64,10 +64,16 @@ def check_control_surfaces(diagram, t, y, vector, attitude):
         assert leading.min() >= 0
         assert leading[t == 6].item() > np.deg2rad(3) and flap[t == 6].item() < 0
     left, right = angles["Flaperon", "L"], angles["Flaperon", "R"]
-    assert left[t == 34].item() > 0 > right[t == 34].item()
-    assert right[t == 59].item() > 0 > left[t == 59].item()
+    assert left[t == 93].item() > 0 > right[t == 93].item()
+    assert right[t == 118].item() > 0 > left[t == 118].item()
     lift_difference = y["Geometry.Flaperon_L_Aero_lift"] - y["Geometry.Flaperon_R_Aero_lift"]
-    assert lift_difference[t == 34].item() < 0 < lift_difference[t == 59].item()
+    assert lift_difference[t == 93].item() < 0 < lift_difference[t == 118].item()
+
+    # During the descending roll, the nozzle takes over pitch control so
+    # the stabilators can work differentially alongside the flaperons.
+    spin = (t >= 48) & (t <= 56)
+    assert np.all(angles["Stabilator", "L"][spin] < np.deg2rad(-4))
+    assert np.all(angles["Stabilator", "R"][spin] > np.deg2rad(4))
 
 
 def check_display_sequence(t, y, vector, attitude):
@@ -82,31 +88,45 @@ def check_display_sequence(t, y, vector, attitude):
     assert_allclose(y["Airframe_z"][t <= 3], 600, atol=1e-6)
     assert np.min(y["Airframe_z"]) > 0
 
-    # A full vertical loop in the initial XZ plane, without a descending
-    # axial roll. Unwrap the nose direction through both vertical attitudes.
-    loop = (t >= 3) & (t <= 29.5)
-    pitch = np.rad2deg(np.unwrap(np.arctan2(axes[loop, 2, 0], axes[loop, 0, 0])))
-    assert_allclose(pitch[-1] - pitch[0], 360, atol=.5)
-    assert_allclose(axes[loop, :, 1] - [0, 1, 0], 0, atol=1e-6)
-    assert np.max(np.rad2deg(y["Left_alpha"][loop])) > 30
+    # The aircraft climbs and pitches through inverted flight at high
+    # incidence. Compute incidence and sideslip at the airframe origin.
+    u, v, w = attitude.inv().apply(velocity).T
+    assert np.all(u > 0)
+    alpha = np.rad2deg(np.arctan2(-w, u))
+    beta = np.rad2deg(np.arcsin(v / np.linalg.norm(velocity, axis=1)))
+    loop = (t >= 3) & (t < 43.5)
+    assert alpha[loop].max() > 45
     assert elevation[loop].max() > 89 and elevation[loop].min() < -89
     assert axes[loop, 2, 2].min() < -.99
     assert y["Airframe_vz"][loop].min() < 0 < y["Airframe_vz"][loop].max()
-    assert np.all(attitude.inv().apply(velocity)[:, 0] > 0)
 
-    # The nose and the direction of travel both turn through one circle.
-    # There is no second reversal after levelling the wings.
-    turn = (t >= 31) & (t <= 63)
-    yaw = np.rad2deg(np.unwrap(heading[turn]))
-    assert_allclose(yaw[[0, -1]], [0, 360], atol=.5)
-    steep = bank[(t >= 38) & (t <= 56)]
+    # The axial rate remains well defined in a vertical dive. Integrate
+    # it to distinguish a full 405° roll from the same final pose at 45°.
+    roll = (t >= 43.5) & (t <= 58.6)
+    p = np.rad2deg(attitude.inv().apply(vector("Airframe_w"))[:, 0])
+    assert np.all(elevation[roll] < -89)
+    assert np.all(velocity[roll, 2] < 0)
+    assert np.max(np.abs(alpha[roll])) < 3 and np.max(np.abs(beta[roll])) < 3
+    assert_allclose(np.trapezoid(p[roll], t[roll]), 405, atol=.5)
+    assert abs(p[roll][-1]) < 1
+
+    # Check the nose and the velocity separately for both manoeuvres.
+    course = np.arctan2(velocity[:, 1], velocity[:, 0])
+    turn = (t >= 90) & (t <= 122)
+    pivot = (t >= 131) & (t <= 147)
+    for angle in (heading, course):
+        circle = np.rad2deg(np.unwrap(angle[turn]))
+        reversal = np.rad2deg(np.unwrap(angle[pivot]))
+        assert_allclose(circle[[0, -1]], [-45, 315], atol=1)
+        assert_allclose(reversal[[0, -1]], [-45, 135], atol=1)
+    steep = bank[(t >= 97) & (t <= 115)]
     assert np.all((steep < -75) & (steep > -80))
-    course = np.unwrap(np.arctan2(velocity[turn, 1], velocity[turn, 0]))
-    assert_allclose(np.rad2deg(course[-1] - course[0]), 360, atol=1)
-    assert_allclose(np.rad2deg(heading[t >= 63]), 0, atol=.5)
-    assert_allclose(bank[t >= 63], 0, atol=.5)
-    assert_allclose(elevation[t >= 63], elevation[0], atol=.1)
-    assert_allclose(velocity[-1], [125, 0, 0], atol=.5)
+    assert alpha[pivot].max() > 45 and np.max(np.abs(beta[pivot])) < 5
+    assert elevation[pivot].max() > 70
+    assert np.rad2deg((heading - course)[t == 137]).item() > 70
+    assert_allclose(bank[-1], 0, atol=.5)
+    assert_allclose(elevation[-1], elevation[0], atol=.1)
+    assert_allclose(velocity[-1], 125 * np.array([-1, 1, 0]) / np.sqrt(2), atol=.5)
 
 
 def check_vectored_thrust(blocks, t, y, vector, attitude):
@@ -133,7 +153,7 @@ def check_vectored_thrust(blocks, t, y, vector, attitude):
     assert_allclose(vector("Jet_f"), world, atol=1e-8)
     moments = np.cross(offset, local)
     assert_allclose(moments[:, 0], 0, atol=1e-6)
-    assert np.abs(pitch[t <= 29.5]).max() > np.deg2rad(10)
+    assert np.abs(pitch[t <= 43.5]).max() > np.deg2rad(10)
     assert yaw.min() < np.deg2rad(-1) and yaw.max() > np.deg2rad(1)
     assert np.all(moments[:, 1:].min(axis=0) < -5000)
     assert np.all(moments[:, 1:].max(axis=0) > 5000)
@@ -149,7 +169,7 @@ def check_vectored_thrust(blocks, t, y, vector, attitude):
     assert_allclose(y["Jet_f"], thrust)
 
 
-def test_fighter_flies_vertical_loop_and_banked_turn_with_one_moving_nozzle(tmp_path):
+def test_fighter_flies_loop_roll_banked_turn_and_j_turn_with_one_nozzle(tmp_path):
     diagram = _load_example("fighter")
     assert diagram["settings"]["simulation_mode"] == "cpp"
     blocks = {b["name"]: b for b in diagram["blocks"]}
@@ -168,7 +188,7 @@ def test_fighter_flies_vertical_loop_and_banked_turn_with_one_moving_nozzle(tmp_
     ProjectStore(tmp_path).create("", "flight", diagram)
     result = runner.run(tmp_path / "flight")
     t, y = result.time, result.variables
-    assert_allclose(t, np.linspace(0, 70, 3501), atol=1e-12)
+    assert_allclose(t, np.linspace(0, 171, 8551), atol=1e-12)
     assert all(np.isfinite(signal).all() for signal in y.values())
 
     def vector(prefix, keys="xyz"):

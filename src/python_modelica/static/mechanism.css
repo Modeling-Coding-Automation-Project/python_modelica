@@ -24,9 +24,9 @@ main { grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) }
 .view-directions button { min-height: 32px; font-weight: 650; padding: 0 8px }
 .view-directions button + button { border-left: 1px solid var(--edge); border-top-left-radius: 0; border-bottom-left-radius: 0 }
 .view-directions button:not(:last-child) { border-top-right-radius: 0; border-bottom-right-radius: 0 }
-#look-x, #look-negative-x { color: light-dark(#bd3138, #ff858a) }
-#look-y, #look-negative-y { color: light-dark(#03804b, #67dfac) }
-#look-z, #look-negative-z { color: light-dark(#2d63d8, var(--accent)) }
+#look-x, #look-negative-x, .nav-components > :nth-child(1) b { color: light-dark(#bd3138, #ff858a) }
+#look-y, #look-negative-y, .nav-components > :nth-child(2) b { color: light-dark(#03804b, #67dfac) }
+#look-z, #look-negative-z, .nav-components > :nth-child(3) b { color: light-dark(#2d63d8, var(--accent)) }
 .toolbar button[aria-pressed=true], #toggle-parts[aria-expanded=true] { color: var(--blue); background: var(--soft) }
 
 #parts {
@@ -83,7 +83,7 @@ button.part-name:hover:not(:disabled) { background: none }
 .dimensions { margin-left: auto; max-width: 65%; text-align: right; overflow-wrap: anywhere; font-size: 11px }
 
 #stage {
-  grid-area: 2 / 2; min-width: 0; min-height: 0; position: relative;
+  grid-area: 2 / 2; min-width: 0; min-height: 0; position: relative; container-type: size;
   background: linear-gradient(light-dark(#e7eff8, #0e1522), light-dark(#f7faff, #192537) 54%, light-dark(#eaf1fa, var(--canvas)));
 }
 #viewport { display: block; width: 100%; height: 100%; outline: 0; touch-action: none; cursor: grab }
@@ -91,13 +91,39 @@ button.part-name:hover:not(:disabled) { background: none }
 #viewport:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px }
 #joint-markers { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
 #compass { position: absolute; width: 104px; height: 104px; right: 15px; bottom: 14px; pointer-events: none }
+#instruments {
+  pointer-events: none; position: absolute; left: 14px; top: 14px; max-width: calc(100% - 100px);
+  display: flex; flex-direction: column; align-items: start; gap: 8px;
+}
+#navball {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px 12px;
+  width: clamp(242px, min(34cqw, 49cqh), 326px); max-width: 100%; padding: 10px 12px;
+  border: 1px solid var(--edge); border-radius: 12px; box-shadow: 0 3px 14px #132e5014;
+  background: light-dark(#ffffffed, #121e30ed); color: var(--control);
+  font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.nav-summary, .nav-components, .nav-angle { display: flex; align-items: baseline; justify-content: space-between }
+.nav-summary, .nav-components { grid-column: span 2; gap: 6px }
+#nav-part { overflow: hidden; text-overflow: ellipsis; color: var(--ink); font-size: 1.18em }
+#nav-speed { font-size: 1.4em; color: var(--blue); margin: 0 .12em }
+.nav-components { border-bottom: 1px solid var(--edge); padding-bottom: 6px }
+.nav-dial canvas { width: 100%; display: block; margin: 3px auto 5px }
+.nav-title { text-align: center; font-weight: 650 }
+.nav-angle { margin: 0 3px; line-height: 1.55 }
+.nav-angle b { color: var(--ink); font-weight: 600 }
+@container (width < 820px) or (height < 540px) {
+  #instruments { left: 7px; top: 7px; gap: 4px; max-width: calc(100% - 88px) }
+  #navball { padding: 6px 8px; gap: 3px 8px; font-size: 11px }
+  .nav-angle { margin: 0 }
+  .nav-dial canvas { max-height: max(64px, calc(100cqh - 195px)); object-fit: contain }
+}
 #following {
-  pointer-events: none; position: absolute; left: 14px; top: 14px; padding: 6px 10px;
-  max-width: calc(100% - 100px); overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+  padding: 6px 10px;
+  max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   color: var(--blue); font-size: 12px; border-radius: 7px; background: light-dark(#ffffffef, var(--surface)); border: 1px solid light-dark(#cfddff, var(--line));
 }
 #following strong { margin-left: 5px; color: light-dark(#20385e, var(--ink)) }
-#stage:has(#warning:not([hidden])) #following { display: none }
+#stage:has(#warning:not([hidden])) #instruments { display: none }
 #warning {
   pointer-events: none; position: absolute; left: 20px; top: 16px; padding: 11px 15px;
   color: light-dark(#854004, #ffd99d); font-size: 12px; max-width: 90%;

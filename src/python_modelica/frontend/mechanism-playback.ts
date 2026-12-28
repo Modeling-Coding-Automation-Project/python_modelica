@@ -4,21 +4,26 @@ export class PlaybackChanged extends Error {}
 
 const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
-// Each row contains time, seven values per body/joint/source and the XYZ
-// vector of each source. Keep complete chunks until this revision is ready.
+// Each row contains time, seven values per body/joint/source, each source's
+// XYZ vector and, when requested, XYZ velocity in the same order as poses.
 export class Playback {
   private readonly chunks = new Map<number, Float64Array>();
   private readonly width: number;
+  private readonly velocity: boolean;
   private count = 0;
   private chunkSize = 0;
 
   constructor(private readonly scene: Scene) {
-    this.width = 1 + 7 * (scene.bodies.length + (scene.joints?.length ?? 0)) + 10 * (scene.sources?.length ?? 0);
+    const sources = scene.sources?.length ?? 0;
+    const parts = scene.bodies.length + (scene.joints?.length ?? 0) + sources;
+    this.velocity = scene.bodies[0]?.velocity !== undefined;
+    this.width = 1 + (this.velocity ? 10 : 7) * parts + 3 * sources;
   }
 
   private async read(offset: number, signal: AbortSignal) {
     const { path, revision } = this.scene;
     const query = new URLSearchParams({ path, revision, offset: String(offset) });
+    if (this.velocity) query.set('velocity', '1');
     for (let attempt = 0; ; attempt++) {
       try {
         const response = await fetch('/api/mechanism/playback?' + query, { signal });
@@ -65,6 +70,7 @@ export class Playback {
     const time: number[] = [];
     const poses = Array.from({ length: bodies + joints + sources }, (): number[] => []);
     const sourceVectors = Array.from({ length: sources }, (): number[] => []);
+    const velocities = this.velocity ? poses.map((): number[] => []) : [];
     for (let offset = 0; offset < this.count; offset += this.chunkSize) {
       const values = this.chunks.get(offset)!;
       for (let i = 0; i < values.length;) {
@@ -73,9 +79,10 @@ export class Playback {
           for (let j = 0; j < 7; j++) pose.push(values[i++]);
         }
         for (const vector of sourceVectors) vector.push(values[i++], values[i++], values[i++]);
+        for (const velocity of velocities) velocity.push(values[i++], values[i++], values[i++]);
       }
     }
     return { time, frames: poses.slice(0, bodies), jointFrames: poses.slice(bodies, bodies + joints),
-      sourceFrames: poses.slice(bodies + joints), sourceVectors };
+      sourceFrames: poses.slice(bodies + joints), sourceVectors, velocities };
   }
 }

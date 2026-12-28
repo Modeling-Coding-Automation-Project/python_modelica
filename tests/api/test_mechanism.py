@@ -54,6 +54,43 @@ def test_preview_and_versioned_playback_chunks(tmp_path):
     assert client.get(preview_url).json == before
 
 
+@pytest.mark.parametrize("samples", [1, 2, 4])
+def test_velocity_playback_prefers_world_signals_and_handles_pose_only_logs(tmp_path, samples):
+    data = circuit("Body1", "WorldForce1", wires=[("Body1.frame_a", "WorldForce1.frame_b")])
+    data["blocks"][0]["initial"] = dict(vx=4, vy=-3, vz=2)
+    store = ProjectStore(tmp_path)
+    store.create("", "motion", data)
+    client = create_mechanism_app(store, build=False).test_client()
+    api = "/api/mechanism?path=motion&velocity=1"
+    preview = client.get(api).json
+    assert preview["bodies"][0]["velocity"] == preview["sources"][0]["velocity"] == [4, -3, 2]
+    time = np.array([0., .25, .7, 1.])[:samples]
+    zeros = np.zeros_like(time)
+    file = tmp_path / "motion/result.npz"
+    poses = dict(time=time, Body1_x=time**2, Body1_y=-time, Body1_z=zeros,
+                 Body1_qw=np.ones_like(time), Body1_qx=zeros, Body1_qy=zeros, Body1_qz=zeros)
+    np.savez(file, **poses)
+    scene = client.get(api).json
+    # Use the initial velocity for a singleton, a secant for two samples and
+    # a quadratic on an irregular grid, including the first and last samples.
+    expected = np.column_stack([2 * time, -np.ones_like(time), zeros])
+    if samples == 1:
+        expected[0] = [4, -3, 2]
+    elif samples == 2:
+        expected[:, 0] = .25
+    assert_allclose(scene["velocities"], [expected.ravel()] * 2, atol=1e-14)
+
+    # Logged velocities are independent of the displayed trajectory's slope.
+    np.savez(file, **poses, Body1_vx=4+time, Body1_vy=-3-time, Body1_vz=2-time)
+    scene = client.get(api).json
+    expected = np.column_stack([4+time, -3-time, 2-time])
+    assert_allclose(scene["velocities"], [expected.ravel()] * 2)
+    raw = client.get("/api/mechanism/playback", query_string=dict(
+        path="motion", revision=scene["revision"], offset=0, velocity=1))
+    rows = np.frombuffer(raw.data, dtype="<f8").reshape(samples, 24)
+    assert_allclose(rows[:, -6:], np.column_stack([expected, expected]))
+
+
 def test_camera_is_independent_of_model_revision_and_results(tmp_path):
     store = ProjectStore(tmp_path)
     saved = store.create("", "view", circuit("Body1"))
@@ -232,6 +269,7 @@ def test_interface_preview_uses_drive_coordinate_and_matches_playback(tmp_path):
     assert preview["joints"][0]["type"] == "TranslationalMultibodyInterface"
     assert_allclose(preview["joints"][0]["position"], [.4, 0, 0])
     assert_allclose(preview["bodies"][0]["position"], [.4, 0, 0])
+    assert preview["joints"][0]["velocity"] == preview["bodies"][0]["velocity"] == [1, 0, 0]
     runner.run(tmp_path / "guided")
     scene = client.get("/api/mechanism").json
     track = np.array(scene["jointFrames"][0]).reshape((-1, 7))
@@ -320,7 +358,9 @@ def test_force_and_torque_share_a_rotating_offset_without_rotating_the_loads(tmp
     for source in preview["sources"]:
         assert_allclose(source["position"], [3, .5, 4])
         assert_allclose(source["quaternion"], np.array([1, 0, 0, 1]) / np.sqrt(2))
-    angles = runner.run(tmp_path / "loads").variables["Revolute1_phi"]
+        assert_allclose(source["velocity"], [-1, 0, 0], atol=1e-14)
+    variables = runner.run(tmp_path / "loads").variables
+    angles = variables["Revolute1_phi"]
     scene = client.get("/api/mechanism").json
     assert scene["sources"] == preview["sources"]
     assert scene["sourceVectors"] == [[], []]
@@ -336,6 +376,14 @@ def test_force_and_torque_share_a_rotating_offset_without_rotating_the_loads(tmp
     vectors = np.tile([2, 0, 0, 0, -1, 0], (len(angles), 1))
     expected = np.column_stack([scene["time"], *(np.reshape(p, (-1, 7)) for p in poses), vectors])
     np.testing.assert_array_equal(np.frombuffer(raw.data, dtype="<f8"), expected.ravel())
+    raw = client.get("/api/mechanism/playback", query_string=dict(
+        path="loads", revision=scene["revision"], offset=0, velocity=1))
+    rows = np.frombuffer(raw.data, dtype="<f8").reshape(len(angles), -1)
+    np.testing.assert_array_equal(rows[:, :-12], expected)
+    assert_allclose(rows[:, -12:-6], 0)  # The body and joint share a fixed pivot.
+    speed = .5 * variables["Revolute1_w"]
+    velocity = np.column_stack([-speed*np.sin(angles), speed*np.cos(angles), np.zeros_like(speed)])
+    assert_allclose(rows[:, -6:], np.column_stack([velocity, velocity]), atol=1e-14)
 
 
 @pytest.mark.parametrize("controlled", [False, True])
@@ -418,8 +466,10 @@ def test_reversed_joint_on_a_floating_subsystem_tracks_its_frame_b(tmp_path):
     store = ProjectStore(tmp_path)
     store.create("", "floating", data)
     runner.run(tmp_path / "floating")
-    scene = create_mechanism_app(store, build=False).test_client().get("/api/mechanism").json
+    scene = create_mechanism_app(store, build=False).test_client().get("/api/mechanism?velocity=1").json
     assert scene["joints"][0]["name"] == "Stage.Revolute1"
+    assert scene["joints"][0]["velocity"] == [1, 0, 0]
+    assert_allclose(scene["velocities"][2], scene["velocities"][0])
     track = np.reshape(scene["jointFrames"], (-1, 7))
     base = np.reshape(scene["frames"][0], (-1, 7))
     assert_allclose(track[:, :3], base[:, :3])

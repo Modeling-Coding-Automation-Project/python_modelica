@@ -20,6 +20,7 @@ from .meshes import load_mesh, mesh_blocks, mesh_file, mesh_version, project_mes
 from .projects import ProjectStore
 from .validation import validate_camera
 from .simulations.contact import contact_shapes
+from .simulations.joints import ANGULAR
 from .simulations.multibody import MultibodySystem
 from .simulations.results import CHUNK_SAMPLES, _diagram_version, _metadata, _SeriesCache
 from .simulations.settings import DEFAULT_GRAVITY
@@ -29,6 +30,7 @@ from .simulations.wing import wing_force
 # These sources report the resulting world force even without a controller.
 _COMPUTED_FORCES = {"FixedWingForce", *gas.FRAME_INPUTS}
 _SOURCE_FIELDS = LOAD_FIELDS | dict.fromkeys(_COMPUTED_FORCES, LOAD_FIELDS["WorldForce"])
+_VELOCITY = ("vx", "vy", "vz")
 
 
 def _proxies(spatial, bodies, poses):
@@ -63,14 +65,21 @@ def _preview(data, diagram, meshes):
     if any(p["type"] in INTERFACES for p in parts):
         # A parallel velocity source or inertia can own the independent coordinate.
         mechanical, motions = mechanical_plan(parts, nodes)
-        positions = {None: 0.}
+        positions, speeds = {None: 0.}, {None: 0.}
         for node, base, motion, sign in motions:
             offset = sign * motion["initial"][motion["position"]] if motion else 0.
             positions[node] = positions[base] + offset
+            speed = 0.
+            if motion:
+                field = motion["speed"]
+                speed = (motion["parameters"][field + "0"] if motion["type"].endswith("VelocitySource")
+                         else motion["initial"][field])
+            speeds[node] = speeds[base] + sign * speed
         for part in mechanical:
             if part["type"] in INTERFACES:
                 pins = part["pins"]
                 part["initial"][part["position"]] = positions[pins["p"]] - positions[pins["n"]]
+                part["initial"][part["speed"]] = speeds[pins["p"]] - speeds[pins["n"]]
     spatial = []
     for part in parts:
         if part["type"] in INTERFACES:
@@ -87,6 +96,7 @@ def _preview(data, diagram, meshes):
         gravity = diagram["settings"].get("gravity", DEFAULT_GRAVITY)
         system = MultibodySystem(spatial, gravity, preview=True)
         poses = system.motions(system.state.y)
+        u = system.state.y[system.state.split:]
     except ValueError:
         # While wiring an incomplete joint, still show the bodies' own initial poses.
         system = None
@@ -96,11 +106,11 @@ def _preview(data, diagram, meshes):
         if poses and (kind in JOINT_COEFFICIENTS or kind in _SOURCE_FIELDS):
             pose = poses[part["pins"]["frame_b"]]
             item = dict(name=name, type=part.get("interface", kind), position=pose.position.tolist(),
-                        quaternion=pose.quaternion.tolist())
+                        quaternion=pose.quaternion.tolist(), velocity=(pose.linear @ u).tolist())
             if kind in _SOURCE_FIELDS:
                 # Loads are resolved in world coordinates even on a rotating frame.
                 if kind == "FixedWingForce":
-                    item["vector"] = list(wing_force(p, pose, system.state.y[system.state.split:])[-3:])
+                    item["vector"] = list(wing_force(p, pose, u)[-3:])
                 elif kind in gas.FRAME_INPUTS:
                     # The gas network determines the load during the solve.
                     item["vector"] = system.gas_forces[name].tolist()
@@ -115,14 +125,16 @@ def _preview(data, diagram, meshes):
         if pose is None:
             position = [part["initial"][k] for k in POSE[:3]]
             orientation = quaternion(part["initial"], name)
+            velocity = [part["initial"][k] for k in _VELOCITY]
         else:
             position, orientation = pose.position.tolist(), pose.quaternion.tolist()
+            velocity = (pose.linear @ u).tolist()
         data["bodies"].append({
             "name": name, "shape": SHAPES[p["shape"]],
             "visible": name not in hidden,
             "size": [p["length" + axis] for axis in "XYZ"],
             "color": [int(p[key]) for key in ("red", "green", "blue")],
-            "position": position, "quaternion": orientation,
+            "position": position, "quaternion": orientation, "velocity": velocity,
         })
         if "mesh" in part:
             model = meshes[part["mesh"]]
@@ -134,35 +146,57 @@ def _preview(data, diagram, meshes):
     return system
 
 
-def _frame_tracks(system, parts, bodies, columns, count):
+def _frame_tracks(system, parts, tracks, columns, count, velocity):
     """Locate joint and load frames even when traversing in reverse or closing a loop."""
     by_name = {j.name: j.b for j in system.order + system.cuts}
     by_name.update((p["name"], node) for node, frame in system.frames.items() for p in frame.sources)
     by_name.update((p["name"], p["pins"]["frame_b"]) for p in system.wings)
-    nodes = [by_name[part["name"]] for part in parts]
-    # A part sharing its frame with a body already has an exact pose track.
-    if all(system.frames[node].bodies for node in nodes):
-        return [bodies[system.frames[node].bodies[0]["name"]] for node in nodes]
+    missing = {}
+    for part in parts:
+        name = part["name"]
+        node = by_name[name]
+        bodies = system.frames[node].bodies
+        if bodies:
+            tracks[name] = tracks[bodies[0]["name"]]
+        else:
+            missing[name] = node
+    if not missing:
+        return
 
     # Recover intermediate frames from recorded generalized coordinates using
-    # the solver's forward kinematics. Velocities do not affect frame poses.
+    # the solver's forward kinematics, including the velocity at an offset.
     state = system.state
     samples = np.zeros((count, len(state.y)))
-    for node, (coords, _) in state.bases.items():
-        samples[:, coords] = bodies[system.frames[node].bodies[0]["name"]]
+    rates = []
+    for node, (coords, speeds) in state.bases.items():
+        name = system.frames[node].bodies[0]["name"]
+        samples[:, coords] = tracks[name][0]
+        rates.append((name, (*_VELOCITY, *ANGULAR), speeds))
     for joint in system.order:
         if joint.qkeys:
             samples[:, joint.coordinates] = columns(joint.name, joint.qkeys)
-    tracks = np.empty((len(nodes), count, len(POSE)))
+            rates.append((joint.name, joint.ukeys, joint.speeds))
+    if velocity:
+        u = samples[:, state.split:]
+        for name, fields, speeds in rates:
+            values = columns(name, fields, optional=True)
+            if values is None:
+                velocity = False
+                break
+            u[:, speeds] = values
+    for name in missing:
+        tracks[name] = (np.empty((count, len(POSE))), np.empty((count, 3)) if velocity else None)
     for i, y in enumerate(samples):
         poses = system.motions(y)
-        for track, node in zip(tracks, nodes, strict=True):
+        for name, node in missing.items():
             pose = poses[node]
+            track, speed = tracks[name]
             track[i] = (*pose.position, *pose.quaternion)
-    return tracks
+            if speed is not None:
+                speed[i] = pose.linear @ y[state.split:]
 
 
-def _playback(data, system, diagram, file, result, cache, *, binary=False):
+def _playback(data, system, diagram, file, result, cache, *, binary=False, velocity=False):
     bodies, joints, sources = data["bodies"], data["joints"], data["sources"]
     recorded = {b["name"]: b.get("controller", {}).get("write", [])
                 for b in physical_blocks(diagram) if b["type"] in _SOURCE_FIELDS}
@@ -179,12 +213,39 @@ def _playback(data, system, diagram, file, result, cache, *, binary=False):
     limit = max(2, 120_000 // (len(bodies) + len(joints) + len(sources)))
     indices = np.linspace(0, len(time) - 1, min(limit, len(time)), dtype=int)
 
-    def columns(name, fields):
-        return np.column_stack([cache.get(file, result, keys, f"{name}_{k}", len(time))[indices]
-                                for k in fields])
+    available = set()
+    if velocity:
+        with np.load(file, allow_pickle=False) as archive:
+            available.update(archive.files)
 
-    tracks = {b["name"]: columns(b["name"], POSE) for b in bodies}
-    markers = _frame_tracks(system, joints + sources, tracks, columns, len(indices)) if joints or sources else []
+    def columns(name, fields, *, optional=False):
+        names = [f"{name}_{k}" for k in fields]
+        if optional and not available.issuperset(names):
+            return None
+        return np.column_stack([cache.get(file, result, keys, key, len(time))[indices] for key in names])
+
+    tracks = {}
+    for body in bodies:
+        name = body["name"]
+        speed = columns(name, _VELOCITY, optional=True) if velocity else None
+        tracks[name] = columns(name, POSE), speed
+    if joints or sources:
+        _frame_tracks(system, joints + sources, tracks, columns, len(indices), velocity)
+    times = time[indices]
+    poses, velocities = [], []
+    for part in bodies + joints + sources:
+        track, speed = tracks[part["name"]]
+        poses.append(track)
+        if velocity:
+            if speed is None:
+                # Older results may only have poses. Use simulation time, which
+                # need not be evenly spaced, and one-sided slopes at the ends.
+                if len(times) == 1:
+                    speed = np.array([part["velocity"]])
+                else:
+                    speed = np.gradient(track[:, :3] - track[0, :3], times, axis=0,
+                                        edge_order=min(2, len(times) - 1))
+            velocities.append(speed)
     loads = []
     for source in sources:
         fields = recorded[source["name"]]
@@ -198,12 +259,16 @@ def _playback(data, system, diagram, file, result, cache, *, binary=False):
     if binary:
         # One little-endian Float64 row per instant. Adjacent identical body
         # and joint poses compress together without reducing precision.
-        return np.column_stack([time[indices], *tracks.values(), *markers, *loads]).astype("<f8", copy=False)
+        return np.column_stack([times, *poses, *loads, *velocities]).astype("<f8", copy=False)
 
-    data["time"] = time[indices].tolist()
-    data["frames"] = [track.ravel().tolist() for track in tracks.values()]
-    data["jointFrames"] = [track.ravel().tolist() for track in markers[:len(joints)]]
-    data["sourceFrames"] = [track.ravel().tolist() for track in markers[len(joints):]]
+    data["time"] = times.tolist()
+    frames = [track.ravel().tolist() for track in poses]
+    split = len(bodies) + len(joints)
+    data["frames"] = frames[:len(bodies)]
+    data["jointFrames"] = frames[len(bodies):split]
+    data["sourceFrames"] = frames[split:]
+    if velocity:
+        data["velocities"] = [speed.ravel().tolist() for speed in velocities]
     data["sourceVectors"] = [v.ravel().tolist() if recorded[s["name"]] else []
                              for s, v in zip(sources, loads, strict=True)]
 
@@ -315,7 +380,7 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
         return snapshot["diagram"], result, token
 
     @lru_cache(maxsize=2)
-    def playback_rows(path, folder, revision):
+    def playback_rows(path, folder, revision, velocity):
         diagram, result, token = describe(path, folder)
         if not result or token != revision:
             return None, None
@@ -323,7 +388,8 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
         system = _preview(data, diagram, project_meshes(diagram, folder))
         if not data["bodies"]:
             return None, None
-        return result, _playback(data, system, diagram, folder / "result.npz", result, cache, binary=True)
+        return result, _playback(data, system, diagram, folder / "result.npz", result, cache,
+                                 binary=True, velocity=velocity)
 
     @api.get("/playback")
     def playback():
@@ -333,7 +399,7 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
         offset = request.args.get("offset", type=int)
         if not revision or offset is None or offset < 0:
             return "", 400
-        result, rows = playback_rows(path, folder, revision)
+        result, rows = playback_rows(path, folder, revision, request.args.get("velocity") == "1")
         if rows is None or result != _results(path, folder):
             return "", 409  # A save or another run invalidated this playback.
         count = max(1, CHUNK_SAMPLES // rows.shape[1])
@@ -363,7 +429,8 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
             if request.args.get("preview") == "1":
                 data["playback"] = True
                 return data
-            _playback(data, system, diagram, folder / "result.npz", result, cache)
+            _playback(data, system, diagram, folder / "result.npz", result, cache,
+                      velocity=request.args.get("velocity") == "1")
             if result != _results(path, folder):
                 return "", 204  # A save or run raced this read. Retry at the next poll.
         return data
