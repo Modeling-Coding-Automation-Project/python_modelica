@@ -783,12 +783,13 @@ dialog:has(#run-error, #controller-code) { width: min(600px, 95vw) }
 
 .dialog-heading .language, .dialog-heading .search { display: none }
 dialog:has(#examples)::backdrop { background: light-dark(#13213a1a, #02061780) }
-dialog:has(#examples) {
-  width: min(1392px, max(74vw, 1080px), 94vw); height: 92dvh; padding: 0;
-  border: 1px solid var(--edge); overflow-y: auto; overscroll-behavior-y: contain;
+dialog[open]:has(#examples) {
+  display: grid; grid-template-rows: auto minmax(0, 1fr);
+  width: min(1440px, 94vw); height: min(700px, 92dvh); padding: 0;
+  border: 1px solid var(--edge); overflow: hidden;
 }
 dialog:has(#examples) .dialog-heading {
-  position: sticky; top: 0; z-index: 1; background: var(--surface); border-bottom: 1px solid var(--line);
+  z-index: 1; border-bottom: 1px solid var(--line);
   padding: 12px var(--pad); gap: 12px; margin: 0;
 }
 dialog:has(#examples) .language { display: block; margin-left: auto }
@@ -797,7 +798,23 @@ dialog:has(#examples) .dialog-heading .search { display: flex; max-width: 360px;
   dialog:has(#examples) .dialog-heading { flex-wrap: wrap; gap: 8px }
   dialog:has(#examples) .dialog-heading .search { order: 1; max-width: none; margin: 0 }
 }
-#examples { padding: var(--pad) var(--pad) 26px }
+#examples { display: flex; flex-direction: column; height: 100% }
+#example-tabs {
+  display: flex; flex-wrap: wrap; gap: 4px; padding: 8px var(--pad) 0;
+  border-bottom: 1px solid var(--line);
+}
+#example-tabs button {
+  gap: 7px; padding: 10px 14px; color: var(--control); font-weight: 600;
+  border-radius: 7px 7px 0 0; outline-offset: -2px;
+}
+#example-tabs .icon { width: 17px; height: 17px; color: var(--wire); stroke-width: 2 }
+#example-tabs button[aria-selected=true] {
+  color: var(--wire-text, var(--wire)); background: color-mix(in srgb, var(--wire) 10%, var(--surface));
+  box-shadow: inset 0 -3px var(--wire);
+}
+#example-panels {
+  flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: var(--pad); scrollbar-gutter: stable both-edges;
+}
 #examples [role=status] { margin: 36px 0; color: var(--muted); text-align: center }
 #examples section { --accent: var(--wire) }
 #examples section:not([hidden]) ~ section { border-top: 1px solid var(--line); padding-top: 18px; margin-top: 20px }
@@ -811,19 +828,9 @@ dialog:has(#examples) .dialog-heading .search { display: flex; max-width: 360px;
 #examples .multibody-examples { --accent: var(--multibody) }
 #examples h3 { display: flex; align-items: center; font-size: 15px; gap: 8px; margin-bottom: 9px }
 #examples h3 .icon { color: var(--accent); stroke-width: 2 }
-.example-row { display: flex; align-items: center; gap: 4px }
-.example-strip {
-  --slots: 1; --gap: 16px; --card-width: 244px;
-  display: grid; grid-auto-flow: column; gap: var(--gap); min-width: 0;
-  flex: 0 1 calc((var(--card-width) + var(--gap)) * var(--slots) - var(--gap));
-  grid-auto-columns: calc((100% + var(--gap)) / var(--slots) - var(--gap));
-  overflow-x: auto; scrollbar-width: none; scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .example-strip { scroll-behavior: smooth }
-}
+.example-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 18px 16px }
 .example-card {
-  width: 100%; min-width: 0; aspect-ratio: 4 / 3; scroll-snap-align: start;
+  width: 100%; min-width: 0; aspect-ratio: 4 / 3;
   display: grid; grid-template-rows: minmax(0, 1fr) auto; grid-template-columns: 100%; gap: 0;
   text-align: left; border-radius: 10px; overflow: hidden; border: 1px solid var(--edge);
 }
@@ -861,16 +868,42 @@ dialog:has(#examples) .dialog-heading .search { display: flex; max-width: 360px;
   background: radial-gradient(color-mix(in srgb, var(--accent) 25%, var(--canvas)) .85px, transparent 1px)
     50% 50%/14px 14px, color-mix(in srgb, var(--accent) 4%, var(--canvas));
 }
-.example-card strong { padding: 11px 12px; overflow: hidden; text-overflow: ellipsis }
+.example-card strong {
+  display: flex; align-items: center; min-height: 44px; padding: 3px 12px;
+  white-space: normal; line-height: 1.3; text-wrap: balance; overflow-wrap: anywhere;
+}
 .example-card .block-value { display: none }
 .example-card .symbol, .example-card .wire polyline, .example-card .heat-lead { stroke-width: 5 }
-.example-nav { flex: none; width: 36px; height: 64px; overflow: hidden; color: var(--accent) }
-.example-nav .icon { width: 50px; height: 50px; stroke-width: 2.2 }
-.example-nav[data-slide=previous] .icon { transform: rotate(180deg) }
-.example-nav:disabled { visibility: hidden }
-@media (max-height: 910px) {
-  #examples { padding-block: 10px }
-  #examples section:not([hidden]) ~ section { padding-top: 8px; margin-top: 8px }
-  .example-strip { --card-width: 200px }
-  .example-card strong { padding: 8px 10px }
+@media (max-width: 1399px) {
+  #example-tabs button { padding: 9px 10px; gap: 5px; font-size: 13px }
+  #example-tabs .icon { width: 15px; height: 15px }
+}
+@media (max-width: 1220px) {
+  .example-card strong { min-height: 40px; padding-inline: 9px; font-size: 13px }
+}
+@media (max-width: 999px) {
+  #examples { --pad: 14px }
+  .example-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px }
+}
+@media (max-width: 799px) {
+  .example-grid { grid-template-columns: repeat(3, minmax(0, 1fr)) }
+}
+@media (max-width: 599px) {
+  #examples { --pad: 10px }
+  #example-tabs { gap: 3px; padding-bottom: 6px }
+  #example-tabs button { padding: 7px; font-size: 12px }
+  #example-tabs .icon { width: 14px; height: 14px }
+  #example-panels { scrollbar-gutter: auto }
+  .example-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px }
+}
+@media (max-width: 480px) {
+  #example-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) }
+  #example-tabs button { min-height: 34px; padding: 4px 0; line-height: 1.2; white-space: normal }
+  #example-tabs:lang(en) .icon { display: none }
+  .example-card strong { padding-inline: 7px; font-size: 12px }
+}
+@media (max-width: 360px) {
+  dialog:has(#examples) .dialog-heading h2 { font-size: 15px }
+  #example-tabs .icon { display: none }
+  .example-grid { grid-template-columns: minmax(0, 1fr) }
 }

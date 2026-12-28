@@ -14,7 +14,7 @@ from src.python_modelica.projects import ProjectStore
 from src.python_modelica.simulations.settings import DEFAULT_SETTINGS
 from tests import ROOT
 from tests.browser.editor.helpers import MODULE
-from tests.browser.helpers import choose_example, expect, file_command
+from tests.browser.helpers import choose_example, example_card, expect, file_command
 
 
 def test_example_dialog_shows_thumbnails_in_the_editor(page):
@@ -23,12 +23,15 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "Electrical", "ThreePhase", "Thermal", "Mechanics", "MultiBody", "IsothermalLiquid", "ThermalLiquid",
         "TwoPhaseFluid", "Gas", "Blocks"]
     page.get_by_role("button", name="Example", exact=True).click()
-    dialog = page.get_by_role("dialog", name="例を選択")
+    dialog = page.get_by_role("dialog")
     expect(dialog).to_be_visible()
+    expect(dialog).to_have_accessible_name("例を選択")
     assert page.context.pages == [page]
     expect(page.locator("#menu")).to_be_hidden()
-    expect(dialog.locator("h3")).to_have_text(
+    expect(dialog.get_by_role("tablist").get_by_role("tab")).to_have_text(
         ["電気", "三相交流", "熱", "並進運動", "回転運動", "マルチボディ", "等温液体", "熱液体", "二相流体"])
+    expect(dialog.get_by_role("tab", selected=True)).to_have_accessible_name("電気")
+    expect(dialog.get_by_role("tabpanel")).to_have_accessible_name("電気")
     expect(dialog.locator(".electrical-examples strong")).to_have_text(
         ["交流電源の直列RLC回路", "昇圧コンバータ", "三相電圧形インバータ", "LLC共振コンバータ", "サイリスタによるAC-DC変換",
          "ステッピングモーターの制御", "96セルバッテリーパック"])
@@ -41,7 +44,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(dialog.locator(".twoPhaseFluid-examples strong")).to_have_text(["水の加熱と蒸発", "地中熱源ヒートポンプ", "火力発電"])
     expect(dialog.locator(".multibody-examples strong")).to_have_text(
         ["直方体の落下と衝突", "二重振子", "四節リンク", "マルチコプターの制御", "戦闘機の飛行制御", "回転型倒立振子"])
-    expect(dialog.locator(".example-nav:visible")).to_have_count(3)
+    expect(dialog.locator(".example-nav, [data-slide]")).to_have_count(0)
     for name, title, count in [
         ("rlc", "交流電源の直列RLC回路", 5), ("boost", "昇圧コンバータ", 8),
         ("three_phase_inverter", "三相電圧形インバータ", 27),
@@ -65,7 +68,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("water_boiling", "水の加熱と蒸発", 4), ("ground_source_heat_pump", "地中熱源ヒートポンプ", 12),
         ("thermal_power", "火力発電", 21),
     ]:
-        card = dialog.locator(f"[data-example={name}]")
+        card = example_card(page, name)
         expect(card).to_have_text(title, use_inner_text=True)
         if count is None:
             expect(card.locator("svg")).to_have_count(0)
@@ -85,6 +88,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     dialog.locator("[data-lang=en]").click()
     expect(thyristor).to_have_attribute("title", "Thyristor AC-DC Converter")
     expect(page.locator("#dialog-title")).to_have_text("Choose an example")
+    expect(dialog.get_by_role("tab", selected=True)).to_have_accessible_name("Two-Phase Fluid")
     expect(page.locator("#examples strong")).to_have_text([
         "AC Series RLC Circuit", "Boost Converter", "Three-Phase Voltage Source Inverter", "LLC Resonant Converter",
         "Thyristor AC-DC Converter", "Stepper Motor Control", "96-Cell Battery Pack",
@@ -103,27 +107,84 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
 
 
 @pytest.mark.parametrize("width", [1280, 414])
-def test_example_categories_stack_and_scroll_inside_the_dialog(page, width):
+def test_example_tabs_select_one_domain_with_keyboard(page, width):
     page.set_viewport_size({"width": width, "height": 740})
     page.click("[data-action=examples]")
     dialog = page.locator("#dialog")
-    rows = [row.bounding_box()
-            for row in dialog.locator("#examples section").all()]
-    for above, below in zip(rows, rows[1:]):
-        assert below["x"] == above["x"]
-        assert below["y"] >= above["y"] + above["height"]
+    dialog.get_by_role("tab", name="電気").focus()
+    for key, name, count in [
+        ("ArrowRight", "三相交流", 5),
+        ("End", "二相流体", 3),
+        ("ArrowLeft", "熱液体", 2),
+        ("Home", "電気", 7),
+        ("ArrowLeft", "二相流体", 3),
+        ("ArrowRight", "電気", 7),
+    ]:
+        page.keyboard.press(key)
+        active = dialog.get_by_role("tab", selected=True)
+        expect(active).to_be_focused()
+        expect(active).to_be_in_viewport(ratio=0.99)
+        expect(active).to_have_accessible_name(name)
+        expect(dialog.get_by_role("tabpanel")).to_have_accessible_name(name)
+        expect(dialog.locator(".example-card:visible")).to_have_count(count)
+    page.keyboard.press("Tab")
+    expect(dialog.locator("[data-example=rlc]")).to_be_focused()
 
-    first = dialog.locator("[data-example=rlc]")
-    last_row = dialog.locator(".twoPhaseFluid-examples")
-    expect(first).to_be_in_viewport(ratio=0.99)
-    expect(last_row).not_to_be_in_viewport()
-    first.hover()
-    page.mouse.wheel(0, dialog.evaluate("el => el.scrollHeight"))
-    expect(last_row).to_be_in_viewport(ratio=0.99)
-    expect(dialog.locator("#dialog-title")).to_be_in_viewport(ratio=0.99)
-    expect(dialog.get_by_role("searchbox")).to_be_in_viewport(ratio=0.99)
-    assert dialog.evaluate(
-        "el => el.scrollTop > 0 && el.scrollWidth === el.clientWidth")
+
+@pytest.mark.parametrize("width", [1600, 1280, 1024])
+def test_example_grid_wraps_after_every_fifth_card(page, width):
+    page.set_viewport_size({"width": width, "height": 800})
+    # With 12 cards the third row must start in the same column as the first two.
+    page.evaluate("""async () => {
+        const {config} = await import('/static/build/model.js');
+        for (const example of Object.values(config.examples)) {
+            if (example.domain === 'threePhase') example.domain = 'electrical';
+        }
+    }""")
+    page.click("[data-action=examples]")
+    expect(page.get_by_role("tab", name="三相交流")).to_have_count(0)
+    cards = page.locator("#examples .example-card:visible")
+    expect(cards).to_have_count(12)
+    boxes = [card.bounding_box() for card in cards.all()]
+    for i, box in enumerate(boxes):
+        row, column = divmod(i, 5)
+        assert box["x"] == pytest.approx(boxes[column]["x"], abs=1)
+        assert box["y"] == pytest.approx(boxes[5 * row]["y"], abs=1)
+        if column:
+            assert box["x"] >= boxes[i - 1]["x"] + boxes[i - 1]["width"]
+        if row:
+            assert box["y"] >= boxes[i - 5]["y"] + boxes[i - 5]["height"]
+
+
+@pytest.mark.parametrize("width", [1280, 414])
+def test_example_grid_scrolls_vertically_below_the_tabs(page, width):
+    page.set_viewport_size({"width": width, "height": 580})
+    # Give one tab enough rows to overflow both narrow and wide viewports.
+    page.evaluate("""async () => {
+        const {config} = await import('/static/build/model.js');
+        for (const example of Object.values(config.examples)) {
+            if (example.domain !== 'multibody') example.domain = 'electrical';
+        }
+    }""")
+    page.click("[data-action=examples]")
+    panels = page.locator("#example-panels")
+    cards = panels.locator(".example-card:visible")
+    expect(cards.first).to_be_in_viewport(ratio=0.99)
+    expect(cards.last).not_to_be_in_viewport()
+    cards.first.hover()
+    page.mouse.wheel(0, panels.evaluate("el => el.scrollHeight"))
+    expect(cards.last).to_be_in_viewport(ratio=0.99)
+    expect(page.locator("#dialog-title")).to_be_in_viewport(ratio=0.99)
+    expect(page.locator("#example-search")).to_be_in_viewport(ratio=0.99)
+    expect(page.get_by_role("tab", name="電気")).to_be_in_viewport(ratio=0.99)
+    assert panels.evaluate("el => el.scrollTop > 0 && el.scrollWidth === el.clientWidth")
+    page.get_by_role("tab", name="マルチボディ").click()
+    expect(cards.first).to_have_attribute("data-example", "box_drop")
+    expect(cards.first).to_be_in_viewport(ratio=0.99)
+    expect(cards).to_have_count(6)
+    page.click("#cancel-x")
+    expect(page.locator("#dialog")).to_be_hidden()
+    expect(page.locator("#canvas .block")).to_have_count(0)
 
 
 def test_example_search_uses_only_titles_in_the_current_language(page):
@@ -132,8 +193,10 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     search = dialog.get_by_role("searchbox")
     headings = dialog.locator("h3:visible")
     titles = dialog.locator(".example-card:visible strong")
+    dialog.get_by_role("tab", name="マルチボディ").click()
     expect(search).to_have_accessible_name("例のタイトルを検索")
     search.fill("振動")
+    expect(dialog.get_by_role("tablist")).to_be_hidden()
     expect(headings).to_have_text(["並進運動", "回転運動"])
     expect(titles).to_have_text(["質量とバネの振動", "回転軸のねじり振動"])
     search.fill("熱")
@@ -166,8 +229,9 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(headings).to_have_count(0)
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
-    expect(headings).to_have_count(9)
-    expect(titles).to_have_count(30)
+    expect(dialog.get_by_role("tab", selected=True)).to_have_accessible_name("MultiBody")
+    expect(titles).to_have_count(6)
+    expect(titles.first).to_have_text("Box Drop and Impact")
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
     titles.click()
@@ -177,94 +241,29 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(page.locator("[data-setting=end_time]")).to_have_value("60")
     page.click("[data-action=examples]")
     expect(search).to_have_value("")
-    expect(headings).to_have_count(9)
+    expect(dialog.get_by_role("tab", selected=True)).to_have_accessible_name("Electrical")
+    expect(titles).to_have_count(7)
 
 
-def test_example_search_resets_the_scrolled_row_and_recalculates_arrows(page):
+def test_example_search_scrolls_across_domains_and_resets_on_input(page):
     page.set_viewport_size({"width": 414, "height": 740})
     page.click("[data-action=examples]")
-    row = page.locator(".multibody-examples")
-    row.locator("[data-slide=next]").click()
-    expect(row.locator("[data-example=double_pendulum]")
-           ).to_be_in_viewport(ratio=0.99)
     search = page.locator("#example-search")
-    search.fill("リンク")
-    expect(row.locator("[data-example=four_bar]")
-           ).to_be_in_viewport(ratio=0.99)
-    expect(row.locator(".example-nav:visible")).to_have_count(0)
+    panels = page.locator("#example-panels")
+    search.fill("の")
+    titles = panels.locator(".example-card:visible strong")
+    expect(titles.first).to_have_text("交流電源の直列RLC回路")
+    expect(titles.last).not_to_be_in_viewport()
+    titles.first.hover()
+    page.mouse.wheel(0, panels.evaluate("el => el.scrollHeight"))
+    expect(titles.last).to_be_in_viewport(ratio=0.99)
+    expect(search).to_be_in_viewport(ratio=0.99)
+    search.fill("制御")
+    expect(titles.first).to_have_text("ステッピングモーターの制御")
+    expect(titles.first).to_be_in_viewport(ratio=0.99)
+    expect(panels.locator("h3:visible")).to_have_text(["電気", "三相交流", "マルチボディ"])
     search.clear()
-    row.scroll_into_view_if_needed()
-    expect(row.locator("[data-example=box_drop]")
-           ).to_be_in_viewport(ratio=0.99)
-    expect(row.locator("[data-slide=next]")).to_be_visible()
-    expect(row.locator("[data-slide=previous]")).to_be_hidden()
-
-
-@pytest.mark.parametrize("width, slots, step", [(1600, 5, 4), (1280, 4, 4), (840, 3, 3), (640, 2, 2)])
-def test_example_arrows_slide_up_to_four_cards_and_align_with_each_end(page, width, slots, step):
-    page.set_viewport_size({"width": width, "height": 800})
-    page.emulate_media(reduced_motion="reduce")
-    # Combine two categories so even the widest row needs multiple clicks.
-    page.evaluate("""async () => {
-        const {config} = await import('/static/build/model.js');
-        for (const example of Object.values(config.examples)) {
-            if (example.domain === 'threePhase') example.domain = 'electrical';
-        }
-    }""")
-    page.click("[data-action=examples]")
-    row = page.locator(".electrical-examples")
-    cards = row.locator("[data-example]")
-    strip = row.locator(".example-strip").bounding_box()
-    previous = row.locator("[data-slide=previous]")
-    following = row.locator("[data-slide=next]")
-    end = cards.count() - slots
-    for start in range(0, end, step):
-        following.click()
-        first = cards.nth(min(start + step, end)).bounding_box()
-        assert first["x"] == pytest.approx(strip["x"], abs=1)
-    expect(following).to_be_hidden()
-    last = cards.last.bounding_box()
-    assert last["x"] + last["width"] == pytest.approx(strip["x"] + strip["width"], abs=1)
-    for start in range(end, 0, -step):
-        previous.click()
-        first = cards.nth(max(start - step, 0)).bounding_box()
-        assert first["x"] == pytest.approx(strip["x"], abs=1)
-    expect(previous).to_be_hidden()
-
-
-def test_example_arrows_slide_only_when_the_row_overflows(page):
-    page.click("[data-action=examples]")
-    row = page.locator(".threePhase-examples")
-    cards = row.locator("[data-example]")
-    previous = row.locator("[data-slide=previous]")
-    following = row.locator("[data-slide=next]")
-    expect(cards).to_have_count(5)
-    expect(previous).to_be_hidden()
-    expect(following).to_be_visible()
-    assert cards.first.bounding_box()["y"] == cards.last.bounding_box()["y"]
-    page.set_viewport_size({"width": 414, "height": 740})
-    row.scroll_into_view_if_needed()
-    expect(cards.first).to_be_in_viewport(ratio=0.99)
-    expect(following).to_be_visible()
-    expect(previous).to_be_hidden()
-    expect(cards.last).not_to_be_in_viewport()
-    for i in range(1, cards.count()):
-        following.click()
-        expect(cards.nth(i)).to_be_in_viewport(ratio=0.99)
-        expect(previous).to_be_visible()
-    expect(following).to_be_hidden()
-    expect(cards.last).to_be_in_viewport(ratio=0.99)
-    for i in reversed(range(cards.count() - 1)):
-        previous.click()
-        expect(cards.nth(i)).to_be_in_viewport(ratio=0.99)
-    expect(previous).to_be_hidden()
-    expect(cards.first).to_be_in_viewport(ratio=0.99)
-    page.set_viewport_size({"width": 1600, "height": 800})
-    expect(following).to_be_hidden()
-    expect(cards.last).to_be_in_viewport(ratio=0.99)
-    page.click("#cancel-x")
-    expect(page.locator("#dialog")).to_be_hidden()
-    expect(page.locator("#canvas .block")).to_have_count(0)
+    expect(page.locator("#examples [data-example=rlc]")).to_be_in_viewport(ratio=0.99)
 
 
 def test_rlc_example_loads_the_ac_source_and_series_components(page):
@@ -312,8 +311,6 @@ def test_thyristor_example_preserves_bridge_and_gate_drives(page, server):
     page.click("[data-action=examples]")
     row = page.locator(".electrical-examples")
     card = row.locator("[data-example=thyristor_ac_dc]")
-    expect(card).not_to_be_in_viewport()
-    row.locator("[data-slide=next]").click()
     expect(card).to_be_in_viewport(ratio=0.99)
     card.click()
     expect(page.locator("#drawing .wire[data-domain=electrical]")).to_have_count(24)

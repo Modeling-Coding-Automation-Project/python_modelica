@@ -9,7 +9,7 @@ import pytest
 from src.python_modelica import ProjectStore, projects
 from src.python_modelica.simulations import cpp_build
 from tests.browser.editor.helpers import MODULE, generated_parameters, load_rc, switch_language
-from tests.browser.helpers import expect, file_command
+from tests.browser.helpers import choose_example, expect, file_command
 
 
 @pytest.mark.parametrize("accelerator, label", [("numba", "アクセラレータ（Numba）"), ("cpp", "アクセラレータ（C++）")])
@@ -202,8 +202,7 @@ def test_variable_solver_controls_round_trip_and_run(page, server):
 
 
 def test_variable_log_interval_is_independent_of_base_and_control_periods(page, server):
-    page.click("[data-action=examples]")
-    page.click("[data-example=rotary_inverted_pendulum]")
+    choose_example(page, "rotary_inverted_pendulum")
     interval = page.get_by_label("出力間隔")
     base = page.get_by_label("基準周期")
     period = page.get_by_label("制御周期")
