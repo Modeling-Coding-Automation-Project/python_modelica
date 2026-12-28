@@ -25,6 +25,10 @@ fi
 apt update -q
 apt upgrade -y -q
 
+if [ "${INSTALL_SYSTEM_FFMPEG:-0}" = 1 ]; then
+    apt install -y -q --no-install-recommends ffmpeg
+fi
+
 apt install -y -q \
     curl \
     wget \

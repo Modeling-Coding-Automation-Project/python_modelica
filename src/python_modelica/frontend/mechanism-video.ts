@@ -8,13 +8,16 @@ const form = $<HTMLFormElement>('#video-form');
 const start = $<HTMLInputElement>('#video-start');
 const end = $<HTMLInputElement>('#video-end');
 const speed = $<HTMLInputElement>('#video-speed');
+const format = $<HTMLSelectElement>('#video-format');
 const name = $<HTMLInputElement>('#video-name');
 const browse = $<HTMLButtonElement>('#video-directory');
 const submit = $<HTMLButtonElement>('#video-submit');
 const progress = $<HTMLProgressElement>('#video-progress');
 const message = $('#video-message');
+const encoderLabel = $('#video-encoder');
 const error = $('#video-error');
 const fps = 30;
+const extension = /\.(mp4|avi)$/i;
 
 interface Recording {
   path: string;
@@ -45,8 +48,10 @@ function frameCount() {
 function summary() {
   const count = frameCount();
   const { width, height } = size();
-  $('#video-suffix').hidden = /\.mp4$/i.test(name.value.trim());
-  $('#video-format').textContent = 'MP4 · ' + width + ' × ' + height + ' · ' + fps + ' fps';
+  $('#video-suffix').textContent = '.' + format.value;
+  $('#video-suffix').hidden = extension.test(name.value.trim());
+  $('#video-format-hint').textContent = t(format.value === 'avi' ? 'mechanism.videoAviHint' : 'mechanism.videoMp4Hint');
+  $('#video-resolution').textContent = width + ' × ' + height + ' · ' + fps + ' fps';
   $('#video-length').textContent = start.valueAsNumber < end.valueAsNumber && speed.valueAsNumber > 0
     ? t('mechanism.videoLength', { seconds: (count / fps).toFixed(2) }) : '';
 }
@@ -81,13 +86,23 @@ async function encode(scene: Recording, signal: AbortSignal) {
   const context = canvas.getContext('2d', { alpha: false })!;
   const frames = frameCount();
   const from = start.valueAsNumber, until = end.valueAsNumber;
+  async function capture(index: number) {
+    signal.throwIfAborted();
+    // Sample both endpoints independently of rendering and encoding latency.
+    scene.render(frames === 1 ? from : from + (until - from) * index / (frames - 1));
+    captureStage(context);
+    return jpeg(canvas);
+  }
   // Always collect the job ID so an immediate cancellation can release the encoder.
   signal.throwIfAborted();
   const response = await request('/api/mechanism/videos', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ frames, width: canvas.width, height: canvas.height }),
+    body: JSON.stringify({ frames, width: canvas.width, height: canvas.height, format: format.value }),
   });
-  const url = '/api/mechanism/videos/' + (await response.json()).id;
+  const { id, encoder } = await response.json();
+  const url = '/api/mechanism/videos/' + id;
+  encoderLabel.textContent = encoder === 'h264_nvenc' ? 'GPU · NVIDIA NVENC'
+    : encoder === 'mjpeg' ? 'Motion JPEG' : 'CPU · libx264';
   const stage = $('#stage');
   // Keep the camera aspect and overlay layout stable if the window is resized.
   const rect = stage.getBoundingClientRect();
@@ -95,16 +110,19 @@ async function encode(scene: Recording, signal: AbortSignal) {
   stage.style.height = rect.height + 'px';
   try {
     progress.max = frames;
+    let frame = await capture(0);
     for (let i = 0; i < frames; i++) {
       signal.throwIfAborted();
-      // Sample both endpoints independently of rendering and encoding latency.
-      scene.render(frames === 1 ? from : from + (until - from) * i / (frames - 1));
-      captureStage(context);
-      await request(url + '/' + i, { method: 'PUT', body: await jpeg(canvas), signal });
+      // Prepare one frame ahead, with at most one upload in flight and no reordering.
+      const [, next] = await Promise.all([
+        request(url + '/' + i, { method: 'PUT', body: frame, signal }),
+        i + 1 < frames ? capture(i + 1) : null,
+      ]);
+      if (next) frame = next;
       progress.value = i + 1;
       message.textContent = t('mechanism.videoProgress', { percent: Math.floor(100 * (i + 1) / frames) });
     }
-    message.textContent = t('mechanism.videoFinishing');
+    message.textContent = t('mechanism.videoFinishing', { format: format.value.toUpperCase() });
     return await request(url + '/finish', { method: 'POST', signal });
   } catch (err) {
     await fetch(url, { method: 'DELETE', keepalive: true }).catch(() => {});
@@ -186,14 +204,24 @@ export function initVideoExport(begin: () => Recording) {
     start.value = '0';
     end.value = start.max = end.max = String(recording.duration);
     speed.value = String(recording.speed);
-    name.value = recording.path.split('/').at(-1) || 'video';
+    format.value = 'mp4';
+    name.value = recording.path.split('/').at(-1)?.replace(extension, '') || 'video';
     folder = undefined;
     $('#video-folder').textContent = t(desktop ? 'mechanism.videoNative' : 'mechanism.videoDownloads');
     showError();
     summary();
     videoDialog.showModal();
   };
-  form.oninput = () => { showError(); summary(); };
+  form.oninput = event => {
+    // A typed extension selects the format. A later selection replaces it.
+    if (event.target === format) name.value = name.value.trimEnd().replace(extension, '');
+    if (event.target === name) {
+      const typed = name.value.trim().match(extension);
+      if (typed) format.value = typed[1].toLowerCase();
+    }
+    showError();
+    summary();
+  };
   window.addEventListener('resize', () => { if (videoDialog.open && !job) summary(); });
   browse.onclick = async () => {
     try {
@@ -216,10 +244,10 @@ export function initVideoExport(begin: () => Recording) {
   form.onsubmit = async event => {
     event.preventDefault();
     if (job) return;
-    const stem = name.value.trim().replace(/\.mp4$/i, '');
+    const stem = name.value.trim().replace(extension, '');
     const invalid = validate(recording.duration, stem);
     if (invalid) return showError(invalid);
-    const filename = stem + '.mp4';
+    const filename = stem + '.' + format.value;
     const fields = $<HTMLFieldSetElement>('#video-form fieldset');
     job = new AbortController();
     const { signal } = job;
@@ -228,6 +256,7 @@ export function initVideoExport(begin: () => Recording) {
       if (folder && !await canWrite(folder, filename)) return;
       showError();
       progress.value = 0;
+      encoderLabel.textContent = '';
       message.textContent = t('mechanism.videoProgress', { percent: 0 });
       $('#video-status').hidden = false;
       const result = await encode(recording, signal);

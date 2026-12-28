@@ -196,10 +196,19 @@
           </label>
           {% endfor %}
         </div>
-        <div id="video-summary"><output id="video-length" for="video-start video-end video-speed"></output><span id="video-format"></span></div>
-        <label>{{ label('mechanism.videoName') }}
-          <span class="input"><input id="video-name" required maxlength="200" autocomplete="off"><span id="video-suffix">.mp4</span></span>
-        </label>
+        <div id="video-summary"><output id="video-length" for="video-start video-end video-speed"></output><span id="video-resolution"></span></div>
+        <div class="video-file">
+          <label>{{ label('mechanism.videoFormat') }}
+            <select id="video-format" aria-describedby="video-format-hint">
+              <option value="mp4">MP4 (H.264)</option>
+              <option value="avi">AVI (Motion JPEG)</option>
+            </select>
+          </label>
+          <label>{{ label('mechanism.videoName') }}
+            <span class="input"><input id="video-name" required maxlength="200" autocomplete="off"><span id="video-suffix">.mp4</span></span>
+          </label>
+          <p id="video-format-hint"></p>
+        </div>
         <div>
           {{ label('mechanism.videoDestination') }}
           <div class="video-path">
@@ -210,7 +219,7 @@
         </div>
       </fieldset>
       <div id="video-status" hidden>
-        <output id="video-message" aria-live="polite"></output>
+        <div><output id="video-message" aria-live="polite"></output><span id="video-encoder"></span></div>
         <progress id="video-progress"></progress>
       </div>
       <p id="video-error" role="alert" hidden></p>

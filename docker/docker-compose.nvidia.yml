@@ -1,0 +1,15 @@
+services:
+  python_modelica_env:
+    build:
+      args:
+        INSTALL_SYSTEM_FFMPEG: "1"
+    image: python_modelica_env:nvidia
+    environment:
+      NVIDIA_DRIVER_CAPABILITIES: compute,utility,video
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]

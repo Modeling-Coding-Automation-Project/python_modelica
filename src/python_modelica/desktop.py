@@ -142,14 +142,20 @@ class Desktop(QMainWindow):
 
     def download(self, item):
         parent = next((view for view in self.viewers.values() if view.isActiveWindow()), self)
-        video = item.mimeType() == "video/mp4"
+        extensions = {"video/mp4": ".mp4", "video/x-msvideo": ".avi"}
+        suffix = extensions.get(item.mimeType())
         with use_language(self.locale):
             destination, _ = QFileDialog.getSaveFileName(
                 parent, tr("app.saveFile"), str(Path(item.downloadDirectory()) / item.downloadFileName()),
-                "MP4 (*.mp4)" if video else "")
-            if destination and video and not destination.lower().endswith(".mp4"):
-                destination += ".mp4"
-                # The dialog's overwrite check covered the name before appending the suffix.
+                f"{suffix[1:].upper()} (*{suffix})" if suffix else "")
+            if destination and suffix and not destination.lower().endswith(suffix):
+                # The file is already encoded. Correct the other video extension
+                # but keep ordinary dots in names such as flight.v2.
+                if Path(destination).suffix.lower() in extensions.values():
+                    destination = str(Path(destination).with_suffix(suffix))
+                else:
+                    destination += suffix
+                # The dialog's overwrite check covered the original name only.
                 if Path(destination).exists():
                     replace = tr("mechanism.videoReplace", name=Path(destination).name)
                     if QMessageBox.question(parent, tr("app.saveFile"), replace) != QMessageBox.Yes:

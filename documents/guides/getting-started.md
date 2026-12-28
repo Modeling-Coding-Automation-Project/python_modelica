@@ -15,6 +15,13 @@ docker compose -f docker/docker-compose.yml exec python_modelica_env python run_
 
 [Compose 設定](../../docker/docker-compose.yml) により、ホストの `127.0.0.1` でポート 5000、5001、5002 が公開されます。リポジトリはコンテナの `/workspace` にマウントされ、既定の保存先 `/workspace/work/` はホストの `work/` に対応します。
 
+機構ビューアの MP4 出力に NVIDIA GPU を使う場合は、Docker から GPU を利用できるホストで [NVIDIA 用の追加設定](../../docker/docker-compose.nvidia.yml) を併用します。次のコマンドで FFmpeg を追加したイメージをビルドし、コンテナから GPU を 1 台使えるようにします。GPU のない環境では上の通常の起動手順を使ってください。
+
+```sh
+docker compose -f docker/docker-compose.yml -f docker/docker-compose.nvidia.yml up -d --build
+docker compose -f docker/docker-compose.yml -f docker/docker-compose.nvidia.yml exec python_modelica_env python run_python_modelica.py
+```
+
 ## Dev Container
 
 VS Code でリポジトリを Dev Container として開きます。環境設定を変更した場合はコンテナを再ビルドします。Python 仮想環境、Node.js、npm、TypeScript はコンテナに含まれ、ポート 5000、5001、5002 が転送されます。
@@ -42,6 +49,8 @@ python run_python_modelica.py
 ```sh
 python -m pip install Pillow imageio-ffmpeg==0.6.0
 ```
+
+MP4 の GPU 圧縮には、H.264 の NVENC に対応した NVIDIA GPU、ドライバー、`h264_nvenc` を利用できる FFmpeg が必要です。Windows 配布版は対応する FFmpeg を同梱しています。Linux で同梱版が NVENC を使えない場合は `PATH` 上の `ffmpeg` も自動で試します。使用する FFmpeg を指定する場合は起動前に環境変数 `IMAGEIO_FFMPEG_EXE` に実行ファイルのパスを設定します。コンテナでは、その中から GPU と動画エンコード用のドライバーを利用できる構成にしてください。NVENC が使えない場合は CPU で出力できます。
 
 ## C++ モードの準備
 

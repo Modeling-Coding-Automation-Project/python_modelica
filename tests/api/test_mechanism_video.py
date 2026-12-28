@@ -1,4 +1,4 @@
-"""Exercise the mechanism viewer's incremental JPEG to MP4 export."""
+"""Exercise the mechanism viewer's incremental MP4 and Motion JPEG exports."""
 
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
@@ -30,8 +30,8 @@ def client(monkeypatch, tmp_path):
     assert not list(scratch.iterdir())
 
 
-def start(client, frames=1, width=64, height=48):
-    response = client.post(URL, json=dict(frames=frames, width=width, height=height))
+def start(client, frames=1, width=64, height=48, **extra):
+    response = client.post(URL, json=dict(frames=frames, width=width, height=height, **extra))
     assert response.status_code == 200
     return f"{URL}/{response.json['id']}"
 
@@ -67,11 +67,78 @@ def test_mp4_frame_order_rate_and_format(client, tmp_path):
     np.testing.assert_allclose(pixels.mean(axis=(1, 2)), np.eye(3) * 255, atol=5)
 
 
+@pytest.mark.parametrize("count", [1, 3])
+def test_avi_preserves_the_original_jpegs(client, monkeypatch, tmp_path, count):
+    monkeypatch.setattr(video, "_nvenc_available", lambda *_: pytest.fail("AVI does not use NVENC"))
+    response = client.post(URL, json=dict(frames=count, width=64, height=48, format="avi"))
+    assert response.status_code == 200 and response.json["encoder"] == "mjpeg"
+    path = f"{URL}/{response.json['id']}"
+    frames = [jpeg(c) for c in ("red", "lime", "blue")[:count]]
+    for index, frame in enumerate(frames):
+        assert upload(client, path, index, frame).status_code == 204
+    with client.post(path + "/finish") as movie:
+        assert movie.status_code == 200 and movie.mimetype == "video/x-msvideo"
+        assert movie.is_streamed and movie.cache_control.no_store
+        avi = tmp_path / "movie.avi"
+        avi.write_bytes(movie.data)
+    packets = subprocess.run([
+        get_ffmpeg_exe(), "-hide_banner", "-i", avi, "-c:v", "copy", "-f", "mjpeg", "pipe:1",
+    ], capture_output=True, check=True)
+    assert packets.stdout == b"".join(frames)
+    assert b"Video: mjpeg" in packets.stderr and b"30 fps" in packets.stderr and b"Audio:" not in packets.stderr
+
+
+def test_avi_rejects_extra_images_and_trailing_data(client):
+    for data in (jpeg() + jpeg(), jpeg() + b"extra\xff\xd9", jpeg(size=(48, 64))):
+        path = start(client, format="avi")
+        assert upload(client, path, 0, data).status_code == 400
+        assert client.post(path + "/finish").status_code == 404
+
+
+@pytest.mark.parametrize("probe", ["success", "failed", "timeout"])
+def test_mp4_probes_requested_size_and_selects_encoder(client, monkeypatch, probe):
+    executable = get_ffmpeg_exe()
+    commands = []
+    launch = subprocess.Popen
+
+    def run(args, **kwargs):
+        assert args[0] == executable and "color=size=320x240:rate=30" in args
+        assert args[args.index("-c:v") + 1] == "h264_nvenc"
+        if probe == "timeout":
+            raise subprocess.TimeoutExpired(args, kwargs["timeout"])
+        return subprocess.CompletedProcess(args, 0 if probe == "success" else 1)
+
+    def capture(args, **kwargs):
+        commands.append(args)
+        return launch(args, **kwargs)
+
+    monkeypatch.setenv("IMAGEIO_FFMPEG_EXE", executable)
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(subprocess, "Popen", capture)
+    response = client.post(URL, json=dict(frames=1, width=320, height=240, format="mp4"))
+    expected = "h264_nvenc" if probe == "success" else "libx264"
+    assert response.status_code == 200 and response.json["encoder"] == expected
+    args, = commands
+    assert args[args.index("-c:v") + 1] == expected and "320x240" in args
+    assert client.delete(f"{URL}/{response.json['id']}").status_code == 204
+
+
+@pytest.mark.skipif(video.os.name != "posix", reason="CPU-only Linux wheel fallback")
+def test_system_nvenc_when_bundled_ffmpeg_lacks_support(monkeypatch):
+    monkeypatch.delenv("IMAGEIO_FFMPEG_EXE", raising=False)
+    monkeypatch.setattr(video.shutil, "which", lambda _: "/usr/bin/ffmpeg")
+    monkeypatch.setattr(video, "_nvenc_available", lambda exe, _: exe == "/usr/bin/ffmpeg")
+    assert video._mp4_encoder("bundled", "320x240") == ("/usr/bin/ffmpeg", "h264_nvenc")
+    monkeypatch.setenv("IMAGEIO_FFMPEG_EXE", "custom")
+    assert video._mp4_encoder("custom", "320x240") == ("custom", "libx264")
+
+
 def test_invalid_options_and_capacity(client):
     settings = dict(frames=1, width=64, height=48)
     for bad in ({"frames": 0}, {"frames": True}, {"frames": video.MAX_FRAMES + 1},
                 {"width": -2}, {"width": 3}, {"height": 2.0}, {"height": 5000},
-                {"width": 4096, "height": 4096}, {"filename": "movie.mp4"}, {"fps": 25}):
+                {"width": 4096, "height": 4096}, {"filename": "movie.mp4"}, {"fps": 25},
+                {"format": "mov"}, {"format": ["avi"]}, {"format": None}):
         response = client.post(URL, json={**settings, **bad})
         assert response.status_code == 400 and response.json["error"]
     assert client.post(URL, json=[]).status_code == 400
@@ -107,10 +174,10 @@ def test_cancel_while_receiving_a_frame(client, monkeypatch):
     receiving, resume = Event(), Event()
     decode = video._frame
 
-    def delayed(size):
+    def delayed(size, *, keep_jpeg):
         receiving.set()
         assert resume.wait(5)
-        return decode(size)
+        return decode(size, keep_jpeg=keep_jpeg)
 
     monkeypatch.setattr(video, "_frame", delayed)
     path = start(client)

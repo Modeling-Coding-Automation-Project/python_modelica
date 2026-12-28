@@ -1,4 +1,4 @@
-"""Render short MP4 clips from a mechanism's recorded motion."""
+"""Render MP4 and AVI clips from a mechanism's recorded motion."""
 
 from io import BytesIO
 
@@ -60,9 +60,10 @@ def other_body_height(frame):
     return y.mean()
 
 
-def test_video_matches_live_selection_and_restores_follow_camera(page, server):
+@pytest.mark.parametrize(("container", "codec"), [("mp4", "h264"), ("avi", "mjpeg")])
+def test_video_matches_live_selection_and_restores_follow_camera(page, server, container, codec):
     page.add_init_script("window.showDirectoryPicker = undefined")
-    motion(page, server, "video-motion")
+    motion(page, server, "video-motion-" + container)
     seek = page.locator("#seek")
     expect(seek).to_be_enabled()
     seek.fill("0.75")
@@ -87,20 +88,27 @@ def test_video_matches_live_selection_and_restores_follow_camera(page, server):
     video_dialog(page)
     expect(page.locator("#video-directory")).to_be_hidden()
     expect(page.locator("#video-speed")).to_have_value("0.5")
+    expect(page.locator("#video-format")).to_have_value("mp4")
+    expect(page.locator("#video-format-hint")).to_contain_text("NVIDIA NVENC")
     page.fill("#video-start", "0.125")
     page.fill("#video-end", "0.375")
     page.fill("#video-speed", "2")
-    page.fill("#video-name", "運動の記録")
+    page.fill("#video-name", "運動の記録.mp4")
+    if container == "avi":
+        page.select_option("#video-format", "avi")
+        expect(page.locator("#video-name")).to_have_value("運動の記録")
+        expect(page.locator("#video-suffix")).to_have_text(".avi")
+        expect(page.locator("#video-format-hint")).to_contain_text("再圧縮せず")
     with page.expect_download(timeout=15000) as download:
         page.click("#video-submit")
-    assert download.value.suggested_filename == "運動の記録.mp4"
+    assert download.value.suggested_filename == "運動の記録." + container
     expect(page.locator("#video-dialog")).to_be_hidden()
     expect(seek).to_have_value("0.75")
     expect(page.locator("#playback-speed")).to_have_value("0.5")
     assert stage.screenshot(style="#toast { visibility: hidden }") == before
 
     info, frames = decode(download.value.path())
-    assert info["codec"] == "h264" and info["fps"] == 30
+    assert info["codec"] == codec and info["fps"] == 30
     assert len(frames) == 4  # ceil(0.25 seconds at 30 fps / 2)
     assert info["size"] == pytest.approx(stills[0].shape[1::-1], abs=1)
     assert highlight_center(stills[0]) == pytest.approx(highlight_center(stills[-1]), abs=1)
@@ -162,7 +170,11 @@ def test_video_requires_results_and_valid_inputs_then_writes_chosen_directory(pa
     page.click("#video-submit")
     expect(page.locator("#video-submit")).to_be_enabled()
     assert not requests
+    page.fill("#video-name", "短い動画.AVI")
+    expect(page.locator("#video-format")).to_have_value("avi")
+    expect(page.locator("#video-suffix")).to_be_hidden()
     page.fill("#video-name", "短い動画.mp4")
+    expect(page.locator("#video-format")).to_have_value("mp4")
     page.click("#video-submit")
     expect(page.locator("#video-dialog")).to_be_hidden(timeout=15000)
     assert page.evaluate("window.written") == ["短い動画.mp4", "ftyp"]
@@ -196,6 +208,11 @@ def test_cancel_and_failed_video_upload_release_job_and_restore_time(page, serve
     seek.fill("0.75")
     pending = []
 
+    def gpu(route):
+        # Keep a real job to cancel, but report GPU selection even on a CPU-only host.
+        started = route.fetch()
+        route.fulfill(response=started, json={**started.json(), "encoder": "h264_nvenc"})
+
     def upload(route):
         if route.request.method != "PUT":
             route.continue_()
@@ -204,11 +221,13 @@ def test_cancel_and_failed_video_upload_release_job_and_restore_time(page, serve
         else:
             route.fulfill(status=500, json={"error": "Recording failed"})
 
+    page.route("**/api/mechanism/videos", gpu, times=1)
     page.route("**/api/mechanism/videos/**", upload)
     video_dialog(page)
     with page.expect_request(lambda r: r.method == "PUT" and "/videos/" in r.url):
         page.click("#video-submit")
     expect(page.locator("#video-progress")).to_be_visible()
+    expect(page.locator("#video-encoder")).to_contain_text("NVIDIA NVENC")
     with page.expect_response(lambda r: r.request.method == "DELETE" and "/videos/" in r.url) as removed:
         page.click("#video-cancel")
     assert removed.value.ok
