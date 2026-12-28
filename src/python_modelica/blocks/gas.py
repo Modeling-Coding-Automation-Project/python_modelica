@@ -46,7 +46,8 @@ SIGNALS["GasCombustor"].update(FUEL_UNITS)
 
 def jet_force(component, axis):
     """A gas nozzle with a rigid mount and a force applied at its outlet frame."""
-    return component("MultiBody.Sources", "JetForce", "JetForce", _AREA, *axis,
+    # A controllable reaction jet can close completely between commands.
+    return component("MultiBody.Sources", "JetForce", "JetForce", ("area", "m²", .001, "nonnegative"), *axis,
                      ("intakeDrag", "N", 0, "nonnegative"), pins=PORTS["JetForce"],
                      measurements=SIGNALS["JetForce"] | FRAME_MEASUREMENTS["JetForce"])
 
@@ -109,6 +110,9 @@ class GasNetwork:
             else:
                 m = size*gas.nozzle(pa, ta, pb)[0]
         elif kind == 3:  # Ideal converging exhaust, station A is a low-speed plenum.
+            if size == 0:
+                # Closed outlet. Use the same exit state as for zero pressure drop.
+                return 0., ta, ta, 0., 0., 0., 0., pb, ta
             flux, v, pe, te = gas.nozzle(pa, ta, pb)
             m = size*flux
             flow = m*gas.h(ta)

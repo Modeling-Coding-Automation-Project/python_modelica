@@ -267,8 +267,8 @@
       "id": "Airframe",
       "name": "Airframe",
       "type": "Body",
-      "x": 170,
-      "y": -145,
+      "x": 655,
+      "y": 780,
       "rotation": 0,
       "parameters": {
         "m": 15999.961,
@@ -293,8 +293,8 @@
       "initial": {
         "z": 600,
         "vx": 125,
-        "qw": 0.9995872967636908,
-        "qy": -0.028726923759028473
+        "qw": 0.999592923870061,
+        "qy": -0.028530449504035205
       },
       "controller": {
         "read": [
@@ -313,8 +313,8 @@
       "id": "Geometry",
       "name": "Geometry",
       "type": "Subsystem",
-      "x": 170,
-      "y": 145,
+      "x": 655,
+      "y": 415,
       "rotation": 0,
       "parameters": {},
       "width": 160,
@@ -2080,7 +2080,7 @@
               "w0": 0
             },
             "initial": {
-              "phi": -0.0015940592125123422
+              "phi": -0.003918799422968066
             }
           },
           {
@@ -2119,7 +2119,7 @@
               "w0": 0
             },
             "initial": {
-              "phi": -0.0015940592125123422
+              "phi": -0.003918799422968066
             }
           },
           {
@@ -4568,8 +4568,8 @@
       "id": "Left",
       "name": "Left",
       "type": "FixedWingForce",
-      "x": -550,
-      "y": -230,
+      "x": 95,
+      "y": 1090,
       "rotation": 0,
       "parameters": {
         "S": 19,
@@ -4594,8 +4594,8 @@
       "id": "LeftMount",
       "name": "LeftMount",
       "type": "FixedTranslation",
-      "x": -260,
-      "y": -230,
+      "x": 355,
+      "y": 1090,
       "rotation": 180,
       "parameters": {
         "offset_x": 0.458766,
@@ -4607,8 +4607,8 @@
       "id": "Right",
       "name": "Right",
       "type": "FixedWingForce",
-      "x": -550,
-      "y": 0,
+      "x": 95,
+      "y": 245,
       "rotation": 0,
       "parameters": {
         "S": 19,
@@ -4633,8 +4633,8 @@
       "id": "RightMount",
       "name": "RightMount",
       "type": "FixedTranslation",
-      "x": -260,
-      "y": 0,
+      "x": 355,
+      "y": 245,
       "rotation": 180,
       "parameters": {
         "offset_x": 0.458766,
@@ -4646,11 +4646,11 @@
       "id": "Jet",
       "name": "Jet",
       "type": "JetForce",
-      "x": -520,
-      "y": 510,
+      "x": -525,
+      "y": 810,
       "rotation": 270,
       "parameters": {
-        "area": 0.190738380804,
+        "area": 0.667584332814,
         "nx": 1,
         "ny": 0,
         "nz": 0,
@@ -4659,8 +4659,7 @@
       "controller": {
         "read": [
           "f"
-        ],
-        "write": []
+        ]
       },
       "flipped": true
     },
@@ -4668,8 +4667,8 @@
       "id": "NozzleBody",
       "name": "NozzleBody",
       "type": "Body",
-      "x": -670,
-      "y": 320,
+      "x": -645,
+      "y": 620,
       "rotation": 270,
       "parameters": {
         "m": 0.001,
@@ -4696,21 +4695,26 @@
       "id": "Nozzle",
       "name": "Nozzle",
       "type": "FixedTranslation",
-      "x": -270,
-      "y": 320,
+      "x": 355,
+      "y": 780,
       "rotation": 180,
       "parameters": {
         "offset_x": -6.22,
         "offset_y": 0,
         "offset_z": 0
+      },
+      "controller": {
+        "read": [
+          "offset_x"
+        ]
       }
     },
     {
       "id": "Intake",
       "name": "Intake",
       "type": "GasReservoir",
-      "x": -2100,
-      "y": 540,
+      "x": -1830,
+      "y": 840,
       "rotation": 180,
       "parameters": {
         "pressure": 104000,
@@ -4721,8 +4725,8 @@
       "id": "Ram",
       "name": "Ram",
       "type": "IntakeDrag",
-      "x": -1810,
-      "y": 510,
+      "x": -1580,
+      "y": 810,
       "rotation": 270,
       "parameters": {
         "windX": 0,
@@ -4741,8 +4745,8 @@
       "id": "IntakeMount",
       "name": "IntakeMount",
       "type": "FixedTranslation",
-      "x": -1230,
-      "y": 145,
+      "x": -1080,
+      "y": 415,
       "rotation": 180,
       "parameters": {
         "offset_x": 2.5,
@@ -4754,11 +4758,11 @@
       "id": "Compressor",
       "name": "Compressor",
       "type": "GasCompressor",
-      "x": -1520,
-      "y": 540,
+      "x": -1330,
+      "y": 840,
       "rotation": 0,
       "parameters": {
-        "massFlowRate": 49.6189290607,
+        "massFlowRate": 173.66625171245,
         "nominalSpeed": 1000,
         "efficiency": 0.84,
         "timeConstant": 0,
@@ -4769,18 +4773,18 @@
       "id": "Burner",
       "name": "Burner",
       "type": "GasCombustor",
-      "x": -1230,
-      "y": 540,
+      "x": -1080,
+      "y": 840,
       "rotation": 180,
       "parameters": {
-        "V": 1,
+        "V": 3.5,
         "fuelFlow": 0,
         "heatingValue": 43000000,
         "efficiency": 0.98
       },
       "initial": {
-        "P": 416000,
-        "T": 800
+        "P": 247920.40078512373,
+        "T": 579.6603375981011
       },
       "flipped": true
     },
@@ -4788,11 +4792,11 @@
       "id": "Turbine",
       "name": "Turbine",
       "type": "GasTurbine",
-      "x": -940,
-      "y": 540,
+      "x": -830,
+      "y": 840,
       "rotation": 0,
       "parameters": {
-        "area": 0.084455788466,
+        "area": 0.29559525963100003,
         "nominalSpeed": 700,
         "efficiency": 0.9,
         "timeConstant": 0,
@@ -4803,9 +4807,9 @@
       "id": "Ambient",
       "name": "Ambient",
       "type": "GasReservoir",
-      "x": -270,
-      "y": 540,
-      "rotation": 0,
+      "x": -350,
+      "y": 1090,
+      "rotation": 90,
       "parameters": {
         "pressure": 94500,
         "temperature": 288.2
@@ -4815,37 +4819,37 @@
       "id": "Shaft",
       "name": "Shaft",
       "type": "Inertia",
-      "x": -1230,
-      "y": 320,
+      "x": -1080,
+      "y": 620,
       "rotation": 0,
       "parameters": {
-        "J": 1.25
+        "J": 4.375
       },
       "initial": {
-        "w": 1000
+        "w": 707.2904617322798
       }
     },
     {
       "id": "ExhaustVolume",
       "name": "ExhaustVolume",
       "type": "GasChamber",
-      "x": -520,
-      "y": 790,
-      "rotation": 0,
+      "x": -700,
+      "y": 1090,
+      "rotation": 90,
       "parameters": {
-        "V": 4
+        "V": 14.0
       },
       "initial": {
-        "P": 165684.7172367,
-        "T": 648.92202265
+        "P": 119816.3063252054,
+        "T": 487.3442643786123
       }
     },
     {
       "id": "FuelSupply",
       "name": "FuelSupply",
       "type": "TLReservoir",
-      "x": -1810,
-      "y": 790,
+      "x": -1580,
+      "y": 1090,
       "rotation": 180,
       "parameters": {
         "pressure": 50000,
@@ -4856,16 +4860,92 @@
       "id": "MeteringPump",
       "name": "MeteringPump",
       "type": "TLFlowSource",
-      "x": -1520,
-      "y": 790,
+      "x": -1330,
+      "y": 1090,
       "rotation": 0,
       "parameters": {
-        "flowRate": 0.0005414309297118623
+        "flowRate": 0.0007114161964095791
       },
       "controller": {
         "read": [],
         "write": [
           "flowRate"
+        ]
+      }
+    },
+    {
+      "id": "NozzleYaw",
+      "name": "NozzleYaw",
+      "type": "RotationalMultibodyInterface",
+      "x": 95,
+      "y": 750,
+      "rotation": 90,
+      "parameters": {
+        "nx": 0,
+        "ny": 0,
+        "nz": 1,
+        "timeConstant": 0,
+        "delaySteps": 0
+      },
+      "controller": {
+        "read": [
+          "phi"
+        ],
+        "write": []
+      }
+    },
+    {
+      "id": "NozzleYawDrive",
+      "name": "NozzleYawDrive",
+      "type": "AngularVelocitySource",
+      "x": 95,
+      "y": 540,
+      "rotation": 0,
+      "parameters": {
+        "w0": 0
+      },
+      "controller": {
+        "read": [],
+        "write": [
+          "w0"
+        ]
+      }
+    },
+    {
+      "id": "NozzlePitch",
+      "name": "NozzlePitch",
+      "type": "RotationalMultibodyInterface",
+      "x": -190,
+      "y": 750,
+      "rotation": 90,
+      "parameters": {
+        "nx": 0,
+        "ny": 1,
+        "nz": 0,
+        "timeConstant": 0,
+        "delaySteps": 0
+      },
+      "controller": {
+        "read": [
+          "phi"
+        ],
+        "write": []
+      }
+    },
+    {
+      "id": "NozzlePitchDrive",
+      "name": "NozzlePitchDrive",
+      "type": "AngularVelocitySource",
+      "x": -190,
+      "y": 540,
+      "rotation": 0,
+      "parameters": {
+        "w0": 0
+      },
+      "controller": {
+        "read": [],
+        "write": [
+          "w0"
         ]
       }
     }
@@ -4895,12 +4975,12 @@
       },
       "points": [
         {
-          "x": 0,
-          "y": -230
+          "x": 510,
+          "y": 1090
         },
         {
-          "x": 0,
-          "y": -145
+          "x": 510,
+          "y": 780
         }
       ]
     },
@@ -4928,33 +5008,12 @@
       },
       "points": [
         {
-          "x": 0,
-          "y": 0
+          "x": 510,
+          "y": 245
         },
         {
-          "x": 0,
-          "y": -145
-        }
-      ]
-    },
-    {
-      "id": "wire10",
-      "from": {
-        "block": "Jet",
-        "pin": "frame_a"
-      },
-      "to": {
-        "block": "Nozzle",
-        "pin": "frame_b"
-      },
-      "points": [
-        {
-          "x": -390,
-          "y": 480
-        },
-        {
-          "x": -390,
-          "y": 320
+          "x": 510,
+          "y": 780
         }
       ]
     },
@@ -4968,20 +5027,7 @@
         "block": "Airframe",
         "pin": "frame_a"
       },
-      "points": [
-        {
-          "x": 0,
-          "y": 320
-        },
-        {
-          "x": 0,
-          "y": 0
-        },
-        {
-          "x": 0,
-          "y": -145
-        }
-      ]
+      "points": []
     },
     {
       "id": "wire12",
@@ -4995,12 +5041,12 @@
       },
       "points": [
         {
-          "x": 0,
-          "y": 145
+          "x": 510,
+          "y": 415
         },
         {
-          "x": 0,
-          "y": -145
+          "x": 510,
+          "y": 780
         }
       ]
     },
@@ -5062,7 +5108,12 @@
         "block": "Ambient",
         "pin": "A"
       },
-      "points": []
+      "points": [
+        {
+          "x": -350,
+          "y": 840
+        }
+      ]
     },
     {
       "id": "engineWire12",
@@ -5088,12 +5139,8 @@
       },
       "points": [
         {
-          "x": -760,
-          "y": 540
-        },
-        {
-          "x": -760,
-          "y": 790
+          "x": -700,
+          "y": 840
         }
       ]
     },
@@ -5109,8 +5156,8 @@
       },
       "points": [
         {
-          "x": -1520,
-          "y": 320
+          "x": -1330,
+          "y": 620
         }
       ]
     },
@@ -5126,8 +5173,8 @@
       },
       "points": [
         {
-          "x": -940,
-          "y": 320
+          "x": -830,
+          "y": 620
         }
       ]
     },
@@ -5179,12 +5226,12 @@
       },
       "points": [
         {
-          "x": -1660,
-          "y": 480
+          "x": -1450,
+          "y": 780
         },
         {
-          "x": -1660,
-          "y": 145
+          "x": -1450,
+          "y": 415
         }
       ]
     },
@@ -5200,17 +5247,137 @@
       },
       "points": [
         {
-          "x": 0,
-          "y": 145
+          "x": 510,
+          "y": 415
         },
         {
-          "x": 0,
-          "y": -145
+          "x": 510,
+          "y": 780
         }
       ]
+    },
+    {
+      "id": "NozzleYawp",
+      "from": {
+        "block": "NozzleYawDrive",
+        "pin": "p"
+      },
+      "to": {
+        "block": "NozzleYaw",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": -20,
+          "y": 540
+        },
+        {
+          "x": -20,
+          "y": 720
+        }
+      ]
+    },
+    {
+      "id": "NozzleYawn",
+      "from": {
+        "block": "NozzleYawDrive",
+        "pin": "n"
+      },
+      "to": {
+        "block": "NozzleYaw",
+        "pin": "n"
+      },
+      "points": [
+        {
+          "x": 210,
+          "y": 540
+        },
+        {
+          "x": 210,
+          "y": 720
+        }
+      ]
+    },
+    {
+      "id": "NozzlePitchp",
+      "from": {
+        "block": "NozzlePitchDrive",
+        "pin": "p"
+      },
+      "to": {
+        "block": "NozzlePitch",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": -305,
+          "y": 540
+        },
+        {
+          "x": -305,
+          "y": 720
+        }
+      ]
+    },
+    {
+      "id": "NozzlePitchn",
+      "from": {
+        "block": "NozzlePitchDrive",
+        "pin": "n"
+      },
+      "to": {
+        "block": "NozzlePitch",
+        "pin": "n"
+      },
+      "points": [
+        {
+          "x": -75,
+          "y": 540
+        },
+        {
+          "x": -75,
+          "y": 720
+        }
+      ]
+    },
+    {
+      "id": "yawMount",
+      "from": {
+        "block": "Nozzle",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "NozzleYaw",
+        "pin": "frame_a"
+      },
+      "points": []
+    },
+    {
+      "id": "yawPitch",
+      "from": {
+        "block": "NozzleYaw",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "NozzlePitch",
+        "pin": "frame_a"
+      },
+      "points": []
+    },
+    {
+      "id": "pitchJet",
+      "from": {
+        "block": "NozzlePitch",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Jet",
+        "pin": "frame_a"
+      },
+      "points": []
     }
   ],
-  "controller_code": "from math import asin, atan2, cos, hypot, pi, sin, tan\nimport numpy as np\n\n# 架空の固定翼機。機体座標の +X は前、+Y は左、+Z は上。\nmass, g, cruise = 16000., 9.80665, 125.\n\ndef limit(x, bound):\n    return max(-bound, min(bound, x))\n\ndef ramp(start, stop):\n    # 両端で速度と加速度がゼロになる指令とその時間微分\n    s = max(0., min(1., (time - start)/(stop - start)))\n    duration = stop - start\n    return (s**3*(10 - 15*s + 6*s*s), 30*s*s*(1 - s)**2/duration,\n            60*s*(1 - s)*(1 - 2*s)/duration**2)\n\nup, climb, climb_acc = ramp(3, 17)\ndown, descent, descent_acc = ramp(45, 59)\nheight_ref = 600 + 100*(up - down)\nvz_ref = 100*(climb - descent) + .32*(height_ref - Airframe_z)\nbank_ref = (pi/6)*(-ramp(16, 20)[0] + 2*ramp(29, 37)[0] - ramp(46, 50)[0])\n\n# 位置・姿勢を読み、速度と角速度を機体座標に変換する。\nw, x, y, z = Airframe_q\nR = np.array([\n    [1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],\n    [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)],\n    [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])\nu, v, h = R.T @ [Airframe_vx, Airframe_vy, Airframe_vz]\np, q, r = R.T @ [Airframe_wx, Airframe_wy, Airframe_wz]\nbank = atan2(R[2, 1], R[2, 2])\npitch = asin(limit(R[2, 0], 1.))\nif time == 0:\n    self.level_pitch = pitch\n    self.last_time = time\nspeed = max(40., hypot(u, v, h))\n\n# 高度とバンク角から機首上げ角を指令する。水平飛行時の姿勢を基準にする。\nload = (1 + 100*(climb_acc - descent_acc)/g)/max(.6, cos(bank))\ngamma = limit((vz_ref + .5*(vz_ref - Airframe_vz))/speed, .18)\npitch_ref = gamma + (self.level_pitch + .083*(load - 1))*cos(bank)\nturn_rate = -g*tan(bank)/speed\nbeta = atan2(v, u)\n\n# 目標角加速度と、ジャイロの変化から求めた実際の角加速度を比較する。\nroll_acc = 14*(bank_ref - bank) - 6*(p - turn_rate*sin(pitch))\npitch_acc = 12*(pitch - pitch_ref) - 5*(q - turn_rate*sin(bank)*cos(pitch))\nyaw_acc = 4*(turn_rate*cos(bank)*cos(pitch) + 1.6*beta - r)\ndt = time - self.last_time\nself.last_time = time\nrates = np.array([p, q, r])\nacc = (rates - self.rates)/dt if dt else np.zeros(3)\nself.rates = rates\n\n# 左右の舵に共通の指令と差動指令を配分する。角加速度偏差から舵角を修正する。\nwing = components.Geometry\ndroop = min(4*pi/180, max(0., load - 1)*.26)\ndifferential = (wing.Flaperon_L_Hinge.phi - wing.Flaperon_R_Hinge.phi)/2\nelevator = (wing.Stabilator_L_Hinge.phi + wing.Stabilator_R_Hinge.phi)/2\nrudder = (wing.Rudder_L_Hinge.phi + wing.Rudder_R_Hinge.phi)/2\ndifferential -= .09*(roll_acc - acc[0])\nelevator -= .28*(pitch_acc - acc[1])\nrudder -= 2.1*(yaw_acc - acc[2])\n\n# 8 個のヒンジを角速度源で駆動。中立位置を 0 rad とし、舵角と舵角速度を制限する。\ndef servo(drive, hinge, target, travel):\n    drive.w0 = limit((limit(target, travel*pi/180) - hinge.phi)/.06, 60*pi/180)\n\nservo(wing.LE_Flap_L_Drive, wing.LE_Flap_L_Hinge, droop, 4)\nservo(wing.LE_Flap_R_Drive, wing.LE_Flap_R_Hinge, droop, 4)\nservo(wing.Flaperon_L_Drive, wing.Flaperon_L_Hinge, -1.15*droop + differential, 6)\nservo(wing.Flaperon_R_Drive, wing.Flaperon_R_Hinge, -1.15*droop - differential, 6)\nservo(wing.Stabilator_L_Drive, wing.Stabilator_L_Hinge, elevator, 8)\nservo(wing.Stabilator_R_Drive, wing.Stabilator_R_Hinge, elevator, 8)\nservo(wing.Rudder_L_Drive, wing.Rudder_L_Hinge, rudder, 15)\nservo(wing.Rudder_R_Drive, wing.Rudder_R_Hinge, rudder, 15)\n\n# 2 つの取付部で計測した機首方向の合力を燃料制御に使う。\nthrust = Jet_f - Ram_axialDrag\n\n# 抗力と上昇に必要な推力を見積もり、燃料計量ポンプを制御する。\ndrag = (Left_drag + Right_drag + wing.LE_Flap_L_Aero.drag + wing.LE_Flap_R_Aero.drag\n        + wing.Flaperon_L_Aero.drag + wing.Flaperon_R_Aero.drag\n        + wing.Stabilator_L_Aero.drag + wing.Stabilator_R_Aero.drag\n        + wing.Rudder_L_Aero.drag + wing.Rudder_R_Aero.drag)\ndemand = drag + mass*(.75*(cruise - speed) + g*vz_ref/speed)\ntarget = max(0., min(40000., demand))\n# 定常運転点から近似した燃料流量に、推力偏差による補正を加える。\nfuel = .04 + target*(24e-6 + 1e-10*target) + 1.5e-5*(target - thrust)\nMeteringPump_flowRate = max(.036, min(1.3, fuel)) / 801.7  # Jet A、293.15 K での密度 [kg/m³]\n",
+  "controller_code": "from math import asin, cos, hypot, pi, sin\nimport numpy as np\n\n# 架空の機体。機体軸は +X が前、+Y が左、+Z が上。演技の角度は度で指定する。\ndeg = pi/180\nwing = components.Geometry\n\ndef ramp(t, start, stop, blend=.25):\n    # 加速・等速・減速の 3 区間。両端で角速度と角加速度をゼロにする。\n    s = max(0., min(1., (t - start)/(stop - start)))\n    if s < blend:\n        return s**3*(1 - .5*s/blend)/(blend**2*(1 - blend))\n    if s > 1 - blend:\n        return 1 - (1 - s)**3*(1 - .5*(1 - s)/blend)/(blend**2*(1 - blend))\n    return (s - .5*blend)/(1 - blend)\n\ndef reference(t):\n    trim = self.trim\n    # 同じ鉛直面でループ。次に左へバンクして一周し、水平飛行に戻る。\n    # 旋回の終盤は、機首を先に進入方向へ戻してから翼を水平にする。\n    pitch = trim + 360*ramp(t, 3, 29.5, .19)\n    bank = -77*(ramp(t, 31, 38) - ramp(t, 56, 63))\n    yaw = 360*ramp(t, 32.5, 60, .16)\n\n    # 機体からワールドへの回転 Rz(yaw) Ry(-pitch) Rx(bank)。\n    cy, sy = cos(yaw*deg), sin(yaw*deg)\n    cp, sp = cos(pitch*deg), sin(pitch*deg)\n    cb, sb = cos(bank*deg), sin(bank*deg)\n    return np.array([[cy*cp, -sy*cb - cy*sp*sb, sy*sb - cy*sp*cb],\n                     [sy*cp,  cy*cb - sy*sp*sb, -cy*sb - sy*sp*cb],\n                     [sp, cp*sb, cp*cb]])\n\ndef skew_vector(A):\n    return .5*np.array([A[2, 1] - A[1, 2], A[0, 2] - A[2, 0], A[1, 0] - A[0, 1]])\n\n# 実姿勢はクォータニオンで読む。垂直を通過してもロール角や方位角の差を直接取らない。\nw, x, y, z = Airframe_q\nR = np.array([\n    [1-2*(y*y+z*z), 2*(x*y-z*w), 2*(x*z+y*w)],\n    [2*(x*y+z*w), 1-2*(x*x+z*z), 2*(y*z-x*w)],\n    [2*(x*z-y*w), 2*(y*z+x*w), 1-2*(x*x+y*y)]])\nrates = R.T @ [Airframe_wx, Airframe_wy, Airframe_wz]\nif time == 0:\n    self.trim = asin(R[2, 0])/deg\n    self.tail = (wing.Stabilator_L_Hinge.phi + wing.Stabilator_R_Hinge.phi)/2\n    self.last_time = time\n    self.rates = rates\n    self.moment = np.zeros(2)\n    self.last_jet = np.zeros(2)\n\n# 目標回転行列の時間微分から機体軸の角速度・角加速度を得る。\ndt = time - self.last_time\nself.last_time = time\nacc = (rates - self.rates)/dt if dt else np.zeros(3)\nself.rates = rates\nstep = dt or .02\nbefore, ref, after = reference(time - step), reference(time), reference(time + step)\nerror = R.T @ ref\nrate = error @ skew_vector(ref.T @ (after - before))/(2*step)\naccel = error @ skew_vector(ref.T @ (after - 2*ref + before))/step**2\nangle_error = skew_vector(error)\nrate_error = rate - rates\npitch_yaw_accel = accel[1:] + 32*angle_error[1:] + 10*rate_error[1:]\n\n# 機体中心線上のノズルを偏向してピッチとヨーを制御する。\n# 前周期の噴射モーメントは、周期の前後の値を平均して求める。\narm = -Nozzle_offset_x\npitch, yaw = NozzlePitch_phi, NozzleYaw_phi\njet = arm*Jet_f*np.array([-sin(pitch), -cos(pitch)*sin(yaw)])\ndelivered = .5*(jet + self.last_jet)\nself.last_jet = jet\ninertia = np.array([180000., 205000.])\nself.moment += .75*(delivered + inertia*(pitch_yaw_accel - acc[1:]) - self.moment)\nmy, mz = self.moment\n\ndef limit(x, bound):\n    return max(-bound, min(bound, x))\n\n# 推力の方向は Rz(yaw) Ry(pitch) [1, 0, 0]。偏向角を合わせて 30° に制限する。\n# 実際の推力と機構ビューアのノズルは、同じ二つのヒンジに追従する。\nreach = Jet_f*arm\nscale = max(reach, hypot(my, mz)/sin(30*deg), 1.)\npitch_ref = -asin(my/scale)\nyaw_ref = -asin(mz/(scale*cos(pitch_ref)))\nNozzlePitchDrive_w0 = limit((pitch_ref - pitch)/.035, 120*deg)\nNozzleYawDrive_w0 = limit((yaw_ref - yaw)/.035, 120*deg)\n\n# 8 枚の舵面にも姿勢制御を分担させる。翼力は実際のヒンジ角から決まる。\ndef servo(drive, hinge, target, travel):\n    drive.w0 = limit((limit(target, travel*deg) - hinge.phi)/.06, 60*deg)\n\n# ロールはフラペロンの舵角差で制御する。\ndroop = min(4*deg, .35*abs(rate[1]))\ndifferential = -.26*rate[0] - .065*accel[0] - 1.3*angle_error[0] - .45*rate_error[0]\nelevator = self.tail - .18*rate[1] - my/2e6\nrudder = -.35*rate[2] - mz/1e6\nservo(wing.LE_Flap_L_Drive, wing.LE_Flap_L_Hinge, droop, 4)\nservo(wing.LE_Flap_R_Drive, wing.LE_Flap_R_Hinge, droop, 4)\nservo(wing.Flaperon_L_Drive, wing.Flaperon_L_Hinge, -.6*droop + differential, 6)\nservo(wing.Flaperon_R_Drive, wing.Flaperon_R_Hinge, -.6*droop - differential, 6)\nservo(wing.Stabilator_L_Drive, wing.Stabilator_L_Hinge, elevator, 8)\nservo(wing.Stabilator_R_Drive, wing.Stabilator_R_Hinge, elevator, 8)\nservo(wing.Rudder_L_Drive, wing.Rudder_L_Hinge, rudder, 15)\nservo(wing.Rudder_R_Drive, wing.Rudder_R_Hinge, rudder, 15)\n\n# 最初の 3 秒は定常点の燃料流量を維持する。引き起こしで加速し、旋回後半で減速する。\nif time > 3:\n    speed = hypot(Airframe_vx, Airframe_vy, Airframe_vz)\n    target_speed = 125 + 20*(ramp(time, 3, 5) - ramp(time, 5, 8))\n    target_speed -= 40*(ramp(time, 5, 12) - ramp(time, 14, 18))\n    target_speed += 30*(ramp(time, 18, 28) - ramp(time, 48, 56))\n    drag = (Left_drag + Right_drag + wing.LE_Flap_L_Aero.drag + wing.LE_Flap_R_Aero.drag\n            + wing.Flaperon_L_Aero.drag + wing.Flaperon_R_Aero.drag\n            + wing.Stabilator_L_Aero.drag + wing.Stabilator_R_Aero.drag\n            + wing.Rudder_L_Aero.drag + wing.Rudder_R_Aero.drag)\n    demand = drag + 16000*(.75*(target_speed - speed) + 9.80665*Airframe_vz/max(40., speed))\n    # 速度制御で絞り過ぎないよう、偏向 25° で必要なモーメントを得られる推力を目安にする。\n    reserve = hypot(my, mz)/(arm*sin(25*deg))\n    target = min(140000., max(reserve - Ram_axialDrag, demand, 0.))\n\n    # 燃料制御では前進方向の成分だけを比較する。\n    thrust = Jet_f*cos(yaw)*cos(pitch) - Ram_axialDrag\n    fuel = .2 + target*(23e-6 + 3.6e-11*target) + 1.5e-5*(target - thrust)\n    MeteringPump_flowRate = max(.126, min(4.55, fuel)) / 801.7\n",
   "camera": {
     "target": [
       -1.25,

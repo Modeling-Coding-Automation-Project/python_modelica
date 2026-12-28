@@ -658,9 +658,9 @@ def test_example_keeps_local_meshes_and_loads_the_bundled_set(page, server, name
 
 def test_fighter_opens_with_fixed_and_hinged_wings_and_a_tracking_camera(page, server):
     choose_example(page, "fighter")
-    expect(page.locator("#drawing .wire[data-domain=multibody]")).to_have_count(10)
+    expect(page.locator("#drawing .wire[data-domain=multibody]")).to_have_count(12)
     expect(page.locator("#drawing .wire[data-domain=gas]")).to_have_count(7)
-    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(2)
+    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(6)
     expect(page.locator("#drawing .wire[data-domain=thermalLiquid]")).to_have_count(2)
     expect(page.locator("#drawing .wire[data-domain=translational]")).to_have_count(0)
     for name, signal in [("Jet", "f"), ("Ram", "axialDrag")]:
@@ -679,7 +679,19 @@ def test_fighter_opens_with_fixed_and_hinged_wings_and_a_tracking_camera(page, s
     assert len(sample["settings"]["gas"]["components"]) == 3
     assert sample["camera"]["followPosition"]["name"] == "Airframe"
     assert sum(b["type"] == "FixedWingForce" for b in physical_blocks(sample)) == 10
+    assert [b["name"] for b in physical_blocks(sample) if b["type"] == "JetForce"] == ["Jet"]
     assert len(list((folder / "Fighter_3D_model/Exports").glob("*.fbx"))) == 40
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text="fighter").click()
+    page.click("#submit")
+    expect(page.locator("[data-setting=end_time]")).to_have_value("70")
+    for name in ("NozzleYaw", "NozzlePitch"):
+        expect(page.locator(f"#drawing [data-id={name}] [data-signal=phi]")).to_have_count(1)
+        expect(page.locator(f"#drawing [data-id={name}Drive] [data-signal=w0]")).to_have_count(1)
+    jet = page.locator("#drawing .block[data-id=Jet]")
+    expect(jet.locator(".controller-port.read text")).to_have_text(["f"])
+    expect(jet.locator(".controller-port.write")).to_have_count(0)
     page.locator("#drawing .subsystem[data-id=Geometry]").dblclick()
     expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(16)
     expect(page.locator("#drawing .block[data-id$='_Hinge']")).to_have_count(8)

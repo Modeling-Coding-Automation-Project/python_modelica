@@ -202,10 +202,31 @@ def test_jets_follow_depleting_plenum_and_do_not_anchor_free_frames(tmp_path):
     assert_allclose(5*y["Body1_vy"][-1], -.5*impulse)
 
 
+def test_reaction_jet_can_open_and_close_under_pressure(tmp_path):
+    d = circuit("GRes1", "JetForce1", "GRes2", "Body1", wires=[
+        ("GRes1.A", "JetForce1.A"), ("JetForce1.B", "GRes2.A"),
+        ("JetForce1.frame_a", "Body1.frame_a")])
+    d["blocks"][0]["parameters"].update(pressure=3e5, temperature=600)
+    jet = d["blocks"][1]
+    jet["parameters"]["area"] = 0
+    jet["controller"] = {"write": ["area"]}
+    d["controller_code"] = "JetForce1_area = .001 if .004 <= time < .008 else 0."
+    d["settings"].update(time_step=.001, end_time=.012)
+    load_model(tmp_path, d)
+    result = run(tmp_path / "project")
+    t, y = result.time, result.variables
+    opened = (t >= .004) & (t < .008)
+    for key in ("mA", "HA", "exitVelocity", "thrust", "fx"):
+        assert_allclose(y["JetForce1_" + key][~opened], 0)
+        assert np.all(y["JetForce1_" + key][opened] > 0)
+    assert_allclose(y["JetForce1_exitPressure"][~opened], y["GRes2_pA"][~opened])
+    assert_allclose(y["JetForce1_exitTemperature"][~opened], 600)
+
+
 def test_jet_axis_and_drag_validation():
     d = circuit("JetForce1")
     jet, = d["blocks"]
-    for invalid in (dict(nx=0), dict(intakeDrag=-1), dict(area=0)):
+    for invalid in (dict(nx=0), dict(intakeDrag=-1), dict(area=-.001)):
         with pytest.raises(ValueError, match="JetForce1"):
             validate_diagram({**d, "blocks": [{**jet, "parameters": jet["parameters"] | invalid}]})
     jet["controller"] = {"write": ["nx"]}
