@@ -15,10 +15,10 @@ _TEMPLATES = Environment(
 )
 
 
-def diagram_bytes(diagram: dict, *, include_camera: bool = True) -> bytes:
+def diagram_bytes(diagram: dict, *, include_views: bool = True) -> bytes:
     """Only model changes affect edit conflicts and generated simulator reuse."""
-    if not include_camera and "camera" in diagram:
-        diagram = {key: value for key, value in diagram.items() if key != "camera"}
+    if not include_views:
+        diagram = {key: value for key, value in diagram.items() if key not in ("camera", "waveforms")}
     return (json.dumps(diagram, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode()
 
 

@@ -30,7 +30,7 @@ def project_signature(folder: Path, *, diagram: dict | None = None) -> str:
     # Referenced subsystem definitions can change without touching the root.
     if diagram is None:
         diagram = load_diagram(folder)
-    digest.update(codegen.diagram_bytes(diagram, include_camera=False))
+    digest.update(codegen.diagram_bytes(diagram, include_views=False))
     for name in sorted({b["mesh"] for b in mesh_blocks(diagram)}):
         digest.update(sha256(mesh_file(folder, name).read_bytes()).digest())
     digest.update(b"\0")

@@ -101,7 +101,7 @@ def test_camera_is_independent_of_model_revision_and_results(tmp_path):
     client = create_mechanism_app(store, build=False).test_client()
     scene = client.get("/api/mechanism").json
     assert scene["camera"] is None and scene["time"]
-    camera = dict(target=[3, 2, -1], yaw=0.7, pitch=-np.pi / 2, distance=5,
+    camera = dict(target=[3, 2, -1], yaw=0.7, pitch=-np.pi / 2, distance=5, navball=True,
                   followPosition=dict(name="Body1", offset=[3, 2, 4]))
     response = client.put("/api/mechanism/camera", json=dict(path="view", camera=camera))
     assert response.status_code == 204
@@ -137,6 +137,7 @@ def test_invalid_camera_cannot_overwrite_view_or_break_preview(tmp_path):
     camera = dict(target=[1, 2, 3], yaw=0, pitch=0, distance=1)
     for bad in [dict(target=[0]), dict(target=[0, True, 4]), dict(distance=0),
                 dict(pitch=2), dict(yaw=float("nan")), dict(aspect=2),
+                dict(navball=1), dict(navball="false"), dict(navball=None),
                 dict(followPosition=True), dict(followPosition={"name": "Body1"}),
                 dict(followPosition={"name": "", "offset": [0, 1, 2]}),
                 dict(followPosition={"name": "Body1", "offset": [0, 1, float("inf")]}),

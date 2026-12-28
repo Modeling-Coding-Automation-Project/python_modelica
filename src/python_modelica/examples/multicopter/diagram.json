@@ -19,7 +19,8 @@
     ],
     "distance": 3.6,
     "yaw": -1.25,
-    "pitch": -0.73
+    "pitch": -0.73,
+    "navball": true
   },
   "blocks": [
     {

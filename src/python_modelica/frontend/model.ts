@@ -1,6 +1,7 @@
 import { bindPorts, connectedTerminals, hierarchyLinks } from './connectivity.js';
 import { t } from './i18n.js';
 import { copyDiagram, libraryKey, linkDiagram, refreshReferences, syncLibraries } from './subsystem-libraries.js';
+import type { WaveformSettings } from './results.js';
 import type { CameraView, Vec } from './mechanism-scene.js';
 import { $, toast } from './ui.js';
 import { isLiquid, liquidDomain, type Kind } from './symbols.js';
@@ -139,6 +140,7 @@ export interface RootDiagram extends Diagram {
   settings: Settings;
   controller_code?: string;
   camera?: CameraView;
+  waveforms?: WaveformSettings;
 }
 export interface Component {
   type: Kind;
@@ -270,7 +272,9 @@ class Model {
   root = emptyDiagram();
   // A saved view stays independent of model edits and undo history.
   camera?: CameraView;
-  get document(): RootDiagram { return { ...this.root, camera: this.camera }; }
+  waveforms?: WaveformSettings;
+  exampleNavball?: boolean;
+  get document(): RootDiagram { return { ...this.root, camera: this.camera, waveforms: this.waveforms }; }
   trail: Block[] = [];
   get diagram() { return this.trail.at(-1)?.diagram ?? this.root; }
   get parent() { return this.trail.at(-2)?.diagram ?? this.root; }
@@ -411,8 +415,10 @@ class Model {
     this.onChange();
   }
 
-  markSaved({ camera, ...diagram }: RootDiagram, revision: string, submitted?: RootDiagram) {
+  markSaved({ camera, waveforms, ...diagram }: RootDiagram, revision: string, submitted?: RootDiagram) {
     this.camera = camera;
+    this.waveforms = waveforms;
+    this.exampleNavball = undefined;
     this.revision = revision;
     this.saved = JSON.stringify(diagram);
     // A save can fill in measured mesh dimensions. Never replace newer edits.
@@ -433,7 +439,7 @@ class Model {
   }
 
   insertExample(name: string) {
-    const { camera, ...example } = structuredClone(config.examples[name].diagram);
+    const { camera, waveforms, ...example } = structuredClone(config.examples[name].diagram);
     const meshes = [...walk(example)].filter(({ block }) => block.mesh);
     const insert = (paths: Record<string, string>) => {
       for (const { block } of meshes) {
@@ -442,7 +448,12 @@ class Model {
       this.closed = false;
       this.trail = [];
       this.selected = new Set();
-      if (!this.path && !this.camera) this.camera = camera;
+      if (!this.path) this.waveforms = waveforms;
+      this.exampleNavball = camera?.navball;
+      if (camera?.navball !== undefined) {
+        // Preserve the user's viewpoint when opening an example in an existing project.
+        this.camera = { ...(this.camera ?? camera), navball: camera.navball };
+      } else if (!this.path && !this.camera) this.camera = camera;
       // The example has its own library port IDs, even when the previous
       // diagram used the same libraries. Do not sync against that diagram.
       this.replaceWithHistory(example);

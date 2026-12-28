@@ -17,7 +17,7 @@ from .blocks.physical import mechanical_plan, physical_parts
 from .editor import EditorBridge, TabChannel, event_response
 from .i18n import tr
 from .meshes import load_mesh, mesh_blocks, mesh_file, mesh_version, project_meshes, viewer_vertices
-from .projects import ProjectStore
+from .projects import ProjectStore, save_view
 from .validation import validate_camera
 from .simulations.contact import contact_shapes
 from .simulations.joints import ANGULAR
@@ -343,9 +343,7 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
         if (not isinstance(body, dict) or body.keys() != {"path", "camera"}
                 or not isinstance(body["path"], str)):
             raise ValueError(tr("mechanism.invalidCamera"))
-        store.save_camera(body["path"], body["camera"])
-        if bridge:
-            bridge.broadcast({"action": "camera", **body})
+        save_view(store, bridge, body["path"], camera=validate_camera(body["camera"]))
         return "", 204
 
     @api.get("/mesh")

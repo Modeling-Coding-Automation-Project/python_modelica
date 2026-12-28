@@ -1,5 +1,6 @@
 import { t } from './i18n.js';
 import { quaternionKeys } from './attitude-math.js';
+import type { Arrangement, Style } from './charts.js';
 import {
   baseDevice, isSensor, isThermalLiquid, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
   isGas, isTwoPhaseFluid, Kind, parameterKey, signalLabel,
@@ -111,7 +112,18 @@ export const isQuality = (s: Signal) => !s.parameter && (isTwoPhaseFluid(s.type)
 export const isFlow = (s: Signal) => !s.parameter && ['A', 'W', 'm³/s', 'kg/s', 'N', 'N·m'].includes(s.unit);
 
 export interface Project { path: string; revision: string; stale: boolean }
+export interface WaveformSettings {
+  active: number;
+  phasors: boolean;
+  sheets: {
+    index: number;
+    layout: Arrangement;
+    x: string;
+    selected: { key: string; traces: (Style & { key: string })[] }[];
+  }[];
+}
 export interface Result extends Project {
+  waveforms?: WaveformSettings | null;
   frequency?: number;
   samples: number;
   chunkSamples: number;

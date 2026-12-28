@@ -48,6 +48,20 @@ def phasor_project(server):
     return run_phasor_project(server, "phasors", 400)
 
 
+def test_saved_display_mode_survives_reopening_a_steady_state_result(page, server):
+    page.goto(run_phasor_project(server, "phasor-display", 400))
+    signal(page, "YLoad1_va").check()
+    for mode in ("waveforms", "phasors"):
+        page.click("#show-" + mode)
+        with page.expect_response("**/api/results/waveforms") as saved:
+            page.click("#save-project")
+        assert saved.value.status == 204
+        page.reload()
+        expect(signal(page, "YLoad1_va")).to_be_checked()
+        expect(page.locator("#show-" + mode)).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#phasor-table tbody tr")).to_have_attribute("data-signal", "YLoad1_va")
+
+
 def test_polar_table_filters_and_csv(page, phasor_project):
     requests = []
     page.on("request", lambda request: requests.append(request.url))

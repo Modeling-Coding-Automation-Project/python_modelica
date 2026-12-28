@@ -125,9 +125,16 @@ Python では [i18n.py](../../src/python_modelica/i18n.py) の `tr()`、TypeScri
 
 `run_python_modelica.py` で 3 つの Flask アプリが起動し、エディター、波形の可視化画面、機構ビューアは同じプロセス内で `EditorBridge` を共有します。各タブは自分のポートの API とだけ通信します。
 
-機構ビューアの **Ctrl+S** は `PUT /api/mechanism/camera` で `diagram.json` のルートにある [`camera` 項目](../reference/diagram-format.md#機構ビューアの視点)だけを更新します。視点だけを保存しても、エディターの未保存状態や計算結果の有効性は変わりません。エディターの JSON 書き出しにも保存した視点が反映されます。
+機構ビューアは `PUT /api/mechanism/camera`、波形画面は `PUT /api/results/waveforms` で表示設定を保存します。どちらから保存しても、同じプロジェクトの [`camera`](../reference/diagram-format.md#機構ビューアの視点) と [`waveforms`](../reference/diagram-format.md#波形の表示設定) を `diagram.json` にまとめて書き込みます。エディターの未保存状態や計算結果の有効性は変わりません。エディターの JSON 書き出しにも保存した設定が反映されます。
 
-エディターからのプロジェクト保存時は `GET /api/mechanism/events` に接続中のタブへ `camera-request` を送り、`POST /api/mechanism/camera/reply` に届いた応答のうち、同じプロジェクトで最後に操作されたタブの視点を使います。
+エディターでプロジェクトを保存すると、次の両方の設定を問い合わせます。ビューアから保存するときはもう一方の設定を問い合わせます。各画面で同じプロジェクトを開いているタブのうち、最後に操作されたタブの応答を使います。
+
+| 画面 | SSE 接続先 | イベント | 応答先 |
+| --- | --- | --- | --- |
+| 機構ビューア | `GET /api/mechanism/events` | `camera-request` | `POST /api/mechanism/camera/reply` |
+| 波形画面 | `GET /api/results/events` | `waveform-request` | `POST /api/results/waveforms/reply` |
+
+応答がない場合や結果を読み込む前の波形画面から `waveforms: null` が返った場合は、保存済みの設定を維持します。実行直前の自動保存では `beforeRun` を送信し、波形の編集は保存しません。波形画面は `GET /api/results/data` で受け取った設定を、初回の結果読み込み時に現在の信号名と照合します。
 
 [機構ビューア](../guides/multibody.md)はポート 5002 の `GET /api/mechanism/projects` から保存済みのボディを含むプロジェクトの一覧を取得します。`GET /api/mechanism` には対象の `path`、取得済みの `revision` と `preview=1` を渡します。図や結果に変更がなければ HTTP 204 を返し、変更があれば初期姿勢を JSON で返します。利用できる時系列がある場合は `playback` が `true` になります。接触力ブロックがある場合は、対象のボディのインデックスや固定平面の位置と座標軸を `proxies` に含めます。
 

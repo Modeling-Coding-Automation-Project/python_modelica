@@ -5387,6 +5387,7 @@
     "distance": 17.5,
     "yaw": 0.5,
     "pitch": -0.68,
+    "navball": true,
     "followPosition": {
       "name": "Airframe",
       "offset": [

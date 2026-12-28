@@ -28,6 +28,8 @@ const highlight = $('#highlight');
 const navball = $<HTMLButtonElement>('#toggle-navball');
 const proxies = $('#proxies');
 const camera = new Camera();
+// Toggling the instruments during playback download does not move the camera.
+const cameraPose = () => JSON.stringify([camera.target, camera.distance, camera.yaw, camera.pitch]);
 const keys = new Set<string>();
 let scene: Scene = { path: '', revision: '', bodies: [], time: [], frames: [] };
 let pendingPlayback: Playback | undefined;
@@ -56,7 +58,7 @@ function paint() {
   drawMarkers(markers, camera, frames.filter(item => parts.checked.has(item.name)), parts.active, triad.canvas,
     showOutline);
   compass(triad, camera);
-  drawNavball(pressed(navball) ? partPose(parts.active) : undefined);
+  drawNavball(camera.navball ? partPose(parts.active) : undefined);
 }
 onThemeChange(paint);
 
@@ -205,7 +207,12 @@ followPosition.onclick = () => {
   camera.following = item && { name: item.name, anchor: anchor(item) };
   updateSelection();
 };
-for (const toggle of [grid, highlight, proxies, navball]) {
+navball.onclick = () => {
+  camera.navball = !camera.navball;
+  set(navball, camera.navball);
+  paint();
+};
+for (const toggle of [grid, highlight, proxies]) {
   toggle.onclick = () => { set(toggle, !pressed(toggle)); paint(); };
 }
 
@@ -343,6 +350,11 @@ function load(data: Scene & { playback?: boolean }) {
   setPlaying(false);
   const keepView = scene.path === data.path && scene.bodies.length > 0;
   if (!keepView) camera.restore(data);
+  else if (camera.navball === scene.camera?.navball) {
+    // An example can update this preference without moving the live camera.
+    camera.navball = data.camera?.navball;
+  }
+  set(navball, Boolean(camera.navball));
   const keep = keepView ? parts.active : '';
   scene = data;
   pendingPlayback = data.playback ? new Playback(data) : undefined;
@@ -352,7 +364,7 @@ function load(data: Scene & { playback?: boolean }) {
   updateSelection();
   saveCamera.disabled = !data.path || !data.bodies.length;
   // Fit the trajectory only if the user has not moved the initial camera.
-  initialView = !keepView && !data.camera && pendingPlayback ? JSON.stringify(camera.view) : undefined;
+  initialView = !keepView && !data.camera && pendingPlayback ? cameraPose() : undefined;
   timeline(keepView);
 }
 
@@ -423,7 +435,7 @@ async function poll() {
       if (signal.aborted) return;
       Object.assign(scene, tracks);
       pendingPlayback = undefined;
-      if (initialView && !camera.following && initialView === JSON.stringify(camera.view)) camera.fit(scene);
+      if (initialView && !camera.following && initialView === cameraPose()) camera.fit(scene);
       timeline();
     }
     $('#warning').hidden = true;

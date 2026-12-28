@@ -9,7 +9,7 @@ from ..i18n import tr
 from ..libraries import check_library_name, split_diagram
 from ..meshes import mesh_key
 from ..simulations.settings import validate_settings
-from ..validation import check_fields, check_number, validate_camera
+from ..validation import check_fields, check_number, validate_camera, validate_waveforms
 from . import battery, gas, liquid, magnetics, multibody, power, sensors, thermal_liquid, torque_converter, two_phase
 from .refrigerants import check_pressure
 
@@ -730,7 +730,8 @@ def _validate_level(data, used_ids, *, root=False, fluid=None):
     required = {"version", "blocks", "connections"}
     if root:
         required.add("settings")
-    check_fields(data, required, tr("server.diagram"), optional={"controller_code", "camera"} if root else set())
+    check_fields(data, required, tr("server.diagram"),
+                 optional={"controller_code", "camera", "waveforms"} if root else set())
     if type(data["version"]) is not int or data["version"] != 1:
         raise ValueError(tr("server.diagramVersion"))
     if not isinstance(data["blocks"], list) or not isinstance(data["connections"], list):
@@ -740,6 +741,8 @@ def _validate_level(data, used_ids, *, root=False, fluid=None):
         fluid = data["settings"].get("two_phase_fluid", "Water")
         if "camera" in data:
             validate_camera(data["camera"])
+        if "waveforms" in data:
+            validate_waveforms(data["waveforms"])
     if "controller_code" in data:
         _validate_controller_code(controller_body(data))
 

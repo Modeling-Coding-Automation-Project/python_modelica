@@ -1,10 +1,58 @@
 """The Navball instruments use the active frame, regardless of the camera target."""
 
 import numpy as np
+import pytest
 
 from src.python_modelica.projects import ProjectStore
-from tests.browser.helpers import expect
+from tests.browser.helpers import choose_example, expect, file_command
 from tests.support.circuits import circuit
+
+
+@pytest.mark.parametrize("name", ["multicopter", "fighter"])
+def test_navball_flight_example_replaces_existing_project(page, server, name):
+    store = ProjectStore(server[0])
+    path = "nav-example-" + name
+    camera = dict(target=[1, 2, 3], distance=4, yaw=.5, pitch=0, navball=False) if name == "multicopter" else None
+    store.create("", path, circuit("Body1"), camera=camera)
+    file_command(page, "open")
+    page.locator("#folders button", has_text=path).dblclick()
+    expect(page.locator("#dialog")).not_to_be_visible()
+    url = server[3] + "?path=" + path
+    viewer = page.context.new_page()
+    if camera:
+        viewer.goto(url)
+        expect(viewer.locator("#save-camera")).to_be_enabled()
+        expect(viewer.locator("#navball")).to_be_hidden()
+    choose_example(page, name)
+    page.click("#replace-diagram")
+    expect(page.locator("#drawing .block[data-id=Airframe]")).to_have_count(1)
+    page.keyboard.press("Control+s")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    saved = store.load(path)["diagram"]["camera"]
+    assert saved["navball"] is True
+    if camera:
+        assert saved == {**camera, "navball": True}
+    else:
+        assert saved["followPosition"]["name"] == "Airframe"
+        viewer.goto(url)
+    expect(viewer.locator("#toggle-navball")).to_have_attribute("aria-pressed", "true", timeout=15000)
+    expect(viewer.locator("#navball")).to_be_visible()
+    expect(viewer.locator("#nav-part")).to_have_text("Airframe")
+
+
+def test_navball_resets_for_legacy_camera_on_project_switch(page, server):
+    store = ProjectStore(server[0])
+    view = dict(target=[0, 0, 0], distance=5, yaw=0, pitch=0)
+    store.create("", "nav-legacy", circuit("Body1"), camera=view)
+    store.create("", "nav-enabled", circuit("Body1"), camera=dict(view, navball=True))
+    page.goto(server[3] + "?path=nav-enabled")
+    expect(page.locator("#navball")).to_be_visible()
+    page.select_option("#project", "nav-legacy")
+    expect(page.locator("#save-camera")).to_be_enabled()
+    expect(page.locator("#toggle-navball")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#navball")).to_be_hidden()
+    page.select_option("#project", "nav-enabled")
+    expect(page.locator("#navball")).to_be_visible()
 
 
 def test_navball_selection_camera_and_language(page, server):

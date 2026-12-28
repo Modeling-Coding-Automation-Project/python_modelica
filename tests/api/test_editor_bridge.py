@@ -165,3 +165,26 @@ def test_unknown_request_is_ignored_but_malformed_replies_are_rejected(clients):
     assert editor.post("/api/editor/result", json=reply).status_code == 204
     for invalid in (ANSWER, dict(reply, active=True), dict(reply, dirty=1), dict(reply, path=[])):
         assert editor.post("/api/editor/result", json=invalid).status_code == 400
+
+
+def test_save_uses_latest_loaded_waveform_view_for_this_project(clients):
+    editor, viewer = clients
+    saved = editor.get("/api/projects", query_string={"path": PROJECT}).json
+    settings = dict(active=1, phasors=False, sheets=[dict(index=1, x="time", layout="side", selected=[])])
+    other = dict(settings, phasors=True)
+    views = [(PROJECT, settings), (PROJECT, other), ("other", other), (PROJECT, None)]
+    with ExitStack() as stack, ThreadPoolExecutor(max_workers=1) as pool:
+        tabs = [stack.enter_context(viewer.get("/api/results/events")) for _ in views]
+        for tab in tabs:
+            assert read_event(tab)[1] == "ready"
+        # A save made automatically to run an edited model leaves viewer edits alone.
+        auto = editor.put("/api/projects", json={**saved, "beforeRun": True}).json
+        assert "waveforms" not in auto["diagram"]
+        pending = pool.submit(editor.put, "/api/projects", json=auto)
+        for tab, (path, waveforms), active in zip(tabs, views, [20, 10, 30, 40], strict=True):
+            event, data = next(tab.response).decode().strip().splitlines()
+            assert event == "event: waveform-request"
+            token = json.loads(data.removeprefix("data: "))["id"]
+            reply = dict(id=token, path=path, active=active, waveforms=waveforms)
+            assert viewer.post("/api/results/waveforms/reply", json=reply).status_code == 204
+        assert pending.result(timeout=2).json["diagram"]["waveforms"] == settings

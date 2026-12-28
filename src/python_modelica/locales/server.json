@@ -224,6 +224,7 @@
   "server.resultRange": {"ja": "波形の取得範囲が不正です。offset と count を確認してください。", "en": "The requested waveform range is invalid. Check offset and count."},
   "server.resultSignal": {"ja": "回路図に含まれる信号を指定してください。", "en": "Select a signal from the diagram."},
   "server.chooseProject": {"ja": "プロジェクトを指定してください。", "en": "Select a project."},
+  "server.invalidWaveforms": {"ja": "波形表示の設定が不正です。", "en": "Invalid waveform display settings."},
   "server.resultArgs": {"ja": "信号と結果のリビジョンを指定してください。", "en": "Specify the signal and the result revision."},
   "server.resultChanged": {"ja": "結果が更新されました。再読み込みしてください。", "en": "The results have changed. Reload them."},
   "server.resultFiles": {"ja": "プロジェクト、diagram.json または result.npz が見つかりません。", "en": "Could not find the project, diagram.json or result.npz."},

@@ -354,6 +354,10 @@ events.addEventListener('result-request', e => {
 });
 events.onmessage = e => {
   const command = JSON.parse(e.data);
+  if (command.action === 'waveforms') {
+    if (command.path === model.path) model.waveforms = command.waveforms;
+    return;
+  }
   if (command.action === 'camera') {
     if (command.path === model.path) model.camera = command.camera;
     return;

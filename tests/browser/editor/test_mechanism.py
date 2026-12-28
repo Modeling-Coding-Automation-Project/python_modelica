@@ -506,6 +506,7 @@ def test_editor_restores_followed_joint_and_viewer_can_clear_it(page, server):
     joint.check()
     mode = viewer.locator("#follow-position")
     mode.click()
+    viewer.click("#toggle-navball")
     viewer.click("#look-negative-y")
     with page.expect_response(lambda r: r.url.endswith("/api/projects") and r.request.method == "PUT") as saved:
         page.keyboard.press("Control+s")
@@ -513,18 +514,26 @@ def test_editor_restores_followed_joint_and_viewer_can_clear_it(page, server):
     file = root / path / "diagram.json"
     camera = json.loads(file.read_bytes())["camera"]
     assert camera["followPosition"]["name"] == "Revolute2"
+    assert camera["navball"] is True
     assert camera["yaw"] == -math.pi / 2
     viewer.reload()
     expect(mode).to_have_attribute("aria-pressed", "true")
     expect(joint).to_be_checked()
     expect(viewer.locator("#pose strong")).to_have_text("Revolute2")
     expect(viewer.locator("#following strong")).to_have_text("Revolute2")
+    expect(viewer.locator("#nav-part")).to_have_text("Revolute2")
+    expect(viewer.locator("#navball")).to_be_visible()
+    viewer.click("#toggle-navball")
     joint.uncheck()
     viewer.keyboard.press("Control+s")
     expect(viewer.locator("#toast")).to_contain_text("保存しました")
-    assert "followPosition" not in json.loads(file.read_bytes())["camera"]
+    cleared = json.loads(file.read_bytes())["camera"]
+    assert "followPosition" not in cleared
+    assert cleared["navball"] is False
     viewer.reload()
     expect(viewer.locator("#save-camera")).to_be_enabled()
+    expect(viewer.locator("#toggle-navball")).to_have_attribute("aria-pressed", "false")
+    expect(viewer.locator("#navball")).to_be_hidden()
     expect(mode).to_have_attribute("aria-pressed", "false")
     expect(viewer.locator("#fit")).to_be_enabled()
 

@@ -259,3 +259,15 @@ def test_failed_parent_save_rolls_back_library_changes(tmp_path, monkeypatch):
         store.save("model", data, saved["revision"])
     assert {file: file.read_bytes() for file in folder.rglob("*") if file.is_file()} == previous
     assert not (folder / "New").exists()
+
+
+def test_waveform_save_respects_expanded_diagram_size(tmp_path, monkeypatch):
+    store = ProjectStore(tmp_path)
+    store.create("", "model", model())
+    original = store.load("model")
+    size = len(projects.diagram_bytes(original["diagram"]))
+    monkeypatch.setattr(projects, "MAX_DIAGRAM_BYTES", size + 10)
+    settings = dict(active=1, phasors=False, sheets=[dict(index=1, x="time", layout="stack", selected=[])])
+    with pytest.raises(ValueError):
+        store.save_views("model", waveforms=settings)
+    assert store.load("model") == original

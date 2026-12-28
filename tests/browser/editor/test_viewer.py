@@ -1,5 +1,6 @@
 """Opening and synchronizing the results viewer from the editor."""
 
+import json
 from urllib.parse import parse_qs, urlsplit
 
 import numpy as np
@@ -82,15 +83,22 @@ def test_run_notifies_viewer_and_updates_waveform_without_polling(page, server):
         assert parse_qs(urlsplit(tab.url).query) == {"path": ["自動更新 A"]}
         voltage_box = tab.locator('#list input[value="C1_v"]')
         if voltage == 1:
-            # Selections belong to their project. Select once, then let the next run update it.
+            # Save As carries the active selection into the copy, even before its first run.
             expect(voltage_box).to_be_visible()
-            expect(tab.locator("#list input:checked")).to_have_count(0)
+            current_box = tab.locator('#list input[value="R1_i"]')
+            expect(current_box).to_be_checked()
+            expect(tab.locator("#list input:checked")).to_have_count(1)
+            current_box.uncheck()
             voltage_box.check()
         tab.wait_for_function("""v =>
             document.querySelector('#graphs .js-plotly-plot')?.data?.[0]?.y?.[0] === v
         """, arg=voltage, timeout=5000)
         expect(voltage_box).to_be_checked()
         expect(tab.locator("#list input:checked")).to_have_count(1)
+    # Reruns preserve live edits without committing them to either project.
+    assert "waveforms" not in json.loads((server[0] / "event-first/diagram.json").read_bytes())
+    copy = json.loads((server[0] / "自動更新 A/diagram.json").read_bytes())
+    assert [s["key"] for s in copy["waveforms"]["sheets"][0]["selected"]] == ["R1_i"]
     tab.close()
 
 

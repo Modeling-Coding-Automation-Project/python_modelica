@@ -268,6 +268,7 @@ export interface CameraView {
   yaw: number;
   pitch: number;
   followPosition?: { name: string; offset: Vec };
+  navball?: boolean;
 }
 
 export class Camera {
@@ -276,6 +277,7 @@ export class Camera {
   yaw = 0.96;
   pitch = -0.45;
   following?: { name: string; anchor: Vec };
+  navball?: boolean;
   aspect = 1;
   readonly tangent = Math.tan(Math.PI / 8); // 45° vertical field of view
 
@@ -292,13 +294,14 @@ export class Camera {
     const { target, distance, yaw, pitch, following } = this;
     // Include all navigation since the last playback sample, even while paused.
     const followPosition = following && { name: following.name, offset: add(this.eye, following.anchor, -1) };
-    return { target, distance, yaw, pitch, followPosition };
+    return { target, distance, yaw, pitch, followPosition, navball: this.navball };
   }
 
   restore(scene: Scene) {
     // Keep the current viewport aspect ratio, even on a different display.
-    const { followPosition, ...view } = scene.camera ?? new Camera().view;
+    const { followPosition, navball, ...view } = scene.camera ?? new Camera().view;
     Object.assign(this, view);
+    this.navball = navball;
     // Recover the anchor at save time so the first sample follows it back to t=0.
     this.following = followPosition && { name: followPosition.name, anchor: add(this.eye, followPosition.offset, -1) };
     if (!scene.camera) this.fit(scene);

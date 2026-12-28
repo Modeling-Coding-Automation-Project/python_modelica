@@ -11,7 +11,7 @@ select { height: 33px; border: 1px solid var(--edge); border-radius: 6px; paddin
   min-width: 0; font-size: 13px; background: var(--surface); cursor: pointer; text-overflow: ellipsis }
 select:hover { border-color: light-dark(#a6b8d5, var(--accent)) }
 #project { appearance: none; width: 100%; padding: 0 32px 0 36px; font-weight: 600; font-size: 14px; height: 36px }
-#guide, #refresh { color: light-dark(#576881, var(--muted)); width: 32px; height: 32px; flex: none }
+#guide, #refresh, #save-project { color: light-dark(#576881, var(--muted)); width: 32px; height: 32px; flex: none }
 #guide .icon { width: 20px; height: 20px }
 #export { gap: 9px; padding-inline: 14px }
 #formats { background: var(--surface); margin: 0; inset: 54px 20px auto auto; border: 1px solid var(--edge); padding: 6px;
