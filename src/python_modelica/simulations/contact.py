@@ -7,7 +7,7 @@ from math import hypot
 
 import numpy as np
 
-from ..blocks.multibody import SHAPES
+from ..blocks.multibody import RIGID_LINKS, SHAPES
 from ..i18n import tr
 from .acceleration import NUMBA_ENABLED, _kernel
 from .contact_geometry import Shape, _cylinder_face, _length, contact_points
@@ -45,7 +45,7 @@ def contact_shapes(parts):
             bodies[node].append(shape)
         elif kind == "Fixed":
             fixed.add(pins["frame_b"])
-        elif kind in ("FixedTranslation", "FixedRotation"):
+        elif kind in RIGID_LINKS:
             a, b = pins["frame_a"], pins["frame_b"]
             links[a].add(b)
             links[b].add(a)

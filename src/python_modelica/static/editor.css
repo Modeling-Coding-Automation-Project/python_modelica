@@ -27,7 +27,7 @@
   --liquid: #00858c;
   --thermal-liquid: #9740b5;
   --two-phase-fluid: #bd246d;
-  --gas: #007096;
+  --gas: #ab8b00;
   --translation: #104d32;
   --rotation: #12bf38;
   --multibody: #875328;
@@ -58,7 +58,7 @@
   --liquid: #43d5cc;
   --thermal-liquid: #df9afa;
   --two-phase-fluid: #ff88be;
-  --gas: #61cefb;
+  --gas: #ffdc48;
   --translation: #49bc88;
   --rotation: #8bec70;
   --multibody: #e6a566;
@@ -196,11 +196,11 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 [data-domain=thermalLiquid], #thermal-liquid {
   --wire: var(--thermal-liquid); --wire-text: light-dark(#76318f, var(--wire)); --tint: light-dark(#f7edfc, #352845);
 }
-[data-domain=gas], #gas {
-  --wire: var(--gas); --wire-text: light-dark(#005c7c, var(--wire)); --tint: light-dark(#e1f5fb, #133948);
-}
 [data-domain=twoPhaseFluid], #two-phase-fluid {
   --wire: var(--two-phase-fluid); --wire-text: light-dark(#9e1d5e, var(--wire)); --tint: light-dark(#fce9f2, #432438);
+}
+[data-domain=gas], #gas {
+  --wire: var(--gas); --wire-text: light-dark(#786000, var(--wire)); --tint: light-dark(#fff7cc, #403719);
 }
 [data-domain=multibody], #multibody { --wire: var(--multibody); --tint: light-dark(#f7f0e7, #392c27) }
 [data-domain=translational], [data-category=Translational], #mechanics { --wire: var(--translation); --tint: light-dark(#e8f4ed, #17352f) }

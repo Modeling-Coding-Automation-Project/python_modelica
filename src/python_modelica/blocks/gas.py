@@ -4,7 +4,7 @@ from ..i18n import tr
 from . import gas_properties, thermal_liquid_properties
 
 DOMAIN = "gas"
-FLANGES = {"GasCompressor": "rotational", "GasTurbine": "rotational"}
+FLANGES = {"GasCompressor": "rotational", "GasTurbine": "rotational", "GasNozzle": "translational"}
 STORAGE = {"GasChamber", "GasCombustor"}
 _AREA = ("area", "m²", .001, "positive")
 _SPEED = ("nominalSpeed", "rad/s", 1000, "positive")
@@ -23,6 +23,7 @@ _SPECS = (
     ("Nozzles", "GasNozzle", "GNozzle", _AREA),
 )
 PORTS = {kind: ("A",) if kind == "GasReservoir" else ("A", "B") for _, kind, *_ in _SPECS}
+PORTS["JetForce"] = PORTS["GasNozzle"]
 PORT_UNITS = {"p": "Pa", "T": "K", "m": "kg/s", "H": "W"}
 FUEL_UNITS = {"pfuel": "Pa", "qfuel": "m³/s", "Tfuel": "K", "Hfuel": "W"}
 INTERNAL = {
@@ -31,9 +32,17 @@ INTERNAL = {
     "GasCompressor": {"power": "W"}, "GasTurbine": {"power": "W"},
     "GasNozzle": {"thrust": "N", "exitVelocity": "m/s", "exitPressure": "Pa", "exitTemperature": "K"},
 }
+INTERNAL["JetForce"] = INTERNAL["GasNozzle"] | {"f": "N"}
 SIGNALS = {kind: {k + pin: unit for pin in pins for k, unit in PORT_UNITS.items()} | INTERNAL.get(kind, {})
            for kind, pins in PORTS.items()}
 SIGNALS["GasCombustor"].update(FUEL_UNITS)
+
+
+def jet_force(component, axis):
+    """A gas nozzle with a rigid mount and a force applied at its outlet frame."""
+    return component("MultiBody.Sources", "JetForce", "JetForce", _AREA, *axis,
+                     ("intakeDrag", "N", 0, "nonnegative"), pins=PORTS["JetForce"],
+                     measurements=SIGNALS["JetForce"] | {k: "N" for k in ("fx", "fy", "fz")})
 
 
 def components(component):

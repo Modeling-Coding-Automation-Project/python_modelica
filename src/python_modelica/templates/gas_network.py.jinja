@@ -72,7 +72,7 @@ def _gas_network(blocks, transmit, liquid_outputs):
             args = 1, block.massFlowRate
         elif kind == "GasOrifice":
             args = 2, block.area*block.opening
-        elif kind == "GasNozzle":
+        elif kind in ("GasNozzle", "JetForce"):
             args = 3, block.area
         elif kind == "GasCompressor":
             args = 4, block.massFlowRate, block.motion[1], block.nominalSpeed, block.efficiency
@@ -84,9 +84,13 @@ def _gas_network(blocks, transmit, liquid_outputs):
             mass[port.node] -= flow
             energy[port.node] -= heat
             outputs.update({port.p: p, port.T: temp, port.m: flow, port.H: heat})
-        if kind == "GasNozzle":
+        if kind in ("GasNozzle", "JetForce"):
             for i, key in enumerate((block.thrust, block.exitVelocity, block.exitPressure, block.exitTemperature), 5):
                 outputs[key] = _GasAt(op, i)
+            if kind == "JetForce":
+                outputs[block.f] = outputs[block.thrust] - block.intakeDrag
+            else:
+                efforts[block.p.flow] = transmit(block, -outputs[block.thrust])
         elif hasattr(block, "motion"):
             outputs[block.power] = _GasAt(op, 5)
             efforts[block.p.flow] = transmit(block, _GasAt(op, 6))

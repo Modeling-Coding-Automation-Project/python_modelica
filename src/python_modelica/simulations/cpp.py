@@ -149,7 +149,7 @@ def _motion(source, system, coupling, response):
                         "pybind11::make_tuple(pm::to_numpy(p * j), pm::to_numpy(p * b, true))")
         size = system.projection_rank
         solves[n + size] = _augmented(mass, size)
-    if coupling is None:
+    if coupling is None or not coupling.names:
         solves[n + rank] = _augmented(mass, rank)
     else:
         k = len(coupling.names)

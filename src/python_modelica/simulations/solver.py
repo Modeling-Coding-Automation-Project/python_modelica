@@ -34,7 +34,7 @@ from ..blocks.igbt import fet_gaps, igbt_current, semiconductor_gaps
 from ..blocks.liquid_flow import liquid_balance, liquid_flow, liquid_functions
 from ..blocks.liquid_symbolic import is_liquid_pressure, isolate_liquid
 from ..blocks.thyristor import thyristor_current, thyristor_gate, thyristor_rate
-from ..blocks.multibody import INTERFACES, LOAD_FIELDS, VARIABLES as FRAME_VARIABLES, interface_joint
+from ..blocks.multibody import INTERFACES, LOAD_FIELDS, VARIABLES as FRAME_VARIABLES, interface_joint, jet_part
 from ..blocks.physical import render_physical_module
 from ..blocks.radiation import radiation_temperatures
 from ..blocks.radiation_symbolic import _RadiationTemperatures, isolate_radiation
@@ -134,6 +134,8 @@ def _multibody_parts(parameters):
             parts.append(dict(name=name, type=kind, pins=data._frames, parameters=params, initial=initial))
             if hasattr(data, "_mesh_points"):
                 parts[-1]["mesh_points"] = data._mesh_points
+        elif kind == "JetForce":
+            parts.append(jet_part(dict(name=name, parameters=asdict(data), pins=data._frames)))
         elif kind == "MultiBodySensor":
             parts.append(dict(data._sensor, pins={}, initial={}, parameters={}))
         elif kind in INTERFACES:
@@ -172,7 +174,7 @@ def _motor_inputs(motors):
                  for name, *_ in motors for signal in ("driveTorque", "feedbackSpeed"))
 
 
-def _interface_values(ports, outputs):
+def _interface_values(ports, outputs, parameters):
     """Express the flange effort as an affine function of all port transfers."""
     time = sp.Symbol("t", real=True)
     values = []
@@ -186,6 +188,11 @@ def _interface_values(ports, outputs):
         if position.has(*ports) or speed.has(*ports):
             raise NonExplicitSystemError(tr("server.interfaceLoop", name=name))
         values.extend((position, speed, -constant[0], *response))
+    # Jet loads are explicit functions of the gas state. Append one scalar
+    # per nozzle in the same traversal order as the spatial parts.
+    for name, _, kind, _ in _parameter_fields(parameters):
+        if kind == "JetForce":
+            values.append(outputs[sp.Function(name + "_f", real=True)(time)])
     return values
 
 
@@ -761,8 +768,8 @@ def _compile(equations, parameters, ports, motors, settings):
     clocks = _pulses(rates)
     slips, brakes = brake_inputs(states, rates)
     pulses = [tuple(map(float, op.args[1:])) for op in clocks]
-    table = _interface_values(ports, outputs)
-    interface = compile_numpy(table) if ports else None
+    table = _interface_values(ports, outputs, parameters)
+    interface = compile_numpy(table) if table else None
     coordinates = _interface_coordinates(ports, table, states, values)
     plan = _rate_plan(settings, parameters, states, rates, ports, table, motors, outputs, clocks)
     grouped = [compile_numpy([rates[i] for i in group], (clocks if not plan.pulses or plan.pulses[j] else []) + slips)
@@ -903,12 +910,12 @@ class SympyPhiscalSolver:
                 peaks = {key: peaks[key] for key in logged}
             return SimulationResult.from_phasors(time, frequency, peaks)
         compiled = _compile(equations, parameters, ports, motors, settings)
-        (names, start, rhs, outputs, evaluators, delays, drive, pulses, _, _, plan, _,
+        (names, start, rhs, outputs, evaluators, delays, drive, pulses, interface, _, plan, _,
          fluid, pressures, brakes, _) = compiled
         windows = _power_windows(parameters, outputs, plan)
         method = _adaptive(settings) or settings.solver
         with np.errstate(over="raise", invalid="raise", divide="raise"):
-            if (brakes or ports or motors or windows or callable(method)
+            if (brakes or interface or motors or windows or callable(method)
                     or settings.domain_time_steps or _battery_cells(parameters)):
                 return _solve_coupled(parameters, settings, method, ports, motors, compiled, logged, windows)
             time = sample_times(0., settings.end_time, settings.time_step)
@@ -1261,6 +1268,9 @@ def _signal_domains(parameters, controller):
         pins = COMPONENTS[kind]["pinDomains"]
         domain = next(iter(pins.values()))
         signals = {f"{name}_{key}": domain for key in _component_keys(kind, data)}
+        if kind == "JetForce":
+            bridges.update(signals)
+            coupled.update(pins.values())
         mechanical_bridge = kind in FLUID_MECHANICAL_BRIDGES
         if mechanical_bridge:
             for key in ("s", "v", "f", "phi", "w", "tau"):
@@ -1420,7 +1430,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
 
     stage = {**params, **_motor_members(motors, "t"), **delay_members("t"),
              **{state: sp.Symbol(f"y[{i}]") for i, state in enumerate(states)}}
-    interface = _interface_values(ports, outputs)
+    interface = _interface_values(ports, outputs, model.parameters)
     kernels = {} if settings.simulation_mode == "numba" else None
     cpp = settings.simulation_mode == "cpp"
     affine = {} if cpp else None
@@ -1508,7 +1518,8 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         cpp_balances = network_masks((*expressions, *interface))
         cpp_products = network_products((*expressions, *interface))
         if ports:
-            cpp_response = _pattern(sp.ImmutableMatrix(len(ports), 3 + len(ports), interface)[:, 3:])
+            n = len(ports)
+            cpp_response = _pattern(sp.ImmutableMatrix(n, 3 + n, interface[:n*(3+n)])[:, 3:])
         if network and len(network[1]) > 1:
             matrix, rhs = network
             cpp_network = _pattern(sp.ImmutableMatrix(len(rhs), len(rhs), matrix))

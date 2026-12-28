@@ -4,6 +4,7 @@ import math
 from typing import NamedTuple
 
 from ..i18n import tr
+from . import gas
 
 
 class Quaternion(NamedTuple):
@@ -15,6 +16,7 @@ class Quaternion(NamedTuple):
     z: float
 
 
+RIGID_LINKS = {"FixedTranslation", "FixedRotation", "JetForce"}
 SHAPES = {0: "box", 1: "cylinder", 2: "sphere", 3: "import"}
 QUATERNION = tuple("q" + axis for axis in Quaternion._fields)
 POSE = ("x", "y", "z", *QUATERNION)
@@ -60,6 +62,12 @@ INTERFACES = {
     "PropellerForce": "Revolute",
 }
 PROPELLER_MEASUREMENTS = {"D": "m", "T": "N", "Q": "N·m"}
+
+
+def jet_part(part):
+    """Only the rigid mount belongs to the spatial graph. A and B are gas nodes."""
+    return dict(name=part["name"], type="JetForce", initial={}, parameters=part["parameters"],
+                pins={k: part["pins"][k] for k in ("frame_a", "frame_b")})
 
 
 def interface_joint(part):
@@ -111,6 +119,7 @@ def components(component):
     yield component("MultiBody.Sources", "PropellerForce", "PropellerForce", *_axis(),
                     ("CT", "", 0.1), ("CQ", "", 0.01, "nonnegative"),
                     ("rho", "kg/m³", 1.225, "nonnegative"), measurements=PROPELLER_MEASUREMENTS)
+    yield gas.jet_force(component, _axis("x"))
     yield component("MultiBody.Sources", "FixedWingForce", "FixedWingForce",
                     ("S", "m²", 1, "positive"), ("rho", "kg/m³", 1.225, "nonnegative"),
                     ("incidence", "rad", 0), ("CL0", "", 0), ("CLalpha", "1/rad", 5, "nonnegative"),

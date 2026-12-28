@@ -1,4 +1,4 @@
-"""Continuous and sampled transmission between 1D flanges and 3D joints."""
+"""Continuous and sampled coupling of mechanical and gas networks to a 3D mechanism."""
 
 from bisect import bisect_left
 from copy import copy
@@ -13,7 +13,7 @@ from .simulator import INTEGRATORS
 
 
 class CoupledMotion:
-    """The 1D side owns each interface's relative displacement and speed."""
+    """Synchronize joint motion and external jet loads at every solver stage."""
 
     separate = False
 
@@ -31,15 +31,19 @@ class CoupledMotion:
         # directly from the current trial stage, even for prescribed speeds.
         keep = np.ones(len(system.state.y), dtype=bool)
         keep[self.q] = False
-        keep[system.state.split + np.array(self.u)] = False
+        keep[system.state.split + np.array(self.u, dtype=int)] = False
         self.keep = keep
+
+    def _table(self, simulator, time, state):
+        table, self.system.jet_thrust = simulator._spatial_inputs(time, state, len(self.names))
+        return table
 
     def loads(self, simulator):
         commands = {key: getattr(simulator, key) for key in simulator._loads}
         return self.system.loads(commands)
 
     def _assemble(self, simulator, time, state, motion):
-        table = simulator._interface_data(time, state).reshape(len(self.names), -1)
+        table = self._table(simulator, time, state)
         motion[self.q] = table[:, 0]
         motion[self.system.state.split:][self.u] = table[:, 1]
         return table[:, 2], table[:, 3:]
@@ -51,6 +55,12 @@ class CoupledMotion:
         # and apply B.T F to the bodies. The unit inertia cancels exactly.
         system, B = self.system, self.mapping
         mass, rhs, jac, target = system.dynamics(motion, loads, dt)
+        if not self.names:
+            # Pure gas-to-body coupling introduces no 1D transfer unknowns.
+            solution = system._solve(mass, rhs, jac, target, reactions=True)
+            if measure:
+                self.reactions = solution[system.n:]
+            return solution[:system.n], effort
         identity = np.eye(len(effort))
         if system.cpp is None:
             upper, lower, forces = B.T @ response, identity - response, rhs + B.T @ effort
@@ -160,7 +170,7 @@ class SampledMotion(CoupledMotion):
 
     def __init__(self, system, names, drives, simulator, table):
         super().__init__(system, names)
-        self.separate = len(drives) == len(names)
+        self.separate = not system.jets and len(drives) == len(names)
         self.drives = {i: drives[name] for i, name in enumerate(names) if name in drives}
         # A row with unit response prescribes velocity; applying an independent
         # force to it as well would overconstrain the joint.
@@ -226,11 +236,11 @@ class SampledMotion(CoupledMotion):
     def sample_inputs(self, simulator):
         """Sample only the fast side, leaving the last accepted 3D state intact."""
         state = [getattr(simulator, key) for key in simulator.state_names]
-        table = simulator._interface_data(simulator.time, state).reshape(len(self.names), -1)
+        table = self._table(simulator, simulator.time, state)
         self._sample_drives(table)
 
     def _assemble(self, simulator, time, state, motion):
-        table = simulator._interface_data(time, state).reshape(len(self.names), -1)
+        table = self._table(simulator, time, state)
         drive = self._sample_drives(table) if time == simulator.time else self._drive(self.inverse, table[:, 2])
         motion[self.q] = table[:, 0]
         motion[self.system.state.split:][self.u] = table[:, 1]
@@ -319,7 +329,7 @@ class SampledMotion(CoupledMotion):
         if not self.free:
             return
         state = np.array([getattr(simulator, key) for key in simulator.state_names])
-        table = simulator._interface_data(end, state).reshape(len(self.names), -1)
+        table = self._table(simulator, end, state)
         motion = self.system.state.y
         actual = np.column_stack((motion[self.q], motion[self.system.state.split:][self.u]))
         state += self.feedback @ (actual - table[:, :2])[self.free].ravel()

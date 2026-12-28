@@ -160,7 +160,7 @@
 - 部品の `read` には配列を除くパラメータと、上表でその部品に指定できる変数を使えます。接触力ブロックの `gap, fn, ft, fx, fy, fz` も読み取れます。`initial` を省略した場合も、各変数の現在値を取得できます。
 - [動力伝達](../guides/mechanics.md#動力伝達)では、摩擦クラッチの `S, M`、トルクコンバーターの `wI, wT, tauT, speedRatio, torqueRatio`、両部品の `lossPower` を読み取れます。摩擦クラッチの `unidirectional` と `initialLocked` は読み取り専用です。
 - ボディと球面ジョイントの姿勢は `"controller": {"read": ["q"]}` で4成分をまとめて指定します。`qw`、`qx`、`qy`、`qz` は `initial` で使うキーです。`read` では個別に指定できません。
-- マルチボディの `write` は `WorldForce` と `WorldTorque` の各成分、`FixedWingForce` の `incidence` に対応します。機械のインターフェースの軸方向と、ドメイン間の伝達用の `delaySteps` と `timeConstant` は読み取り専用です。等温液体の弁ではスプールの時定数 `timeConstant` を `write` に指定できます。直流電圧源では `V` の代わりに `v`、直流電流源では `I` の代わりに `i` も使えます。同じ `write` 配列に `V` と `v`、または `I` と `i` を同時に指定することはできません。
+- マルチボディの `write` は `WorldForce` と `WorldTorque` の各成分、`FixedWingForce` の `incidence`、`JetForce` の `area` と `intakeDrag` に対応します。機械のインターフェースの軸方向と、ドメイン間の伝達用の `delaySteps` と `timeConstant` は読み取り専用です。等温液体の弁ではスプールの時定数 `timeConstant` を `write` に指定できます。直流電圧源では `V` の代わりに `v`、直流電流源では `I` の代わりに `i` も使えます。同じ `write` 配列に `V` と `v`、または `I` と `i` を同時に指定することはできません。
 
 次の交流電流源は振幅、周波数、位相をそれぞれ読み書きします。位相 `phase` はエディターで deg、JSON と制御コードで rad を使います。エディターが入出力時に単位を変換します。
 
@@ -442,6 +442,10 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 `TPTurbine` の定格角速度 `nominalSpeed` は rad/s で保存し、プロパティ欄では deg/s で指定します。[火力発電](../guides/two-phase-fluid.md#火力発電)ではこの軸に PMSM を接続しています。
 
+#### 気体
+
+[排気ノズル](blocks/Gas/Nozzles/GasNozzle.md) `GasNozzle` は気体端子 `A, B` と機械並進端子 `p, n` を持ちます。マルチボディに直接推力を加える場合は[ジェット推力](#マルチボディ) `JetForce` を使います。気体端子には共通の[混合気体の物性](../guides/gas.md#混合気体の物性設定)を適用します。部品ごとの端子とパラメータは[気体のブロック一覧](blocks.md#気体)から確認できます。
+
 #### 機械 → 並進運動
 
 並進の基準と並進端子終端の機械端子は `p` のみ、ほかの部品の機械端子は `p` と `n` です。並進質量の `type` は `Mass`、熱質量は `ThermalMass` です。
@@ -494,6 +498,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | トルク源 | `WorldTorque` | `frame_b` | `tx, ty, tz` は各 0 N·m |
 | [固定翼力](../guides/multibody.md#固定翼力を接続する) | `FixedWingForce` | `frame_b` | `S` は 1 m²、`rho` は 1.225 kg/m³、`incidence` は 0 rad、`CL0` は 0、`CLalpha` は 5 /rad、`CLmax` は 1.4、`CD0` は 0.02、`k` は 0.06、`windX, windY, windZ` は各 0 m/s |
 | [プロペラ力](../guides/multibody.md#プロペラ力を接続する) | `PropellerForce` | `p, n, frame_b, frame_a` | `nx, ny, nz` は (0, 0, 1)、`CT` は 0.1、`CQ` は 0.01、`rho` は 1.225 kg/m³、`timeConstant` は 0 s、`delaySteps` は 0 |
+| [ジェット推力](../guides/multibody.md#ジェット推力を接続する) | `JetForce` | `A, B, frame_b, frame_a` | `area` は 0.001 m²、`nx, ny, nz` は (1, 0, 0)、`intakeDrag` は 0 N |
 | 並進ジョイント | `Prismatic` | `frame_a, frame_b` | `nx, ny, nz` は (1, 0, 0)、`offset_x, offset_y, offset_z` は各 0 |
 | 回転ジョイント | `Revolute` | `frame_a, frame_b` | `nx, ny, nz` は (0, 0, 1)、`offset_x, offset_y, offset_z` は各 0 |
 | 円筒ジョイント | `Cylindrical` | `frame_a, frame_b` | 回転ジョイントと同じ |
@@ -507,6 +512,8 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | 接触力 | `ContactForce` | `frame_a, frame_b` | `k` は 10000 N/m、`c` は 100 N·s/m、`mu` は 0.4、`v_small` は 0.01 m/s |
 
 `PropellerForce` の `initial` は機械回転端子の `phi, w, tau` を使います。`CT` の符号で推力の向きを指定します。`CQ` と `rho` は 0 以上です。`D` は接続先のボディから求めます。直径 `D`、推力 `T` と反トルク `Q` は波形表示と Controller の Read で参照できます。
+
+`JetForce` は気体端子 `A` を入口、`B` を出口とします。`frame_a` と `frame_b` は剛結され、共通原点に正味推力が作用します。出口面積 `area` は正、吸気抵抗 `intakeDrag` は 0 以上です。軸方向は取り付けフレームの局所座標でゼロ以外のベクトルを指定します。総推力 `thrust`、正味推力 `f`、ワールド座標での力 `fx, fy, fz` を記録します。
 
 ジョイントには上表の軸・支点に加え、次の[バネとダンパー](../guides/multibody.md#ジョイントのバネとダンパーを設定する)の係数を `parameters` に指定します。すべて 0 以上で、無効にする係数には既定値の 0 を指定します。並進の単位はバネ定数が N/m、減衰係数が N·s/m、回転の単位はそれぞれ N·m/rad、N·m·s/rad です。
 

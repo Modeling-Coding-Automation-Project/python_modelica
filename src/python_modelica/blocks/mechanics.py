@@ -53,6 +53,15 @@ def plan_motions(parts):
         if kind in FLUID_FLANGES and terminals[n] == 1:
             connect(n, origin)
             part["implicit_reference"] = n
+        if kind == "GasNozzle" and terminals[p] == 1:
+            # An unused thrust output is supported at rest. With only n
+            # connected, p is the fixed support for the opposite reaction.
+            if terminals[n] == 1:
+                connect(p, n)
+                part["idle_shaft"] = True
+            else:
+                connect(p, origin)
+                part["implicit_reference"] = p
         if kind == "PropellerForce":
             if terminals[n] == 1:
                 connect(n, origin)

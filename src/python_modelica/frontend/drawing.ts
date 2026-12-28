@@ -36,8 +36,8 @@ function pinOffset(type: Kind, pin: string): Point {
   if (!hasSplitFrame(type)) return offsets[pin];
   // The motor neutral sits between the two columns of terminals.
   if (isThreePhaseMotor(type) && pin === 'n') return { x: 0, y: -70 };
-  const left = pin === 'p' || pin === 'n' || pin === 'abc' || pin === 'abc2';
-  const upper = pin === 'p' || pin === 'flange' || pin === 'frame_b' || pin === 'abc' || pin === 'R';
+  const left = pin === 'p' || pin === 'n' || pin === 'abc' || pin === 'abc2' || pin === 'A' || pin === 'B';
+  const upper = pin === 'p' || pin === 'A' || pin === 'flange' || pin === 'frame_b' || pin === 'abc' || pin === 'R';
   return { x: left ? -30 : 30, y: upper ? 70 : -70 };
 }
 
@@ -324,7 +324,8 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
     designation = pinLabel(`${-Math.sign(x) * 15} ${dy}`, pin === 'abc' ? '~123' : '~' + b.parameters.order);
   } else if (hasSplitFrame(b.type)) {
     const names: Record<string, string> = b.type === 'DCMotor'
-      ? { p: '+', n: '−', flange: 'F', support: 'S' } : { p: 'p', n: 'n', frame_b: 'B', frame_a: 'A' };
+      ? { p: '+', n: '−', flange: 'F', support: 'S' }
+      : { p: 'p', n: 'n', A: 'A', B: 'B', frame_b: 'B', frame_a: 'A' };
     designation = pinLabel(`${-Math.sign(x) * 13} ${Math.sign(y) * 13}`, names[pin]);
   } else if (b.type === 'ContactForce') {
     designation = pin === 'frame_a' ? pinLabel('15 10', 'A') : pinLabel('-15 -10', 'B');

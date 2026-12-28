@@ -228,6 +228,10 @@ def parameters(block):
 def signal_label(kind, key, unit):
     if kind in gas.PORTS and key == "exitVelocity":
         return messages()["editor.controller.exitVelocity"]["ja"]
+    if kind == "JetForce" and key in ("f", "thrust"):
+        return messages()["editor.controller.jet." + key]["ja"]
+    if kind == "JetForce" and key in ("fx", "fy", "fz"):
+        return messages()["editor.controller.frame." + key]["ja"]
     if kind == "FixedWingForce":
         return messages()["editor.controller.wing." + key]["ja"]
     if kind == "FrictionClutch" and key in ("S", "M"):

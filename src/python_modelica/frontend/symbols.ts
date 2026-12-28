@@ -48,6 +48,7 @@ export function fluidTransferHint(type: Kind) {
   if (isCylinder(type)) return 'editor.hint.fluidForce';
   if (type === 'TPTurbine') return 'editor.hint.turbineTorque';
   if (type === 'GasCompressor' || type === 'GasTurbine') return 'editor.hint.gasTorque';
+  if (type === 'GasNozzle') return 'editor.hint.gasForce';
   if (type === 'HydraulicDiscBrake') return 'editor.hint.fluidBrake';
   if (hasRotaryShaft(type)) return 'editor.hint.fluidTorque';
   return '';
@@ -58,7 +59,7 @@ export function parameterKey(type: Kind, name: string) {
     return 'editor.parameter.FluidTransfer.' + name;
   }
   if (isTwoPhaseFluid(type)) return 'editor.parameter.TwoPhaseFluid.' + name;
-  if (isGas(type)) return 'editor.parameter.Gas.' + name;
+  if (isGas(type) && type !== 'JetForce') return 'editor.parameter.Gas.' + name;
   if (isThermalLiquid(type)) return 'editor.parameter.ThermalLiquid.' + name;
   if (isLiquid(type)) return 'editor.parameter.IsothermalLiquid.' + name;
   const source = hasHeatPort(type) && (name === 'tau' || name === 'delaySteps')
@@ -67,7 +68,8 @@ export function parameterKey(type: Kind, name: string) {
 }
 
 export function isMultibodyInterface(type: Kind) {
-  return type === 'TranslationalMultibodyInterface' || type === 'RotationalMultibodyInterface' || type === 'PropellerForce';
+  return type === 'TranslationalMultibodyInterface' || type === 'RotationalMultibodyInterface'
+    || type === 'PropellerForce' || type === 'JetForce';
 }
 
 const motorM = 'M-10 5V-15L0 0L10 -15V5';
@@ -93,6 +95,10 @@ export function isThreePhasePower(type: Kind) {
 // Controller and waveform labels distinguish line-to-line voltages and line ends.
 export function signalLabel(type: Kind, key: string) {
   if (type === 'FixedWingForce') return 'wing.' + key;
+  if (type === 'JetForce') {
+    if (key === 'f' || key === 'thrust') return 'jet.' + key;
+    if (/^f[xyz]$/.test(key)) return 'frame.' + key;
+  }
   if (isSensor(type)) {
     if (type === 'TranslationalSensor' && key === 'v') return 'relativeVelocity';
     if (key === 'power') {
@@ -192,6 +198,7 @@ const stepperWinding = 'h36v2' + 'a8 6 0 0 1 0 12'.repeat(3) + 'v2h-36';
 const rotationalDrive = leftFrame + 'M-45 0a15 15 0 1 1 9 14M-52 -7L-45 1L-38 -7';
 const interfaceRight = rightFrame + 'Z' +
   'M30 -20L48 -10V10L30 20L12 10V-10ZM12 -10L30 0L48 -10M30 0V20';
+const jetRight = rightFrame + 'ZM30 21V-21M16 -7L30 -21L44 -7';
 const propellerRight = rightFrame + 'ZM25 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0' +
   'M34 -3C40 -11 56 -12 54 -4Q52 -1 35 1M31 5C35 14 27 29 21 23Q20 20 27 4M25 -2C16 -3 7 -17 15 -19Q18 -19 29 -5';
 // Array indices are the Body.shape values in diagram.json.
@@ -287,6 +294,7 @@ const symbols = {
   TorqueSource: source + rotation,
   RotationalMultibodyInterface: rotationalDrive,
   PropellerForce: rotationalDrive,
+  JetForce: leftFrame + 'M-48 -24H-12L-23 3V10H-37V3ZM-30 16V28M-40 16L-43 24M-20 16L-17 24',
   WorldForce: 'M-29 -25H28V25H-29ZM28 0H60M-17 0H16L5 -11M16 0L5 11',
   WorldTorque: 'M-29 -25H28V25H-29ZM28 0H60' + rotation,
   FixedWingForce: 'M-29 -25H28V25H-29ZM28 0H60M-21 15Q-4 -1 17 3C25 5 22 15 12 14Q-6 12 -21 15ZM2 -1V-19M-5 -12L2 -19L9 -12',
@@ -390,7 +398,8 @@ export function shape(type: Kind, angle: number, { mini, parameters, flipped }: 
     return body + `<path${cls} d="${lines}"/>`;
   }
   if (isMultibodyInterface(type)) {
-    const right = type === 'PropellerForce' ? propellerRight : interfaceRight;
+    const right = type === 'PropellerForce' ? propellerRight
+      : type === 'JetForce' ? jetRight : interfaceRight;
     return body + `<path${cls} data-domain="multibody" stroke="var(--wire)" d="${right}"/>`;
   }
   if (type === 'StepperMotor') {

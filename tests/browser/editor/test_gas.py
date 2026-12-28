@@ -2,6 +2,8 @@
 
 import json
 
+import numpy as np
+
 from tests.browser.editor.helpers import switch_language
 from tests.browser.helpers import expect, file_command
 
@@ -97,6 +99,70 @@ def test_gas_library_and_coupling_ports(page, place):
     expect(burner.locator("[data-pin=fuel]")).to_have_attribute("data-domain", "thermalLiquid")
     expect(page.locator("[data-initial=P]")).to_have_value("101325")
     expect(page.locator("[data-read=fuelRate]")).to_have_count(1)
-    place("GasNozzle", 610, 405)
+    nozzle = place("GasNozzle", 610, 405)
+    for key, domain, location in [
+        ("A", "gas", "-60 0"), ("B", "gas", "60 0"),
+        ("p", "translational", "0 60"), ("n", "translational", "0 -60"),
+    ]:
+        pin = nozzle.locator(f"[data-pin={key}]")
+        expect(pin).to_have_attribute("data-domain", domain)
+        expect(pin).to_have_attribute("transform", f"translate({location})")
+    for key in ("timeConstant", "delaySteps"):
+        expect(page.locator(f"[data-param={key}]")).to_have_value("0")
     expect(page.locator("[data-read=thrust]")).to_have_count(1)
     expect(page.locator("#inspector")).to_contain_text("排気ノズル")
+
+
+def test_jet_force_connects_gas_and_two_rigidly_joined_frames(page, place, server):
+    page.fill("[data-setting=end_time]", "0.01")
+    inlet = place("GasReservoir", 110, 160)
+    page.fill("[data-param=pressure]", "250000")
+    ambient = place("GasReservoir", 110, 430)
+    mount = place("Body", 565, 430)
+    nozzle = place("Body", 565, 160)
+    jet = place("JetForce", 300, 290)
+    expect(page.locator("#block-name")).to_have_value("JetForce1")
+    expect(page.locator("#inspector .preview .pin")).to_have_count(4)
+    expect(page.locator("#inspector .gas-summary")).to_contain_text("N2 75%")
+    expect(page.locator("[data-write]")).to_have_count(2)
+    expect(page.locator("[data-write=area]")).to_have_count(1)
+    expect(page.locator("[data-write=intakeDrag]")).to_have_count(1)
+    expect(page.locator("[data-param=nx]")).to_have_value("1")
+    expect(page.locator(".controller-io")).to_contain_text("作用力 X（ワールド座標系）")
+    expect(page.locator(".controller-io")).to_contain_text("正味推力")
+    for key in ("mA", "mB", "thrust", "exitVelocity", "exitPressure", "exitTemperature", "f", "fx", "fy", "fz"):
+        expect(page.locator(f"[data-read={key}]")).to_have_count(1)
+    page.fill("[data-param=intakeDrag]", "8")
+    for key, domain, location, target, other in [
+        ("A", "gas", "-30 -70", inlet, "A"), ("B", "gas", "-30 70", ambient, "A"),
+        ("frame_b", "multibody", "30 -70", nozzle, "frame_a"),
+        ("frame_a", "multibody", "30 70", mount, "frame_a"),
+    ]:
+        pin = jet.locator(f"[data-pin={key}]")
+        expect(pin).to_have_attribute("data-domain", domain)
+        expect(pin).to_have_attribute("transform", f"translate({location})")
+        pin.drag_to(target.locator(f"[data-pin={other}]"))
+    page.click("#run")
+    page.fill("#dirname", "jet-thrust")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "jet-thrust/result.npz", allow_pickle=False) as result:
+        assert result["Body1_vx"][-1] > 0
+        for key in ("x", "y", "z", "vx", "vy", "vz"):
+            np.testing.assert_allclose(result["Body1_" + key], result["Body2_" + key])
+        # The default body origin is offset from its centre of mass. Thrust follows the rotating frames.
+        force_xyz = np.array([result["JetForce1_f" + axis] for axis in "xyz"])
+        np.testing.assert_allclose(result["JetForce1_f"], result["JetForce1_thrust"] - 8)
+        np.testing.assert_allclose(np.linalg.norm(force_xyz, axis=0), result["JetForce1_f"])
+        assert force_xyz[0, 0] > 0 and force_xyz[1, -1] > 0
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    for key, label in [("fx", "作用力 X（ワールド座標系） [N]"), ("f", "正味推力 [N]"), ("thrust", "総推力 [N]")]:
+        row = viewer.locator(f'.signal:has(input[value="JetForce1_{key}"])')
+        expect(row.locator("small")).to_have_text(label)
+    viewer.close()
+    page.goto(server[3] + "?path=jet-thrust")
+    expect(page.locator("#play")).to_be_enabled()
+    page.check('#source-list input[value="JetForce1"]')
+    expect(page.locator("#pose .vector")).to_have_text(f"{force_xyz[0, 0]:.4f}, 0.0000, 0.0000 N")

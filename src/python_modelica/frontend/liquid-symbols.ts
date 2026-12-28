@@ -92,8 +92,8 @@ const gasSymbols = {
   GasNozzle: 'M-60 0H-25M25 0H60M-25 -23L15 -8H25V8H15L-25 23ZM-14 0H7L0 -6M7 0L0 6',
 };
 
-export function isGas(type: string): type is keyof typeof gasSymbols {
-  return Object.hasOwn(gasSymbols, type);
+export function isGas(type: string): type is keyof typeof gasSymbols | 'JetForce' {
+  return type === 'JetForce' || Object.hasOwn(gasSymbols, type);
 }
 
 export function liquidDomain(type: LiquidKind) {
@@ -168,7 +168,8 @@ export function hasRotaryShaft(type: LiquidKind) {
 }
 
 export function hasCrossPins(type: LiquidKind) {
-  return hasRotaryShaft(type) || type === 'TLMechanicalValve' || type === 'GasCompressor' || type === 'GasTurbine';
+  return hasRotaryShaft(type) || type === 'TLMechanicalValve' || type === 'GasCompressor' || type === 'GasTurbine'
+    || type === 'GasNozzle';
 }
 
 export function isCylinder(type: LiquidKind) {
@@ -176,6 +177,9 @@ export function isCylinder(type: LiquidKind) {
 }
 
 export function auxiliaryLeads(type: LiquidKind, cls: string) {
+  if (type === 'GasNozzle') {
+    return `<path${cls} data-domain="translational" stroke="var(--wire)" d="M0 -60V-13.625M0 13.625V60"/>`;
+  }
   if (type === 'GasCompressor' || type === 'GasTurbine') {
     return `<path${cls} data-domain="rotational" stroke="var(--wire)" d="M0 -60V-20.5M0 20.5V60"/>`;
   }

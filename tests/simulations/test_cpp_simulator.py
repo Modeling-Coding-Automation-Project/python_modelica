@@ -200,3 +200,25 @@ def test_native_signal_plan_follows_live_components_and_checks_hidden_values(tmp
     assert not other._check_outputs(other)
     with pytest.raises(FloatingPointError):
         other._refresh()
+
+
+def test_nozzle_accelerates_a_spinning_free_body_along_its_local_axis(tmp_path):
+    data = circuit("GRes1", "JetForce1", "GRes2", "Body1", wires=[
+        ("GRes1.A", "JetForce1.A"), ("JetForce1.B", "GRes2.A"),
+        ("JetForce1.frame_a", "Body1.frame_a")])
+    data["settings"].update(simulation_mode="cpp", time_step=.005, end_time=.5, gravity=0)
+    data["blocks"][0]["parameters"]["pressure"] = 250000
+    body = data["blocks"][-1]
+    body["parameters"].update(m=10, r_CM_x=0, r_CM_y=0, r_CM_z=0)
+    body["initial"] = dict(vx=2, wz=2)
+    ProjectStore(tmp_path).create("", "spinning", data)
+    result = record(_load_simulator(tmp_path / "spinning"))
+    y = result.variables
+    thrust = y["JetForce1_thrust"]
+    assert np.all(thrust > 0)
+    # Integrate a constant magnitude thrust that rotates with the body.
+    angle = 2*result.time
+    np.testing.assert_allclose(y["Body1_wz"], 2)
+    np.testing.assert_allclose(y["Body1_vx"], 2 + thrust*np.sin(angle)/20)
+    np.testing.assert_allclose(y["Body1_vy"], thrust*(1 - np.cos(angle))/20, atol=1e-10)
+    np.testing.assert_allclose(y["JetForce1_fy"], thrust*np.sin(angle), atol=1e-10)

@@ -133,3 +133,81 @@ def test_undefined_or_conflicting_junction_pressure(tmp_path, names, wires):
     model = load_model(tmp_path, circuit(*names, wires=wires))
     with pytest.raises(ValueError):
         model.generate()
+
+
+@pytest.mark.parametrize("port", ["p", "n", None])
+def test_nozzle_reaction_on_a_translational_mass_and_unused_output(tmp_path, port):
+    wires = [("GRes1.A", "GNozzle1.A"), ("GNozzle1.B", "GRes2.A")]
+    if port:
+        wires.append(("GNozzle1." + port, "M1.p"))
+    d = circuit("GRes1", "GNozzle1", "GRes2", *(["M1"] if port else []), wires=wires)
+    d["blocks"][0]["parameters"].update(pressure=2e5, temperature=800)
+    d["blocks"][2]["parameters"]["pressure"] = 1e5
+    # A legacy pressure-only nozzle has no delay settings or initial motion.
+    d["blocks"][1]["parameters"] = dict(area=.01)
+    if port:
+        d["blocks"][3]["parameters"]["m"] = 100
+    t, y = simulate(tmp_path, d)
+    force = y["GNozzle1_thrust"]
+    assert_allclose(force, 1521.64, atol=.01)
+    assert_allclose(y["GNozzle1_f"], -force)
+    if port:
+        sign = 1 if port == "p" else -1
+        assert_allclose(y["M1_v"], sign * force * t / 100)
+        assert_allclose(y["GNozzle1_v"], sign * y["M1_v"])
+    else:
+        assert_allclose(y["GNozzle1_v"], 0)
+        assert_allclose(y["GNozzle1_s"], 0)
+
+
+def test_nozzle_delay_affects_transmitted_force_only(tmp_path):
+    d = circuit("GRes1", "GNozzle1", "GRes2", "M1", wires=[
+        ("GRes1.A", "GNozzle1.A"), ("GNozzle1.B", "GRes2.A"), ("GNozzle1.p", "M1.p")])
+    d["blocks"][0]["parameters"].update(pressure=2e5, temperature=800)
+    d["blocks"][1]["parameters"]["delaySteps"] = 2
+    d["blocks"][3]["parameters"]["m"] = 10
+    t, y = simulate(tmp_path, d)
+    force = y["GNozzle1_thrust"]
+    assert np.all(force > 0)
+    assert_allclose(-y["GNozzle1_f"], np.r_[0, 0, force[:-2]])
+    assert_allclose(y["M1_v"], force * np.maximum(t - .002, 0) / 10)
+
+
+def test_jets_follow_depleting_plenum_and_do_not_anchor_free_frames(tmp_path):
+    # A, B and both jets see the same gas conditions as the standalone nozzle.
+    # Each jet has a different axis and only one of its frames connected.
+    d = circuit("GTank1", "GRes1", "JetForce1", "JetForce2", "GNozzle1", "Body1", wires=[
+        ("GTank1.A", "JetForce1.A"), ("JetForce1.B", "GRes1.A"),
+        ("GTank1.A", "JetForce2.A"), ("JetForce2.B", "GRes1.A"),
+        ("GTank1.A", "GNozzle1.A"), ("GNozzle1.B", "GRes1.A"),
+        ("JetForce1.frame_a", "Body1.frame_a"), ("JetForce2.frame_b", "Body1.frame_a")])
+    d["settings"].update(gravity=0, solver="rk4")
+    tank, _, first, second, _, body = d["blocks"]
+    tank["initial"] = dict(P=4e5, T=650)
+    tank["parameters"]["V"] = .04
+    first["parameters"]["intakeDrag"] = 7
+    second["parameters"].update(area=.0005, nx=0, ny=-2)
+    body["parameters"].update(m=5, r_CM_x=0, r_CM_y=0, r_CM_z=0)
+    t, y = simulate(tmp_path, d)
+    for key in ("mA", "HA", "HB", "thrust", "exitVelocity", "exitPressure", "exitTemperature"):
+        assert_allclose(y["JetForce1_" + key], y["GNozzle1_" + key])
+    thrust = y["JetForce1_thrust"]
+    assert thrust[0] > thrust[-1] > 7
+    assert_allclose(y["GTank1_mA"], -2.5*y["GNozzle1_mA"])
+    assert_allclose(y["JetForce1_fx"], thrust - 7)
+    assert_allclose(y["JetForce2_fy"], -.5*thrust)
+    # A held force from the preceding tick would miss this impulse.
+    impulse = (thrust[0] + thrust[-1] + 4*thrust[1::2].sum() + 2*thrust[2:-1:2].sum()) * t[1]/3
+    assert_allclose(5*y["Body1_vx"][-1], impulse - 7*t[-1])
+    assert_allclose(5*y["Body1_vy"][-1], -.5*impulse)
+
+
+def test_jet_axis_and_drag_validation():
+    d = circuit("JetForce1")
+    jet, = d["blocks"]
+    for invalid in (dict(nx=0), dict(intakeDrag=-1), dict(area=0)):
+        with pytest.raises(ValueError, match="JetForce1"):
+            validate_diagram({**d, "blocks": [{**jet, "parameters": jet["parameters"] | invalid}]})
+    jet["controller"] = {"write": ["nx"]}
+    with pytest.raises(ValueError, match="JetForce1"):
+        validate_diagram(d)

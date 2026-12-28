@@ -77,6 +77,9 @@ def _topology(parts):
         elif kind == "FixedWingForce":
             frame.wings.append(part)
         elif kind in FIELDS:
+            if kind == "JetForce":
+                # An open inlet-side frame must not fix a free nozzle to world.
+                frames.setdefault(pins["frame_a"], _Frame(pins["frame_a"]))
             joints.append(Joint(part))
         else:
             frame.sources.append(part)
@@ -230,6 +233,11 @@ class MultibodySystem:
             parts = [part for part in parts if part["type"] != "MultiBodySensor"]
         self.frames, joints = _topology(parts)
         self.wings = [part for part in parts if part["type"] == "FixedWingForce"]
+        self.jets = [part for part in parts if part["type"] == "JetForce"]
+        self.jet_axes = [_unit(np.array([part["parameters"]["n" + k] for k in "xyz"]), part["name"])
+                         for part in self.jets]
+        self.jet_thrust = np.zeros(len(self.jets))
+        self.jet_forces = {part["name"]: np.zeros(3) for part in self.jets}
         self.last_inputs = {}
         # Preview needs the frame poses even while a contact pin is unwired.
         self.contacts = [] if preview else contact_pairs(parts)
@@ -534,6 +542,16 @@ class MultibodySystem:
             force = wing_force(wing["parameters"], pose, u, angle)[4:]
             # The point's velocity Jacobian includes the moment arm about the CG.
             rhs += pose.linear.T @ force
+        if self.jets:
+            # Use the same stage's gas state and nozzle orientation. The point
+            # Jacobian accounts for the moment arm about the centre of mass.
+            forces = {}
+            for part, axis, thrust in zip(self.jets, self.jet_axes, self.jet_thrust, strict=True):
+                pose = poses[part["pins"]["frame_b"]]
+                force = thrust * (_rotation(pose.quaternion) @ axis)
+                rhs += pose.linear.T @ force
+                forces[part["name"]] = force
+            self.jet_forces = forces
         evaluate_contacts(self.contacts, poses, u, rhs, cpp=self.cpp)
         if self.cuts:
             _, jac, bias = self._constraints(poses, u, rhs=rhs, dt=dt)
@@ -590,6 +608,8 @@ class MultibodySystem:
         for joint in self.propellers:
             thrust, drag = joint.propeller_load(u[joint.speeds.start])
             record(joint.name, ("D", "T", "Q"), (joint.diameter, thrust, drag))
+        for name, force in self.jet_forces.items():
+            record(name, ("fx", "fy", "fz"), force)
         for wing in self.wings:
             name = wing["name"]
             pose = poses[wing["pins"]["frame_b"]]

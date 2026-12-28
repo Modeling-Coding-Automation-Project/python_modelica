@@ -143,6 +143,7 @@ function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
       group.dataset.block = s.block;
       if (isSensor(s.type)) group.dataset.domain = sensorDomains[s.type];
       else if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
+      else if (s.type === 'JetForce') group.dataset.domain = 'gas';
       else if (isLiquid(s.type)) group.dataset.domain = liquidDomain(s.type);
       else if (s.type === 'FrictionClutch' || s.type === 'TorqueConverter') group.dataset.domain = 'rotational';
       else if (isThreePhaseMotor(s.type) || isThreePhasePower(s.type)) group.dataset.domain = 'threePhase';
@@ -217,7 +218,8 @@ function translateList() {
     row.querySelector('small')!.textContent = s.components
       ? description + ' (WXYZ)' : withUnit(description, s.unit);
     const label = nameOf(s) + ' ' + description;
-    const motion = multibodyKinds.has(s.type) || (s.type === 'PropellerForce' && ['T', 'Q'].includes(s.quantity));
+    const motion = multibodyKinds.has(s.type) || (s.type === 'PropellerForce' && ['T', 'Q'].includes(s.quantity))
+      || (s.type === 'JetForce' && /^f[xyz]?$/.test(s.quantity));
     const kind = s.parameter ? 'viewer.writeParameter' : isSensor(s.type) ? 'viewer.measurement'
       : s.internal ? 'viewer.internal' : motion ? 'viewer.motion'
       : isFlow(s) ? 'viewer.through' : 'viewer.across';

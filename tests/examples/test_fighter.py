@@ -73,6 +73,11 @@ def check_control_surfaces(diagram, t, y, vector, attitude):
 def test_fighter_climbs_banks_both_ways_and_recovers_level_flight(tmp_path):
     diagram = _load_example("fighter")
     assert diagram["settings"]["simulation_mode"] == "cpp"
+    blocks = {b["name"]: b for b in diagram["blocks"]}
+    assert blocks["Jet"]["type"] == "JetForce"
+    assert blocks["Jet"]["controller"]["write"] == ["intakeDrag"]
+    assert blocks["NozzleBody"]["mesh"].endswith("24_Nozzle.fbx")
+    assert not any(b["type"] in ("GasNozzle", "WorldForce", "ForceSource") for b in blocks.values())
     # Exercise the full controller without requiring a native toolchain.
     diagram["settings"]["simulation_mode"] = "numba"
     ProjectStore(tmp_path).create("", "flight", diagram)
@@ -115,9 +120,18 @@ def test_fighter_climbs_banks_both_ways_and_recovers_level_flight(tmp_path):
     assert_allclose(y["Shaft_w"], y["Compressor_w"])
     assert_allclose(y["Turbine_power"], -y["Shaft_w"]*y["Turbine_tau"])
     assert_allclose(y["Compressor_power"], y["Shaft_w"]*y["Compressor_tau"])
-    assert_allclose(local[:, 0], y["Exhaust_thrust"] - y["Compressor_mA"]*speed, atol=1e-8)
+    area = blocks["Jet"]["parameters"]["area"]
+    assert_allclose(y["Jet_thrust"], y["Jet_mA"]*y["Jet_exitVelocity"]
+                    + area*(y["Jet_exitPressure"] - y["Ambient_pA"]))
+    assert_allclose(y["Jet_intakeDrag"], y["Compressor_mA"]*speed)
+    assert_allclose(y["Jet_f"], y["Jet_thrust"] - y["Jet_intakeDrag"], atol=1e-8)
+    assert_allclose(local[:, 0], y["Jet_f"], atol=1e-8)
+    # The actual nozzle mesh is held by frame_b, 6.22 m aft of the fuselage.
+    offset = attitude.inv().apply(vector("NozzleBody_") - vector("Airframe_"))
+    assert_allclose(offset - [-6.22, 0, 0], 0, atol=1e-9)
+    assert_allclose(vector("NozzleBody_q", "xyzw"), quat, atol=1e-11)
     assert y["Burner_T"].max() > 1000
-    assert y["Exhaust_exitPressure"].max() > y["Ambient_pA"].max()
+    assert y["Jet_exitPressure"].max() > y["Ambient_pA"].max()
     wings = [b for b in physical_blocks(diagram) if b["type"] == "FixedWingForce"]
     assert len(wings) == 10
     for wing in wings:

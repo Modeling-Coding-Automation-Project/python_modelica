@@ -9,7 +9,9 @@ from flask import Blueprint, Response, request
 import numpy as np
 
 from .blocks.electrical import physical_blocks
-from .blocks.multibody import INTERFACES, JOINT_COEFFICIENTS, LOAD_FIELDS, POSE, SHAPES, interface_joint, quaternion
+from .blocks.multibody import (
+    INTERFACES, JOINT_COEFFICIENTS, LOAD_FIELDS, POSE, SHAPES, interface_joint, jet_part, quaternion,
+)
 from .blocks.physical import mechanical_plan, physical_parts
 from .editor import EditorBridge, TabChannel, event_response
 from .i18n import tr
@@ -23,8 +25,9 @@ from .simulations.settings import DEFAULT_GRAVITY
 from .simulations.spatial import _rotation
 from .simulations.wing import wing_force
 
-# Display the resulting air load, not the wing's incidence command.
-_SOURCE_FIELDS = {**LOAD_FIELDS, "FixedWingForce": LOAD_FIELDS["WorldForce"]}
+# These sources report the resulting world force even without a controller.
+_COMPUTED_FORCES = {"FixedWingForce", "JetForce"}
+_SOURCE_FIELDS = LOAD_FIELDS | dict.fromkeys(_COMPUTED_FORCES, LOAD_FIELDS["WorldForce"])
 
 
 def _proxies(spatial, bodies, poses):
@@ -67,8 +70,14 @@ def _preview(data, diagram, meshes):
             if part["type"] in INTERFACES:
                 pins = part["pins"]
                 part["initial"][part["position"]] = positions[pins["p"]] - positions[pins["n"]]
-    spatial = [interface_joint(p) if p["type"] in INTERFACES else p
-               for p in parts if p["domain"] == "multibody" or p["type"] in INTERFACES]
+    spatial = []
+    for part in parts:
+        if part["type"] in INTERFACES:
+            spatial.append(interface_joint(part))
+        elif part["type"] == "JetForce":
+            spatial.append(jet_part(part))
+        elif part["domain"] == "multibody":
+            spatial.append(part)
     if not spatial:
         return None
     # Keep hidden bodies in the same order as their pose tracks and contact proxies.
@@ -91,6 +100,9 @@ def _preview(data, diagram, meshes):
                 # Loads are resolved in world coordinates even on a rotating frame.
                 if kind == "FixedWingForce":
                     item["vector"] = list(wing_force(p, pose, system.state.y[system.state.split:])[-3:])
+                elif kind == "JetForce":
+                    # The gas network determines thrust during the solve.
+                    item["vector"] = system.jet_forces[name].tolist()
                 else:
                     item["vector"] = [p[key] for key in _SOURCE_FIELDS[kind]]
                 data["sources"].append(item)
@@ -153,9 +165,8 @@ def _playback(data, system, diagram, file, result, cache, *, binary=False):
     bodies, joints, sources = data["bodies"], data["joints"], data["sources"]
     recorded = {b["name"]: b.get("controller", {}).get("write", [])
                 for b in physical_blocks(diagram) if b["type"] in _SOURCE_FIELDS}
-    # The wing reports the resultant force even with a fixed incidence angle.
     for source in sources:
-        if source["type"] == "FixedWingForce":
+        if source["type"] in _COMPUTED_FORCES:
             recorded[source["name"]] = _SOURCE_FIELDS[source["type"]]
     keys = {f"{b['name']}_{k}" for b in bodies for k in POSE}
     keys.update(f"{name}_{k}" for name, fields in recorded.items() for k in fields)

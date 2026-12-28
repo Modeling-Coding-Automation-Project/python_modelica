@@ -519,10 +519,10 @@ class {{ part.class_name }}:
 {% endif %}
 {% if part.heat_connected is defined %}
     pins = (heatPort,)
+{% elif part.idle_shaft is defined %}
+    pins = (n,)  # Unused flange at rest. Its p motion is already fixed to n.
 {% elif part.liquid_ports is defined or part.fluid_ports is defined %}
     pins = {{ "(p, n)" if "p" in part.pins else "()" }}  # Liquid ports are balanced separately.
-{% elif part.idle_shaft is defined %}
-    pins = (n,)  # Empty shaft at rest. Its p motion is already fixed to n.
 {% elif part.domain in ("translational", "rotational") and "frame_b" in part.pins %}
     pins = (p, n)  # The two frame pins enter the spatial balance.
 {% else %}
@@ -905,7 +905,7 @@ class DiagramToSympyPhysical:
 {% endfor %}
         }
 
-{% if multibody or interfaces %}
+{% if multibody or interfaces or (gases | selectattr("type", "equalto", "JetForce") | list) %}
     def generate_multibody(self):
         """Local Newton-Euler matrices and relative-pose constraints by component."""
         from src.python_modelica.simulations.solver import _multibody_parts

@@ -78,7 +78,7 @@ export function hasNamedSignals(s: Signal) {
 function quantityKey(s: Signal, relative: boolean | undefined) {
   if (s.parameter) return parameterKey(s.type, s.quantity);
   if (s.constant !== undefined && isPower(s) && s.quantity !== 'lossPower') return 'editor.controller.sensor.activePower';
-  if (isSensor(s.type)) return 'editor.controller.' + signalLabel(s.type, s.quantity);
+  if (isSensor(s.type) || s.type === 'JetForce') return 'editor.controller.' + signalLabel(s.type, s.quantity);
   // T denotes thrust at a propeller, temperature at a thermal port or in a pipe.
   // TA, TB etc. identify specific fluid ports, with their own translations.
   if (hasNamedSignals(s) && !(s.quantity === 'T' && s.unit === 'K')

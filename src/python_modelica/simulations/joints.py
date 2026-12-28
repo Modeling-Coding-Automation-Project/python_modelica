@@ -18,6 +18,7 @@ FIELDS = {
     "Planar": (("s1", "s2", "phi"), ("v1", "v2", "w")),
     "Spherical": (QUATERNION, ANGULAR),
     "FixedTranslation": ((), ()),
+    "JetForce": ((), ()),
     "FixedRotation": ((), ()),
 }
 
@@ -42,6 +43,10 @@ def _rotation_vector(q):
 class Joint:
     def __init__(self, part):
         self.name, self.kind = part["name"], part["type"]
+        if self.kind == "JetForce":
+            # The nozzle is rigidly attached to its mount. The exhaust acts
+            # externally at B, not as a pair of opposing joint reactions.
+            self.kind = "FixedTranslation"
         self.interface = part.get("interface")
         self.a, self.b = part["pins"]["frame_a"], part["pins"]["frame_b"]
         self.qkeys, self.ukeys = FIELDS[self.kind]

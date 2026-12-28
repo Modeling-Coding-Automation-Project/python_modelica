@@ -194,16 +194,22 @@ class PhysicalSimulator:
     _signal_paths = None
     _control_dependencies = None
 
+    def _spatial_inputs(self, time, state, count):
+        """Split the joint table and explicit nozzle loads evaluated together."""
+        values = self._interface_data(time, state)
+        end = count * (3 + count)
+        return values[:end].reshape(count, 3 + count), values[end:]
+
     def _init_multibody(self, parts, *, gravity, method, coefficients):
         from .multibody import MultibodySystem
 
         interfaces = [p for p in parts if p.get("interface")]
+        drives = {}
         if interfaces:
             # Assemble loops and contacts at the actual 1D initial conditions.
             # An attached drive may prescribe both position and speed.
             state = [getattr(self, key) for key in self.state_names]
-            table = self._interface_data(0., state).reshape(len(interfaces), -1)
-            drives = {}
+            table, _ = self._spatial_inputs(0., state, len(interfaces))
             for i, part in enumerate(interfaces):
                 row = table[i]
                 speed = row[1]
@@ -216,7 +222,7 @@ class PhysicalSimulator:
                 part["initial"] = dict(zip(part["initial"], (row[0], speed), strict=True))
         self._mechanism = MultibodySystem(parts, gravity, coefficients)
         self._motion_method = method
-        if interfaces:
+        if interfaces or self._mechanism.jets:
             from .interfaces import CoupledMotion, SampledMotion
             names = [p["name"] for p in interfaces]
             self._coupling = (SampledMotion(self._mechanism, names, drives, self, table)

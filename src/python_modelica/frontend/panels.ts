@@ -432,6 +432,10 @@ function recenter(parameters: Block['parameters']) {
   dimensions.forEach((key, i) => { parameters[center[i]] = imported ? 0 : p[key] / 2; });
 }
 
+function gasPropertyNote() {
+  return `<p class="initial-note gas-summary">${caption('editor.gas.shared')}<br><strong>${gasSummary()}</strong></p>`;
+}
+
 function multibodyFields(b: Block) {
   const p = scalarParameters(b.parameters);
   const entry = catalog.get(b.type)!;
@@ -489,9 +493,13 @@ function multibodyFields(b: Block) {
     return section('editor.parameters', fields + note('transformHint'));
   }
   if (isMultibodyInterface(b.type)) {
+    const axis = vector('editor.mb.axis', '', ['nx', 'ny', 'nz']);
+    if (b.type === 'JetForce') {
+      return section('editor.parameters', scalar('area') + axis + scalar('intakeDrag')
+        + `<p class="initial-note">${caption('editor.hint.JetForce')}</p>` + gasPropertyNote());
+    }
     const propeller = b.type === 'PropellerForce' ? scalar('CT') + scalar('CQ') + scalar('rho') : '';
-    return section('editor.parameters', vector('editor.mb.axis', '', ['nx', 'ny', 'nz'])
-      + propeller + scalar('timeConstant') + scalar('delaySteps')
+    return section('editor.parameters', axis + propeller + scalar('timeConstant') + scalar('delaySteps')
       + `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>`) + initialFields(b);
   }
   if (b.type !== 'Body') {
@@ -655,7 +663,7 @@ function blockFields(b: Block) {
   const pressure = b.type === 'TPReservoir' ? fluidPressureRange() : '';
   let propertyNote = '';
   if (isGas(b.type)) {
-    propertyNote = `<p class="initial-note gas-summary">${caption('editor.gas.shared')}<br><strong>${gasSummary()}</strong></p>`;
+    propertyNote = gasPropertyNote();
   } else if (Object.values(entry.pinDomains).includes('isothermalLiquid')) {
     propertyNote = `<p class="initial-note">${caption('editor.isothermal.fromProject')}<br>
       <strong>${caption(isothermalLabel(model.isothermalLiquid.id))}</strong></p>`;
@@ -744,7 +752,8 @@ function controllerFields(b: Block) {
           .filter(p => activeParameter(b, p.name) || b.controller?.read?.includes(p.name)
             || b.controller?.write?.includes(p.name))
           .map(p => row(p.name, parameterLabel(b.type, p.name),
-            b.type === 'FixedWingForce' ? p.name === 'incidence' : !readOnly && !readOnlyParameters.includes(p.name))).join('')}
+            b.type === 'FixedWingForce' ? p.name === 'incidence' : b.type === 'JetForce' ? ['area', 'intakeDrag'].includes(p.name)
+              : !readOnly && !readOnlyParameters.includes(p.name))).join('')}
         ${outputs.map(([key, label]) => row(key, caption('editor.controller.' + label),
           key === alias)).join('')}
       </tbody>

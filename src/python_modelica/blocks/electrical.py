@@ -82,6 +82,8 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
               "ThermalLiquid": thermal_liquid.DOMAIN, "TwoPhaseFluid": two_phase.DOMAIN}.get(category, category.lower())
     if kind == "PropellerForce":
         domain = "rotational"  # Input flanges, independent of the library category.
+    elif kind == "JetForce":
+        domain = gas.DOMAIN
     domains = dict.fromkeys(pins, domain)
     if kind in FLUID_FLANGES:
         domains.update(p=FLUID_FLANGES[kind], n=FLUID_FLANGES[kind])
@@ -97,7 +99,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         domains.update(n="electrical")
     elif kind == "PhaseSplitter":
         domains.update(a="electrical", b="electrical", c="electrical")
-    elif kind in multibody.INTERFACES:
+    elif kind in multibody.INTERFACES or kind == "JetForce":
         domains.update(frame_b="multibody", frame_a="multibody")
     if kind in sensors.SPECS:
         initial = {}
@@ -141,7 +143,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         initial["T"] = 293.15
     if kind == "BatteryCell":
         initial.update(T=288.15, soc=0.78, vRC=0)
-    label_group = category if domain in (gas.DOMAIN, liquid.DOMAIN, thermal_liquid.DOMAIN, two_phase.DOMAIN) else kind
+    label_group = category if category in ("Gas", "IsothermalLiquid", "ThermalLiquid", "TwoPhaseFluid") else kind
     fields = [_parameter(label_group, *parameter) for parameter in parameters]
     if kind in _DRIVES:
         # Use a separate label from valve spool dynamics. tau denotes torque.
@@ -354,11 +356,11 @@ CATALOG = [
     sensors.component(_component, "MultiBodySensor"),
     *liquid.components(_component),
     sensors.component(_component, "IsothermalLiquidSensor"),
-    *gas.components(_component),
     *thermal_liquid.components(_component),
     sensors.component(_component, "ThermalLiquidSensor"),
     *two_phase.components(_component),
     sensors.component(_component, "TwoPhaseFluidSensor"),
+    *gas.components(_component),
 ]
 
 COMPONENTS = {entry["type"]: entry for entry in CATALOG}
@@ -456,7 +458,7 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
         validate_zener(name, *(params[key] for key in ZENER_LIMIT_KEYS))
     if electrical_model(kind) == "Thyristor":
         validate_gate_voltages(name, params["vRef"], params["VGT"])
-    if kind in multibody.VARIABLES or kind in multibody.INTERFACES:
+    if kind in multibody.VARIABLES or kind in multibody.INTERFACES or kind == "JetForce":
         multibody.validate_geometry(kind, name, params)
 
 
@@ -610,6 +612,8 @@ def _validate_controller(block):
             allowed = parameters
         elif kind in power.MEASUREMENTS:
             allowed = {"V", "f", "phase"} if kind == power.SOURCE and not block["parameters"]["steadyState"] else set()
+        elif kind == "JetForce":
+            allowed = {"area", "intakeDrag"}
         elif "multibody" in COMPONENTS[kind]["pinDomains"].values():
             allowed = set(multibody.LOAD_FIELDS.get(kind, ()))
         else:
