@@ -1,3 +1,4 @@
+import { gearSymbols, isGear } from './gear-symbols.js';
 import { t } from './i18n.js';
 import type { Domain } from './model.js';
 import {
@@ -5,6 +6,7 @@ import {
   isThermalLiquid, isTwoPhaseFluid, liquidSymbols, liquidViewBox, pressureMark,
 } from './liquid-symbols.js';
 
+export { isGear };
 export { isGas, isGasForce, isLiquid, isThermalLiquid, isTwoPhaseFluid, liquidDomain } from './liquid-symbols.js';
 export type Kind = keyof typeof symbols | keyof typeof heatDevices | keyof typeof sensorDomains;
 
@@ -95,6 +97,7 @@ export function isThreePhasePower(type: Kind) {
 // Controller and waveform labels distinguish line-to-line voltages and line ends.
 export function signalLabel(type: Kind, key: string) {
   if (type === 'DCDCConverter') return key === 'T' ? 'temperature' : key === 'Q_flow' ? 'heatFlow' : 'converter.' + key;
+  if (isGear(type) && key !== 'lossPower') return 'gear.' + key;
   if (type === 'FixedWingForce') return 'wing.' + key;
   if (isGasForce(type)) {
     if (key === 'f' || key === 'thrust') return 'jet.' + key;
@@ -313,6 +316,7 @@ const symbols = {
     + 'M23 12Q13 6 4 15M26 0Q14 -7 4 3M23 -12Q12 -19 4 -9',
   VariableRatioTransmission: shaft + 'M-34 0a19 19 0 1 0 38 0a19 19 0 1 0 -38 0M8 0a13 13 0 1 0 26 0a13 13 0 1 0 -26 0'
     + 'M-12 -19L23 -13M-12 19L23 13M-32 29L26 -29M14 -27L26 -29L24 -17',
+  ...gearSymbols,
   RotationalReference: support + 'M-43 -18a7 18 0 1 0 0 36a7 18 0 1 0 0 -36',
   RotationalFreeEnd: 'M-60 0H-19' + wheel,
   RotationalHardStop: 'M-60 0H-25M25 0H60M-18 -18a25 25 0 1 0 36 0M-18 -18l9 9m27 -9-9 9M0 -24V6M-6 0H6',

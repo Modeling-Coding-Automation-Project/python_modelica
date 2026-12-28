@@ -1,6 +1,6 @@
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
 import {
-  blockNames, isGasForce, isLiquid, isSensor, isThreePhaseMotor, isThreePhasePower, labels, liquidDomain, multibodyKinds,
+  blockNames, isGasForce, isGear, isLiquid, isSensor, isThreePhaseMotor, isThreePhasePower, labels, liquidDomain, multibodyKinds,
   sensorDomains, shape, symbolRotation, symbolViewBox,
 } from './symbols.js';
 import { language, onLanguageChange, t } from './i18n.js';
@@ -185,8 +185,9 @@ function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
       else if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
       else if (isGasForce(s.type)) group.dataset.domain = 'gas';
       else if (isLiquid(s.type)) group.dataset.domain = liquidDomain(s.type);
-      else if (['FrictionClutch', 'TorqueConverter', 'VariableRatioTransmission'].includes(s.type)) group.dataset.domain = 'rotational';
-      else if (isThreePhaseMotor(s.type) || isThreePhasePower(s.type)) group.dataset.domain = 'threePhase';
+      else if (isGear(s.type) || ['FrictionClutch', 'TorqueConverter', 'VariableRatioTransmission'].includes(s.type)) {
+        group.dataset.domain = 'rotational';
+      } else if (isThreePhaseMotor(s.type) || isThreePhasePower(s.type)) group.dataset.domain = 'threePhase';
       else if (!s.parameter) group.dataset.domain = quantities[s.unit].domain;
       group.innerHTML = `<summary title="${escape(s.block)}">${icon('down')}
         <svg viewBox="${symbolViewBox(s.type)}" aria-hidden="true">

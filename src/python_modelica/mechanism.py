@@ -67,14 +67,14 @@ def _preview(data, diagram, meshes):
         mechanical, motions = mechanical_plan(parts, nodes)
         positions, speeds = {None: 0.}, {None: 0.}
         for node, base, motion, sign in motions:
-            offset = sign * motion["initial"][motion["position"]] if motion else 0.
-            positions[node] = positions[base] + offset
-            speed = 0.
+            positions[node], speeds[node] = positions[base], speeds[base]
             if motion:
-                field = motion["speed"]
-                speed = (motion["parameters"][field + "0"] if motion["type"].endswith("VelocitySource")
-                         else motion["initial"][field])
-            speeds[node] = speeds[base] + sign * speed
+                for source, gain in motion.get("gear_relation", [(motion, 1)]):
+                    field = source["speed"]
+                    speed = (source["parameters"][field + "0"] if source["type"].endswith("VelocitySource")
+                             else source["initial"][field])
+                    positions[node] += sign * float(gain) * source["initial"][source["position"]]
+                    speeds[node] += sign * float(gain) * speed
         for part in mechanical:
             if part["type"] in INTERFACES:
                 pins = part["pins"]

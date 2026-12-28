@@ -1,0 +1,72 @@
+{% for pin, node in part.pins.items() %}
+    {{ pin }} = _RotationalFlange(_q{{ node }}, _vel{{ node }}, tau{{ pin }}, {{ node }})
+{% endfor %}
+
+    def gear_laws(self, laws, speeds, measurements):
+        # The projected node motions already satisfy A*w = 0. Mesh reactions
+        # A.T * torque are unknowns in the global shaft torque balance.
+        loads = []
+        dissipation = sp.S.Zero
+{% for pin in part.pins %}
+        shaft = self.{{ pin }}
+        if self.phi{{ pin }} == shaft.phi:
+            speeds[shaft.phi] = shaft.w
+        else:
+            measurements.extend((sp.Eq(self.phi{{ pin }}, shaft.phi, evaluate=False),
+                                 sp.Eq(self.w{{ pin }}, shaft.w, evaluate=False)))
+        loads.append(self.mu{{ pin }} * shaft.w{% if part.parameters["J" ~ pin] %} + self.J{{ pin }} * sp.diff(shaft.w, t){% endif %})
+        dissipation += self.mu{{ pin }} * shaft.w**2
+{% endfor %}
+{% if part.spin is defined %}
+        spin = ({% for a in part.spin %}sp.Rational({{ a.p }}, {{ a.q }}), {% endfor %})
+        planet = sum(a * shaft.w for a, shaft in zip(spin, self.pins))
+        for i, a in enumerate(spin):
+            loads[i] += a * self.JPlanet * sp.diff(planet, t)
+{% endif %}
+{% for row, drag, shaft, case in part.paths %}
+        constraint = ({% for a in row %}sp.Rational({{ a.p }}, {{ a.q }}), {% endfor %})
+{% if part.parameters.get("backlash") %}
+        # A tooth can push the opposite flank but cannot pull it.
+        x = self.baseRadius * (self.B.phi + constraint[1] * self.F.phi)
+        v = self.baseRadius * (self.B.w + constraint[1] * self.F.w)
+        half = self.gap / 2
+        deflection = sp.Piecewise((x - half, x > half), (x + half, x < -half), (0, True))
+        approach = sp.Piecewise((v, (x >= half) & (v > 0)), (v, (x <= -half) & (v < 0)), (0, True))
+        torque = self.baseRadius * (self.stiffness * deflection + self.damping * approach)
+        dissipation += self.damping * approach**2
+        measurements.append(sp.Eq(self.backlashPosition, x, evaluate=False))
+{% else %}
+        torque = sp.Function("{{ part.name }}_mesh{{ loop.index }}", real=True)(t)
+{% if part.type == "SimpleGear" %}
+        measurements.append(sp.Eq(self.backlashPosition, sp.S.Zero, evaluate=False))
+{% endif %}
+{% endif %}
+        for i, a in enumerate(constraint):
+            loads[i] += a * torque
+{% if part.parameters.get("losses", 1) %}
+{% if part.parameters.get("backlash") %}
+        relative = (self.B.w - constraint[1] * self.F.w) / 2
+{% else %}
+        relative = self.{{ shaft }}.w{{ " - self." ~ case ~ ".w" if case else "" }}
+{% endif %}
+        friction = _MeshLoss({{ part.gear_index }}, {{ loop.index0 }}, torque, relative, self.{{ "smallEfficiency" if loop.index0 else "efficiency" }})
+        drag = ({% for a in drag %}sp.Rational({{ a.p }}, {{ a.q }}), {% endfor %})
+        for i, a in enumerate(drag):
+            loads[i] += a * friction
+        dissipation += 2 * relative * friction
+{% endif %}
+{% endfor %}
+{% if part.type == "LimitedSlipDifferential" %}
+        slip = self.S1.w - self.S2.w
+        scale = self.surfaces * self.radius * self.preloadForce
+        static = scale * self.staticFriction
+        kinetic = scale * {{ "_GearTable(" ~ part.gear_index ~ ", sp.Abs(slip))" if part.parameters.frictionModel else "self.friction" }}
+        coupling = _FrictionClutch(slip, kinetic, static, -static, self.wTol, 0, self.initialLocked)
+        loads[1] += coupling
+        loads[2] -= coupling
+        dissipation += coupling * slip
+        measurements.extend((sp.Eq(self.slip, slip, evaluate=False),
+                             sp.Eq(self.clutchTorque, coupling, evaluate=False)))
+{% endif %}
+        laws.extend((shaft.tau, load) for shaft, load in zip(self.pins, loads))
+        measurements.append(sp.Eq(self.lossPower, dissipation, evaluate=False))

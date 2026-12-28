@@ -157,6 +157,17 @@
 - [摩擦クラッチ（Friction Clutch）](blocks/Mechanics/Rotational/Driveline/FrictionClutch.md)
 - [トルクコンバーター（Torque Converter）](blocks/Mechanics/Rotational/Driveline/TorqueConverter.md)
 - [可変速比変速機（Variable Ratio Transmission）](blocks/Mechanics/Rotational/Driveline/VariableRatioTransmission.md)
+- [単純歯車（Simple Gear）](blocks/Mechanics/Rotational/Driveline/SimpleGear.md)
+- [可変効率単純歯車（Simple Gear with Variable Efficiency）](blocks/Mechanics/Rotational/Driveline/SimpleGearWithVariableEfficiency.md)
+- [ウォームギヤ（Worm Gear）](blocks/Mechanics/Rotational/Driveline/WormGear.md)
+- [サイクロイド減速機（Cycloidal Drive）](blocks/Mechanics/Rotational/Driveline/CycloidalDrive.md)
+- [波動歯車減速機（Harmonic Drive）](blocks/Mechanics/Rotational/Driveline/HarmonicDrive.md)
+- [遊星歯車（Planetary Gear）](blocks/Mechanics/Rotational/Driveline/PlanetaryGear.md)
+- [複合遊星歯車（Compound Planetary Gear）](blocks/Mechanics/Rotational/Driveline/CompoundPlanetaryGear.md)
+- [ダブルピニオン遊星歯車（Double-Pinion Planetary Gear）](blocks/Mechanics/Rotational/Driveline/DoublePinionPlanetaryGear.md)
+- [ラビニヨ式遊星歯車（Ravigneaux Gear）](blocks/Mechanics/Rotational/Driveline/RavigneauxGear.md)
+- [差動装置（Differential）](blocks/Mechanics/Rotational/Driveline/Differential.md)
+- [差動制限装置（LSD）（Limited-Slip Differential）](blocks/Mechanics/Rotational/Driveline/LimitedSlipDifferential.md)
 
 ### 回転運動 → 拘束と摩擦
 

@@ -8,7 +8,7 @@ import unicodedata
 from ..codegen import render_module
 from ..i18n import tr
 from ..meshes import load_mesh, mesh_file
-from . import (battery, gas, liquid, magnetics, nonlinear_mechanics, power, propeller, sensors,
+from . import (battery, gas, gears, liquid, magnetics, nonlinear_mechanics, power, propeller, sensors,
                thermal_liquid, torque_converter, two_phase)
 from .refrigerants import get_fluid
 from .electrical import (
@@ -315,6 +315,12 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
     for i, part in enumerate(curves):
         part["curve_index"] = i
         part["parameter_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in nonlinear_mechanics.VECTORS}
+    trains = [p for p in parts if p["type"] in gears.MODELS]
+    for index, part in enumerate(trains):
+        params = part["parameters"]
+        part["gear_index"] = index
+        part["parameter_vectors"] = {key: tuple(params.pop(key)) for key in gears.VECTORS if key in params}
+        part["driveline"] = COMPONENTS[part["type"]]["measurements"]
     fluids = {fluid.DOMAIN: fluid for fluid in (gas, thermal_liquid, two_phase)}
     for part in parts:
         part["model"] = electrical_model(part["type"])
@@ -349,9 +355,10 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
     return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups, sensors=probes,
                          battery_tables=tables, battery_keys=tuple(battery.TABLES),
                          heat_conflict=heat_conflict and repr(tr("server.waterThermalLink", name=heat_conflict["name"])),
-                         mechanical=mechanical, motions=motions, grounded_phases=grounded,
+                         mechanical=mechanical, motions=motions, gears=trains, grounded_phases=grounded,
                          power_measurements=power.MEASUREMENTS, steady=steady,
                          isothermal_liquid=diagram["settings"].get("isothermal_liquid", {"fluid": "Water"}),
+                         gear_error=repr(tr("server.gearConstraint")),
                          gas_node_error=repr(tr("server.gasNode")),
                          gas_conflict=repr(tr("server.gasConflict")),
                          gas_intake_loop=repr(tr("server.gasIntakeLoop")),

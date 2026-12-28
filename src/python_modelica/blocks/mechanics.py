@@ -2,6 +2,7 @@
 
 from collections import Counter, defaultdict
 
+from . import gears
 from .electrical import AC_MOTOR_STATES, FLUID_FLANGES
 from .multibody import INTERFACES
 
@@ -41,6 +42,20 @@ def plan_motions(parts):
         fields = ("s", "v", "f") if domain == "translational" else ("phi", "w", "tau")
         part["position"], part["speed"], part["effort"] = fields
         part["rigid"] = kind in ("Mass", "Inertia")
+        if kind in gears.MODELS:
+            # The housing of a reducer is fixed until another shaft is connected.
+            case = {"CycloidalDrive": "R", "HarmonicDrive": "C"}.get(kind)
+            if case and terminals[pins[case]] == 1:
+                connect(pins[case], origin)
+                part["implicit_reference"] = pins[case]
+            for pin, node in pins.items():
+                # Absolute coordinates for otherwise unreferenced shafts. A
+                # gear inertia takes priority just after external Inertia.
+                coordinate = dict(type=kind, name=part["name"], position="phi" + pin, speed="w" + pin,
+                                  initial={"phi" + pin: 0., "w" + pin: 0.})
+                priority = 1.5 if part["parameters"]["J" + pin] else 5
+                edges.append((priority, node, origin, coordinate))
+            continue
         if kind == "DCMotor" or kind in AC_MOTOR_STATES:
             # An unconnected mount is fixed, including behind a dangling routing port.
             shaft, support = (pins["flange"], pins["support"]) if kind == "DCMotor" else (pins["R"], pins["C"])
@@ -91,8 +106,10 @@ def plan_motions(parts):
                 priority = 4
             edges.append((priority, p, n, part))
 
+    selected = []
     for _, p, n, part in sorted(edges, key=lambda edge: edge[0]):
-        connect(p, n, part)
+        if connect(p, n, part):
+            selected.append(part)
 
     # Choose one datum on each floating interface network. Its ground supplies
     # the reaction, just as an explicit reference on this node would.
@@ -118,4 +135,9 @@ def plan_motions(parts):
                     seen.add(child)
                     motions.append((child, node, motion, sign))
                     todo.append(child)
+    trains = [part for part in parts if part["type"] in gears.MODELS]
+    if trains:
+        from .gear_train import plan_gears
+
+        plan_gears(trains, motions, selected)
     return motions

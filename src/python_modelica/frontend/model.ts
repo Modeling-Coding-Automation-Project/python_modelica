@@ -150,11 +150,13 @@ export interface Component {
   pinDomains: Record<string, Domain>;
   initial: Record<string, number>;
   measurements?: Record<string, string>;
+  writable?: string[];
   parameters: { name: string; unit: string; displayUnit: string; label: string; default: number | ParameterArray;
     validation?: 'batteryTable' | 'coreTable' | 'coreMode' | 'positive' | 'positiveInteger' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' | 'duty'
       | 'fraction' | 'signedFraction' | 'atLeastOne' | 'twoPhasePressure'
       | 'converterTable' | 'nonpositive' | 'directionality' | 'initialLock'
       | 'mechanicalTable' | 'parameterization' | 'symmetry' | 'interpolation' | 'extrapolation' | 'reverse' | 'losses'
+      | 'gearLosses' | 'gearFriction' | 'gearInterpolation' | 'gearExtrapolation' | 'gearTable' | 'gearBacklash'
       | 'shape' | 'rgb' | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
 }
 export const config: {

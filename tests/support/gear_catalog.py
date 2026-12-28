@@ -1,0 +1,51 @@
+"""Expected order, public names, shaft labels and defaults of the gear blocks."""
+
+from math import radians
+
+
+GEARS = {
+    "SimpleGear": ("Gear", "B F"),
+    "SimpleGearWithVariableEfficiency": ("VariableEffGear", "B F"),
+    "WormGear": ("WormGear", "W G"),
+    "CycloidalDrive": ("Cycloidal", "B F R"),
+    "HarmonicDrive": ("Harmonic", "B F C"),
+    "PlanetaryGear": ("Planetary", "C R S"),
+    "CompoundPlanetaryGear": ("Compound", "C R S"),
+    "DoublePinionPlanetaryGear": ("DoublePinion", "C R S"),
+    "RavigneauxGear": ("Ravigneaux", "C R SL SS"),
+    "Differential": ("Diff", "D S1 S2"),
+    "LimitedSlipDifferential": ("LSD", "D S1 S2"),
+}
+
+
+def gear_defaults():
+    lookup = dict(interpolation=0, extrapolation=0)
+    load = dict(interpolation=0, extrapolation=1, velocityThreshold=.01,
+                torqueTable=[1, 5, 10], efficiencyTable=[.85, .95, .85])
+    simple = dict(ratio=2, reverse=1)
+    planetary = dict(ratio=2, efficiency=.96 * .98)
+    differential = dict(ratio=4, reverse=0, efficiency=.85 * .92)
+    defaults = {
+        "SimpleGear": dict(simple, **load, efficiency=.8, backlash=0, gap=1e-6, baseRadius=.1,
+                           stiffness=1e6, damping=1e3),
+        "SimpleGearWithVariableEfficiency": dict(simple, efficiency=1, minEfficiency=.01),
+        "WormGear": dict(ratio=25, reverse=0, efficiency=.74, backEfficiency=.65, frictionModel=0,
+                         pressureAngle=radians(17.5), leadAngle=radians(20), friction=.08),
+        "CycloidalDrive": dict(teeth=20, ringTeeth=24, efficiency=.9, backEfficiency=.05),
+        "HarmonicDrive": dict(load, teeth=100, ringTeeth=102, efficiency=.95),
+        "PlanetaryGear": planetary,
+        "CompoundPlanetaryGear": dict(planetary, planetRatio=1),
+        "DoublePinionPlanetaryGear": dict(ratio=2, planetRatio=1, efficiency=.98 * .98 * .99, JPlanet=0),
+        "RavigneauxGear": dict(largeRatio=2, smallRatio=3, efficiency=.98 * .98, smallEfficiency=.98 * .99 * .98),
+        "Differential": differential,
+        "LimitedSlipDifferential": dict(differential, **lookup, surfaces=4, radius=.13, preloadForce=300,
+                                        staticFriction=.35, frictionModel=0, friction=.3, speedTable=[0, 100, 1000],
+                                        frictionTable=[.3, .22, .19], wTol=.001, initialLocked=0),
+    }
+    for kind, params in defaults.items():
+        params["powerThreshold"] = .001
+        if kind != "SimpleGearWithVariableEfficiency":
+            params["losses"] = 0
+        for pin in GEARS[kind][1].split():
+            params["mu" + pin] = params["J" + pin] = 0
+    return defaults

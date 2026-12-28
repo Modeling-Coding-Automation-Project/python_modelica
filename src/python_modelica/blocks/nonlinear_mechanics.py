@@ -91,7 +91,12 @@ def _curve(name, params):
     if origin == len(x) or x[origin] != 0:
         x.insert(origin, 0.)
         y.insert(origin, 0.)
-    if params["interpolation"]:
+    return table_curve(name, x, y, params["interpolation"], params["extrapolation"])
+
+
+def table_curve(name, x, y, smooth, outside):
+    """Prepare a scalar or vector 1-D curve on an already validated axis."""
+    if smooth:
         from scipy.interpolate import PchipInterpolator
 
         # Precompute cubic coefficients and end tangents once per curve.
@@ -101,7 +106,6 @@ def _curve(name, params):
     else:
         coefficients = [(0., 0., (v - u) / (b - a), u) for a, b, u, v in zip(x, x[1:], y, y[1:])]
         slopes = (coefficients[0][2], coefficients[-1][2])
-    outside = params["extrapolation"]
 
     def lookup(value):
         if not math.isfinite(value):

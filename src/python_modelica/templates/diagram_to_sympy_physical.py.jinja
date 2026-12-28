@@ -51,7 +51,17 @@ _u{{ node }} = sp.Function("{{ 'u' if domain == 'electrical' else 'theta' }}{{ n
 {% if mechanical %}
 {% include "mechanical_nodes.py.jinja" %}
 {% endif %}
-{% if clutches %}
+{% if gears %}
+
+
+class _MeshLoss(sp.Function):
+    """Loss reaction coupled to the torque carried by this mesh."""
+
+
+class _GearTable(sp.Function):
+    """Friction as a function of differential slip."""
+{% endif %}
+{% if clutches or gears %}
 
 
 class _FrictionClutch(sp.Function):
@@ -434,8 +444,12 @@ class {{ part.class_name }}:
 {% for key in part.driveline | default({}) %}
     {{ key }} = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
 {% endfor %}
+{% if part.gear_index is defined %}
+{% include "gear_component.py.jinja" %}
+{% else %}
 {% include "mechanical_component.py.jinja" %}
     coordinates = ({{ part.position }}, {{ part.speed }})
+{% endif %}
 {% if "frame_b" in part.pins %}
     frame_a, frame_b = {{ part.pins.frame_a }}, {{ part.pins.frame_b }}
 {% endif %}
@@ -549,7 +563,7 @@ class {{ part.class_name }}:
     pins = ({{ part.pins | join(", ") }}{{ "," if part.pins | length == 1 }})
 {% endif %}
 
-{% if part.domain not in ("gas", "multibody", "thermalLiquid", "twoPhaseFluid") and part.type not in power_measurements and part.liquid_ports is not defined %}
+{% if part.gear_index is not defined and part.domain not in ("gas", "multibody", "thermalLiquid", "twoPhaseFluid") and part.type not in power_measurements and part.liquid_ports is not defined %}
     def law(self):
 {% if part.domain in ("translational", "rotational") %}
 {% include "mechanical_law.py.jinja" %}
@@ -845,7 +859,10 @@ def _simplify(expr):
     # Keep the smooth direction switch intact in the efficiency balance.
     branches.update(expr.atoms(sp.tanh))
 {% endif %}
-{% if clutches %}
+{% if gears %}
+    branches.update(expr.atoms(_MeshLoss))
+{% endif %}
+{% if clutches or gears %}
     branches.update(expr.atoms(_FrictionClutch))
 {% endif %}
     switches = {pw: sp.Dummy() for pw in branches}
@@ -960,6 +977,9 @@ class DiagramToSympyPhysical:
 {% endif %}
     def generate(self) -> tuple[list[sp.Equality], list[sp.Equality]]:
         """Return the reduced DAE and direct equations for eliminated variables."""
+{% if gears and gears[0].overconstrained is defined %}
+        raise ValueError({{ gear_error }})
+{% endif %}
 {% for probe in sensors if probe.error is defined %}
         raise ValueError({{ probe.error }})
 {% endfor %}
@@ -1083,6 +1103,13 @@ class DiagramToSympyPhysical:
         speeds = {}
 {% endif %}
         for block in self.blocks.values():
+{% if gears %}
+            if hasattr(block, "gear_laws"):
+                block.gear_laws(laws, speeds, measurements)
+                for pin in block.pins:
+                    flows[pin.node] = flows.get(pin.node, sp.S.Zero) + pin.flow
+                continue
+{% endif %}
 {% if liquid or streams or two_phase or gases %}
             if hasattr(block, "law"):
                 left, right = block.law()
@@ -1249,7 +1276,12 @@ class DiagramToSympyPhysical:
 {% for part in thermal + heaters if part.type != "ThermalMass" %}
             self.components.{{ part.path }}.T,
 {% endfor %}
-{% for part in mechanical %}
+{% for part in gears %}
+{% for pin in part.pins %}
+            self.components.{{ part.path }}.tau{{ pin }},
+{% endfor %}
+{% endfor %}
+{% for part in mechanical if part.gear_index is not defined %}
 {% if part.rigid and part.pins.p != part.pins.n %}
             self.components.{{ part.path }}._load,
 {% endif %}

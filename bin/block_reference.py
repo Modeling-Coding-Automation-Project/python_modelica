@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ["PYTHON_MODELICA_LANG"] = "ja"
 
-from src.python_modelica.blocks import gas, liquid, multibody, nonlinear_mechanics, power, sensors
+from src.python_modelica.blocks import gas, gears, liquid, multibody, nonlinear_mechanics, power, sensors
 from src.python_modelica.blocks.electrical import (
     AC_MOTOR_STATES, CATALOG, FLUID_TRANSFERS, PORT, SUBSYSTEM, electrical_model,
 )
@@ -54,6 +54,9 @@ RULES = {
     "parameterization": "0 多項式、1 ルックアップテーブル", "symmetry": "0 正負対称、1 正負を個別に指定",
     "interpolation": "0 線形、1 滑らか（PCHIP）", "extrapolation": "0 線形、1 端点の値を保持、2 範囲外でエラー",
     "reverse": "0 同方向、1 逆方向", "losses": "0 伝達損失なし、1 一定効率",
+    "gearLosses": "0 伝達損失なし、1 一定効率、2 負荷に応じた効率",
+    "gearBacklash": "0 なし、1 あり",
+    "gearInterpolation": "0 線形、1 滑らか（PCHIP）", "gearExtrapolation": "0 線形、1 端点の値を保持",
     "positiveInteger": "正の整数", "delaySteps": "0 以上の整数",
     "lineSections": "1～32 の整数", "phaseOrder": "123、132、213、231、312、321",
     "loadMode": "0 直列、1 並列、2 定格電力", "rlcMode": "0 直列、1 並列",
@@ -76,6 +79,10 @@ BOUNDS = {
     "TranslationalHardStop": "`lower < upper`",
     "RotationalHardStop": "`lower < upper`",
     "FrictionClutch": "`tP ≥ tK`、双方向ではさらに `tM ≤ −tK`",
+    "CycloidalDrive": "`teeth < ringTeeth`",
+    "HarmonicDrive": "`teeth < ringTeeth`",
+    "RavigneauxGear": "`1 < largeRatio < smallRatio`",
+    "LimitedSlipDifferential": "`静止摩擦係数 > 使用する動摩擦係数の最大値`",
     **{kind: f"`{lo} < {hi}`" for kind, (lo, hi) in liquid.BOUNDS.items()},
 }
 INITIAL_LIMITS = {
@@ -156,6 +163,9 @@ def ports(block):
         elif kind in nonlinear_mechanics.MODELS:
             result.append(f"左の R が `p`、右の C が `n` です。`{pos}` と `{speed}` は R から C の値を引いた相対量です。"
                           f"`{force} = p.{force} = −n.{force}` で、R からブロックに加わる向きを正とします。")
+        elif kind in gears.MODELS:
+            result.append(messages()["editor.hint." + kind]["ja"])
+            result.append("角度と角速度は各端子の値です。端子トルクは各軸からブロックに加わる向きを正とします。")
         elif kind == "VariableRatioTransmission":
             result.append("左の `p` が入力軸 B、右の `n` が出力軸 F です。`phi` と `w` は B から F の値を引いた相対量です。"
                           "`tau = p.tau`、`tauF = n.tau` は各軸からブロックに加わる向きを正とします。")
@@ -175,6 +185,26 @@ def ports(block):
     return "\n\n".join(result)
 
 
+def gear_rule(kind, key, validation):
+    if validation == "fraction":
+        return "0 より大きく 1 以下"
+    if validation == "gearTable":
+        if key in ("speedTable", "torqueTable"):
+            return "0 以上、重複のない昇順"
+        return "正" if key == "frictionTable" else "0 より大きく 1 以下"
+    if key == "frictionModel":
+        return "0 歯面摩擦と形状、1 効率を指定" if kind == "WormGear" else "0 一定、1 ルックアップテーブル"
+    if key == "reverse" and kind.endswith("Differential"):
+        return "0 中心線の右側、1 中心線の左側"
+    if key == "reverse" and kind == "WormGear":
+        return "0 右ねじ、1 左ねじ"
+    if key == "ratio" and (kind == "WormGear" or kind.endswith("PlanetaryGear")):
+        return "1 より大きい"
+    if key in ("leadAngle", "pressureAngle"):
+        return "0 より大きく π/2 未満"
+    return RULES[validation]
+
+
 def parameters(block):
     kind = block["type"]
     if kind == "Subsystem":
@@ -190,6 +220,11 @@ def parameters(block):
         unit = p["unit"] or "—"
         if p["displayUnit"] != p["unit"]:
             unit += f"（入力は {p['displayUnit']}）"
+        if kind in gears.MODELS:
+            default = p["default"]
+            return [f"`{p['name']}`", p["label"], unit,
+                    f"{default:.12g}" if isinstance(default, float) else str(default),
+                    gear_rule(kind, p["name"], p.get("validation"))]
         if kind in ("GasCompressor", "DCDCConverter", "VariableRatioTransmission") and p["name"] == "efficiency":
             return ["`efficiency`", p["label"], unit, str(p["default"]), "0 より大きく 1 以下"]
         if p.get("validation") == "mechanicalTable":
@@ -219,6 +254,9 @@ def parameters(block):
     result = [table(["キー", "意味", "内部単位", "既定値", "設定範囲"], map(row, block["parameters"]))]
     if limits := BOUNDS.get(electrical_model(kind)):
         result.append("組み合わせの条件は " + limits + " です。")
+    if any(p.get("validation") == "gearTable" for p in block["parameters"]):
+        result.append("テーブルの入力と出力は同じ点数で指定します。線形補間には 2 点以上、滑らかな補間には 3 点以上必要です。"
+                      "範囲外では端点の接線に沿って延長するか、端点の値を保ちます。")
     if kind == "TorqueConverter":
         curves = [p for p in block["parameters"] if p.get("validation") == "converterTable"]
         defaults = zip(*(p["default"] for p in curves), strict=True)
@@ -262,6 +300,8 @@ def parameters(block):
 
 
 def signal_label(kind, key, unit):
+    if kind in gears.MODELS and key != "lossPower":
+        return messages()["editor.controller.gear." + key]["ja"]
     if kind == "DCDCConverter" and key in ("v1", "i1", "v2", "i2"):
         return messages()["editor.controller.converter." + key]["ja"]
     if kind in gas.PORTS and key == "exitVelocity":

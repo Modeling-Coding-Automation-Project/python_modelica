@@ -60,9 +60,9 @@ def brake_reactions(brakes, bind, solved, time, ports, states):
                 reactions[torque] = sign * params[0] * direction
             continue
         demand = sp.factor_terms(free / mobility)
-        if speed.is_Add and len(speed.args) > 2:
-            # A moving motor case adds another coordinate to the shaft speed.
-            # Use the same zero test for measured slip, mode and static torque.
+        if speed.is_Add and (len(speed.args) > 2 or any(abs(x.as_coeff_Mul()[0]) != 1 for x in speed.args)):
+            # Moving mounts and fractional gear ratios can leave a few ulps
+            # of slip. Report the same zero as the contact event detector.
             slip = _ContactSpeed(*speed.args)
             measured.update({speed: slip, -speed: -slip})
         pads, clutches = [], []
@@ -88,7 +88,7 @@ def brake_reactions(brakes, bind, solved, time, ports, states):
                 state = states[j]
                 response = solved[state.diff(time)].diff(first) * orientation
                 locked[state] = state + speed * sp.cancel(response / mobility)
-            locked[states[i]] = -sign * speed.xreplace({**locked, states[i]: sp.S.Zero})
+            locked[states[i]] = -speed.xreplace({**locked, states[i]: sp.S.Zero}) / sign
             settings = [arg for clutch in clutches for arg in clutch]
             for state, target in locked.items():
                 locks[state] = _ClutchSpeed(time, state, target, speed, demand, total, *settings)
@@ -96,20 +96,29 @@ def brake_reactions(brakes, bind, solved, time, ports, states):
 
 
 def _speed_terms(speed, states):
-    return tuple((i, int(speed.coeff(state))) for i, state in enumerate(states) if speed.has(state))
+    # A geared shaft can contribute a fractional multiple of a state.
+    speed = speed.expand()
+    return tuple((i, speed.coeff(state)) for i, state in enumerate(states) if speed.has(state))
 
 
-def hold_directions(states, rates):
+def hold_directions(states, rates, reactions):
     """Freeze only the slip direction during a trial step, never pressure or load."""
     laws = {op: _BrakeTorque(_BrakeSlip(op.args[0]), *op.args[1:])
             for expr in rates for op in expr.atoms(_BrakeTorque)}
     rates = [expr.xreplace(laws) for expr in rates]
     # Even a roundoff residual in T_load/J - T_brake/J would count as slip
     # on the next tick. While held, enforce d(w_p - w_n)/dt = 0 directly.
-    constraints = {op.args[0]: op.args for op in laws.values()}
+    # A mesh may also contain a trial friction reaction to decide whether a
+    # clutch is held. Enforce the acceleration of the final contacts only.
+    constraints = {}
+    for reaction in reactions.values():
+        torque = reaction.as_coeff_Mul()[1]
+        if torque in laws:
+            args = laws[torque].args
+            constraints[args[0]] = args
     for slip, (_, speed, demand, *_, total) in constraints.items():
         (i, sign), *others = _speed_terms(speed, states)
-        held = -sign * sum(s * rates[j] for j, s in others)
+        held = -sum((s * rates[j] for j, s in others), sp.S.Zero) / sign
         rates[i] = _BrakeRate(slip, demand, total, held, rates[i])
     return rates
 
@@ -120,8 +129,8 @@ def brake_inputs(states, rates):
     coordinates = []
     for op in slips:
         speed, = op.args
-        terms = _speed_terms(speed, states)
-        offset = speed.xreplace(dict.fromkeys(states, sp.S.Zero))
-        prescribed = tuple((s.name, int(offset.coeff(s))) for s in sorted(offset.free_symbols, key=str))
+        terms = tuple((i, float(a)) for i, a in _speed_terms(speed, states))
+        offset = speed.expand().xreplace(dict.fromkeys(states, sp.S.Zero))
+        prescribed = tuple((s.name, float(offset.coeff(s))) for s in sorted(offset.free_symbols, key=str))
         coordinates.append((terms, prescribed, float(offset.xreplace(dict.fromkeys(offset.free_symbols, sp.S.Zero)))))
     return slips, tuple(coordinates)

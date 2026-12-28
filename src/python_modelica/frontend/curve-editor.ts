@@ -1,3 +1,4 @@
+import { gearTableChoices } from './gear-fields.js';
 import { t } from './i18n.js';
 import { isAxis, isVector, parse, plotLookup, vector } from './lookup-plot.js';
 import { Block, catalog, model } from './model.js';
@@ -11,6 +12,8 @@ export const mechanicalTableChoices = {
 
 export function curveEditor(block: Block) {
   if (isNonlinearMechanics(block.type)) return block.parameters.parameterization ? 'mechanical' : 'polynomial';
+  if (block.type === 'LimitedSlipDifferential' && block.parameters.frictionModel === 1) return 'gearFriction';
+  if ((block.type === 'SimpleGear' || block.type === 'HarmonicDrive') && block.parameters.losses === 2) return 'gearEfficiency';
   if (block.type === 'TorqueConverter') return 'converter';
   return block.parameters.coreMode ? 'core' : '';
 }
@@ -21,6 +24,8 @@ function vectorKeys(id: string, block: Block) {
   if (id === 'converter') return ['speedRatioTable', 'torqueRatioTable', 'driveCapacityTable', 'coastCapacityTable'];
   if (id === 'polynomial') return block.parameters.symmetry ? ['coefficients', 'negativeCoefficients'] : ['coefficients'];
   if (id === 'mechanical') return mechanicalAxes;
+  if (id === 'gearFriction') return ['speedTable', 'frictionTable'];
+  if (id === 'gearEfficiency') return ['torqueTable', 'efficiencyTable'];
   return block.parameters.coreMode === 1 ? ['currentTable', 'fluxTable'] : ['fieldTable', 'densityTable'];
 }
 
@@ -45,6 +50,11 @@ function validMechanical([axis, row]: number[][], smooth: boolean) {
     && (zero < 0 || row[zero] === 0);
 }
 
+function validGear([axis, row]: number[][], smooth: boolean, staticFriction?: number) {
+  return isAxis(axis) && axis[0] >= 0 && row.length === axis.length && (!smooth || axis.length >= 3)
+    && row.every(y => y > 0 && (staticFriction === undefined ? y <= 1 : y < staticFriction));
+}
+
 function validPolynomial(rows: number[][], spring: boolean) {
   return rows.every(row => row.length === 5 && (!spring || (row.filter(n => n !== 0).at(-1) ?? 0) > 0));
 }
@@ -60,6 +70,7 @@ export function editCurves(block: Block) {
   if (!id) return;
   const converter = id === 'converter';
   const byPolynomial = id === 'polynomial';
+  const gear = id === 'gearFriction' || id === 'gearEfficiency';
   const spring = byPolynomial && block.type.endsWith('Spring');
   const text = (key: string) => t(`editor.${id}.${key}`);
   const keys = vectorKeys(id, block);
@@ -72,11 +83,12 @@ export function editCurves(block: Block) {
   const curves = byPolynomial ? mechanicalAxes : keys;
   const labels = curves.map(label);
   const inputUnit = field(curves[0]).unit;
-  const modes = id === 'mechanical' ? Object.entries(mechanicalTableChoices).map(([key, options]) =>
+  const choices: Record<string, string[]> = gear ? gearTableChoices : id === 'mechanical' ? mechanicalTableChoices : {};
+  const modes = Object.entries(choices).map(([key, options]) =>
     `<label>${label(key)}<span class="input solver">
-      <select id="mechanical-${key}" name="${key}">${options.map((mode, i) =>
-        `<option value="${i}" ${block.parameters[key] === i ? 'selected' : ''}>${text(mode)}</option>`).join('')}
-      </select>${icon('down')}</span></label>`).join('') : '';
+      <select id="${id}-${key}" name="${key}">${options.map((mode, i) =>
+        `<option value="${i}" ${block.parameters[key] === i ? 'selected' : ''}>${t('editor.mechanical.' + mode)}</option>`).join('')}
+      </select>${icon('down')}</span></label>`).join('');
   const heading = converter ? `<span class="input solver">
     <select id="converter-curve" aria-label="${text('preview')}">
       ${labels.slice(1).map((label, i) => `<option value="${i + 1}">${label}</option>`).join('')}
@@ -117,6 +129,7 @@ export function editCurves(block: Block) {
     const settings = Object.fromEntries(selectors.map(s => [s.name, Number(s.value)]));
     const smooth = settings.interpolation === 1;
     const valid = values.every(isVector) && (converter ? validConverter(values)
+      : gear ? validGear(values, smooth, id === 'gearFriction' ? Number(block.parameters.staticFriction) : undefined)
       : byPolynomial ? validPolynomial(values, spring) : id === 'mechanical' ? validMechanical(values, smooth) : validCore(values));
     const error = $(`#${id}-error`);
     error.hidden = valid && limit > 0;
@@ -124,7 +137,7 @@ export function editCurves(block: Block) {
     chart.setAttribute('aria-label', labels[selected]);
     if (!valid || !(limit > 0)) {
       error.textContent = valid ? t('editor.invalid.positive')
-        : smooth && isVector(values[0]) && values[0].length < 3 ? text('smoothMinimum')
+        : smooth && isVector(values[0]) && values[0].length < 3 ? t('editor.mechanical.smoothMinimum')
         : text('invalid') + (spring ? ' ' + text('spring') : '');
       chart.replaceChildren();
       result.textContent = '';

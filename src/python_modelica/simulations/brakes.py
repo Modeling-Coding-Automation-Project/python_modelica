@@ -70,7 +70,7 @@ def advance_braked(integrate, rate, start, state, end, pulses, simulator, indice
         coordinates.append((terms, offset))
 
     def relative(y, terms, offset=0.):
-        if len(terms) > 2 or (len(terms) == 2 and offset):
+        if len(terms) > 2 or (len(terms) == 2 and offset) or any(abs(a) != 1 for _, a in terms):
             return contact_speed(*(sign * y[i] for i, sign in terms), offset)
         return offset + sum(sign * y[i] for i, sign in terms)
 
@@ -132,6 +132,6 @@ def advance_braked(integrate, rate, start, state, end, pulses, simulator, indice
             for j in stops:
                 terms, offset = coordinates[j]
                 (i, sign), *others = terms
-                state[i] = -sign * (offset + sum(s * state[k] for k, s in others))
+                state[i] = -(offset + sum(s * state[k] for k, s in others)) / sign
             left = stop
     return state

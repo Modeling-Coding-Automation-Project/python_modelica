@@ -16,7 +16,7 @@ from sympy.core.function import AppliedUndef
 from sympy.printing.numpy import NumPyPrinter
 from sympy.solvers.solveset import NonlinearError
 
-from ..blocks import battery, gas, nonlinear_mechanics, power, sensors, thermal_liquid, torque_converter, two_phase
+from ..blocks import battery, gas, gear_losses, gears, nonlinear_mechanics, power, sensors, thermal_liquid, torque_converter, two_phase
 from ..blocks import liquid as isothermal
 from ..blocks.brake_symbolic import brake_inputs, brake_laws, brake_reactions, hold_directions
 from ..blocks.dc_converter import dc_input
@@ -252,6 +252,11 @@ def _parameter_values(parameters, settings):
         if kind in _HEAT_OUTPUTS:
             initial[f"{name}_filtered"] = initial[f"{name}_Q_flow"]
         validate_parameters(kind, name, part, two_phase_fluid=settings.two_phase_fluid)
+        if kind in gears.MODELS:
+            # A free shaft can provide an independent coordinate when the
+            # user sets a gear inertia and does not add an external Inertia.
+            for pin in gears.PINS[kind]:
+                initial[f"{name}_phi{pin}"] = initial[f"{name}_w{pin}"] = 0.
         if kind == "VariableRatioTransmission":
             # The initial base torque specifies the elastic preload before
             # adding the instantaneous damper and bearing reactions.
@@ -635,6 +640,7 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
     expressions = [*raw, *thermal, *restore.values(), *(expr for _, expr in delays.values())]
     laws = _diode_laws(expressions)
     brakes = brake_laws(expressions)
+    meshes = gear_losses.mesh_laws(expressions)
 
     # Structural zeros change which equations can be solved. In particular
     # disabling transmission losses removes a nonlinear power-direction
@@ -648,6 +654,7 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
                      for pw in expr.atoms(sp.Piecewise)
                      if pw not in laws and pw.free_symbols <= values.keys()})
     laws.update(brakes)
+    laws.update(meshes)
 
     def bind(expr):
         return expr.xreplace(laws).xreplace(bindings)
@@ -675,7 +682,7 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
     if string is not None:
         solved, network = string
     else:
-        network = _switching_matrix(rows, primary_vars) if symbolic and not (motors or ports or brakes) else ()
+        network = _switching_matrix(rows, primary_vars) if symbolic and not (motors or ports or brakes or meshes) else ()
         if network:
             solved = {var: _GapAt(_NETWORK, i) for i, var in enumerate(primary_vars)}
         else:
@@ -683,15 +690,25 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
         if thermal:
             solved.update(_isolate([bind(r).xreplace(solved) for r in thermal], thermal_vars, values,
                                    thermal=True))
+    # Determine the contact mobility from the linear shaft balance before
+    # evaluating the nonlinear mesh reaction. This retains static holding
+    # when a clutch or a brake is connected through a lossy gear.
+    reactions, locks, measured = {}, {}, {}
+    if brakes:
+        reactions, locks, measured = brake_reactions(brakes, bind, solved, time, ports, states)
+    if meshes:
+        drag = gear_losses.reactions(meshes, bind, solved, _GapAt, reactions)
+        reactions = {var: expr.xreplace(drag) for var, expr in reactions.items()}
+        locks = {var: expr.xreplace(drag) for var, expr in locks.items()}
+        solved = {var: expr.xreplace(drag) for var, expr in solved.items()}
+        laws.update({op: drag[d] for op, d in meshes.items()})
     rates = [solved[d] for d in derivatives]
     outputs = {var: solved[var] for var in algebraic}
     outputs.update({var: bind(expr).xreplace(solved) for var, expr in restore.items()})
 
     drives = {key: (spec, bind(expr).xreplace(solved)) for key, (spec, expr) in delays.items()}
-    locks = {}
     if brakes:
-        reactions, locks, measured = brake_reactions(brakes, bind, solved, time, ports, states)
-        rates = hold_directions(states, [expr.xreplace(reactions) for expr in rates])
+        rates = hold_directions(states, [expr.xreplace(reactions) for expr in rates], reactions)
         outputs = {var: expr.xreplace(reactions).xreplace(measured) for var, expr in outputs.items()}
         drives = {key: (spec, expr.xreplace(reactions)) for key, (spec, expr) in drives.items()}
     allowed = {time, *delays, *ports, *_motor_inputs(motors)}
@@ -754,6 +771,11 @@ def _converter_tables(parameters):
                  for _, _, kind, data in _parameter_fields(parameters) if kind == "TorqueConverter")
 
 
+def _gears(parameters):
+    return tuple((name, kind, asdict(data)) for name, _, kind, data in _parameter_fields(parameters)
+                 if kind in gears.MODELS)
+
+
 def _mechanical_curves(parameters):
     keys = (*nonlinear_mechanics.OPTIONS, *nonlinear_mechanics.VECTORS)
     return tuple((name, {key: getattr(data, key) for key in keys})
@@ -788,6 +810,10 @@ def _compile(equations, parameters, ports, motors, settings):
     converters = _converter_tables(parameters)
     if converters:
         modules[0].update(_TorqueConverter=torque_converter.make_lookup(converters), _ConverterAt=getitem)
+    trains = _gears(parameters)
+    if trains:
+        table, balance = gear_losses.make_functions(trains)
+        modules[0].update(_GearTable=table, _MeshBalance=vectorized(balance))
     curves = _mechanical_curves(parameters)
     if curves:
         modules[0]["_MechanicalCurve"] = nonlinear_mechanics.make_lookup(curves)
@@ -1012,6 +1038,10 @@ def _component_keys(kind, data):
         keys.append("load")  # Effort at p, distinct from the body's net load
     if kind == "DCMotor":
         keys.append("shaftSpeed")
+    if kind in gears.MODELS:
+        keys.append("mesh1")
+        if kind == "RavigneauxGear":
+            keys.append("mesh2")
     keys.extend(AC_MOTOR_MEASUREMENTS.get(kind, ()))
     keys.extend(COMPONENTS[kind].get("measurements", ()))
     if kind in power.LINES:
@@ -1129,7 +1159,7 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
         "_BrakeTorque": "brake_torque", "_BrakeRate": "brake_rate", "_ContactSpeed": "contact_speed",
         "_ClutchCapacity": "clutch_capacity", "_ClutchSpeed": "clutch_speed",
         "_TorqueConverter": "converter_lookup",
-        "_MechanicalCurve": "mechanical_lookup",
+        "_MechanicalCurve": "mechanical_lookup", "_MeshBalance": "mesh_balance", "_GearTable": "gear_table",
         "_BatteryProperty": "battery_coefficient",
         "_DCInput": "dc_input",
         "_Pulse": "pulse_level",
@@ -1207,9 +1237,11 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
             b = ", ".join(map(code, entries[-n:]))
             assignments.append(("linear", f"self._cpp.module.{operation}({a}, [{x}], [{b}])"))
             return assignments, []
-    # Factoring the same series current once per cell defeats CSE itself.
-    cells = any(f.func.__name__ == "_BatteryProperty" for term in terms for f in term.atoms(sp.Function))
-    temps, results = sp.cse(terms, symbols=symbols, optimizations=None if cells else "basic")
+    # Factoring the same series current or coupled mesh balance for every
+    # observed shaft before CSE defeats the benefit of sharing the solve.
+    shared = any(f.func.__name__ in ("_BatteryProperty", "_MeshBalance")
+                 for term in terms for f in term.atoms(sp.Function))
+    temps, results = sp.cse(terms, symbols=symbols, optimizations=None if shared else "basic")
     if repeat is not None:
         repeat.include_dependencies(temps, results)
     if step_network and all(_scalar_expression(term, network=True) for term in terms):
@@ -1614,6 +1646,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         battery_tables=_battery_tables(model.parameters),
         converter_tables=_converter_tables(model.parameters),
         mechanical_curves=_mechanical_curves(model.parameters),
+        gear_settings=_gears(model.parameters) if {"_MeshBalance", "_GearTable"} & functions else (),
         thyristor="_ThyristorRate" in functions, igbt="_IGBTCurrent" in functions,
         fet=bool({"_FetCurrent", "_GateJunction"} & functions), fet_balance="_FetGaps" in functions,
         switching="_SwitchingGaps" in functions,

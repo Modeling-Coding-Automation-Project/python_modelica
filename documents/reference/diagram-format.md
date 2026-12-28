@@ -487,7 +487,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 #### 機械 → 回転運動
 
-回転の基準と回転端子終端の機械端子は `p` のみ、ほかの部品の機械端子は `p` と `n` です。例えば回転ハードストップの既定の角度範囲は、JSON では −1～1 rad、プロパティ欄では約 −57.3～57.3 deg です。
+回転の基準と回転端子終端の機械端子は `p` のみです。歯車・減速機・差動装置では軸名を端子名に使います。ほかの部品の機械端子は `p` と `n` です。例えば回転ハードストップの既定の角度範囲は、JSON では −1～1 rad、プロパティ欄では約 −57.3～57.3 deg です。
 
 | 部品 | `type` | パラメータと初期値 | 値の制約 |
 | --- | --- | --- | --- |
@@ -507,6 +507,24 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | 回転トルク源 | `TorqueSource` | tau0 = 1 N·m | 正負ともに可 |
 | 回転角速度源 | `AngularVelocitySource` | w0 = 1 rad/s | 正負ともに可 |
 | 回転運動インターフェース | `RotationalMultibodyInterface` | nx = 0、ny = 0、nz = 1、timeConstant = 0 s、delaySteps = 0 | 軸方向は非ゼロベクトル、timeConstant ≥ 0、delaySteps は非負整数 |
+
+歯車・減速機・差動装置の端子はすべて `rotational` です。各軸の角度、角速度、トルクを `phi`、`w`、`tau` に端子名を付けて記録します。例えば `wSL` は大きい太陽歯車の角速度です。部品名から個別のパラメータと既定値を確認できます。
+
+| 部品 | `type` | 端子名 |
+| --- | --- | --- |
+| [単純歯車](blocks/Mechanics/Rotational/Driveline/SimpleGear.md) | `SimpleGear` | `B`、`F` |
+| [可変効率単純歯車](blocks/Mechanics/Rotational/Driveline/SimpleGearWithVariableEfficiency.md) | `SimpleGearWithVariableEfficiency` | `B`、`F` |
+| [ウォームギヤ](blocks/Mechanics/Rotational/Driveline/WormGear.md) | `WormGear` | `W`、`G` |
+| [サイクロイド減速機](blocks/Mechanics/Rotational/Driveline/CycloidalDrive.md) | `CycloidalDrive` | `B`、`F`、`R` |
+| [波動歯車減速機](blocks/Mechanics/Rotational/Driveline/HarmonicDrive.md) | `HarmonicDrive` | `B`、`F`、`C` |
+| [遊星歯車](blocks/Mechanics/Rotational/Driveline/PlanetaryGear.md) | `PlanetaryGear` | `C`、`R`、`S` |
+| [複合遊星歯車](blocks/Mechanics/Rotational/Driveline/CompoundPlanetaryGear.md) | `CompoundPlanetaryGear` | `C`、`R`、`S` |
+| [ダブルピニオン遊星歯車](blocks/Mechanics/Rotational/Driveline/DoublePinionPlanetaryGear.md) | `DoublePinionPlanetaryGear` | `C`、`R`、`S` |
+| [ラビニヨ式遊星歯車](blocks/Mechanics/Rotational/Driveline/RavigneauxGear.md) | `RavigneauxGear` | `C`、`R`、`SL`、`SS` |
+| [差動装置](blocks/Mechanics/Rotational/Driveline/Differential.md) | `Differential` | `D`、`S1`、`S2` |
+| [差動制限装置（LSD）](blocks/Mechanics/Rotational/Driveline/LimitedSlipDifferential.md) | `LimitedSlipDifferential` | `D`、`S1`、`S2` |
+
+可変効率単純歯車は `"controller": {"write": ["efficiency"]}` で効率を変更できます。歯車の配列パラメータは `read`、`write` ともに対象外です。ほかの数値パラメータは読み取り専用です。
 
 両方の[インターフェース](../guides/mechanics.md#マルチボディと接続する)で、回転・左右反転前の上辺には左から機械端子 `p` とマルチボディ端子 `frame_b`、下辺には左から `n` と `frame_a` があります。軸方向は `frame_a` の座標系で指定し、計算時に正規化します。
 

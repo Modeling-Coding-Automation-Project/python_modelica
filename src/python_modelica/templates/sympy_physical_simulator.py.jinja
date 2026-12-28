@@ -21,6 +21,9 @@ from src.python_modelica.simulations.brakes import clutch_capacity, clutch_speed
 {% if converter_tables %}
 from src.python_modelica.blocks.torque_converter import make_lookup as make_converter_lookup
 {% endif %}
+{% if gear_settings %}
+from src.python_modelica.blocks.gear_losses import make_functions as gear_functions
+{% endif %}
 {% if mechanical_curves %}
 from src.python_modelica.blocks.nonlinear_mechanics import make_lookup as make_mechanical_lookup
 {% endif %}
@@ -91,6 +94,11 @@ from src.python_modelica.simulations.simulator import PhysicalSimulator, show_fi
 
 {% if converter_tables %}
 converter_lookup = make_converter_lookup({{ converter_tables }})
+
+
+{% endif %}
+{% if gear_settings %}
+gear_table, mesh_balance = gear_functions({{ gear_settings }})
 
 
 {% endif %}

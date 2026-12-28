@@ -3,7 +3,7 @@ import { quaternionKeys } from './attitude-math.js';
 import type { Arrangement, Style } from './charts.js';
 import {
   baseDevice, isSensor, isThermalLiquid, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
-  isGas, isTwoPhaseFluid, Kind, parameterKey, signalLabel,
+  isGas, isGear, isTwoPhaseFluid, Kind, parameterKey, signalLabel,
 } from './symbols.js';
 
 // Group variables by SI unit because their symbols can overlap (e.g. v).
@@ -70,7 +70,7 @@ export function traces(signal: Signal): Signal[] {
 export const nameOf = (s: Signal) => s.block + '.' + s.quantity;
 export const withUnit = (label: string, unit: string) => unit ? label + ' [' + unit + ']' : label;
 export function hasNamedSignals(s: Signal) {
-  return s.internal || isSensor(s.type) || isTransformer(s.type) || isTransistor(s.type) || baseDevice(s.type) === 'Thyristor'
+  return s.internal || isSensor(s.type) || isGear(s.type) || isTransformer(s.type) || isTransistor(s.type) || baseDevice(s.type) === 'Thyristor'
     || s.type === 'ContactForce' || s.type === 'FixedWingForce' || s.type === 'DCDCConverter'
     || (!s.parameter && quantities[s.unit].domain === 'isothermalLiquid')
     || isGas(s.type) || isThermalLiquid(s.type) || isTwoPhaseFluid(s.type) || s.type === 'PropellerForce'

@@ -10,7 +10,7 @@ from ..libraries import check_library_name, split_diagram
 from ..meshes import mesh_key
 from ..simulations.settings import validate_settings
 from ..validation import check_fields, check_number, validate_camera, validate_waveforms
-from . import (battery, gas, liquid, magnetics, multibody, nonlinear_mechanics, power, sensors,
+from . import (battery, gas, gears, liquid, magnetics, multibody, nonlinear_mechanics, power, sensors,
                thermal_liquid, torque_converter, two_phase)
 from .refrigerants import check_pressure
 
@@ -61,7 +61,7 @@ FLUID_HEAT_PORTS = {"GasChamber", "TLChamber", *two_phase.STORAGE}
 FLUID_TRANSFERS = FLUID_MECHANICAL_BRIDGES | FLUID_HEAT_PORTS
 _DRIVES = {"DCMotor", *multibody.INTERFACES, *FLUID_TRANSFERS}
 _DELAY_KEYS = {"timeConstant", "delaySteps"}
-_TABLE_RULES = {"batteryTable", "coreTable", "converterTable", "mechanicalTable"}
+_TABLE_RULES = {"batteryTable", "coreTable", "converterTable", "mechanicalTable", "gearTable"}
 _MECHANICAL_OPTIONS = {**nonlinear_mechanics.OPTIONS, "reverse": (0, 1), "losses": (0, 1)}
 
 
@@ -107,7 +107,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         domains.update(a="electrical", b="electrical", c="electrical")
     elif kind in multibody.INTERFACES or kind in gas.FRAME_INPUTS:
         domains.update(frame_b="multibody", frame_a="multibody")
-    if kind in sensors.SPECS:
+    if kind in sensors.SPECS or kind in gears.MODELS:
         initial = {}
     elif kind in gas.FLANGES or kind in two_phase.FLANGES or kind in thermal_liquid.FLANGES:
         initial = dict.fromkeys(VARIABLE_UNITS[domains["p"]], 0)
@@ -173,6 +173,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         "pinDomains": domains,
         "initial": initial,
         "parameters": fields,
+        **({"writable": sorted(gears.WRITABLE[kind])} if kind in gears.MODELS else {}),
         **({"measurements": measurements} if measurements else {}),
     }
 
@@ -364,6 +365,7 @@ CATALOG = [
                ("efficiency", "", .8, "fraction"), ("powerThreshold", "W", .001, "positive"),
                ("muB", "N·m·s/rad", 0, "nonnegative"), ("muF", "N·m·s/rad", 0, "nonnegative"),
                measurements={"wB": "rad/s", "wF": "rad/s", "tauF": "N·m", "twist": "rad", "lossPower": "W"}),
+    *gears.components(_component),
     _component("Mechanics.Rotational.Constraints", "RotationalReference", "RRef", pins=("p",)),
     _component("Mechanics.Rotational.Constraints", "RotationalFreeEnd", "RFree", pins=("p",)),
     _component("Mechanics.Rotational.Constraints", "RotationalHardStop", "RStop",
@@ -463,6 +465,8 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
         validate_parameter(kind, name, key, value, two_phase_fluid=two_phase_fluid)
     if kind in magnetics.MODELS:
         magnetics.validate(name, params)
+    if kind in gears.MODELS:
+        gears.validate(kind, name, params)
     if kind in nonlinear_mechanics.MODELS:
         nonlinear_mechanics.validate(kind, name, params)
     if kind == "TorqueConverter":
@@ -635,6 +639,8 @@ def _validate_controller(block):
             allowed = parameters | set(multibody.signal_keys(COMPONENTS[kind]["initial"]))
             allowed.update(AC_MOTOR_MEASUREMENTS.get(kind, ()))
             allowed.update(COMPONENTS[kind].get("measurements", ()))
+        elif kind in gears.MODELS:
+            allowed = gears.WRITABLE[kind]
         elif kind in sensors.SPECS:
             allowed = set()
         elif kind == "FrictionClutch":

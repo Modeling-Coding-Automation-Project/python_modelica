@@ -6,12 +6,13 @@ import { preview } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
 import { bindLiquids, concentrationBounds, editLiquid, isothermalLabel, liquidSettings } from './liquid-settings.js';
 import { editGas, gasSettings, gasSummary } from './gas-settings.js';
+import { activeGearParameter, gearChoices, gearFields, validClutchFriction, validateGear } from './gear-fields.js';
 import { caption, InputError, quantity, section, settingChoice, settingSelect } from './property-fields.js';
 import { validLibraryPath } from './subsystem-libraries.js';
 import {
   baseDevice, blockNames, bodyShapes, fluidTransferHint, hasHeatPort, isLiquid, isMultibodyInterface, isRLC,
   isNonlinearMechanics, isSensor, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
-  isGas, isThermalLiquid, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
+  isGas, isGear, isThermalLiquid, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
 } from './symbols.js';
 import {
   Block, catalog, config, displayQuantity, domain, Domain, domainCategories, Kind, labels, model, pinDomain, pins,
@@ -602,6 +603,7 @@ const parameterChoices: Record<string, string[]> = {
 
 function activeParameter(b: Block, key: string) {
   if (model.usesLiquidProperty(b, key)) return false;
+  if (isGear(b.type)) return activeGearParameter(b, key);
   if (isNonlinearMechanics(b.type)) {
     if (key === 'symmetry') return b.parameters.parameterization === 0;
     if (key === 'interpolation' || key === 'extrapolation') return b.parameters.parameterization === 1;
@@ -627,14 +629,14 @@ function blockFields(b: Block) {
   if (b.type === 'TranslationalFreeEnd') return section('editor.controller.force', '<p>0 N</p>');
   if (b.type === 'RotationalFreeEnd') return section('editor.controller.torque', '<p>0 N·m</p>');
   const entry = catalog.get(b.type)!;
-  const params = entry.parameters.map(p => {
+  const parameterField = (p: typeof entry.parameters[number]) => {
     const value = b.parameters[p.name] ?? p.default;
     if (Array.isArray(value) || !activeParameter(b, p.name)) return '';
     const label = `${parameterLabel(b.type, p.name)} <span class="alias">(${p.name})</span>`;
-    const choices = p.validation && parameterChoices[p.validation];
+    const choices = p.validation && ((isGear(b.type) && gearChoices(b.type, p.validation)) || parameterChoices[p.validation]);
     if (choices) {
-      const prefix = b.type === 'FrictionClutch' ? 'editor.clutch.'
-        : isNonlinearMechanics(b.type) || b.type === 'VariableRatioTransmission' ? 'editor.mechanical.' : 'editor.power.';
+      const prefix = b.type === 'FrictionClutch' || p.validation === 'initialLock' ? 'editor.clutch.'
+        : isGear(b.type) || isNonlinearMechanics(b.type) || b.type === 'VariableRatioTransmission' ? 'editor.mechanical.' : 'editor.power.';
       const options = choices.map((mode, i) =>
         `<option value="${i}" data-i18n="${prefix}${mode}">${t(prefix + mode)}</option>`);
       return `<label>${label}<span class="input solver">
@@ -661,7 +663,7 @@ function blockFields(b: Block) {
     const field = quantity('param', p.name, label, value, p.unit, { displayUnit: p.displayUnit });
     return p.name === 'wallCompliance'
       ? field + `<p class="initial-note">${caption('editor.isothermal.wallHint')}</p>` : field;
-  }).join('');
+  };
   const ratio = b.type === 'Comparator'
     ? quantity('param', 'k', parameterLabel(b.type, 'k') + ' (k)', dividerRatio(b.parameters), '', { readOnly: true })
     : '';
@@ -672,7 +674,7 @@ function blockFields(b: Block) {
   const lock = b.type === 'FrictionClutch' && b.parameters.initialLocked
     ? `<p class="initial-note">${caption('editor.clutch.initialLockHint')}</p>` : '';
   const note = isGas(device) || isTwoPhaseFluid(device) || isThermalLiquid(device) || isTransistor(device) || isTransformer(device)
-    || isNonlinearMechanics(device) || device === 'VariableRatioTransmission'
+    || isGear(device) || isNonlinearMechanics(device) || device === 'VariableRatioTransmission'
     || ['ThreePhaseSensor', 'TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'NonlinearInductor', 'DCDCConverter',
     'PulseGenerator', 'TriangleGenerator', 'BatteryCell', 'ZenerDiode', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
     'TranslationalInerter', 'RotationalInerter', 'FrictionClutch', 'TorqueConverter', 'ForceSource', 'TorqueSource',
@@ -697,7 +699,8 @@ function blockFields(b: Block) {
   const action = table === 'battery' ? 'edit-battery-tables' : `edit-${table}-table`;
   const tables = table ? `<button class="secondary edit-tables" id="${action}" data-action="${action}"
     aria-haspopup="dialog" aria-controls="dialog">${icon(table === 'battery' ? 'grid' : 'chart')}${caption(`editor.${table}.edit`)}</button>` : '';
-  const fields = params + tables + delay + propertyNote + ratio + note + lock + heat + power + pressure;
+  if (isGear(b.type)) return gearFields(entry, parameterField, tables, note);
+  const fields = entry.parameters.map(parameterField).join('') + tables + delay + propertyNote + ratio + note + lock + heat + power + pressure;
   return (fields ? section('editor.parameters', fields) : '') + initialFields(b);
 }
 
@@ -774,7 +777,8 @@ function controllerFields(b: Block) {
           .filter(p => activeParameter(b, p.name) || b.controller?.read?.includes(p.name)
             || b.controller?.write?.includes(p.name))
           .map(p => row(p.name, parameterLabel(b.type, p.name),
-            b.type === 'FixedWingForce' ? p.name === 'incidence' : b.type === 'JetForce' ? ['area', 'intakeDrag'].includes(p.name)
+            entry.writable ? entry.writable.includes(p.name)
+              : b.type === 'FixedWingForce' ? p.name === 'incidence' : b.type === 'JetForce' ? ['area', 'intakeDrag'].includes(p.name)
               : !readOnly && !readOnlyParameters.includes(p.name))).join('')}
         ${outputs.map(([key, label]) => row(key, caption('editor.controller.' + label),
           key === alias)).join('')}
@@ -995,12 +999,18 @@ export function renderInspector() {
             toast(t('editor.invalid.clutchLimits'), true);
             return;
           }
-          if (key === 'interpolation' && choice.value === '1' && (current.parameters.inputTable as number[]).length < 3) {
+          if (key === 'frictionModel' && current.type === 'LimitedSlipDifferential' && !validClutchFriction(next.parameters)) {
+            choice.value = String(current.parameters[key]);
+            toast(t('editor.invalid.gearFriction'), true);
+            return;
+          }
+          const axis = current.parameters.inputTable ?? current.parameters.speedTable ?? current.parameters.torqueTable;
+          if (key === 'interpolation' && choice.value === '1' && Array.isArray(axis) && axis.length < 3) {
             choice.value = '0';
             toast(t('editor.mechanical.smoothMinimum'), true);
             return;
           }
-          if (['mode', 'steadyState', 'coreMode', 'initialLocked', 'parameterization', 'losses'].includes(key)) {
+          if (['mode', 'steadyState', 'coreMode', 'initialLocked', 'parameterization', 'losses', 'frictionModel', 'backlash'].includes(key)) {
             model.update(next);
             return;
           }
@@ -1289,6 +1299,7 @@ function edited(block: Block, input: HTMLInputElement): Block {
   }
   if (rule === 'delaySteps' && (!Number.isSafeInteger(value) || value < 0)) throw new InputError('editor.invalid.delaySteps');
   const parameters = { ...block.parameters, [param!]: value };
+  if (isGear(block.type)) validateGear(block.type, param!, parameters);
   if (block.type === 'FrictionClutch' && !validClutchLimits(parameters)) {
     throw new InputError('editor.invalid.clutchLimits');
   }

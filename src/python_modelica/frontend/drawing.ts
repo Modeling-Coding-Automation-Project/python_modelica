@@ -1,4 +1,5 @@
 import { commentedWire, terminalKey } from './connectivity.js';
+import { gearPin, gearValue, isGear } from './gear-symbols.js';
 import { t } from './i18n.js';
 import { hasCrossPins, isCylinder, isLiquid, liquidPin } from './liquid-symbols.js';
 import {
@@ -26,6 +27,7 @@ const offsets: Record<string, Point> = {
 };
 
 function pinOffset(type: Kind, pin: string): Point {
+  if (isGear(type)) return gearPin(type, pin);
   if (isLiquid(type)) return liquidPin(type, pin);
   if (type === 'ThreePhaseVoltageSource') return { x: pin === 'abc' ? 60 : -60, y: 0 };
   if (type === 'TransmissionLine') return { x: offsets[pin].x, y: offsets[pin].y / 2 };
@@ -42,8 +44,11 @@ function pinOffset(type: Kind, pin: string): Point {
   return { x: left ? -30 : 30, y: upper ? 70 : -70 };
 }
 
-function socket(kind: Domain | undefined, pin: string) {
-  const cls = `class="pin ${pin}" data-domain="${kind ?? ''}"`;
+function socket(type: Kind, kind: Domain | undefined, pin: string) {
+  // The shaft names R and S also occur on unrelated devices. Use the usual
+  // solid left / hollow right sockets while keeping the physical pin names.
+  const style = isGear(type) ? (gearPin(type, pin).x < 0 ? 'p' : 'n') : type === 'Subsystem' ? 'p' : pin;
+  const cls = `class="pin ${style}" data-domain="${kind ?? ''}"`;
   if (!kind || kind === 'multibody') return `<path ${cls} d="M0 -6L6 0 0 6 -6 0Z"/>`;
   if (kind === 'threePhase') return `<path ${cls} d="M-5 -5H5V5H-5ZM-5 -1.7H5M-5 1.7H5"/>`;
   if (kind === 'isothermalLiquid' || kind === 'thermalLiquid' || kind === 'twoPhaseFluid' || kind === 'gas') return `<path ${cls} d="M-2 -5H2L5 -2V2L2 5H-2L-5 2V-2Z"/>`;
@@ -63,7 +68,7 @@ export function preview(item: Kind | Block) {
   const angle = symbolRotation(type);
   const sockets = catalog.get(type)!.pins.map(pin => {
     const { x, y } = pinOffset(type, pin);
-    return `<g transform="translate(${x} ${-y})">${socket(type === 'Port' ? kind : domain(type, pin), pin)}</g>`;
+    return `<g transform="translate(${x} ${-y})">${socket(type, type === 'Port' ? kind : domain(type, pin), pin)}</g>`;
   }).join('');
   const image = block?.library ? `<path class="library-mark" transform="scale(3.4)" d="${libraryMark}"/>`
     : shape(type, angle, { mini: true, parameters: block && scalarParameters(block.parameters), flipped: block?.flipped });
@@ -112,6 +117,7 @@ function valueLabel(b: { type: Kind; parameters: Record<string, number> }) {
   if (b.type === 'FrictionClutch') return 'tK = ' + compactValue(b.parameters.tK, 'N·m');
   if (b.type === 'TorqueConverter') return '× ' + b.parameters.capacityScale;
   if (b.type === 'VariableRatioTransmission') return 'ratio = ' + b.parameters.ratio;
+  if (isGear(b.type)) return gearValue(b.type, b.parameters);
   if (isNonlinearMechanics(b.type)) {
     return t(b.parameters.parameterization ? 'editor.mechanical.lookup' : 'editor.mechanical.polynomial');
   }
@@ -307,6 +313,8 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
   let designation = '';
   if (isSensor(b.type)) {
     designation = pinLabel(pin === 'ref' ? '16 -18' : `${-Math.sign(x) * 12} -11`, pin);
+  } else if (isGear(b.type)) {
+    designation = pinLabel(`${-Math.sign(x) * 13} ${y > 0 ? 12 : -12}`, pin);
   } else if (b.type === 'FrictionClutch' || b.type === 'TorqueConverter'
       || b.type === 'VariableRatioTransmission' || isNonlinearMechanics(b.type)) {
     const [p, n] = b.type === 'TorqueConverter' ? ['I', 'T'] : isNonlinearMechanics(b.type) ? ['R', 'C'] : ['B', 'F'];
@@ -350,12 +358,12 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
   }
   return `<g data-pin="${escape(pin)}" data-domain="${kind ?? ''}" transform="translate(${x} ${-y})">
     <title>${title}</title>${designation}
-    <circle class="target" r="13"/>${socket(kind, b.type === 'Subsystem' ? 'p' : pin)}
+    <circle class="target" r="13"/>${socket(b.type, kind, pin)}
   </g>`;
 }
 
 const portSpacing = 21;
-const portGap = (b: Block) => b.type === 'TransmissionLine' ? 50
+const portGap = (b: Block) => b.type === 'TransmissionLine' || isGear(b.type) ? 50
   : b.type === 'ThreePhaseTransmissionLine' ? 35 : b.type === 'IdealOpAmp' ? 44 : 24;
 const sidePins: Partial<Record<Kind, string>> = {
   BatteryCell: 'heatPort', DCDCConverter: 'heatPort',
@@ -451,7 +459,7 @@ function controllerPorts(b: Block, sideLabels: boolean) {
     : b.type === 'Thyristor' && sideLabels ? 48 // The horizontal gate wire is 30 units off-centre.
     : hasSplitFrame(b.type) ? (sideLabels ? 40 : 51) : sideLabels ? 35 : portGap(b);
   const edge = largeLiquid ? 96 : isLiquid(b.type) ? 66
-    : hasCornerPins(b.type) || b.type === 'Thyristor' || hasGateAndHeat(b.type) ? 76
+    : hasCornerPins(b.type) || isGear(b.type) || b.type === 'Thyristor' || hasGateAndHeat(b.type) ? 76
     : b.type === 'TransmissionLine' && sideLabels ? 48
     : hasSplitFrame(b.type) ? (sideLabels ? 72 : 83)
     : b.type === 'IdealOpAmp' || b.type === 'Comparator' || isSensor(b.type) ? 55
@@ -528,7 +536,7 @@ function blockShape(b: Block, selected: ReadonlySet<string> | null, mini: boolea
     : vertical ? [-44, -76, 88, 152] : b.type === 'Port' ? [-76, -52, 152, 84] : [-76, -56, 152, 112];
   const name = escape(b.name);
   // Keep the number visible even for names like FixedTranslation12.
-  const longFrameName = (multibodyKinds.has(b.type) || isLiquid(b.type)) && name.length > 13;
+  const longFrameName = (multibodyKinds.has(b.type) || isLiquid(b.type) || isGear(b.type)) && name.length > 13;
   const label = longFrameName ? (name.length > 21 ? name.slice(0, 15) + '…' + name.slice(-5) : name)
     : name.length > 17 ? name.slice(0, 15) + '…' : name;
   const fit = longFrameName ? 'textLength="140" lengthAdjust="spacingAndGlyphs"' : '';

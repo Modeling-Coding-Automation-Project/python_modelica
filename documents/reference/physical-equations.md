@@ -261,11 +261,25 @@ $$
 
 ### 回転軸間の動力伝達
 
-[動力伝達](../guides/mechanics.md#動力伝達)の各部品では $w=\omega_p-\omega_n$、$\tau=\tau_p$ です。損失動力 `lossPower` は、両軸から入る動力の和から弾性エネルギーの増加率を差し引いた値です。
+[動力伝達](../guides/mechanics.md#動力伝達)のうち、端子 `p`、`n` を持つ 3 部品では $w=\omega_p-\omega_n$、$\tau=\tau_p$ です。損失動力 `lossPower` は、両軸から入る動力の和から弾性エネルギーの増加率を差し引いた値です。
 
 - [摩擦クラッチ](blocks/Mechanics/Rotational/Driveline/FrictionClutch.md)では $\tau_n=-\tau_p$ です。滑り角速度は $S=\omega_n-\omega_p$、滑り中の損失は $t_K|S|$ です。静止摩擦で両軸の角速度を等しく保てるときは締結し、損失が 0 になります。
 - [トルクコンバーター](blocks/Mechanics/Rotational/Driveline/TorqueConverter.md)では、固定したステータが反力を受けるため、インペラの $\tau_p$ とタービンの $\tau_n$ を個別に求めます。駆動時は速度比に応じてトルクを増幅し、惰行時はトルク比を 1 とします。損失は $\tau_p\omega_p+\tau_n\omega_n$ です。
 - [可変速比変速機](blocks/Mechanics/Rotational/Driveline/VariableRatioTransmission.md)では、符号付き変速比を $g$ とし、$g\omega_n-\omega_p$ から伝達部のねじれ角を積分します。変速比が 0 に近づくと伝達トルクを滑らかに減らし、残ったねじれを緩和します。
+
+#### 歯車の拘束と軸反力
+
+[歯車・減速機・差動装置](../guides/mechanics.md#歯車減速機差動装置)の剛体かみ合いでは、各軸の角速度をまとめた $\boldsymbol\omega$ に対し、歯数比で決まる行列 $A$ を使います。理想状態での速度拘束と軸反力は次の式を満たします。
+
+$$
+A\boldsymbol\omega=0,\qquad
+\boldsymbol\tau=A^\mathsf{T}\boldsymbol\lambda,\qquad
+\boldsymbol\tau^\mathsf{T}\boldsymbol\omega=0
+$$
+
+[拘束の整理](../../src/python_modelica/blocks/gear_train.py)では複数の歯車をまとめて行簡約し、独立した軸だけを積分します。例えば外歯車同士なら $A=(1,g)$、遊星歯車なら軸順 C、R、S で $A=(-(1+g),g,1)$ です。ラビニヨ式には独立した拘束が 2 本あります。[軸の釣り合い](../../src/python_modelica/templates/gear_component.py.jinja)から各かみ合いの反力 $\boldsymbol\lambda$ を求めます。
+
+[かみ合い損失](blocks/Mechanics/Rotational/Driveline/SimpleGear.md#かみ合い損失)を有効にした場合、動力の向きと荷重を使い、連動する歯車の損失トルクを同時に求めます。各軸の粘性摩擦、クラッチの滑り、歯面の接触減衰による損失も `lossPower` に加えます。歯車の慣性と接触ばねに蓄えられたエネルギーは損失に含めません。
 
 ### 機械とマルチボディの連成
 
