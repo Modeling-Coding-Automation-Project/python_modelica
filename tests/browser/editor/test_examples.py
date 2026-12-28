@@ -677,6 +677,8 @@ def test_fighter_opens_with_fixed_and_hinged_wings_and_a_tracking_camera(page, s
     expect(page.locator("[data-write=incidence]")).not_to_be_checked()
     folder, sample = save_and_check_controller_example(page, server, "fighter")
     assert len(sample["settings"]["gas"]["components"]) == 3
+    airframe = next(b for b in sample["blocks"] if b["name"] == "Airframe")
+    assert airframe["initial"]["z"] == 2000
     assert sample["camera"]["followPosition"]["name"] == "Airframe"
     assert sum(b["type"] == "FixedWingForce" for b in physical_blocks(sample)) == 10
     assert [b["name"] for b in physical_blocks(sample) if b["type"] == "JetForce"] == ["Jet"]
@@ -685,7 +687,7 @@ def test_fighter_opens_with_fixed_and_hinged_wings_and_a_tracking_camera(page, s
     file_command(page, "open")
     page.locator("#folders button", has_text="fighter").click()
     page.click("#submit")
-    expect(page.locator("[data-setting=end_time]")).to_have_value("171")
+    expect(page.locator("[data-setting=end_time]")).to_have_value("158.5")
     for name in ("NozzleYaw", "NozzlePitch"):
         expect(page.locator(f"#drawing [data-id={name}] [data-signal=phi]")).to_have_count(1)
         expect(page.locator(f"#drawing [data-id={name}Drive] [data-signal=w0]")).to_have_count(1)
