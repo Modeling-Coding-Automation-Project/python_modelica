@@ -1,8 +1,8 @@
 import { t } from './i18n.js';
 import type { Domain } from './model.js';
 import {
-  auxiliaryLeads, hasCrossPins, hasRotaryShaft, isCylinder, isGas, isGasForce, isLiquid, isThermalLiquid, isTwoPhaseFluid,
-  liquidSymbols, liquidViewBox, pressureMark,
+  auxiliaryLeads, hasCrossPins, hasFluidHeatPort, hasRotaryShaft, isCylinder, isGas, isGasForce, isLiquid,
+  isThermalLiquid, isTwoPhaseFluid, liquidSymbols, liquidViewBox, pressureMark,
 } from './liquid-symbols.js';
 
 export { isGas, isGasForce, isLiquid, isThermalLiquid, isTwoPhaseFluid, liquidDomain } from './liquid-symbols.js';
@@ -42,7 +42,7 @@ export function baseDevice(type: Kind) {
 
 export function fluidTransferHint(type: Kind) {
   if (!isLiquid(type)) return '';
-  if (type === 'TLChamber' || type === 'TPChamber' || type === 'TPReceiverAccumulator') return 'editor.hint.fluidHeat';
+  if (hasFluidHeatPort(type)) return 'editor.hint.fluidHeat';
   if (type === 'CylinderCushion') return 'editor.hint.fluidCushion';
   if (type === 'TLMechanicalValve') return 'editor.hint.fluidValve';
   if (isCylinder(type)) return 'editor.hint.fluidForce';

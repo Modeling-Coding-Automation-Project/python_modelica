@@ -33,15 +33,68 @@ def test_fill_chamber_with_variable_heat_capacity(tmp_path):
     d["settings"]["gas"] = cfg
     d["blocks"][0]["parameters"]["temperature"] = 900
     d["blocks"][1]["parameters"]["massFlowRate"] = .25
+    d["blocks"][2]["parameters"] = {"V": .1}  # Diagram saved before the heat port was available
     gas = gas_properties.get_fluid(cfg)
     t, y = simulate(tmp_path, d)
     assert_allclose(y["GRes1_mA"], -.25)
     assert_allclose(y["GTank1_mA"], .25)
     assert_allclose(y["GTank1_HA"], .25*gas.h(900))
+    assert_allclose(y["GTank1_Q_flow"], 0)
     mass = .1*y["GTank1_P"]/(gas.R*y["GTank1_T"])
     u = mass*np.array([gas.u(temp) for temp in y["GTank1_T"]])
     assert_allclose(mass, mass[0]+.25*t, rtol=1e-9)
     assert_allclose(u, u[0]+.25*t*gas.h(900), rtol=1e-8)
+
+
+def test_gas_chamber_exchanges_heat_with_liquid(tmp_path):
+    d = circuit("GTank1", "Rth1", "TLTank1", wires=[
+        ("GTank1.heatPort", "Rth1.n"), ("Rth1.p", "TLTank1.heatPort")])
+    d["blocks"][1]["parameters"]["R"] = .005
+    d["blocks"][2]["initial"] = dict(T=340)
+    cfg = gas_properties.defaults()
+    cfg["components"][0]["cp"] = [[200, 1000], [1500, 1800]]
+    d["settings"]["gas"] = cfg
+    gas = gas_properties.get_fluid(cfg)
+    _, y = simulate(tmp_path, d)
+    temperature, pressure = y["GTank1_T"], y["GTank1_P"]
+    assert temperature[-1] > temperature[0] and pressure[-1] > pressure[0]
+    assert_allclose(y["GTank1_Q_flow"], (y["TLTank1_T"]-temperature)/.005)
+    assert_allclose(y["GTank1_Q_flow"], -y["TLTank1_Q_flow"])
+    mass = pressure*.1/(gas.R*temperature)
+    assert_allclose(mass, mass[0], rtol=1e-10)
+    u = mass*np.array([gas.u(value) for value in temperature])
+    assert_allclose(u-u[0], 4180*(340-y["TLTank1_T"]), atol=1e-8)
+
+
+def test_gas_chamber_rejects_heat_to_keep_inflow_isothermal(tmp_path):
+    d = circuit("GRes1", "GFlow1", "GTank1", "Tsrc1", "Tref1", wires=[
+        ("GRes1.A", "GFlow1.A"), ("GFlow1.B", "GTank1.A"),
+        ("GTank1.heatPort", "Tsrc1.p"), ("Tsrc1.n", "Tref1.p")])
+    d["blocks"][0]["parameters"]["temperature"] = 500
+    d["blocks"][1]["parameters"]["massFlowRate"] = .25
+    d["blocks"][3]["parameters"]["T0"] = 320
+    gas = gas_properties.get_fluid(gas_properties.defaults())
+    t, y = simulate(tmp_path, d)
+    assert_allclose(y["GTank1_T"], 320)
+    assert_allclose(y["GTank1_TB"], 320)
+    assert_allclose(y["GTank1_P"], 101325 + .25*t*gas.R*320/.1)
+    assert_allclose(y["GTank1_Q_flow"], .25*(gas.u(320)-gas.h(500)))
+
+
+def test_delayed_heat_changes_both_pressure_and_temperature(tmp_path):
+    d = circuit("GTank1", "Qsrc1", "Tref1", wires=[
+        ("GTank1.heatPort", "Qsrc1.n"), ("Qsrc1.p", "Tref1.p")])
+    d["blocks"][0]["parameters"].update(delaySteps=2, timeConstant=.003)
+    d["blocks"][1]["parameters"]["Q0"] = 1000
+    d["settings"].update(solver="rk45", max_step=.0001)
+    gas = gas_properties.get_fluid(gas_properties.defaults())
+    t, y = simulate(tmp_path, d)
+    assert_allclose(y["GTank1_Q_flow"], 1000)
+    mass = .1*y["GTank1_P"]/(gas.R*y["GTank1_T"])
+    assert_allclose(mass, mass[0], rtol=1e-10)
+    u = mass*np.array([gas.u(value) for value in y["GTank1_T"]])
+    age = np.maximum(t-.002, 0)
+    assert_allclose(u-u[0], 1000*(age+.003*np.expm1(-age/.003)), atol=1e-8)
 
 
 @pytest.mark.parametrize("connected", [False, True])

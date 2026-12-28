@@ -27,7 +27,7 @@ from ..blocks.diode_symbolic import (
     opposed_diodes,
 )
 from ..blocks.electrical import (
-    AC_MOTOR_MEASUREMENTS, COMPONENTS, FLUID_MECHANICAL_BRIDGES, validate_diagram, validate_parameters,
+    AC_MOTOR_MEASUREMENTS, COMPONENTS, FLUID_HEAT_PORTS, FLUID_MECHANICAL_BRIDGES, validate_diagram, validate_parameters,
 )
 from ..blocks.fet import fet_current, gate_junction
 from ..blocks.igbt import fet_gaps, igbt_current, semiconductor_gaps
@@ -338,7 +338,7 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
     rates = {op: sp.Dummy(real=True) for row in residuals for op in row.atoms(sp.Function)
              if op.func.__name__ in ("_ThyristorRate", "_GasRates")}
     if rates:
-        solved = _isolate([row.xreplace(rates) for row in residuals], unknowns, values)
+        solved = _isolate([row.xreplace(rates) for row in residuals], unknowns, values, thermal=thermal)
         restore = {token: op.xreplace(solved) for op, token in rates.items()}
         return {var: expr.xreplace(restore) for var, expr in solved.items()}
 
@@ -472,8 +472,10 @@ def _lower_delays(equations, values):
 
 
 def _is_thermal(function):
+    # Gas pressure and temperature derivatives both include the wall heat flow.
     name = function.func.__name__
-    return name.endswith(("_T", "_Q_flow", "_filtered", "_h", "_U", "_M")) or bool(re.fullmatch(r"theta[0-9]+", name))
+    return (name.endswith(("_T", "_P", "_Q_flow", "_filtered", "_h", "_U", "_M"))
+            or bool(re.fullmatch(r"theta[0-9]+", name)))
 
 
 def _components(variables, links):
@@ -1276,7 +1278,7 @@ def _signal_domains(parameters, controller):
             for key in ("s", "v", "f", "phi", "w", "tau"):
                 if f"{name}_{key}" in signals:
                     signals[f"{name}_{key}"] = pins["p"]
-        heat_bridge = (kind == "TLChamber" or kind in two_phase.STORAGE) and data._heat_connected
+        heat_bridge = kind in FLUID_HEAT_PORTS and data._heat_connected
         if mechanical_bridge or heat_bridge:
             if getattr(data, "delaySteps", 0) or getattr(data, "timeConstant", 0):
                 bridges.update(signals)

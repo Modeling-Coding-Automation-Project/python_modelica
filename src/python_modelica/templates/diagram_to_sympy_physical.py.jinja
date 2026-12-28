@@ -1004,6 +1004,11 @@ class DiagramToSympyPhysical:
 {% endfor %}
         ], transmit, {% if fuel_ports and streams %}{eq.lhs: eq.rhs for eq in stream_outputs}{% else %}{}{% endif %})
         laws.extend(gas_laws)
+{% if streams %}
+        stream_outputs.extend(gas_outputs)
+{% else %}
+        stream_outputs = gas_outputs
+{% endif %}
 {% if streams or two_phase %}
         stream_efforts.update(gas_efforts)
 {% else %}
@@ -1225,7 +1230,7 @@ class DiagramToSympyPhysical:
             self.components.{{ part.path }}.i1, self.components.{{ part.path }}.i2,
 {% endif %}
 {% endfor %}
-{% for part in streams if "T" in part.initial %}
+{% for part in streams + gases if "T" in part.initial %}
             self.components.{{ part.path }}.T,
 {% endfor %}
 {% for part in thermal + cells if part.type in ("ThermalMass", "BatteryCell") %}
@@ -1239,11 +1244,10 @@ class DiagramToSympyPhysical:
 {% if two_phase %}
         auxiliary += phase_outputs
 {% endif %}
-{% if gases %}
-        auxiliary += gas_outputs
-{% endif %}
 {% if streams %}
         dae += stream_dae
+{% endif %}
+{% if streams or gases %}
         # A temperature source or a parallel heat capacity can determine a
         # tank's T. Use its reduced expression in the transported enthalpies.
         reduced = {eq.lhs: eq.rhs for eq in auxiliary}

@@ -157,5 +157,13 @@ def _gas_network(blocks, transmit, liquid_outputs):
             dm += fuel
             de += heat + sensible
         rates = _GasRates(block.P, block.T, block.V, dm, de)
-        laws.extend(((sp.diff(block.P, t), _GasAt(rates, 0)), (sp.diff(block.T, t), _GasAt(rates, 1))))
+        dp, dt = _GasAt(rates, 0), _GasAt(rates, 1)
+        if block._kind == "GasChamber":
+            # Keep the heat flow linear so a shared wall or an imposed
+            # temperature can determine it in the simultaneous thermal solve.
+            laws.append((block.T, block.heatPort.T))
+            warming = transmit(block, block.Q_flow) / _GasAt(rates, 2)
+            dt += warming
+            dp += block.P / block.T * warming
+        laws.extend(((sp.diff(block.P, t), dp), (sp.diff(block.T, t), dt)))
     return laws, [sp.Eq(k, v, evaluate=False) for k, v in outputs.items()], efforts

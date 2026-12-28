@@ -55,7 +55,8 @@ HARD_STOPS = ("TranslationalHardStop", "RotationalHardStop")
 DISPLAY_UNITS = {"rad": "deg", "rad/s": "deg/s"}
 FLUID_FLANGES = gas.FLANGES | liquid.FLANGES | thermal_liquid.FLANGES | two_phase.FLANGES
 FLUID_MECHANICAL_BRIDGES = {*gas.FLANGES, *liquid.BRIDGES, *thermal_liquid.FLANGES, *two_phase.FLANGES}
-FLUID_TRANSFERS = {*FLUID_MECHANICAL_BRIDGES, "TLChamber", *two_phase.STORAGE}
+FLUID_HEAT_PORTS = {"GasChamber", "TLChamber", *two_phase.STORAGE}
+FLUID_TRANSFERS = FLUID_MECHANICAL_BRIDGES | FLUID_HEAT_PORTS
 _DRIVES = {"DCMotor", *multibody.INTERFACES, *FLUID_TRANSFERS}
 _DELAY_KEYS = {"timeConstant", "delaySteps"}
 
@@ -87,7 +88,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
     domains = dict.fromkeys(pins, domain)
     if kind in FLUID_FLANGES:
         domains.update(p=FLUID_FLANGES[kind], n=FLUID_FLANGES[kind])
-    if kind == "BatteryCell":
+    if kind == "BatteryCell" or kind in FLUID_HEAT_PORTS:
         domains["heatPort"] = "thermal"
     elif kind == "DCMotor":
         domains.update(flange="rotational", support="rotational")
@@ -111,12 +112,8 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
             domains["fuel"] = thermal_liquid.DOMAIN
     elif domain == two_phase.DOMAIN:
         initial = two_phase.STORAGE.get(kind, {}).copy()
-        if kind in two_phase.STORAGE:
-            domains["heatPort"] = "thermal"
     elif domain == thermal_liquid.DOMAIN:
         initial = {"T": 293.15} if kind in thermal_liquid.STORAGE else {}
-        if kind == "TLChamber":
-            domains["heatPort"] = "thermal"
     elif domain == liquid.DOMAIN:
         initial = liquid.INITIAL[kind].copy()
     elif kind in THREE_PHASE_ROUTING or kind in power.MEASUREMENTS:

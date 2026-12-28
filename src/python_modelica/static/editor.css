@@ -822,6 +822,7 @@ dialog:has(#examples) .dialog-heading .search { display: flex; max-width: 360px;
 #examples .isothermalLiquid-examples { --accent: var(--liquid) }
 #examples .thermalLiquid-examples { --accent: var(--thermal-liquid) }
 #examples .twoPhaseFluid-examples { --accent: var(--two-phase-fluid) }
+#examples .gas-examples { --accent: var(--gas) }
 #examples .translational-examples { --accent: var(--translation) }
 #examples .rotational-examples { --accent: var(--rotation) }
 #examples .threePhase-examples { --accent: var(--three-phase) }
@@ -854,6 +855,9 @@ dialog:has(#examples) .dialog-heading .search { display: flex; max-width: 360px;
 }
 .twoPhaseFluid-examples .example-card > svg {
   background: radial-gradient(#f6cce0 .85px, transparent 1px) 50% 50%/14px 14px, #fff6fa;
+}
+.gas-examples .example-card > svg {
+  background: radial-gradient(#eee1ad .85px, transparent 1px) 50% 50%/14px 14px, #fffcef;
 }
 .translational-examples .example-card > svg {
   background: radial-gradient(#cce4d8 .85px, transparent 1px) 50% 50%/14px 14px, #f3faf7;

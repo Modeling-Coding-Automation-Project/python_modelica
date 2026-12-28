@@ -33,7 +33,7 @@ PORTS.update(dict.fromkeys(FRAME_INPUTS, ("A", "B")))
 PORT_UNITS = {"p": "Pa", "T": "K", "m": "kg/s", "H": "W"}
 FUEL_UNITS = {"pfuel": "Pa", "qfuel": "m³/s", "Tfuel": "K", "Hfuel": "W"}
 INTERNAL = {
-    "GasChamber": {"P": "Pa", "T": "K"},
+    "GasChamber": {"P": "Pa"},
     "GasCombustor": {"P": "Pa", "T": "K", "fuelRate": "kg/s", "heatRate": "W"},
     "GasCompressor": {"power": "W"}, "GasTurbine": {"power": "W"},
     "GasNozzle": {"thrust": "N", "exitVelocity": "m/s", "exitPressure": "Pa", "exitTemperature": "K"},
@@ -42,6 +42,7 @@ INTERNAL["JetForce"] = INTERNAL["GasNozzle"] | {"f": "N"}
 SIGNALS = {kind: {k + pin: unit for pin in pins for k, unit in PORT_UNITS.items()} | INTERNAL.get(kind, {})
            for kind, pins in PORTS.items()}
 SIGNALS["GasCombustor"].update(FUEL_UNITS)
+SIGNALS["GasChamber"].update(T="K", Q_flow="W")
 
 
 def jet_force(component, axis):
@@ -85,8 +86,9 @@ class GasNetwork:
         gas = self.gas
         u, cv = gas.u(t), gas.cv(t)
         mass = p*volume/(gas.R*t)
-        dt = (energy - u*dm)/(mass*cv)
-        return gas.R*(dm*t + mass*dt)/volume, dt
+        capacity = mass*cv
+        dt = (energy - u*dm)/capacity
+        return gas.R*(dm*t + mass*dt)/volume, dt, capacity
 
     def fuel(self, flow, temp):
         """Map the liquid volume flow to fuel mass and sensible heat above the gas datum."""

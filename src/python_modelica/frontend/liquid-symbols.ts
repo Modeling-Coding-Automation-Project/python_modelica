@@ -182,6 +182,10 @@ export function isCylinder(type: LiquidKind) {
   return type === 'FluidPower2MechTrans' || type === 'DoubleActingCylinder' || type === 'CylinderCushion';
 }
 
+export function hasFluidHeatPort(type: LiquidKind) {
+  return type === 'GasChamber' || type === 'TLChamber' || type === 'TPChamber' || type === 'TPReceiverAccumulator';
+}
+
 export function auxiliaryLeads(type: LiquidKind, cls: string) {
   if (type === 'GasNozzle') {
     return `<path${cls} data-domain="translational" stroke="var(--wire)" d="M0 -60V-13.625M0 13.625V60"/>`;
@@ -192,8 +196,8 @@ export function auxiliaryLeads(type: LiquidKind, cls: string) {
   if (type === 'GasCombustor') {
     return `<path${cls} data-domain="thermalLiquid" stroke="var(--wire)" d="M0 22V60"/>`;
   }
-  if (type === 'TLChamber' || type === 'TPChamber' || type === 'TPReceiverAccumulator') {
-    const base = type === 'TPReceiverAccumulator' ? 32 : 24;
+  if (hasFluidHeatPort(type)) {
+    const base = type === 'TPReceiverAccumulator' ? 32 : type === 'GasChamber' ? 23 : 24;
     return `<path${cls} data-domain="thermal" stroke="var(--wire)" d="M0 ${base}V60"/>`;
   }
   if (hasRotaryShaft(type) || type === 'MechanicalPumpLosses') {
@@ -242,7 +246,7 @@ export function liquidPin(type: LiquidKind, pin: string) {
 }
 
 export function liquidViewBox(type: LiquidKind) {
-  if (type === 'TLChamber' || type === 'TPChamber' || type === 'TPReceiverAccumulator' || type === 'GasCombustor') return '-66 -38 132 104';
+  if (hasFluidHeatPort(type) || type === 'GasCombustor') return '-66 -38 132 104';
   if (type.startsWith('SV6_')) return '-96 -78 192 144';
   if (type.startsWith('V6_') || type.startsWith('V4_')) return '-87 -78 174 166';
   if (hasCrossPins(type)) return '-66 -66 132 132';

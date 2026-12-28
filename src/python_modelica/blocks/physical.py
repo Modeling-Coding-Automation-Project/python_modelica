@@ -11,8 +11,8 @@ from ..meshes import load_mesh, mesh_file
 from . import battery, gas, liquid, magnetics, power, propeller, sensors, thermal_liquid, torque_converter, two_phase
 from .refrigerants import get_fluid
 from .electrical import (
-    AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, block_parameters, electrical_model,
-    physical_blocks, python_paths, validate_diagram,
+    AC_MOTOR_MEASUREMENTS, COMPONENTS, FLUID_HEAT_PORTS, THREE_PHASE_ROUTING, active_blocks, block_parameters,
+    electrical_model, physical_blocks, python_paths, validate_diagram,
 )
 from .igbt import IC, VCE
 from .mechanics import plan_motions
@@ -233,7 +233,7 @@ def _physical_parts(diagram, meshes, probes=None):
         pins = part["pins"]
         if part["type"] == "GasCombustor":
             part["fuel_connected"] = terminals[pins["fuel"]] > 1
-        if part["type"] == "TLChamber" or part["type"] in two_phase.STORAGE:
+        if part["type"] in FLUID_HEAT_PORTS:
             part["heat_connected"] = terminals[pins["heatPort"]] > 1
         elif part["type"] == "PropellerForce":
             part["diameter"] = propeller.diameter(part, parts, models)

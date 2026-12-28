@@ -242,7 +242,7 @@ def test_library_order_types_and_units():
     assert units["Turbine"] == ["Pa·s/kg", "", "rad/s", "s", ""]
     assert units["TPTank"] == ["kg", "s", ""] and units["TPRec"] == ["m³", "s", ""]
     assert units["GRes"] == ["Pa", "K"] and units["GFlow"] == ["kg/s"]
-    assert units["GOrifice"] == ["m²", ""] and units["GTank"] == ["m³"]
+    assert units["GOrifice"] == ["m²", ""] and units["GTank"] == ["m³", "s", ""]
     assert units["GComp"] == ["kg/s", "rad/s", "", "s", ""]
     assert units["GTurb"] == ["m²", "rad/s", "", "s", ""]
     assert units["Burner"] == ["m³", "kg/s", "J/kg", ""] and units["GNozzle"] == ["m²", "s", ""]
@@ -402,7 +402,7 @@ def test_one_port_branch_and_bends(diagram):
         "GasReservoir": dict(pressure=101325, temperature=293.15),
         "GasMassFlowSource": dict(massFlowRate=.01),
         "GasOrifice": dict(area=.001, opening=1),
-        "GasChamber": dict(V=.1),
+        "GasChamber": dict(V=.1, timeConstant=0, delaySteps=0),
         "GasCompressor": dict(massFlowRate=.1, nominalSpeed=1000, efficiency=.84, timeConstant=0, delaySteps=0),
         "GasTurbine": dict(area=.001, nominalSpeed=1000, efficiency=.9, timeConstant=0, delaySteps=0),
         "GasCombustor": dict(V=.1, fuelFlow=0, heatingValue=43e6, efficiency=.98),
@@ -584,6 +584,8 @@ def test_pin_domains_and_initial_defaults():
             initial = dict(P=101325., T=293.15) if prefix in ("Burner", "GTank") else {}
             if prefix == "Burner":
                 pins["fuel"] = "thermalLiquid"
+            if prefix == "GTank":
+                pins["heatPort"] = "thermal"
             if prefix == "GNozzle":
                 pins.update(p="translational", n="translational")
                 initial = dict(s=0, v=0, f=0)
@@ -1037,7 +1039,7 @@ def test_invalid_electrical_parameter(diagram, prefix, key, value):
 
 @pytest.mark.parametrize("prefix", [
     "Motor", "TInterface", "RInterface", "Cylinder", "Pump", "TLTank", "TLThrottle", "TLMotor", "TPTank", "TPRec",
-    "Turbine",
+    "Turbine", "GTank",
 ])
 @pytest.mark.parametrize("key, value", [
     ("timeConstant", -0.1), ("timeConstant", float("inf")), ("timeConstant", True),

@@ -1,0 +1,3283 @@
+{
+  "version": 1,
+  "settings": {
+    "time_step": 0.05,
+    "controller_time_step": 0.1,
+    "end_time": 360,
+    "solver": "rk4",
+    "simulation_mode": "normal",
+    "gas": {
+      "components": [
+        {
+          "name": "N2",
+          "fraction": 0.767,
+          "R": 296.804743,
+          "cp": [
+            [
+              200,
+              1039.054
+            ],
+            [
+              250,
+              1039.151
+            ],
+            [
+              300,
+              1039.688
+            ],
+            [
+              400,
+              1044.098
+            ],
+            [
+              500,
+              1055.995
+            ],
+            [
+              600,
+              1074.815
+            ],
+            [
+              700,
+              1097.825
+            ],
+            [
+              800,
+              1122.111
+            ],
+            [
+              900,
+              1145.53
+            ],
+            [
+              1000,
+              1167.171
+            ],
+            [
+              1200,
+              1203.861
+            ],
+            [
+              1400,
+              1232.181
+            ],
+            [
+              1600,
+              1253.922
+            ],
+            [
+              1800,
+              1270.772
+            ],
+            [
+              2000,
+              1284.031
+            ],
+            [
+              2250,
+              1296.971
+            ],
+            [
+              2500,
+              1307.051
+            ],
+            [
+              2750,
+              1315.125
+            ],
+            [
+              3000,
+              1321.771
+            ]
+          ]
+        },
+        {
+          "name": "O2",
+          "fraction": 0.232,
+          "R": 259.838181,
+          "cp": [
+            [
+              200,
+              910.221
+            ],
+            [
+              250,
+              912.788
+            ],
+            [
+              300,
+              918.394
+            ],
+            [
+              400,
+              941.119
+            ],
+            [
+              500,
+              971.65
+            ],
+            [
+              600,
+              1002.853
+            ],
+            [
+              700,
+              1030.968
+            ],
+            [
+              800,
+              1054.572
+            ],
+            [
+              900,
+              1073.836
+            ],
+            [
+              1000,
+              1090.12
+            ],
+            [
+              1200,
+              1115.509
+            ],
+            [
+              1400,
+              1134.033
+            ],
+            [
+              1600,
+              1150.295
+            ],
+            [
+              1800,
+              1165.745
+            ],
+            [
+              2000,
+              1180.787
+            ],
+            [
+              2250,
+              1199.084
+            ],
+            [
+              2500,
+              1216.707
+            ],
+            [
+              2750,
+              1233.518
+            ],
+            [
+              3000,
+              1249.415
+            ]
+          ]
+        },
+        {
+          "name": "CO2",
+          "fraction": 0.001,
+          "R": 188.925346,
+          "cp": [
+            [
+              200,
+              735.323
+            ],
+            [
+              250,
+              791.374
+            ],
+            [
+              300,
+              845.729
+            ],
+            [
+              400,
+              939.005
+            ],
+            [
+              500,
+              1013.973
+            ],
+            [
+              600,
+              1075.28
+            ],
+            [
+              700,
+              1126.151
+            ],
+            [
+              800,
+              1168.665
+            ],
+            [
+              900,
+              1204.254
+            ],
+            [
+              1000,
+              1234.023
+            ],
+            [
+              1200,
+              1280.341
+            ],
+            [
+              1400,
+              1313.317
+            ],
+            [
+              1600,
+              1337.74
+            ],
+            [
+              1800,
+              1356.377
+            ],
+            [
+              2000,
+              1370.945
+            ],
+            [
+              2250,
+              1385.113
+            ],
+            [
+              2500,
+              1396.127
+            ],
+            [
+              2750,
+              1404.969
+            ],
+            [
+              3000,
+              1412.336
+            ]
+          ]
+        }
+      ]
+    },
+    "thermal_liquid_fluid": "EthyleneGlycol",
+    "thermal_liquid_concentration": 0.5,
+    "two_phase_fluid": "R134a"
+  },
+  "blocks": [
+    {
+      "id": "Powertrain",
+      "name": "Powertrain",
+      "type": "Subsystem",
+      "x": -540,
+      "y": -15,
+      "rotation": 0,
+      "parameters": {},
+      "width": 280,
+      "height": 270,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {
+            "id": "Shaft",
+            "name": "Shaft",
+            "type": "Port",
+            "x": -630,
+            "y": -80,
+            "rotation": 180,
+            "parameters": {},
+            "domain": "rotational"
+          },
+          {
+            "id": "ConverterHeat",
+            "name": "DCDCout",
+            "type": "Port",
+            "x": 540,
+            "y": 350,
+            "rotation": 0,
+            "parameters": {},
+            "domain": "thermal"
+          },
+          {
+            "id": "MotorHeat",
+            "name": "Winding",
+            "type": "Port",
+            "x": 540,
+            "y": 0,
+            "rotation": 0,
+            "parameters": {},
+            "domain": "thermal"
+          },
+          {
+            "id": "BatteryHeat",
+            "name": "PackHeat",
+            "type": "Port",
+            "x": 540,
+            "y": -390,
+            "rotation": 0,
+            "parameters": {},
+            "domain": "thermal"
+          },
+          {
+            "id": "HVn",
+            "name": "HVn",
+            "type": "Port",
+            "x": 0,
+            "y": -630,
+            "rotation": 270,
+            "parameters": {},
+            "domain": "electrical"
+          },
+          {
+            "id": "HVp",
+            "name": "HVp",
+            "type": "Port",
+            "x": 110,
+            "y": -630,
+            "rotation": 270,
+            "parameters": {},
+            "domain": "electrical"
+          },
+          {
+            "id": "ppMotor",
+            "name": "Motor",
+            "type": "Subsystem",
+            "x": -240,
+            "y": -80,
+            "rotation": 0,
+            "parameters": {},
+            "diagram": {
+              "version": 1,
+              "blocks": [
+                {
+                  "id": "ppMShaft",
+                  "name": "Shaft",
+                  "type": "Port",
+                  "x": -480,
+                  "y": 70,
+                  "rotation": 180,
+                  "parameters": {},
+                  "domain": "rotational"
+                },
+                {
+                  "id": "ppMHeat",
+                  "name": "Heat",
+                  "type": "Port",
+                  "x": 520,
+                  "y": 390,
+                  "rotation": 0,
+                  "parameters": {},
+                  "domain": "thermal"
+                },
+                {
+                  "id": "ppMHVp",
+                  "name": "HVp",
+                  "type": "Port",
+                  "x": 520,
+                  "y": 190,
+                  "rotation": 0,
+                  "parameters": {},
+                  "domain": "electrical"
+                },
+                {
+                  "id": "ppMHVn",
+                  "name": "HVn",
+                  "type": "Port",
+                  "x": 520,
+                  "y": -70,
+                  "rotation": 0,
+                  "parameters": {},
+                  "domain": "electrical"
+                },
+                {
+                  "id": "ppMInverter",
+                  "name": "Inverter",
+                  "type": "Transformer",
+                  "x": 250,
+                  "y": 130,
+                  "rotation": 0,
+                  "parameters": {
+                    "n": 1
+                  },
+                  "flipped": true,
+                  "controller": {
+                    "read": [],
+                    "write": [
+                      "n"
+                    ]
+                  }
+                },
+                {
+                  "id": "ppMCopper",
+                  "name": "Copper",
+                  "type": "ResistorWithHeatTransfer",
+                  "x": 0,
+                  "y": 70,
+                  "rotation": 90,
+                  "parameters": {
+                    "R": 0.12,
+                    "tau": 0,
+                    "delaySteps": 0
+                  },
+                  "flipped": true
+                },
+                {
+                  "id": "ppMStator",
+                  "name": "Stator",
+                  "type": "ThermalMass",
+                  "x": -220,
+                  "y": 390,
+                  "rotation": 180,
+                  "parameters": {
+                    "m": 30,
+                    "c": 500
+                  },
+                  "initial": {
+                    "T": 313.15
+                  },
+                  "controller": {
+                    "read": [
+                      "T"
+                    ],
+                    "write": []
+                  }
+                },
+                {
+                  "id": "ppMDrive",
+                  "name": "Drive",
+                  "type": "DCMotor",
+                  "x": -220,
+                  "y": 0,
+                  "rotation": 0,
+                  "parameters": {
+                    "R": 0,
+                    "L": 0.03,
+                    "k": 0.35,
+                    "J": 0.12,
+                    "timeConstant": 0,
+                    "delaySteps": 0
+                  },
+                  "flipped": true,
+                  "controller": {
+                    "read": [
+                      "w"
+                    ],
+                    "write": []
+                  }
+                },
+                {
+                  "id": "ppMCase",
+                  "name": "Case",
+                  "type": "RotationalReference",
+                  "x": -250,
+                  "y": -230,
+                  "rotation": 0,
+                  "parameters": {}
+                }
+              ],
+              "connections": [
+                {
+                  "id": "ppMWire1",
+                  "from": {
+                    "block": "ppMShaft",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "ppMDrive",
+                    "pin": "flange"
+                  },
+                  "points": [
+                    {
+                      "x": -250,
+                      "y": 70
+                    }
+                  ]
+                },
+                {
+                  "id": "ppMWire2",
+                  "from": {
+                    "block": "ppMDrive",
+                    "pin": "support"
+                  },
+                  "to": {
+                    "block": "ppMCase",
+                    "pin": "p"
+                  },
+                  "points": []
+                },
+                {
+                  "id": "ppMWire3",
+                  "from": {
+                    "block": "ppMHVp",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "ppMInverter",
+                    "pin": "p1"
+                  },
+                  "points": []
+                },
+                {
+                  "id": "ppMWire4",
+                  "from": {
+                    "block": "ppMInverter",
+                    "pin": "p1"
+                  },
+                  "to": {
+                    "block": "ppMInverter",
+                    "pin": "p2"
+                  },
+                  "points": [
+                    {
+                      "x": 390,
+                      "y": 190
+                    },
+                    {
+                      "x": 390,
+                      "y": 290
+                    },
+                    {
+                      "x": 110,
+                      "y": 290
+                    },
+                    {
+                      "x": 110,
+                      "y": 190
+                    }
+                  ]
+                },
+                {
+                  "id": "ppMWire5",
+                  "from": {
+                    "block": "ppMInverter",
+                    "pin": "n2"
+                  },
+                  "to": {
+                    "block": "ppMCopper",
+                    "pin": "p"
+                  },
+                  "points": []
+                },
+                {
+                  "id": "ppMWire6",
+                  "from": {
+                    "block": "ppMCopper",
+                    "pin": "n"
+                  },
+                  "to": {
+                    "block": "ppMDrive",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": -190,
+                      "y": 70
+                    }
+                  ]
+                },
+                {
+                  "id": "ppMWire7",
+                  "from": {
+                    "block": "ppMHVn",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "ppMInverter",
+                    "pin": "n1"
+                  },
+                  "points": [
+                    {
+                      "x": 390,
+                      "y": -70
+                    },
+                    {
+                      "x": 390,
+                      "y": 70
+                    }
+                  ]
+                },
+                {
+                  "id": "ppMWire8",
+                  "from": {
+                    "block": "ppMHVn",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "ppMDrive",
+                    "pin": "n"
+                  },
+                  "points": [
+                    {
+                      "x": -190,
+                      "y": -70
+                    }
+                  ]
+                },
+                {
+                  "id": "ppMWire9",
+                  "from": {
+                    "block": "ppMStator",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "ppMHeat",
+                    "pin": "p"
+                  },
+                  "points": []
+                },
+                {
+                  "id": "ppMWire10",
+                  "from": {
+                    "block": "ppMCopper",
+                    "pin": "heatPort"
+                  },
+                  "to": {
+                    "block": "ppMHeat",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": 0,
+                      "y": 390
+                    }
+                  ]
+                }
+              ]
+            },
+            "width": 220,
+            "height": 240
+          },
+          {
+            "id": "ppDCDC",
+            "name": "DCDC",
+            "type": "Subsystem",
+            "x": -240,
+            "y": 270,
+            "rotation": 0,
+            "parameters": {},
+            "diagram": {
+              "version": 1,
+              "blocks": [
+                {
+                  "id": "ppCLVp",
+                  "name": "LVp",
+                  "type": "Port",
+                  "x": -490,
+                  "y": 60,
+                  "rotation": 180,
+                  "parameters": {},
+                  "domain": "electrical"
+                },
+                {
+                  "id": "ppCLVn",
+                  "name": "LVn",
+                  "type": "Port",
+                  "x": -490,
+                  "y": -60,
+                  "rotation": 180,
+                  "parameters": {},
+                  "domain": "electrical"
+                },
+                {
+                  "id": "ppCHeat",
+                  "name": "Heat",
+                  "type": "Port",
+                  "x": 430,
+                  "y": 280,
+                  "rotation": 0,
+                  "parameters": {},
+                  "domain": "thermal"
+                },
+                {
+                  "id": "ppCHVp",
+                  "name": "HVp",
+                  "type": "Port",
+                  "x": 430,
+                  "y": 60,
+                  "rotation": 0,
+                  "parameters": {},
+                  "domain": "electrical"
+                },
+                {
+                  "id": "ppCHVn",
+                  "name": "HVn",
+                  "type": "Port",
+                  "x": 430,
+                  "y": -60,
+                  "rotation": 0,
+                  "parameters": {},
+                  "domain": "electrical"
+                },
+                {
+                  "id": "ppCReduction",
+                  "name": "Reduction",
+                  "type": "Transformer",
+                  "x": 150,
+                  "y": 0,
+                  "rotation": 0,
+                  "parameters": {
+                    "n": 26
+                  },
+                  "flipped": true,
+                  "controller": {
+                    "read": [],
+                    "write": [
+                      "n"
+                    ]
+                  }
+                },
+                {
+                  "id": "ppCSwitchLoss",
+                  "name": "SwitchLoss",
+                  "type": "ResistorWithHeatTransfer",
+                  "x": -120,
+                  "y": 60,
+                  "rotation": 90,
+                  "parameters": {
+                    "R": 0.1,
+                    "tau": 0,
+                    "delaySteps": 0
+                  },
+                  "flipped": true,
+                  "controller": {
+                    "read": [],
+                    "write": [
+                      "R"
+                    ]
+                  }
+                },
+                {
+                  "id": "ppCConverter",
+                  "name": "Converter",
+                  "type": "ThermalMass",
+                  "x": -340,
+                  "y": 280,
+                  "rotation": 180,
+                  "parameters": {
+                    "m": 1,
+                    "c": 400
+                  },
+                  "initial": {
+                    "T": 313.15
+                  }
+                },
+                {
+                  "id": "ppCLVGround",
+                  "name": "LVGround",
+                  "type": "Ground",
+                  "x": -120,
+                  "y": -230,
+                  "rotation": 0,
+                  "parameters": {}
+                }
+              ],
+              "connections": [
+                {
+                  "id": "ppCWire1",
+                  "from": {
+                    "block": "ppCHVp",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "ppCReduction",
+                    "pin": "p1"
+                  },
+                  "points": []
+                },
+                {
+                  "id": "ppCWire2",
+                  "from": {
+                    "block": "ppCHVn",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "ppCReduction",
+                    "pin": "n1"
+                  },
+                  "points": []
+                },
+                {
+                  "id": "ppCWire3",
+                  "from": {
+                    "block": "ppCReduction",
+                    "pin": "p2"
+                  },
+                  "to": {
+                    "block": "ppCSwitchLoss",
+                    "pin": "p"
+                  },
+                  "points": []
+                },
+                {
+                  "id": "ppCWire4",
+                  "from": {
+                    "block": "ppCSwitchLoss",
+                    "pin": "n"
+                  },
+                  "to": {
+                    "block": "ppCLVp",
+                    "pin": "p"
+                  },
+                  "points": []
+                },
+                {
+                  "id": "ppCWire5",
+                  "from": {
+                    "block": "ppCReduction",
+                    "pin": "n2"
+                  },
+                  "to": {
+                    "block": "ppCLVn",
+                    "pin": "p"
+                  },
+                  "points": []
+                },
+                {
+                  "id": "ppCWire6",
+                  "from": {
+                    "block": "ppCLVGround",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "ppCLVn",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": -120,
+                      "y": -60
+                    }
+                  ]
+                },
+                {
+                  "id": "ppCWire7",
+                  "from": {
+                    "block": "ppCSwitchLoss",
+                    "pin": "heatPort"
+                  },
+                  "to": {
+                    "block": "ppCHeat",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": -120,
+                      "y": 280
+                    }
+                  ]
+                },
+                {
+                  "id": "ppCWire8",
+                  "from": {
+                    "block": "ppCConverter",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "ppCHeat",
+                    "pin": "p"
+                  },
+                  "points": []
+                }
+              ]
+            },
+            "width": 220,
+            "height": 240
+          },
+          {
+            "id": "ppAux",
+            "name": "Aux",
+            "type": "Subsystem",
+            "x": -610,
+            "y": 270,
+            "rotation": 0,
+            "parameters": {},
+            "diagram": {
+              "version": 1,
+              "blocks": [
+                {
+                  "id": "ppALVp",
+                  "name": "LVp",
+                  "type": "Port",
+                  "x": 500,
+                  "y": 170,
+                  "rotation": 0,
+                  "parameters": {},
+                  "domain": "electrical"
+                },
+                {
+                  "id": "ppALVn",
+                  "name": "LVn",
+                  "type": "Port",
+                  "x": 500,
+                  "y": -170,
+                  "rotation": 0,
+                  "parameters": {},
+                  "domain": "electrical"
+                },
+                {
+                  "id": "ppAPump1",
+                  "name": "Pump1",
+                  "type": "ConstantCurrent",
+                  "x": -330,
+                  "y": 0,
+                  "rotation": 270,
+                  "parameters": {
+                    "I": 5
+                  },
+                  "controller": {
+                    "read": [],
+                    "write": [
+                      "I"
+                    ]
+                  }
+                },
+                {
+                  "id": "ppAPump2",
+                  "name": "Pump2",
+                  "type": "ConstantCurrent",
+                  "x": -130,
+                  "y": 0,
+                  "rotation": 270,
+                  "parameters": {
+                    "I": 4
+                  },
+                  "controller": {
+                    "read": [],
+                    "write": [
+                      "I"
+                    ]
+                  }
+                },
+                {
+                  "id": "ppAFan",
+                  "name": "Fan",
+                  "type": "ConstantCurrent",
+                  "x": 70,
+                  "y": 0,
+                  "rotation": 270,
+                  "parameters": {
+                    "I": 10
+                  },
+                  "controller": {
+                    "read": [],
+                    "write": [
+                      "I"
+                    ]
+                  }
+                },
+                {
+                  "id": "ppABlower",
+                  "name": "Blower",
+                  "type": "ConstantCurrent",
+                  "x": 270,
+                  "y": 0,
+                  "rotation": 270,
+                  "parameters": {
+                    "I": 11
+                  },
+                  "controller": {
+                    "read": [],
+                    "write": [
+                      "I"
+                    ]
+                  }
+                }
+              ],
+              "connections": [
+                {
+                  "id": "ppAWire1",
+                  "from": {
+                    "block": "ppAPump1",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "ppALVp",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": -330,
+                      "y": 170
+                    }
+                  ]
+                },
+                {
+                  "id": "ppAWire2",
+                  "from": {
+                    "block": "ppAPump1",
+                    "pin": "n"
+                  },
+                  "to": {
+                    "block": "ppALVn",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": -330,
+                      "y": -170
+                    }
+                  ]
+                },
+                {
+                  "id": "ppAWire3",
+                  "from": {
+                    "block": "ppAPump2",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "ppALVp",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": -130,
+                      "y": 170
+                    }
+                  ]
+                },
+                {
+                  "id": "ppAWire4",
+                  "from": {
+                    "block": "ppAPump2",
+                    "pin": "n"
+                  },
+                  "to": {
+                    "block": "ppALVn",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": -130,
+                      "y": -170
+                    }
+                  ]
+                },
+                {
+                  "id": "ppAWire5",
+                  "from": {
+                    "block": "ppAFan",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "ppALVp",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": 70,
+                      "y": 170
+                    }
+                  ]
+                },
+                {
+                  "id": "ppAWire6",
+                  "from": {
+                    "block": "ppAFan",
+                    "pin": "n"
+                  },
+                  "to": {
+                    "block": "ppALVn",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": 70,
+                      "y": -170
+                    }
+                  ]
+                },
+                {
+                  "id": "ppAWire7",
+                  "from": {
+                    "block": "ppABlower",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "ppALVp",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": 270,
+                      "y": 170
+                    }
+                  ]
+                },
+                {
+                  "id": "ppAWire8",
+                  "from": {
+                    "block": "ppABlower",
+                    "pin": "n"
+                  },
+                  "to": {
+                    "block": "ppALVn",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": 270,
+                      "y": -170
+                    }
+                  ]
+                }
+              ]
+            },
+            "width": 220,
+            "height": 240
+          },
+          {
+            "id": "ppPack",
+            "name": "Pack",
+            "type": "BatteryCell",
+            "x": 340,
+            "y": -390,
+            "rotation": 270,
+            "parameters": {
+              "capacity": 144,
+              "mass": 215.04,
+              "cp": 760,
+              "socMin": 0.05,
+              "socTable": [
+                0,
+                0.5,
+                0.9,
+                1
+              ],
+              "temperatureTable": [
+                273.15,
+                313.15
+              ],
+              "EmTable": [
+                [
+                  303,
+                  352,
+                  387,
+                  398
+                ],
+                [
+                  305,
+                  354,
+                  389,
+                  400
+                ]
+              ],
+              "R0Table": [
+                [
+                  0.06,
+                  0.06,
+                  0.06,
+                  0.06
+                ],
+                [
+                  0.03,
+                  0.03,
+                  0.03,
+                  0.03
+                ]
+              ],
+              "R1Table": [
+                [
+                  0.02,
+                  0.02,
+                  0.02,
+                  0.02
+                ],
+                [
+                  0.01,
+                  0.01,
+                  0.01,
+                  0.01
+                ]
+              ],
+              "tauTable": [
+                [
+                  24,
+                  24,
+                  24,
+                  24
+                ],
+                [
+                  18,
+                  18,
+                  18,
+                  18
+                ]
+              ]
+            },
+            "initial": {
+              "T": 313.15,
+              "soc": 0.9
+            },
+            "flipped": true,
+            "controller": {
+              "read": [
+                "v",
+                "soc",
+                "T"
+              ],
+              "write": []
+            }
+          },
+          {
+            "id": "ppCharger",
+            "name": "Charger",
+            "type": "ConstantCurrent",
+            "x": -240,
+            "y": -390,
+            "rotation": 90,
+            "parameters": {
+              "I": 0
+            },
+            "controller": {
+              "read": [],
+              "write": [
+                "I"
+              ]
+            }
+          },
+          {
+            "id": "ppHVGround",
+            "name": "HVGround",
+            "type": "Ground",
+            "x": -240,
+            "y": -630,
+            "rotation": 0,
+            "parameters": {}
+          }
+        ],
+        "connections": [
+          {
+            "id": "ppWire1",
+            "from": {
+              "block": "ppAux",
+              "pin": "ppALVp"
+            },
+            "to": {
+              "block": "ppDCDC",
+              "pin": "ppCLVp"
+            },
+            "points": []
+          },
+          {
+            "id": "ppWire2",
+            "from": {
+              "block": "ppAux",
+              "pin": "ppALVn"
+            },
+            "to": {
+              "block": "ppDCDC",
+              "pin": "ppCLVn"
+            },
+            "points": []
+          },
+          {
+            "id": "ppWire3",
+            "from": {
+              "block": "Shaft",
+              "pin": "p"
+            },
+            "to": {
+              "block": "ppMotor",
+              "pin": "ppMShaft"
+            },
+            "points": []
+          },
+          {
+            "id": "ppWire4",
+            "from": {
+              "block": "ConverterHeat",
+              "pin": "p"
+            },
+            "to": {
+              "block": "ppDCDC",
+              "pin": "ppCHeat"
+            },
+            "points": []
+          },
+          {
+            "id": "ppWire5",
+            "from": {
+              "block": "MotorHeat",
+              "pin": "p"
+            },
+            "to": {
+              "block": "ppMotor",
+              "pin": "ppMHeat"
+            },
+            "points": []
+          },
+          {
+            "id": "ppWire6",
+            "from": {
+              "block": "BatteryHeat",
+              "pin": "p"
+            },
+            "to": {
+              "block": "ppPack",
+              "pin": "heatPort"
+            },
+            "points": []
+          },
+          {
+            "id": "ppWire7",
+            "from": {
+              "block": "ppDCDC",
+              "pin": "ppCHVp"
+            },
+            "to": {
+              "block": "HVp",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 110,
+                "y": 270
+              }
+            ]
+          },
+          {
+            "id": "ppWire8",
+            "from": {
+              "block": "ppMotor",
+              "pin": "ppMHVp"
+            },
+            "to": {
+              "block": "HVp",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 110,
+                "y": -80
+              }
+            ]
+          },
+          {
+            "id": "ppWire9",
+            "from": {
+              "block": "ppPack",
+              "pin": "p"
+            },
+            "to": {
+              "block": "HVp",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 340,
+                "y": -290
+              },
+              {
+                "x": 110,
+                "y": -290
+              }
+            ]
+          },
+          {
+            "id": "ppWire10",
+            "from": {
+              "block": "ppCharger",
+              "pin": "n"
+            },
+            "to": {
+              "block": "HVp",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": -240,
+                "y": -290
+              },
+              {
+                "x": 110,
+                "y": -290
+              }
+            ]
+          },
+          {
+            "id": "ppWire11",
+            "from": {
+              "block": "ppDCDC",
+              "pin": "ppCHVn"
+            },
+            "to": {
+              "block": "HVn",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 0,
+                "y": 190
+              }
+            ]
+          },
+          {
+            "id": "ppWire12",
+            "from": {
+              "block": "ppMotor",
+              "pin": "ppMHVn"
+            },
+            "to": {
+              "block": "HVn",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 0,
+                "y": -160
+              }
+            ]
+          },
+          {
+            "id": "ppWire13",
+            "from": {
+              "block": "ppPack",
+              "pin": "n"
+            },
+            "to": {
+              "block": "HVn",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 340,
+                "y": -490
+              },
+              {
+                "x": 0,
+                "y": -490
+              }
+            ]
+          },
+          {
+            "id": "ppWire14",
+            "from": {
+              "block": "ppCharger",
+              "pin": "p"
+            },
+            "to": {
+              "block": "HVn",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": -240,
+                "y": -490
+              },
+              {
+                "x": 0,
+                "y": -490
+              }
+            ]
+          },
+          {
+            "id": "ppWire15",
+            "from": {
+              "block": "ppHVGround",
+              "pin": "p"
+            },
+            "to": {
+              "block": "HVn",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": -240,
+                "y": -490
+              },
+              {
+                "x": 0,
+                "y": -490
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "Driveline",
+      "name": "Driveline",
+      "type": "Subsystem",
+      "x": -925,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {},
+      "width": 210,
+      "height": 150,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {
+            "id": "dlShaft",
+            "name": "Shaft",
+            "type": "Port",
+            "x": 420,
+            "y": 90,
+            "rotation": 0,
+            "parameters": {},
+            "domain": "rotational"
+          },
+          {
+            "id": "dlVehicle",
+            "name": "Vehicle",
+            "type": "Inertia",
+            "x": 180,
+            "y": 90,
+            "rotation": 180,
+            "parameters": {
+              "J": 2.32
+            }
+          },
+          {
+            "id": "dlRoad",
+            "name": "Road",
+            "type": "TorqueSource",
+            "x": -100,
+            "y": 90,
+            "rotation": 180,
+            "parameters": {
+              "tau0": 0
+            },
+            "controller": {
+              "read": [],
+              "write": [
+                "tau0"
+              ]
+            }
+          },
+          {
+            "id": "dlCase",
+            "name": "Case",
+            "type": "RotationalReference",
+            "x": -350,
+            "y": 90,
+            "rotation": 270,
+            "parameters": {}
+          }
+        ],
+        "connections": [
+          {
+            "id": "dlWire1",
+            "from": {
+              "block": "dlShaft",
+              "pin": "p"
+            },
+            "to": {
+              "block": "dlVehicle",
+              "pin": "p"
+            }
+          },
+          {
+            "id": "dlWire2",
+            "from": {
+              "block": "dlVehicle",
+              "pin": "n"
+            },
+            "to": {
+              "block": "dlRoad",
+              "pin": "p"
+            }
+          },
+          {
+            "id": "dlWire3",
+            "from": {
+              "block": "dlRoad",
+              "pin": "n"
+            },
+            "to": {
+              "block": "dlCase",
+              "pin": "p"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "Cooling",
+      "name": "Cooling",
+      "type": "Subsystem",
+      "x": -100,
+      "y": 25,
+      "rotation": 0,
+      "parameters": {},
+      "width": 260,
+      "height": 290,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {
+            "id": "clDCDC",
+            "name": "DCDC",
+            "type": "Port",
+            "x": -720,
+            "y": 360,
+            "rotation": 180,
+            "parameters": {},
+            "domain": "thermal"
+          },
+          {
+            "id": "clMotor",
+            "name": "Motor",
+            "type": "Port",
+            "x": -720,
+            "y": 100,
+            "rotation": 180,
+            "parameters": {},
+            "domain": "thermal"
+          },
+          {
+            "id": "clBattery",
+            "name": "Battery",
+            "type": "Port",
+            "x": -720,
+            "y": -360,
+            "rotation": 180,
+            "parameters": {},
+            "domain": "thermal"
+          },
+          {
+            "id": "clRadiator",
+            "name": "Radiator",
+            "type": "Port",
+            "x": 550,
+            "y": 600,
+            "rotation": 90,
+            "parameters": {},
+            "domain": "thermal"
+          },
+          {
+            "id": "clChiller",
+            "name": "Chiller",
+            "type": "Port",
+            "x": 810,
+            "y": -360,
+            "rotation": 0,
+            "parameters": {},
+            "domain": "thermal"
+          },
+          {
+            "id": "clElectronicsHX",
+            "name": "ElectronicsHX",
+            "type": "ThermalResistance",
+            "x": -480,
+            "y": 360,
+            "rotation": 0,
+            "parameters": {
+              "R": 0.035
+            }
+          },
+          {
+            "id": "clMotorHX",
+            "name": "MotorHX",
+            "type": "ThermalResistance",
+            "x": -480,
+            "y": 100,
+            "rotation": 0,
+            "parameters": {
+              "R": 0.004
+            }
+          },
+          {
+            "id": "clBatteryHX",
+            "name": "BatteryHX",
+            "type": "ThermalResistance",
+            "x": -480,
+            "y": -360,
+            "rotation": 0,
+            "parameters": {
+              "R": 0.003
+            }
+          },
+          {
+            "id": "clElectronics",
+            "name": "Electronics",
+            "type": "TLChamber",
+            "x": -200,
+            "y": 360,
+            "rotation": 270,
+            "parameters": {
+              "V": 0.00065,
+              "timeConstant": 0,
+              "delaySteps": 0
+            },
+            "initial": {
+              "T": 313.15
+            }
+          },
+          {
+            "id": "clJacket",
+            "name": "Jacket",
+            "type": "TLChamber",
+            "x": -200,
+            "y": 100,
+            "rotation": 270,
+            "parameters": {
+              "V": 0.002,
+              "timeConstant": 0,
+              "delaySteps": 0
+            },
+            "initial": {
+              "T": 313.15
+            }
+          },
+          {
+            "id": "clRadiatorTank",
+            "name": "RadiatorTank",
+            "type": "TLChamber",
+            "x": 550,
+            "y": 270,
+            "rotation": 180,
+            "parameters": {
+              "V": 0.003,
+              "timeConstant": 0,
+              "delaySteps": 0
+            },
+            "initial": {
+              "T": 313.15
+            }
+          },
+          {
+            "id": "clPlate",
+            "name": "Plate",
+            "type": "TLChamber",
+            "x": -200,
+            "y": -360,
+            "rotation": 270,
+            "parameters": {
+              "V": 0.002,
+              "timeConstant": 0,
+              "delaySteps": 0
+            },
+            "initial": {
+              "T": 313.15
+            }
+          },
+          {
+            "id": "clColdTank",
+            "name": "ColdTank",
+            "type": "TLChamber",
+            "x": 310,
+            "y": -360,
+            "rotation": 90,
+            "parameters": {
+              "V": 0.002,
+              "timeConstant": 0,
+              "delaySteps": 0
+            },
+            "initial": {
+              "T": 313.15
+            }
+          },
+          {
+            "id": "clPump1",
+            "name": "Pump1",
+            "type": "TLFlowSource",
+            "x": 130,
+            "y": 490,
+            "rotation": 180,
+            "parameters": {
+              "flowRate": 0.0002
+            },
+            "controller": {
+              "read": [],
+              "write": [
+                "flowRate"
+              ]
+            }
+          },
+          {
+            "id": "clDriveLines",
+            "name": "DriveLines",
+            "type": "TLResistance",
+            "x": 130,
+            "y": -30,
+            "rotation": 0,
+            "parameters": {
+              "R": 200000000.0
+            }
+          },
+          {
+            "id": "clPump2",
+            "name": "Pump2",
+            "type": "TLFlowSource",
+            "x": 30,
+            "y": -220,
+            "rotation": 180,
+            "parameters": {
+              "flowRate": 0.00025
+            },
+            "controller": {
+              "read": [],
+              "write": [
+                "flowRate"
+              ]
+            }
+          },
+          {
+            "id": "clPackLines",
+            "name": "PackLines",
+            "type": "TLResistance",
+            "x": 30,
+            "y": -510,
+            "rotation": 0,
+            "parameters": {
+              "R": 200000000.0
+            }
+          },
+          {
+            "id": "clCore",
+            "name": "Core",
+            "type": "ThermalResistance",
+            "x": 550,
+            "y": 445,
+            "rotation": 90,
+            "parameters": {
+              "R": 0.002
+            }
+          },
+          {
+            "id": "clChillerHX",
+            "name": "ChillerHX",
+            "type": "ThermalResistance",
+            "x": 560,
+            "y": -360,
+            "rotation": 0,
+            "parameters": {
+              "R": 0.005847953216374269
+            },
+            "controller": {
+              "read": [],
+              "write": [
+                "R"
+              ]
+            }
+          }
+        ],
+        "connections": [
+          {
+            "id": "clWire1",
+            "from": {
+              "block": "clDCDC",
+              "pin": "p"
+            },
+            "to": {
+              "block": "clElectronicsHX",
+              "pin": "p"
+            }
+          },
+          {
+            "id": "clWire2",
+            "from": {
+              "block": "clElectronicsHX",
+              "pin": "n"
+            },
+            "to": {
+              "block": "clElectronics",
+              "pin": "heatPort"
+            }
+          },
+          {
+            "id": "clWire3",
+            "from": {
+              "block": "clMotor",
+              "pin": "p"
+            },
+            "to": {
+              "block": "clMotorHX",
+              "pin": "p"
+            }
+          },
+          {
+            "id": "clWire4",
+            "from": {
+              "block": "clMotorHX",
+              "pin": "n"
+            },
+            "to": {
+              "block": "clJacket",
+              "pin": "heatPort"
+            }
+          },
+          {
+            "id": "clWire5",
+            "from": {
+              "block": "clBattery",
+              "pin": "p"
+            },
+            "to": {
+              "block": "clBatteryHX",
+              "pin": "p"
+            }
+          },
+          {
+            "id": "clWire6",
+            "from": {
+              "block": "clBatteryHX",
+              "pin": "n"
+            },
+            "to": {
+              "block": "clPlate",
+              "pin": "heatPort"
+            }
+          },
+          {
+            "id": "clWire7",
+            "from": {
+              "block": "clElectronics",
+              "pin": "B"
+            },
+            "to": {
+              "block": "clJacket",
+              "pin": "A"
+            }
+          },
+          {
+            "id": "clWire8",
+            "from": {
+              "block": "clJacket",
+              "pin": "B"
+            },
+            "to": {
+              "block": "clDriveLines",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": -200,
+                "y": -30
+              }
+            ]
+          },
+          {
+            "id": "clWire9",
+            "from": {
+              "block": "clDriveLines",
+              "pin": "B"
+            },
+            "to": {
+              "block": "clRadiatorTank",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": 680,
+                "y": -30
+              },
+              {
+                "x": 680,
+                "y": 270
+              }
+            ]
+          },
+          {
+            "id": "clWire10",
+            "from": {
+              "block": "clRadiatorTank",
+              "pin": "B"
+            },
+            "to": {
+              "block": "clPump1",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": 390,
+                "y": 270
+              },
+              {
+                "x": 390,
+                "y": 490
+              }
+            ]
+          },
+          {
+            "id": "clWire11",
+            "from": {
+              "block": "clPump1",
+              "pin": "B"
+            },
+            "to": {
+              "block": "clElectronics",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": -200,
+                "y": 490
+              }
+            ]
+          },
+          {
+            "id": "clWire12",
+            "from": {
+              "block": "clRadiatorTank",
+              "pin": "heatPort"
+            },
+            "to": {
+              "block": "clCore",
+              "pin": "p"
+            }
+          },
+          {
+            "id": "clWire13",
+            "from": {
+              "block": "clCore",
+              "pin": "n"
+            },
+            "to": {
+              "block": "clRadiator",
+              "pin": "p"
+            }
+          },
+          {
+            "id": "clWire14",
+            "from": {
+              "block": "clPlate",
+              "pin": "B"
+            },
+            "to": {
+              "block": "clPackLines",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": -200,
+                "y": -510
+              }
+            ]
+          },
+          {
+            "id": "clWire15",
+            "from": {
+              "block": "clPackLines",
+              "pin": "B"
+            },
+            "to": {
+              "block": "clColdTank",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": 310,
+                "y": -510
+              }
+            ]
+          },
+          {
+            "id": "clWire16",
+            "from": {
+              "block": "clColdTank",
+              "pin": "B"
+            },
+            "to": {
+              "block": "clPump2",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": 310,
+                "y": -220
+              }
+            ]
+          },
+          {
+            "id": "clWire17",
+            "from": {
+              "block": "clPump2",
+              "pin": "B"
+            },
+            "to": {
+              "block": "clPlate",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": -200,
+                "y": -220
+              }
+            ]
+          },
+          {
+            "id": "clWire18",
+            "from": {
+              "block": "clColdTank",
+              "pin": "heatPort"
+            },
+            "to": {
+              "block": "clChillerHX",
+              "pin": "p"
+            }
+          },
+          {
+            "id": "clWire19",
+            "from": {
+              "block": "clChillerHX",
+              "pin": "n"
+            },
+            "to": {
+              "block": "clChiller",
+              "pin": "p"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "Refrigerant",
+      "name": "Refrigerant",
+      "type": "Subsystem",
+      "x": 340,
+      "y": 10,
+      "rotation": 0,
+      "parameters": {},
+      "width": 280,
+      "height": 280,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {
+            "id": "acChiller",
+            "name": "Chiller",
+            "type": "Port",
+            "x": -860,
+            "y": -310,
+            "rotation": 180,
+            "parameters": {},
+            "domain": "thermal"
+          },
+          {
+            "id": "acCoil",
+            "name": "Coil",
+            "type": "Port",
+            "x": 770,
+            "y": -310,
+            "rotation": 0,
+            "parameters": {},
+            "domain": "thermal"
+          },
+          {
+            "id": "acOutside",
+            "name": "Outside",
+            "type": "Port",
+            "x": 350,
+            "y": 650,
+            "rotation": 90,
+            "parameters": {},
+            "domain": "thermal"
+          },
+          {
+            "id": "acHVp",
+            "name": "HVp",
+            "type": "Port",
+            "x": -390,
+            "y": -520,
+            "rotation": 270,
+            "parameters": {},
+            "domain": "electrical"
+          },
+          {
+            "id": "acHVn",
+            "name": "HVn",
+            "type": "Port",
+            "x": -120,
+            "y": -520,
+            "rotation": 270,
+            "parameters": {},
+            "domain": "electrical"
+          },
+          {
+            "id": "acSuction",
+            "name": "Suction",
+            "type": "TPReservoir",
+            "x": -815,
+            "y": 290,
+            "rotation": 180,
+            "parameters": {
+              "pressure": 340000,
+              "specificEnthalpy": 405000
+            }
+          },
+          {
+            "id": "acCompressor",
+            "name": "Compressor",
+            "type": "TPMassFlowSource",
+            "x": -350,
+            "y": 290,
+            "rotation": 0,
+            "parameters": {
+              "massFlowRate": 0.065
+            },
+            "controller": {
+              "read": [],
+              "write": [
+                "massFlowRate"
+              ]
+            }
+          },
+          {
+            "id": "acDischarge",
+            "name": "Discharge",
+            "type": "TPChamber",
+            "x": 90,
+            "y": 290,
+            "rotation": 0,
+            "parameters": {
+              "mass": 0.15,
+              "timeConstant": 0,
+              "delaySteps": 0
+            },
+            "initial": {
+              "h": 455000
+            }
+          },
+          {
+            "id": "acCondenserTank",
+            "name": "CondenserTank",
+            "type": "TPChamber",
+            "x": 350,
+            "y": 290,
+            "rotation": 180,
+            "parameters": {
+              "mass": 0.5,
+              "timeConstant": 0,
+              "delaySteps": 0
+            },
+            "controller": {
+              "read": [
+                "h"
+              ],
+              "write": []
+            },
+            "initial": {
+              "h": 267000
+            },
+            "flipped": true
+          },
+          {
+            "id": "acExpansion",
+            "name": "Expansion",
+            "type": "TPValve",
+            "x": 610,
+            "y": 90,
+            "rotation": 270,
+            "parameters": {
+              "R": 10000000.0,
+              "opening": 0.46
+            },
+            "controller": {
+              "read": [],
+              "write": [
+                "opening"
+              ]
+            }
+          },
+          {
+            "id": "acEvaporatorTank",
+            "name": "EvaporatorTank",
+            "type": "TPChamber",
+            "x": 260,
+            "y": -110,
+            "rotation": 0,
+            "parameters": {
+              "mass": 0.45,
+              "timeConstant": 0,
+              "delaySteps": 0
+            },
+            "controller": {
+              "read": [
+                "h",
+                "Q_flow"
+              ],
+              "write": []
+            },
+            "initial": {
+              "h": 405000
+            },
+            "flipped": true
+          },
+          {
+            "id": "acCompressorWork",
+            "name": "CompressorWork",
+            "type": "ResistorWithHeatTransfer",
+            "x": -120,
+            "y": 65,
+            "rotation": 0,
+            "parameters": {
+              "R": 46,
+              "tau": 0,
+              "delaySteps": 0
+            },
+            "controller": {
+              "read": [],
+              "write": [
+                "R"
+              ]
+            }
+          },
+          {
+            "id": "acCondenserHX",
+            "name": "CondenserHX",
+            "type": "ThermalResistance",
+            "x": 350,
+            "y": 460,
+            "rotation": 90,
+            "parameters": {
+              "R": 0.0005263157894736842
+            }
+          },
+          {
+            "id": "acCabinHX",
+            "name": "CabinHX",
+            "type": "ThermalResistance",
+            "x": 510,
+            "y": -310,
+            "rotation": 0,
+            "parameters": {
+              "R": 0.0011111111111111111
+            },
+            "controller": {
+              "read": [],
+              "write": [
+                "R"
+              ]
+            }
+          }
+        ],
+        "connections": [
+          {
+            "id": "acWire1",
+            "from": {
+              "block": "acHVp",
+              "pin": "p"
+            },
+            "to": {
+              "block": "acCompressorWork",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": -390,
+                "y": 180
+              },
+              {
+                "x": -120,
+                "y": 180
+              }
+            ]
+          },
+          {
+            "id": "acWire2",
+            "from": {
+              "block": "acHVn",
+              "pin": "p"
+            },
+            "to": {
+              "block": "acCompressorWork",
+              "pin": "n"
+            }
+          },
+          {
+            "id": "acWire3",
+            "from": {
+              "block": "acCompressorWork",
+              "pin": "heatPort"
+            },
+            "to": {
+              "block": "acDischarge",
+              "pin": "heatPort"
+            },
+            "points": [
+              {
+                "x": 90,
+                "y": 65
+              }
+            ]
+          },
+          {
+            "id": "acWire4",
+            "from": {
+              "block": "acSuction",
+              "pin": "A"
+            },
+            "to": {
+              "block": "acCompressor",
+              "pin": "A"
+            }
+          },
+          {
+            "id": "acWire5",
+            "from": {
+              "block": "acCompressor",
+              "pin": "B"
+            },
+            "to": {
+              "block": "acDischarge",
+              "pin": "A"
+            }
+          },
+          {
+            "id": "acWire6",
+            "from": {
+              "block": "acDischarge",
+              "pin": "B"
+            },
+            "to": {
+              "block": "acCondenserTank",
+              "pin": "A"
+            }
+          },
+          {
+            "id": "acWire7",
+            "from": {
+              "block": "acCondenserTank",
+              "pin": "B"
+            },
+            "to": {
+              "block": "acExpansion",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": 610,
+                "y": 290
+              }
+            ]
+          },
+          {
+            "id": "acWire8",
+            "from": {
+              "block": "acExpansion",
+              "pin": "B"
+            },
+            "to": {
+              "block": "acEvaporatorTank",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": 610,
+                "y": -110
+              }
+            ]
+          },
+          {
+            "id": "acWire9",
+            "from": {
+              "block": "acEvaporatorTank",
+              "pin": "B"
+            },
+            "to": {
+              "block": "acCompressor",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": -600,
+                "y": -110
+              },
+              {
+                "x": -600,
+                "y": 290
+              }
+            ]
+          },
+          {
+            "id": "acWire10",
+            "from": {
+              "block": "acCondenserTank",
+              "pin": "heatPort"
+            },
+            "to": {
+              "block": "acCondenserHX",
+              "pin": "p"
+            }
+          },
+          {
+            "id": "acWire11",
+            "from": {
+              "block": "acCondenserHX",
+              "pin": "n"
+            },
+            "to": {
+              "block": "acOutside",
+              "pin": "p"
+            }
+          },
+          {
+            "id": "acWire12",
+            "from": {
+              "block": "acEvaporatorTank",
+              "pin": "heatPort"
+            },
+            "to": {
+              "block": "acCabinHX",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 260,
+                "y": -310
+              }
+            ]
+          },
+          {
+            "id": "acWire13",
+            "from": {
+              "block": "acCabinHX",
+              "pin": "n"
+            },
+            "to": {
+              "block": "acCoil",
+              "pin": "p"
+            }
+          },
+          {
+            "id": "acWire14",
+            "from": {
+              "block": "acChiller",
+              "pin": "p"
+            },
+            "to": {
+              "block": "acEvaporatorTank",
+              "pin": "heatPort"
+            },
+            "points": [
+              {
+                "x": 260,
+                "y": -310
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "Cabin",
+      "name": "Cabin",
+      "type": "Subsystem",
+      "x": 750,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {},
+      "width": 220,
+      "height": 180,
+      "diagram": {
+        "version": 1,
+        "blocks": [
+          {
+            "id": "cbCoil",
+            "name": "Coil",
+            "type": "Port",
+            "x": -820,
+            "y": 60,
+            "rotation": 180,
+            "parameters": {},
+            "domain": "thermal"
+          },
+          {
+            "id": "cbSupply",
+            "name": "Supply",
+            "type": "GasChamber",
+            "x": -580,
+            "y": 60,
+            "rotation": 270,
+            "parameters": {
+              "V": 0.85,
+              "timeConstant": 0,
+              "delaySteps": 0
+            },
+            "initial": {
+              "T": 313.15,
+              "P": 104325
+            }
+          },
+          {
+            "id": "cbBlower",
+            "name": "Blower",
+            "type": "GasMassFlowSource",
+            "x": -230,
+            "y": 270,
+            "rotation": 180,
+            "parameters": {
+              "massFlowRate": 0.32
+            },
+            "controller": {
+              "read": [],
+              "write": [
+                "massFlowRate"
+              ]
+            }
+          },
+          {
+            "id": "cbDiffuser",
+            "name": "Diffuser",
+            "type": "GasOrifice",
+            "x": -230,
+            "y": -150,
+            "rotation": 0,
+            "parameters": {
+              "area": 0.0037,
+              "opening": 1
+            }
+          },
+          {
+            "id": "cbAir",
+            "name": "Air",
+            "type": "GasChamber",
+            "x": 90,
+            "y": 60,
+            "rotation": 90,
+            "parameters": {
+              "V": 3,
+              "timeConstant": 0,
+              "delaySteps": 0
+            },
+            "controller": {
+              "read": [
+                "T"
+              ],
+              "write": []
+            },
+            "initial": {
+              "P": 101325,
+              "T": 313.15
+            }
+          },
+          {
+            "id": "cbVent",
+            "name": "Vent",
+            "type": "GasOrifice",
+            "x": 350,
+            "y": 270,
+            "rotation": 0,
+            "parameters": {
+              "area": 0.00018,
+              "opening": 1
+            }
+          },
+          {
+            "id": "cbOutside",
+            "name": "Outside",
+            "type": "GasReservoir",
+            "x": 590,
+            "y": 270,
+            "rotation": 0,
+            "parameters": {
+              "pressure": 101325,
+              "temperature": 313.15
+            }
+          },
+          {
+            "id": "cbTrimHX",
+            "name": "TrimHX",
+            "type": "ThermalResistance",
+            "x": 350,
+            "y": 60,
+            "rotation": 0,
+            "parameters": {
+              "R": 0.004166666666666667
+            }
+          },
+          {
+            "id": "cbInterior",
+            "name": "Interior",
+            "type": "ThermalMass",
+            "x": 520,
+            "y": -140,
+            "rotation": 270,
+            "parameters": {
+              "m": 90,
+              "c": 874.53
+            },
+            "initial": {
+              "T": 313.15
+            }
+          },
+          {
+            "id": "cbShell",
+            "name": "Shell",
+            "type": "ThermalResistance",
+            "x": 820,
+            "y": 60,
+            "rotation": 0,
+            "parameters": {
+              "R": 0.011494252873563218
+            }
+          },
+          {
+            "id": "cbEnv",
+            "name": "Env",
+            "type": "TemperatureSource",
+            "x": 1040,
+            "y": -140,
+            "rotation": 270,
+            "parameters": {
+              "T0": 313.15
+            }
+          },
+          {
+            "id": "cbSolar",
+            "name": "Solar",
+            "type": "HeatFlowRateSource",
+            "x": 740,
+            "y": -140,
+            "rotation": 90,
+            "parameters": {
+              "Q0": 0
+            },
+            "controller": {
+              "read": [],
+              "write": [
+                "Q0"
+              ]
+            }
+          },
+          {
+            "id": "cbPeople",
+            "name": "People",
+            "type": "HeatFlowRateSource",
+            "x": 230,
+            "y": -140,
+            "rotation": 90,
+            "parameters": {
+              "Q0": 140
+            }
+          },
+          {
+            "id": "cbDatum",
+            "name": "Datum",
+            "type": "ThermalReference",
+            "x": 740,
+            "y": -340,
+            "rotation": 0,
+            "parameters": {}
+          }
+        ],
+        "connections": [
+          {
+            "id": "cbWire1",
+            "from": {
+              "block": "cbCoil",
+              "pin": "p"
+            },
+            "to": {
+              "block": "cbSupply",
+              "pin": "heatPort"
+            }
+          },
+          {
+            "id": "cbWire2",
+            "from": {
+              "block": "cbSupply",
+              "pin": "B"
+            },
+            "to": {
+              "block": "cbDiffuser",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": -580,
+                "y": -150
+              }
+            ]
+          },
+          {
+            "id": "cbWire3",
+            "from": {
+              "block": "cbDiffuser",
+              "pin": "B"
+            },
+            "to": {
+              "block": "cbAir",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": 90,
+                "y": -150
+              }
+            ]
+          },
+          {
+            "id": "cbWire4",
+            "from": {
+              "block": "cbAir",
+              "pin": "B"
+            },
+            "to": {
+              "block": "cbBlower",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": 90,
+                "y": 270
+              }
+            ]
+          },
+          {
+            "id": "cbWire5",
+            "from": {
+              "block": "cbBlower",
+              "pin": "B"
+            },
+            "to": {
+              "block": "cbSupply",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": -580,
+                "y": 270
+              }
+            ]
+          },
+          {
+            "id": "cbWire6",
+            "from": {
+              "block": "cbAir",
+              "pin": "B"
+            },
+            "to": {
+              "block": "cbVent",
+              "pin": "A"
+            },
+            "points": [
+              {
+                "x": 90,
+                "y": 270
+              }
+            ]
+          },
+          {
+            "id": "cbWire7",
+            "from": {
+              "block": "cbVent",
+              "pin": "B"
+            },
+            "to": {
+              "block": "cbOutside",
+              "pin": "A"
+            }
+          },
+          {
+            "id": "cbWire8",
+            "from": {
+              "block": "cbAir",
+              "pin": "heatPort"
+            },
+            "to": {
+              "block": "cbTrimHX",
+              "pin": "p"
+            }
+          },
+          {
+            "id": "cbWire9",
+            "from": {
+              "block": "cbPeople",
+              "pin": "n"
+            },
+            "to": {
+              "block": "cbTrimHX",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 230,
+                "y": 60
+              }
+            ]
+          },
+          {
+            "id": "cbWire10",
+            "from": {
+              "block": "cbTrimHX",
+              "pin": "n"
+            },
+            "to": {
+              "block": "cbInterior",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 520,
+                "y": 60
+              }
+            ]
+          },
+          {
+            "id": "cbWire11",
+            "from": {
+              "block": "cbTrimHX",
+              "pin": "n"
+            },
+            "to": {
+              "block": "cbShell",
+              "pin": "p"
+            }
+          },
+          {
+            "id": "cbWire12",
+            "from": {
+              "block": "cbShell",
+              "pin": "n"
+            },
+            "to": {
+              "block": "cbEnv",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 1040,
+                "y": 60
+              }
+            ]
+          },
+          {
+            "id": "cbWire13",
+            "from": {
+              "block": "cbSolar",
+              "pin": "n"
+            },
+            "to": {
+              "block": "cbShell",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 740,
+                "y": 60
+              }
+            ]
+          },
+          {
+            "id": "cbWire14",
+            "from": {
+              "block": "cbDatum",
+              "pin": "p"
+            },
+            "to": {
+              "block": "cbSolar",
+              "pin": "p"
+            }
+          },
+          {
+            "id": "cbWire15",
+            "from": {
+              "block": "cbPeople",
+              "pin": "p"
+            },
+            "to": {
+              "block": "cbDatum",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 230,
+                "y": -280
+              },
+              {
+                "x": 740,
+                "y": -280
+              }
+            ]
+          },
+          {
+            "id": "cbWire16",
+            "from": {
+              "block": "cbEnv",
+              "pin": "n"
+            },
+            "to": {
+              "block": "cbDatum",
+              "pin": "p"
+            },
+            "points": [
+              {
+                "x": 1040,
+                "y": -280
+              },
+              {
+                "x": 740,
+                "y": -280
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "Atmosphere",
+      "name": "Atmosphere",
+      "type": "GasReservoir",
+      "x": -660,
+      "y": 435,
+      "rotation": 180,
+      "parameters": {
+        "pressure": 101325,
+        "temperature": 313.15
+      }
+    },
+    {
+      "id": "Fan",
+      "name": "Fan",
+      "type": "GasMassFlowSource",
+      "x": -265,
+      "y": 435,
+      "rotation": 0,
+      "parameters": {
+        "massFlowRate": 1.35
+      },
+      "controller": {
+        "read": [],
+        "write": [
+          "massFlowRate"
+        ]
+      }
+    },
+    {
+      "id": "FrontAir",
+      "name": "FrontAir",
+      "type": "GasChamber",
+      "x": 120,
+      "y": 435,
+      "rotation": 0,
+      "parameters": {
+        "V": 2.5,
+        "timeConstant": 0,
+        "delaySteps": 0
+      },
+      "initial": {
+        "T": 313.15,
+        "P": 103825
+      }
+    },
+    {
+      "id": "Outlet",
+      "name": "Outlet",
+      "type": "GasOrifice",
+      "x": 490,
+      "y": 435,
+      "rotation": 0,
+      "parameters": {
+        "area": 0.018,
+        "opening": 1
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "Wire1",
+      "from": {
+        "block": "Powertrain",
+        "pin": "Shaft"
+      },
+      "to": {
+        "block": "Driveline",
+        "pin": "dlShaft"
+      }
+    },
+    {
+      "id": "Wire2",
+      "from": {
+        "block": "Powertrain",
+        "pin": "ConverterHeat"
+      },
+      "to": {
+        "block": "Cooling",
+        "pin": "clDCDC"
+      }
+    },
+    {
+      "id": "Wire3",
+      "from": {
+        "block": "Powertrain",
+        "pin": "MotorHeat"
+      },
+      "to": {
+        "block": "Cooling",
+        "pin": "clMotor"
+      }
+    },
+    {
+      "id": "Wire4",
+      "from": {
+        "block": "Powertrain",
+        "pin": "BatteryHeat"
+      },
+      "to": {
+        "block": "Cooling",
+        "pin": "clBattery"
+      }
+    },
+    {
+      "id": "Wire5",
+      "from": {
+        "block": "Cooling",
+        "pin": "clChiller"
+      },
+      "to": {
+        "block": "Refrigerant",
+        "pin": "acChiller"
+      }
+    },
+    {
+      "id": "Wire6",
+      "from": {
+        "block": "Refrigerant",
+        "pin": "acCoil"
+      },
+      "to": {
+        "block": "Cabin",
+        "pin": "cbCoil"
+      }
+    },
+    {
+      "id": "Wire7",
+      "from": {
+        "block": "Atmosphere",
+        "pin": "A"
+      },
+      "to": {
+        "block": "Fan",
+        "pin": "A"
+      }
+    },
+    {
+      "id": "Wire8",
+      "from": {
+        "block": "Fan",
+        "pin": "B"
+      },
+      "to": {
+        "block": "FrontAir",
+        "pin": "A"
+      }
+    },
+    {
+      "id": "Wire9",
+      "from": {
+        "block": "FrontAir",
+        "pin": "B"
+      },
+      "to": {
+        "block": "Outlet",
+        "pin": "A"
+      }
+    },
+    {
+      "id": "Wire10",
+      "from": {
+        "block": "Outlet",
+        "pin": "B"
+      },
+      "to": {
+        "block": "Atmosphere",
+        "pin": "A"
+      },
+      "points": [
+        {
+          "x": 640,
+          "y": 435
+        },
+        {
+          "x": 640,
+          "y": 620
+        },
+        {
+          "x": -520,
+          "y": 620
+        },
+        {
+          "x": -520,
+          "y": 435
+        }
+      ]
+    },
+    {
+      "id": "Wire11",
+      "from": {
+        "block": "FrontAir",
+        "pin": "heatPort"
+      },
+      "to": {
+        "block": "Cooling",
+        "pin": "clRadiator"
+      },
+      "points": [
+        {
+          "x": 120,
+          "y": 290
+        },
+        {
+          "x": -100,
+          "y": 290
+        }
+      ]
+    },
+    {
+      "id": "Wire12",
+      "from": {
+        "block": "FrontAir",
+        "pin": "heatPort"
+      },
+      "to": {
+        "block": "Refrigerant",
+        "pin": "acOutside"
+      },
+      "points": [
+        {
+          "x": 120,
+          "y": 290
+        },
+        {
+          "x": 340,
+          "y": 290
+        }
+      ]
+    },
+    {
+      "id": "Wire13",
+      "from": {
+        "block": "Powertrain",
+        "pin": "HVn"
+      },
+      "to": {
+        "block": "Refrigerant",
+        "pin": "acHVn"
+      },
+      "points": [
+        {
+          "x": -610,
+          "y": -350
+        },
+        {
+          "x": 410,
+          "y": -350
+        }
+      ]
+    },
+    {
+      "id": "Wire14",
+      "from": {
+        "block": "Powertrain",
+        "pin": "HVp"
+      },
+      "to": {
+        "block": "Refrigerant",
+        "pin": "acHVp"
+      },
+      "points": [
+        {
+          "x": -470,
+          "y": -265
+        },
+        {
+          "x": 270,
+          "y": -265
+        }
+      ]
+    }
+  ],
+  "controller_code": "from math import cos, exp, pi, sin, tanh\n\ndrive = components.Powertrain\nmotor = drive.Motor\naux = drive.Aux\ncooling = components.Cooling\nac = components.Refrigerant\ncabin = components.Cabin\n\ndef clamp(value):\n    return max(0., min(1., value))\n\ndef ramp(start, span):\n    # 半周期の余弦曲線とその時間微分。加減速の両端で加速度を 0 にする。\n    phase = pi*clamp((time - start)/span)\n    return .5*(1 - cos(phase)), .5*pi*sin(phase)/span\n\n# 車輪半径 0.334 m、減速比 9。転がり抵抗と空気抵抗をモータ軸へ換算する。\nlever = .334/9\nspeed = motor.Drive.w*lever\nrolling = 1611*9.80665*.007*tanh(speed/.5)\ndrag = .5*1.18*.23*2.13*speed*abs(speed)\nroad = lever*(rolling + drag)\ncomponents.Driveline.Road.tau0 = -road\n\n# 加速 → 130 km/h 巡航 → 回生減速 → 停車 → 充電\nup, accel = ramp(5, 65)\ndown, decel = ramp(185, 50)\nmaximum = 130/(3.6*lever)\ntarget = maximum*(up - down)\ntorque = road + (2.32 + .12)*maximum*(accel - decel)\n# 逆起電力、巻線の電圧降下、速度偏差から端子電圧を指令する。\n# 変圧器の一次・二次の差電圧を使い、力行・回生とも平均値で表す。\nvolts = .35*target + .12*torque/.35 + .15*(target - motor.Drive.w)\nbus = max(200., drive.Pack.v)\nduty = min(.97, clamp(volts/bus))\nmotor.Inverter.n = 1/(1 - duty)\ndrive.Charger.I = 120 if time >= 250 and drive.Pack.soc < .95 else 0\n\n# 乗員 2 人と日射による熱負荷。車室を 22 ℃ に保つよう風量と熱交換量を調節する。\ncabin.Solar.Q0 = 900*(1 - exp(-time/30))\nerror = cabin.Air.T - 295.15\nif time == 0:\n    self.trim = 0.\n    self.last = 0.\ndt = time - self.last\nself.last = time\ndemand = .4 + .20*error + self.trim\nair = clamp(demand)\nif demand == air or (demand - air)*error < 0:\n    self.trim += .012*dt*error\ncabin.Blower.massFlowRate = .21 + .12*air\nac.CabinHX.R = 1/(10 + 990*air)\n\n# 駆動系と電池の冷却液ループ。電池が 37 ℃ から 30 ℃ に近づくと冷却を絞る。\npack = clamp((drive.Pack.T - 303.15)/7)\ncooling.ChillerHX.R = 1/(1 + 170*pack)\npump1 = .4 + .6*clamp((motor.Stator.T - 315.15)/15)\npump2 = .3 + .7*pack\ncooling.Pump1.flowRate = pump1*20/60000\ncooling.Pump2.flowRate = pump2*20/60000\n\n# 低圧側 340 kPa、高圧側 1.75 MPa。蒸発器出口の過熱度を約 4 K にする。\n# 出口エンタルピーの偏差を 3 秒で戻す熱量を、蒸発器の吸熱量に加える。\nevap = ac.EvaporatorTank\ntarget_h = 405000\nheat = evap.Q_flow + .45*(evap.h - target_h)/3\nflow = max(.002, min(.105, heat/max(80000., target_h - ac.CondenserTank.h)))\nac.Compressor.massFlowRate = flow\nac.Expansion.opening = flow*1e7/(1.75e6 - 340000)\n# 圧縮仕事を電気入力から冷媒に渡す。比仕事は 50 kJ/kg と近似する。\nac.CompressorWork.R = bus**2/(flow*50000)\n\n# 凝縮器とラジエータに、ファンの送風と走行風が当たる。\nfan = min(1., .45 + 6*flow)\ncomponents.Fan.massFlowRate = .7 + .95*fan + .023*max(0., speed)\n# 12 V の補機。15 V に降圧した後、3 V 相当の内部降下を与える（効率約 80 %）。\naux.Pump1.I = 5*pump1\naux.Pump2.I = 5*pump2\naux.Fan.I = 20*fan\naux.Blower.I = 4 + 10*air\ndrive.DCDC.Reduction.n = bus/15\ndrive.DCDC.SwitchLoss.R = 3/(aux.Pump1.I + aux.Pump2.I + aux.Fan.I + aux.Blower.I)\n"
+}

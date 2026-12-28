@@ -354,7 +354,8 @@ const sidePins: Partial<Record<Kind, string>> = {
   BatteryCell: 'heatPort',
   ResistorWithHeatTransfer: 'heatPort', DiodeWithHeat: 'heatPort', ZenerDiodeWithHeat: 'heatPort',
   MOSFET: 'G', PChannelMOSFET: 'G', NChannelJFET: 'G', PChannelJFET: 'G', IGBT: 'G', Thyristor: 'G', Comparator: 'ref',
-  TLChamber: 'heatPort', TPChamber: 'heatPort', TPReceiverAccumulator: 'heatPort', GasCombustor: 'fuel',
+  TLChamber: 'heatPort', TPChamber: 'heatPort', TPReceiverAccumulator: 'heatPort',
+  GasChamber: 'heatPort', GasCombustor: 'fuel',
   ShuttleValve: 'C', NJunction: 'C', CounterbalanceValve: 'LS', PostPCValve: 'LS',
 };
 
@@ -400,7 +401,7 @@ function labelPosition(b: Block, label: string, value: string) {
     const side = terminalDirection(b, sidePin);
     const gap = b.type === 'CounterbalanceValve' ? 51 : b.type === 'Comparator' ? 42 : b.type === 'ZenerDiodeWithHeat' ? 40
       : b.type === 'TPReceiverAccumulator' ? 44 : b.type === 'GasCombustor' ? 35
-      : isSensor(b.type) || b.type === 'Thyristor' || b.type === 'DiodeWithHeat' || b.type === 'TLChamber' || b.type === 'TPChamber' ? 34
+      : isSensor(b.type) || b.type === 'Thyristor' || b.type === 'DiodeWithHeat' || (sidePin === 'heatPort' && isLiquid(b.type)) ? 34
       : b.type === 'IGBT' ? 30 : 26;
     if (side.x) {
       const left = side.x > 0;

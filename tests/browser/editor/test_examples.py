@@ -29,7 +29,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     assert page.context.pages == [page]
     expect(page.locator("#menu")).to_be_hidden()
     expect(dialog.get_by_role("tablist").get_by_role("tab")).to_have_text(
-        ["電気", "三相交流", "熱", "並進運動", "回転運動", "マルチボディ", "等温液体", "熱液体", "二相流体"])
+        ["電気", "三相交流", "熱", "並進運動", "回転運動", "マルチボディ", "等温液体", "熱液体", "二相流体", "気体"])
     expect(dialog.get_by_role("tab", selected=True)).to_have_accessible_name("電気")
     expect(dialog.get_by_role("tabpanel")).to_have_accessible_name("電気")
     expect(dialog.locator(".electrical-examples strong")).to_have_text(
@@ -42,6 +42,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ["油圧リフト", "油圧ブレーキ", "油圧ショベルによる掘削"])
     expect(dialog.locator(".thermalLiquid-examples strong")).to_have_text(["温水によるタンクの加熱", "遠心力ガバナー"])
     expect(dialog.locator(".twoPhaseFluid-examples strong")).to_have_text(["水の加熱と蒸発", "地中熱源ヒートポンプ", "火力発電"])
+    expect(dialog.locator(".gas-examples strong")).to_have_text(["EVの熱管理"])
     expect(dialog.locator(".multibody-examples strong")).to_have_text(
         ["直方体の落下と衝突", "二重振子", "四節リンク", "マルチコプターの制御", "戦闘機の飛行制御", "回転型倒立振子"])
     expect(dialog.locator(".example-nav, [data-slide]")).to_have_count(0)
@@ -67,6 +68,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("liquid_warming", "温水によるタンクの加熱", 4), ("centrifugal_governor", "遠心力ガバナー", None),
         ("water_boiling", "水の加熱と蒸発", 4), ("ground_source_heat_pump", "地中熱源ヒートポンプ", 12),
         ("thermal_power", "火力発電", 21),
+        ("ev_thermal_management", "EVの熱管理", 9),
     ]:
         card = example_card(page, name)
         expect(card).to_have_text(title, use_inner_text=True)
@@ -88,7 +90,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     dialog.locator("[data-lang=en]").click()
     expect(thyristor).to_have_attribute("title", "Thyristor AC-DC Converter")
     expect(page.locator("#dialog-title")).to_have_text("Choose an example")
-    expect(dialog.get_by_role("tab", selected=True)).to_have_accessible_name("Two-Phase Fluid")
+    expect(dialog.get_by_role("tab", selected=True)).to_have_accessible_name("Gas")
     expect(page.locator("#examples strong")).to_have_text([
         "AC Series RLC Circuit", "Boost Converter", "Three-Phase Voltage Source Inverter", "LLC Resonant Converter",
         "Thyristor AC-DC Converter", "Stepper Motor Control", "96-Cell Battery Pack",
@@ -98,6 +100,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control", "Fighter Flight Control",
         "Rotary Inverted Pendulum", "Hydraulic Lift", "Hydraulic Brake", "Excavator Digging", "Warming a Tank with Hot Water",
         "Centrifugal governor", "Boiling Water into Steam", "Ground Source Heat Pump", "Thermal Power Generation",
+        "EV Thermal Management",
     ])
     page.keyboard.press("Escape")
     expect(page.locator("#dialog")).to_be_hidden()
@@ -114,10 +117,11 @@ def test_example_tabs_select_one_domain_with_keyboard(page, width):
     dialog.get_by_role("tab", name="電気").focus()
     for key, name, count in [
         ("ArrowRight", "三相交流", 5),
-        ("End", "二相流体", 3),
+        ("End", "気体", 1),
+        ("ArrowLeft", "二相流体", 3),
         ("ArrowLeft", "熱液体", 2),
         ("Home", "電気", 7),
-        ("ArrowLeft", "二相流体", 3),
+        ("ArrowLeft", "気体", 1),
         ("ArrowRight", "電気", 7),
     ]:
         page.keyboard.press(key)
@@ -200,8 +204,8 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(headings).to_have_text(["並進運動", "回転運動"])
     expect(titles).to_have_text(["質量とバネの振動", "回転軸のねじり振動"])
     search.fill("熱")
-    expect(headings).to_have_text(["熱液体", "二相流体"])
-    expect(titles).to_have_text(["温水によるタンクの加熱", "水の加熱と蒸発", "地中熱源ヒートポンプ"])
+    expect(headings).to_have_text(["熱液体", "二相流体", "気体"])
+    expect(titles).to_have_text(["温水によるタンクの加熱", "水の加熱と蒸発", "地中熱源ヒートポンプ", "EVの熱管理"])
     for query in ["熱液体", "Mass1", "  hEaT  "]:
         search.fill(query)
         expect(headings).to_have_count(0)
@@ -225,6 +229,9 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     search.fill("power generation")
     expect(headings).to_have_text(["Two-Phase Fluid"])
     expect(titles).to_have_text(["Thermal Power Generation"])
+    search.fill("thermal")
+    expect(headings).to_have_text(["Two-Phase Fluid", "Gas"])
+    expect(titles).to_have_text(["Thermal Power Generation", "EV Thermal Management"])
     search.fill("ヒートシンク")
     expect(headings).to_have_count(0)
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
@@ -561,6 +568,21 @@ def test_thermal_power_example_connects_the_steam_cycle_to_the_grid(page, server
     page.locator('#drawing .block-name:text-is("Furnace")').click()
     expect(page.locator("[data-write=Q0]")).to_be_checked()
     save_and_check_controller_example(page, server, "thermal_power")
+
+
+def test_ev_thermal_management_loads_from_gas_and_preserves_controller(page, server):
+    page.click("[data-action=examples]")
+    page.get_by_role("tab", name="気体", exact=True).click()
+    page.get_by_role("tabpanel", name="気体").get_by_role("button", name="EVの熱管理").click()
+    expect(page.locator("[data-setting=thermal_liquid_fluid]")).to_have_value("EthyleneGlycol")
+    expect(page.get_by_label("作動流体")).to_have_value("R134a")
+    _, sample = save_and_check_controller_example(page, server, "ev_thermal_management")
+    expect(page.locator("[data-setting=simulation_mode]")).to_have_value(sample["settings"]["simulation_mode"])
+    kinds = [block["type"] for block in physical_blocks(sample)]
+    assert kinds.count("BatteryCell") == 1
+    assert kinds.count("DCMotor") == 1
+    assert kinds.count("ResistorWithHeatTransfer") >= 2
+    assert {"GasChamber", "TLChamber", "TPChamber"} <= set(kinds)
 
 
 @pytest.mark.parametrize("example, domain", [
