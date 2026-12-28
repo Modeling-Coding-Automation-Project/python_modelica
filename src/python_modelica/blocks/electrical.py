@@ -31,7 +31,8 @@ CHANNEL_SIGNALS = {
     "PChannelJFET": {"v": "V", "i": "A", "vGS": "V", "iG": "A"},
     "PChannelMOSFET": {"v": "V", "i": "A", "vGS": "V"},
 }
-TRANSFORMER_SIGNALS = {"v1": "V", "i1": "A", "v2": "V", "i2": "A", "iCT": "A"}
+TWO_PORT_SIGNALS = {"v1": "V", "i1": "A", "v2": "V", "i2": "A"}
+TRANSFORMER_SIGNALS = TWO_PORT_SIGNALS | {"iCT": "A"}
 THYRISTOR_SIGNALS = {"v": "V", "i": "A", "vGK": "V", "iGK": "A", "vControl": "V"}
 THREE_PHASE_ROUTING = ("GroundedNeutral", "PhasePermute", "PhaseSplitter")
 AC_MOTOR_STATES = {
@@ -88,7 +89,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
     domains = dict.fromkeys(pins, domain)
     if kind in FLUID_FLANGES:
         domains.update(p=FLUID_FLANGES[kind], n=FLUID_FLANGES[kind])
-    if kind == "BatteryCell" or kind in FLUID_HEAT_PORTS:
+    if kind in ("BatteryCell", "DCDCConverter") or kind in FLUID_HEAT_PORTS:
         domains["heatPort"] = "thermal"
     elif kind == "DCMotor":
         domains.update(flange="rotational", support="rotational")
@@ -121,6 +122,8 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         measurements = power.MEASUREMENTS.get(kind)
     elif kind == "Transformer":
         initial = dict.fromkeys(TRANSFORMER_SIGNALS, 0)
+    elif kind == "DCDCConverter":
+        initial = dict.fromkeys((*TWO_PORT_SIGNALS, *VARIABLE_UNITS["thermal"]), 0)
     elif kind in magnetics.MODELS:
         terminals = ("v", "i") if kind == "NonlinearInductor" else ("v1", "i1", "v2", "i2")
         initial = dict.fromkeys((*terminals, *magnetics.INTERNAL), 0)
@@ -222,6 +225,10 @@ CATALOG = [
                ("Vref", "V", 0), ("Vps", "V", 15), ("Vns", "V", -15),
                ("R", "Ω", 1000, "positive"), ("Vin", "V", 5, "nonnegative"),
                ("f", "Hz", 10, "positive"), pins=("p", "out", "ref")),
+    _component("Electrical.SemiconductorsAndConverters", "DCDCConverter", "DCDC",
+               ("Vout", "V", 12, "nonnegative"), ("ratedPower", "W", 3000, "positive"),
+               ("efficiency", "", .8, "fraction"), ("fixedLoss", "W", 1, "nonnegative"),
+               pins=("p1", "n1", "p2", "n2")),
     *_semiconductor("Diode", "D",
                     ("Ids", "A", 1e-6, "nonnegative"), ("Vt", "V", 0.04, "positive"),
                     ("Maxexp", "", 15, "positive"), ("R", "Ω", 1e8, "positive")),
@@ -451,6 +458,8 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
         validate_voltage_limits(name, params["Vmin"], params["Vmax"])
     if kind == "Comparator":
         validate_comparator_voltages(name, params["Vns"], params["Vref"], params["Vps"])
+    if kind == "DCDCConverter":
+        validate_dc_losses(name, params["ratedPower"], params["efficiency"], params["fixedLoss"])
     if electrical_model(kind) == "ZenerDiode":
         validate_zener(name, *(params[key] for key in ZENER_LIMIT_KEYS))
     if electrical_model(kind) == "Thyristor":
@@ -479,6 +488,11 @@ def validate_comparator_voltages(name, negative, reference, positive):
         raise ValueError(tr("server.comparatorVoltages", name=name))
 
 
+def validate_dc_losses(name, rated_power, efficiency, fixed_loss):
+    if efficiency > rated_power / (rated_power + fixed_loss):
+        raise ValueError(tr("server.dcRatedLoss", name=name))
+
+
 ZENER_LIMIT_KEYS = ("VZ", "IZ", "ZZ", "SZ", "Tj", "Goff")
 
 
@@ -500,7 +514,7 @@ def validate_parameter(kind, name, key, value, *, two_phase_fluid="Water"):
     rule = _PARAMETERS[kind][key]
     if electrical_model(kind) == "Thyristor" and key == "VTM" and value <= 0.7:
         raise ValueError(tr("server.thyristorVoltage", name=name))
-    if kind == "GasCompressor" and key == "efficiency" and value <= 0:
+    if kind in ("GasCompressor", "DCDCConverter") and key == "efficiency" and value <= 0:
         raise ValueError(tr("server.positiveParameter", name=name, field=key))
     if rule == "twoPhasePressure" and two_phase_fluid is not None:
         check_pressure(two_phase_fluid, value)
@@ -563,7 +577,7 @@ def _validate_initial(block, component):
             continue
         if (model in liquid.SIGNALS or model in multibody.VARIABLES
                 or model in power.RLC or model in magnetics.MODELS or model in CHANNEL_SIGNALS
-                or model in ("Transformer", "Thyristor", "BatteryCell")
+                or model in ("Transformer", "DCDCConverter", "Thyristor", "BatteryCell")
                 or key in AC_MOTOR_STATES.get(model, ())):
             check_number(value, tr("server.initialField", name=name, key=key))
             continue

@@ -10,6 +10,7 @@ t = sp.Symbol("t", real=True)
 {% set power = parts | selectattr("type", "in", power_measurements) | list %}
 {% set electrical = parts | selectattr("domain", "equalto", "electrical") | rejectattr("type", "in", motor_measurements) | rejectattr("type", "in", power_measurements) | list %}
 {% set transformers = electrical | selectattr("type", "equalto", "Transformer") | list %}
+{% set dc_converters = electrical | selectattr("type", "equalto", "DCDCConverter") | list %}
 {% set cores = electrical | selectattr("parameter_vectors", "defined") | list %}
 {% set thermal = parts | selectattr("domain", "equalto", "thermal") | list %}
 {% set liquid = parts | selectattr("liquid_ports", "defined") | list %}
@@ -23,6 +24,7 @@ t = sp.Symbol("t", real=True)
 {% set converters = mechanical | selectattr("type", "equalto", "TorqueConverter") | list %}
 {% set cells = electrical | selectattr("type", "equalto", "BatteryCell") | list %}
 {% set heaters = electrical | selectattr("pins.heatPort", "defined") | rejectattr("type", "equalto", "BatteryCell") | list %}
+{% set filtered_heaters = heaters | rejectattr("type", "equalto", "DCDCConverter") | list %}
 {% set gases = parts | selectattr("domain", "equalto", "gas") | list %}
 {% set fuel_ports = gases | selectattr("fuel_connected", "defined") | selectattr("fuel_connected") | list %}
 {% set streams = parts | selectattr("domain", "equalto", "thermalLiquid") | list %}
@@ -249,7 +251,13 @@ class _ComparatorInput(sp.Function):
     def _eval_rewrite_as_Piecewise(self, time, frequency, amplitude, reference, **hints):
         return self._wave(time, frequency, amplitude)
 {% endif %}
-{% if heaters %}
+{% if dc_converters %}
+
+
+class _DCInput(sp.Function):
+    """Current drawn by a regulated DC load at its instantaneous bus voltage."""
+{% endif %}
+{% if filtered_heaters %}
 
 
 class DelaySteps(sp.Function):
@@ -427,7 +435,7 @@ class {{ part.class_name }}:
 {% include "power_component.py.jinja" %}
 {% elif part.type in motor_measurements %}
 {% include "ac_motor_component.py.jinja" %}
-{% elif part.type in ("Transformer", "NonlinearTransformer") %}
+{% elif part.type in ("Transformer", "NonlinearTransformer", "DCDCConverter") %}
     p1: _Pin = _Pin(_u{{ part.pins.p1 }}, i1, {{ part.pins.p1 }})
     n1: _Pin = _Pin(_u{{ part.pins.n1 }}, -i1, {{ part.pins.n1 }})
     p2: _Pin = _Pin(_u{{ part.pins.p2 }}, i2, {{ part.pins.p2 }})
@@ -514,11 +522,15 @@ class {{ part.class_name }}:
 {% if part.heat_connected is defined or part.type == "BatteryCell" %}
     heatPort: _HeatPort = _HeatPort(_u{{ part.pins.heatPort }}, Q_flow, {{ part.pins.heatPort }})
 {% elif "heatPort" in part.pins %}
+{% if part in filtered_heaters %}
     filtered: sp.Expr = sp.Function("{{ part.name }}_filtered", real=True)(t)
+{% endif %}
     heatPort: _HeatPort = _HeatPort(_u{{ part.pins.heatPort }}, -Q_flow, {{ part.pins.heatPort }})
 {% endif %}
 {% if part.heat_connected is defined %}
     pins = (heatPort,)
+{% elif part.ambient_sink is defined %}
+    pins = (p1, n1, p2, n2)
 {% elif part.idle_shaft is defined %}
     pins = (n,)  # Unused flange at rest. Its p motion is already fixed to n.
 {% elif part.liquid_ports is defined or part.fluid_ports is defined %}
@@ -647,6 +659,23 @@ class {{ part.class_name }}:
             (emf, self.N1 * sp.diff(self.flux, t)),
             (self.iMag, _magnetization(self, data, self.N1)),
         ]
+{% elif part.type == "DCDCConverter" %}
+        return self.v2, self.Vout
+
+    def converter_laws(self):
+        # i2 enters the positive output terminal, including during regeneration.
+        output = -self.Vout * self.i2
+        rated_loss = self.ratedPower * (1 / self.efficiency - 1)
+        loss = self.fixedLoss + (rated_loss - self.fixedLoss) * (output / self.ratedPower)**2
+        return [
+            (self.v2, self.p2.v - self.n2.v),
+            (self.i1, _DCInput(self.v1, output + loss)),
+            (self.Q_flow, loss),
+            (self.T, self.heatPort.T),
+{% if part.ambient_sink is defined %}
+            (self.heatPort.T, sp.Rational(29315, 100)),
+{% endif %}
+        ]
 {% elif part.type == "Transformer" %}
         # n = primary turns / full secondary turns. p1 and p2 are dotted.
         return self.v1, self.n * self.v2
@@ -701,7 +730,7 @@ class {{ part.class_name }}:
         return self.T, sp.S.Zero
 {% endif %}
 {% endif %}
-{% if part in heaters %}
+{% if part in filtered_heaters %}
 
     def heat_laws(self):
         # A zero time constant bypasses the filter without dividing by zero.
@@ -1081,9 +1110,13 @@ class DiagramToSympyPhysical:
             if hasattr(block, "flange"):
                 laws.append(block.rotor_law())
 {% endif %}
-{% if heaters %}
+{% if filtered_heaters %}
             if hasattr(block, "heat_laws"):
                 laws.extend(block.heat_laws())
+{% endif %}
+{% if dc_converters %}
+            if hasattr(block, "converter_laws"):
+                laws.extend(block.converter_laws())
 {% endif %}
 {% if cells %}
             if hasattr(block, "cell_laws"):
@@ -1172,8 +1205,11 @@ class DiagramToSympyPhysical:
 {% for part in electrical if part.type == "Ground" %}
             self.components.{{ part.path }}.i,
 {% endfor %}
-{% for part in transformers %}
-            self.components.{{ part.path }}.i1, self.components.{{ part.path }}.i2, self.components.{{ part.path }}.iCT,
+{% for part in transformers + dc_converters %}
+            self.components.{{ part.path }}.i1, self.components.{{ part.path }}.i2,
+{% if part.type == "Transformer" %}
+            self.components.{{ part.path }}.iCT,
+{% endif %}
             self.components.{{ part.path }}.v1, self.components.{{ part.path }}.v2,
 {% endfor %}
 {% for part in cores %}
@@ -1182,10 +1218,10 @@ class DiagramToSympyPhysical:
             self.components.{{ part.path }}.v1, self.components.{{ part.path }}.v2,
 {% endif %}
 {% endfor %}
-{% for part in electrical if part.type not in ("Inductor", "DCMotor", "Ground", "Transformer", "NonlinearTransformer") %}
+{% for part in electrical if part.type not in ("Inductor", "DCMotor", "Ground", "Transformer", "NonlinearTransformer", "DCDCConverter") %}
             self.components.{{ part.path }}.i,
 {% endfor %}
-{% for part in electrical if part.model not in ("Capacitor", "Diode", "ZenerDiode", "IdealDiode", "Transformer", "NonlinearTransformer") %}
+{% for part in electrical if part.model not in ("Capacitor", "Diode", "ZenerDiode", "IdealDiode", "Transformer", "NonlinearTransformer", "DCDCConverter") %}
             self.components.{{ part.path }}.v,
 {% endfor %}
 {% for part in thermal + heaters + tanks + cells %}
@@ -1236,7 +1272,7 @@ class DiagramToSympyPhysical:
 {% for part in thermal + cells if part.type in ("ThermalMass", "BatteryCell") %}
             self.components.{{ part.path }}.T,
 {% endfor %}
-{% for part in heaters %}
+{% for part in filtered_heaters %}
             self.components.{{ part.path }}.filtered,
 {% endfor %}
         ]

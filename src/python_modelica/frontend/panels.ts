@@ -368,6 +368,8 @@ function signals(type: Kind) {
   if (isSensor(type)) return []; // All sensor outputs come from the catalog's measurements.
   if (isLiquid(type)) return Object.keys(initial).map(key => [key, ...liquidInitial[key]]);
   if (isRLC(type)) return Object.keys(initial).map(key => [key, key, key.startsWith('i') ? 'A' : 'V']);
+  if (type === 'DCDCConverter') return Object.keys(initial).map(key =>
+    [key, signalLabel(type, key), key === 'T' ? 'K' : key === 'Q_flow' ? 'W' : key.startsWith('v') ? 'V' : 'A']);
   if (isTransformer(type)) return Object.keys(initial).map(key =>
     [key, key, key === 'flux' ? 'Wb' : key.startsWith('v') ? 'V' : 'A']);
   if (type === 'ContactForce') return ['gap', 'fn', 'ft', 'fx', 'fy', 'fz']
@@ -656,7 +658,7 @@ function blockFields(b: Block) {
   const lock = b.type === 'FrictionClutch' && b.parameters.initialLocked
     ? `<p class="initial-note">${caption('editor.clutch.initialLockHint')}</p>` : '';
   const note = isGas(device) || isTwoPhaseFluid(device) || isThermalLiquid(device) || isTransistor(device) || isTransformer(device)
-    || ['ThreePhaseSensor', 'TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'NonlinearInductor',
+    || ['ThreePhaseSensor', 'TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'NonlinearInductor', 'DCDCConverter',
     'PulseGenerator', 'TriangleGenerator', 'BatteryCell', 'ZenerDiode', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
     'TranslationalInerter', 'RotationalInerter', 'FrictionClutch', 'TorqueConverter', 'ForceSource', 'TorqueSource',
     'TranslationalVelocitySource', 'AngularVelocitySource', 'ConstVolumeSource', 'SharpEdgedOrifice'].includes(device)
@@ -1283,6 +1285,11 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if ((device === 'NonlinearInductor' || device === 'NonlinearTransformer')
       && !parameters.coreMode && parameters.Lsat > parameters.L) {
     throw new InputError('editor.invalid.saturatedInductance');
+  }
+  if (device === 'DCDCConverter') {
+    const { ratedPower, efficiency, fixedLoss } = scalarParameters(parameters);
+    if (efficiency === 0) throw new InputError('editor.invalid.positive');
+    if (efficiency > ratedPower / (ratedPower + fixedLoss)) throw new InputError('editor.invalid.dcRatedLoss');
   }
   if (device === 'ZenerDiode') {
     const { VZ, IZ, ZZ, SZ, Tj, Goff } = scalarParameters(parameters);

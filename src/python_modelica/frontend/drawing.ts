@@ -32,6 +32,7 @@ function pinOffset(type: Kind, pin: string): Point {
   if (type === 'StepperMotor' && (pin === 'R' || pin === 'C')) return { x: 60, y: pin === 'R' ? 30 : -30 };
   if (type === 'IdealOpAmp' && pin !== 'out') return { x: -60, y: pin === 'p' ? 20 : -20 };
   if (baseDevice(type) === 'Thyristor' && pin === 'G') return { x: 30, y: 60 };
+  if (type === 'DCDCConverter' && pin === 'heatPort') return { x: 0, y: 60 };
   if (pin === 'heatPort' && hasHeatPort(type)) return heatDevices[type].port;
   if (!hasSplitFrame(type)) return offsets[pin];
   // The motor neutral sits between the two columns of terminals.
@@ -88,6 +89,7 @@ function valueLabel(b: { type: Kind; parameters: Record<string, number> }) {
   if (isThreePhaseMotor(b.type)) return 'N = ' + b.parameters.N;
   if (b.type === 'StepperMotor') return degrees(b.parameters.stepAngle) + ' deg';
   if (b.type === 'Transformer') return 'n = ' + b.parameters.n;
+  if (b.type === 'DCDCConverter') return compactValue(b.parameters.Vout, 'V');
   if (b.type === 'NonlinearTransformer') return 'N₁:N₂ = ' + b.parameters.N1 + ':' + b.parameters.N2;
   if (b.type === 'NonlinearInductor') return 'N = ' + b.parameters.N;
   if (b.type === 'ThreePhaseVoltageSource') return compactValue(b.parameters.V, 'V');
@@ -280,10 +282,10 @@ export function terminal(b: Block, pin: string): Point {
   return { x: b.x + at.x, y: b.y + at.y };
 }
 
-// Corner pins have equal offsets. Other symbols use the larger offset.
+// Corner leads follow the symbol rotation. An extra pin on an axis follows that axis.
 const horizontalPin = (b: Block, at: Point) => b.type === 'Subsystem'
   ? Math.abs(at.x - b.x) > subsystemLayout(b).width / 2
-  : hasCornerPins(b.type) ? b.rotation % 180 === 0
+  : hasCornerPins(b.type) && at.x !== b.x && at.y !== b.y ? b.rotation % 180 === 0
   : Math.abs(at.x - b.x) > Math.abs(at.y - b.y);
 
 export function terminalDirection(b: Block, pin: string): Point {
@@ -309,7 +311,7 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
     const at = horizontal ? `${-Math.sign(x) * (pin.length > 2 ? 21 : 13)} -11`
       : `${x > 0 ? 12 : -12} ${Math.sign(y) * 13}`;
     designation = pinLabel(at, pin);
-  } else if (isTransformer(b.type) || b.type === 'TransmissionLine') {
+  } else if (isTransformer(b.type) || b.type === 'TransmissionLine' || (b.type === 'DCDCConverter' && pin !== 'heatPort')) {
     designation = pinLabel(`${-Math.sign(x) * 13} ${y > 0 ? 14 : -14}`, pin);
   } else if (b.type === 'ThreePhaseVoltageSource' || b.type === 'WyeConnectedLoad') {
     designation = pinLabel(`${-Math.sign(x) * 14} -12`, pin === 'abc' ? '~' : 'n');
@@ -351,7 +353,7 @@ const portSpacing = 21;
 const portGap = (b: Block) => b.type === 'TransmissionLine' ? 50
   : b.type === 'ThreePhaseTransmissionLine' ? 35 : b.type === 'IdealOpAmp' ? 44 : 24;
 const sidePins: Partial<Record<Kind, string>> = {
-  BatteryCell: 'heatPort',
+  BatteryCell: 'heatPort', DCDCConverter: 'heatPort',
   ResistorWithHeatTransfer: 'heatPort', DiodeWithHeat: 'heatPort', ZenerDiodeWithHeat: 'heatPort',
   MOSFET: 'G', PChannelMOSFET: 'G', NChannelJFET: 'G', PChannelJFET: 'G', IGBT: 'G', Thyristor: 'G', Comparator: 'ref',
   TLChamber: 'heatPort', TPChamber: 'heatPort', TPReceiverAccumulator: 'heatPort',
@@ -380,7 +382,7 @@ function labelPosition(b: Block, label: string, value: string) {
     const nameY = direction.y > 0 ? spacing + 23 : -spacing - 27;
     return { anchor: 'middle', dx: 0, nameY, valueY: nameY + 21 };
   }
-  if (caption) {
+  if (caption && !sidePins[b.type]) {
     if (caption === 'center') return { anchor: 'middle', dx: 0, nameY: -72, valueY: 82 };
     // Captions stay in the same column when two adjacent blocks face each other.
     return { anchor: 'start', dx: 72, nameY: -4, valueY: 18 };
@@ -397,9 +399,10 @@ function labelPosition(b: Block, label: string, value: string) {
   const reference = isReference(b.type);
   const sidePin = isSensor(b.type) ? 'ref' : sidePins[b.type];
   if (sidePin) {
-    // Keep captions opposite the third terminal as the component rotates.
+    // Keep captions opposite the extra terminal as the component rotates.
     const side = terminalDirection(b, sidePin);
-    const gap = b.type === 'CounterbalanceValve' ? 51 : b.type === 'Comparator' ? 42 : b.type === 'ZenerDiodeWithHeat' ? 40
+    const gap = b.type === 'DCDCConverter' ? 72
+      : b.type === 'CounterbalanceValve' ? 51 : b.type === 'Comparator' ? 42 : b.type === 'ZenerDiodeWithHeat' ? 40
       : b.type === 'TPReceiverAccumulator' ? 44 : b.type === 'GasCombustor' ? 35
       : isSensor(b.type) || b.type === 'Thyristor' || b.type === 'DiodeWithHeat' || (sidePin === 'heatPort' && isLiquid(b.type)) ? 34
       : b.type === 'IGBT' ? 30 : 26;
@@ -513,6 +516,7 @@ function blockShape(b: Block, selected: ReadonlySet<string> | null, mini: boolea
   const angle = symbolRotation(b.type, b.rotation);
   const vertical = angle % 180 !== 0;
   const [x, y, width, height] = isLiquid(b.type) && largeSymbolCaption(b.type, b.rotation) ? [-96, -96, 192, 192]
+    : b.type === 'DCDCConverter' && !vertical ? [-76, angle === 0 ? -76 : -110, 152, 186]
     : hasSplitFrame(b.type) ? (vertical ? [-86, -94, 172, 188] : [-66, -86, 132, 172])
     : hasCornerPins(b.type) ? (vertical ? [-76, -76, 152, 152] : [-76, -94, 152, 188])
     : sidePins[b.type] || isSensor(b.type) || hasHeatPort(b.type) ? [-76, -76, 152, 152]
@@ -920,7 +924,7 @@ export function bounds(diagram: Diagram) {
     const caption = largeSymbolCaption(block.type, block.rotation);
     if (caption) {
       // Include side captions and the first bend beyond the vertical leads.
-      if (caption === 'side' && isLiquid(block.type)) {
+      if (caption === 'side' && (isLiquid(block.type) || sidePins[block.type])) {
         const { dx } = labelPosition(block, block.name, '');
         if (dx < 0) left = Math.min(left, block.x + dx - 160 + margin / 2);
         else right = Math.max(right, block.x + dx + 160 - margin / 2);

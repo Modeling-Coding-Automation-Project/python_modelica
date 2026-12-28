@@ -233,6 +233,8 @@ def _physical_parts(diagram, meshes, probes=None):
         pins = part["pins"]
         if part["type"] == "GasCombustor":
             part["fuel_connected"] = terminals[pins["fuel"]] > 1
+        if part["type"] == "DCDCConverter" and terminals[pins["heatPort"]] == 1:
+            part["ambient_sink"] = True
         if part["type"] in FLUID_HEAT_PORTS:
             part["heat_connected"] = terminals[pins["heatPort"]] > 1
         elif part["type"] == "PropellerForce":

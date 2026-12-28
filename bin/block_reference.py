@@ -67,6 +67,7 @@ BOUNDS = {
     "NonlinearTransformer": "`Lsat ≤ L`",
     "TriangleGenerator": "`Vmin < Vmax`",
     "Comparator": "`Vns < Vps`、`Vns ≤ Vref ≤ Vps`",
+    "DCDCConverter": "`fixedLoss ≤ ratedPower × (1 / efficiency − 1)`",
     "Thyristor": "`vRef < VGT`、`VTM > 0.7 V`",
     "ZenerDiode": "補正電圧 `B = VZ + SZ (Tj − 298.15)` に対し `B > IZ × ZZ`、`IZ > Goff × B`",
     "TranslationalHardStop": "`lower < upper`",
@@ -180,7 +181,7 @@ def parameters(block):
         unit = p["unit"] or "—"
         if p["displayUnit"] != p["unit"]:
             unit += f"（入力は {p['displayUnit']}）"
-        if kind == "GasCompressor" and p["name"] == "efficiency":
+        if kind in ("GasCompressor", "DCDCConverter") and p["name"] == "efficiency":
             return ["`efficiency`", p["label"], unit, str(p["default"]), "0 より大きく 1 以下"]
         if p.get("validation") == "converterTable":
             rule = {"speedRatioTable": "0 から 1 までの厳密な昇順",
@@ -230,6 +231,8 @@ def parameters(block):
 
 
 def signal_label(kind, key, unit):
+    if kind == "DCDCConverter" and key in ("v1", "i1", "v2", "i2"):
+        return messages()["editor.controller.converter." + key]["ja"]
     if kind in gas.PORTS and key == "exitVelocity":
         return messages()["editor.controller.exitVelocity"]["ja"]
     if kind == "JetForce" and key in ("f", "thrust"):

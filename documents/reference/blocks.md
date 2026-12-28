@@ -41,6 +41,7 @@
 
 ### 半導体とコンバータ
 
+- [DC-DCコンバータ（DC-DC Converter）](blocks/Electrical/SemiconductorsAndConverters/DCDCConverter.md)
 - [ダイオード（Diode）](blocks/Electrical/SemiconductorsAndConverters/Diode.md)
 - [熱出力ダイオード（DiodewithHeat）](blocks/Electrical/SemiconductorsAndConverters/DiodeWithHeat.md)
 - [ツェナーダイオード（Zener Diode）](blocks/Electrical/SemiconductorsAndConverters/ZenerDiode.md)

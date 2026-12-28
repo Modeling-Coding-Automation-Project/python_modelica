@@ -105,7 +105,7 @@
 | 電気 → アナログ | 基本素子（Basic） | グラウンド、抵抗、キャパシタ、インダクタ、[非線形インダクタ](#磁化曲線を編集する)、[送電路](#送電路)、[変圧器](#変圧器で交流電圧を下げる)、[非線形変圧器](#磁化曲線を編集する)、熱出力抵抗、理想ダイオード、理想スイッチ、[理想オペアンプ](#理想オペアンプとコンパレータを使う) |
 | 電気 → アナログ | 電源（Sources） | 直流電圧源、交流電圧源、パルス生成器、[三角波生成器](#三角波をコンパレータに入力する)、直流電流源、交流電流源、[電池セル](../reference/blocks/Electrical/Analog/Sources/BatteryCell.md) |
 | 電気 → アナログ | 回路（Circuits） | [コンパレータ](#理想オペアンプとコンパレータを使う) |
-| 電気 | 半導体とコンバータ（Semiconductors and Converters） | ダイオード、熱出力ダイオード、[ツェナーダイオード](#ツェナーダイオードで電圧を安定させる)、熱出力ツェナーダイオード、MOSFET、熱出力MOSFET、[PチャネルMOSFET](../reference/blocks/Electrical/SemiconductorsAndConverters/PChannelMOSFET.md)、[NチャネルJFET](../reference/blocks/Electrical/SemiconductorsAndConverters/NChannelJFET.md)、[PチャネルJFET](../reference/blocks/Electrical/SemiconductorsAndConverters/PChannelJFET.md)、[IGBT](#igbt-で負荷電流を切り替える)、熱出力IGBT、[サイリスタ](#サイリスタによるac-dc変換)、熱出力サイリスタ |
+| 電気 | 半導体とコンバータ（Semiconductors and Converters） | [DC-DCコンバータ](../reference/blocks/Electrical/SemiconductorsAndConverters/DCDCConverter.md)、ダイオード、熱出力ダイオード、[ツェナーダイオード](#ツェナーダイオードで電圧を安定させる)、熱出力ツェナーダイオード、MOSFET、熱出力MOSFET、[PチャネルMOSFET](../reference/blocks/Electrical/SemiconductorsAndConverters/PChannelMOSFET.md)、[NチャネルJFET](../reference/blocks/Electrical/SemiconductorsAndConverters/NChannelJFET.md)、[PチャネルJFET](../reference/blocks/Electrical/SemiconductorsAndConverters/PChannelJFET.md)、[IGBT](#igbt-で負荷電流を切り替える)、熱出力IGBT、[サイリスタ](#サイリスタによるac-dc変換)、熱出力サイリスタ |
 | 電気 | サーボ機構（Servomechanisms） | [DCモータ（DC Motor）](#dcモータを回す)、[ステッピング モーター（Stepper Motor）](#ステッピング-モーターを回す) |
 | 三相交流 | 基本素子（Basic） | [三相接地、相順変換、相分離](#三相交流で-pmsm-を駆動する)、[Δ結線負荷、Y結線負荷、RLC回路](#三相交流の電源と負荷)、[送電路](#送電路) |
 | 三相交流 | 電源（Sources） | [三相交流電圧源](#三相交流の電源と負荷) |

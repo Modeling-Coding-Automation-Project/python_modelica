@@ -292,7 +292,7 @@
             "name": "DCDCout",
             "type": "Port",
             "x": 540,
-            "y": 350,
+            "y": 520,
             "rotation": 0,
             "parameters": {},
             "domain": "thermal"
@@ -373,7 +373,7 @@
                   "name": "HVp",
                   "type": "Port",
                   "x": 520,
-                  "y": 190,
+                  "y": 70,
                   "rotation": 0,
                   "parameters": {},
                   "domain": "electrical"
@@ -383,26 +383,29 @@
                   "name": "HVn",
                   "type": "Port",
                   "x": 520,
-                  "y": -70,
+                  "y": -130,
                   "rotation": 0,
                   "parameters": {},
                   "domain": "electrical"
                 },
                 {
-                  "id": "ppMInverter",
-                  "name": "Inverter",
-                  "type": "Transformer",
-                  "x": 250,
-                  "y": 130,
+                  "id": "ppMChopper",
+                  "name": "Chopper",
+                  "type": "DCDCConverter",
+                  "x": 270,
+                  "y": 10,
                   "rotation": 0,
                   "parameters": {
-                    "n": 1
+                    "Vout": 0,
+                    "ratedPower": 60000,
+                    "efficiency": 0.98,
+                    "fixedLoss": 0
                   },
                   "flipped": true,
                   "controller": {
                     "read": [],
                     "write": [
-                      "n"
+                      "Vout"
                     ]
                   }
                 },
@@ -505,59 +508,6 @@
                   "points": []
                 },
                 {
-                  "id": "ppMWire3",
-                  "from": {
-                    "block": "ppMHVp",
-                    "pin": "p"
-                  },
-                  "to": {
-                    "block": "ppMInverter",
-                    "pin": "p1"
-                  },
-                  "points": []
-                },
-                {
-                  "id": "ppMWire4",
-                  "from": {
-                    "block": "ppMInverter",
-                    "pin": "p1"
-                  },
-                  "to": {
-                    "block": "ppMInverter",
-                    "pin": "p2"
-                  },
-                  "points": [
-                    {
-                      "x": 390,
-                      "y": 190
-                    },
-                    {
-                      "x": 390,
-                      "y": 290
-                    },
-                    {
-                      "x": 110,
-                      "y": 290
-                    },
-                    {
-                      "x": 110,
-                      "y": 190
-                    }
-                  ]
-                },
-                {
-                  "id": "ppMWire5",
-                  "from": {
-                    "block": "ppMInverter",
-                    "pin": "n2"
-                  },
-                  "to": {
-                    "block": "ppMCopper",
-                    "pin": "p"
-                  },
-                  "points": []
-                },
-                {
                   "id": "ppMWire6",
                   "from": {
                     "block": "ppMCopper",
@@ -571,44 +521,6 @@
                     {
                       "x": -190,
                       "y": 70
-                    }
-                  ]
-                },
-                {
-                  "id": "ppMWire7",
-                  "from": {
-                    "block": "ppMHVn",
-                    "pin": "p"
-                  },
-                  "to": {
-                    "block": "ppMInverter",
-                    "pin": "n1"
-                  },
-                  "points": [
-                    {
-                      "x": 390,
-                      "y": -70
-                    },
-                    {
-                      "x": 390,
-                      "y": 70
-                    }
-                  ]
-                },
-                {
-                  "id": "ppMWire8",
-                  "from": {
-                    "block": "ppMHVn",
-                    "pin": "p"
-                  },
-                  "to": {
-                    "block": "ppMDrive",
-                    "pin": "n"
-                  },
-                  "points": [
-                    {
-                      "x": -190,
-                      "y": -70
                     }
                   ]
                 },
@@ -640,6 +552,110 @@
                       "y": 390
                     }
                   ]
+                },
+                {
+                  "id": "ppMWire3",
+                  "from": {
+                    "block": "ppMHVp",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "ppMChopper",
+                    "pin": "p1"
+                  },
+                  "points": []
+                },
+                {
+                  "id": "ppMWire4",
+                  "from": {
+                    "block": "ppMChopper",
+                    "pin": "p2"
+                  },
+                  "to": {
+                    "block": "ppMCopper",
+                    "pin": "p"
+                  },
+                  "points": []
+                },
+                {
+                  "id": "ppMWire5",
+                  "from": {
+                    "block": "ppMHVn",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "ppMChopper",
+                    "pin": "n1"
+                  },
+                  "points": [
+                    {
+                      "x": 410,
+                      "y": -130
+                    },
+                    {
+                      "x": 410,
+                      "y": -50
+                    }
+                  ]
+                },
+                {
+                  "id": "ppMWire7",
+                  "from": {
+                    "block": "ppMHVn",
+                    "pin": "p"
+                  },
+                  "to": {
+                    "block": "ppMDrive",
+                    "pin": "n"
+                  },
+                  "points": [
+                    {
+                      "x": -190,
+                      "y": -130
+                    }
+                  ]
+                },
+                {
+                  "id": "ppMWire8",
+                  "from": {
+                    "block": "ppMChopper",
+                    "pin": "n2"
+                  },
+                  "to": {
+                    "block": "ppMDrive",
+                    "pin": "n"
+                  },
+                  "points": [
+                    {
+                      "x": 130,
+                      "y": -50
+                    },
+                    {
+                      "x": 130,
+                      "y": -130
+                    },
+                    {
+                      "x": -190,
+                      "y": -130
+                    }
+                  ]
+                },
+                {
+                  "id": "ppMWire11",
+                  "from": {
+                    "block": "ppMChopper",
+                    "pin": "heatPort"
+                  },
+                  "to": {
+                    "block": "ppMHeat",
+                    "pin": "p"
+                  },
+                  "points": [
+                    {
+                      "x": 270,
+                      "y": 390
+                    }
+                  ]
                 }
               ]
             },
@@ -649,238 +665,17 @@
           {
             "id": "ppDCDC",
             "name": "DCDC",
-            "type": "Subsystem",
+            "type": "DCDCConverter",
             "x": -240,
             "y": 270,
             "rotation": 0,
-            "parameters": {},
-            "diagram": {
-              "version": 1,
-              "blocks": [
-                {
-                  "id": "ppCLVp",
-                  "name": "LVp",
-                  "type": "Port",
-                  "x": -490,
-                  "y": 60,
-                  "rotation": 180,
-                  "parameters": {},
-                  "domain": "electrical"
-                },
-                {
-                  "id": "ppCLVn",
-                  "name": "LVn",
-                  "type": "Port",
-                  "x": -490,
-                  "y": -60,
-                  "rotation": 180,
-                  "parameters": {},
-                  "domain": "electrical"
-                },
-                {
-                  "id": "ppCHeat",
-                  "name": "Heat",
-                  "type": "Port",
-                  "x": 430,
-                  "y": 280,
-                  "rotation": 0,
-                  "parameters": {},
-                  "domain": "thermal"
-                },
-                {
-                  "id": "ppCHVp",
-                  "name": "HVp",
-                  "type": "Port",
-                  "x": 430,
-                  "y": 60,
-                  "rotation": 0,
-                  "parameters": {},
-                  "domain": "electrical"
-                },
-                {
-                  "id": "ppCHVn",
-                  "name": "HVn",
-                  "type": "Port",
-                  "x": 430,
-                  "y": -60,
-                  "rotation": 0,
-                  "parameters": {},
-                  "domain": "electrical"
-                },
-                {
-                  "id": "ppCReduction",
-                  "name": "Reduction",
-                  "type": "Transformer",
-                  "x": 150,
-                  "y": 0,
-                  "rotation": 0,
-                  "parameters": {
-                    "n": 26
-                  },
-                  "flipped": true,
-                  "controller": {
-                    "read": [],
-                    "write": [
-                      "n"
-                    ]
-                  }
-                },
-                {
-                  "id": "ppCSwitchLoss",
-                  "name": "SwitchLoss",
-                  "type": "ResistorWithHeatTransfer",
-                  "x": -120,
-                  "y": 60,
-                  "rotation": 90,
-                  "parameters": {
-                    "R": 0.1,
-                    "tau": 0,
-                    "delaySteps": 0
-                  },
-                  "flipped": true,
-                  "controller": {
-                    "read": [],
-                    "write": [
-                      "R"
-                    ]
-                  }
-                },
-                {
-                  "id": "ppCConverter",
-                  "name": "Converter",
-                  "type": "ThermalMass",
-                  "x": -340,
-                  "y": 280,
-                  "rotation": 180,
-                  "parameters": {
-                    "m": 1,
-                    "c": 400
-                  },
-                  "initial": {
-                    "T": 313.15
-                  }
-                },
-                {
-                  "id": "ppCLVGround",
-                  "name": "LVGround",
-                  "type": "Ground",
-                  "x": -120,
-                  "y": -230,
-                  "rotation": 0,
-                  "parameters": {}
-                }
-              ],
-              "connections": [
-                {
-                  "id": "ppCWire1",
-                  "from": {
-                    "block": "ppCHVp",
-                    "pin": "p"
-                  },
-                  "to": {
-                    "block": "ppCReduction",
-                    "pin": "p1"
-                  },
-                  "points": []
-                },
-                {
-                  "id": "ppCWire2",
-                  "from": {
-                    "block": "ppCHVn",
-                    "pin": "p"
-                  },
-                  "to": {
-                    "block": "ppCReduction",
-                    "pin": "n1"
-                  },
-                  "points": []
-                },
-                {
-                  "id": "ppCWire3",
-                  "from": {
-                    "block": "ppCReduction",
-                    "pin": "p2"
-                  },
-                  "to": {
-                    "block": "ppCSwitchLoss",
-                    "pin": "p"
-                  },
-                  "points": []
-                },
-                {
-                  "id": "ppCWire4",
-                  "from": {
-                    "block": "ppCSwitchLoss",
-                    "pin": "n"
-                  },
-                  "to": {
-                    "block": "ppCLVp",
-                    "pin": "p"
-                  },
-                  "points": []
-                },
-                {
-                  "id": "ppCWire5",
-                  "from": {
-                    "block": "ppCReduction",
-                    "pin": "n2"
-                  },
-                  "to": {
-                    "block": "ppCLVn",
-                    "pin": "p"
-                  },
-                  "points": []
-                },
-                {
-                  "id": "ppCWire6",
-                  "from": {
-                    "block": "ppCLVGround",
-                    "pin": "p"
-                  },
-                  "to": {
-                    "block": "ppCLVn",
-                    "pin": "p"
-                  },
-                  "points": [
-                    {
-                      "x": -120,
-                      "y": -60
-                    }
-                  ]
-                },
-                {
-                  "id": "ppCWire7",
-                  "from": {
-                    "block": "ppCSwitchLoss",
-                    "pin": "heatPort"
-                  },
-                  "to": {
-                    "block": "ppCHeat",
-                    "pin": "p"
-                  },
-                  "points": [
-                    {
-                      "x": -120,
-                      "y": 280
-                    }
-                  ]
-                },
-                {
-                  "id": "ppCWire8",
-                  "from": {
-                    "block": "ppCConverter",
-                    "pin": "p"
-                  },
-                  "to": {
-                    "block": "ppCHeat",
-                    "pin": "p"
-                  },
-                  "points": []
-                }
-              ]
+            "parameters": {
+              "Vout": 12,
+              "ratedPower": 3000,
+              "efficiency": 0.8,
+              "fixedLoss": 1
             },
-            "width": 220,
-            "height": 240
+            "flipped": true
           },
           {
             "id": "ppAux",
@@ -1242,6 +1037,30 @@
             "y": -630,
             "rotation": 0,
             "parameters": {}
+          },
+          {
+            "id": "ppCConverter",
+            "name": "Housing",
+            "type": "ThermalMass",
+            "x": -610,
+            "y": 520,
+            "rotation": 180,
+            "parameters": {
+              "m": 1,
+              "c": 400
+            },
+            "initial": {
+              "T": 313.15
+            }
+          },
+          {
+            "id": "ppCLVGround",
+            "name": "LVGround",
+            "type": "Ground",
+            "x": -410,
+            "y": 90,
+            "rotation": 0,
+            "parameters": {}
           }
         ],
         "connections": [
@@ -1253,7 +1072,7 @@
             },
             "to": {
               "block": "ppDCDC",
-              "pin": "ppCLVp"
+              "pin": "p2"
             },
             "points": []
           },
@@ -1265,7 +1084,7 @@
             },
             "to": {
               "block": "ppDCDC",
-              "pin": "ppCLVn"
+              "pin": "n2"
             },
             "points": []
           },
@@ -1289,9 +1108,14 @@
             },
             "to": {
               "block": "ppDCDC",
-              "pin": "ppCHeat"
+              "pin": "heatPort"
             },
-            "points": []
+            "points": [
+              {
+                "x": -240,
+                "y": 520
+              }
+            ]
           },
           {
             "id": "ppWire5",
@@ -1321,7 +1145,7 @@
             "id": "ppWire7",
             "from": {
               "block": "ppDCDC",
-              "pin": "ppCHVp"
+              "pin": "p1"
             },
             "to": {
               "block": "HVp",
@@ -1330,7 +1154,7 @@
             "points": [
               {
                 "x": 110,
-                "y": 270
+                "y": 330
               }
             ]
           },
@@ -1397,7 +1221,7 @@
             "id": "ppWire11",
             "from": {
               "block": "ppDCDC",
-              "pin": "ppCHVn"
+              "pin": "n1"
             },
             "to": {
               "block": "HVn",
@@ -1406,7 +1230,7 @@
             "points": [
               {
                 "x": 0,
-                "y": 190
+                "y": 210
               }
             ]
           },
@@ -1487,6 +1311,35 @@
               {
                 "x": 0,
                 "y": -490
+              }
+            ]
+          },
+          {
+            "id": "ppWire16",
+            "from": {
+              "block": "ppCConverter",
+              "pin": "p"
+            },
+            "to": {
+              "block": "ConverterHeat",
+              "pin": "p"
+            },
+            "points": []
+          },
+          {
+            "id": "ppWire17",
+            "from": {
+              "block": "ppCLVGround",
+              "pin": "p"
+            },
+            "to": {
+              "block": "ppDCDC",
+              "pin": "n2"
+            },
+            "points": [
+              {
+                "x": -410,
+                "y": 210
               }
             ]
           }
@@ -3279,5 +3132,5 @@
       ]
     }
   ],
-  "controller_code": "from math import cos, exp, pi, sin, tanh\n\ndrive = components.Powertrain\nmotor = drive.Motor\naux = drive.Aux\ncooling = components.Cooling\nac = components.Refrigerant\ncabin = components.Cabin\n\ndef clamp(value):\n    return max(0., min(1., value))\n\ndef ramp(start, span):\n    # 半周期の余弦曲線とその時間微分。加減速の両端で加速度を 0 にする。\n    phase = pi*clamp((time - start)/span)\n    return .5*(1 - cos(phase)), .5*pi*sin(phase)/span\n\n# 車輪半径 0.334 m、減速比 9。転がり抵抗と空気抵抗をモータ軸へ換算する。\nlever = .334/9\nspeed = motor.Drive.w*lever\nrolling = 1611*9.80665*.007*tanh(speed/.5)\ndrag = .5*1.18*.23*2.13*speed*abs(speed)\nroad = lever*(rolling + drag)\ncomponents.Driveline.Road.tau0 = -road\n\n# 加速 → 130 km/h 巡航 → 回生減速 → 停車 → 充電\nup, accel = ramp(5, 65)\ndown, decel = ramp(185, 50)\nmaximum = 130/(3.6*lever)\ntarget = maximum*(up - down)\ntorque = road + (2.32 + .12)*maximum*(accel - decel)\n# 逆起電力、巻線の電圧降下、速度偏差から端子電圧を指令する。\n# 変圧器の一次・二次の差電圧を使い、力行・回生とも平均値で表す。\nvolts = .35*target + .12*torque/.35 + .15*(target - motor.Drive.w)\nbus = max(200., drive.Pack.v)\nduty = min(.97, clamp(volts/bus))\nmotor.Inverter.n = 1/(1 - duty)\ndrive.Charger.I = 120 if time >= 250 and drive.Pack.soc < .95 else 0\n\n# 乗員 2 人と日射による熱負荷。車室を 22 ℃ に保つよう風量と熱交換量を調節する。\ncabin.Solar.Q0 = 900*(1 - exp(-time/30))\nerror = cabin.Air.T - 295.15\nif time == 0:\n    self.trim = 0.\n    self.last = 0.\ndt = time - self.last\nself.last = time\ndemand = .4 + .20*error + self.trim\nair = clamp(demand)\nif demand == air or (demand - air)*error < 0:\n    self.trim += .012*dt*error\ncabin.Blower.massFlowRate = .21 + .12*air\nac.CabinHX.R = 1/(10 + 990*air)\n\n# 駆動系と電池の冷却液ループ。電池が 37 ℃ から 30 ℃ に近づくと冷却を絞る。\npack = clamp((drive.Pack.T - 303.15)/7)\ncooling.ChillerHX.R = 1/(1 + 170*pack)\npump1 = .4 + .6*clamp((motor.Stator.T - 315.15)/15)\npump2 = .3 + .7*pack\ncooling.Pump1.flowRate = pump1*20/60000\ncooling.Pump2.flowRate = pump2*20/60000\n\n# 低圧側 340 kPa、高圧側 1.75 MPa。蒸発器出口の過熱度を約 4 K にする。\n# 出口エンタルピーの偏差を 3 秒で戻す熱量を、蒸発器の吸熱量に加える。\nevap = ac.EvaporatorTank\ntarget_h = 405000\nheat = evap.Q_flow + .45*(evap.h - target_h)/3\nflow = max(.002, min(.105, heat/max(80000., target_h - ac.CondenserTank.h)))\nac.Compressor.massFlowRate = flow\nac.Expansion.opening = flow*1e7/(1.75e6 - 340000)\n# 圧縮仕事を電気入力から冷媒に渡す。比仕事は 50 kJ/kg と近似する。\nac.CompressorWork.R = bus**2/(flow*50000)\n\n# 凝縮器とラジエータに、ファンの送風と走行風が当たる。\nfan = min(1., .45 + 6*flow)\ncomponents.Fan.massFlowRate = .7 + .95*fan + .023*max(0., speed)\n# 12 V の補機。15 V に降圧した後、3 V 相当の内部降下を与える（効率約 80 %）。\naux.Pump1.I = 5*pump1\naux.Pump2.I = 5*pump2\naux.Fan.I = 20*fan\naux.Blower.I = 4 + 10*air\ndrive.DCDC.Reduction.n = bus/15\ndrive.DCDC.SwitchLoss.R = 3/(aux.Pump1.I + aux.Pump2.I + aux.Fan.I + aux.Blower.I)\n"
+  "controller_code": "from math import cos, exp, pi, sin, tanh\n\ndrive = components.Powertrain\nmotor = drive.Motor\naux = drive.Aux\ncooling = components.Cooling\nac = components.Refrigerant\ncabin = components.Cabin\n\ndef clamp(value):\n    return max(0., min(1., value))\n\ndef ramp(start, span):\n    # 半周期の余弦曲線とその時間微分。加減速の両端で加速度を 0 にする。\n    phase = pi*clamp((time - start)/span)\n    return .5*(1 - cos(phase)), .5*pi*sin(phase)/span\n\n# 車輪半径 0.334 m、減速比 9。転がり抵抗と空気抵抗をモータ軸へ換算する。\nlever = .334/9\nspeed = motor.Drive.w*lever\nrolling = 1611*9.80665*.007*tanh(speed/.5)\ndrag = .5*1.18*.23*2.13*speed*abs(speed)\nroad = lever*(rolling + drag)\ncomponents.Driveline.Road.tau0 = -road\n\n# 加速 → 130 km/h 巡航 → 回生減速 → 停車 → 充電\nup, accel = ramp(5, 65)\ndown, decel = ramp(185, 50)\nmaximum = 130/(3.6*lever)\ntarget = maximum*(up - down)\ntorque = road + (2.32 + .12)*maximum*(accel - decel)\n# 逆起電力、巻線の電圧降下、速度偏差から端子電圧を指令する。\n# 駆動用の双方向 DC-DC コンバータは力行・回生とも端子電圧で制御する。\nvolts = .35*target + .12*torque/.35 + .15*(target - motor.Drive.w)\nbus = max(200., drive.Pack.v)\nmotor.Chopper.Vout = max(0., min(.97*bus, volts))\ndrive.Charger.I = 120 if time >= 250 and drive.Pack.soc < .95 else 0\n\n# 乗員 2 人と日射による熱負荷。車室を 22 ℃ に保つよう風量と熱交換量を調節する。\ncabin.Solar.Q0 = 900*(1 - exp(-time/30))\nerror = cabin.Air.T - 295.15\nif time == 0:\n    self.trim = 0.\n    self.last = 0.\ndt = time - self.last\nself.last = time\ndemand = .4 + .20*error + self.trim\nair = clamp(demand)\nif demand == air or (demand - air)*error < 0:\n    self.trim += .012*dt*error\ncabin.Blower.massFlowRate = .21 + .12*air\nac.CabinHX.R = 1/(10 + 990*air)\n\n# 駆動系と電池の冷却液ループ。電池が 37 ℃ から 30 ℃ に近づくと冷却を絞る。\npack = clamp((drive.Pack.T - 303.15)/7)\ncooling.ChillerHX.R = 1/(1 + 170*pack)\npump1 = .4 + .6*clamp((motor.Stator.T - 315.15)/15)\npump2 = .3 + .7*pack\ncooling.Pump1.flowRate = pump1*20/60000\ncooling.Pump2.flowRate = pump2*20/60000\n\n# 低圧側 340 kPa、高圧側 1.75 MPa。蒸発器出口の過熱度を約 4 K にする。\n# 出口エンタルピーの偏差を 3 秒で戻す熱量を、蒸発器の吸熱量に加える。\nevap = ac.EvaporatorTank\ntarget_h = 405000\nheat = evap.Q_flow + .45*(evap.h - target_h)/3\nflow = max(.002, min(.105, heat/max(80000., target_h - ac.CondenserTank.h)))\nac.Compressor.massFlowRate = flow\nac.Expansion.opening = flow*1e7/(1.75e6 - 340000)\n# 圧縮仕事を電気入力から冷媒に渡す。比仕事は 50 kJ/kg と近似する。\nac.CompressorWork.R = bus**2/(flow*50000)\n\n# 凝縮器とラジエータに、ファンの送風と走行風が当たる。\nfan = min(1., .45 + 6*flow)\ncomponents.Fan.massFlowRate = .7 + .95*fan + .023*max(0., speed)\n# 補機用 DC-DC コンバータが 12 V を維持する。ここでは各補機の電流を指定する。\naux.Pump1.I = 5*pump1\naux.Pump2.I = 5*pump2\naux.Fan.I = 20*fan\naux.Blower.I = 4 + 10*air\n"
 }

@@ -581,7 +581,9 @@ def test_ev_thermal_management_loads_from_gas_and_preserves_controller(page, ser
     kinds = [block["type"] for block in physical_blocks(sample)]
     assert kinds.count("BatteryCell") == 1
     assert kinds.count("DCMotor") == 1
-    assert kinds.count("ResistorWithHeatTransfer") >= 2
+    assert kinds.count("DCDCConverter") == 2
+    assert "Transformer" not in kinds and "NonlinearTransformer" not in kinds
+    assert "ResistorWithHeatTransfer" in kinds
     assert {"GasChamber", "TLChamber", "TPChamber"} <= set(kinds)
 
 

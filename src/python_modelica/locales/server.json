@@ -1,4 +1,6 @@
 {
+  "server.dcRatedLoss": {"ja": "{name} の固定損失は定格出力 × (1 / 定格効率 − 1) 以下にしてください。", "en": "Set fixed losses of {name} to at most rated power × (1 / rated efficiency − 1)."},
+  "server.dcInput": {"ja": "DC-DCコンバータの入力電力が不足しているか、入力電圧が 1 V 未満です。電源と負荷を確認してください。", "en": "A DC-DC converter has insufficient input power or less than 1 V at its input. Check the source and load."},
   "server.gasNode": {"ja": "気体の各接続点にはリザーバ、チャンバー、燃焼室のいずれかを接続してください。直列の流路の間には気体チャンバーを接続できます。", "en": "Connect each gas junction to a reservoir, chamber or combustor. Add a gas chamber between series flow devices."},
   "server.gasIntakeLoop": {"ja": "吸気抵抗を迂回する配線や、圧力損失のない流路だけの閉路では流量を決定できません。吸気抵抗を流路に直列に接続してください。", "en": "Flow is indeterminate through a bypassed intake or a loop of ideal passages. Connect the intake in series with the flow path."},
   "server.gasConflict": {"ja": "気体の同じ接続点に複数の圧力境界または容積があります。間に絞りなどを追加してください。", "en": "Multiple gas pressures or volumes share one junction. Separate them with a flow device."},

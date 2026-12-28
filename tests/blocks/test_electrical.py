@@ -77,6 +77,7 @@ def test_library_order_types_and_units():
     ] + [
         ("Modelica.Electrical.SemiconductorsAndConverters." + kind, prefix)
         for kind, prefix in [
+            ("DCDCConverter", "DCDC"),
             ("Diode", "D"), ("DiodeWithHeat", "Dheat"),
             ("ZenerDiode", "ZD"), ("ZenerDiodeWithHeat", "ZDheat"),
             ("MOSFET", "Q"), ("MOSFETWithHeat", "Qheat"),
@@ -190,6 +191,7 @@ def test_library_order_types_and_units():
     assert units["Triangle"] == ["V", "V", "Hz"]
     assert units["Cell"] == ["A·h", "kg", "J/(kg·K)", "", "", "K", "V", "Ω", "Ω", "s"]
     assert units["OpAmp"] == [] and units["Cmp"] == ["V", "V", "V", "Ω", "V", "Hz"]
+    assert units["DCDC"] == ["V", "W", "", "W"]
     assert units["Motor"] == ["Ω", "H", "N·m/A", "kg·m²", "s", ""]
     assert units["Stepper"] == ["Ω", "H", "N·m/A", "kg·m²", "N·m·s/rad", "rad"]
     assert units["PMSM"] == ["", "Wb", "H", "H", "H", "Ω", "kg·m²", "N·m·s/rad", "rad"]
@@ -308,6 +310,7 @@ def test_one_port_branch_and_bends(diagram):
         "TriangleGenerator": {"Vmax": 5, "Vmin": 0, "f": 100},
         "IdealOpAmp": {},
         "Comparator": {"Vref": 0, "Vps": 15, "Vns": -15, "R": 1000, "Vin": 5, "f": 10},
+        "DCDCConverter": dict(Vout=12, ratedPower=3000, efficiency=.8, fixedLoss=1),
         "MOSFET": {"Vth": 2.5, "Ron": 0.01, "Goff": 1e-8},
         "IGBT": {"Vth": 6, "Goff": 1e-5},
         "Thyristor": {"VDRM": 100, "VRRM": 100, "VTM": 1.7, "IH": 6e-3, "ITM": 25,
@@ -467,6 +470,9 @@ def test_pin_domains_and_initial_defaults():
         elif prefix == "Tr":
             pins = dict.fromkeys(("p1", "n1", "p2", "n2", "ct"), "electrical")
             initial = dict(v1=0, i1=0, v2=0, i2=0, iCT=0)
+        elif prefix == "DCDC":
+            pins = dict.fromkeys(("p1", "n1", "p2", "n2"), "electrical")
+            initial = dict(v1=0, i1=0, v2=0, i2=0)
         elif prefix == "NL":
             pins = dict(p="electrical", n="electrical")
             initial = dict(v=0, i=0, flux=0, iMag=0)
@@ -608,7 +614,7 @@ def test_pin_domains_and_initial_defaults():
         else:
             pins = {"p": "electrical"} if prefix == "GND" else {"p": "electrical", "n": "electrical"}
             initial = {"v": 0, "i": 0}
-        if prefix in ("Rheat", "Dheat", "ZDheat", "Qheat", "IGBTheat", "Thheat"):
+        if prefix in ("Rheat", "DCDC", "Dheat", "ZDheat", "Qheat", "IGBTheat", "Thheat"):
             pins["heatPort"] = "thermal"
             initial.update(T=0, Q_flow=0)
         assert entry["pins"] == list(pins)
@@ -673,6 +679,16 @@ def test_pulse_duty_range_includes_endpoints(diagram, duty):
 def test_invalid_comparator_parameters(diagram, invalid):
     block = next(b for b in diagram["blocks"] if b["id"] == "Cmp")
     block["parameters"].update(invalid)
+    with pytest.raises(ValueError, match=block["name"]):
+        validate_diagram(diagram)
+
+
+@pytest.mark.parametrize("efficiency, rated_loss", [(.8, 500), (1, 0)])
+def test_converter_fixed_loss_cannot_exceed_rated_loss(diagram, efficiency, rated_loss):
+    block = next(b for b in diagram["blocks"] if b["id"] == "DCDC")
+    block["parameters"].update(Vout=0, ratedPower=2000, efficiency=efficiency, fixedLoss=rated_loss)
+    assert validate_diagram(diagram) == diagram
+    block["parameters"]["fixedLoss"] += .01
     with pytest.raises(ValueError, match=block["name"]):
         validate_diagram(diagram)
 
@@ -802,6 +818,7 @@ def test_invalid_three_phase_initials(diagram, block, initial):
 
 
 @pytest.mark.parametrize("prefix, pin", [
+    ("DCDC", "p1"), ("DCDC", "p2"),
     ("Rheat", "n"), ("Dheat", "p"), ("Qheat", "D"), ("IGBTheat", "C"), ("Thheat", "K"),
 ])
 def test_heat_port_connects_only_to_thermal_pins(diagram, prefix, pin):
@@ -898,6 +915,7 @@ def test_invalid_controller_period(diagram, period):
     ("NL", {"write": ["coreMode"]}), ("NTr", {"write": ["L2"]}),
     ("NTr", {"read": ["fieldTable"]}), ("NL", {"write": ["currentTable"]}),
     ("Tr", {"read": ["v"]}), ("Tr", {"write": ["iCT"]}),
+    ("DCDC", {"write": ["Q_flow"]}), ("DCDC", {"write": ["v2"]}),
     ("Rheat", {"write": ["delaySteps"]}), ("Rheat", {"write": ["Q_flow"]}),
     ("Motor", {"write": ["timeConstant"]}), ("Motor", {"write": ["delaySteps"]}),
     ("Cylinder", {"write": ["timeConstant"]}), ("Pump", {"write": ["delaySteps"]}),
@@ -1009,6 +1027,8 @@ def test_invalid_block(diagram, change):
 
 @pytest.mark.parametrize("prefix, key, value", [
     ("Tr", "n", 0), ("Tr", "n", -1), ("Tr", "n", True), ("Tr", "n", float("inf")),
+    ("DCDC", "Vout", -1), ("DCDC", "ratedPower", 0), ("DCDC", "fixedLoss", -1),
+    ("DCDC", "efficiency", 0), ("DCDC", "efficiency", 1.01),
     ("SW", "control", -1), ("SW", "control", 0.5), ("SW", "control", 2),
     ("SW", "control", True), ("SW", "Ron", -1e-6), ("SW", "Goff", -1e-6),
     ("Pulse", "V", -0.1), ("Pulse", "f", 0), ("Pulse", "f", -1),

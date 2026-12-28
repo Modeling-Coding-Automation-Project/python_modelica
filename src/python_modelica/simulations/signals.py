@@ -3,7 +3,7 @@
 from ..blocks import gas, liquid, magnetics, multibody, power, sensors, thermal_liquid, two_phase
 from ..blocks.electrical import (
     AC_MOTOR_MEASUREMENTS, AC_MOTOR_STATES, CHANNEL_SIGNALS, COMPONENTS, THREE_PHASE_ROUTING,
-    THYRISTOR_SIGNALS, TRANSFORMER_SIGNALS, VARIABLE_UNITS, electrical_model, write_parameter,
+    THYRISTOR_SIGNALS, TRANSFORMER_SIGNALS, TWO_PORT_SIGNALS, VARIABLE_UNITS, electrical_model, write_parameter,
 )
 
 
@@ -44,8 +44,8 @@ def _port_units(kind, domain):
             return CHANNEL_SIGNALS[kind]
         if kind == "Transformer":
             return TRANSFORMER_SIGNALS
-        if kind == "NonlinearTransformer":
-            return {key: unit for key, unit in TRANSFORMER_SIGNALS.items() if key != "iCT"}
+        if kind in ("NonlinearTransformer", "DCDCConverter"):
+            return TWO_PORT_SIGNALS
         if electrical_model(kind) == "Thyristor":
             return {"v": "V", "i": "A", "vGK": "V", "iGK": "A"}
     return VARIABLE_UNITS[domain]

@@ -19,6 +19,7 @@ from sympy.solvers.solveset import NonlinearError
 from ..blocks import battery, gas, power, sensors, thermal_liquid, torque_converter, two_phase
 from ..blocks import liquid as isothermal
 from ..blocks.brake_symbolic import brake_inputs, brake_laws, brake_reactions, hold_directions
+from ..blocks.dc_converter import dc_input
 from ..blocks.fluid_evaluation import vectorized
 from ..blocks.two_phase_flow import two_phase_functions
 from ..blocks.diode import ideal_diode_gap, ideal_diode_pair, zener_current
@@ -54,7 +55,7 @@ _ROOT = Path(__file__).resolve().parents[3]
 # Electrical losses have a continuous filter state upstream of the delay.
 _HEAT_OUTPUTS = {kind for kind, spec in COMPONENTS.items()
                  if "heatPort" in spec["pins"] and "electrical" in spec["pinDomains"].values()
-                 and kind != "BatteryCell"}
+                 and kind not in ("BatteryCell", "DCDCConverter")}
 
 
 class NonExplicitSystemError(ValueError):
@@ -326,6 +327,30 @@ def _switching_gaps(gaps, devices, solution, free):
     return arguments
 
 
+def _dc_balance(currents, solved):
+    """Close the constant-power feedback on each independent DC supply."""
+    # With the converters' currents held, their regulated outputs and the
+    # linear input circuit are known. Converters on one bus share a voltage.
+    buses = {}
+    for op, token in currents.items():
+        voltage, power = (arg.xreplace(currents).xreplace(solved) for arg in op.args[:2])
+        buses.setdefault(voltage, {})[token] = (op.func, power)
+    restore = {}
+    for voltage, loads in buses.items():
+        # V = Voc - sum(Rj * Ij), and Ij = Pj / V. Independent of the
+        # source model (e.g. a cell, a DC link capacitor or an ideal source).
+        try:
+            coefficients, rhs = sp.linear_eq_to_matrix([voltage], list(loads))
+        except NonlinearError as exc:
+            raise NonExplicitSystemError(tr("server.nonlinearConstraints")) from exc
+        drop = -sum(c * power for c, (_, power) in zip(coefficients, loads.values()))
+        for token, (func, power) in loads.items():
+            restore[token] = func(-rhs[0], power, drop)
+    if any(expr.has(*restore) for expr in restore.values()):
+        raise NonExplicitSystemError(tr("server.nonlinearConstraints"))
+    return {var: expr.xreplace(restore) for var, expr in solved.items()}
+
+
 def _isolate(residuals, unknowns, values, *, thermal=False):
     """Solve simultaneously for first derivatives and algebraic variables."""
     if not unknowns:
@@ -335,12 +360,21 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
 
     # Gate and gas storage derivatives depend on the instantaneous branch
     # solution. Neither feeds back until the integrator advances.
-    rates = {op: sp.Dummy(real=True) for row in residuals for op in row.atoms(sp.Function)
-             if op.func.__name__ in ("_ThyristorRate", "_GasRates")}
+    rates, currents = {}, {}
+    for row in residuals:
+        for op in row.atoms(sp.Function):
+            if op.func.__name__ in ("_ThyristorRate", "_GasRates"):
+                rates[op] = sp.Dummy(real=True)
+            elif op.func.__name__ == "_DCInput" and op.has(*unknowns):
+                currents[op] = sp.Dummy(real=True)
     if rates:
         solved = _isolate([row.xreplace(rates) for row in residuals], unknowns, values, thermal=thermal)
         restore = {token: op.xreplace(solved) for op, token in rates.items()}
         return {var: expr.xreplace(restore) for var, expr in solved.items()}
+
+    if currents:
+        held = [row.xreplace(currents) for row in residuals]
+        return _dc_balance(currents, _isolate(held, unknowns, values, thermal=thermal))
 
     # Replace each unknown diode exponential by q and retain its argument z.
     # The linear system then gives q = b - k*z and all other unknowns in z.
@@ -733,7 +767,7 @@ def _compile(equations, parameters, ports, motors, settings):
                 "_ZenerCurrent": zener_current,
                 "_ThyristorCurrent": thyristor_current, "_ThyristorGate": thyristor_gate,
                 "_ThyristorRate": thyristor_rate,
-                "_LimitedExp": _limited_exp, "_InverseExp": _inverse_exp,
+                "_LimitedExp": _limited_exp, "_InverseExp": _inverse_exp, "_DCInput": vectorized(dc_input),
                 "_IdealDiodeGap": ideal_diode_gap, "_IdealDiodePair": ideal_diode_pair,
                 "_RadiationTemperatures": radiation_temperatures, "_TemperatureAt": getitem}, "numpy"]
 
@@ -1082,6 +1116,7 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
         "_ClutchCapacity": "clutch_capacity", "_ClutchSpeed": "clutch_speed",
         "_TorqueConverter": "converter_lookup",
         "_BatteryProperty": "battery_coefficient",
+        "_DCInput": "dc_input",
         "_Pulse": "pulse_level",
         "_Triangle": "triangle_level",
         "_GasBranch": "gas_network.branch", "_GasRates": "gas_network.rates", "_GasFuel": "gas_network.fuel",
@@ -1286,7 +1321,7 @@ def _signal_domains(parameters, controller):
                 coupled.update(pins.values())
         # Even a sampled bridge needs to exchange its inputs every base tick.
         motor = kind == "DCMotor" or kind in AC_MOTOR_MEASUREMENTS
-        if kind == "BatteryCell" or (kind == "GasCombustor" and data._fuel_connected):
+        if kind in ("BatteryCell", "DCDCConverter") or (kind == "GasCombustor" and data._fuel_connected):
             coupled.update(pins.values())
         if kind in _HEAT_OUTPUTS or motor or kind in INTERFACES:
             bridges.update(signals)
@@ -1560,6 +1595,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         pulse_outputs="_Pulse" in output_pulses, comparator_input="_ComparatorInput" in output_pulses,
         triangle_outputs="_Triangle" in output_pulses,
         battery_cells=tuple(_battery_cells(model.parameters)),
+        dc_input="_DCInput" in functions,
         battery_tables=_battery_tables(model.parameters),
         converter_tables=_converter_tables(model.parameters),
         thyristor="_ThyristorRate" in functions, igbt="_IGBTCurrent" in functions,

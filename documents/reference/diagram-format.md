@@ -117,6 +117,7 @@
 | Δ結線負荷、Y結線負荷、三相の RLC回路 | 過渡解析の初期枝電流 `iLa`、`iLb`、`iLc` [A]、初期コンデンサ電圧 `vCa`、`vCb`、`vCc` [V]。省略時は 0 | `{"iLa": 1, "iLb": -1}` |
 | 三相交流電圧源、送電路 | 初期値なし | `{}` |
 | 変圧器 | 電圧 `v1`、`v2` [V] と電流 `i1`、`i2`、`iCT` [A] の一部または全部。いずれも回路の方程式から決まる | `{"iCT": 0}` |
+| DC-DCコンバータ | 入出力電圧 `v1`、`v2` [V]、電流 `i1`、`i2` [A]、熱端子温度 `T` [K]、放熱量 `Q_flow` [W]。いずれも回路の方程式から決まる | `{}` |
 | サイリスタ | 電圧 `v`、`vGK`、`vControl` [V] と電流 `i`、`iGK` [A] の一部または全部。内部制御電圧 `vControl` が状態変数 | `{"vControl": 0}` |
 | 熱部品 | 温度または温度差 `T` [K] と熱流量 `Q_flow` [W]。一部だけ指定可能。熱質量の初期温度は 0 K 以上 | `{"T": 298.15}` |
 | 熱出力付きの抵抗と半導体 | 電気側の初期値に加え `T`、`Q_flow` を指定可能。各項目を個別に省略でき、`Q_flow` はフィルタ出力の初期値 | `{"Q_flow": 0.2}` |
@@ -233,6 +234,7 @@
 
 | 部品 | `type` | パラメータと初期値 | 値の制約 |
 | --- | --- | --- | --- |
+| [DC-DCコンバータ](blocks/Electrical/SemiconductorsAndConverters/DCDCConverter.md) | `DCDCConverter` | Vout = 12 V、ratedPower = 3000 W、efficiency = 0.8、fixedLoss = 1 W | Vout ≥ 0、ratedPower > 0、0 < efficiency ≤ 1、0 ≤ fixedLoss ≤ ratedPower × (1 / efficiency − 1) |
 | ダイオード | `Diode` | Ids = 1e-6 A、Vt = 0.04 V、Maxexp = 15、R = 1e8 Ω | Ids ≥ 0、Vt・Maxexp・R は正 |
 | [ツェナーダイオード](physical-equations.md#ツェナーダイオード) | `ZenerDiode` | VZ = 15 V、IZ = 0.005 A、ZZ = 10 Ω、SZ = 0.013 V/K、Tj = 298.15 K、Goff = 3e-9 S、Vf = 0.7 V、Ron = 1 Ω | VZ・IZ・ZZ・Ron は正、Tj・Goff・Vf は 0 以上、SZ は正負とも指定可 |
 | MOSFET | `MOSFET` | Vth = 2.5 V、Ron = 0.01 Ω、Goff = 1e-8 S | Vth ≥ 0、Ron > 0、Goff ≥ 0 |

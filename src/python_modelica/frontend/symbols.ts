@@ -94,6 +94,7 @@ export function isThreePhasePower(type: Kind) {
 
 // Controller and waveform labels distinguish line-to-line voltages and line ends.
 export function signalLabel(type: Kind, key: string) {
+  if (type === 'DCDCConverter') return key === 'T' ? 'temperature' : key === 'Q_flow' ? 'heatFlow' : 'converter.' + key;
   if (type === 'FixedWingForce') return 'wing.' + key;
   if (isGasForce(type)) {
     if (key === 'f' || key === 'thrust') return 'jet.' + key;
@@ -138,7 +139,7 @@ export function isTransistor(type: Kind) {
 
 // These symbols use the same square footprint with horizontal leads at the corners.
 export function hasCornerPins(type: Kind) {
-  return isTransformer(type) || type === 'StepperMotor';
+  return isTransformer(type) || type === 'DCDCConverter' || type === 'StepperMotor';
 }
 
 // Large symbols keep both captions clear of the leads.
@@ -254,6 +255,9 @@ const symbols = {
   NonlinearInductor: inductor + 'M-22 19L22 -26H34',
   Transformer: transformer + 'M24 0H60',
   NonlinearTransformer: transformer + 'M-38 30L38 -30H48',
+  DCDCConverter: 'M-60 -60H-30V-32M60 -60H30V-32M-60 60H-30V32M60 60H30V32' +
+    'M-38 -32H38V32H-38ZM-38 32L38 -32' +
+    'M-29 -19H-5M-29 -12h5m4 0h6m4 0h5M5 12H29M5 19h5m4 0h6m4 0h5',
   TransmissionLine: 'M-60 -30H-18V-16' + 'a6 7 0 0 1 12 0'.repeat(3) +
     'V-30H60M-60 30H60M30 -30V-4M22 -4H38M22 4H38M30 4V30',
   Diode: diode,
@@ -381,6 +385,7 @@ export function shape(type: Kind, angle: number, { mini, parameters, flipped }: 
     return body + '<g fill="var(--wire)" stroke="none"><circle cx="-31" cy="-36" r="4"/><circle cx="31" cy="-36" r="4"/></g>';
   }
   if (hasHeatPort(type)) return body + `<path class="heat-lead" d="${heatDevices[type].lead}"/>`;
+  if (type === 'DCDCConverter') return body + '<path class="heat-lead" d="M0 -32V-60M-6 -43l6 -8 6 8"/>';
   if (type === 'BatteryCell') return body + '<path class="heat-lead" d="M0 18V60"/>';
   const powerMark = type === 'ThreePhaseTransmissionLine'
     ? (parameters?.model === 1 ? 'M-10 -14V14H12' : 'M-18 -12H18M-11 -12V14M11 -12V14')

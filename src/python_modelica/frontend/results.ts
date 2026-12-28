@@ -70,7 +70,7 @@ export const nameOf = (s: Signal) => s.block + '.' + s.quantity;
 export const withUnit = (label: string, unit: string) => unit ? label + ' [' + unit + ']' : label;
 export function hasNamedSignals(s: Signal) {
   return s.internal || isSensor(s.type) || isTransformer(s.type) || isTransistor(s.type) || baseDevice(s.type) === 'Thyristor'
-    || s.type === 'ContactForce' || s.type === 'FixedWingForce'
+    || s.type === 'ContactForce' || s.type === 'FixedWingForce' || s.type === 'DCDCConverter'
     || (!s.parameter && quantities[s.unit].domain === 'isothermalLiquid')
     || isGas(s.type) || isThermalLiquid(s.type) || isTwoPhaseFluid(s.type) || s.type === 'PropellerForce'
     || s.type === 'StepperMotor' || isThreePhaseMotor(s.type) || s.type === 'TransmissionLine' || isThreePhasePower(s.type);

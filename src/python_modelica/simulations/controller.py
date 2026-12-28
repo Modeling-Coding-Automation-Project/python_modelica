@@ -10,8 +10,8 @@ import numpy as np
 from ..blocks import liquid, magnetics
 from ..blocks.electrical import (
     HARD_STOPS, ZENER_LIMIT_KEYS, block_parameters, controller_body, electrical_model, physical_blocks, python_paths,
-    validate_clutch, validate_comparator_voltages, validate_gate_voltages, validate_parameter, validate_stop_bounds,
-    validate_voltage_limits, validate_zener, write_parameter,
+    validate_clutch, validate_comparator_voltages, validate_dc_losses, validate_gate_voltages, validate_parameter,
+    validate_stop_bounds, validate_voltage_limits, validate_zener, write_parameter,
 )
 from ..i18n import tr
 from .pulse import PulsePattern
@@ -84,6 +84,7 @@ class ControllerRuntime:
                            if kind == "TriangleGenerator" and key in ("Vmin", "Vmax")}
         self._comparators = {name for kind, name, key in targets
                              if kind == "Comparator" and key in ("Vns", "Vref", "Vps")}
+        self._dc_converters = {name for kind, name, key in targets if kind == "DCDCConverter" and key != "Vout"}
         self._thyristors = {name for kind, name, key in targets
                             if electrical_model(kind) == "Thyristor" and key in ("vRef", "VGT")}
         self._zeners = {name for kind, name, key in targets
@@ -151,6 +152,9 @@ class ControllerRuntime:
         for name in self._comparators:
             voltages = (f"{name}_{key}" for key in ("Vns", "Vref", "Vps"))
             validate_comparator_voltages(name, *(updates.get(k, getattr(simulator, k)) for k in voltages))
+        for name in self._dc_converters:
+            keys = (f"{name}_{key}" for key in ("ratedPower", "efficiency", "fixedLoss"))
+            validate_dc_losses(name, *(updates.get(k, getattr(simulator, k)) for k in keys))
         for name in self._zeners:
             members = (f"{name}_{key}" for key in ZENER_LIMIT_KEYS)
             validate_zener(name, *(updates.get(k, getattr(simulator, k)) for k in members))
