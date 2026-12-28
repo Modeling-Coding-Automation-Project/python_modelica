@@ -62,6 +62,9 @@ from src.python_modelica.blocks.two_phase_flow import two_phase_functions
 {% if thermal_liquid_args %}
 from src.python_modelica.blocks.thermal_liquid import ThermalLiquidNetwork
 {% endif %}
+{% if gas_args %}
+from src.python_modelica.blocks.gas import GasNetwork
+{% endif %}
 {% if liquid_pressures %}
 from src.python_modelica.blocks.liquid_flow import liquid_functions
 {% elif liquid %}
@@ -92,6 +95,9 @@ isothermal_liquid, liquid_flow, liquid_balance = liquid_functions({{ isothermal_
 {% endif %}
 {% if thermal_liquid_args %}
 thermal_liquid = ThermalLiquidNetwork{{ thermal_liquid_args }}
+{% endif %}
+{% if gas_args %}
+gas_network = GasNetwork{{ gas_args }}
 
 
 {% endif %}

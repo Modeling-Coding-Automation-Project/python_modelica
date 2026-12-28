@@ -23,10 +23,12 @@ t = sp.Symbol("t", real=True)
 {% set converters = mechanical | selectattr("type", "equalto", "TorqueConverter") | list %}
 {% set cells = electrical | selectattr("type", "equalto", "BatteryCell") | list %}
 {% set heaters = electrical | selectattr("pins.heatPort", "defined") | rejectattr("type", "equalto", "BatteryCell") | list %}
+{% set gases = parts | selectattr("domain", "equalto", "gas") | list %}
+{% set fuel_ports = gases | selectattr("fuel_connected", "defined") | selectattr("fuel_connected") | list %}
 {% set streams = parts | selectattr("domain", "equalto", "thermalLiquid") | list %}
 {% set two_phase = parts | selectattr("domain", "equalto", "twoPhaseFluid") | list %}
 {% set tanks = parts | selectattr("heat_connected", "defined") | list %}
-{% set fluid_bridges = (liquid + streams + two_phase) | selectattr("parameters.delaySteps", "defined") | list %}
+{% set fluid_bridges = (liquid + streams + two_phase + gases) | selectattr("parameters.delaySteps", "defined") | list %}
 {% set pulses = parts | selectattr("type", "equalto", "PulseGenerator") | list %}
 {% set triangles = parts | selectattr("type", "equalto", "TriangleGenerator") | list %}
 {% set comparators = parts | selectattr("type", "equalto", "Comparator") | list %}
@@ -322,6 +324,9 @@ class _LiquidFlow(sp.Function):
 {% if two_phase %}
 {% include "two_phase_network.py.jinja" %}
 {% endif %}
+{% if gases %}
+{% include "gas_network.py.jinja" %}
+{% endif %}
 {% for part in parts %}
 
 
@@ -332,6 +337,9 @@ class {{ part.parameter_class }}:
 {% endif %}
 {% if part.heat_connected is defined %}
     _heat_connected = {{ part.heat_connected }}
+{% endif %}
+{% if part.fuel_connected is defined %}
+    _fuel_connected = {{ part.fuel_connected }}
 {% endif %}
 {% if part.domain in ("electrical", "threePhase") %}
     _electrical_nodes = ({% for node in part.pins.values() if nodes[node] == "electrical" and node not in grounded %}{{ node }}, {% endfor %})
@@ -379,7 +387,9 @@ class {{ part.class_name }}:
     {{ key }} = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
 {% endfor %}
 {% for pin in part.fluid_ports %}
-{% if part.domain == "twoPhaseFluid" %}
+{% if part.domain == "gas" %}
+    {{ pin }} = _GasPort(p{{ pin }}, T{{ pin }}, m{{ pin }}, H{{ pin }}, {{ part.pins[pin] }})
+{% elif part.domain == "twoPhaseFluid" %}
     {{ pin }} = _TwoPhasePort(p{{ pin }}, u{{ pin }}, m{{ pin }}, H{{ pin }}, T{{ pin }}, x{{ pin }}, {{ part.pins[pin] }})
 {% else %}
     {{ pin }} = _ThermalLiquidPort(p{{ pin }}, q{{ pin }}, T{{ pin }}, H{{ pin }}, {{ part.pins[pin] }})
@@ -519,7 +529,7 @@ class {{ part.class_name }}:
     pins = ({{ part.pins | join(", ") }}{{ "," if part.pins | length == 1 }})
 {% endif %}
 
-{% if part.domain not in ("multibody", "thermalLiquid", "twoPhaseFluid") and part.type not in power_measurements and part.liquid_ports is not defined %}
+{% if part.domain not in ("gas", "multibody", "thermalLiquid", "twoPhaseFluid") and part.type not in power_measurements and part.liquid_ports is not defined %}
     def law(self):
 {% if part.domain in ("translational", "rotational") %}
 {% include "mechanical_law.py.jinja" %}
@@ -777,6 +787,9 @@ def _simplify(expr):
 {% if two_phase %}
     branches.update(expr.atoms(_TPAt))
 {% endif %}
+{% if gases %}
+    branches.update(expr.atoms(_GasAt))
+{% endif %}
 {% if liquid %}
     # Preserve stroke limits and seal friction as single terms. Simplifying
     # their combination can expand the end stops into many sign cases.
@@ -819,7 +832,7 @@ def _reduce(pairs, variables, states):
             if rest.has(var):
                 continue
             # Prefer simple substitutions to copying a diode law or a derivative.
-            nonlinear = rest.has(sp.Piecewise, sp.Min{% if cells %}, _BatteryProperty{% endif %}{% if two_phase %}, _TPAt{% endif %}{% if thyristors or zeners or fets %}, _SemiconductorLaw{% endif %})
+            nonlinear = rest.has(sp.Piecewise, sp.Min{% if cells %}, _BatteryProperty{% endif %}{% if two_phase %}, _TPAt{% endif %}{% if gases %}, _GasAt{% endif %}{% if thyristors or zeners or fets %}, _SemiconductorLaw{% endif %})
             differential = rest.has(sp.Derivative)
             # Do not turn a resistor current into a state by differentiating
             # it in place of a capacitor voltage.
@@ -906,6 +919,10 @@ class DiagramToSympyPhysical:
 {% for probe in sensors if probe.error is defined %}
         raise ValueError({{ probe.error }})
 {% endfor %}
+{% if fuel_ports and not streams %}
+        # Fuel ports tied to each other would impose two liquid pressures.
+        raise ValueError({{ pressure_conflict }})
+{% endif %}
 {% if heat_conflict %}
         raise ValueError({{ heat_conflict }})
 {% endif %}
@@ -928,7 +945,7 @@ class DiagramToSympyPhysical:
 {% else %}
         flows = {}
         laws = []
-{% if liquid or streams or two_phase %}
+{% if liquid or streams or two_phase or gases %}
 {% if fluid_bridges %}
         # Leave instantaneous paths intact for symbolic elimination.
         sampled_fluids = {
@@ -953,7 +970,14 @@ class DiagramToSympyPhysical:
 {% endif %}
 {% endif %}
 {% if streams %}
+{% for part in fuel_ports %}
+        _fuel{{ loop.index }} = self.components.{{ part.path }}
+{% endfor %}
         stream_dae, stream_outputs, stream_laws, stream_efforts = _thermal_liquid_network([
+{% for part in fuel_ports %}
+            _FuelBoundary(_ThermalLiquidPort(_fuel{{ loop.index }}.pfuel, _fuel{{ loop.index }}.qfuel, _fuel{{ loop.index }}.Tfuel,
+                                             _fuel{{ loop.index }}.Hfuel, {{ part.pins.fuel }}), _fuel{{ loop.index }}.P - 101325),
+{% endfor %}
 {% for part in streams %}
             self.components.{{ part.path }},
 {% endfor %}
@@ -971,6 +995,19 @@ class DiagramToSympyPhysical:
         stream_efforts.update(phase_efforts)
 {% else %}
         stream_efforts = phase_efforts
+{% endif %}
+{% endif %}
+{% if gases %}
+        gas_laws, gas_outputs, gas_efforts = _gas_network([
+{% for part in gases %}
+            self.components.{{ part.path }},
+{% endfor %}
+        ], transmit, {% if fuel_ports and streams %}{eq.lhs: eq.rhs for eq in stream_outputs}{% else %}{}{% endif %})
+        laws.extend(gas_laws)
+{% if streams or two_phase %}
+        stream_efforts.update(gas_efforts)
+{% else %}
+        stream_efforts = gas_efforts
 {% endif %}
 {% endif %}
 {% for part in tanks %}
@@ -997,10 +1034,10 @@ class DiagramToSympyPhysical:
         speeds = {}
 {% endif %}
         for block in self.blocks.values():
-{% if liquid or streams or two_phase %}
+{% if liquid or streams or two_phase or gases %}
             if hasattr(block, "law"):
                 left, right = block.law()
-{% if streams or two_phase %}
+{% if streams or two_phase or gases %}
             elif hasattr(block, "fluid_ports") and hasattr(block, "motion"):
                 left = block.p.flow
                 right = stream_efforts[left]
@@ -1201,6 +1238,9 @@ class DiagramToSympyPhysical:
         dae, auxiliary = _reduce(pairs, variables, states)
 {% if two_phase %}
         auxiliary += phase_outputs
+{% endif %}
+{% if gases %}
+        auxiliary += gas_outputs
 {% endif %}
 {% if streams %}
         dae += stream_dae

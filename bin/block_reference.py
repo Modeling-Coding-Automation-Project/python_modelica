@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ["PYTHON_MODELICA_LANG"] = "ja"
 
-from src.python_modelica.blocks import liquid, multibody, power, sensors
+from src.python_modelica.blocks import gas, liquid, multibody, power, sensors
 from src.python_modelica.blocks.electrical import (
     AC_MOTOR_STATES, CATALOG, FLUID_TRANSFERS, PORT, SUBSYSTEM, electrical_model,
 )
@@ -30,6 +30,7 @@ CATEGORIES = {
     ("Mechanics", "Sources"): "MechanicalSources",
     ("MultiBody", "Sources"): "MechanicalSources",
     ("IsothermalLiquid", "Sources"): "LiquidSources",
+    ("Gas", "Sources"): "LiquidSources",
     ("ThermalLiquid", "Sources"): "LiquidSources",
     ("TwoPhaseFluid", "Sources"): "LiquidSources",
 }
@@ -43,6 +44,7 @@ DOMAINS = {
     "rotational": ("回転運動", "角度 [rad]、角速度 [rad/s]", "トルク [N·m]"),
     "multibody": ("マルチボディ", "位置 [m]、姿勢（単位クオータニオン）", "力 [N]、トルク [N·m] の各3成分"),
     "isothermalLiquid": ("等温液体", "ゲージ圧 [Pa]", "体積流量 [m³/s]"),
+    "gas": ("気体", "絶対圧 [Pa]", "質量流量 [kg/s]、エンタルピー流量 [W]"),
     "thermalLiquid": ("熱液体", "ゲージ圧 [Pa]", "体積流量 [m³/s]、エンタルピー流量 [W]"),
     "twoPhaseFluid": ("二相流体", "絶対圧 [Pa]、比内部エネルギー [J/kg]", "質量流量 [kg/s]、エネルギー流量 [W]"),
 }
@@ -73,6 +75,7 @@ BOUNDS = {
     **{kind: f"`{lo} < {hi}`" for kind, (lo, hi) in liquid.BOUNDS.items()},
 }
 INITIAL_LIMITS = {
+    **{kind: "絶対圧力 `P` は正、温度 `T` は混合気体の物性表の範囲内で指定します。" for kind in gas.STORAGE},
     "TPChamber": "比エンタルピー `h` は 0 以上です。",
     "TPReceiverAccumulator": "質量 `M` は正、全内部エネルギー `U` は 0 以上です。",
     "TLChamber": "絶対温度 `T` は 0 K 以上です。",
@@ -112,6 +115,12 @@ def ports(block):
         result.append("直接つないだフレームの位置と姿勢は一致し、同じ座標系に換算した力とトルクは接続点で釣り合います。")
     if "isothermalLiquid" in groups:
         result.append("接続点で圧力は等しく、体積流量の和は 0 です。各端子で部品へ流れ込む向きを正とします。")
+    if "gas" in groups:
+        result.append("気体の接続点にはリザーバー、気体チャンバー、燃焼室のいずれかの端子を1つ接続し、絶対圧力を共有します。"
+                      "ブロックへの流入を正として、質量流量とエンタルピー流量の和はそれぞれ 0 です。"
+                      "流路の温度は流れが運ぶ比エンタルピーから決まります。")
+        result.append("[混合気体の物性設定](../../../../guides/gas.md)で指定した3成分の質量分率、比気体定数、"
+                      "温度に応じた定圧比熱をプロジェクト全体で共有します。")
     if "thermalLiquid" in groups:
         result.append("接続点ごとに圧力を共有し、流入を正として体積流量とエンタルピー流量の各総和を 0 とします。"
                       "温度は流れの向きで決まります。合流時は単位体積あたりの顕熱を体積流量で加重平均し、混合温度に換算します。")
@@ -167,6 +176,8 @@ def parameters(block):
         unit = p["unit"] or "—"
         if p["displayUnit"] != p["unit"]:
             unit += f"（入力は {p['displayUnit']}）"
+        if kind == "GasCompressor" and p["name"] == "efficiency":
+            return ["`efficiency`", p["label"], unit, str(p["default"]), "0 より大きく 1 以下"]
         if p.get("validation") == "converterTable":
             rule = {"speedRatioTable": "0 から 1 までの厳密な昇順",
                     "torqueRatioTable": "1 以上、末尾は 1"}.get(p["name"], "0 以上、末尾は 0")
@@ -215,6 +226,8 @@ def parameters(block):
 
 
 def signal_label(kind, key, unit):
+    if kind in gas.PORTS and key == "exitVelocity":
+        return messages()["editor.controller.exitVelocity"]["ja"]
     if kind == "FixedWingForce":
         return messages()["editor.controller.wing." + key]["ja"]
     if kind == "FrictionClutch" and key in ("S", "M"):
@@ -255,7 +268,7 @@ def signal_label(kind, key, unit):
         key = "line_" + key
     if kind == "DeltaConnectedLoad" and key in ("va", "vb", "vc"):
         key = "delta_" + key
-    if kind.startswith("TP") and key in ("pA", "pB"):
+    if (kind.startswith("TP") or kind in gas.PORTS) and key in ("pA", "pB"):
         key = "absolute_" + key
     return messages()["editor.controller." + key]["ja"]
 

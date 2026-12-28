@@ -1,0 +1,120 @@
+
+
+@dataclass(frozen=True)
+class _GasPort:
+    p: sp.Expr
+    T: sp.Expr
+    m: sp.Expr
+    H: sp.Expr
+    node: int
+
+
+class _GasBranch(sp.Function):
+    """Flow, advected energy and device outputs at one integrator stage."""
+
+
+class _GasRates(sp.Function):
+    """Control-volume pressure and temperature derivatives."""
+
+
+class _GasFuel(sp.Function):
+    """Liquid fuel mass and sensible heat rates."""
+
+
+class _GasAt(sp.Function):
+    def _numpycode(self, printer):
+        return f"{printer._print(self.args[0])}[{self.args[1]}]"
+{% if fuel_ports and streams %}
+
+
+@dataclass(frozen=True)
+class _FuelBoundary:
+    """An absorbing reservoir at the instantaneous combustor backpressure."""
+    A: _ThermalLiquidPort
+    pressure: sp.Expr
+    temperature = 293.15
+    _kind = "TLReservoir"
+
+    @property
+    def fluid_ports(self):
+        return (self.A,)
+{% endif %}
+
+
+def _gas_network(blocks, transmit, liquid_outputs):
+    # A reservoir or a finite volume sets the pressure at each gas junction.
+    # Several parallel branches can share a port. Keep each port's own balance.
+    states, mass, energy = {}, {}, {}
+    outputs, laws, efforts = {}, [], {}
+    for block in blocks:
+        if block._kind == "GasReservoir":
+            state = block.pressure, block.temperature
+        elif hasattr(block, "V"):
+            state = block.P, block.T
+        else:
+            continue
+        for port in block.fluid_ports:
+            if port.node in states:
+                raise ValueError({{ gas_conflict }})
+            states[port.node] = state
+            mass[port.node] = energy[port.node] = sp.S.Zero
+
+    for block in blocks:
+        kind = block._kind
+        if kind == "GasReservoir" or hasattr(block, "V"):
+            continue
+        a, b = block.fluid_ports
+        if a.node not in states or b.node not in states:
+            raise ValueError({{ gas_node_error }})
+        pa, ta = states[a.node]
+        pb, tb = states[b.node]
+        if kind == "GasMassFlowSource":
+            args = 1, block.massFlowRate
+        elif kind == "GasOrifice":
+            args = 2, block.area*block.opening
+        elif kind == "GasNozzle":
+            args = 3, block.area
+        elif kind == "GasCompressor":
+            args = 4, block.massFlowRate, block.motion[1], block.nominalSpeed, block.efficiency
+        elif kind == "GasTurbine":
+            args = 5, block.area, block.motion[1], block.nominalSpeed, block.efficiency
+        op = _GasBranch(args[0], pa, ta, pb, tb, *args[1:])
+        m, tin, tout, ha, hb = (_GasAt(op, i) for i in range(5))
+        for port, p, temp, flow, heat in ((a, pa, tin, m, ha), (b, pb, tout, -m, hb)):
+            mass[port.node] -= flow
+            energy[port.node] -= heat
+            outputs.update({port.p: p, port.T: temp, port.m: flow, port.H: heat})
+        if kind == "GasNozzle":
+            for i, key in enumerate((block.thrust, block.exitVelocity, block.exitPressure, block.exitTemperature), 5):
+                outputs[key] = _GasAt(op, i)
+        elif hasattr(block, "motion"):
+            outputs[block.power] = _GasAt(op, 5)
+            efforts[block.p.flow] = transmit(block, _GasAt(op, 6))
+
+    for block in blocks:
+        if block._kind != "GasReservoir" and not hasattr(block, "V"):
+            continue
+        dm = de = sp.S.Zero
+        for port in block.fluid_ports:
+            p, temp = states[port.node]
+            m, heat = mass[port.node], energy[port.node]
+            outputs.update({port.p: p, port.T: temp, port.m: m, port.H: heat})
+            dm += m
+            de += heat
+        if block._kind == "GasReservoir":
+            continue
+        if block._kind == "GasCombustor":
+            if block.qfuel in liquid_outputs:
+                inlet = _GasFuel(liquid_outputs[block.qfuel], liquid_outputs[block.Tfuel])
+                fuel, sensible = _GasAt(inlet, 0), _GasAt(inlet, 1)
+            else:
+                fuel, sensible = block.fuelFlow, sp.S.Zero
+                outputs.update({block.qfuel: sp.S.Zero, block.Hfuel: sp.S.Zero,
+                                block.Tfuel: sp.Float(293.15), block.pfuel: block.P-101325})
+            heat = fuel*block.heatingValue*block.efficiency
+            outputs.update({block.fuelRate: fuel, block.heatRate: heat})
+            dm += fuel
+            de += heat + sensible
+        rates = _GasRates(block.P, block.T, block.V, dm, de)
+        laws.extend(((sp.diff(block.P, t), _GasAt(rates, 0)), (sp.diff(block.T, t), _GasAt(rates, 1))))
+    return laws, [sp.Eq(k, v, evaluate=False) for k, v in outputs.items()], efforts

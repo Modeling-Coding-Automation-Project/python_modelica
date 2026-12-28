@@ -150,6 +150,13 @@ def test_library_order_types_and_units():
     ] + [
         ("Modelica.IsothermalLiquid.Sensors.IsothermalLiquidSensor", "ILS"),
     ] + [
+        ("Modelica.Gas." + path, prefix) for path, prefix in [
+            ("Sources.GasReservoir", "GRes"), ("Sources.GasMassFlowSource", "GFlow"),
+            ("Basic.GasOrifice", "GOrifice"), ("Volumes.GasChamber", "GTank"),
+            ("Turbomachinery.GasCompressor", "GComp"), ("Turbomachinery.GasTurbine", "GTurb"),
+            ("Combustion.GasCombustor", "Burner"), ("Nozzles.GasNozzle", "GNozzle"),
+        ]
+    ] + [
         ("Modelica.ThermalLiquid." + path, prefix) for path, prefix in [
             ("Sources.TLReservoir", "TLRes"), ("Sources.TLFlowSource", "TLFlow"),
             ("Sources.TLPump", "TLPump"), ("Basic.TLResistance", "TLR"),
@@ -232,6 +239,11 @@ def test_library_order_types_and_units():
     assert units["TPR"] == ["Pa·s/kg"] and units["TPValve"] == ["Pa·s/kg", ""]
     assert units["Turbine"] == ["Pa·s/kg", "", "rad/s", "s", ""]
     assert units["TPTank"] == ["kg", "s", ""] and units["TPRec"] == ["m³", "s", ""]
+    assert units["GRes"] == ["Pa", "K"] and units["GFlow"] == ["kg/s"]
+    assert units["GOrifice"] == ["m²", ""] and units["GTank"] == ["m³"]
+    assert units["GComp"] == ["kg/s", "rad/s", "", "s", ""]
+    assert units["GTurb"] == ["m²", "rad/s", "", "s", ""]
+    assert units["Burner"] == ["m³", "kg/s", "J/kg", ""] and units["GNozzle"] == ["m²"]
     assert units["TLRes"] == ["Pa", "K"]
     assert units["TLFlow"] == ["m³/s"] and units["TLPump"] == ["Pa"]
     assert units["TLR"] == ["Pa·s/m³"] and units["TLValve"] == ["Pa·s/m³", ""]
@@ -254,6 +266,8 @@ def test_library_order_types_and_units():
         ("FixedRotation", "angle", "deg"),
         ("MechanicalPumpLosses", "wSmall", "deg/s"),
         ("HydraulicDiscBrake", "wSmall", "deg/s"),
+        ("GasCompressor", "nominalSpeed", "deg/s"),
+        ("GasTurbine", "nominalSpeed", "deg/s"),
         ("TPTurbine", "nominalSpeed", "deg/s"),
     ]
 
@@ -381,6 +395,14 @@ def test_one_port_branch_and_bends(diagram):
                  "red": 53, "green": 128, "blue": 218},
         "Fixed": {},
         **liquid_defaults(),
+        "GasReservoir": dict(pressure=101325, temperature=293.15),
+        "GasMassFlowSource": dict(massFlowRate=.01),
+        "GasOrifice": dict(area=.001, opening=1),
+        "GasChamber": dict(V=.1),
+        "GasCompressor": dict(massFlowRate=.1, nominalSpeed=1000, efficiency=.84, timeConstant=0, delaySteps=0),
+        "GasTurbine": dict(area=.001, nominalSpeed=1000, efficiency=.9, timeConstant=0, delaySteps=0),
+        "GasCombustor": dict(V=.1, fuelFlow=0, heatingValue=43e6, efficiency=.98),
+        "GasNozzle": dict(area=.001),
         "TLReservoir": dict(pressure=1e5, temperature=293.15),
         "TLFlowSource": dict(flowRate=1e-4),
         "TLPump": dict(pressureRise=1e5),
@@ -546,6 +568,16 @@ def test_pin_domains_and_initial_defaults():
                 pins["heatPort"] = "thermal"
             initial = {"TPRec": {"M": 1, "U": 430000}, "TPTank": {"h": 83600}}.get(prefix, {})
             if prefix == "Turbine":
+                pins.update(p="rotational", n="rotational")
+                initial = dict(phi=0, w=0, tau=0)
+        elif entry["modelicaClass"].startswith("Modelica.Gas."):
+            pins = {"A": "gas"}
+            if prefix != "GRes":
+                pins["B"] = "gas"
+            initial = dict(P=101325., T=293.15) if prefix in ("Burner", "GTank") else {}
+            if prefix == "Burner":
+                pins["fuel"] = "thermalLiquid"
+            if prefix in ("GComp", "GTurb"):
                 pins.update(p="rotational", n="rotational")
                 initial = dict(phi=0, w=0, tau=0)
         elif entry["modelicaClass"].startswith("Modelica.ThermalLiquid."):

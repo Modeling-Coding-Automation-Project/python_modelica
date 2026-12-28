@@ -1,11 +1,11 @@
 import { t } from './i18n.js';
 import type { Domain } from './model.js';
 import {
-  auxiliaryLeads, hasCrossPins, hasRotaryShaft, isCylinder, isLiquid, isThermalLiquid, isTwoPhaseFluid,
+  auxiliaryLeads, hasCrossPins, hasRotaryShaft, isCylinder, isGas, isLiquid, isThermalLiquid, isTwoPhaseFluid,
   liquidSymbols, liquidViewBox, pressureMark,
 } from './liquid-symbols.js';
 
-export { isLiquid, isThermalLiquid, isTwoPhaseFluid, liquidDomain } from './liquid-symbols.js';
+export { isGas, isLiquid, isThermalLiquid, isTwoPhaseFluid, liquidDomain } from './liquid-symbols.js';
 export type Kind = keyof typeof symbols | keyof typeof heatDevices | keyof typeof sensorDomains;
 
 // Result files contain the block type and units, but no port catalog. A
@@ -47,6 +47,7 @@ export function fluidTransferHint(type: Kind) {
   if (type === 'TLMechanicalValve') return 'editor.hint.fluidValve';
   if (isCylinder(type)) return 'editor.hint.fluidForce';
   if (type === 'TPTurbine') return 'editor.hint.turbineTorque';
+  if (type === 'GasCompressor' || type === 'GasTurbine') return 'editor.hint.gasTorque';
   if (type === 'HydraulicDiscBrake') return 'editor.hint.fluidBrake';
   if (hasRotaryShaft(type)) return 'editor.hint.fluidTorque';
   return '';
@@ -57,6 +58,7 @@ export function parameterKey(type: Kind, name: string) {
     return 'editor.parameter.FluidTransfer.' + name;
   }
   if (isTwoPhaseFluid(type)) return 'editor.parameter.TwoPhaseFluid.' + name;
+  if (isGas(type)) return 'editor.parameter.Gas.' + name;
   if (isThermalLiquid(type)) return 'editor.parameter.ThermalLiquid.' + name;
   if (isLiquid(type)) return 'editor.parameter.IsothermalLiquid.' + name;
   const source = hasHeatPort(type) && (name === 'tau' || name === 'delaySteps')
@@ -102,8 +104,10 @@ export function signalLabel(type: Kind, key: string) {
   if (type === 'NonlinearInductor' && key === 'iMag') return 'windingCurrent';
   if (type === 'FrictionClutch' && key === 'S') return 'slipSpeed';
   if (type === 'FrictionClutch' && key === 'M') return 'clutchState';
-  if (isTwoPhaseFluid(type) && key === 'T') return 'temperature';
-  if (isTwoPhaseFluid(type) && (key === 'pA' || key === 'pB')) return 'absolute_' + key;
+  if (isTwoPhaseFluid(type) || isGas(type)) {
+    if (key === 'T') return 'temperature';
+    if (key === 'pA' || key === 'pB') return 'absolute_' + key;
+  }
   if (isLiquid(type) && key === 'Q_flow') return 'heatFlow';
   if (type === 'DeltaConnectedLoad' && /^v[abc]$/.test(key)) return 'delta_' + key;
   if (type === 'TransmissionLine' || (type === 'ThreePhaseTransmissionLine' && !key.endsWith('2'))) {

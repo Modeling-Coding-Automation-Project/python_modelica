@@ -32,7 +32,7 @@ export interface Terminal { block: string; pin: string }
 export const domainCategories = {
   electrical: 'Electrical', threePhase: 'ThreePhase', thermal: 'Thermal',
   translational: 'Translational', rotational: 'Rotational', multibody: 'MultiBody',
-  isothermalLiquid: 'IsothermalLiquid', thermalLiquid: 'ThermalLiquid', twoPhaseFluid: 'TwoPhaseFluid',
+  isothermalLiquid: 'IsothermalLiquid', thermalLiquid: 'ThermalLiquid', twoPhaseFluid: 'TwoPhaseFluid', gas: 'Gas',
 };
 export type Domain = keyof typeof domainCategories;
 export interface Wire { id: string; from: Terminal; to: Terminal; points?: Point[] }
@@ -54,6 +54,21 @@ export interface Settings {
   thermal_liquid_concentration?: number;
   thermal_liquid_basis?: 'mass' | 'volume';
   two_phase_fluid?: string;
+  gas?: GasMixture;
+}
+export interface GasMixture {
+  components: { name: string; fraction: number; R: number; cp: [number, number][] }[];
+}
+export interface GasProperties {
+  R: number;
+  cp: number;
+  cv: number;
+  gamma: number;
+  density: number;
+  h: number;
+  u: number;
+  reference_temperature: number;
+  cp_table: [number, number][];
 }
 export interface LiquidPreset {
   id: string;
@@ -144,6 +159,7 @@ export const config: {
   isothermalLiquidFluids: (LiquidPreset & { defaults: IsothermalParameters })[];
   thermalLiquidFluids: LiquidPreset[];
   twoPhaseFluids: TwoPhaseFluid[];
+  gasDefaults: GasMixture;
   keywords: string[];
   examples: Record<string, { domain: Domain; diagram: RootDiagram; hasScreenshot: boolean }>;
   maxBytes: number;
@@ -262,6 +278,7 @@ class Model {
   fetchMesh!: (path: string, file: string) => Promise<{ size: Vec; centerOffset: Vec } | null>;
   fetchExampleMeshes!: (path: string, example: string) => Promise<Record<string, string>>;
   fetchLiquidProperties!: (temperature: number) => Promise<LiquidProperties>;
+  fetchGasProperties!: (mixture: GasMixture, temperature: number, pressure: number) => Promise<GasProperties>;
   fetchIsothermalProperties!: (pressure: number) => Promise<IsothermalProperties>;
   pendingReference?: Promise<boolean>;
 
@@ -368,6 +385,7 @@ class Model {
   get liquidConcentration() { return this.settings.thermal_liquid_concentration ?? this.thermalLiquid.defaultFraction; }
   get liquidBasis() { return this.settings.thermal_liquid_basis ?? 'mass'; }
   get twoPhaseFluid() { return fluids.get(this.settings.two_phase_fluid ?? 'Water')!; }
+  get gas() { return this.settings.gas ?? config.gasDefaults; }
 
   usesLiquidProperty(block: Block, key: string) {
     return key === 'viscosity' && block.type === 'TLPipe' && this.thermalLiquid.id !== 'ConstantWater';
@@ -613,6 +631,11 @@ class Model {
     if (id === this.isothermalLiquid.id) return;
     const settings = { ...this.settings, isothermal_liquid: { fluid: id } };
     this.commitRoot({ ...this.root, settings });
+  }
+
+  setGas(gas: GasMixture) {
+    if (JSON.stringify(gas) === JSON.stringify(this.gas)) return;
+    this.commitRoot({ ...this.root, settings: { ...this.settings, gas } });
   }
 
   setThermalLiquid(id: string) {

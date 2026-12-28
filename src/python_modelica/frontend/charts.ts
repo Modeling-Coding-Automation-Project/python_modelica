@@ -2,7 +2,7 @@ import {
   hasNamedSignals, isEnthalpyFlow, isFlow, isPower, isQuality, nameOf, quantities, quantityLabel,
   Signal, waveformGroups, withUnit,
 } from './results.js';
-import { isTwoPhaseFluid } from './symbols.js';
+import { isGas, isTwoPhaseFluid } from './symbols.js';
 import { Axes, NativePlot, nearestIndex, Scale } from './native-plot.js';
 import { PlotSamples } from './plot-samples.js';
 import { lineColor, plotTheme } from './plot-theme.js';
@@ -49,7 +49,7 @@ function plotPosition(el: Graph, event: MouseEvent) {
 // keep their own panels so that neither shares an axis with velocity.
 const overlays = [
   ['V', 'A'], ['activePower'], ['var'], ['VA'], ['Wb'], ['K', 'W'],
-  ['Pa', 'm³/s'], ['m³'], ['twoPhasePressure', 'kg/s'], ['J/kg'], ['kg'], ['J'],
+  ['Pa', 'm³/s'], ['m³'], ['massFlowPressure', 'kg/s'], ['J/kg'], ['kg'], ['J'],
   ['m'], ['m/s', 'N'], ['rad'], ['rad/s', 'N·m'], [''], ['W/K'], ['power'], ['lossPower'],
 ];
 const pairTitles = {
@@ -71,12 +71,13 @@ function groupLines(lines: Series[], arrangement: Arrangement) {
   if (arrangement === 'individual') return [...separate.values()];
   // Keep power separate from the temperature / heat-flow graph despite sharing W.
   const groups = arrangement === 'overlay' ? overlays : Object.keys(waveformGroups).map(key => [key]);
-  // Two-phase pressures and pressure differences pair with mass flow.
+  // Gas and two-phase pressures pair with mass flow.
   const panels = groups.map(group => lines.filter(s => {
     if (s.components || s.parameter) return false;
     if (isPower(s)) return group.includes(s.quantity);
-    const twoPhase = arrangement === 'overlay' && s.unit === 'Pa' && (isTwoPhaseFluid(s.type) || s.type === 'TwoPhaseFluidSensor');
-    return group.includes(twoPhase ? 'twoPhasePressure' : s.unit);
+    const massFlow = arrangement === 'overlay' && s.unit === 'Pa'
+      && (isTwoPhaseFluid(s.type) || s.type === 'TwoPhaseFluidSensor' || (isGas(s.type) && s.quantity !== 'pfuel'));
+    return group.includes(massFlow ? 'massFlowPressure' : s.unit);
   }));
   // A parameter symbol can have different meanings, even with the same unit
   // (e.g. voltage and amplitude). Group by a fixed locale across language changes.

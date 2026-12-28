@@ -16,9 +16,10 @@ from sympy.core.function import AppliedUndef
 from sympy.printing.numpy import NumPyPrinter
 from sympy.solvers.solveset import NonlinearError
 
-from ..blocks import battery, power, sensors, thermal_liquid, torque_converter, two_phase
+from ..blocks import battery, gas, power, sensors, thermal_liquid, torque_converter, two_phase
 from ..blocks import liquid as isothermal
 from ..blocks.brake_symbolic import brake_inputs, brake_laws, brake_reactions, hold_directions
+from ..blocks.fluid_evaluation import vectorized
 from ..blocks.two_phase_flow import two_phase_functions
 from ..blocks.diode import ideal_diode_gap, ideal_diode_pair, zener_current
 from ..blocks.diode_symbolic import (
@@ -230,6 +231,8 @@ def _parameter_values(parameters, settings):
             value = part.pop(key)
             if type(value) not in (int, float) or not math.isfinite(value):
                 raise ValueError(tr("server.finiteVariable", name=name, field=key))
+            if kind in gas.STORAGE:
+                gas.validate_initial(name, key, value)
             if kind in two_phase.STORAGE:
                 two_phase.validate_initial(name, key, value)
             if kind == "BatteryCell" and key == "soc":
@@ -323,10 +326,10 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
             raise NonExplicitSystemError(tr("server.inconsistentCircuit"))
         return {}
 
-    # The thyristor control derivative depends on the instantaneous branch
-    # solution, but never feeds back into it until the integrator advances.
+    # Gate and gas storage derivatives depend on the instantaneous branch
+    # solution. Neither feeds back until the integrator advances.
     rates = {op: sp.Dummy(real=True) for row in residuals for op in row.atoms(sp.Function)
-             if op.func.__name__ == "_ThyristorRate"}
+             if op.func.__name__ in ("_ThyristorRate", "_GasRates")}
     if rates:
         solved = _isolate([row.xreplace(rates) for row in residuals], unknowns, values)
         restore = {token: op.xreplace(solved) for op, token in rates.items()}
@@ -571,10 +574,10 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
         functions.update(terms)
         is_heat = not getattr(eq, "hydraulic_balance", False) and any(map(_is_thermal, terms))
         if is_heat:
-            # The turbine reads h/M/U and the cell reads T inside their laws.
+            # Fluid devices and battery cells use temperatures and stored energies.
             # These are stage inputs, not thermal unknowns in the shaft balance.
             networks = {op: sp.Dummy() for op in eq.atoms(sp.Function)
-                        if op.func.__name__ in ("_TPNetwork", "_BatteryProperty")}
+                        if op.func.__name__ in ("_TPNetwork", "_BatteryProperty", "_GasBranch", "_GasRates")}
             if networks:
                 cells |= any(op.func.__name__ == "_BatteryProperty" for op in networks)
                 is_heat = any(map(_is_thermal, eq.xreplace(networks).atoms(AppliedUndef)))
@@ -740,6 +743,10 @@ def _compile(equations, parameters, ports, motors, settings):
         liquid = thermal_liquid.ThermalLiquidNetwork(*_thermal_liquid_args(settings))
         modules[0].update(_TLStreams=liquid.streams, _TLAt=getitem,
                           _TLCapacity=liquid.fluid.capacity, _TLViscosity=liquid.viscosity)
+    if any(kind in gas.PORTS for _, _, kind, _ in _parameter_fields(parameters)):
+        mixture = gas.GasNetwork(settings.gas, _thermal_liquid_args(settings))
+        modules[0].update(_GasBranch=vectorized(mixture.branch), _GasRates=vectorized(mixture.rates),
+                          _GasFuel=vectorized(mixture.fuel), _GasAt=getitem)
     if any(kind in two_phase.PORTS for _, _, kind, _ in _parameter_fields(parameters)):
         network, receiver = two_phase_functions(settings.two_phase_fluid)
         modules[0].update(_TPNetwork=network, _TPReceiver=receiver, _TPAt=getitem)
@@ -1068,6 +1075,7 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
         "_BatteryProperty": "battery_coefficient",
         "_Pulse": "pulse_level",
         "_Triangle": "triangle_level",
+        "_GasBranch": "gas_network.branch", "_GasRates": "gas_network.rates", "_GasFuel": "gas_network.fuel",
         "_TPNetwork": "two_phase_network", "_TPReceiver": "two_phase_receiver",
         "_TLStreams": "thermal_liquid.streams", "_TLCapacity": "thermal_liquid.fluid.capacity",
         "_TLViscosity": "thermal_liquid.viscosity",
@@ -1266,7 +1274,7 @@ def _signal_domains(parameters, controller):
                 coupled.update(pins.values())
         # Even a sampled bridge needs to exchange its inputs every base tick.
         motor = kind == "DCMotor" or kind in AC_MOTOR_MEASUREMENTS
-        if kind == "BatteryCell":
+        if kind == "BatteryCell" or (kind == "GasCombustor" and data._fuel_connected):
             coupled.update(pins.values())
         if kind in _HEAT_OUTPUTS or motor or kind in INTERFACES:
             bridges.update(signals)
@@ -1552,6 +1560,8 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         liquid=bool({"_LiquidFlow", "_LiquidBalance"} & functions),
         isothermal_liquid=repr(settings.isothermal_liquid),
         liquid_pressures=_liquid_pressures(model.parameters),
+        gas_args=repr((settings.gas, _thermal_liquid_args(settings)))
+        if {"_GasBranch", "_GasRates", "_GasFuel"} & functions else None,
         thermal_liquid_args=repr(_thermal_liquid_args(settings)) if "_TLStreams" in functions else None,
         two_phase_fluid=repr(settings.two_phase_fluid) if "_TPNetwork" in functions else None,
         fixed_zeros=tuple(p.name for p in fixed), diode_functions=diode_functions,

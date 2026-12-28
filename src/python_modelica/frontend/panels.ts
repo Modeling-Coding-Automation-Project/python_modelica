@@ -4,12 +4,13 @@ import { activeConnections, connectedTerminals } from './connectivity.js';
 import { preview } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
 import { bindLiquids, concentrationBounds, editLiquid, isothermalLabel, liquidSettings } from './liquid-settings.js';
+import { editGas, gasSettings, gasSummary } from './gas-settings.js';
 import { caption, InputError, quantity, section, settingChoice, settingSelect } from './property-fields.js';
 import { validLibraryPath } from './subsystem-libraries.js';
 import {
   baseDevice, blockNames, bodyShapes, fluidTransferHint, hasHeatPort, isLiquid, isMultibodyInterface, isRLC,
   isSensor, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
-  isThermalLiquid, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
+  isGas, isThermalLiquid, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
 } from './symbols.js';
 import {
   Block, catalog, config, displayQuantity, domain, Domain, domainCategories, Kind, labels, model, pinDomain, pins,
@@ -58,11 +59,12 @@ const libraryRoots: Record<string, { id: string; icon: string; group: string }> 
   IsothermalLiquid: { id: 'isothermal-liquid', icon: 'liquid', group: 'isothermal-liquid-blocks' },
   ThermalLiquid: { id: 'thermal-liquid', icon: 'thermalLiquid', group: 'thermal-liquid-blocks' },
   TwoPhaseFluid: { id: 'two-phase-fluid', icon: 'twoPhaseFluid', group: 'two-phase-fluid-blocks' },
+  Gas: { id: 'gas', icon: 'gas', group: 'gas-blocks' },
   Blocks: { id: 'routing', icon: 'blocks', group: 'routing-blocks' },
 };
 
 function categoryKey(name: string, family: string) {
-  if (name === 'Sources' && ['IsothermalLiquid', 'ThermalLiquid', 'TwoPhaseFluid'].includes(family)) {
+  if (name === 'Sources' && ['IsothermalLiquid', 'ThermalLiquid', 'TwoPhaseFluid', 'Gas'].includes(family)) {
     return 'editor.category.LiquidSources';
   }
   if (family === 'MultiBody' && name === 'Sources') return 'editor.category.MechanicalSources';
@@ -302,7 +304,7 @@ function simulationSettings() {
     <p class="initial-note">${caption(variable ? 'editor.controller.sampleHint' : 'editor.controller.periodHint')}</p>`) + section('editor.category.MultiBody', `
     ${quantity('setting', 'gravity', caption('editor.gravity'), model.settings.gravity ?? 9.80665, 'm/s²')}
     <p class="initial-note">${caption('editor.worldAxes')}</p>`)
-    + liquidSettings() + twoPhaseSettings();
+    + liquidSettings() + twoPhaseSettings() + gasSettings();
 }
 
 let cppCheck = 0;
@@ -353,6 +355,7 @@ function parameterLabel(type: Kind, name: string) {
 }
 
 const liquidInitial: Record<string, [string, string]> = {
+  P: ['P', 'Pa'],
   h: ['h', 'J/kg'], M: ['M', 'kg'], U: ['U', 'J'],
   T: ['temperature', 'K'], pA: ['pA', 'Pa'], pB: ['pB', 'Pa'], pMid: ['pMid', 'Pa'], volume: ['volume', 'm³'], spool: ['spool', ''],
   s: ['relativePosition', 'm'], v: ['relativeVelocity', 'm/s'], f: ['force', 'N'],
@@ -640,7 +643,7 @@ function blockFields(b: Block) {
   const power = powerNote ? `<p class="initial-note">${caption('editor.power.' + powerNote)}</p>` : '';
   const lock = b.type === 'FrictionClutch' && b.parameters.initialLocked
     ? `<p class="initial-note">${caption('editor.clutch.initialLockHint')}</p>` : '';
-  const note = isTwoPhaseFluid(device) || isThermalLiquid(device) || isTransistor(device) || isTransformer(device)
+  const note = isGas(device) || isTwoPhaseFluid(device) || isThermalLiquid(device) || isTransistor(device) || isTransformer(device)
     || ['ThreePhaseSensor', 'TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'NonlinearInductor',
     'PulseGenerator', 'TriangleGenerator', 'BatteryCell', 'ZenerDiode', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
     'TranslationalInerter', 'RotationalInerter', 'FrictionClutch', 'TorqueConverter', 'ForceSource', 'TorqueSource',
@@ -651,7 +654,9 @@ function blockFields(b: Block) {
   const heat = hasHeatPort(b.type) ? `<p class="initial-note">${caption(heatKey)}</p>` : '';
   const pressure = b.type === 'TPReservoir' ? fluidPressureRange() : '';
   let propertyNote = '';
-  if (Object.values(entry.pinDomains).includes('isothermalLiquid')) {
+  if (isGas(b.type)) {
+    propertyNote = `<p class="initial-note gas-summary">${caption('editor.gas.shared')}<br><strong>${gasSummary()}</strong></p>`;
+  } else if (Object.values(entry.pinDomains).includes('isothermalLiquid')) {
     propertyNote = `<p class="initial-note">${caption('editor.isothermal.fromProject')}<br>
       <strong>${caption(isothermalLabel(model.isothermalLiquid.id))}</strong></p>`;
   } else if (model.usesLiquidProperty(b, 'viscosity')) {
@@ -977,6 +982,7 @@ export function renderInspector() {
     el.innerHTML = simulationSettings()
       + `<div class="no-selection">${icon('pointer')}<p>${caption('editor.inspectHint')}</p></div>`;
     bindLiquids(el, renderInspector);
+    $('#edit-gas').onclick = editGas;
     const fluid = el.querySelector<HTMLSelectElement>('[data-setting=two_phase_fluid]')!;
     fluid.value = model.twoPhaseFluid.id;
     fluid.onchange = () => model.setTwoPhaseFluid(fluid.value);
@@ -1167,6 +1173,9 @@ function editSetting(input: HTMLInputElement) {
 
 function validateLiquid(type: Kind, parameters: Block['parameters'], initial: Record<string, number>) {
   const p = scalarParameters(parameters);
+  if (isGas(type) && (initial.P <= 0 || initial.T <= 0 || (type === 'GasCompressor' && p.efficiency === 0))) {
+    throw new InputError('editor.invalid.positive');
+  }
   if (isTwoPhaseFluid(type)) {
     if (initial.M <= 0) throw new InputError('editor.invalid.positive');
     if (initial.h < 0 || initial.U < 0) throw new InputError('editor.invalid.nonnegative');

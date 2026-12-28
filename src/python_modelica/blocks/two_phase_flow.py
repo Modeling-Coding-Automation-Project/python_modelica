@@ -6,6 +6,7 @@ from math import ceil, exp, log
 import numpy as np
 
 from ..i18n import tr
+from .fluid_evaluation import vectorized
 
 
 def _flows(nodes, rows, default_pressure, solve):
@@ -220,19 +221,9 @@ def _network(fluid, nodes, *fields, solve=np.linalg.solve):
     return result
 
 
-def _vectorized(function):
-    # The generated integrator uses scalar stages. The direct SymPy path can
-    # reconstruct a whole vector of observations in a single call.
-    def evaluate(*args, **kwargs):
-        if not any(np.ndim(x) for x in args):
-            return function(*args, **kwargs)
-        return np.asarray([function(*row, **kwargs) for row in zip(*np.broadcast_arrays(*args))]).T
-    return evaluate
-
-
 def two_phase_functions(name):
     """Bind both numerical operators to this project's working fluid."""
     from .refrigerants import get_fluid
 
     fluid = get_fluid(name)
-    return _vectorized(partial(_network, fluid)), _vectorized(fluid.receiver_state)
+    return vectorized(partial(_network, fluid)), vectorized(fluid.receiver_state)

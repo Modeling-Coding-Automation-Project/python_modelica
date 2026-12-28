@@ -12,6 +12,8 @@ Python Modelica は、ブロック図で物理システムをモデル化し、�
 
 ## 参考資料
 
+[気体ドメイン](documents/guides/gas.md)の既定の定圧比熱表は [Modelica Standard Library](https://github.com/modelica/ModelicaStandardLibrary) の理想気体の物性式から計算しています。
+
 熱液体ドメインの熱物性値については、一部FuelLibを参考に作成しています。
 
 [FuelLib](https://github.com/NatLabRockies/FuelLib)

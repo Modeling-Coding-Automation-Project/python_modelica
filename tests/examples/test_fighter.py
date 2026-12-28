@@ -105,6 +105,19 @@ def test_fighter_climbs_banks_both_ways_and_recovers_level_flight(tmp_path):
     assert_allclose(local[:, 1:], 0, atol=1e-9)
     assert np.all((local[:, 0] >= 0) & (local[:, 0] <= 115000))
     assert local[t == 10, 0].item() > local[0, 0] > local[t == 52, 0].item()
+    # The metered Jet A supplies heat and mass. Propulsion comes from the
+    # nozzle momentum and pressure thrust less the intake momentum.
+    fuel = y["Burner_fuelRate"]
+    assert_allclose(fuel, 801.7*y["MeteringPump_flowRate"])
+    assert np.all(fuel > 0) and fuel.max() > 5*fuel.min()
+    assert_allclose(y["Burner_heatRate"], .98*43e6*fuel)
+    assert_allclose(y["Shaft_w"], y["Turbine_w"])
+    assert_allclose(y["Shaft_w"], y["Compressor_w"])
+    assert_allclose(y["Turbine_power"], -y["Shaft_w"]*y["Turbine_tau"])
+    assert_allclose(y["Compressor_power"], y["Shaft_w"]*y["Compressor_tau"])
+    assert_allclose(local[:, 0], y["Exhaust_thrust"] - y["Compressor_mA"]*speed, atol=1e-8)
+    assert y["Burner_T"].max() > 1000
+    assert y["Exhaust_exitPressure"].max() > y["Ambient_pA"].max()
     wings = [b for b in physical_blocks(diagram) if b["type"] == "FixedWingForce"]
     assert len(wings) == 10
     for wing in wings:

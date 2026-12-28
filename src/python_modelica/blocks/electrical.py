@@ -10,7 +10,7 @@ from ..libraries import check_library_name, split_diagram
 from ..meshes import mesh_key
 from ..simulations.settings import validate_settings
 from ..validation import check_fields, check_number, validate_camera
-from . import battery, liquid, magnetics, multibody, power, sensors, thermal_liquid, torque_converter, two_phase
+from . import battery, gas, liquid, magnetics, multibody, power, sensors, thermal_liquid, torque_converter, two_phase
 from .refrigerants import check_pressure
 
 
@@ -18,6 +18,7 @@ VARIABLE_UNITS = {
     "electrical": {"v": "V", "i": "A"},
     "threePhase": {},  # A bundle of electrical pins has no scalar branch variables.
     "thermal": {"T": "K", "Q_flow": "W"},
+    gas.DOMAIN: {},
     thermal_liquid.DOMAIN: {},
     two_phase.DOMAIN: {},
     liquid.DOMAIN: {},  # Each port contributes a separate pressure and volume flow.
@@ -52,8 +53,8 @@ AC_MOTOR_MEASUREMENTS = {
 }
 HARD_STOPS = ("TranslationalHardStop", "RotationalHardStop")
 DISPLAY_UNITS = {"rad": "deg", "rad/s": "deg/s"}
-FLUID_FLANGES = liquid.FLANGES | thermal_liquid.FLANGES | two_phase.FLANGES
-FLUID_MECHANICAL_BRIDGES = {*liquid.BRIDGES, *thermal_liquid.FLANGES, *two_phase.FLANGES}
+FLUID_FLANGES = gas.FLANGES | liquid.FLANGES | thermal_liquid.FLANGES | two_phase.FLANGES
+FLUID_MECHANICAL_BRIDGES = {*gas.FLANGES, *liquid.BRIDGES, *thermal_liquid.FLANGES, *two_phase.FLANGES}
 FLUID_TRANSFERS = {*FLUID_MECHANICAL_BRIDGES, "TLChamber", *two_phase.STORAGE}
 _DRIVES = {"DCMotor", *multibody.INTERFACES, *FLUID_TRANSFERS}
 _DELAY_KEYS = {"timeConstant", "delaySteps"}
@@ -100,8 +101,12 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         domains.update(frame_b="multibody", frame_a="multibody")
     if kind in sensors.SPECS:
         initial = {}
-    elif kind in two_phase.FLANGES or kind in thermal_liquid.FLANGES:
+    elif kind in gas.FLANGES or kind in two_phase.FLANGES or kind in thermal_liquid.FLANGES:
         initial = dict.fromkeys(VARIABLE_UNITS[domains["p"]], 0)
+    elif domain == gas.DOMAIN:
+        initial = {"P": 101325., "T": 293.15} if kind in gas.STORAGE else {}
+        if kind == "GasCombustor":
+            domains["fuel"] = thermal_liquid.DOMAIN
     elif domain == two_phase.DOMAIN:
         initial = two_phase.STORAGE.get(kind, {}).copy()
         if kind in two_phase.STORAGE:
@@ -136,7 +141,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         initial["T"] = 293.15
     if kind == "BatteryCell":
         initial.update(T=288.15, soc=0.78, vRC=0)
-    label_group = category if domain in (liquid.DOMAIN, thermal_liquid.DOMAIN, two_phase.DOMAIN) else kind
+    label_group = category if domain in (gas.DOMAIN, liquid.DOMAIN, thermal_liquid.DOMAIN, two_phase.DOMAIN) else kind
     fields = [_parameter(label_group, *parameter) for parameter in parameters]
     if kind in _DRIVES:
         # Use a separate label from valve spool dynamics. tau denotes torque.
@@ -349,6 +354,7 @@ CATALOG = [
     sensors.component(_component, "MultiBodySensor"),
     *liquid.components(_component),
     sensors.component(_component, "IsothermalLiquidSensor"),
+    *gas.components(_component),
     *thermal_liquid.components(_component),
     sensors.component(_component, "ThermalLiquidSensor"),
     *two_phase.components(_component),
@@ -495,6 +501,8 @@ def validate_parameter(kind, name, key, value, *, two_phase_fluid="Water"):
     rule = _PARAMETERS[kind][key]
     if electrical_model(kind) == "Thyristor" and key == "VTM" and value <= 0.7:
         raise ValueError(tr("server.thyristorVoltage", name=name))
+    if kind == "GasCompressor" and key == "efficiency" and value <= 0:
+        raise ValueError(tr("server.positiveParameter", name=name, field=key))
     if rule == "twoPhasePressure" and two_phase_fluid is not None:
         check_pressure(two_phase_fluid, value)
     if rule == "rgb" and (not 0 <= value <= 255 or int(value) != value):
@@ -546,6 +554,10 @@ def _validate_initial(block, component):
         raise ValueError(tr("server.initialFields", name=name, keys=keys))
     model = electrical_model(block["type"])
     for key, value in initial.items():
+        if model in gas.STORAGE:
+            check_number(value, tr("server.initialField", name=name, key=key))
+            gas.validate_initial(name, key, value)
+            continue
         if model in two_phase.STORAGE:
             check_number(value, tr("server.initialField", name=name, key=key))
             two_phase.validate_initial(name, key, value)

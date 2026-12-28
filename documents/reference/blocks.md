@@ -288,6 +288,34 @@
 
 - [等温液体センサ（Isothermal Liquid Sensor）](blocks/IsothermalLiquid/Sensors/IsothermalLiquidSensor.md)
 
+## 気体
+
+### 圧力源・流量源
+
+- [リザーバー（Gas Reservoir）](blocks/Gas/Sources/GasReservoir.md)
+- [質量流量源（Mass Flow Rate Source）](blocks/Gas/Sources/GasMassFlowSource.md)
+
+### 基本素子
+
+- [絞り（Orifice）](blocks/Gas/Basic/GasOrifice.md)
+
+### 容積・タンク
+
+- [気体チャンバー（Gas Chamber）](blocks/Gas/Volumes/GasChamber.md)
+
+### ターボ機械
+
+- [圧縮機（Compressor）](blocks/Gas/Turbomachinery/GasCompressor.md)
+- [タービン（Turbine）](blocks/Gas/Turbomachinery/GasTurbine.md)
+
+### 燃焼
+
+- [燃焼室（Combustor）](blocks/Gas/Combustion/GasCombustor.md)
+
+### ノズル
+
+- [排気ノズル（Exhaust Nozzle）](blocks/Gas/Nozzles/GasNozzle.md)
+
 ## 熱液体
 
 ### 圧力源・流量源

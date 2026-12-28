@@ -8,7 +8,7 @@ import unicodedata
 from ..codegen import render_module
 from ..i18n import tr
 from ..meshes import load_mesh, mesh_file
-from . import battery, liquid, magnetics, power, propeller, sensors, thermal_liquid, torque_converter, two_phase
+from . import battery, gas, liquid, magnetics, power, propeller, sensors, thermal_liquid, torque_converter, two_phase
 from .refrigerants import get_fluid
 from .electrical import (
     AC_MOTOR_MEASUREMENTS, COMPONENTS, THREE_PHASE_ROUTING, active_blocks, block_parameters, electrical_model,
@@ -231,6 +231,8 @@ def _physical_parts(diagram, meshes, probes=None):
     terminals.update(grounded)
     for part in parts:
         pins = part["pins"]
+        if part["type"] == "GasCombustor":
+            part["fuel_connected"] = terminals[pins["fuel"]] > 1
         if part["type"] == "TLChamber" or part["type"] in two_phase.STORAGE:
             part["heat_connected"] = terminals[pins["heatPort"]] > 1
         elif part["type"] == "PropellerForce":
@@ -306,14 +308,15 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
     for i, part in enumerate(converters):
         part["converter_index"] = i
         part["parameter_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in torque_converter.VECTORS}
+    fluids = {fluid.DOMAIN: fluid for fluid in (gas, thermal_liquid, two_phase)}
     for part in parts:
         part["model"] = electrical_model(part["type"])
         if part["type"] in ("FrictionClutch", "TorqueConverter"):
             part["driveline"] = COMPONENTS[part["type"]]["measurements"]
         if part["type"] in magnetics.MODELS:
             part["parameter_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in magnetics.VECTORS}
-        if part["domain"] in (thermal_liquid.DOMAIN, two_phase.DOMAIN):
-            fluid = two_phase if part["domain"] == two_phase.DOMAIN else thermal_liquid
+        if part["domain"] in fluids:
+            fluid = fluids[part["domain"]]
             part["fluid_ports"] = fluid.PORTS[part["type"]]
             part["fluid_signals"] = fluid.SIGNALS[part["type"]]
         if part["type"] in liquid.SIGNALS:
@@ -342,6 +345,8 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
                          mechanical=mechanical, motions=motions, grounded_phases=grounded,
                          power_measurements=power.MEASUREMENTS, steady=steady,
                          isothermal_liquid=diagram["settings"].get("isothermal_liquid", {"fluid": "Water"}),
+                         gas_node_error=repr(tr("server.gasNode")),
+                         gas_conflict=repr(tr("server.gasConflict")),
                          pressure_conflict=repr(tr("server.liquidPressureConflict")),
                          singular_grid=repr(tr("server.singularGrid")), invalid_grid=repr(tr("server.steadyGrid")),
                          motor_measurements=AC_MOTOR_MEASUREMENTS, igbt_curve=tuple(zip(VCE, IC)))

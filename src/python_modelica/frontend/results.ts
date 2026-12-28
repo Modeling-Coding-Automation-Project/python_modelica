@@ -2,7 +2,7 @@ import { t } from './i18n.js';
 import { quaternionKeys } from './attitude-math.js';
 import {
   baseDevice, isSensor, isThermalLiquid, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
-  isTwoPhaseFluid, Kind, parameterKey, signalLabel,
+  isGas, isTwoPhaseFluid, Kind, parameterKey, signalLabel,
 } from './symbols.js';
 
 // Group variables by SI unit because their symbols can overlap (e.g. v).
@@ -72,7 +72,7 @@ export function hasNamedSignals(s: Signal) {
   return s.internal || isSensor(s.type) || isTransformer(s.type) || isTransistor(s.type) || baseDevice(s.type) === 'Thyristor'
     || s.type === 'ContactForce' || s.type === 'FixedWingForce'
     || (!s.parameter && quantities[s.unit].domain === 'isothermalLiquid')
-    || isThermalLiquid(s.type) || isTwoPhaseFluid(s.type) || s.type === 'PropellerForce'
+    || isGas(s.type) || isThermalLiquid(s.type) || isTwoPhaseFluid(s.type) || s.type === 'PropellerForce'
     || s.type === 'StepperMotor' || isThreePhaseMotor(s.type) || s.type === 'TransmissionLine' || isThreePhasePower(s.type);
 }
 function quantityKey(s: Signal, relative: boolean | undefined) {
@@ -106,7 +106,7 @@ export function quantityLabel(s: Signal, locale?: 'ja' | 'en', relative = s.diff
   return t(quantityKey(s, relative), {}, locale);
 }
 export const isPower = (s: Signal) => !s.parameter && ['power', 'activePower', 'lossPower'].includes(s.quantity);
-export const isEnthalpyFlow = (s: Signal) => !s.parameter && (s.quantity === 'H' || /^H[AB][LV]?$/.test(s.quantity));
+export const isEnthalpyFlow = (s: Signal) => !s.parameter && (s.quantity === 'H' || s.quantity === 'Hfuel' || /^H[AB][LV]?$/.test(s.quantity));
 export const isQuality = (s: Signal) => !s.parameter && (isTwoPhaseFluid(s.type) || s.type === 'TwoPhaseFluidSensor') && s.quantity.startsWith('x');
 export const isFlow = (s: Signal) => !s.parameter && ['A', 'W', 'm³/s', 'kg/s', 'N', 'N·m'].includes(s.unit);
 

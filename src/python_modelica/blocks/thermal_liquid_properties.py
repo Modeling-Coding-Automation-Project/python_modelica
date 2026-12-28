@@ -80,6 +80,10 @@ def _build(name, concentration, basis):
 
 class _ConstantWater:
     @staticmethod
+    def density(t):
+        return 1000. + 0 * t
+
+    @staticmethod
     def capacity(t):
         return 4180000. + 0 * t
 
@@ -186,6 +190,10 @@ class _Liquid:
         if not low <= absolute_pressure <= high:
             raise ValueError(tr("server.thermalLiquidPressure", fluid=self.name, pressure=absolute_pressure,
                                 temperature=temperature, low=round(low, 4), high=high))
+
+    def density(self, t):
+        self._check(t)
+        return np.interp(t, self.t, self.rho)
 
     def capacity(self, t):
         self._check(t)

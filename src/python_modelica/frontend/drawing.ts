@@ -45,7 +45,7 @@ function socket(kind: Domain | undefined, pin: string) {
   const cls = `class="pin ${pin}" data-domain="${kind ?? ''}"`;
   if (!kind || kind === 'multibody') return `<path ${cls} d="M0 -6L6 0 0 6 -6 0Z"/>`;
   if (kind === 'threePhase') return `<path ${cls} d="M-5 -5H5V5H-5ZM-5 -1.7H5M-5 1.7H5"/>`;
-  if (kind === 'isothermalLiquid' || kind === 'thermalLiquid' || kind === 'twoPhaseFluid') return `<path ${cls} d="M-2 -5H2L5 -2V2L2 5H-2L-5 2V-2Z"/>`;
+  if (kind === 'isothermalLiquid' || kind === 'thermalLiquid' || kind === 'twoPhaseFluid' || kind === 'gas') return `<path ${cls} d="M-2 -5H2L5 -2V2L2 5H-2L-5 2V-2Z"/>`;
   if (kind === 'translational') return `<path ${cls} d="M0 -6L6 5H-6Z"/>`;
   if (kind === 'rotational') return `<path ${cls} d="M-3 -5H3L6 0 3 5H-3L-6 0Z"/>`;
   return kind === 'thermal' ? `<circle ${cls} r="5"/>`
@@ -131,12 +131,12 @@ function valueLabel(b: { type: Kind; parameters: Record<string, number> }) {
   if (isLiquid(b.type)) {
     if (!params.length) return labels[b.type];
     const p = b.parameters;
-    if (b.type === 'TLReservoir') return compactValue(p.pressure, 'Pa') + ' · ' + +p.temperature.toPrecision(6) + ' K';
+    if (b.type === 'TLReservoir' || b.type === 'GasReservoir') return compactValue(p.pressure, 'Pa') + ' · ' + +p.temperature.toPrecision(6) + ' K';
     if (b.type === 'TLPump') return compactValue(p.pressureRise, 'Pa');
     if (b.type === 'TLResistance' || b.type === 'TLMechanicalValve') return compactValue(p.R, 'Pa·s/m³');
     if (b.type === 'TPResistance') return compactValue(p.R, 'Pa·s/kg');
-    if (b.type === 'TPTurbine') return 'η = ' + +(p.efficiency * 100).toPrecision(5) + '%';
-    if (b.type === 'TPMassFlowSource') return +p.massFlowRate.toPrecision(5) + ' kg/s';
+    if (b.type === 'TPTurbine' || b.type === 'GasCompressor' || b.type === 'GasTurbine') return 'η = ' + +(p.efficiency * 100).toPrecision(5) + '%';
+    if (b.type === 'TPMassFlowSource' || b.type === 'GasMassFlowSource') return +p.massFlowRate.toPrecision(5) + ' kg/s';
     if ('control' in p) return 'u = ' + p.control;
     if ('opening' in p && (p.opening < 1 || b.type === 'TLValve' || b.type === 'TPValve')) return +(p.opening * 100).toPrecision(5) + '%';
     if ('dp_crack' in p) return compactValue(p.dp_crack, 'Pa');
@@ -349,7 +349,7 @@ const sidePins: Partial<Record<Kind, string>> = {
   BatteryCell: 'heatPort',
   ResistorWithHeatTransfer: 'heatPort', DiodeWithHeat: 'heatPort', ZenerDiodeWithHeat: 'heatPort',
   MOSFET: 'G', PChannelMOSFET: 'G', NChannelJFET: 'G', PChannelJFET: 'G', IGBT: 'G', Thyristor: 'G', Comparator: 'ref',
-  TLChamber: 'heatPort', TPChamber: 'heatPort', TPReceiverAccumulator: 'heatPort',
+  TLChamber: 'heatPort', TPChamber: 'heatPort', TPReceiverAccumulator: 'heatPort', GasCombustor: 'fuel',
   ShuttleValve: 'C', NJunction: 'C', CounterbalanceValve: 'LS', PostPCValve: 'LS',
 };
 
@@ -394,7 +394,7 @@ function labelPosition(b: Block, label: string, value: string) {
     // Keep captions opposite the third terminal as the component rotates.
     const side = terminalDirection(b, sidePin);
     const gap = b.type === 'CounterbalanceValve' ? 51 : b.type === 'Comparator' ? 42 : b.type === 'ZenerDiodeWithHeat' ? 40
-      : b.type === 'TPReceiverAccumulator' ? 44
+      : b.type === 'TPReceiverAccumulator' ? 44 : b.type === 'GasCombustor' ? 35
       : isSensor(b.type) || b.type === 'Thyristor' || b.type === 'DiodeWithHeat' || b.type === 'TLChamber' || b.type === 'TPChamber' ? 34
       : b.type === 'IGBT' ? 30 : 26;
     if (side.x) {

@@ -119,6 +119,8 @@ export class Files {
       }
       return preview.result;
     };
+    model.fetchGasProperties = (config, temperature, pressure) =>
+      api('gas/preview', 'POST', { config, temperature, pressure });
     model.fetchLiquidProperties = temperature => api('thermal-liquid/properties', 'POST', {
       fluid: model.thermalLiquid.id, concentration: model.liquidConcentration,
       basis: model.thermalLiquid.volume ? model.liquidBasis : undefined, temperature,

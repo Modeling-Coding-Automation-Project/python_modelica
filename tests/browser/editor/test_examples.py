@@ -20,7 +20,7 @@ from tests.browser.helpers import choose_example, expect, file_command
 def test_example_dialog_shows_thumbnails_in_the_editor(page):
     roots = page.locator("#library-tree > [data-category]")
     assert roots.evaluate_all("rows => rows.map(row => row.dataset.category)") == [
-        "Electrical", "ThreePhase", "Thermal", "Mechanics", "MultiBody", "IsothermalLiquid", "ThermalLiquid",
+        "Electrical", "ThreePhase", "Thermal", "Mechanics", "MultiBody", "IsothermalLiquid", "Gas", "ThermalLiquid",
         "TwoPhaseFluid", "Blocks"]
     page.get_by_role("button", name="Example", exact=True).click()
     dialog = page.get_by_role("dialog", name="例を選択")
@@ -659,11 +659,17 @@ def test_example_keeps_local_meshes_and_loads_the_bundled_set(page, server, name
 def test_fighter_opens_with_fixed_and_hinged_wings_and_a_tracking_camera(page, server):
     choose_example(page, "fighter")
     expect(page.locator("#drawing .wire[data-domain=multibody]")).to_have_count(7)
+    expect(page.locator("#drawing .wire[data-domain=gas]")).to_have_count(6)
+    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(2)
+    expect(page.locator("#drawing .wire[data-domain=thermalLiquid]")).to_have_count(2)
+    expect(page.locator("#drawing [data-id=Exhaust] [data-signal=thrust]")).to_have_count(1)
+    expect(page.locator("[data-setting=thermal_liquid_fluid]")).to_have_value("JetA")
     expect(page.locator("[data-setting=simulation_mode]")).to_have_value("cpp")
     page.locator("#drawing .block[data-id=Left] .block-name").click()
     expect(page.locator("[data-param=S]")).to_have_value("19")
     expect(page.locator("[data-write=incidence]")).not_to_be_checked()
     folder, sample = save_and_check_controller_example(page, server, "fighter")
+    assert len(sample["settings"]["gas"]["components"]) == 3
     assert sample["camera"]["followPosition"]["name"] == "Airframe"
     assert sum(b["type"] == "FixedWingForce" for b in physical_blocks(sample)) == 10
     assert len(list((folder / "Fighter_3D_model/Exports").glob("*.fbx"))) == 40

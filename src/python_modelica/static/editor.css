@@ -27,6 +27,7 @@
   --liquid: #00858c;
   --thermal-liquid: #9740b5;
   --two-phase-fluid: #bd246d;
+  --gas: #007096;
   --translation: #104d32;
   --rotation: #12bf38;
   --multibody: #875328;
@@ -57,6 +58,7 @@
   --liquid: #43d5cc;
   --thermal-liquid: #df9afa;
   --two-phase-fluid: #ff88be;
+  --gas: #61cefb;
   --translation: #49bc88;
   --rotation: #8bec70;
   --multibody: #e6a566;
@@ -194,6 +196,9 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 [data-domain=thermalLiquid], #thermal-liquid {
   --wire: var(--thermal-liquid); --wire-text: light-dark(#76318f, var(--wire)); --tint: light-dark(#f7edfc, #352845);
 }
+[data-domain=gas], #gas {
+  --wire: var(--gas); --wire-text: light-dark(#005c7c, var(--wire)); --tint: light-dark(#e1f5fb, #133948);
+}
 [data-domain=twoPhaseFluid], #two-phase-fluid {
   --wire: var(--two-phase-fluid); --wire-text: light-dark(#9e1d5e, var(--wire)); --tint: light-dark(#fce9f2, #432438);
 }
@@ -204,7 +209,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 }
 #library-tree > [data-category] { font-size: 14px; background: var(--raised) }
 #library-tree #thermal { background: light-dark(#fff3ee, #38252a) }
-#library-tree :is(#three-phase, #mechanics, #multibody, #isothermal-liquid, #thermal-liquid, #two-phase-fluid) { background: var(--tint) }
+#library-tree :is(#three-phase, #mechanics, #multibody, #isothermal-liquid, #thermal-liquid, #two-phase-fluid, #gas) { background: var(--tint) }
 #mechanics-blocks > [data-category] { color: var(--wire-text, var(--wire)) }
 [data-category] .icon + .icon { width: 16px; color: var(--wire) }
 .package { margin-left: 10px; border-left: 1px solid var(--line) }
@@ -294,7 +299,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .pin[data-domain=threePhase] { fill: var(--surface); stroke-width: 1.8 }
 .preview .pin[data-domain=threePhase] { stroke-width: 2.4 }
 .pin-label { fill: var(--wire); font-size: 11px; font-weight: 600; dominant-baseline: central; text-anchor: middle }
-[data-pin]:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid]) .pin-label { fill: var(--wire-text) }
+[data-pin]:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid], [data-domain=gas]) .pin-label { fill: var(--wire-text) }
 .target { fill: transparent }
 [data-pin] { cursor: crosshair }
 [data-pin]:hover .target { fill: var(--wire); fill-opacity: .15; stroke: var(--wire); stroke-opacity: .52 }
@@ -309,7 +314,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .wire .hit { stroke: transparent; stroke-width: 16 }
 .wire:hover .hit, .wire.selected .hit { stroke: var(--wire); stroke-opacity: .15; stroke-width: 12 }
 .wire.selected polyline:last-child { stroke: #103bbe; stroke-width: 3 }
-.wire:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid]).selected polyline:last-child { stroke: var(--wire-text) }
+.wire:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid], [data-domain=gas]).selected polyline:last-child { stroke: var(--wire-text) }
 .wire[data-domain=thermal].selected polyline:last-child { stroke: #952d18 }
 .wire[data-domain=translational].selected polyline:last-child { stroke: #082f20 }
 .wire[data-domain=rotational].selected polyline:last-child { stroke: #04952a }
@@ -327,6 +332,7 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 [data-connecting=thermal] #canvas :is([data-pin], .wire):not([data-domain=thermal], [data-domain=""]),
 [data-connecting=isothermalLiquid] #canvas :is([data-pin], .wire):not([data-domain=isothermalLiquid], [data-domain=""]),
 [data-connecting=thermalLiquid] #canvas :is([data-pin], .wire):not([data-domain=thermalLiquid], [data-domain=""]),
+[data-connecting=gas] #canvas :is([data-pin], .wire):not([data-domain=gas], [data-domain=""]),
 [data-connecting=twoPhaseFluid] #canvas :is([data-pin], .wire):not([data-domain=twoPhaseFluid], [data-domain=""]),
 [data-connecting=translational] #canvas :is([data-pin], .wire):not([data-domain=translational], [data-domain=""]),
 [data-connecting=multibody] #canvas :is([data-pin], .wire):not([data-domain=multibody], [data-domain=""]),
@@ -422,11 +428,11 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 #isothermal-advanced summary { cursor: pointer; color: var(--blue); font-weight: 500 }
 #isothermal-advanced[open] summary { margin-bottom: 12px }
 .liquid-preview [aria-live] { margin-top: 8px; font-size: 12px; color: var(--muted); line-height: 1.5 }
-.liquid-preview dl {
+.liquid-preview dl, #gas-properties dl {
   display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 7px 8px;
   margin: 10px 0 0;
 }
-.liquid-preview dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink) }
+.liquid-preview dd, #gas-properties dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink) }
 .vector { min-width: 0; margin: 14px 0 0; padding: 0; border: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px }
 .vector:first-of-type:first-child, h3 + .vector { margin-top: 0 }
 .vector legend { color: light-dark(#455677, var(--control)); font-size: 13px; padding: 0; margin-bottom: 5px }
@@ -479,13 +485,13 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 }
 [data-domain=multibody] .pin-mark { transform: rotate(45deg) }
 [data-domain=thermal] .pin-mark { border-radius: 50% }
-:is([data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid]) .pin-mark { clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%) }
+:is([data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid], [data-domain=gas]) .pin-mark { clip-path: polygon(30% 0, 70% 0, 100% 30%, 100% 70%, 70% 100%, 30% 100%, 0 70%, 0 30%) }
 [data-domain=translational] .pin-mark { clip-path: polygon(50% 0, 100% 100%, 0 100%) }
 [data-domain=rotational] .pin-mark { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%) }
-:is([data-domain=translational], [data-domain=rotational], [data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid]) .pin-mark {
+:is([data-domain=translational], [data-domain=rotational], [data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid], [data-domain=gas]) .pin-mark {
   width: 12px; height: 11px; background: var(--wire); border: none;
 }
-:is([data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid]) .pin-mark:not(.p, .A, .AL, .AV, .P, .P1, .P2, .P1in, .P2in)::after,
+:is([data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid], [data-domain=gas]) .pin-mark:not(.p, .A, .AL, .AV, .P, .P1, .P2, .P1in, .P2in)::after,
 :is([data-domain=translational], [data-domain=rotational]) .pin-mark:is(.n, .support, .C)::after {
   content: ""; display: block; width: 100%; height: 100%; background: var(--surface); clip-path: inherit; transform: scale(.55);
 }
@@ -495,8 +501,8 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 .target-link:hover:not(:disabled) { background: light-dark(#dce8ff, var(--hover)) }
 [data-domain=thermal] .target-link { background: light-dark(#fff3ee, #38252a); color: var(--wire) }
 [data-domain=thermal] .target-link:hover:not(:disabled) { background: light-dark(#ffe5dc, #53312e) }
-.connection:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid], [data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link { background: var(--tint); color: var(--wire-text, var(--wire)) }
-.connection:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid], [data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link:hover { text-decoration: underline }
+.connection:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid], [data-domain=gas], [data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link { background: var(--tint); color: var(--wire-text, var(--wire)) }
+.connection:is([data-domain=threePhase], [data-domain=isothermalLiquid], [data-domain=thermalLiquid], [data-domain=twoPhaseFluid], [data-domain=gas], [data-domain=translational], [data-domain=rotational], [data-domain=multibody]) .target-link:hover { text-decoration: underline }
 .no-selection { text-align: center; margin: 35px 0; font-size: 13px; line-height: 1.9; color: var(--muted) }
 .no-selection .icon { color: #9eacc2; width: 26px; height: 26px; margin-bottom: 10px }
 .wire-info { display: flex; align-items: center; gap: 14px; font-weight: 500; margin-bottom: 20px; overflow-wrap: anywhere }
@@ -595,6 +601,33 @@ dialog:has(#battery-tables) #dialog-body { display: flex; flex-direction: column
 #battery-message { margin: auto; padding: 24px 10px; color: var(--control) }
 #battery-error, .curve-tables [role=alert] { color: light-dark(#bd2339, #ff94a6); font-size: 13px; margin-top: 8px }
 #battery-reset, .curve-reset { margin-right: auto; border: none; padding-inline: 6px; color: var(--control) }
+.gas-summary { overflow-wrap: anywhere }
+dialog:has(#gas-editor) { padding: 18px }
+dialog:has(#gas-editor) .dialog-heading { margin-bottom: 12px }
+#gas-editor .input { height: 32px; padding-inline: 8px; color: var(--ink); background: var(--surface); font-size: 13px; font-weight: 400 }
+#gas-editor label .input { margin-top: 4px }
+.gas-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 14px }
+.gas-grid strong, #gas-knots th, #gas-editor .position label { color: var(--control); font-size: 12px; font-weight: 600 }
+#gas-total { margin-top: 6px; text-align: right; color: var(--muted); font-variant-numeric: tabular-nums }
+#gas-knots { max-height: 225px; overflow: auto; scrollbar-width: thin; margin-block: 8px }
+#gas-knots table { width: 100%; border-spacing: 4px; table-layout: fixed }
+#gas-knots th { position: sticky; top: 0; background: var(--surface); text-align: left; padding-bottom: 4px }
+#gas-knots th:last-child { width: 56px }
+.gas-row-actions { display: flex }
+#gas-knots button { width: 28px; height: 30px; color: var(--muted) }
+#gas-knots [data-insert] { font-size: 17px }
+#gas-knots button .icon { width: 14px }
+#gas-add { height: 30px }
+#gas-properties { color: var(--control); margin: 5px 0 14px; user-select: text }
+#gas-properties dl { row-gap: 4px }
+#gas-editor .position { margin-top: 9px }
+#gas-editor .lookup-plot { max-height: 210px }
+@media (max-width: 460px) {
+  dialog:has(#gas-editor) { padding: 12px }
+  dialog:has(#gas-editor) .buttons button { padding-inline: 6px; min-width: 0 }
+  #gas-editor .input { font-size: 12px; gap: 3px; padding-inline: 4px }
+  #gas-properties dl { grid-template-columns: auto minmax(0, 1fr); overflow-wrap: anywhere }
+}
 dialog:has(.curve-editor) { width: min(970px, 95vw) }
 .curve-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 18px; font-size: 13px }
 .curve-tables { padding: 3px }

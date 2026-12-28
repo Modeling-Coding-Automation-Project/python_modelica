@@ -81,7 +81,23 @@ export function isTwoPhaseFluid(type: string): type is keyof typeof twoPhaseSymb
   return Object.hasOwn(twoPhaseSymbols, type);
 }
 
+const gasSymbols = {
+  GasReservoir: inlet + 'M-25 -23H25V23H-25ZM-15 -3H0a6 6 0 1 0-6 -6M-15 5H9a5 5 0 1 1-5 5',
+  GasMassFlowSource: thermalLiquidSymbols.TLFlowSource,
+  GasOrifice: 'M-60 0H-6M6 0H60M-15 -19L-6 -7L-15 7M15 -19L6 -7L15 7M0 -12V-25M-10 -25H10',
+  GasChamber: inlet + outlet + 'M-25 -23H25V23H-25Z' + bubbles + 'M-5 10a4 4 0 1 0 8 0a4 4 0 1 0 -8 0',
+  GasCompressor: inlet + outlet + 'M-25 -29L25 -12V12L-25 29ZM-12 -15V15M0 -11V11M12 -7V7',
+  GasTurbine: inlet + outlet + 'M-25 -12L25 -29V29L-25 12ZM-12 -7V7M0 -11V11M12 -15V15',
+  GasCombustor: inlet + outlet + 'M-25 -22H25V22H-25ZM-2 14C-25 6 -5 -4 -7 -15Q6 -10 3 -1L10 -6Q20 8 -2 14Z',
+  GasNozzle: 'M-60 0H-25M25 0H60M-25 -23L15 -8H25V8H15L-25 23ZM-14 0H7L0 -6M7 0L0 6',
+};
+
+export function isGas(type: string): type is keyof typeof gasSymbols {
+  return Object.hasOwn(gasSymbols, type);
+}
+
 export function liquidDomain(type: LiquidKind) {
+  if (isGas(type)) return 'gas';
   if (isTwoPhaseFluid(type)) return 'twoPhaseFluid';
   return isThermalLiquid(type) ? 'thermalLiquid' : 'isothermalLiquid';
 }
@@ -89,6 +105,7 @@ export function liquidDomain(type: LiquidKind) {
 export const liquidSymbols = {
   ...thermalLiquidSymbols,
   ...twoPhaseSymbols,
+  ...gasSymbols,
   ConstPressureSource: inlet + circle,
   ConstVolumeSource: inlet + circle + outlet + 'M14 0H-14l9 -9m-9 9 9 9',
   GenericPressureLoss: inlet + outlet + 'M-25 -19H25V19H-25ZM-17 -12L-6 -3L4 3L16 12M7 12H16V3',
@@ -151,7 +168,7 @@ export function hasRotaryShaft(type: LiquidKind) {
 }
 
 export function hasCrossPins(type: LiquidKind) {
-  return hasRotaryShaft(type) || type === 'TLMechanicalValve';
+  return hasRotaryShaft(type) || type === 'TLMechanicalValve' || type === 'GasCompressor' || type === 'GasTurbine';
 }
 
 export function isCylinder(type: LiquidKind) {
@@ -159,6 +176,12 @@ export function isCylinder(type: LiquidKind) {
 }
 
 export function auxiliaryLeads(type: LiquidKind, cls: string) {
+  if (type === 'GasCompressor' || type === 'GasTurbine') {
+    return `<path${cls} data-domain="rotational" stroke="var(--wire)" d="M0 -60V-20.5M0 20.5V60"/>`;
+  }
+  if (type === 'GasCombustor') {
+    return `<path${cls} data-domain="thermalLiquid" stroke="var(--wire)" d="M0 22V60"/>`;
+  }
   if (type === 'TLChamber' || type === 'TPChamber' || type === 'TPReceiverAccumulator') {
     const base = type === 'TPReceiverAccumulator' ? 32 : 24;
     return `<path${cls} data-domain="thermal" stroke="var(--wire)" d="M0 ${base}V60"/>`;
@@ -178,7 +201,8 @@ export function auxiliaryLeads(type: LiquidKind, cls: string) {
 }
 
 export function liquidPin(type: LiquidKind, pin: string) {
-  if (pin === 'heatPort') return { x: 0, y: -60 };
+  if (pin === 'heatPort' || pin === 'fuel') return { x: 0, y: -60 };
+  if (isGas(type) && (pin === 'p' || pin === 'n')) return { x: 0, y: pin === 'p' ? -60 : 60 };
   if (type === 'TLMechanicalValve' && (pin === 'p' || pin === 'n')) return { x: 0, y: pin === 'p' ? 60 : -60 };
   if (type === 'TPReceiverAccumulator') {
     return { x: pin.startsWith('A') ? -60 : 60, y: pin.endsWith('V') ? 20 : -20 };
@@ -208,7 +232,7 @@ export function liquidPin(type: LiquidKind, pin: string) {
 }
 
 export function liquidViewBox(type: LiquidKind) {
-  if (type === 'TLChamber' || type === 'TPChamber' || type === 'TPReceiverAccumulator') return '-66 -38 132 104';
+  if (type === 'TLChamber' || type === 'TPChamber' || type === 'TPReceiverAccumulator' || type === 'GasCombustor') return '-66 -38 132 104';
   if (type.startsWith('SV6_')) return '-96 -78 192 144';
   if (type.startsWith('V6_') || type.startsWith('V4_')) return '-87 -78 174 166';
   if (hasCrossPins(type)) return '-66 -66 132 132';
