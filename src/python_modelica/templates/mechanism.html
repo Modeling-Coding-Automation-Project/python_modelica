@@ -17,6 +17,19 @@
       <div class="brand"><img src="/static/logo.jpeg" alt="" width="42" height="42"><span>Python Modelica</span></div>
       <div class="divider"></div>
       <h1>{{ label('mechanism.title') }}</h1>
+      <nav id="file-menu">
+        <button id="file-menu-button" data-menu="File" aria-haspopup="menu" aria-controls="file-actions" aria-expanded="false">
+          File <i data-icon="down"></i>
+        </button>
+        <div id="file-actions" class="floating" role="menu" aria-labelledby="file-menu-button" hidden>
+          <button id="export-video" role="menuitem" disabled>
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+              <rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-4v12l-6-4"/>
+            </svg>
+            {{ label('mechanism.exportVideo') }}
+          </button>
+        </div>
+      </nav>
     </div>
     <div class="project">
       <label><i data-icon="folder"></i>
@@ -63,6 +76,11 @@
         <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
           <path d="M12 2 3 7v10l9 5 9-5V7Z" stroke-width="2.6"/>
           <path d="M3 7l9 5 9-5m-9 5v10" stroke-width="1.4" opacity=".55"/>
+        </svg>
+      </button>
+      <button id="toggle-navball" {{ tip('mechanism.navball') }} aria-controls="navball" aria-pressed="false" disabled>
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="10"/><path d="m2.5 15 6.5-2m6-2 6.5-2M7 9h3l2 3 2-3h3M10 17h4"/>
         </svg>
       </button>
       <button id="proxies" {{ tip('mechanism.proxies') }} aria-pressed="false" hidden>
@@ -114,7 +132,29 @@
       <canvas id="viewport" tabindex="0" {{ attr('aria-label', 'mechanism.viewport') }}></canvas>
       <canvas id="joint-markers" aria-hidden="true"></canvas>
       <canvas id="compass" width="208" height="208" aria-hidden="true"></canvas>
-      <div id="following" role="status" hidden>{{ label('mechanism.following') }} <strong></strong></div>
+      <div id="instruments">
+        <section id="navball" aria-label="Navball" hidden>
+          <div class="nav-summary">
+            <strong id="nav-part"></strong>
+            <span>{{ label('mechanism.speed') }} <b id="nav-speed"></b> m/s</span>
+          </div>
+          <div class="nav-components">
+            {% for axis in 'xyz' %}
+            <span><b>{{ axis | upper }}</b> <span id="nav-v{{ axis }}"></span></span>
+            {% endfor %}
+          </div>
+          {% for dial, last in [('attitude', 'roll'), ('direction', 'separation')] %}
+          <div class="nav-dial">
+            <div class="nav-title">{{ label('mechanism.' + dial) }}</div>
+            <canvas id="nav-{{ dial }}" width="360" height="360" aria-hidden="true"></canvas>
+            {% for angle in ['azimuth', 'elevation', last] %}
+            <div class="nav-angle">{{ label('mechanism.' + angle) }} <b id="nav-{{ dial }}-{{ angle }}"></b></div>
+            {% endfor %}
+          </div>
+          {% endfor %}
+        </section>
+        <div id="following" role="status" hidden>{{ label('mechanism.following') }} <strong></strong></div>
+      </div>
       <div id="empty-model" role="status"><i data-icon="box"></i><h2>{{ tr('ui.loading') }}</h2><p></p></div>
       <div id="warning" role="alert" hidden></div>
       <div id="toast" role="status" hidden></div>
@@ -142,12 +182,50 @@
     <span class="hint" id="navigation-hint">{{ label('mechanism.hint') }}</span>
     <span class="hint" id="follow-hint" hidden>{{ label('mechanism.followHint') }}</span>
   </footer>
+  <dialog id="video-dialog" {% if desktop %}data-desktop{% endif %} aria-labelledby="video-title">
+    <div class="dialog-heading">
+      <h2 id="video-title">{{ label('mechanism.exportVideo') }}</h2>
+      <button id="video-close" {{ tip('ui.close') }}><i data-icon="x"></i></button>
+    </div>
+    <form id="video-form" novalidate>
+      <fieldset>
+        <div class="video-timing">
+          {% for name, key, unit in [('start', 'videoStart', 's'), ('end', 'videoEnd', 's'), ('speed', 'playbackSpeed', '×')] %}
+          <label>{{ label('mechanism.' + key) }}
+            <span class="input"><input id="video-{{ name }}" required type="number" min="0" step="any"><span>{{ unit }}</span></span>
+          </label>
+          {% endfor %}
+        </div>
+        <div id="video-summary"><output id="video-length" for="video-start video-end video-speed"></output><span id="video-format"></span></div>
+        <label>{{ label('mechanism.videoName') }}
+          <span class="input"><input id="video-name" required maxlength="200" autocomplete="off"><span id="video-suffix">.mp4</span></span>
+        </label>
+        <div>
+          {{ label('mechanism.videoDestination') }}
+          <div class="video-path">
+            <i data-icon="folder"></i>
+            <span id="video-folder"></span>
+            <button type="button" class="secondary" id="video-directory" hidden>{{ label('mechanism.videoBrowse') }}</button>
+          </div>
+        </div>
+      </fieldset>
+      <div id="video-status" hidden>
+        <output id="video-message" aria-live="polite"></output>
+        <progress id="video-progress"></progress>
+      </div>
+      <p id="video-error" role="alert" hidden></p>
+      <div class="buttons">
+        <button type="button" id="video-cancel">{{ label('editor.cancel') }}</button>
+        <button type="submit" id="video-submit" class="primary"><i data-icon="download"></i>{{ label('mechanism.videoSubmit') }}</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="dialog">
     <div class="dialog-heading"><h2>{{ label('mechanism.guide') }}</h2>
       <button id="cancel-x" {{ tip('ui.close') }}><i data-icon="x"></i></button>
     </div>
     <section class="guide">
-      {% for key in ['move', 'zoom', 'look', 'cameraHelp', 'select', 'highlightHelp', 'followHelp', 'subsystems', 'axes', 'loads', 'timeline'] %}
+      {% for key in ['move', 'zoom', 'look', 'cameraHelp', 'select', 'highlightHelp', 'followHelp', 'subsystems', 'axes', 'navballHelp', 'loads', 'timeline', 'videoHelp'] %}
       <p>{{ label('mechanism.' + key) }}</p>
       {% endfor %}
     </section>

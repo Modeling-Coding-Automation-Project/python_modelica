@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.0005, "end_time": 3.5, "solver": "rk4", "controller_time_step": 0.01, "isothermal_liquid": {"fluid": "HydraulicOil", "temperature": 293.15, "air_fraction": 0}},
+  "controller_code": "# Push the master piston in the direction of decreasing chamber volume.\nPedal_F = -900.0 if 0.5 <= time < 3.0 else 0.0\n# Isolate the caliper, vent it briefly, then reconnect it to the master.\nInlet_opening = 0.0 if 0.55 <= time < 0.95 else 1.0\nOutlet_opening = 1.0 if 0.70 <= time < 0.74 else 0.0\n# Apply torque to the stopped rotor and keep it on after releasing the pedal.\nLoad_tau0 = 200.0 if time >= 2.4 else 0.0",
+  "blocks": [
+    {"type": "ForceSource", "name": "Pedal", "id": "Pedal", "x": -480, "y": 100, "rotation": 270, "flipped": true, "parameters": {"F": 0}, "controller": {"write": ["F"]}},
+    {"type": "Mass", "name": "Piston", "id": "Piston", "x": -370, "y": 250, "rotation": 0, "parameters": {"m": 1}, "initial": {"s": 0.005}},
+    {"type": "TranslationalDamper", "name": "Drag", "id": "Drag", "x": -260, "y": 100, "rotation": 270, "flipped": true, "parameters": {"d": 2500}},
+    {"type": "TranslationalReference", "name": "Base", "id": "Base", "x": -260, "y": -210, "rotation": 0, "parameters": {}},
+    {"type": "FluidPower2MechTrans", "name": "Master", "id": "Master", "x": -40, "y": 100, "rotation": 90, "parameters": {"A_piston": 0.0003, "deadVolume": 0.00001, "wallCompliance": 4e-9, "timeConstant": 0, "delaySteps": 0}},
+    {"type": "LaminarRestriction", "name": "Inlet", "id": "Inlet", "x": 160, "y": 70, "rotation": 0, "parameters": {"D": 0.0025, "L": 2, "opening": 1}, "controller": {"write": ["opening"]}},
+    {"type": "LaminarRestriction", "name": "Outlet", "id": "Outlet", "x": 520, "y": 70, "rotation": 0, "parameters": {"D": 0.0025, "L": 2, "opening": 0}, "controller": {"write": ["opening"]}},
+    {"type": "Tank", "name": "Reservoir", "id": "Reservoir", "x": 680, "y": -60, "rotation": 0, "parameters": {"pressure": 0}},
+    {"type": "HydraulicDiscBrake", "name": "Brake", "id": "Brake", "x": 340, "y": -210, "rotation": 0, "parameters": {"A_piston": 0.002, "mu": 0.4, "staticFrictionRatio": 1.1, "effectiveRadius": 0.125, "wSmall": 0.5, "V": 0.00003, "wallCompliance": 4e-9, "timeConstant": 0, "delaySteps": 0}},
+    {"type": "Inertia", "name": "Rotor", "id": "Rotor", "x": 150, "y": -210, "rotation": 0, "parameters": {"J": 9}, "initial": {"w": 100}},
+    {"type": "TorqueSource", "name": "Load", "id": "Load", "x": 240, "y": -380, "rotation": 0, "parameters": {"tau0": 0}, "controller": {"write": ["tau0"]}},
+    {"type": "RotationalReference", "name": "Support", "id": "Support", "x": 550, "y": -210, "rotation": 90, "parameters": {}}
+  ],
+  "connections": [
+    {"id": "w1", "from": {"block": "Pedal", "pin": "p"}, "to": {"block": "Piston", "pin": "p"}, "points": [{"x": -480, "y": 250}]},
+    {"id": "w2", "from": {"block": "Piston", "pin": "n"}, "to": {"block": "Drag", "pin": "p"}, "points": [{"x": -260, "y": 250}]},
+    {"id": "w3", "from": {"block": "Drag", "pin": "p"}, "to": {"block": "Master", "pin": "p"}, "points": [{"x": -260, "y": 250}, {"x": -40, "y": 250}]},
+    {"id": "w4", "from": {"block": "Pedal", "pin": "n"}, "to": {"block": "Drag", "pin": "n"}, "points": [{"x": -480, "y": -80}, {"x": -260, "y": -80}]},
+    {"id": "w5", "from": {"block": "Drag", "pin": "n"}, "to": {"block": "Master", "pin": "n"}, "points": [{"x": -260, "y": -80}, {"x": -40, "y": -80}]},
+    {"id": "w6", "from": {"block": "Drag", "pin": "n"}, "to": {"block": "Base", "pin": "p"}, "points": [{"x": -260, "y": -80}]},
+    {"id": "w7", "from": {"block": "Master", "pin": "A"}, "to": {"block": "Inlet", "pin": "A"}},
+    {"id": "w8", "from": {"block": "Inlet", "pin": "B"}, "to": {"block": "Brake", "pin": "A"}, "points": [{"x": 340, "y": 70}]},
+    {"id": "w9", "from": {"block": "Outlet", "pin": "A"}, "to": {"block": "Brake", "pin": "A"}, "points": [{"x": 340, "y": 70}]},
+    {"id": "w10", "from": {"block": "Outlet", "pin": "B"}, "to": {"block": "Reservoir", "pin": "A"}, "points": [{"x": 680, "y": 70}]},
+    {"id": "w11", "from": {"block": "Rotor", "pin": "n"}, "to": {"block": "Brake", "pin": "p"}},
+    {"id": "w12", "from": {"block": "Brake", "pin": "n"}, "to": {"block": "Support", "pin": "p"}},
+    {"id": "w13", "from": {"block": "Load", "pin": "p"}, "to": {"block": "Rotor", "pin": "p"}, "points": [{"x": 30, "y": -380}, {"x": 30, "y": -210}]},
+    {"id": "w14", "from": {"block": "Load", "pin": "n"}, "to": {"block": "Support", "pin": "p"}, "points": [{"x": 450, "y": -380}, {"x": 450, "y": -210}]}
+  ]
+}

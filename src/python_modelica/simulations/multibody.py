@@ -6,17 +6,26 @@ from math import copysign
 
 import numpy as np
 
-from ..blocks.multibody import POSE, QUATERNION, Quaternion, quaternion
+from ..blocks.gas import FRAME_INPUTS
+from ..blocks.multibody import POSE, QUATERNION, VARIABLES, Quaternion, quaternion
 from ..i18n import tr
-from .contact import contact_pairs, evaluate_contacts, step_limit
+from .contact import contact_pairs, evaluate_contacts, pack_contacts, step_limit
 from .joints import ANGULAR, FIELDS, Joint
-from .kinematics import joint_tree
+from .kinematics import frame_data, joint_tree
 from .multibody_sensor import record_sensors
 from .settings import ADAPTIVE_SOLVERS, SimulationSettings
 from .simulator import INTEGRATORS, AdaptiveIntegrator
 from .spatial import NUMBA_ENABLED, Motion, Relative, _axis_angle, _product, _rotation, _unit
+from .wing import wing_force
 
 _SPEED_FIELDS = ("vx", "vy", "vz", *ANGULAR)
+
+
+@dataclass
+class _WingLoads:
+    """Held commands and external wrenches for the current integration interval."""
+    world: dict
+    inputs: dict
 
 
 @dataclass
@@ -24,6 +33,7 @@ class _Frame:
     node: int
     bodies: list = field(default_factory=list)
     sources: list = field(default_factory=list)
+    wings: list = field(default_factory=list)
     fixed: tuple[np.ndarray, np.ndarray] | None = None  # world position and quaternion
 
     def anchor(self):
@@ -65,7 +75,12 @@ def _topology(parts):
             if node in anchors:
                 raise ValueError(tr("server.multibodyParents", name=part["name"]))
             anchors.add(node)
+        elif kind == "FixedWingForce":
+            frame.wings.append(part)
         elif kind in FIELDS:
+            if kind in FRAME_INPUTS:
+                # An open mounting frame must not fix a free body to world.
+                frames.setdefault(pins["frame_a"], _Frame(pins["frame_a"]))
             joints.append(Joint(part))
         else:
             frame.sources.append(part)
@@ -95,7 +110,7 @@ def _topology(parts):
             raise ValueError(tr("server.multibodyParents", name=joint.name))
     for node, frame in frames.items():
         if node not in children and node not in parents and frame.fixed is None and not frame.bodies:
-            raise ValueError(tr("server.multibodySource", name=frame.sources[0]["name"]))
+            raise ValueError(tr("server.multibodySource", name=(frame.sources or frame.wings)[0]["name"]))
     return frames, joints
 
 
@@ -218,6 +233,15 @@ class MultibodySystem:
         if self.sensors:
             parts = [part for part in parts if part["type"] != "MultiBodySensor"]
         self.frames, joints = _topology(parts)
+        self.wings = [part for part in parts if part["type"] == "FixedWingForce"]
+        self.gas_mounts = [part for part in parts if part["type"] in FRAME_INPUTS]
+        self.jet_axes = {p["name"]: _unit(np.array([p["parameters"]["n" + k] for k in "xyz"]), p["name"])
+                         for p in self.gas_mounts if p["type"] == "JetForce"}
+        self.intake_winds = {p["name"]: np.array([p["parameters"]["wind" + k] for k in "XYZ"])
+                             for p in self.gas_mounts if p["type"] == "IntakeDrag"}
+        self.gas_inputs = np.zeros(len(self.gas_mounts))
+        self.gas_forces = {p["name"]: np.zeros(3) for p in self.gas_mounts}
+        self.last_inputs = {}
         # Preview needs the frame poses even while a contact pin is unwired.
         self.contacts = [] if preview else contact_pairs(parts)
         self.roots, self.order, self.cuts = _forest(self.frames, joints)
@@ -237,7 +261,6 @@ class MultibodySystem:
             self.sensor_pins = {part["name"]: part["pins"] for part in parts}
             self.sensor_anchors = {part["name"]: part["pins"]["frame_b"]
                                    for part in parts if part["type"] == "Fixed"}
-            self.sensor_inputs = {}
         # A rigid transform inherits its parent's mobility. World-fixed frames
         # have zero velocity Jacobians but still supply poses for contacts and output.
         moving = set(self.state.bases)
@@ -260,6 +283,47 @@ class MultibodySystem:
             evaluate_contacts(self.contacts, self.motions(self.state.y), self.state.y[self.state.split:],
                               None, self._initial_contact)
 
+    def bind_cpp(self, module):
+        """Prepare each mechanism once, after assembly and native library loading."""
+        self.cpp = module
+        self._tree_motions = joint_tree(self.frames, self.roots, self.order, self.state.bases,
+                                        self.identity, cpp=module)
+        # JointTree emits its rows in traversal order. Keep a separate row
+        # for massless frames, which can still carry external loads.
+        nodes = [*self.roots, *(joint.child for joint in self.order)]
+        self._frame_rows = rows = {node: i for i, node in enumerate(nodes)}
+        bodies = []
+        for node, coefficients in self.inertias.items():
+            for body, (inertia, _) in zip(self.frames[node].bodies, coefficients, strict=True):
+                p = body["parameters"]
+                center = tuple(p["r_CM_" + axis] for axis in "xyz")
+                tensor = tuple(p["I_" + key] for key in ("11", "22", "33", "21", "31", "32"))
+                bodies.append((rows[node], inertia, center, tensor))
+        springs = [(j.coordinates.start, j.speeds.start, j.kind == "Spherical", j.stiffness, j.damping)
+                   for j in self.loaded_joints]
+        propellers = [(rows[j.a], rows[j.b], j.speeds.start, j.n, j.thrust_gain, j.drag_gain)
+                      for j in self.propellers]
+        module.assembly = module.prepare_assembly(self.n, self.state.split, len(nodes), bodies, springs, propellers)
+        if self.cuts:
+            cuts = []
+            self._cut_loads = []
+            for i, joint in enumerate(self.cuts):
+                dampers = []
+                if joint.has_spring_damper:
+                    # Springs need the accepted winding, and a universal joint's
+                    # axes depend on its pose. Keep their existing recovery law.
+                    if joint.stiffness.any() or joint.kind == "Universal":
+                        self._cut_loads.append(i)
+                    else:
+                        zero = (0., 0., 0.)
+                        rotations = np.eye(3) if joint.kind == "Spherical" else joint.axes
+                        axes = [(axis, zero) for axis in joint.slides] + [(zero, axis) for axis in rotations]
+                        dampers = [(*pair, d) for pair, d in zip(axes, joint.damping, strict=True) if d]
+                cuts.append((rows[joint.a], rows[joint.b], joint.constraint, joint.target, dampers))
+            module.constraints = module.prepare_constraints(self.n, len(nodes), cuts)
+        if self.contacts:
+            module.contact_batch = pack_contacts(self.contacts, module)
+
     def motions(self, y):
         if self._tree_motions is not None:
             return self._tree_motions(y)
@@ -280,13 +344,41 @@ class MultibodySystem:
             poses[joint.child] = joint.follow(poses[joint.parent], y, u)
         return poses
 
-    def _mass(self, poses):
+    def _mass(self, poses, loads=None, y=None):
+        if self.cpp is not None:
+            rows = self._frame_rows
+            applied = [(rows[node], *pair) for node, pair in loads.items()] if loads else ()
+            return self.cpp.assembly(frame_data(poses, rows, self.n), self.gravity, applied, y)
         mass, rhs = np.zeros((self.n, self.n)), np.zeros(self.n)
         for node, bodies in self.inertias.items():
-            poses[node].add_inertia(mass, rhs, bodies, self.gravity, self.cpp)
+            poses[node].add_inertia(mass, rhs, bodies, self.gravity)
+        if y is None:  # Velocity projection needs only the body contributions.
+            return mass, rhs
+        u = y[self.state.split:]
+        for node, (force, torque) in loads.items():
+            motion = poses[node]
+            rhs += motion.linear.T @ force + motion.angular.T @ torque
+        for joint in self.loaded_joints:
+            rhs[joint.speeds] += joint.effort(y[joint.coordinates], u[joint.speeds])
+        for joint in self.propellers:
+            # Apply the external wrench at the moving hub. Its spatial Jacobian
+            # includes the arm moment and reflects drag back to the motor shaft.
+            hub = poses[joint.b]
+            axis = _rotation(poses[joint.a].quaternion) @ joint.n
+            speed = u[joint.speeds.start]
+            thrust, drag = joint.propeller_load(speed)
+            rhs += (hub.linear.T @ axis) * thrust - (hub.angular.T @ axis) * copysign(drag, speed)
         return mass, rhs
 
     def _constraints(self, poses, u, *, rhs=None, dt=0.):
+        if self.cpp is not None:
+            result = self.cpp.constraints(frame_data(poses, self._frame_rows, self.n), u, rhs)
+            if rhs is not None:
+                for i in self._cut_loads:
+                    joint = self.cuts[i]
+                    relative = Relative.between(poses[joint.a], poses[joint.b], u)
+                    self._add_cut_load(joint, relative, u, dt, rhs)
+            return result
         # Radau can pass a strided column. Share one contiguous vector across
         # all cut joints and reuse the same compiled matrix products.
         if NUMBA_ENABLED:
@@ -295,21 +387,18 @@ class MultibodySystem:
         for joint in self.cuts:
             relative = Relative.between(poses[joint.a], poses[joint.b], u)
             if rhs is not None and joint.has_spring_damper:
-                # Virtual work maps a cut joint's effort back to the tree.
-                q, mapping = joint.cut_motion(relative, dt)
-                rhs += mapping.T @ joint.effort(q, mapping @ u)
+                self._add_cut_load(joint, relative, u, dt, rhs)
             values, jac, bias = relative.coordinates(u)
-            if self.cpp is None:
-                residuals.append(joint.constraint @ values - joint.target)
-                matrices.append(joint.constraint @ jac)
-                biases.append(joint.constraint @ bias)
-            else:
-                project = getattr(self.cpp, f"constraint_{len(joint.constraint)}")
-                residual, rows, acceleration = project(joint.constraint, values, joint.target, jac, bias)
-                residuals.append(residual)
-                matrices.append(rows)
-                biases.append(acceleration)
+            residuals.append(joint.constraint @ values - joint.target)
+            matrices.append(joint.constraint @ jac)
+            biases.append(joint.constraint @ bias)
         return np.concatenate(residuals), np.vstack(matrices), np.concatenate(biases)
+
+    @staticmethod
+    def _add_cut_load(joint, relative, u, dt, rhs):
+        # Virtual work maps a cut joint's effort back to the tree.
+        q, mapping = joint.cut_motion(relative, dt)
+        rhs += mapping.T @ joint.effort(q, mapping @ u)
 
     def _independent(self, jac, *, assembled=False):
         # A planar 4R loop in space has three redundant reactions. Work in
@@ -437,27 +526,39 @@ class MultibodySystem:
         except np.linalg.LinAlgError as exc:
             raise ValueError(tr("server.multibodySingular")) from exc
 
+    def loads(self, inputs):
+        world = {node: f.load(inputs) for node, f in self.frames.items() if f.sources}
+        # Unlike prescribed world forces, air loads depend on each RK stage.
+        return _WingLoads(world, inputs) if self.wings else world
+
     def dynamics(self, y, loads, dt=0.):
         """Assemble M a = rhs and any independent loop acceleration constraints."""
         poses = self.motions(y)
         u = y[self.state.split:]
-        mass, rhs = self._mass(poses)
-        for node, (force, torque) in loads.items():
-            motion = poses[node]
-            if self.cpp is None:
-                rhs += motion.linear.T @ force + motion.angular.T @ torque
-            else:
-                rhs = self.cpp.load(rhs, motion.linear, motion.angular, force, torque)
-        for joint in self.loaded_joints:
-            rhs[joint.speeds] += joint.effort(y[joint.coordinates], u[joint.speeds])
-        for joint in self.propellers:
-            # Apply the external wrench at the moving hub. Its spatial Jacobian
-            # includes the arm moment and reflects drag back to the motor shaft.
-            hub = poses[joint.b]
-            axis = _rotation(poses[joint.a].quaternion) @ joint.n
-            speed = u[joint.speeds.start]
-            thrust, drag = joint.propeller_load(speed)
-            rhs += (hub.linear.T @ axis) * thrust - (hub.angular.T @ axis) * copysign(drag, speed)
+        commands = None
+        if isinstance(loads, _WingLoads):
+            loads, commands = loads.world, loads.inputs
+        mass, rhs = self._mass(poses, loads, y)
+        for wing in self.wings:
+            pose = poses[wing["pins"]["frame_b"]]
+            angle = commands.get(wing["name"] + "_incidence") if commands else None
+            force = wing_force(wing["parameters"], pose, u, angle)[4:]
+            # The point's velocity Jacobian includes the moment arm about the CG.
+            rhs += pose.linear.T @ force
+        if self.gas_mounts:
+            # Use this stage's through-flow and point velocity, including
+            # rotation about the body origin. Only captured air adds drag.
+            forces = {}
+            for part, value in zip(self.gas_mounts, self.gas_inputs, strict=True):
+                name = part["name"]
+                pose = poses[part["pins"]["frame_b"]]
+                if part["type"] == "IntakeDrag":
+                    force = -max(0., value) * (pose.linear @ u - self.intake_winds[name])
+                else:
+                    force = value * (_rotation(pose.quaternion) @ self.jet_axes[name])
+                rhs += pose.linear.T @ force
+                forces[name] = force
+            self.gas_forces = forces
         evaluate_contacts(self.contacts, poses, u, rhs, cpp=self.cpp)
         if self.cuts:
             _, jac, bias = self._constraints(poses, u, rhs=rhs, dt=dt)
@@ -514,6 +615,21 @@ class MultibodySystem:
         for joint in self.propellers:
             thrust, drag = joint.propeller_load(u[joint.speeds.start])
             record(joint.name, ("D", "T", "Q"), (joint.diameter, thrust, drag))
+        for part in self.gas_mounts:
+            name = part["name"]
+            force = self.gas_forces[name]
+            record(name, ("fx", "fy", "fz"), force)
+            if part["type"] == "IntakeDrag":
+                pose = poses[part["pins"]["frame_b"]]
+                speed = np.linalg.norm(pose.linear @ u - self.intake_winds[name])
+                axial = -_rotation(pose.quaternion)[:, 0] @ force
+                record(name, ("speed", "drag", "axialDrag"), (speed, np.linalg.norm(force), axial))
+        for wing in self.wings:
+            name = wing["name"]
+            pose = poses[wing["pins"]["frame_b"]]
+            key = name + "_incidence"
+            angle = self.last_inputs.get(key) if simulator is None else getattr(simulator, key)
+            record(name, VARIABLES["FixedWingForce"], wing_force(wing["parameters"], pose, u, angle))
         if self.sensors:
             record_sensors(self, poses, u, simulator, record, names_only)
         evaluate_contacts(self.contacts, poses, u, None, output, cpp=self.cpp)
@@ -532,8 +648,8 @@ class MultibodySystem:
 
     def step(self, h, method, inputs, *, boundary=None):
         """Hold controller loads while updating reaction and contact forces at every stage."""
-        if self.sensors:
-            self.sensor_inputs = inputs.copy()  # Also used by standalone sample() calls.
+        if self.sensors or self.wings:
+            self.last_inputs = inputs.copy()  # Also used by standalone sample() calls.
         if not self.n:
             return
         try:
@@ -555,7 +671,7 @@ class MultibodySystem:
         if isinstance(method, str) and method in ADAPTIVE_SOLVERS:
             method = AdaptiveIntegrator(ADAPTIVE_SOLVERS[method], h,
                                         SimulationSettings.rtol, SimulationSettings.atol)
-        loads = {node: f.load(inputs) for node, f in self.frames.items() if f.sources}
+        loads = self.loads(inputs)
         integrate = method if callable(method) else INTEGRATORS[method]
         rates = self.rates if boundary is None else boundary.rates
         y = self.state.y

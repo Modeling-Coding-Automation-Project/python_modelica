@@ -148,8 +148,8 @@ def test_transmission_line_dc_limit_and_return_currents(tmp_path, model):
     data["blocks"][2]["parameters"]["R"] = 10
     data["settings"].update(time_step=2e-5, end_time=0.03)
     y = simulate(tmp_path, data).variables
-    # Transmission Line.pdf p. 2. The pi section splits the leakage
-    # equally between ends, the L section puts it all at the load.
+    # The pi section splits the leakage equally between both ends.
+    # The L section puts it all at the load.
     g1 = 0.01 if model == 0 else 0
     g2 = 0.02 - g1
     v2 = 12 / (1 + 4 * (0.1 + g2))

@@ -31,7 +31,7 @@ def test_multibody_categories_and_shape_properties(page, server):
     expect(root.locator("[data-category]")).to_have_text(
         ["駆動源 Sources", "ジョイント Joints", "固定変換 Transforms", "ボディ Body", "接触力 Contact Forces", "センサ Sensors"])
     expect(root.locator(".tile")).to_have_text([
-        "力源", "トルク源", "プロペラ力", "並進ジョイント", "回転ジョイント", "円筒ジョイント", "ユニバーサルジョイント",
+        "力源", "トルク源", "プロペラ力", "ジェット推力", "吸気抵抗", "固定翼力", "並進ジョイント", "回転ジョイント", "円筒ジョイント", "ユニバーサルジョイント",
         "平面ジョイント", "球面ジョイント", "固定並進", "固定回転", "ボディ", "固定", "接触力", "マルチボディセンサ",
     ])
     expect(page.locator("#mechanism-link")).to_have_attribute("href", server[3])
@@ -77,7 +77,7 @@ def test_multibody_categories_and_shape_properties(page, server):
     expect(page.locator("#inspector")).to_contain_text("Enter angular velocity in deg/s")
     expect(page.locator("[data-read=q]")).to_be_checked()
     expect(root.locator(".tile")).to_have_text([
-        "World Force", "World Torque", "Propeller Force", "Prismatic Joint", "Revolute Joint", "Cylindrical Joint",
+        "World Force", "World Torque", "Propeller Force", "Jet Force", "Intake Drag", "Fixed Wing Force", "Prismatic Joint", "Revolute Joint", "Cylindrical Joint",
         "Universal Joint", "Planar Joint", "Spherical Joint", "Fixed Translation", "Fixed Rotation",
         "Body", "Fixed", "Contact Force", "MultiBody Sensor",
     ])
@@ -149,6 +149,43 @@ def test_propeller_force_ports_properties_and_waveforms(page, place, server):
     filter_quantity(viewer, "f")
     expect(block.locator(".signal:visible small")).to_have_text("推力 [N]")
     viewer.close()
+
+
+def test_fixed_wing_controls_and_air_load_signals(page, place, server):
+    page.fill("[data-setting=end_time]", "0.01")
+    body = place("Body", 560, 240)
+    page.fill("[data-initial=vx]", "10")
+    wing = place("FixedWingForce", 290, 240)
+    expect(wing.locator("[data-pin=frame_b]")).to_have_attribute("data-domain", "multibody")
+    expect(page.locator("[data-param=incidence] + span")).to_have_text("deg")
+    expect(page.locator("[data-write]")).to_have_count(1)
+    expect(page.locator("[data-write=incidence]")).to_be_visible()
+    expect(page.locator("#inspector")).to_contain_text("風速（ワールド座標系）")
+    page.fill("[data-param=windX]", "2")
+    page.fill("[data-param=incidence]", "5")
+    for key in ("speed", "alpha", "lift", "drag", "fx", "fy", "fz"):
+        page.check(f"[data-read={key}]")
+    wing.locator("[data-pin=frame_b]").drag_to(body.locator("[data-pin=frame_a]"))
+    page.click("#run")
+    page.fill("#dirname", "wing")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "wing/result.npz", allow_pickle=False) as result:
+        np.testing.assert_allclose(result["FixedWingForce1_speed"][0], 8)
+        np.testing.assert_allclose(result["FixedWingForce1_alpha"][0], np.deg2rad(5))
+        force = ", ".join(f"{result['FixedWingForce1_f' + axis][0]:.4f}" for axis in "xyz")
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    group = viewer.locator('#list [data-block="FixedWingForce1"]')
+    for key, label in [("alpha", "迎角 [rad]"), ("lift", "揚力 [N]"), ("drag", "抗力 [N]"), ("fz", "空気力 Z [N]")]:
+        row = group.locator(f'.signal:has(input[value="FixedWingForce1_{key}"])')
+        expect(row.locator("small")).to_have_text(label)
+    viewer.close()
+    page.goto(server[3] + "?path=wing")
+    expect(page.locator("#play")).to_be_enabled()
+    page.check('#source-list input[value="FixedWingForce1"]')
+    expect(page.locator("#pose .vector")).to_have_text(force + " N")
 
 
 def test_joint_transform_and_contact_fields(page, server):

@@ -1,6 +1,6 @@
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
 import {
-  blockNames, isLiquid, isSensor, isThreePhaseMotor, isThreePhasePower, labels, liquidDomain, multibodyKinds,
+  blockNames, isGasForce, isLiquid, isSensor, isThreePhaseMotor, isThreePhasePower, labels, liquidDomain, multibodyKinds,
   sensorDomains, shape, symbolRotation, symbolViewBox,
 } from './symbols.js';
 import { language, onLanguageChange, t } from './i18n.js';
@@ -11,7 +11,7 @@ import { PhasorRow, renderPhasors, savePhasors } from './phasors.js';
 import { SubsystemNode, subsystemTree } from './subsystem-tree.js';
 import {
   isEnthalpyFlow, isFlow, isPower, isQuality, nameOf, Project, quantities, quantityLabel, Result,
-  ResultChanged, Signal, traces, WaveformError, waveformGroups, Waveforms, withUnit,
+  ResultChanged, Signal, traces, WaveformError, waveformGroups, Waveforms, WaveformSettings, withUnit,
 } from './results.js';
 
 interface EditorResult { path: string | null; result: string | null; dirty: boolean; running: boolean }
@@ -23,6 +23,7 @@ interface Sheet {
 }
 
 const project = $<HTMLSelectElement>('#project');
+const saveProject = $<HTMLButtonElement>('#save-project');
 const search = $<HTMLInputElement>('#filter');
 const xAxis = $<HTMLSelectElement>('#x-axis');
 const quantityToggle = $('#quantity-toggle');
@@ -34,11 +35,12 @@ const spool = { filter: 'spool', label: 'editor.controller.spool' };
 const liftFraction = { filter: 'liftFraction', label: 'editor.controller.liftFraction' };
 const quality = { filter: 'quality', label: 'editor.controller.x' };
 const stateOfCharge = { filter: 'soc', label: 'editor.controller.soc' };
+const driveline = ['clutchState', 'speedRatio', 'torqueRatio'].map(filter => ({ filter, label: 'editor.controller.' + filter }));
 // Core flux and the motor winding's flux linkage are both measured in Wb.
 const coreFlux = { filter: 'coreFlux', label: 'editor.controller.flux' };
 // Enthalpy flow also uses W.
 const enthalpy = { filter: 'enthalpyFlow', label: 'viewer.enthalpyFlow' };
-for (const { filter, label } of [...Object.values(waveformGroups), coreFlux, stateOfCharge, spool, liftFraction, quality, enthalpy]) {
+for (const { filter, label } of [...Object.values(waveformGroups), ...driveline, coreFlux, stateOfCharge, spool, liftFraction, quality, enthalpy]) {
   const option = document.createElement('label');
   option.innerHTML = `<input type="checkbox" data-kind="${filter}"><span data-i18n="${label}">${t(label)}</span>`;
   writeFilter.before(option);
@@ -49,7 +51,7 @@ const list = $('#list');
 // Tree order can differ from the result columns, e.g. a root block after a subsystem.
 const signalRows = new Map<Signal, HTMLLabelElement>();
 const openBeforeFilter = new WeakMap<HTMLDetailsElement, boolean>();
-const pages = new Map<string, Sheet[]>();
+const pages = new Map<string, { sheets: Sheet[]; active: number; phasors: boolean }>();
 let sheet: Sheet;
 let result: Waveforms | undefined;
 let plotVersion = 0;
@@ -62,6 +64,45 @@ const charts = new Charts(editStyle);
 
 function newSheet(index: number): Sheet {
   return { index, selected: new Map(), layout: 'individual', x: 'time' };
+}
+
+function restore(settings?: WaveformSettings | null) {
+  if (!settings?.sheets.length) return { sheets: [newSheet(1)], active: 1, phasors: true };
+  const sheets = settings.sheets.map(({ index, layout, x, selected }) => ({
+    index, layout, x,
+    selected: new Map(selected.map(({ key, traces }) => [
+      key, new Map(traces.map(({ key, ...style }) => [key, style])),
+    ])),
+  }));
+  return { sheets, active: settings.active, phasors: settings.phasors };
+}
+
+function snapshot(): WaveformSettings | null {
+  if (!result || !path) return null;
+  const { sheets, active } = pages.get(path)!;
+  return {
+    active, phasors: !!phasors,
+    sheets: sheets.map(({ index, layout, x, selected }) => ({
+      index, layout, x,
+      selected: Array.from(selected, ([key, styles]) => ({
+        key, traces: Array.from(styles, ([key, style]) => ({ key, ...style })),
+      })),
+    })),
+  };
+}
+
+// A rerun may remove columns or change which traces belong to a signal.
+function reconcile(sheets: Sheet[], signals: Signal[]) {
+  const groups = new Map(signals.map(s => [s.key, traces(s).map(c => c.key)]));
+  const columns = new Set([...groups.values()].flat());
+  for (const page of sheets) {
+    if (!columns.has(page.x)) page.x = 'time';
+    for (const [key, styles] of page.selected) {
+      const available = groups.get(key);
+      for (const column of styles.keys()) if (!available?.includes(column)) styles.delete(column);
+      if (!styles.size) page.selected.delete(key);
+    }
+  }
 }
 
 function select(signal: Signal, checked: boolean) {
@@ -123,6 +164,8 @@ function filterKind(s: Signal) {
   if (s.quantity === 'soc') return stateOfCharge.filter;
   if (s.quantity === 'spool') return spool.filter;
   if (s.quantity === 'liftFraction') return liftFraction.filter;
+  if (s.type === 'FrictionClutch' && s.quantity === 'M') return 'clutchState';
+  if (s.quantity === 'speedRatio' || s.quantity === 'torqueRatio') return s.quantity;
   if (isQuality(s)) return quality.filter;
   if (isEnthalpyFlow(s)) return enthalpy.filter;
   if (isPower(s)) return s.quantity;
@@ -140,7 +183,9 @@ function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
       group.dataset.block = s.block;
       if (isSensor(s.type)) group.dataset.domain = sensorDomains[s.type];
       else if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
+      else if (isGasForce(s.type)) group.dataset.domain = 'gas';
       else if (isLiquid(s.type)) group.dataset.domain = liquidDomain(s.type);
+      else if (s.type === 'FrictionClutch' || s.type === 'TorqueConverter') group.dataset.domain = 'rotational';
       else if (isThreePhaseMotor(s.type) || isThreePhasePower(s.type)) group.dataset.domain = 'threePhase';
       else if (!s.parameter) group.dataset.domain = quantities[s.unit].domain;
       group.innerHTML = `<summary title="${escape(s.block)}">${icon('down')}
@@ -213,7 +258,8 @@ function translateList() {
     row.querySelector('small')!.textContent = s.components
       ? description + ' (WXYZ)' : withUnit(description, s.unit);
     const label = nameOf(s) + ' ' + description;
-    const motion = multibodyKinds.has(s.type) || (s.type === 'PropellerForce' && ['T', 'Q'].includes(s.quantity));
+    const motion = multibodyKinds.has(s.type) || (s.type === 'PropellerForce' && ['T', 'Q'].includes(s.quantity))
+      || (isGasForce(s.type) && (/^f[xyz]?$/.test(s.quantity) || ['speed', 'drag', 'axialDrag'].includes(s.quantity)));
     const kind = s.parameter ? 'viewer.writeParameter' : isSensor(s.type) ? 'viewer.measurement'
       : s.internal ? 'viewer.internal' : motion ? 'viewer.motion'
       : isFlow(s) ? 'viewer.through' : 'viewer.across';
@@ -299,6 +345,7 @@ function setView(preferPhasors: boolean) {
   const info = result?.info;
   const available = !!info?.signals.some(s => s.phasor);
   const active = available && preferPhasors;
+  if (available) pages.get(path)!.phasors = active;
   phasors = active ? [] : undefined;
   $('#result-mode').hidden = !available;
   $('#show-phasors').setAttribute('aria-pressed', String(active));
@@ -413,9 +460,12 @@ async function updatePlot(version: number) {
   const ordered = sheet.layout === 'individual'
     ? Array.from(selected.keys(), key => byKey.get(key)!)
     : signals.filter(s => selected.has(s.key));
-  const lines = ordered.flatMap(s => traces(s).map(c => ({
-    ...c, ...selected.get(s.key)!.get(c.key)!, signalKey: s.key, values: values.get(c.key)!,
-  })));
+  const lines = ordered.flatMap(s => {
+    const styles = selected.get(s.key)!;
+    return traces(s).filter(c => styles.has(c.key)).map(c => ({
+      ...c, ...styles.get(c.key)!, signalKey: s.key, values: values.get(c.key)!,
+    }));
+  });
   const other = sheet.x === 'time' ? undefined : signals.flatMap(traces).find(c => c.key === sheet.x);
   const title = other ? withUnit(nameOf(other), other.unit) : t('viewer.time');
   displayed = { sheet, x: sheet.x, keys: [...selected.keys()] };
@@ -430,6 +480,7 @@ async function updatePlot(version: number) {
 
 function activate(next: Sheet) {
   sheet = next;
+  pages.get(path)!.active = next.index;
   renderTabs();
   plot();
 }
@@ -437,7 +488,7 @@ function activate(next: Sheet) {
 function renderTabs() {
   const tabs = $('#tabs');
   tabs.replaceChildren();
-  const sheets = pages.get(path)!;
+  const { sheets } = pages.get(path)!;
   for (const page of sheets) {
     const tab = document.createElement('div');
     tab.className = 'tab';
@@ -464,35 +515,33 @@ function renderTabs() {
 }
 
 function show(data: Result) {
-  const previous = result?.info.path === data.path ? sheet : undefined;
-  const preferPhasors = !previous || $('#result-mode').hidden || !!phasors;
-  if (!previous || result?.info.revision !== data.revision) {
+  if (!data.signals.length) {
+    empty('viewer.noSignals', 'viewer.noSignalsHelp');
+    ready(data);
+    return;
+  }
+  if (result?.info.path !== data.path || result.info.revision !== data.revision) {
     result?.cancelExcept();
     result = new Waveforms(data);
   }
-  const keys = new Set(data.signals.map(s => s.key));
-  const columns = new Set(data.signals.flatMap(traces).map(c => c.key));
-  const saved = pages.get(path);
-  if (!saved) {
-    pages.set(path, [newSheet(1)]);
-  } else {
-    for (const savedSheet of saved) {
-      for (const key of savedSheet.selected.keys()) if (!keys.has(key)) savedSheet.selected.delete(key);
-      if (!columns.has(savedSheet.x)) savedSheet.x = 'time';
-    }
-  }
+  // Read the saved settings only once per project. Polling or rerunning must
+  // not replace edits made since the project was opened in this viewer.
+  const view = pages.get(path) ?? restore(data.waveforms);
+  pages.set(path, view);
+  reconcile(view.sheets, data.signals);
   buildList(data.signals);
-  setView(preferPhasors);
-  activate(previous ?? pages.get(path)![0]);
+  setView(view.phasors);
+  activate(view.sheets.find(s => s.index === view.active) ?? view.sheets[0]);
   counts();
   $('#duration').textContent = number(data.start) + ' – ' + number(data.end) + ' s';
   xAxis.disabled = $<HTMLButtonElement>('#new-sheet').disabled = false;
-  if (!data.signals.length) placeholder('viewer.noSignals', 'viewer.noSignalsHelp');
+  saveProject.disabled = !path;
 }
 
 function empty(reason: string, help = '', detail = '') {
   result?.cancelExcept();
   result = undefined;
+  saveProject.disabled = true;
   sheet = newSheet(1);
   setView(false);
   buildList([]);
@@ -598,6 +647,24 @@ function selectProject(next: string) {
 
 project.onchange = () => selectProject(project.value);
 $('#refresh').onclick = () => void refresh('reload');
+saveProject.onclick = async () => {
+  const current = path;
+  const waveforms = snapshot();
+  if (!waveforms) return;
+  saveProject.disabled = true;
+  try {
+    const response = await fetch('/api/results/waveforms', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: current, waveforms }),
+    });
+    if (!response.ok) throw Error((await response.json().catch(() => ({}))).error || response.statusText);
+    if (current === path) toast(t('viewer.saved'));
+  } catch (error) {
+    toast(t('viewer.saveError') + ' ' + (error as Error).message, true);
+  } finally {
+    if (current === path) saveProject.disabled = !result;
+  }
+};
 search.oninput = filterList;
 quantityFilter.onchange = event => {
   const input = event.target as HTMLInputElement;
@@ -634,11 +701,12 @@ for (const button of document.querySelectorAll<HTMLButtonElement>('#layout butto
   button.onclick = () => { sheet.layout = button.id as Arrangement; plot(); };
 }
 $('#new-sheet').onclick = () => {
-  const indexes = pages.get(path)!.map(p => p.index);
+  const { sheets } = pages.get(path)!;
+  const indexes = sheets.map(p => p.index);
   let index = 1;
   while (indexes.includes(index)) index++;
   const next = newSheet(index);
-  pages.get(path)!.push(next);
+  sheets.push(next);
   activate(next);
 };
 $('#hide-list').onclick = () => $('main').classList.add('collapsed');
@@ -676,10 +744,16 @@ $('#guide').onclick = () => {
     ${more('ui.variables', 'viewer.guide.variablesHelp')}
     ${more('viewer.guide.layout', 'viewer.guide.layoutHelp')}
     ${more('viewer.guide.sheets', 'viewer.guide.sheetsHelp')}
+    ${more('editor.save', 'viewer.guide.saveHelp')}
     ${more('ui.export', 'viewer.guide.exportHelp')}
   </div>`);
 };
 window.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    if (!e.repeat) saveProject.click();
+    return;
+  }
   if (dialog.open || e.target instanceof HTMLInputElement || e.ctrlKey || e.metaKey) return;
   if (quantityFilter.matches(':popover-open')) return;
   if (e.key === '/') {
@@ -717,6 +791,19 @@ empty('ui.loadingResults');
 const events = new EventSource('/api/results/events');
 events.addEventListener('simulation-complete', event => {
   selectProject(JSON.parse(event.data).path);
+});
+// The editor requests the current view when saving a project. Respond even
+// without a result so the server can keep the project's existing settings.
+let lastActive = Date.now();
+for (const action of ['focus', 'pointerdown', 'wheel', 'keydown']) {
+  window.addEventListener(action, () => lastActive = Date.now());
+}
+events.addEventListener('waveform-request', event => {
+  const { id } = JSON.parse(event.data);
+  void fetch('/api/results/waveforms/reply', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ id, path: path || null, active: lastActive, waveforms: snapshot() }),
+  }).catch(error => console.warn(t('viewer.saveError'), error));
 });
 void refresh('open');
 window.setInterval(() => { if (!document.hidden) void refresh(); }, 3000);

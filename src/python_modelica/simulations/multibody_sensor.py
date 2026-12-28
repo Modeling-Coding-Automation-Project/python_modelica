@@ -8,6 +8,7 @@ import numpy as np
 from ..blocks.sensors import SPECS
 from .contact import evaluate_contacts
 from .spatial import Relative, _body_frame, _rotation
+from .wing import wing_force
 
 
 _FIELDS = tuple(SPECS["MultiBodySensor"][2])
@@ -43,13 +44,13 @@ def _cut_loads(system, poses, u, reactions, add):
 
 def _port_loads(system, poses, u, simulator):
     """Newton-Euler balance at each frame, positive into the attached part."""
-    inputs = system.sensor_inputs if simulator is None else {k: getattr(simulator, k) for k in simulator._loads}
+    inputs = system.last_inputs if simulator is None else {k: getattr(simulator, k) for k in simulator._loads}
     coupling = simulator._coupling if simulator is not None else None
     if coupling is not None:
         # Preserve the actual actuator reaction, including delayed drives.
         acceleration, reactions = coupling.acceleration, coupling.reactions
     else:
-        loads = {node: f.load(inputs) for node, f in system.frames.items() if f.sources}
+        loads = system.loads(inputs)
         solution = system._solve(*system.dynamics(system.state.y, loads), reactions=True)
         acceleration, reactions = solution[:system.n], solution[system.n:]
 
@@ -72,8 +73,17 @@ def _port_loads(system, poses, u, simulator):
                 inertia, force = system.sensor_coefficients[name]
                 local = inertia @ (jac @ acceleration + bias) - force(*omega, *gravity)
                 add(name, "frame_a", local.reshape(2, 3) @ _rotation(pose.quaternion).T)
+        for wing in frame.wings:
+            angle = inputs.get(wing["name"] + "_incidence")
+            force = wing_force(wing["parameters"], pose, u, angle)[4:]
+            add(wing["name"], "frame_b", -np.array([force, np.zeros(3)]))
         for source in frame.sources:
             add(source["name"], "frame_b", -np.asarray(frame.load(inputs, [source])))
+
+    # The gas momentum enters once at B. The rigid mount transmits the
+    # remaining load across A after accounting for the attached inertia.
+    for name, force in system.gas_forces.items():
+        add(name, "frame_b", -np.array([force, np.zeros(3)]))
 
     def contact(name, point, force):
         # ContactForce may reference a shape through a fixed transform.

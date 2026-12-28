@@ -4,12 +4,13 @@ import { activeConnections, connectedTerminals } from './connectivity.js';
 import { preview } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
 import { bindLiquids, concentrationBounds, editLiquid, isothermalLabel, liquidSettings } from './liquid-settings.js';
+import { editGas, gasSettings, gasSummary } from './gas-settings.js';
 import { caption, InputError, quantity, section, settingChoice, settingSelect } from './property-fields.js';
 import { validLibraryPath } from './subsystem-libraries.js';
 import {
   baseDevice, blockNames, bodyShapes, fluidTransferHint, hasHeatPort, isLiquid, isMultibodyInterface, isRLC,
   isSensor, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
-  isThermalLiquid, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
+  isGas, isThermalLiquid, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
 } from './symbols.js';
 import {
   Block, catalog, config, displayQuantity, domain, Domain, domainCategories, Kind, labels, model, pinDomain, pins,
@@ -58,11 +59,12 @@ const libraryRoots: Record<string, { id: string; icon: string; group: string }> 
   IsothermalLiquid: { id: 'isothermal-liquid', icon: 'liquid', group: 'isothermal-liquid-blocks' },
   ThermalLiquid: { id: 'thermal-liquid', icon: 'thermalLiquid', group: 'thermal-liquid-blocks' },
   TwoPhaseFluid: { id: 'two-phase-fluid', icon: 'twoPhaseFluid', group: 'two-phase-fluid-blocks' },
+  Gas: { id: 'gas', icon: 'gas', group: 'gas-blocks' },
   Blocks: { id: 'routing', icon: 'blocks', group: 'routing-blocks' },
 };
 
 function categoryKey(name: string, family: string) {
-  if (name === 'Sources' && ['IsothermalLiquid', 'ThermalLiquid', 'TwoPhaseFluid'].includes(family)) {
+  if (name === 'Sources' && ['IsothermalLiquid', 'ThermalLiquid', 'TwoPhaseFluid', 'Gas'].includes(family)) {
     return 'editor.category.LiquidSources';
   }
   if (family === 'MultiBody' && name === 'Sources') return 'editor.category.MechanicalSources';
@@ -112,8 +114,7 @@ function initLibrary(view: Canvas) {
   const groups = new Map<string, ReturnType<typeof addCategory>>();
   const collapsed = new Set<string>();
   const searchCollapsed = new Set<string>();
-  // The catalog follows MSL package.order. Omit the outer Modelica package
-  // and the final class name when building the expandable package hierarchy.
+  // Omit the root package and final class name when building the category tree.
   const entries = config.catalog.map(({ type, prefix, modelicaClass }) => {
     const categories = modelicaClass.split('.').slice(1, -1);
     const names = categories.flatMap(name => {
@@ -302,7 +303,7 @@ function simulationSettings() {
     <p class="initial-note">${caption(variable ? 'editor.controller.sampleHint' : 'editor.controller.periodHint')}</p>`) + section('editor.category.MultiBody', `
     ${quantity('setting', 'gravity', caption('editor.gravity'), model.settings.gravity ?? 9.80665, 'm/s²')}
     <p class="initial-note">${caption('editor.worldAxes')}</p>`)
-    + liquidSettings() + twoPhaseSettings();
+    + liquidSettings() + twoPhaseSettings() + gasSettings();
 }
 
 let cppCheck = 0;
@@ -353,6 +354,7 @@ function parameterLabel(type: Kind, name: string) {
 }
 
 const liquidInitial: Record<string, [string, string]> = {
+  P: ['P', 'Pa'],
   h: ['h', 'J/kg'], M: ['M', 'kg'], U: ['U', 'J'],
   T: ['temperature', 'K'], pA: ['pA', 'Pa'], pB: ['pB', 'Pa'], pMid: ['pMid', 'Pa'], volume: ['volume', 'm³'], spool: ['spool', ''],
   s: ['relativePosition', 'm'], v: ['relativeVelocity', 'm/s'], f: ['force', 'N'],
@@ -365,10 +367,14 @@ function signals(type: Kind) {
   if (isSensor(type)) return []; // All sensor outputs come from the catalog's measurements.
   if (isLiquid(type)) return Object.keys(initial).map(key => [key, ...liquidInitial[key]]);
   if (isRLC(type)) return Object.keys(initial).map(key => [key, key, key.startsWith('i') ? 'A' : 'V']);
+  if (type === 'DCDCConverter') return Object.keys(initial).map(key =>
+    [key, signalLabel(type, key), key === 'T' ? 'K' : key === 'Q_flow' ? 'W' : key.startsWith('v') ? 'V' : 'A']);
   if (isTransformer(type)) return Object.keys(initial).map(key =>
     [key, key, key === 'flux' ? 'Wb' : key.startsWith('v') ? 'V' : 'A']);
   if (type === 'ContactForce') return ['gap', 'fn', 'ft', 'fx', 'fy', 'fz']
     .map(key => [key, key, key === 'gap' ? 'm' : 'N']);
+  if (type === 'FixedWingForce') return Object.keys(initial)
+    .map(key => [key, signalLabel(type, key), key === 'speed' ? 'm/s' : key === 'alpha' ? 'rad' : 'N']);
   if (type === 'Body' || type === 'Spherical') {
     const vectors = type === 'Body' ? bodyVectors : sphericalVectors;
     // The four initial components form a single controller argument and port.
@@ -427,6 +433,10 @@ function recenter(parameters: Block['parameters']) {
   dimensions.forEach((key, i) => { parameters[center[i]] = imported ? 0 : p[key] / 2; });
 }
 
+function gasPropertyNote() {
+  return `<p class="initial-note gas-summary">${caption('editor.gas.shared')}<br><strong>${gasSummary()}</strong></p>`;
+}
+
 function multibodyFields(b: Block) {
   const p = scalarParameters(b.parameters);
   const entry = catalog.get(b.type)!;
@@ -472,16 +482,29 @@ function multibodyFields(b: Block) {
     return section('editor.mb.contactLaw', entry.parameters.map(param => scalar(param.name)).join('')
       + note('frictionHint') + note('contactHint'));
   }
+  if (b.type === 'FixedWingForce') {
+    return section('editor.parameters', scalar('S') + scalar('incidence') + scalar('rho')
+      + vector('editor.mb.wind', 'm/s', ['windX', 'windY', 'windZ']) + note('wingHint'))
+      + section('editor.mb.aerodynamics', ['CL0', 'CLalpha', 'CLmax', 'CD0', 'k'].map(scalar).join(''));
+  }
   if (b.type === 'FixedRotation' || b.type === 'FixedTranslation') {
     const fields = b.type === 'FixedTranslation'
       ? vector('editor.mb.translation', 'm', ['offset_x', 'offset_y', 'offset_z'])
       : vector('editor.mb.axis', '', ['nx', 'ny', 'nz']) + scalar('angle');
     return section('editor.parameters', fields + note('transformHint'));
   }
+  if (b.type === 'IntakeDrag') {
+    return section('editor.parameters', vector('editor.mb.wind', 'm/s', ['windX', 'windY', 'windZ'])
+      + `<p class="initial-note">${caption('editor.hint.IntakeDrag')}</p>` + gasPropertyNote());
+  }
   if (isMultibodyInterface(b.type)) {
+    const axis = vector('editor.mb.axis', '', ['nx', 'ny', 'nz']);
+    if (b.type === 'JetForce') {
+      return section('editor.parameters', scalar('area') + axis + scalar('intakeDrag')
+        + `<p class="initial-note">${caption('editor.hint.JetForce')}</p>` + gasPropertyNote());
+    }
     const propeller = b.type === 'PropellerForce' ? scalar('CT') + scalar('CQ') + scalar('rho') : '';
-    return section('editor.parameters', vector('editor.mb.axis', '', ['nx', 'ny', 'nz'])
-      + propeller + scalar('timeConstant') + scalar('delaySteps')
+    return section('editor.parameters', axis + propeller + scalar('timeConstant') + scalar('delaySteps')
       + `<p class="initial-note">${caption('editor.hint.' + b.type)}</p>`) + initialFields(b);
   }
   if (b.type !== 'Body') {
@@ -555,12 +578,19 @@ function dividerRatio(parameters: Block['parameters']) {
   return Number(((Vref - Vns) / (Vps - Vns)).toPrecision(12));
 }
 
-const powerChoices: Record<string, string[]> = {
+function validClutchLimits(parameters: Block['parameters']) {
+  const { tK, tP, tM, unidirectional } = scalarParameters(parameters);
+  return tP >= tK && (unidirectional === 1 || tM <= -tK);
+}
+
+const parameterChoices: Record<string, string[]> = {
   coreMode: ['singleKnee', 'fluxCurrent', 'bhCurve'],
   loadMode: ['series', 'parallel', 'rated'],
   rlcMode: ['series', 'parallel'],
   lineModel: ['pi', 'l'],
   steadyState: ['transient', 'steady'],
+  directionality: ['bidirectional', 'unidirectional'],
+  initialLock: ['unlocked', 'locked'],
 };
 
 function activeParameter(b: Block, key: string) {
@@ -587,10 +617,11 @@ function blockFields(b: Block) {
     const value = b.parameters[p.name] ?? p.default;
     if (Array.isArray(value) || !activeParameter(b, p.name)) return '';
     const label = `${parameterLabel(b.type, p.name)} <span class="alias">(${p.name})</span>`;
-    const choices = p.validation && powerChoices[p.validation];
+    const choices = p.validation && parameterChoices[p.validation];
     if (choices) {
+      const prefix = b.type === 'FrictionClutch' ? 'editor.clutch.' : 'editor.power.';
       const options = choices.map((mode, i) =>
-        `<option value="${i}" data-i18n="editor.power.${mode}">${t('editor.power.' + mode)}</option>`);
+        `<option value="${i}" data-i18n="${prefix}${mode}">${t(prefix + mode)}</option>`);
       return `<label>${label}<span class="input solver">
         <select data-param="${p.name}">${options.join('')}</select>${icon('down')}
       </span></label>`;
@@ -623,10 +654,12 @@ function blockFields(b: Block) {
   const powerNote = isRLC(b.type) ? (b.parameters.mode === 2 ? 'ratedHint' : 'valuesHint')
     : b.type === 'ThreePhaseVoltageSource' && b.parameters.steadyState ? 'steadyHint' : '';
   const power = powerNote ? `<p class="initial-note">${caption('editor.power.' + powerNote)}</p>` : '';
-  const note = isTwoPhaseFluid(device) || isThermalLiquid(device) || isTransistor(device) || isTransformer(device)
-    || ['ThreePhaseSensor', 'TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'NonlinearInductor',
+  const lock = b.type === 'FrictionClutch' && b.parameters.initialLocked
+    ? `<p class="initial-note">${caption('editor.clutch.initialLockHint')}</p>` : '';
+  const note = isGas(device) || isTwoPhaseFluid(device) || isThermalLiquid(device) || isTransistor(device) || isTransformer(device)
+    || ['ThreePhaseSensor', 'TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'NonlinearInductor', 'DCDCConverter',
     'PulseGenerator', 'TriangleGenerator', 'BatteryCell', 'ZenerDiode', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
-    'TranslationalInerter', 'RotationalInerter', 'ForceSource', 'TorqueSource',
+    'TranslationalInerter', 'RotationalInerter', 'FrictionClutch', 'TorqueConverter', 'ForceSource', 'TorqueSource',
     'TranslationalVelocitySource', 'AngularVelocitySource', 'ConstVolumeSource', 'SharpEdgedOrifice'].includes(device)
     ? `<p class="initial-note">${caption('editor.hint.' + device)}</p>` : '';
   const heatKey = device === 'Resistor' ? 'editor.hint.ResistorWithHeatTransfer'
@@ -634,7 +667,9 @@ function blockFields(b: Block) {
   const heat = hasHeatPort(b.type) ? `<p class="initial-note">${caption(heatKey)}</p>` : '';
   const pressure = b.type === 'TPReservoir' ? fluidPressureRange() : '';
   let propertyNote = '';
-  if (Object.values(entry.pinDomains).includes('isothermalLiquid')) {
+  if (isGas(b.type)) {
+    propertyNote = gasPropertyNote();
+  } else if (Object.values(entry.pinDomains).includes('isothermalLiquid')) {
     propertyNote = `<p class="initial-note">${caption('editor.isothermal.fromProject')}<br>
       <strong>${caption(isothermalLabel(model.isothermalLiquid.id))}</strong></p>`;
   } else if (model.usesLiquidProperty(b, 'viscosity')) {
@@ -642,11 +677,12 @@ function blockFields(b: Block) {
   }
   const transfer = fluidTransferHint(b.type);
   const delay = transfer ? `<p class="initial-note">${caption(transfer)}</p>` : '';
-  const tables = b.type === 'BatteryCell' ? `<button class="secondary" id="edit-battery-tables" data-action="edit-battery-tables"
-    aria-haspopup="dialog" aria-controls="dialog">${icon('grid')}${caption('editor.battery.edit')}</button>`
-    : b.parameters.coreMode ? `<button class="secondary" id="edit-core-table" data-action="edit-core-table"
-    aria-haspopup="dialog" aria-controls="dialog">${icon('chart')}${caption('editor.core.edit')}</button>` : '';
-  const fields = params + tables + delay + propertyNote + ratio + note + heat + power + pressure;
+  const table = b.type === 'BatteryCell' ? 'battery' : b.type === 'TorqueConverter' ? 'converter'
+    : b.parameters.coreMode ? 'core' : '';
+  const action = table === 'battery' ? 'edit-battery-tables' : `edit-${table}-table`;
+  const tables = table ? `<button class="secondary edit-tables" id="${action}" data-action="${action}"
+    aria-haspopup="dialog" aria-controls="dialog">${icon(table === 'battery' ? 'grid' : 'chart')}${caption(`editor.${table}.edit`)}</button>` : '';
+  const fields = params + tables + delay + propertyNote + ratio + note + lock + heat + power + pressure;
   return (fields ? section('editor.parameters', fields) : '') + initialFields(b);
 }
 
@@ -694,6 +730,7 @@ function controllerFields(b: Block) {
   // In liquid valves timeConstant sets the spool dynamics and can be controlled.
   const transfer = entry.parameters.some(p => p.name === 'delaySteps');
   const readOnlyParameters = transfer ? ['delaySteps', 'timeConstant'] : ['steadyState'];
+  if (b.type === 'FrictionClutch') readOnlyParameters.push('unidirectional', 'initialLocked');
   if (b.type === 'NonlinearInductor' || b.type === 'NonlinearTransformer') readOnlyParameters.push('coreMode', 'L2');
   if (transfer && !hasHeatPort(b.type)) hints.push('editor.controller.driveDelayHint');
   if (hasUnit('rad/s')) hints.push('editor.controller.angularVelocityHint');
@@ -720,7 +757,8 @@ function controllerFields(b: Block) {
           .filter(p => activeParameter(b, p.name) || b.controller?.read?.includes(p.name)
             || b.controller?.write?.includes(p.name))
           .map(p => row(p.name, parameterLabel(b.type, p.name),
-            !readOnly && !readOnlyParameters.includes(p.name))).join('')}
+            b.type === 'FixedWingForce' ? p.name === 'incidence' : b.type === 'JetForce' ? ['area', 'intakeDrag'].includes(p.name)
+              : !readOnly && !readOnlyParameters.includes(p.name))).join('')}
         ${outputs.map(([key, label]) => row(key, caption('editor.controller.' + label),
           key === alias)).join('')}
       </tbody>
@@ -925,7 +963,7 @@ export function renderInspector() {
     }
     for (const choice of el.querySelectorAll<HTMLSelectElement>('select[data-param]:not([data-param=shape])')) {
       const key = choice.dataset.param!;
-      choice.value = String(block.parameters[key]);
+      choice.value = String(block.parameters[key] ?? catalog.get(block.type)!.parameters.find(p => p.name === key)!.default);
       choice.onchange = () => {
         const current = model.block;
         if (current?.id === block.id) {
@@ -935,7 +973,12 @@ export function renderInspector() {
             return;
           }
           const next = { ...current, parameters: { ...current.parameters, [key]: Number(choice.value) } };
-          if (key === 'mode' || key === 'steadyState' || key === 'coreMode') {
+          if (key === 'unidirectional' && !validClutchLimits(next.parameters)) {
+            choice.value = String(current.parameters[key]);
+            toast(t('editor.invalid.clutchLimits'), true);
+            return;
+          }
+          if (key === 'mode' || key === 'steadyState' || key === 'coreMode' || key === 'initialLocked') {
             model.update(next);
             return;
           }
@@ -953,6 +996,7 @@ export function renderInspector() {
     el.innerHTML = simulationSettings()
       + `<div class="no-selection">${icon('pointer')}<p>${caption('editor.inspectHint')}</p></div>`;
     bindLiquids(el, renderInspector);
+    $('#edit-gas').onclick = editGas;
     const fluid = el.querySelector<HTMLSelectElement>('[data-setting=two_phase_fluid]')!;
     fluid.value = model.twoPhaseFluid.id;
     fluid.onchange = () => model.setTwoPhaseFluid(fluid.value);
@@ -1143,6 +1187,9 @@ function editSetting(input: HTMLInputElement) {
 
 function validateLiquid(type: Kind, parameters: Block['parameters'], initial: Record<string, number>) {
   const p = scalarParameters(parameters);
+  if (isGas(type) && (initial.P <= 0 || initial.T <= 0 || (type === 'GasCompressor' && p.efficiency === 0))) {
+    throw new InputError('editor.invalid.positive');
+  }
   if (isTwoPhaseFluid(type)) {
     if (initial.M <= 0) throw new InputError('editor.invalid.positive');
     if (initial.h < 0 || initial.U < 0) throw new InputError('editor.invalid.nonnegative');
@@ -1192,6 +1239,8 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (device === 'Thyristor' && param === 'VTM' && value <= 0.7) throw new InputError('editor.invalid.thyristorOnVoltage');
   if (rule === 'rgb' && (!Number.isInteger(value) || value < 0 || value > 255)) throw new InputError('editor.invalid.rgb');
   if (rule === 'nonnegative' && value < 0) throw new InputError('editor.invalid.nonnegative');
+  if (rule === 'nonpositive' && value > 0) throw new InputError('editor.invalid.nonpositive');
+  if (rule === 'atLeastOne' && value < 1) throw new InputError('editor.invalid.atLeastOne');
   if (rule === 'positive' && value <= 0) throw new InputError('editor.invalid.positive');
   if (rule === 'twoPhasePressure' && (value < model.twoPhaseFluid.minPressure || value > model.twoPhaseFluid.maxPressure)) {
     throw new InputError('editor.invalid.twoPhasePressure');
@@ -1217,6 +1266,9 @@ function edited(block: Block, input: HTMLInputElement): Block {
   }
   if (rule === 'delaySteps' && (!Number.isSafeInteger(value) || value < 0)) throw new InputError('editor.invalid.delaySteps');
   const parameters = { ...block.parameters, [param!]: value };
+  if (block.type === 'FrictionClutch' && !validClutchLimits(parameters)) {
+    throw new InputError('editor.invalid.clutchLimits');
+  }
   if (isLiquid(block.type)) validateLiquid(block.type, parameters, model.initialValues(block));
   if (isRLC(block.type)) {
     const { R, L, C, P, Q, mode } = parameters;
@@ -1232,6 +1284,11 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if ((device === 'NonlinearInductor' || device === 'NonlinearTransformer')
       && !parameters.coreMode && parameters.Lsat > parameters.L) {
     throw new InputError('editor.invalid.saturatedInductance');
+  }
+  if (device === 'DCDCConverter') {
+    const { ratedPower, efficiency, fixedLoss } = scalarParameters(parameters);
+    if (efficiency === 0) throw new InputError('editor.invalid.positive');
+    if (efficiency > ratedPower / (ratedPower + fixedLoss)) throw new InputError('editor.invalid.dcRatedLoss');
   }
   if (device === 'ZenerDiode') {
     const { VZ, IZ, ZZ, SZ, Tj, Goff } = scalarParameters(parameters);

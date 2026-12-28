@@ -1,4 +1,4 @@
-// Scalar first, matching Sheet1 in appendix/3次元の回転.xlsm and the Body frame.
+// The Body frame uses scalar-first quaternions.
 export const quaternionKeys = ['qw', 'qx', 'qy', 'qz'] as const;
 export type Quaternion = [number, number, number, number];
 export type RotationMode = 'euler' | 'axis' | 'quaternion';

@@ -1,6 +1,7 @@
 """Primitive checks shared by diagrams and simulation settings."""
 
 import math
+import re
 import sys
 
 from .i18n import tr
@@ -25,11 +26,66 @@ def check_number(value, label):
     raise ValueError(tr("server.finite", label=label))
 
 
+def _vector3(value):
+    return isinstance(value, list) and len(value) == 3 and all(_finite(v) for v in value)
+
+
 def validate_camera(camera: object) -> dict:
-    if (not isinstance(camera, dict) or camera.keys() != {"target", "distance", "yaw", "pitch"}
-            or not isinstance(camera["target"], list) or len(camera["target"]) != 3
-            or not all(_finite(v) for v in camera["target"])
+    if (not isinstance(camera, dict)
+            or camera.keys() - {"followPosition", "navball"} != {"target", "distance", "yaw", "pitch"}
+            or not isinstance(camera.get("navball", False), bool)
+            or not _vector3(camera["target"])
             or not all(_finite(camera[k]) for k in ("distance", "yaw", "pitch"))
             or camera["distance"] <= 0 or abs(camera["pitch"]) > math.pi / 2):
         raise ValueError(tr("mechanism.invalidCamera"))
+    if "followPosition" in camera:
+        follow = camera["followPosition"]
+        if (not isinstance(follow, dict) or follow.keys() != {"name", "offset"}
+                or not isinstance(follow["name"], str) or not follow["name"].strip()
+                or not _vector3(follow["offset"])):
+            raise ValueError(tr("mechanism.invalidCamera"))
     return camera
+
+
+def _waveform_items(items, fields):
+    """Keep signal and trace keys unique within their respective ordered lists."""
+    if not isinstance(items, list):
+        raise ValueError(tr("server.invalidWaveforms"))
+    keys = set()
+    for item in items:
+        if (not isinstance(item, dict) or item.keys() != fields
+                or not isinstance(item["key"], str) or not item["key"] or item["key"] in keys):
+            raise ValueError(tr("server.invalidWaveforms"))
+        keys.add(item["key"])
+        yield item
+
+
+def validate_waveforms(settings: object) -> dict:
+    """Check display settings independently of the availability of result.npz."""
+    if (not isinstance(settings, dict) or settings.keys() != {"active", "phasors", "sheets"}
+            or type(settings["active"]) is not int or type(settings["phasors"]) is not bool
+            or not isinstance(settings["sheets"], list)):
+        raise ValueError(tr("server.invalidWaveforms"))
+    indices = set()
+    for sheet in settings["sheets"]:
+        if (not isinstance(sheet, dict) or sheet.keys() != {"index", "layout", "x", "selected"}
+                or type(sheet["index"]) is not int or not 1 <= sheet["index"] < 2**53
+                or sheet["index"] in indices or not isinstance(sheet["x"], str) or not sheet["x"]
+                or sheet["layout"] not in ("stack", "side", "individual", "overlay")):
+            raise ValueError(tr("server.invalidWaveforms"))
+        indices.add(sheet["index"])
+        for signal in _waveform_items(sheet["selected"], {"key", "traces"}):
+            if not signal["traces"]:
+                raise ValueError(tr("server.invalidWaveforms"))
+            for trace in _waveform_items(signal["traces"], {"key", "label", "color", "dash", "marker"}):
+                color = trace["color"]
+                if (not isinstance(trace["label"], str)
+                        or not (type(color) is int and 0 <= color < 8
+                                or isinstance(color, str) and re.fullmatch(r"#[\da-fA-F]{6}", color, re.ASCII))
+                        or trace["dash"] not in ("solid", "dash", "dot", "dashdot")
+                        or trace["marker"] not in ("", "circle", "square", "triangle-up", "triangle-down",
+                                                  "diamond", "cross", "x", "star", "pentagon", "hexagon")):
+                    raise ValueError(tr("server.invalidWaveforms"))
+    if settings["active"] not in indices:
+        raise ValueError(tr("server.invalidWaveforms"))
+    return settings

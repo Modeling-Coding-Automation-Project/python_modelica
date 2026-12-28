@@ -124,6 +124,29 @@ def test_pump_shaft_friction_dissipates_in_both_directions(tmp_path, w):
     assert np.all(x["PumpLoss1_tau"] * w >= 0)
 
 
+@pytest.mark.parametrize("w, pressure", [(-10, 2e6), (0, 2e6), (.1, 2e6), (10, -50000)])
+def test_disc_brake_clamps_both_faces_only_under_positive_gauge_pressure(tmp_path, w, pressure):
+    data = driven("Brake1", w, pressures=dict(A=pressure), A_piston=.001, mu=.35, effectiveRadius=.12, wSmall=.2)
+    _, x = simulate(tmp_path, data)
+    torque = 2 * .35 * .12 * .001 * max(pressure, 0) * np.tanh(w / .2)
+    assert_allclose(x["Brake1_tau"], torque)
+    assert_allclose(x["Omega1_tau"], -torque)
+    assert_allclose(x["Brake1_qA"], 0)
+    assert np.all(x["Brake1_tau"] * w >= 0)
+
+
+def test_disc_brake_caliper_stores_inflow_even_at_rest(tmp_path):
+    data = circuit("Qvol1", "Brake1", "J1", wires=[("Qvol1.A", "Brake1.A"), ("Brake1.p", "J1.p")])
+    data["blocks"][0]["parameters"]["flowRate"] = 1e-5
+    data["blocks"][1]["parameters"].update(V=3e-5, wallCompliance=4e-9)
+    data["blocks"][1]["initial"] = {"pA": 1e6}
+    data["settings"].update(end_time=.01, isothermal_liquid=dict(fluid="Custom", bulk_modulus=1e9, air_fraction=0))
+    t, x = simulate(tmp_path, data)
+    assert_allclose(x["Brake1_pA"], 1e6 + t * 1e-5 / (3e-5 * (1e-9 + 4e-9)))
+    assert_allclose(x["Brake1_qA"], 1e-5)
+    assert_allclose(x["Brake1_tau"], 0)
+
+
 @pytest.mark.parametrize("wall", [0, 4e-9])
 def test_sealed_piston_pressure_falls_as_chamber_expands(tmp_path, wall):
     data = driven("Piston1", 0.00025, rotary=False, A_piston=0.002, wallCompliance=wall, deadVolume=1e-4)

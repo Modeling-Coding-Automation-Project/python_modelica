@@ -1,11 +1,11 @@
 import { t } from './i18n.js';
 import type { Domain } from './model.js';
 import {
-  auxiliaryLeads, hasCrossPins, hasRotaryShaft, isCylinder, isLiquid, isThermalLiquid, isTwoPhaseFluid,
-  liquidSymbols, liquidViewBox, pressureMark,
+  auxiliaryLeads, hasCrossPins, hasFluidHeatPort, hasRotaryShaft, isCylinder, isGas, isGasForce, isLiquid,
+  isThermalLiquid, isTwoPhaseFluid, liquidSymbols, liquidViewBox, pressureMark,
 } from './liquid-symbols.js';
 
-export { isLiquid, isThermalLiquid, isTwoPhaseFluid, liquidDomain } from './liquid-symbols.js';
+export { isGas, isGasForce, isLiquid, isThermalLiquid, isTwoPhaseFluid, liquidDomain } from './liquid-symbols.js';
 export type Kind = keyof typeof symbols | keyof typeof heatDevices | keyof typeof sensorDomains;
 
 // Result files contain the block type and units, but no port catalog. A
@@ -42,11 +42,14 @@ export function baseDevice(type: Kind) {
 
 export function fluidTransferHint(type: Kind) {
   if (!isLiquid(type)) return '';
-  if (type === 'TLChamber' || type === 'TPChamber' || type === 'TPReceiverAccumulator') return 'editor.hint.fluidHeat';
+  if (hasFluidHeatPort(type)) return 'editor.hint.fluidHeat';
   if (type === 'CylinderCushion') return 'editor.hint.fluidCushion';
   if (type === 'TLMechanicalValve') return 'editor.hint.fluidValve';
   if (isCylinder(type)) return 'editor.hint.fluidForce';
   if (type === 'TPTurbine') return 'editor.hint.turbineTorque';
+  if (type === 'GasCompressor' || type === 'GasTurbine') return 'editor.hint.gasTorque';
+  if (type === 'GasNozzle') return 'editor.hint.gasForce';
+  if (type === 'HydraulicDiscBrake') return 'editor.hint.fluidBrake';
   if (hasRotaryShaft(type)) return 'editor.hint.fluidTorque';
   return '';
 }
@@ -56,6 +59,7 @@ export function parameterKey(type: Kind, name: string) {
     return 'editor.parameter.FluidTransfer.' + name;
   }
   if (isTwoPhaseFluid(type)) return 'editor.parameter.TwoPhaseFluid.' + name;
+  if (isGas(type) && !isGasForce(type)) return 'editor.parameter.Gas.' + name;
   if (isThermalLiquid(type)) return 'editor.parameter.ThermalLiquid.' + name;
   if (isLiquid(type)) return 'editor.parameter.IsothermalLiquid.' + name;
   const source = hasHeatPort(type) && (name === 'tau' || name === 'delaySteps')
@@ -64,7 +68,8 @@ export function parameterKey(type: Kind, name: string) {
 }
 
 export function isMultibodyInterface(type: Kind) {
-  return type === 'TranslationalMultibodyInterface' || type === 'RotationalMultibodyInterface' || type === 'PropellerForce';
+  return type === 'TranslationalMultibodyInterface' || type === 'RotationalMultibodyInterface'
+    || type === 'PropellerForce' || isGasForce(type);
 }
 
 const motorM = 'M-10 5V-15L0 0L10 -15V5';
@@ -89,6 +94,13 @@ export function isThreePhasePower(type: Kind) {
 
 // Controller and waveform labels distinguish line-to-line voltages and line ends.
 export function signalLabel(type: Kind, key: string) {
+  if (type === 'DCDCConverter') return key === 'T' ? 'temperature' : key === 'Q_flow' ? 'heatFlow' : 'converter.' + key;
+  if (type === 'FixedWingForce') return 'wing.' + key;
+  if (isGasForce(type)) {
+    if (key === 'f' || key === 'thrust') return 'jet.' + key;
+    if (key === 'speed' || key === 'drag' || key === 'axialDrag') return 'intake.' + key;
+    if (/^f[xyz]$/.test(key)) return 'frame.' + key;
+  }
   if (isSensor(type)) {
     if (type === 'TranslationalSensor' && key === 'v') return 'relativeVelocity';
     if (key === 'power') {
@@ -98,8 +110,12 @@ export function signalLabel(type: Kind, key: string) {
     return ['va', 'vb', 'vc', 'ia', 'ib', 'ic', 'temperature', 'h', 'x'].includes(key) ? key : 'sensor.' + key;
   }
   if (type === 'NonlinearInductor' && key === 'iMag') return 'windingCurrent';
-  if (isTwoPhaseFluid(type) && key === 'T') return 'temperature';
-  if (isTwoPhaseFluid(type) && (key === 'pA' || key === 'pB')) return 'absolute_' + key;
+  if (type === 'FrictionClutch' && key === 'S') return 'slipSpeed';
+  if (type === 'FrictionClutch' && key === 'M') return 'clutchState';
+  if (isTwoPhaseFluid(type) || isGas(type)) {
+    if (key === 'T') return 'temperature';
+    if (key === 'pA' || key === 'pB') return 'absolute_' + key;
+  }
   if (isLiquid(type) && key === 'Q_flow') return 'heatFlow';
   if (type === 'DeltaConnectedLoad' && /^v[abc]$/.test(key)) return 'delta_' + key;
   if (type === 'TransmissionLine' || (type === 'ThreePhaseTransmissionLine' && !key.endsWith('2'))) {
@@ -123,7 +139,7 @@ export function isTransistor(type: Kind) {
 
 // These symbols use the same square footprint with horizontal leads at the corners.
 export function hasCornerPins(type: Kind) {
-  return isTransformer(type) || type === 'StepperMotor';
+  return isTransformer(type) || type === 'DCDCConverter' || type === 'StepperMotor';
 }
 
 // Large symbols keep both captions clear of the leads.
@@ -138,7 +154,7 @@ export function largeSymbolCaption(type: Kind, angle: number) {
 }
 
 export const multibodyKinds = new Set<Kind>([
-  'WorldForce', 'WorldTorque', 'Prismatic', 'Revolute', 'Cylindrical', 'Universal', 'Planar', 'Spherical',
+  'WorldForce', 'WorldTorque', 'FixedWingForce', 'Prismatic', 'Revolute', 'Cylindrical', 'Universal', 'Planar', 'Spherical',
   'FixedTranslation', 'FixedRotation', 'Body', 'Fixed', 'ContactForce',
 ]);
 
@@ -184,6 +200,8 @@ const stepperWinding = 'h36v2' + 'a8 6 0 0 1 0 12'.repeat(3) + 'v2h-36';
 const rotationalDrive = leftFrame + 'M-45 0a15 15 0 1 1 9 14M-52 -7L-45 1L-38 -7';
 const interfaceRight = rightFrame + 'Z' +
   'M30 -20L48 -10V10L30 20L12 10V-10ZM12 -10L30 0L48 -10M30 0V20';
+const jetRight = rightFrame + 'ZM30 21V-21M16 -7L30 -21L44 -7';
+const intakeRight = rightFrame + 'ZM30 -21V21M16 7L30 21L44 7';
 const propellerRight = rightFrame + 'ZM25 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0' +
   'M34 -3C40 -11 56 -12 54 -4Q52 -1 35 1M31 5C35 14 27 29 21 23Q20 20 27 4M25 -2C16 -3 7 -17 15 -19Q18 -19 29 -5';
 // Array indices are the Body.shape values in diagram.json.
@@ -237,6 +255,9 @@ const symbols = {
   NonlinearInductor: inductor + 'M-22 19L22 -26H34',
   Transformer: transformer + 'M24 0H60',
   NonlinearTransformer: transformer + 'M-38 30L38 -30H48',
+  DCDCConverter: 'M-60 -60H-30V-32M60 -60H30V-32M-60 60H-30V32M60 60H30V32' +
+    'M-38 -32H38V32H-38ZM-38 32L38 -32' +
+    'M-29 -19H-5M-29 -12h5m4 0h6m4 0h5M5 12H29M5 19h5m4 0h6m4 0h5',
   TransmissionLine: 'M-60 -30H-18V-16' + 'a6 7 0 0 1 12 0'.repeat(3) +
     'V-30H60M-60 30H60M30 -30V-4M22 -4H38M22 4H38M30 4V30',
   Diode: diode,
@@ -267,6 +288,11 @@ const symbols = {
   RotationalSpring: 'M-60 0H-41C-37 -26 -13 -26 -18 0S-34 26 -29 0S-3 -26 -8 0S-24 26 -19 0S7 -26 2 0S-14 26 -9 0S17 -26 12 0S-4 26 1 0S27 -26 22 0S6 26 11 0S37 -26 32 0H60',
   RotationalDamper: 'M-60 0H-25M25 0H60M-25 0a25 25 0 1 0 50 0a25 25 0 1 0 -50 0M-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M-25 0H-13M6 -6L16 -16M-6 6L-16 16',
   RotationalInerter: shaft + 'M-34 -21V21M34 -21V21M-34 0H-19M19 0H34' + wheel,
+  FrictionClutch: 'M-60 0H-15M15 0H60M-15 -24H-5V24H-15ZM5 -24H15V24H5Z'
+    + 'M-36 -14H-22l-6 -6M-22 -14l-6 6M36 14H22l6 -6M22 14l6 6',
+  TorqueConverter: 'M-60 0H-26M26 0H60M-4 -26C-34 -26 -34 26 -4 26ZM4 -26C34 -26 34 26 4 26Z'
+    + 'M-23 -12Q-13 -6 -4 -15M-26 0Q-14 7 -4 -3M-23 12Q-12 19 -4 9'
+    + 'M23 12Q13 6 4 15M26 0Q14 -7 4 3M23 -12Q12 -19 4 -9',
   RotationalReference: support + 'M-43 -18a7 18 0 1 0 0 36a7 18 0 1 0 0 -36',
   RotationalFreeEnd: 'M-60 0H-19' + wheel,
   RotationalHardStop: 'M-60 0H-25M25 0H60M-18 -18a25 25 0 1 0 36 0M-18 -18l9 9m27 -9-9 9M0 -24V6M-6 0H6',
@@ -274,8 +300,11 @@ const symbols = {
   TorqueSource: source + rotation,
   RotationalMultibodyInterface: rotationalDrive,
   PropellerForce: rotationalDrive,
+  JetForce: leftFrame + 'M-48 -24H-12L-23 3V10H-37V3ZM-30 16V28M-40 16L-43 24M-20 16L-17 24',
   WorldForce: 'M-29 -25H28V25H-29ZM28 0H60M-17 0H16L5 -11M16 0L5 11',
   WorldTorque: 'M-29 -25H28V25H-29ZM28 0H60' + rotation,
+  IntakeDrag: leftFrame + 'M-50 -8Q-43 -8 -43 2V24H-17V2Q-17 -8 -10 -8M-30 -27V8M-38 0L-30 8L-22 0',
+  FixedWingForce: 'M-29 -25H28V25H-29ZM28 0H60M-21 15Q-4 -1 17 3C25 5 22 15 12 14Q-6 12 -21 15ZM2 -1V-19M-5 -12L2 -19L9 -12',
   Prismatic: 'M-60 0H-34V-13H0V13H-34V0M0 -6H33V6H0M33 0H60M-14 -23H28M-8 -29L-14 -23L-8 -17M22 -29L28 -23L22 -17',
   Revolute: 'M-60 0H-18M18 0H60M-18 0a18 18 0 1 0 36 0a18 18 0 1 0 -36 0M-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0M-23 15A28 28 0 0 1 19 -20L7 -19M19 -20L17 -31',
   Cylindrical: 'M-60 0H-33V-14H1V14H-33V0M1 -6H34V6H1M34 0H60M-27 -25H6M-21 -31L-27 -25L-21 -19M0 -31L6 -25L0 -19M17 -16a8 16 0 1 1 -6 27l-2 10m2 -10 10 4',
@@ -356,6 +385,7 @@ export function shape(type: Kind, angle: number, { mini, parameters, flipped }: 
     return body + '<g fill="var(--wire)" stroke="none"><circle cx="-31" cy="-36" r="4"/><circle cx="31" cy="-36" r="4"/></g>';
   }
   if (hasHeatPort(type)) return body + `<path class="heat-lead" d="${heatDevices[type].lead}"/>`;
+  if (type === 'DCDCConverter') return body + '<path class="heat-lead" d="M0 -32V-60M-6 -43l6 -8 6 8"/>';
   if (type === 'BatteryCell') return body + '<path class="heat-lead" d="M0 18V60"/>';
   const powerMark = type === 'ThreePhaseTransmissionLine'
     ? (parameters?.model === 1 ? 'M-10 -14V14H12' : 'M-18 -12H18M-11 -12V14M11 -12V14')
@@ -376,7 +406,8 @@ export function shape(type: Kind, angle: number, { mini, parameters, flipped }: 
     return body + `<path${cls} d="${lines}"/>`;
   }
   if (isMultibodyInterface(type)) {
-    const right = type === 'PropellerForce' ? propellerRight : interfaceRight;
+    const right = type === 'PropellerForce' ? propellerRight
+      : type === 'JetForce' ? jetRight : type === 'IntakeDrag' ? intakeRight : interfaceRight;
     return body + `<path${cls} data-domain="multibody" stroke="var(--wire)" d="${right}"/>`;
   }
   if (type === 'StepperMotor') {

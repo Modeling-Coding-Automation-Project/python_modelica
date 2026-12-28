@@ -5,6 +5,8 @@ from collections import defaultdict
 import numpy as np
 
 from ..simulations.spatial import _axis_angle, _basis, _rotation, _unit
+from .gas import FRAME_INPUTS
+from .multibody import RIGID_LINKS
 
 
 def _axis(part):
@@ -46,7 +48,7 @@ def diameter(part, parts, meshes):
         kind, pins = other["type"], other["pins"]
         if kind == "Body":
             bodies[pins["frame_a"]].append(other)
-        elif kind in ("FixedTranslation", "FixedRotation"):
+        elif kind in RIGID_LINKS:
             a, b = pins["frame_a"], pins["frame_b"]
             links[a].append((b, other, 1))
             links[b].append((a, other, -1))
@@ -67,7 +69,9 @@ def diameter(part, parts, meshes):
             if target in seen:
                 continue
             params = link["parameters"]
-            if link["type"] == "FixedTranslation":
+            if link["type"] in FRAME_INPUTS:
+                pending.append((target, hub, axis))
+            elif link["type"] == "FixedTranslation":
                 shift = np.array([params["offset_" + a] for a in "xyz"])
                 pending.append((target, hub - sign * shift, axis))
             else:

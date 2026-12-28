@@ -1,9 +1,9 @@
 import { editAttitude } from './attitude.js';
 import { editBatteryTables } from './battery-tables.js';
-import { editCoreTable } from './core-table.js';
 import { BlockSearch } from './block-search.js';
 import { Canvas } from './canvas.js';
 import { connectNearest } from './connect-nearest.js';
+import { editCurves } from './curve-editor.js';
 import { openExamples } from './examples.js';
 import { Files } from './files.js';
 import { onLanguageChange, t } from './i18n.js';
@@ -153,7 +153,7 @@ function help() {
     ['comment', 'comment'], ['group', 'group'], ['block.Ground', 'ground'], ['category.ThreePhase', 'threePhase'],
     ['category.Thermal', 'thermal'], ['category.Mechanics', 'mechanics'], ['category.MultiBody', 'multibody'],
     ['category.IsothermalLiquid', 'isothermalLiquid'], ['category.ThermalLiquid', 'thermalLiquid'],
-    ['category.TwoPhaseFluid', 'twoPhaseFluid'],
+    ['category.TwoPhaseFluid', 'twoPhaseFluid'], ['category.Gas', 'gas'],
     ['settings', 'simulation'], ['guide.controller', 'controller'], ['run', 'run'],
     ['guide.results', 'results'], ['guide.pan', 'pan'], ['guide.example', 'example'], ['button.save', 'save'],
   ];
@@ -182,7 +182,8 @@ function execute(action: string) {
     case 'darkMode': setTheme('dark'); break;
     case 'examples': openExamples(insertExample); break;
     case 'edit-battery-tables': if (b?.type === 'BatteryCell') editBatteryTables(b); break;
-    case 'edit-core-table': if (b?.parameters.coreMode) editCoreTable(b); break;
+    case 'edit-core-table': if (b?.parameters.coreMode) editCurves(b); break;
+    case 'edit-converter-table': if (b?.type === 'TorqueConverter') editCurves(b); break;
     case 'edit-attitude': if (b?.type === 'Body') editAttitude(b); break;
     case 'select': case 'wire': case 'hand': view.cancel(action); break;
     case 'grid': view.grid = !view.grid; view.render(); break;
@@ -353,6 +354,10 @@ events.addEventListener('result-request', e => {
 });
 events.onmessage = e => {
   const command = JSON.parse(e.data);
+  if (command.action === 'waveforms') {
+    if (command.path === model.path) model.waveforms = command.waveforms;
+    return;
+  }
   if (command.action === 'camera') {
     if (command.path === model.path) model.camera = command.camera;
     return;

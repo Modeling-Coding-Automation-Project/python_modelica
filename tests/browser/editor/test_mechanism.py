@@ -372,7 +372,21 @@ def test_world_axis_buttons_turn_off_follow_and_redraw_compass(page, server):
     assert len(views) == 6
 
 
-def test_follow_position_keeps_eye_offset_while_allowing_camera_rotation(page, server):
+def _camera_view(page):
+    with page.expect_response("**/api/mechanism/camera") as saved:
+        page.click("#save-camera")
+    assert saved.value.ok
+    return saved.value.request.post_data_json["camera"]
+
+
+def _eye(view):
+    # The saved target can move during a turn. Check the actual eye in world coordinates.
+    yaw, pitch = view["yaw"], view["pitch"]
+    forward = (math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch))
+    return [p - view["distance"] * v for p, v in zip(view["target"], forward, strict=True)]
+
+
+def test_follow_position_adds_part_motion_to_manual_camera_movement(page, server):
     data = circuit("Body1", "Body2")
     data["blocks"][0]["initial"] = {"vx": 1, "vy": -2, "vz": 3}
     data["blocks"][1]["initial"] = {"x": 3}
@@ -385,76 +399,199 @@ def test_follow_position_keeps_eye_offset_while_allowing_camera_rotation(page, s
     mode = page.locator("#follow-position")
     viewport = page.locator("#viewport")
 
-    def camera():
-        # The saved target can move during a turn. Check the actual eye in world coordinates.
-        with page.expect_response("**/api/mechanism/camera") as saved:
-            page.click("#save-camera")
-        assert saved.value.ok
-        view = saved.value.request.post_data_json["camera"]
-        yaw, pitch = view["yaw"], view["pitch"]
-        forward = (math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch))
-        eye = [p - view["distance"] * v for p, v in zip(view["target"], forward, strict=True)]
-        return eye, (yaw, pitch)
+    def drag(button):
+        rect = viewport.bounding_box()
+        viewport.hover()
+        page.mouse.down(button=button)
+        page.mouse.move(rect["x"] + rect["width"] / 2 + 30, rect["y"] + rect["height"] / 2 + 20)
+        page.mouse.up(button=button)
+        return _camera_view(page)
 
     # Start off-centre and partway through the motion. Enabling follow must not refit the view.
     expect(seek).to_be_enabled()
     seek.fill("0.25")
-    expect(mode).to_have_attribute("aria-pressed", "false")
     mode.click()
-    expect(mode).to_have_attribute("aria-pressed", "true")
-    assert camera()[0] == pytest.approx([-4, 0, .5])
-    # Inspecting a different part must not redirect the camera.
-    page.locator('.part-name[title="Body2"]').dblclick()
+    assert _eye(_camera_view(page)) == pytest.approx([-4, 0, .5])
+    page.locator('.part-name[title="Body2"]').click()
+    expect(page.locator("#following strong")).to_have_text("Body2")
+    # The stationary part now holds the camera still even as Body1 moves.
+    seek.fill("0.5")
+    assert _eye(_camera_view(page)) == pytest.approx([-4, 0, .5])
+    seek.fill("0.25")
+    page.locator('.part-name[title="Body1"]').click()
     expect(page.locator("#following strong")).to_have_text("Body1")
-    seek.fill("0.75")
-    expected = [-3.5, -1, 2]
-    eye, angles = camera()
-    assert eye == pytest.approx(expected)
-    assert angles == (0, 0)
+    assert _eye(_camera_view(page)) == pytest.approx([-4, 0, .5])
 
-    # No pan, dolly, orbit or keyboard flight can change the eye position.
+    # Pan, zoom and orbit before seeking. A right drag still turns in place.
+    pan = drag("middle")
+    assert pan["target"] != pytest.approx([1, 0, .5])
     viewport.hover()
     page.mouse.wheel(0, 100)
-    page.keyboard.press("f")
-    page.keyboard.press("o")
-    expect(page.locator("#fit")).to_be_disabled()
-    rect = viewport.bounding_box()
-    for button in ("middle", "right", "left"):
-        viewport.hover()
-        page.mouse.down(button=button)
-        page.mouse.move(rect["x"] + rect["width"] / 2 + 30, rect["y"] + rect["height"] / 2 + 20)
-        if button == "right":
-            page.keyboard.down("w")
-            page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
-            page.keyboard.up("w")
-        page.mouse.up(button=button)
-        eye, new_angles = camera()
-        assert eye == pytest.approx(expected)
-        if button != "middle":
-            assert new_angles != angles
-        angles = new_angles
+    zoom = _camera_view(page)
+    assert zoom["distance"] > pan["distance"]
+    orbit = drag("left")
+    assert orbit["target"] == pytest.approx(pan["target"])
+    assert _eye(orbit) != pytest.approx(_eye(zoom))
+    turn = drag("right")
+    assert _eye(turn) == pytest.approx(_eye(orbit))
+    assert turn["yaw"] != orbit["yaw"]
 
+    # Hold the right button to change speed and fly along a known world axis.
     page.click("#look-y")
-    expect(mode).to_have_attribute("aria-pressed", "true")
-    page.click("#stop")
-    eye, angles = camera()
-    assert eye == pytest.approx([-4.25, .5, -.25])
-    assert angles == pytest.approx([math.pi / 2, 0])
-    mode.click()
-    expect(mode).to_have_attribute("aria-pressed", "false")
-    expect(page.locator("#fit")).to_be_enabled()
-    seek.fill("1")
-    assert camera()[0] == pytest.approx(eye)
-    page.keyboard.press("o")
-    assert camera()[0] != pytest.approx(eye)
+    viewport.hover()
+    page.mouse.down(button="right")
+    page.mouse.wheel(0, -100)
+    expect(page.locator("#camera-speed")).to_have_value("5")
+    page.keyboard.down("w")
+    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    page.keyboard.up("w")
+    page.mouse.up(button="right")
+    # Seek before saving. The part moved by (+.5, -1, +1.5) in addition to
+    # the camera's own motion along +Y. Body1's box centre starts at (.5, .5, .5).
+    seek.fill("0.75")
+    moved = _camera_view(page)
+    x, y, z = _eye(moved)
+    before_x, before_y, before_z = _eye(turn)
+    assert (x, z) == pytest.approx((before_x + .5, before_z + 1.5))
+    assert y > before_y - 1
+    assert moved["followPosition"]["offset"] == pytest.approx([x - 1.25, y + 1, z - 2.75])
 
+    # At t=0 restore the edited offset from the reselected Body1.
+    page.reload()
+    expect(seek).to_be_enabled()
+    expect(mode).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#following strong")).to_have_text("Body1")
+    assert _eye(_camera_view(page)) == pytest.approx([x - .75, y + 1.5, z - 2.25])
+    seek.fill("0.75")
+    assert _eye(_camera_view(page)) == pytest.approx([x, y, z])
+    mode.click()
+    page.click("#stop")
+    assert _eye(_camera_view(page)) == pytest.approx([x, y, z])
+
+
+def test_follow_position_switches_on_viewport_pick_and_checkbox(page, server):
+    data = circuit("Body1", "Body2")
+    data["blocks"][0]["initial"] = dict(y=2, vx=-1)
+    data["blocks"][1]["initial"] = dict(x=2, y=-1, vz=2)
+    data["settings"].update(time_step=.01, end_time=1, gravity=0)
+    data["camera"] = dict(target=[2.5, -.5, 1], distance=6, yaw=0, pitch=0)
+    store = ProjectStore(server[0])
+    saved = store.create("", "follow-switch", data)
+    store.run("follow-switch", saved["revision"])
+    page.goto(server[3] + "?path=follow-switch")
+    seek = page.locator("#seek")
+    expect(seek).to_be_enabled()
+    seek.fill("0.25")
+    page.click("#follow-position")
+    expect(page.locator("#following strong")).to_have_text("Body1")
+    page.click("#viewport")  # Body2 is under the centre of the camera at t=0.25.
+    expect(page.locator("#following strong")).to_have_text("Body2")
+    assert _camera_view(page) == {**data["camera"], "followPosition": dict(name="Body2", offset=[-6, 0, 0])}
+    seek.fill("0.75")
+    assert _eye(_camera_view(page)) == pytest.approx([-3.5, -.5, 2])
+
+    page.reload()
+    expect(seek).to_be_enabled()
+    expect(page.locator("#following strong")).to_have_text("Body2")
+    assert _eye(_camera_view(page)) == pytest.approx([-3.5, -.5, .5])
+    first = page.locator('#body-list input[value="Body1"]')
+    first.uncheck()
+    expect(page.locator("#following strong")).to_have_text("Body2")
+    first.check()
+    expect(page.locator("#following strong")).to_have_text("Body1")
+    assert _eye(_camera_view(page)) == pytest.approx([-3.5, -.5, .5])
+    seek.fill("0.5")
+    assert _eye(_camera_view(page)) == pytest.approx([-4, -.5, .5])
+
+
+def test_follow_position_keeps_focus_and_mode_controls_available(page, server):
+    data = circuit("Body1", "Body2")
+    data["blocks"][1]["initial"] = {"x": 3}
+    ProjectStore(server[0]).create("", "position-controls", data)
+    page.goto(server[3] + "?path=position-controls")
+    mode = page.locator("#follow-position")
+    center = page.locator("#follow")
+    center.click()
+    mode.click()
+    expect(center).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#camera-speed")).to_be_enabled()
+    page.locator('.part-name[title="Body2"]').dblclick()
+    expect(page.locator("#following strong")).to_have_text("Body2")
+    assert _camera_view(page)["target"] == pytest.approx([3.5, .5, .5])
+    page.keyboard.press("o")
+    assert _camera_view(page)["target"] == pytest.approx([0, 0, 0])
+    page.click("#fit")
+    assert _camera_view(page)["target"] != pytest.approx([0, 0, 0])
+    expect(mode).to_have_attribute("aria-pressed", "true")
+    center.click()
+    expect(mode).to_have_attribute("aria-pressed", "false")
+    expect(center).to_have_attribute("aria-pressed", "true")
     mode.click()
     expect(page.locator("#following strong")).to_have_text("Body2")
     page.uncheck('#body-list input[value="Body2"]')
     expect(mode).to_have_attribute("aria-pressed", "false")
-    expect(page.locator("#fit")).to_be_enabled()
     page.uncheck('#body-list input[value="Body1"]')
     expect(mode).to_be_disabled()
+
+
+def test_editor_restores_followed_joint_and_viewer_can_clear_it(page, server):
+    root, _, _, url = server
+    data = json.loads((ROOT / "src/python_modelica/examples/double_pendulum.json").read_bytes())
+    path = "follow-joint"
+    ProjectStore(root).create("", path, data)
+    file_command(page, "open")
+    page.locator("#folders button", has_text=path).dblclick()
+    expect(page.locator("#dialog")).not_to_be_visible()
+    viewer = page.context.new_page()
+    viewer.goto(url + "?path=" + path)
+    joint = viewer.locator('#joint-list input[value="Revolute2"]')
+    mode = viewer.locator("#follow-position")
+    mode.click()
+    expect(viewer.locator("#following strong")).to_have_text("Body1")
+    joint.check()
+    expect(viewer.locator("#following strong")).to_have_text("Revolute2")
+    viewer.click("#toggle-navball")
+    viewer.click("#look-negative-y")
+    with page.expect_response(lambda r: r.url.endswith("/api/projects") and r.request.method == "PUT") as saved:
+        page.keyboard.press("Control+s")
+    assert saved.value.ok
+    file = root / path / "diagram.json"
+    camera = json.loads(file.read_bytes())["camera"]
+    assert camera["followPosition"]["name"] == "Revolute2"
+    assert camera["navball"] is True
+    assert camera["yaw"] == -math.pi / 2
+    viewer.reload()
+    expect(mode).to_have_attribute("aria-pressed", "true")
+    expect(joint).to_be_checked()
+    expect(viewer.locator("#pose strong")).to_have_text("Revolute2")
+    expect(viewer.locator("#following strong")).to_have_text("Revolute2")
+    expect(viewer.locator("#nav-part")).to_have_text("Revolute2")
+    expect(viewer.locator("#navball")).to_be_visible()
+    viewer.click("#toggle-navball")
+    joint.uncheck()
+    viewer.keyboard.press("Control+s")
+    expect(viewer.locator("#toast")).to_contain_text("保存しました")
+    cleared = json.loads(file.read_bytes())["camera"]
+    assert "followPosition" not in cleared
+    assert cleared["navball"] is False
+    viewer.reload()
+    expect(viewer.locator("#save-camera")).to_be_enabled()
+    expect(viewer.locator("#toggle-navball")).to_have_attribute("aria-pressed", "false")
+    expect(viewer.locator("#navball")).to_be_hidden()
+    expect(mode).to_have_attribute("aria-pressed", "false")
+    expect(viewer.locator("#fit")).to_be_enabled()
+
+
+def test_missing_follow_target_keeps_saved_view_without_locking_controls(page, server):
+    data = circuit("Body1")
+    view = dict(target=[1, 2, 3], distance=5, yaw=1, pitch=.2)
+    data["camera"] = dict(view, followPosition=dict(name="Arm.OldBody", offset=[1, 2, 3]))
+    ProjectStore(server[0]).create("", "missing-target", data)
+    page.goto(server[3] + "?path=missing-target")
+    expect(page.locator("#save-camera")).to_be_enabled()
+    expect(page.locator("#follow-position")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#fit")).to_be_enabled()
+    assert _camera_view(page) == view
 
 
 def markers(page):

@@ -1,4 +1,4 @@
-"""Dynamic three-terminal SCR, following Modelica Analog.Semiconductors.Thyristor."""
+"""Dynamic three-terminal SCR."""
 
 import math
 

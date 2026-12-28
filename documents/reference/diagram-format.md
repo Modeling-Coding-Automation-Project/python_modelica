@@ -68,6 +68,24 @@
 | `yaw` | 視線の方位角 [rad]。+X 方向を 0 として +Y 方向に向かう回転が正 |
 | `pitch` | 視線の仰角 [rad]。水平が 0、真下が −π/2、真上が π/2 |
 
+パーツの移動への追従がオンの場合は、`camera` に任意項目 `"followPosition": {"name": "Arm.Body1", "offset": [1, -2, 0.5]}` を追加します。`name` は階層を含むパーツ名、`offset` は保存時点でのパーツの基準点からカメラまでのワールド座標系での変位 [m] を X、Y、Z の順に並べた配列です。追従中にカメラを動かした場合は、調整後の相対位置を保存します。`followPosition` がない場合や対象が見つからない場合は、上の 4 項目で視点を復元し、追従をオフにします。
+
+任意項目 `camera.navball` は選択したパーツの姿勢と速度を示す計器の表示状態です。`true` で表示し、`false` または省略時は非表示にします。
+
+## 波形の表示設定
+
+[波形画面で選んだ変数と配置](../guides/viewer.md#波形の選択と配置を保存する) は、ルートの任意項目 `waveforms` に保存します。`camera` と `waveforms` はモデルの変更判定から除外します。
+
+| 項目 | 意味 |
+| --- | --- |
+| `active` | 最後に開いたページの `index` |
+| `phasors` | フェーザ表示を選んだときに `true` |
+| `sheets` | ページを表示順に並べた配列。各ページに一意の正整数 `index` を設定 |
+| `sheets[].layout` | `individual` は変数ごと、`stack` と `side` は物理量ごとの上下と左右、`overlay` はドメインごとの重ね合わせ |
+| `sheets[].x` | 時間軸の `time` または横軸に使う結果の列名 |
+| `sheets[].selected` | 選択順に並べた変数の配列。各要素に変数名 `key` と波形の配列 `traces` を記録 |
+| `traces[]` | 列名 `key`、凡例 `label`、色 `color`（自動色の番号 0～7 または `#RRGGBB`）、線種 `dash`、マーカー `marker`。クオータニオンは成分ごとに記録 |
+
 ## 制御コード
 
 ルートの任意項目 `controller_code` に、`Controller.step()` の制御処理を Python のコード文字列で記録できます。改行は JSON で `\n` と表します。生成時に各行共通のインデントを `step()` 内の深さに合わせ、`if` などの内側の字下げは維持します。引数と戻り値は各ブロックの [Read・Write](#コントローラの信号) から生成されます。
@@ -93,13 +111,13 @@
 | `rotation` | 図記号の反時計回りの回転角度 [deg]。整数の 0、90、180、270 のいずれか |
 | `flipped` | 省略可能な真偽値。既定値は `false`。`true` では回転後の図記号と端子をブロックの中心で左右反転 |
 | `commented` | 省略可能な真偽値。既定値は `false`。`true` でブロックを[コメント化](../guides/editor.md#ブロックをコメント化する)し、接続する配線とともに計算対象から除外 |
-| `parameters` | 部品ごとのパラメータ名と数値の組み合わせ。[電池セルの特性表](blocks/Electrical/Analog/Sources/BatteryCell.md#ルックアップテーブルの入力例)と非線形インダクタ・非線形変圧器の磁化特性表には数値の配列を使用 |
+| `parameters` | 部品ごとのパラメータ名と数値の組み合わせ。[電池セルの特性表](blocks/Electrical/Analog/Sources/BatteryCell.md#ルックアップテーブルの入力例)、非線形インダクタ・非線形変圧器の磁化特性表、[トルクコンバーターの特性表](blocks/Mechanics/Rotational/Driveline/TorqueConverter.md#パラメータ)には数値の配列を使用 |
 | `initial` | 省略可能。部品ごとの[初期値](#初期値)を有限の数値で指定 |
 | `controller` | 省略可能。コントローラが読み書きする信号名を `read` と `write` の配列で指定 |
 
 コメント化したブロックも `blocks` と `connections` に情報を残し、名前・ID・パラメータ・配線を通常どおり検証します。`Subsystem` の `commented` が `true` の場合、子孫の状態を変更せずに内部全体を除外します。`Port` では内部端子と対応する上位端子への配線が両方とも計算から外れます。
 
-[DCモータ、並進・回転運動インターフェース、プロペラ力](../guides/mechanics.md#ドメイン間の駆動に遅れを設定する)、[等温液体の機械端子付き部品](../guides/isothermal-liquid.md#機械端子との間の遅れ)、[熱液体の機械式絞り弁と液圧モーター](../guides/thermal-liquid.md#機械端子との間の遅れ)、[蒸気タービン](blocks/TwoPhaseFluid/Basic/TPTurbine.md)、[熱液体](../guides/thermal-liquid.md#熱端子からの伝達の遅れ)と[二相流体](../guides/two-phase-fluid.md#熱端子からの伝達の遅れ)の熱端子付き容器では、`parameters` に `delaySteps`（むだ時間、0 以上の整数）と `timeConstant`（1次遅れの時定数 [s]、0 以上）を指定します。それぞれ省略時は 0 です。回転側の `tau` はトルク [N·m] を表します。
+[DCモータ、並進・回転運動インターフェース、プロペラ力](../guides/mechanics.md#ドメイン間の駆動に遅れを設定する)、[等温液体の機械端子付き部品](../guides/isothermal-liquid.md#機械端子との間の遅れ)、[熱液体の機械式絞り弁と液圧モーター](../guides/thermal-liquid.md#機械端子との間の遅れ)、[蒸気タービン](blocks/TwoPhaseFluid/Basic/TPTurbine.md)、[熱液体](../guides/thermal-liquid.md#熱端子からの伝達の遅れ)、[二相流体](../guides/two-phase-fluid.md#熱端子からの伝達の遅れ)、[気体](blocks/Gas/Volumes/GasChamber.md)の熱端子付き容器では、`parameters` に `delaySteps`（むだ時間、0 以上の整数）と `timeConstant`（1次遅れの時定数 [s]、0 以上）を指定します。それぞれ省略時は 0 です。回転側の `tau` はトルク [N·m] を表します。
 
 `parameters` と `initial` では、角度・位相を rad（ラジアン）、角速度を rad/s で保存します。エディターはプロパティの入力・表示時にそれぞれ deg（度）、deg/s と相互変換します。例えば回転ジョイントの初期角度に 90 deg、初期角速度に 180 deg/s を入力すると、`initial.phi` は `1.5707963267948966`、`initial.w` は `3.141592653589793` です。
 
@@ -115,6 +133,7 @@
 | Δ結線負荷、Y結線負荷、三相の RLC回路 | 過渡解析の初期枝電流 `iLa`、`iLb`、`iLc` [A]、初期コンデンサ電圧 `vCa`、`vCb`、`vCc` [V]。省略時は 0 | `{"iLa": 1, "iLb": -1}` |
 | 三相交流電圧源、送電路 | 初期値なし | `{}` |
 | 変圧器 | 電圧 `v1`、`v2` [V] と電流 `i1`、`i2`、`iCT` [A] の一部または全部。いずれも回路の方程式から決まる | `{"iCT": 0}` |
+| DC-DCコンバータ | 入出力電圧 `v1`、`v2` [V]、電流 `i1`、`i2` [A]、熱端子温度 `T` [K]、放熱量 `Q_flow` [W]。いずれも回路の方程式から決まる | `{}` |
 | サイリスタ | 電圧 `v`、`vGK`、`vControl` [V] と電流 `i`、`iGK` [A] の一部または全部。内部制御電圧 `vControl` が状態変数 | `{"vControl": 0}` |
 | 熱部品 | 温度または温度差 `T` [K] と熱流量 `Q_flow` [W]。一部だけ指定可能。熱質量の初期温度は 0 K 以上 | `{"T": 298.15}` |
 | 熱出力付きの抵抗と半導体 | 電気側の初期値に加え `T`、`Q_flow` を指定可能。各項目を個別に省略でき、`Q_flow` はフィルタ出力の初期値 | `{"Q_flow": 0.2}` |
@@ -155,9 +174,10 @@
 
 - 三相接地、相順変換、相分離は配線の接続関係を定めます。コントローラの信号はありません。
 - [三相交流の電源](#電源)でフェーザ解析を選ぶと、各ブロックの電圧・電流は [Read で複素数として取得](../guides/controller.md#フェーザ解析の電圧と電流を読む)できます。フェーザ解析では `write` を設定できません。
-- 部品の `read` には部品の全パラメータと、上表でその部品に指定できる変数を使えます。接触力ブロックの `gap, fn, ft, fx, fy, fz` も読み取れます。`initial` を省略した場合も、各変数の現在値を取得できます。
+- 部品の `read` には配列を除くパラメータと、上表でその部品に指定できる変数を使えます。接触力ブロックの `gap, fn, ft, fx, fy, fz` も読み取れます。`initial` を省略した場合も、各変数の現在値を取得できます。
+- [動力伝達](../guides/mechanics.md#動力伝達)では、摩擦クラッチの `S, M`、トルクコンバーターの `wI, wT, tauT, speedRatio, torqueRatio`、両部品の `lossPower` を読み取れます。摩擦クラッチの `unidirectional` と `initialLocked` は読み取り専用です。
 - ボディと球面ジョイントの姿勢は `"controller": {"read": ["q"]}` で4成分をまとめて指定します。`qw`、`qx`、`qy`、`qz` は `initial` で使うキーです。`read` では個別に指定できません。
-- マルチボディの `write` は `WorldForce` と `WorldTorque` の各成分に対応します。機械のインターフェースの軸方向と、ドメイン間の伝達用の `delaySteps` と `timeConstant` は読み取り専用です。等温液体の弁ではスプールの時定数 `timeConstant` を `write` に指定できます。直流電圧源では `V` の代わりに `v`、直流電流源では `I` の代わりに `i` も使えます。同じ `write` 配列に `V` と `v`、または `I` と `i` を同時に指定することはできません。
+- マルチボディの `write` は `WorldForce` と `WorldTorque` の各成分、`FixedWingForce` の `incidence`、`JetForce` の `area` と `intakeDrag` に対応します。機械のインターフェースの軸方向と、ドメイン間の伝達用の `delaySteps` と `timeConstant` は読み取り専用です。等温液体の弁ではスプールの時定数 `timeConstant` を `write` に指定できます。直流電圧源では `V` の代わりに `v`、直流電流源では `I` の代わりに `i` も使えます。同じ `write` 配列に `V` と `v`、または `I` と `i` を同時に指定することはできません。
 
 次の交流電流源は振幅、周波数、位相をそれぞれ読み書きします。位相 `phase` はエディターで deg、JSON と制御コードで rad を使います。エディターが入出力時に単位を変換します。
 
@@ -230,6 +250,7 @@
 
 | 部品 | `type` | パラメータと初期値 | 値の制約 |
 | --- | --- | --- | --- |
+| [DC-DCコンバータ](blocks/Electrical/SemiconductorsAndConverters/DCDCConverter.md) | `DCDCConverter` | Vout = 12 V、ratedPower = 3000 W、efficiency = 0.8、fixedLoss = 1 W | Vout ≥ 0、ratedPower > 0、0 < efficiency ≤ 1、0 ≤ fixedLoss ≤ ratedPower × (1 / efficiency − 1) |
 | ダイオード | `Diode` | Ids = 1e-6 A、Vt = 0.04 V、Maxexp = 15、R = 1e8 Ω | Ids ≥ 0、Vt・Maxexp・R は正 |
 | [ツェナーダイオード](physical-equations.md#ツェナーダイオード) | `ZenerDiode` | VZ = 15 V、IZ = 0.005 A、ZZ = 10 Ω、SZ = 0.013 V/K、Tj = 298.15 K、Goff = 3e-9 S、Vf = 0.7 V、Ron = 1 Ω | VZ・IZ・ZZ・Ron は正、Tj・Goff・Vf は 0 以上、SZ は正負とも指定可 |
 | MOSFET | `MOSFET` | Vth = 2.5 V、Ron = 0.01 Ω、Goff = 1e-8 S | Vth ≥ 0、Ron > 0、Goff ≥ 0 |
@@ -386,7 +407,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | `polytropic_index`、`air_density` | 空気のポリトロープ指数と大気圧での空気密度 [kg/m³]。どちらも正 | 1、1.225 |
 | `dissolution`、`critical_pressure` | 空気の溶解を考慮する場合は `true`。完全に溶解する絶対圧 [Pa] は大気圧より高く設定 | `false`、3e6 |
 
-`Line`、`NJunction`、`VolumeClosed`、`Accumulator`、`FluidPower2MechTrans`、`DoubleActingCylinder` では、`parameters` に[壁の体積変化率](../guides/isothermal-liquid.md#部品の弾性) `wallCompliance` [1/Pa] を指定します。値は 0 以上で、0 は剛体壁です。液体の密度、粘度、体積弾性率はプロジェクト共通の設定と圧力から計算します。
+`Line`、`NJunction`、`VolumeClosed`、`Accumulator`、`HydraulicDiscBrake`、`FluidPower2MechTrans`、`DoubleActingCylinder` では、`parameters` に[壁の体積変化率](../guides/isothermal-liquid.md#部品の弾性) `wallCompliance` [1/Pa] を指定します。値は 0 以上で、0 は剛体壁です。液体の密度、粘度、体積弾性率はプロジェクト共通の設定と圧力から計算します。
 
 各液体端子の Read 信号名は `p` または `q` の後ろに端子名を付けます。例えば供給端子 `P` なら圧力 `pP` と流量 `qP` です。回転・並進端子を持つ部品には、対応する機械端子の初期値と Read 信号もあります。方向切換弁でスプール位置を測りながら指令を更新する例です。
 
@@ -439,6 +460,10 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 `TPTurbine` の定格角速度 `nominalSpeed` は rad/s で保存し、プロパティ欄では deg/s で指定します。[火力発電](../guides/two-phase-fluid.md#火力発電)ではこの軸に PMSM を接続しています。
 
+#### 気体
+
+[排気ノズル](blocks/Gas/Nozzles/GasNozzle.md) `GasNozzle` は気体端子 `A, B` と機械並進端子 `p, n` を持ちます。マルチボディに直接力を加える場合は[ジェット推力](#マルチボディ) `JetForce` と[吸気抵抗](#マルチボディ) `IntakeDrag` が使えます。気体端子には共通の[混合気体の物性](../guides/gas.md#混合気体の物性設定)を適用します。部品ごとの端子とパラメータは[気体のブロック一覧](blocks.md#気体)から確認できます。
+
 #### 機械 → 並進運動
 
 並進の基準と並進端子終端の機械端子は `p` のみ、ほかの部品の機械端子は `p` と `n` です。並進質量の `type` は `Mass`、熱質量は `ThermalMass` です。
@@ -467,6 +492,8 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | 回転バネ | `RotationalSpring` | k = 10 N·m/rad、phi0 = 0 rad | k > 0 |
 | 回転ダンパー | `RotationalDamper` | d = 1 N·m·s/rad | d ≥ 0 |
 | 回転慣性（Rotational Inerter） | `RotationalInerter` | b = 1 kg·m² | b > 0 |
+| [摩擦クラッチ](blocks/Mechanics/Rotational/Driveline/FrictionClutch.md) | `FrictionClutch` | tK = 10 N·m、tP = 15 N·m、tM = −15 N·m、wTol = 0.001 rad/s、unidirectional = 0、initialLocked = 0 | tP ≥ tK ≥ 0、tM ≤ 0、wTol > 0。双方向（0）では tM ≤ −tK、一方向（1）では負の滑りを拘束。初期状態は解放（0）または締結（1） |
+| [トルクコンバーター](blocks/Mechanics/Rotational/Driveline/TorqueConverter.md) | `TorqueConverter` | capacityScale = 1、speedRatioTable、torqueRatioTable、driveCapacityTable、coastCapacityTable は各 11 点 | capacityScale ≥ 0。4 配列は同じ長さで 2 点以上。速度比は 0 から 1 までの厳密な昇順、トルク比は 1 以上で末尾 1、容量係数は 0 以上で末尾 0 |
 | 回転の基準 | `RotationalReference` | `parameters` は `{}` | 角度と角速度を 0 に固定 |
 | 回転端子終端 | `RotationalFreeEnd` | `parameters` は `{}` | トルクを 0 N·m に固定 |
 | 回転ハードストップ | `RotationalHardStop` | lower = −1 rad、upper = 1 rad、k = 1000 N·m/rad、d = 10 N·m·s/rad | lower < upper、k > 0、d ≥ 0 |
@@ -487,7 +514,10 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | --- | --- | --- | --- |
 | 力源 | `WorldForce` | `frame_b` | `fx, fy, fz` は各 0 N |
 | トルク源 | `WorldTorque` | `frame_b` | `tx, ty, tz` は各 0 N·m |
+| [固定翼力](../guides/multibody.md#固定翼力を接続する) | `FixedWingForce` | `frame_b` | `S` は 1 m²、`rho` は 1.225 kg/m³、`incidence` は 0 rad、`CL0` は 0、`CLalpha` は 5 /rad、`CLmax` は 1.4、`CD0` は 0.02、`k` は 0.06、`windX, windY, windZ` は各 0 m/s |
 | [プロペラ力](../guides/multibody.md#プロペラ力を接続する) | `PropellerForce` | `p, n, frame_b, frame_a` | `nx, ny, nz` は (0, 0, 1)、`CT` は 0.1、`CQ` は 0.01、`rho` は 1.225 kg/m³、`timeConstant` は 0 s、`delaySteps` は 0 |
+| [ジェット推力](../guides/multibody.md#ジェット推力を接続する) | `JetForce` | `A, B, frame_b, frame_a` | `area` は 0.001 m²、`nx, ny, nz` は (1, 0, 0)、`intakeDrag` は 0 N |
+| [吸気抵抗](../guides/multibody.md#吸気抵抗を接続する) | `IntakeDrag` | `A, B, frame_b, frame_a` | `windX, windY, windZ` は各 0 m/s |
 | 並進ジョイント | `Prismatic` | `frame_a, frame_b` | `nx, ny, nz` は (1, 0, 0)、`offset_x, offset_y, offset_z` は各 0 |
 | 回転ジョイント | `Revolute` | `frame_a, frame_b` | `nx, ny, nz` は (0, 0, 1)、`offset_x, offset_y, offset_z` は各 0 |
 | 円筒ジョイント | `Cylindrical` | `frame_a, frame_b` | 回転ジョイントと同じ |
@@ -501,6 +531,10 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | 接触力 | `ContactForce` | `frame_a, frame_b` | `k` は 10000 N/m、`c` は 100 N·s/m、`mu` は 0.4、`v_small` は 0.01 m/s |
 
 `PropellerForce` の `initial` は機械回転端子の `phi, w, tau` を使います。`CT` の符号で推力の向きを指定します。`CQ` と `rho` は 0 以上です。`D` は接続先のボディから求めます。直径 `D`、推力 `T` と反トルク `Q` は波形表示と Controller の Read で参照できます。
+
+`JetForce` は気体端子 `A` を入口、`B` を出口とします。`frame_a` と `frame_b` は剛結され、共通原点に正味推力が作用します。出口面積 `area` と吸気抵抗 `intakeDrag` はどちらも 0 以上です。`area = 0` で閉じると、質量流量、エンタルピー流量、総推力は 0 になり、正味推力は `f = -intakeDrag` です。気体ドメインの `GasNozzle` では `area` に正の値が必要です。軸方向は取り付けフレームの局所座標でゼロ以外のベクトルを指定します。総推力 `thrust`、正味推力 `f`、ワールド座標での力 `fx, fy, fz` を記録します。
+
+`IntakeDrag` は気体端子 `A` を外気側、`B` を圧縮機側とします。`windX, windY, windZ` はワールド座標で指定します。剛結された `frame_a` と `frame_b` の共通原点で対気速度 `speed`、抵抗の大きさ `drag`、局所 −X を正とする抵抗成分 `axialDrag`、ワールド座標での力 `fx, fy, fz` を記録します。`JetForce` と併用するときは、抵抗を二重に引かないように `JetForce` の `intakeDrag` を 0 N にします。
 
 ジョイントには上表の軸・支点に加え、次の[バネとダンパー](../guides/multibody.md#ジョイントのバネとダンパーを設定する)の係数を `parameters` に指定します。すべて 0 以上で、無効にする係数には既定値の 0 を指定します。並進の単位はバネ定数が N/m、減衰係数が N·s/m、回転の単位はそれぞれ N·m/rad、N·m·s/rad です。
 
@@ -549,7 +583,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 エディターの **ライブラリ名** に `./PWM_Low/diagram.json` と入力した場合も、`library` に保存するのは `./PWM_Low` です。ライブラリの中から参照する場合も、相対パスの起点はプロジェクト直下です。`PWM_Low` と `./PWM_Low` は同じ定義を参照します。区切りには `/` または `\`（JSON 内では `\\`）を使えます。フォルダ名は日本語、途中の空白、ハイフン、数字で始まる名前にも対応します。
 
-各フォルダ名に [Windows の禁止文字・予約名](https://learn.microsoft.com/ja-jp/windows/win32/fileio/naming-a-file) や末尾の空白・ピリオドは使えません。絶対パス、親ディレクトリへの移動、空の階層、`__pycache__`、シンボリックリンク、ライブラリの循環参照も禁止しています。
+各フォルダ名に Windows の禁止文字・予約名や末尾の空白・ピリオドは使えません。絶対パス、親ディレクトリへの移動、空の階層、`__pycache__`、シンボリックリンク、ライブラリの循環参照も禁止しています。
 
 **File → JSON を書き出す** で作成したファイルや Python API の `ProjectStore.load()` が返す図には、各参照元の `library` と展開済みの `diagram` が両方入ります。同じライブラリを参照する内部の図は、ブロックと配線の ID を除いて同じ内容にします。
 
@@ -557,7 +591,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 `Port`（`Modelica.Blocks.Routing.Port`）はサブシステム内にのみ配置できます。下位ではポートの端子 `p` を使います。上位の配線では `block` にサブシステムの `id`、`pin` に内部の `Port` の `id` を指定します。ライブラリを参照する場合、プロジェクトに保存する `pin` は参照先の `diagram.json` にある `Port` の `id` です。
 
-ポートの `domain` は `electrical`（電気）、`threePhase`（三相交流）、`thermal`（熱）、`translational`（並進運動）、`rotational`（回転運動）、`multibody`（マルチボディ）、`isothermalLiquid`（等温液体）、`thermalLiquid`（熱液体）、`twoPhaseFluid`（二相流体）のいずれかです。未接続のときや未確定のポート同士だけをつないでいる間は省略できます。物理部品の端子につなぐと、階層をまたいでつながっているポートすべてに同じドメインを設定します。
+ポートの `domain` は `electrical`（電気）、`threePhase`（三相交流）、`thermal`（熱）、`translational`（並進運動）、`rotational`（回転運動）、`multibody`（マルチボディ）、`isothermalLiquid`（等温液体）、`thermalLiquid`（熱液体）、`twoPhaseFluid`（二相流体）、`gas`（気体）のいずれかです。未接続のときや未確定のポート同士だけをつないでいる間は省略できます。物理部品の端子につなぐと、階層をまたいでつながっているポートすべてに同じドメインを設定します。
 
 外部端子の向きは `Port` の回転と左右反転に、親の `Subsystem` の回転と左右反転を順に適用して決めます。左右反転は角度 $a$ を $180°-a$ に写します。角度は 360° 周期です。0° は右辺、90° は上辺、180° は左辺、270° は下辺です。
 

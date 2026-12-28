@@ -8,6 +8,30 @@ from tests.browser.viewer.helpers import PLOTS, filter_quantity, signal
 from tests.support.circuits import circuit
 
 
+def test_driveline_state_ratios_and_mechanical_losses(page, server):
+    base, store = server
+    store.create("", "driveline", circuit("Clutch1", "Converter1"))
+    fields = {"Clutch1": "phi w tau S M lossPower", "Converter1": "phi w tau wI wT tauT speedRatio torqueRatio lossPower"}
+    columns = {f"{name}_{key}": [0, 1] for name, keys in fields.items() for key in keys.split()}
+    np.savez_compressed(store.root / "driveline/result.npz", time=[0, 1], **columns)
+    page.goto(base + "?path=driveline")
+    descriptions = page.locator("#list .signal:visible small")
+    for kind, label in [("speedRatio", "速度比"), ("torqueRatio", "トルク比"), ("clutchState", "クラッチ状態")]:
+        filter_quantity(page, kind)
+        expect(descriptions).to_have_text([label])
+    signal(page, "Clutch1_M").check()
+    filter_quantity(page, "lossPower")
+    expect(descriptions).to_have_text(["損失動力 [W]"] * 2)
+    signal(page, "Converter1_lossPower").check()
+    page.click("#overlay")
+    expect(page.locator(".plot-heading h3")).to_have_text(["クラッチ状態", "損失動力 [W]"])
+    expect(page.locator(PLOTS)).to_have_count(2)
+    assert page.locator(PLOTS).first.evaluate("p => p.data[0].line.shape") == "hv"
+    page.click("#lang-toggle")
+    page.click('[data-lang="en"]')
+    expect(page.locator(".plot-heading h3")).to_have_text(["Clutch state", "Power loss [W]"])
+
+
 @pytest.fixture(scope="module")
 def motion(server):
     base, store = server

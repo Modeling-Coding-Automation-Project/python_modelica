@@ -36,15 +36,18 @@ def check_liquid_terminals(library):
 def test_liquid_library_and_terminal_layout(page):
     page.fill("#search", "等温液体")
     library = page.locator("#isothermal-liquid-blocks")
-    expect(page.locator("#isothermal-liquid .count")).to_have_text("47")
+    expect(page.locator("#isothermal-liquid .count")).to_have_text("48")
     expect(library).not_to_contain_text("可変")
     assert library.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
-        "Sources", "Basic", "Lines", "Volumes", "MotorsPumps", "Cylinders", "Valves", "DirectionalValves", "Sensors"]
+        "Sources", "Basic", "Lines", "Volumes", "MotorsPumps", "Brakes", "Cylinders", "Valves",
+        "DirectionalValves", "Sensors"]
+    expect(library.locator("[data-type=HydraulicDiscBrake]")).to_have_text("油圧ディスクブレーキ")
     check_liquid_terminals(library)
     switch_language(page, "en")
     expect(page.locator("#isothermal-liquid")).to_contain_text("Isothermal Liquid")
     expect(library).not_to_contain_text("Variable")
     expect(library.locator("[data-type=DoubleActingCylinder]")).to_have_text("Double-Acting Cylinder")
+    expect(library.locator("[data-type=HydraulicDiscBrake]")).to_have_text("Hydraulic Disc Brake")
 
 
 def test_thermal_liquid_library_and_terminal_layout(page):
@@ -385,6 +388,9 @@ def test_liquid_limits_are_checked_before_saving(page):
         ("SharpEdgedOrifice", "param=reverseRatio", "1.1", "fraction"),
         ("PCLSPump", "param=Dmin", "0.1", "limits"),
         ("HydraulicMotor", "param=Dconst", "-0.00001", "positive"),
+        ("HydraulicDiscBrake", "param=effectiveRadius", "0", "positive"),
+        ("HydraulicDiscBrake", "param=mu", "-0.1", "nonnegative"),
+        ("HydraulicDiscBrake", "param=staticFrictionRatio", "0.9", "atLeastOne"),
         ("CheckValve", "param=dp_crack", "6000", "limits"),
         ("SuddenExpansion", "param=D_b", "0.01", "limits"),
         ("DoubleActingCylinder", "param=rodDiameter", "0.05", "limits"),
@@ -403,6 +409,7 @@ def test_fluid_transfer_parameters(page, place, server):
         ("DoubleActingCylinder", "ピストン速度"),
         ("CylinderCushion", "絞りの開度"),
         ("HydraulicMotor", "トルク"),
+        ("HydraulicDiscBrake", "押し付け力"),
         ("TLMechanicalValve", "弁の開度"),
         ("TLHydraulicMotor", "トルク"),
         ("TLChamber", "熱端子"),

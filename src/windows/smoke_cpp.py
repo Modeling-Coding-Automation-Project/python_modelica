@@ -30,6 +30,7 @@ def main():
     runs = []
     for name, end, signal in (
         ("double_pendulum", 0.01, "Revolute1_phi"),
+        ("box_drop", 0.9, "ContactForce1_fn"),
         ("three_phase_matrix_converter", 0.001, "Lu_i"),
         ("three_phase_inverter", 0.001, "Lu_i"),
     ):

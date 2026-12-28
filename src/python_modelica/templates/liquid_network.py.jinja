@@ -19,6 +19,10 @@ class _LiquidBulk(sp.Function):
     """Effective isothermal bulk modulus at the local gauge pressure."""
 
 
+class _DiscBrake(sp.Function):
+    """Keep the reaction unknown until the shaft balances have been solved."""
+
+
 def _clip(x, lo=0, hi=1):
     return lo + ((x-lo) + sp.Abs(x-lo) - (x-hi) - sp.Abs(x-hi))/2
 
@@ -144,8 +148,13 @@ def _liquid_laws(b, p, path, store, rate, flow, atmosphere, transmit):
     if k in ("ConstPressureSource", "OpenTank", "Tank",
              "CircuitTank", "VolumeOpen", "OpenCircuit"):
         return  # Pressure boundaries absorb the node imbalance. OpenCircuit is plugged.
-    if k in ("VolumeClosed", "NJunction"):
+    if k in ("VolumeClosed", "NJunction", "HydraulicDiscBrake"):
         store(b.A, capacity(b.V, p["A"]))
+        if k == "HydraulicDiscBrake":
+            # Both faces see the same pad load. Only delay the clamping
+            # force so friction always opposes the current relative motion.
+            normal = transmit(b, b.A_piston*(p["A"] + sp.Abs(p["A"]))/2)
+            return _DiscBrake(v, 2*b.mu*b.effectiveRadius*normal, b.staticFrictionRatio, b.wSmall)
     elif k == "Accumulator":
         # Polytropic gas uses absolute pressure. Below precharge only the
         # residual liquid is compressed, until the gas starts to displace.

@@ -1,9 +1,11 @@
 import { onLanguageChange, t } from './i18n.js';
 import { drawMarkers } from './mechanism-markers.js';
+import { drawNavball } from './mechanism-navball.js';
 import { PartsPane } from './mechanism-parts.js';
 import { Playback, PlaybackChanged } from './mechanism-playback.js';
 import { compass, renderer } from './mechanism-render.js';
-import { add, Camera, fetchMesh, MarkerPose, markerPoses, Pose, poses, Scene, Vec } from './mechanism-scene.js';
+import { add, Camera, fetchMesh, MarkerPose, markerPoses, Pose, poses, Scene } from './mechanism-scene.js';
+import { exportVideo, initVideoExport, videoDialog } from './mechanism-video.js';
 import { onThemeChange } from './theme.js';
 import { $, dialog, toast } from './ui.js';
 
@@ -24,15 +26,18 @@ const follow = $<HTMLButtonElement>('#follow');
 const followPosition = $<HTMLButtonElement>('#follow-position');
 const grid = $('#grid');
 const highlight = $('#highlight');
+const navball = $<HTMLButtonElement>('#toggle-navball');
 const proxies = $('#proxies');
 const camera = new Camera();
+let savedView: Camera['view'] | undefined;
+// Toggling the instruments during playback download does not move the camera.
+const cameraPose = () => JSON.stringify([camera.target, camera.distance, camera.yaw, camera.pitch]);
 const keys = new Set<string>();
 let scene: Scene = { path: '', revision: '', bodies: [], time: [], frames: [] };
 let pendingPlayback: Playback | undefined;
 let initialView: string | undefined;
 let bodies: Pose[] = [];
 let frames: MarkerPose[] = [];
-let following: { name: string; offset: Vec } | undefined;
 const parts = new PartsPane(() => { updateSelection(); showPose(); paint(); }, focus);
 let seconds = 0;
 let playing = false;
@@ -55,17 +60,27 @@ function paint() {
   drawMarkers(markers, camera, frames.filter(item => parts.checked.has(item.name)), parts.active, triad.canvas,
     showOutline);
   compass(triad, camera);
+  drawNavball(camera.navball ? partPose(parts.active) : undefined);
 }
 onThemeChange(paint);
 
+function followActivePart() {
+  const item = partPose(parts.active);
+  return item && { name: item.name, anchor: anchor(item) };
+}
+
 function updateSelection() {
-  if (following && !parts.checked.has(following.name)) following = undefined;
+  if (camera.following) {
+    const { name } = camera.following;
+    if (!parts.checked.has(name)) camera.following = undefined;
+    // Start measuring displacement at the new part's current pose, without moving the camera.
+    else if (name !== parts.active) camera.following = followActivePart();
+  }
+  const following = camera.following;
   const active = Boolean(following);
   if (active || !parts.active) set(follow, false);
   set(followPosition, active);
-  followPosition.disabled = !parts.active;
-  focusOrigin.disabled = fit.disabled = speed.disabled = active;
-  focusBody.disabled = follow.disabled = active || !parts.active;
+  navball.disabled = focusBody.disabled = follow.disabled = followPosition.disabled = !parts.active;
   $('#following strong').textContent = following?.name ?? '';
   $('#following').hidden = $('#follow-hint').hidden = !active;
   $('#navigation-hint').hidden = active;
@@ -74,12 +89,14 @@ function updateSelection() {
 function showPose(track = true) {
   parts.update(bodies);
   parts.update(frames);
+  const following = camera.following;
   const item = partPose(following?.name ?? parts.active);
   if (!item) return;
   if (following) {
-    // Keep a world-space offset, independent of both camera and part rotation.
-    if (track) camera.eye = add(anchor(item), following.offset);
-    else following.offset = add(camera.eye, anchor(item), -1);
+    // Translate the current view by the part's displacement. Navigation stays independent.
+    const position = anchor(item);
+    if (track) camera.target = add(camera.target, add(position, following.anchor, -1));
+    following.anchor = position;
   } else if (track && pressed(follow)) camera.target = anchor(item);
 }
 
@@ -158,7 +175,6 @@ viewport.addEventListener('webglcontextrestored', () => { setupRenderer(); label
 new ResizeObserver(resize).observe(viewport);
 
 function focus() {
-  if (following) return;
   const item = partPose(parts.active);
   if (item && 'center' in item) {
     const diameter = item.shape === 'sphere' ? Math.max(...item.size) : Math.hypot(...item.size);
@@ -190,14 +206,22 @@ for (const axis of ['X', 'Y', 'Z'] as const) {
   $('#look-negative-' + axis.toLowerCase()).onclick = () => look(-1);
 }
 follow.onclick = () => {
+  if (camera.following) {
+    camera.following = undefined;
+    updateSelection();
+  }
   set(follow, !pressed(follow));
   if (pressed(follow)) focus();
 };
 followPosition.onclick = () => {
   release();
-  const item = following ? undefined : partPose(parts.active);
-  following = item && { name: item.name, offset: add(camera.eye, anchor(item), -1) };
+  camera.following = camera.following ? undefined : followActivePart();
   updateSelection();
+};
+navball.onclick = () => {
+  camera.navball = !camera.navball;
+  set(navball, camera.navball);
+  paint();
 };
 for (const toggle of [grid, highlight, proxies]) {
   toggle.onclick = () => { set(toggle, !pressed(toggle)); paint(); };
@@ -214,20 +238,19 @@ viewport.onpointerdown = event => {
   viewport.focus();
   viewport.setPointerCapture(event.pointerId);
   drag = { button: event.button, x: event.clientX, y: event.clientY };
-  flying = event.button === 2 && !following;
+  flying = event.button === 2;
 };
 viewport.onpointermove = event => {
   if (!drag) return;
   const dx = event.movementX, dy = event.movementY;
   if (!dx && !dy) return;
   if (drag.button === 1 || event.buttons === 3) {
-    if (following) return;
     set(follow, false);
     const [right, up] = camera.basis;
     const scale = 2 * camera.distance * camera.tangent / viewport.clientHeight;
     camera.target = add(add(camera.target, right, -dx * scale), up, dy * scale);
   } else {
-    const orbit = drag.button === 0 && !following;
+    const orbit = drag.button === 0;
     if (!orbit) set(follow, false);
     camera.turn(dx, dy, orbit);
   }
@@ -249,7 +272,6 @@ viewport.onpointercancel = release;
 window.addEventListener('blur', release);
 viewport.onwheel = event => {
   event.preventDefault();
-  if (following) return;
   if (flying) {
     const index = speed.selectedIndex - Math.sign(event.deltaY);
     speed.selectedIndex = Math.max(0, Math.min(index, speed.length - 1));
@@ -283,11 +305,15 @@ events.addEventListener('camera-request', event => {
   const { id } = JSON.parse(event.data);
   void fetch('/api/mechanism/camera/reply', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id, path: bodies.length ? scene.path : '', camera: camera.view, active: lastActive }),
+    body: JSON.stringify({ id, path: bodies.length ? scene.path : '', camera: savedView ?? camera.view, active: lastActive }),
   }).catch(error => console.warn(t('mechanism.cameraSaveError'), error));
 });
 
 window.addEventListener('keydown', event => {
+  if (videoDialog.open) {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') event.preventDefault();
+    return;
+  }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault();
     if (!event.repeat) saveCamera.click();
@@ -312,6 +338,7 @@ $('#guide').onclick = () => dialog.showModal();
 $('#cancel-x').onclick = () => dialog.close();
 
 function labels() {
+  exportVideo.disabled = !draw || !duration() || !bodies.length;
   const status = !scene.revision ? 'ui.loading' : !bodies.length ? 'mechanism.empty'
     : pendingPlayback ? 'mechanism.loadingPlayback' : scene.time.length ? 'mechanism.result' : 'mechanism.initial';
   $('#status span').textContent = t(status);
@@ -324,12 +351,13 @@ function labels() {
 }
 onLanguageChange(labels);
 
-function timeline() {
+function timeline(keepView = false) {
   play.disabled = stop.disabled = playback.disabled = seek.disabled = !duration();
   seek.max = String(duration());
   $('#duration').textContent = timeText(duration());
-  // Saving can move the body's center. Resume tracking only on playback or seek.
-  sample(0, false);
+  // Reopening starts at t=0 even if the offset was saved mid-playback.
+  // A live model edit instead keeps the current eye and resets the anchor.
+  sample(0, !keepView && Boolean(camera.following));
   labels();
   paint();
 }
@@ -337,7 +365,12 @@ function timeline() {
 function load(data: Scene & { playback?: boolean }) {
   setPlaying(false);
   const keepView = scene.path === data.path && scene.bodies.length > 0;
-  if (!keepView) following = undefined;
+  if (!keepView) camera.restore(data);
+  else if (camera.navball === scene.camera?.navball) {
+    // An example can update this preference without moving the live camera.
+    camera.navball = data.camera?.navball;
+  }
+  set(navball, Boolean(camera.navball));
   const keep = keepView ? parts.active : '';
   scene = data;
   pendingPlayback = data.playback ? new Playback(data) : undefined;
@@ -346,10 +379,9 @@ function load(data: Scene & { playback?: boolean }) {
   if (!keep || parts.active !== keep) set(follow, false);
   updateSelection();
   saveCamera.disabled = !data.path || !data.bodies.length;
-  if (!keepView && data.bodies.length) camera.restore(data);
   // Fit the trajectory only if the user has not moved the initial camera.
-  initialView = !keepView && !data.camera && pendingPlayback ? JSON.stringify(camera.view) : undefined;
-  timeline();
+  initialView = !keepView && !data.camera && pendingPlayback ? cameraPose() : undefined;
+  timeline(keepView);
 }
 
 async function projects() {
@@ -386,6 +418,7 @@ let timer: number;
 let active: AbortController | undefined;
 let refreshPending = false;
 async function poll() {
+  if (videoDialog.open) return;
   // Refreshing or returning to this tab must not restart a large download.
   if (active) {
     refreshPending = true;
@@ -419,7 +452,7 @@ async function poll() {
       if (signal.aborted) return;
       Object.assign(scene, tracks);
       pendingPlayback = undefined;
-      if (initialView && !following && initialView === JSON.stringify(camera.view)) camera.fit(scene);
+      if (initialView && !camera.following && initialView === cameraPose()) camera.fit(scene);
       timeline();
     }
     $('#warning').hidden = true;
@@ -455,6 +488,36 @@ $('#refresh').onclick = () => { void projects(); void poll(); };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) setPlaying(false);
   else void poll();
+});
+
+initVideoExport(() => {
+  // Keep one complete playback and the user's viewpoint for the entire export.
+  clearTimeout(timer);
+  active?.abort();
+  active = undefined;
+  const wasPlaying = playing;
+  setPlaying(false);
+  release();
+  const time = seconds, target = camera.target;
+  savedView = camera.view;
+  return {
+    path: scene.path, duration: duration(), speed: Number(playback.value),
+    render(time) {
+      if (!draw) throw Error(t('mechanism.graphicsError'));
+      sample(time);
+      paint();
+    },
+    restore() {
+      sample(time, false);
+      camera.target = target;
+      paint();
+    },
+    close() {
+      savedView = undefined;
+      if (wasPlaying && !document.hidden && draw) setPlaying(true);
+      void poll();
+    },
+  };
 });
 
 setupRenderer();

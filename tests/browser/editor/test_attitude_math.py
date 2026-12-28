@@ -1,11 +1,11 @@
-"""Body rotations follow the column-major matrices in 3次元の回転.xlsm."""
+"""Body orientation and composition of rotations about world axes."""
 
 import numpy as np
 from numpy.testing import assert_allclose
 from scipy.spatial.transform import Rotation
 
 
-def test_attitude_modes_match_workbook_rotations_and_world_composition(page):
+def test_attitude_modes_match_absolute_and_world_axis_rotations(page):
     result = page.evaluate("""async () => {
         const {rotateAttitude} = await import('/static/build/attitude-math.js');
         let current = [1, 0, 1, 0];  // 90 degrees about Y
@@ -19,7 +19,7 @@ def test_attitude_modes_match_workbook_rotations_and_world_composition(page):
             return [absolute, current];
         });
     }""")
-    # Sheet1.rot_Euler, grouped by the three transformed basis vectors.
+    # Each column of the rotation matrix is a transformed basis vector.
     r, p, y = np.deg2rad([23, -41, 79])
     cr, cp, cy = np.cos([r, p, y])
     sr, sp, sy = np.sin([r, p, y])
@@ -32,7 +32,7 @@ def test_attitude_modes_match_workbook_rotations_and_world_composition(page):
     quaternion = Rotation.from_quat([.8, .6, 0, 0]).as_matrix()
     current = Rotation.from_euler("Y", 90, degrees=True).as_matrix()
     for values, delta in zip(result, [euler, axis, quaternion], strict=True):
-        current = delta @ current  # Sheet1.mul_mat(input, current)
+        current = delta @ current  # Apply each rotation in world coordinates.
         assert_allclose(np.linalg.norm(values, axis=1), 1, atol=1e-14, rtol=0)
         matrices = Rotation.from_quat(np.roll(values, -1, axis=1)).as_matrix()
         assert_allclose(matrices, [delta, current], atol=1e-14, rtol=0)

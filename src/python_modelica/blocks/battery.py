@@ -7,8 +7,6 @@ import numpy as np
 from ..i18n import tr
 from ..validation import check_number
 
-# Physical calibration from Battery_Pack/battery_pack_model_data.sldd in
-# battery-modeling-solutions-with-simscape-and-measured-data (MathWorks).
 # Rows at each temperature follow increasing SOC. Columns are open-circuit
 # voltage [V], series and polarization resistances [Ω], and time constant [s].
 # Compute R1*C1 at the measurement points before interpolation. Values are

@@ -43,12 +43,12 @@ function project(camera: Camera, parts: MarkerPose[], width: number, height: num
     const x = width / 2 + fx * u / depth, y = height / 2 - fy * v / depth;
     if (x < 0 || x > width || y < 0 || y > height) continue;
     if ('vector' in part) {
-      // The world load doesn't rotate with its mounting frame. Project its
-      // direction at the attachment point, keeping the glyph legible at any zoom.
+      // Load vectors are already in world coordinates. Project their direction
+      // at the attachment point, keeping the glyph legible at any zoom.
       const [a, b, c] = view(part.vector);
       const dx = (a - c * u / depth) * fx / fy, dy = c * v / depth - b;
       const projected = Math.hypot(dx, dy);
-      const length = Math.min(part.type === 'WorldForce' ? 65 : 82, width / 4, height / 4);
+      const length = Math.min(part.type === 'WorldTorque' ? 82 : 65, width / 4, height / 4);
       const scale = projected > .05 * Math.hypot(a, b, c) ? length / projected : 0;
       const direction: Vec = [dx * scale, dy * scale, c];
       markers.push({ name: part.name, x, y, axes: [], load: { type: part.type, direction } });
@@ -81,7 +81,7 @@ function arrow(ctx: Context, { x, y, load }: Marker, colors: Colors) {
     ctx.moveTo(0, 0);
     ctx.lineTo(length, 0);
     // One arrowhead for force, two for the torque axis (right-hand rule).
-    const count = load.type === 'WorldForce' ? 1 : 2;
+    const count = load.type === 'WorldTorque' ? 2 : 1;
     for (let i = 0; i < count; i++) {
       const tip = length - i * 9;
       ctx.moveTo(tip - 9, -6);

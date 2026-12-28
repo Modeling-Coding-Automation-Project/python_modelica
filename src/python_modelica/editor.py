@@ -64,12 +64,16 @@ class TabChannel:
         self._pending: dict[str, Queue[dict]] = {}
         self._lock = threading.Lock()
 
-    def stream(self):
+    def _initial_event(self, last_id):
+        return ": connected\n\n"
+
+    def stream(self, last_id=None):
         events = Queue(maxsize=32)
         with self._lock:
+            initial = self._initial_event(last_id)
             self._clients.add(events)
         try:
-            yield ": connected\n\n"
+            yield initial
             while True:
                 try:
                     yield events.get(timeout=15)
@@ -80,15 +84,17 @@ class TabChannel:
                 self._clients.remove(events)
 
     def broadcast(self, command: dict) -> int:
-        event = f"data: {json.dumps(command)}\n\n"
-        recipients = 0
         with self._lock:
-            for events in self._clients:
-                try:
-                    events.put_nowait(event)
-                except Full:
-                    continue
-                recipients += 1
+            return self._publish(f"data: {json.dumps(command)}\n\n")
+
+    def _publish(self, event: str) -> int:
+        recipients = 0
+        for events in self._clients:
+            try:
+                events.put_nowait(event)
+            except Full:
+                continue
+            recipients += 1
         return recipients
 
     def latest(self, event: str, timeout: float = 1.0, *, path: str | None = None) -> dict | None:
@@ -131,40 +137,51 @@ class TabChannel:
                 replies.put_nowait(data)
 
 
+class ResultChannel(TabChannel):
+    """Share a single viewer connection for run notifications and save requests."""
+
+    def __init__(self):
+        super().__init__()
+        self._result_id = "0"
+        self._result_path: str | None = None
+
+    def _result_event(self):
+        data = json.dumps({"path": self._result_path})
+        return f"id: {self._result_id}\nevent: simulation-complete\ndata: {data}\n\n"
+
+    def simulation_complete(self, path: str) -> None:
+        with self._lock:
+            self._result_id = secrets.token_hex(16)
+            self._result_path = path
+            self._publish(self._result_event())
+
+    def _initial_event(self, last_id):
+        # A new tab chooses its initial project. A reconnecting tab can catch up
+        # if a simulation finished while its connection was down.
+        if last_id and self._result_path and last_id != self._result_id:
+            return self._result_event()
+        return f"id: {self._result_id}\nevent: ready\ndata: {{}}\n\n"
+
+
 class EditorBridge(TabChannel):
     """Share the editor's event streams with both viewers in this server process."""
 
     def __init__(self):
         super().__init__()
         self.cameras = TabChannel()
-        self._completed = threading.Condition()
-        self._result_id = "0"
-        self._result_path: str | None = None
+        self.waveforms = ResultChannel()
 
-    def simulation_complete(self, path: str) -> None:
-        """Wake all viewers after a successful run, keeping only the newest result."""
-        with self._completed:
-            self._result_id = secrets.token_hex(16)
-            self._result_path = path
-            self._completed.notify_all()
-
-    def result_stream(self, last_id: str | None):
-        # A new tab chooses its initial project. A reconnecting tab can catch up
-        # if a simulation finished while its connection was down.
-        with self._completed:
-            seen = last_id if last_id and self._result_path else self._result_id
-            ready = seen == self._result_id
-        if ready:
-            yield f"id: {seen}\nevent: ready\ndata: {{}}\n\n"
-        while True:
-            with self._completed:
-                changed = self._completed.wait_for(lambda: self._result_id != seen, timeout=15)
-                seen, path = self._result_id, self._result_path
-            if changed:
-                data = json.dumps({"path": path})
-                yield f"id: {seen}\nevent: simulation-complete\ndata: {data}\n\n"
-            else:
-                yield ": keepalive\n\n"
+    def views(self, path: str | None, *, include_waveforms=True, **provided) -> dict:
+        """Collect the same project's other views before taking the store lock."""
+        if path and "camera" not in provided:
+            view = self.cameras.latest("camera-request", path=path)
+            if view:
+                provided["camera"] = view["camera"]
+        if path and include_waveforms and "waveforms" not in provided:
+            view = self.waveforms.latest("waveform-request", path=path)
+            if view:
+                provided["waveforms"] = view["waveforms"]
+        return provided
 
     def current_project(self, timeout: float = 1.0) -> dict | None:
         return self.latest("result-request", timeout)

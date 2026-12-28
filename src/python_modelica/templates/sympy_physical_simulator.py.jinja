@@ -12,6 +12,18 @@ import numpy as np
 from functools import partial
 from src.python_modelica.simulations.cpp import MatrixProgram
 {% endif %}
+{% if brake_coordinates %}
+from src.python_modelica.simulations.brakes import brake_rate, brake_torque, contact_speed
+{% endif %}
+{% if clutch_states %}
+from src.python_modelica.simulations.brakes import clutch_capacity, clutch_speed
+{% endif %}
+{% if converter_tables %}
+from src.python_modelica.blocks.torque_converter import make_lookup as make_converter_lookup
+{% endif %}
+{% if dc_input %}
+from src.python_modelica.blocks.dc_converter import dc_input
+{% endif %}
 {% if pulse_outputs %}
 from src.python_modelica.simulations.pulse import pulse_level
 {% endif %}
@@ -53,6 +65,9 @@ from src.python_modelica.blocks.two_phase_flow import two_phase_functions
 {% if thermal_liquid_args %}
 from src.python_modelica.blocks.thermal_liquid import ThermalLiquidNetwork
 {% endif %}
+{% if gas_args %}
+from src.python_modelica.blocks.gas import GasNetwork
+{% endif %}
 {% if liquid_pressures %}
 from src.python_modelica.blocks.liquid_flow import liquid_functions
 {% elif liquid %}
@@ -71,6 +86,11 @@ from src.python_modelica.simulations.simulator import PhysicalSimulator, show_fi
 
 
 
+{% if converter_tables %}
+converter_lookup = make_converter_lookup({{ converter_tables }})
+
+
+{% endif %}
 {% if liquid_pressures %}
 isothermal_liquid, liquid_flow, liquid_balance = liquid_functions({{ isothermal_liquid }})
 
@@ -78,6 +98,9 @@ isothermal_liquid, liquid_flow, liquid_balance = liquid_functions({{ isothermal_
 {% endif %}
 {% if thermal_liquid_args %}
 thermal_liquid = ThermalLiquidNetwork{{ thermal_liquid_args }}
+{% endif %}
+{% if gas_args %}
+gas_network = GasNetwork{{ gas_args }}
 
 
 {% endif %}
@@ -184,6 +207,12 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% if interface_coordinates %}
     interface_coordinates = {{ interface_coordinates }}
 {% endif %}
+{% if brake_coordinates %}
+    brake_coordinates = {{ brake_coordinates }}
+{% endif %}
+{% if clutch_states %}
+    clutch_states = {{ clutch_states }}
+{% endif %}
 {% if plan.groups %}
     rate_groups = {{ plan.groups }}
 {% endif %}
@@ -198,6 +227,9 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% endif %}
 {% if fixed_zeros %}
     fixed_zeros = {{ fixed_zeros }}
+{% endif %}
+{% if control_dependencies %}
+    _control_dependencies = frozenset({{ control_dependencies[0] }}), frozenset({{ control_dependencies[1] }})
 {% endif %}
 
     def __init__(self, *, time_step={{ time_step }}, end_time={{ end_time }}):
@@ -272,6 +304,18 @@ class SympyPhysicalSimulator(PhysicalSimulator):
         )
 {% endif %}
         super().__init__(time_step, end_time{% if controller %}, controller=controller{% endif %}{% if multibody %}, multibody=multibody{% endif %})
+{% if clutch_states %}
+
+    def _clutch_speeds(self):
+{% for target, expr in lock_temps %}
+        {{ target }} = {{ expr }}
+{% endfor %}
+        return (
+{% for expr in lock_speeds %}
+            {{ expr }},
+{% endfor %}
+        )
+{% endif %}
 {% if delays %}
 
     def _delay_inputs(self):
@@ -291,7 +335,7 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% if interface_values %}
 
     def _interface_data(self, t, y):
-        # Each row: position, speed, effort at zero transfer, transfer coefficients.
+        # Joint rows (position, speed, effort, transfer coefficients), then gas loads and inlet flows.
 {% if "_interface" in kernels %}
         return _jit_interface(t, np.asarray(y, dtype=float), {{ inputs("_interface") }})
 {% else %}
@@ -364,12 +408,14 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% endif %}
 {% if output_names and not phasor_frequency %}
 
-    def _update_outputs(self):
-{% for stride, name, temps, outputs in output_groups %}
+    def _update_outputs(self{{ ", *, repeat=False" if control_dependencies }}):
+{% for stride, name, first_only, temps, outputs in output_groups %}
 {% if stride > 1 %}
-        if self._output_due({{ stride }}):
+        if {{ "not repeat and " if first_only }}self._output_due({{ stride }}):
+{% elif first_only %}
+        if not repeat:
 {% endif %}
-{% set indent = "            " if stride > 1 else "        " %}
+{% set indent = "            " if first_only or stride > 1 else "        " %}
 {% if name in kernels %}
 {{ indent }}(
 {% for target, expr in outputs %}

@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ["PYTHON_MODELICA_LANG"] = "ja"
 
-from src.python_modelica.blocks import liquid, multibody, power, sensors
+from src.python_modelica.blocks import gas, liquid, multibody, power, sensors
 from src.python_modelica.blocks.electrical import (
     AC_MOTOR_STATES, CATALOG, FLUID_TRANSFERS, PORT, SUBSYSTEM, electrical_model,
 )
@@ -30,6 +30,7 @@ CATEGORIES = {
     ("Mechanics", "Sources"): "MechanicalSources",
     ("MultiBody", "Sources"): "MechanicalSources",
     ("IsothermalLiquid", "Sources"): "LiquidSources",
+    ("Gas", "Sources"): "LiquidSources",
     ("ThermalLiquid", "Sources"): "LiquidSources",
     ("TwoPhaseFluid", "Sources"): "LiquidSources",
 }
@@ -43,11 +44,13 @@ DOMAINS = {
     "rotational": ("回転運動", "角度 [rad]、角速度 [rad/s]", "トルク [N·m]"),
     "multibody": ("マルチボディ", "位置 [m]、姿勢（単位クオータニオン）", "力 [N]、トルク [N·m] の各3成分"),
     "isothermalLiquid": ("等温液体", "ゲージ圧 [Pa]", "体積流量 [m³/s]"),
+    "gas": ("気体", "絶対圧 [Pa]", "質量流量 [kg/s]、エンタルピー流量 [W]"),
     "thermalLiquid": ("熱液体", "ゲージ圧 [Pa]", "体積流量 [m³/s]、エンタルピー流量 [W]"),
     "twoPhaseFluid": ("二相流体", "絶対圧 [Pa]、比内部エネルギー [J/kg]", "質量流量 [kg/s]、エネルギー流量 [W]"),
 }
 RULES = {
-    None: "有限の実数", "positive": "正", "nonnegative": "0 以上",
+    None: "有限の実数", "positive": "正", "nonnegative": "0 以上", "atLeastOne": "1 以上",
+    "nonpositive": "0 以下", "directionality": "0 双方向、1 一方向", "initialLock": "0 解放、1 締結",
     "positiveInteger": "正の整数", "delaySteps": "0 以上の整数",
     "lineSections": "1～32 の整数", "phaseOrder": "123、132、213、231、312、321",
     "loadMode": "0 直列、1 並列、2 定格電力", "rlcMode": "0 直列、1 並列",
@@ -64,13 +67,16 @@ BOUNDS = {
     "NonlinearTransformer": "`Lsat ≤ L`",
     "TriangleGenerator": "`Vmin < Vmax`",
     "Comparator": "`Vns < Vps`、`Vns ≤ Vref ≤ Vps`",
+    "DCDCConverter": "`fixedLoss ≤ ratedPower × (1 / efficiency − 1)`",
     "Thyristor": "`vRef < VGT`、`VTM > 0.7 V`",
     "ZenerDiode": "補正電圧 `B = VZ + SZ (Tj − 298.15)` に対し `B > IZ × ZZ`、`IZ > Goff × B`",
     "TranslationalHardStop": "`lower < upper`",
     "RotationalHardStop": "`lower < upper`",
+    "FrictionClutch": "`tP ≥ tK`、双方向ではさらに `tM ≤ −tK`",
     **{kind: f"`{lo} < {hi}`" for kind, (lo, hi) in liquid.BOUNDS.items()},
 }
 INITIAL_LIMITS = {
+    **{kind: "絶対圧力 `P` は正、温度 `T` は混合気体の物性表の範囲内で指定します。" for kind in gas.STORAGE},
     "TPChamber": "比エンタルピー `h` は 0 以上です。",
     "TPReceiverAccumulator": "質量 `M` は正、全内部エネルギー `U` は 0 以上です。",
     "TLChamber": "絶対温度 `T` は 0 K 以上です。",
@@ -110,6 +116,16 @@ def ports(block):
         result.append("直接つないだフレームの位置と姿勢は一致し、同じ座標系に換算した力とトルクは接続点で釣り合います。")
     if "isothermalLiquid" in groups:
         result.append("接続点で圧力は等しく、体積流量の和は 0 です。各端子で部品へ流れ込む向きを正とします。")
+    if "gas" in groups:
+        if kind == "IntakeDrag":
+            result.append("気体端子 `A` と `B` は、接続先のリザーバー、気体チャンバー、燃焼室のいずれか1つと"
+                          "絶対圧力と温度を共有します。リザーバーと圧縮機の間に直接入れられます。")
+        else:
+            result.append("気体の接続点にはリザーバー、気体チャンバー、燃焼室のいずれかの端子を1つ接続し、絶対圧力を共有します。"
+                          "ブロックへの流入を正として、質量流量とエンタルピー流量の和はそれぞれ 0 です。"
+                          "流路の温度は流れが運ぶ比エンタルピーから決まります。")
+        result.append("[混合気体の物性設定](../../../../guides/gas.md)で指定した3成分の質量分率、比気体定数、"
+                      "温度に応じた定圧比熱をプロジェクト全体で共有します。")
     if "thermalLiquid" in groups:
         result.append("接続点ごとに圧力を共有し、流入を正として体積流量とエンタルピー流量の各総和を 0 とします。"
                       "温度は流れの向きで決まります。合流時は単位体積あたりの顕熱を体積流量で加重平均し、混合温度に換算します。")
@@ -134,6 +150,13 @@ def ports(block):
             continue
         if kind in ("Mass", "Inertia"):
             result.append(f"両端は一体で動きます。`{pos}` と `{speed}` は両端に共通、`{force} = p.{force} + n.{force}` です。")
+        elif kind == "FrictionClutch":
+            result.append("左の `p` が基準軸 B、右の `n` が従動軸 F です。`phi` と `w` は B から F の値を引いた相対量で、"
+                          "滑り角速度は逆向きの `S = −w` です。`tau = p.tau = −n.tau` です。")
+        elif kind == "TorqueConverter":
+            result.append("左の `p` がインペラ I、右の `n` がタービン T です。`phi` と `w` は I から T の値を引いた相対量です。"
+                          "`tau = p.tau`、`tauT = n.tau` は各軸から部品に加わる向きを正とします。"
+                          "ステータが反力を受けるため、両トルクの和は 0 とは限りません。")
         elif pins.get("n") == domain:
             result.append(f"`{pos}` と `{speed}` は `p` から `n` の値を引いた相対量です。`{force} = p.{force} = −n.{force}` です。")
         elif kind in AC_MOTOR_STATES or kind == "DCMotor":
@@ -158,6 +181,12 @@ def parameters(block):
         unit = p["unit"] or "—"
         if p["displayUnit"] != p["unit"]:
             unit += f"（入力は {p['displayUnit']}）"
+        if kind in ("GasCompressor", "DCDCConverter") and p["name"] == "efficiency":
+            return ["`efficiency`", p["label"], unit, str(p["default"]), "0 より大きく 1 以下"]
+        if p.get("validation") == "converterTable":
+            rule = {"speedRatioTable": "0 から 1 までの厳密な昇順",
+                    "torqueRatioTable": "1 以上、末尾は 1"}.get(p["name"], "0 以上、末尾は 0")
+            return [f"`{p['name']}`", p["label"], unit, f"{len(p['default'])} 点", rule]
         if p.get("validation") == "batteryTable":
             key, data = p["name"], p["default"]
             if key in ("socTable", "temperatureTable"):
@@ -173,6 +202,11 @@ def parameters(block):
     result = [table(["キー", "意味", "内部単位", "既定値", "設定範囲"], map(row, block["parameters"]))]
     if limits := BOUNDS.get(electrical_model(kind)):
         result.append("組み合わせの条件は " + limits + " です。")
+    if kind == "TorqueConverter":
+        curves = [p for p in block["parameters"] if p.get("validation") == "converterTable"]
+        defaults = zip(*(p["default"] for p in curves), strict=True)
+        result.append("4 つの配列は同じ長さで、それぞれ 2 点以上を指定します。既定の特性は次のとおりです。")
+        result.append(table([f"`{p['name']}`" for p in curves], (map(str, values) for values in defaults)))
     if kind in FLUID_TRANSFERS:
         result.append(r"式中の $\mathcal{D}(x)$ は [むだ時間と1次遅れ](../../../physical-equations.md#駆動信号のむだ時間と1次遅れ)"
                       "を順に適用した値です。両方が 0 なら入力をそのまま使います。"
@@ -197,6 +231,22 @@ def parameters(block):
 
 
 def signal_label(kind, key, unit):
+    if kind == "DCDCConverter" and key in ("v1", "i1", "v2", "i2"):
+        return messages()["editor.controller.converter." + key]["ja"]
+    if kind in gas.PORTS and key == "exitVelocity":
+        return messages()["editor.controller.exitVelocity"]["ja"]
+    if kind == "JetForce" and key in ("f", "thrust"):
+        return messages()["editor.controller.jet." + key]["ja"]
+    if kind == "IntakeDrag" and key in ("speed", "drag", "axialDrag"):
+        return messages()["editor.controller.intake." + key]["ja"]
+    if kind in ("JetForce", "IntakeDrag") and key in ("fx", "fy", "fz"):
+        return messages()["editor.controller.frame." + key]["ja"]
+    if kind == "FixedWingForce":
+        return messages()["editor.controller.wing." + key]["ja"]
+    if kind == "FrictionClutch" and key in ("S", "M"):
+        return messages()["editor.controller." + ("slipSpeed" if key == "S" else "clutchState")]["ja"]
+    if kind == "TorqueConverter" and key in ("wI", "wT"):
+        return messages()["editor.controller." + key]["ja"]
     if kind in sensors.SPECS:
         if kind == "TranslationalSensor" and key == "v":
             key = "relativeVelocity"
@@ -231,7 +281,7 @@ def signal_label(kind, key, unit):
         key = "line_" + key
     if kind == "DeltaConnectedLoad" and key in ("va", "vb", "vc"):
         key = "delta_" + key
-    if kind.startswith("TP") and key in ("pA", "pB"):
+    if (kind.startswith("TP") or kind in gas.PORTS) and key in ("pA", "pB"):
         key = "absolute_" + key
     return messages()["editor.controller." + key]["ja"]
 
@@ -240,7 +290,7 @@ def signals(block):
     kind = block["type"]
     if kind in ("Port", "Subsystem"):
         return ""
-    initial = {} if kind == "ContactForce" else block["initial"]
+    initial = {} if kind in ("ContactForce", "FixedWingForce") else block["initial"]
     rows, intermediate, logged = [], [], set()
     for signal in recorded_signals([{"name": kind, "type": kind}]):
         key = signal["quantity"]

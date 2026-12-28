@@ -62,6 +62,7 @@
 | [mechanism.py](../../src/python_modelica/mechanism.py) | 機構ビューア用のプロジェクト一覧、初期姿勢・接触形状・計算結果の配信 |
 | [mechanism.ts](../../src/python_modelica/frontend/mechanism.ts)・[mechanism-scene.ts](../../src/python_modelica/frontend/mechanism-scene.ts)・[mechanism-render.ts](../../src/python_modelica/frontend/mechanism-render.ts) | 機構ビューアの操作、位置と姿勢の補間、カメラと 3D 描画 |
 | [mechanism-parts.ts](../../src/python_modelica/frontend/mechanism-parts.ts)・[mechanism-markers.ts](../../src/python_modelica/frontend/mechanism-markers.ts) | パーツの複数選択、ワールド座標の表示、ジョイントの座標軸と駆動源の作用点・方向の投影 |
+| [mechanism-video.ts](../../src/python_modelica/frontend/mechanism-video.ts)・[mechanism-capture.ts](../../src/python_modelica/frontend/mechanism-capture.ts)・[mechanism_video.py](../../src/python_modelica/mechanism_video.py) | 機構ビューアの動画設定、描画レイヤーの合成、MP4 の生成 |
 | [subsystem-tree.ts](../../src/python_modelica/frontend/subsystem-tree.ts) | 機構ビューアと波形表示で、階層名を含むブロック名からサブシステムのツリーを構築 |
 | [results.ts](../../src/python_modelica/frontend/results.ts) | 波形の分割受信、再試行と再利用 |
 | [plot-samples.ts](../../src/python_modelica/frontend/plot-samples.ts) | 大きな波形の表示範囲に応じた描画点の選択 |
@@ -125,9 +126,16 @@ Python では [i18n.py](../../src/python_modelica/i18n.py) の `tr()`、TypeScri
 
 `run_python_modelica.py` で 3 つの Flask アプリが起動し、エディター、波形の可視化画面、機構ビューアは同じプロセス内で `EditorBridge` を共有します。各タブは自分のポートの API とだけ通信します。
 
-機構ビューアの **Ctrl+S** は `PUT /api/mechanism/camera` で `diagram.json` のルートにある [`camera` 項目](../reference/diagram-format.md#機構ビューアの視点)だけを更新します。視点だけを保存しても、エディターの未保存状態や計算結果の有効性は変わりません。エディターの JSON 書き出しにも保存した視点が反映されます。
+機構ビューアは `PUT /api/mechanism/camera`、波形画面は `PUT /api/results/waveforms` で表示設定を保存します。どちらから保存しても、同じプロジェクトの [`camera`](../reference/diagram-format.md#機構ビューアの視点) と [`waveforms`](../reference/diagram-format.md#波形の表示設定) を `diagram.json` にまとめて書き込みます。エディターの未保存状態や計算結果の有効性は変わりません。エディターの JSON 書き出しにも保存した設定が反映されます。
 
-エディターからのプロジェクト保存時は `GET /api/mechanism/events` に接続中のタブへ `camera-request` を送り、`POST /api/mechanism/camera/reply` に届いた応答のうち、同じプロジェクトで最後に操作されたタブの視点を使います。
+エディターでプロジェクトを保存すると、次の両方の設定を問い合わせます。ビューアから保存するときはもう一方の設定を問い合わせます。各画面で同じプロジェクトを開いているタブのうち、最後に操作されたタブの応答を使います。
+
+| 画面 | SSE 接続先 | イベント | 応答先 |
+| --- | --- | --- | --- |
+| 機構ビューア | `GET /api/mechanism/events` | `camera-request` | `POST /api/mechanism/camera/reply` |
+| 波形画面 | `GET /api/results/events` | `waveform-request` | `POST /api/results/waveforms/reply` |
+
+応答がない場合や結果を読み込む前の波形画面から `waveforms: null` が返った場合は、保存済みの設定を維持します。実行直前の自動保存では `beforeRun` を送信し、波形の編集は保存しません。波形画面は `GET /api/results/data` で受け取った設定を、初回の結果読み込み時に現在の信号名と照合します。
 
 [機構ビューア](../guides/multibody.md)はポート 5002 の `GET /api/mechanism/projects` から保存済みのボディを含むプロジェクトの一覧を取得します。`GET /api/mechanism` には対象の `path`、取得済みの `revision` と `preview=1` を渡します。図や結果に変更がなければ HTTP 204 を返し、変更があれば初期姿勢を JSON で返します。利用できる時系列がある場合は `playback` が `true` になります。接触力ブロックがある場合は、対象のボディのインデックスや固定平面の位置と座標軸を `proxies` に含めます。
 
@@ -138,6 +146,12 @@ Python では [i18n.py](../../src/python_modelica/i18n.py) の `tr()`、TypeScri
 `preview=1` を省いた場合は時系列も JSON に含めます。`bodies`、`joints`、`sources` はボディの `frame_a`、ジョイントと駆動源の `frame_b` の初期位置・姿勢をワールド座標で持ちます。`frames`、`jointFrames`、`sourceFrames` の各配列は対応するパーツと同順で、共通の `time` の各時刻に `x, y, z, qw, qx, qy, qz` の 7 値を並べます。ボディと同じフレームにはそのボディの記録を使えます。中間フレームが必要な場合は `result.npz` の浮動ベースの位置・姿勢とジョイントの一般化座標から `MultibodySystem.motions` で復元します。
 
 `sources` の `vector` は力またはトルクのワールド座標成分です。Write 対象を含む駆動源は、計算結果から各記録時刻の XYZ 成分を取り出し、`sourceVectors` の対応する行に並べます。定数だけの駆動源は空の行を返し、表示には `vector` を使います。
+
+### 機構ビューアの動画出力
+
+`POST /api/mechanism/videos` に解像度とフレーム数を送り、動画の ID を取得します。ビューアが指定した区間を等間隔に分割し、通常の再生と同じ補間、カメラ追従、描画を各時刻で行います。WebGL の描画直後に計器などのレイヤーを合成し、`PUT /api/mechanism/videos/<id>/<index>` に 0 番から順に JPEG を 1 枚ずつ送信します。
+
+サーバーは Pillow で画像を確認してから FFmpeg に RGB データを渡します。`POST /api/mechanism/videos/<id>/finish` で MP4 を確定して返します。保存先のパスはクライアント側で扱います。中止時は `DELETE /api/mechanism/videos/<id>` で破棄します。未完了のまま 120 秒通信がない場合も一時ファイルとエンコーダーを解放します。
 
 ### 実行中の進捗
 
@@ -207,7 +221,7 @@ tsc --project src/python_modelica --watch
 
 ```sh
 git submodule update --init
-python -m pip install pytest numba pybind11 assimp_py==1.2.0
+python -m pip install pytest numba pybind11 assimp_py==1.2.0 Pillow imageio-ffmpeg==0.6.0
 ```
 
 ブラウザテストも実行する場合は、同じ Python 環境に Playwright と Chromium を用意します。Playwright が未インストールの場合、ブラウザテストはスキップされます。

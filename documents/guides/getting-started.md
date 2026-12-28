@@ -37,6 +37,12 @@ python run_python_modelica.py
 
 [アクセラレータ（Numba）](../reference/simulation.md#numba-で数値計算を高速化する) を選ぶ場合は、同じ Python 環境に `python -m pip install numba` で Numba もインストールします。
 
+[機構ビューアの動画出力](multibody.md#動画を出力する) を使う場合は、アプリを起動する環境に次のパッケージを追加します。Windows 配布版と Docker イメージには含まれています。
+
+```sh
+python -m pip install Pillow imageio-ffmpeg==0.6.0
+```
+
 ## C++ モードの準備
 
 [Windows 配布版の EXE](windows.md#c-で行列計算を実行する) にはコンパイラーを含む実行環境が入っています。追加の準備は不要です。

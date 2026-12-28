@@ -19,7 +19,8 @@ from ..editor import EditorBridge, event_response
 from ..i18n import tr
 from ..libraries import library_files
 from ..meshes import mesh_blocks, mesh_file
-from ..projects import ProjectStore, RevisionConflict, _load
+from ..projects import ProjectStore, RevisionConflict, _load, save_view
+from ..validation import validate_waveforms
 from .phasors import instantaneous, polar
 from .signals import scalar_keys, signals as _signals
 
@@ -206,7 +207,33 @@ def create_results_blueprint(root: Path | ProjectStore, bridge: EditorBridge | N
     def events():
         if bridge is None:
             return "", 204  # A standalone viewer has no editor to subscribe to.
-        return event_response(bridge.result_stream(request.headers.get("Last-Event-ID")))
+        return event_response(bridge.waveforms.stream(request.headers.get("Last-Event-ID")))
+
+    @api.post("/results/waveforms/reply")
+    def waveform_reply():
+        body = request.get_json(silent=True)
+        if (bridge is None or not isinstance(body, dict)
+                or body.keys() != {"id", "path", "active", "waveforms"}
+                or not isinstance(body["id"], str)
+                or not (body["path"] is None or isinstance(body["path"], str))
+                or type(body["active"]) is not int or body["active"] < 0):
+            raise ValueError(tr("server.invalidWaveforms"))
+        if body["waveforms"] is None:
+            # An empty or loading tab must not win over another tab with data.
+            body["path"] = None
+        else:
+            validate_waveforms(body["waveforms"])
+        bridge.waveforms.reply(body)
+        return "", 204
+
+    @api.put("/results/waveforms")
+    def save_waveforms():
+        body = request.get_json(silent=True)
+        if (not isinstance(body, dict) or body.keys() != {"path", "waveforms"}
+                or not isinstance(body["path"], str)):
+            raise ValueError(tr("server.invalidWaveforms"))
+        save_view(store, bridge, body["path"], waveforms=validate_waveforms(body["waveforms"]))
+        return "", 204
 
     @api.get("/results/editor")
     def editor_result():
@@ -252,7 +279,10 @@ def create_results_blueprint(root: Path | ProjectStore, bridge: EditorBridge | N
         if revision is not None and revision != info["revision"]:
             raise RevisionConflict
         try:
-            blocks = physical_blocks(store.load(path)["diagram"])
+            diagram = store.load(path)["diagram"]
+            if key is None and "waveforms" in diagram:
+                info["waveforms"] = diagram["waveforms"]
+            blocks = physical_blocks(diagram)
             payload = _payload(cache, folder, info["revision"], blocks, key)
         finally:
             # The editor can replace either file while we are reading the other.

@@ -77,6 +77,7 @@ def test_library_order_types_and_units():
     ] + [
         ("Modelica.Electrical.SemiconductorsAndConverters." + kind, prefix)
         for kind, prefix in [
+            ("DCDCConverter", "DCDC"),
             ("Diode", "D"), ("DiodeWithHeat", "Dheat"),
             ("ZenerDiode", "ZD"), ("ZenerDiodeWithHeat", "ZDheat"),
             ("MOSFET", "Q"), ("MOSFETWithHeat", "Qheat"),
@@ -125,6 +126,7 @@ def test_library_order_types_and_units():
         ("Modelica.Mechanics.Rotational." + path, prefix) for path, prefix in [
             ("Components.Inertia", "J"), ("Components.RotationalSpring", "RSpring"),
             ("Components.RotationalDamper", "RDamp"), ("Components.RotationalInerter", "RInerter"),
+            ("Driveline.FrictionClutch", "Clutch"), ("Driveline.TorqueConverter", "Converter"),
             ("Constraints.RotationalReference", "RRef"), ("Constraints.RotationalFreeEnd", "RFree"),
             ("Constraints.RotationalHardStop", "RStop"), ("Constraints.RotationalFriction", "RFric"),
             ("Sources.TorqueSource", "Torque"), ("Sources.AngularVelocitySource", "Omega"),
@@ -134,6 +136,7 @@ def test_library_order_types_and_units():
     ] + [
         ("Modelica.MultiBody." + package + "." + kind, kind) for package, kind in [
             ("Sources", "WorldForce"), ("Sources", "WorldTorque"), ("Sources", "PropellerForce"),
+            ("Sources", "JetForce"), ("Sources", "IntakeDrag"), ("Sources", "FixedWingForce"),
             ("Joints", "Prismatic"), ("Joints", "Revolute"), ("Joints", "Cylindrical"),
             ("Joints", "Universal"), ("Joints", "Planar"), ("Joints", "Spherical"),
             ("Transforms", "FixedTranslation"), ("Transforms", "FixedRotation"),
@@ -164,6 +167,13 @@ def test_library_order_types_and_units():
             ("Volumes.TPChamber", "TPTank"), ("Volumes.TPReceiverAccumulator", "TPRec"),
             ("Sensors.TwoPhaseFluidSensor", "TPFS"),
         ]
+    ] + [
+        ("Modelica.Gas." + path, prefix) for path, prefix in [
+            ("Sources.GasReservoir", "GRes"), ("Sources.GasMassFlowSource", "GFlow"),
+            ("Basic.GasOrifice", "GOrifice"), ("Volumes.GasChamber", "GTank"),
+            ("Turbomachinery.GasCompressor", "GComp"), ("Turbomachinery.GasTurbine", "GTurb"),
+            ("Combustion.GasCombustor", "Burner"), ("Nozzles.GasNozzle", "GNozzle"),
+        ]
     ]
     units = {part["prefix"]: [p["unit"] for p in part["parameters"]] for part in CATALOG}
     assert units["Tr"] == [""]
@@ -181,6 +191,7 @@ def test_library_order_types_and_units():
     assert units["Triangle"] == ["V", "V", "Hz"]
     assert units["Cell"] == ["A·h", "kg", "J/(kg·K)", "", "", "K", "V", "Ω", "Ω", "s"]
     assert units["OpAmp"] == [] and units["Cmp"] == ["V", "V", "V", "Ω", "V", "Hz"]
+    assert units["DCDC"] == ["V", "W", "", "W"]
     assert units["Motor"] == ["Ω", "H", "N·m/A", "kg·m²", "s", ""]
     assert units["Stepper"] == ["Ω", "H", "N·m/A", "kg·m²", "N·m·s/rad", "rad"]
     assert units["PMSM"] == ["", "Wb", "H", "H", "H", "Ω", "kg·m²", "N·m·s/rad", "rad"]
@@ -193,8 +204,11 @@ def test_library_order_types_and_units():
     assert units["RLC"] == ["", "Ω", "H", "F"]
     assert units["DeltaLoad"] == units["YLoad"] == [*units["RLC"], "V", "Hz", "W", "var"]
     assert units["Vac3ph"] == ["V", "Hz", "rad", ""]
+    assert units["IntakeDrag"] == ["m/s"] * 3
+    assert units["JetForce"] == ["m²", "", "", "", "N"]
     assert units["TInterface"] == units["RInterface"] == ["", "", "", "s", ""]
     assert units["PropellerForce"] == ["", "", "", "", "", "kg/m³", "s", ""]
+    assert units["FixedWingForce"] == ["m²", "kg/m³", "rad", "", "1/rad", "", "", "", "m/s", "m/s", "m/s"]
     assert units["Fixed"] == []
     assert units["ContactForce"] == ["N/m", "N·s/m", "", "m/s"]
     linear, rotational = ["N/m", "N·s/m"], ["N·m/rad", "N·m·s/rad"]
@@ -211,6 +225,8 @@ def test_library_order_types_and_units():
     assert units["Mass"] == ["kg", "J/(kg·K)"] and units["Rth"] == ["K/W"]
     assert units["M"] == units["Inerter"] == ["kg"]
     assert units["J"] == units["RInerter"] == ["kg·m²"]
+    assert units["Clutch"] == ["N·m", "N·m", "N·m", "rad/s", "", ""]
+    assert units["Converter"] == ["", "", "N·m/rpm²", "N·m/rpm²", ""]
     assert units["Stop"] == ["m", "m", "N/m", "N·s/m"]
     assert units["RStop"] == ["rad", "rad", "N·m/rad", "N·m·s/rad"]
     assert units["Fric"] == units["F"] + units["Vel"] == ["N", "m/s"]
@@ -221,11 +237,17 @@ def test_library_order_types_and_units():
     assert units["Pipe"] == ["m", "m", "m", "1/Pa"]
     assert units["Chamber"] == units["Junction"] == ["m³", "1/Pa"]
     assert units["Pump"] == units["HydMotor"] == ["m³/rev", "m³/(s·Pa)", "N·m·s/rad", "s", ""]
+    assert units["Brake"] == ["m²", "", "", "m", "rad/s", "m³", "1/Pa", "s", ""]
     assert units["V4_3CC"] == ["m³/s", "Pa", "", "s"]
     assert units["TPRes"] == ["Pa", "J/kg"] and units["TPFlow"] == ["kg/s"]
     assert units["TPR"] == ["Pa·s/kg"] and units["TPValve"] == ["Pa·s/kg", ""]
     assert units["Turbine"] == ["Pa·s/kg", "", "rad/s", "s", ""]
     assert units["TPTank"] == ["kg", "s", ""] and units["TPRec"] == ["m³", "s", ""]
+    assert units["GRes"] == ["Pa", "K"] and units["GFlow"] == ["kg/s"]
+    assert units["GOrifice"] == ["m²", ""] and units["GTank"] == ["m³", "s", ""]
+    assert units["GComp"] == ["kg/s", "rad/s", "", "s", ""]
+    assert units["GTurb"] == ["m²", "rad/s", "", "s", ""]
+    assert units["Burner"] == ["m³", "kg/s", "J/kg", ""] and units["GNozzle"] == ["m²", "s", ""]
     assert units["TLRes"] == ["Pa", "K"]
     assert units["TLFlow"] == ["m³/s"] and units["TLPump"] == ["Pa"]
     assert units["TLR"] == ["Pa·s/m³"] and units["TLValve"] == ["Pa·s/m³", ""]
@@ -240,12 +262,17 @@ def test_library_order_types_and_units():
         ("PMSM", "theta0", "deg"),
         ("BLDC", "theta0", "deg"),
         ("RotationalSpring", "phi0", "deg"),
+        ("FrictionClutch", "wTol", "deg/s"),
         ("RotationalHardStop", "lower", "deg"), ("RotationalHardStop", "upper", "deg"),
         ("RotationalFriction", "wSmall", "deg/s"),
         ("AngularVelocitySource", "w0", "deg/s"),
+        ("FixedWingForce", "incidence", "deg"),
         ("FixedRotation", "angle", "deg"),
         ("MechanicalPumpLosses", "wSmall", "deg/s"),
+        ("HydraulicDiscBrake", "wSmall", "deg/s"),
         ("TPTurbine", "nominalSpeed", "deg/s"),
+        ("GasCompressor", "nominalSpeed", "deg/s"),
+        ("GasTurbine", "nominalSpeed", "deg/s"),
     ]
 
 
@@ -283,6 +310,7 @@ def test_one_port_branch_and_bends(diagram):
         "TriangleGenerator": {"Vmax": 5, "Vmin": 0, "f": 100},
         "IdealOpAmp": {},
         "Comparator": {"Vref": 0, "Vps": 15, "Vns": -15, "R": 1000, "Vin": 5, "f": 10},
+        "DCDCConverter": dict(Vout=12, ratedPower=3000, efficiency=.8, fixedLoss=1),
         "MOSFET": {"Vth": 2.5, "Ron": 0.01, "Goff": 1e-8},
         "IGBT": {"Vth": 6, "Goff": 1e-5},
         "Thyristor": {"VDRM": 100, "VRRM": 100, "VTM": 1.7, "IH": 6e-3, "ITM": 25,
@@ -330,11 +358,22 @@ def test_one_port_branch_and_bends(diagram):
         "TranslationalFriction": {"Fc": 1, "vSmall": 0.01},
         "ForceSource": {"F": 1},
         "TranslationalVelocitySource": {"v0": 1},
+        "IntakeDrag": dict(windX=0, windY=0, windZ=0),
+        "JetForce": dict(area=.001, nx=1, ny=0, nz=0, intakeDrag=0),
         "TranslationalMultibodyInterface": dict(nx=1, ny=0, nz=0, timeConstant=0, delaySteps=0),
         "Inertia": {"J": 1},
         "RotationalSpring": {"k": 10, "phi0": 0},
         "RotationalDamper": {"d": 1},
         "RotationalInerter": {"b": 1},
+        "FrictionClutch": dict(tK=10, tP=15, tM=-15, wTol=.001, unidirectional=0, initialLocked=0),
+        "TorqueConverter": dict(
+            speedRatioTable=[0, .5, .6, .7, .8, .87, .92, .94, .96, .97, 1],
+            torqueRatioTable=[2.232, 1.5462, 1.4058, 1.2746, 1.1528, 1.0732, 1.0192, 1, 1, 1, 1],
+            driveCapacityTable=[.72558e-4, .66322e-4, .63463e-4, .59042e-4, .51331e-4, .4144e-4,
+                                .29287e-4, .22444e-4, .12186e-4, .04386e-4, 0],
+            coastCapacityTable=[.5079e-4, .4643e-4, .4442e-4, .4133e-4, .3593e-4, .2901e-4,
+                                .205e-4, .1571e-4, .0853e-4, .0307e-4, 0],
+            capacityScale=1),
         "RotationalReference": {},
         "RotationalFreeEnd": {},
         "RotationalHardStop": {"lower": -1, "upper": 1, "k": 1000, "d": 10},
@@ -343,6 +382,8 @@ def test_one_port_branch_and_bends(diagram):
         "AngularVelocitySource": {"w0": 1},
         "RotationalMultibodyInterface": dict(nx=0, ny=0, nz=1, timeConstant=0, delaySteps=0),
         "WorldForce": {"fx": 0, "fy": 0, "fz": 0},
+        "FixedWingForce": dict(S=1, rho=1.225, incidence=0, CL0=0, CLalpha=5, CLmax=1.4, CD0=.02,
+                               k=.06, windX=0, windY=0, windZ=0),
         "WorldTorque": {"tx": 0, "ty": 0, "tz": 0},
         "PropellerForce": dict(nx=0, ny=0, nz=1, CT=.1, CQ=.01, rho=1.225,
                                timeConstant=0, delaySteps=0),
@@ -361,6 +402,14 @@ def test_one_port_branch_and_bends(diagram):
                  "red": 53, "green": 128, "blue": 218},
         "Fixed": {},
         **liquid_defaults(),
+        "GasReservoir": dict(pressure=101325, temperature=293.15),
+        "GasMassFlowSource": dict(massFlowRate=.01),
+        "GasOrifice": dict(area=.001, opening=1),
+        "GasChamber": dict(V=.1, timeConstant=0, delaySteps=0),
+        "GasCompressor": dict(massFlowRate=.1, nominalSpeed=1000, efficiency=.84, timeConstant=0, delaySteps=0),
+        "GasTurbine": dict(area=.001, nominalSpeed=1000, efficiency=.9, timeConstant=0, delaySteps=0),
+        "GasCombustor": dict(V=.1, fuelFlow=0, heatingValue=43e6, efficiency=.98),
+        "GasNozzle": dict(area=.001, timeConstant=0, delaySteps=0),
         "TLReservoir": dict(pressure=1e5, temperature=293.15),
         "TLFlowSource": dict(flowRate=1e-4),
         "TLPump": dict(pressureRise=1e5),
@@ -421,6 +470,9 @@ def test_pin_domains_and_initial_defaults():
         elif prefix == "Tr":
             pins = dict.fromkeys(("p1", "n1", "p2", "n2", "ct"), "electrical")
             initial = dict(v1=0, i1=0, v2=0, i2=0, iCT=0)
+        elif prefix == "DCDC":
+            pins = dict.fromkeys(("p1", "n1", "p2", "n2"), "electrical")
+            initial = dict(v1=0, i1=0, v2=0, i2=0)
         elif prefix == "NL":
             pins = dict(p="electrical", n="electrical")
             initial = dict(v=0, i=0, flux=0, iMag=0)
@@ -482,6 +534,9 @@ def test_pin_domains_and_initial_defaults():
                 pins["out"] = "threePhase"
             elif prefix == "PhaseSplitter":
                 pins.update(a="electrical", b="electrical", c="electrical")
+        elif prefix in ("JetForce", "IntakeDrag"):
+            pins = dict(A="gas", B="gas", frame_b="multibody", frame_a="multibody")
+            initial = {}
         elif prefix in ("TInterface", "RInterface", "PropellerForce"):
             linear = prefix == "TInterface"
             domain = "translational" if linear else "rotational"
@@ -490,6 +545,9 @@ def test_pin_domains_and_initial_defaults():
         elif prefix == "Body":
             pins = {"frame_a": "multibody"}
             initial = dict(x=0, y=0, z=0, qw=1, qx=0, qy=0, qz=0, vx=0, vy=0, vz=0, wx=0, wy=0, wz=0)
+        elif prefix == "FixedWingForce":
+            pins = {"frame_b": "multibody"}
+            initial = dict(speed=0, alpha=0, lift=0, drag=0, fx=0, fy=0, fz=0)
         elif prefix in ("WorldForce", "WorldTorque", "Fixed"):
             pins, initial = {"frame_b": "multibody"}, {}
         elif entry["modelicaClass"].startswith("Modelica.MultiBody."):
@@ -525,6 +583,21 @@ def test_pin_domains_and_initial_defaults():
             if prefix == "Turbine":
                 pins.update(p="rotational", n="rotational")
                 initial = dict(phi=0, w=0, tau=0)
+        elif entry["modelicaClass"].startswith("Modelica.Gas."):
+            pins = {"A": "gas"}
+            if prefix != "GRes":
+                pins["B"] = "gas"
+            initial = dict(P=101325., T=293.15) if prefix in ("Burner", "GTank") else {}
+            if prefix == "Burner":
+                pins["fuel"] = "thermalLiquid"
+            if prefix == "GTank":
+                pins["heatPort"] = "thermal"
+            if prefix == "GNozzle":
+                pins.update(p="translational", n="translational")
+                initial = dict(s=0, v=0, f=0)
+            if prefix in ("GComp", "GTurb"):
+                pins.update(p="rotational", n="rotational")
+                initial = dict(phi=0, w=0, tau=0)
         elif entry["modelicaClass"].startswith("Modelica.ThermalLiquid."):
             pins = {"A": "thermalLiquid"}
             if prefix != "TLRes":
@@ -541,7 +614,7 @@ def test_pin_domains_and_initial_defaults():
         else:
             pins = {"p": "electrical"} if prefix == "GND" else {"p": "electrical", "n": "electrical"}
             initial = {"v": 0, "i": 0}
-        if prefix in ("Rheat", "Dheat", "ZDheat", "Qheat", "IGBTheat", "Thheat"):
+        if prefix in ("Rheat", "DCDC", "Dheat", "ZDheat", "Qheat", "IGBTheat", "Thheat"):
             pins["heatPort"] = "thermal"
             initial.update(T=0, Q_flow=0)
         assert entry["pins"] == list(pins)
@@ -557,6 +630,8 @@ def test_pin_domains_and_initial_defaults():
     ("FixedRotation", {"nz": 0}), ("Fixed", {"r_x": 1}),
     ("Body", {"lengthX": 0}), ("Body", {"lengthY": -1}), ("Body", {"lengthZ": 0}),
     ("ContactForce", {"radius": 0.5}), ("ContactForce", {"lengthX": 1}),
+    ("FixedWingForce", {"S": 0}), ("FixedWingForce", {"rho": -1}), ("FixedWingForce", {"CLmax": 0}),
+    ("FixedWingForce", {"k": -1}), ("FixedWingForce", {"CD0": -.01}),
     ("ContactForce", {"k": 0}), ("ContactForce", {"c": -1}),
     ("ContactForce", {"mu": -0.1}), ("ContactForce", {"v_small": 0}),
 ])
@@ -604,6 +679,16 @@ def test_pulse_duty_range_includes_endpoints(diagram, duty):
 def test_invalid_comparator_parameters(diagram, invalid):
     block = next(b for b in diagram["blocks"] if b["id"] == "Cmp")
     block["parameters"].update(invalid)
+    with pytest.raises(ValueError, match=block["name"]):
+        validate_diagram(diagram)
+
+
+@pytest.mark.parametrize("efficiency, rated_loss", [(.8, 500), (1, 0)])
+def test_converter_fixed_loss_cannot_exceed_rated_loss(diagram, efficiency, rated_loss):
+    block = next(b for b in diagram["blocks"] if b["id"] == "DCDC")
+    block["parameters"].update(Vout=0, ratedPower=2000, efficiency=efficiency, fixedLoss=rated_loss)
+    assert validate_diagram(diagram) == diagram
+    block["parameters"]["fixedLoss"] += .01
     with pytest.raises(ValueError, match=block["name"]):
         validate_diagram(diagram)
 
@@ -733,6 +818,7 @@ def test_invalid_three_phase_initials(diagram, block, initial):
 
 
 @pytest.mark.parametrize("prefix, pin", [
+    ("DCDC", "p1"), ("DCDC", "p2"),
     ("Rheat", "n"), ("Dheat", "p"), ("Qheat", "D"), ("IGBTheat", "C"), ("Thheat", "K"),
 ])
 def test_heat_port_connects_only_to_thermal_pins(diagram, prefix, pin):
@@ -781,6 +867,8 @@ def test_controller_signals_and_decimal_period(diagram):
             variables = ["v1", "i1", "v2", "i2"]
         if block["id"] == "PropellerForce":
             variables = [*variables, "D", "T", "Q"]
+        if block["id"] in ("Clutch", "Converter", "JetForce", "IntakeDrag"):
+            variables = [*variables, *COMPONENTS[block["type"]]["measurements"]]
         if block["id"] in ("Vac3ph", "YLoad", "DeltaLoad", "TL3ph", "RLC"):
             variables = [*variables, "va", "vb", "vc", "ia", "ib", "ic"]
             if block["id"] == "TL3ph":
@@ -789,6 +877,8 @@ def test_controller_signals_and_decimal_period(diagram):
         block["controller"] = {"read": [*params, *variables], "write": [p for p in params if p not in delay_keys]}
         if block["id"] in ("NL", "NTr"):
             block["controller"]["write"] = [p for p in params if p not in ("coreMode", "L2")]
+        if block["id"] == "Clutch":
+            block["controller"]["write"] = [p for p in params if p not in ("unidirectional", "initialLocked")]
         if block["id"] == "Vac3ph":
             block["controller"]["write"] = ["V", "f", "phase"]
         if block["id"] in ("TL", "YLoad", "DeltaLoad", "TL3ph", "RLC", "TPS"):
@@ -796,6 +886,10 @@ def test_controller_signals_and_decimal_period(diagram):
         if ("multibody" in COMPONENTS[block["type"]]["pinDomains"].values()
                 and block["type"] not in ("WorldForce", "WorldTorque")):
             block["controller"]["write"] = []
+        if block["type"] == "JetForce":
+            block["controller"]["write"] = ["area", "intakeDrag"]
+        if block["type"] == "FixedWingForce":
+            block["controller"]["write"] = ["incidence"]
     assert validate_diagram(diagram) == diagram
     for block in diagram["blocks"]:
         if block["id"] in ("V", "I"):
@@ -821,6 +915,7 @@ def test_invalid_controller_period(diagram, period):
     ("NL", {"write": ["coreMode"]}), ("NTr", {"write": ["L2"]}),
     ("NTr", {"read": ["fieldTable"]}), ("NL", {"write": ["currentTable"]}),
     ("Tr", {"read": ["v"]}), ("Tr", {"write": ["iCT"]}),
+    ("DCDC", {"write": ["Q_flow"]}), ("DCDC", {"write": ["v2"]}),
     ("Rheat", {"write": ["delaySteps"]}), ("Rheat", {"write": ["Q_flow"]}),
     ("Motor", {"write": ["timeConstant"]}), ("Motor", {"write": ["delaySteps"]}),
     ("Cylinder", {"write": ["timeConstant"]}), ("Pump", {"write": ["delaySteps"]}),
@@ -848,6 +943,7 @@ def test_invalid_controller_period(diagram, period):
     ("Body", {"write": ["q"]}), ("Spherical", {"write": ["q"]}),
     ("Revolute", {"read": ["q"]}),
     ("Spherical", {"write": ["offset_x"]}), ("Cylindrical", {"write": ["nz"]}),
+    ("FixedWingForce", {"write": ["lift"]}), ("FixedWingForce", {"write": ["S"]}),
     ("ContactForce", {"write": ["k"]}), ("ContactForce", {"write": ["fn"]}),
 ])
 def test_invalid_controller_signals(diagram, block, options):
@@ -931,6 +1027,8 @@ def test_invalid_block(diagram, change):
 
 @pytest.mark.parametrize("prefix, key, value", [
     ("Tr", "n", 0), ("Tr", "n", -1), ("Tr", "n", True), ("Tr", "n", float("inf")),
+    ("DCDC", "Vout", -1), ("DCDC", "ratedPower", 0), ("DCDC", "fixedLoss", -1),
+    ("DCDC", "efficiency", 0), ("DCDC", "efficiency", 1.01),
     ("SW", "control", -1), ("SW", "control", 0.5), ("SW", "control", 2),
     ("SW", "control", True), ("SW", "Ron", -1e-6), ("SW", "Goff", -1e-6),
     ("Pulse", "V", -0.1), ("Pulse", "f", 0), ("Pulse", "f", -1),
@@ -961,7 +1059,7 @@ def test_invalid_electrical_parameter(diagram, prefix, key, value):
 
 @pytest.mark.parametrize("prefix", [
     "Motor", "TInterface", "RInterface", "Cylinder", "Pump", "TLTank", "TLThrottle", "TLMotor", "TPTank", "TPRec",
-    "Turbine",
+    "Turbine", "GTank",
 ])
 @pytest.mark.parametrize("key, value", [
     ("timeConstant", -0.1), ("timeConstant", float("inf")), ("timeConstant", True),

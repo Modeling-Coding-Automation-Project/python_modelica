@@ -47,8 +47,8 @@ def test_voltage_sweep_crosses_breakdown_leakage_and_forward_knee(tmp_path):
 
 
 @pytest.mark.parametrize("load", [0.001, 0.002])
-def test_jada026_shunt_regulator_with_load(tmp_path, load):
-    # JADA026 §6.1.1. The load draws current from the regulated cathode node.
+def test_shunt_regulator_with_load(tmp_path, load):
+    # The load draws current from the regulated cathode node.
     data = circuit("V1", "R1", "I1", "ZD1", "GND1", wires=[
         ("V1.p", "R1.p"), ("V1.n", "GND1.p"), ("R1.n", "ZD1.n"),
         ("ZD1.p", "GND1.p"), ("I1.p", "ZD1.n"), ("I1.n", "GND1.p"),
@@ -116,7 +116,7 @@ def test_hot_zener_at_test_current_heats_thermal_mass(tmp_path, tau, delay, leak
     data["settings"].update(time_step=1e-5, end_time=0.005)
     _, result = simulate(tmp_path, data)
     v, time = result.variables, result.time
-    # JADA026 eq. (5). 15.75 V at 25 °C becomes 16.14 V at 55 °C.
+    # A 13 mV/K temperature coefficient raises 15.75 V at 25 °C to 16.14 V at 55 °C.
     assert_allclose(v["ZDheat1_v"], -16.14)
     assert_allclose(v["ZDheat1_i"], -0.005)
     power = 16.14 * 0.005

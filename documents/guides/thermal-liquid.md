@@ -17,7 +17,7 @@
 
 ## 遠心力ガバナー
 
-**Example → 熱液体 → [遠心力ガバナー](../../src/python_modelica/examples/centrifugal_governor.json)** を選び、保存して実行します。`appendix/遠心力ガバナー.pdf` のフライボール式調速機を参考にした例です。加圧した温水で液圧モーターを駆動し、軸の回転を利用して温水の流量を調節します。調速には Controller のコードを使いません。
+**Example → 熱液体 → [遠心力ガバナー](../../src/python_modelica/examples/centrifugal_governor.json)** を選び、保存して実行します。加圧した温水で液圧モーターを駆動します。軸の回転数に応じてフライボール式調速機が温水の流量を調節します。調速には Controller のコードを使いません。
 
 1. [機構ビューア](multibody.md)で、軸の回転が速くなると左右の重りが外側に開き、リンクが軸に沿って中央の筒（スリーブ）を引き上げる様子を確認します。
 2. [波形表示](viewer.md)で軸の角速度 `Shaft.w` と機械式絞り弁の相対変位 `Throttle.s`、開度 `Throttle.liftFraction` を比べます。スリーブが上がると弁が閉じる方向に動き、弁での圧力損失が増えてモーターの駆動トルクが小さくなります。
@@ -31,11 +31,11 @@
 
 **水（物性値一定）** が既定です。密度 1,000 kg/m³、定圧比熱 4,180 J/(kg·K) を使い、粘度は配管ごとに入力します。他の液体を選ぶと、各配管の温度に応じて粘度を計算します。配管の `viscosity` に Read や Write が設定されている場合は、そのチェックを外してから切り替えます。
 
-| 液体と JSON の識別子 | 濃度の範囲 | 温度範囲 [K] | 物性の出典 |
+| 液体と JSON の識別子 | 濃度の範囲 | 温度範囲 [K] | 物性モデル |
 | --- | --- | --- | --- |
 | 水（物性値一定） `ConstantWater` | — | 0 以上 | 一定値 |
 | 水（温度依存） `Water` | — | 273.16～623.15 | CoolProp HEOS Water |
-| 海水 `Seawater` | 塩分の質量分率 0～0.12 | 273.15～393.15 | MIT 海水モデル MITSW |
+| 海水 `Seawater` | 塩分の質量分率 0～0.12 | 273.15～393.15 | CoolProp MITSW |
 | エチレングリコール水溶液 `EthyleneGlycol` | 質量分率 0～0.6、体積分率 0.1～0.6 | 濃度に応じた下限～373.15 | 質量分率 MEG、体積分率 AEG |
 | プロピレングリコール水溶液 `PropyleneGlycol` | 質量分率 0～0.6、体積分率 0.1～0.6 | 濃度に応じた下限～373.15 | 質量分率 MPG、体積分率 APG |
 | グリセリン水溶液 `Glycerol` | 質量分率 0～0.6 | 濃度に応じた下限～373.15 | MGL、313.15 K 超は外挿 |
@@ -62,10 +62,10 @@ Jet-A は [FuelLib](https://doi.org/10.11578/dc.20250317.1) の [POSF10325 試�
 
 軽油とエンジン油は CoolProp の代替液体の曲線を使い、密度と動粘度を個別に補正します。温度による変化や特定製品の性能を厳密に再現する用途では、対象の実測値との照合が必要です。
 
-| 近似液体 | 密度の補正点 | 動粘度の補正点 | 根拠 |
+| 近似液体 | 密度の補正点 | 動粘度の補正点 | 補正方法 |
 | --- | --- | --- | --- |
-| 軽油 | 15 ℃ で 832.5 kg/m³ | 40 ℃ で 2.98 mm²/s | [Anton Paar の軽油データ](https://wiki.anton-paar.com/us-en/diesel-fuel/)にある EN 590 の密度範囲の中央と 2-D の動粘度測定値 |
-| SAE 5W-30 | 15.6 ℃ で 852.7 kg/m³ | 40 ℃ で 63.4、100 ℃ で 10.7 mm²/s | [Mobil 1 5W-30 の代表値](https://www.mobil.com/en/lubricants/for-personal-vehicles/our-products/products/mobil-1-5w-30)。2 点間で補正倍率を線形補間し、範囲外では近い側の倍率を使います。 |
+| 軽油 | 15 ℃ で 832.5 kg/m³ | 40 ℃ で 2.98 mm²/s | 密度と動粘度にそれぞれ一定の補正倍率を使います。 |
+| SAE 5W-30 | 15.6 ℃ で 852.7 kg/m³ | 40 ℃ で 63.4、100 ℃ で 10.7 mm²/s | 動粘度の補正倍率は 2 点間で線形補間し、範囲外では近い側の倍率を使います。 |
 
 [物性データとライセンス](../../src/python_modelica/blocks/thermal_liquid_data)を同梱しています。通常の実行に CoolProp、FuelLib、`appendix` は不要です。[再生成用スクリプト](../../bin/generate_thermal_liquids.py)は、CoolProp 8.1.0、`appendix/CoolProp` の `dev/fluids` と `dev/incompressible_liquids/json`、`appendix/FuelLib` の測定値を使います。
 

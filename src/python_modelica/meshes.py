@@ -19,6 +19,7 @@ from .libraries import check_library_name
 _EXAMPLES = Path(__file__).resolve().parent / "examples"
 _EXPORTS = {
     "multicopter": Path("Quadcopter_3D_model/Exports"),
+    "fighter": Path("Fighter_3D_model/Exports"),
     "excavator": Path("Excavator_3D_model/FBX"),
 }
 _MAX_BYTES = 64 * 1024 * 1024

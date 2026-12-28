@@ -1,9 +1,9 @@
 """Physical signals shared by the recorder and waveform viewer."""
 
-from ..blocks import liquid, magnetics, multibody, power, sensors, thermal_liquid, two_phase
+from ..blocks import gas, liquid, magnetics, multibody, power, sensors, thermal_liquid, two_phase
 from ..blocks.electrical import (
     AC_MOTOR_MEASUREMENTS, AC_MOTOR_STATES, CHANNEL_SIGNALS, COMPONENTS, THREE_PHASE_ROUTING,
-    THYRISTOR_SIGNALS, TRANSFORMER_SIGNALS, VARIABLE_UNITS, electrical_model, write_parameter,
+    THYRISTOR_SIGNALS, TRANSFORMER_SIGNALS, TWO_PORT_SIGNALS, VARIABLE_UNITS, electrical_model, write_parameter,
 )
 
 
@@ -15,6 +15,10 @@ def _fluid_ports(catalog, kind, quantities):
 def _port_units(kind, domain):
     if domain == liquid.DOMAIN:
         return _fluid_ports(liquid, kind, "pq")
+    if domain == gas.DOMAIN:
+        return _fluid_ports(gas, kind, "pTmH")
+    if domain == thermal_liquid.DOMAIN and kind == "GasCombustor":
+        return gas.FUEL_UNITS
     if domain == thermal_liquid.DOMAIN:
         return _fluid_ports(thermal_liquid, kind, "pqH")
     if domain == two_phase.DOMAIN:
@@ -22,6 +26,8 @@ def _port_units(kind, domain):
     if domain == "multibody":
         if kind == "PropellerForce":
             return {"T": "N", "Q": "N·m"}
+        if kind in gas.FRAME_MEASUREMENTS:
+            return gas.FRAME_MEASUREMENTS[kind]
         return multibody.VARIABLES.get(kind, {})
     if domain in ("electrical", "threePhase"):
         if domain == "electrical" and "threePhase" in COMPONENTS[kind]["pinDomains"].values():
@@ -38,8 +44,8 @@ def _port_units(kind, domain):
             return CHANNEL_SIGNALS[kind]
         if kind == "Transformer":
             return TRANSFORMER_SIGNALS
-        if kind == "NonlinearTransformer":
-            return {key: unit for key, unit in TRANSFORMER_SIGNALS.items() if key != "iCT"}
+        if kind in ("NonlinearTransformer", "DCDCConverter"):
+            return TWO_PORT_SIGNALS
         if electrical_model(kind) == "Thyristor":
             return {"v": "V", "i": "A", "vGK": "V", "iGK": "A"}
     return VARIABLE_UNITS[domain]
@@ -79,6 +85,8 @@ def _internal_units(kind, steady, sections):
         return {"liftFraction": ""}
     if kind == "TLPipe":
         return {"T": "K"}
+    if kind in gas.PORTS:
+        return gas.INTERNAL.get(kind, {})
     if kind in two_phase.PORTS:
         # Temperature and vapor fraction enter the specific volume calculation.
         units = _fluid_ports(two_phase, kind, "Tx")
@@ -89,6 +97,8 @@ def _internal_units(kind, steady, sections):
         return units
     if kind == "PropellerForce":
         return {"D": "m"}
+    if kind in ("FrictionClutch", "TorqueConverter"):
+        return COMPONENTS[kind]["measurements"]
     return {}
 
 

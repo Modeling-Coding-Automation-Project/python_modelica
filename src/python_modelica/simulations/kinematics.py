@@ -12,9 +12,34 @@ _KINDS = {"FixedTranslation": _TRANSLATION, "FixedRotation": _ROTATION,
           "Revolute": _REVOLUTE, "Prismatic": _PRISMATIC}
 
 
-def joint_tree(frames, roots, order, bases, identity):
+class _FrameMotions(dict):
+    """Keep the native rows alongside their per-frame Motion views."""
+
+    def __init__(self, nodes, data, n):
+        self.data = data
+        jac = data[:, 16:].reshape(len(nodes), 2, 3, n)
+        poses = map(Motion, data[:, :3], data[:, 3:7], jac[:, 0], jac[:, 1],
+                    data[:, 7:10], data[:, 10:13], data[:, 13:16])
+        super().__init__(zip(nodes, poses, strict=True))
+
+
+def frame_data(poses, nodes, n):
+    """Share the tree buffer, or pack frames from the general joint traversal."""
+    if isinstance(poses, _FrameMotions):
+        return poses.data
+    data = np.empty((len(nodes), 16 + 6*n))
+    for node, values in zip(nodes, data, strict=True):
+        p = poses[node]
+        values[:3], values[3:7], values[7:10] = p.position, p.quaternion, p.omega
+        values[10:13], values[13:16] = p.acceleration, p.alpha
+        jac = values[16:].reshape(2, 3, n)
+        jac[0], jac[1] = p.linear, p.angular
+    return data
+
+
+def joint_tree(frames, roots, order, bases, identity, *, cpp=None):
     """Pack the fixed topology once and leave base poses and joint states live."""
-    if not len(identity) or not order or any(j.kind not in _KINDS for j in order):
+    if not len(identity) or (not order and cpp is None) or any(j.kind not in _KINDS for j in order):
         return None
 
     nodes = [*roots, *(joint.child for joint in order)]
@@ -47,6 +72,8 @@ def joint_tree(frames, roots, order, bases, identity):
         shift = sign if joint.offset.any() and kind != _PRISMATIC else 0
         links[i] = rows[joint.parent], kind, joint.coordinates.start, joint.speeds.start, shift
 
+    tree = cpp.JointTree(root_rates, links, offsets, rotations, axes) if cpp is not None else None
+
     def motions(y):
         positions, quaternions = origins, initial
         if floating:
@@ -55,6 +82,10 @@ def joint_tree(frames, roots, order, bases, identity):
                 q = y[coords]
                 positions[i] = q[:3]
                 quaternions[i] = _unit(q[3:], name)
+        if tree is not None:
+            # Each Motion holds views into this call's own frame buffer.
+            data = tree(y, positions, quaternions)
+            return _FrameMotions(nodes, data, len(identity))
         poses = _traverse(np.ascontiguousarray(y), positions, quaternions, root_rates,
                           identity, links, offsets, rotations, axes)
         return {node: Motion(*pose) for node, pose in zip(nodes, poses, strict=True)}

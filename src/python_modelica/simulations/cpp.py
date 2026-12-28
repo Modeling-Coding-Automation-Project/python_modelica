@@ -1,4 +1,4 @@
-"""Fixed-shape matrix operations of one generated simulation.
+"""Native matrix operations and multibody kernels for one simulation.
 
 Masks describe *possible* nonzeros. They come from symbolic expressions,
 immutable body coefficients and connectivity, never from a sampled state.
@@ -70,7 +70,7 @@ class _Source:
         return pm::rk4<{n}, {count}, {str(varying).lower()}>(start, state, end, inputs, rate);
     }});""")
 
-    def generate(self):
+    def generate(self, *, multibody=False):
         deploy = _deploy()
         sources = {}
         with TemporaryDirectory() as folder:
@@ -82,10 +82,20 @@ class _Source:
                     slots, SparseAvailable=available, file_name=name, output_dir=folder))
                 sources[header.name] = header.read_text(encoding="utf-8")
         includes = "".join(f'#include "{name}"\n' for name in sources)
+        includes += '#include "cpp_outputs.hpp"\n'
+        bindings = '    m.def("prepare_outputs", &pm::outputs::prepare);\n'
+        if multibody:
+            # All mechanisms share these implementations. Joint connectivity,
+            # contact shapes and parameters are data supplied at initialization.
+            includes += '#include "cpp_kinematics.hpp"\n#include "cpp_contact.hpp"\n'
+            includes += '#include "cpp_dynamics.hpp"\n'
+            includes += '#include "cpp_constraints.hpp"\n'
+            bindings += "    pm::bind_kinematics(m);\n    pm::bind_contact(m);\n    pm::bind_dynamics(m);\n"
+            bindings += '    m.def("prepare_constraints", &pm::constraints::prepare);\n'
         sources["main.cpp"] = (
             '// Structural templates only. Coefficients are supplied at each evaluation.\n'
             '#include "cpp_rk4.hpp"\n' + includes +
-            '\nPYBIND11_MODULE(PM_MODULE_NAME, m) {\n' + "\n".join(self.functions) + '\n}\n')
+            '\nPYBIND11_MODULE(PM_MODULE_NAME, m) {\n' + bindings + "\n".join(self.functions) + '\n}\n')
         return sources
 
 
@@ -118,22 +128,6 @@ def _motion(source, system, coupling, response):
     n = system.n
     rank = system.rank if system.cuts else 0
     mass = _mass_mask(system)
-    # The same kernel handles each moving body. Zero coefficients shared by
-    # all local Newton-Euler matrices can be excluded even as bodies rotate.
-    inertias = [a != 0 for bodies in system.inertias.values() for a, _ in bodies]
-    if inertias:
-        source.function("body_frame", dict(r=(3, 3), v=(3, n), w=(3, n), a=(3, 1),
-                                           alpha=(3, 1), omega=(3, 1), g=(3, 1)),
-                        "pybind11::make_tuple(pm::to_numpy(concatenate_vertically(r * v, r * w)), "
-                        "pm::to_numpy(concatenate_vertically(r * a, r * alpha), true), "
-                        "pm::to_numpy(r * omega, true), pm::to_numpy(r * g, true))")
-        source.function("inertia", dict(m=mass, b=(n, 1), i=np.logical_or.reduce(inertias),
-                                        j=(6, n), bias=(6, 1), load=(6, 1)),
-                        "pybind11::make_tuple(pm::to_numpy(m + j.transpose() * i * j), "
-                        "pm::to_numpy(b + j.transpose() * (load - i * bias), true))")
-    if any(frame.sources for frame in system.frames.values()):
-        source.function("load", dict(b=(n, 1), v=(3, n), w=(3, n), f=(3, 1), t=(3, 1)),
-                        "pm::to_numpy(b + (v.transpose() * f + w.transpose() * t), true)")
     if system.contacts:
         # The number of active points can change. Each point still uses two
         # 3 x n Jacobians and a skew-symmetric lever-arm matrix per body.
@@ -147,12 +141,6 @@ def _motion(source, system, coupling, response):
                         "pm::to_numpy(rhs + (a.transpose() * f - b.transpose() * f), true)")
         if any(a.kind == b.kind == "sphere" for contact in system.contacts for a, b, _ in contact.pairs):
             source.solve("ellipsoid", np.ones((3, 3), dtype=bool))
-    if system.cuts:
-        for rows in sorted({len(j.constraint) for j in system.cuts}):
-            mask = np.logical_or.reduce([j.constraint != 0 for j in system.cuts if len(j.constraint) == rows])
-            source.function(f"constraint_{rows}", dict(c=mask, v=(12, 1), t=(rows, 1), j=(12, n), b=(12, 1)),
-                            "pybind11::make_tuple(pm::to_numpy(c * v - t, true), "
-                            "pm::to_numpy(c * j), pm::to_numpy(c * b, true))")
     # Projection and the acceleration solve can have different dimensions.
     solves = {}
     if rank:
@@ -161,7 +149,7 @@ def _motion(source, system, coupling, response):
                         "pybind11::make_tuple(pm::to_numpy(p * j), pm::to_numpy(p * b, true))")
         size = system.projection_rank
         solves[n + size] = _augmented(mass, size)
-    if coupling is None:
+    if coupling is None or not coupling.names:
         solves[n + rank] = _augmented(mass, rank)
     else:
         k = len(coupling.names)
@@ -221,16 +209,17 @@ class MatrixProgram:
             self.source.rk4(name, mask, **step)
 
     def compile(self, system, coupling):
-        if system is not None and system.n:
+        multibody = system is not None and system.n > 0
+        if multibody:
             _motion(self.source, system, coupling, self.response)
         if self.source.functions:
-            native = cpp_build.build_module(self.project, self.source.generate())
+            native = cpp_build.build_module(self.project, self.source.generate(multibody=multibody))
             # The binary is shared across runs, the numerical factors are not.
             self.module = SimpleNamespace(**vars(native))
             for name in self.source.solvers:
                 setattr(self.module, name, getattr(native, name)())
-            if system is not None and system.n:
-                system.cpp = self.module
+            if multibody:
+                system.bind_cpp(self.module)
 
     def network(self, coefficients, rhs):
         return self.network_factor(coefficients)(rhs)

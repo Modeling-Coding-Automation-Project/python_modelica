@@ -41,6 +41,7 @@
 
 ### 半導体とコンバータ
 
+- [DC-DCコンバータ（DC-DC Converter）](blocks/Electrical/SemiconductorsAndConverters/DCDCConverter.md)
 - [ダイオード（Diode）](blocks/Electrical/SemiconductorsAndConverters/Diode.md)
 - [熱出力ダイオード（DiodewithHeat）](blocks/Electrical/SemiconductorsAndConverters/DiodeWithHeat.md)
 - [ツェナーダイオード（Zener Diode）](blocks/Electrical/SemiconductorsAndConverters/ZenerDiode.md)
@@ -147,6 +148,11 @@
 - [回転ダンパー（Rotational Damper）](blocks/Mechanics/Rotational/Components/RotationalDamper.md)
 - [回転慣性（Rotational Inerter）](blocks/Mechanics/Rotational/Components/RotationalInerter.md)
 
+### 回転運動 → 動力伝達
+
+- [摩擦クラッチ（Friction Clutch）](blocks/Mechanics/Rotational/Driveline/FrictionClutch.md)
+- [トルクコンバーター（Torque Converter）](blocks/Mechanics/Rotational/Driveline/TorqueConverter.md)
+
 ### 回転運動 → 拘束と摩擦
 
 - [回転の基準（Rotational Reference）](blocks/Mechanics/Rotational/Constraints/RotationalReference.md)
@@ -174,6 +180,9 @@
 - [力源（World Force）](blocks/MultiBody/Sources/WorldForce.md)
 - [トルク源（World Torque）](blocks/MultiBody/Sources/WorldTorque.md)
 - [プロペラ力（Propeller Force）](blocks/MultiBody/Sources/PropellerForce.md)
+- [ジェット推力（Jet Force）](blocks/MultiBody/Sources/JetForce.md)
+- [吸気抵抗（Intake Drag）](blocks/MultiBody/Sources/IntakeDrag.md)
+- [固定翼力（Fixed Wing Force）](blocks/MultiBody/Sources/FixedWingForce.md)
 
 ### ジョイント
 
@@ -240,6 +249,10 @@
 - [負荷感応式ポンプ（信号制御）（Signal-Controlled Load-Sensing Pump）](blocks/IsothermalLiquid/MotorsPumps/PCLSPumpSignalControlled.md)
 - [油圧モータ（Hydraulic Motor）](blocks/IsothermalLiquid/MotorsPumps/HydraulicMotor.md)
 - [ポンプの機械損失（Mechanical Pump Losses）](blocks/IsothermalLiquid/MotorsPumps/MechanicalPumpLosses.md)
+
+### ブレーキ
+
+- [油圧ディスクブレーキ（Hydraulic Disc Brake）](blocks/IsothermalLiquid/Brakes/HydraulicDiscBrake.md)
 
 ### シリンダ
 
@@ -326,6 +339,34 @@
 ### センサ
 
 - [二相流体センサ（Two-Phase Fluid Sensor）](blocks/TwoPhaseFluid/Sensors/TwoPhaseFluidSensor.md)
+
+## 気体
+
+### 圧力源・流量源
+
+- [リザーバー（Gas Reservoir）](blocks/Gas/Sources/GasReservoir.md)
+- [質量流量源（Mass Flow Rate Source）](blocks/Gas/Sources/GasMassFlowSource.md)
+
+### 基本素子
+
+- [絞り（Orifice）](blocks/Gas/Basic/GasOrifice.md)
+
+### 容積・タンク
+
+- [気体チャンバー（Gas Chamber）](blocks/Gas/Volumes/GasChamber.md)
+
+### ターボ機械
+
+- [圧縮機（Compressor）](blocks/Gas/Turbomachinery/GasCompressor.md)
+- [タービン（Turbine）](blocks/Gas/Turbomachinery/GasTurbine.md)
+
+### 燃焼
+
+- [燃焼室（Combustor）](blocks/Gas/Combustion/GasCombustor.md)
+
+### ノズル
+
+- [排気ノズル（Exhaust Nozzle）](blocks/Gas/Nozzles/GasNozzle.md)
 
 ## ブロック
 

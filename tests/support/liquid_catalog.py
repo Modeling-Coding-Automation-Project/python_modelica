@@ -20,6 +20,7 @@ LIQUID_GROUPS = {
         ("PCLSPump", "LSPump"), ("PCLSPumpSignalControlled", "LSSignalPump"),
         ("HydraulicMotor", "HydMotor"), ("MechanicalPumpLosses", "PumpLoss"),
     ],
+    "Brakes": [("HydraulicDiscBrake", "Brake")],
     "Cylinders": [
         ("FluidPower2MechTrans", "Piston"), ("AirChamber", "Air"),
         ("DoubleActingCylinder", "Cylinder"), ("CylinderCushion", "Cushion"),
@@ -59,6 +60,8 @@ def liquid_defaults():
         "PCLSPump": dict(**limit, p_margin=1e6, **losses),
         "PCLSPumpSignalControlled": dict(**limit, p_margin=1e6, p_meas=0, **losses),
         "MechanicalPumpLosses": dict(tauC=.1, d=.001, wSmall=.1),
+        "HydraulicDiscBrake": dict(A_piston=.002, mu=.4, staticFrictionRatio=1.0, effectiveRadius=.125,
+                                   wSmall=.5, V=2e-5, wallCompliance=0, **transfer),
         "FluidPower2MechTrans": dict(A_piston=.002, deadVolume=.0001, wallCompliance=0, **transfer),
         "AirChamber": dict(A_piston=.002, p_precharge=1e6, V_precharge=.001, exponent=1),
         "DoubleActingCylinder": dict(boreDiameter=.05, rodDiameter=.01, strokeLength=.1, deadVolume=.0001,
@@ -80,7 +83,7 @@ def liquid_defaults():
 def liquid_pins_and_initial(entry):
     prefix = entry["prefix"]
     ports = ("A", "B")
-    if prefix in ("Psrc", "Tank", "OpenTank", "Chamber", "Reservoir", "Acc", "Piston"):
+    if prefix in ("Psrc", "Tank", "OpenTank", "Chamber", "Reservoir", "Acc", "Piston", "Brake"):
         ports = ("A",)
     elif prefix in ("Air", "PumpLoss"):
         ports = ()
@@ -97,7 +100,7 @@ def liquid_pins_and_initial(entry):
                  if prefix == "SV6_3CCParallel" else ("P1in", "P1out", "P2in", "P2out", "T2in", "T2out", "A", "B"))
     pins = dict.fromkeys(ports, "isothermalLiquid")
     initial = {}
-    if prefix in ("Chamber", "Acc", "Junction", "Piston", "Cylinder"):
+    if prefix in ("Chamber", "Acc", "Junction", "Piston", "Cylinder", "Brake"):
         initial["pA"] = 0
     if prefix == "Cylinder":
         initial["pB"] = 0
@@ -110,7 +113,7 @@ def liquid_pins_and_initial(entry):
     if ".Cylinders." in entry["modelicaClass"]:
         pins.update(p="translational", n="translational")
         initial.update(s=0, v=0, f=0)
-    if ".MotorsPumps." in entry["modelicaClass"]:
+    if ".MotorsPumps." in entry["modelicaClass"] or prefix == "Brake":
         pins.update(p="rotational", n="rotational")
         initial.update(phi=0, w=0, tau=0)
     return pins, initial

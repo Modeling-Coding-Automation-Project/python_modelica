@@ -16,11 +16,12 @@ from werkzeug.serving import make_server
 
 from .editor import EditorBridge, create_editor_blueprint
 from .blocks.refrigerants import fluid_options
-from .blocks import isothermal_liquid_properties, thermal_liquid_properties
+from .blocks import gas_properties, isothermal_liquid_properties, thermal_liquid_properties
 from .blocks.electrical import CATALOG, KEYWORDS, PORT, SUBSYSTEM, validate_diagram
 from .i18n import COOKIE, DEFAULT, current_language, language, messages, tr
 from .libraries import load_diagram
 from .mechanism import create_mechanism_blueprint
+from .mechanism_video import create_video_blueprint
 from .projects import DesktopProjectStore, MAX_DIAGRAM_BYTES, ProjectStore, create_projects_blueprint
 from .simulations.cpp_build import library_warning
 from .simulations.results import create_results_blueprint
@@ -114,11 +115,14 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             ("cooling", "thermal"), ("heatsink", "thermal"),
             ("mass_spring", "translational"), ("torsional_spring", "rotational"),
             ("box_drop", "multibody"), ("double_pendulum", "multibody"), ("four_bar", "multibody"),
-            ("multicopter", "multibody"), ("rotary_inverted_pendulum", "multibody"),
-            ("hydraulic_lift", "isothermalLiquid"), ("excavator", "isothermalLiquid"),
+            ("multicopter", "multibody"), ("fighter", "multibody"),
+            ("rotary_inverted_pendulum", "multibody"),
+            ("hydraulic_lift", "isothermalLiquid"), ("hydraulic_brake", "isothermalLiquid"),
+            ("excavator", "isothermalLiquid"),
             ("liquid_warming", "thermalLiquid"), ("centrifugal_governor", "thermalLiquid"),
             ("water_boiling", "twoPhaseFluid"), ("ground_source_heat_pump", "twoPhaseFluid"),
             ("thermal_power", "twoPhaseFluid"),
+            ("ev_thermal_management", "gas"),
         )
     }
 
@@ -129,6 +133,7 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             "twoPhaseFluids": fluid_options(),
             "isothermalLiquidFluids": isothermal_liquid_properties.fluid_options(),
             "thermalLiquidFluids": thermal_liquid_properties.fluid_options(),
+            "gasDefaults": gas_properties.defaults(),
             "examples": examples, "settings": DEFAULT_SETTINGS, "maxBytes": MAX_DIAGRAM_BYTES,
             "viewerPort": viewer_port, "mechanismPort": mechanism_port, "desktop": desktop,
         })
@@ -158,6 +163,16 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             fluid = thermal_liquid_properties.get_fluid(
                 data["fluid"], data.get("concentration"), data.get("basis", "mass"))
             return fluid.properties(data["temperature"])
+        except ValueError as error:
+            return {"error": str(error)}, 400
+
+    @app.post("/api/gas/preview")
+    def gas_preview():
+        try:
+            data = check_fields(request.get_json(silent=True), {"config", "temperature", "pressure"},
+                                tr("server.settings"))
+            fluid = gas_properties.get_fluid(data["config"])
+            return fluid.preview(data["temperature"], data["pressure"])
         except ValueError as error:
             return {"error": str(error)}, 400
 
@@ -215,10 +230,11 @@ def create_mechanism_app(root: Path | ProjectStore = DEFAULT_ROOT, *, build: boo
         build_frontend()
     app = _local_app()
     app.register_blueprint(create_mechanism_blueprint(root, bridge))
+    app.register_blueprint(create_video_blueprint())
 
     @app.get("/")
     def mechanism():
-        return render_template("mechanism.html")
+        return render_template("mechanism.html", desktop=isinstance(root, DesktopProjectStore))
 
     return app
 

@@ -32,12 +32,13 @@ function pinOffset(type: Kind, pin: string): Point {
   if (type === 'StepperMotor' && (pin === 'R' || pin === 'C')) return { x: 60, y: pin === 'R' ? 30 : -30 };
   if (type === 'IdealOpAmp' && pin !== 'out') return { x: -60, y: pin === 'p' ? 20 : -20 };
   if (baseDevice(type) === 'Thyristor' && pin === 'G') return { x: 30, y: 60 };
+  if (type === 'DCDCConverter' && pin === 'heatPort') return { x: 0, y: 60 };
   if (pin === 'heatPort' && hasHeatPort(type)) return heatDevices[type].port;
   if (!hasSplitFrame(type)) return offsets[pin];
   // The motor neutral sits between the two columns of terminals.
   if (isThreePhaseMotor(type) && pin === 'n') return { x: 0, y: -70 };
-  const left = pin === 'p' || pin === 'n' || pin === 'abc' || pin === 'abc2';
-  const upper = pin === 'p' || pin === 'flange' || pin === 'frame_b' || pin === 'abc' || pin === 'R';
+  const left = pin === 'p' || pin === 'n' || pin === 'abc' || pin === 'abc2' || pin === 'A' || pin === 'B';
+  const upper = pin === 'p' || pin === 'A' || pin === 'flange' || pin === 'frame_b' || pin === 'abc' || pin === 'R';
   return { x: left ? -30 : 30, y: upper ? 70 : -70 };
 }
 
@@ -45,7 +46,7 @@ function socket(kind: Domain | undefined, pin: string) {
   const cls = `class="pin ${pin}" data-domain="${kind ?? ''}"`;
   if (!kind || kind === 'multibody') return `<path ${cls} d="M0 -6L6 0 0 6 -6 0Z"/>`;
   if (kind === 'threePhase') return `<path ${cls} d="M-5 -5H5V5H-5ZM-5 -1.7H5M-5 1.7H5"/>`;
-  if (kind === 'isothermalLiquid' || kind === 'thermalLiquid' || kind === 'twoPhaseFluid') return `<path ${cls} d="M-2 -5H2L5 -2V2L2 5H-2L-5 2V-2Z"/>`;
+  if (kind === 'isothermalLiquid' || kind === 'thermalLiquid' || kind === 'twoPhaseFluid' || kind === 'gas') return `<path ${cls} d="M-2 -5H2L5 -2V2L2 5H-2L-5 2V-2Z"/>`;
   if (kind === 'translational') return `<path ${cls} d="M0 -6L6 5H-6Z"/>`;
   if (kind === 'rotational') return `<path ${cls} d="M-3 -5H3L6 0 3 5H-3L-6 0Z"/>`;
   return kind === 'thermal' ? `<circle ${cls} r="5"/>`
@@ -88,6 +89,7 @@ function valueLabel(b: { type: Kind; parameters: Record<string, number> }) {
   if (isThreePhaseMotor(b.type)) return 'N = ' + b.parameters.N;
   if (b.type === 'StepperMotor') return degrees(b.parameters.stepAngle) + ' deg';
   if (b.type === 'Transformer') return 'n = ' + b.parameters.n;
+  if (b.type === 'DCDCConverter') return compactValue(b.parameters.Vout, 'V');
   if (b.type === 'NonlinearTransformer') return 'N₁:N₂ = ' + b.parameters.N1 + ':' + b.parameters.N2;
   if (b.type === 'NonlinearInductor') return 'N = ' + b.parameters.N;
   if (b.type === 'ThreePhaseVoltageSource') return compactValue(b.parameters.V, 'V');
@@ -107,10 +109,17 @@ function valueLabel(b: { type: Kind; parameters: Record<string, number> }) {
   if (b.type === 'RotationalReference') return '0 deg';
   if (b.type === 'TranslationalFreeEnd') return '0 N';
   if (b.type === 'RotationalFreeEnd') return '0 N·m';
+  if (b.type === 'FrictionClutch') return 'tK = ' + compactValue(b.parameters.tK, 'N·m');
+  if (b.type === 'TorqueConverter') return '× ' + b.parameters.capacityScale;
   if (b.type === 'PerfectInsulator') return '0 W';
   if (b.type === 'IdealDiode' || b.type === 'IdealOpAmp') return labels[b.type];
   if (b.type === 'RadiativeHeatTransfer') return 'ε = ' + b.parameters.epsilon;
   if (b.type === 'Body') return b.parameters.m + ' kg';
+  if (b.type === 'IntakeDrag') {
+    const { windX, windY, windZ } = b.parameters;
+    return t('editor.mb.windShort') + ' [' + [windX, windY, windZ].join(', ') + '] m/s';
+  }
+  if (b.type === 'FixedWingForce') return 'S = ' + b.parameters.S + ' m²';
   if (b.type === 'ContactForce') return 'k = ' + b.parameters.k + ' N/m';
   if (b.type === 'FixedRotation') return degrees(b.parameters.angle) + ' deg';
   if (b.type === 'FixedTranslation' || b.type === 'Spherical') {
@@ -128,12 +137,12 @@ function valueLabel(b: { type: Kind; parameters: Record<string, number> }) {
   if (isLiquid(b.type)) {
     if (!params.length) return labels[b.type];
     const p = b.parameters;
-    if (b.type === 'TLReservoir') return compactValue(p.pressure, 'Pa') + ' · ' + +p.temperature.toPrecision(6) + ' K';
+    if (b.type === 'TLReservoir' || b.type === 'GasReservoir') return compactValue(p.pressure, 'Pa') + ' · ' + +p.temperature.toPrecision(6) + ' K';
     if (b.type === 'TLPump') return compactValue(p.pressureRise, 'Pa');
     if (b.type === 'TLResistance' || b.type === 'TLMechanicalValve') return compactValue(p.R, 'Pa·s/m³');
     if (b.type === 'TPResistance') return compactValue(p.R, 'Pa·s/kg');
-    if (b.type === 'TPTurbine') return 'η = ' + +(p.efficiency * 100).toPrecision(5) + '%';
-    if (b.type === 'TPMassFlowSource') return +p.massFlowRate.toPrecision(5) + ' kg/s';
+    if (b.type === 'TPTurbine' || b.type === 'GasCompressor' || b.type === 'GasTurbine') return 'η = ' + +(p.efficiency * 100).toPrecision(5) + '%';
+    if (b.type === 'TPMassFlowSource' || b.type === 'GasMassFlowSource') return +p.massFlowRate.toPrecision(5) + ' kg/s';
     if ('control' in p) return 'u = ' + p.control;
     if ('opening' in p && (p.opening < 1 || b.type === 'TLValve' || b.type === 'TPValve')) return +(p.opening * 100).toPrecision(5) + '%';
     if ('dp_crack' in p) return compactValue(p.dp_crack, 'Pa');
@@ -182,7 +191,7 @@ function valueLabel(b: { type: Kind; parameters: Record<string, number> }) {
   return name === 'Vt' ? 'Vt = ' + amplitude : amplitude;
 }
 
-// Diagram coordinates follow Modelica (positive Y up, positive rotation counterclockwise).
+// Diagram coordinates have positive Y up and positive rotation counterclockwise.
 function rotate({ x, y }: Point, angle: number): Point {
   const i = angle / 90;
   return { x: [x, -y, -x, y][i], y: [y, x, -y, -x][i] };
@@ -273,10 +282,10 @@ export function terminal(b: Block, pin: string): Point {
   return { x: b.x + at.x, y: b.y + at.y };
 }
 
-// Corner pins have equal offsets. Other symbols use the larger offset.
+// Corner leads follow the symbol rotation. An extra pin on an axis follows that axis.
 const horizontalPin = (b: Block, at: Point) => b.type === 'Subsystem'
   ? Math.abs(at.x - b.x) > subsystemLayout(b).width / 2
-  : hasCornerPins(b.type) ? b.rotation % 180 === 0
+  : hasCornerPins(b.type) && at.x !== b.x && at.y !== b.y ? b.rotation % 180 === 0
   : Math.abs(at.x - b.x) > Math.abs(at.y - b.y);
 
 export function terminalDirection(b: Block, pin: string): Point {
@@ -294,12 +303,15 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
   let designation = '';
   if (isSensor(b.type)) {
     designation = pinLabel(pin === 'ref' ? '16 -18' : `${-Math.sign(x) * 12} -11`, pin);
+  } else if (b.type === 'FrictionClutch' || b.type === 'TorqueConverter') {
+    const [p, n] = b.type === 'FrictionClutch' ? ['B', 'F'] : ['I', 'T'];
+    designation = pinLabel(`${-Math.sign(x) * 13} -11`, pin === 'p' ? p : n);
   } else if (isLiquid(b.type) && pins(b).length > 1 && pin !== 'heatPort') {
     const horizontal = Math.abs(x) > Math.abs(y);
     const at = horizontal ? `${-Math.sign(x) * (pin.length > 2 ? 21 : 13)} -11`
       : `${x > 0 ? 12 : -12} ${Math.sign(y) * 13}`;
     designation = pinLabel(at, pin);
-  } else if (isTransformer(b.type) || b.type === 'TransmissionLine') {
+  } else if (isTransformer(b.type) || b.type === 'TransmissionLine' || (b.type === 'DCDCConverter' && pin !== 'heatPort')) {
     designation = pinLabel(`${-Math.sign(x) * 13} ${y > 0 ? 14 : -14}`, pin);
   } else if (b.type === 'ThreePhaseVoltageSource' || b.type === 'WyeConnectedLoad') {
     designation = pinLabel(`${-Math.sign(x) * 14} -12`, pin === 'abc' ? '~' : 'n');
@@ -318,7 +330,8 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
     designation = pinLabel(`${-Math.sign(x) * 15} ${dy}`, pin === 'abc' ? '~123' : '~' + b.parameters.order);
   } else if (hasSplitFrame(b.type)) {
     const names: Record<string, string> = b.type === 'DCMotor'
-      ? { p: '+', n: '−', flange: 'F', support: 'S' } : { p: 'p', n: 'n', frame_b: 'B', frame_a: 'A' };
+      ? { p: '+', n: '−', flange: 'F', support: 'S' }
+      : { p: 'p', n: 'n', A: 'A', B: 'B', frame_b: 'B', frame_a: 'A' };
     designation = pinLabel(`${-Math.sign(x) * 13} ${Math.sign(y) * 13}`, names[pin]);
   } else if (b.type === 'ContactForce') {
     designation = pin === 'frame_a' ? pinLabel('15 10', 'A') : pinLabel('-15 -10', 'B');
@@ -340,10 +353,11 @@ const portSpacing = 21;
 const portGap = (b: Block) => b.type === 'TransmissionLine' ? 50
   : b.type === 'ThreePhaseTransmissionLine' ? 35 : b.type === 'IdealOpAmp' ? 44 : 24;
 const sidePins: Partial<Record<Kind, string>> = {
-  BatteryCell: 'heatPort',
+  BatteryCell: 'heatPort', DCDCConverter: 'heatPort',
   ResistorWithHeatTransfer: 'heatPort', DiodeWithHeat: 'heatPort', ZenerDiodeWithHeat: 'heatPort',
   MOSFET: 'G', PChannelMOSFET: 'G', NChannelJFET: 'G', PChannelJFET: 'G', IGBT: 'G', Thyristor: 'G', Comparator: 'ref',
   TLChamber: 'heatPort', TPChamber: 'heatPort', TPReceiverAccumulator: 'heatPort',
+  GasChamber: 'heatPort', GasCombustor: 'fuel',
   ShuttleValve: 'C', NJunction: 'C', CounterbalanceValve: 'LS', PostPCValve: 'LS',
 };
 
@@ -368,7 +382,7 @@ function labelPosition(b: Block, label: string, value: string) {
     const nameY = direction.y > 0 ? spacing + 23 : -spacing - 27;
     return { anchor: 'middle', dx: 0, nameY, valueY: nameY + 21 };
   }
-  if (caption) {
+  if (caption && !sidePins[b.type]) {
     if (caption === 'center') return { anchor: 'middle', dx: 0, nameY: -72, valueY: 82 };
     // Captions stay in the same column when two adjacent blocks face each other.
     return { anchor: 'start', dx: 72, nameY: -4, valueY: 18 };
@@ -385,11 +399,12 @@ function labelPosition(b: Block, label: string, value: string) {
   const reference = isReference(b.type);
   const sidePin = isSensor(b.type) ? 'ref' : sidePins[b.type];
   if (sidePin) {
-    // Keep captions opposite the third terminal as the component rotates.
+    // Keep captions opposite the extra terminal as the component rotates.
     const side = terminalDirection(b, sidePin);
-    const gap = b.type === 'CounterbalanceValve' ? 51 : b.type === 'Comparator' ? 42 : b.type === 'ZenerDiodeWithHeat' ? 40
-      : b.type === 'TPReceiverAccumulator' ? 44
-      : isSensor(b.type) || b.type === 'Thyristor' || b.type === 'DiodeWithHeat' || b.type === 'TLChamber' || b.type === 'TPChamber' ? 34
+    const gap = b.type === 'DCDCConverter' ? 72
+      : b.type === 'CounterbalanceValve' ? 51 : b.type === 'Comparator' ? 42 : b.type === 'ZenerDiodeWithHeat' ? 40
+      : b.type === 'TPReceiverAccumulator' ? 44 : b.type === 'GasCombustor' ? 35
+      : isSensor(b.type) || b.type === 'Thyristor' || b.type === 'DiodeWithHeat' || (sidePin === 'heatPort' && isLiquid(b.type)) ? 34
       : b.type === 'IGBT' ? 30 : 26;
     if (side.x) {
       const left = side.x > 0;
@@ -501,6 +516,7 @@ function blockShape(b: Block, selected: ReadonlySet<string> | null, mini: boolea
   const angle = symbolRotation(b.type, b.rotation);
   const vertical = angle % 180 !== 0;
   const [x, y, width, height] = isLiquid(b.type) && largeSymbolCaption(b.type, b.rotation) ? [-96, -96, 192, 192]
+    : b.type === 'DCDCConverter' && !vertical ? [-76, angle === 0 ? -76 : -110, 152, 186]
     : hasSplitFrame(b.type) ? (vertical ? [-86, -94, 172, 188] : [-66, -86, 132, 172])
     : hasCornerPins(b.type) ? (vertical ? [-76, -76, 152, 152] : [-76, -94, 152, 188])
     : sidePins[b.type] || isSensor(b.type) || hasHeatPort(b.type) ? [-76, -76, 152, 152]
@@ -908,7 +924,7 @@ export function bounds(diagram: Diagram) {
     const caption = largeSymbolCaption(block.type, block.rotation);
     if (caption) {
       // Include side captions and the first bend beyond the vertical leads.
-      if (caption === 'side' && isLiquid(block.type)) {
+      if (caption === 'side' && (isLiquid(block.type) || sidePins[block.type])) {
         const { dx } = labelPosition(block, block.name, '');
         if (dx < 0) left = Math.min(left, block.x + dx - 160 + margin / 2);
         else right = Math.max(right, block.x + dx + 160 - margin / 2);

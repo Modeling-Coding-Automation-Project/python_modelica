@@ -119,6 +119,8 @@ export class Files {
       }
       return preview.result;
     };
+    model.fetchGasProperties = (config, temperature, pressure) =>
+      api('gas/preview', 'POST', { config, temperature, pressure });
     model.fetchLiquidProperties = temperature => api('thermal-liquid/properties', 'POST', {
       fluid: model.thermalLiquid.id, concentration: model.liquidConcentration,
       basis: model.thermalLiquid.volume ? model.liquidBasis : undefined, temperature,
@@ -254,10 +256,12 @@ export class Files {
     toast(t('editor.file.saveQueued'));
   }
 
-  private async save(path: string, { diagram, destination }: SaveRequest) {
+  private async save(path: string, { diagram, destination }: SaveRequest, beforeRun?: boolean) {
+    const exampleNavball = model.exampleNavball;
+    const submitted = exampleNavball === undefined ? diagram : { ...diagram, camera: model.camera };
     const result = destination
-      ? await api<Project>('projects', 'POST', { ...destination, sourcePath: path, diagram })
-      : await api<Project>('projects', 'PUT', { path, diagram, revision: model.revision });
+      ? await api<Project>('projects', 'POST', { ...destination, sourcePath: path, diagram: submitted, exampleNavball })
+      : await api<Project>('projects', 'PUT', { path, diagram: submitted, exampleNavball, beforeRun, revision: model.revision });
     if (destination) {
       model.path = result.path;
       model.name = basename(result.path);
@@ -291,7 +295,8 @@ export class Files {
       const diagram = this.runDiagram;
       if (diagram) {
         // Include edits made between starting a manual save and pressing Run.
-        if (model.saved !== JSON.stringify(diagram)) await this.save(path, { diagram });
+        // The automatic model save before Run must not commit waveform edits.
+        if (model.saved !== JSON.stringify(diagram)) await this.save(path, { diagram }, true);
         if (this.pending !== 'run') {
           this.pending = 'run';
           model.onChange(false);
@@ -450,6 +455,7 @@ export class Files {
           : await api<Project>('projects', 'POST', {
             parent: location, name: name.value.trim(), diagram: mode === 'new' ? emptyDiagram() : model.document,
             sourcePath: mode === 'saveAs' ? model.path : null,
+            exampleNavball: mode === 'saveAs' ? model.exampleNavball : undefined,
           });
         if (!form.isConnected || !dialog.open) return;
         dialog.close();

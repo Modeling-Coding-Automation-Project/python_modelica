@@ -12,6 +12,9 @@
   "viewer.rms": {"ja": "実効値", "en": "RMS"},
   "viewer.phasorHint": {"ja": "変数にチェックを入れると選択した行だけを表示します", "en": "Check variables to show only the selected rows"},
   "viewer.savePhasors": {"ja": "表示中のフェーザを保存", "en": "Save displayed phasors"},
+  "viewer.saveProject": {"ja": "プロジェクトを保存（Ctrl+S）", "en": "Save project (Ctrl+S)"},
+  "viewer.saved": {"ja": "波形の表示設定をプロジェクトに保存しました。", "en": "Waveform settings saved to the project."},
+  "viewer.saveError": {"ja": "波形の表示設定を保存できませんでした。", "en": "Could not save the waveform settings."},
   "viewer.guide.phasorHelp": {"ja": "電圧と電流の振幅（波高値）、位相、実効値を表示します。位相は正弦波を基準とした角度です。振幅が 0 のとき、位相は「—」で示します。三相交流センサの有効電力 [W]、無効電力 [var]、皮相電力 [VA] は定常値として表示します。検索や変数の種類で行を絞り込めます。変数にチェックを入れると選択した行だけを表示します。「瞬時波形」に切り替えると選択した変数の時間変化を確認できます。", "en": "The table shows peak amplitude, phase and RMS for voltages and currents. Phase is measured in degrees relative to a sine wave. A dash indicates undefined phase at zero amplitude. The three-phase sensor reports active power [W], reactive power [var] and apparent power [VA] as steady values. Use search or variable type to filter the rows. Check variables to show only those rows, then switch to Instantaneous waveforms to plot them against time."},
   "viewer.fluxLinkage": {"ja": "鎖交磁束", "en": "Flux linkage"},
   "viewer.lineCurrent": {"ja": "区間 {index} の電流", "en": "Section {index} current"},
@@ -156,6 +159,7 @@
   "viewer.guide.layout": {"ja": "配置", "en": "Layout"},
   "viewer.guide.layoutHelp": {"ja": "左端の「変数ごとに表示」が初期設定です。チェック順に上から下へ3個ずつ並べ、右の列へ移ります。3行3列が埋まると、同じ大きさで下に追加されます。グラフ間の余白で縦にスクロールできます。物理量ごとに上下や左右に並べることもできます。重ね合わせでは、電圧と電流、温度と熱流量、圧力と体積流量、速度と力、角速度とトルクをそれぞれ1つのグラフに表示します。位置と角度は別々のグラフに表示します。横軸には時間や任意の変数を指定できます。", "en": "The leftmost option, Show one chart per variable, is the default. Charts fill columns of three in selection order. After each 3×3 grid, charts continue below at the same size. Scroll between charts to see more rows. You can also group variables by quantity and arrange charts vertically or side by side. Overlay pairs voltage with current, temperature with heat flow rate, pressure with volumetric flow rate, velocity with force, and angular velocity with torque. Position and angle each have a separate chart. The X-axis can show time or any variable."},
   "viewer.guide.sheets": {"ja": "ページ", "en": "Pages"},
-  "viewer.guide.sheetsHelp": {"ja": "下部の ＋ で追加します。変数の選択と表示設定は、このタブを閉じるまで保持されます。", "en": "Use the + button at the bottom to add a page. Each page keeps its selection and display settings until you close its tab."},
+  "viewer.guide.sheetsHelp": {"ja": "下部の ＋ でページを追加します。ページごとに変数、横軸、配置、線のスタイルを設定できます。", "en": "Use the + button at the bottom to add a page. Each page has its own variables, X-axis, layout and line styles."},
+  "viewer.guide.saveHelp": {"ja": "更新ボタンの右にある保存ボタンか Ctrl+S（Mac は ⌘S）で、全ページの表示設定と開いているページを保存します。エディターや機構ビューアで同じプロジェクトを保存したときも記録されます。次回、実行結果を開くと復元されます。モデルの変更はエディターで保存してください。", "en": "Use the save button next to Refresh or press Ctrl+S (⌘S on Mac) to save all pages and the active tab. Saving the same project in the editor or mechanism viewer also saves these settings. They return when you next open the results. Save any model edits in the editor."},
   "viewer.guide.exportHelp": {"ja": "ページは HTML、数値は CSV、各グラフはカメラボタンで PNG に保存できます。", "en": "Save the page as HTML or the selected data as CSV. Use the camera button to save a chart as a PNG image."}
 }

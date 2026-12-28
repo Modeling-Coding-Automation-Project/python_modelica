@@ -163,6 +163,7 @@
   ],
   "settings": {
     "end_time": 6,
+    "simulation_mode": "numba",
     "solver": "rk45",
     "time_step": 0.005,
     "max_step": 0.005,

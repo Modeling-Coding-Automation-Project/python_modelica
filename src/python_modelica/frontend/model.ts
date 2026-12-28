@@ -1,6 +1,7 @@
 import { bindPorts, connectedTerminals, hierarchyLinks } from './connectivity.js';
 import { t } from './i18n.js';
 import { copyDiagram, libraryKey, linkDiagram, refreshReferences, syncLibraries } from './subsystem-libraries.js';
+import type { WaveformSettings } from './results.js';
 import type { CameraView, Vec } from './mechanism-scene.js';
 import { $, toast } from './ui.js';
 import { isLiquid, liquidDomain, type Kind } from './symbols.js';
@@ -32,7 +33,7 @@ export interface Terminal { block: string; pin: string }
 export const domainCategories = {
   electrical: 'Electrical', threePhase: 'ThreePhase', thermal: 'Thermal',
   translational: 'Translational', rotational: 'Rotational', multibody: 'MultiBody',
-  isothermalLiquid: 'IsothermalLiquid', thermalLiquid: 'ThermalLiquid', twoPhaseFluid: 'TwoPhaseFluid',
+  isothermalLiquid: 'IsothermalLiquid', thermalLiquid: 'ThermalLiquid', twoPhaseFluid: 'TwoPhaseFluid', gas: 'Gas',
 };
 export type Domain = keyof typeof domainCategories;
 export interface Wire { id: string; from: Terminal; to: Terminal; points?: Point[] }
@@ -54,6 +55,21 @@ export interface Settings {
   thermal_liquid_concentration?: number;
   thermal_liquid_basis?: 'mass' | 'volume';
   two_phase_fluid?: string;
+  gas?: GasMixture;
+}
+export interface GasMixture {
+  components: { name: string; fraction: number; R: number; cp: [number, number][] }[];
+}
+export interface GasProperties {
+  R: number;
+  cp: number;
+  cv: number;
+  gamma: number;
+  density: number;
+  h: number;
+  u: number;
+  reference_temperature: number;
+  cp_table: [number, number][];
 }
 export interface LiquidPreset {
   id: string;
@@ -124,6 +140,7 @@ export interface RootDiagram extends Diagram {
   settings: Settings;
   controller_code?: string;
   camera?: CameraView;
+  waveforms?: WaveformSettings;
 }
 export interface Component {
   type: Kind;
@@ -135,7 +152,8 @@ export interface Component {
   measurements?: Record<string, string>;
   parameters: { name: string; unit: string; displayUnit: string; label: string; default: number | ParameterArray;
     validation?: 'batteryTable' | 'coreTable' | 'coreMode' | 'positive' | 'positiveInteger' | 'nonnegative' | 'delaySteps' | 'epsilon' | 'control' | 'duty'
-      | 'fraction' | 'signedFraction' | 'twoPhasePressure'
+      | 'fraction' | 'signedFraction' | 'atLeastOne' | 'twoPhasePressure'
+      | 'converterTable' | 'nonpositive' | 'directionality' | 'initialLock'
       | 'shape' | 'rgb' | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
 }
 export const config: {
@@ -143,6 +161,7 @@ export const config: {
   isothermalLiquidFluids: (LiquidPreset & { defaults: IsothermalParameters })[];
   thermalLiquidFluids: LiquidPreset[];
   twoPhaseFluids: TwoPhaseFluid[];
+  gasDefaults: GasMixture;
   keywords: string[];
   examples: Record<string, { domain: Domain; diagram: RootDiagram; hasScreenshot: boolean }>;
   maxBytes: number;
@@ -253,7 +272,9 @@ class Model {
   root = emptyDiagram();
   // A saved view stays independent of model edits and undo history.
   camera?: CameraView;
-  get document(): RootDiagram { return { ...this.root, camera: this.camera }; }
+  waveforms?: WaveformSettings;
+  exampleNavball?: boolean;
+  get document(): RootDiagram { return { ...this.root, camera: this.camera, waveforms: this.waveforms }; }
   trail: Block[] = [];
   get diagram() { return this.trail.at(-1)?.diagram ?? this.root; }
   get parent() { return this.trail.at(-2)?.diagram ?? this.root; }
@@ -261,6 +282,7 @@ class Model {
   fetchMesh!: (path: string, file: string) => Promise<{ size: Vec; centerOffset: Vec } | null>;
   fetchExampleMeshes!: (path: string, example: string) => Promise<Record<string, string>>;
   fetchLiquidProperties!: (temperature: number) => Promise<LiquidProperties>;
+  fetchGasProperties!: (mixture: GasMixture, temperature: number, pressure: number) => Promise<GasProperties>;
   fetchIsothermalProperties!: (pressure: number) => Promise<IsothermalProperties>;
   pendingReference?: Promise<boolean>;
 
@@ -367,6 +389,7 @@ class Model {
   get liquidConcentration() { return this.settings.thermal_liquid_concentration ?? this.thermalLiquid.defaultFraction; }
   get liquidBasis() { return this.settings.thermal_liquid_basis ?? 'mass'; }
   get twoPhaseFluid() { return fluids.get(this.settings.two_phase_fluid ?? 'Water')!; }
+  get gas() { return this.settings.gas ?? config.gasDefaults; }
 
   usesLiquidProperty(block: Block, key: string) {
     return key === 'viscosity' && block.type === 'TLPipe' && this.thermalLiquid.id !== 'ConstantWater';
@@ -392,8 +415,10 @@ class Model {
     this.onChange();
   }
 
-  markSaved({ camera, ...diagram }: RootDiagram, revision: string, submitted?: RootDiagram) {
+  markSaved({ camera, waveforms, ...diagram }: RootDiagram, revision: string, submitted?: RootDiagram) {
     this.camera = camera;
+    this.waveforms = waveforms;
+    this.exampleNavball = undefined;
     this.revision = revision;
     this.saved = JSON.stringify(diagram);
     // A save can fill in measured mesh dimensions. Never replace newer edits.
@@ -414,7 +439,7 @@ class Model {
   }
 
   insertExample(name: string) {
-    const { camera, ...example } = structuredClone(config.examples[name].diagram);
+    const { camera, waveforms, ...example } = structuredClone(config.examples[name].diagram);
     const meshes = [...walk(example)].filter(({ block }) => block.mesh);
     const insert = (paths: Record<string, string>) => {
       for (const { block } of meshes) {
@@ -423,7 +448,12 @@ class Model {
       this.closed = false;
       this.trail = [];
       this.selected = new Set();
-      if (!this.path && !this.camera) this.camera = camera;
+      if (!this.path) this.waveforms = waveforms;
+      this.exampleNavball = camera?.navball;
+      if (camera?.navball !== undefined) {
+        // Preserve the user's viewpoint when opening an example in an existing project.
+        this.camera = { ...(this.camera ?? camera), navball: camera.navball };
+      } else if (!this.path && !this.camera) this.camera = camera;
       // The example has its own library port IDs, even when the previous
       // diagram used the same libraries. Do not sync against that diagram.
       this.replaceWithHistory(example);
@@ -612,6 +642,11 @@ class Model {
     if (id === this.isothermalLiquid.id) return;
     const settings = { ...this.settings, isothermal_liquid: { fluid: id } };
     this.commitRoot({ ...this.root, settings });
+  }
+
+  setGas(gas: GasMixture) {
+    if (JSON.stringify(gas) === JSON.stringify(this.gas)) return;
+    this.commitRoot({ ...this.root, settings: { ...this.settings, gas } });
   }
 
   setThermalLiquid(id: string) {

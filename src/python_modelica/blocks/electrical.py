@@ -9,8 +9,8 @@ from ..i18n import tr
 from ..libraries import check_library_name, split_diagram
 from ..meshes import mesh_key
 from ..simulations.settings import validate_settings
-from ..validation import check_fields, check_number, validate_camera
-from . import battery, liquid, magnetics, multibody, power, sensors, thermal_liquid, two_phase
+from ..validation import check_fields, check_number, validate_camera, validate_waveforms
+from . import battery, gas, liquid, magnetics, multibody, power, sensors, thermal_liquid, torque_converter, two_phase
 from .refrigerants import check_pressure
 
 
@@ -18,6 +18,7 @@ VARIABLE_UNITS = {
     "electrical": {"v": "V", "i": "A"},
     "threePhase": {},  # A bundle of electrical pins has no scalar branch variables.
     "thermal": {"T": "K", "Q_flow": "W"},
+    gas.DOMAIN: {},
     thermal_liquid.DOMAIN: {},
     two_phase.DOMAIN: {},
     liquid.DOMAIN: {},  # Each port contributes a separate pressure and volume flow.
@@ -30,7 +31,8 @@ CHANNEL_SIGNALS = {
     "PChannelJFET": {"v": "V", "i": "A", "vGS": "V", "iG": "A"},
     "PChannelMOSFET": {"v": "V", "i": "A", "vGS": "V"},
 }
-TRANSFORMER_SIGNALS = {"v1": "V", "i1": "A", "v2": "V", "i2": "A", "iCT": "A"}
+TWO_PORT_SIGNALS = {"v1": "V", "i1": "A", "v2": "V", "i2": "A"}
+TRANSFORMER_SIGNALS = TWO_PORT_SIGNALS | {"iCT": "A"}
 THYRISTOR_SIGNALS = {"v": "V", "i": "A", "vGK": "V", "iGK": "A", "vControl": "V"}
 THREE_PHASE_ROUTING = ("GroundedNeutral", "PhasePermute", "PhaseSplitter")
 AC_MOTOR_STATES = {
@@ -52,9 +54,10 @@ AC_MOTOR_MEASUREMENTS = {
 }
 HARD_STOPS = ("TranslationalHardStop", "RotationalHardStop")
 DISPLAY_UNITS = {"rad": "deg", "rad/s": "deg/s"}
-FLUID_FLANGES = liquid.FLANGES | thermal_liquid.FLANGES | two_phase.FLANGES
-FLUID_MECHANICAL_BRIDGES = {*liquid.BRIDGES, *thermal_liquid.FLANGES, *two_phase.FLANGES}
-FLUID_TRANSFERS = {*FLUID_MECHANICAL_BRIDGES, "TLChamber", *two_phase.STORAGE}
+FLUID_FLANGES = gas.FLANGES | liquid.FLANGES | thermal_liquid.FLANGES | two_phase.FLANGES
+FLUID_MECHANICAL_BRIDGES = {*gas.FLANGES, *liquid.BRIDGES, *thermal_liquid.FLANGES, *two_phase.FLANGES}
+FLUID_HEAT_PORTS = {"GasChamber", "TLChamber", *two_phase.STORAGE}
+FLUID_TRANSFERS = FLUID_MECHANICAL_BRIDGES | FLUID_HEAT_PORTS
 _DRIVES = {"DCMotor", *multibody.INTERFACES, *FLUID_TRANSFERS}
 _DELAY_KEYS = {"timeConstant", "delaySteps"}
 
@@ -81,10 +84,12 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
               "ThermalLiquid": thermal_liquid.DOMAIN, "TwoPhaseFluid": two_phase.DOMAIN}.get(category, category.lower())
     if kind == "PropellerForce":
         domain = "rotational"  # Input flanges, independent of the library category.
+    elif kind in gas.FRAME_INPUTS:
+        domain = gas.DOMAIN
     domains = dict.fromkeys(pins, domain)
     if kind in FLUID_FLANGES:
         domains.update(p=FLUID_FLANGES[kind], n=FLUID_FLANGES[kind])
-    if kind == "BatteryCell":
+    if kind in ("BatteryCell", "DCDCConverter") or kind in FLUID_HEAT_PORTS:
         domains["heatPort"] = "thermal"
     elif kind == "DCMotor":
         domains.update(flange="rotational", support="rotational")
@@ -96,20 +101,20 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         domains.update(n="electrical")
     elif kind == "PhaseSplitter":
         domains.update(a="electrical", b="electrical", c="electrical")
-    elif kind in multibody.INTERFACES:
+    elif kind in multibody.INTERFACES or kind in gas.FRAME_INPUTS:
         domains.update(frame_b="multibody", frame_a="multibody")
     if kind in sensors.SPECS:
         initial = {}
-    elif kind in two_phase.FLANGES or kind in thermal_liquid.FLANGES:
+    elif kind in gas.FLANGES or kind in two_phase.FLANGES or kind in thermal_liquid.FLANGES:
         initial = dict.fromkeys(VARIABLE_UNITS[domains["p"]], 0)
+    elif domain == gas.DOMAIN:
+        initial = {"P": 101325., "T": 293.15} if kind in gas.STORAGE else {}
+        if kind == "GasCombustor":
+            domains["fuel"] = thermal_liquid.DOMAIN
     elif domain == two_phase.DOMAIN:
         initial = two_phase.STORAGE.get(kind, {}).copy()
-        if kind in two_phase.STORAGE:
-            domains["heatPort"] = "thermal"
     elif domain == thermal_liquid.DOMAIN:
         initial = {"T": 293.15} if kind in thermal_liquid.STORAGE else {}
-        if kind == "TLChamber":
-            domains["heatPort"] = "thermal"
     elif domain == liquid.DOMAIN:
         initial = liquid.INITIAL[kind].copy()
     elif kind in THREE_PHASE_ROUTING or kind in power.MEASUREMENTS:
@@ -117,6 +122,8 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         measurements = power.MEASUREMENTS.get(kind)
     elif kind == "Transformer":
         initial = dict.fromkeys(TRANSFORMER_SIGNALS, 0)
+    elif kind == "DCDCConverter":
+        initial = dict.fromkeys((*TWO_PORT_SIGNALS, *VARIABLE_UNITS["thermal"]), 0)
     elif kind in magnetics.MODELS:
         terminals = ("v", "i") if kind == "NonlinearInductor" else ("v1", "i1", "v2", "i2")
         initial = dict.fromkeys((*terminals, *magnetics.INTERNAL), 0)
@@ -136,7 +143,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         initial["T"] = 293.15
     if kind == "BatteryCell":
         initial.update(T=288.15, soc=0.78, vRC=0)
-    label_group = category if domain in (liquid.DOMAIN, thermal_liquid.DOMAIN, two_phase.DOMAIN) else kind
+    label_group = category if category in ("Gas", "IsothermalLiquid", "ThermalLiquid", "TwoPhaseFluid") else kind
     fields = [_parameter(label_group, *parameter) for parameter in parameters]
     if kind in _DRIVES:
         # Use a separate label from valve spool dynamics. tau denotes torque.
@@ -218,6 +225,10 @@ CATALOG = [
                ("Vref", "V", 0), ("Vps", "V", 15), ("Vns", "V", -15),
                ("R", "Ω", 1000, "positive"), ("Vin", "V", 5, "nonnegative"),
                ("f", "Hz", 10, "positive"), pins=("p", "out", "ref")),
+    _component("Electrical.SemiconductorsAndConverters", "DCDCConverter", "DCDC",
+               ("Vout", "V", 12, "nonnegative"), ("ratedPower", "W", 3000, "positive"),
+               ("efficiency", "", .8, "fraction"), ("fixedLoss", "W", 1, "nonnegative"),
+               pins=("p1", "n1", "p2", "n2")),
     *_semiconductor("Diode", "D",
                     ("Ids", "A", 1e-6, "nonnegative"), ("Vt", "V", 0.04, "positive"),
                     ("Maxexp", "", 15, "positive"), ("R", "Ω", 1e8, "positive")),
@@ -325,6 +336,15 @@ CATALOG = [
                ("d", "N·m·s/rad", 1, "nonnegative")),
     _component("Mechanics.Rotational.Components", "RotationalInerter", "RInerter",
                ("b", "kg·m²", 1, "positive")),
+    _component("Mechanics.Rotational.Driveline", "FrictionClutch", "Clutch",
+               ("tK", "N·m", 10, "nonnegative"), ("tP", "N·m", 15, "nonnegative"),
+               ("tM", "N·m", -15, "nonpositive"), ("wTol", "rad/s", .001, "positive"),
+               ("unidirectional", "", 0, "directionality"), ("initialLocked", "", 0, "initialLock"),
+               measurements={"S": "rad/s", "M": "", "lossPower": "W"}),
+    _component("Mechanics.Rotational.Driveline", "TorqueConverter", "Converter",
+               *torque_converter.parameters(),
+               measurements={"wI": "rad/s", "wT": "rad/s", "tauT": "N·m",
+                             "speedRatio": "", "torqueRatio": "", "lossPower": "W"}),
     _component("Mechanics.Rotational.Constraints", "RotationalReference", "RRef", pins=("p",)),
     _component("Mechanics.Rotational.Constraints", "RotationalFreeEnd", "RFree", pins=("p",)),
     _component("Mechanics.Rotational.Constraints", "RotationalHardStop", "RStop",
@@ -344,6 +364,7 @@ CATALOG = [
     sensors.component(_component, "ThermalLiquidSensor"),
     *two_phase.components(_component),
     sensors.component(_component, "TwoPhaseFluidSensor"),
+    *gas.components(_component),
 ]
 
 COMPONENTS = {entry["type"]: entry for entry in CATALOG}
@@ -374,7 +395,7 @@ _INITIAL_LABELS = {
 # For constant sources the imposed branch variable is also a writable setpoint.
 WRITE_ALIASES = {"ConstantVoltage": "v", "ConstantCurrent": "i"}
 
-# Ordinary identifiers and reserved words from OpenModelica/OMParser/modelica.g4.
+# Ordinary identifiers and reserved words for block names.
 KEYWORDS = set("""
     algorithm and annotation block break class connect connector constant
     constrainedby der discrete each else elseif elsewhen encapsulated end
@@ -398,23 +419,35 @@ def _check_id(value, used):
     used.add(value)
 
 
+def block_parameters(block):
+    """Apply catalog defaults to older diagrams without changing their saved fields."""
+    return {p["name"]: block["parameters"].get(p["name"], p["default"])
+            for p in COMPONENTS[block["type"]]["parameters"]}
+
+
 def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
     if not isinstance(kind, str) or kind not in _PARAMETERS:
         raise ValueError(tr("server.blockType", name=name))
-    # Older version 1 diagrams predate configurable drive delays.
+    # Some version 1 diagrams predate these parameters.
     optional = _DELAY_KEYS if kind in _DRIVES else set()
     if kind == "ThreePhaseSensor":
         optional = {"movingAverageTime"}
+    elif kind == "HydraulicDiscBrake":
+        optional = optional | {"staticFrictionRatio"}
     check_fields(params, _PARAMETERS[kind].keys() - optional, tr("server.parameters", name=name),
                  optional=optional)
     if kind == "BatteryCell":
         battery.validate_tables(name, params)
     for key, value in params.items():
-        if _PARAMETERS[kind][key] in ("batteryTable", "coreTable"):
+        if _PARAMETERS[kind][key] in ("batteryTable", "coreTable", "converterTable"):
             continue
         validate_parameter(kind, name, key, value, two_phase_fluid=two_phase_fluid)
     if kind in magnetics.MODELS:
         magnetics.validate(name, params)
+    if kind == "TorqueConverter":
+        torque_converter.validate(name, params)
+    if kind == "FrictionClutch":
+        validate_clutch(name, params["tK"], params["tP"], params["tM"], params["unidirectional"])
     if kind in power.MEASUREMENTS:
         power.validate(kind, name, params)
     if kind in liquid.BOUNDS:
@@ -425,12 +458,19 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
         validate_voltage_limits(name, params["Vmin"], params["Vmax"])
     if kind == "Comparator":
         validate_comparator_voltages(name, params["Vns"], params["Vref"], params["Vps"])
+    if kind == "DCDCConverter":
+        validate_dc_losses(name, params["ratedPower"], params["efficiency"], params["fixedLoss"])
     if electrical_model(kind) == "ZenerDiode":
         validate_zener(name, *(params[key] for key in ZENER_LIMIT_KEYS))
     if electrical_model(kind) == "Thyristor":
         validate_gate_voltages(name, params["vRef"], params["VGT"])
-    if kind in multibody.VARIABLES or kind in multibody.INTERFACES:
+    if kind in multibody.VARIABLES or kind in multibody.INTERFACES or kind in gas.FRAME_INPUTS:
         multibody.validate_geometry(kind, name, params)
+
+
+def validate_clutch(name, kinetic, upper, lower, one_way):
+    if upper < kinetic or (not one_way and lower > -kinetic):
+        raise ValueError(tr("server.clutchLimits", name=name))
 
 
 def validate_stop_bounds(name, lower, upper):
@@ -446,6 +486,11 @@ def validate_voltage_limits(name, lower, upper):
 def validate_comparator_voltages(name, negative, reference, positive):
     if negative >= positive or not negative <= reference <= positive:
         raise ValueError(tr("server.comparatorVoltages", name=name))
+
+
+def validate_dc_losses(name, rated_power, efficiency, fixed_loss):
+    if efficiency > rated_power / (rated_power + fixed_loss):
+        raise ValueError(tr("server.dcRatedLoss", name=name))
 
 
 ZENER_LIMIT_KEYS = ("VZ", "IZ", "ZZ", "SZ", "Tj", "Goff")
@@ -469,6 +514,8 @@ def validate_parameter(kind, name, key, value, *, two_phase_fluid="Water"):
     rule = _PARAMETERS[kind][key]
     if electrical_model(kind) == "Thyristor" and key == "VTM" and value <= 0.7:
         raise ValueError(tr("server.thyristorVoltage", name=name))
+    if kind in ("GasCompressor", "DCDCConverter") and key == "efficiency" and value <= 0:
+        raise ValueError(tr("server.positiveParameter", name=name, field=key))
     if rule == "twoPhasePressure" and two_phase_fluid is not None:
         check_pressure(two_phase_fluid, value)
     if rule == "rgb" and (not 0 <= value <= 255 or int(value) != value):
@@ -477,6 +524,12 @@ def validate_parameter(kind, name, key, value, *, two_phase_fluid="Water"):
         raise ValueError(tr("server.shapeCode", name=name))
     if rule == "control" and value not in (0, 1):
         raise ValueError(tr("server.switchControl", name=name))
+    if rule == "directionality" and value not in (0, 1):
+        raise ValueError(tr("server.directionality", name=name))
+    if rule == "initialLock" and value not in (0, 1):
+        raise ValueError(tr("server.initialLock", name=name))
+    if rule == "nonpositive" and value > 0:
+        raise ValueError(tr("server.nonpositiveParameter", name=name, field=key))
     if rule == "epsilon" and not 0 <= value <= 1:
         raise ValueError(tr("server.emissivity", name=name))
     if rule == "duty" and not 0 <= value <= 1:
@@ -497,6 +550,8 @@ def validate_parameter(kind, name, key, value, *, two_phase_fluid="Water"):
         raise ValueError(tr("server.positiveIntegerParameter", name=name, field=key))
     if rule == "nonnegative" and value < 0:
         raise ValueError(tr("server.nonnegativeParameter", name=name, field=key))
+    if rule == "atLeastOne" and value < 1:
+        raise ValueError(tr("server.atLeastOneParameter", name=name, field=key))
     if rule in ("positive", "twoPhasePressure") and value <= 0:
         raise ValueError(tr("server.positiveParameter", name=name, field=key))
 
@@ -512,13 +567,17 @@ def _validate_initial(block, component):
         raise ValueError(tr("server.initialFields", name=name, keys=keys))
     model = electrical_model(block["type"])
     for key, value in initial.items():
+        if model in gas.STORAGE:
+            check_number(value, tr("server.initialField", name=name, key=key))
+            gas.validate_initial(name, key, value)
+            continue
         if model in two_phase.STORAGE:
             check_number(value, tr("server.initialField", name=name, key=key))
             two_phase.validate_initial(name, key, value)
             continue
         if (model in liquid.SIGNALS or model in multibody.VARIABLES
                 or model in power.RLC or model in magnetics.MODELS or model in CHANNEL_SIGNALS
-                or model in ("Transformer", "Thyristor", "BatteryCell")
+                or model in ("Transformer", "DCDCConverter", "Thyristor", "BatteryCell")
                 or key in AC_MOTOR_STATES.get(model, ())):
             check_number(value, tr("server.initialField", name=name, key=key))
             continue
@@ -546,7 +605,7 @@ def _validate_controller(block):
     if not isinstance(options, dict) or not options.keys() <= {"read", "write"}:
         raise ValueError(tr("server.controllerKeys", name=name))
     parameters = set() if kind in THREE_PHASE_ROUTING else {
-        k for k, rule in _PARAMETERS[kind].items() if rule not in ("batteryTable", "coreTable")}
+        k for k, rule in _PARAMETERS[kind].items() if rule not in ("batteryTable", "coreTable", "converterTable")}
     for direction, keys in options.items():
         if direction == "read":
             allowed = parameters | set(multibody.signal_keys(COMPONENTS[kind]["initial"]))
@@ -554,6 +613,8 @@ def _validate_controller(block):
             allowed.update(COMPONENTS[kind].get("measurements", ()))
         elif kind in sensors.SPECS:
             allowed = set()
+        elif kind == "FrictionClutch":
+            allowed = parameters - {"unidirectional", "initialLocked"}
         elif kind in magnetics.MODELS:
             # The curve type and the presence of a secondary leakage state are structural.
             allowed = parameters - {"coreMode", "L2"}
@@ -562,8 +623,10 @@ def _validate_controller(block):
             allowed = parameters
         elif kind in power.MEASUREMENTS:
             allowed = {"V", "f", "phase"} if kind == power.SOURCE and not block["parameters"]["steadyState"] else set()
-        elif "multibody" in COMPONENTS[kind]["pinDomains"].values() and kind not in ("WorldForce", "WorldTorque"):
-            allowed = set()
+        elif kind == "JetForce":
+            allowed = {"area", "intakeDrag"}
+        elif "multibody" in COMPONENTS[kind]["pinDomains"].values():
+            allowed = set(multibody.LOAD_FIELDS.get(kind, ()))
         else:
             allowed = parameters - _DELAY_KEYS
             if alias:
@@ -667,7 +730,8 @@ def _validate_level(data, used_ids, *, root=False, fluid=None):
     required = {"version", "blocks", "connections"}
     if root:
         required.add("settings")
-    check_fields(data, required, tr("server.diagram"), optional={"controller_code", "camera"} if root else set())
+    check_fields(data, required, tr("server.diagram"),
+                 optional={"controller_code", "camera", "waveforms"} if root else set())
     if type(data["version"]) is not int or data["version"] != 1:
         raise ValueError(tr("server.diagramVersion"))
     if not isinstance(data["blocks"], list) or not isinstance(data["connections"], list):
@@ -677,6 +741,8 @@ def _validate_level(data, used_ids, *, root=False, fluid=None):
         fluid = data["settings"].get("two_phase_fluid", "Water")
         if "camera" in data:
             validate_camera(data["camera"])
+        if "waveforms" in data:
+            validate_waveforms(data["waveforms"])
     if "controller_code" in data:
         _validate_controller_code(controller_body(data))
 

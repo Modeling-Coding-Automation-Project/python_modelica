@@ -1,7 +1,7 @@
 """Generate the standalone Thermal Liquid data with CoolProp 8.1.0 and FuelLib measurements.
 
 The application reads only the resulting JSON files. See the Thermal Liquid
-guide for the calibration sources and limitations of the three substitutes.
+guide for the calibration conditions and limitations of the three substitutes.
 """
 import csv
 import json

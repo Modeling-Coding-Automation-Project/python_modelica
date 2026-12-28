@@ -1,6 +1,7 @@
 export const $ = <T extends Element = HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 
 const paths: Record<string, string> = {
+  gas: 'M2 8h9a3 3 0 1 0-3-3M2 12h17a3 3 0 1 0-3-3M4 16h10a3 3 0 1 1-3 3',
   refresh: 'M21 10a9 9 0 1 0-2 8M21 4v6h-6',
   download: 'M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5',
   zoom: 'M17.5 10.5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-2 5 5 5M7 10.5h7M10.5 7v7',

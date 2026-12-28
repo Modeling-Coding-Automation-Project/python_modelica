@@ -6,7 +6,7 @@ import json
 import math
 from pathlib import Path
 
-from ..blocks import isothermal_liquid_properties, thermal_liquid_properties
+from ..blocks import gas_properties, isothermal_liquid_properties, thermal_liquid_properties
 from ..blocks.refrigerants import validate_fluid
 from ..i18n import tr
 from ..validation import check_fields, check_number
@@ -15,7 +15,7 @@ DEFAULT_SETTINGS = {"time_step": 0.001, "end_time": 1.0, "solver": "rk4", "simul
 ADAPTIVE_SOLVERS = {"rk45": "RK45", "radau": "Radau"}
 DEFAULT_GRAVITY = 9.80665
 DOMAINS = {"electrical", "threePhase", "thermal", "translational", "rotational", "multibody",
-           "isothermalLiquid", "thermalLiquid", "twoPhaseFluid"}
+           "isothermalLiquid", "thermalLiquid", "twoPhaseFluid", "gas"}
 
 
 def _stride(base, period, error):
@@ -50,7 +50,9 @@ def validate_settings(settings):
     check_fields(settings, {"time_step", "end_time", "solver"}, tr("server.settings"),
                  optional={"simulation_mode", "controller_time_step", "gravity", "max_step", "rtol", "atol",
                            "output_interval", "domain_time_steps", "two_phase_fluid", "isothermal_liquid",
-                           "thermal_liquid_fluid", "thermal_liquid_concentration", "thermal_liquid_basis"})
+                           "thermal_liquid_fluid", "thermal_liquid_concentration", "thermal_liquid_basis", "gas"})
+    if "gas" in settings:
+        gas_properties.get_fluid(settings["gas"])
     if "isothermal_liquid" in settings:
         isothermal_liquid_properties.get_fluid(settings["isothermal_liquid"])
     if "thermal_liquid_concentration" in settings:
@@ -105,6 +107,7 @@ class SimulationSettings:
     thermal_liquid_fluid: str = "ConstantWater"
     thermal_liquid_concentration: float | None = None
     thermal_liquid_basis: str = "mass"
+    gas: dict = field(default_factory=gas_properties.defaults)
 
     def __post_init__(self):
         if self.max_step is None:

@@ -232,6 +232,8 @@ export class Canvas {
     const footprint = (kind: Kind, angle: number) => {
       // Side captions shift the centre of the occupied space to the right.
       const caption = largeSymbolCaption(kind, angle);
+      // The converter caption can be on either side, opposite the heat lead.
+      if (kind === 'DCDCConverter' && caption === 'side') return { width: 320, height: 200, shift: 0 };
       if (caption === 'side') return { width: 270, height: 200, shift: 60 };
       if (signals || caption) return { width: 240, height: 200, shift: 0 };
       return { width: 160, height: 150, shift: 0 };

@@ -23,20 +23,13 @@ function thumbnail(name: string) {
   </button>`;
 }
 
-function arrow(direction: 'previous' | 'next', domain: Domain) {
-  const key = 'editor.example.' + direction;
-  return `<button type="button" class="example-nav" data-slide="${direction}" hidden
-    aria-controls="examples-${domain}" aria-label="${t(key)}" data-i18n-aria-label="${key}">
-    ${icon('right')}</button>`;
-}
-
 const icons: Record<Domain, string> = {
   electrical: 'bolt', threePhase: 'threePhase', thermal: 'thermometer', translational: 'translation',
   rotational: 'rotate', multibody: 'box', isothermalLiquid: 'liquid', thermalLiquid: 'thermalLiquid',
-  twoPhaseFluid: 'twoPhaseFluid',
+  twoPhaseFluid: 'twoPhaseFluid', gas: 'gas',
 };
 
-// Follow the library's package order. Mechanics has one row per motion domain.
+// Follow the library's package order. Mechanics has a tab for each motion domain.
 const domains = Object.keys(domainCategories) as Domain[];
 const libraryOrder = [...new Set(config.catalog.map(({ modelicaClass }) => {
   const [, family, category] = modelicaClass.split('.');
@@ -44,86 +37,98 @@ const libraryOrder = [...new Set(config.catalog.map(({ modelicaClass }) => {
 }))];
 domains.sort((a, b) => libraryOrder.indexOf(domainCategories[a]) - libraryOrder.indexOf(domainCategories[b]));
 
-function section(domain: Domain) {
-  const names = Object.keys(config.examples).filter(name => config.examples[name].domain === domain);
-  if (!names.length) return '';
-  const label = 'editor.category.' + domainCategories[domain];
-  return `<section class="${domain}-examples" aria-labelledby="heading-${domain}">
-    <h3 id="heading-${domain}">${icon(icons[domain])}<span data-i18n="${label}">${t(label)}</span></h3>
-    <div class="example-row">
-      ${arrow('previous', domain)}
-      <div class="example-strip" id="examples-${domain}">${names.map(thumbnail).join('')}</div>
-      ${arrow('next', domain)}
-    </div>
-  </section>`;
+function domainLabel(domain: Domain) {
+  const key = 'editor.category.' + domainCategories[domain];
+  return `${icon(icons[domain])}<span data-i18n="${key}">${t(key)}</span>`;
 }
 
 function searchText(value: string) {
   return value.normalize('NFKC').toLowerCase().replaceAll('–', '-');
 }
 
-function setupRow(section: HTMLElement) {
-  const row = section.querySelector<HTMLElement>('.example-row')!;
-  const strip = row.querySelector<HTMLElement>('.example-strip')!;
-  const [previous, next] = row.querySelectorAll<HTMLButtonElement>('.example-nav');
-  const cards = [...strip.querySelectorAll<HTMLButtonElement>('.example-card')];
-  let visible = cards;
-  let step = 0;
-
-  function updateArrows() {
-    previous.disabled = strip.scrollLeft <= 1;
-    next.disabled = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 1;
-  }
-  function fit() {
-    if (section.hidden || cards.length < 2) return;
-    const style = getComputedStyle(strip);
-    const width = parseFloat(style.getPropertyValue('--card-width'));
-    const gap = parseFloat(style.columnGap);
-    const slots = Math.max(1, Math.floor((row.clientWidth + gap) / (width + gap)));
-    previous.hidden = next.hidden = visible.length <= slots;
-    strip.style.setProperty('--slots', String(Math.min(slots, visible.length)));
-    // Keep every card reachable on narrow rows. Native scrolling clamps the last move at either end.
-    step = next.hidden ? 0 : visible[Math.min(4, slots)].offsetLeft - visible[0].offsetLeft;
-    updateArrows();
-  }
-  previous.onclick = () => strip.scrollBy({ left: -step });
-  next.onclick = () => strip.scrollBy({ left: step });
-  strip.onscroll = updateArrows;
-  if (cards.length > 1) {
-    const observer = new ResizeObserver(fit);
-    observer.observe(row);
-    dialog.addEventListener('close', () => observer.disconnect(), { once: true });
-  }
-  return (query: string) => {
-    // Stop any in-flight slide before hiding its target, or the browser may
-    // snap back to that card when the filter is cleared.
-    strip.scrollTo({ left: 0, behavior: 'instant' });
-    visible = cards.filter(card => {
-      const title = card.querySelector('strong')!.textContent!;
-      card.hidden = !searchText(title).includes(query);
-      return !card.hidden;
-    });
-    section.hidden = visible.length === 0;
-    fit();
-    if (!section.hidden) strip.scrollTo({ left: 0, behavior: 'instant' });
-  };
-}
-
 export function openExamples(insert: (name: string) => void) {
   const search = $<HTMLInputElement>('#example-search');
   search.value = '';
+  const groups = domains.map(domain => ({
+    domain, names: Object.keys(config.examples).filter(name => config.examples[name].domain === domain),
+  })).filter(group => group.names.length);
   modal(t('editor.example.title'), `<div id="examples">
-    ${domains.map(section).join('')}
-    <p role="status" hidden data-i18n="editor.example.noResults">${t('editor.example.noResults')}</p>
+    <div id="example-tabs" role="tablist" aria-label="${t('editor.example.domains')}"
+         data-i18n-aria-label="editor.example.domains">
+      ${groups.map(({ domain }) => `
+        <button type="button" role="tab" id="example-tab-${domain}" data-domain="${domain}"
+                aria-controls="examples-${domain}">${domainLabel(domain)}</button>`).join('')}
+    </div>
+    <div id="example-panels">
+      ${groups.map(({ domain, names }) => `
+        <section id="examples-${domain}" class="${domain}-examples">
+          <h3 id="heading-${domain}">${domainLabel(domain)}</h3>
+          <div class="example-grid">${names.map(thumbnail).join('')}</div>
+        </section>`).join('')}
+      <p role="status" hidden data-i18n="editor.example.noResults">${t('editor.example.noResults')}</p>
+    </div>
   </div>`);
-  const gallery = $('#examples');
-  const empty = gallery.querySelector<HTMLElement>('[role=status]')!;
-  const filters = [...gallery.querySelectorAll<HTMLElement>('section')].map(setupRow);
+
+  const tablist = $('#example-tabs');
+  const panels = $('#example-panels');
+  const empty = panels.querySelector<HTMLElement>('[role=status]')!;
+  const tabs = groups.map(({ domain }) => {
+    const tab = $<HTMLButtonElement>('#example-tab-' + domain);
+    const section = $('#examples-' + domain);
+    const heading = section.querySelector('h3')!;
+    const cards = [...section.querySelectorAll<HTMLButtonElement>('[data-example]')];
+    return { tab, section, heading, cards };
+  });
+  let selected = 0;
+
   function filterExamples() {
     const query = searchText(search.value.trim());
-    for (const filter of filters) filter(query);
-    empty.hidden = !!gallery.querySelector('section:not([hidden])');
-    dialog.scrollTop = 0;
+    // A title search spans domains. Reuse the cards, labelling each group
+    // with its own heading until the user returns to the selected tab.
+    tablist.hidden = !!query;
+    for (const [index, { tab, section, heading, cards }] of tabs.entries()) {
+      const active = index === selected;
+      tab.tabIndex = active ? 0 : -1;
+      tab.setAttribute('aria-selected', String(active));
+      heading.hidden = !query;
+      section.setAttribute('role', query ? 'region' : 'tabpanel');
+      section.setAttribute('aria-labelledby', query ? heading.id : tab.id);
+      for (const card of cards) {
+        card.hidden = !!query && !searchText(card.title).includes(query);
+      }
+      section.hidden = query ? cards.every(card => card.hidden) : !active;
+    }
+    empty.hidden = tabs.some(({ section }) => !section.hidden);
+    panels.scrollTop = 0;
+  }
+
+  function select(index: number) {
+    selected = index;
+    filterExamples();
+    tabs[index].tab.focus();
+  }
+
+  for (const [index, { tab, cards }] of tabs.entries()) {
+    tab.onclick = () => select(index);
+    tab.onkeydown = event => {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      let next: number;
+      switch (event.key) {
+        case 'ArrowRight': next = (index + 1) % tabs.length; break;
+        case 'ArrowLeft': next = (index + tabs.length - 1) % tabs.length; break;
+        case 'Home': next = 0; break;
+        case 'End': next = tabs.length - 1; break;
+        default: return;
+      }
+      event.preventDefault();
+      select(next);
+    };
+    for (const card of cards) {
+      card.onclick = () => {
+        dialog.close();
+        insert(card.dataset.example!);
+      };
+    }
   }
   filterExamples();
   search.addEventListener('input', filterExamples);
@@ -135,10 +140,4 @@ export function openExamples(insert: (name: string) => void) {
     search.removeEventListener('input', filterExamples);
     unsubscribe();
   }, { once: true });
-  for (const card of gallery.querySelectorAll<HTMLButtonElement>('[data-example]')) {
-    card.onclick = () => {
-      dialog.close();
-      insert(card.dataset.example!);
-    };
-  }
 }

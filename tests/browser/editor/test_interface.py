@@ -287,6 +287,7 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
     expect(children("Analog").locator(":scope > .tile")).to_have_count(0)
     expect(category("Circuits")).to_contain_text("回路")
     for group, label, kind, name in [
+        ("SemiconductorsAndConverters", "半導体とコンバータ", "DCDCConverter", "DC-DCコンバータ"),
         ("SemiconductorsAndConverters", "半導体とコンバータ", "Diode", "ダイオード"),
         ("SemiconductorsAndConverters", "半導体とコンバータ", "DiodeWithHeat", "熱出力ダイオード"),
         ("SemiconductorsAndConverters", "半導体とコンバータ", "ZenerDiode", "ツェナーダイオード"),
@@ -321,11 +322,11 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
     page.fill("#search", "")
     expect(category("Sources")).to_have_attribute("aria-expanded", "false")
     category("Sources").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(36)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(37)
     category("Analog").click()
     category("Sensors").click()
     expect(page.locator("#blocks .tile:visible")).to_have_text([
-        "ダイオード", "熱出力ダイオード", "ツェナーダイオード", "熱出力ツェナーダイオード", "MOSFET", "熱出力MOSFET",
+        "DC-DCコンバータ", "ダイオード", "熱出力ダイオード", "ツェナーダイオード", "熱出力ツェナーダイオード", "MOSFET", "熱出力MOSFET",
         "PチャネルMOSFET", "NチャネルJFET", "PチャネルJFET", "IGBT", "熱出力IGBT", "サイリスタ", "熱出力サイリスタ", "DCモータ", "ステッピング モーター"])
     category("SemiconductorsAndConverters").click()
     expect(page.locator("#blocks .tile:visible")).to_have_text(["DCモータ", "ステッピング モーター"])
@@ -335,14 +336,14 @@ def test_library_tree_groups_components_and_restores_collapsed_branches(page):
     category("SemiconductorsAndConverters").click()
     category("Sensors").click()
     category("Analog").click()
-    expect(page.locator("#blocks .tile:visible")).to_have_count(36)
+    expect(page.locator("#blocks .tile:visible")).to_have_count(37)
     page.fill("#search", "withHeat")
     expect(page.locator("#blocks .tile:visible")).to_have_text(
         ["熱出力抵抗", "熱出力ダイオード", "熱出力ツェナーダイオード", "熱出力MOSFET", "熱出力IGBT", "熱出力サイリスタ"])
 
 
 def test_three_phase_library_groups_and_search(page):
-    expect(page.locator("#electric .count")).to_have_text("36")
+    expect(page.locator("#electric .count")).to_have_text("37")
     expect(page.locator("#three-phase")).to_contain_text("三相交流")
     expect(page.locator("#three-phase .count")).to_have_text("12")
     tree = page.locator("#three-phase-blocks")
@@ -388,7 +389,7 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
         ["グラウンド", "抵抗", "キャパシタ", "インダクタ", "非線形インダクタ", "送電路", "変圧器",
          "非線形変圧器", "熱出力抵抗", "理想ダイオード", "理想スイッチ",
          "理想オペアンプ", "直流電圧源", "交流電圧源", "パルス生成器", "三角波生成器", "直流電流源", "交流電流源", "電池セル",
-         "コンパレータ", "ダイオード", "熱出力ダイオード", "ツェナーダイオード", "熱出力ツェナーダイオード",
+         "コンパレータ", "DC-DCコンバータ", "ダイオード", "熱出力ダイオード", "ツェナーダイオード", "熱出力ツェナーダイオード",
          "MOSFET", "熱出力MOSFET", "PチャネルMOSFET", "NチャネルJFET", "PチャネルJFET",
          "IGBT", "熱出力IGBT", "サイリスタ", "熱出力サイリスタ",
          "DCモータ", "ステッピング モーター", "電気センサ"])
@@ -404,7 +405,7 @@ def test_editor_language_preserves_edits_and_localizes_messages(page):
         ["Ground", "Resistor", "Capacitor", "Inductor", "Nonlinear Inductor", "Transmission Line", "Transformer",
          "Nonlinear Transformer", "ResistorwithHeat", "Ideal Diode", "Ideal Switch",
          "Ideal Op Amp", "DC Voltage Source", "AC Voltage Source", "Pulse Generator", "Triangle Generator", "DC Current Source",
-         "AC Current Source", "Battery Cell", "Comparator", "Diode", "DiodewithHeat", "Zener Diode", "Zener DiodewithHeat",
+         "AC Current Source", "Battery Cell", "Comparator", "DC-DC Converter", "Diode", "DiodewithHeat", "Zener Diode", "Zener DiodewithHeat",
          "MOSFET", "MOSFETwithHeat", "P-Channel MOSFET", "N-Channel JFET", "P-Channel JFET",
          "IGBT", "IGBTwithHeat", "Thyristor", "ThyristorwithHeat",
          "DC Motor", "Stepper Motor", "Electrical Sensor"])

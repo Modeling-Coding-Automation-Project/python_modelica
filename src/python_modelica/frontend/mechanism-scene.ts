@@ -7,6 +7,7 @@ interface Part {
   name: string;
   position: Vec;
   quaternion: Quaternion;
+  velocity?: Vec; // world velocity of the frame origin in m/s
 }
 
 export interface Body extends Part {
@@ -81,8 +82,8 @@ export async function fetchMesh(url: string, signal: AbortSignal) {
 
 export interface Joint extends Part { type: string }
 export interface Source extends Part {
-  type: 'WorldForce' | 'WorldTorque';
-  vector: Vec; // world components, independent of the orientation of frame_b
+  type: 'WorldForce' | 'WorldTorque' | 'FixedWingForce' | 'JetForce' | 'IntakeDrag';
+  vector: Vec; // world components at the origin of frame_b
 }
 export type MarkerPose = (Joint | Source) & { axes: Basis };
 
@@ -97,7 +98,8 @@ export interface Scene {
   jointFrames?: number[][]; // frame_b poses on the same time grid
   sources?: Source[];
   sourceFrames?: number[][];
-  sourceVectors?: number[][]; // XYZ samples for controlled sources, empty for constants
+  sourceVectors?: number[][]; // XYZ samples of varying loads, empty for constants
+  velocities?: number[][]; // XYZ samples for bodies, joints, then sources
   proxies?: ContactProxy[];
 }
 
@@ -147,27 +149,36 @@ function interval(time: number[], seconds: number) {
   return { low, high, weight };
 }
 
-function samplePoses<T extends Part>(parts: T[], frames: number[][], sample: ReturnType<typeof interval>) {
+function samplePoses<T extends Part>(parts: T[], frames: number[][], sample: ReturnType<typeof interval>,
+                                    velocities?: number[][], offset = 0) {
   const { low, high, weight } = sample;
+  const vector = (values: number[], stride: number) => [0, 1, 2].map(j => {
+    const from = values[stride * low + j];
+    return from + (values[stride * high + j] - from) * weight;
+  }) as Vec;
   return parts.map((part, index) => {
-    let { position, quaternion } = part;
+    let { position, quaternion, velocity } = part;
     if (high >= 0) {
       const series = frames[index];
       const a = 7 * low, b = 7 * high;
-      position = [0, 1, 2].map(j => series[a+j] + (series[b+j] - series[a+j]) * weight) as Vec;
+      position = vector(series, 7);
       quaternion = interpolate(series.slice(a + 3, a + 7), series.slice(b + 3, b + 7), weight);
+      const speeds = velocities?.[offset + index];
+      if (speeds?.length) velocity = vector(speeds, 3);
     }
     const norm = Math.hypot(...quaternion);
     quaternion = quaternion.map(value => value / norm) as Quaternion;
-    return { ...part, position, quaternion, axes: rotation(quaternion) };
+    return { ...part, position, quaternion, velocity, axes: rotation(quaternion) };
   });
 }
 
 export function markerPoses(scene: Scene, seconds: number): MarkerPose[] {
   const sample = interval(scene.time, seconds);
-  const joints = samplePoses(scene.joints ?? [], scene.jointFrames ?? [], sample);
-  const sources = samplePoses(scene.sources ?? [], scene.sourceFrames ?? [], sample);
-  // The controller holds each command until the next sample, even during motion.
+  const offset = scene.bodies.length;
+  const joints = samplePoses(scene.joints ?? [], scene.jointFrames ?? [], sample, scene.velocities, offset);
+  const sources = samplePoses(scene.sources ?? [], scene.sourceFrames ?? [], sample, scene.velocities,
+                             offset + joints.length);
+  // Hold each sampled force or torque until the next sample, including commands.
   sources.forEach((source, i) => {
     const values = scene.sourceVectors?.[i];
     const start = 3 * sample.low;
@@ -176,8 +187,8 @@ export function markerPoses(scene: Scene, seconds: number): MarkerPose[] {
   return [...joints, ...sources];
 }
 
-export function poses({ bodies, time, frames }: Scene, seconds: number): Pose[] {
-  return samplePoses(bodies, frames, interval(time, seconds)).map(body => {
+export function poses({ bodies, time, frames, velocities }: Scene, seconds: number): Pose[] {
+  return samplePoses(bodies, frames, interval(time, seconds), velocities).map(body => {
     const center = body.axes.reduce((point, axis, i) =>
       add(point, axis, body.centerOffset?.[i] ?? body.size[i] / 2), body.position);
     return { ...body, center };
@@ -256,6 +267,8 @@ export interface CameraView {
   distance: number;
   yaw: number;
   pitch: number;
+  followPosition?: { name: string; offset: Vec };
+  navball?: boolean;
 }
 
 export class Camera {
@@ -263,6 +276,8 @@ export class Camera {
   distance = 5;
   yaw = 0.96;
   pitch = -0.45;
+  following?: { name: string; anchor: Vec };
+  navball?: boolean;
   aspect = 1;
   readonly tangent = Math.tan(Math.PI / 8); // 45° vertical field of view
 
@@ -276,13 +291,19 @@ export class Camera {
   set eye(position: Vec) { this.target = add(position, this.basis[2], this.distance); }
 
   get view(): CameraView {
-    const { target, distance, yaw, pitch } = this;
-    return { target, distance, yaw, pitch };
+    const { target, distance, yaw, pitch, following } = this;
+    // Include all navigation since the last playback sample, even while paused.
+    const followPosition = following && { name: following.name, offset: add(this.eye, following.anchor, -1) };
+    return { target, distance, yaw, pitch, followPosition, navball: this.navball };
   }
 
   restore(scene: Scene) {
     // Keep the current viewport aspect ratio, even on a different display.
-    Object.assign(this, scene.camera ?? new Camera().view);
+    const { followPosition, navball, ...view } = scene.camera ?? new Camera().view;
+    Object.assign(this, view);
+    this.navball = navball;
+    // Recover the anchor at save time so the first sample follows it back to t=0.
+    this.following = followPosition && { name: followPosition.name, anchor: add(this.eye, followPosition.offset, -1) };
     if (!scene.camera) this.fit(scene);
   }
 

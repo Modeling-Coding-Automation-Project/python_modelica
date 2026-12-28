@@ -1,4 +1,4 @@
-"""Continuous and sampled transmission between 1D flanges and 3D joints."""
+"""Continuous and sampled coupling of mechanical and gas networks to a 3D mechanism."""
 
 from bisect import bisect_left
 from copy import copy
@@ -6,13 +6,14 @@ from copy import copy
 import numpy as np
 
 from ..i18n import tr
+from .brakes import advance_braked
 from .contact import step_limit
 from .pulse import advance_pulsed
 from .simulator import INTEGRATORS
 
 
 class CoupledMotion:
-    """The 1D side owns each interface's relative displacement and speed."""
+    """Synchronize joint motion and gas inputs at every solver stage."""
 
     separate = False
 
@@ -30,15 +31,19 @@ class CoupledMotion:
         # directly from the current trial stage, even for prescribed speeds.
         keep = np.ones(len(system.state.y), dtype=bool)
         keep[self.q] = False
-        keep[system.state.split + np.array(self.u)] = False
+        keep[system.state.split + np.array(self.u, dtype=int)] = False
         self.keep = keep
+
+    def _table(self, simulator, time, state):
+        table, self.system.gas_inputs = simulator._spatial_inputs(time, state, len(self.names))
+        return table
 
     def loads(self, simulator):
         commands = {key: getattr(simulator, key) for key in simulator._loads}
-        return {node: f.load(commands) for node, f in self.system.frames.items() if f.sources}
+        return self.system.loads(commands)
 
     def _assemble(self, simulator, time, state, motion):
-        table = simulator._interface_data(time, state).reshape(len(self.names), -1)
+        table = self._table(simulator, time, state)
         motion[self.q] = table[:, 0]
         motion[self.system.state.split:][self.u] = table[:, 1]
         return table[:, 2], table[:, 3:]
@@ -50,6 +55,12 @@ class CoupledMotion:
         # and apply B.T F to the bodies. The unit inertia cancels exactly.
         system, B = self.system, self.mapping
         mass, rhs, jac, target = system.dynamics(motion, loads, dt)
+        if not self.names:
+            # Pure gas-to-body coupling introduces no 1D transfer unknowns.
+            solution = system._solve(mass, rhs, jac, target, reactions=True)
+            if measure:
+                self.reactions = solution[system.n:]
+            return solution[:system.n], effort
         identity = np.eye(len(effort))
         if system.cpp is None:
             upper, lower, forces = B.T @ response, identity - response, rhs + B.T @ effort
@@ -82,7 +93,9 @@ class CoupledMotion:
         speeds = motion[self.system.state.split:]
         previous = speeds[self.u]
         terms = self._assemble(simulator, time, state, motion)
-        if self.system.cuts and not np.allclose(previous, speeds[self.u], rtol=1e-12, atol=1e-13):
+        self.projected = bool(self.system.cuts) and not np.allclose(previous, speeds[self.u],
+                                                                   rtol=1e-12, atol=1e-13)
+        if self.projected:
             self.system._project(motion)
             self.system._observe_cuts(motion, 0.)
         self.acceleration, simulator._transfer = self._solve(
@@ -128,8 +141,12 @@ class CoupledMotion:
                     stop = min(t + limit, end)
                     if not stop > t:
                         raise ValueError(tr("server.nonfiniteResult"))
-                state = (advance_pulsed(integrate, rate, t, state, stop, pulses) if pulses
-                         else integrate(rate, t, state, stop))
+                if simulator.brake_coordinates:
+                    group = indices if simulator.rate_groups else None
+                    state = advance_braked(integrate, rate, t, state, stop, pulses, simulator, group)
+                else:
+                    state = (advance_pulsed(integrate, rate, t, state, stop, pulses) if pulses
+                             else integrate(rate, t, state, stop))
                 if not np.isfinite(state).all():
                     raise ValueError(tr("server.nonfiniteResult"))
                 motion[self.keep] = state[n:]
@@ -153,7 +170,7 @@ class SampledMotion(CoupledMotion):
 
     def __init__(self, system, names, drives, simulator, table):
         super().__init__(system, names)
-        self.separate = len(drives) == len(names)
+        self.separate = not system.gas_mounts and len(drives) == len(names)
         self.drives = {i: drives[name] for i, name in enumerate(names) if name in drives}
         # A row with unit response prescribes velocity; applying an independent
         # force to it as well would overconstrain the joint.
@@ -219,11 +236,11 @@ class SampledMotion(CoupledMotion):
     def sample_inputs(self, simulator):
         """Sample only the fast side, leaving the last accepted 3D state intact."""
         state = [getattr(simulator, key) for key in simulator.state_names]
-        table = simulator._interface_data(simulator.time, state).reshape(len(self.names), -1)
+        table = self._table(simulator, simulator.time, state)
         self._sample_drives(table)
 
     def _assemble(self, simulator, time, state, motion):
-        table = simulator._interface_data(time, state).reshape(len(self.names), -1)
+        table = self._table(simulator, time, state)
         drive = self._sample_drives(table) if time == simulator.time else self._drive(self.inverse, table[:, 2])
         motion[self.q] = table[:, 0]
         motion[self.system.state.split:][self.u] = table[:, 1]
@@ -312,7 +329,7 @@ class SampledMotion(CoupledMotion):
         if not self.free:
             return
         state = np.array([getattr(simulator, key) for key in simulator.state_names])
-        table = simulator._interface_data(end, state).reshape(len(self.names), -1)
+        table = self._table(simulator, end, state)
         motion = self.system.state.y
         actual = np.column_stack((motion[self.q], motion[self.system.state.split:][self.u]))
         state += self.feedback @ (actual - table[:, :2])[self.free].ravel()

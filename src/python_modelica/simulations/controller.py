@@ -9,9 +9,9 @@ import numpy as np
 
 from ..blocks import liquid, magnetics
 from ..blocks.electrical import (
-    HARD_STOPS, ZENER_LIMIT_KEYS, controller_body, electrical_model, physical_blocks, python_paths, validate_parameter,
-    validate_comparator_voltages, validate_gate_voltages, validate_stop_bounds, validate_voltage_limits,
-    validate_zener, write_parameter,
+    HARD_STOPS, ZENER_LIMIT_KEYS, block_parameters, controller_body, electrical_model, physical_blocks, python_paths,
+    validate_clutch, validate_comparator_voltages, validate_dc_losses, validate_gate_voltages, validate_parameter,
+    validate_stop_bounds, validate_voltage_limits, validate_zener, write_parameter,
 )
 from ..i18n import tr
 from .pulse import PulsePattern
@@ -41,10 +41,13 @@ def controller_spec(diagram: dict) -> ControllerSpec | None:
             for key in keys:
                 paths[f"{name}_{key}"] = f"{path}.{key}"
         reads.extend(f"{name}_{key}" for key in signals.get("read", []))
-        for key in signals.get("write", []):
+        if not signals.get("write"):
+            continue
+        parameters = block_parameters(block)
+        for key in signals["write"]:
             writes.append(f"{name}_{key}")
             parameter = write_parameter(kind, key)
-            defaults.append(float(block["parameters"][parameter]))
+            defaults.append(float(parameters[parameter]))
             targets.append((kind, name, parameter))
     if not reads and not writes:
         return None
@@ -74,12 +77,14 @@ class ControllerRuntime:
         self.write_names = tuple(f"{name}_{key}" for _, name, key in targets)
         self._stop_bounds = {name for kind, name, key in targets
                              if kind in HARD_STOPS and key in ("lower", "upper")}
+        self._clutches = {name for kind, name, _ in targets if kind == "FrictionClutch"}
         self._liquid_bounds = {(kind, name) for kind, name, key in targets
                                if key in liquid.BOUNDS.get(kind, ())}
         self._triangles = {name for kind, name, key in targets
                            if kind == "TriangleGenerator" and key in ("Vmin", "Vmax")}
         self._comparators = {name for kind, name, key in targets
                              if kind == "Comparator" and key in ("Vns", "Vref", "Vps")}
+        self._dc_converters = {name for kind, name, key in targets if kind == "DCDCConverter" and key != "Vout"}
         self._thyristors = {name for kind, name, key in targets
                             if electrical_model(kind) == "Thyristor" and key in ("vRef", "VGT")}
         self._zeners = {name for kind, name, key in targets
@@ -99,6 +104,7 @@ class ControllerRuntime:
 
     def apply(self, simulator, index) -> bool:
         """Validate all writes before changing any parameter. Report whether outputs need updating."""
+        self.changed = ()
         if index % self._stride or (self._partial and index == simulator.step_count):
             # Between control ticks only the carrier advances. No reads or step() calls.
             if not self._patterns:
@@ -133,6 +139,9 @@ class ControllerRuntime:
             lower, upper = f"{name}_lower", f"{name}_upper"
             validate_stop_bounds(name, updates.get(lower, getattr(simulator, lower)),
                                  updates.get(upper, getattr(simulator, upper)))
+        for name in self._clutches:
+            members = (f"{name}_{key}" for key in ("tK", "tP", "tM", "unidirectional"))
+            validate_clutch(name, *(updates.get(k, getattr(simulator, k)) for k in members))
         for kind, name in self._liquid_bounds:
             keys = (f"{name}_{key}" for key in liquid.BOUNDS[kind])
             liquid.validate_bounds(kind, name, *(updates.get(k, getattr(simulator, k)) for k in keys))
@@ -143,6 +152,9 @@ class ControllerRuntime:
         for name in self._comparators:
             voltages = (f"{name}_{key}" for key in ("Vns", "Vref", "Vps"))
             validate_comparator_voltages(name, *(updates.get(k, getattr(simulator, k)) for k in voltages))
+        for name in self._dc_converters:
+            keys = (f"{name}_{key}" for key in ("ratedPower", "efficiency", "fixedLoss"))
+            validate_dc_losses(name, *(updates.get(k, getattr(simulator, k)) for k in keys))
         for name in self._zeners:
             members = (f"{name}_{key}" for key in ZENER_LIMIT_KEYS)
             validate_zener(name, *(updates.get(k, getattr(simulator, k)) for k in members))
@@ -164,4 +176,5 @@ class ControllerRuntime:
             raise ValueError(tr("server.controllerSingular", name=name, field=key))
         for member, value in updates.items():
             setattr(simulator, member, value)
+        self.changed = tuple(updates)
         return bool(updates)

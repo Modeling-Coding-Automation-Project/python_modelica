@@ -79,6 +79,91 @@ def test_controller_signals_save_as_and_run(page, server):
         np.testing.assert_allclose(result["V1_v"], [10, 10, 3, 3])
 
 
+def test_dc_dc_converter_ports_controller_and_waveforms(page, server, place):
+    page.fill("[data-setting=end_time]", "0.002")
+    supply = place("ConstantVoltage", 90, 310, rotate=True)
+    page.fill("[data-param=V]", "375")
+    load = place("Resistor", 520, 310, rotate=True)
+    page.fill("[data-param=R]", "0.192")
+    ground1 = place("Ground", 90, 490)
+    ground2 = place("Ground", 520, 490)
+    mass = place("ThermalMass", 500, 100)
+    page.fill("#search", "DC-DC Converter")
+    tile = page.locator("#blocks .tile:visible")
+    expect(tile).to_have_text("DC-DCコンバータ")
+    expect(tile.locator(".preview .pin")).to_have_count(5)
+    converter = place("DCDCConverter", 300, 310)
+    expect(converter.locator(".block-name")).to_have_text("DCDC1")
+    expect(converter.locator(".block-value")).to_have_text("12 V")
+    expect(converter.locator(".heat-lead")).to_have_count(1)
+    for key, offset in [("p1", "-60 -60"), ("n1", "-60 60"), ("p2", "60 -60"), ("n2", "60 60")]:
+        pin = converter.locator(f"[data-pin={key}][data-domain=electrical]")
+        expect(pin).to_have_attribute("transform", f"translate({offset})")
+        expect(pin.locator(".pin-label")).to_have_text(key)
+    heat = converter.locator("[data-pin=heatPort][data-domain=thermal]")
+    expect(heat).to_have_attribute("transform", "translate(0 -60)")
+    expect(page.locator("#inspector")).to_contain_text("固定損失")
+    expect(page.locator("[data-param=delaySteps], [data-param=tau]")).to_have_count(0)
+    for key, unit in [("v1", "V"), ("i1", "A"), ("v2", "V"), ("i2", "A"), ("T", "K"), ("Q_flow", "W")]:
+        expect(page.locator(f"[data-initial={key}] + span")).to_have_text(unit)
+        expect(page.locator(f"[data-read={key}]")).to_have_count(1)
+        expect(page.locator(f"[data-write={key}]")).to_have_count(0)
+    for key in ("Vout", "ratedPower", "efficiency", "fixedLoss"):
+        expect(page.locator(f"[data-write={key}]")).to_have_count(1)
+    efficiency = page.locator("[data-param=efficiency]")
+    efficiency.fill("0")
+    efficiency.press("Enter")
+    expect(efficiency).to_have_attribute("data-error", "editor.invalid.positive")
+    efficiency.press("Escape")
+    efficiency.fill("1")
+    efficiency.press("Enter")
+    expect(efficiency).to_have_attribute("data-error", "editor.invalid.dcRatedLoss")
+    efficiency.press("Escape")
+    page.fill("[data-param=Vout]", "24")
+    page.check("[data-write=Vout]")
+    page.check("[data-read=Q_flow]")
+    expect(converter.locator(".block-value")).to_have_text("24 V")
+    expect(converter.locator(".controller-port.read text")).to_have_text("Q_flow")
+    expect(converter.locator(".controller-port.write text")).to_have_text("Vout")
+    heat.drag_to(mass.locator("[data-pin=p]"))
+    wire = page.locator("#drawing .wire[data-domain=thermal] .hit")
+    converter.locator(".block-name").click()
+    # The heat lead is perpendicular to the corner leads, including after rotation.
+    for axis in (0, 1, 0, 1):
+        start, bend = wire.get_attribute("points").split()[:2]
+        assert start.split(",")[axis] == bend.split(",")[axis]
+        page.keyboard.press("r")
+    for pin, block, target in [
+        ("p1", supply, "p"), ("n1", supply, "n"), ("n1", ground1, "p"),
+        ("p2", load, "p"), ("n2", load, "n"), ("n2", ground2, "p"),
+    ]:
+        converter.locator(f"[data-pin={pin}]").drag_to(block.locator(f"[data-pin={target}]"))
+    page.click("#run")
+    page.fill("#dirname", "dc_dc_converter")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / "dc_dc_converter/result.npz", allow_pickle=False) as result:
+        # At rated output, 3000 W delivered to the load requires 3750 W from the source.
+        np.testing.assert_allclose(result["DCDC1_i1"], 10)
+        np.testing.assert_allclose(result["DCDC1_i2"], -125)
+        np.testing.assert_allclose(result["DCDC1_Q_flow"], 750)
+        np.testing.assert_allclose(result["DCDC1_T"], result["Mass1_T"])
+        assert result["Mass1_T"][-1] - result["Mass1_T"][0] == pytest.approx(1.5)
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    signals = viewer.locator('#list [data-block="DCDC1"] .signal:visible small')
+    filter_quantity(viewer, "v")
+    expect(signals).to_have_text(["入力電圧 [V]", "出力電圧 [V]"])
+    filter_quantity(viewer, "i")
+    expect(signals).to_have_text(["入力電流 [A]", "出力電流 [A]"])
+    viewer.close()
+    converter.locator(".block-name").click()
+    switch_language(page, "en")
+    expect(page.locator("#inspector")).to_contain_text("Rated efficiency")
+    expect(page.locator(".controller-io")).to_contain_text("Output current")
+
+
 def test_transformer_windings_center_tap_and_waveforms(page, server, place):
     page.fill("[data-setting=end_time]", "0.002")
     supply = place("ConstantVoltage", 110, 260, rotate=True)
@@ -429,6 +514,8 @@ def test_split_frame_leads_follow_rotation_and_flip(page):
             ['TranslationalMultibodyInterface', ['p', 'frame_b'], ['n', 'frame_a']],
             ['RotationalMultibodyInterface', ['p', 'frame_b'], ['n', 'frame_a']],
             ['PropellerForce', ['p', 'frame_b'], ['n', 'frame_a']],
+            ['JetForce', ['A', 'frame_b'], ['B', 'frame_a']],
+            ['IntakeDrag', ['A', 'frame_b'], ['B', 'frame_a']],
         ]) {
             for (const [rotation, dx, dy] of [[0, 0, 1], [90, -1, 0], [180, 0, -1], [270, 1, 0]]) {
                 for (const flipped of [false, true]) {

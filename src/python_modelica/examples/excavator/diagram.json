@@ -4509,7 +4509,7 @@
       "temperature": 293.15,
       "air_fraction": 0
     },
-    "simulation_mode": "numba"
+    "simulation_mode": "cpp"
   },
   "camera": {
     "target": [

@@ -142,8 +142,8 @@ def test_physical_log_matches_waveform_catalog_for_every_block():
         columns = physical_names([(kind, "", kind, SimpleNamespace(**params))])
         shown = []
         for signal in signals([{"name": kind, "type": kind, "parameters": params}]):
-            # Heat and enthalpy flows are through variables measured in watts.
-            if kind.endswith("Sensor"):
+            # Power losses are measured in watts, as are heat and enthalpy flows.
+            if kind.endswith("Sensor") or signal["quantity"] in ("lossPower", "power", "heatRate", "Hfuel"):
                 assert block["measurements"][signal["quantity"]] == signal["unit"]
             elif signal["unit"] == "W":
                 assert signal["quantity"] in {"Q_flow", "HA", "HB", "HAL", "HBL", "HAV", "HBV"}, kind
@@ -475,3 +475,56 @@ def test_validates_each_signal_only_when_requested(client, tmp_path, invalid):
     assert series(client, metadata.json, "load_R_i").status_code == 200
     response = series(client, metadata.json, "load_R_v")
     assert response.status_code == 400 and "result.npz" in response.json["error"]
+
+
+def test_waveform_settings_leave_model_and_logs_current(client, tmp_path):
+    store = results.ProjectStore(tmp_path / "work")
+    saved = store.create("", "views", circuit("R1"))
+    folder = store.root / "views"
+    np.savez(folder / "result.npz", time=[0., 1.], R1_i=[1., 2.], R1_v=[2., 4.])
+    signature = runner.project_signature(folder)
+    before = {file.name: file.stat().st_mtime_ns for file in folder.iterdir()}
+    metadata = client.get("/api/results/data?path=views").json
+    assert "waveforms" not in metadata and not metadata["stale"]
+
+    trace = dict(key="R1_i", label="電流", color="#cc2244", dash="dot", marker="circle")
+    selected = [dict(key="R1_i", traces=[trace])]
+    settings = dict(phasors=False, active=3, sheets=[dict(index=3, x="time", layout="stack", selected=selected)])
+    response = client.put("/api/results/waveforms", json=dict(path="views", waveforms=settings))
+    assert response.status_code == 204
+    assert store.load("views") == {**saved, "diagram": dict(saved["diagram"], waveforms=settings)}
+    assert before == {file.name: file.stat().st_mtime_ns for file in folder.iterdir()}
+    assert runner.project_signature(folder) == signature
+    assert client.get("/api/results/data?path=views").json == dict(metadata, waveforms=settings)
+    assert series(client, metadata, "R1_i").status_code == 200
+
+    # An older editor can still save or copy the project without losing the viewer's changes.
+    copied = store.create("", "copy", saved["diagram"], source_path="views")
+    assert copied["diagram"]["waveforms"] == settings and not (store.root / "copy/result.npz").exists()
+    updated = dict(settings, sheets=[dict(index=3, x="time", layout="side", selected=[])])
+    edited = store.save(**saved, waveforms=updated)
+    assert edited["revision"] == saved["revision"]
+    assert client.get("/api/results/data?path=views").json == dict(metadata, waveforms=updated)
+    assert store.save(**saved)["diagram"]["waveforms"] == updated
+    assert store.load("copy")["diagram"]["waveforms"] == settings
+
+
+def test_invalid_waveform_settings_do_not_change_file(client, tmp_path):
+    file = project(tmp_path / "work" / "waves") / "diagram.json"
+    before = file.read_bytes()
+    trace = dict(key="load_R_v", label="V", color=0, dash="solid", marker="")
+    signal = dict(key="load_R_v", traces=[trace])
+    sheet = dict(index=1, x="time", layout="individual", selected=[signal])
+    settings = dict(active=1, phasors=False, sheets=[sheet])
+    invalid = [None, [], dict(settings, active=2), dict(settings, phasors=1), dict(settings, sheets=[]),
+               dict(settings, sheets=[sheet, sheet]), dict(settings, extra=[])]
+    for change in (dict(index=True), dict(layout="unknown"), dict(x=None), dict(selected=[signal, signal]),
+                   dict(selected=[dict(signal, traces=[])]), dict(selected=[dict(signal, traces=[trace, trace])])):
+        invalid.append(dict(settings, sheets=[dict(sheet, **change)]))
+    for change in (dict(key=[]), dict(color=True), dict(color=8), dict(color="red"), dict(dash="none"),
+                   dict(marker={}), dict(label=1)):
+        bad_signal = dict(signal, traces=[dict(trace, **change)])
+        invalid.append(dict(settings, sheets=[dict(sheet, selected=[bad_signal])]))
+    for waveforms in invalid:
+        assert client.put("/api/results/waveforms", json=dict(path="waves", waveforms=waveforms)).status_code == 400
+    assert file.read_bytes() == before

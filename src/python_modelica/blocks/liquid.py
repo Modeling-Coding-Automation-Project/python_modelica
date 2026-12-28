@@ -9,7 +9,7 @@ FLANGES = {
                     "translational"),
     **dict.fromkeys(("FluidPower2MechRotConst", "ConstantDisplacementPump",
                      "PCLSPump", "PCLSPumpSignalControlled",
-                     "HydraulicMotor", "MechanicalPumpLosses"), "rotational"),
+                     "HydraulicMotor", "MechanicalPumpLosses", "HydraulicDiscBrake"), "rotational"),
 }
 _FOUR = ("P", "T", "A", "B")
 _SIX = ("P1", "T1", "P2", "T2", "A", "B")
@@ -88,6 +88,11 @@ def _specs():
         ("tauC", "N·m", .1, "nonnegative"), drag, ("wSmall", "rad/s", .1, "positive"))
 
     area = ("A_piston", "m²", .002, "positive")
+    yield "Brakes", "HydraulicDiscBrake", "Brake", a, (
+        area, ("mu", "", .4, "nonnegative"), ("staticFrictionRatio", "", 1.0, "atLeastOne"),
+        ("effectiveRadius", "m", .125, "positive"), ("wSmall", "rad/s", .5, "positive"),
+        ("V", "m³", 2e-5, "positive"), wall)
+
     dead = ("deadVolume", "m³", .0001, "positive")
     yield "Cylinders", "FluidPower2MechTrans", "Piston", a, (area, dead, wall)
     yield "Cylinders", "AirChamber", "Air", (), (
@@ -125,7 +130,8 @@ PORTS = {kind: ports for _, kind, _, ports, _ in _SPECS}
 # AirChamber and MechanicalPumpLosses only have mechanical terminals.
 BRIDGES = frozenset(kind for kind in FLANGES if PORTS[kind])
 _INITIAL = {
-    **dict.fromkeys(("VolumeClosed", "NJunction", "FluidPower2MechTrans", "Accumulator"), {"pA": 0}),
+    **dict.fromkeys(("VolumeClosed", "NJunction", "FluidPower2MechTrans", "Accumulator",
+                     "HydraulicDiscBrake"), {"pA": 0}),
     "DoubleActingCylinder": {"pA": 0, "pB": 0},
     "Line": {"pMid": 0},
     "VolumeOpen": {"volume": .1},

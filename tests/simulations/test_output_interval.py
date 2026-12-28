@@ -92,7 +92,7 @@ def test_pendulum_logging_cannot_change_feedback_or_motion(tmp_path, delay):
     arm = next(b for b in child["blocks"] if b["name"] == "Arm")
     arm["parameters"]["delaySteps"] = delay
     # Use every 1 ms base tick as the reference for both logging grids.
-    data["settings"].update(end_time=.021, output_interval=.001)
+    data["settings"].update(end_time=.021, output_interval=.001, simulation_mode="numba")
     load_model(tmp_path, data)
     folder = tmp_path / "project"
     reference = runner.run(folder)

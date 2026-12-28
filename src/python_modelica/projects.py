@@ -29,7 +29,7 @@ from .libraries import (
 from .meshes import example_mesh_paths, load_mesh, mesh_blocks, mesh_file, project_meshes, viewer_vertices
 from .simulations.controller import controller_spec
 from .simulations.progress import PROGRESS_ENV, RESULT_ENV, RunProgress
-from .validation import validate_camera
+from .validation import validate_camera, validate_waveforms
 
 _FILENAME = "diagram.json"
 _MODULE = "diagram_to_sympy_physical.py"
@@ -66,10 +66,28 @@ def _encode(diagram: dict) -> bytes:
 def _snapshot(path: str, diagram: dict, packed=None) -> dict:
     # Hash the stored graph. Per-instance IDs in the editor can differ after reopening.
     root, definitions = packed if packed is not None else split_diagram(diagram)
-    digest = hashlib.sha256(diagram_bytes(root, include_camera=False))
+    digest = hashlib.sha256(diagram_bytes(root, include_views=False))
     if definitions:
         digest.update(diagram_bytes(dict(sorted(definitions.items()))))
     return {"path": path, "diagram": diagram, "revision": digest.hexdigest()}
+
+
+def _view_settings(camera, waveforms, previous=None, example_navball=None):
+    """Live views override the last saved settings, even if the editor has an older copy."""
+    if previous:
+        if camera is None:
+            camera = previous.get("camera")
+        if waveforms is None:
+            waveforms = previous.get("waveforms")
+    views = {}
+    if camera is not None:
+        if example_navball is not None:
+            # Opening a flight example changes the instrument, preserving any live viewpoint.
+            camera = {**camera, "navball": example_navball}
+        views["camera"] = validate_camera(camera)
+    if waveforms is not None:
+        views["waveforms"] = validate_waveforms(waveforms)
+    return views
 
 
 def _load(folder: Path, path: str) -> dict:
@@ -253,11 +271,13 @@ class ProjectStore:
         return folder.relative_to(self.root).as_posix()
 
     def create(self, parent: str, name: str, diagram: dict, *, source_path: str | None = None,
-               camera: dict | None = None) -> dict:
+               camera: dict | None = None, waveforms: dict | None = None,
+               example_navball: bool | None = None) -> dict:
         _check_name(name)
         folder = self._destination(parent, name)
         diagram = validate_diagram(diagram)
         with self._lock:
+            source = {}
             source_folder = None
             asset_source = None
             if source_path is not None:
@@ -265,14 +285,11 @@ class ProjectStore:
                     raise ValueError(tr("server.chooseSource"))
                 source = self.load(source_path)["diagram"]
                 asset_source = self._directory(source_path)
-                if camera is None:
-                    camera = source.get("camera")
                 # A replacement example supplies its own program. Save As
                 # leaves any conflicting local edits in the original project.
                 if source.get("controller_code") == diagram.get("controller_code"):
                     source_folder = asset_source
-            if camera is not None:
-                diagram = {**diagram, "camera": validate_camera(camera)}
+            diagram = {**diagram, **_view_settings(camera, waveforms, source, example_navball)}
             folder.mkdir()
             try:
                 _write(folder, diagram, source_folder, asset_source=asset_source)
@@ -299,33 +316,38 @@ class ProjectStore:
                 return None
             return validate_subsystem(load_diagram(folder, library=name))
 
-    def save(self, path: str, diagram: dict, revision: str, *, camera: dict | None = None) -> dict:
+    def save(self, path: str, diagram: dict, revision: str, *, camera: dict | None = None,
+             waveforms: dict | None = None, example_navball: bool | None = None) -> dict:
         folder = self._directory(path)
         diagram = validate_diagram(diagram)
         # A viewer can save while the editor has unsaved model changes. Keep
         # the latest saved view unless the open viewer supplied a live one.
         with self._lock:
             previous = self._check_revision(folder, revision)
-            if camera is None:
-                camera = previous.get("camera")
-            if camera is not None:
-                diagram = {**diagram, "camera": validate_camera(camera)}
-            view_only = "camera" in diagram and _snapshot(path, diagram)["revision"] == revision
+            diagram = {**diagram, **_view_settings(camera, waveforms, previous, example_navball)}
+            has_views = "camera" in diagram or "waveforms" in diagram
+            view_only = has_views and _snapshot(path, diagram)["revision"] == revision
             _write(folder, diagram, view_only=view_only)
             return _snapshot(path, diagram)
 
     def save_camera(self, path: str, camera: dict) -> None:
-        """Merge a view into the latest saved diagram without rewriting model scripts."""
-        validate_camera(camera)
+        self.save_views(path, camera=validate_camera(camera))
+
+    def save_views(self, path: str, *, camera: dict | None = None, waveforms: dict | None = None) -> None:
+        """Merge viewer state in one atomic write without rewriting model scripts."""
+        views = _view_settings(camera, waveforms)
         if not path:
             raise ValueError(tr("server.chooseProject"))
         folder = self._directory(path)
         with self._lock:
             data, root, _ = read_diagrams(folder, max_bytes=MAX_DIAGRAM_BYTES)
             validate_diagram(data)
-            if root.get("camera") == camera:
+            if all(root.get(name) == value for name, value in views.items()):
                 return
-            raw = _encode({**root, "camera": camera})
+            if data is not root:
+                # Check the expanded size limit while preserving file-local IDs on disk.
+                _encode({**data, **views})
+            raw = _encode({**root, **views})
             with TemporaryDirectory(dir=folder) as staging:
                 stage = Path(staging)
                 _stage_diagram(stage, raw, folder / _FILENAME)
@@ -489,6 +511,14 @@ class DesktopProjectStore(ProjectStore):
                 continue
 
 
+def save_view(store: ProjectStore, bridge: EditorBridge | None, path: str, **submitted) -> None:
+    views = bridge.views(path, **submitted) if bridge else submitted
+    store.save_views(path, **views)
+    if bridge:
+        for name, value in views.items():
+            bridge.broadcast({"action": name, "path": path, name: value})
+
+
 def create_projects_blueprint(root: Path | ProjectStore, *,
                               bridge: EditorBridge | None = None) -> Blueprint:
     store = root if isinstance(root, ProjectStore) else ProjectStore(root)
@@ -573,13 +603,13 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
         if not isinstance(body, dict):
             raise ValueError(tr("server.projectBody"))
         path = body.get("sourcePath" if request.method == "POST" else "path")
-        view = bridge.cameras.latest("camera-request", path=path) if bridge and path else None
-        camera = view["camera"] if view else None
+        views = bridge.views(path, include_waveforms=not body.get("beforeRun")) if bridge else {}
+        views["example_navball"] = body.get("exampleNavball")
         if request.method == "POST":
             created = store.create(body.get("parent"), body.get("name"), body.get("diagram"),
-                                   source_path=path, camera=camera)
+                                   source_path=path, **views)
             return opened(created), 201
-        return opened(store.save(path, body.get("diagram"), body.get("revision"), camera=camera))
+        return opened(store.save(path, body.get("diagram"), body.get("revision"), **views))
 
     @api.get("/projects/progress")
     def progress():
@@ -601,7 +631,7 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
         path = body.get("path")
         output = store.run(path, body.get("revision"), body.get("runId"))
         if bridge is not None and "result" in output:
-            bridge.simulation_complete(path)
+            bridge.waveforms.simulation_complete(path)
         return output
 
     @api.errorhandler(SimulationError)

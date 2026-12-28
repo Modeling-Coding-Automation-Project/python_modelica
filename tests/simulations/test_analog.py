@@ -23,6 +23,75 @@ def simulate(tmp_path, diagram):
     return model, generated.variables
 
 
+def dc_supply(*, heated=False):
+    wires = [
+        ("V1.p", "R1.p"), ("R1.n", "DCDC1.p1"), ("V1.n", "DCDC1.n1"), ("V1.n", "GND1.p"),
+        ("DCDC1.p2", "I1.p"), ("DCDC1.n2", "I1.n"), ("I1.n", "GND2.p"),
+    ]
+    names = ["DCDC1", "V1", "R1", "I1", "GND1", "GND2"]
+    if heated:
+        names.append("Mass1")
+        wires.append(("DCDC1.heatPort", "Mass1.p"))
+    data = circuit(*names, wires=wires)
+    data["blocks"][1]["parameters"]["V"] = 375
+    data["blocks"][2]["parameters"]["R"] = 0
+    data["settings"]["end_time"] = .002
+    return data
+
+
+@pytest.mark.parametrize("current,loss", [(0, 1), (125, 188.25), (250, 750), (-250, 750)])
+def test_dc_converter_fixed_and_load_losses(tmp_path, current, loss):
+    data = dc_supply(heated=True)
+    data["blocks"][3]["parameters"]["I"] = current
+    data["blocks"][-1]["parameters"].update(m=1, c=400)
+    _, v = simulate(tmp_path, data)
+    assert_allclose(v["DCDC1_v2"], 12)
+    assert_allclose(v["DCDC1_i2"], -current)
+    assert_allclose(v["DCDC1_i1"], (12 * current + loss) / 375)
+    assert_allclose(v["DCDC1_Q_flow"], loss)
+    assert_allclose(v["Mass1_Q_flow"], loss)
+    assert_allclose(v["DCDC1_T"][-1], 293.15 + .002 * loss / 400)
+
+
+def test_dc_converter_regulates_through_input_resistance(tmp_path):
+    data = dc_supply()
+    # The two mathematical roots are 375 V and 25 V. Use the high-voltage
+    # branch that approaches the open-circuit voltage as the load vanishes.
+    data["blocks"][1]["parameters"]["V"] = 400
+    data["blocks"][2]["parameters"]["R"] = 2.5
+    data["blocks"][3]["parameters"]["I"] = 250
+    _, v = simulate(tmp_path, data)
+    assert_allclose(v["DCDC1_v1"], 375)
+    assert_allclose(v["DCDC1_i1"], 10)
+    assert_allclose(v["DCDC1_v2"], 12)
+    assert_allclose(v["DCDC1_T"], 293.15)
+
+
+@pytest.mark.parametrize("voltage,resistance", [(0, 0), (.99, 0), (-10, 0), (375, 10)])
+def test_dc_converter_rejects_insufficient_supply(tmp_path, voltage, resistance):
+    data = dc_supply()
+    data["blocks"][1]["parameters"]["V"] = voltage
+    data["blocks"][2]["parameters"]["R"] = resistance
+    data["blocks"][3]["parameters"]["I"] = 250
+    load_model(tmp_path, data)
+    with pytest.raises(ValueError, match="DC-DC"):
+        runner.run(tmp_path / "project")
+
+
+def test_dc_converter_controller_updates_ratings_together(tmp_path):
+    data = dc_supply()
+    data["blocks"][0]["controller"] = {"read": ["v2", "i2", "Q_flow"], "write": ["Vout", "efficiency", "fixedLoss"]}
+    data["controller_code"] = "DCDC1_Vout = 24\nDCDC1_efficiency = 1\nDCDC1_fixedLoss = 0"
+    load_model(tmp_path, data)
+    v = runner.run(tmp_path / "project").variables
+    assert_allclose(v["DCDC1_v2"], 24)
+    assert_allclose(v["DCDC1_Q_flow"], 0)
+    data["controller_code"] = "DCDC1_efficiency = 1"
+    load_model(tmp_path, data, "invalid")
+    with pytest.raises(ValueError, match="DCDC1"):
+        runner.run(tmp_path / "invalid")
+
+
 def test_transformer_steps_up_ac_with_open_center_tap(tmp_path):
     data = circuit("Tr1", "Vac1", "R1", "GND1", "GND2", wires=[
         ("Vac1.p", "Tr1.p1"), ("Vac1.n", "Tr1.n1"), ("Tr1.n1", "GND1.p"),

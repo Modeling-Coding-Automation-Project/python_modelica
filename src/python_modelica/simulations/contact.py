@@ -7,7 +7,7 @@ from math import hypot
 
 import numpy as np
 
-from ..blocks.multibody import SHAPES
+from ..blocks.multibody import RIGID_LINKS, SHAPES
 from ..i18n import tr
 from .acceleration import NUMBA_ENABLED, _kernel
 from .contact_geometry import Shape, _cylinder_face, _length, contact_points
@@ -45,7 +45,7 @@ def contact_shapes(parts):
             bodies[node].append(shape)
         elif kind == "Fixed":
             fixed.add(pins["frame_b"])
-        elif kind in ("FixedTranslation", "FixedRotation"):
+        elif kind in RIGID_LINKS:
             a, b = pins["frame_a"], pins["frame_b"]
             links[a].add(b)
             links[b].add(a)
@@ -137,8 +137,51 @@ def _cylinder_contact(half, pa, qa, la, wa, box, pb, qb, lb, wb,
     return minimum, load, friction, resultant
 
 
+def pack_contacts(contacts, cpp):
+    """Bind fixed geometry and coefficients to this simulator's C++ kernel."""
+    indices, blocks, columns = {}, [], []
+
+    def shape(item):
+        return indices.setdefault(item.node, len(indices)), item.kind, item.half
+
+    for contact in contacts:
+        parameters = tuple(contact.parameters[key] for key in ("k", "c", "mu", "v_small"))
+        pairs = [(shape(a), shape(b), sign) for a, b, sign in contact.pairs]
+        blocks.append((parameters, pairs))
+        columns.append(tuple(contact.name + "_" + key for key in ("gap", "fn", "ft", "fx", "fy", "fz")))
+    evaluate = cpp.prepare_contacts(blocks)
+    return (tuple(indices), columns, evaluate) if evaluate is not None else None
+
+
 def evaluate_contacts(contacts, poses, velocities, rhs, output=None, *, cpp=None, on_force=None):
     """Apply opposite world forces at each contact and report the resultant on A."""
+    batch = getattr(cpp, "contact_batch", None)
+    # Sensors need individual application points to translate each moment to
+    # their own connector. Preserve that path even when there is no RHS.
+    if batch is None or on_force is not None:
+        return _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_force)
+
+    nodes, columns, evaluate = batch
+    frames = []
+    for node in nodes:
+        p = poses[node]
+        frames.append((p.position, p.quaternion, p.linear, p.angular))
+
+    def fallback(i):
+        # Called before the next block so that neither projected forces nor
+        # observations change order when a solid moves beyond a face.
+        row = {} if output is not None else None
+        _evaluate_contacts((contacts[i],), poses, velocities, rhs, row, cpp, None)
+        if row is not None:
+            return tuple(row[key] for key in columns[i])
+
+    rows = evaluate(frames, velocities, rhs, output is not None, fallback)
+    if output is not None:
+        for keys, row in zip(columns, rows, strict=True):
+            output.update(zip(keys, row, strict=True))
+
+
+def _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_force):
     for contact in contacts:
         min_gap, normal_load = np.inf, 0.
         friction, resultant = np.zeros(3), np.zeros(3)

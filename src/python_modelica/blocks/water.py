@@ -5,7 +5,7 @@ from math import exp, log
 
 from ..i18n import tr
 
-# IAPWS-IF97 saturation samples (regions 4, 1 and 2), rounded in SI units.
+# Saturated liquid and vapour properties, rounded in SI units.
 # Columns: p [Pa], T [K], hf/hg [J/kg], vf/vg [m³/kg].
 _SATURATION = (
     (1000, 280.11963, 29298.25, 2513682.04, 0.00100014334, 129.183305),
