@@ -1,4 +1,12 @@
 {
+  "server.videoDependencies": {"ja": "MP4 動画の出力には imageio-ffmpeg と JPEG 対応の Pillow が必要です。インストール後にアプリを再起動してください。", "en": "MP4 export requires imageio-ffmpeg and Pillow with JPEG support. Install both packages and restart the application."},
+  "server.videoSettings": {"ja": "動画は最大 108,000 フレーム（30 fps で 1 時間）です。幅と高さは各 2～4,096 の偶数で、合計 8,847,360 画素以内にしてください。", "en": "A video can contain up to 108,000 frames (one hour at 30 fps). Use even dimensions from 2 to 4,096 and at most 8,847,360 pixels per frame."},
+  "server.videoFrame": {"ja": "指定した動画サイズと同じ大きさの JPEG 画像を送信してください。", "en": "Send a valid JPEG image matching the video dimensions."},
+  "server.videoOrder": {"ja": "動画のフレーム数または送信順序が正しくありません。", "en": "The video frame count or upload order is incorrect."},
+  "server.videoMissing": {"ja": "動画の出力処理が終了したか、タイムアウトしました。もう一度出力してください。", "en": "This video export has ended or timed out. Start the export again."},
+  "server.videoBusy": {"ja": "同時に出力できる動画は 2 本までです。ほかの出力が終わってから再度お試しください。", "en": "Two videos are already being exported. Try again after an export finishes."},
+  "server.videoTooLarge": {"ja": "動画が 2 GiB を超えました。出力時間を短くするか、解像度を下げてください。", "en": "The video exceeds 2 GiB. Export a shorter interval or reduce the resolution."},
+  "server.videoEncode": {"ja": "MP4 動画を作成できませんでした。FFmpeg と一時フォルダーの空き容量を確認してください。", "en": "Could not create the MP4 video. Check FFmpeg and the free space in the temporary folder."},
   "server.dcRatedLoss": {"ja": "{name} の固定損失は定格出力 × (1 / 定格効率 − 1) 以下にしてください。", "en": "Set fixed losses of {name} to at most rated power × (1 / rated efficiency − 1)."},
   "server.dcInput": {"ja": "DC-DCコンバータの入力電力が不足しているか、入力電圧が 1 V 未満です。電源と負荷を確認してください。", "en": "A DC-DC converter has insufficient input power or less than 1 V at its input. Check the source and load."},
   "server.gasNode": {"ja": "気体の各接続点にはリザーバ、チャンバー、燃焼室のいずれかを接続してください。直列の流路の間には気体チャンバーを接続できます。", "en": "Connect each gas junction to a reservoir, chamber or combustor. Add a gas chamber between series flow devices."},

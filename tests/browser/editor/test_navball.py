@@ -1,4 +1,4 @@
-"""The Navball instruments use the active frame, regardless of the camera target."""
+"""The Navball instruments use the active frame, including during camera tracking."""
 
 import numpy as np
 import pytest
@@ -76,7 +76,7 @@ def test_navball_selection_camera_and_language(page, server):
     expect(page.locator("#nav-direction-separation")).to_have_text("36.9°")
     page.click("#follow-position")
     page.click('.part-name[title="Body2"]')
-    expect(page.locator("#following strong")).to_have_text("Body1")
+    expect(page.locator("#following strong")).to_have_text("Body2")
     expect(page.locator("#nav-part")).to_have_text("Body2")
     expect(page.locator("#nav-speed")).to_have_text("2.00")
     expect(page.locator("#nav-attitude-roll")).to_have_text("90.0°")

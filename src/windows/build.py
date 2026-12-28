@@ -44,6 +44,8 @@ def install_packages(runtime: Path):
             shutil.rmtree(scripts)
     if not any((packages / "PySide6").rglob("QtWebEngineProcess.exe")):
         raise FileNotFoundError("QtWebEngineProcess.exe")
+    if not any((packages / "imageio_ffmpeg/binaries").glob("ffmpeg*.exe")):
+        raise FileNotFoundError("FFmpeg for MP4 export")
     if not (packages / "plotly/package_data/plotly.min.js").is_file():
         raise FileNotFoundError("plotly.min.js")
 

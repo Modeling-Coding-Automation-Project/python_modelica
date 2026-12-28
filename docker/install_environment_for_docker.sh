@@ -68,6 +68,8 @@ $PYTHON_PKG -m venv /opt/venv_python
 /opt/venv_python/bin/pip install \
     numpy \
     assimp_py==1.2.0 \
+    Pillow \
+    imageio-ffmpeg==0.6.0 \
     scipy \
     numba \
     control \

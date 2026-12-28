@@ -21,6 +21,7 @@ from .blocks.electrical import CATALOG, KEYWORDS, PORT, SUBSYSTEM, validate_diag
 from .i18n import COOKIE, DEFAULT, current_language, language, messages, tr
 from .libraries import load_diagram
 from .mechanism import create_mechanism_blueprint
+from .mechanism_video import create_video_blueprint
 from .projects import DesktopProjectStore, MAX_DIAGRAM_BYTES, ProjectStore, create_projects_blueprint
 from .simulations.cpp_build import library_warning
 from .simulations.results import create_results_blueprint
@@ -229,10 +230,11 @@ def create_mechanism_app(root: Path | ProjectStore = DEFAULT_ROOT, *, build: boo
         build_frontend()
     app = _local_app()
     app.register_blueprint(create_mechanism_blueprint(root, bridge))
+    app.register_blueprint(create_video_blueprint())
 
     @app.get("/")
     def mechanism():
-        return render_template("mechanism.html")
+        return render_template("mechanism.html", desktop=isinstance(root, DesktopProjectStore))
 
     return app
 

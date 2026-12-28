@@ -413,7 +413,14 @@ def test_follow_position_adds_part_motion_to_manual_camera_movement(page, server
     mode.click()
     assert _eye(_camera_view(page)) == pytest.approx([-4, 0, .5])
     page.locator('.part-name[title="Body2"]').click()
+    expect(page.locator("#following strong")).to_have_text("Body2")
+    # The stationary part now holds the camera still even as Body1 moves.
+    seek.fill("0.5")
+    assert _eye(_camera_view(page)) == pytest.approx([-4, 0, .5])
+    seek.fill("0.25")
+    page.locator('.part-name[title="Body1"]').click()
     expect(page.locator("#following strong")).to_have_text("Body1")
+    assert _eye(_camera_view(page)) == pytest.approx([-4, 0, .5])
 
     # Pan, zoom and orbit before seeking. A right drag still turns in place.
     pan = drag("middle")
@@ -449,7 +456,7 @@ def test_follow_position_adds_part_motion_to_manual_camera_movement(page, server
     assert y > before_y - 1
     assert moved["followPosition"]["offset"] == pytest.approx([x - 1.25, y + 1, z - 2.75])
 
-    # At t=0 restore the edited offset from Body1, even though Body2 was selected.
+    # At t=0 restore the edited offset from the reselected Body1.
     page.reload()
     expect(seek).to_be_enabled()
     expect(mode).to_have_attribute("aria-pressed", "true")
@@ -460,6 +467,41 @@ def test_follow_position_adds_part_motion_to_manual_camera_movement(page, server
     mode.click()
     page.click("#stop")
     assert _eye(_camera_view(page)) == pytest.approx([x, y, z])
+
+
+def test_follow_position_switches_on_viewport_pick_and_checkbox(page, server):
+    data = circuit("Body1", "Body2")
+    data["blocks"][0]["initial"] = dict(y=2, vx=-1)
+    data["blocks"][1]["initial"] = dict(x=2, y=-1, vz=2)
+    data["settings"].update(time_step=.01, end_time=1, gravity=0)
+    data["camera"] = dict(target=[2.5, -.5, 1], distance=6, yaw=0, pitch=0)
+    store = ProjectStore(server[0])
+    saved = store.create("", "follow-switch", data)
+    store.run("follow-switch", saved["revision"])
+    page.goto(server[3] + "?path=follow-switch")
+    seek = page.locator("#seek")
+    expect(seek).to_be_enabled()
+    seek.fill("0.25")
+    page.click("#follow-position")
+    expect(page.locator("#following strong")).to_have_text("Body1")
+    page.click("#viewport")  # Body2 is under the centre of the camera at t=0.25.
+    expect(page.locator("#following strong")).to_have_text("Body2")
+    assert _camera_view(page) == {**data["camera"], "followPosition": dict(name="Body2", offset=[-6, 0, 0])}
+    seek.fill("0.75")
+    assert _eye(_camera_view(page)) == pytest.approx([-3.5, -.5, 2])
+
+    page.reload()
+    expect(seek).to_be_enabled()
+    expect(page.locator("#following strong")).to_have_text("Body2")
+    assert _eye(_camera_view(page)) == pytest.approx([-3.5, -.5, .5])
+    first = page.locator('#body-list input[value="Body1"]')
+    first.uncheck()
+    expect(page.locator("#following strong")).to_have_text("Body2")
+    first.check()
+    expect(page.locator("#following strong")).to_have_text("Body1")
+    assert _eye(_camera_view(page)) == pytest.approx([-3.5, -.5, .5])
+    seek.fill("0.5")
+    assert _eye(_camera_view(page)) == pytest.approx([-4, -.5, .5])
 
 
 def test_follow_position_keeps_focus_and_mode_controls_available(page, server):
@@ -474,7 +516,7 @@ def test_follow_position_keeps_focus_and_mode_controls_available(page, server):
     expect(center).to_have_attribute("aria-pressed", "false")
     expect(page.locator("#camera-speed")).to_be_enabled()
     page.locator('.part-name[title="Body2"]').dblclick()
-    expect(page.locator("#following strong")).to_have_text("Body1")
+    expect(page.locator("#following strong")).to_have_text("Body2")
     assert _camera_view(page)["target"] == pytest.approx([3.5, .5, .5])
     page.keyboard.press("o")
     assert _camera_view(page)["target"] == pytest.approx([0, 0, 0])
@@ -503,9 +545,11 @@ def test_editor_restores_followed_joint_and_viewer_can_clear_it(page, server):
     viewer = page.context.new_page()
     viewer.goto(url + "?path=" + path)
     joint = viewer.locator('#joint-list input[value="Revolute2"]')
-    joint.check()
     mode = viewer.locator("#follow-position")
     mode.click()
+    expect(viewer.locator("#following strong")).to_have_text("Body1")
+    joint.check()
+    expect(viewer.locator("#following strong")).to_have_text("Revolute2")
     viewer.click("#toggle-navball")
     viewer.click("#look-negative-y")
     with page.expect_response(lambda r: r.url.endswith("/api/projects") and r.request.method == "PUT") as saved:

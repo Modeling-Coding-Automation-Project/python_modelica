@@ -5,6 +5,7 @@ import { PartsPane } from './mechanism-parts.js';
 import { Playback, PlaybackChanged } from './mechanism-playback.js';
 import { compass, renderer } from './mechanism-render.js';
 import { add, Camera, fetchMesh, MarkerPose, markerPoses, Pose, poses, Scene } from './mechanism-scene.js';
+import { exportVideo, initVideoExport, videoDialog } from './mechanism-video.js';
 import { onThemeChange } from './theme.js';
 import { $, dialog, toast } from './ui.js';
 
@@ -28,6 +29,7 @@ const highlight = $('#highlight');
 const navball = $<HTMLButtonElement>('#toggle-navball');
 const proxies = $('#proxies');
 const camera = new Camera();
+let savedView: Camera['view'] | undefined;
 // Toggling the instruments during playback download does not move the camera.
 const cameraPose = () => JSON.stringify([camera.target, camera.distance, camera.yaw, camera.pitch]);
 const keys = new Set<string>();
@@ -62,8 +64,18 @@ function paint() {
 }
 onThemeChange(paint);
 
+function followActivePart() {
+  const item = partPose(parts.active);
+  return item && { name: item.name, anchor: anchor(item) };
+}
+
 function updateSelection() {
-  if (camera.following && !parts.checked.has(camera.following.name)) camera.following = undefined;
+  if (camera.following) {
+    const { name } = camera.following;
+    if (!parts.checked.has(name)) camera.following = undefined;
+    // Start measuring displacement at the new part's current pose, without moving the camera.
+    else if (name !== parts.active) camera.following = followActivePart();
+  }
   const following = camera.following;
   const active = Boolean(following);
   if (active || !parts.active) set(follow, false);
@@ -203,8 +215,7 @@ follow.onclick = () => {
 };
 followPosition.onclick = () => {
   release();
-  const item = camera.following ? undefined : partPose(parts.active);
-  camera.following = item && { name: item.name, anchor: anchor(item) };
+  camera.following = camera.following ? undefined : followActivePart();
   updateSelection();
 };
 navball.onclick = () => {
@@ -294,11 +305,15 @@ events.addEventListener('camera-request', event => {
   const { id } = JSON.parse(event.data);
   void fetch('/api/mechanism/camera/reply', {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ id, path: bodies.length ? scene.path : '', camera: camera.view, active: lastActive }),
+    body: JSON.stringify({ id, path: bodies.length ? scene.path : '', camera: savedView ?? camera.view, active: lastActive }),
   }).catch(error => console.warn(t('mechanism.cameraSaveError'), error));
 });
 
 window.addEventListener('keydown', event => {
+  if (videoDialog.open) {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') event.preventDefault();
+    return;
+  }
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
     event.preventDefault();
     if (!event.repeat) saveCamera.click();
@@ -323,6 +338,7 @@ $('#guide').onclick = () => dialog.showModal();
 $('#cancel-x').onclick = () => dialog.close();
 
 function labels() {
+  exportVideo.disabled = !draw || !duration() || !bodies.length;
   const status = !scene.revision ? 'ui.loading' : !bodies.length ? 'mechanism.empty'
     : pendingPlayback ? 'mechanism.loadingPlayback' : scene.time.length ? 'mechanism.result' : 'mechanism.initial';
   $('#status span').textContent = t(status);
@@ -402,6 +418,7 @@ let timer: number;
 let active: AbortController | undefined;
 let refreshPending = false;
 async function poll() {
+  if (videoDialog.open) return;
   // Refreshing or returning to this tab must not restart a large download.
   if (active) {
     refreshPending = true;
@@ -471,6 +488,36 @@ $('#refresh').onclick = () => { void projects(); void poll(); };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) setPlaying(false);
   else void poll();
+});
+
+initVideoExport(() => {
+  // Keep one complete playback and the user's viewpoint for the entire export.
+  clearTimeout(timer);
+  active?.abort();
+  active = undefined;
+  const wasPlaying = playing;
+  setPlaying(false);
+  release();
+  const time = seconds, target = camera.target;
+  savedView = camera.view;
+  return {
+    path: scene.path, duration: duration(), speed: Number(playback.value),
+    render(time) {
+      if (!draw) throw Error(t('mechanism.graphicsError'));
+      sample(time);
+      paint();
+    },
+    restore() {
+      sample(time, false);
+      camera.target = target;
+      paint();
+    },
+    close() {
+      savedView = undefined;
+      if (wasPlaying && !document.hidden && draw) setPlaying(true);
+      void poll();
+    },
+  };
 });
 
 setupRenderer();
