@@ -38,6 +38,7 @@ def test_nurburgring_banking():
 def test_nurburgring_vehicle():
     diagram = _load_example("nurburgring")
     assert diagram["settings"]["simulation_mode"] == "cpp"
+    assert diagram["settings"]["end_time"] == 780
     assert diagram["camera"]["followPosition"]["name"] == "Chassis"
     parts = {p["name"]: p for p in physical_parts(diagram)[0]}
     road = parts["Nordschleife"]
@@ -107,7 +108,7 @@ def check_lap(folder):
         speed = np.hypot(vx, vy)
         target = signals["controller_log:driver.target"]
         assert_allclose(speed[[0, -1]], 0, atol=.1)
-        assert t[-1] < 810
+        assert_allclose(t[-1], 780)
         assert speed.max() > 60
         assert t[speed >= 100/3.6][0] < 7.3
         assert np.sqrt(np.mean((speed - target)**2)) < .35

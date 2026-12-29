@@ -160,7 +160,7 @@
       <div id="toast" role="status" hidden></div>
     </div>
     <section class="transport" {{ attr('aria-label', 'mechanism.play') }}>
-      <button id="play" class="primary" {{ tip('mechanism.play') }} disabled>
+      <button id="play" class="primary" {{ tip('mechanism.play') }} aria-keyshortcuts="Space" disabled>
         <i data-icon="play"></i><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg>
       </button>
       <button id="stop" {{ tip('mechanism.stop') }} disabled>

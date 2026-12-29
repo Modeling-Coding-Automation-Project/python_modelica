@@ -994,7 +994,7 @@
   ],
   "settings": {
     "time_step": 0.01,
-    "end_time": 785,
+    "end_time": 780,
     "solver": "rk4",
     "simulation_mode": "cpp",
     "gravity": 9.80665,

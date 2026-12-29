@@ -148,6 +148,22 @@ play.onclick = () => {
 stop.onclick = () => { setPlaying(false); sample(0); paint(); };
 seek.oninput = () => { setPlaying(false); sample(seek.valueAsNumber); paint(); };
 
+// After a pointer click, Space should control playback instead of repeating
+// the last camera, part or transport command. Keep keyboard focus for Tab users.
+document.addEventListener('click', event => {
+  if (event.detail > 0 && event.target instanceof Element && event.target.closest('main button, #refresh, #save-camera')) {
+    viewport.focus({ preventScroll: true });
+  }
+});
+for (const select of [project, speed, playback]) {
+  let pointer = false;
+  select.addEventListener('pointerdown', () => { pointer = true; });
+  select.addEventListener('keydown', () => { pointer = false; });
+  select.addEventListener('change', () => {
+    if (pointer) viewport.focus({ preventScroll: true });
+  });
+}
+
 function resize() {
   const width = Math.max(1, viewport.clientWidth), height = Math.max(1, viewport.clientHeight);
   const ratio = Math.min(2, window.devicePixelRatio);
@@ -328,7 +344,10 @@ window.addEventListener('keydown', event => {
     return;
   } else if (key === 'f') focus();
   else if (key === 'o') focusOrigin.click();
-  else if (key === ' ' && !(event.target instanceof Element && event.target.matches('button, summary, input[type=checkbox]'))) {
+  else if (key === ' ' || event.code === 'Space') {
+    if (event.altKey || event.shiftKey || event.defaultPrevented) return;
+    if (event.target instanceof Element &&
+        event.target.matches('button:not(#play), summary, input:not(#seek), textarea, [contenteditable]')) return;
     if (!event.repeat) play.click();
   } else return;
   event.preventDefault();
