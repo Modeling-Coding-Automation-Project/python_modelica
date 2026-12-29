@@ -337,6 +337,7 @@ window.addEventListener('keydown', event => {
   }
   if (event.ctrlKey || event.metaKey || dialog.open || event.isComposing) return;
   const key = event.key.toLowerCase();
+  const stopShortcut = key === 'b';
   if (flying && ['w', 'a', 's', 'd', 'q', 'e'].includes(key)) {
     keys.add(key);
     schedule();
@@ -344,11 +345,13 @@ window.addEventListener('keydown', event => {
     return;
   } else if (key === 'f') focus();
   else if (key === 'o') focusOrigin.click();
-  else if (key === ' ' || event.code === 'Space') {
+  else if (stopShortcut || key === ' ' || event.code === 'Space') {
     if (event.altKey || event.shiftKey || event.defaultPrevented) return;
-    if (event.target instanceof Element &&
-        event.target.matches('button:not(#play), summary, input:not(#seek), textarea, [contenteditable]')) return;
-    if (!event.repeat) play.click();
+    if (event.target instanceof Element) {
+      if (event.target.matches('input:not(#seek, [type=checkbox]), textarea, [contenteditable]')) return;
+      if (!stopShortcut && event.target.matches('button:not(#play), summary, input[type=checkbox]')) return;
+    }
+    if (!event.repeat) (stopShortcut ? stop : play).click();
   } else return;
   event.preventDefault();
 });

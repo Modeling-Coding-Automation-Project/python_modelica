@@ -79,7 +79,7 @@
   "mechanism.quaternion": {"ja": "姿勢", "en": "Orientation"},
   "mechanism.play": {"ja": "再生", "en": "Play"},
   "mechanism.pause": {"ja": "一時停止", "en": "Pause"},
-  "mechanism.stop": {"ja": "停止", "en": "Stop"},
+  "mechanism.stop": {"ja": "停止（B）", "en": "Stop (B)"},
   "mechanism.seek": {"ja": "再生位置（秒）", "en": "Playback time (seconds)"},
   "mechanism.playbackSpeed": {"ja": "再生速度", "en": "Playback speed"},
   "mechanism.empty": {"ja": "表示するボディがありません", "en": "No bodies to display"},
@@ -96,5 +96,5 @@
   "mechanism.select": {"ja": "「パーツ」のチェックでボディ、ジョイント、駆動源の表示を切り替えます。名前や画面内のボディをクリックすると、そのパーツの値が先頭に来ます。F またはダブルクリックでフォーカスし、鎖のボタンで追跡をオンにすると再生中も中央に表示します。O で原点に戻ります。", "en": "Use the checkboxes in Parts to show or hide bodies, joints and sources. Click a name or a body in the viewport to move its values to the top. Press F or double-click to focus. Click the chain button to keep the active part centered during playback. Press O to focus on the origin."},
   "mechanism.loads": {"ja": "駆動源の作用点は接続先の原点です。青緑の矢印は力源の力、紫の矢印は固定翼の揚力と抗力の合力、オレンジの二重矢印はトルクの軸方向を示します。大きさは「ワールド座標」の各成分で確認できます。", "en": "Each source acts at the origin of its connected frame. A teal arrow shows the applied force, a purple arrow shows the resultant of wing lift and drag, and an orange double arrow shows the torque axis. See World coordinates for the component values."},
   "mechanism.axes": {"ja": "ワールド座標系は X が正面、Y が左、Z が上です。位置はフレームの原点、姿勢はクオータニオン（w, x, y, z）です。選択したジョイントの可動側（frame_b）に、名前と X（赤）・Y（緑）・Z（青）の各軸を表示します。", "en": "In world coordinates X points forward, Y left and Z up. Position gives the frame origin. Orientation is a quaternion in w, x, y, z order. Each selected joint shows its name and the X (red), Y (green) and Z (blue) axes of its moving frame (frame_b)."},
-  "mechanism.timeline": {"ja": "Space で再生と一時停止を切り替えます。停止すると先頭に戻ります。スライダーで任意の時刻に移動できます。", "en": "Press Space to play or pause. Stop returns to the beginning. Drag the slider to seek to a specific time."}
+  "mechanism.timeline": {"ja": "Space で再生と一時停止を切り替えます。B で停止して先頭に戻ります。スライダーで任意の時刻に移動できます。", "en": "Press Space to play or pause. Press B to stop and return to the beginning. Drag the slider to seek to a specific time."}
 }
