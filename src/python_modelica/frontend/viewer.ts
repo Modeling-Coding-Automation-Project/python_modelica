@@ -107,6 +107,8 @@ function reconcile(sheets: Sheet[], signals: Signal[]) {
 }
 
 function select(signal: Signal, checked: boolean) {
+  // Controller observations in a steady-state project are time series, not phasors.
+  if (checked && phasors && signal.type === 'ControllerLog') setView(false);
   if (!checked) sheet.selected.delete(signal.key);
   else if (!sheet.selected.has(signal.key)) {
     const { palette } = plotTheme();
@@ -160,6 +162,7 @@ function editStyle(signalKey: string, key: string) {
 }
 
 function filterKind(s: Signal) {
+  if (s.type === 'ControllerLog') return waveformGroups.controllerLog.filter;
   if (s.parameter) return 'write';
   if (s.quantity === 'flux') return coreFlux.filter;
   if (s.quantity === 'soc') return stateOfCharge.filter;
@@ -173,35 +176,49 @@ function filterKind(s: Signal) {
   return quantities[s.unit].filter;
 }
 
+function signalGroup(s: Signal, local: string) {
+  const group = document.createElement('details');
+  group.dataset.block = s.block;
+  if (s.type === 'ControllerLog') {
+    group.dataset.domain = 'controllerLog';
+    group.innerHTML = `<summary title="controller_log">${icon('down')}${icon('wave')}
+      <strong data-i18n="viewer.controllerLog">${t('viewer.controllerLog')}</strong><span>controller.py</span></summary>`;
+    return group;
+  }
+  const angle = symbolRotation(s.type);
+  if (isSensor(s.type)) group.dataset.domain = sensorDomains[s.type];
+  else if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
+  else if (isGasForce(s.type)) group.dataset.domain = 'gas';
+  else if (isLiquid(s.type)) group.dataset.domain = liquidDomain(s.type);
+  else if (isGear(s.type) || ['FrictionClutch', 'TorqueConverter', 'VariableRatioTransmission'].includes(s.type)) {
+    group.dataset.domain = 'rotational';
+  } else if (isThreePhaseMotor(s.type) || isThreePhasePower(s.type)) group.dataset.domain = 'threePhase';
+  else if (!s.parameter) group.dataset.domain = quantities[s.unit].domain;
+  group.innerHTML = `<summary title="${escape(s.block)}">${icon('down')}
+    <svg viewBox="${symbolViewBox(s.type)}" aria-hidden="true">
+      <g transform="rotate(${-angle})">${shape(s.type, angle, { mini: true })}</g></svg>
+    <strong>${local}</strong><span></span></summary>`;
+  return group;
+}
+
 function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
   const groups = new Map<string, HTMLDetailsElement>();
   for (const s of node.items) {
     const local = escape(s.block.slice(s.block.lastIndexOf('.') + 1));
-    let group = groups.get(s.block);
+    // A physical block may itself be named controller_log.
+    const id = s.type === 'ControllerLog' ? '' : s.block;
+    let group = groups.get(id);
     if (!group) {
-      const angle = symbolRotation(s.type);
-      group = document.createElement('details');
-      group.dataset.block = s.block;
-      if (isSensor(s.type)) group.dataset.domain = sensorDomains[s.type];
-      else if (multibodyKinds.has(s.type)) group.dataset.domain = 'multibody';
-      else if (isGasForce(s.type)) group.dataset.domain = 'gas';
-      else if (isLiquid(s.type)) group.dataset.domain = liquidDomain(s.type);
-      else if (isGear(s.type) || ['FrictionClutch', 'TorqueConverter', 'VariableRatioTransmission'].includes(s.type)) {
-        group.dataset.domain = 'rotational';
-      } else if (isThreePhaseMotor(s.type) || isThreePhasePower(s.type)) group.dataset.domain = 'threePhase';
-      else if (!s.parameter) group.dataset.domain = quantities[s.unit].domain;
-      group.innerHTML = `<summary title="${escape(s.block)}">${icon('down')}
-        <svg viewBox="${symbolViewBox(s.type)}" aria-hidden="true">
-          <g transform="rotate(${-angle})">${shape(s.type, angle, { mini: true })}</g></svg>
-        <strong>${local}</strong><span></span></summary>`;
+      group = signalGroup(s, local);
       parent.append(group);
-      groups.set(s.block, group);
+      groups.set(id, group);
     }
     const row = document.createElement('label');
     row.className = 'signal';
+    const prefix = s.type === 'ControllerLog' ? '' : local + '.<wbr>';
     const badge = s.parameter ? `<em>${t('editor.controller.write')}</em>` : '';
     row.innerHTML = `<input type="checkbox">
-      <span class="description"><span>${local}.<wbr>${escape(s.quantity)}${badge}</span><small></small></span><i></i>`;
+      <span class="description"><span>${prefix}${escape(s.quantity)}${badge}</span><small></small></span><i></i>`;
     const box = row.querySelector('input')!;
     box.value = s.key;
     box.onchange = () => { select(s, box.checked); plot(); };
@@ -218,7 +235,8 @@ function appendSignals(parent: HTMLElement, node: SubsystemNode<Signal>) {
   }
 }
 
-const groupPath = (group: HTMLDetailsElement) => group.dataset.subsystem ?? group.dataset.block!;
+const groupPath = (group: HTMLDetailsElement) => group.dataset.domain === 'controllerLog'
+  ? '' : group.dataset.subsystem ?? group.dataset.block!;
 
 function buildList(signals: Signal[]) {
   // Re-running a simulation updates the signals without changing the user's tree.
@@ -256,6 +274,11 @@ function translateList() {
   list.dataset.noMatch = t('viewer.noMatch');
   for (const [s, row] of signalRows) {
     const description = quantityLabel(s);
+    if (s.type === 'ControllerLog') {
+      row.querySelector('input')!.setAttribute('aria-label', nameOf(s) + ' ' + description);
+      row.title = s.key + '  ' + description;
+      continue;
+    }
     row.parentElement!.querySelector('summary span')!.textContent = labels[s.type];
     row.querySelector('small')!.textContent = s.components
       ? description + ' (WXYZ)' : withUnit(description, s.unit);
@@ -273,7 +296,8 @@ function translateList() {
 function visible(s: Signal) {
   if (selectedKinds.size && !selectedKinds.has(filterKind(s))) return false;
   const term = search.value.toLowerCase().trim();
-  return !term || [s.key, nameOf(s), s.unit && '[' + s.unit + ']', s.type, blockNames(s.type),
+  return !term || [s.key, nameOf(s), s.unit && '[' + s.unit + ']', s.type,
+    s.type === 'ControllerLog' ? 'controller.py' : blockNames(s.type),
     ...(s.components ? traces(s).flatMap(c => [c.key, nameOf(c)]) : []),
     s.parameter ? t('viewer.writeParameter') : s.internal ? t('viewer.internal') : '',
     quantityLabel(s, 'ja'), quantityLabel(s, 'en')].some(value => value.toLowerCase().includes(term));
@@ -366,8 +390,9 @@ function setView(preferPhasors: boolean) {
 
 function updatePhasors() {
   // Keep checked signals across searches, just as the waveform plot does.
-  const selected = sheet.selected;
-  const visible = [...signalRows.keys()].filter(s => selected.size ? selected.has(s.key) : !signalRows.get(s)!.hidden);
+  const signals = [...signalRows.keys()].filter(s => s.type !== 'ControllerLog');
+  const selected = signals.filter(s => sheet.selected.has(s.key));
+  const visible = selected.length ? selected : signals.filter(s => !signalRows.get(s)!.hidden);
   phasors = renderPhasors(visible);
   $<HTMLButtonElement>('#export').disabled = !phasors.length;
   counts();

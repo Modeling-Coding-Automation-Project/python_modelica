@@ -72,7 +72,7 @@ def test_furnace_responds_to_measured_power_and_recovers_from_saturation(tmp_pat
     # Keep power at zero long enough to saturate the heater, then raise
     # the measured power above the 4 kW command without changing the command.
     for index in range(200):
-        heat = controller.step(index * dt, TPS1_activePower=0)
+        _, heat = controller.step(index * dt, TPS1_activePower=0)
     assert heat == 40000
-    recovery = [controller.step(index * dt, TPS1_activePower=4500) for index in range(200, 221)]
+    recovery = [controller.step(index * dt, TPS1_activePower=4500)[1] for index in range(200, 221)]
     assert 0 < recovery[-1] < recovery[0] < heat

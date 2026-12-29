@@ -173,7 +173,7 @@ def test_track_commands_correct_position_and_heading_while_reversing(tmp_path):
     def command(**offsets):
         step = controller().step
         step(13.99, *feedback())  # Start each trial with the same history.
-        output = step(14., *feedback(**offsets))
+        _, *output = step(14., *feedback(**offsets))
         writes = dict(zip(spec.writes, output, strict=True))
         left_drive = writes["Chassis.Rollers_L.Drive_w0"]
         right_drive = writes["Chassis.Rollers_R.Drive_w0"]

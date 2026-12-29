@@ -35,9 +35,9 @@ def test_desktop_can_move_project_and_replace_source_checkout_paths(tmp_path, mo
     moved = folder.rename(tmp_path / "別フォルダ")
     (moved / "user_logic.py").write_text("def voltage(): return 10.0\n", encoding="utf-8")
     script = moved / "controller.py"
-    script.write_text(script.read_text(encoding="utf-8").replace(
-        "        return V1_v", "        from user_logic import voltage\n        return voltage()"),
-        encoding="utf-8")
+    marker = "        # <<< 制御処理"
+    logic = "        from user_logic import voltage\n        V1_v = voltage()\n"
+    script.write_text(script.read_text(encoding="utf-8").replace(marker, logic + marker), encoding="utf-8")
     # The embedded Python already has the application on sys.path via its ._pth.
     bootstrap = """
 import runpy, sys

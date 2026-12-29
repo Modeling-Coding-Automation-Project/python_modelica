@@ -51,6 +51,7 @@ const overlays = [
   ['V', 'A'], ['activePower'], ['var'], ['VA'], ['Wb'], ['K', 'W'],
   ['Pa', 'm³/s'], ['m³'], ['massFlowPressure', 'kg/s'], ['J/kg'], ['kg'], ['J'],
   ['m'], ['m/s', 'N'], ['rad'], ['rad/s', 'N·m'], [''], ['W/K'], ['power'], ['lossPower'],
+  ['controllerLog'],
 ];
 const pairTitles = {
   electrical: 'viewer.mixed', thermal: 'viewer.thermalPair',
@@ -74,6 +75,7 @@ function groupLines(lines: Series[], arrangement: Arrangement) {
   // Gas and two-phase pressures pair with mass flow.
   const panels = groups.map(group => lines.filter(s => {
     if (s.components || s.parameter) return false;
+    if (s.type === 'ControllerLog') return group.includes('controllerLog');
     if (isPower(s)) return group.includes(powerGroup(s));
     const massFlow = arrangement === 'overlay' && s.unit === 'Pa'
       && (isTwoPhaseFluid(s.type) || s.type === 'TwoPhaseFluidSensor' || (isGas(s.type) && s.quantity !== 'pfuel'));
@@ -404,7 +406,7 @@ export class Charts {
     const samples = lines.map(s => {
       const switched = (s.quantity === 'v' && (s.type === 'PulseGenerator' || s.type === 'Comparator'))
         || (s.quantity === 'M' && s.type === 'FrictionClutch');
-      return new PlotSamples(this.x.values, s.values, !this.x.key && (s.parameter || switched));
+      return new PlotSamples(this.x.values, s.values, !this.x.key && (s.type === 'ControllerLog' || s.parameter || switched));
     });
     const traces = lines.map((s, i) => trace(s, samples[i], mixed && isFlow(s)));
     const style = plotStyle();
@@ -413,7 +415,7 @@ export class Charts {
       autosize: true, showlegend: false, dragmode: this.mode,
       margin: { l: 62, r: mixed ? 65 : 26, b: 51, t: 10 },
       hovermode: 'x unified', hoverdistance: -1,
-      xaxis: { ...axisStyle, ...style.axis, title: { text: this.x.title, standoff: 8 }, hoverformat: '.7~g' },
+      xaxis: { ...axisStyle, ...style.axis, title: { text: escape(this.x.title), standoff: 8 }, hoverformat: '.7~g' },
       yaxis: { ...verticalAxis(traces, 'y'), ...style.axis, ...(mixed ? { title: { text: left.unit } } : { nticks: 7 }) },
     };
     if (mixed) {
@@ -510,7 +512,8 @@ export class Charts {
 
   csv(filename: string, time: Float64Array) {
     const columns = this.x.key && !this.lines.some(s => s.key === this.x.key) ? [this.x, ...this.lines] : this.lines;
-    const header = ['time', ...columns.map(s => s.key)];
+    // Controller log names can contain commas and quotes.
+    const header = ['time', ...columns.map(({ key = '' }) => /[",\r\n]/.test(key) ? '"' + key.replaceAll('"', '""') + '"' : key)];
     const parts: BlobPart[] = [header.join(',')];
     // Export every sample without building a single multi-million-row string.
     const encoder = new TextEncoder();

@@ -75,29 +75,5 @@
     {"id": "w37", "from": {"block": "Guide", "pin": "p"}, "to": {"block": "Road", "pin": "p"}, "points": [{"x": 660, "y": -120}, {"x": 930, "y": -120}]},
     {"id": "w38", "from": {"block": "Guide", "pin": "n"}, "to": {"block": "Road", "pin": "n"}, "points": [{"x": 660, "y": -380}, {"x": 930, "y": -380}]},
     {"id": "w39", "from": {"block": "Tire", "pin": "n"}, "to": {"block": "Chassis", "pin": "p"}}
-  ],
-  "waveforms": {
-    "active": 1, "phasors": false,
-    "sheets": [
-      {"index": 1, "layout": "individual", "x": "time", "selected": [
-        {"key": "Driver_tau0", "traces": [{"key": "Driver_tau0", "label": "Driver.tau0", "color": 0, "dash": "solid", "marker": ""}]},
-        {"key": "Torsion_tau", "traces": [{"key": "Torsion_tau", "label": "Torsion.tau", "color": 4, "dash": "solid", "marker": ""}]},
-        {"key": "Wheel_phi", "traces": [{"key": "Wheel_phi", "label": "Wheel.phi", "color": 1, "dash": "solid", "marker": ""}]},
-        {"key": "Drive_V", "traces": [{"key": "Drive_V", "label": "Drive.V", "color": 5, "dash": "solid", "marker": ""}]},
-        {"key": "Motor_i", "traces": [{"key": "Motor_i", "label": "Motor.i", "color": 2, "dash": "solid", "marker": ""}]},
-        {"key": "Rack_s", "traces": [{"key": "Rack_s", "label": "Rack.s", "color": 3, "dash": "solid", "marker": ""}]}
-      ]},
-      {"index": 2, "layout": "individual", "x": "Wheel_phi", "selected": [
-        {"key": "Driver_tau0", "traces": [{"key": "Driver_tau0", "label": "Driver.tau0", "color": 0, "dash": "solid", "marker": ""}]}
-      ]},
-      {"index": 3, "layout": "individual", "x": "time", "selected": [
-        {"key": "Road_F", "traces": [{"key": "Road_F", "label": "Road.F", "color": 6, "dash": "solid", "marker": ""}]},
-        {"key": "Guide_F", "traces": [{"key": "Guide_F", "label": "Guide.F", "color": 7, "dash": "solid", "marker": ""}]},
-        {"key": "Rack_s", "traces": [{"key": "Rack_s", "label": "Rack.s", "color": 3, "dash": "solid", "marker": ""}]},
-        {"key": "Torsion_tau", "traces": [{"key": "Torsion_tau", "label": "Torsion.tau", "color": 4, "dash": "solid", "marker": ""}]},
-        {"key": "Driver_tau0", "traces": [{"key": "Driver_tau0", "label": "Driver.tau0", "color": 0, "dash": "solid", "marker": ""}]},
-        {"key": "Wheel_phi", "traces": [{"key": "Wheel_phi", "label": "Wheel.phi", "color": 1, "dash": "solid", "marker": ""}]}
-      ]}
-    ]
-  }
+  ]
 }

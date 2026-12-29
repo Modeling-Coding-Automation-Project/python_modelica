@@ -4,7 +4,7 @@ import { quantityLabel, Signal } from './results.js';
 import { labels } from './symbols.js';
 import { $, escape } from './ui.js';
 
-export type PhasorRow = { signal: Signal } & (
+export type PhasorRow = { signal: Exclude<Signal, { type: 'ControllerLog' }> } & (
   { amplitude: number; degrees?: number; rms: number } | { constant: number }
 );
 
@@ -29,7 +29,7 @@ function cells(row: PhasorRow) {
 }
 
 // The table and CSV share both the row order and the phase convention.
-export function renderPhasors(signals: Signal[]): PhasorRow[] {
+export function renderPhasors(signals: PhasorRow['signal'][]): PhasorRow[] {
   const groups = new Map<string, PhasorRow[]>();
   for (const signal of signals) {
     const group = groups.get(signal.block) ?? [];

@@ -345,9 +345,10 @@ def test_long_run_shows_increasing_progress_until_completion(page, server):
     # Slow down the 31 control ticks, including time zero, without mocking progress.
     script = server[0] / "進捗テスト/controller.py"
     source = script.read_text(encoding="utf-8")
-    assert "        return None" in source
+    marker = "        # <<< 制御処理"
+    assert marker in source
     delay = "        from time import sleep\n        sleep(0.1)\n"
-    script.write_text(source.replace("        return None", delay + "        return None"), encoding="utf-8")
+    script.write_text(source.replace(marker, delay + marker), encoding="utf-8")
 
     expect(progress).to_be_hidden()
     expect(percent).to_be_hidden()
@@ -392,7 +393,8 @@ def test_cancel_running_simulation_keeps_previous_result_and_allows_rerun(page, 
     script = folder / "controller.py"
     source = script.read_text(encoding="utf-8")
     delay = "        if time > 0:\n            from time import sleep\n            sleep(15)\n"
-    script.write_text(source.replace("        return None", delay + "        return None"), encoding="utf-8")
+    marker = "        # <<< 制御処理"
+    script.write_text(source.replace(marker, delay + marker), encoding="utf-8")
     run.click()
     expect(cancel).to_be_visible()
     expect(cancel).to_have_text("キャンセル")

@@ -283,17 +283,31 @@ result = runner.run("work/my_elec")
 
 ## 計算結果を読み込む
 
-ブラウザの **実行**、コマンドでの `run.py` の実行、Python からの `run()` は、いずれもプロジェクトフォルダに `result.npz` を保存します。次の 5 種類の信号を記録し、[可視化画面](../guides/viewer.md)で選べるようにします。
+ブラウザの **実行**、コマンドでの `run.py` の実行、Python からの `run()` は、いずれもプロジェクトフォルダに `result.npz` を保存します。次の 6 種類の信号を記録し、[可視化画面](../guides/viewer.md)で選べるようにします。
 
 - ポートのアクロス変数とスルー変数。例えば電気の電圧と電流、回転運動の角度・角速度とトルクです。
 - [センサ](../guides/editor.md#センサで線路の途中を計測する)の全計測値。電力、仕事率、エントロピー流量などを含みます。
 - Controller で **Write** を設定したパラメータ。
+- [Controller ログ](../guides/controller.md#内部変数を波形に表示する)で指定した数値。
 - マルチボディの運動に関する物理量。例えばボディの位置・姿勢・速度・角速度です。
 - ブロック内部の物理計算に使う中間物理量。例えば[誘導電動機](blocks/ThreePhase/Electromechanical/InductionMotor.md)では、固定子電流 `iAlpha`、`iBeta` と回転子鎖交磁束 `psiAlpha`、`psiBeta` から電磁トルク `Te` を求め、軸の運動方程式に使います。これらの量も記録します。
 
 各ブロックの[記録対象](blocks.md)は Controller の Read 設定に依存しません。ソルバーが式を解くために付ける補助変数や、表示用に算出するだけの量は記録しません。電気・三相交流センサを使わない場合、電力は[火力発電の例](../guides/two-phase-fluid.md#火力発電)のように、記録した電圧と電流から計算します。
 
 Python では時刻を `time`、各変数を `C1_v` のような変数名で取得できます。グラウンド `GND1` の電位と電流は `GND1_v`、`GND1_i`、熱質量 `Mass1` の温度と流入する熱流量は `Mass1_T`、`Mass1_Q_flow` です。
+
+### Controller ログの読み込み
+
+`controller_log["current"] = {"target": target}` の場合、`result.variables` と `result.npz` のキーは `controller_log:current.target` です。物理変数との衝突を避けるため、先頭に `controller_log:` を付けます。キーに含まれる区切り文字などはエスケープされます。フェーザ解析でも制御ログは `time` と同じ長さの 1 次元 `float64` 配列です。大きな整数や高精度の浮動小数点数は変換時に丸められることがあります。
+
+```python
+import numpy as np
+
+with np.load("work/test_model/result.npz", allow_pickle=False) as data:
+    for key in data.files:
+        if key.startswith("controller_log:"):
+            print(key, data[key][-1])
+```
 
 ### 過渡解析の結果
 

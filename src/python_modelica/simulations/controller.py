@@ -14,6 +14,7 @@ from ..blocks.electrical import (
     validate_stop_bounds, validate_voltage_limits, validate_zener, write_parameter,
 )
 from ..i18n import tr
+from .controller_log import ControllerLog
 from .pulse import PulsePattern
 from .settings import controller_stride
 
@@ -71,6 +72,7 @@ class ControllerRuntime:
         if not isinstance(controller, type) or not callable(getattr(controller, "step", None)):
             raise ValueError(tr("server.controllerClass"))
         self._step = controller().step
+        self.log = ControllerLog()
         self._reads = reads
         self._targets = targets
         # Record the parameter actually written, including DC setpoints V and I.
@@ -114,9 +116,15 @@ class ControllerRuntime:
             writes = self._patterns
         else:
             result = self._step(simulator.time, *(getattr(simulator, key) for key in self._reads))
-            if not self._targets and result is None:
-                return False
+            # Older and handwritten controllers may still return just the writes.
             values = result if isinstance(result, (tuple, list)) else (result,)
+            if values and isinstance(values[0], dict):
+                self.log.update(values[0])
+                values = values[1:]
+            else:
+                self.log.update(None)
+                if not self._targets and result is None:
+                    return False
             if len(values) != len(self._targets):
                 raise ValueError(tr("server.controllerOutputs", count=len(self._targets)))
             writes = tuple(zip(self._targets, self.write_names, values, strict=True))

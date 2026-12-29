@@ -21,6 +21,7 @@ from ..libraries import library_files
 from ..meshes import mesh_blocks, mesh_file
 from ..projects import ProjectStore, RevisionConflict, _load, save_view
 from ..validation import validate_waveforms
+from . import controller_log
 from .phasors import instantaneous, polar
 from .signals import scalar_keys, signals as _signals
 
@@ -28,6 +29,7 @@ CHUNK_SAMPLES = 65_536  # 512 KiB of Float64 data
 _CACHE_BYTES = 256 * 1024 * 1024
 _CACHE_ENTRIES = 256
 _POWER_SUFFIXES = tuple("_" + name for name in ("power", *THREE_PHASE_POWER))
+_FORMAT_ERRORS = (ValueError, TypeError, EOFError, BadZipFile, CompressionError, OverflowError, RuntimeError)
 
 
 def _diagram_version(folder):
@@ -82,6 +84,7 @@ class _Member:
     values: np.ndarray
     frequency: float | None = None
     phasors: dict[str, complex | float] | None = None
+    controller_keys: tuple[str, ...] = ()
 
     @property
     def nbytes(self):
@@ -96,6 +99,28 @@ def _scalar(archive, key, kinds):
     return value.item()
 
 
+def _controller_keys(archive, length):
+    """Discover optional channels from NPY headers, leaving samples to the series cache."""
+    for key in dict.fromkeys(k for k in archive.files if controller_log.valid_key(k)):
+        try:
+            member = archive.zip.getinfo(key + ".npy")
+            with archive.zip.open(member) as stream:
+                version = np.lib.format.read_magic(stream)
+                if version == (1, 0):
+                    shape, _, dtype = np.lib.format.read_array_header_1_0(stream)
+                elif version in ((2, 0), (3, 0)):
+                    # Numeric arrays have the same ASCII header in both versions.
+                    shape, _, dtype = np.lib.format.read_array_header_2_0(stream)
+                else:
+                    continue
+                if (shape == (length,) and dtype.kind in "iuf"
+                        and member.file_size - stream.tell() == length * dtype.itemsize):
+                    yield key
+        except (KeyError, OSError, *_FORMAT_ERRORS):
+            # An unusable optional channel must not hide the physical results.
+            continue
+
+
 def _read_archive(file, keys, key, length):
     try:
         archive = np.load(file, allow_pickle=False)
@@ -106,22 +131,24 @@ def _read_archive(file, keys, key, length):
             if not keys.issubset(archive.files):
                 raise KeyError
             values = _series(archive, key, length)
-            if key == "time" and np.any(values[1:] <= values[:-1]):
+            if key != "time":
+                return _Member(values)
+            if np.any(values[1:] <= values[:-1]):
                 raise ValueError
+            grid = _Member(values, controller_keys=tuple(_controller_keys(archive, len(values))))
             # Cache the small complex scalars with the observation grid. A wave
             # request then needs only the samples in the requested time slice.
-            if key == "time" and "frequency" in archive.files:
+            if "frequency" in archive.files:
                 frequency = float(_scalar(archive, "frequency", "iuf"))
                 peaks = {k: _scalar(archive, k, "f" if k.endswith(_POWER_SUFFIXES) else "c") for k in keys}
                 if (not math.isfinite(frequency) or frequency <= 0
                         or not all(math.isfinite(abs(z)) for z in peaks.values())):
                     raise ValueError
-                return _Member(values, frequency, peaks)
-            return _Member(values)
+                grid.frequency, grid.phasors = frequency, peaks
+            return grid
     except KeyError as error:
         raise ValueError(tr("server.resultSignals")) from error
-    except (ValueError, TypeError, EOFError, BadZipFile, CompressionError,
-            OverflowError, RuntimeError) as error:
+    except _FORMAT_ERRORS as error:
         raise ValueError(tr("server.resultFormat")) from error
 
 
@@ -171,10 +198,10 @@ def _sample_slice(samples):
 def _payload(cache, folder, revision, blocks, key):
     signals = list(_signals(blocks))
     keys = set(scalar_keys(signals))
-    if key not in (None, "time") and key not in keys:
-        raise ValueError(tr("server.resultSignal"))
     file = folder / "result.npz"
     grid = cache.read(file, revision, keys, "time")
+    if key not in (None, "time") and key not in keys and key not in grid.controller_keys:
+        raise ValueError(tr("server.resultSignal"))
     time = grid.values
     if key is None:
         data = {"samples": len(time), "start": float(time[0]), "end": float(time[-1]),
@@ -189,9 +216,12 @@ def _payload(cache, folder, revision, blocks, key):
                     signal["phasor"] = polar(value)
                 else:
                     signal["constant"] = value
+        signals.extend({"key": k, "block": "controller_log", "type": "ControllerLog",
+                        "quantity": controller_log.quantity(k), "unit": ""}
+                       for k in grid.controller_keys)
         return data
     region = _sample_slice(len(time))
-    if grid.phasors is not None and key != "time":
+    if grid.phasors is not None and key in grid.phasors:
         values = instantaneous(time[region], grid.frequency, grid.phasors[key])
         return values.astype("<f8", copy=False).tobytes()
     values = time if key == "time" else cache.get(file, revision, keys, key, len(time))

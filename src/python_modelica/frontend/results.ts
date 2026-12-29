@@ -44,20 +44,21 @@ export const waveformGroups = {
   V, A, activePower: { filter: 'activePower', label: 'editor.controller.sensor.activePower' },
   ...otherUnits, power: { filter: 'power', label: 'viewer.power' },
   lossPower: { filter: 'lossPower', label: 'editor.controller.lossPower' },
+  controllerLog: { filter: 'controllerLog', label: 'viewer.controllerLog' },
 };
 
 export type Signal = {
   key: string;
   block: string;
-  type: Kind;
   phasor?: { amplitude: number; phase: number; rms: number };
   constant?: number;
   components?: Record<typeof quaternionKeys[number], string>;
   difference?: boolean;
   internal?: boolean;
 } & (
-  { parameter?: false; quantity: string; unit: keyof typeof quantities } |
-  { parameter: true; quantity: string; unit: string }
+  { type: Kind; parameter?: false; quantity: string; unit: keyof typeof quantities } |
+  { type: Kind; parameter: true; quantity: string; unit: string } |
+  { type: 'ControllerLog'; parameter?: false; quantity: string; unit: '' }
 );
 
 // One logical signal can own four independently styled scalar traces.
@@ -70,6 +71,7 @@ export function traces(signal: Signal): Signal[] {
 export const nameOf = (s: Signal) => s.block + '.' + s.quantity;
 export const withUnit = (label: string, unit: string) => unit ? label + ' [' + unit + ']' : label;
 export function hasNamedSignals(s: Signal) {
+  if (s.type === 'ControllerLog') return false;
   return s.internal || isSensor(s.type) || isGear(s.type) || isTransformer(s.type) || isTransistor(s.type) || baseDevice(s.type) === 'Thyristor'
     || s.type === 'ContactForce' || s.type === 'FixedWingForce' || s.type === 'DCDCConverter'
     || (!s.parameter && quantities[s.unit].domain === 'isothermalLiquid')
@@ -77,6 +79,7 @@ export function hasNamedSignals(s: Signal) {
     || s.type === 'StepperMotor' || isThreePhaseMotor(s.type) || s.type === 'TransmissionLine' || isThreePhasePower(s.type);
 }
 function quantityKey(s: Signal, relative: boolean | undefined) {
+  if (s.type === 'ControllerLog') return waveformGroups.controllerLog.label;
   if (s.parameter) return parameterKey(s.type, s.quantity);
   if (s.constant !== undefined && isPower(s) && s.quantity !== 'lossPower') return 'editor.controller.sensor.activePower';
   if (isSensor(s.type) || s.type === 'JetForce' || s.type === 'GenericEngine') return 'editor.controller.' + signalLabel(s.type, s.quantity);
@@ -108,9 +111,9 @@ export function quantityLabel(s: Signal, locale?: 'ja' | 'en', relative = s.diff
 }
 // P denotes pressure on a fluid port and generated power on an engine.
 export const powerGroup = (s: Signal) => s.type === 'GenericEngine' && s.quantity === 'P' ? 'power' : s.quantity;
-export const isPower = (s: Signal) => !s.parameter && ['power', 'activePower', 'lossPower'].includes(powerGroup(s));
-export const isEnthalpyFlow = (s: Signal) => !s.parameter && (s.quantity === 'H' || s.quantity === 'Hfuel' || /^H[AB][LV]?$/.test(s.quantity));
-export const isQuality = (s: Signal) => !s.parameter && (isTwoPhaseFluid(s.type) || s.type === 'TwoPhaseFluidSensor') && s.quantity.startsWith('x');
+export const isPower = (s: Signal) => !s.parameter && s.unit === 'W' && ['power', 'activePower', 'lossPower'].includes(powerGroup(s));
+export const isEnthalpyFlow = (s: Signal) => !s.parameter && s.unit === 'W' && (s.quantity === 'H' || s.quantity === 'Hfuel' || /^H[AB][LV]?$/.test(s.quantity));
+export const isQuality = (s: Signal) => !s.parameter && s.type !== 'ControllerLog' && (isTwoPhaseFluid(s.type) || s.type === 'TwoPhaseFluidSensor') && s.quantity.startsWith('x');
 export const isFlow = (s: Signal) => !s.parameter && ['A', 'W', 'm³/s', 'kg/s', 'N', 'N·m'].includes(s.unit);
 
 export interface Project { path: string; revision: string; stale: boolean }

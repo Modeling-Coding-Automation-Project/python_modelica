@@ -17,10 +17,7 @@ def test_eps_assist_and_road_feedback(tmp_path):
     t, v = result.time, result.variables
     assert_allclose(t[[0, -1]], [0, 7.5])
     assert all(np.isfinite(values).all() for values in v.values())
-    for sheet in diagram["waveforms"]["sheets"]:
-        assert sheet["x"] == "time" or sheet["x"] in v
-        for signal in sheet["selected"]:
-            assert signal["key"] in v
+    assert {"Driver_tau0", "Torsion_tau", "Wheel_phi", "Drive_V", "Motor_i", "Rack_s", "Road_F", "Guide_F"} <= v.keys()
 
     # The same steering effort drives both cycles. Only the second has assist.
     manual = t < 2

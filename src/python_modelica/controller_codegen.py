@@ -158,8 +158,8 @@ def _interface(spec):
 def render_controller(spec, previous: str | None = None) -> str:
     reads, lines, writes = _interface(spec)
     arguments = ", ".join(("self", "time", *reads))
-    defaults = [_generated(line) for line in lines]
-    output = _generated("return " + (", ".join(writes) or "None"))
+    defaults = [_generated(line) for line in ("controller_log = {}", *lines)]
+    output = _generated("return " + ", ".join(("controller_log", *writes)))
     processing = _processing(spec.code)
     try:
         if previous is None:

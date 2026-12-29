@@ -40,8 +40,8 @@ def test_json_controller_code_round_trip_and_execution(tmp_path):
     generated = path.read_bytes()
     assert "# 電流を積算 {{ literal }}" in generated.decode()
     instance = controller(path)
-    assert instance.step(0, 3) == 3
-    assert instance.step(0.1, 2) == 5
+    assert instance.step(0, 3) == ({}, 3)
+    assert instance.step(0.1, 2) == ({}, 5)
     store.save(**saved)
     assert path.read_bytes() == generated
 
@@ -82,7 +82,7 @@ def test_replacing_generated_json_controller_code_preserves_helpers(tmp_path):
     for code, voltage in [("V1_v = 3", 3), ("V1_v = math.sqrt(16)", 4), ("", 12)]:
         diagram["controller_code"] = code
         saved = store.save("demo", diagram, saved["revision"])
-        assert controller(path).step(0) == voltage
+        assert controller(path).step(0) == ({}, voltage)
         assert path.read_bytes().startswith(b"import math\r\n")
         assert b"\n" not in path.read_bytes().replace(b"\r\n", b"")
 
@@ -96,16 +96,16 @@ def test_json_controller_code_conflict_protects_local_edits_and_allows_save_as(t
     path.write_bytes(path.read_bytes().replace(b"V1_v = 3", b"V1_v = 4"))
     diagram.update(circuit(V1={"write": ["v"]}, R1={"read": ["i"]}))
     saved = store.save("demo", diagram, saved["revision"])
-    assert controller(path).step(0, 0) == 4
+    assert controller(path).step(0, 0) == ({}, 4)
     store.create("", "copy", diagram, source_path="demo")
-    assert controller(tmp_path / "copy/controller.py").step(0, 0) == 4
+    assert controller(tmp_path / "copy/controller.py").step(0, 0) == ({}, 4)
 
     before = contents(path.parent)
     diagram["controller_code"] = "V1_v = 5"
     with pytest.raises(ValueError, match="controller_code"):
         store.save("demo", diagram, saved["revision"])
     store.create("", "replacement", diagram, source_path="demo")
-    assert controller(tmp_path / "replacement/controller.py").step(0, 0) == 5
+    assert controller(tmp_path / "replacement/controller.py").step(0, 0) == ({}, 5)
     assert contents(path.parent) == before
 
 
@@ -117,17 +117,53 @@ def test_generated_defaults_argument_order_and_return_shape(tmp_path):
     path = tmp_path / "demo/controller.py"
     step = controller(path).step
     assert list(inspect.signature(step).parameters) == ["time", "R1_i", "R1_R", "C1_v"]
-    assert step(0, 0, 7, 0) == (12, 7)
+    assert step(0, 0, 7, 0) == ({}, 12, 7)
     assert "R1_R =" not in path.read_text()
 
     diagram = circuit(V1={"write": ["v"]})
     diagram["blocks"][0]["parameters"]["V"] = 3
     saved = store.save("demo", diagram, saved["revision"])
-    assert controller(path).step(0) == 3
+    assert controller(path).step(0) == ({}, 3)
     assert path.read_text().count("V1_v =") == 1
     store.save("demo", circuit(C1={"read": ["v"]}), saved["revision"])
-    assert controller(path).step(0, 2) is None
+    assert controller(path).step(0, 2) == {}
     assert "V1_v" not in path.read_text()
+
+
+def test_step_starts_with_a_fresh_log_and_returns_it_without_write_targets(tmp_path):
+    store = projects.ProjectStore(tmp_path)
+    diagram = circuit(R1={"read": ["i"]})
+    diagram["controller_code"] = 'if time == 0:\n    controller_log["current"] = R1_i'
+    store.create("", "demo", diagram)
+    step = controller(tmp_path / "demo/controller.py").step
+    first = step(0, 12)
+    assert step(.01, 5) == {}
+    assert first == {"current": 12}
+
+
+def test_updating_legacy_controller_adds_log_once_and_preserves_local_edits(tmp_path):
+    store = projects.ProjectStore(tmp_path)
+    diagram = circuit(V1={"write": ["v"]})
+    saved = store.create("", "demo", diagram)
+    path = tmp_path / "demo/controller.py"
+    path.write_text('''"""Python Modelica controller.py"""
+
+class Controller:
+    def step(self, time):
+        V1_v = 12.0  # 自動生成 72cde8845072
+        # >>> 制御処理
+        V1_v = 6 + time
+        controller_log["command"] = V1_v
+        # <<< 制御処理
+        return V1_v  # 自動生成 df7eb57e74dd
+''', encoding="utf-8")
+    saved = store.save(**saved)
+    updated = path.read_text(encoding="utf-8")
+    assert updated.count("controller_log = {}") == 1
+    assert updated.index("controller_log = {}") < updated.index("V1_v = 12.0")
+    assert controller(path).step(.5) == ({"command": 6.5}, 6.5)
+    store.save(**saved)
+    assert path.read_text(encoding="utf-8") == updated
 
 
 def test_multiline_signature_preserves_processing(tmp_path):
@@ -137,7 +173,7 @@ def test_multiline_signature_preserves_processing(tmp_path):
     source = path.read_text().replace("self, time, R1_R", "\n        self, time,\n        R1_R,\n    ")
     path.write_text(source.replace("        # <<<", "        V1_v = R1_R / 10\n        # <<<"))
     store.save("demo", circuit(V1={"write": ["v"]}, R1={"read": ["R", "v"]}), saved["revision"])
-    assert controller(path).step(0, 80, 0) == 8
+    assert controller(path).step(0, 80, 0) == ({}, 8)
 
 
 def test_private_signal_names_cannot_silently_alias(tmp_path):
@@ -176,8 +212,8 @@ def test_keep_user_source_and_state_when_interface_changes(tmp_path):
     for part in ("from math import floor", helpers, logic, "# 末尾のコメント"):
         assert part in path.read_text()
     instance = controller(path)
-    assert instance.step(0, 17) == (5, 17)
-    assert instance.step(0.125, 19) == (12, 19)
+    assert instance.step(0, 17) == ({}, 5, 17)
+    assert instance.step(0.125, 19) == ({}, 12, 19)
     assert instance.count == 2
     store.save(**saved)
     assert path.read_bytes() == updated
@@ -189,13 +225,13 @@ def test_replace_whole_method_body(tmp_path, ending):
     saved = store.create("", "demo", circuit(V1={"write": ["v"]}))
     path = tmp_path / "demo/controller.py"
     body = '        """User method."""\n        V1_v = 5 if time < 0.01 else 0\n' + ending
-    path.write_text(path.read_text().split("        V1_v =")[0] + body)
+    path.write_text(path.read_text().split("        controller_log =")[0] + body)
     diagram = circuit(V1={"write": ["v"]}, C1={"read": ["v"]})
     store.save("demo", diagram, saved["revision"])
     step = controller(path).step
     assert step.__doc__ == "User method."
-    assert step(0, 3) == (10 if ending else 5)
-    assert step(1, 3) == 0
+    assert step(0, 3) == (10 if ending else ({}, 5))
+    assert step(1, 3) == (0 if ending else ({}, 0))
     assert body.split("\n", 1)[1] in path.read_text()
 
 
@@ -230,7 +266,7 @@ def test_save_as_reuses_logic_in_nested_project(tmp_path):
     body.update(name="copy", sourcePath=original["path"],
                 diagram=circuit(V1={"write": ["v"]}, C1={"read": ["v"]}))
     assert client.post("/api/projects", json=body).status_code == 201
-    assert controller(tmp_path / "lab/copy/controller.py").step(0, 0) == 7
+    assert controller(tmp_path / "lab/copy/controller.py").step(0, 0) == ({}, 7)
     assert path.read_text() == edited
     body.update(name="invalid", sourcePath="../outside")
     assert client.post("/api/projects", json=body).status_code == 400

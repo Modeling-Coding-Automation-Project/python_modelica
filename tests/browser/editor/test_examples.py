@@ -603,13 +603,13 @@ def test_mechanical_example_loads_a_single_damped_oscillator(page, example, doma
     expect(page.locator("[data-setting=end_time]")).to_have_value("6")
 
 
-def test_eps_opens_from_rotational_and_preserves_assist_and_waveforms(page, server):
+def test_eps_opens_from_rotational_without_preset_waveforms(page, server):
     page.click("[data-action=examples]")
     page.get_by_role("tab", name="回転運動", exact=True).click()
     page.get_by_role("tabpanel", name="回転運動").get_by_role("button", name="コラム式電動パワーステアリング（EPS）").click()
     expect(page.locator("#drawing .block")).to_have_count(31)
     _, sample = save_and_check_controller_example(page, server, "eps")
-    assert sample["waveforms"]
+    assert "waveforms" not in sample
     assert {"DCMotor", "WormGear", "RackAndPinion"} <= {block["type"] for block in sample["blocks"]}
 
 

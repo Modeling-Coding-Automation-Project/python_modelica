@@ -22,7 +22,9 @@ def test_controller_uses_only_measured_speed_and_stator_currents(tmp_path):
     source = tmp_path / "motor/controller.py"
     step = run_path(str(source))["Controller"]().step
     assert list(inspect.signature(step).parameters) == ["time", "IM1_w", "IM1_iAlpha", "IM1_iBeta"]
-    assert np.isfinite(step(0.0, 0.0, 0.0, 0.0)).all()
+    log, *writes = step(0.0, 0.0, 0.0, 0.0)
+    assert log == {}
+    assert np.isfinite(writes).all()
 
     # A fresh project with different motor constants must keep the same controller.
     motor = next(b for b in data["blocks"] if b["name"] == "IM1")
