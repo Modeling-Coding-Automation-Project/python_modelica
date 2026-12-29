@@ -132,6 +132,7 @@ def test_library_order_types_and_units():
             ("Driveline.FrictionClutch", "Clutch"), ("Driveline.TorqueConverter", "Converter"),
             ("Driveline.VariableRatioTransmission", "Transmission"),
             *(("Driveline." + kind, prefix) for kind, (prefix, _) in (GEARS | LINEAR_DRIVES).items()),
+            ("Driveline.GenericEngine", "Engine"),
             ("Constraints.RotationalReference", "RRef"), ("Constraints.RotationalFreeEnd", "RFree"),
             ("Constraints.RotationalHardStop", "RStop"), ("Constraints.RotationalFriction", "RFric"),
             ("Sources.TorqueSource", "Torque"), ("Sources.AngularVelocitySource", "Omega"),
@@ -233,6 +234,8 @@ def test_library_order_types_and_units():
     assert units["Clutch"] == ["N·m", "N·m", "N·m", "rad/s", "", ""]
     assert units["Converter"] == ["", "", "N·m/rpm²", "N·m/rpm²", ""]
     assert units["Transmission"] == ["", "", "N·m/rad", "N·m·s/rad", "", "", "", "W", "N·m·s/rad", "N·m·s/rad"]
+    assert units["Engine"].count("rpm") == 12
+    assert "mg/rev" in units["Engine"] and units["Engine"].count("g/kWh") == 2
     for prefix, pins in GEARS.values():
         assert units[prefix].count("N·m·s/rad") == len(pins.split())
         assert units[prefix].count("kg·m²") == len(pins.split()) + (prefix == "DoublePinion")
@@ -307,6 +310,10 @@ def test_one_port_branch_and_bends(diagram):
                 densityTable=[0, .81, 1.25, 1.42, 1.48, 1.49])
     curve = dict(parameterization=0, symmetry=0, interpolation=0, extrapolation=0,
                  inputTable=[-1, -.5, -.3, -.1, .1, .3, .5, 1])
+    # Check the size and range of the illustrative fuel calibrations.
+    fuel_maps = {key: params["GenericEngine"][key] for key in ("fuelTable", "bsfcTable", "pressureBsfcTable")}
+    for matrix in fuel_maps.values():
+        assert len(matrix) == 6 and all(len(row) == 8 and min(row) > 0 for row in matrix)
     assert params == {
         **{kind: {} for kind in COMPONENTS if kind.endswith("Sensor") and kind != "ThreePhaseSensor"},
         "ThreePhaseSensor": {"movingAverageTime": 0},
@@ -402,6 +409,18 @@ def test_one_port_branch_and_bends(diagram):
         "VariableRatioTransmission": dict(ratio=1, reverse=0, kp=5e5, kv=200, ratioThreshold=.01,
                                           losses=0, efficiency=.8, powerThreshold=.001, muB=0, muF=0),
         **gear_defaults(), **drive_defaults(),
+        "GenericEngine": dict(
+            **fuel_maps, inputMode=0, throttle=1, torqueCommand=100, torqueLoss=0, model=0, engineType=0, maxPower=230000,
+            powerSpeed=6858, maxTorque=380, torqueSpeed=4300, maxSpeed=7000, stallSpeed=500, stallThreshold=100,
+            speedTable=[500, 1000, 2000, 3000, 4300, 5000, 6000, 7000],
+            torqueTable=[250, 280, 330, 360, 380, 370, 350, 310],
+            powerTable=[10000, 30000, 70000, 110000, 165000, 190000, 220000, 230000], interpolation=0,
+            inertiaEnabled=0, J=1, initialSpeed=800, lagEnabled=0, timeConstant=.2, initialThrottle=0,
+            idleEnabled=0, idleSpeed=1000, idleThreshold=1, idleTime=1,
+            redlineEnabled=0, redlineSpeed=5000, redlineThreshold=1, redlineTime=1,
+            fuelModel=0, fuelPerRev=25, displacement=400, revolutions=2, fuelInterpolation=0,
+            fuelSpeedTable=[1000, 2000, 3000, 4000, 5000, 6000], fuelTorqueTable=[0, 80, 160, 200, 240, 320, 360, 400],
+            pressureTable=[0, 250, 500, 625, 750, 1000, 1150, 1250]),
         "RotationalInerter": {"b": 1},
         "FrictionClutch": dict(tK=10, tP=15, tM=-15, wTol=.001, unidirectional=0, initialLocked=0),
         "TorqueConverter": dict(
@@ -604,6 +623,12 @@ def test_pin_domains_and_initial_defaults():
             if prefix not in ("Mass", "Ins", "Tref"):
                 pins["n"] = "thermal"
             initial = {"T": 293.15 if prefix == "Mass" else 0, "Q_flow": 0}
+        elif prefix == "Engine":
+            pins = dict(B="rotational", F="rotational")
+            initial = {}
+            assert entry["measurements"] == dict(phiB="rad", wB="rad/s", tauB="N·m", phiF="rad", wF="rad/s",
+                                                  tauF="N·m", w="rad/s", trq="N·m", availableTorque="N·m",
+                                                  actualThrottle="", P="W", FC="kg/s")
         elif entry["type"] in LINEAR_DRIVES:
             *shafts, linear = LINEAR_DRIVES[entry["type"]][1].split()
             pins = dict.fromkeys(shafts, "rotational")
@@ -929,7 +954,7 @@ def test_controller_signals_and_decimal_period(diagram):
         if block["id"] == "PropellerForce":
             variables = [*variables, "D", "T", "Q"]
         if (block["type"] in GEARS or block["type"] in LINEAR_DRIVES
-                or block["id"] in ("Clutch", "Converter", "Transmission", "JetForce", "IntakeDrag")):
+                or block["id"] in ("Clutch", "Converter", "Transmission", "Engine", "JetForce", "IntakeDrag")):
             variables = [*variables, *COMPONENTS[block["type"]]["measurements"]]
         if block["id"] in ("Vac3ph", "YLoad", "DeltaLoad", "TL3ph", "RLC"):
             variables = [*variables, "va", "vb", "vc", "ia", "ib", "ic"]
@@ -945,6 +970,8 @@ def test_controller_signals_and_decimal_period(diagram):
             block["controller"]["write"] = ["efficiency"] if block["id"] == "VariableEffGear" else []
         if block["type"] in LINEAR_DRIVES:
             block["controller"]["write"] = ["temperature"]
+        if block["id"] == "Engine":
+            block["controller"]["write"] = ["throttle", "torqueCommand", "torqueLoss", "idleSpeed", "redlineSpeed"]
         if block["id"] == "Transmission":
             block["controller"]["write"] = [p for p in params if p not in ("reverse", "losses")]
         if block["id"] == "Vac3ph":
@@ -984,6 +1011,7 @@ def test_invalid_controller_period(diagram, period):
     ("NLSpring", {"write": ["interpolation"]}), ("NLRSpring", {"read": ["inputTable"]}),
     ("NLDamp", {"write": ["coefficients"]}), ("NLRDamp", {"write": ["symmetry"]}),
     ("Transmission", {"write": ["reverse"]}), ("Transmission", {"write": ["losses"]}),
+    ("Engine", {"write": ["maxPower"]}), ("Engine", {"read": ["speedTable"]}),
     ("Gear", {"write": ["ratio"]}), ("VariableEffGear", {"write": ["minEfficiency"]}),
     ("Screw", {"read": ["backEfficiencyTable"]}), ("Rack", {"write": ["pitch"]}),
     ("Sync", {"write": ["maxTorque"]}), ("Sync", {"read": ["frictionTable"]}),

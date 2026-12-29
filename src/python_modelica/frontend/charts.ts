@@ -1,5 +1,5 @@
 import {
-  hasNamedSignals, isEnthalpyFlow, isFlow, isPower, isQuality, nameOf, quantities, quantityLabel,
+  hasNamedSignals, isEnthalpyFlow, isFlow, isPower, isQuality, nameOf, powerGroup, quantities, quantityLabel,
   Signal, waveformGroups, withUnit,
 } from './results.js';
 import { isGas, isTwoPhaseFluid } from './symbols.js';
@@ -74,7 +74,7 @@ function groupLines(lines: Series[], arrangement: Arrangement) {
   // Gas and two-phase pressures pair with mass flow.
   const panels = groups.map(group => lines.filter(s => {
     if (s.components || s.parameter) return false;
-    if (isPower(s)) return group.includes(s.quantity);
+    if (isPower(s)) return group.includes(powerGroup(s));
     const massFlow = arrangement === 'overlay' && s.unit === 'Pa'
       && (isTwoPhaseFluid(s.type) || s.type === 'TwoPhaseFluidSensor' || (isGas(s.type) && s.quantity !== 'pfuel'));
     return group.includes(massFlow ? 'massFlowPressure' : s.unit);

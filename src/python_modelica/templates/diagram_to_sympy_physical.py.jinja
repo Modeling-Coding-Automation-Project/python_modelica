@@ -51,6 +51,17 @@ _u{{ node }} = sp.Function("{{ 'u' if domain == 'electrical' else 'theta' }}{{ n
 {% if mechanical %}
 {% include "mechanical_nodes.py.jinja" %}
 {% endif %}
+{% if engines %}
+
+
+class _EnginePerformance(sp.Function):
+    """Crankshaft torque, fuel rate and controller dynamics at the current speed."""
+
+
+class _EngineAt(sp.Function):
+    def _numpycode(self, printer):
+        return f"{printer._print(self.args[0])}[{self.args[1]}]"
+{% endif %}
 {% if gears %}
 
 
@@ -457,7 +468,7 @@ class {{ part.class_name }}:
 {% for key in part.driveline | default({}) %}
     {{ key }} = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
 {% endfor %}
-{% if part.gear_index is defined %}
+{% if part.drive_index is defined %}
 {% include "gear_component.py.jinja" %}
 {% else %}
 {% include "mechanical_component.py.jinja" %}
@@ -576,7 +587,7 @@ class {{ part.class_name }}:
     pins = ({{ part.pins | join(", ") }}{{ "," if part.pins | length == 1 }})
 {% endif %}
 
-{% if part.gear_index is not defined and part.domain not in ("gas", "multibody", "thermalLiquid", "twoPhaseFluid") and part.type not in power_measurements and part.liquid_ports is not defined %}
+{% if part.drive_index is not defined and part.domain not in ("gas", "multibody", "thermalLiquid", "twoPhaseFluid") and part.type not in power_measurements and part.liquid_ports is not defined %}
     def law(self):
 {% if part.domain in ("translational", "rotational") %}
 {% include "mechanical_law.py.jinja" %}
@@ -871,6 +882,9 @@ def _simplify(expr):
 {% if transmissions %}
     # Keep the smooth direction switch intact in the efficiency balance.
     branches.update(expr.atoms(sp.tanh))
+{% endif %}
+{% if engines %}
+    branches.update(expr.atoms(_EngineAt))
 {% endif %}
 {% if gears %}
     branches.update(expr.atoms(_MeshLoss, _ThreadFriction, _SyncAt))
@@ -1294,7 +1308,7 @@ class DiagramToSympyPhysical:
             self.components.{{ part.path }}.{{ "f" if pin == part.linear_pin else "tau" }}{{ pin }},
 {% endfor %}
 {% endfor %}
-{% for part in mechanical if part.gear_index is not defined %}
+{% for part in mechanical if part.drive_index is not defined %}
 {% if part.rigid and part.pins.p != part.pins.n %}
             self.components.{{ part.path }}._load,
 {% endif %}

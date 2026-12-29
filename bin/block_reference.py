@@ -57,6 +57,12 @@ RULES = {
     "gearLosses": "0 伝達損失なし、1 一定効率、2 負荷に応じた効率",
     "gearBacklash": "0 なし、1 あり",
     "gearInterpolation": "0 線形、1 滑らか（PCHIP）", "gearExtrapolation": "0 線形、1 端点の値を保持",
+    "engineInput": "0 スロットル開度、1 トルク指令",
+    "engineModel": "0 多項式、1 トルクテーブル、2 出力テーブル",
+    "engineType": "0 火花点火、1 ディーゼル、2 最大トルクを指定",
+    "engineSwitch": "0 無効、1 有効",
+    "engineFuel": "0 無効、1 回転あたり、2 流量、3 正味燃料消費率（トルク）、4 正味燃料消費率（平均有効圧力）",
+    "engineCycle": "1 で 2 ストローク、2 で 4 ストローク",
     "driveLosses": "0 伝達損失なし、1 一定効率、2 温度に応じた効率",
     "rackGeometry": "0 ピッチ円半径、1 歯数と円ピッチ",
     "syncDog": "0 摩擦クラッチ近似、1 バックラッシを含む動的モデル", "syncStop": "0 なし、1 あり",
@@ -82,6 +88,8 @@ BOUNDS = {
     "TranslationalHardStop": "`lower < upper`",
     "RotationalHardStop": "`lower < upper`",
     "FrictionClutch": "`tP ≥ tK`、双方向ではさらに `tM ≤ −tK`",
+    "GenericEngine": ("`stallThreshold < stallSpeed < maxSpeed`、両回転速度制御を使う場合は `idleSpeed < redlineSpeed`、"
+                      "多項式で最大トルクを指定する場合は `maxTorque × torqueSpeed × π / 30 < maxPower`"),
     "CycloidalDrive": "`teeth < ringTeeth`",
     "HarmonicDrive": "`teeth < ringTeeth`",
     "RavigneauxGear": "`1 < largeRatio < smallRatio`",
@@ -182,6 +190,9 @@ def ports(block):
         elif kind == "FrictionClutch":
             result.append("左の `p` が基準軸 B、右の `n` が従動軸 F です。`phi` と `w` は B から F の値を引いた相対量で、"
                           "滑り角速度は逆向きの `S = −w` です。`tau = p.tau = −n.tau` です。")
+        elif kind == "GenericEngine":
+            result.append("基準軸 `B` を未接続にすると固定します。出力軸 `F` の相対角速度は `w = wF − wB` です。"
+                          "端子トルクは軸からブロックに加わる向きが正です。負荷へ渡るトルクは `−tauF` です。")
         elif kind == "TorqueConverter":
             result.append("左の `p` がインペラ I、右の `n` がタービン T です。`phi` と `w` は I から T の値を引いた相対量です。"
                           "`tau = p.tau`、`tauT = n.tau` は各軸から部品に加わる向きを正とします。"
@@ -261,6 +272,15 @@ def parameters(block):
             rule = {"speedRatioTable": "0 から 1 までの厳密な昇順",
                     "torqueRatioTable": "1 以上、末尾は 1"}.get(p["name"], "0 以上、末尾は 0")
             return [f"`{p['name']}`", p["label"], unit, f"{len(p['default'])} 点", rule]
+        if p.get("validation") == "engineTable":
+            key, data = p["name"], p["default"]
+            if isinstance(data[0], list):
+                size = f"{len(data)} 行 × {len(data[0])} 列"
+                rule = "0 以上、行は回転速度、列は負荷"
+            else:
+                size = f"{len(data)} 点"
+                rule = "0 以上、回転速度と同じ点数" if key in ("torqueTable", "powerTable") else "0 以上、重複のない昇順"
+            return [f"`{key}`", p["label"], unit, size, rule]
         if p.get("validation") == "batteryTable":
             key, data = p["name"], p["default"]
             if key in ("socTable", "temperatureTable"):
@@ -332,6 +352,8 @@ def parameters(block):
 
 
 def signal_label(kind, key, unit):
+    if kind == "GenericEngine":
+        return messages()["editor.controller.engine." + key]["ja"]
     if kind in linear_drives.MODELS:
         return messages()["editor.controller.drive." + key]["ja"]
     if kind in gears.MODELS and key != "lossPower":

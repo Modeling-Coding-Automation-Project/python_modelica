@@ -142,8 +142,9 @@ def test_physical_log_matches_waveform_catalog_for_every_block():
         columns = physical_names([(kind, "", kind, SimpleNamespace(**params))])
         shown = []
         for signal in signals([{"name": kind, "type": kind, "parameters": params}]):
-            # Power losses are measured in watts, as are heat and enthalpy flows.
-            if kind.endswith("Sensor") or signal["quantity"] in ("lossPower", "power", "heatRate", "Hfuel"):
+            # The same symbol P also measures pressure on fluid ports.
+            if (kind.endswith("Sensor") or (kind == "GenericEngine" and signal["quantity"] == "P")
+                    or signal["quantity"] in ("lossPower", "power", "heatRate", "Hfuel")):
                 assert block["measurements"][signal["quantity"]] == signal["unit"]
             elif signal["unit"] == "W":
                 assert signal["quantity"] in {"Q_flow", "HA", "HB", "HAL", "HBL", "HAV", "HBV"}, kind

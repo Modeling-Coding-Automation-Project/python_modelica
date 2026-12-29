@@ -28,7 +28,7 @@ export function isAxis(value: unknown): value is number[] {
 
 // Shape-preserving cubic Hermite slopes. A change of direction creates a
 // horizontal tangent, so the curve stays between adjacent table values.
-function pchipSlopes(axis: number[], row: number[]) {
+export function pchipSlopes(axis: number[], row: number[]) {
   const h = axis.slice(1).map((v, i) => v - axis[i]);
   const slope = h.map((width, i) => (row[i + 1] - row[i]) / width);
   function endpoint(i: number, j: number) {
@@ -148,4 +148,76 @@ export function plotLookup(chart: SVGSVGElement, axis: number[], rows: number[][
   }
   const valueAt = (at: number, i = 0) => interpolate(axis, rows[i], at, tangents[i]);
   return { mark, pick, valueAt };
+}
+
+// Draw the interpolated surface once, then probe the same function at full
+// precision. Rasterizing the colors keeps the SVG small even for dense maps.
+export function plotHeatMap(chart: SVGSVGElement, xAxis: number[], yAxis: number[],
+                            xLabel: string, yLabel: string, unit: string,
+                            columnAt: (x: number) => (y: number) => number,
+                            report: (x: number, y: number, value: number) => void) {
+  const width = 300, height = 208;
+  const x0 = xAxis[0], y0 = yAxis[0], dx = xAxis.at(-1)! - x0, dy = yAxis.at(-1)! - y0;
+  const x = (n: number) => width * (n - x0) / dx, y = (n: number) => height * (1 - (n - y0) / dy);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d')!, image = context.createImageData(width, height);
+  const samples = new Float64Array(width * height);
+  let min = Infinity, max = -Infinity;
+  for (let i = 0; i < width; i++) {
+    const column = columnAt(x0 + dx * i / (width - 1));
+    for (let j = 0; j < height; j++) {
+      const value = column(y0 + dy * (1 - j / (height - 1)));
+      samples[j * width + i] = value;
+      min = Math.min(min, value);
+      max = Math.max(max, value);
+    }
+  }
+  const colors = [[54, 34, 120], [37, 105, 167], [20, 154, 145], [110, 198, 88], [253, 225, 67]];
+  const scale = colors.length - 1;
+  samples.forEach((value, i) => {
+    const at = min === max ? scale / 2 : (value - min) / (max - min) * scale;
+    const index = Math.min(scale - 1, Math.floor(at));
+    for (let c = 0; c < 3; c++) {
+      const start = colors[index][c];
+      image.data[4*i + c] = start + (at - index) * (colors[index + 1][c] - start);
+    }
+    image.data[4*i + 3] = 255;
+  });
+  context.putImageData(image, 0, 0);
+  const grid = [];
+  for (const { value, label } of ticks(x0, x0 + dx, 5)) {
+    grid.push(`<text x="${x(value)}" y="${height + 19}" text-anchor="middle">${label}</text>`);
+  }
+  for (const { value, label } of ticks(y0, y0 + dy, 5)) {
+    grid.push(`<text x="-8" y="${y(value) + 4}" text-anchor="end">${label}</text>`);
+  }
+  for (const level of min === max ? [.5] : [0, .25, .5, .75, 1]) {
+    grid.push(`<text x="347" y="${height * (1 - level) + 4}">${+(min + level * (max - min)).toPrecision(4)}</text>`);
+  }
+  const stops = colors.map((color, i) =>
+    `<stop offset="${i / scale}" stop-color="rgb(${(min === max ? colors[2] : color).join(',')})"/>`).join('');
+  chart.setAttribute('viewBox', '0 0 466 290');
+  chart.innerHTML = `<g transform="translate(58 32)">
+    <linearGradient id="lookup-scale" x2="0" y1="1" y2="0">${stops}</linearGradient>
+    <image href="${canvas.toDataURL()}" width="${width}" height="${height}"/>
+    <rect x="325" width="14" height="${height}" fill="url(#lookup-scale)"/>
+    <g class="lookup-grid">${grid.join('')}<text y="-13">${escape(yLabel)}</text><text x="325" y="-13">${escape(unit)}</text>
+      <text x="${width / 2}" y="${height + 42}" text-anchor="middle">${escape(xLabel)}</text></g>
+    <g class="lookup-marker" pointer-events="none"></g></g>`;
+  const area = chart.querySelector('image')!, marker = chart.querySelector('.lookup-marker')!;
+  function probe(u: number, v: number) {
+    const a = x0 + u * dx, b = y0 + (1 - v) * dy;
+    marker.innerHTML = `<path d="M${x(a)} 0v${height}M0 ${y(b)}h${width}" stroke="white" stroke-dasharray="4 3"/>
+      <circle cx="${x(a)}" cy="${y(b)}" r="5" fill="#172b42" stroke="white" stroke-width="2"/>`;
+    report(a, b, columnAt(a)(b));
+  }
+  probe(.5, .5);
+  chart.onpointermove = chart.onpointerdown = event => {
+    if (!area.isConnected) return;
+    const rect = area.getBoundingClientRect();
+    const u = (event.clientX - rect.left) / rect.width, v = (event.clientY - rect.top) / rect.height;
+    if (u >= 0 && u <= 1 && v >= 0 && v <= 1) probe(u, v);
+  };
 }

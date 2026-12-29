@@ -157,6 +157,7 @@ export interface Component {
       | 'converterTable' | 'nonpositive' | 'directionality' | 'initialLock'
       | 'mechanicalTable' | 'parameterization' | 'symmetry' | 'interpolation' | 'extrapolation' | 'reverse' | 'losses'
       | 'gearLosses' | 'gearFriction' | 'gearInterpolation' | 'gearExtrapolation' | 'gearTable' | 'gearBacklash'
+      | 'engineTable' | 'engineInput' | 'engineModel' | 'engineType' | 'engineSwitch' | 'engineFuel' | 'engineCycle'
       | 'driveLosses' | 'driveExtrapolation' | 'rackGeometry' | 'syncStop' | 'syncDog' | 'syncFriction'
       | 'shape' | 'rgb' | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
 }

@@ -1,4 +1,4 @@
-"""Gear properties, lookup dialogs and controller bindings."""
+"""Driveline properties, lookup dialogs and controller bindings."""
 
 import json
 
@@ -404,4 +404,127 @@ def test_leadscrew_mixed_motion_waveforms(page, place, server):
     expect(fields).to_have_text("ねじ軸 S の角速度 [rad/s]")
     filter_quantity(viewer, "velocity")
     expect(fields).to_have_text("ナット N の速度 [m/s]")
+    viewer.close()
+
+
+def test_engine_performance_controls_and_binding(page, place, server):
+    engine = place("GenericEngine", 330, 230)
+    expect(engine.locator(".pin-label")).to_have_text(["B", "F"])
+    expect(engine.locator(".block-value")).to_have_text("230 kW · 100%")
+    expect(page.locator("[data-param=torqueCommand], [data-param=initialSpeed]")).to_have_count(0)
+    expect(page.locator("[data-param=powerSpeed] + span")).to_have_text("rpm")
+    expect(page.locator("[data-write]")).to_have_count(2)
+    invalid(page, "stallThreshold", "500", "engineLimits")
+    invalid(page, "throttle", "1.1", "fraction")
+    page.select_option("[data-param=engineType]", "2")
+    invalid(page, "maxTorque", "600", "enginePeak")
+    page.click("#edit-engine-table")
+    expect(page.locator("#engine-editor output")).to_have_text("6857.68 rpm → 320.274 N·m · 230 kW")
+    expect(page.locator("#engine-editor textarea")).to_have_count(0)
+    page.select_option("#engine-curve", "power")
+    page.click("#engine-cancel")
+    page.select_option("[data-param=inputMode]", "1")
+    for key in ["inertiaEnabled", "lagEnabled", "idleEnabled", "redlineEnabled"]:
+        page.select_option(f"[data-param={key}]", "1")
+    expect(page.locator("[data-param=initialSpeed] + span")).to_have_text("rpm")
+    expect(page.locator("[data-param=throttle], [data-write=throttle]")).to_have_count(0)
+    invalid(page, "initialThrottle", "-0.1", "fraction")
+    invalid(page, "idleSpeed", "5000", "engineControl")
+    for key in ["torqueCommand", "torqueLoss", "idleSpeed", "redlineSpeed"]:
+        page.check(f"[data-write={key}]")
+    for key in ["FC", "trq", "w", "P", "actualThrottle", "availableTorque"]:
+        page.check(f"[data-read={key}]")
+    saved = save(page, server, "engine-controls")
+    assert set(saved["controller"]["write"]) == {"torqueCommand", "torqueLoss", "idleSpeed", "redlineSpeed"}
+    assert set(saved["controller"]["read"]) == {"FC", "trq", "w", "P", "actualThrottle", "availableTorque"}
+    switch_language(page, "en")
+    expect(page.locator("[data-param=engineType] option:checked")).to_have_text("Specify peak torque")
+    expect(page.locator(".controller-io")).to_contain_text("Engine angular velocity")
+
+
+def test_engine_tables_resample_shared_axes_and_reopen(page, place, server):
+    place("GenericEngine", 330, 230)
+    page.select_option("[data-param=model]", "1")
+    page.click("#edit-engine-table")
+    page.fill("[data-param=speedTable]", "[1000, 1500, 2000]")
+    expect(page.locator("#engine-apply")).to_be_disabled()
+    page.fill("[data-param=torqueTable]", "[110, 140, 120]")
+    page.select_option("#engine-interpolation", "1")
+    expect(page.locator("#engine-editor output")).to_contain_text("140 N·m")
+    page.click("#engine-apply")
+    page.select_option("[data-param=model]", "2")
+    page.click("#edit-engine-table")
+    assert json.loads(page.input_value("[data-param=powerTable]")) == [30000, 50000, 70000]
+    expect(page.locator("#engine-editor output")).to_contain_text("50 kW")
+    page.click("#engine-cancel")
+    page.select_option("[data-param=fuelModel]", "3")
+    page.click("#edit-engine-fuel")
+    page.fill("[data-param=fuelSpeedTable]", "[1000,1000,3000]")
+    expect(page.locator("#engine-apply")).to_be_disabled()
+    page.fill("[data-param=fuelSpeedTable]", "[1000,2000,3000]")
+    page.fill("[data-param=fuelTorqueTable]", "[0,100,200]")
+    page.fill("[data-param=bsfcTable]", "[[-1,300,315], [350,270,255], [320,260,265]]")
+    expect(page.locator("#engine-apply")).to_be_disabled()
+    bsfc = [[400, 300, 315], [350, 270, 255], [320, 260, 265]]
+    page.fill("[data-param=bsfcTable]", json.dumps(bsfc))
+    page.select_option("#engine-interpolation", "1")
+    page.select_option("#engine-curve", "map")
+    area = page.locator("#engine-chart image")
+    expect(area).to_be_visible()
+    area.hover(position={"x": 135, "y": 67})
+    output = page.locator("#engine-editor output")
+    rpm, _, _, torque, _, _, value, unit = output.inner_text().split()
+    column = PchipInterpolator([0, 100, 200], bsfc, axis=1)(float(torque))
+    assert unit == "g/kWh"
+    assert float(value) == pytest.approx(PchipInterpolator([1000, 2000, 3000], column)(float(rpm)), rel=2e-5)
+    page.select_option("#engine-curve", "flow")
+    area.hover(position={"x": 135, "y": 67})
+    flow = output.inner_text().split()
+    assert flow[-1] == "g/s"
+    assert float(flow[-2]) == pytest.approx(float(value) * float(torque) * float(rpm) * np.pi / 30 / 3.6e6, rel=2e-5)
+    page.select_option("#engine-curve", "2000")
+    expect(output).to_have_text("100 N·m → 270 g/kWh")
+    page.click("#engine-apply")
+    page.select_option("[data-param=fuelModel]", "4")
+    expect(page.locator("[data-param=revolutions]")).to_have_value("2")
+    page.select_option("[data-param=revolutions]", "1")
+    page.click("#edit-engine-fuel")
+    expect(page.locator("#engine-apply")).to_be_enabled()
+    page.click("#engine-reset")
+    page.click("#engine-cancel")
+    p = save(page, server, "engine-tables")["parameters"]
+    assert p["revolutions"] == 1
+    assert p["fuelInterpolation"] == p["interpolation"] == 1
+    assert p["bsfcTable"] == bsfc
+    assert np.shape(p["fuelTable"]) == (3, 3)
+    assert np.shape(p["pressureBsfcTable"]) == (3, 8)
+    reopen(page, "engine-tables")
+    expect(page.locator("[data-param=revolutions]")).to_have_value("1")
+    page.select_option("[data-param=fuelModel]", "3")
+    page.click("#edit-engine-fuel")
+    assert json.loads(page.input_value("[data-param=bsfcTable]")) == bsfc
+
+
+def test_engine_signal_filters(page, place, server):
+    page.fill("[data-setting=end_time]", "0.01")
+    engine = place("GenericEngine", 340, 240)
+    page.select_option("[data-param=inertiaEnabled]", "1")
+    page.select_option("[data-param=fuelModel]", "1")
+    page.select_option("[data-param=idleEnabled]", "1")
+    page.check("[data-write=idleSpeed]")
+    base = place("RotationalReference", 110, 320)
+    follower = place("Inertia", 570, 240)
+    engine.locator("[data-pin=B]").drag_to(base.locator("[data-pin=p]"))
+    engine.locator("[data-pin=F]").drag_to(follower.locator("[data-pin=p]"))
+    viewer = run_and_view(page, server, "engine-waveforms", {"Engine1_actualThrottle": 1})
+    fields = viewer.locator('#list [data-block="Engine1"] .signal:visible small')
+    for quantity, label in [("actualThrottle", "実スロットル開度"), ("power", "軸出力 [W]"),
+                            ("massFlow", "燃料質量流量 [kg/s]"), ("write", "アイドル回転速度 [rpm]")]:
+        filter_quantity(viewer, quantity)
+        expect(fields).to_have_text(label)
+        viewer.locator('#list [data-block="Engine1"] .signal:visible input').check()
+    viewer.click("#overlay")
+    expect(viewer.locator(".plot-heading h3")).to_have_text([
+        "燃料質量流量 [kg/s]", "実スロットル開度", "軸出力 [W]", "アイドル回転速度 [rpm]",
+    ])
     viewer.close()

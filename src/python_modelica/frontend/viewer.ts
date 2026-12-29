@@ -10,7 +10,7 @@ import { onThemeChange } from './theme.js';
 import { PhasorRow, renderPhasors, savePhasors } from './phasors.js';
 import { SubsystemNode, subsystemTree } from './subsystem-tree.js';
 import {
-  isEnthalpyFlow, isFlow, isPower, isQuality, nameOf, Project, quantities, quantityLabel, Result,
+  isEnthalpyFlow, isFlow, isPower, isQuality, nameOf, powerGroup, Project, quantities, quantityLabel, Result,
   ResultChanged, Signal, traces, WaveformError, waveformGroups, Waveforms, WaveformSettings, withUnit,
 } from './results.js';
 
@@ -36,6 +36,7 @@ const liftFraction = { filter: 'liftFraction', label: 'editor.controller.liftFra
 const quality = { filter: 'quality', label: 'editor.controller.x' };
 const stateOfCharge = { filter: 'soc', label: 'editor.controller.soc' };
 const driveline = ['clutchState', 'speedRatio', 'torqueRatio'].map(filter => ({ filter, label: 'editor.controller.' + filter }));
+driveline.push({ filter: 'actualThrottle', label: 'editor.controller.engine.actualThrottle' });
 // Core flux and the motor winding's flux linkage are both measured in Wb.
 const coreFlux = { filter: 'coreFlux', label: 'editor.controller.flux' };
 // Enthalpy flow also uses W.
@@ -165,10 +166,10 @@ function filterKind(s: Signal) {
   if (s.quantity === 'spool') return spool.filter;
   if (s.quantity === 'liftFraction') return liftFraction.filter;
   if (s.type === 'FrictionClutch' && s.quantity === 'M') return 'clutchState';
-  if (s.quantity === 'speedRatio' || s.quantity === 'torqueRatio') return s.quantity;
+  if (s.quantity === 'speedRatio' || s.quantity === 'torqueRatio' || s.quantity === 'actualThrottle') return s.quantity;
   if (isQuality(s)) return quality.filter;
   if (isEnthalpyFlow(s)) return enthalpy.filter;
-  if (isPower(s)) return s.quantity;
+  if (isPower(s)) return powerGroup(s);
   return quantities[s.unit].filter;
 }
 

@@ -63,7 +63,7 @@
         relative = self.{{ shaft }}.w{{ " - self." ~ case ~ ".w" if case else "" }}
 {% endif %}
 {% set command = "temperature" if part.linear_pin and part.parameters.losses == 2 else "smallEfficiency" if loop.index0 else "efficiency" %}
-        friction = _MeshLoss({{ part.gear_index }}, {{ loop.index0 }}, torque, relative, self.{{ command }})
+        friction = _MeshLoss({{ part.drive_index }}, {{ loop.index0 }}, torque, relative, self.{{ command }})
         drag = ({% for a in drag %}sp.Rational({{ a.p }}, {{ a.q }}), {% endfor %})
         for i, a in enumerate(drag):
             loads[i] += a * friction
@@ -74,7 +74,7 @@
         slip = self.S1.w - self.S2.w
         scale = self.surfaces * self.radius * self.preloadForce
         static = scale * self.staticFriction
-        kinetic = scale * {{ "_GearTable(" ~ part.gear_index ~ ", sp.Abs(slip))" if part.parameters.frictionModel else "self.friction" }}
+        kinetic = scale * {{ "_GearTable(" ~ part.drive_index ~ ", sp.Abs(slip))" if part.parameters.frictionModel else "self.friction" }}
         coupling = _FrictionClutch(slip, kinetic, static, -static, self.wTol, 0, self.initialLocked)
         loads[1] += coupling
         loads[2] -= coupling
@@ -84,7 +84,7 @@
 {% endif %}
 {% if part.type == "Synchronizer" %}
         slip = self.R.w - self.H.w
-        contact = _Synchronizer({{ part.gear_index }}, self.S.s, self.S.v, self.R.phi - self.H.phi, slip,
+        contact = _Synchronizer({{ part.drive_index }}, self.S.s, self.S.v, self.R.phi - self.H.phi, slip,
                                 {{ "self.temperature" if part.parameters.frictionModel == 2 else "0" }})
         force, x1, x2, kinetic, static, dog, heat = (_SyncAt(contact, i) for i in range(7))
 {% if part.parameters.dogModel %}
@@ -105,5 +105,28 @@
                              sp.Eq(self.X1, x1, evaluate=False), sp.Eq(self.X2, x2, evaluate=False),
                              sp.Eq(self.coneTorque, cone, evaluate=False), sp.Eq(self.dogTorque, dog, evaluate=False)))
 {% endif %}
-        laws.extend((shaft.flow, load) for shaft, load in zip(self.pins, loads))
+{% if part.type == "GenericEngine" %}
+        # Positive generated torque accelerates F and reacts on the case B.
+        # The crankshaft inertia absorbs part of the generated torque.
+        w = self.F.w - self.B.w
+        output = _EnginePerformance({{ part.drive_index }}, w, self.throttle, self.torqueCommand,
+                                    self.torqueLoss, self.idleSpeed, self.redlineSpeed,
+                                    {{ "self.lagState" if part.parameters.lagEnabled else "0" }},
+                                    {{ "self.idleState" if part.parameters.idleEnabled else "0" }},
+                                    {{ "self.redlineState" if part.parameters.redlineEnabled else "1" }})
+        torque = _EngineAt(output, 0)
+        loads = (torque, -torque{% if part.parameters.inertiaEnabled %} + self.J * sp.diff(self.F.w, t){% endif %})
+        measurements.extend((sp.Eq(self.w, w, evaluate=False), sp.Eq(self.trq, torque, evaluate=False),
+                             sp.Eq(self.availableTorque, _EngineAt(output, 1), evaluate=False),
+                             sp.Eq(self.actualThrottle, _EngineAt(output, 2), evaluate=False),
+                             sp.Eq(self.P, _EngineAt(output, 3), evaluate=False),
+                             sp.Eq(self.FC, _EngineAt(output, 4), evaluate=False)))
+{% for state in ("lagState", "idleState", "redlineState") %}
+{% if state in part.engine_states %}
+        laws.append((sp.diff(self.{{ state }}, t), _EngineAt(output, {{ loop.index0 + 5 }})))
+{% endif %}
+{% endfor %}
+{% else %}
         measurements.append(sp.Eq(self.lossPower, dissipation, evaluate=False))
+{% endif %}
+        laws.extend((shaft.flow, load) for shaft, load in zip(self.pins, loads))

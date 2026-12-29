@@ -79,7 +79,7 @@ export function hasNamedSignals(s: Signal) {
 function quantityKey(s: Signal, relative: boolean | undefined) {
   if (s.parameter) return parameterKey(s.type, s.quantity);
   if (s.constant !== undefined && isPower(s) && s.quantity !== 'lossPower') return 'editor.controller.sensor.activePower';
-  if (isSensor(s.type) || s.type === 'JetForce') return 'editor.controller.' + signalLabel(s.type, s.quantity);
+  if (isSensor(s.type) || s.type === 'JetForce' || s.type === 'GenericEngine') return 'editor.controller.' + signalLabel(s.type, s.quantity);
   // T denotes thrust at a propeller, temperature at a thermal port or in a pipe.
   // TA, TB etc. identify specific fluid ports, with their own translations.
   if (hasNamedSignals(s) && !(s.quantity === 'T' && s.unit === 'K')
@@ -106,7 +106,9 @@ export function quantityLabel(s: Signal, locale?: 'ja' | 'en', relative = s.diff
   }
   return t(quantityKey(s, relative), {}, locale);
 }
-export const isPower = (s: Signal) => !s.parameter && ['power', 'activePower', 'lossPower'].includes(s.quantity);
+// P denotes pressure on a fluid port and generated power on an engine.
+export const powerGroup = (s: Signal) => s.type === 'GenericEngine' && s.quantity === 'P' ? 'power' : s.quantity;
+export const isPower = (s: Signal) => !s.parameter && ['power', 'activePower', 'lossPower'].includes(powerGroup(s));
 export const isEnthalpyFlow = (s: Signal) => !s.parameter && (s.quantity === 'H' || s.quantity === 'Hfuel' || /^H[AB][LV]?$/.test(s.quantity));
 export const isQuality = (s: Signal) => !s.parameter && (isTwoPhaseFluid(s.type) || s.type === 'TwoPhaseFluidSensor') && s.quantity.startsWith('x');
 export const isFlow = (s: Signal) => !s.parameter && ['A', 'W', 'm³/s', 'kg/s', 'N', 'N·m'].includes(s.unit);

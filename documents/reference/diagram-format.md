@@ -111,7 +111,7 @@
 | `rotation` | 図記号の反時計回りの回転角度 [deg]。整数の 0、90、180、270 のいずれか |
 | `flipped` | 省略可能な真偽値。既定値は `false`。`true` では回転後の図記号と端子をブロックの中心で左右反転 |
 | `commented` | 省略可能な真偽値。既定値は `false`。`true` でブロックを[コメント化](../guides/editor.md#ブロックをコメント化する)し、接続する配線とともに計算対象から除外 |
-| `parameters` | 部品ごとのパラメータ名と数値の組み合わせ。[電池セルの特性表](blocks/Electrical/Analog/Sources/BatteryCell.md#ルックアップテーブルの入力例)、非線形インダクタ・非線形変圧器の磁化特性表、[非線形バネとダンパー](../guides/mechanics.md#非線形バネとダンパー)の多項式係数と特性表、[トルクコンバーターの特性表](blocks/Mechanics/Rotational/Driveline/TorqueConverter.md#パラメータ)には数値の配列を使用 |
+| `parameters` | 部品ごとのパラメータ名と数値の組み合わせ。[電池セルの特性表](blocks/Electrical/Analog/Sources/BatteryCell.md#ルックアップテーブルの入力例)、非線形インダクタ・非線形変圧器の磁化特性表、[非線形バネとダンパー](../guides/mechanics.md#非線形バネとダンパー)の多項式係数と特性表、[トルクコンバーターの特性表](blocks/Mechanics/Rotational/Driveline/TorqueConverter.md#パラメータ)、[汎用エンジンの出力特性と燃料消費マップ](blocks/Mechanics/Rotational/Driveline/GenericEngine.md#パラメータ)には数値の配列を使用 |
 | `initial` | 省略可能。部品ごとの[初期値](#初期値)を有限の数値で指定 |
 | `controller` | 省略可能。コントローラが読み書きする信号名を `read` と `write` の配列で指定 |
 
@@ -175,7 +175,8 @@
 - 三相接地、相順変換、相分離は配線の接続関係を定めます。コントローラの信号はありません。
 - [三相交流の電源](#電源)でフェーザ解析を選ぶと、各ブロックの電圧・電流は [Read で複素数として取得](../guides/controller.md#フェーザ解析の電圧と電流を読む)できます。フェーザ解析では `write` を設定できません。
 - 部品の `read` には配列を除くパラメータと、上表でその部品に指定できる変数を使えます。接触力ブロックの `gap, fn, ft, fx, fy, fz` も読み取れます。`initial` を省略した場合も、各変数の現在値を取得できます。
-- [動力伝達](../guides/mechanics.md#動力伝達)では、摩擦クラッチの `S, M`、トルクコンバーターの `wI, wT, tauT, speedRatio, torqueRatio`、可変速比変速機の `wB, wF, tauF, twist`、各部品の `lossPower` を読み取れます。摩擦クラッチの `unidirectional` と `initialLocked`、変速機の `reverse` と `losses` は読み取り専用です。
+- [動力伝達](../guides/mechanics.md#動力伝達)では、摩擦クラッチの `S, M`、トルクコンバーターの `wI, wT, tauT, speedRatio, torqueRatio`、可変速比変速機の `wB, wF, tauF, twist`、これらの部品の `lossPower` を読み取れます。摩擦クラッチの `unidirectional` と `initialLocked`、変速機の `reverse` と `losses` は読み取り専用です。
+- 汎用エンジンでは `w, trq, availableTorque, actualThrottle, P, FC` と端子ごとの回転角・角速度・トルクを読み取れます。入力方式に応じた `throttle` または `torqueCommand`、トルク損失率 `torqueLoss`、回転速度制御の設定値 `idleSpeed, redlineSpeed` は運転中に書き換えられます。
 - 非線形バネとダンパーのうち、コントローラで読み書きできるパラメータはバネの `preload` だけです。
 - ボディと球面ジョイントの姿勢は `"controller": {"read": ["q"]}` で4成分をまとめて指定します。`qw`、`qx`、`qy`、`qz` は `initial` で使うキーです。`read` では個別に指定できません。
 - マルチボディの `write` は `WorldForce` と `WorldTorque` の各成分、`FixedWingForce` の `incidence`、`JetForce` の `area` と `intakeDrag` に対応します。機械のインターフェースの軸方向と、ドメイン間の伝達用の `delaySteps` と `timeConstant` は読み取り専用です。等温液体の弁ではスプールの時定数 `timeConstant` を `write` に指定できます。直流電圧源では `V` の代わりに `v`、直流電流源では `I` の代わりに `i` も使えます。同じ `write` 配列に `V` と `v`、または `I` と `i` を同時に指定することはできません。
@@ -487,7 +488,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 #### 機械 → 回転運動
 
-回転の基準と回転端子終端の機械端子は `p` のみです。歯車・減速機・差動装置と、回転と並進をつなぐ部品では軸名を端子名に使います。ほかの部品の機械端子は `p` と `n` です。例えば回転ハードストップの既定の角度範囲は、JSON では −1～1 rad、プロパティ欄では約 −57.3～57.3 deg です。
+回転の基準と回転端子終端の機械端子は `p` のみです。汎用エンジン、歯車・減速機・差動装置と、回転と並進をつなぐ部品では軸名を端子名に使います。ほかの部品の機械端子は `p` と `n` です。例えば回転ハードストップの既定の角度範囲は、JSON では −1～1 rad、プロパティ欄では約 −57.3～57.3 deg です。
 
 | 部品 | `type` | パラメータと初期値 | 値の制約 |
 | --- | --- | --- | --- |
@@ -499,6 +500,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | 回転慣性（Rotational Inerter） | `RotationalInerter` | b = 1 kg·m² | b > 0 |
 | [摩擦クラッチ](blocks/Mechanics/Rotational/Driveline/FrictionClutch.md) | `FrictionClutch` | tK = 10 N·m、tP = 15 N·m、tM = −15 N·m、wTol = 0.001 rad/s、unidirectional = 0、initialLocked = 0 | tP ≥ tK ≥ 0、tM ≤ 0、wTol > 0。双方向（0）では tM ≤ −tK、一方向（1）では負の滑りを拘束。初期状態は解放（0）または締結（1） |
 | [トルクコンバーター](blocks/Mechanics/Rotational/Driveline/TorqueConverter.md) | `TorqueConverter` | capacityScale = 1、speedRatioTable、torqueRatioTable、driveCapacityTable、coastCapacityTable は各 11 点 | capacityScale ≥ 0。4 配列は同じ長さで 2 点以上。速度比は 0 から 1 までの厳密な昇順、トルク比は 1 以上で末尾 1、容量係数は 0 以上で末尾 0 |
+| [汎用エンジン](blocks/Mechanics/Rotational/Driveline/GenericEngine.md) | `GenericEngine` | 筐体 `B` と出力軸 `F`。最高出力 230000 W、最高出力時 6858 rpm。慣性有効時の初期回転速度は `parameters.initialSpeed` で指定 | `stallThreshold < stallSpeed < maxSpeed`。開度とトルク損失率は 0～1 |
 | [可変速比変速機](blocks/Mechanics/Rotational/Driveline/VariableRatioTransmission.md) | `VariableRatioTransmission` | ratio = 1、reverse = 0、kp = 500000、kv = 200、ratioThreshold = 0.01、losses = 0、efficiency = 0.8、powerThreshold = 0.001、muB = muF = 0 | ratio は正負と 0、reverse と losses は 0 または 1。kp、kv、両しきい値は正、0 < efficiency ≤ 1、muB, muF ≥ 0 |
 | 回転の基準 | `RotationalReference` | `parameters` は `{}` | 角度と角速度を 0 に固定 |
 | 回転端子終端 | `RotationalFreeEnd` | `parameters` は `{}` | トルクを 0 N·m に固定 |

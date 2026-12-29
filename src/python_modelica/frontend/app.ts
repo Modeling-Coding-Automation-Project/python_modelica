@@ -4,6 +4,7 @@ import { BlockSearch } from './block-search.js';
 import { Canvas } from './canvas.js';
 import { connectNearest } from './connect-nearest.js';
 import { editCurves } from './curve-editor.js';
+import { editEngine } from './engine-editor.js';
 import { openExamples } from './examples.js';
 import { Files } from './files.js';
 import { onLanguageChange, t } from './i18n.js';
@@ -182,6 +183,8 @@ function execute(action: string) {
     case 'darkMode': setTheme('dark'); break;
     case 'examples': openExamples(insertExample); break;
     case 'edit-battery-tables': if (b?.type === 'BatteryCell') editBatteryTables(b); break;
+    case 'edit-engine-table':
+    case 'edit-engine-fuel': if (b?.type === 'GenericEngine') editEngine(b, action === 'edit-engine-fuel'); break;
     case 'edit-core-table':
     case 'edit-converter-table':
     case 'edit-gearFriction-table':

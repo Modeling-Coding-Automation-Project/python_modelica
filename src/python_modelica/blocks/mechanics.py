@@ -1,6 +1,7 @@
 """Choose independent 1D motions before rendering the standalone SymPy model."""
 
 from collections import Counter, defaultdict
+import math
 
 from . import linear_drives
 from .electrical import AC_MOTOR_STATES, DRIVELINE_PINS, FLUID_FLANGES
@@ -44,7 +45,8 @@ def plan_motions(parts):
         part["rigid"] = kind in ("Mass", "Inertia")
         if kind in DRIVELINE_PINS:
             # Fix an unused housing or leave an unconnected shifter at rest.
-            case = {"CycloidalDrive": "R", "HarmonicDrive": "C", "Synchronizer": "S"}.get(kind)
+            case = {"CycloidalDrive": "R", "HarmonicDrive": "C",
+                    "Synchronizer": "S", "GenericEngine": "B"}.get(kind)
             if case and terminals[pins[case]] == 1:
                 connect(pins[case], origin)
                 part["implicit_reference"] = pins[case]
@@ -55,6 +57,10 @@ def plan_motions(parts):
                 coordinate = dict(type=kind, name=part["name"], position=q + pin, speed=v + pin,
                                   initial={q + pin: 0., v + pin: 0.})
                 priority = 1.5 if part["parameters"].get("J" + pin) else 5
+                if kind == "GenericEngine" and pin == "F" and part["parameters"]["inertiaEnabled"]:
+                    # A prescribed shaft speed still takes precedence over the cranking speed.
+                    priority = .5
+                    coordinate["initial"]["wF"] = part["parameters"]["initialSpeed"] * math.pi / 30
                 edges.append((priority, node, origin, coordinate))
             continue
         if kind == "DCMotor" or kind in AC_MOTOR_STATES:

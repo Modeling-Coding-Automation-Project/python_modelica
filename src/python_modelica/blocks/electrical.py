@@ -10,7 +10,7 @@ from ..libraries import check_library_name, split_diagram
 from ..meshes import mesh_key
 from ..simulations.settings import validate_settings
 from ..validation import check_fields, check_number, validate_camera, validate_waveforms
-from . import (battery, gas, gears, linear_drives, liquid, magnetics, multibody, nonlinear_mechanics, power, sensors,
+from . import (battery, gas, gears, generic_engine, linear_drives, liquid, magnetics, multibody, nonlinear_mechanics, power, sensors,
                thermal_liquid, torque_converter, two_phase)
 from .refrigerants import check_pressure
 
@@ -61,10 +61,10 @@ FLUID_HEAT_PORTS = {"GasChamber", "TLChamber", *two_phase.STORAGE}
 FLUID_TRANSFERS = FLUID_MECHANICAL_BRIDGES | FLUID_HEAT_PORTS
 _DRIVES = {"DCMotor", *multibody.INTERFACES, *FLUID_TRANSFERS}
 _DELAY_KEYS = {"timeConstant", "delaySteps"}
-_TABLE_RULES = {"batteryTable", "coreTable", "converterTable", "mechanicalTable", "gearTable"}
+_TABLE_RULES = {"batteryTable", "coreTable", "converterTable", "mechanicalTable", "gearTable", "engineTable"}
 _MECHANICAL_OPTIONS = {**nonlinear_mechanics.OPTIONS, "reverse": (0, 1), "losses": (0, 1)}
-DRIVELINE_PINS = gears.PINS | linear_drives.PINS
-_DRIVELINE_WRITABLE = gears.WRITABLE | linear_drives.WRITABLE
+DRIVELINE_PINS = gears.PINS | linear_drives.PINS | {"GenericEngine": ("B", "F")}
+_DRIVELINE_WRITABLE = gears.WRITABLE | linear_drives.WRITABLE | {"GenericEngine": generic_engine.WRITABLE}
 
 
 def electrical_model(kind):
@@ -371,6 +371,9 @@ CATALOG = [
                measurements={"wB": "rad/s", "wF": "rad/s", "tauF": "N·m", "twist": "rad", "lossPower": "W"}),
     *gears.components(_component),
     *linear_drives.components(_component),
+    _component("Mechanics.Rotational.Driveline", "GenericEngine", "Engine",
+               *generic_engine.parameters(), pins=DRIVELINE_PINS["GenericEngine"],
+               measurements=generic_engine.MEASUREMENTS),
     _component("Mechanics.Rotational.Constraints", "RotationalReference", "RRef", pins=("p",)),
     _component("Mechanics.Rotational.Constraints", "RotationalFreeEnd", "RFree", pins=("p",)),
     _component("Mechanics.Rotational.Constraints", "RotationalHardStop", "RStop",
@@ -476,6 +479,8 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
         linear_drives.validate(kind, name, params)
     if kind in nonlinear_mechanics.MODELS:
         nonlinear_mechanics.validate(kind, name, params)
+    if kind == "GenericEngine":
+        generic_engine.validate(name, params)
     if kind == "TorqueConverter":
         torque_converter.validate(name, params)
     if kind == "FrictionClutch":

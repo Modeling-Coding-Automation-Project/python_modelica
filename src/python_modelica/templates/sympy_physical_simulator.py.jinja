@@ -21,6 +21,9 @@ from src.python_modelica.simulations.brakes import brake_rate, brake_torque, con
 {% if clutch_states %}
 from src.python_modelica.simulations.brakes import clutch_capacity, clutch_speed
 {% endif %}
+{% if engine_settings %}
+from src.python_modelica.blocks.generic_engine import make_lookup as make_engine_lookup
+{% endif %}
 {% if converter_tables %}
 from src.python_modelica.blocks.torque_converter import make_lookup as make_converter_lookup
 {% endif %}
@@ -98,6 +101,11 @@ from src.python_modelica.simulations.simulator import PhysicalSimulator, show_fi
 
 
 
+{% if engine_settings %}
+engine_performance = make_engine_lookup({{ engine_settings }})
+
+
+{% endif %}
 {% if converter_tables %}
 converter_lookup = make_converter_lookup({{ converter_tables }})
 

@@ -17,6 +17,9 @@ const differential = shaft + 'M-28 0L0 -28L28 0L0 28ZM-12 -8V8L-4 0ZM12 -8V8L4 0
   + 'M15 -13L32 -30H60M15 13L32 30H60';
 
 export const gearSymbols = {
+  GenericEngine: 'M-60 0H-23V-24H23V22L14 29H-14L-23 22V0M23 0H60'
+    + 'M-10 -30V-24M10 -30V-24M-14 -30H14M-16 -24V-2H16V-24M-16 -15H16M-16 -10H16'
+    + 'M-4 -2L4 13M3 -2L9 10' + circle(0, 17, 9) + circle(7, 13, 3),
   SimpleGear: pair,
   SimpleGearWithVariableEfficiency: pair + 'M-31 27L30 -27L18 -26M30 -27L28 -15',
   WormGear: 'M-60 0H-34V-15H-24M-24 -23H24V-7H-24ZM-20 -7l8 -16M-9 -7l8 -16M2 -7l8 -16M13 -7l8 -16'
@@ -56,13 +59,17 @@ export function gearPin(type: Gear, pin: string) {
   if (type === 'Leadscrew' || type === 'RackAndPinion') return { x: pin === 'S' || pin === 'P' ? -60 : 60, y: 0 };
   if (pin === 'SL' || pin === 'SS') return { x: -60, y: pin === 'SL' ? 30 : -30 };
   if (pin === 'B' || pin === 'W' || pin === 'D' || pin === 'S') return { x: -60, y: 0 };
-  if (pin === 'G' || type === 'SimpleGear' || type === 'SimpleGearWithVariableEfficiency') return { x: 60, y: 0 };
+  if (pin === 'G' || type === 'GenericEngine' || type === 'SimpleGear' || type === 'SimpleGearWithVariableEfficiency') return { x: 60, y: 0 };
   // On the harmonic drive C is the circular spline; on planetary sets C is the carrier.
   const upper = pin === 'S1' || pin === 'F' || (pin === 'C' && type !== 'HarmonicDrive');
   return { x: 60, y: upper ? 30 : -30 };
 }
 
 export function gearValue(type: Gear, p: Record<string, number>) {
+  if (type === 'GenericEngine') {
+    const command = p.inputMode ? p.torqueCommand + ' N·m' : +(100 * p.throttle).toPrecision(5) + '%';
+    return p.model ? command : +(p.maxPower / 1000).toPrecision(5) + ' kW · ' + command;
+  }
   if (type === 'Leadscrew') return `L = ${+(p.lead * 1000).toPrecision(5)} mm/rev`;
   if (type === 'RackAndPinion') {
     const radius = p.parameterization ? p.teeth * p.pitch / (2 * Math.PI) : p.radius;

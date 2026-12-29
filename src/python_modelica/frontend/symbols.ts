@@ -96,6 +96,7 @@ export function isThreePhasePower(type: Kind) {
 
 // Controller and waveform labels distinguish line-to-line voltages and line ends.
 export function signalLabel(type: Kind, key: string) {
+  if (type === 'GenericEngine') return 'engine.' + key;
   if (type === 'DCDCConverter') return key === 'T' ? 'temperature' : key === 'Q_flow' ? 'heatFlow' : 'converter.' + key;
   if (type === 'Leadscrew' || type === 'RackAndPinion' || type === 'Synchronizer') return 'drive.' + key;
   if (isGear(type) && key !== 'lossPower') return 'gear.' + key;

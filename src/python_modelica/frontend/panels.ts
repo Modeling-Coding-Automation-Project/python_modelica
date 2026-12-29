@@ -1,6 +1,7 @@
 import { quaternionKeys } from './attitude-math.js';
 import { Canvas, coordinates } from './canvas.js';
 import { activeConnections, connectedTerminals } from './connectivity.js';
+import { activeEngineParameter, engineChoices, engineFields, validateEngine } from './engine-fields.js';
 import { curveEditor, smoothCurveAllowed } from './curve-editor.js';
 import { preview } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
@@ -605,6 +606,7 @@ const parameterChoices: Record<string, string[]> = {
 
 function activeParameter(b: Block, key: string) {
   if (model.usesLiquidProperty(b, key)) return false;
+  if (b.type === 'GenericEngine') return activeEngineParameter(b, key);
   if (isGear(b.type)) return activeGearParameter(b, key);
   if (isNonlinearMechanics(b.type)) {
     if (key === 'symmetry') return b.parameters.parameterization === 0;
@@ -635,12 +637,13 @@ function blockFields(b: Block) {
     const value = b.parameters[p.name] ?? p.default;
     if (Array.isArray(value) || !activeParameter(b, p.name)) return '';
     const label = `${parameterLabel(b.type, p.name)} <span class="alias">(${p.name})</span>`;
-    const choices = p.validation && ((isGear(b.type) && gearChoices(b.type, p.validation)) || parameterChoices[p.validation]);
+    const choices = p.validation && ((b.type === 'GenericEngine' && engineChoices[p.validation])
+      || (isGear(b.type) && gearChoices(b.type, p.validation)) || parameterChoices[p.validation]);
     if (choices) {
       const prefix = b.type === 'FrictionClutch' || p.validation === 'initialLock' ? 'editor.clutch.'
         : isGear(b.type) || isNonlinearMechanics(b.type) || b.type === 'VariableRatioTransmission' ? 'editor.mechanical.' : 'editor.power.';
       const options = choices.map((mode, i) =>
-        `<option value="${i}" data-i18n="${prefix}${mode}">${t(prefix + mode)}</option>`);
+        `<option value="${p.validation === 'engineCycle' ? i + 1 : i}" data-i18n="${prefix}${mode}">${t(prefix + mode)}</option>`);
       return `<label>${label}<span class="input solver">
         <select data-param="${p.name}">${options.join('')}</select>${icon('down')}
       </span></label>`;
@@ -701,6 +704,7 @@ function blockFields(b: Block) {
   const action = table === 'battery' ? 'edit-battery-tables' : `edit-${table}-table`;
   const tables = table ? `<button class="secondary edit-tables" id="${action}" data-action="${action}"
     aria-haspopup="dialog" aria-controls="dialog">${icon(table === 'battery' ? 'grid' : 'chart')}${caption(`editor.${table}.edit`)}</button>` : '';
+  if (b.type === 'GenericEngine') return engineFields(b, entry, parameterField, note);
   if (isGear(b.type)) return gearFields(entry, parameterField, tables, note);
   const fields = entry.parameters.map(parameterField).join('') + tables + delay + propertyNote + ratio + note + lock + heat + power + pressure;
   return (fields ? section('editor.parameters', fields) : '') + initialFields(b);
@@ -754,7 +758,8 @@ function controllerFields(b: Block) {
   if (b.type === 'VariableRatioTransmission') readOnlyParameters.push('reverse', 'losses');
   if (b.type === 'NonlinearInductor' || b.type === 'NonlinearTransformer') readOnlyParameters.push('coreMode', 'L2');
   if (transfer && !hasHeatPort(b.type)) hints.push('editor.controller.driveDelayHint');
-  if (hasUnit('rad/s')) hints.push('editor.controller.angularVelocityHint');
+  if (b.type === 'GenericEngine') hints.push('editor.engine.speedHint');
+  else if (hasUnit('rad/s')) hints.push('editor.controller.angularVelocityHint');
   function checkbox(mode: 'read' | 'write', key: string) {
     // Keep any bindings on inactive blocks removable, without allowing new ones.
     if (model.usesLiquidProperty(b, key) && !b.controller?.[mode]?.includes(key)) return '—';
@@ -1003,7 +1008,8 @@ export function renderInspector() {
           }
           if (isGear(current.type)) {
             try {
-              validateGear(current.type, key, next.parameters);
+              if (current.type === 'GenericEngine') validateEngine(next.parameters);
+              else validateGear(current.type, key, next.parameters);
             } catch (error) {
               if (!(error instanceof InputError)) throw error;
               choice.value = String(current.parameters[key]);
@@ -1016,7 +1022,7 @@ export function renderInspector() {
             toast(t('editor.mechanical.smoothMinimum'), true);
             return;
           }
-          if (['mode', 'steadyState', 'coreMode', 'initialLocked', 'parameterization', 'losses', 'frictionModel',
+          if (current.type === 'GenericEngine' || ['mode', 'steadyState', 'coreMode', 'initialLocked', 'parameterization', 'losses', 'frictionModel',
               'backlash', 'dogModel'].includes(key)) {
             model.update(next);
             return;
@@ -1306,7 +1312,8 @@ function edited(block: Block, input: HTMLInputElement): Block {
   }
   if (rule === 'delaySteps' && (!Number.isSafeInteger(value) || value < 0)) throw new InputError('editor.invalid.delaySteps');
   const parameters = { ...block.parameters, [param!]: value };
-  if (isGear(block.type)) validateGear(block.type, param!, parameters);
+  if (block.type === 'GenericEngine') validateEngine(parameters);
+  else if (isGear(block.type)) validateGear(block.type, param!, parameters);
   if (block.type === 'FrictionClutch' && !validClutchLimits(parameters)) {
     throw new InputError('editor.invalid.clutchLimits');
   }

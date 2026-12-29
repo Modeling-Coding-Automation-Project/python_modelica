@@ -264,6 +264,7 @@ $$
 [動力伝達](../guides/mechanics.md#動力伝達)のうち、端子 `p`、`n` を持つ 3 部品では $w=\omega_p-\omega_n$、$\tau=\tau_p$ です。損失動力 `lossPower` は、両軸から入る動力の和から弾性エネルギーの増加率を差し引いた値です。
 
 - [摩擦クラッチ](blocks/Mechanics/Rotational/Driveline/FrictionClutch.md)では $\tau_n=-\tau_p$ です。滑り角速度は $S=\omega_n-\omega_p$、滑り中の損失は $t_K|S|$ です。静止摩擦で両軸の角速度を等しく保てるときは締結し、損失が 0 になります。
+- [汎用エンジン](blocks/Mechanics/Rotational/Driveline/GenericEngine.md)は筐体 B に対する出力軸 F の角速度と開度から発生トルク $T$ を求めます。端子への流入を正とすると $\tau_B=T$、$\tau_F=J\dot{\omega}_F-T$ です。クランク軸の慣性を無効にすると $J=0$ になります。
 - [トルクコンバーター](blocks/Mechanics/Rotational/Driveline/TorqueConverter.md)では、固定したステータが反力を受けるため、インペラの $\tau_p$ とタービンの $\tau_n$ を個別に求めます。駆動時は速度比に応じてトルクを増幅し、惰行時はトルク比を 1 とします。損失は $\tau_p\omega_p+\tau_n\omega_n$ です。
 - [可変速比変速機](blocks/Mechanics/Rotational/Driveline/VariableRatioTransmission.md)では、符号付き変速比を $g$ とし、$g\omega_n-\omega_p$ から伝達部のねじれ角を積分します。変速比が 0 に近づくと伝達トルクを滑らかに減らし、残ったねじれを緩和します。
 

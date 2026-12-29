@@ -16,7 +16,7 @@ from sympy.core.function import AppliedUndef
 from sympy.printing.numpy import NumPyPrinter
 from sympy.solvers.solveset import NonlinearError
 
-from ..blocks import battery, gas, gear_losses, linear_drives, nonlinear_mechanics, power, sensors, thermal_liquid, torque_converter, two_phase
+from ..blocks import battery, gas, gear_losses, generic_engine, linear_drives, nonlinear_mechanics, power, sensors, thermal_liquid, torque_converter, two_phase
 from ..blocks import liquid as isothermal
 from ..blocks.brake_symbolic import brake_inputs, brake_laws, brake_reactions, hold_directions
 from ..blocks.dc_converter import dc_input
@@ -259,6 +259,10 @@ def _parameter_values(parameters, settings):
             for pin in DRIVELINE_PINS[kind]:
                 q, v = ("s", "v") if pin == linear_drives.LINEAR_PIN.get(kind) else ("phi", "w")
                 initial[f"{name}_{q}{pin}"] = initial[f"{name}_{v}{pin}"] = 0.
+        if kind == "GenericEngine":
+            if data.inertiaEnabled:
+                initial[f"{name}_wF"] = data.initialSpeed * math.pi / 30
+            initial.update({f"{name}_{key}": value for key, value in generic_engine.state_initials(part).items()})
         if kind == "VariableRatioTransmission":
             # The initial base torque specifies the elastic preload before
             # adding the instantaneous damper and bearing reactions.
@@ -796,9 +800,14 @@ def _converter_tables(parameters):
                  for _, _, kind, data in _parameter_fields(parameters) if kind == "TorqueConverter")
 
 
+def _engines(parameters):
+    return tuple((name, asdict(data)) for name, _, kind, data in _parameter_fields(parameters)
+                 if kind == "GenericEngine")
+
+
 def _gears(parameters):
     return tuple((name, kind, asdict(data)) for name, _, kind, data in _parameter_fields(parameters)
-                 if kind in DRIVELINE_PINS)
+                 if kind in DRIVELINE_PINS and kind != "GenericEngine")
 
 
 def _mechanical_curves(parameters):
@@ -835,6 +844,9 @@ def _compile(equations, parameters, ports, motors, settings):
     converters = _converter_tables(parameters)
     if converters:
         modules[0].update(_TorqueConverter=torque_converter.make_lookup(converters), _ConverterAt=getitem)
+    engines = _engines(parameters)
+    if engines:
+        modules[0].update(_EnginePerformance=vectorized(generic_engine.make_lookup(engines)), _EngineAt=getitem)
     trains = _gears(parameters)
     if trains:
         table, balance = gear_losses.make_functions(trains)
@@ -1065,7 +1077,9 @@ def _component_keys(kind, data):
         keys.append("load")  # Effort at p, distinct from the body's net load
     if kind == "DCMotor":
         keys.append("shaftSpeed")
-    if kind in DRIVELINE_PINS and kind != "Synchronizer":
+    if kind == "GenericEngine":
+        keys.extend(generic_engine.state_initials(vars(data)))
+    elif kind in DRIVELINE_PINS and kind != "Synchronizer":
         keys.append("mesh1")
         if kind == "RavigneauxGear":
             keys.append("mesh2")
@@ -1185,6 +1199,7 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
     functions = {
         "_ThreadTorque": "thread_torque", "_BrakeTorque": "brake_torque", "_BrakeRate": "brake_rate", "_ContactSpeed": "contact_speed",
         "_ClutchCapacity": "clutch_capacity", "_ClutchSpeed": "clutch_speed",
+        "_EnginePerformance": "engine_performance",
         "_TorqueConverter": "converter_lookup", "_Synchronizer": "synchronizer",
         "_MechanicalCurve": "mechanical_lookup", "_MeshBalance": "mesh_balance", "_GearTable": "gear_table",
         "_BatteryProperty": "battery_coefficient",
@@ -1266,7 +1281,7 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
             return assignments, []
     # Factoring the same series current or coupled mesh balance for every
     # observed shaft before CSE defeats the benefit of sharing the solve.
-    shared = any(f.func.__name__ in ("_BatteryProperty", "_MeshBalance", "_Synchronizer")
+    shared = any(f.func.__name__ in ("_BatteryProperty", "_MeshBalance", "_Synchronizer", "_EnginePerformance")
                  for term in terms for f in term.atoms(sp.Function))
     temps, results = sp.cse(terms, symbols=symbols, optimizations=None if shared else "basic")
     if repeat is not None:
@@ -1672,6 +1687,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         dc_input="_DCInput" in functions,
         battery_tables=_battery_tables(model.parameters),
         converter_tables=_converter_tables(model.parameters),
+        engine_settings=_engines(model.parameters),
         mechanical_curves=_mechanical_curves(model.parameters),
         gear_settings=_gears(model.parameters) if {"_MeshBalance", "_GearTable", "_Synchronizer"} & functions else (),
         synchronizer="_Synchronizer" in functions,

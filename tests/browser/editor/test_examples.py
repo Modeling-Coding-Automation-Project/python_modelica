@@ -38,6 +38,8 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(dialog.locator(".threePhase-examples strong")).to_have_text(
         ["PMSMの回転数制御", "BLDC 速度制御", "誘導電動機の回転数制御", "三相マトリックスコンバータ", "IEEE 39 母線システム"])
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却", "ヒートシンク"])
+    expect(dialog.locator(".rotational-examples strong")).to_have_text(
+        ["回転軸のねじり振動", "コラム式電動パワーステアリング（EPS）"])
     expect(dialog.locator(".isothermalLiquid-examples strong")).to_have_text(
         ["油圧リフト", "油圧ブレーキ", "油圧ショベルによる掘削"])
     expect(dialog.locator(".thermalLiquid-examples strong")).to_have_text(["温水によるタンクの加熱", "遠心力ガバナー"])
@@ -60,6 +62,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("ieee_39_bus", "IEEE 39 母線システム", 75),
         ("cooling", "物体の冷却", 4), ("heatsink", "ヒートシンク", 8),
         ("mass_spring", "質量とバネの振動", 5), ("torsional_spring", "回転軸のねじり振動", 5),
+        ("eps", "コラム式電動パワーステアリング（EPS）", 31),
         ("box_drop", "直方体の落下と衝突", None), ("double_pendulum", "二重振子", None),
         ("four_bar", "四節リンク", None), ("multicopter", "マルチコプターの制御", None),
         ("fighter", "戦闘機の飛行制御", None), ("rotary_inverted_pendulum", "回転型倒立振子", None),
@@ -96,7 +99,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "Thyristor AC-DC Converter", "Stepper Motor Control", "96-Cell Battery Pack",
         "PMSM Speed Control", "BLDC Speed Control", "Induction Motor Speed Control", "Three-Phase Matrix Converter",
         "IEEE 39-Bus System", "Cooling an Object", "Heat Sink",
-        "Mass–Spring Oscillator", "Torsional Oscillator",
+        "Mass–Spring Oscillator", "Torsional Oscillator", "Column-Type Electric Power Steering (EPS)",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control", "Fighter Flight Control",
         "Rotary Inverted Pendulum", "Hydraulic Lift", "Hydraulic Brake", "Excavator Digging", "Warming a Tank with Hot Water",
         "Centrifugal governor", "Boiling Water into Steam", "Ground Source Heat Pump", "Thermal Power Generation",
@@ -598,6 +601,16 @@ def test_mechanical_example_loads_a_single_damped_oscillator(page, example, doma
     expect(page.locator("#drawing .junction")).to_have_count(2)
     expect(page.locator("[data-setting=time_step]")).to_have_value("0.001")
     expect(page.locator("[data-setting=end_time]")).to_have_value("6")
+
+
+def test_eps_opens_from_rotational_and_preserves_assist_and_waveforms(page, server):
+    page.click("[data-action=examples]")
+    page.get_by_role("tab", name="回転運動", exact=True).click()
+    page.get_by_role("tabpanel", name="回転運動").get_by_role("button", name="コラム式電動パワーステアリング（EPS）").click()
+    expect(page.locator("#drawing .block")).to_have_count(31)
+    _, sample = save_and_check_controller_example(page, server, "eps")
+    assert sample["waveforms"]
+    assert {"DCMotor", "WormGear", "RackAndPinion"} <= {block["type"] for block in sample["blocks"]}
 
 
 def test_box_drop_example_inserts_the_fixed_floor_and_contact(page):

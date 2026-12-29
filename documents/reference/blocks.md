@@ -171,6 +171,7 @@
 - [送りねじ（Leadscrew）](blocks/Mechanics/Rotational/Driveline/Leadscrew.md)
 - [ラック＆ピニオン（Rack & Pinion）](blocks/Mechanics/Rotational/Driveline/RackAndPinion.md)
 - [シンクロナイザー（Synchronizer）](blocks/Mechanics/Rotational/Driveline/Synchronizer.md)
+- [汎用エンジン（Generic Engine）](blocks/Mechanics/Rotational/Driveline/GenericEngine.md)
 
 ### 回転運動 → 拘束と摩擦
 
