@@ -8,6 +8,8 @@ import pytest
 
 from src.python_modelica.blocks.physical import physical_parts
 from src.python_modelica.meshes import load_mesh
+from src.python_modelica.projects import ProjectStore
+from src.python_modelica.simulations import runner
 from src.python_modelica.simulations.multibody import MultibodySystem
 from tests.simulations.test_multibody import part, run
 from tests.simulations.test_multibody_interfaces import simulate
@@ -108,7 +110,81 @@ def test_imported_road_uses_the_broad_face_in_its_own_frame(tmp_path):
     assert MultibodySystem(parts, 0).sample()["MagicFormulaTire3D1_fz"] == 0
 
 
-def test_connected_tire_rejects_same_frame_and_non_planar_ground():
+def test_generated_model_rolls_on_a_moving_imported_ramp(tmp_path):
+    store = ProjectStore(tmp_path)
+    saved = store.create("", "car", circuit("Body1"))
+    # Z = X/4 in Body axes. The triangles have opposite winding.
+    (tmp_path / "car/ramp.obj").write_text("v 0 0 0\nv 4 1 0\nv 4 1 -3\nv 0 0 -3\nf 1 2 3\nf 1 4 3\n")
+    data = circuit("Body1", "MagicFormulaTire3D1", "Body2", wires=[
+        ("Body1.frame_a", "MagicFormulaTire3D1.frame_b"), ("Body2.frame_a", "MagicFormulaTire3D1.frame_a"),
+    ])
+    data["settings"].update(gravity=0., time_step=.001, end_time=.001, solver="euler")
+    hub, _, road = data["blocks"]
+    road["mesh"] = "./ramp.obj"
+    road["parameters"]["shape"] = 3
+    for body in (hub, road):
+        body["parameters"].update(m=20., r_CM_x=0, r_CM_y=0, r_CM_z=0)
+    c, s = 4/hypot(4, 1), 1/hypot(4, 1)
+    road["initial"] = dict(x=5., y=-2., z=1., vx=3., vz=.5)
+    hub["initial"] = dict(x=7., y=-1., z=1.5+.28/c, vx=3.+10*c, vz=.5+10*s, wy=40.)
+    store.save("car", data, saved["revision"])
+    y = runner.run(tmp_path / "car").variables
+    keys = ("gap", "v", "w", "slip", "fz")
+    assert_allclose([y["MagicFormulaTire3D1_" + k][0] for k in keys], [-.02, 10., 40., .12, 4000.])
+    fx = y["MagicFormulaTire3D1_fx"][0]
+    force = np.array([c*fx - s*4000, 0, s*fx + c*4000])
+    for name, sign in (("Body1", 1), ("Body2", -1)):
+        speeds = np.array([y[name + "_v" + axis] for axis in "xyz"])
+        assert_allclose((speeds[:, 1] - speeds[:, 0]) / .001, sign*force/20, atol=1e-10)
+
+
+def imported_road(tmp_path, obj):
+    path = tmp_path / "road.obj"
+    path.write_text(obj)
+    data = circuit("Body1", "MagicFormulaTire3D1", "Body2", "Fixed1", wires=[
+        ("Body1.frame_a", "MagicFormulaTire3D1.frame_b"), ("Body2.frame_a", "MagicFormulaTire3D1.frame_a"),
+        ("Body2.frame_a", "Fixed1.frame_b"),
+    ])
+    road = data["blocks"][2]
+    road["mesh"] = "./road.obj"
+    road["parameters"]["shape"] = 3
+    parts, _ = physical_parts(data, meshes={road["mesh"]: load_mesh(path)})
+    return parts
+
+
+def test_imported_road_follows_a_crest_and_the_actual_triangle_edges(tmp_path):
+    # Two grades meet at X = 0. The normal varies continuously at the seam.
+    parts = imported_road(tmp_path, "v -2 0 0\nv 0 0.5 2\nv 0 0.5 -2\nv 2 0 0\nf 1 2 3\nf 2 4 3\n")
+    for x in (-1e-7, 0., 1e-7):
+        parts[0]["initial"].update(x=x, z=.78, vx=20.)
+        y = MultibodySystem(parts, 0).sample()
+        assert_allclose(y["MagicFormulaTire3D1_fz"], 4000., atol=.01)
+    parts[0]["initial"].update(x=1., y=1.6, z=.5)
+    y = MultibodySystem(parts, 0).sample()
+    assert y["MagicFormulaTire3D1_gap"] > 0 and y["MagicFormulaTire3D1_fz"] == 0
+
+
+def test_slope_moves_the_patch_across_both_edges_of_a_ramp(tmp_path):
+    parts = imported_road(tmp_path, "v 0 0 0\nv 4 1 0\nv 4 1 -3\nv 0 0 -3\nf 1 2 3\nf 1 3 4\n")
+    # The point directly under the hub is outside at entry and inside at
+    # exit. Its projection along the surface normal gives the opposite.
+    for x, fz in [(-.05, 4000.), (3.95, 0.)]:
+        parts[0]["initial"].update(x=x, y=1., z=.25*x+.28*hypot(1, .25))
+        y = MultibodySystem(parts, 0).sample()
+        assert_allclose(y["MagicFormulaTire3D1_fz"], fz)
+        if not fz:
+            assert_allclose(y["MagicFormulaTire3D1_gap"], .28/hypot(4, 1)-.05)
+
+
+def test_flat_import_does_not_fill_a_gap_between_two_road_sections(tmp_path):
+    parts = imported_road(tmp_path, "v -3 0 0\nv -1 0 2\nv -1 0 -2\nf 1 2 3\n"
+                                    "v 3 0 0\nv 1 0 2\nv 1 0 -2\nf 4 5 6\n")
+    parts[0]["initial"].update(x=0., z=.28)
+    y = MultibodySystem(parts, 0).sample()
+    assert_allclose([y["MagicFormulaTire3D1_fz"], y["MagicFormulaTire3D1_gap"]], [0., 1.])
+
+
+def test_connected_tire_rejects_same_frame_and_sphere():
     hub = part("Body", 1)
     tire = part("MagicFormulaTire3D", 1, name="Wheel", parent=1)
     with pytest.raises(ValueError, match="Wheel"):

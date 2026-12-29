@@ -6,6 +6,7 @@ from math import atan2, hypot, tanh
 from ..blocks.tire import longitudinal_load, magic_formula
 from ..i18n import tr
 from .contact import contact_shapes
+from .road import RoadMesh
 from .spatial import _rotation, _skew
 
 
@@ -19,6 +20,7 @@ class Tire:
     height: float
     edges: tuple = ()
     radii: tuple[float, float] | None = None
+    mesh: RoadMesh | None = None
 
     def load(self, poses, u):
         """Resolve the hub twist relative to the road, at the hub origin."""
@@ -31,8 +33,13 @@ class Tire:
         axes = _rotation(road.quaternion)
         arm = hub.position - road.position
         velocity -= road.linear @ u + _skew(road.omega) @ arm
-        force, torque, signals = _tire_load(self, axes.T @ arm, axes.T @ axle, axes.T @ velocity,
-                                           axes.T @ (hub.omega - road.omega))
+        position = axes.T @ arm
+        edge = None
+        if self.mesh is not None:
+            position[2], tangent, edge = self.mesh.contact(position, axes.T @ axle, self.parameters["radius"])
+            axes = axes @ tangent
+        force, torque, signals = _tire_load(self, position, axes.T @ axle, axes.T @ velocity,
+                                           axes.T @ (hub.omega - road.omega), edge)
         return axes @ force, axes @ torque, signals
 
     def edge_gap(self, x, y):
@@ -51,6 +58,7 @@ def tire_contacts(parts, degree):
         return []
     shapes = contact_shapes(parts)
     imported = {p["name"]: p["road_surface"] for p in parts if "road_surface" in p}
+    meshes = {}
     tires = []
     for part in wheels:
         name, p, pins = part["name"], part["parameters"], part["pins"]
@@ -76,14 +84,20 @@ def tire_contacts(parts, degree):
             x, y, height = 2 * shape.half
             edges = ((-1, 0, 0), (1, 0, -x), (0, -1, 0), (0, 1, -y))
         elif shape.kind == "import" and imported.get(shape.body) is not None:
-            height, edges = imported[shape.body]
+            surface = imported[shape.body]
+            if isinstance(surface, dict):
+                if shape.body not in meshes:
+                    meshes[shape.body] = RoadMesh(surface)
+                tires.append(Tire(name, p, b, a, shape.node, 0., mesh=meshes[shape.body]))
+                continue
+            height, edges = surface
         else:
             raise ValueError(tr("server.tireGround", name=name))
         tires.append(Tire(name, p, b, a, shape.node, height, tuple(edges)))
     return tires
 
 
-def _tire_load(tire, position, axle, velocity, omega):
+def _tire_load(tire, position, axle, velocity, omega, edge=None):
     """Return the hub wrench in road axes and signals in rolling wheel axes."""
     p = tire.parameters
     ax, ay, az = axle
@@ -106,8 +120,8 @@ def _tire_load(tire, position, axle, velocity, omega):
     depth, offset = loaded * horizontal, loaded * az
     if tire.edges or tire.radii:
         edge = tire.edge_gap(position[0] - sin_yaw * offset, position[1] + cos_yaw * offset)
-        if edge > 0 or height < 0:
-            gap = hypot(max(edge, 0.), max(gap, -height, 0.))
+    if edge is not None and (edge > 0 or height < 0):
+        gap = hypot(max(edge, 0.), max(gap, -height, 0.))
     gap_rate = vz + radius * az * roll
     fz = max(0., -p["k"] * gap - p["c"] * gap_rate) if gap < 0 else 0.
 

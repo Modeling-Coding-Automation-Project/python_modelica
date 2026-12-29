@@ -17,11 +17,14 @@ from .i18n import tr
 from .libraries import check_library_name
 
 _EXAMPLES = Path(__file__).resolve().parent / "examples"
+# Several assemblies contain alternative exports of the same parts. Keep
+# only the formats used by each diagram in the editor's asset mapping.
 _EXPORTS = {
-    "multicopter": Path("Quadcopter_3D_model/Exports"),
-    "fighter": Path("Fighter_3D_model/Exports"),
-    "hybrid_car": Path("Car_3D_model/Exports"),
-    "excavator": Path("Excavator_3D_model/FBX"),
+    "multicopter": (Path("Quadcopter_3D_model/Exports"), {".fbx"}),
+    "fighter": (Path("Fighter_3D_model/Exports"), {".fbx"}),
+    "hybrid_car": (Path("Car_3D_model/Exports"), {".fbx"}),
+    "nurburgring": (Path("Nurburgring_3D_model/Exports"), {".glb", ".obj"}),
+    "excavator": (Path("Excavator_3D_model/FBX"), {".fbx"}),
 }
 _MAX_BYTES = 64 * 1024 * 1024
 _CACHE_ENTRIES = 96  # Keep a complete 90-part vehicle assembly across metadata and vertex requests.
@@ -54,11 +57,12 @@ def example_mesh_paths(folder: Path | None, example: str) -> dict[str, str]:
     """Keep a complete assembly together without replacing local files."""
     if example not in _EXPORTS:
         raise ValueError(tr("server.meshPath"))
-    exports = _EXPORTS[example]
-    assets = list((_EXAMPLES / exports).glob("*.fbx"))
+    exports, extensions = _EXPORTS[example]
+    assets = [path for path in (_EXAMPLES / exports).iterdir() if path.suffix.lower() in extensions]
+    files = assets + [material for asset in assets if (material := material_file(asset))]
     for index in count(1):
         directory = exports if index == 1 else exports.with_name(f"{exports.name}_{index}")
-        for asset in assets:
+        for asset in files:
             if folder is None:
                 continue
             local = _local(folder, directory / asset.name)
@@ -81,7 +85,7 @@ def mesh_file(folder: Path | None, name: str, *, source=None, bundled=False) -> 
     if bundled:
         # A local collision can have added a numeric suffix to the export folder.
         directory = Path(re.sub(r"_[0-9]+$", "", key.parent.as_posix()))
-        if directory in _EXPORTS.values():
+        if any(directory == exports for exports, _ in _EXPORTS.values()):
             path = _local(_EXAMPLES, directory / key.name)
             if path.exists():
                 return path
@@ -150,26 +154,37 @@ class Mesh:
 
     @cached_property
     def road_surface(self):
-        """Height and convex footprint of the upper broad deck in local axes."""
+        """Keep a flat deck compact, or preserve the triangulated driving surface."""
         from scipy.spatial import ConvexHull
+        from .simulations.road import pack_surface
 
         triangles = self.positions.reshape(-1, 3, 3)
         # Ignore axis-conversion noise and accept either triangle winding.
         decimals = 6 - int(np.floor(np.log10(max(self.size))))
         z = np.round(triangles[:, :, 2].astype(float), decimals)
         flat = np.ptp(z, axis=1) == 0
-        a, b, c = triangles[flat].astype(float).transpose(1, 0, 2)
-        area = np.abs(np.cross(b - a, c - a)[:, 2])
-        levels, index = np.unique(z[flat, 0], return_inverse=True)
-        totals = np.bincount(index, weights=area)
-        if not totals.any():
+        a, b, c = triangles.astype(float).transpose(1, 0, 2)
+        normals = np.cross(b - a, c - a)
+        area = np.abs(normals[:, 2])
+        # The road is a local Z height field. Omit side walls and the steep
+        # sides of decorations such as cones when selecting its surface.
+        faces = (area > 0) & (area >= .5 * np.linalg.norm(normals, axis=1))
+        if np.any(faces & ~flat):
+            return pack_surface(triangles[faces])
+        if not faces.any():
             return None
+        levels, index = np.unique(z[faces, 0], return_inverse=True)
+        totals = np.bincount(index, weights=area[faces])
         # A base can be slightly wider than the roadway. Small details such
         # as painted markings or cones above it must not lift the whole road.
         deck = np.flatnonzero(totals >= .5 * totals.max())[-1]
-        xy = triangles[flat][(index == deck) & (area > 0), :, :2].reshape(-1, 2)
+        top = triangles[faces][index == deck]
+        hull = ConvexHull(top[:, :, :2].reshape(-1, 2))
+        # A curved ribbon or a deck with holes cannot use a convex footprint.
+        if totals[deck] < 2 * hull.volume * (1 - 1e-6):
+            return pack_surface(top)
         # Only the supporting edges of this layer are needed at run time.
-        return float(levels[deck]), ConvexHull(xy).equations.tolist()
+        return float(levels[deck]), hull.equations.tolist()
 
     def metadata(self):
         return {"size": self.size, "centerOffset": self.center, "points": self.points}

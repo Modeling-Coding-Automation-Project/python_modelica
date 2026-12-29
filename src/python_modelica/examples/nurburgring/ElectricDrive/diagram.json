@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "blocks": [
+    {"id": "ElectricDrive_Shaft", "name": "Shaft", "type": "Port", "x": 670, "y": 80, "rotation": 0, "parameters": {}, "domain": "rotational"},
+    {"id": "ElectricDrive_Pack", "name": "Pack", "type": "BatteryCell", "x": -480, "y": 30, "rotation": 270, "parameters": {"capacity": 62, "mass": 147.84, "cp": 964.92, "socMin": 0.001, "socTable": [0, 0.23361681, 0.3294147, 0.4252126, 0.5210105, 0.6168084, 0.7126063, 0.8084042, 0.9042021, 1], "temperatureTable": [278.15, 293.15, 323.15], "EmTable": [[307.637088, 313.1555592, 317.4372784, 320.9986912, 324.9968656, 330.4832784, 338.0655696, 347.6924528, 357.6025904, 368.7773584], [309.1669768, 314.3319168, 318.6201304, 321.8688, 325.3896448, 330.6804688, 338.8734712, 348.2797912, 357.9038496, 368.7738912], [309.4017608, 314.3688768, 319.23364, 322.6179352, 326.199808, 331.493052, 340.2483656, 349.0232768, 358.3679616, 368.8671448]], "R0Table": [[0.12319977, 0.12318231, 0.12304357, 0.12273959, 0.12163233, 0.12314371, 0.1219926, 0.12255359, 0.12182808, 0.12240494], [0.11942701, 0.11226465, 0.11021873, 0.1083458, 0.10312186, 0.09814824, 0.10217195, 0.10425478, 0.10595771, 0.10711384], [0.08724357, 0.09700262, 0.10313991, 0.10294728, 0.1011213, 0.09655544, 0.10388038, 0.10567448, 0.0965653, 0.09375897]], "R1Table": [[0.06159357, 0.06154086, 0.06134649, 0.06136804, 0.05555587, 0.04904937, 0.04640839, 0.05164096, 0.05452882, 0.05315881], [0.0217343, 0.02246182, 0.02656225, 0.02341543, 0.02205131, 0.02363651, 0.02316263, 0.02641823, 0.01912641, 0.0190924], [0.03898092, 0.02744382, 0.02445714, 0.02254804, 0.02264462, 0.02555555, 0.02447644, 0.01994635, 0.02599944, 0.02694726]], "tauTable": [[9.9158866, 23.403983, 49.578998, 55.634062, 19.127788, 19.349756, 32.257331, 47.25005, 17.26002, 12.674343], [139.08805, 84.650576, 136.59809, 84.458469, 44.965088, 29.603508, 36.788935, 46.601056, 24.527432, 65.353231], [3.4854265, 9.2122321, 25.272238, 22.107818, 18.148733, 4.7996365, 17.430713, 18.013996, 5.3732901, 3.7639309]]}, "controller": {"read": ["soc", "v"]}, "initial": {"soc": 0.7, "T": 298.15}},
+    {"id": "ElectricDrive_Bus", "name": "Bus", "type": "Ground", "x": -480, "y": -260, "rotation": 0, "parameters": {}},
+    {"id": "ElectricDrive_Chopper", "name": "Chopper", "type": "DCDCConverter", "x": -130, "y": 30, "rotation": 0, "parameters": {"Vout": 0, "ratedPower": 64000, "efficiency": 0.95, "fixedLoss": 0}, "controller": {"write": ["Vout"]}},
+    {"id": "ElectricDrive_Neutral", "name": "Neutral", "type": "Ground", "x": -40, "y": -260, "rotation": 0, "parameters": {}},
+    {"id": "ElectricDrive_Motor", "name": "Motor", "type": "DCMotor", "x": 300, "y": -30, "rotation": 0, "parameters": {"R": 0.085, "L": 0.005, "k": 0.61, "J": 0.09, "timeConstant": 0, "delaySteps": 0}, "controller": {"read": ["w", "i", "k", "R"]}},
+    {"x": 330, "y": -270, "type": "RotationalReference", "id": "4f58a12b-16b50666-689ac760", "name": "RRef1", "rotation": 0, "parameters": {}}
+  ],
+  "connections": [
+    {"id": "ElectricDrive_w1", "from": {"block": "ElectricDrive_Pack", "pin": "p"}, "to": {"block": "ElectricDrive_Chopper", "pin": "p1"}, "points": [{"x": -480, "y": 140}, {"x": -190, "y": 140}]},
+    {"id": "ElectricDrive_w2", "from": {"block": "ElectricDrive_Pack", "pin": "n"}, "to": {"block": "ElectricDrive_Chopper", "pin": "n1"}, "points": [{"x": -480, "y": -120}, {"x": -190, "y": -120}]},
+    {"id": "ElectricDrive_w3", "from": {"block": "ElectricDrive_Pack", "pin": "n"}, "to": {"block": "ElectricDrive_Bus", "pin": "p"}},
+    {"id": "ElectricDrive_w4", "from": {"block": "ElectricDrive_Chopper", "pin": "p2"}, "to": {"block": "ElectricDrive_Motor", "pin": "p"}, "points": [{"x": 60, "y": 90}, {"x": 270, "y": 90}]},
+    {"id": "ElectricDrive_w7", "from": {"block": "ElectricDrive_Motor", "pin": "flange"}, "to": {"block": "ElectricDrive_Shaft", "pin": "p"}},
+    {"id": "d71ad15c-6e5a5b39-63de6417", "from": {"block": "ElectricDrive_Chopper", "pin": "n2"}, "to": {"block": "ElectricDrive_Neutral", "pin": "p"}, "points": [{"x": -40, "y": -60}, {"x": -40, "y": -140}]},
+    {"id": "70169542-24549e92-621f3f00", "from": {"block": "ElectricDrive_Motor", "pin": "n"}, "to": {"block": "ElectricDrive_Neutral", "pin": "p"}, "points": [{"x": -30, "y": -140}, {"x": -40, "y": -140}]},
+    {"id": "fac4eef2-a148f352-38bae13c", "from": {"block": "4f58a12b-16b50666-689ac760", "pin": "p"}, "to": {"block": "ElectricDrive_Motor", "pin": "support"}, "points": []}
+  ]
+}

@@ -29,7 +29,7 @@
 | [四節リンク](../src/python_modelica/examples/four_bar.json) | 2 つの固定点を結ぶ閉ループの運動 |
 | [球の落下と反発](guides/contact.json) | 床との隙間、接触時の法線力と反発高さ |
 
-[戦闘機の飛行制御](guides/multibody.md#戦闘機の飛行制御)と[四輪ハイブリッド車 スキッドパッド](guides/multibody.md#四輪ハイブリッド車-スキッドパッド)は **Example → マルチボディ** から開くと、保存時に 3D モデルもプロジェクトにコピーされます。
+[戦闘機の飛行制御](guides/multibody.md#戦闘機の飛行制御)、[四輪ハイブリッド車 スキッドパッド](guides/multibody.md#四輪ハイブリッド車-スキッドパッド)、[四輪ハイブリッド車　ニュルブルクリンク](guides/multibody.md#四輪ハイブリッド車-ニュルブルクリンク)は **Example → マルチボディ** から開くと、保存時に 3D モデルもプロジェクトにコピーされます。
 
 ## リファレンス
 
