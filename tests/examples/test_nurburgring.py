@@ -9,6 +9,30 @@ from scipy.spatial import cKDTree
 from src.python_modelica import ProjectStore
 from src.python_modelica.app import _load_example
 from src.python_modelica.blocks.physical import physical_parts
+from tests import ROOT
+
+
+def road_sections(folder):
+    with (folder / "Nurburgring_3D_model/Exports/Nordschleife.obj").open(encoding="utf8") as obj:
+        points = np.array([line.split()[1:4] for line in obj if line.startswith("v ")], dtype=float)
+    return points.reshape(-1, 7, 3)
+
+
+def test_nurburgring_banking():
+    sections = road_sections(ROOT / "src/python_modelica/examples")
+    assert len(sections) == 4157
+    left, right = sections[:, 0], sections[:, -1]
+    across = right - left
+    # The OBJ is Y-up. Check the edge order against the driving direction.
+    center = (left + right) / 2
+    tangent = np.roll(center, -1, axis=0) - np.roll(center, 1, axis=0)
+    assert np.all(np.cross(tangent, across)[:, 1] < 0)
+    bank = np.degrees(np.arctan2(across[:, 1], np.hypot(across[:, 0], across[:, 2])))
+    assert_allclose(bank[[428, 1673, 2037, 2227, 2844, 3825]], [-1, -4.5, -3, 4, 16, 9], atol=.001)
+    # The center and both wheel paths must be on the same inclined cross-section.
+    unit = across / np.linalg.norm(across, axis=1, keepdims=True)
+    for i, offset in ((2, -.7875), (3, 0), (4, .7875)):
+        assert_allclose(sections[:, i], center + offset * unit, rtol=0, atol=2e-6)
 
 
 def test_nurburgring_vehicle():
@@ -31,9 +55,8 @@ def test_nurburgring_vehicle():
 def check_lap(folder):
     # Reconstruct the center from the two road edges. Project the actual
     # car positions, independently of the driver's progress and error logs.
-    with (folder / "Nurburgring_3D_model/Exports/Nordschleife.obj").open(encoding="utf8") as obj:
-        points = np.array([line.split()[1:4] for line in obj if line.startswith("v ")], dtype=float)
-    track = points.reshape(-1, 4, 3)[:, (0, 3), :].mean(axis=1)
+    sections = road_sections(folder)
+    track = sections[:, (0, -1), :].mean(axis=1)
     xy = track[:, (0, 2)] * (1, -1)
     segments = np.roll(xy, -1, axis=0) - xy
     with np.load(folder / "result.npz") as signals:
@@ -48,6 +71,14 @@ def check_lap(folder):
         distance, station = cKDTree(xy).query(pos)
         assert np.max(distance) < 3
         assert len(np.unique(station)) == len(track)
+        # The right-hand wheels climb above the left in the Karussell,
+        # and below them in the reverse bank at station 1673.
+        bank = signals["controller_log:driver.bankDeg"]
+        assert_allclose([bank[0], bank.min(), bank.max()], [-1., -4.5, 16.], atol=.02)
+        for axle in ("F", "R"):
+            rise = signals[axle + "R.Tire_z"] - signals[axle + "L.Tire_z"]
+            assert np.mean(rise[station == 2844]) > .35
+            assert np.mean(rise[station == 1673]) < -.08
         assert 20700 < np.linalg.norm(np.diff(pos, axis=0), axis=1).sum() < 20900
         assert np.ptp(signals["Chassis_z"]) > 295
         for j in (station, station - 1):
