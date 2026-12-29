@@ -39,6 +39,11 @@ def check_lap(folder):
     with np.load(folder / "result.npz") as signals:
         t = signals["time"]
         pos = np.column_stack((signals["Chassis_x"], signals["Chassis_y"]))
+        # Station 428 is the exit of right turn ④, heading uphill toward ⑤.
+        assert_allclose(pos[0], xy[428], rtol=0, atol=.01)
+        assert_allclose(pos[-1], pos[0], rtol=0, atol=.25)
+        progress = signals["controller_log:driver.distance"]
+        assert_allclose(progress[[0, -1]], [0, np.linalg.norm(segments, axis=1).sum()], rtol=0, atol=.25)
         # The two adjacent segments share the nearest survey station.
         distance, station = cKDTree(xy).query(pos)
         assert np.max(distance) < 3
