@@ -4,6 +4,7 @@
     {"id": "RR_Mount", "name": "Mount", "type": "Port", "x": -810, "y": -210, "rotation": 180, "parameters": {}, "domain": "multibody"},
     {"id": "RR_Axle", "name": "Axle", "type": "Port", "x": 880, "y": 180, "rotation": 0, "parameters": {}, "domain": "rotational"},
     {"id": "RR_Line", "name": "Line", "type": "Port", "x": 880, "y": 0, "rotation": 0, "parameters": {}, "domain": "isothermalLiquid"},
+    {"id": "RR_Ground", "name": "Ground", "type": "Port", "x": -260, "y": 80, "rotation": 270, "parameters": {}, "domain": "multibody"},
     {"id": "RR_Spindle", "name": "Spindle", "type": "RotationalMultibodyInterface", "x": 200, "y": 0, "rotation": 0, "parameters": {"nx": 0, "ny": 1, "nz": 0, "timeConstant": 0, "delaySteps": 0}},
     {"id": "RR_Brake", "name": "Brake", "type": "HydraulicDiscBrake", "x": 510, "y": 0, "rotation": 270, "parameters": {"A_piston": 0.0018, "mu": 0.4, "staticFrictionRatio": 1, "effectiveRadius": 0.13, "wSmall": 0.5, "V": 2e-05, "wallCompliance": 0, "timeConstant": 0, "delaySteps": 0}},
     {"id": "RR_Support", "name": "Support", "type": "RotationalReference", "x": 510, "y": -280, "rotation": 0, "parameters": {}},
@@ -32,6 +33,7 @@
     {"id": "RR_w12", "from": {"block": "RR_MountUpright", "pin": "frame_b"}, "to": {"block": "RR_Upright", "pin": "frame_a"}},
     {"id": "RR_w13", "from": {"block": "RR_Spindle", "pin": "frame_a"}, "to": {"block": "RR_MountUpright", "pin": "frame_a"}, "points": [{"x": 230, "y": -210}, {"x": -250, "y": -210}, {"x": -250, "y": -420}]},
     {"id": "RR_w14", "from": {"block": "RR_MountCaliper", "pin": "frame_b"}, "to": {"block": "RR_Caliper", "pin": "frame_a"}},
-    {"id": "RR_w15", "from": {"block": "RR_Spindle", "pin": "frame_a"}, "to": {"block": "RR_MountCaliper", "pin": "frame_a"}, "points": [{"x": 230, "y": -210}, {"x": -250, "y": -210}, {"x": -250, "y": -600}]}
+    {"id": "RR_w15", "from": {"block": "RR_Spindle", "pin": "frame_a"}, "to": {"block": "RR_MountCaliper", "pin": "frame_a"}, "points": [{"x": 230, "y": -210}, {"x": -250, "y": -210}, {"x": -250, "y": -600}]},
+    {"id": "RR_GroundRoad", "from": {"block": "RR_Ground", "pin": "p"}, "to": {"block": "RR_Road", "pin": "frame_a"}, "points": [{"x": -260, "y": 320}]}
   ]
 }

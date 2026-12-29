@@ -148,6 +148,29 @@ class Mesh:
         """Read-only XYZ view of the interleaved WebGL triangles in metres."""
         return np.frombuffer(self.vertices, dtype="<f4").reshape(-1, 9)[:, :3]
 
+    @cached_property
+    def road_surface(self):
+        """Height and convex footprint of the upper broad deck in local axes."""
+        from scipy.spatial import ConvexHull
+
+        triangles = self.positions.reshape(-1, 3, 3)
+        # Ignore axis-conversion noise and accept either triangle winding.
+        decimals = 6 - int(np.floor(np.log10(max(self.size))))
+        z = np.round(triangles[:, :, 2].astype(float), decimals)
+        flat = np.ptp(z, axis=1) == 0
+        a, b, c = triangles[flat].astype(float).transpose(1, 0, 2)
+        area = np.abs(np.cross(b - a, c - a)[:, 2])
+        levels, index = np.unique(z[flat, 0], return_inverse=True)
+        totals = np.bincount(index, weights=area)
+        if not totals.any():
+            return None
+        # A base can be slightly wider than the roadway. Small details such
+        # as painted markings or cones above it must not lift the whole road.
+        deck = np.flatnonzero(totals >= .5 * totals.max())[-1]
+        xy = triangles[flat][(index == deck) & (area > 0), :, :2].reshape(-1, 2)
+        # Only the supporting edges of this layer are needed at run time.
+        return float(levels[deck]), ConvexHull(xy).equations.tolist()
+
     def metadata(self):
         return {"size": self.size, "centerOffset": self.center, "points": self.points}
 

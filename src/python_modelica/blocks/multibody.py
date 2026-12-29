@@ -161,7 +161,7 @@ def components(component):
                     ("By", "", 8, "positive"), ("Cy", "", 1.3, "positive"), ("Dy", "", 1, "positive"), ("Ey", "", -.5),
                     ("vLow", "m/s", 1, "positive"), ("slipMin", "", -1.5), ("slipMax", "", 1.5),
                     ("rollingResistance", "", .012, "nonnegative"), ("trail", "m", .045, "nonnegative"),
-                    pins=("frame_b",))
+                    pins=frames)
 
 
 def validate_geometry(kind, name, params):

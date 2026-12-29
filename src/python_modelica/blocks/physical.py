@@ -227,6 +227,14 @@ def _physical_parts(diagram, meshes, probes=None):
             parts[-1].update(mesh=name, mesh_points=mesh.points)
             for axis, length in zip("XYZ", mesh.size):
                 params["length" + axis] = length
+    road_nodes = {part["pins"]["frame_a"] for part in parts if part["type"] == "MagicFormulaTire3D"}
+    if models and road_nodes:
+        from ..simulations.contact import contact_shapes
+        shapes = contact_shapes(parts)
+        roads = {s.body for node in road_nodes for s in shapes.get(node, ()) if s.kind == "import"}
+        for part in parts:
+            if part["name"] in roads:
+                part["road_surface"] = models[part["mesh"]].road_surface
     # A dangling Port or unused splitter does not terminate a circuit.
     terminals = Counter(index for part in parts for index in part["pins"].values())
     terminals.update(grounded)

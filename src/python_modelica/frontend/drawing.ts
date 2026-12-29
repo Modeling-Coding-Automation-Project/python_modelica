@@ -347,7 +347,7 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
       ? { p: '+', n: '−', flange: 'F', support: 'S' }
       : { p: 'p', n: 'n', A: 'A', B: 'B', frame_b: 'B', frame_a: 'A' };
     designation = pinLabel(`${-Math.sign(x) * 13} ${Math.sign(y) * 13}`, names[pin]);
-  } else if (b.type === 'ContactForce') {
+  } else if (b.type === 'ContactForce' || b.type === 'MagicFormulaTire3D') {
     designation = pin === 'frame_a' ? pinLabel('15 10', 'A') : pinLabel('-15 -10', 'B');
   } else if (b.type === 'Comparator' && pin === 'ref') {
     designation = pinLabel('16 -18', pin);

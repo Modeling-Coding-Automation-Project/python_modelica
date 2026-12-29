@@ -412,6 +412,9 @@ class {{ part.parameter_class }}:
 {% if part.mesh_points is defined %}
     _mesh_points = {{ part.mesh_points }}
 {% endif %}
+{% if part.road_surface is defined %}
+    _road_surface = {{ part.road_surface }}
+{% endif %}
 {% if part.diameter is defined %}
     _diameter = {{ part.diameter }}  # Propeller sweep in metres, derived from the attached Body.
 {% endif %}

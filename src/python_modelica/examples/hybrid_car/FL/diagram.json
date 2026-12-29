@@ -4,6 +4,7 @@
     {"id": "FL_Mount", "name": "Mount", "type": "Port", "x": -810, "y": -210, "rotation": 180, "parameters": {}, "domain": "multibody"},
     {"id": "FL_Axle", "name": "Axle", "type": "Port", "x": 880, "y": 180, "rotation": 0, "parameters": {}, "domain": "rotational"},
     {"id": "FL_Line", "name": "Line", "type": "Port", "x": 880, "y": 0, "rotation": 0, "parameters": {}, "domain": "isothermalLiquid"},
+    {"id": "FL_Ground", "name": "Ground", "type": "Port", "x": -260, "y": 80, "rotation": 270, "parameters": {}, "domain": "multibody"},
     {"id": "FL_Spindle", "name": "Spindle", "type": "RotationalMultibodyInterface", "x": 200, "y": 0, "rotation": 0, "parameters": {"nx": 0, "ny": 1, "nz": 0, "timeConstant": 0, "delaySteps": 0}},
     {"id": "FL_Brake", "name": "Brake", "type": "HydraulicDiscBrake", "x": 510, "y": 0, "rotation": 270, "parameters": {"A_piston": 0.0022, "mu": 0.4, "staticFrictionRatio": 1, "effectiveRadius": 0.13, "wSmall": 0.5, "V": 2e-05, "wallCompliance": 0, "timeConstant": 0, "delaySteps": 0}},
     {"id": "FL_Support", "name": "Support", "type": "RotationalReference", "x": 510, "y": -280, "rotation": 0, "parameters": {}},
@@ -36,6 +37,7 @@
     {"id": "FL_w18", "from": {"block": "FL_Spindle", "pin": "frame_a"}, "to": {"block": "FL_MountCaliper", "pin": "frame_a"}, "points": [{"x": 230, "y": -210}, {"x": -250, "y": -210}, {"x": -250, "y": -600}]},
     {"id": "FL_w19", "from": {"block": "FL_MountDamper", "pin": "frame_b"}, "to": {"block": "FL_Damper", "pin": "frame_a"}},
     {"id": "FL_w20", "from": {"block": "FL_Spindle", "pin": "frame_a"}, "to": {"block": "FL_MountDamper", "pin": "frame_a"}, "points": [{"x": 230, "y": -210}, {"x": -250, "y": -210}, {"x": -250, "y": -780}]},
-    {"id": "FL_w4", "from": {"block": "FL_Mount", "pin": "p"}, "to": {"block": "FL_Spindle", "pin": "frame_a"}, "points": [{"x": 230, "y": -210}]}
+    {"id": "FL_w4", "from": {"block": "FL_Mount", "pin": "p"}, "to": {"block": "FL_Spindle", "pin": "frame_a"}, "points": [{"x": 230, "y": -210}]},
+    {"id": "FL_GroundRoad", "from": {"block": "FL_Ground", "pin": "p"}, "to": {"block": "FL_Road", "pin": "frame_a"}, "points": [{"x": -260, "y": 320}]}
   ]
 }

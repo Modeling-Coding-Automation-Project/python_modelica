@@ -7,7 +7,7 @@ from numpy.testing import assert_allclose
 
 from src.python_modelica import ProjectStore
 from src.python_modelica.app import _load_example
-from src.python_modelica.blocks.electrical import physical_blocks
+from src.python_modelica.blocks.physical import physical_parts
 
 
 def _attachment(v, body, joint):
@@ -26,11 +26,17 @@ def test_hybrid_car_skidpad(tmp_path):
     assert diagram["camera"]["navball"]
     if not shutil.which("cmake"):
         diagram["settings"]["simulation_mode"] = "numba"
-    parts = {b["name"]: b for b in physical_blocks(diagram)}
+    components, _ = physical_parts(diagram)
+    parts = {b["name"]: b for b in components}
     assert not any(b["type"] in ("WorldForce", "WorldTorque") for b in parts.values())
+    ground = parts["Skidpad"]["pins"]["frame_a"]
+    assert ground == parts["World"]["pins"]["frame_b"]
     wheels = ("FL", "FR", "RL", "RR")
     for corner in wheels:
-        assert parts[f"{corner}.Road"]["type"] == "MagicFormulaTire3D"
+        road = parts[f"{corner}.Road"]
+        assert road["type"] == "MagicFormulaTire3D"
+        assert road["pins"]["frame_a"] == ground
+        assert road["pins"]["frame_b"] == parts[f"{corner}.Tire"]["pins"]["frame_a"] != ground
         assert parts[f"{corner}.Brake"]["type"] == "HydraulicDiscBrake"
         assert parts[f"Suspension_{corner}.Strut"]["type"] == "Prismatic"
     assert [name for name, part in parts.items() if part["type"] == "Differential"] == ["Rear_def"]

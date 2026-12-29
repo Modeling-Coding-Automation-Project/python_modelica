@@ -6,6 +6,8 @@ import numpy as np
 from numpy.testing import assert_allclose
 import pytest
 
+from src.python_modelica.blocks.physical import physical_parts
+from src.python_modelica.meshes import load_mesh
 from src.python_modelica.simulations.multibody import MultibodySystem
 from tests.simulations.test_multibody import part, run
 from tests.simulations.test_multibody_interfaces import simulate
@@ -16,6 +18,104 @@ def wheel(initial, **parameters):
     body = part("Body", 1, m=20, initial={"z": .28, **initial})
     tire = part("MagicFormulaTire3D", 1, name="Wheel", **parameters)
     return MultibodySystem([body, tire], 0.)
+
+
+def wheel_on_box(hub, road=None, *, fixed=True):
+    parts = [
+        part("Body", 1, name="Hub", m=20, initial=hub),
+        part("MagicFormulaTire3D", 1, parent=2, name="Wheel", groundZ=2.),
+        part("Body", 2, name="Road", lengthX=4., lengthY=3., lengthZ=.2, initial=road),
+    ]
+    if fixed:
+        parts.append(part("Fixed", 2))
+    return MultibodySystem(parts, 0.)
+
+
+def test_inclined_road_load_is_normal_to_the_translated_top_face():
+    angle = .35
+    c, s = cos(angle), sin(angle)
+    rotation = dict(qw=cos(angle/2), qx=sin(angle/2))
+    road = dict(x=5., y=-4., z=3., **rotation)
+    # Local hub position (2, 1, .48) is .28 m above the top of the box.
+    hub = dict(x=7., y=-4. + c - .48*s, z=3. + s + .48*c, **rotation)
+    model = wheel_on_box(hub, road)
+    y = model.sample()
+    assert_allclose([y["Wheel_gap"], y["Wheel_camber"], y["Wheel_fz"]], [-.02, 0, 4000], atol=1e-12)
+    model.step(.001, "euler", {})
+    y = model.sample()
+    assert_allclose([y["Hub_vx"], y["Hub_vy"], y["Hub_vz"]], [0, -.2*s, .2*c], atol=1e-12)
+
+
+@pytest.mark.parametrize("v,w,slip", [(0., 0., 0.), (10., 40., .12)])
+def test_rolling_uses_velocity_and_spin_relative_to_the_moving_road(v, w, slip):
+    velocity = np.array([3., -1., .5])
+    omega = np.array([.25, .5, 2.])
+    road = dict(zip(("vx", "vy", "vz", "wx", "wy", "wz"), (*velocity, *omega)))
+    # Superimpose a rigid motion on the road and wheel together.
+    vx, vy, vz = velocity + np.cross(omega, [2., 1., .48]) + [v, 0, 0]
+    hub = dict(road, x=2., y=1., z=.48, vx=vx, vy=vy, vz=vz, wy=omega[1]+w)
+    y = wheel_on_box(hub, road, fixed=False).sample()
+    assert_allclose([y["Wheel_" + key] for key in ("v", "w", "slip", "alpha", "fz")],
+                    [v, w, slip, 0, 4000], atol=1e-12)
+    if not v:
+        assert_allclose([y["Wheel_" + key] for key in ("fx", "fy", "mx", "my", "mz")], 0, atol=1e-9)
+
+
+@pytest.mark.parametrize("x,y,z", [
+    (-1., 1., .48), (5., 1., .48), (2., -1., .48), (2., 4., .48), (2., 1., .51),
+])
+def test_no_road_load_outside_box_or_above_its_surface(x, y, z):
+    signals = wheel_on_box(dict(x=x, y=y, z=z, vx=10., vy=1., vz=-2., wy=40.)).sample()
+    assert_allclose([signals["Wheel_" + key] for key in ("fx", "fy", "fz", "mx", "my", "mz")], 0)
+    assert signals["Wheel_gap"] > 0
+
+
+def test_camber_moves_the_contact_point_off_the_edge():
+    hub = dict(x=1, y=2.99, z=.48, qw=cos(.05), qx=sin(.05))
+    assert wheel_on_box(hub).sample()["Wheel_fz"] == 0
+    hub["qx"] *= -1
+    assert wheel_on_box(hub).sample()["Wheel_fz"] > 0
+
+
+def test_cylinder_uses_the_elliptical_top_and_not_its_bounding_box():
+    hub = part("Body", 1, initial=dict(x=.1, y=.1, z=.48))
+    tire = part("MagicFormulaTire3D", 1, parent=2)
+    drum = part("Body", 2, name="Drum", shape=1, lengthX=4, lengthY=2, lengthZ=.2)
+    parts = [hub, tire, drum, part("Fixed", 2)]
+    assert MultibodySystem(parts, 0).sample()["MagicFormulaTire3D_fz"] == 0
+    hub["initial"]["x"] = 2
+    assert_allclose(MultibodySystem(parts, 0).sample()["MagicFormulaTire3D_fz"], 4000)
+
+
+def test_imported_road_uses_the_broad_face_in_its_own_frame(tmp_path):
+    # Y-up OBJ. A raised marking must not lift the triangular driving surface.
+    path = tmp_path / "road.obj"
+    path.write_text("v 0 0.2 0\nv 4 0.2 0\nv 0 0.2 -4\nf 1 2 3\n"
+                    "v 0 0.4 0\nv 0.1 0.4 0\nv 0 0.4 -0.1\nf 4 5 6\n")
+    data = circuit("Body1", "MagicFormulaTire3D1", "Body2", "Fixed1", "FixedTranslation1", wires=[
+        ("Body1.frame_a", "MagicFormulaTire3D1.frame_b"), ("Body2.frame_a", "Fixed1.frame_b"),
+        ("Body2.frame_a", "FixedTranslation1.frame_a"), ("FixedTranslation1.frame_b", "MagicFormulaTire3D1.frame_a"),
+    ])
+    hub, _, road, _, shift = data["blocks"]
+    hub["initial"] = dict(x=1., y=1., z=.48)
+    road["mesh"] = "./road.obj"
+    road["parameters"]["shape"] = 3
+    shift["parameters"]["offset_z"] = 2.
+    parts, _ = physical_parts(data, meshes={road["mesh"]: load_mesh(path)})
+    assert_allclose(MultibodySystem(parts, 0).sample()["MagicFormulaTire3D1_fz"], 4000)
+    # Still inside the bounding rectangle, beyond the diagonal deck edge.
+    parts[0]["initial"].update(x=3., y=3.)
+    assert MultibodySystem(parts, 0).sample()["MagicFormulaTire3D1_fz"] == 0
+
+
+def test_connected_tire_rejects_same_frame_and_non_planar_ground():
+    hub = part("Body", 1)
+    tire = part("MagicFormulaTire3D", 1, name="Wheel", parent=1)
+    with pytest.raises(ValueError, match="Wheel"):
+        MultibodySystem([hub, tire], 0)
+    tire["pins"]["frame_a"] = 2
+    with pytest.raises(ValueError, match="Wheel"):
+        MultibodySystem([hub, tire, part("Body", 2, name="Ball", shape=2)], 0)
 
 
 @pytest.mark.parametrize("z,vz,fz", [(.31, -10., 0.), (.28, 3., 0.), (.28, -1., 5500.)])
@@ -86,3 +186,28 @@ def test_steered_tire_load_reaches_hub_and_sensor_in_world_axes(tmp_path):
     assert_allclose([y["MBS1_" + key][0] for key in ("fx", "fy", "fz", "tx", "ty", "tz")], world_wrench)
     speeds = np.array([y["Body1_" + key] for key in ("vx", "vy", "vz", "wx", "wy", "wz")])
     assert_allclose((speeds[:, 1] - speeds[:, 0]) / .001, world_wrench / [20., 20., 20., 1., 1., 1.])
+
+
+def test_road_body_and_sensor_receive_the_reaction_at_the_road_origin(tmp_path):
+    data = circuit("MagicFormulaTire3D1", "MBS1", "Body1", "Body2", wires=[
+        ("MagicFormulaTire3D1.frame_b", "Body1.frame_a"),
+        ("Body2.frame_a", "MBS1.p"), ("MBS1.n", "MagicFormulaTire3D1.frame_a"),
+    ])
+    data["settings"].update(gravity=0., time_step=.001, end_time=.001, solver="euler")
+    _, _, hub, road = data["blocks"]
+    for body, mass in ((hub, 20.), (road, 100.)):
+        body["parameters"].update(m=mass, r_CM_x=0, r_CM_y=0, r_CM_z=0, I_11=1, I_22=1, I_33=1)
+    road["parameters"].update(lengthX=4., lengthY=3., lengthZ=.2)
+    road["initial"] = dict(x=4., y=-3., z=1.5)
+    hub["initial"] = dict(x=6., y=-2., z=1.98, vx=10., vy=1., wy=40.)
+    _, y = simulate(tmp_path, data)
+    wrench = np.array([y["MagicFormulaTire3D1_" + key][0] for key in ("fx", "fy", "fz", "mx", "my", "mz")])
+    assert_allclose(wrench[2], 4000.)
+    assert np.all(abs(wrench) > .1)
+    reaction = -wrench
+    reaction[3:] -= np.cross([2., 1., .48], wrench[:3])
+    # The sensor's positive direction runs from the road to the tire.
+    assert_allclose([y["MBS1_" + key][0] for key in ("fx", "fy", "fz", "tx", "ty", "tz")], -reaction)
+    for body, expected, mass in (("Body1", wrench, 20.), ("Body2", reaction, 100.)):
+        speeds = np.array([y[body + "_" + key] for key in ("vx", "vy", "vz", "wx", "wy", "wz")])
+        assert_allclose((speeds[:, 1] - speeds[:, 0]) / .001, expected / [mass, mass, mass, 1., 1., 1.])

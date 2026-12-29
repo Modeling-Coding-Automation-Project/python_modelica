@@ -612,7 +612,7 @@ def test_pin_domains_and_initial_defaults():
             pins = {"frame_b": "multibody"}
             initial = dict(speed=0, alpha=0, lift=0, drag=0, fx=0, fy=0, fz=0)
         elif prefix == "MagicFormulaTire3D":
-            pins = {"frame_b": "multibody"}
+            pins = {"frame_a": "multibody", "frame_b": "multibody"}
             initial = dict(gap=0, slip=0, alpha=0, camber=0, fx=0, fy=0, fz=0, mx=0, my=0, mz=0, v=0, w=0)
         elif prefix in ("WorldForce", "WorldTorque", "Fixed"):
             pins, initial = {"frame_b": "multibody"}, {}

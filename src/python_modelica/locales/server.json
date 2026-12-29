@@ -64,6 +64,7 @@
   "server.liquidStroke": {"ja": "{name} の初期変位 s は 0 以上 strokeLength 以下にしてください。", "en": "Set the initial displacement s of {name} between 0 and strokeLength."},
   "server.universalAxes": {"ja": "ユニバーサルジョイント {name} の 2 軸には平行でない方向を指定してください。", "en": "The two axes of universal joint {name} must not be parallel."},
   "server.contactFrames": {"ja": "{name} の frame_a と frame_b をそれぞれ別のフレームに接続してください。", "en": "Connect frame_a and frame_b of {name} to two distinct frames."},
+  "server.tireGround": {"ja": "{name} の地面端子 A には、路面となる直方体・円柱・平面を含むインポート形状のボディを1個、または固定ブロックを接続してください。", "en": "Connect ground port A of {name} to one road Body (box, cylinder or imported mesh with a flat deck) or to a Fixed plane."},
   "server.contactGeometry": {"ja": "{name} の両端に別々のボディを接続してください。片側には固定ブロックを平面として接続できます。", "en": "Connect {name} to two distinct bodies. One side may be a Fixed plane."},
   "server.contactCenters": {"ja": "{name} の 2 球の中心が一致しているため、接触方向を決められません。", "en": "The sphere centers of {name} coincide, so the contact normal is undefined."},
   "server.contactDiverged": {"ja": "マルチボディの数値計算が発散しました。{name} の初期隙間は {gap} m、初期法線力は {force} N です。接触形状の初期位置と積分刻みを確認してください。", "en": "Multibody integration diverged. The initial gap of {name} was {gap} m and the initial normal force was {force} N. Check the initial contact geometry and the integration step size."},

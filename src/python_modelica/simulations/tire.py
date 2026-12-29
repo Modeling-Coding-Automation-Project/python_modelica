@@ -1,36 +1,113 @@
 """Road contact of a rolling wheel. The hub frame's local +Y is the axle."""
 
+from dataclasses import dataclass
 from math import atan2, hypot, tanh
 
 from ..blocks.tire import longitudinal_load, magic_formula
-from .spatial import _rotation
+from ..i18n import tr
+from .contact import contact_shapes
+from .spatial import _rotation, _skew
 
 
-def tire_load(p, pose, u):
-    """Return the hub wrench in world axes and signals in level wheel axes.
+@dataclass
+class Tire:
+    name: str
+    parameters: dict
+    hub: int
+    ground: int | None  # connector A, where the reaction is applied
+    surface: int | None  # body frame, possibly reached through a rigid transform
+    height: float
+    edges: tuple = ()
+    radii: tuple[float, float] | None = None
 
-    The axle determines the heading independently of the spin angle. In the
-    road frame, +X points forward, +Y left and +Z up. A positive spin drives
-    the wheel forward. The road is the horizontal plane at groundZ.
-    """
-    ax, ay, az = _rotation(pose.quaternion)[:, 1]
+    def load(self, poses, u):
+        """Resolve the hub twist relative to the road, at the hub origin."""
+        hub = poses[self.hub]
+        axle = _rotation(hub.quaternion)[:, 1]
+        velocity = hub.linear @ u
+        if self.surface is None:
+            return _tire_load(self, hub.position, axle, velocity, hub.omega)
+        road = poses[self.surface]
+        axes = _rotation(road.quaternion)
+        arm = hub.position - road.position
+        velocity -= road.linear @ u + _skew(road.omega) @ arm
+        force, torque, signals = _tire_load(self, axes.T @ arm, axes.T @ axle, axes.T @ velocity,
+                                           axes.T @ (hub.omega - road.omega))
+        return axes @ force, axes @ torque, signals
+
+    def edge_gap(self, x, y):
+        """The contact patch must lie inside every edge of the upper face."""
+        if self.radii is not None:
+            # A cylinder's local frame starts at the bounding box minimum.
+            a, b = self.radii
+            return (hypot(x / a - 1, y / b - 1) - 1) * min(a, b)
+        return max(nx*x + ny*y + d for nx, ny, d in self.edges)
+
+
+def tire_contacts(parts, degree):
+    """Bind each force element to a hub and an optional road, without a joint."""
+    wheels = [part for part in parts if part["type"] == "MagicFormulaTire3D"]
+    if not wheels:
+        return []
+    shapes = contact_shapes(parts)
+    imported = {p["name"]: p["road_surface"] for p in parts if "road_surface" in p}
+    tires = []
+    for part in wheels:
+        name, p, pins = part["name"], part["parameters"], part["pins"]
+        a, b = pins.get("frame_a"), pins["frame_b"]
+        if a is None or degree[a] == 1:
+            # Old diagrams have a single hub port and a world-height parameter.
+            tires.append(Tire(name, p, b, None, None, p["groundZ"]))
+            continue
+        if a == b:
+            raise ValueError(tr("server.contactFrames", name=name))
+        surfaces = shapes.get(a, ())
+        if len(surfaces) != 1 or surfaces[0].node == b:
+            raise ValueError(tr("server.tireGround", name=name))
+        shape = surfaces[0]
+        if shape.kind == "plane":
+            tires.append(Tire(name, p, b, a, shape.node, 0.))
+            continue
+        if shape.kind == "cylinder":
+            x, y, z = shape.half
+            tires.append(Tire(name, p, b, a, shape.node, 2*z, radii=(x, y)))
+            continue
+        if shape.kind == "box":
+            x, y, height = 2 * shape.half
+            edges = ((-1, 0, 0), (1, 0, -x), (0, -1, 0), (0, 1, -y))
+        elif shape.kind == "import" and imported.get(shape.body) is not None:
+            height, edges = imported[shape.body]
+        else:
+            raise ValueError(tr("server.tireGround", name=name))
+        tires.append(Tire(name, p, b, a, shape.node, height, tuple(edges)))
+    return tires
+
+
+def _tire_load(tire, position, axle, velocity, omega):
+    """Return the hub wrench in road axes and signals in rolling wheel axes."""
+    p = tire.parameters
+    ax, ay, az = axle
     horizontal = hypot(ax, ay)
     # Only a horizontal wheel (vertical axle) has no preferred heading.
     cos_yaw, sin_yaw = (ay / horizontal, -ax / horizontal) if horizontal > 1e-12 else (1., 0.)
     camber = atan2(az, horizontal)
-    vx, vy, vz = pose.linear @ u
-    wx, wy, wz = pose.omega
+    vx, vy, vz = velocity
+    wx, wy, wz = omega
     v = cos_yaw * vx + sin_yaw * vy
     w = ax * wx + ay * wy + az * wz
     roll = cos_yaw * wx + sin_yaw * wy
 
     # The lowest point is in the wheel plane. Its distance below the hub
     # decreases under load, affecting both the rolling speed and torque arm.
-    height = pose.position[2] - p["groundZ"]
+    height = position[2] - tire.height
     radius = p["radius"]
     gap = height - radius * horizontal
     loaded = min(radius, max(0., height) / horizontal) if horizontal > 1e-12 else 0.
     depth, offset = loaded * horizontal, loaded * az
+    if tire.edges or tire.radii:
+        edge = tire.edge_gap(position[0] - sin_yaw * offset, position[1] + cos_yaw * offset)
+        if edge > 0 or height < 0:
+            gap = hypot(max(edge, 0.), max(gap, -height, 0.))
     gap_rate = vz + radius * az * roll
     fz = max(0., -p["k"] * gap - p["c"] * gap_rate) if gap < 0 else 0.
 
