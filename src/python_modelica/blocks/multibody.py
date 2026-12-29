@@ -4,7 +4,7 @@ import math
 from typing import NamedTuple
 
 from ..i18n import tr
-from . import gas
+from . import gas, tire
 
 
 class Quaternion(NamedTuple):
@@ -35,6 +35,11 @@ VARIABLES = {
     "Spherical": {key: unit for key, unit in BODY_UNITS.items() if key.startswith(("q", "w"))},
     "FixedTranslation": {}, "FixedRotation": {},
     "ContactForce": {"gap": "m", "fn": "N", "ft": "N", "fx": "N", "fy": "N", "fz": "N"},
+    "MagicFormulaTire3D": {
+        "gap": "m", "slip": "", "alpha": "rad", "camber": "rad",
+        "fx": "N", "fy": "N", "fz": "N", "mx": "N·m", "my": "N·m", "mz": "N·m",
+        "v": "m/s", "w": "rad/s",
+    },
     "WorldForce": {}, "WorldTorque": {},
     "FixedWingForce": {"speed": "m/s", "alpha": "rad", "lift": "N", "drag": "N", "fx": "N", "fy": "N", "fz": "N"},
 }
@@ -149,9 +154,19 @@ def components(component):
     yield component("MultiBody.ContactForces", "ContactForce", "ContactForce",
                     ("k", "N/m", 1e4, "positive"), ("c", "N·s/m", 100, "nonnegative"),
                     ("mu", "", 0.4, "nonnegative"), ("v_small", "m/s", 0.01, "positive"), pins=frames)
+    yield component("MultiBody.ContactForces", "MagicFormulaTire3D", "MagicFormulaTire3D",
+                    ("radius", "m", .3, "positive"), ("groundZ", "m", 0),
+                    ("k", "N/m", 200000, "positive"), ("c", "N·s/m", 1500, "nonnegative"),
+                    ("B", "", 10, "positive"), ("C", "", 1.9, "positive"), ("D", "", 1, "positive"), ("E", "", .97),
+                    ("By", "", 8, "positive"), ("Cy", "", 1.3, "positive"), ("Dy", "", 1, "positive"), ("Ey", "", -.5),
+                    ("vLow", "m/s", 1, "positive"), ("slipMin", "", -1.5), ("slipMax", "", 1.5),
+                    ("rollingResistance", "", .012, "nonnegative"), ("trail", "m", .045, "nonnegative"),
+                    pins=("frame_b",))
 
 
 def validate_geometry(kind, name, params):
+    if kind == "MagicFormulaTire3D":
+        tire.validate(name, params)
     if "nx" in params and not any(params["n" + a] for a in "xyz"):
         raise ValueError(tr("server.jointAxis", name=name))
     if kind == "Universal":

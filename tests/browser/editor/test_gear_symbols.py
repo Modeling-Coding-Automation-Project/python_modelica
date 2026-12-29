@@ -50,6 +50,7 @@ def test_ravigneaux_connects_both_suns_ring_and_carrier(page, place, server):
 
 
 def test_rotational_and_translational_gear_ports(page, place):
+    page.set_viewport_size({"width": 1600, "height": 880})
     for i, (kind, (_, pins)) in enumerate(LINEAR_DRIVES.items()):
         *shaft, slider = pins.split()
         block = place(kind, 120 + i * 200, 300)

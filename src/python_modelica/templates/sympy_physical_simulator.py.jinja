@@ -24,6 +24,9 @@ from src.python_modelica.simulations.brakes import clutch_capacity, clutch_speed
 {% if engine_settings %}
 from src.python_modelica.blocks.generic_engine import make_lookup as make_engine_lookup
 {% endif %}
+{% if tire_load %}
+from src.python_modelica.blocks.tire import longitudinal_load
+{% endif %}
 {% if converter_tables %}
 from src.python_modelica.blocks.torque_converter import make_lookup as make_converter_lookup
 {% endif %}

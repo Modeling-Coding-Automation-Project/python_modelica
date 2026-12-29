@@ -1,4 +1,4 @@
-import { gearSymbols, isGear } from './gear-symbols.js';
+import { gearSymbols, isGear, tire } from './gear-symbols.js';
 import { t } from './i18n.js';
 import type { Domain } from './model.js';
 import {
@@ -96,6 +96,7 @@ export function isThreePhasePower(type: Kind) {
 
 // Controller and waveform labels distinguish line-to-line voltages and line ends.
 export function signalLabel(type: Kind, key: string) {
+  if (isTire(type) && key !== 'lossPower') return 'tire.' + key;
   if (type === 'GenericEngine') return 'engine.' + key;
   if (type === 'DCDCConverter') return key === 'T' ? 'temperature' : key === 'Q_flow' ? 'heatFlow' : 'converter.' + key;
   if (type === 'Leadscrew' || type === 'RackAndPinion' || type === 'Synchronizer') return 'drive.' + key;
@@ -137,6 +138,10 @@ export function isTransformer(type: Kind) {
   return type === 'Transformer' || type === 'NonlinearTransformer';
 }
 
+export function isTire(type: Kind) {
+  return type === 'MagicFormulaTire' || type === 'MagicFormulaTire3D';
+}
+
 export function isTransistor(type: Kind) {
   return type === 'MOSFET' || type === 'IGBT' || type === 'PChannelMOSFET'
     || type === 'NChannelJFET' || type === 'PChannelJFET';
@@ -160,7 +165,7 @@ export function largeSymbolCaption(type: Kind, angle: number) {
 
 export const multibodyKinds = new Set<Kind>([
   'WorldForce', 'WorldTorque', 'FixedWingForce', 'Prismatic', 'Revolute', 'Cylindrical', 'Universal', 'Planar', 'Spherical',
-  'FixedTranslation', 'FixedRotation', 'Body', 'Fixed', 'ContactForce',
+  'FixedTranslation', 'FixedRotation', 'Body', 'Fixed', 'ContactForce', 'MagicFormulaTire3D',
 ]);
 
 // Keep both names searchable regardless of the current display language.
@@ -340,6 +345,7 @@ const symbols = {
   FixedTranslation: 'M-60 0H-35V17H-24M-24 4V25M-24 17H-11M24 -17V-30M24 -17H35V0H60M-24 17L24 -17L11 -17M24 -17L19 -5',
   FixedRotation: 'M-60 0H-32V19H0V-24M0 19L31 -12H40V0H60M0 -12A31 31 0 0 1 22 -3L12 -2M22 -3L20 -13',
   ContactForce: 'M-60 0H-37V-23H-24V23H-37V0M60 0H37V-23H24V23H37V0M-24 0H24M-14 -9L-24 0L-14 9M14 -9L24 0L14 9',
+  MagicFormulaTire3D: tire + 'M-31 10A33 33 0 0 1 -3 -33M-13 -24L-3 -33L-16 -34',
   Body: bodyShapes[0].path,
   Fixed: 'M0 -30V30M0 -12L-30 -30M0 0L-30 -18M0 12L-30 -6M0 24L-30 6M0 0H60',
   AngularVelocitySource: source + 'M-17 -9C-22 13 -5 21 0 5C5 21 22 13 17 -9M0 5V-5',

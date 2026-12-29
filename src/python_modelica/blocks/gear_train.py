@@ -10,8 +10,8 @@ from .gear_losses import thread_efficiency
 
 def _paths(part):
     kind = part["type"]
-    if kind in ("Synchronizer", "GenericEngine"):
-        return []  # The shafts exchange torque without a fixed speed ratio.
+    if kind in ("Synchronizer", "GenericEngine", "MagicFormulaTire"):
+        return []  # These flanges exchange loads without a fixed speed ratio.
     params = {key: sp.Rational(str(value)) for key, value in part["parameters"].items()
               if not isinstance(value, (list, tuple))}
     if kind in linear_drives.MODELS:

@@ -105,6 +105,16 @@
                              sp.Eq(self.X1, x1, evaluate=False), sp.Eq(self.X2, x2, evaluate=False),
                              sp.Eq(self.coneTorque, cone, evaluate=False), sp.Eq(self.dogTorque, dog, evaluate=False)))
 {% endif %}
+{% if part.type == "MagicFormulaTire" %}
+        # Relative motion is free. The rolling radius maps traction back
+        # to a resisting axle torque, while the hub delivers force to the load.
+        contact = _TireLoad(self.H.v, self.A.w, self.radius, self.normalLoad, self.B, self.C, self.D, self.E,
+                            self.vLow, self.slipMin, self.slipMax, self.rollingResistance)
+        slip, fx, rolling = (_TireAt(contact, i) for i in range(3))
+        loads = (self.radius * fx + rolling{% if part.parameters.J %} + self.J * sp.diff(self.A.w, t){% endif %}, -fx)
+        dissipation = fx * (self.radius * self.A.w - self.H.v) + rolling * self.A.w
+        measurements.extend((sp.Eq(self.slip, slip, evaluate=False), sp.Eq(self.fx, fx, evaluate=False)))
+{% endif %}
 {% if part.type == "GenericEngine" %}
         # Positive generated torque accelerates F and reacts on the case B.
         # The crankshaft inertia absorbs part of the generated torque.

@@ -3,7 +3,7 @@ import { quaternionKeys } from './attitude-math.js';
 import type { Arrangement, Style } from './charts.js';
 import {
   baseDevice, isSensor, isThermalLiquid, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
-  isGas, isGear, isTwoPhaseFluid, Kind, parameterKey, signalLabel,
+  isGas, isGear, isTire, isTwoPhaseFluid, Kind, parameterKey, signalLabel,
 } from './symbols.js';
 
 // Group variables by SI unit because their symbols can overlap (e.g. v).
@@ -73,7 +73,7 @@ export const withUnit = (label: string, unit: string) => unit ? label + ' [' + u
 export function hasNamedSignals(s: Signal) {
   if (s.type === 'ControllerLog') return false;
   return s.internal || isSensor(s.type) || isGear(s.type) || isTransformer(s.type) || isTransistor(s.type) || baseDevice(s.type) === 'Thyristor'
-    || s.type === 'ContactForce' || s.type === 'FixedWingForce' || s.type === 'DCDCConverter'
+    || s.type === 'ContactForce' || s.type === 'FixedWingForce' || s.type === 'MagicFormulaTire3D' || s.type === 'DCDCConverter'
     || (!s.parameter && quantities[s.unit].domain === 'isothermalLiquid')
     || isGas(s.type) || isThermalLiquid(s.type) || isTwoPhaseFluid(s.type) || s.type === 'PropellerForce'
     || s.type === 'StepperMotor' || isThreePhaseMotor(s.type) || s.type === 'TransmissionLine' || isThreePhasePower(s.type);
@@ -82,7 +82,7 @@ function quantityKey(s: Signal, relative: boolean | undefined) {
   if (s.type === 'ControllerLog') return waveformGroups.controllerLog.label;
   if (s.parameter) return parameterKey(s.type, s.quantity);
   if (s.constant !== undefined && isPower(s) && s.quantity !== 'lossPower') return 'editor.controller.sensor.activePower';
-  if (isSensor(s.type) || s.type === 'JetForce' || s.type === 'GenericEngine') return 'editor.controller.' + signalLabel(s.type, s.quantity);
+  if (isSensor(s.type) || isTire(s.type) || s.type === 'JetForce' || s.type === 'GenericEngine') return 'editor.controller.' + signalLabel(s.type, s.quantity);
   // T denotes thrust at a propeller, temperature at a thermal port or in a pipe.
   // TA, TB etc. identify specific fluid ports, with their own translations.
   if (hasNamedSignals(s) && !(s.quantity === 'T' && s.unit === 'K')

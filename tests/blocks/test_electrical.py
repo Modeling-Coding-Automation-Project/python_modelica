@@ -147,7 +147,7 @@ def test_library_order_types_and_units():
             ("Joints", "Universal"), ("Joints", "Planar"), ("Joints", "Spherical"),
             ("Transforms", "FixedTranslation"), ("Transforms", "FixedRotation"),
             ("Body", "Body"), ("Body", "Fixed"),
-            ("ContactForces", "ContactForce"),
+            ("ContactForces", "ContactForce"), ("ContactForces", "MagicFormulaTire3D"),
         ]
     ] + [
         ("Modelica.MultiBody.Sensors.MultiBodySensor", "MBS"),
@@ -217,6 +217,7 @@ def test_library_order_types_and_units():
     assert units["FixedWingForce"] == ["m²", "kg/m³", "rad", "", "1/rad", "", "", "", "m/s", "m/s", "m/s"]
     assert units["Fixed"] == []
     assert units["ContactForce"] == ["N/m", "N·s/m", "", "m/s"]
+    assert units["MagicFormulaTire3D"] == ["m", "m", "N/m", "N·s/m"] + [""] * 8 + ["m/s", "", "", "", "m"]
     linear, rotational = ["N/m", "N·s/m"], ["N·m/rad", "N·m·s/rad"]
     assert units["Prismatic"][-2:] == linear
     assert units["Revolute"][-2:] == units["Spherical"][-2:] == rotational
@@ -235,6 +236,7 @@ def test_library_order_types_and_units():
     assert units["Converter"] == ["", "", "N·m/rpm²", "N·m/rpm²", ""]
     assert units["Transmission"] == ["", "", "N·m/rad", "N·m·s/rad", "", "", "", "W", "N·m·s/rad", "N·m·s/rad"]
     assert units["Engine"].count("rpm") == 12
+    assert units["Tire"] == ["m", "N", "", "", "", "", "m/s", "", "", "", "kg·m²", "rad/s"]
     assert "mg/rev" in units["Engine"] and units["Engine"].count("g/kWh") == 2
     for prefix, pins in GEARS.values():
         assert units[prefix].count("N·m·s/rad") == len(pins.split())
@@ -287,6 +289,7 @@ def test_library_order_types_and_units():
         ("Leadscrew", "leadAngle", "deg"), ("Leadscrew", "halfAngle", "deg"),
         ("Synchronizer", "coneAngle", "deg"), ("Synchronizer", "wTol", "deg/s"),
         ("Synchronizer", "backlash", "deg"), ("Synchronizer", "engagementSpeed", "deg/s"),
+        ("MagicFormulaTire", "initialSpeed", "deg/s"),
         ("RotationalHardStop", "lower", "deg"), ("RotationalHardStop", "upper", "deg"),
         ("RotationalFriction", "wSmall", "deg/s"),
         ("AngularVelocitySource", "w0", "deg/s"),
@@ -453,6 +456,9 @@ def test_one_port_branch_and_bends(diagram):
         "FixedTranslation": offset,
         "FixedRotation": dict(nx=0, ny=0, nz=1, angle=0),
         "ContactForce": dict(k=1e4, c=100, mu=0.4, v_small=0.01),
+        "MagicFormulaTire3D": dict(radius=.3, groundZ=0, k=200000, c=1500, B=10, C=1.9, D=1, E=.97,
+                                   By=8, Cy=1.3, Dy=1, Ey=-.5, vLow=1, slipMin=-1.5, slipMax=1.5,
+                                   rollingResistance=.012, trail=.045),
         "Body": {"m": 1, "r_CM_x": 0.5, "r_CM_y": 0.5, "r_CM_z": 0.5,
                  "I_11": 1/6, "I_22": 1/6, "I_33": 1/6, "I_21": 0, "I_31": 0, "I_32": 0,
                  "shape": 0, "lengthX": 1, "lengthY": 1, "lengthZ": 1,
@@ -605,6 +611,9 @@ def test_pin_domains_and_initial_defaults():
         elif prefix == "FixedWingForce":
             pins = {"frame_b": "multibody"}
             initial = dict(speed=0, alpha=0, lift=0, drag=0, fx=0, fy=0, fz=0)
+        elif prefix == "MagicFormulaTire3D":
+            pins = {"frame_b": "multibody"}
+            initial = dict(gap=0, slip=0, alpha=0, camber=0, fx=0, fy=0, fz=0, mx=0, my=0, mz=0, v=0, w=0)
         elif prefix in ("WorldForce", "WorldTorque", "Fixed"):
             pins, initial = {"frame_b": "multibody"}, {}
         elif entry["modelicaClass"].startswith("Modelica.MultiBody."):
@@ -639,6 +648,8 @@ def test_pin_domains_and_initial_defaults():
             measurements.update({k + linear: unit for k, unit in (("s", "m"), ("v", "m/s"), ("f", "N"))})
             if prefix == "Sync":
                 measurements.update(X1="m", X2="m", slip="rad/s", coneTorque="N·m", dogTorque="N·m")
+            elif prefix == "Tire":
+                measurements.update(slip="", fx="N")
             assert entry["measurements"] == dict(measurements, lossPower="W")
         elif entry["type"] in GEARS:
             pins = dict.fromkeys(GEARS[entry["type"]][1].split(), "rotational")
@@ -718,6 +729,10 @@ def test_pin_domains_and_initial_defaults():
     ("FixedWingForce", {"k": -1}), ("FixedWingForce", {"CD0": -.01}),
     ("ContactForce", {"k": 0}), ("ContactForce", {"c": -1}),
     ("ContactForce", {"mu": -0.1}), ("ContactForce", {"v_small": 0}),
+    ("MagicFormulaTire3D", {"radius": 0}), ("MagicFormulaTire3D", {"k": -1}),
+    ("MagicFormulaTire3D", {"c": -1}), ("MagicFormulaTire3D", {"Dy": 0}),
+    ("MagicFormulaTire3D", {"vLow": 0}), ("MagicFormulaTire3D", {"slipMin": .1}),
+    ("MagicFormulaTire3D", {"trail": -1}),
 ])
 def test_reject_invalid_multibody_parameters(diagram, kind, invalid):
     block = next(b for b in diagram["blocks"] if b["type"] == kind)
@@ -969,7 +984,8 @@ def test_controller_signals_and_decimal_period(diagram):
         if block["type"] in GEARS:
             block["controller"]["write"] = ["efficiency"] if block["id"] == "VariableEffGear" else []
         if block["type"] in LINEAR_DRIVES:
-            block["controller"]["write"] = ["temperature"]
+            block["controller"]["write"] = (["normalLoad", "B", "C", "D", "E"]
+                                              if block["id"] == "Tire" else ["temperature"])
         if block["id"] == "Engine":
             block["controller"]["write"] = ["throttle", "torqueCommand", "torqueLoss", "idleSpeed", "redlineSpeed"]
         if block["id"] == "Transmission":
@@ -1049,6 +1065,7 @@ def test_invalid_controller_period(diagram, period):
     ("Spherical", {"write": ["offset_x"]}), ("Cylindrical", {"write": ["nz"]}),
     ("FixedWingForce", {"write": ["lift"]}), ("FixedWingForce", {"write": ["S"]}),
     ("ContactForce", {"write": ["k"]}), ("ContactForce", {"write": ["fn"]}),
+    ("MagicFormulaTire3D", {"write": ["fx"]}),
 ])
 def test_invalid_controller_signals(diagram, block, options):
     next(b for b in diagram["blocks"] if b["id"] == block)["controller"] = options

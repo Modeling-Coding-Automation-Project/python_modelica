@@ -137,6 +137,7 @@
   "server.directionality": {"ja": "{name} の unidirectional は 0（双方向）または 1（一方向）にしてください。", "en": "Set {name}.unidirectional to 0 for bidirectional slip or 1 for unidirectional slip."},
   "server.initialLock": {"ja": "{name} の initialLocked は 0（解放）または 1（締結）にしてください。", "en": "Set {name}.initialLocked to 0 for unlocked or 1 for locked."},
   "server.clutchLimits": {"ja": "{name} の tP は tK 以上にしてください。双方向では tM を −tK 以下にしてください。", "en": "Set {name}.tP to at least tK. In bidirectional mode, tM must be at most −tK."},
+  "server.tireSlipRange": {"ja": "{name} のスリップ率は slipMin < 0 < slipMax となるように設定してください。", "en": "Set the slip range on {name} so that slipMin < 0 < slipMax."},
   "server.engineLimits": {"ja": "{name} は出力の遷移幅 < ストール回転速度 < 最高回転速度となるように設定してください。", "en": "Set stallThreshold < stallSpeed < maxSpeed on {name}."},
   "server.enginePeak": {"ja": "{name} の最大トルク時の出力が最高出力を下回るように設定してください。", "en": "The power of {name} at peak torque must be below the maximum power."},
   "server.engineControl": {"ja": "{name} のアイドル回転速度は制限回転速度よりも小さくしてください。", "en": "Idle speed must be below the redline speed on {name}."},

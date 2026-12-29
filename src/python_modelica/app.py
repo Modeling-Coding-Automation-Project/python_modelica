@@ -117,7 +117,7 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             ("eps", "rotational"),
             ("box_drop", "multibody"), ("double_pendulum", "multibody"), ("four_bar", "multibody"),
             ("multicopter", "multibody"), ("fighter", "multibody"),
-            ("rotary_inverted_pendulum", "multibody"),
+            ("hybrid_car", "multibody"), ("rotary_inverted_pendulum", "multibody"),
             ("hydraulic_lift", "isothermalLiquid"), ("hydraulic_brake", "isothermalLiquid"),
             ("excavator", "isothermalLiquid"),
             ("liquid_warming", "thermalLiquid"), ("centrifugal_governor", "thermalLiquid"),

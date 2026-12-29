@@ -6,6 +6,7 @@ import numpy as np
 
 from ..i18n import tr
 from ..validation import check_number
+from . import tire
 from .nonlinear_mechanics import table_curve
 
 
@@ -14,12 +15,14 @@ _SPECS = {
     "Leadscrew": ("Screw", ("S", "N")),
     "RackAndPinion": ("Rack", ("P", "R")),
     "Synchronizer": ("Sync", ("R", "H", "S")),
+    "MagicFormulaTire": ("Tire", ("A", "H")),
 }
 MODELS = tuple(_SPECS)
 PINS = {key: pins for key, (_, pins) in _SPECS.items()}
 LINEAR_PIN = {kind: pins[-1] for kind, pins in PINS.items()}
 PREFIXES = {key: prefix for key, (prefix, _) in _SPECS.items()}
 WRITABLE = {kind: {"temperature"} for kind in MODELS}
+WRITABLE["MagicFormulaTire"] = {"normalLoad", "B", "C", "D", "E"}
 _CONE_TABLES = ("frictionTemperatureTable", "staticFrictionTable", "maxTorqueTable")
 VECTORS = ("temperatureTable", "efficiencyTable", "backEfficiencyTable", "speedTable", "frictionTable", *_CONE_TABLES)
 
@@ -31,12 +34,28 @@ def components(component):
         measurements.update({key + pins[-1]: unit for key, unit in (("s", "m"), ("v", "m/s"), ("f", "N"))})
         if kind == "Synchronizer":
             measurements.update(X1="m", X2="m", slip="rad/s", coneTorque="N·m", dogTorque="N·m")
+        elif kind == "MagicFormulaTire":
+            measurements.update(slip="", fx="N")
         measurements["lossPower"] = "W"
         yield component("Mechanics.Rotational.Driveline", kind, prefix, *parameters(kind),
                         pins=pins, measurements=measurements)
 
 
 def parameters(kind):
+    if kind == "MagicFormulaTire":
+        yield "radius", "m", .3, "positive"
+        yield "normalLoad", "N", 3000, "nonnegative"
+        yield "B", "", 10, "positive"
+        yield "C", "", 1.9, "positive"
+        yield "D", "", 1, "nonnegative"
+        yield "E", "", .97
+        yield "vLow", "m/s", 1, "positive"
+        yield "slipMin", "", -1.5
+        yield "slipMax", "", 1.5
+        yield "rollingResistance", "", 0, "nonnegative"
+        yield "J", "kg·m²", 1, "nonnegative"
+        yield "initialSpeed", "rad/s", 0
+        return
     if kind == "Synchronizer":
         yield from _synchronizer_parameters()
     else:
@@ -114,6 +133,9 @@ def _synchronizer_parameters():
 
 def validate(kind, name, params):
     """Check geometric relationships and the active kinetic friction limit."""
+    if kind == "MagicFormulaTire":
+        tire.validate(name, params)
+        return
     clutch = kind == "Synchronizer"
     for key in ("parameterization", "frictionModel", "losses", "dogModel", "rearStop", "interpolation", "extrapolation"):
         three = key in ("losses", "extrapolation") or (key == "frictionModel" and clutch)

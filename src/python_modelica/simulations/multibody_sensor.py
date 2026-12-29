@@ -8,6 +8,7 @@ import numpy as np
 from ..blocks.sensors import SPECS
 from .contact import evaluate_contacts
 from .spatial import Relative, _body_frame, _rotation
+from .tire import tire_load
 from .wing import wing_force
 
 
@@ -73,6 +74,9 @@ def _port_loads(system, poses, u, simulator):
                 inertia, force = system.sensor_coefficients[name]
                 local = inertia @ (jac @ acceleration + bias) - force(*omega, *gravity)
                 add(name, "frame_a", local.reshape(2, 3) @ _rotation(pose.quaternion).T)
+        for tire in frame.tires:
+            force, torque, _ = tire_load(tire["parameters"], pose, u)
+            add(tire["name"], "frame_b", -np.array([force, torque]))
         for wing in frame.wings:
             angle = inputs.get(wing["name"] + "_incidence")
             force = wing_force(wing["parameters"], pose, u, angle)[4:]

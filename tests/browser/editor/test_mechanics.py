@@ -12,7 +12,7 @@ from tests.browser.helpers import expect, file_command
 def test_mechanical_library_and_localized_properties(page):
     page.fill("#search", "機械")
     root = page.locator("#mechanics-blocks")
-    expect(page.locator("#mechanics .count")).to_have_text("46")
+    expect(page.locator("#mechanics .count")).to_have_text("47")
     groups = root.locator(":scope > [data-category]")
     expect(groups).to_have_count(2)
     for group, label in zip(groups.all(), ["並進運動", "回転運動"], strict=True):
@@ -22,10 +22,10 @@ def test_mechanical_library_and_localized_properties(page):
         if label == "回転運動":
             categories.insert(1, "Driveline")
         assert branch.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == categories
-        expect(branch.locator(".tile")).to_have_count(32 if label == "回転運動" else 14)
+        expect(branch.locator(".tile")).to_have_count(33 if label == "回転運動" else 14)
 
     groups.first.click()
-    expect(root.locator(".tile:visible")).to_have_count(32)
+    expect(root.locator(".tile:visible")).to_have_count(33)
     page.fill("#search", "Multibody Interface")
     expect(root.locator(".tile")).to_have_text(["並進運動インターフェース", "回転運動インターフェース"])
     switch_language(page, "en")
@@ -59,6 +59,43 @@ def test_mechanical_library_and_localized_properties(page):
     expect(page.locator("#drawing .block-value").last).to_have_text("-45 … 90 deg")
 
 
+def test_magic_formula_tire_ports_signals_and_slip_limits(page, place):
+    page.fill("#search", "マジックフォーミュラ")
+    expect(page.locator("#library-tree .tile")).to_have_count(2)
+    tire = place("MagicFormulaTire", 180, 210)
+    expect(tire.locator(".pin-label")).to_have_text(["A", "H"])
+    expect(page.locator("[data-param=initialSpeed] + span")).to_have_text("deg/s")
+    force = page.locator("#tire-x + output")
+    expected = 3000 * np.sin(1.9 * np.arctan(1 - .97 * (1 - np.arctan(1))))
+    assert float(force.text_content().split()[2]) == pytest.approx(expected, rel=2e-5)
+    page.fill("[data-param=normalLoad]", "0")
+    page.press("[data-param=normalLoad]", "Enter")
+    expect(force).to_have_text("0.1 → 0 N")
+    expect(page.locator("[data-write]")).to_have_count(5)
+    for name in ["B", "C", "D", "E", "normalLoad"]:
+        expect(page.locator(f"[data-write={name}]")).to_have_count(1)
+    expect(page.locator(".controller-io")).to_contain_text("縦スリップ率")
+    wheel = place("MagicFormulaTire3D", 410, 210)
+    expect(wheel.locator("[data-domain=multibody][data-pin=frame_b]")).to_have_count(1)
+    expect(page.locator("[data-write], [data-initial]")).to_have_count(0)
+    expect(page.locator("[data-param=trail] + span")).to_have_text("m")
+    expect(page.locator("#tire-x polyline, #tire-y polyline")).to_have_count(2)
+    side = page.locator("#tire-y + output")
+    assert float(side.text_content().split()[2]) < 0
+    page.locator("#tire-y rect").click(position={"x": 16, "y": 30})
+    assert float(side.text_content().split()[2]) > 0
+    for name in ["fx", "fy", "fz", "mx", "my", "mz", "slip", "alpha", "camber", "gap", "v", "w"]:
+        expect(page.locator(f"[data-read={name}]")).to_have_count(1)
+    for key in ["slipMin", "slipMax"]:
+        field = page.locator(f"[data-param={key}]")
+        field.fill("0")
+        field.press("Enter")
+        expect(field).to_have_attribute("data-error", "editor.invalid.tireSlipRange")
+        field.press("Escape")
+    switch_language(page, "en")
+    expect(page.locator(".controller-io")).to_contain_text("Self-aligning torque")
+
+
 def test_nonlinear_mechanical_symbols_and_pin_names(page, place):
     paths = set()
     for kind, x, y in [
@@ -85,7 +122,7 @@ def test_friction_clutch_direction_and_limits(page, place):
         "摩擦クラッチ", "トルクコンバーター", "可変速比変速機", "単純歯車", "可変効率単純歯車", "ウォームギヤ",
         "サイクロイド減速機", "波動歯車減速機", "遊星歯車", "複合遊星歯車", "ダブルピニオン遊星歯車",
         "ラビニヨ式遊星歯車", "差動装置", "差動制限装置（LSD）",
-        "送りねじ", "ラック＆ピニオン", "シンクロナイザー", "汎用エンジン",
+        "送りねじ", "ラック＆ピニオン", "シンクロナイザー", "タイヤ（マジックフォーミュラ）", "汎用エンジン",
     ])
     clutch = place("FrictionClutch", 320, 220)
     expect(page.locator("#block-name")).to_have_value("Clutch1")
@@ -122,7 +159,8 @@ def test_friction_clutch_direction_and_limits(page, place):
         "Friction Clutch", "Torque Converter", "Variable Ratio Transmission", "Simple Gear",
         "Simple Gear with Variable Efficiency", "Worm Gear", "Cycloidal Drive", "Harmonic Drive",
         "Planetary Gear", "Compound Planetary Gear", "Double-Pinion Planetary Gear", "Ravigneaux Gear",
-        "Differential", "Limited-Slip Differential", "Leadscrew", "Rack & Pinion", "Synchronizer", "Generic Engine",
+        "Differential", "Limited-Slip Differential", "Leadscrew", "Rack & Pinion", "Synchronizer",
+        "Tire (Magic Formula)", "Generic Engine",
     ])
     expect(direction.locator("option:checked")).to_have_text("Bidirectional")
     expect(page.locator(".controller-io")).to_contain_text("Slip speed")

@@ -22,6 +22,7 @@ t = sp.Symbol("t", real=True)
 {% set interfaces = mechanical | selectattr("pins.frame_b", "defined") | list %}
 {% set clutches = mechanical | selectattr("type", "equalto", "FrictionClutch") | list %}
 {% set converters = mechanical | selectattr("type", "equalto", "TorqueConverter") | list %}
+{% set tires = mechanical | selectattr("type", "equalto", "MagicFormulaTire") | list %}
 {% set mechanical_curves = mechanical | selectattr("curve_index", "defined") | list %}
 {% set transmissions = mechanical | selectattr("type", "equalto", "VariableRatioTransmission") | list %}
 {% set cells = electrical | selectattr("type", "equalto", "BatteryCell") | list %}
@@ -59,6 +60,17 @@ class _EnginePerformance(sp.Function):
 
 
 class _EngineAt(sp.Function):
+    def _numpycode(self, printer):
+        return f"{printer._print(self.args[0])}[{self.args[1]}]"
+{% endif %}
+{% if tires %}
+
+
+class _TireLoad(sp.Function):
+    """Longitudinal slip, road traction and rolling resistance torque."""
+
+
+class _TireAt(sp.Function):
     def _numpycode(self, printer):
         return f"{printer._print(self.args[0])}[{self.args[1]}]"
 {% endif %}
@@ -885,6 +897,9 @@ def _simplify(expr):
 {% endif %}
 {% if engines %}
     branches.update(expr.atoms(_EngineAt))
+{% endif %}
+{% if tires %}
+    branches.update(expr.atoms(_TireAt))
 {% endif %}
 {% if gears %}
     branches.update(expr.atoms(_MeshLoss, _ThreadFriction, _SyncAt))

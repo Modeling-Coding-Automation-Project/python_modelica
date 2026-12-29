@@ -636,6 +636,8 @@ dialog:has(.curve-editor) { width: min(970px, 95vw) }
 .curve-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px }
 .curve-tables p, .curve-tables code { color: var(--muted); font-weight: 400 }
 .curve-preview h3 { font-size: 14px }
+#inspector .curve-preview { margin-top: 14px; padding: 9px; font-size: 12px }
+#inspector .curve-preview .lookup-plot { font-size: 19px }
 .curve-preview .lookup-plot { cursor: crosshair; touch-action: none; margin-top: 10px; aspect-ratio: 466 / 290 }
 .curve-preview output { text-align: center; color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums }
 @media (max-width: 750px) {

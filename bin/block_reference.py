@@ -88,6 +88,8 @@ BOUNDS = {
     "TranslationalHardStop": "`lower < upper`",
     "RotationalHardStop": "`lower < upper`",
     "FrictionClutch": "`tP ≥ tK`、双方向ではさらに `tM ≤ −tK`",
+    "MagicFormulaTire": "`slipMin < 0 < slipMax`",
+    "MagicFormulaTire3D": "`slipMin < 0 < slipMax`",
     "GenericEngine": ("`stallThreshold < stallSpeed < maxSpeed`、両回転速度制御を使う場合は `idleSpeed < redlineSpeed`、"
                       "多項式で最大トルクを指定する場合は `maxTorque × torqueSpeed × π / 30 < maxPower`"),
     "CycloidalDrive": "`teeth < ringTeeth`",
@@ -142,6 +144,8 @@ def ports(block):
         return "\n\n".join(result)
     if "multibody" in groups:
         result.append("直接つないだフレームの位置と姿勢は一致し、同じ座標系に換算した力とトルクは接続点で釣り合います。")
+        if kind == "MagicFormulaTire3D":
+            result.append(messages()["editor.hint." + kind]["ja"])
     if "isothermalLiquid" in groups:
         result.append("接続点で圧力は等しく、体積流量の和は 0 です。各端子で部品へ流れ込む向きを正とします。")
     if "gas" in groups:
@@ -305,7 +309,7 @@ def parameters(block):
                       "動作温度 `temperature` から動摩擦係数と静止摩擦係数を求めます。"
                       "ドグクラッチの **摩擦クラッチ近似** を使う場合は最大伝達トルクも同じ温度から求めます。"
                       "温度は Controller の Write で更新できます。ブロック内部の熱収支は計算しません。")
-    elif kind in linear_drives.MODELS:
+    elif kind in ("Leadscrew", "RackAndPinion"):
         result.append("**温度に応じた効率** を選び、**温度と伝達効率のテーブルを編集** で特性を指定します。"
                       "動作温度 `temperature` から効率を求め、外挿時も 0 より大きく 1 以下に制限します。"
                       "温度は Controller の Write で更新できます。ブロック内部の熱収支は計算しません。")
@@ -352,6 +356,9 @@ def parameters(block):
 
 
 def signal_label(kind, key, unit):
+    if kind in ("MagicFormulaTire", "MagicFormulaTire3D"):
+        label = key if key == "lossPower" else "tire." + key
+        return messages()["editor.controller." + label]["ja"]
     if kind == "GenericEngine":
         return messages()["editor.controller.engine." + key]["ja"]
     if kind in linear_drives.MODELS:
@@ -419,7 +426,7 @@ def signals(block):
     kind = block["type"]
     if kind in ("Port", "Subsystem"):
         return ""
-    initial = {} if kind in ("ContactForce", "FixedWingForce") else block["initial"]
+    initial = {} if kind in ("ContactForce", "FixedWingForce", "MagicFormulaTire3D") else block["initial"]
     rows, intermediate, logged = [], [], set()
     for signal in recorded_signals([{"name": kind, "type": kind}]):
         key = signal["quantity"]

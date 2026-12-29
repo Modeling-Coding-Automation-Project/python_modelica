@@ -131,6 +131,7 @@ function valueLabel(b: { type: Kind; parameters: Record<string, number> }) {
   }
   if (b.type === 'FixedWingForce') return 'S = ' + b.parameters.S + ' m²';
   if (b.type === 'ContactForce') return 'k = ' + b.parameters.k + ' N/m';
+  if (b.type === 'MagicFormulaTire3D') return 'r = ' + b.parameters.radius + ' m';
   if (b.type === 'FixedRotation') return degrees(b.parameters.angle) + ' deg';
   if (b.type === 'FixedTranslation' || b.type === 'Spherical') {
     const { offset_x, offset_y, offset_z } = b.parameters;

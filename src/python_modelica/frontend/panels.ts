@@ -12,10 +12,11 @@ import {
 } from './gear-fields.js';
 import { caption, InputError, quantity, section, settingChoice, settingSelect } from './property-fields.js';
 import { validLibraryPath } from './subsystem-libraries.js';
+import { previewTire, tireFields } from './tire-fields.js';
 import {
   baseDevice, blockNames, bodyShapes, fluidTransferHint, hasHeatPort, isLiquid, isMultibodyInterface, isRLC,
   isNonlinearMechanics, isSensor, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
-  isGas, isGear, isThermalLiquid, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
+  isGas, isGear, isThermalLiquid, isTire, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
 } from './symbols.js';
 import {
   Block, catalog, config, displayQuantity, domain, Domain, domainCategories, Kind, labels, model, pinDomain, pins,
@@ -378,6 +379,10 @@ function signals(type: Kind) {
     [key, key, key === 'flux' ? 'Wb' : key.startsWith('v') ? 'V' : 'A']);
   if (type === 'ContactForce') return ['gap', 'fn', 'ft', 'fx', 'fy', 'fz']
     .map(key => [key, key, key === 'gap' ? 'm' : 'N']);
+  if (type === 'MagicFormulaTire3D') {
+    const units: Record<string, string> = { gap: 'm', slip: '', alpha: 'rad', camber: 'rad', v: 'm/s', w: 'rad/s' };
+    return Object.keys(initial).map(key => [key, signalLabel(type, key), units[key] ?? (key.startsWith('m') ? 'N·m' : 'N')]);
+  }
   if (type === 'FixedWingForce') return Object.keys(initial)
     .map(key => [key, signalLabel(type, key), key === 'speed' ? 'm/s' : key === 'alpha' ? 'rad' : 'N']);
   if (type === 'Body' || type === 'Spherical') {
@@ -624,6 +629,7 @@ function activeParameter(b: Block, key: string) {
 }
 
 function blockFields(b: Block) {
+  if (isTire(b.type)) return tireFields(b);
   if (multibodyKinds.has(b.type) || isMultibodyInterface(b.type)) return multibodyFields(b);
   if (b.type === 'Ground') return section('editor.reference', '<p>0 V</p>');
   if (b.type === 'ThermalReference') return section('editor.thermalReference', '<p>0 K</p>');
@@ -961,6 +967,7 @@ export function renderInspector() {
     </section>`;
   } else if (block) {
     el.innerHTML = fields(block);
+    if (isTire(block.type)) previewTire(block);
     if (block.diagram) {
       const type = $<HTMLSelectElement>('#subsystem-type');
       type.value = block.library ? 'library' : 'normal';
@@ -1127,6 +1134,7 @@ export function renderInspector() {
         } else if (current && current.id === block?.id) {
           const next = edited(current, input);
           const param = input.dataset.param;
+          if (param && isTire(current.type)) previewTire(next);
           if (current.type === 'Comparator' && param) {
             const ratio = $<HTMLInputElement>('#inspector [data-param=k]');
             ratio.value = ratio.title = String(dividerRatio(next.parameters));
@@ -1312,6 +1320,9 @@ function edited(block: Block, input: HTMLInputElement): Block {
   }
   if (rule === 'delaySteps' && (!Number.isSafeInteger(value) || value < 0)) throw new InputError('editor.invalid.delaySteps');
   const parameters = { ...block.parameters, [param!]: value };
+  if (isTire(block.type) && ((param === 'slipMin' && value >= 0) || (param === 'slipMax' && value <= 0))) {
+    throw new InputError('editor.invalid.tireSlipRange');
+  }
   if (block.type === 'GenericEngine') validateEngine(parameters);
   else if (isGear(block.type)) validateGear(block.type, param!, parameters);
   if (block.type === 'FrictionClutch' && !validClutchLimits(parameters)) {

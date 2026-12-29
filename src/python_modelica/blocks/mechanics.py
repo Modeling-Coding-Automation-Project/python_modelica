@@ -57,6 +57,9 @@ def plan_motions(parts):
                 coordinate = dict(type=kind, name=part["name"], position=q + pin, speed=v + pin,
                                   initial={q + pin: 0., v + pin: 0.})
                 priority = 1.5 if part["parameters"].get("J" + pin) else 5
+                if kind == "MagicFormulaTire" and pin == "A" and part["parameters"]["J"]:
+                    priority = 1.5  # External Inertia and prescribed motion take precedence.
+                    coordinate["initial"]["wA"] = part["parameters"]["initialSpeed"]
                 if kind == "GenericEngine" and pin == "F" and part["parameters"]["inertiaEnabled"]:
                     # A prescribed shaft speed still takes precedence over the cranking speed.
                     priority = .5

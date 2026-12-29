@@ -16,6 +16,7 @@ from .multibody_sensor import record_sensors
 from .settings import ADAPTIVE_SOLVERS, SimulationSettings
 from .simulator import INTEGRATORS, AdaptiveIntegrator
 from .spatial import NUMBA_ENABLED, Motion, Relative, _axis_angle, _product, _rotation, _unit
+from .tire import tire_load
 from .wing import wing_force
 
 _SPEED_FIELDS = ("vx", "vy", "vz", *ANGULAR)
@@ -34,6 +35,7 @@ class _Frame:
     bodies: list = field(default_factory=list)
     sources: list = field(default_factory=list)
     wings: list = field(default_factory=list)
+    tires: list = field(default_factory=list)
     fixed: tuple[np.ndarray, np.ndarray] | None = None  # world position and quaternion
 
     def anchor(self):
@@ -77,6 +79,8 @@ def _topology(parts):
             anchors.add(node)
         elif kind == "FixedWingForce":
             frame.wings.append(part)
+        elif kind == "MagicFormulaTire3D":
+            frame.tires.append(part)
         elif kind in FIELDS:
             if kind in FRAME_INPUTS:
                 # An open mounting frame must not fix a free body to world.
@@ -110,7 +114,8 @@ def _topology(parts):
             raise ValueError(tr("server.multibodyParents", name=joint.name))
     for node, frame in frames.items():
         if node not in children and node not in parents and frame.fixed is None and not frame.bodies:
-            raise ValueError(tr("server.multibodySource", name=(frame.sources or frame.wings)[0]["name"]))
+            source = (frame.sources or frame.wings or frame.tires)[0]
+            raise ValueError(tr("server.multibodySource", name=source["name"]))
     return frames, joints
 
 
@@ -234,6 +239,7 @@ class MultibodySystem:
             parts = [part for part in parts if part["type"] != "MultiBodySensor"]
         self.frames, joints = _topology(parts)
         self.wings = [part for part in parts if part["type"] == "FixedWingForce"]
+        self.tires = [part for part in parts if part["type"] == "MagicFormulaTire3D"]
         self.gas_mounts = [part for part in parts if part["type"] in FRAME_INPUTS]
         self.jet_axes = {p["name"]: _unit(np.array([p["parameters"]["n" + k] for k in "xyz"]), p["name"])
                          for p in self.gas_mounts if p["type"] == "JetForce"}
@@ -539,6 +545,10 @@ class MultibodySystem:
         if isinstance(loads, _WingLoads):
             loads, commands = loads.world, loads.inputs
         mass, rhs = self._mass(poses, loads, y)
+        for tire in self.tires:
+            pose = poses[tire["pins"]["frame_b"]]
+            force, torque, _ = tire_load(tire["parameters"], pose, u)
+            rhs += pose.linear.T @ force + pose.angular.T @ torque
         for wing in self.wings:
             pose = poses[wing["pins"]["frame_b"]]
             angle = commands.get(wing["name"] + "_incidence") if commands else None
@@ -624,6 +634,9 @@ class MultibodySystem:
                 speed = np.linalg.norm(pose.linear @ u - self.intake_winds[name])
                 axial = -_rotation(pose.quaternion)[:, 0] @ force
                 record(name, ("speed", "drag", "axialDrag"), (speed, np.linalg.norm(force), axial))
+        for tire in self.tires:
+            pose = poses[tire["pins"]["frame_b"]]
+            record(tire["name"], VARIABLES["MagicFormulaTire3D"], tire_load(tire["parameters"], pose, u)[2])
         for wing in self.wings:
             name = wing["name"]
             pose = poses[wing["pins"]["frame_b"]]

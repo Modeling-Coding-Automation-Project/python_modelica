@@ -171,6 +171,7 @@
 - [送りねじ（Leadscrew）](blocks/Mechanics/Rotational/Driveline/Leadscrew.md)
 - [ラック＆ピニオン（Rack & Pinion）](blocks/Mechanics/Rotational/Driveline/RackAndPinion.md)
 - [シンクロナイザー（Synchronizer）](blocks/Mechanics/Rotational/Driveline/Synchronizer.md)
+- [タイヤ（マジックフォーミュラ）（Tire (Magic Formula)）](blocks/Mechanics/Rotational/Driveline/MagicFormulaTire.md)
 - [汎用エンジン（Generic Engine）](blocks/Mechanics/Rotational/Driveline/GenericEngine.md)
 
 ### 回転運動 → 拘束と摩擦
@@ -226,6 +227,7 @@
 ### 接触力
 
 - [接触力（Contact Force）](blocks/MultiBody/ContactForces/ContactForce.md)
+- [3Dタイヤ（マジックフォーミュラ）（3D Tire (Magic Formula)）](blocks/MultiBody/ContactForces/MagicFormulaTire3D.md)
 
 ### センサ
 
