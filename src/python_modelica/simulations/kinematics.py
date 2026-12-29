@@ -1,4 +1,4 @@
-"""Batched frame traversal for trees of revolute, prismatic and rigid links."""
+"""Batched frame traversal for supported joint trees."""
 
 import numpy as np
 
@@ -8,8 +8,11 @@ _TRANSLATION = 0
 _ROTATION = 1
 _REVOLUTE = 2
 _PRISMATIC = 3
+_UNIVERSAL = 4
+_SPHERICAL = 5
 _KINDS = {"FixedTranslation": _TRANSLATION, "FixedRotation": _ROTATION,
           "Revolute": _REVOLUTE, "Prismatic": _PRISMATIC}
+_CPP_KINDS = {**_KINDS, "Universal": _UNIVERSAL, "Spherical": _SPHERICAL}
 
 
 class _FrameMotions(dict):
@@ -39,7 +42,8 @@ def frame_data(poses, nodes, n):
 
 def joint_tree(frames, roots, order, bases, identity, *, cpp=None):
     """Pack the fixed topology once and leave base poses and joint states live."""
-    if not len(identity) or (not order and cpp is None) or any(j.kind not in _KINDS for j in order):
+    kinds = _KINDS if cpp is None else _CPP_KINDS
+    if not len(identity) or (not order and cpp is None) or any(j.kind not in kinds for j in order):
         return None
 
     nodes = [*roots, *(joint.child for joint in order)]
@@ -59,17 +63,22 @@ def joint_tree(frames, roots, order, bases, identity, *, cpp=None):
     links = np.empty((len(order), 5), dtype=np.int64)
     offsets = np.empty((len(order), 3))
     rotations = np.zeros((len(order), 4))
-    axes = np.zeros((len(order), 3))
+    axes = np.zeros((len(order), 6 if any(j.kind == "Universal" for j in order) else 3))
     for i, joint in enumerate(order):
         sign = -1 if joint.reverse else 1
-        kind = _KINDS[joint.kind]
+        kind = kinds[joint.kind]
         if kind in (_REVOLUTE, _PRISMATIC):
-            axes[i] = sign * joint.n
+            axes[i, :3] = sign * joint.n
+        elif kind == _UNIVERSAL:
+            axes[i] = sign * joint.axes.ravel()
         elif kind == _ROTATION:
             rotations[i] = _conjugate(joint.fixed) if joint.reverse else joint.fixed
         # A reversed link undoes the rotation before undoing the translation.
         offsets[i] = sign * joint.offset
+        # Multi-axis rotations also need the traversal direction at zero offset.
         shift = sign if joint.offset.any() and kind != _PRISMATIC else 0
+        if kind in (_UNIVERSAL, _SPHERICAL):
+            shift = sign
         links[i] = rows[joint.parent], kind, joint.coordinates.start, joint.speeds.start, shift
 
     tree = cpp.JointTree(root_rates, links, offsets, rotations, axes) if cpp is not None else None

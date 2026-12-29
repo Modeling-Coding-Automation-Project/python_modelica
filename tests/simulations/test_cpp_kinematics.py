@@ -83,8 +83,38 @@ def test_dynamic_width_strided_states_and_independent_results(compiled, free_bod
                 assert_allclose(getattr(snapshot[node], key), value, atol=1e-14, rtol=1e-14)
 
 
-@pytest.mark.parametrize("kind", ["Cylindrical", "Universal", "Planar", "Spherical"])
-def test_multi_axis_joints_keep_general_traversal(compiled, kind):
+@pytest.mark.parametrize("offset", [0., .37])
+def test_ball_and_universal_joints_in_both_directions(compiled, offset):
+    # Non-orthogonal axes, a moving parent and downstream translations exercise
+    # the rotation sequence, the three ball rates resolved in A and both biases.
+    axes = dict(nx=2, ny=1, nz=-1, n2x=1, n2y=2, n2z=3)
+    system = MultibodySystem([
+        part("Body", 0, name="Chassis"),
+        part("Universal", 1, offset_z=offset, **axes),
+        part("Spherical", 2, parent=1, offset_y=-offset),
+        part("Universal", 2, parent=3, name="Return", offset_x=offset, **axes),
+        part("Spherical", 3, parent=4, name="Ball", offset_z=offset),
+        part("Prismatic", 5, parent=4, nx=1, ny=-2, offset_z=.62),
+        part("Body", 5, name="Wheel"),
+    ], 0)
+    assert [joint.reverse for joint in system.order] == [False, False, True, True, False]
+    native = _tree(system, compiled[1]._cpp.module)
+    system._tree_motions = None
+    states = np.random.default_rng(37).normal(size=(len(system.state.y), 12)).T
+    for y in states:
+        snapshot = native(y)
+        for node, expected in system.motions(y).items():
+            for key, value in vars(expected).items():
+                assert_allclose(getattr(snapshot[node], key), value, rtol=1e-13, atol=1e-13)
+    for invalid in (0., np.inf, np.nan):
+        y = states[0].copy()
+        y[system.order[3].coordinates] = invalid
+        with pytest.raises(ValueError):
+            native(y)
+
+
+@pytest.mark.parametrize("kind", ["Cylindrical", "Planar"])
+def test_unsupported_joints_keep_general_traversal(compiled, kind):
     system = MultibodySystem([part("Fixed", 0), part(kind, 1), part("Body", 1)], 0)
     assert _tree(system, compiled[1]._cpp.module) is None
 
@@ -104,6 +134,8 @@ def test_tree_rejects_bad_indices_and_shapes_and_owns_geometry(compiled):
         build(rates, links, offset, fixed[:, :3], axis)
     with pytest.raises(ValueError):
         build(np.array([2]), links, offset, fixed, axis)
+    with pytest.raises(ValueError):
+        build(rates, np.array([[0, 4, 0, 0, 1]]), offset, fixed, axis)  # Universal needs two axes.
     fixed[0, 0] = 1
     with pytest.raises(ValueError):
         tree(np.zeros(1), offset, fixed)

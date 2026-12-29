@@ -14,10 +14,11 @@ namespace pm::spatial {
 // poses and result buffer vary between evaluations, including parallel ones.
 class JointTree : private FrameLayout {
     using Index = pybind11::ssize_t;
-    enum Kind { Translation, FixedRotation, Revolute, Prismatic };
+    enum Kind { Translation, FixedRotation, Revolute, Prismatic, Universal, Spherical };
     struct Link {
         Index parent, kind, coordinate, speed, shift;
-        Vec3 offset, axis;
+        bool reverse;
+        Vec3 offset, axis, second;
         Quat fixed;
     };
     std::vector<Index> roots_;
@@ -42,6 +43,43 @@ class JointTree : private FrameLayout {
         }
     }
 
+    static void spin(double *row, Vec3 relative) {
+        add(row + Alpha, cross(vec(row + Omega), relative));
+        add(row + Omega, relative);
+    }
+
+    void revolve(double *row, Vec3 local, Index index, double angle, const double *u) const {
+        const auto q = quat(row + Q);
+        const auto axis = rotate(rotation(q), local);
+        add(row + Jacobians + 3 * n_ + index, axis, n_);
+        spin(row, axis * u[index]);
+        const auto [x, y, z] = local * std::sin(angle / 2);
+        const auto next = product(q, {std::cos(angle / 2), x, y, z});
+        std::copy(next.begin(), next.end(), row + Q);
+    }
+
+    void spherical(double *row, const Link &link, const double *y, const double *u) const {
+        // Trial states between accepted steps need their own normalized quaternion.
+        const auto [w, x, iy, z] = quat(y + link.coordinate);
+        const double length = std::hypot(std::hypot(w, x), std::hypot(iy, z));
+        if (!length || !std::isfinite(length))
+            throw pybind11::value_error("Invalid spherical joint quaternion");
+        const double scale = link.reverse ? -length : length;
+        const Quat delta{w / length, x / scale, iy / scale, z / scale};
+        const auto q = quat(row + Q);
+        const auto next = product(q, delta);
+        std::copy(next.begin(), next.end(), row + Q);
+        // All three speeds are resolved in frame A, including when B is the parent.
+        const auto axes = rotation(link.reverse ? next : q);
+        Vec3 relative{};
+        for (int i = 0; i < 3; ++i) {
+            const auto axis = link.reverse ? axes[i] * -1 : axes[i];
+            add(row + Jacobians + 3 * n_ + link.speed + i, axis, n_);
+            relative = relative + axis * u[link.speed + i];
+        }
+        spin(row, relative);
+    }
+
     void follow(double *row, const Link &link, const double *y, const double *u) const {
         const auto q = quat(row + Q);
         if (link.shift > 0)
@@ -52,19 +90,16 @@ class JointTree : private FrameLayout {
             const auto axis = rotate(r, link.axis);
             add(row + Jacobians + link.speed, axis, n_);
             add(row + Bias, cross(vec(row + Omega), axis * u[link.speed]) * 2);
-        } else if (link.kind == Revolute || link.kind == FixedRotation) {
-            auto delta = link.fixed;
-            if (link.kind == Revolute) {
-                const auto axis = rotate(rotation(q), link.axis);
-                const auto relative = axis * u[link.speed];
-                add(row + Jacobians + 3 * n_ + link.speed, axis, n_);
-                add(row + Alpha, cross(vec(row + Omega), relative));
-                add(row + Omega, relative);
-                const double half = y[link.coordinate] / 2;
-                const auto [x, y_axis, z] = link.axis * std::sin(half);
-                delta = {std::cos(half), x, y_axis, z};
-            }
-            const auto next = product(q, delta);
+        } else if (link.kind == Revolute) {
+            revolve(row, link.axis, link.speed, y[link.coordinate], u);
+        } else if (link.kind == Universal) {
+            // Each rotation uses the orientation and angular velocity left by the previous one.
+            for (int i : {int(link.reverse), int(!link.reverse)})
+                revolve(row, i ? link.second : link.axis, link.speed + i, y[link.coordinate + i], u);
+        } else if (link.kind == Spherical) {
+            spherical(row, link, y, u);
+        } else if (link.kind == FixedRotation) {
+            const auto next = product(q, link.fixed);
             std::copy(next.begin(), next.end(), row + Q);
         }
         // Reversing a link undoes its rotation before its translation.
@@ -83,11 +118,11 @@ public:
         auto matches = [count](const Array &a, int width) {
             return a.ndim() == 2 && a.shape(0) == count && a.shape(1) == width;
         };
-        if (!matches(offsets, 3) || !matches(rotations, 4) || !matches(axes, 3))
+        if (!matches(offsets, 3) || !matches(rotations, 4) || !(matches(axes, 3) || matches(axes, 6)))
             throw pybind11::value_error("Invalid joint geometry shape");
 
         // Match _State's packing. Each floating root has seven coordinates
-        // but only six speeds. The supported moving joints have one of each.
+        // but only six speeds. Each spherical joint has four and three.
         for (Index i = 0; i < root_rates.size(); ++i) {
             const auto start = root_rates.data()[i];
             if (start != -1) {
@@ -100,16 +135,17 @@ public:
         }
         for (Index i = 0; i < count; ++i) {
             const auto p = links.data(i, 0);
-            if (p[0] < 0 || p[0] >= root_rates.size() + i || p[1] < Translation || p[1] > Prismatic
+            if (p[0] < 0 || p[0] >= root_rates.size() + i || p[1] < Translation || p[1] > Spherical
                 || p[2] != coordinates_ || p[3] != n_ || p[4] < -1 || p[4] > 1
-                || (p[1] == Prismatic && p[4] != 0))
+                || (p[1] == Prismatic && p[4] != 0) || (p[1] == Universal && axes.shape(1) != 6))
                 throw pybind11::value_error("Invalid joint tree link");
-            links_.push_back({p[0], p[1], p[2], p[3], p[4], vec(offsets.data(i, 0)),
-                              vec(axes.data(i, 0)), quat(rotations.data(i, 0))});
-            if (p[1] == Revolute || p[1] == Prismatic) {
-                ++coordinates_;
-                ++n_;
-            }
+            const auto offset = vec(offsets.data(i, 0));
+            const auto second = p[1] == Universal ? vec(axes.data(i, 3)) : Vec3{};
+            links_.push_back({p[0], p[1], p[2], p[3], offset == Vec3{} ? 0 : p[4], p[4] < 0,
+                              offset, vec(axes.data(i, 0)), second, quat(rotations.data(i, 0))});
+            const auto speeds = p[1] == Spherical ? 3 : p[1] == Universal ? 2 : p[1] >= Revolute ? 1 : 0;
+            coordinates_ += p[1] == Spherical ? 4 : speeds;
+            n_ += speeds;
         }
     }
 

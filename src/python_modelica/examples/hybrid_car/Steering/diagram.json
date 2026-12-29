@@ -3,15 +3,16 @@
   "blocks": [
     {"id": "Steering_Frame", "name": "Frame", "type": "Port", "x": -680, "y": -220, "rotation": 180, "parameters": {}, "domain": "multibody"},
     {"id": "Steering_ColumnBase", "name": "ColumnBase", "type": "FixedTranslation", "x": -470, "y": -220, "rotation": 0, "parameters": {"offset_x": 0.391, "offset_y": -0.417, "offset_z": 0.794}},
-    {"id": "Steering_RackBase", "name": "RackBase", "type": "FixedTranslation", "x": 230, "y": -220, "rotation": 0, "parameters": {"offset_x": 1.549, "offset_y": 0.0, "offset_z": 0.205}},
+    {"id": "Steering_RackBase", "name": "RackBase", "type": "FixedTranslation", "x": 210, "y": -370, "rotation": 0, "parameters": {"offset_x": 1.549, "offset_y": 0, "offset_z": 0.205}},
     {"id": "Steering_Driver", "name": "Driver", "type": "AngularVelocitySource", "x": -470, "y": 120, "rotation": 270, "parameters": {"w0": 0}, "controller": {"write": ["w0"]}},
-    {"id": "Steering_Column", "name": "Column", "type": "RotationalMultibodyInterface", "x": -240, "y": 120, "rotation": 0, "parameters": {"nx": 0.92, "ny": 0.0, "nz": -0.392, "timeConstant": 0, "delaySteps": 0}, "controller": {"read": ["phi"]}},
-    {"id": "Steering_Wheel", "name": "Wheel", "type": "Body", "x": -210, "y": 370, "rotation": 90, "parameters": {"m": 1, "r_CM_x": 0.0, "r_CM_y": 0.0, "r_CM_z": 0.0, "I_11": 0.04, "I_22": 0.02, "I_33": 0.02, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 3, "lengthX": 0.16532975435256958, "lengthY": 0.36800001561641693, "lengthZ": 0.3407551050186157, "red": 107, "green": 115, "blue": 121}, "mesh": "./Car_3D_model/Exports/SteeringWheel.fbx"},
+    {"id": "Steering_Column", "name": "Column", "type": "RotationalMultibodyInterface", "x": -240, "y": 120, "rotation": 0, "parameters": {"nx": 0.92, "ny": 0, "nz": -0.392, "timeConstant": 0, "delaySteps": 0}, "controller": {"read": ["phi"]}},
+    {"id": "Steering_Wheel", "name": "Wheel", "type": "Body", "x": -210, "y": 370, "rotation": 90, "parameters": {"m": 1, "r_CM_x": 0, "r_CM_y": 0, "r_CM_z": 0, "I_11": 0.04, "I_22": 0.02, "I_33": 0.02, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 3, "lengthX": 0.16532975435256958, "lengthY": 0.36800001561641693, "lengthZ": 0.3407551050186157, "red": 107, "green": 115, "blue": 121}, "mesh": "./Car_3D_model/Exports/SteeringWheel.fbx"},
     {"id": "Steering_Pinion", "name": "Pinion", "type": "RackAndPinion", "x": 30, "y": 240, "rotation": 0, "parameters": {"parameterization": 0, "radius": 0.01, "teeth": 20, "pitch": 0.005, "reverse": 0, "losses": 0, "efficiency": 0.8, "temperature": 300, "temperatureTable": [280, 300, 320], "efficiencyTable": [0.95, 0.9, 0.85], "powerThreshold": 0.001, "muP": 0, "muR": 0, "interpolation": 0, "extrapolation": 0}},
-    {"id": "Steering_Rack", "name": "Rack", "type": "TranslationalMultibodyInterface", "x": 410, "y": 120, "rotation": 0, "parameters": {"nx": 0.0, "ny": 1.0, "nz": 0.0, "timeConstant": 0, "delaySteps": 0}, "controller": {"read": ["s"]}},
-    {"id": "Steering_Bar", "name": "Bar", "type": "Body", "x": 440, "y": 370, "rotation": 90, "parameters": {"m": 3, "r_CM_x": 0.0, "r_CM_y": 0.0, "r_CM_z": 0.0, "I_11": 0.2, "I_22": 0.01, "I_33": 0.2, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 3, "lengthX": 0.07600002735853195, "lengthY": 0.878000020980835, "lengthZ": 0.07600000500679016, "red": 20, "green": 26, "blue": 32}, "mesh": "./Car_3D_model/Exports/SteeringRack.fbx"},
-    {"id": "Steering_Base", "name": "Base", "type": "RotationalReference", "x": -80, "y": 0, "rotation": 0, "parameters": {}},
-    {"id": "Steering_Guide", "name": "Guide", "type": "TranslationalReference", "x": 220, "y": 0, "rotation": 180, "parameters": {}}
+    {"id": "Steering_Rack", "name": "Rack", "type": "TranslationalMultibodyInterface", "x": 410, "y": 120, "rotation": 0, "parameters": {"nx": 0, "ny": 1, "nz": 0, "timeConstant": 0, "delaySteps": 0}},
+    {"id": "Steering_Bar", "name": "Bar", "type": "Body", "x": 440, "y": 370, "rotation": 90, "parameters": {"m": 3, "r_CM_x": 0, "r_CM_y": 0, "r_CM_z": 0, "I_11": 0.2, "I_22": 0.01, "I_33": 0.2, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 3, "lengthX": 0.07600002735853195, "lengthY": 0.878000020980835, "lengthZ": 0.07600000500679016, "red": 20, "green": 26, "blue": 32}, "mesh": "./Car_3D_model/Exports/SteeringRack.fbx"},
+    {"id": "Steering_Base", "name": "Base", "type": "RotationalReference", "x": -270, "y": -100, "rotation": 0, "parameters": {}},
+    {"id": "Steering_Guide", "name": "Guide", "type": "TranslationalReference", "x": 380, "y": -90, "rotation": 0, "parameters": {}},
+    {"id": "Steering_Rod", "name": "Rod", "type": "Port", "x": 690, "y": 260, "rotation": 0, "parameters": {}, "domain": "multibody"}
   ],
   "connections": [
     {"id": "Steering_w1", "from": {"block": "Steering_Frame", "pin": "p"}, "to": {"block": "Steering_ColumnBase", "pin": "frame_a"}},
@@ -25,6 +26,7 @@
     {"id": "Steering_w9", "from": {"block": "Steering_Rack", "pin": "n"}, "to": {"block": "Steering_Guide", "pin": "p"}, "points": [{"x": 380, "y": 0}]},
     {"id": "Steering_w10", "from": {"block": "Steering_Pinion", "pin": "R"}, "to": {"block": "Steering_Rack", "pin": "p"}, "points": [{"x": 380, "y": 240}]},
     {"id": "Steering_w11", "from": {"block": "Steering_Rack", "pin": "frame_b"}, "to": {"block": "Steering_Bar", "pin": "frame_a"}},
-    {"id": "Steering_w12", "from": {"block": "Steering_RackBase", "pin": "frame_b"}, "to": {"block": "Steering_Rack", "pin": "frame_a"}, "points": [{"x": 440, "y": -220}]}
+    {"id": "Steering_w12", "from": {"block": "Steering_RackBase", "pin": "frame_b"}, "to": {"block": "Steering_Rack", "pin": "frame_a"}, "points": [{"x": 440, "y": -220}]},
+    {"id": "Steering_w13", "from": {"block": "Steering_Rack", "pin": "frame_b"}, "to": {"block": "Steering_Rod", "pin": "p"}, "points": [{"x": 440, "y": 260}]}
   ]
 }
