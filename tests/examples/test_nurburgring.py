@@ -98,7 +98,9 @@ def check_lap(folder):
             fx, fy, fz, slip = (signals[wheel + ".Road_" + key] for key in ("fx", "fy", "fz", "slip"))
             assert fz.min() > 0
             assert np.max(np.hypot(fx, fy) / fz) < 1 - 1e-6
-            assert np.max(np.abs(slip)) < .15
+            assert slip.min() > -.15
+            # Only the driven rear wheels use more positive slip under power.
+            assert slip.max() < (.23 if wheel.startswith("R") else .15)
             assert np.ptp(signals[wheel + ".Strut_s"]) > .03
 
         vx, vy, vz = (signals["Chassis_v" + axis] for axis in "xyz")
@@ -107,6 +109,7 @@ def check_lap(folder):
         assert_allclose(speed[[0, -1]], 0, atol=.1)
         assert t[-1] < 810
         assert speed.max() > 60
+        assert t[speed >= 100/3.6][0] < 7.3
         assert np.sqrt(np.mean((speed - target)**2)) < .35
         assert np.percentile(abs(speed - target), 99) < 1.5
 
@@ -119,10 +122,20 @@ def check_lap(folder):
         lateral = ay*np.cos(yaw) - ax*np.sin(yaw)
         g = 9.80665
         assert -.8*g <= longitudinal.min() < -.7*g
-        assert .35*g < longitudinal.max() <= .8*g
+        assert .52*g < longitudinal.max() <= .8*g
         assert np.max(np.abs(np.diff(np.hypot(speed, vz))/dt)) <= .8*g
         assert .65*g < np.max(np.abs(lateral)) <= .8*g
         assert np.max(np.abs(signals["controller_log:driver.longitudinalAcceleration"])) <= .8*g
+        # At speed, compare horizontal course with chassis yaw independently
+        # of the 3D body-frame sideslip logged by the driver.
+        moving = speed[1:] > 5
+        sideslip = np.arctan2(vy[1:]*np.cos(yaw) - vx[1:]*np.sin(yaw),
+                              vx[1:]*np.cos(yaw) + vy[1:]*np.sin(yaw))
+        assert np.max(np.abs(sideslip[moving])) < np.deg2rad(3.5)
+        assert np.max(np.abs(sideslip[moving & (longitudinal > .4*g)])) < np.deg2rad(1.5)
+        # Allow for banking, grade and the 20 ms controller sample interval.
+        logged = signals["controller_log:driver.sideslipDeg"][1:]
+        assert_allclose(logged[moving], np.rad2deg(sideslip[moving]), atol=.3)
         turn = signals["FL.Steer_phi"]
         assert turn.min() < -.08 and turn.max() > .08
         assert speed[abs(turn) > .08].mean() < 15
