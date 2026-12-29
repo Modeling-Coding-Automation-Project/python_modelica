@@ -1,12 +1,14 @@
 import { quaternionKeys } from './attitude-math.js';
 import { Canvas, coordinates } from './canvas.js';
 import { activeConnections, connectedTerminals } from './connectivity.js';
-import { curveEditor, mechanicalTableChoices } from './curve-editor.js';
+import { curveEditor, smoothCurveAllowed } from './curve-editor.js';
 import { preview } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
 import { bindLiquids, concentrationBounds, editLiquid, isothermalLabel, liquidSettings } from './liquid-settings.js';
 import { editGas, gasSettings, gasSummary } from './gas-settings.js';
-import { activeGearParameter, gearChoices, gearFields, validClutchFriction, validateGear } from './gear-fields.js';
+import {
+  activeGearParameter, gearChoices, gearFields, mechanicalTableChoices, validateGear,
+} from './gear-fields.js';
 import { caption, InputError, quantity, section, settingChoice, settingSelect } from './property-fields.js';
 import { validLibraryPath } from './subsystem-libraries.js';
 import {
@@ -999,18 +1001,23 @@ export function renderInspector() {
             toast(t('editor.invalid.clutchLimits'), true);
             return;
           }
-          if (key === 'frictionModel' && current.type === 'LimitedSlipDifferential' && !validClutchFriction(next.parameters)) {
-            choice.value = String(current.parameters[key]);
-            toast(t('editor.invalid.gearFriction'), true);
-            return;
+          if (isGear(current.type)) {
+            try {
+              validateGear(current.type, key, next.parameters);
+            } catch (error) {
+              if (!(error instanceof InputError)) throw error;
+              choice.value = String(current.parameters[key]);
+              toast(t(error.key), true);
+              return;
+            }
           }
-          const axis = current.parameters.inputTable ?? current.parameters.speedTable ?? current.parameters.torqueTable;
-          if (key === 'interpolation' && choice.value === '1' && Array.isArray(axis) && axis.length < 3) {
-            choice.value = '0';
+          if (!smoothCurveAllowed(next)) {
+            choice.value = String(current.parameters[key]);
             toast(t('editor.mechanical.smoothMinimum'), true);
             return;
           }
-          if (['mode', 'steadyState', 'coreMode', 'initialLocked', 'parameterization', 'losses', 'frictionModel', 'backlash'].includes(key)) {
+          if (['mode', 'steadyState', 'coreMode', 'initialLocked', 'parameterization', 'losses', 'frictionModel',
+              'backlash', 'dogModel'].includes(key)) {
             model.update(next);
             return;
           }

@@ -314,7 +314,7 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
   if (isSensor(b.type)) {
     designation = pinLabel(pin === 'ref' ? '16 -18' : `${-Math.sign(x) * 12} -11`, pin);
   } else if (isGear(b.type)) {
-    designation = pinLabel(`${-Math.sign(x) * 13} ${y > 0 ? 12 : -12}`, pin);
+    designation = pinLabel(x === 0 ? '14 14' : `${-Math.sign(x) * 13} ${y > 0 ? 12 : -12}`, pin);
   } else if (b.type === 'FrictionClutch' || b.type === 'TorqueConverter'
       || b.type === 'VariableRatioTransmission' || isNonlinearMechanics(b.type)) {
     const [p, n] = b.type === 'TorqueConverter' ? ['I', 'T'] : isNonlinearMechanics(b.type) ? ['R', 'C'] : ['B', 'F'];
@@ -366,6 +366,7 @@ const portSpacing = 21;
 const portGap = (b: Block) => b.type === 'TransmissionLine' || isGear(b.type) ? 50
   : b.type === 'ThreePhaseTransmissionLine' ? 35 : b.type === 'IdealOpAmp' ? 44 : 24;
 const sidePins: Partial<Record<Kind, string>> = {
+  Synchronizer: 'S',
   BatteryCell: 'heatPort', DCDCConverter: 'heatPort',
   ResistorWithHeatTransfer: 'heatPort', DiodeWithHeat: 'heatPort', ZenerDiodeWithHeat: 'heatPort',
   MOSFET: 'G', PChannelMOSFET: 'G', NChannelJFET: 'G', PChannelJFET: 'G', IGBT: 'G', Thyristor: 'G', Comparator: 'ref',
@@ -417,7 +418,8 @@ function labelPosition(b: Block, label: string, value: string) {
     const gap = b.type === 'DCDCConverter' ? 72
       : b.type === 'CounterbalanceValve' ? 51 : b.type === 'Comparator' ? 42 : b.type === 'ZenerDiodeWithHeat' ? 40
       : b.type === 'TPReceiverAccumulator' ? 44 : b.type === 'GasCombustor' ? 35
-      : isSensor(b.type) || b.type === 'Thyristor' || b.type === 'DiodeWithHeat' || (sidePin === 'heatPort' && isLiquid(b.type)) ? 34
+      : isSensor(b.type) || b.type === 'Synchronizer' || b.type === 'Thyristor' || b.type === 'DiodeWithHeat'
+        || (sidePin === 'heatPort' && isLiquid(b.type)) ? 34
       : b.type === 'IGBT' ? 30 : 26;
     if (side.x) {
       const left = side.x > 0;

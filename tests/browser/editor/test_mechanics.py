@@ -12,7 +12,7 @@ from tests.browser.helpers import expect, file_command
 def test_mechanical_library_and_localized_properties(page):
     page.fill("#search", "機械")
     root = page.locator("#mechanics-blocks")
-    expect(page.locator("#mechanics .count")).to_have_text("42")
+    expect(page.locator("#mechanics .count")).to_have_text("45")
     groups = root.locator(":scope > [data-category]")
     expect(groups).to_have_count(2)
     for group, label in zip(groups.all(), ["並進運動", "回転運動"], strict=True):
@@ -22,10 +22,10 @@ def test_mechanical_library_and_localized_properties(page):
         if label == "回転運動":
             categories.insert(1, "Driveline")
         assert branch.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == categories
-        expect(branch.locator(".tile")).to_have_count(28 if label == "回転運動" else 14)
+        expect(branch.locator(".tile")).to_have_count(31 if label == "回転運動" else 14)
 
     groups.first.click()
-    expect(root.locator(".tile:visible")).to_have_count(28)
+    expect(root.locator(".tile:visible")).to_have_count(31)
     page.fill("#search", "Multibody Interface")
     expect(root.locator(".tile")).to_have_text(["並進運動インターフェース", "回転運動インターフェース"])
     switch_language(page, "en")
@@ -85,6 +85,7 @@ def test_friction_clutch_direction_and_limits(page, place):
         "摩擦クラッチ", "トルクコンバーター", "可変速比変速機", "単純歯車", "可変効率単純歯車", "ウォームギヤ",
         "サイクロイド減速機", "波動歯車減速機", "遊星歯車", "複合遊星歯車", "ダブルピニオン遊星歯車",
         "ラビニヨ式遊星歯車", "差動装置", "差動制限装置（LSD）",
+        "送りねじ", "ラック＆ピニオン", "シンクロナイザー",
     ])
     clutch = place("FrictionClutch", 320, 220)
     expect(page.locator("#block-name")).to_have_value("Clutch1")
@@ -121,7 +122,7 @@ def test_friction_clutch_direction_and_limits(page, place):
         "Friction Clutch", "Torque Converter", "Variable Ratio Transmission", "Simple Gear",
         "Simple Gear with Variable Efficiency", "Worm Gear", "Cycloidal Drive", "Harmonic Drive",
         "Planetary Gear", "Compound Planetary Gear", "Double-Pinion Planetary Gear", "Ravigneaux Gear",
-        "Differential", "Limited-Slip Differential",
+        "Differential", "Limited-Slip Differential", "Leadscrew", "Rack & Pinion", "Synchronizer",
     ])
     expect(direction.locator("option:checked")).to_have_text("Bidirectional")
     expect(page.locator(".controller-io")).to_contain_text("Slip speed")

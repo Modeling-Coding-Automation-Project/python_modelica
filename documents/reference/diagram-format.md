@@ -487,7 +487,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 #### 機械 → 回転運動
 
-回転の基準と回転端子終端の機械端子は `p` のみです。歯車・減速機・差動装置では軸名を端子名に使います。ほかの部品の機械端子は `p` と `n` です。例えば回転ハードストップの既定の角度範囲は、JSON では −1～1 rad、プロパティ欄では約 −57.3～57.3 deg です。
+回転の基準と回転端子終端の機械端子は `p` のみです。歯車・減速機・差動装置と、回転と並進をつなぐ部品では軸名を端子名に使います。ほかの部品の機械端子は `p` と `n` です。例えば回転ハードストップの既定の角度範囲は、JSON では −1～1 rad、プロパティ欄では約 −57.3～57.3 deg です。
 
 | 部品 | `type` | パラメータと初期値 | 値の制約 |
 | --- | --- | --- | --- |
@@ -525,6 +525,16 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | [差動制限装置（LSD）](blocks/Mechanics/Rotational/Driveline/LimitedSlipDifferential.md) | `LimitedSlipDifferential` | `D`、`S1`、`S2` |
 
 可変効率単純歯車は `"controller": {"write": ["efficiency"]}` で効率を変更できます。歯車の配列パラメータは `read`、`write` ともに対象外です。ほかの数値パラメータは読み取り専用です。
+
+次の 3 部品では回転端子と並進端子を区別します。並進端子の位置、速度、力のキーには `s`、`v`、`f` に続けて端子名を付けます。例えば送りねじの `vN` はナットの並進速度です。
+
+| 部品 | `type` | 回転端子 | 並進端子 |
+| --- | --- | --- | --- |
+| [送りねじ](blocks/Mechanics/Rotational/Driveline/Leadscrew.md) | `Leadscrew` | `S` | `N` |
+| [ラック＆ピニオン](blocks/Mechanics/Rotational/Driveline/RackAndPinion.md) | `RackAndPinion` | `P` | `R` |
+| [シンクロナイザー](blocks/Mechanics/Rotational/Driveline/Synchronizer.md) | `Synchronizer` | `R`、`H` | `S` |
+
+温度依存の特性を使うときは `"controller": {"write": ["temperature"]}` で動作温度を変更できます。シンクロナイザーの移動量 `X1`、`X2` は `read` で取得し、配線にはシフト軸の端子 `S` を使います。
 
 両方の[インターフェース](../guides/mechanics.md#マルチボディと接続する)で、回転・左右反転前の上辺には左から機械端子 `p` とマルチボディ端子 `frame_b`、下辺には左から `n` と `frame_a` があります。軸方向は `frame_a` の座標系で指定し、計算時に正規化します。
 

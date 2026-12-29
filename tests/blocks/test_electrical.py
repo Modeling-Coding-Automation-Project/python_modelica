@@ -6,7 +6,7 @@ from src.python_modelica.blocks.electrical import CATALOG, COMPONENTS, validate_
 from src.python_modelica.blocks.battery import TABLES
 from src.python_modelica.blocks.physical import physical_parts
 from src.python_modelica.simulations.settings import DEFAULT_SETTINGS
-from tests.support.gear_catalog import GEARS, gear_defaults
+from tests.support.gear_catalog import GEARS, LINEAR_DRIVES, drive_defaults, gear_defaults
 from tests.support.liquid_catalog import LIQUID_GROUPS, liquid_defaults, liquid_pins_and_initial
 
 
@@ -131,7 +131,7 @@ def test_library_order_types_and_units():
             ("Components.NonlinearRotationalDamper", "NLRDamp"), ("Components.RotationalInerter", "RInerter"),
             ("Driveline.FrictionClutch", "Clutch"), ("Driveline.TorqueConverter", "Converter"),
             ("Driveline.VariableRatioTransmission", "Transmission"),
-            *(("Driveline." + kind, prefix) for kind, (prefix, _) in GEARS.items()),
+            *(("Driveline." + kind, prefix) for kind, (prefix, _) in (GEARS | LINEAR_DRIVES).items()),
             ("Constraints.RotationalReference", "RRef"), ("Constraints.RotationalFreeEnd", "RFree"),
             ("Constraints.RotationalHardStop", "RStop"), ("Constraints.RotationalFriction", "RFric"),
             ("Sources.TorqueSource", "Torque"), ("Sources.AngularVelocitySource", "Omega"),
@@ -281,6 +281,9 @@ def test_library_order_types_and_units():
         ("WormGear", "pressureAngle", "deg"), ("WormGear", "leadAngle", "deg"),
         ("HarmonicDrive", "velocityThreshold", "deg/s"),
         ("LimitedSlipDifferential", "wTol", "deg/s"),
+        ("Leadscrew", "leadAngle", "deg"), ("Leadscrew", "halfAngle", "deg"),
+        ("Synchronizer", "coneAngle", "deg"), ("Synchronizer", "wTol", "deg/s"),
+        ("Synchronizer", "backlash", "deg"), ("Synchronizer", "engagementSpeed", "deg/s"),
         ("RotationalHardStop", "lower", "deg"), ("RotationalHardStop", "upper", "deg"),
         ("RotationalFriction", "wSmall", "deg/s"),
         ("AngularVelocitySource", "w0", "deg/s"),
@@ -398,7 +401,7 @@ def test_one_port_branch_and_bends(diagram):
             effortTable=[-.0001, -4e-5, -2e-5, -5e-6, 5e-6, 2e-5, 4e-5, .0001]),
         "VariableRatioTransmission": dict(ratio=1, reverse=0, kp=5e5, kv=200, ratioThreshold=.01,
                                           losses=0, efficiency=.8, powerThreshold=.001, muB=0, muF=0),
-        **gear_defaults(),
+        **gear_defaults(), **drive_defaults(),
         "RotationalInerter": {"b": 1},
         "FrictionClutch": dict(tK=10, tP=15, tM=-15, wTol=.001, unidirectional=0, initialLocked=0),
         "TorqueConverter": dict(
@@ -601,6 +604,17 @@ def test_pin_domains_and_initial_defaults():
             if prefix not in ("Mass", "Ins", "Tref"):
                 pins["n"] = "thermal"
             initial = {"T": 293.15 if prefix == "Mass" else 0, "Q_flow": 0}
+        elif entry["type"] in LINEAR_DRIVES:
+            *shafts, linear = LINEAR_DRIVES[entry["type"]][1].split()
+            pins = dict.fromkeys(shafts, "rotational")
+            pins[linear] = "translational"
+            initial = {}
+            measurements = {k + pin: unit for pin in shafts
+                            for k, unit in (("phi", "rad"), ("w", "rad/s"), ("tau", "N·m"))}
+            measurements.update({k + linear: unit for k, unit in (("s", "m"), ("v", "m/s"), ("f", "N"))})
+            if prefix == "Sync":
+                measurements.update(X1="m", X2="m", slip="rad/s", coneTorque="N·m", dogTorque="N·m")
+            assert entry["measurements"] == dict(measurements, lossPower="W")
         elif entry["type"] in GEARS:
             pins = dict.fromkeys(GEARS[entry["type"]][1].split(), "rotational")
             initial = {}
@@ -914,7 +928,8 @@ def test_controller_signals_and_decimal_period(diagram):
             variables = ["v1", "i1", "v2", "i2"]
         if block["id"] == "PropellerForce":
             variables = [*variables, "D", "T", "Q"]
-        if block["type"] in GEARS or block["id"] in ("Clutch", "Converter", "Transmission", "JetForce", "IntakeDrag"):
+        if (block["type"] in GEARS or block["type"] in LINEAR_DRIVES
+                or block["id"] in ("Clutch", "Converter", "Transmission", "JetForce", "IntakeDrag")):
             variables = [*variables, *COMPONENTS[block["type"]]["measurements"]]
         if block["id"] in ("Vac3ph", "YLoad", "DeltaLoad", "TL3ph", "RLC"):
             variables = [*variables, "va", "vb", "vc", "ia", "ib", "ic"]
@@ -928,6 +943,8 @@ def test_controller_signals_and_decimal_period(diagram):
             block["controller"]["write"] = [p for p in params if p not in ("unidirectional", "initialLocked")]
         if block["type"] in GEARS:
             block["controller"]["write"] = ["efficiency"] if block["id"] == "VariableEffGear" else []
+        if block["type"] in LINEAR_DRIVES:
+            block["controller"]["write"] = ["temperature"]
         if block["id"] == "Transmission":
             block["controller"]["write"] = [p for p in params if p not in ("reverse", "losses")]
         if block["id"] == "Vac3ph":
@@ -968,6 +985,9 @@ def test_invalid_controller_period(diagram, period):
     ("NLDamp", {"write": ["coefficients"]}), ("NLRDamp", {"write": ["symmetry"]}),
     ("Transmission", {"write": ["reverse"]}), ("Transmission", {"write": ["losses"]}),
     ("Gear", {"write": ["ratio"]}), ("VariableEffGear", {"write": ["minEfficiency"]}),
+    ("Screw", {"read": ["backEfficiencyTable"]}), ("Rack", {"write": ["pitch"]}),
+    ("Sync", {"write": ["maxTorque"]}), ("Sync", {"read": ["frictionTable"]}),
+    ("Sync", {"read": ["maxTorqueTable"]}), ("Sync", {"write": ["staticFrictionTable"]}),
     ("LSD", {"read": ["speedTable"]}), ("Ravigneaux", {"write": ["wSL"]}),
     ("NTr", {"read": ["fieldTable"]}), ("NL", {"write": ["currentTable"]}),
     ("Tr", {"read": ["v"]}), ("Tr", {"write": ["iCT"]}),

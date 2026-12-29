@@ -8,11 +8,11 @@ import unicodedata
 from ..codegen import render_module
 from ..i18n import tr
 from ..meshes import load_mesh, mesh_file
-from . import (battery, gas, gears, liquid, magnetics, nonlinear_mechanics, power, propeller, sensors,
+from . import (battery, gas, gears, linear_drives, liquid, magnetics, nonlinear_mechanics, power, propeller, sensors,
                thermal_liquid, torque_converter, two_phase)
 from .refrigerants import get_fluid
 from .electrical import (
-    AC_MOTOR_MEASUREMENTS, COMPONENTS, FLUID_HEAT_PORTS, THREE_PHASE_ROUTING, active_blocks, block_parameters,
+    AC_MOTOR_MEASUREMENTS, COMPONENTS, DRIVELINE_PINS, FLUID_HEAT_PORTS, THREE_PHASE_ROUTING, active_blocks, block_parameters,
     electrical_model, physical_blocks, python_paths, validate_diagram,
 )
 from .igbt import IC, VCE
@@ -315,11 +315,14 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
     for i, part in enumerate(curves):
         part["curve_index"] = i
         part["parameter_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in nonlinear_mechanics.VECTORS}
-    trains = [p for p in parts if p["type"] in gears.MODELS]
+    trains = [p for p in parts if p["type"] in DRIVELINE_PINS]
     for index, part in enumerate(trains):
         params = part["parameters"]
         part["gear_index"] = index
-        part["parameter_vectors"] = {key: tuple(params.pop(key)) for key in gears.VECTORS if key in params}
+        kind = part["type"]
+        part["linear_pin"] = linear_drives.LINEAR_PIN.get(kind)
+        vectors = linear_drives.VECTORS if part["linear_pin"] else gears.VECTORS
+        part["parameter_vectors"] = {key: tuple(params.pop(key)) for key in vectors if key in params}
         part["driveline"] = COMPONENTS[part["type"]]["measurements"]
     fluids = {fluid.DOMAIN: fluid for fluid in (gas, thermal_liquid, two_phase)}
     for part in parts:

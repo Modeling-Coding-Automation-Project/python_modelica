@@ -3,7 +3,7 @@
 import json
 
 from tests.browser.helpers import expect
-from tests.support.gear_catalog import GEARS
+from tests.support.gear_catalog import GEARS, LINEAR_DRIVES
 
 
 def test_gear_symbols_and_shaft_labels(page, place):
@@ -47,3 +47,11 @@ def test_ravigneaux_connects_both_suns_ring_and_carrier(page, place, server):
     expect(page.locator("#status")).to_contain_text("保存済み")
     data = json.loads((server[0] / "four-shafts/diagram.json").read_bytes())
     assert {w["from"]["pin"] for w in data["connections"]} == {"SL", "SS", "C", "R"}
+
+
+def test_rotational_and_translational_gear_ports(page, place):
+    for i, (kind, (_, pins)) in enumerate(LINEAR_DRIVES.items()):
+        *shaft, slider = pins.split()
+        block = place(kind, 120 + i * 200, 300)
+        expect(block.locator("[data-pin][data-domain=rotational] .pin-label")).to_have_text(shaft)
+        expect(block.locator("[data-pin][data-domain=translational] .pin-label")).to_have_text(slider)

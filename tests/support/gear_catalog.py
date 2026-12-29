@@ -49,3 +49,32 @@ def gear_defaults():
         for pin in GEARS[kind][1].split():
             params["mu" + pin] = params["J" + pin] = 0
     return defaults
+
+
+# Mixed driveline blocks have a translational flange at the last pin.
+LINEAR_DRIVES = {
+    "Leadscrew": ("Screw", "S N"),
+    "RackAndPinion": ("Rack", "P R"),
+    "Synchronizer": ("Sync", "R H S"),
+}
+
+
+def drive_defaults():
+    common = dict(reverse=0, interpolation=0, extrapolation=0)
+    efficiency = dict(common, losses=0, powerThreshold=.001, temperature=300, temperatureTable=[280, 300, 320])
+    return {
+        "Leadscrew": dict(efficiency, lead=.015, frictionModel=0, leadAngle=radians(15), halfAngle=radians(14.5),
+                          friction=.08, efficiency=.75, backEfficiency=.45, muS=0,
+                          efficiencyTable=[.75, .7, .65], backEfficiencyTable=[.5, .45, .4]),
+        "RackAndPinion": dict(efficiency, parameterization=0, radius=.1, teeth=20, pitch=.005,
+                              efficiency=.8, muP=0, muR=0, efficiencyTable=[.95, .9, .85]),
+        "Synchronizer": dict(common, outerDiameter=.15, innerDiameter=.1, coneAngle=radians(12),
+                             frictionModel=0, friction=.3, staticFriction=.35, speedTable=[0, 100, 1000],
+                             temperature=300, temperatureTable=[280, 300, 320], frictionTemperatureTable=[.34, .3, .25],
+                             staticFrictionTable=[.4, .38, .36], maxTorqueTable=[1000, 1050, 1000],
+                             frictionTable=[.3, .22, .19], wTol=.001, thresholdForce=1, dogModel=0, maxTorque=1000,
+                             teeth=6, backlash=radians(10), dogStiffness=1e5, dogDamping=100, peakForce=500,
+                             notchWidth=.003, detentDamping=.1, detentFriction=.01, frictionSpeed=.05,
+                             coneGap=.003, dogGap=.005, overlap=.003, toothHeight=.01, rearStop=1,
+                             stopStiffness=1e6, stopDamping=1e3, shiftDamping=100, engagementSpeed=radians(30)),
+    }

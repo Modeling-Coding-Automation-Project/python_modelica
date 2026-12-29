@@ -54,6 +54,19 @@ _u{{ node }} = sp.Function("{{ 'u' if domain == 'electrical' else 'theta' }}{{ n
 {% if gears %}
 
 
+class _Synchronizer(sp.Function):
+    """Contact loads, travel and dissipated power at a shift position."""
+
+
+class _SyncAt(sp.Function):
+    def _numpycode(self, printer):
+        return f"{printer._print(self.args[0])}[{self.args[1]}]"
+
+
+class _ThreadFriction(sp.Function):
+    """The normal load of a self-locking thread depends on its reaction."""
+
+
 class _MeshLoss(sp.Function):
     """Loss reaction coupled to the torque carried by this mesh."""
 
@@ -860,7 +873,7 @@ def _simplify(expr):
     branches.update(expr.atoms(sp.tanh))
 {% endif %}
 {% if gears %}
-    branches.update(expr.atoms(_MeshLoss))
+    branches.update(expr.atoms(_MeshLoss, _ThreadFriction, _SyncAt))
 {% endif %}
 {% if clutches or gears %}
     branches.update(expr.atoms(_FrictionClutch))
@@ -1278,7 +1291,7 @@ class DiagramToSympyPhysical:
 {% endfor %}
 {% for part in gears %}
 {% for pin in part.pins %}
-            self.components.{{ part.path }}.tau{{ pin }},
+            self.components.{{ part.path }}.{{ "f" if pin == part.linear_pin else "tau" }}{{ pin }},
 {% endfor %}
 {% endfor %}
 {% for part in mechanical if part.gear_index is not defined %}

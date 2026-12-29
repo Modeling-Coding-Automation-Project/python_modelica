@@ -1,5 +1,9 @@
 {% for pin, node in part.pins.items() %}
+{% if pin == part.linear_pin %}
+    {{ pin }} = _TranslationalFlange(_q{{ node }}, _vel{{ node }}, f{{ pin }}, {{ node }})
+{% else %}
     {{ pin }} = _RotationalFlange(_q{{ node }}, _vel{{ node }}, tau{{ pin }}, {{ node }})
+{% endif %}
 {% endfor %}
 
     def gear_laws(self, laws, speeds, measurements):
@@ -8,14 +12,19 @@
         loads = []
         dissipation = sp.S.Zero
 {% for pin in part.pins %}
+{% set q, v = ("s", "v") if pin == part.linear_pin else ("phi", "w") %}
         shaft = self.{{ pin }}
-        if self.phi{{ pin }} == shaft.phi:
-            speeds[shaft.phi] = shaft.w
+        if self.{{ q }}{{ pin }} == shaft.{{ q }}:
+            speeds[shaft.{{ q }}] = shaft.{{ v }}
         else:
-            measurements.extend((sp.Eq(self.phi{{ pin }}, shaft.phi, evaluate=False),
-                                 sp.Eq(self.w{{ pin }}, shaft.w, evaluate=False)))
-        loads.append(self.mu{{ pin }} * shaft.w{% if part.parameters["J" ~ pin] %} + self.J{{ pin }} * sp.diff(shaft.w, t){% endif %})
-        dissipation += self.mu{{ pin }} * shaft.w**2
+            measurements.extend((sp.Eq(self.{{ q }}{{ pin }}, shaft.{{ q }}, evaluate=False),
+                                 sp.Eq(self.{{ v }}{{ pin }}, shaft.{{ v }}, evaluate=False)))
+{% if "mu" ~ pin in part.parameters %}
+        loads.append(self.mu{{ pin }} * shaft.{{ v }}{% if part.parameters.get("J" ~ pin) %} + self.J{{ pin }} * sp.diff(shaft.w, t){% endif %})
+        dissipation += self.mu{{ pin }} * shaft.{{ v }}**2
+{% else %}
+        loads.append(sp.S.Zero)
+{% endif %}
 {% endfor %}
 {% if part.spin is defined %}
         spin = ({% for a in part.spin %}sp.Rational({{ a.p }}, {{ a.q }}), {% endfor %})
@@ -43,13 +52,18 @@
 {% endif %}
         for i, a in enumerate(constraint):
             loads[i] += a * torque
-{% if part.parameters.get("losses", 1) %}
+{% if part.locking_thread is defined %}
+        friction = _ThreadFriction(self.S.w, torque, {{ part.locking_thread[0] }}, {{ part.locking_thread[1] }})
+        loads[0] += friction
+        dissipation += self.S.w * friction
+{% elif part.parameters.get("losses", 1) %}
 {% if part.parameters.get("backlash") %}
         relative = (self.B.w - constraint[1] * self.F.w) / 2
 {% else %}
         relative = self.{{ shaft }}.w{{ " - self." ~ case ~ ".w" if case else "" }}
 {% endif %}
-        friction = _MeshLoss({{ part.gear_index }}, {{ loop.index0 }}, torque, relative, self.{{ "smallEfficiency" if loop.index0 else "efficiency" }})
+{% set command = "temperature" if part.linear_pin and part.parameters.losses == 2 else "smallEfficiency" if loop.index0 else "efficiency" %}
+        friction = _MeshLoss({{ part.gear_index }}, {{ loop.index0 }}, torque, relative, self.{{ command }})
         drag = ({% for a in drag %}sp.Rational({{ a.p }}, {{ a.q }}), {% endfor %})
         for i, a in enumerate(drag):
             loads[i] += a * friction
@@ -68,5 +82,28 @@
         measurements.extend((sp.Eq(self.slip, slip, evaluate=False),
                              sp.Eq(self.clutchTorque, coupling, evaluate=False)))
 {% endif %}
-        laws.extend((shaft.tau, load) for shaft, load in zip(self.pins, loads))
+{% if part.type == "Synchronizer" %}
+        slip = self.R.w - self.H.w
+        contact = _Synchronizer({{ part.gear_index }}, self.S.s, self.S.v, self.R.phi - self.H.phi, slip,
+                                {{ "self.temperature" if part.parameters.frictionModel == 2 else "0" }})
+        force, x1, x2, kinetic, static, dog, heat = (_SyncAt(contact, i) for i in range(7))
+{% if part.parameters.dogModel %}
+        cone = _FrictionClutch(slip, kinetic, static, -static, self.wTol, 0, 0)
+        coupling = cone + dog
+        dissipation = heat + cone * slip
+{% else %}
+        # The detent releases before dog overlap begins. The two contacts
+        # share one slip constraint, including through a lossy gear train.
+        capacity = static + dog
+        coupling = _FrictionClutch(slip, kinetic + dog, capacity, -capacity, self.wTol, 0, 0)
+        dog = sp.sign(dog) * coupling
+        cone = coupling - dog
+        dissipation = heat + coupling * slip
+{% endif %}
+        loads = (coupling, -coupling, force)
+        measurements.extend((sp.Eq(self.slip, slip, evaluate=False),
+                             sp.Eq(self.X1, x1, evaluate=False), sp.Eq(self.X2, x2, evaluate=False),
+                             sp.Eq(self.coneTorque, cone, evaluate=False), sp.Eq(self.dogTorque, dog, evaluate=False)))
+{% endif %}
+        laws.extend((shaft.flow, load) for shaft, load in zip(self.pins, loads))
         measurements.append(sp.Eq(self.lossPower, dissipation, evaluate=False))

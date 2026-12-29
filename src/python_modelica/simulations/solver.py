@@ -16,7 +16,7 @@ from sympy.core.function import AppliedUndef
 from sympy.printing.numpy import NumPyPrinter
 from sympy.solvers.solveset import NonlinearError
 
-from ..blocks import battery, gas, gear_losses, gears, nonlinear_mechanics, power, sensors, thermal_liquid, torque_converter, two_phase
+from ..blocks import battery, gas, gear_losses, linear_drives, nonlinear_mechanics, power, sensors, thermal_liquid, torque_converter, two_phase
 from ..blocks import liquid as isothermal
 from ..blocks.brake_symbolic import brake_inputs, brake_laws, brake_reactions, hold_directions
 from ..blocks.dc_converter import dc_input
@@ -28,7 +28,7 @@ from ..blocks.diode_symbolic import (
     opposed_diodes,
 )
 from ..blocks.electrical import (
-    AC_MOTOR_MEASUREMENTS, COMPONENTS, FLUID_HEAT_PORTS, FLUID_MECHANICAL_BRIDGES, validate_diagram, validate_parameters,
+    AC_MOTOR_MEASUREMENTS, COMPONENTS, DRIVELINE_PINS, FLUID_HEAT_PORTS, FLUID_MECHANICAL_BRIDGES, validate_diagram, validate_parameters,
 )
 from ..blocks.fet import fet_current, gate_junction
 from ..blocks.igbt import fet_gaps, igbt_current, semiconductor_gaps
@@ -37,13 +37,14 @@ from ..blocks.liquid_symbolic import is_liquid_pressure, isolate_liquid
 from ..blocks.thyristor import thyristor_current, thyristor_gate, thyristor_rate
 from ..blocks.multibody import INTERFACES, LOAD_FIELDS, VARIABLES as FRAME_VARIABLES, gas_frame_part, interface_joint
 from ..blocks.physical import render_physical_module
+from ..blocks.synchronizer import make_synchronizer
 from ..blocks.radiation import radiation_temperatures
 from ..blocks.radiation_symbolic import _RadiationTemperatures, isolate_radiation
 from ..codegen import render_module
 from ..i18n import tr
 from ..libraries import library_files, load_diagram
 from ..meshes import project_meshes
-from .brakes import brake_rate, brake_torque, clutch_capacity, clutch_speed, contact_speed
+from .brakes import brake_rate, brake_torque, clutch_capacity, clutch_speed, contact_speed, thread_torque
 from .controller import ControllerSpec, controller_spec
 from .pulse import advance_pulsed, comparator_input, pulse_level, triangle_level
 from .runner import SimulationResult, project_signature, record, sample_times
@@ -252,11 +253,12 @@ def _parameter_values(parameters, settings):
         if kind in _HEAT_OUTPUTS:
             initial[f"{name}_filtered"] = initial[f"{name}_Q_flow"]
         validate_parameters(kind, name, part, two_phase_fluid=settings.two_phase_fluid)
-        if kind in gears.MODELS:
+        if kind in DRIVELINE_PINS:
             # A free shaft can provide an independent coordinate when the
             # user sets a gear inertia and does not add an external Inertia.
-            for pin in gears.PINS[kind]:
-                initial[f"{name}_phi{pin}"] = initial[f"{name}_w{pin}"] = 0.
+            for pin in DRIVELINE_PINS[kind]:
+                q, v = ("s", "v") if pin == linear_drives.LINEAR_PIN.get(kind) else ("phi", "w")
+                initial[f"{name}_{q}{pin}"] = initial[f"{name}_{v}{pin}"] = 0.
         if kind == "VariableRatioTransmission":
             # The initial base torque specifies the elastic preload before
             # adding the instantaneous damper and bearing reactions.
@@ -360,6 +362,25 @@ def _dc_balance(currents, solved):
     return {var: expr.xreplace(restore) for var, expr in solved.items()}
 
 
+def _shift_balance(forces, residuals, unknowns, values):
+    # For a massless shifter the force is nonlinear in an unknown speed.
+    # Temporarily give each shifter unit damping and solve for v = b - a*d,
+    # where d = F(v) - v is the correction returned by the contact model.
+    held = {op: op.args[0].args[2] + d for op, d in forces.items()}
+    solved = _isolate([row.xreplace(held) for row in residuals], unknowns, values)
+    corrections = {}
+    for op, d in forces.items():
+        contact, _ = op.args
+        index, x, v, angle, slip, temperature = contact.args
+        speed = v.xreplace(solved)
+        free = speed.xreplace({d: sp.S.Zero})
+        reaction = contact.func(index, x, free, angle, slip, temperature, -speed.diff(d))
+        if reaction.has(*forces.values(), *unknowns):
+            raise NonExplicitSystemError(tr("server.nonlinearConstraints"))
+        corrections[d] = reaction
+    return {var: expr.xreplace(corrections) for var, expr in solved.items()}
+
+
 def _isolate(residuals, unknowns, values, *, thermal=False):
     """Solve simultaneously for first derivatives and algebraic variables."""
     if not unknowns:
@@ -369,13 +390,17 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
 
     # Gate and gas storage derivatives depend on the instantaneous branch
     # solution. Neither feeds back until the integrator advances.
-    rates, currents = {}, {}
+    rates, currents, shifters = {}, {}, {}
     for row in residuals:
         for op in row.atoms(sp.Function):
             if op.func.__name__ in ("_ThyristorRate", "_GasRates"):
                 rates[op] = sp.Dummy(real=True)
             elif op.func.__name__ == "_DCInput" and op.has(*unknowns):
                 currents[op] = sp.Dummy(real=True)
+            elif op.func.__name__ == "_SyncAt" and op.args[1] == 0 and op.args[0].args[2].has(*unknowns):
+                shifters[op] = sp.Dummy(real=True)
+    if shifters:
+        return _shift_balance(shifters, residuals, unknowns, values)
     if rates:
         solved = _isolate([row.xreplace(rates) for row in residuals], unknowns, values, thermal=thermal)
         restore = {token: op.xreplace(solved) for op, token in rates.items()}
@@ -773,7 +798,7 @@ def _converter_tables(parameters):
 
 def _gears(parameters):
     return tuple((name, kind, asdict(data)) for name, _, kind, data in _parameter_fields(parameters)
-                 if kind in gears.MODELS)
+                 if kind in DRIVELINE_PINS)
 
 
 def _mechanical_curves(parameters):
@@ -792,7 +817,7 @@ def _compile(equations, parameters, ports, motors, settings):
     # Give CSE plain symbols, including where a state appears in several outputs.
     inputs = {state: sp.Dummy(real=True) for state in (*states, *drives, *ports, *_motor_inputs(motors))}
     modules = [{"_Pulse": pulse_level, "_Triangle": triangle_level, "_ComparatorInput": comparator_input,
-                "_BrakeTorque": brake_torque, "_BrakeRate": brake_rate, "_ContactSpeed": contact_speed,
+                "_ThreadTorque": vectorized(thread_torque), "_BrakeTorque": brake_torque, "_BrakeRate": brake_rate, "_ContactSpeed": contact_speed,
                 "_ClutchCapacity": clutch_capacity, "_ClutchSpeed": clutch_speed,
                 "_LiquidFlow": liquid_flow, "_LiquidBalance": liquid_balance, "_LiquidAt": getitem,
                 "_IGBTCurrent": igbt_current, "_SwitchingGaps": semiconductor_gaps, "_GapAt": getitem,
@@ -814,6 +839,8 @@ def _compile(equations, parameters, ports, motors, settings):
     if trains:
         table, balance = gear_losses.make_functions(trains)
         modules[0].update(_GearTable=table, _MeshBalance=vectorized(balance))
+        if any(kind == "Synchronizer" for _, kind, _ in trains):
+            modules[0].update(_Synchronizer=vectorized(make_synchronizer(trains)), _SyncAt=getitem)
     curves = _mechanical_curves(parameters)
     if curves:
         modules[0]["_MechanicalCurve"] = nonlinear_mechanics.make_lookup(curves)
@@ -1038,7 +1065,7 @@ def _component_keys(kind, data):
         keys.append("load")  # Effort at p, distinct from the body's net load
     if kind == "DCMotor":
         keys.append("shaftSpeed")
-    if kind in gears.MODELS:
+    if kind in DRIVELINE_PINS and kind != "Synchronizer":
         keys.append("mesh1")
         if kind == "RavigneauxGear":
             keys.append("mesh2")
@@ -1156,9 +1183,9 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
                 cpp_steps=None, group=None, repeat=None):
     """Print NumPy assignments, sharing terms within each evaluation stage."""
     functions = {
-        "_BrakeTorque": "brake_torque", "_BrakeRate": "brake_rate", "_ContactSpeed": "contact_speed",
+        "_ThreadTorque": "thread_torque", "_BrakeTorque": "brake_torque", "_BrakeRate": "brake_rate", "_ContactSpeed": "contact_speed",
         "_ClutchCapacity": "clutch_capacity", "_ClutchSpeed": "clutch_speed",
-        "_TorqueConverter": "converter_lookup",
+        "_TorqueConverter": "converter_lookup", "_Synchronizer": "synchronizer",
         "_MechanicalCurve": "mechanical_lookup", "_MeshBalance": "mesh_balance", "_GearTable": "gear_table",
         "_BatteryProperty": "battery_coefficient",
         "_DCInput": "dc_input",
@@ -1239,7 +1266,7 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
             return assignments, []
     # Factoring the same series current or coupled mesh balance for every
     # observed shaft before CSE defeats the benefit of sharing the solve.
-    shared = any(f.func.__name__ in ("_BatteryProperty", "_MeshBalance")
+    shared = any(f.func.__name__ in ("_BatteryProperty", "_MeshBalance", "_Synchronizer")
                  for term in terms for f in term.atoms(sp.Function))
     temps, results = sp.cse(terms, symbols=symbols, optimizations=None if shared else "basic")
     if repeat is not None:
@@ -1630,7 +1657,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         control_dependencies=control_dependencies,
         interface_temps=interface_temps, interface_values=interface_values,
         interface_coordinates=_interface_coordinates(ports, interface, states, values),
-        brake_coordinates=brakes,
+        brake_coordinates=brakes, thread_torque="_ThreadTorque" in functions,
         clutch_states=tuple(s.func.__name__ for s in locks), lock_temps=lock_temps, lock_speeds=lock_speeds,
         motor_specs=motors, plan=plan, rate_functions=rate_functions, kernels=kernels or {},
         power_windows=_power_windows(model.parameters, output_names, plan) if not peaks else (),
@@ -1646,7 +1673,8 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         battery_tables=_battery_tables(model.parameters),
         converter_tables=_converter_tables(model.parameters),
         mechanical_curves=_mechanical_curves(model.parameters),
-        gear_settings=_gears(model.parameters) if {"_MeshBalance", "_GearTable"} & functions else (),
+        gear_settings=_gears(model.parameters) if {"_MeshBalance", "_GearTable", "_Synchronizer"} & functions else (),
+        synchronizer="_Synchronizer" in functions,
         thyristor="_ThyristorRate" in functions, igbt="_IGBTCurrent" in functions,
         fet=bool({"_FetCurrent", "_GateJunction"} & functions), fet_balance="_FetGaps" in functions,
         switching="_SwitchingGaps" in functions,

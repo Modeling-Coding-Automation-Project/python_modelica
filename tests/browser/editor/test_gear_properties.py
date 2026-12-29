@@ -7,7 +7,7 @@ import pytest
 from scipy.interpolate import PchipInterpolator
 
 from tests.browser.editor.helpers import switch_language
-from tests.browser.helpers import expect
+from tests.browser.helpers import expect, file_command
 from tests.browser.viewer.helpers import filter_quantity
 
 
@@ -17,6 +17,19 @@ def save(page, server, name):
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
     return json.loads((server[0] / name / "diagram.json").read_bytes())["blocks"][0]
+
+
+def reopen(page, name):
+    wires = page.locator("#drawing .wire .hit")
+    points = wires.evaluate_all("els => els.map(e => e.getAttribute('points'))")
+    file_command(page, "close")
+    file_command(page, "open")
+    page.locator("#folders button", has_text=name).click()
+    page.click("#submit")
+    expect(wires).to_have_count(len(points))
+    for wire, expected in zip(wires.all(), points, strict=True):
+        expect(wire).to_have_attribute("points", expected)
+    page.locator("#drawing .block-name").first.click()
 
 
 def invalid(page, key, value, error):
@@ -167,6 +180,191 @@ def test_limited_slip_speed_table_and_clutch_limits(page, place, server):
     assert saved["initialLocked"] == saved["frictionModel"] == 1
 
 
+def test_leadscrew_and_rack_geometry(page, place):
+    screw = place("Leadscrew", 220, 200)
+    expect(screw.locator(".block-value")).to_have_text("L = 15 mm/rev")
+    expect(page.locator("[data-param=reverse] option:checked")).to_have_text("右ねじ")
+    expect(page.locator("[data-param=frictionModel], [data-param=temperature]")).to_have_count(0)
+    page.select_option("[data-param=losses]", "1")
+    expect(page.locator("[data-param=leadAngle] + span")).to_have_text("deg")
+    invalid(page, "halfAngle", "90", "threadHalfAngle")
+    invalid(page, "leadAngle", "89", "screwFriction")
+    page.select_option("[data-param=frictionModel]", "1")
+    expect(page.locator("[data-param=leadAngle], [data-param=halfAngle], [data-param=friction]")).to_have_count(0)
+    invalid(page, "backEfficiency", "0", "positive")
+    rack = place("RackAndPinion", 470, 200)
+    expect(rack.locator(".block-value")).to_have_text("r = 0.1 m")
+    expect(page.locator("[data-param=pitch]")).to_have_count(0)
+    page.select_option("[data-param=parameterization]", "1")
+    expect(page.locator("[data-param=radius], [data-read=radius]")).to_have_count(0)
+    invalid(page, "teeth", "6.2", "positiveInteger")
+    expect(page.locator("[data-param=pitch] + span")).to_have_text("m")
+    expect(rack.locator(".block-value")).to_have_text("r = 0.015915 m")
+    switch_language(page, "en")
+    expect(page.locator(".controller-io")).to_contain_text("Force at rack R")
+
+
+@pytest.mark.parametrize("kind,pins", [("Leadscrew", "SN"), ("RackAndPinion", "PR")])
+def test_temperature_efficiency_and_controller(page, place, server, kind, pins):
+    drive = place(kind, 340, 230)
+    expect(page.locator("[data-write]")).to_have_count(0)
+    page.select_option("[data-param=losses]", "2")
+    expect(page.locator("[data-param=efficiency], [data-param=frictionModel]")).to_have_count(0)
+    expect(page.locator("[data-param=powerThreshold] + span")).to_have_text("W")
+    expect(page.locator("[data-write]")).to_have_count(1)
+    page.check("[data-write=temperature]")
+    page.click("#edit-gearTemperature-table")
+    expect(page.locator("#gearTemperature-chart")).to_contain_text("[K]")
+    apply = page.locator("#gearTemperature-apply")
+    for axis in ("[0,300,320]", "[300,300,320]", "[280,320]"):
+        page.fill("[data-param=temperatureTable]", axis)
+        expect(apply).to_be_disabled()
+    page.fill("[data-param=temperatureTable]", "[280,300,340]")
+    page.fill("[data-param=efficiencyTable]", "[.8,.7,1.01]")
+    expect(apply).to_be_disabled()
+    page.fill("[data-param=efficiencyTable]", "[.8,.7,.6]")
+    if kind == "Leadscrew":
+        page.fill("[data-param=backEfficiencyTable]", "[.4,.3,0]")
+        expect(apply).to_be_disabled()
+        page.fill("[data-param=backEfficiencyTable]", "[.4,.3,.2]")
+        expect(page.locator("#gearTemperature-curve")).to_have_value("2")
+        expect(page.locator("#gearTemperature-preview output")).to_contain_text("0.3")
+        page.select_option("#gearTemperature-curve", "1")
+        expect(page.locator("#gearTemperature-preview output")).to_contain_text("0.7")
+    else:
+        expect(page.locator("#gearTemperature-curve, [data-param=backEfficiencyTable]")).to_have_count(0)
+    page.select_option("#gearTemperature-interpolation", "1")
+    page.select_option("#gearTemperature-extrapolation", "2")
+    apply.click()
+    inertia = place("Inertia", 110, 230)
+    mass = place("Mass", 570, 230)
+    drive.locator(f"[data-pin={pins[0]}]").drag_to(inertia.locator("[data-pin=n]"))
+    drive.locator(f"[data-pin={pins[1]}]").drag_to(mass.locator("[data-pin=p]"))
+    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(1)
+    expect(page.locator("#drawing .wire[data-domain=translational]")).to_have_count(1)
+    project = f"temperature-{kind}"
+    saved = save(page, server, project)
+    assert saved["controller"]["write"] == ["temperature"]
+    p = saved["parameters"]
+    assert p["interpolation"] == 1 and p["extrapolation"] == 2
+    assert p["temperatureTable"] == [280, 300, 340]
+    assert p["efficiencyTable"] == [.8, .7, .6]
+    if kind == "Leadscrew":
+        assert p["backEfficiencyTable"] == [.4, .3, .2]
+    reopen(page, project)
+    expect(page.locator("[data-write=temperature]")).to_be_checked()
+    page.click("#edit-gearTemperature-table")
+    expect(page.locator("#gearTemperature-extrapolation")).to_have_value("2")
+    expect(page.locator("#gearTemperature-interpolation")).to_have_value("1")
+    for key in ("temperatureTable", "efficiencyTable", "backEfficiencyTable"):
+        if key in p:
+            assert json.loads(page.input_value(f"[data-param={key}]")) == p[key]
+
+
+def test_synchronizer_geometry_friction_and_dog_mode(page, place, server):
+    sync = place("Synchronizer", 320, 350)
+    expect(page.locator("[data-write]")).to_have_count(0)
+    for name in ("X1", "X2", "slip", "dogTorque", "coneTorque", "fS"):
+        expect(page.locator(f"[data-read={name}]")).to_have_count(1)
+    invalid(page, "innerDiameter", ".15", "coneDiameters")
+    invalid(page, "coneGap", ".005", "syncGaps")
+    invalid(page, "overlap", ".01", "toothOverlap")
+    invalid(page, "staticFriction", ".3", "gearFriction")
+    page.select_option("[data-param=frictionModel]", "1")
+    page.click("#edit-gearFriction-table")
+    page.select_option("#gearFriction-extrapolation", "2")
+    page.fill("[data-param=frictionTable]", "[.35,.21,.17]")
+    expect(page.locator("#gearFriction-apply")).to_be_disabled()
+    page.fill("[data-param=frictionTable]", "[.33,.21,.17]")
+    page.click("#gearFriction-apply")
+    invalid(page, "staticFriction", ".32", "gearFriction")
+    expect(page.locator("[data-param=teeth], [data-param=backlash], [data-param=engagementSpeed]")).to_have_count(0)
+    page.select_option("[data-param=dogModel]", "1")
+    expect(page.locator("[data-param=maxTorque]")).to_have_count(0)
+    expect(page.locator("[data-param=engagementSpeed] + span")).to_have_text("deg/s")
+    expect(page.locator("[data-param=backlash] + span")).to_have_text("deg")
+    invalid(page, "backlash", "60", "syncBacklash")
+    invalid(page, "teeth", "36", "syncBacklash")
+    page.check("[data-read=X1]")
+    mass = place("Mass", 320, 160, rotate=True)
+    sync.locator("[data-pin=S]").drag_to(mass.locator("[data-pin=n]"))
+    for pin, x, side in [("R", 110, "n"), ("H", 530, "p")]:
+        inertia = place("Inertia", x, 350)
+        sync.locator(f"[data-pin={pin}]").drag_to(inertia.locator(f"[data-pin={side}]"))
+    expect(page.locator("#drawing .wire[data-domain=translational]")).to_have_count(1)
+    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(2)
+    saved = save(page, server, "synchronizer")
+    assert saved["parameters"]["dogModel"] == 1
+    assert saved["parameters"]["frictionTable"] == [.33, .21, .17]
+    assert saved["controller"]["read"] == ["X1"]
+    reopen(page, "synchronizer")
+    expect(page.locator("[data-read=X1]")).to_be_checked()
+    expect(page.locator("[data-param=dogModel]")).to_have_value("1")
+    page.click("#edit-gearFriction-table")
+    expect(page.locator("#gearFriction-extrapolation")).to_have_value("2")
+    assert json.loads(page.input_value("[data-param=frictionTable]")) == [.33, .21, .17]
+
+
+def test_synchronizer_friction_and_torque_by_temperature(page, place, server):
+    place("Synchronizer", 320, 250)
+    mode = page.locator("[data-param=frictionModel]")
+    expect(page.locator("[data-param=maxTorque]")).to_have_count(1)
+    mode.select_option("1")
+    page.click("#edit-gearFriction-table")
+    page.fill("[data-param=speedTable]", "[0, 100]")
+    page.fill("[data-param=frictionTable]", "[.3, .21]")
+    page.click("#gearFriction-apply")
+    mode.select_option("2")
+    expect(page.locator("[data-param=friction], [data-param=staticFriction], [data-param=maxTorque]")).to_have_count(0)
+    expect(page.locator("[data-param=temperature] + span")).to_have_text("K")
+    invalid(page, "temperature", "0", "positive")
+    page.check("[data-write=temperature]")
+    page.click("#edit-syncTemperature-table")
+    expect(page.locator("#syncTemperature-curve option")).to_have_count(3)
+    expect(page.locator("#syncTemperature-chart")).to_contain_text("[K]")
+    apply = page.locator("#syncTemperature-apply")
+    for key, bad, good in [
+        ("temperatureTable", "[0,300,320]", "[290,300,320]"),
+        ("frictionTemperatureTable", "[.3,0,.25]", "[.31,.26,.21]"),
+        ("staticFrictionTable", "[.32,.33,.21]", "[.32,.33,.34]"),
+        ("maxTorqueTable", "[1000,0,800]", "[1100,950,800]"),
+    ]:
+        page.fill(f"[data-param={key}]", bad)
+        expect(apply).to_be_disabled()
+        page.fill(f"[data-param={key}]", good)
+        expect(apply).to_be_enabled()
+    expect(page.locator("#syncTemperature-preview output")).to_have_text("300 K → 950 N·m")
+    page.select_option("#syncTemperature-interpolation", "1")
+    page.select_option("#syncTemperature-extrapolation", "2")
+    apply.click()
+    # The temperature curve supports PCHIP. The two-point speed curve does not.
+    mode.select_option("1")
+    expect(mode).to_have_value("2")
+    expect(page.locator("#toast")).to_contain_text("3 点以上")
+    saved = save(page, server, "thermal-sync")
+    assert saved["parameters"]["frictionTable"] == [.3, .21]
+    reopen(page, "thermal-sync")
+    expect(mode).to_have_value("2")
+    expect(page.locator("[data-write=temperature]")).to_be_checked()
+    page.click("#edit-syncTemperature-table")
+    expect(page.locator("#syncTemperature-interpolation")).to_have_value("1")
+    expect(page.locator("#syncTemperature-extrapolation")).to_have_value("2")
+    assert json.loads(page.input_value("[data-param=maxTorqueTable]")) == [1100, 950, 800]
+
+
+def run_and_view(page, server, project, expected):
+    page.click("#run")
+    page.fill("#dirname", project)
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    with np.load(server[0] / project / "result.npz") as result:
+        for key, value in expected.items():
+            np.testing.assert_allclose(result[key], value)
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    return opened.value
+
+
 def test_gear_signals_in_waveform_viewer(page, place, server):
     page.fill("[data-setting=end_time]", "0.01")
     gear = place("SimpleGear", 340, 240)
@@ -176,16 +374,7 @@ def test_gear_signals_in_waveform_viewer(page, place, server):
     follower = place("Inertia", 570, 240)
     gear.locator("[data-pin=B]").drag_to(base.locator("[data-pin=n]"))
     gear.locator("[data-pin=F]").drag_to(follower.locator("[data-pin=p]"))
-    page.click("#run")
-    page.fill("#dirname", "gear-waveforms")
-    page.click("#submit")
-    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
-    with np.load(server[0] / "gear-waveforms/result.npz") as result:
-        np.testing.assert_allclose(result["Gear1_wB"], np.pi)
-        np.testing.assert_allclose(result["Gear1_wF"], -np.pi / 2)
-    with page.context.expect_page() as opened:
-        page.click("#viewer-link")
-    viewer = opened.value
+    viewer = run_and_view(page, server, "gear-waveforms", {"Gear1_wB": np.pi, "Gear1_wF": -np.pi / 2})
     group = viewer.locator('#list [data-block="Gear1"]')
     expect(group).to_have_attribute("data-domain", "rotational")
     fields = group.locator(".signal:visible small")
@@ -195,4 +384,24 @@ def test_gear_signals_in_waveform_viewer(page, place, server):
     expect(fields).to_have_text("歯面の相対変位 [m]")
     filter_quantity(viewer, "lossPower")
     expect(fields).to_have_text("損失動力 [W]")
+    viewer.close()
+
+
+def test_leadscrew_mixed_motion_waveforms(page, place, server):
+    page.fill("[data-setting=end_time]", "0.01")
+    screw = place("Leadscrew", 340, 240)
+    shaft = place("Inertia", 110, 240)
+    page.fill("[data-initial=w]", "360")
+    page.press("[data-initial=w]", "Enter")
+    mass = place("Mass", 570, 240)
+    page.fill("[data-initial=v]", "0.015")
+    page.press("[data-initial=v]", "Enter")
+    screw.locator("[data-pin=S]").drag_to(shaft.locator("[data-pin=n]"))
+    screw.locator("[data-pin=N]").drag_to(mass.locator("[data-pin=p]"))
+    viewer = run_and_view(page, server, "screw-waveforms", {"Screw1_wS": 2 * np.pi, "Screw1_vN": .015})
+    fields = viewer.locator('#list [data-block="Screw1"] .signal:visible small')
+    filter_quantity(viewer, "w")
+    expect(fields).to_have_text("ねじ軸 S の角速度 [rad/s]")
+    filter_quantity(viewer, "velocity")
+    expect(fields).to_have_text("ナット N の速度 [m/s]")
     viewer.close()

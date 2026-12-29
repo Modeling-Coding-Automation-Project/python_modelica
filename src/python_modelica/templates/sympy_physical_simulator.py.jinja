@@ -12,6 +12,9 @@ import numpy as np
 from functools import partial
 from src.python_modelica.simulations.cpp import MatrixProgram
 {% endif %}
+{% if thread_torque %}
+from src.python_modelica.simulations.brakes import thread_torque
+{% endif %}
 {% if brake_coordinates %}
 from src.python_modelica.simulations.brakes import brake_rate, brake_torque, contact_speed
 {% endif %}
@@ -23,6 +26,9 @@ from src.python_modelica.blocks.torque_converter import make_lookup as make_conv
 {% endif %}
 {% if gear_settings %}
 from src.python_modelica.blocks.gear_losses import make_functions as gear_functions
+{% if synchronizer %}
+from src.python_modelica.blocks.synchronizer import make_synchronizer
+{% endif %}
 {% endif %}
 {% if mechanical_curves %}
 from src.python_modelica.blocks.nonlinear_mechanics import make_lookup as make_mechanical_lookup
@@ -98,7 +104,11 @@ converter_lookup = make_converter_lookup({{ converter_tables }})
 
 {% endif %}
 {% if gear_settings %}
-gear_table, mesh_balance = gear_functions({{ gear_settings }})
+gear_settings = {{ gear_settings }}
+gear_table, mesh_balance = gear_functions(gear_settings)
+{% if synchronizer %}
+synchronizer = make_synchronizer(gear_settings)
+{% endif %}
 
 
 {% endif %}

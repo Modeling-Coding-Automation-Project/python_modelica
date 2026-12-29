@@ -1,18 +1,15 @@
-import { gearTableChoices } from './gear-fields.js';
+import { gearTableChoices, hasClutchFriction, mechanicalTableChoices } from './gear-fields.js';
 import { t } from './i18n.js';
 import { isAxis, isVector, parse, plotLookup, vector } from './lookup-plot.js';
 import { Block, catalog, model } from './model.js';
-import { isNonlinearMechanics, parameterKey } from './symbols.js';
+import { isGear, isNonlinearMechanics, parameterKey } from './symbols.js';
 import { $, dialog, icon, modal } from './ui.js';
-
-export const mechanicalTableChoices = {
-  interpolation: ['linear', 'smooth'],
-  extrapolation: ['linear', 'nearest', 'outsideError'],
-};
 
 export function curveEditor(block: Block) {
   if (isNonlinearMechanics(block.type)) return block.parameters.parameterization ? 'mechanical' : 'polynomial';
-  if (block.type === 'LimitedSlipDifferential' && block.parameters.frictionModel === 1) return 'gearFriction';
+  if (block.type === 'Synchronizer' && block.parameters.frictionModel === 2) return 'syncTemperature';
+  if (hasClutchFriction(block.type) && block.parameters.frictionModel === 1) return 'gearFriction';
+  if ((block.type === 'Leadscrew' || block.type === 'RackAndPinion') && block.parameters.losses === 2) return 'gearTemperature';
   if ((block.type === 'SimpleGear' || block.type === 'HarmonicDrive') && block.parameters.losses === 2) return 'gearEfficiency';
   if (block.type === 'TorqueConverter') return 'converter';
   return block.parameters.coreMode ? 'core' : '';
@@ -26,7 +23,21 @@ function vectorKeys(id: string, block: Block) {
   if (id === 'mechanical') return mechanicalAxes;
   if (id === 'gearFriction') return ['speedTable', 'frictionTable'];
   if (id === 'gearEfficiency') return ['torqueTable', 'efficiencyTable'];
+  if (id === 'syncTemperature') return ['temperatureTable', 'frictionTemperatureTable', 'staticFrictionTable', 'maxTorqueTable'];
+  if (id === 'gearTemperature') {
+    return block.type === 'Leadscrew' ? ['temperatureTable', 'efficiencyTable', 'backEfficiencyTable']
+      : ['temperatureTable', 'efficiencyTable'];
+  }
   return block.parameters.coreMode === 1 ? ['currentTable', 'fluxTable'] : ['fieldTable', 'densityTable'];
+}
+
+// A synchronizer has two independent axes, but only one active interpolation setting.
+export function smoothCurveAllowed(block: Block) {
+  if (block.parameters.interpolation !== 1) return true;
+  const id = curveEditor(block);
+  if (!id || id === 'polynomial') return true;
+  const axis = block.parameters[vectorKeys(id, block)[0]];
+  return Array.isArray(axis) && axis.length >= 3;
 }
 
 function symmetric(values: number[]) {
@@ -50,9 +61,13 @@ function validMechanical([axis, row]: number[][], smooth: boolean) {
     && (zero < 0 || row[zero] === 0);
 }
 
-function validGear([axis, row]: number[][], smooth: boolean, staticFriction?: number) {
-  return isAxis(axis) && axis[0] >= 0 && row.length === axis.length && (!smooth || axis.length >= 3)
-    && row.every(y => y > 0 && (staticFriction === undefined ? y <= 1 : y < staticFriction));
+function validGear([axis, ...rows]: number[][], smooth: boolean, id: string, block: Block) {
+  if (!isAxis(axis) || axis[0] < 0 || (smooth && axis.length < 3)) return false;
+  if ((id === 'gearTemperature' || id === 'syncTemperature') && axis[0] === 0) return false;
+  if (!rows.every(row => row.length === axis.length && row.every(y => y > 0))) return false;
+  if (id === 'syncTemperature') return rows[0].every((kinetic, i) => kinetic < rows[1][i]);
+  if (id === 'gearFriction') return rows[0].every(y => y < Number(block.parameters.staticFriction));
+  return rows.every(row => row.every(y => y <= 1));
 }
 
 function validPolynomial(rows: number[][], spring: boolean) {
@@ -70,7 +85,7 @@ export function editCurves(block: Block) {
   if (!id) return;
   const converter = id === 'converter';
   const byPolynomial = id === 'polynomial';
-  const gear = id === 'gearFriction' || id === 'gearEfficiency';
+  const gear = isGear(block.type);
   const spring = byPolynomial && block.type.endsWith('Spring');
   const text = (key: string) => t(`editor.${id}.${key}`);
   const keys = vectorKeys(id, block);
@@ -83,21 +98,22 @@ export function editCurves(block: Block) {
   const curves = byPolynomial ? mechanicalAxes : keys;
   const labels = curves.map(label);
   const inputUnit = field(curves[0]).unit;
-  const choices: Record<string, string[]> = gear ? gearTableChoices : id === 'mechanical' ? mechanicalTableChoices : {};
+  const choices: Record<string, string[]> = id === 'mechanical' || (gear && field('extrapolation').validation === 'driveExtrapolation')
+    ? mechanicalTableChoices : gear ? gearTableChoices : {};
   const modes = Object.entries(choices).map(([key, options]) =>
     `<label>${label(key)}<span class="input solver">
       <select id="${id}-${key}" name="${key}">${options.map((mode, i) =>
         `<option value="${i}" ${block.parameters[key] === i ? 'selected' : ''}>${t('editor.mechanical.' + mode)}</option>`).join('')}
       </select>${icon('down')}</span></label>`).join('');
-  const heading = converter ? `<span class="input solver">
-    <select id="converter-curve" aria-label="${text('preview')}">
+  const heading = curves.length > 2 ? `<span class="input solver">
+    <select id="${id}-curve" aria-label="${text('preview')}">
       ${labels.slice(1).map((label, i) => `<option value="${i + 1}">${label}</option>`).join('')}
     </select>${icon('down')}</span>` : `<h3>${labels[1]}</h3>`;
   modal(`${text('edit')} · ${block.name}`, `<div id="${id}-editor" class="curve-editor">
     <div class="curve-tables">
       <p>${text('hint')}${spring ? ' ' + text('spring') : ''}</p>
       ${keys.map((name, i) => `<label>${label(name)} <code>${name}</code>
-        <textarea data-param="${name}" rows="${converter ? 2 : 3}" spellcheck="false" aria-describedby="${id}-error"
+        <textarea data-param="${name}" rows="${curves.length > 2 ? 2 : 3}" spellcheck="false" aria-describedby="${id}-error"
           ${i === 0 ? 'autofocus' : ''}>${vector(block.parameters[name] as number[])}</textarea></label>`).join('')}
       ${modes ? `<div class="curve-modes">${modes}</div>` : ''}
       ${byPolynomial ? `<label>${text('range')} [${inputUnit}]
@@ -117,7 +133,7 @@ export function editCurves(block: Block) {
   </div>`);
   const inputs = [...dialog.querySelectorAll<HTMLTextAreaElement>('.curve-tables textarea')];
   const selectors = [...dialog.querySelectorAll<HTMLSelectElement>('.curve-modes select')];
-  const choice = dialog.querySelector<HTMLSelectElement>('#converter-curve');
+  const choice = dialog.querySelector<HTMLSelectElement>(`#${id}-curve`);
   const range = dialog.querySelector<HTMLInputElement>('#polynomial-range');
   const chart = $<SVGSVGElement>(`#${id}-chart`);
   const result = $('.curve-preview output');
@@ -129,7 +145,7 @@ export function editCurves(block: Block) {
     const settings = Object.fromEntries(selectors.map(s => [s.name, Number(s.value)]));
     const smooth = settings.interpolation === 1;
     const valid = values.every(isVector) && (converter ? validConverter(values)
-      : gear ? validGear(values, smooth, id === 'gearFriction' ? Number(block.parameters.staticFriction) : undefined)
+      : gear ? validGear(values, smooth, id, block)
       : byPolynomial ? validPolynomial(values, spring) : id === 'mechanical' ? validMechanical(values, smooth) : validCore(values));
     const error = $(`#${id}-error`);
     error.hidden = valid && limit > 0;

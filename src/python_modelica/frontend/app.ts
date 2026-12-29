@@ -186,6 +186,8 @@ function execute(action: string) {
     case 'edit-converter-table':
     case 'edit-gearFriction-table':
     case 'edit-gearEfficiency-table':
+    case 'edit-gearTemperature-table':
+    case 'edit-syncTemperature-table':
     case 'edit-polynomial-table':
     case 'edit-mechanical-table': if (b) editCurves(b); break;
     case 'edit-attitude': if (b?.type === 'Body') editAttitude(b); break;

@@ -10,7 +10,7 @@ from ..libraries import check_library_name, split_diagram
 from ..meshes import mesh_key
 from ..simulations.settings import validate_settings
 from ..validation import check_fields, check_number, validate_camera, validate_waveforms
-from . import (battery, gas, gears, liquid, magnetics, multibody, nonlinear_mechanics, power, sensors,
+from . import (battery, gas, gears, linear_drives, liquid, magnetics, multibody, nonlinear_mechanics, power, sensors,
                thermal_liquid, torque_converter, two_phase)
 from .refrigerants import check_pressure
 
@@ -63,6 +63,8 @@ _DRIVES = {"DCMotor", *multibody.INTERFACES, *FLUID_TRANSFERS}
 _DELAY_KEYS = {"timeConstant", "delaySteps"}
 _TABLE_RULES = {"batteryTable", "coreTable", "converterTable", "mechanicalTable", "gearTable"}
 _MECHANICAL_OPTIONS = {**nonlinear_mechanics.OPTIONS, "reverse": (0, 1), "losses": (0, 1)}
+DRIVELINE_PINS = gears.PINS | linear_drives.PINS
+_DRIVELINE_WRITABLE = gears.WRITABLE | linear_drives.WRITABLE
 
 
 def electrical_model(kind):
@@ -99,6 +101,8 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         domains.update(flange="rotational", support="rotational")
     elif kind == "StepperMotor":
         domains.update(R="rotational", C="rotational")
+    elif kind in linear_drives.MODELS:
+        domains[linear_drives.LINEAR_PIN[kind]] = "translational"
     elif kind in AC_MOTOR_STATES:
         domains.update(abc="threePhase", n="electrical", R="rotational", C="rotational", abc2="threePhase")
     elif kind in (power.SOURCE, "WyeConnectedLoad"):
@@ -107,7 +111,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         domains.update(a="electrical", b="electrical", c="electrical")
     elif kind in multibody.INTERFACES or kind in gas.FRAME_INPUTS:
         domains.update(frame_b="multibody", frame_a="multibody")
-    if kind in sensors.SPECS or kind in gears.MODELS:
+    if kind in sensors.SPECS or kind in DRIVELINE_PINS:
         initial = {}
     elif kind in gas.FLANGES or kind in two_phase.FLANGES or kind in thermal_liquid.FLANGES:
         initial = dict.fromkeys(VARIABLE_UNITS[domains["p"]], 0)
@@ -173,7 +177,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         "pinDomains": domains,
         "initial": initial,
         "parameters": fields,
-        **({"writable": sorted(gears.WRITABLE[kind])} if kind in gears.MODELS else {}),
+        **({"writable": sorted(_DRIVELINE_WRITABLE[kind])} if kind in _DRIVELINE_WRITABLE else {}),
         **({"measurements": measurements} if measurements else {}),
     }
 
@@ -366,6 +370,7 @@ CATALOG = [
                ("muB", "N·m·s/rad", 0, "nonnegative"), ("muF", "N·m·s/rad", 0, "nonnegative"),
                measurements={"wB": "rad/s", "wF": "rad/s", "tauF": "N·m", "twist": "rad", "lossPower": "W"}),
     *gears.components(_component),
+    *linear_drives.components(_component),
     _component("Mechanics.Rotational.Constraints", "RotationalReference", "RRef", pins=("p",)),
     _component("Mechanics.Rotational.Constraints", "RotationalFreeEnd", "RFree", pins=("p",)),
     _component("Mechanics.Rotational.Constraints", "RotationalHardStop", "RStop",
@@ -467,6 +472,8 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
         magnetics.validate(name, params)
     if kind in gears.MODELS:
         gears.validate(kind, name, params)
+    if kind in linear_drives.MODELS:
+        linear_drives.validate(kind, name, params)
     if kind in nonlinear_mechanics.MODELS:
         nonlinear_mechanics.validate(kind, name, params)
     if kind == "TorqueConverter":
@@ -639,8 +646,8 @@ def _validate_controller(block):
             allowed = parameters | set(multibody.signal_keys(COMPONENTS[kind]["initial"]))
             allowed.update(AC_MOTOR_MEASUREMENTS.get(kind, ()))
             allowed.update(COMPONENTS[kind].get("measurements", ()))
-        elif kind in gears.MODELS:
-            allowed = gears.WRITABLE[kind]
+        elif kind in _DRIVELINE_WRITABLE:
+            allowed = _DRIVELINE_WRITABLE[kind]
         elif kind in sensors.SPECS:
             allowed = set()
         elif kind == "FrictionClutch":

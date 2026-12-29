@@ -33,6 +33,13 @@ export const gearSymbols = {
     + circle(0, 0, 4) + pinions,
   Differential: differential,
   LimitedSlipDifferential: differential + 'M-18 -13V13M-22 -9V9M18 -13V13M22 -9V9',
+  Leadscrew: 'M-60 0H-32M-32 -8H32V8H-32ZM-30 8l8 -16M-19 8l8 -16M-8 8l8 -16M3 8l8 -16M14 8l8 -16M25 8l7 -14'
+    + 'M-13 -8V-18H13V-8M-13 8V18H13V8M32 0H60M-10 -26H10l-5 -5M10 -26l-5 5',
+  RackAndPinion: 'M-60 0H-24L-20 -4' + circle(-6, -4, 14) + circle(-6, -4, 5)
+    + 'M-6 -18V-23M-6 10V15M-16 -14l-3 -3M4 6l3 3M-16 6l-3 3M4 -14l3 -3M8 -4H13'
+    + 'M-32 15h5v-5h6v5h6v-5h6v5h6v-5h6v5h6v-5h6v5h6v-5h6v5h5v9h-64ZM32 20H38V0H60',
+  Synchronizer: 'M-60 0H-21V-19H-14L-3 -10V10L-14 19H-21V0M60 0H21V-19H10L0 -11V11L10 19H21V0'
+    + 'M0 -60V-27H-16V-22M0 -27H16V-22M-12 -15V15M9 -13V13',
 };
 
 type Gear = keyof typeof gearSymbols;
@@ -42,6 +49,11 @@ export function isGear(type: string): type is Gear {
 }
 
 export function gearPin(type: Gear, pin: string) {
+  if (type === 'Synchronizer') {
+    if (pin === 'S') return { x: 0, y: 60 };
+    return { x: pin === 'R' ? -60 : 60, y: 0 };
+  }
+  if (type === 'Leadscrew' || type === 'RackAndPinion') return { x: pin === 'S' || pin === 'P' ? -60 : 60, y: 0 };
   if (pin === 'SL' || pin === 'SS') return { x: -60, y: pin === 'SL' ? 30 : -30 };
   if (pin === 'B' || pin === 'W' || pin === 'D' || pin === 'S') return { x: -60, y: 0 };
   if (pin === 'G' || type === 'SimpleGear' || type === 'SimpleGearWithVariableEfficiency') return { x: 60, y: 0 };
@@ -51,6 +63,12 @@ export function gearPin(type: Gear, pin: string) {
 }
 
 export function gearValue(type: Gear, p: Record<string, number>) {
+  if (type === 'Leadscrew') return `L = ${+(p.lead * 1000).toPrecision(5)} mm/rev`;
+  if (type === 'RackAndPinion') {
+    const radius = p.parameterization ? p.teeth * p.pitch / (2 * Math.PI) : p.radius;
+    return `r = ${+radius.toPrecision(5)} m`;
+  }
+  if (type === 'Synchronizer') return `Fₚ = ${p.peakForce} N`;
   if (type === 'CycloidalDrive' || type === 'HarmonicDrive') return `N = ${p.teeth} / ${p.ringTeeth}`;
   if (type === 'RavigneauxGear') return `R/SL = ${p.largeRatio} · R/SS = ${p.smallRatio}`;
   if (type === 'CompoundPlanetaryGear') return `R/P₂ = ${p.ratio} · P₁/S = ${p.planetRatio}`;

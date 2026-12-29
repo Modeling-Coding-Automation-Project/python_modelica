@@ -168,6 +168,9 @@
 - [ラビニヨ式遊星歯車（Ravigneaux Gear）](blocks/Mechanics/Rotational/Driveline/RavigneauxGear.md)
 - [差動装置（Differential）](blocks/Mechanics/Rotational/Driveline/Differential.md)
 - [差動制限装置（LSD）（Limited-Slip Differential）](blocks/Mechanics/Rotational/Driveline/LimitedSlipDifferential.md)
+- [送りねじ（Leadscrew）](blocks/Mechanics/Rotational/Driveline/Leadscrew.md)
+- [ラック＆ピニオン（Rack & Pinion）](blocks/Mechanics/Rotational/Driveline/RackAndPinion.md)
+- [シンクロナイザー（Synchronizer）](blocks/Mechanics/Rotational/Driveline/Synchronizer.md)
 
 ### 回転運動 → 拘束と摩擦
 

@@ -2,6 +2,7 @@
 
 import math
 
+from ..i18n import tr
 from .pulse import pulse_intervals
 
 
@@ -43,7 +44,18 @@ def clutch_speed(time, current, synchronized, speed, demand, total, *settings):
     return current
 
 
-def brake_torque(direction, speed, demand, limit, ratio, scale, capacity, total=None):
+def thread_torque(direction, load, response, forward, back):
+    """Solve sliding friction D = k*(load + response*D) on one thread flank."""
+    if not direction or not load:
+        return 0.
+    k = forward if direction * load > 0 else back
+    denominator = 1 - k * response
+    if denominator <= 0:  # A prescribed backdrive cannot overcome self-locking.
+        raise ValueError(tr("server.screwLocked"))
+    return k * load / denominator
+
+
+def brake_torque(direction, speed, demand, limit, ratio, scale, capacity, total=None, *thread):
     """Return inward torque, sharing static load between parallel contacts."""
     if total is None:  # Previously generated hydraulic brake models.
         total, capacity = capacity, limit * ratio
@@ -51,6 +63,9 @@ def brake_torque(direction, speed, demand, limit, ratio, scale, capacity, total=
         if _holds(demand, total):
             return demand if capacity == total else demand * (capacity / total)
         direction = demand
+    if thread:
+        orientation, response, forward, back = thread
+        return orientation * thread_torque(orientation * direction, limit, response, forward, back)
     # Stribeck transition from breakaway to sliding friction.
     magnitude = limit if ratio == 1 else limit * (1 + (ratio - 1) * math.exp(-(speed / scale)**2))
     return math.copysign(magnitude, direction)

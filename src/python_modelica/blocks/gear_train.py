@@ -1,15 +1,37 @@
 """Eliminate rigid gear constraints before the 1D force balance is assembled."""
 
+import math
+
 import sympy as sp
 
-from . import gears
+from . import gears, linear_drives
+from .gear_losses import thread_efficiency
 
 
 def _paths(part):
     kind = part["type"]
-    pins = gears.PINS[kind]
+    if kind == "Synchronizer":
+        return []  # Its shafts are coupled through friction and tooth contact.
     params = {key: sp.Rational(str(value)) for key, value in part["parameters"].items()
-              if key not in gears.VECTORS}
+              if not isinstance(value, (list, tuple))}
+    if kind in linear_drives.MODELS:
+        # A signed travel in metres per radian converts both the motion
+        # and its dual force. Keep the same rational full turn in cascades.
+        turn = sp.Rational(str(math.tau))
+        if kind == "Leadscrew":
+            travel = params["lead"] / turn
+            if params["losses"] == 1 and not params["frictionModel"]:
+                forward, back = thread_efficiency(part["parameters"])
+                if back <= 0:
+                    # Friction relative to the ideal torque referred from the nut.
+                    part["locking_thread"] = (1 / forward - 1, back - 1)
+        elif params["parameterization"]:
+            travel = params["teeth"] * params["pitch"] / turn
+        else:
+            travel = params["radius"]
+        ratio = (1 - 2 * params["reverse"]) / travel
+        return [((sp.S.One, -ratio), (sp.S.One, ratio), linear_drives.PINS[kind][0], None)]
+    pins = gears.PINS[kind]
     # Each row is input relative to case minus transformed output relative
     # to case. The differential transforms the average of the wheel speeds.
     if kind in ("CycloidalDrive", "HarmonicDrive"):

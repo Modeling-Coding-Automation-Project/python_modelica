@@ -97,6 +97,7 @@ export function isThreePhasePower(type: Kind) {
 // Controller and waveform labels distinguish line-to-line voltages and line ends.
 export function signalLabel(type: Kind, key: string) {
   if (type === 'DCDCConverter') return key === 'T' ? 'temperature' : key === 'Q_flow' ? 'heatFlow' : 'converter.' + key;
+  if (type === 'Leadscrew' || type === 'RackAndPinion' || type === 'Synchronizer') return 'drive.' + key;
   if (isGear(type) && key !== 'lossPower') return 'gear.' + key;
   if (type === 'FixedWingForce') return 'wing.' + key;
   if (isGasForce(type)) {
@@ -362,6 +363,7 @@ export function symbolRotation(type: Kind, angle = 0) {
 }
 
 export function symbolViewBox(type: Kind) {
+  if (type === 'Synchronizer') return '-66 -68 132 104';
   if (isLiquid(type)) return liquidViewBox(type);
   if (hasSplitFrame(type)) return '-66 -80 132 160';
   if (hasCornerPins(type)) return '-66 -66 132 132';

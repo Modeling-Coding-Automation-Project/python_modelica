@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ["PYTHON_MODELICA_LANG"] = "ja"
 
-from src.python_modelica.blocks import gas, gears, liquid, multibody, nonlinear_mechanics, power, sensors
+from src.python_modelica.blocks import gas, gears, linear_drives, liquid, multibody, nonlinear_mechanics, power, sensors
 from src.python_modelica.blocks.electrical import (
     AC_MOTOR_STATES, CATALOG, FLUID_TRANSFERS, PORT, SUBSYSTEM, electrical_model,
 )
@@ -57,6 +57,9 @@ RULES = {
     "gearLosses": "0 伝達損失なし、1 一定効率、2 負荷に応じた効率",
     "gearBacklash": "0 なし、1 あり",
     "gearInterpolation": "0 線形、1 滑らか（PCHIP）", "gearExtrapolation": "0 線形、1 端点の値を保持",
+    "driveLosses": "0 伝達損失なし、1 一定効率、2 温度に応じた効率",
+    "rackGeometry": "0 ピッチ円半径、1 歯数と円ピッチ",
+    "syncDog": "0 摩擦クラッチ近似、1 バックラッシを含む動的モデル", "syncStop": "0 なし、1 あり",
     "positiveInteger": "正の整数", "delaySteps": "0 以上の整数",
     "lineSections": "1～32 の整数", "phaseOrder": "123、132、213、231、312、321",
     "loadMode": "0 直列、1 並列、2 定格電力", "rlcMode": "0 直列、1 並列",
@@ -83,6 +86,9 @@ BOUNDS = {
     "HarmonicDrive": "`teeth < ringTeeth`",
     "RavigneauxGear": "`1 < largeRatio < smallRatio`",
     "LimitedSlipDifferential": "`静止摩擦係数 > 使用する動摩擦係数の最大値`",
+    "Leadscrew": "`friction × tan(leadAngle) < cos(halfAngle)`（摩擦係数と角度から計算する場合）",
+    "Synchronizer": ("`innerDiameter < outerDiameter`、`coneGap < dogGap`、`overlap < toothHeight`、"
+                     "`backlash < 2π / teeth`、各動作点で `静止摩擦係数 > 動摩擦係数`"),
     **{kind: f"`{lo} < {hi}`" for kind, (lo, hi) in liquid.BOUNDS.items()},
 }
 INITIAL_LIMITS = {
@@ -121,6 +127,10 @@ def ports(block):
         result.append("線路に直列に挿入し、左の `p` から右の `n` に伝わる向きを正とします。"
                       "下の `ref` は計測の基準端子で、スルー変数は常に 0 です。"
                       "計測値はすべて自動で記録され、Controller の Read に指定できます。")
+        return "\n\n".join(result)
+    if kind in linear_drives.MODELS:
+        result.append(messages()["editor.hint." + kind]["ja"])
+        result.append("力とトルクは各端子からブロックに加わる向きを正とします。")
         return "\n\n".join(result)
     if "multibody" in groups:
         result.append("直接つないだフレームの位置と姿勢は一致し、同じ座標系に換算した力とトルクは接続点で釣り合います。")
@@ -189,19 +199,31 @@ def gear_rule(kind, key, validation):
     if validation == "fraction":
         return "0 より大きく 1 以下"
     if validation == "gearTable":
+        if key == "temperatureTable":
+            return "正、重複のない昇順"
         if key in ("speedTable", "torqueTable"):
             return "0 以上、重複のない昇順"
-        return "正" if key == "frictionTable" else "0 より大きく 1 以下"
+        return "0 より大きく 1 以下" if key in ("efficiencyTable", "backEfficiencyTable") else "正"
     if key == "frictionModel":
+        if kind == "Synchronizer":
+            return "0 一定、1 滑り角速度に応じた摩擦係数、2 温度に応じた摩擦係数"
+        if kind == "Leadscrew":
+            return "0 摩擦係数と角度、1 効率を指定"
         return "0 歯面摩擦と形状、1 効率を指定" if kind == "WormGear" else "0 一定、1 ルックアップテーブル"
     if key == "reverse" and kind.endswith("Differential"):
         return "0 中心線の右側、1 中心線の左側"
-    if key == "reverse" and kind == "WormGear":
+    if key == "reverse" and kind in ("WormGear", "Leadscrew"):
         return "0 右ねじ、1 左ねじ"
+    if key == "reverse" and kind in ("RackAndPinion", "Synchronizer"):
+        return "0 正方向、1 負方向"
+    if validation == "driveExtrapolation":
+        return RULES["extrapolation"]
     if key == "ratio" and (kind == "WormGear" or kind.endswith("PlanetaryGear")):
         return "1 より大きい"
-    if key in ("leadAngle", "pressureAngle"):
+    if key in ("leadAngle", "pressureAngle", "coneAngle"):
         return "0 より大きく π/2 未満"
+    if key == "halfAngle":
+        return "0 以上 π/2 未満"
     return RULES[validation]
 
 
@@ -220,7 +242,7 @@ def parameters(block):
         unit = p["unit"] or "—"
         if p["displayUnit"] != p["unit"]:
             unit += f"（入力は {p['displayUnit']}）"
-        if kind in gears.MODELS:
+        if kind in gears.MODELS or kind in linear_drives.MODELS:
             default = p["default"]
             return [f"`{p['name']}`", p["label"], unit,
                     f"{default:.12g}" if isinstance(default, float) else str(default),
@@ -255,8 +277,18 @@ def parameters(block):
     if limits := BOUNDS.get(electrical_model(kind)):
         result.append("組み合わせの条件は " + limits + " です。")
     if any(p.get("validation") == "gearTable" for p in block["parameters"]):
-        result.append("テーブルの入力と出力は同じ点数で指定します。線形補間には 2 点以上、滑らかな補間には 3 点以上必要です。"
-                      "範囲外では端点の接線に沿って延長するか、端点の値を保ちます。")
+        outside = ("範囲外では端点の接線に沿って延長するか、端点の値を保つか、エラーで計算を停止します。"
+                   if kind in linear_drives.MODELS else "範囲外では端点の接線に沿って延長するか、端点の値を保ちます。")
+        result.append("テーブルの入力と出力は同じ点数で指定します。線形補間には 2 点以上、滑らかな補間には 3 点以上必要です。" + outside)
+    if kind == "Synchronizer":
+        result.append("**温度に応じた摩擦係数** を選び、**温度別の摩擦・トルク表を編集** で特性を指定します。"
+                      "動作温度 `temperature` から動摩擦係数と静止摩擦係数を求めます。"
+                      "ドグクラッチの **摩擦クラッチ近似** を使う場合は最大伝達トルクも同じ温度から求めます。"
+                      "温度は Controller の Write で更新できます。ブロック内部の熱収支は計算しません。")
+    elif kind in linear_drives.MODELS:
+        result.append("**温度に応じた効率** を選び、**温度と伝達効率のテーブルを編集** で特性を指定します。"
+                      "動作温度 `temperature` から効率を求め、外挿時も 0 より大きく 1 以下に制限します。"
+                      "温度は Controller の Write で更新できます。ブロック内部の熱収支は計算しません。")
     if kind == "TorqueConverter":
         curves = [p for p in block["parameters"] if p.get("validation") == "converterTable"]
         defaults = zip(*(p["default"] for p in curves), strict=True)
@@ -300,6 +332,8 @@ def parameters(block):
 
 
 def signal_label(kind, key, unit):
+    if kind in linear_drives.MODELS:
+        return messages()["editor.controller.drive." + key]["ja"]
     if kind in gears.MODELS and key != "lossPower":
         return messages()["editor.controller.gear." + key]["ja"]
     if kind == "DCDCConverter" and key in ("v1", "i1", "v2", "i2"):

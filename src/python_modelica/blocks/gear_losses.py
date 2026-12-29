@@ -6,8 +6,8 @@ import numpy as np
 import sympy as sp
 
 from ..i18n import tr
-from . import gears
-from .brake_symbolic import _BrakeRate, _BrakeTorque
+from . import gears, linear_drives
+from .brake_symbolic import contact_loads
 
 
 class _MeshBalance(sp.Function):
@@ -20,28 +20,6 @@ def mesh_laws(expressions):
     return {op: sp.Dummy(real=True) for op in sorted(operations, key=sp.default_sort_key)}
 
 
-def _contact_loads(contacts, columns):
-    """Linear response of sticking clutches to the unknown mesh losses.
-
-    A sliding contact exerts its kinetic torque. A held contact instead
-    carries the full demand, which is affine in the mesh loss torques.
-    """
-    zero = dict.fromkeys(columns, sp.S.Zero)
-    loads = {}
-    for key, expr in contacts.items():
-        replacements = {}
-        for op in expr.atoms(_BrakeTorque):
-            _, speed, demand, *_, capacity, total = op.args
-            if capacity == total and demand.has(*columns):
-                base = demand.xreplace(zero)
-                held = _BrakeRate(speed, base, total.xreplace(zero), 1, 0)
-                replacements[op] = op.xreplace(zero) + held * (demand - base)
-            else:
-                replacements[op] = op.xreplace(zero)
-        loads[key] = expr.xreplace(replacements)
-    return loads
-
-
 def reactions(meshes, bind, solved, at, contacts):
     """Condense the linear shaft equations to the much smaller mesh system.
 
@@ -51,7 +29,7 @@ def reactions(meshes, bind, solved, at, contacts):
     """
     columns = list(meshes.values())
     inputs = []
-    loads = _contact_loads(contacts, columns)
+    loads = contact_loads(contacts, columns)
     for op in meshes:
         gear, path, torque, speed, efficiency = op.args
         inputs.extend((gear, path, bind(efficiency)))
@@ -63,24 +41,30 @@ def reactions(meshes, bind, solved, at, contacts):
     return {d: at(balance, i) for i, d in enumerate(columns)}
 
 
-def _worm_efficiency(params):
-    c = math.cos(params["pressureAngle"])
+def thread_efficiency(params):
+    c = math.cos(params["pressureAngle"] if "pressureAngle" in params else params["halfAngle"])
     t = math.tan(params["leadAngle"])
     f = params["friction"]
-    return max(0., (c - f*t) / (c + f/t)), max(0., (c - f/t) / (c + f*t))
+    return (c - f*t) / (c + f/t), (c - f/t) / (c + f*t)
 
 
 def make_functions(configurations):
     """Build the two numerical functions used by both forms of the solver."""
     tables, indices, settings = [], {}, []
+    thermal, temperature_indices = [], {}
     for i, (name, kind, params) in enumerate(configurations):
-        if "speedTable" in params or "torqueTable" in params:
+        if "temperatureTable" in params and params.get("losses") == 2:
+            temperature_indices[i] = len(thermal)
+            thermal.append((name, params))
+        elif kind in gears.MODELS and ("speedTable" in params or "torqueTable" in params):
             indices[i] = len(tables)
             tables.append((name, params))
-        worm = kind == "WormGear" and not params["frictionModel"]
-        forward, back = _worm_efficiency(params) if worm else (None, params.get("backEfficiency"))
+        forward, back = None, params.get("backEfficiency")
+        if kind in ("WormGear", "Leadscrew") and not params["frictionModel"]:
+            forward, back = (max(0., x) for x in thread_efficiency(params))
         settings.append((params, forward, back))
     lookup = gears.make_lookup(tables)
+    efficiency_at = linear_drives.make_lookup(thermal)
 
     def table(index, value):
         return lookup(indices[index], value)
@@ -88,7 +72,10 @@ def make_functions(configurations):
     def coefficient(index, command, torque, speed, drag):
         params, forward, back = settings[index]
         power = torque * speed
-        if params.get("losses") == 2:
+        if index in temperature_indices:
+            efficiency = efficiency_at(temperature_indices[index], command, back=power < 0)
+            blend = math.tanh(4 * power / params["powerThreshold"])
+        elif params.get("losses") == 2:
             efficiency = table(index, torque + drag)
             blend = math.copysign(1., torque) * math.tanh(4 * speed / params["velocityThreshold"])
         else:
