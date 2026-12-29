@@ -1,5 +1,10 @@
+import os
 from pathlib import Path
 import sys
+
+if __name__ == "__main__":
+    # Even importing simulation settings can load NumPy and start OpenBLAS.
+    os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 
 PROJECT = Path(__file__).resolve().parent
 {% if root is not none %}

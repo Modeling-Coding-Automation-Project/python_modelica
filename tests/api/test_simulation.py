@@ -1,6 +1,7 @@
 """Exercise Python execution through the same project endpoint as the editor."""
 
 from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 from time import monotonic, sleep
 
@@ -40,6 +41,25 @@ def test_run_grounded_project(project):
         for key, value in {"GND1_v": 0, "GND2_v": 0, "GND1_i": -0.12,
                            "GND2_i": 0.12, "R1_i": 0.12, "R1_v": 12}.items():
             np.testing.assert_allclose(result[key], value)
+
+
+@pytest.mark.parametrize("threads", [None, "3"])
+def test_existing_runner_inherits_openblas_default_only_in_child(project, monkeypatch, threads):
+    client, folder, body = project
+    if threads is None:
+        monkeypatch.delenv("OPENBLAS_NUM_THREADS", raising=False)
+    else:
+        monkeypatch.setenv("OPENBLAS_NUM_THREADS", threads)
+    # Simulate a project saved before run.py provided a default of its own.
+    (folder / "run.py").write_text(
+        "import os, numpy as np\n"
+        f"np.savez(os.environ[{progress.RESULT_ENV!r}], time=[0.], threads=int(os.environ['OPENBLAS_NUM_THREADS']))\n"
+    )
+    response = client.post("/api/projects/run", json=body)
+    assert response.status_code == 200
+    with np.load(folder / response.json["result"]) as data:
+        assert data["threads"] == int(threads or "1")
+    assert os.environ.get("OPENBLAS_NUM_THREADS") == threads
 
 
 def test_progress_is_scoped_to_running_project_and_removed_on_failure(project, monkeypatch):

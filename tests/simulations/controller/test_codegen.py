@@ -87,6 +87,24 @@ def test_replacing_generated_json_controller_code_preserves_helpers(tmp_path):
         assert b"\n" not in path.read_bytes().replace(b"\r\n", b"")
 
 
+def test_example_with_identical_local_correction_updates_controller_marker(tmp_path):
+    store = projects.ProjectStore(tmp_path)
+    diagram = circuit(V1={"write": ["v"]})
+    diagram["controller_code"] = "V1_v = 3"
+    saved = store.create("", "demo", diagram)
+    path = tmp_path / "demo/controller.py"
+    edited = path.read_bytes().replace(b"V1_v = 3", b"V1_v = 4")
+    path.write_bytes(edited)
+
+    diagram["controller_code"] = "V1_v = 4"
+    saved = store.save("demo", diagram, saved["revision"])
+    assert controller(path).step(0) == ({}, 4)
+    # A later example can now replace the unedited, synchronized block.
+    diagram["controller_code"] = "V1_v = 5"
+    store.save("demo", diagram, saved["revision"])
+    assert controller(path).step(0) == ({}, 5)
+
+
 def test_json_controller_code_conflict_protects_local_edits_and_allows_save_as(tmp_path):
     store = projects.ProjectStore(tmp_path)
     diagram = circuit(V1={"write": ["v"]})

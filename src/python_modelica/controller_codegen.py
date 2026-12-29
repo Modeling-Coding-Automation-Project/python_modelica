@@ -41,6 +41,10 @@ def _replace_processing(lines, start, stop, indent, cr, processing):
     block = [line.removesuffix(cr).removeprefix(indent) for line in lines[start:stop]]
     if len(block) < 3 or block[-1] != _END:
         raise ValueError(tr("server.controllerConflict"))
+    if block[0].startswith(_START + _TAG) and block[1:] == processing[1:]:
+        # The incoming example already contains the local edit. Only refresh its marker.
+        lines[start] = indent + processing[0] + cr
+        return
     expected = _START + _TAG + _digest("\n".join(block[1:-1]))
     if block != _processing(None) and block[0] != expected:
         raise ValueError(tr("server.controllerConflict"))

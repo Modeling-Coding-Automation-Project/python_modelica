@@ -435,9 +435,10 @@ class ProjectStore:
         with self._lock:
             if active.cancelled:
                 return {"cancelled": True}
+            # Older project scripts can import NumPy before setting a BLAS default.
             process = active.process = subprocess.Popen(
                 [sys.executable, "-I", "-B", "-X", "utf8", _RUNNER], cwd=folder,
-                env={**os.environ, PROGRESS_ENV: str(active.progress.path),
+                env={"OPENBLAS_NUM_THREADS": "1", **os.environ, PROGRESS_ENV: str(active.progress.path),
                      RESULT_ENV: str(staged), "PYTHON_MODELICA_LANG": language()},
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,

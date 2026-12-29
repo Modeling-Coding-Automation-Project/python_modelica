@@ -8,7 +8,6 @@ from numpy.testing import assert_allclose
 from src.python_modelica import ProjectStore
 from src.python_modelica.app import _load_example
 from src.python_modelica.blocks.electrical import physical_blocks
-from src.python_modelica.simulations.runner import run
 
 
 def _attachment(v, body, joint):
@@ -34,13 +33,16 @@ def test_hybrid_car_skidpad(tmp_path):
         assert parts[f"{corner}.Road"]["type"] == "MagicFormulaTire3D"
         assert parts[f"{corner}.Brake"]["type"] == "HydraulicDiscBrake"
         assert parts[f"Suspension_{corner}.Strut"]["type"] == "Prismatic"
-    assert [name for name, part in parts.items() if part["type"] == "Differential"] == ["Rear"]
+    assert [name for name, part in parts.items() if part["type"] == "Differential"] == ["Rear_def"]
     assert {name for name, part in parts.items() if part["type"] == "FrictionClutch"} == {"CL1", "CL2"}
     assert [name for name, part in parts.items() if part["type"] == "AngularVelocitySource"] == ["Steering.Driver"]
 
-    ProjectStore(tmp_path).create("", "skidpad", diagram)
-    result = run(tmp_path / "skidpad")
-    t, v = result.time, result.variables
+    store = ProjectStore(tmp_path)
+    project = store.create("", "skidpad", diagram)
+    store.run(project["path"], project["revision"])
+    with np.load(tmp_path / "skidpad" / "result.npz") as result:
+        v = dict(result)
+    t = v.pop("time")
     assert_allclose(t[[0, -1]], [0., 28.])
     assert all(np.isfinite(series).all() for series in v.values())
 
@@ -62,8 +64,8 @@ def test_hybrid_car_skidpad(tmp_path):
     assert_allclose(v["CL1_S"], v["ElectricDrive.Motor_w"] - v["Engine_w"], atol=1e-7)
     assert_allclose(v["CL2_S"], v["Input_w"] - v["Drum_w"], atol=1e-7)
     assert_allclose(v["Gearbox_wB"], v["Input_w"], atol=1e-7)
-    assert_allclose(v["Gearbox_wF"], v["Rear_wD"], atol=1e-7)
-    assert_allclose(v["Rear_wD"], 1.6*(v["RL.Spindle_w"] + v["RR.Spindle_w"]), atol=1e-7)
+    assert_allclose(v["Gearbox_wF"], v["Rear_def_wD"], atol=1e-7)
+    assert_allclose(v["Rear_def_wD"], 1.6*(v["RL.Spindle_w"] + v["RR.Spindle_w"]), atol=1e-7)
     gears = v["controller_log:hybrid.gear"]
     assert gears[np.r_[True, np.diff(gears) != 0]].tolist() == [1, 2, 1]
     motor, pack = v["ElectricDrive.Motor_i"], v["ElectricDrive.Pack_i"]
