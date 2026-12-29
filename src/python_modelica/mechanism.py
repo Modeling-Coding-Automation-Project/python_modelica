@@ -273,14 +273,13 @@ def _playback(data, system, diagram, file, result, cache, *, binary=False, veloc
                              for s, v in zip(sources, loads, strict=True)]
 
 
-def _results(path, folder):
+def _playback_status(path, folder):
+    """Return the playable revision and distinguish an outdated run from a missing log."""
     try:
         _, info = _metadata(path, folder)
-        if not info["stale"]:
-            return info["revision"]
     except FileNotFoundError:
-        pass
-    return None
+        return None, False
+    return (None, True) if info["stale"] else (info["revision"], False)
 
 
 def _binary_response(payload, *, compressed=None):
@@ -311,7 +310,7 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
             try:
                 version = _diagram_version(folder)
                 if has_body(path, version):
-                    result = _results(path, folder)
+                    result, _ = _playback_status(path, folder)
                     updated = (folder / "result.npz").lstat().st_mtime_ns if result else max(version)[0]
                     entries.append((updated, path))
             except (OSError, ValueError):
@@ -370,16 +369,19 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
 
     def describe(path, folder):
         snapshot = store.load(path)
-        result = _results(path, folder)
+        result, stale = _playback_status(path, folder)
         names = sorted({b["mesh"] for b in mesh_blocks(snapshot["diagram"])})
         versions = tuple(mesh_version(mesh_file(folder, name))[1] for name in names)
-        signature = (path, snapshot["revision"], result, versions)
+        # A valid result already identifies the simulation inputs. Keep the
+        # current playback position and cached tracks on editor layout saves.
+        hidden = tuple(b["name"] for b in physical_blocks(snapshot["diagram"]) if not b.get("visible", True))
+        signature = (path, result or snapshot["revision"], stale, versions, hidden)
         token = hashlib.sha256(repr(signature).encode()).hexdigest()
-        return snapshot["diagram"], result, token
+        return snapshot["diagram"], result, stale, token
 
     @lru_cache(maxsize=2)
     def playback_rows(path, folder, revision, velocity):
-        diagram, result, token = describe(path, folder)
+        diagram, result, _, token = describe(path, folder)
         if not result or token != revision:
             return None, None
         data = _scene(path, token)
@@ -398,7 +400,7 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
         if not revision or offset is None or offset < 0:
             return "", 400
         result, rows = playback_rows(path, folder, revision, request.args.get("velocity") == "1")
-        if rows is None or result != _results(path, folder):
+        if rows is None or (result, False) != _playback_status(path, folder):
             return "", 409  # A save or another run invalidated this playback.
         count = max(1, CHUNK_SAMPLES // rows.shape[1])
         if offset >= len(rows) or offset % count:
@@ -417,11 +419,13 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
                 return "", 204
             return _scene("", "empty")
         folder = store._directory(path)
-        diagram, result, token = describe(path, folder)
+        diagram, result, stale, token = describe(path, folder)
         if token == revision:
             return "", 204
         data = _scene(path, token)
         data["camera"] = diagram.get("camera")
+        if stale:
+            data["stale"] = True
         system = _preview(data, diagram, project_meshes(diagram, folder))
         if result and data["bodies"]:
             if request.args.get("preview") == "1":
@@ -429,7 +433,7 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
                 return data
             _playback(data, system, diagram, folder / "result.npz", result, cache,
                       velocity=request.args.get("velocity") == "1")
-            if result != _results(path, folder):
+            if (result, False) != _playback_status(path, folder):
                 return "", 204  # A save or run raced this read. Retry at the next poll.
         return data
 

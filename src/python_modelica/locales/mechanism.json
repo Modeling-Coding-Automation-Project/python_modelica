@@ -85,6 +85,7 @@
   "mechanism.empty": {"ja": "表示するボディがありません", "en": "No bodies to display"},
   "mechanism.emptyHint": {"ja": "エディターでボディを配置して保存すると、ここに初期姿勢が表示されます。", "en": "Add a body in the editor and save the project to see its initial pose here."},
   "mechanism.noResults": {"ja": "実行後に動きを再生できます。", "en": "Run the simulation to enable playback."},
+  "mechanism.staleResults": {"ja": "計算後にモデルが更新されました。エディターで再実行すると再生できます。", "en": "The model was updated after the last run. Run it again in the editor to enable playback."},
   "mechanism.loadError": {"ja": "プロジェクトを取得できません。接続を再試行しています。", "en": "Unable to load the project. Retrying the connection."},
   "mechanism.meshError": {"ja": "3D 形状の読み込みを再試行しています。", "en": "Retrying the 3D model download."},
   "mechanism.playbackError": {"ja": "再生データの未取得部分を再読み込みしています。", "en": "Retrying missing playback data."},

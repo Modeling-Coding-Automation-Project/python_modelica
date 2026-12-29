@@ -345,7 +345,9 @@ function labels() {
   $('#empty-model').hidden = Boolean(draw && bodies.length);
   $('#empty-model h2').textContent = t(draw ? status : 'mechanism.graphicsError');
   $('#empty-model p').textContent = draw && scene.revision ? t('mechanism.emptyHint') : '';
-  $('#no-results').hidden = !bodies.length || Boolean(pendingPlayback || scene.time.length);
+  const hint = $('#no-results');
+  hint.hidden = !bodies.length || Boolean(pendingPlayback || scene.time.length);
+  hint.textContent = t(scene.stale ? 'mechanism.staleResults' : 'mechanism.noResults');
   project.options[0].text = t('mechanism.latest') + (!path && scene.path ? ' · ' + scene.path : '');
   setPlaying(playing);
 }

@@ -108,10 +108,25 @@ def _read_controller(folder: Path) -> str | None:
         raise ValueError(tr("server.controllerEncoding")) from error
 
 
-def _stage_diagram(stage: Path, raw: bytes, preserve_time: Path | None = None) -> None:
-    target = stage / _FILENAME
+def _simulation_inputs(diagram: dict) -> dict:
+    """Exclude editor geometry without dropping physical coordinates in parameters or initial values."""
+    inputs = {k: v for k, v in diagram.items() if k not in ("camera", "waveforms")}
+    blocks = []
+    for block in diagram["blocks"]:
+        part = {k: v for k, v in block.items()
+                if k not in ("x", "y", "rotation", "flipped", "width", "height", "visible")}
+        if "diagram" in part:
+            part["diagram"] = _simulation_inputs(part["diagram"])
+        blocks.append(part)
+    inputs["blocks"] = blocks
+    inputs["connections"] = [{k: v for k, v in wire.items() if k != "points"}
+                             for wire in diagram["connections"]]
+    return inputs
+
+
+def _stage_file(target: Path, raw: bytes, preserve_time: Path | None = None) -> None:
     target.write_bytes(raw)
-    target.chmod(0o600)
+    target.chmod(0o700 if target.name == _RUNNER else 0o600)
     if preserve_time is not None:
         # The result viewer uses the diagram timestamp to detect model edits.
         info = preserve_time.stat()
@@ -151,7 +166,7 @@ def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
         stage = Path(staging)
         previous = stage / "previous"
         previous.mkdir()
-        _stage_diagram(stage, _encode(root), folder / _FILENAME if view_only else None)
+        _stage_file(stage / _FILENAME, _encode(root), folder / _FILENAME if view_only else None)
         files = {Path(name): source.encode("utf-8") for name, source in generated.items()}
         for name, definition in definitions.items():
             target = library_path(folder, name)
@@ -171,8 +186,9 @@ def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
         for relative, content in files.items():
             temporary = pending / relative
             temporary.parent.mkdir(parents=True, exist_ok=True)
-            temporary.write_bytes(content)
-            temporary.chmod(0o700 if relative == Path(_RUNNER) else 0o600)
+            # Result freshness includes every referenced library, not just the root.
+            preserve = view_only and relative.name == _FILENAME
+            _stage_file(temporary, content, folder / relative if preserve else None)
             if (folder / relative).exists():
                 (previous / relative).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(folder / relative, previous / relative, follow_symlinks=False)
@@ -325,8 +341,9 @@ class ProjectStore:
         with self._lock:
             previous = self._check_revision(folder, revision)
             diagram = {**diagram, **_view_settings(camera, waveforms, previous, example_navball)}
-            has_views = "camera" in diagram or "waveforms" in diagram
-            view_only = has_views and _snapshot(path, diagram)["revision"] == revision
+            # Keep layout edits in the editor revision for conflict detection.
+            # Compare packed graphs so repeated library instances use file-local IDs.
+            view_only = split_diagram(_simulation_inputs(previous)) == split_diagram(_simulation_inputs(diagram))
             _write(folder, diagram, view_only=view_only)
             return _snapshot(path, diagram)
 
@@ -350,7 +367,7 @@ class ProjectStore:
             raw = _encode({**root, **views})
             with TemporaryDirectory(dir=folder) as staging:
                 stage = Path(staging)
-                _stage_diagram(stage, raw, folder / _FILENAME)
+                _stage_file(stage / _FILENAME, raw, folder / _FILENAME)
                 os.replace(stage / _FILENAME, folder / _FILENAME)
 
     def _check_revision(self, folder: Path, revision: str) -> dict:

@@ -19,7 +19,7 @@ from ..editor import EditorBridge, event_response
 from ..i18n import tr
 from ..libraries import library_files
 from ..meshes import mesh_blocks, mesh_file
-from ..projects import ProjectStore, RevisionConflict, _load, save_view
+from ..projects import ProjectStore, RevisionConflict, _load, _simulation_inputs, _snapshot, save_view
 from ..validation import validate_waveforms
 from . import controller_log
 from .phasors import instantaneous, polar
@@ -45,10 +45,10 @@ def _diagram_version(folder):
 
 @lru_cache(maxsize=256)
 def _model_info(folder, file_version):
-    # A view-only save replaces diagram.json but leaves signal data valid.
-    # Recompute the model revision only when the file itself changes.
-    saved = _load(folder, "")
-    return saved["revision"], tuple(sorted({b["mesh"] for b in mesh_blocks(saved["diagram"])}))
+    # Moving an icon changes the editor revision but not the recorded signals.
+    diagram = _load(folder, "")["diagram"]
+    model = _snapshot("", _simulation_inputs(diagram))["revision"]
+    return model, tuple(sorted({b["mesh"] for b in mesh_blocks(diagram)}))
 
 
 def _metadata(path, folder):
