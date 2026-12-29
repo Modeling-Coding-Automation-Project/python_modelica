@@ -91,12 +91,28 @@ def check_lap(folder):
             assert signals[wheel + ".Road_fz"].min() > 0
             assert np.ptp(signals[wheel + ".Strut_s"]) > .03
 
-        speed = np.hypot(signals["Chassis_vx"], signals["Chassis_vy"])
+        vx, vy, vz = (signals["Chassis_v" + axis] for axis in "xyz")
+        speed = np.hypot(vx, vy)
         target = signals["controller_log:driver.target"]
         assert_allclose(speed[[0, -1]], 0, atol=.1)
-        assert 30 < speed.max() < 33
-        assert np.percentile(abs(speed - target), 99) < .5
-        assert abs(signals["controller_log:driver.lateralAcceleration"]).max() < 6
+        assert t[-1] < 810
+        assert speed.max() > 50
+        assert np.sqrt(np.mean((speed - target)**2)) < .35
+        assert np.percentile(abs(speed - target), 99) < 1.5
+
+        # Check every integration step, independently of the slower driver log.
+        dt = np.diff(t)
+        qw, qx, qy, qz = (signals["Chassis_q" + axis][1:] for axis in "wxyz")
+        yaw = np.arctan2(2*(qw*qz + qx*qy), 1 - 2*(qy*qy + qz*qz))
+        ax, ay = np.diff(vx)/dt, np.diff(vy)/dt
+        longitudinal = ax*np.cos(yaw) + ay*np.sin(yaw)
+        lateral = ay*np.cos(yaw) - ax*np.sin(yaw)
+        g = 9.80665
+        assert -.8*g <= longitudinal.min() < -.7*g
+        assert .35*g < longitudinal.max() <= .8*g
+        assert np.max(np.abs(np.diff(np.hypot(speed, vz))/dt)) <= .8*g
+        assert .65*g < np.max(np.abs(lateral)) <= .8*g
+        assert np.max(np.abs(signals["controller_log:driver.longitudinalAcceleration"])) <= .8*g
         turn = signals["FL.Steer_phi"]
         assert turn.min() < -.08 and turn.max() > .08
         assert speed[abs(turn) > .08].mean() < 15
@@ -104,6 +120,8 @@ def check_lap(folder):
         # Verify regeneration at the battery, not only the brake demand.
         motor = signals["ElectricDrive.Motor_i"]
         pack = signals["ElectricDrive.Pack_i"]
+        assert signals["Engine_P"].max() > 140000
+        assert 60000 < np.max(abs(signals["ElectricDrive.Chopper_v2"] * motor)) <= 64000
         assert np.any((signals["Engine_P"] > 10000) & (motor > 10) & (pack < 0))
         regen = (signals["controller_log:hybrid.regenerative"] > 0) & (motor < -10) & (pack > 0)
         assert np.trapezoid(regen.astype(float), t) > 60

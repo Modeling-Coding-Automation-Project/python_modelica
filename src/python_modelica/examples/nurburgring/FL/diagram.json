@@ -130,7 +130,7 @@
       "y": 0,
       "rotation": 270,
       "parameters": {
-        "A_piston": 0.0022,
+        "A_piston": 0.0028,
         "mu": 0.4,
         "staticFrictionRatio": 1,
         "effectiveRadius": 0.13,
