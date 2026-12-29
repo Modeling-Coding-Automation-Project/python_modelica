@@ -44,6 +44,11 @@ def test_nurburgring_vehicle():
     assert road["type"] == "Body"
     assert road["pins"]["frame_a"] == parts["World"]["pins"]["frame_b"]
     assert sum(p["type"] == "Body" for p in parts.values()) == 6
+    gearbox = parts["Gearbox"]
+    assert gearbox["type"] == "VariableRatioTransmission"
+    assert gearbox["pins"]["p"] == parts["Engine"]["pins"]["F"] == parts["ElectricDrive.Motor"]["pins"]["flange"]
+    assert gearbox["pins"]["n"] == parts["Rear_def"]["pins"]["D"]
+    assert gearbox["pins"]["p"] != gearbox["pins"]["n"]
     for name in ("FL", "FR", "RL", "RR"):
         tire = parts[name + ".Road"]
         assert tire["type"] == "MagicFormulaTire3D"
@@ -88,7 +93,12 @@ def check_lap(folder):
             distance = np.minimum(distance, np.linalg.norm(residual, axis=1))
         assert distance.max() < 1.25
         for wheel in ("FL", "FR", "RL", "RR"):
-            assert signals[wheel + ".Road_fz"].min() > 0
+            # This tire develops force at nonzero slip. Keep all four wheels
+            # below the combined force limit (D = Dy = 1), even during shifts.
+            fx, fy, fz, slip = (signals[wheel + ".Road_" + key] for key in ("fx", "fy", "fz", "slip"))
+            assert fz.min() > 0
+            assert np.max(np.hypot(fx, fy) / fz) < 1 - 1e-6
+            assert np.max(np.abs(slip)) < .15
             assert np.ptp(signals[wheel + ".Strut_s"]) > .03
 
         vx, vy, vz = (signals["Chassis_v" + axis] for axis in "xyz")
@@ -96,7 +106,7 @@ def check_lap(folder):
         target = signals["controller_log:driver.target"]
         assert_allclose(speed[[0, -1]], 0, atol=.1)
         assert t[-1] < 810
-        assert speed.max() > 50
+        assert speed.max() > 60
         assert np.sqrt(np.mean((speed - target)**2)) < .35
         assert np.percentile(abs(speed - target), 99) < 1.5
 
@@ -116,6 +126,21 @@ def check_lap(folder):
         turn = signals["FL.Steer_phi"]
         assert turn.min() < -.08 and turn.max() > .08
         assert speed[abs(turn) > .08].mean() < 15
+
+        # All six ratios must engage on the physical shaft, with no skipped gears.
+        gear = signals["controller_log:hybrid.gear"]
+        ratio = signals["Gearbox_ratio"]
+        assert_allclose(signals["Gearbox_wB"], signals["Engine_w"], atol=1e-7)
+        assert_allclose(signals["Gearbox_wF"], signals["Rear_def_wD"], atol=1e-7)
+        assert gear[0] == gear[-1] == 1
+        assert np.max(np.abs(np.diff(gear))) == 1
+        assert np.max(np.abs(np.diff(ratio))) < .03
+        for index, reduction in enumerate((2.45, 1.84, 1.43, 1.15, .94, .78), 1):
+            engaged = (gear == index) & np.isclose(ratio, reduction) & (speed > 5)
+            assert t[engaged].size > 100
+            assert_allclose(signals["Gearbox_wB"][engaged], reduction * signals["Gearbox_wF"][engaged],
+                            rtol=.03, atol=5)
+        assert np.max(signals["controller_log:hybrid.driveForce"]) > 8000
 
         # Verify regeneration at the battery, not only the brake demand.
         motor = signals["ElectricDrive.Motor_i"]
