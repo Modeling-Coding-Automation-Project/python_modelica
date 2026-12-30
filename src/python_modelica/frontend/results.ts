@@ -122,6 +122,7 @@ export interface WaveformSettings {
   phasors: boolean;
   sheets: {
     index: number;
+    name?: string;
     layout: Arrangement;
     x: string;
     selected: { key: string; traces: (Style & { key: string })[] }[];

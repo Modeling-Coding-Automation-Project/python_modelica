@@ -552,7 +552,10 @@ def test_waveform_settings_leave_model_and_logs_current(client, tmp_path):
 
     trace = dict(key="R1_i", label="電流", color="#cc2244", dash="dot", marker="circle")
     selected = [dict(key="R1_i", traces=[trace])]
-    settings = dict(phasors=False, active=3, sheets=[dict(index=3, x="time", layout="stack", selected=selected)])
+    settings = dict(phasors=False, active=3, sheets=[
+        dict(index=1, x="time", layout="individual", selected=[]),
+        dict(index=3, name="負荷電流 [A]", x="time", layout="stack", selected=selected),
+    ])
     response = client.put("/api/results/waveforms", json=dict(path="views", waveforms=settings))
     assert response.status_code == 204
     assert store.load("views") == {**saved, "diagram": dict(saved["diagram"], waveforms=settings)}
@@ -582,6 +585,8 @@ def test_invalid_waveform_settings_do_not_change_file(client, tmp_path):
     invalid = [None, [], dict(settings, active=2), dict(settings, phasors=1), dict(settings, sheets=[]),
                dict(settings, sheets=[sheet, sheet]), dict(settings, extra=[])]
     for change in (dict(index=True), dict(layout="unknown"), dict(x=None), dict(selected=[signal, signal]),
+                   dict(name=None), dict(name=1), dict(name=""), dict(name="　 "), dict(name="A\nB"),
+                   dict(name="A\r"), dict(name="A", unknown=True),
                    dict(selected=[dict(signal, traces=[])]), dict(selected=[dict(signal, traces=[trace, trace])])):
         invalid.append(dict(settings, sheets=[dict(sheet, **change)]))
     for change in (dict(key=[]), dict(color=True), dict(color=8), dict(color="red"), dict(dash="none"),

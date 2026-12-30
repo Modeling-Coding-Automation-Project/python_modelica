@@ -81,6 +81,7 @@
 | `active` | 最後に開いたページの `index` |
 | `phasors` | フェーザ表示を選んだときに `true` |
 | `sheets` | ページを表示順に並べた配列。各ページに一意の正整数 `index` を設定 |
+| `sheets[].name` | 変更したタブ名（任意）。空白だけの名前や改行は使えません。省略すると「グラフ 1」など、`index` に応じた既定の名前を表示します。 |
 | `sheets[].layout` | `individual` は変数ごと、`stack` と `side` は物理量ごとの上下と左右、`overlay` はドメインごとの重ね合わせ |
 | `sheets[].x` | 時間軸の `time` または横軸に使う結果の列名 |
 | `sheets[].selected` | 選択順に並べた変数の配列。各要素に変数名 `key` と波形の配列 `traces` を記録 |

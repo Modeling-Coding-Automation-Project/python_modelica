@@ -17,6 +17,7 @@ import {
 interface EditorResult { path: string | null; result: string | null; dirty: boolean; running: boolean }
 interface Sheet {
   index: number;
+  name?: string;
   selected: Map<string, Map<string, Style>>; // signal -> scalar column -> style
   layout: Arrangement;
   x: string;
@@ -69,8 +70,8 @@ function newSheet(index: number): Sheet {
 
 function restore(settings?: WaveformSettings | null) {
   if (!settings?.sheets.length) return { sheets: [newSheet(1)], active: 1, phasors: true };
-  const sheets = settings.sheets.map(({ index, layout, x, selected }) => ({
-    index, layout, x,
+  const sheets = settings.sheets.map(({ selected, ...page }) => ({
+    ...page,
     selected: new Map(selected.map(({ key, traces }) => [
       key, new Map(traces.map(({ key, ...style }) => [key, style])),
     ])),
@@ -80,11 +81,12 @@ function restore(settings?: WaveformSettings | null) {
 
 function snapshot(): WaveformSettings | null {
   if (!result || !path) return null;
+  $('#tabs').querySelector('input')?.blur();
   const { sheets, active } = pages.get(path)!;
   return {
     active, phasors: !!phasors,
-    sheets: sheets.map(({ index, layout, x, selected }) => ({
-      index, layout, x,
+    sheets: sheets.map(({ selected, ...page }) => ({
+      ...page,
       selected: Array.from(selected, ([key, styles]) => ({
         key, traces: Array.from(styles, ([key, style]) => ({ key, ...style })),
       })),
@@ -505,11 +507,46 @@ async function updatePlot(version: number) {
   ready(result.info);
 }
 
-function activate(next: Sheet) {
+function activate(next: Sheet, button?: HTMLButtonElement) {
   sheet = next;
   pages.get(path)!.active = next.index;
-  renderTabs();
+  if (button) {
+    // Keep the clicked button in place for the second click and keyboard focus.
+    $('#tabs').querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed', 'false');
+    button.setAttribute('aria-pressed', 'true');
+    button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  } else renderTabs();
   plot();
+}
+
+function renameSheet(page: Sheet, open: HTMLButtonElement) {
+  if (page !== sheet) activate(page, open);
+  const input = document.createElement('input');
+  input.setAttribute('aria-label', t('viewer.sheetName'));
+  input.value = open.textContent!;
+  let cancelled = false;
+  input.onkeydown = event => {
+    if (event.isComposing || (event.key !== 'Enter' && event.key !== 'Escape')) return;
+    event.preventDefault();
+    cancelled = event.key === 'Escape';
+    input.blur();
+    open.focus();
+  };
+  input.onblur = () => {
+    if (!cancelled) {
+      const name = input.value.replace(/[\p{Cc}\p{Zl}\p{Zp}]/gu, ' ').trim();
+      const fallback = t('viewer.sheet', { index: page.index });
+      if (name && name !== fallback) page.name = name;
+      else delete page.name;
+      open.textContent = page.name ?? fallback;
+      const close = input.nextElementSibling;
+      if (close instanceof HTMLButtonElement) close.title = t('viewer.closeSheet', { title: open.textContent });
+    }
+    input.replaceWith(open);
+  };
+  open.replaceWith(input);
+  input.focus();
+  input.select();
 }
 
 function renderTabs() {
@@ -520,10 +557,20 @@ function renderTabs() {
     const tab = document.createElement('div');
     tab.className = 'tab';
     const open = document.createElement('button');
-    const title = t('viewer.sheet', { index: page.index });
+    const title = page.name ?? t('viewer.sheet', { index: page.index });
     open.textContent = title;
     open.setAttribute('aria-pressed', String(page === sheet));
-    open.onclick = () => activate(page);
+    open.setAttribute('aria-keyshortcuts', 'F2');
+    open.onclick = () => {
+      open.focus();
+      if (page !== sheet) activate(page, open);
+    };
+    open.ondblclick = () => renameSheet(page, open);
+    open.onkeydown = event => {
+      if (event.key !== 'F2' || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+      event.preventDefault();
+      renameSheet(page, open);
+    };
     tab.append(open);
     if (sheets.length > 1) {
       const close = document.createElement('button');

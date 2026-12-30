@@ -189,10 +189,13 @@ summary:focus-visible, #quantity input:focus-visible, .signal input:focus-visibl
   background: var(--surface); border: 1px solid light-dark(#ced8e9, var(--edge)); border-radius: 4px; font-size: 12px; color: light-dark(#41516b, var(--control)) }
 .sheets { background: var(--surface); border-top: 1px solid var(--line); height: 43px; padding: 0 12px; gap: 8px }
 #tabs { max-width: calc(100% - 40px); overflow-x: auto; scrollbar-width: thin; gap: 4px }
-.tab { height: 42px; padding: 0 5px; border-bottom: 2px solid transparent; gap: 2px; color: var(--muted) }
-.tab:has([aria-pressed=true]) { color: var(--blue); border-color: var(--blue); font-weight: 600 }
-.tab button:first-child { padding: 6px 11px; font-size: 13px }
-.tab button + button { width: 21px; height: 21px }
+.tab { flex: none; height: 42px; padding: 0 5px; border-bottom: 2px solid transparent; gap: 2px; color: var(--muted) }
+.tab:has([aria-pressed=true], input) { color: var(--blue); border-color: var(--blue); font-weight: 600 }
+.tab > :first-child { min-width: 5em; max-width: 16rem; font-size: 13px }
+.tab button:first-child { display: block; overflow: hidden; text-overflow: ellipsis; padding: 6px 11px }
+.tab input { field-sizing: content; width: auto; padding: 5px 10px;
+  border: 1px solid var(--blue); border-radius: 5px; color: var(--ink); background: var(--surface) }
+.tab button:nth-child(2) { width: 21px; height: 21px }
 .tab .icon { width: 13px; height: 13px }
 #new-sheet:disabled { color: var(--light) }
 #readout { border-top: 1px solid var(--line); background: var(--surface); padding: 7px 18px 9px; font-size: 12px }
