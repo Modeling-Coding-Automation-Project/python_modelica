@@ -37,6 +37,22 @@ class _RotationalFlange:
 {% if not sign %}
 _q{{ node }} = sp.Function("motion{{ node }}", real=True)(t)
 _vel{{ node }} = sp.Function("speed{{ node }}", real=True)(t)
+{% elif part and part.gear_relation is defined %}
+{# The same linear transformation applies to positions and speeds. #}
+_q{{ node }} = {{ q }} {{ op }} (sp.S.Zero
+{% for source, gain in part.gear_relation %}
+    + sp.Rational({{ gain.p }}, {{ gain.q }}) * sp.Function("{{ source.name }}_{{ source.position }}", real=True)(t)
+{% endfor %}
+)
+_vel{{ node }} = {{ u }} {{ op }} (sp.S.Zero
+{% for source, gain in part.gear_relation %}
+{% if source.type.endswith("VelocitySource") %}
+    + sp.Rational({{ gain.p }}, {{ gain.q }}) * sp.Symbol("{{ source.name }}_{{ source.speed }}0", real=True)
+{% else %}
+    + sp.Rational({{ gain.p }}, {{ gain.q }}) * sp.Function("{{ source.name }}_{{ source.speed }}", real=True)(t)
+{% endif %}
+{% endfor %}
+)
 {% elif part %}
 _q{{ node }} = {{ q }} {{ op }} sp.Function("{{ part.name }}_{{ part.position }}", real=True)(t)
 {% if part.type.endswith("VelocitySource") %}

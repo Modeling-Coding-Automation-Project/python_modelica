@@ -20,5 +20,18 @@
     {"id":"w6", "from":{"block":"contact", "pin":"n"}, "to":{"block":"cooling", "pin":"p"}},
     {"id":"w7", "from":{"block":"cooling", "pin":"n"}, "to":{"block":"ambient", "pin":"p"}},
     {"id":"w8", "from":{"block":"ambient", "pin":"n"}, "to":{"block":"ref", "pin":"p"}}
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "温度上昇と熱収支", "layout": "stack", "x": "time", "selected": [
+        {"key": "Mass1_T", "traces": [{"key": "Mass1_T", "label": "ヒートシンク", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Rheat1_T", "traces": [{"key": "Rheat1_T", "label": "発熱部", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Tsrc1_T", "traces": [{"key": "Tsrc1_T", "label": "周囲", "color": 1, "dash": "dash", "marker": ""}]},
+        {"key": "Mass1_Q_flow", "traces": [{"key": "Mass1_Q_flow", "label": "ヒートシンクへの蓄熱", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Rheat1_Q_flow", "traces": [{"key": "Rheat1_Q_flow", "label": "抵抗の発熱", "color": 2, "dash": "dash", "marker": ""}]},
+        {"key": "Rth2_Q_flow", "traces": [{"key": "Rth2_Q_flow", "label": "周囲への放熱", "color": 1, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

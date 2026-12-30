@@ -160,10 +160,10 @@
       <div id="toast" role="status" hidden></div>
     </div>
     <section class="transport" {{ attr('aria-label', 'mechanism.play') }}>
-      <button id="play" class="primary" {{ tip('mechanism.play') }} disabled>
+      <button id="play" class="primary" {{ tip('mechanism.play') }} aria-keyshortcuts="Space" disabled>
         <i data-icon="play"></i><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 4h5v16H5zm9 0h5v16h-5z"/></svg>
       </button>
-      <button id="stop" {{ tip('mechanism.stop') }} disabled>
+      <button id="stop" {{ tip('mechanism.stop') }} aria-keyshortcuts="B" disabled>
         <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>
       </button>
       <output id="time" for="seek">0.000 s</output>
@@ -178,7 +178,7 @@
   </main>
   <footer>
     <span id="status" role="status"><b></b><span>{{ tr('ui.loading') }}</span></span>
-    <span id="no-results" hidden>{{ label('mechanism.noResults') }}</span>
+    <span id="no-results" hidden></span>
     <span class="hint" id="navigation-hint">{{ label('mechanism.hint') }}</span>
     <span class="hint" id="follow-hint" hidden>{{ label('mechanism.followHint') }}</span>
   </footer>
@@ -196,10 +196,19 @@
           </label>
           {% endfor %}
         </div>
-        <div id="video-summary"><output id="video-length" for="video-start video-end video-speed"></output><span id="video-format"></span></div>
-        <label>{{ label('mechanism.videoName') }}
-          <span class="input"><input id="video-name" required maxlength="200" autocomplete="off"><span id="video-suffix">.mp4</span></span>
-        </label>
+        <div id="video-summary"><output id="video-length" for="video-start video-end video-speed"></output><span id="video-resolution"></span></div>
+        <div class="video-file">
+          <label>{{ label('mechanism.videoFormat') }}
+            <select id="video-format" aria-describedby="video-format-hint">
+              <option value="mp4">MP4 (H.264)</option>
+              <option value="avi">AVI (Motion JPEG)</option>
+            </select>
+          </label>
+          <label>{{ label('mechanism.videoName') }}
+            <span class="input"><input id="video-name" required maxlength="200" autocomplete="off"><span id="video-suffix">.mp4</span></span>
+          </label>
+          <p id="video-format-hint"></p>
+        </div>
         <div>
           {{ label('mechanism.videoDestination') }}
           <div class="video-path">
@@ -210,7 +219,7 @@
         </div>
       </fieldset>
       <div id="video-status" hidden>
-        <output id="video-message" aria-live="polite"></output>
+        <div><output id="video-message" aria-live="polite"></output><span id="video-encoder"></span></div>
         <progress id="video-progress"></progress>
       </div>
       <p id="video-error" role="alert" hidden></p>

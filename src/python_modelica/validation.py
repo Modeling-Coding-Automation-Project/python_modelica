@@ -68,11 +68,15 @@ def validate_waveforms(settings: object) -> dict:
         raise ValueError(tr("server.invalidWaveforms"))
     indices = set()
     for sheet in settings["sheets"]:
-        if (not isinstance(sheet, dict) or sheet.keys() != {"index", "layout", "x", "selected"}
+        if (not isinstance(sheet, dict) or sheet.keys() - {"name"} != {"index", "layout", "x", "selected"}
                 or type(sheet["index"]) is not int or not 1 <= sheet["index"] < 2**53
                 or sheet["index"] in indices or not isinstance(sheet["x"], str) or not sheet["x"]
                 or sheet["layout"] not in ("stack", "side", "individual", "overlay")):
             raise ValueError(tr("server.invalidWaveforms"))
+        if "name" in sheet:
+            name = sheet["name"]
+            if not isinstance(name, str) or not name.strip() or name.splitlines() != [name]:
+                raise ValueError(tr("server.invalidWaveforms"))
         indices.add(sheet["index"])
         for signal in _waveform_items(sheet["selected"], {"key", "traces"}):
             if not signal["traces"]:

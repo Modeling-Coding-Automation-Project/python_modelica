@@ -1,0 +1,342 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "id": "RL_Mount",
+      "name": "Mount",
+      "type": "Port",
+      "x": -150,
+      "y": -290,
+      "rotation": 180,
+      "parameters": {},
+      "domain": "multibody"
+    },
+    {
+      "id": "RL_Ground",
+      "name": "Ground",
+      "type": "Port",
+      "x": -100,
+      "y": 210,
+      "rotation": 270,
+      "parameters": {},
+      "domain": "multibody"
+    },
+    {
+      "id": "RL_Axle",
+      "name": "Axle",
+      "type": "Port",
+      "x": 880,
+      "y": 180,
+      "rotation": 0,
+      "parameters": {},
+      "domain": "rotational"
+    },
+    {
+      "id": "RL_Line",
+      "name": "Line",
+      "type": "Port",
+      "x": 880,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {},
+      "domain": "isothermalLiquid"
+    },
+    {
+      "name": "Strut",
+      "type": "Prismatic",
+      "x": 70,
+      "y": -290,
+      "rotation": 0,
+      "parameters": {
+        "nx": 0,
+        "ny": 0,
+        "nz": 1,
+        "offset_x": -1.412,
+        "offset_y": 0.7875,
+        "offset_z": 0.260014703125,
+        "k": 48000,
+        "d": 3900
+      },
+      "id": "RL_Strut",
+      "initial": {
+        "s": 0.07048529687499999
+      }
+    },
+    {
+      "id": "RL_Spindle",
+      "name": "Spindle",
+      "type": "RotationalMultibodyInterface",
+      "x": 200,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {
+        "nx": 0,
+        "ny": 1,
+        "nz": 0,
+        "timeConstant": 0,
+        "delaySteps": 0
+      }
+    },
+    {
+      "id": "RL_Brake",
+      "name": "Brake",
+      "type": "HydraulicDiscBrake",
+      "x": 510,
+      "y": 0,
+      "rotation": 270,
+      "parameters": {
+        "A_piston": 0.0012,
+        "mu": 0.4,
+        "staticFrictionRatio": 1,
+        "effectiveRadius": 0.13,
+        "wSmall": 2,
+        "V": 2e-05,
+        "wallCompliance": 0,
+        "timeConstant": 0,
+        "delaySteps": 0
+      }
+    },
+    {
+      "id": "RL_Support",
+      "name": "Support",
+      "type": "RotationalReference",
+      "x": 510,
+      "y": -280,
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "id": "RL_Road",
+      "name": "Road",
+      "type": "MagicFormulaTire3D",
+      "x": 60,
+      "y": 320,
+      "rotation": 0,
+      "parameters": {
+        "radius": 0.3305,
+        "groundZ": 0,
+        "k": 220000,
+        "c": 1800,
+        "B": 6.2,
+        "C": 1.65,
+        "D": 1,
+        "E": 0.97,
+        "By": 9,
+        "Cy": 1.4,
+        "Dy": 1,
+        "Ey": -0.5,
+        "vLow": 9,
+        "slipMin": -1.5,
+        "slipMax": 1.5,
+        "rollingResistance": 0.012,
+        "trail": 0.045
+      }
+    },
+    {
+      "id": "RL_Tire",
+      "name": "Tire",
+      "type": "Body",
+      "x": 420,
+      "y": 320,
+      "rotation": 0,
+      "parameters": {
+        "m": 45,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": 0,
+        "I_11": 1.65,
+        "I_22": 3.5,
+        "I_33": 1.65,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 3,
+        "lengthX": 0.6608903408050537,
+        "lengthY": 0.2370000183582306,
+        "lengthZ": 0.6610385477542877,
+        "red": 19,
+        "green": 24,
+        "blue": 30
+      },
+      "mesh": "./Nurburgring_3D_model/Exports/Wheel_RL.glb"
+    }
+  ],
+  "connections": [
+    {
+      "id": "RL_w1",
+      "to": {
+        "block": "RL_Strut",
+        "pin": "frame_a"
+      },
+      "from": {
+        "block": "RL_Mount",
+        "pin": "p"
+      }
+    },
+    {
+      "id": "RL_w2",
+      "to": {
+        "block": "RL_Spindle",
+        "pin": "frame_a"
+      },
+      "from": {
+        "block": "RL_Strut",
+        "pin": "frame_b"
+      },
+      "points": [
+        {
+          "x": 230,
+          "y": -210
+        }
+      ]
+    },
+    {
+      "id": "RL_w3",
+      "to": {
+        "block": "RL_Road",
+        "pin": "frame_a"
+      },
+      "from": {
+        "block": "RL_Ground",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": -100,
+          "y": 320
+        }
+      ]
+    },
+    {
+      "id": "RL_w4",
+      "to": {
+        "block": "RL_Road",
+        "pin": "frame_b"
+      },
+      "from": {
+        "block": "RL_Spindle",
+        "pin": "frame_b"
+      },
+      "points": [
+        {
+          "x": 230,
+          "y": 320
+        }
+      ]
+    },
+    {
+      "id": "RL_w5",
+      "to": {
+        "block": "RL_Tire",
+        "pin": "frame_a"
+      },
+      "from": {
+        "block": "RL_Spindle",
+        "pin": "frame_b"
+      },
+      "points": [
+        {
+          "x": 230,
+          "y": 320
+        }
+      ]
+    },
+    {
+      "id": "RL_BrakeLine5",
+      "from": {
+        "block": "RL_Brake",
+        "pin": "p"
+      },
+      "to": {
+        "block": "RL_Spindle",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 510,
+          "y": 180
+        },
+        {
+          "x": 170,
+          "y": 180
+        }
+      ]
+    },
+    {
+      "id": "RL_BrakeLine6",
+      "from": {
+        "block": "RL_Brake",
+        "pin": "n"
+      },
+      "to": {
+        "block": "RL_Spindle",
+        "pin": "n"
+      },
+      "points": [
+        {
+          "x": 510,
+          "y": -160
+        },
+        {
+          "x": 170,
+          "y": -160
+        }
+      ]
+    },
+    {
+      "id": "RL_BrakeLine7",
+      "from": {
+        "block": "RL_Brake",
+        "pin": "p"
+      },
+      "to": {
+        "block": "RL_Axle",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 510,
+          "y": 180
+        }
+      ]
+    },
+    {
+      "id": "RL_BrakeLine8",
+      "from": {
+        "block": "RL_Brake",
+        "pin": "n"
+      },
+      "to": {
+        "block": "RL_Support",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 510,
+          "y": -160
+        }
+      ]
+    },
+    {
+      "id": "RL_BrakeLine9",
+      "from": {
+        "block": "RL_Brake",
+        "pin": "A"
+      },
+      "to": {
+        "block": "RL_Line",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 730,
+          "y": 0
+        },
+        {
+          "x": 730,
+          "y": -130
+        }
+      ]
+    }
+  ]
+}

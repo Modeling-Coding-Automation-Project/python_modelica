@@ -1,0 +1,451 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "id": "FR_Mount",
+      "name": "Mount",
+      "type": "Port",
+      "x": -200,
+      "y": -800,
+      "rotation": 180,
+      "parameters": {},
+      "domain": "multibody"
+    },
+    {
+      "id": "FR_Ground",
+      "name": "Ground",
+      "type": "Port",
+      "x": -100,
+      "y": 210,
+      "rotation": 270,
+      "parameters": {},
+      "domain": "multibody"
+    },
+    {
+      "id": "FR_Axle",
+      "name": "Axle",
+      "type": "Port",
+      "x": 880,
+      "y": 180,
+      "rotation": 0,
+      "parameters": {},
+      "domain": "rotational"
+    },
+    {
+      "id": "FR_Line",
+      "name": "Line",
+      "type": "Port",
+      "x": 880,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {},
+      "domain": "isothermalLiquid"
+    },
+    {
+      "name": "Strut",
+      "type": "Prismatic",
+      "x": 20,
+      "y": -800,
+      "rotation": 0,
+      "parameters": {
+        "nx": 0,
+        "ny": 0,
+        "nz": 1,
+        "offset_x": 1.412,
+        "offset_y": -0.7875,
+        "offset_z": 0.260014703125,
+        "k": 48000,
+        "d": 3900
+      },
+      "id": "FR_Strut",
+      "initial": {
+        "s": 0.07048529687499999
+      }
+    },
+    {
+      "name": "Steer",
+      "type": "RotationalMultibodyInterface",
+      "x": 200,
+      "y": -400,
+      "rotation": 0,
+      "parameters": {
+        "nx": 0,
+        "ny": 0,
+        "nz": 1,
+        "timeConstant": 0,
+        "delaySteps": 0
+      },
+      "id": "FR_Steer",
+      "controller": {
+        "read": [
+          "phi"
+        ]
+      }
+    },
+    {
+      "name": "Driver",
+      "type": "AngularVelocitySource",
+      "x": 20,
+      "y": -400,
+      "rotation": 270,
+      "parameters": {
+        "w0": 0
+      },
+      "id": "FR_Driver",
+      "controller": {
+        "write": [
+          "w0"
+        ]
+      }
+    },
+    {
+      "name": "Base",
+      "type": "RotationalReference",
+      "x": 20,
+      "y": -660,
+      "rotation": 0,
+      "parameters": {},
+      "id": "FR_Base"
+    },
+    {
+      "id": "FR_Spindle",
+      "name": "Spindle",
+      "type": "RotationalMultibodyInterface",
+      "x": 200,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {
+        "nx": 0,
+        "ny": 1,
+        "nz": 0,
+        "timeConstant": 0,
+        "delaySteps": 0
+      }
+    },
+    {
+      "id": "FR_Brake",
+      "name": "Brake",
+      "type": "HydraulicDiscBrake",
+      "x": 510,
+      "y": 0,
+      "rotation": 270,
+      "parameters": {
+        "A_piston": 0.0028,
+        "mu": 0.4,
+        "staticFrictionRatio": 1,
+        "effectiveRadius": 0.13,
+        "wSmall": 2,
+        "V": 2e-05,
+        "wallCompliance": 0,
+        "timeConstant": 0,
+        "delaySteps": 0
+      }
+    },
+    {
+      "id": "FR_Support",
+      "name": "Support",
+      "type": "RotationalReference",
+      "x": 510,
+      "y": -290,
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "id": "FR_Road",
+      "name": "Road",
+      "type": "MagicFormulaTire3D",
+      "x": 60,
+      "y": 320,
+      "rotation": 0,
+      "parameters": {
+        "radius": 0.3305,
+        "groundZ": 0,
+        "k": 220000,
+        "c": 1800,
+        "B": 6.2,
+        "C": 1.65,
+        "D": 1,
+        "E": 0.97,
+        "By": 9,
+        "Cy": 1.4,
+        "Dy": 1,
+        "Ey": -0.5,
+        "vLow": 9,
+        "slipMin": -1.5,
+        "slipMax": 1.5,
+        "rollingResistance": 0.012,
+        "trail": 0.045
+      }
+    },
+    {
+      "id": "FR_Tire",
+      "name": "Tire",
+      "type": "Body",
+      "x": 420,
+      "y": 320,
+      "rotation": 0,
+      "parameters": {
+        "m": 45,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": 0,
+        "I_11": 1.65,
+        "I_22": 3.5,
+        "I_33": 1.65,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 3,
+        "lengthX": 0.6608903408050537,
+        "lengthY": 0.2370000183582306,
+        "lengthZ": 0.6610385477542877,
+        "red": 19,
+        "green": 24,
+        "blue": 30
+      },
+      "mesh": "./Nurburgring_3D_model/Exports/Wheel_FR.glb"
+    }
+  ],
+  "connections": [
+    {
+      "id": "FR_w1",
+      "to": {
+        "block": "FR_Strut",
+        "pin": "frame_a"
+      },
+      "from": {
+        "block": "FR_Mount",
+        "pin": "p"
+      }
+    },
+    {
+      "id": "FR_w2",
+      "to": {
+        "block": "FR_Steer",
+        "pin": "p"
+      },
+      "from": {
+        "block": "FR_Driver",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 20,
+          "y": -280
+        },
+        {
+          "x": 170,
+          "y": -280
+        }
+      ]
+    },
+    {
+      "id": "FR_w3",
+      "to": {
+        "block": "FR_Steer",
+        "pin": "n"
+      },
+      "from": {
+        "block": "FR_Driver",
+        "pin": "n"
+      },
+      "points": [
+        {
+          "x": 20,
+          "y": -520
+        },
+        {
+          "x": 170,
+          "y": -520
+        }
+      ]
+    },
+    {
+      "id": "FR_w4",
+      "to": {
+        "block": "FR_Driver",
+        "pin": "n"
+      },
+      "from": {
+        "block": "FR_Base",
+        "pin": "p"
+      }
+    },
+    {
+      "id": "FR_w5",
+      "to": {
+        "block": "FR_Steer",
+        "pin": "frame_a"
+      },
+      "from": {
+        "block": "FR_Strut",
+        "pin": "frame_b"
+      },
+      "points": [
+        {
+          "x": 230,
+          "y": -540
+        }
+      ]
+    },
+    {
+      "id": "FR_w7",
+      "to": {
+        "block": "FR_Road",
+        "pin": "frame_a"
+      },
+      "from": {
+        "block": "FR_Ground",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": -100,
+          "y": 320
+        }
+      ]
+    },
+    {
+      "id": "FR_w8",
+      "to": {
+        "block": "FR_Road",
+        "pin": "frame_b"
+      },
+      "from": {
+        "block": "FR_Spindle",
+        "pin": "frame_b"
+      },
+      "points": [
+        {
+          "x": 230,
+          "y": 320
+        }
+      ]
+    },
+    {
+      "id": "FR_w9",
+      "to": {
+        "block": "FR_Tire",
+        "pin": "frame_a"
+      },
+      "from": {
+        "block": "FR_Spindle",
+        "pin": "frame_b"
+      },
+      "points": [
+        {
+          "x": 230,
+          "y": 320
+        }
+      ]
+    },
+    {
+      "id": "FR_BrakeLine5",
+      "from": {
+        "block": "FR_Brake",
+        "pin": "p"
+      },
+      "to": {
+        "block": "FR_Spindle",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 510,
+          "y": 180
+        },
+        {
+          "x": 170,
+          "y": 180
+        }
+      ]
+    },
+    {
+      "id": "FR_BrakeLine6",
+      "from": {
+        "block": "FR_Brake",
+        "pin": "n"
+      },
+      "to": {
+        "block": "FR_Spindle",
+        "pin": "n"
+      },
+      "points": [
+        {
+          "x": 510,
+          "y": -160
+        },
+        {
+          "x": 170,
+          "y": -160
+        }
+      ]
+    },
+    {
+      "id": "FR_BrakeLine7",
+      "from": {
+        "block": "FR_Brake",
+        "pin": "p"
+      },
+      "to": {
+        "block": "FR_Axle",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 510,
+          "y": 180
+        }
+      ]
+    },
+    {
+      "id": "FR_BrakeLine8",
+      "from": {
+        "block": "FR_Brake",
+        "pin": "n"
+      },
+      "to": {
+        "block": "FR_Support",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 510,
+          "y": -160
+        }
+      ]
+    },
+    {
+      "id": "FR_BrakeLine9",
+      "from": {
+        "block": "FR_Brake",
+        "pin": "A"
+      },
+      "to": {
+        "block": "FR_Line",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 730,
+          "y": 0
+        },
+        {
+          "x": 730,
+          "y": -130
+        }
+      ]
+    },
+    {
+      "id": "8790b304-89a1248a-ced28de5",
+      "from": {
+        "block": "FR_Spindle",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "FR_Steer",
+        "pin": "frame_b"
+      }
+    }
+  ]
+}

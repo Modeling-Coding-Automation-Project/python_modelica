@@ -22,7 +22,7 @@ def test_boost_pi_responds_to_voltage_and_accumulates_error(tmp_path):
 
     def commands(voltage):
         pi = controller()
-        return np.array([pi.step(index * 50e-6, R1_v=voltage) for index in range(2000)])
+        return np.array([pi.step(index * 50e-6, R1_v=voltage)[1] for index in range(2000)])
 
     # The PI controller outputs a continuous command. Only the source generates pulses.
     below = commands(10)

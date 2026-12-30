@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.002, "controller_time_step": 0.002, "end_time": 6.0, "solver": "rk4", "isothermal_liquid": {"fluid": "HydraulicOil", "temperature": 293.15, "air_fraction": 0}},
+  "controller_code": "from math import exp\n\n# ストール試験の後、出力軸のブレーキを解放する。\nBrake_tK = 300.0 if time < 0.5 else 0.0\n\n# 羽根間の旋回流が循環流量の変化に追従する遅れを 5 ms で近似する。\nif time == 0:\n    self.flow = Pump_qA\n    self.last = time\nself.flow += (1 - exp(-(time - self.last) / 0.005)) * (Pump_qA - self.flow)\nself.last = time\n\n# 各出口の比角運動量 r vθ = r² ω + k Q [m²/s]。\n# 羽根半径 r [m] と出口角・通路面積をまとめた係数 k [1/m] を使う。\npump = 0.13**2 * Pump_w\nturbine = 0.08**2 * Turbine_w - 28.0 * self.flow\nstator = 0.08**2 * Stator_w + 14.0 * self.flow\n\n# 油はポンプ → タービン → ステータ → ポンプの順に循環する。\nPump_deltaL = pump - stator\nTurbine_deltaL = turbine - pump\nStator_deltaL = stator - turbine\n\n# 軸から羽根車に入るトルクが正なので、出力トルクは -Turbine_tau。\nspeed_ratio = Turbine_w / Pump_w if Pump_w else 0.0\ntorque_ratio = -Turbine_tau / Pump_tau if abs(Pump_tau) > 1e-6 else 0.0\ncontroller_log[\"speed_ratio\"] = speed_ratio\ncontroller_log[\"torque_ratio\"] = torque_ratio\ncontroller_log[\"efficiency\"] = speed_ratio * torque_ratio",
+  "blocks": [
+    {"type": "AngularVelocitySource", "name": "Drive", "id": "Drive", "x": -520, "y": 0, "rotation": 270, "parameters": {"w0": 200}},
+    {"type": "RotationalReference", "name": "EngineCase", "id": "EngineCase", "x": -520, "y": -180, "rotation": 0, "parameters": {}},
+    {"type": "HydrodynamicRotor", "name": "Pump", "id": "Pump", "x": -300, "y": 120, "rotation": 0, "parameters": {"deltaL": 2.54, "R": 200000, "timeConstant": 0, "delaySteps": 0}, "controller": {"read": ["w", "tau", "qA"], "write": ["deltaL"]}},
+    {"type": "HydrodynamicRotor", "name": "Turbine", "id": "Turbine", "x": 300, "y": 120, "rotation": 180, "parameters": {"deltaL": -5.06, "R": 200000, "timeConstant": 0, "delaySteps": 0}, "controller": {"read": ["w", "tau"], "write": ["deltaL"]}},
+    {"type": "HydrodynamicRotor", "name": "Stator", "id": "Stator", "x": 0, "y": 320, "rotation": 270, "parameters": {"deltaL": 2.52, "R": 200000, "timeConstant": 0, "delaySteps": 0}, "controller": {"read": ["w"], "write": ["deltaL"]}},
+    {"type": "RotationalReference", "name": "Housing", "id": "Housing", "x": 0, "y": 20, "rotation": 0, "parameters": {}},
+    {"type": "Tank", "name": "Charge", "id": "Charge", "x": -520, "y": 190, "rotation": 0, "parameters": {"pressure": 200000}},
+    {"type": "Inertia", "name": "Output", "id": "Output", "x": 490, "y": 120, "rotation": 0, "parameters": {"J": 1.2}},
+    {"type": "RotationalDamper", "name": "Load", "id": "Load", "x": 840, "y": 0, "rotation": 270, "parameters": {"d": 0.065}},
+    {"type": "FrictionClutch", "name": "Brake", "id": "Brake", "x": 660, "y": 0, "rotation": 270, "parameters": {"tK": 300, "tP": 350, "tM": -350, "wTol": 0.001, "unidirectional": 0, "initialLocked": 1}, "controller": {"write": ["tK"]}},
+    {"type": "RotationalReference", "name": "GearCase", "id": "GearCase", "x": 660, "y": -180, "rotation": 0, "parameters": {}},
+    {"type": "Inertia", "name": "Hub", "id": "Hub", "x": 0, "y": 490, "rotation": 90, "parameters": {"J": 0.003}},
+    {"type": "FrictionClutch", "name": "Freewheel", "id": "Freewheel", "x": -180, "y": 620, "rotation": 0, "parameters": {"tK": 0, "tP": 0, "tM": 0, "wTol": 0.001, "unidirectional": 1, "initialLocked": 1}},
+    {"type": "RotationalReference", "name": "Support", "id": "Support", "x": -360, "y": 620, "rotation": 270, "parameters": {}},
+    {"type": "GenericPressureLoss", "name": "Passage", "id": "Passage", "x": 0, "y": -120, "rotation": 0, "parameters": {"D_a": 0.05, "D_b": 0.05, "zeta1": 1, "zeta2": 1}}
+  ],
+  "connections": [
+    {"id": "w1", "from": {"block": "Drive", "pin": "p"}, "to": {"block": "Pump", "pin": "p"}, "points": [{"x": -520, "y": 120}]},
+    {"id": "w2", "from": {"block": "Drive", "pin": "n"}, "to": {"block": "EngineCase", "pin": "p"}},
+    {"id": "w3", "from": {"block": "Turbine", "pin": "n"}, "to": {"block": "Housing", "pin": "p"}, "points": [{"x": 0, "y": 120}]},
+    {"id": "w4", "from": {"block": "Stator", "pin": "n"}, "to": {"block": "Housing", "pin": "p"}},
+    {"id": "w5", "from": {"block": "Pump", "pin": "n"}, "to": {"block": "Housing", "pin": "p"}, "points": [{"x": 0, "y": 120}]},
+    {"id": "w6", "from": {"block": "Pump", "pin": "B"}, "to": {"block": "Passage", "pin": "A"}, "points": [{"x": -300, "y": -120}]},
+    {"id": "w7", "from": {"block": "Passage", "pin": "B"}, "to": {"block": "Turbine", "pin": "A"}, "points": [{"x": 300, "y": -120}]},
+    {"id": "w8", "from": {"block": "Turbine", "pin": "B"}, "to": {"block": "Stator", "pin": "A"}, "points": [{"x": 300, "y": 320}]},
+    {"id": "w9", "from": {"block": "Stator", "pin": "B"}, "to": {"block": "Pump", "pin": "A"}, "points": [{"x": -300, "y": 320}]},
+    {"id": "w10", "from": {"block": "Charge", "pin": "A"}, "to": {"block": "Pump", "pin": "A"}, "points": [{"x": -520, "y": 320}, {"x": -300, "y": 320}]},
+    {"id": "w11", "from": {"block": "Turbine", "pin": "p"}, "to": {"block": "Output", "pin": "p"}},
+    {"id": "w12", "from": {"block": "Output", "pin": "n"}, "to": {"block": "Brake", "pin": "p"}, "points": [{"x": 660, "y": 120}]},
+    {"id": "w13", "from": {"block": "Brake", "pin": "p"}, "to": {"block": "Load", "pin": "p"}, "points": [{"x": 660, "y": 120}, {"x": 840, "y": 120}]},
+    {"id": "w14", "from": {"block": "Brake", "pin": "n"}, "to": {"block": "Load", "pin": "n"}, "points": [{"x": 660, "y": -120}, {"x": 840, "y": -120}]},
+    {"id": "w15", "from": {"block": "Brake", "pin": "n"}, "to": {"block": "GearCase", "pin": "p"}, "points": [{"x": 660, "y": -120}]},
+    {"id": "w16", "from": {"block": "Stator", "pin": "p"}, "to": {"block": "Hub", "pin": "p"}},
+    {"id": "w17", "from": {"block": "Hub", "pin": "n"}, "to": {"block": "Freewheel", "pin": "n"}, "points": [{"x": 0, "y": 620}]},
+    {"id": "w18", "from": {"block": "Freewheel", "pin": "p"}, "to": {"block": "Support", "pin": "p"}}
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "循環流量・角速度・トルク", "layout": "stack", "x": "time", "selected": [
+        {"key": "Pump_w", "traces": [{"key": "Pump_w", "label": "Pump.w", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Turbine_w", "traces": [{"key": "Turbine_w", "label": "Turbine.w", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Stator_w", "traces": [{"key": "Stator_w", "label": "Stator.w", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Pump_tau", "traces": [{"key": "Pump_tau", "label": "Pump.tau", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Turbine_tau", "traces": [{"key": "Turbine_tau", "label": "Turbine.tau", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Stator_tau", "traces": [{"key": "Stator_tau", "label": "Stator.tau", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Pump_qA", "traces": [{"key": "Pump_qA", "label": "Pump.qA", "color": 0, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "速度比に対するトルク比と効率", "layout": "stack", "x": "controller_log:speed_ratio", "selected": [
+        {"key": "controller_log:torque_ratio", "traces": [{"key": "controller_log:torque_ratio", "label": "torque_ratio", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "controller_log:efficiency", "traces": [{"key": "controller_log:efficiency", "label": "efficiency", "color": 1, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
+}

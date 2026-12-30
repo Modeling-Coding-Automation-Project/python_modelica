@@ -10,7 +10,8 @@ from ..libraries import check_library_name, split_diagram
 from ..meshes import mesh_key
 from ..simulations.settings import validate_settings
 from ..validation import check_fields, check_number, validate_camera, validate_waveforms
-from . import battery, gas, liquid, magnetics, multibody, power, sensors, thermal_liquid, torque_converter, two_phase
+from . import (battery, gas, gears, generic_engine, linear_drives, liquid, magnetics, multibody, nonlinear_mechanics, power, sensors,
+               thermal_liquid, torque_converter, two_phase)
 from .refrigerants import check_pressure
 
 
@@ -60,6 +61,10 @@ FLUID_HEAT_PORTS = {"GasChamber", "TLChamber", *two_phase.STORAGE}
 FLUID_TRANSFERS = FLUID_MECHANICAL_BRIDGES | FLUID_HEAT_PORTS
 _DRIVES = {"DCMotor", *multibody.INTERFACES, *FLUID_TRANSFERS}
 _DELAY_KEYS = {"timeConstant", "delaySteps"}
+_TABLE_RULES = {"batteryTable", "coreTable", "converterTable", "mechanicalTable", "gearTable", "engineTable"}
+_MECHANICAL_OPTIONS = {**nonlinear_mechanics.OPTIONS, "reverse": (0, 1), "losses": (0, 1)}
+DRIVELINE_PINS = gears.PINS | linear_drives.PINS | {"GenericEngine": ("B", "F")}
+_DRIVELINE_WRITABLE = gears.WRITABLE | linear_drives.WRITABLE | {"GenericEngine": generic_engine.WRITABLE}
 
 
 def electrical_model(kind):
@@ -70,7 +75,8 @@ def electrical_model(kind):
 def _parameter(kind, name, unit, default, validation=None):
     parameter = {
         "name": name, "label": tr(f"editor.parameter.{kind}.{name}"),
-        "unit": unit, "displayUnit": DISPLAY_UNITS.get(unit, unit), "default": default,
+        "unit": unit, "displayUnit": unit if validation in _TABLE_RULES else DISPLAY_UNITS.get(unit, unit),
+        "default": default,
     }
     if validation:
         parameter["validation"] = validation
@@ -95,6 +101,8 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         domains.update(flange="rotational", support="rotational")
     elif kind == "StepperMotor":
         domains.update(R="rotational", C="rotational")
+    elif kind in linear_drives.MODELS:
+        domains[linear_drives.LINEAR_PIN[kind]] = "translational"
     elif kind in AC_MOTOR_STATES:
         domains.update(abc="threePhase", n="electrical", R="rotational", C="rotational", abc2="threePhase")
     elif kind in (power.SOURCE, "WyeConnectedLoad"):
@@ -103,7 +111,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         domains.update(a="electrical", b="electrical", c="electrical")
     elif kind in multibody.INTERFACES or kind in gas.FRAME_INPUTS:
         domains.update(frame_b="multibody", frame_a="multibody")
-    if kind in sensors.SPECS:
+    if kind in sensors.SPECS or kind in DRIVELINE_PINS:
         initial = {}
     elif kind in gas.FLANGES or kind in two_phase.FLANGES or kind in thermal_liquid.FLANGES:
         initial = dict.fromkeys(VARIABLE_UNITS[domains["p"]], 0)
@@ -169,6 +177,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         "pinDomains": domains,
         "initial": initial,
         "parameters": fields,
+        **({"writable": sorted(_DRIVELINE_WRITABLE[kind])} if kind in _DRIVELINE_WRITABLE else {}),
         **({"measurements": measurements} if measurements else {}),
     }
 
@@ -316,6 +325,10 @@ CATALOG = [
                ("k", "N/m", 10, "positive"), ("s0", "m", 0)),
     _component("Mechanics.Translational.Components", "TranslationalDamper", "Damp",
                ("d", "N·s/m", 1, "nonnegative")),
+    _component("Mechanics.Translational.Components", "NonlinearTranslationalSpring", "NLSpring",
+               *nonlinear_mechanics.parameters("NonlinearTranslationalSpring")),
+    _component("Mechanics.Translational.Components", "NonlinearTranslationalDamper", "NLDamp",
+               *nonlinear_mechanics.parameters("NonlinearTranslationalDamper")),
     _component("Mechanics.Translational.Components", "TranslationalInerter", "Inerter",
                ("b", "kg", 1, "positive")),
     _component("Mechanics.Translational.Constraints", "TranslationalReference", "Ref", pins=("p",)),
@@ -334,6 +347,10 @@ CATALOG = [
                ("k", "N·m/rad", 10, "positive"), ("phi0", "rad", 0)),
     _component("Mechanics.Rotational.Components", "RotationalDamper", "RDamp",
                ("d", "N·m·s/rad", 1, "nonnegative")),
+    _component("Mechanics.Rotational.Components", "NonlinearRotationalSpring", "NLRSpring",
+               *nonlinear_mechanics.parameters("NonlinearRotationalSpring")),
+    _component("Mechanics.Rotational.Components", "NonlinearRotationalDamper", "NLRDamp",
+               *nonlinear_mechanics.parameters("NonlinearRotationalDamper")),
     _component("Mechanics.Rotational.Components", "RotationalInerter", "RInerter",
                ("b", "kg·m²", 1, "positive")),
     _component("Mechanics.Rotational.Driveline", "FrictionClutch", "Clutch",
@@ -345,6 +362,18 @@ CATALOG = [
                *torque_converter.parameters(),
                measurements={"wI": "rad/s", "wT": "rad/s", "tauT": "N·m",
                              "speedRatio": "", "torqueRatio": "", "lossPower": "W"}),
+    _component("Mechanics.Rotational.Driveline", "VariableRatioTransmission", "Transmission",
+               ("ratio", "", 1), ("reverse", "", 0, "reverse"),
+               ("kp", "N·m/rad", 5e5, "positive"), ("kv", "N·m·s/rad", 200, "positive"),
+               ("ratioThreshold", "", .01, "positive"), ("losses", "", 0, "losses"),
+               ("efficiency", "", .8, "fraction"), ("powerThreshold", "W", .001, "positive"),
+               ("muB", "N·m·s/rad", 0, "nonnegative"), ("muF", "N·m·s/rad", 0, "nonnegative"),
+               measurements={"wB": "rad/s", "wF": "rad/s", "tauF": "N·m", "twist": "rad", "lossPower": "W"}),
+    *gears.components(_component),
+    *linear_drives.components(_component),
+    _component("Mechanics.Rotational.Driveline", "GenericEngine", "Engine",
+               *generic_engine.parameters(), pins=DRIVELINE_PINS["GenericEngine"],
+               measurements=generic_engine.MEASUREMENTS),
     _component("Mechanics.Rotational.Constraints", "RotationalReference", "RRef", pins=("p",)),
     _component("Mechanics.Rotational.Constraints", "RotationalFreeEnd", "RFree", pins=("p",)),
     _component("Mechanics.Rotational.Constraints", "RotationalHardStop", "RStop",
@@ -439,11 +468,19 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
     if kind == "BatteryCell":
         battery.validate_tables(name, params)
     for key, value in params.items():
-        if _PARAMETERS[kind][key] in ("batteryTable", "coreTable", "converterTable"):
+        if _PARAMETERS[kind][key] in _TABLE_RULES:
             continue
         validate_parameter(kind, name, key, value, two_phase_fluid=two_phase_fluid)
     if kind in magnetics.MODELS:
         magnetics.validate(name, params)
+    if kind in gears.MODELS:
+        gears.validate(kind, name, params)
+    if kind in linear_drives.MODELS:
+        linear_drives.validate(kind, name, params)
+    if kind in nonlinear_mechanics.MODELS:
+        nonlinear_mechanics.validate(kind, name, params)
+    if kind == "GenericEngine":
+        generic_engine.validate(name, params)
     if kind == "TorqueConverter":
         torque_converter.validate(name, params)
     if kind == "FrictionClutch":
@@ -514,8 +551,11 @@ def validate_parameter(kind, name, key, value, *, two_phase_fluid="Water"):
     rule = _PARAMETERS[kind][key]
     if electrical_model(kind) == "Thyristor" and key == "VTM" and value <= 0.7:
         raise ValueError(tr("server.thyristorVoltage", name=name))
-    if kind in ("GasCompressor", "DCDCConverter") and key == "efficiency" and value <= 0:
+    if kind in ("GasCompressor", "DCDCConverter", "VariableRatioTransmission") and key == "efficiency" and value <= 0:
         raise ValueError(tr("server.positiveParameter", name=name, field=key))
+    if rule in _MECHANICAL_OPTIONS and value not in _MECHANICAL_OPTIONS[rule]:
+        raise ValueError(tr("server.mechanicalOption", name=name, field=key,
+                            options=", ".join(map(str, _MECHANICAL_OPTIONS[rule]))))
     if rule == "twoPhasePressure" and two_phase_fluid is not None:
         check_pressure(two_phase_fluid, value)
     if rule == "rgb" and (not 0 <= value <= 255 or int(value) != value):
@@ -605,16 +645,20 @@ def _validate_controller(block):
     if not isinstance(options, dict) or not options.keys() <= {"read", "write"}:
         raise ValueError(tr("server.controllerKeys", name=name))
     parameters = set() if kind in THREE_PHASE_ROUTING else {
-        k for k, rule in _PARAMETERS[kind].items() if rule not in ("batteryTable", "coreTable", "converterTable")}
+        k for k, rule in _PARAMETERS[kind].items() if rule not in _TABLE_RULES and rule not in nonlinear_mechanics.OPTIONS}
     for direction, keys in options.items():
         if direction == "read":
             allowed = parameters | set(multibody.signal_keys(COMPONENTS[kind]["initial"]))
             allowed.update(AC_MOTOR_MEASUREMENTS.get(kind, ()))
             allowed.update(COMPONENTS[kind].get("measurements", ()))
+        elif kind in _DRIVELINE_WRITABLE:
+            allowed = _DRIVELINE_WRITABLE[kind]
         elif kind in sensors.SPECS:
             allowed = set()
         elif kind == "FrictionClutch":
             allowed = parameters - {"unidirectional", "initialLocked"}
+        elif kind == "VariableRatioTransmission":
+            allowed = parameters - {"reverse", "losses"}
         elif kind in magnetics.MODELS:
             # The curve type and the presence of a secondary leakage state are structural.
             allowed = parameters - {"coreMode", "L2"}

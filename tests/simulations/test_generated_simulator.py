@@ -106,11 +106,13 @@ def test_ideal_diode_checks_changes_to_voltage_clamp(tmp_path):
         sim.step()
 
 
-def test_generated_run_delegates_to_shared_runner(tmp_path):
+def test_generated_run_delegates_to_shared_runner(tmp_path, monkeypatch):
     project = tmp_path / "回路 A"
     ProjectStore(tmp_path).create("", project.name, series("R1"))
+    monkeypatch.delenv("OPENBLAS_NUM_THREADS", raising=False)
     with patch("src.python_modelica.simulations.runner.run", autospec=True) as shared_run:
         run = runpy.run_path(str(project / "run.py"))["run"]
+        assert "OPENBLAS_NUM_THREADS" not in os.environ
         shared_run.assert_not_called()
         assert run() is shared_run.return_value
         shared_run.assert_called_once_with(project)
@@ -124,10 +126,32 @@ def test_generated_main_overrides_inherited_numba_flag(tmp_path, monkeypatch, mo
     ProjectStore(tmp_path).create("", project.name, diagram)
     assert SimulationSettings.from_json(project / "diagram.json").simulation_mode == mode
     monkeypatch.setenv("PYTHON_MODELICA_NUMBA", "0" if expected_numba == "1" else "1")
+    monkeypatch.setenv("OPENBLAS_NUM_THREADS", "3")
     with patch("src.python_modelica.simulations.runner.main", autospec=True) as main:
         runpy.run_path(str(project / "run.py"), run_name="__main__")
         main.assert_called_once_with(project)
     assert os.environ["PYTHON_MODELICA_NUMBA"] == expected_numba
+    assert os.environ["OPENBLAS_NUM_THREADS"] == "3"
+
+
+def test_standalone_scripts_set_openblas_before_first_numpy_import(tmp_path, monkeypatch):
+    ProjectStore(tmp_path).create("", "project", series("R1"))
+    folder = tmp_path / "project"
+    solver.generate_simulator(folder)
+    monkeypatch.delenv("OPENBLAS_NUM_THREADS", raising=False)
+    # A settings import may itself load NumPy. Check the first import in a fresh interpreter.
+    probe = """
+import os, runpy, sys
+def observe(event, args):
+    if event == "import" and args[0] == "numpy":
+        print("OpenBLAS=" + os.environ["OPENBLAS_NUM_THREADS"])
+sys.addaudithook(observe)
+runpy.run_path(sys.argv[1], run_name="__main__")
+"""
+    for script in ("run.py", "sympy_physical_simulator.py"):
+        result = subprocess.run([sys.executable, "-I", "-B", "-c", probe, script],
+                                cwd=folder, check=True, stdout=subprocess.PIPE)
+        assert b"OpenBLAS=1" in result.stdout.splitlines()
 
 
 @pytest.mark.parametrize("loads", [("R1",), ("R1", "C1"), ("L1", "C1")], ids=["dc", "rc", "lc"])

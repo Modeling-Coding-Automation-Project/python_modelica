@@ -21,5 +21,20 @@
     {"id":"w6", "from":{"block":"PhaseB", "pin":"n"}, "to":{"block":"GND2", "pin":"p"}},
     {"id":"w7", "from":{"block":"Stepper1", "pin":"R"}, "to":{"block":"RFree1", "pin":"p"}},
     {"id":"w8", "from":{"block":"Stepper1", "pin":"C"}, "to":{"block":"RRef1", "pin":"p"}, "points":[{"x":190,"y":-30}]}
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "正転・逆転時の軸角度と速度", "layout": "stack", "x": "time", "selected": [
+        {"key": "Stepper1_phi", "traces": [{"key": "Stepper1_phi", "label": "Stepper1.phi", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Stepper1_w", "traces": [{"key": "Stepper1_w", "label": "Stepper1.w", "color": 1, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "励磁の切り替えと巻線電流", "layout": "stack", "x": "time", "selected": [
+        {"key": "Stepper1_va", "traces": [{"key": "Stepper1_va", "label": "Stepper1.va", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Stepper1_vb", "traces": [{"key": "Stepper1_vb", "label": "Stepper1.vb", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Stepper1_ia", "traces": [{"key": "Stepper1_ia", "label": "Stepper1.ia", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Stepper1_ib", "traces": [{"key": "Stepper1_ib", "label": "Stepper1.ib", "color": 1, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

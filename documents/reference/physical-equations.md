@@ -244,6 +244,8 @@ $$
 | 並進慣性、回転慣性（Inerter） | $e=b\dot u$。両端の相対加速度に比例 |
 | バネ | $e=k(q-q_0)$ |
 | ダンパー | $e=du$（$d$ は減衰係数） |
+| 非線形バネ | $e=C(q+\mathrm{preload})$ |
+| 非線形ダンパー | $e=C(u)$ |
 | 基準 | $q=u=0$。反力または反トルクを接続条件から決定 |
 | 端子終端 | $e=0$ |
 | 接触摩擦 | $e=e_c\tanh(u/u_{\mathrm{small}})$ |
@@ -251,16 +253,46 @@ $$
 | 並進力源、回転トルク源 | $e=-F$ または $e=-\tau_0$。正の設定で端子 `p` 側の物体を正方向に駆動 |
 | 並進速度源、回転角速度源 | $u=v_0$ または $u=\omega_0$。位置と角度は積分して求める |
 
+[非線形バネとダンパー](../guides/mechanics.md#非線形バネとダンパー)の[特性曲線](../../src/python_modelica/blocks/nonlinear_mechanics.py)は、多項式の場合 $C(x)=\operatorname{sgn}(x)\sum_{j=1}^5 c_j |x|^j$ です。正負を個別に指定した場合は $x<0$ で負側の係数列を使います。特性表の場合は原点を含む点列に対して線形補間または区分 3 次エルミート補間を行います。
+
 [座標を選ぶ処理](../../src/python_modelica/blocks/mechanics.py)では、まず基準と剛体の両端を拘束します。続いて速度源、質量・回転慣性・DCモータ・インターフェース、慣性要素、バネの順に独立な座標を選び、残りの部品の運動をその差から復元します。同じ質量に並列につないだバネとダンパーには質量の位置・速度を使います。質量を持たない直列バネの中間点では、力の釣り合いと、その時間微分から位置と速度を求めます。
 
 [機械部品の式を生成するテンプレート](../../src/python_modelica/templates/mechanical_law.py.jinja)では、接触摩擦の力やトルクをゼロ速度の近くで滑らかに変化させます。ハードストップでは、上下限に達してさらに押し込む向きに動く間だけ減衰項が働きます。
 
 ### 回転軸間の動力伝達
 
-[動力伝達](../guides/mechanics.md#動力伝達)の 2 部品では $w=\omega_p-\omega_n$、$\tau=\tau_p$ です。両軸から入る動力の和を損失動力 `lossPower` として記録します。
+[動力伝達](../guides/mechanics.md#動力伝達)のうち、端子 `p`、`n` を持つ 3 部品では $w=\omega_p-\omega_n$、$\tau=\tau_p$ です。損失動力 `lossPower` は、両軸から入る動力の和から弾性エネルギーの増加率を差し引いた値です。
 
 - [摩擦クラッチ](blocks/Mechanics/Rotational/Driveline/FrictionClutch.md)では $\tau_n=-\tau_p$ です。滑り角速度は $S=\omega_n-\omega_p$、滑り中の損失は $t_K|S|$ です。静止摩擦で両軸の角速度を等しく保てるときは締結し、損失が 0 になります。
+- [汎用エンジン](blocks/Mechanics/Rotational/Driveline/GenericEngine.md)は筐体 B に対する出力軸 F の角速度と開度から発生トルク $T$ を求めます。端子への流入を正とすると $\tau_B=T$、$\tau_F=J\dot{\omega}_F-T$ です。クランク軸の慣性を無効にすると $J=0$ になります。
 - [トルクコンバーター](blocks/Mechanics/Rotational/Driveline/TorqueConverter.md)では、固定したステータが反力を受けるため、インペラの $\tau_p$ とタービンの $\tau_n$ を個別に求めます。駆動時は速度比に応じてトルクを増幅し、惰行時はトルク比を 1 とします。損失は $\tau_p\omega_p+\tau_n\omega_n$ です。
+- [可変速比変速機](blocks/Mechanics/Rotational/Driveline/VariableRatioTransmission.md)では、符号付き変速比を $g$ とし、$g\omega_n-\omega_p$ から伝達部のねじれ角を積分します。変速比が 0 に近づくと伝達トルクを滑らかに減らし、残ったねじれを緩和します。
+
+#### 歯車の拘束と軸反力
+
+[歯車・減速機・差動装置](../guides/mechanics.md#歯車減速機差動装置)の剛体かみ合いでは、各軸の角速度をまとめた $\boldsymbol\omega$ に対し、歯数比で決まる行列 $A$ を使います。理想状態での速度拘束と軸反力は次の式を満たします。
+
+$$
+A\boldsymbol\omega=0,\qquad
+\boldsymbol\tau=A^\mathsf{T}\boldsymbol\lambda,\qquad
+\boldsymbol\tau^\mathsf{T}\boldsymbol\omega=0
+$$
+
+[拘束の整理](../../src/python_modelica/blocks/gear_train.py)では複数の歯車をまとめて行簡約し、独立した軸だけを積分します。例えば外歯車同士なら $A=(1,g)$、遊星歯車なら軸順 C、R、S で $A=(-(1+g),g,1)$ です。ラビニヨ式には独立した拘束が 2 本あります。[軸の釣り合い](../../src/python_modelica/templates/gear_component.py.jinja)から各かみ合いの反力 $\boldsymbol\lambda$ を求めます。
+
+[かみ合い損失](blocks/Mechanics/Rotational/Driveline/SimpleGear.md#かみ合い損失)を有効にした場合、動力の向きと荷重を使い、連動する歯車の損失トルクを同時に求めます。各軸の粘性摩擦、クラッチの滑り、歯面の接触減衰による損失も `lossPower` に加えます。歯車の慣性と接触ばねに蓄えられたエネルギーは損失に含めません。
+
+#### 回転と並進の変換
+
+[送りねじ](blocks/Mechanics/Rotational/Driveline/Leadscrew.md)と[ラック＆ピニオン](blocks/Mechanics/Rotational/Driveline/RackAndPinion.md)では、1 rad あたりの移動量を $k$ とします。向き $d=\pm1$、リード $L$、ピッチ円半径 $r$、歯数 $z$、円ピッチ $p$ を使うと、送りねじは $k=dL/(2\pi)$、ラックは $k=dr=dzp/(2\pi)$ です。
+
+$$
+v=k\omega,\qquad \tau=-kF,\qquad J_{\rm eq}=J+mk^2
+$$
+
+理想状態では $\tau\omega+Fv=0$ です。回転慣性 $J$ と並進質量 $m$ を両側につないだとき、独立な軸に換算した慣性は拘束式を代入して求めます。逆駆動効率が 0 以下の送りねじでは、静止時の荷重を保持するためのトルクを計算し、[セルフロックの範囲](blocks/Mechanics/Rotational/Driveline/Leadscrew.md#セルフロック)にある間は速度を 0 に保ちます。
+
+[シンクロナイザー](blocks/Mechanics/Rotational/Driveline/Synchronizer.md)ではシフト軸の変位に応じてコーンとドグの接触を個別に求めます。リングとハブに働くトルクは等大で逆向きです。摩擦クラッチ近似では静止摩擦の限界内で角速度差を 0 に保ちます。動的モデルではドグの歯面に弾性トルクと減衰トルクが発生し、弾性エネルギーは損失に含めません。
 
 ### 機械とマルチボディの連成
 

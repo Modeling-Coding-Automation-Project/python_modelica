@@ -1,16 +1,22 @@
 import { quaternionKeys } from './attitude-math.js';
 import { Canvas, coordinates } from './canvas.js';
 import { activeConnections, connectedTerminals } from './connectivity.js';
+import { activeEngineParameter, engineChoices, engineFields, validateEngine } from './engine-fields.js';
+import { curveEditor, smoothCurveAllowed } from './curve-editor.js';
 import { preview } from './drawing.js';
 import { onLanguageChange, t } from './i18n.js';
 import { bindLiquids, concentrationBounds, editLiquid, isothermalLabel, liquidSettings } from './liquid-settings.js';
 import { editGas, gasSettings, gasSummary } from './gas-settings.js';
+import {
+  activeGearParameter, gearChoices, gearFields, mechanicalTableChoices, validateGear,
+} from './gear-fields.js';
 import { caption, InputError, quantity, section, settingChoice, settingSelect } from './property-fields.js';
 import { validLibraryPath } from './subsystem-libraries.js';
+import { previewTire, tireFields } from './tire-fields.js';
 import {
   baseDevice, blockNames, bodyShapes, fluidTransferHint, hasHeatPort, isLiquid, isMultibodyInterface, isRLC,
-  isSensor, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
-  isGas, isThermalLiquid, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
+  isNonlinearMechanics, isSensor, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
+  isGas, isGear, isThermalLiquid, isTire, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
 } from './symbols.js';
 import {
   Block, catalog, config, displayQuantity, domain, Domain, domainCategories, Kind, labels, model, pinDomain, pins,
@@ -373,6 +379,10 @@ function signals(type: Kind) {
     [key, key, key === 'flux' ? 'Wb' : key.startsWith('v') ? 'V' : 'A']);
   if (type === 'ContactForce') return ['gap', 'fn', 'ft', 'fx', 'fy', 'fz']
     .map(key => [key, key, key === 'gap' ? 'm' : 'N']);
+  if (type === 'MagicFormulaTire3D') {
+    const units: Record<string, string> = { gap: 'm', slip: '', alpha: 'rad', camber: 'rad', v: 'm/s', w: 'rad/s' };
+    return Object.keys(initial).map(key => [key, signalLabel(type, key), units[key] ?? (key.startsWith('m') ? 'N·m' : 'N')]);
+  }
   if (type === 'FixedWingForce') return Object.keys(initial)
     .map(key => [key, signalLabel(type, key), key === 'speed' ? 'm/s' : key === 'alpha' ? 'rad' : 'N']);
   if (type === 'Body' || type === 'Spherical') {
@@ -569,7 +579,8 @@ function initialFields(b: Block) {
   });
   const initial = fields.map(([key, label, unit]) => quantity('initial', key, caption('editor.initial.' + label),
     values[key], unit)).join('');
-  const hint = hasHeatPort(b.type) ? 'editor.initial.heatHint' : isRLC(b.type) ? 'editor.power.initialHint' : 'editor.initial.hint';
+  const hint = b.type === 'VariableRatioTransmission' ? 'editor.initial.transmissionHint'
+    : hasHeatPort(b.type) ? 'editor.initial.heatHint' : isRLC(b.type) ? 'editor.power.initialHint' : 'editor.initial.hint';
   return section('editor.initial', `<div class="initial">${initial}</div><p class="initial-note">${caption(hint)}</p>`);
 }
 
@@ -591,10 +602,24 @@ const parameterChoices: Record<string, string[]> = {
   steadyState: ['transient', 'steady'],
   directionality: ['bidirectional', 'unidirectional'],
   initialLock: ['unlocked', 'locked'],
+  parameterization: ['polynomial', 'lookup'],
+  symmetry: ['symmetric', 'twoSided'],
+  ...mechanicalTableChoices,
+  reverse: ['sameDirection', 'oppositeDirection'],
+  losses: ['lossless', 'constantEfficiency'],
 };
 
 function activeParameter(b: Block, key: string) {
   if (model.usesLiquidProperty(b, key)) return false;
+  if (b.type === 'GenericEngine') return activeEngineParameter(b, key);
+  if (isGear(b.type)) return activeGearParameter(b, key);
+  if (isNonlinearMechanics(b.type)) {
+    if (key === 'symmetry') return b.parameters.parameterization === 0;
+    if (key === 'interpolation' || key === 'extrapolation') return b.parameters.parameterization === 1;
+  }
+  if (b.type === 'VariableRatioTransmission' && (key === 'efficiency' || key === 'powerThreshold')) {
+    return b.parameters.losses === 1;
+  }
   if (b.type === 'NonlinearInductor' || b.type === 'NonlinearTransformer') {
     if (['L', 'Lsat', 'fluxSat'].includes(key)) return b.parameters.coreMode === 0;
     if (['coreArea', 'coreLength'].includes(key)) return b.parameters.coreMode === 2;
@@ -604,6 +629,7 @@ function activeParameter(b: Block, key: string) {
 }
 
 function blockFields(b: Block) {
+  if (isTire(b.type)) return tireFields(b);
   if (multibodyKinds.has(b.type) || isMultibodyInterface(b.type)) return multibodyFields(b);
   if (b.type === 'Ground') return section('editor.reference', '<p>0 V</p>');
   if (b.type === 'ThermalReference') return section('editor.thermalReference', '<p>0 K</p>');
@@ -613,15 +639,17 @@ function blockFields(b: Block) {
   if (b.type === 'TranslationalFreeEnd') return section('editor.controller.force', '<p>0 N</p>');
   if (b.type === 'RotationalFreeEnd') return section('editor.controller.torque', '<p>0 N·m</p>');
   const entry = catalog.get(b.type)!;
-  const params = entry.parameters.map(p => {
+  const parameterField = (p: typeof entry.parameters[number]) => {
     const value = b.parameters[p.name] ?? p.default;
     if (Array.isArray(value) || !activeParameter(b, p.name)) return '';
     const label = `${parameterLabel(b.type, p.name)} <span class="alias">(${p.name})</span>`;
-    const choices = p.validation && parameterChoices[p.validation];
+    const choices = p.validation && ((b.type === 'GenericEngine' && engineChoices[p.validation])
+      || (isGear(b.type) && gearChoices(b.type, p.validation)) || parameterChoices[p.validation]);
     if (choices) {
-      const prefix = b.type === 'FrictionClutch' ? 'editor.clutch.' : 'editor.power.';
+      const prefix = b.type === 'FrictionClutch' || p.validation === 'initialLock' ? 'editor.clutch.'
+        : isGear(b.type) || isNonlinearMechanics(b.type) || b.type === 'VariableRatioTransmission' ? 'editor.mechanical.' : 'editor.power.';
       const options = choices.map((mode, i) =>
-        `<option value="${i}" data-i18n="${prefix}${mode}">${t(prefix + mode)}</option>`);
+        `<option value="${p.validation === 'engineCycle' ? i + 1 : i}" data-i18n="${prefix}${mode}">${t(prefix + mode)}</option>`);
       return `<label>${label}<span class="input solver">
         <select data-param="${p.name}">${options.join('')}</select>${icon('down')}
       </span></label>`;
@@ -646,7 +674,7 @@ function blockFields(b: Block) {
     const field = quantity('param', p.name, label, value, p.unit, { displayUnit: p.displayUnit });
     return p.name === 'wallCompliance'
       ? field + `<p class="initial-note">${caption('editor.isothermal.wallHint')}</p>` : field;
-  }).join('');
+  };
   const ratio = b.type === 'Comparator'
     ? quantity('param', 'k', parameterLabel(b.type, 'k') + ' (k)', dividerRatio(b.parameters), '', { readOnly: true })
     : '';
@@ -657,10 +685,12 @@ function blockFields(b: Block) {
   const lock = b.type === 'FrictionClutch' && b.parameters.initialLocked
     ? `<p class="initial-note">${caption('editor.clutch.initialLockHint')}</p>` : '';
   const note = isGas(device) || isTwoPhaseFluid(device) || isThermalLiquid(device) || isTransistor(device) || isTransformer(device)
+    || isGear(device) || isNonlinearMechanics(device) || device === 'VariableRatioTransmission'
     || ['ThreePhaseSensor', 'TemperatureSource', 'HeatFlowRateSource', 'ThermalMass', 'NonlinearInductor', 'DCDCConverter',
     'PulseGenerator', 'TriangleGenerator', 'BatteryCell', 'ZenerDiode', 'Thyristor', 'DCMotor', 'Mass', 'Inertia',
     'TranslationalInerter', 'RotationalInerter', 'FrictionClutch', 'TorqueConverter', 'ForceSource', 'TorqueSource',
-    'TranslationalVelocitySource', 'AngularVelocitySource', 'ConstVolumeSource', 'SharpEdgedOrifice'].includes(device)
+    'TranslationalVelocitySource', 'AngularVelocitySource', 'ConstVolumeSource', 'SharpEdgedOrifice',
+    'HydrodynamicRotor'].includes(device)
     ? `<p class="initial-note">${caption('editor.hint.' + device)}</p>` : '';
   const heatKey = device === 'Resistor' ? 'editor.hint.ResistorWithHeatTransfer'
     : device === 'Thyristor' ? 'editor.hint.thyristorHeat' : 'editor.hint.semiconductorHeat';
@@ -677,12 +707,13 @@ function blockFields(b: Block) {
   }
   const transfer = fluidTransferHint(b.type);
   const delay = transfer ? `<p class="initial-note">${caption(transfer)}</p>` : '';
-  const table = b.type === 'BatteryCell' ? 'battery' : b.type === 'TorqueConverter' ? 'converter'
-    : b.parameters.coreMode ? 'core' : '';
+  const table = b.type === 'BatteryCell' ? 'battery' : curveEditor(b);
   const action = table === 'battery' ? 'edit-battery-tables' : `edit-${table}-table`;
   const tables = table ? `<button class="secondary edit-tables" id="${action}" data-action="${action}"
     aria-haspopup="dialog" aria-controls="dialog">${icon(table === 'battery' ? 'grid' : 'chart')}${caption(`editor.${table}.edit`)}</button>` : '';
-  const fields = params + tables + delay + propertyNote + ratio + note + lock + heat + power + pressure;
+  if (b.type === 'GenericEngine') return engineFields(b, entry, parameterField, note);
+  if (isGear(b.type)) return gearFields(entry, parameterField, tables, note);
+  const fields = entry.parameters.map(parameterField).join('') + tables + delay + propertyNote + ratio + note + lock + heat + power + pressure;
   return (fields ? section('editor.parameters', fields) : '') + initialFields(b);
 }
 
@@ -731,9 +762,11 @@ function controllerFields(b: Block) {
   const transfer = entry.parameters.some(p => p.name === 'delaySteps');
   const readOnlyParameters = transfer ? ['delaySteps', 'timeConstant'] : ['steadyState'];
   if (b.type === 'FrictionClutch') readOnlyParameters.push('unidirectional', 'initialLocked');
+  if (b.type === 'VariableRatioTransmission') readOnlyParameters.push('reverse', 'losses');
   if (b.type === 'NonlinearInductor' || b.type === 'NonlinearTransformer') readOnlyParameters.push('coreMode', 'L2');
   if (transfer && !hasHeatPort(b.type)) hints.push('editor.controller.driveDelayHint');
-  if (hasUnit('rad/s')) hints.push('editor.controller.angularVelocityHint');
+  if (b.type === 'GenericEngine') hints.push('editor.engine.speedHint');
+  else if (hasUnit('rad/s')) hints.push('editor.controller.angularVelocityHint');
   function checkbox(mode: 'read' | 'write', key: string) {
     // Keep any bindings on inactive blocks removable, without allowing new ones.
     if (model.usesLiquidProperty(b, key) && !b.controller?.[mode]?.includes(key)) return '—';
@@ -754,10 +787,12 @@ function controllerFields(b: Block) {
         <th scope="col" class="write">${caption('editor.controller.write')}</th></tr></thead>
       <tbody>
         ${entry.parameters.filter(p => !Array.isArray(p.default))
+          .filter(p => !isNonlinearMechanics(b.type) || p.name === 'preload')
           .filter(p => activeParameter(b, p.name) || b.controller?.read?.includes(p.name)
             || b.controller?.write?.includes(p.name))
           .map(p => row(p.name, parameterLabel(b.type, p.name),
-            b.type === 'FixedWingForce' ? p.name === 'incidence' : b.type === 'JetForce' ? ['area', 'intakeDrag'].includes(p.name)
+            entry.writable ? entry.writable.includes(p.name)
+              : b.type === 'FixedWingForce' ? p.name === 'incidence' : b.type === 'JetForce' ? ['area', 'intakeDrag'].includes(p.name)
               : !readOnly && !readOnlyParameters.includes(p.name))).join('')}
         ${outputs.map(([key, label]) => row(key, caption('editor.controller.' + label),
           key === alias)).join('')}
@@ -933,6 +968,7 @@ export function renderInspector() {
     </section>`;
   } else if (block) {
     el.innerHTML = fields(block);
+    if (isTire(block.type)) previewTire(block);
     if (block.diagram) {
       const type = $<HTMLSelectElement>('#subsystem-type');
       type.value = block.library ? 'library' : 'normal';
@@ -978,7 +1014,24 @@ export function renderInspector() {
             toast(t('editor.invalid.clutchLimits'), true);
             return;
           }
-          if (key === 'mode' || key === 'steadyState' || key === 'coreMode' || key === 'initialLocked') {
+          if (isGear(current.type)) {
+            try {
+              if (current.type === 'GenericEngine') validateEngine(next.parameters);
+              else validateGear(current.type, key, next.parameters);
+            } catch (error) {
+              if (!(error instanceof InputError)) throw error;
+              choice.value = String(current.parameters[key]);
+              toast(t(error.key), true);
+              return;
+            }
+          }
+          if (!smoothCurveAllowed(next)) {
+            choice.value = String(current.parameters[key]);
+            toast(t('editor.mechanical.smoothMinimum'), true);
+            return;
+          }
+          if (current.type === 'GenericEngine' || ['mode', 'steadyState', 'coreMode', 'initialLocked', 'parameterization', 'losses', 'frictionModel',
+              'backlash', 'dogModel'].includes(key)) {
             model.update(next);
             return;
           }
@@ -1082,6 +1135,7 @@ export function renderInspector() {
         } else if (current && current.id === block?.id) {
           const next = edited(current, input);
           const param = input.dataset.param;
+          if (param && isTire(current.type)) previewTire(next);
           if (current.type === 'Comparator' && param) {
             const ratio = $<HTMLInputElement>('#inspector [data-param=k]');
             ratio.value = ratio.title = String(dividerRatio(next.parameters));
@@ -1254,6 +1308,7 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (rule === 'epsilon' && (value < 0 || value > 1)) throw new InputError('editor.invalid.epsilon');
   if (rule === 'duty' && (value < 0 || value > 1)) throw new InputError('editor.invalid.duty');
   if (rule === 'fraction' && (value < 0 || value > 1)) throw new InputError('editor.invalid.fraction');
+  if (device === 'VariableRatioTransmission' && param === 'efficiency' && !value) throw new InputError('editor.invalid.positive');
   if (rule === 'signedFraction' && Math.abs(value) > 1) throw new InputError('editor.invalid.signedFraction');
   if (param === 'lower' || param === 'upper') {
     // Compare the visible limits too: converting 1 rad to degrees and back
@@ -1266,6 +1321,11 @@ function edited(block: Block, input: HTMLInputElement): Block {
   }
   if (rule === 'delaySteps' && (!Number.isSafeInteger(value) || value < 0)) throw new InputError('editor.invalid.delaySteps');
   const parameters = { ...block.parameters, [param!]: value };
+  if (isTire(block.type) && ((param === 'slipMin' && value >= 0) || (param === 'slipMax' && value <= 0))) {
+    throw new InputError('editor.invalid.tireSlipRange');
+  }
+  if (block.type === 'GenericEngine') validateEngine(parameters);
+  else if (isGear(block.type)) validateGear(block.type, param!, parameters);
   if (block.type === 'FrictionClutch' && !validClutchLimits(parameters)) {
     throw new InputError('editor.invalid.clutchLimits');
   }

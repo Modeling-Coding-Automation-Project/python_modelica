@@ -81,6 +81,7 @@
 | `active` | 最後に開いたページの `index` |
 | `phasors` | フェーザ表示を選んだときに `true` |
 | `sheets` | ページを表示順に並べた配列。各ページに一意の正整数 `index` を設定 |
+| `sheets[].name` | 変更したタブ名（任意）。空白だけの名前や改行は使えません。省略すると「グラフ 1」など、`index` に応じた既定の名前を表示します。 |
 | `sheets[].layout` | `individual` は変数ごと、`stack` と `side` は物理量ごとの上下と左右、`overlay` はドメインごとの重ね合わせ |
 | `sheets[].x` | 時間軸の `time` または横軸に使う結果の列名 |
 | `sheets[].selected` | 選択順に並べた変数の配列。各要素に変数名 `key` と波形の配列 `traces` を記録 |
@@ -88,7 +89,7 @@
 
 ## 制御コード
 
-ルートの任意項目 `controller_code` に、`Controller.step()` の制御処理を Python のコード文字列で記録できます。改行は JSON で `\n` と表します。生成時に各行共通のインデントを `step()` 内の深さに合わせ、`if` などの内側の字下げは維持します。引数と戻り値は各ブロックの [Read・Write](#コントローラの信号) から生成されます。
+ルートの任意項目 `controller_code` に、`Controller.step()` の制御処理を Python のコード文字列で記録できます。改行は JSON で `\n` と表します。生成時に各行共通のインデントを `step()` 内の深さに合わせ、`if` などの内側の字下げは維持します。引数と戻り値は各ブロックの [Read・Write](#コントローラの信号) から生成されます。制御処理では、戻り値の先頭に追加される [`controller_log`](../guides/controller.md#内部変数を波形に表示する) に内部変数を記録できます。
 
 例えば直流電圧源 `V1` の `v` を Write に設定した図で、電圧を 0.05 秒後に 12 V から 6 V に切り替えるには、ルートに次の項目を追加します。
 
@@ -111,7 +112,7 @@
 | `rotation` | 図記号の反時計回りの回転角度 [deg]。整数の 0、90、180、270 のいずれか |
 | `flipped` | 省略可能な真偽値。既定値は `false`。`true` では回転後の図記号と端子をブロックの中心で左右反転 |
 | `commented` | 省略可能な真偽値。既定値は `false`。`true` でブロックを[コメント化](../guides/editor.md#ブロックをコメント化する)し、接続する配線とともに計算対象から除外 |
-| `parameters` | 部品ごとのパラメータ名と数値の組み合わせ。[電池セルの特性表](blocks/Electrical/Analog/Sources/BatteryCell.md#ルックアップテーブルの入力例)、非線形インダクタ・非線形変圧器の磁化特性表、[トルクコンバーターの特性表](blocks/Mechanics/Rotational/Driveline/TorqueConverter.md#パラメータ)には数値の配列を使用 |
+| `parameters` | 部品ごとのパラメータ名と数値の組み合わせ。[電池セルの特性表](blocks/Electrical/Analog/Sources/BatteryCell.md#ルックアップテーブルの入力例)、非線形インダクタ・非線形変圧器の磁化特性表、[非線形バネとダンパー](../guides/mechanics.md#非線形バネとダンパー)の多項式係数と特性表、[トルクコンバーターの特性表](blocks/Mechanics/Rotational/Driveline/TorqueConverter.md#パラメータ)、[汎用エンジンの出力特性と燃料消費マップ](blocks/Mechanics/Rotational/Driveline/GenericEngine.md#パラメータ)には数値の配列を使用 |
 | `initial` | 省略可能。部品ごとの[初期値](#初期値)を有限の数値で指定 |
 | `controller` | 省略可能。コントローラが読み書きする信号名を `read` と `write` の配列で指定 |
 
@@ -175,7 +176,9 @@
 - 三相接地、相順変換、相分離は配線の接続関係を定めます。コントローラの信号はありません。
 - [三相交流の電源](#電源)でフェーザ解析を選ぶと、各ブロックの電圧・電流は [Read で複素数として取得](../guides/controller.md#フェーザ解析の電圧と電流を読む)できます。フェーザ解析では `write` を設定できません。
 - 部品の `read` には配列を除くパラメータと、上表でその部品に指定できる変数を使えます。接触力ブロックの `gap, fn, ft, fx, fy, fz` も読み取れます。`initial` を省略した場合も、各変数の現在値を取得できます。
-- [動力伝達](../guides/mechanics.md#動力伝達)では、摩擦クラッチの `S, M`、トルクコンバーターの `wI, wT, tauT, speedRatio, torqueRatio`、両部品の `lossPower` を読み取れます。摩擦クラッチの `unidirectional` と `initialLocked` は読み取り専用です。
+- [動力伝達](../guides/mechanics.md#動力伝達)では、摩擦クラッチの `S, M`、トルクコンバーターの `wI, wT, tauT, speedRatio, torqueRatio`、可変速比変速機の `wB, wF, tauF, twist`、これらの部品の `lossPower` を読み取れます。摩擦クラッチの `unidirectional` と `initialLocked`、変速機の `reverse` と `losses` は読み取り専用です。
+- 汎用エンジンでは `w, trq, availableTorque, actualThrottle, P, FC` と端子ごとの回転角・角速度・トルクを読み取れます。入力方式に応じた `throttle` または `torqueCommand`、トルク損失率 `torqueLoss`、回転速度制御の設定値 `idleSpeed, redlineSpeed` は運転中に書き換えられます。
+- 非線形バネとダンパーのうち、コントローラで読み書きできるパラメータはバネの `preload` だけです。
 - ボディと球面ジョイントの姿勢は `"controller": {"read": ["q"]}` で4成分をまとめて指定します。`qw`、`qx`、`qy`、`qz` は `initial` で使うキーです。`read` では個別に指定できません。
 - マルチボディの `write` は `WorldForce` と `WorldTorque` の各成分、`FixedWingForce` の `incidence`、`JetForce` の `area` と `intakeDrag` に対応します。機械のインターフェースの軸方向と、ドメイン間の伝達用の `delaySteps` と `timeConstant` は読み取り専用です。等温液体の弁ではスプールの時定数 `timeConstant` を `write` に指定できます。直流電圧源では `V` の代わりに `v`、直流電流源では `I` の代わりに `i` も使えます。同じ `write` 配列に `V` と `v`、または `I` と `i` を同時に指定することはできません。
 
@@ -473,6 +476,8 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | 並進質量 | `Mass` | m = 1 kg | m > 0 |
 | 並進バネ | `TranslationalSpring` | k = 10 N/m、s0 = 0 m | k > 0 |
 | 並進ダンパー | `TranslationalDamper` | d = 1 N·s/m | d ≥ 0 |
+| [非線形並進バネ](blocks/Mechanics/Translational/Components/NonlinearTranslationalSpring.md) | `NonlinearTranslationalSpring` | 正負対称の多項式、preload = 0 m | 最高次の非ゼロ係数は正 |
+| [非線形並進ダンパー](blocks/Mechanics/Translational/Components/NonlinearTranslationalDamper.md) | `NonlinearTranslationalDamper` | 正負対称の多項式 | 係数は 1～5 次の 5 個 |
 | 並進慣性 | `TranslationalInerter` | b = 1 kg | b > 0 |
 | 並進の基準 | `TranslationalReference` | `parameters` は `{}` | 位置と速度を 0 に固定 |
 | 並進端子終端 | `TranslationalFreeEnd` | `parameters` は `{}` | 力を 0 N に固定 |
@@ -484,16 +489,20 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 #### 機械 → 回転運動
 
-回転の基準と回転端子終端の機械端子は `p` のみ、ほかの部品の機械端子は `p` と `n` です。例えば回転ハードストップの既定の角度範囲は、JSON では −1～1 rad、プロパティ欄では約 −57.3～57.3 deg です。
+回転の基準と回転端子終端の機械端子は `p` のみです。汎用エンジン、歯車・減速機・差動装置と、回転と並進をつなぐ部品では軸名を端子名に使います。ほかの部品の機械端子は `p` と `n` です。例えば回転ハードストップの既定の角度範囲は、JSON では −1～1 rad、プロパティ欄では約 −57.3～57.3 deg です。
 
 | 部品 | `type` | パラメータと初期値 | 値の制約 |
 | --- | --- | --- | --- |
 | 回転慣性（Inertia） | `Inertia` | J = 1 kg·m² | J > 0 |
 | 回転バネ | `RotationalSpring` | k = 10 N·m/rad、phi0 = 0 rad | k > 0 |
 | 回転ダンパー | `RotationalDamper` | d = 1 N·m·s/rad | d ≥ 0 |
+| [非線形回転バネ](blocks/Mechanics/Rotational/Components/NonlinearRotationalSpring.md) | `NonlinearRotationalSpring` | 正負対称の多項式、preload = 0 rad | 最高次の非ゼロ係数は正 |
+| [非線形回転ダンパー](blocks/Mechanics/Rotational/Components/NonlinearRotationalDamper.md) | `NonlinearRotationalDamper` | 正負対称の多項式 | 係数は 1～5 次の 5 個 |
 | 回転慣性（Rotational Inerter） | `RotationalInerter` | b = 1 kg·m² | b > 0 |
 | [摩擦クラッチ](blocks/Mechanics/Rotational/Driveline/FrictionClutch.md) | `FrictionClutch` | tK = 10 N·m、tP = 15 N·m、tM = −15 N·m、wTol = 0.001 rad/s、unidirectional = 0、initialLocked = 0 | tP ≥ tK ≥ 0、tM ≤ 0、wTol > 0。双方向（0）では tM ≤ −tK、一方向（1）では負の滑りを拘束。初期状態は解放（0）または締結（1） |
 | [トルクコンバーター](blocks/Mechanics/Rotational/Driveline/TorqueConverter.md) | `TorqueConverter` | capacityScale = 1、speedRatioTable、torqueRatioTable、driveCapacityTable、coastCapacityTable は各 11 点 | capacityScale ≥ 0。4 配列は同じ長さで 2 点以上。速度比は 0 から 1 までの厳密な昇順、トルク比は 1 以上で末尾 1、容量係数は 0 以上で末尾 0 |
+| [汎用エンジン](blocks/Mechanics/Rotational/Driveline/GenericEngine.md) | `GenericEngine` | 筐体 `B` と出力軸 `F`。最高出力 230000 W、最高出力時 6858 rpm。慣性有効時の初期回転速度は `parameters.initialSpeed` で指定 | `stallThreshold < stallSpeed < maxSpeed`。開度とトルク損失率は 0～1 |
+| [可変速比変速機](blocks/Mechanics/Rotational/Driveline/VariableRatioTransmission.md) | `VariableRatioTransmission` | ratio = 1、reverse = 0、kp = 500000、kv = 200、ratioThreshold = 0.01、losses = 0、efficiency = 0.8、powerThreshold = 0.001、muB = muF = 0 | ratio は正負と 0、reverse と losses は 0 または 1。kp、kv、両しきい値は正、0 < efficiency ≤ 1、muB, muF ≥ 0 |
 | 回転の基準 | `RotationalReference` | `parameters` は `{}` | 角度と角速度を 0 に固定 |
 | 回転端子終端 | `RotationalFreeEnd` | `parameters` は `{}` | トルクを 0 N·m に固定 |
 | 回転ハードストップ | `RotationalHardStop` | lower = −1 rad、upper = 1 rad、k = 1000 N·m/rad、d = 10 N·m·s/rad | lower < upper、k > 0、d ≥ 0 |
@@ -501,6 +510,34 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | 回転トルク源 | `TorqueSource` | tau0 = 1 N·m | 正負ともに可 |
 | 回転角速度源 | `AngularVelocitySource` | w0 = 1 rad/s | 正負ともに可 |
 | 回転運動インターフェース | `RotationalMultibodyInterface` | nx = 0、ny = 0、nz = 1、timeConstant = 0 s、delaySteps = 0 | 軸方向は非ゼロベクトル、timeConstant ≥ 0、delaySteps は非負整数 |
+
+歯車・減速機・差動装置の端子はすべて `rotational` です。各軸の角度、角速度、トルクを `phi`、`w`、`tau` に端子名を付けて記録します。例えば `wSL` は大きい太陽歯車の角速度です。部品名から個別のパラメータと既定値を確認できます。
+
+| 部品 | `type` | 端子名 |
+| --- | --- | --- |
+| [単純歯車](blocks/Mechanics/Rotational/Driveline/SimpleGear.md) | `SimpleGear` | `B`、`F` |
+| [可変効率単純歯車](blocks/Mechanics/Rotational/Driveline/SimpleGearWithVariableEfficiency.md) | `SimpleGearWithVariableEfficiency` | `B`、`F` |
+| [ウォームギヤ](blocks/Mechanics/Rotational/Driveline/WormGear.md) | `WormGear` | `W`、`G` |
+| [サイクロイド減速機](blocks/Mechanics/Rotational/Driveline/CycloidalDrive.md) | `CycloidalDrive` | `B`、`F`、`R` |
+| [波動歯車減速機](blocks/Mechanics/Rotational/Driveline/HarmonicDrive.md) | `HarmonicDrive` | `B`、`F`、`C` |
+| [遊星歯車](blocks/Mechanics/Rotational/Driveline/PlanetaryGear.md) | `PlanetaryGear` | `C`、`R`、`S` |
+| [複合遊星歯車](blocks/Mechanics/Rotational/Driveline/CompoundPlanetaryGear.md) | `CompoundPlanetaryGear` | `C`、`R`、`S` |
+| [ダブルピニオン遊星歯車](blocks/Mechanics/Rotational/Driveline/DoublePinionPlanetaryGear.md) | `DoublePinionPlanetaryGear` | `C`、`R`、`S` |
+| [ラビニヨ式遊星歯車](blocks/Mechanics/Rotational/Driveline/RavigneauxGear.md) | `RavigneauxGear` | `C`、`R`、`SL`、`SS` |
+| [差動装置](blocks/Mechanics/Rotational/Driveline/Differential.md) | `Differential` | `D`、`S1`、`S2` |
+| [差動制限装置（LSD）](blocks/Mechanics/Rotational/Driveline/LimitedSlipDifferential.md) | `LimitedSlipDifferential` | `D`、`S1`、`S2` |
+
+可変効率単純歯車は `"controller": {"write": ["efficiency"]}` で効率を変更できます。歯車の配列パラメータは `read`、`write` ともに対象外です。ほかの数値パラメータは読み取り専用です。
+
+次の 3 部品では回転端子と並進端子を区別します。並進端子の位置、速度、力のキーには `s`、`v`、`f` に続けて端子名を付けます。例えば送りねじの `vN` はナットの並進速度です。
+
+| 部品 | `type` | 回転端子 | 並進端子 |
+| --- | --- | --- | --- |
+| [送りねじ](blocks/Mechanics/Rotational/Driveline/Leadscrew.md) | `Leadscrew` | `S` | `N` |
+| [ラック＆ピニオン](blocks/Mechanics/Rotational/Driveline/RackAndPinion.md) | `RackAndPinion` | `P` | `R` |
+| [シンクロナイザー](blocks/Mechanics/Rotational/Driveline/Synchronizer.md) | `Synchronizer` | `R`、`H` | `S` |
+
+温度依存の特性を使うときは `"controller": {"write": ["temperature"]}` で動作温度を変更できます。シンクロナイザーの移動量 `X1`、`X2` は `read` で取得し、配線にはシフト軸の端子 `S` を使います。
 
 両方の[インターフェース](../guides/mechanics.md#マルチボディと接続する)で、回転・左右反転前の上辺には左から機械端子 `p` とマルチボディ端子 `frame_b`、下辺には左から `n` と `frame_a` があります。軸方向は `frame_a` の座標系で指定し、計算時に正規化します。
 

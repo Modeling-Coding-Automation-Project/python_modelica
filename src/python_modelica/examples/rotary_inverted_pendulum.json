@@ -1371,5 +1371,20 @@
     "time_step": 0.001,
     "output_interval": 0.0025
   },
-  "version": 1
+  "version": 1,
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "振子の直立とアームの復帰", "layout": "stack", "x": "time", "selected": [
+        {"key": "PendulumModel.Pivot_phi", "traces": [{"key": "PendulumModel.Pivot_phi", "label": "振子の角度", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "PendulumModel.Arm_phi", "traces": [{"key": "PendulumModel.Arm_phi", "label": "アームの角度", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "PendulumModel.Pivot_w", "traces": [{"key": "PendulumModel.Pivot_w", "label": "振子の角速度", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "PendulumModel.Arm_w", "traces": [{"key": "PendulumModel.Arm_w", "label": "アームの角速度", "color": 2, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "モーターの電圧と電流", "layout": "stack", "x": "time", "selected": [
+        {"key": "DCMotorModel.Drive_V", "traces": [{"key": "DCMotorModel.Drive_V", "label": "Drive.V", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "DCMotorModel.Motor_i", "traces": [{"key": "DCMotorModel.Motor_i", "label": "Motor.i", "color": 1, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

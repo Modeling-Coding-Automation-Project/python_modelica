@@ -1,8 +1,10 @@
 """Choose independent 1D motions before rendering the standalone SymPy model."""
 
 from collections import Counter, defaultdict
+import math
 
-from .electrical import AC_MOTOR_STATES, FLUID_FLANGES
+from . import linear_drives
+from .electrical import AC_MOTOR_STATES, DRIVELINE_PINS, FLUID_FLANGES
 from .multibody import INTERFACES
 
 
@@ -41,6 +43,33 @@ def plan_motions(parts):
         fields = ("s", "v", "f") if domain == "translational" else ("phi", "w", "tau")
         part["position"], part["speed"], part["effort"] = fields
         part["rigid"] = kind in ("Mass", "Inertia")
+        if kind in DRIVELINE_PINS:
+            # A rigid pressure plate has zero stroke. Its reaction is
+            # determined by the connected translational network.
+            if kind == "ForceActuatedFrictionClutch":
+                connect(pins["P"], origin)
+            # Fix an unused housing, thrust bearing or shifter at rest.
+            case = {"CycloidalDrive": "R", "HarmonicDrive": "C",
+                    "Synchronizer": "S", "GenericEngine": "B", "HelicalGear": "P"}.get(kind)
+            if case and terminals[pins[case]] == 1:
+                connect(pins[case], origin)
+                part["implicit_reference"] = pins[case]
+            for pin, node in pins.items():
+                # Absolute coordinates for otherwise unreferenced shafts. A
+                # gear inertia takes priority just after external Inertia.
+                q, v = ("s", "v") if pin == linear_drives.LINEAR_PIN.get(kind) else ("phi", "w")
+                coordinate = dict(type=kind, name=part["name"], position=q + pin, speed=v + pin,
+                                  initial={q + pin: 0., v + pin: 0.})
+                priority = 1.5 if part["parameters"].get("J" + pin) else 5
+                if kind == "MagicFormulaTire" and pin == "A" and part["parameters"]["J"]:
+                    priority = 1.5  # External Inertia and prescribed motion take precedence.
+                    coordinate["initial"]["wA"] = part["parameters"]["initialSpeed"]
+                if kind == "GenericEngine" and pin == "F" and part["parameters"]["inertiaEnabled"]:
+                    # A prescribed shaft speed still takes precedence over the cranking speed.
+                    priority = .5
+                    coordinate["initial"]["wF"] = part["parameters"]["initialSpeed"] * math.pi / 30
+                edges.append((priority, node, origin, coordinate))
+            continue
         if kind == "DCMotor" or kind in AC_MOTOR_STATES:
             # An unconnected mount is fixed, including behind a dangling routing port.
             shaft, support = (pins["flange"], pins["support"]) if kind == "DCMotor" else (pins["R"], pins["C"])
@@ -91,8 +120,10 @@ def plan_motions(parts):
                 priority = 4
             edges.append((priority, p, n, part))
 
+    selected = []
     for _, p, n, part in sorted(edges, key=lambda edge: edge[0]):
-        connect(p, n, part)
+        if connect(p, n, part):
+            selected.append(part)
 
     # Choose one datum on each floating interface network. Its ground supplies
     # the reaction, just as an explicit reference on this node would.
@@ -118,4 +149,9 @@ def plan_motions(parts):
                     seen.add(child)
                     motions.append((child, node, motion, sign))
                     todo.append(child)
+    trains = [part for part in parts if part["type"] in DRIVELINE_PINS]
+    if trains:
+        from .gear_train import plan_gears
+
+        plan_gears(trains, motions, selected)
     return motions

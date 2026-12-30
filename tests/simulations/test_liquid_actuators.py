@@ -63,6 +63,21 @@ def test_rotary_displacement_and_power_balance(tmp_path, device, displacement):
     assert_allclose(torque * w + dp * q, leakage * dp**2 + drag * w**2, atol=1e-10)
 
 
+@pytest.mark.parametrize("delta_l,dp", [(2, -1e5), (-2, 3e5), (2, -3e5), (0, 1e5)])
+def test_hydrodynamic_rotor_pressure_torque_and_loss(tmp_path, delta_l, dp):
+    speed, resistance = 100, 2e6
+    data = driven("Impeller1", speed, pressures=dict(A=4e5 + dp, B=4e5), deltaL=delta_l, R=resistance)
+    data["settings"]["isothermal_liquid"] = {"fluid": "Water", "air_fraction": 0}
+    _, x = simulate(tmp_path, data)
+    flow = (dp + 998.21 * delta_l * speed) / resistance
+    torque = 998.21 * delta_l * flow
+    assert_allclose(x["Impeller1_qA"], flow)
+    assert_allclose(x["Impeller1_qB"], -flow)
+    assert_allclose(x["Impeller1_tau"], torque)
+    assert_allclose(x["Omega1_tau"], -torque)
+    assert_allclose(x["Impeller1_tau"] * speed + dp * x["Impeller1_qA"], resistance * flow**2)
+
+
 @pytest.mark.parametrize("device", ["RotPort1", "Pump1"])
 def test_controller_reverses_displacement_at_fixed_shaft_speed(tmp_path, device):
     data = driven(device, 20*pi, pressures=dict(A=3e6, B=1e6), Dconst=0)

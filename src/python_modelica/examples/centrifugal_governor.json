@@ -1691,5 +1691,20 @@
         "pin": "frame_a"
       }
     }
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "絞り弁による回転速度調整", "layout": "individual", "x": "time", "selected": [
+        {"key": "Shaft_w", "traces": [{"key": "Shaft_w", "label": "Shaft.w", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Throttle_liftFraction", "traces": [{"key": "Throttle_liftFraction", "label": "Throttle.liftFraction", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Motor_qA", "traces": [{"key": "Motor_qA", "label": "Motor.qA", "color": 2, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "重りとスリーブの動き", "layout": "individual", "x": "time", "selected": [
+        {"key": "Right.Pivot_phi", "traces": [{"key": "Right.Pivot_phi", "label": "Right.Pivot.phi", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Sleeve_s", "traces": [{"key": "Sleeve_s", "label": "Sleeve.s", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Throttle_liftFraction", "traces": [{"key": "Throttle_liftFraction", "label": "Throttle.liftFraction", "color": 2, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

@@ -169,5 +169,22 @@
     "max_step": 0.005,
     "rtol": 1e-06,
     "atol": 1e-09
+  },
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "落下速度と床からの反力", "layout": "stack", "x": "time", "selected": [
+        {"key": "ContactForce1_gap", "traces": [{"key": "ContactForce1_gap", "label": "ContactForce1.gap", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Body2_vz", "traces": [{"key": "Body2_vz", "label": "Body2.vz", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "ContactForce1_fn", "traces": [{"key": "ContactForce1_fn", "label": "ContactForce1.fn", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "ContactForce1_ft", "traces": [{"key": "ContactForce1_ft", "label": "ContactForce1.ft", "color": 3, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "床との摩擦と回転", "layout": "stack", "x": "time", "selected": [
+        {"key": "ContactForce1_fx", "traces": [{"key": "ContactForce1_fx", "label": "ContactForce1.fx", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "ContactForce1_fy", "traces": [{"key": "ContactForce1_fy", "label": "ContactForce1.fy", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Body2_wx", "traces": [{"key": "Body2_wx", "label": "Body2.wx", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Body2_wy", "traces": [{"key": "Body2_wy", "label": "Body2.wy", "color": 2, "dash": "dash", "marker": ""}]}
+      ]}
+    ]
   }
 }

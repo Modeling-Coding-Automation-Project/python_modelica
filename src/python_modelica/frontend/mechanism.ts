@@ -148,6 +148,22 @@ play.onclick = () => {
 stop.onclick = () => { setPlaying(false); sample(0); paint(); };
 seek.oninput = () => { setPlaying(false); sample(seek.valueAsNumber); paint(); };
 
+// After a pointer click, Space should control playback instead of repeating
+// the last camera, part or transport command. Keep keyboard focus for Tab users.
+document.addEventListener('click', event => {
+  if (event.detail > 0 && event.target instanceof Element && event.target.closest('main button, #refresh, #save-camera')) {
+    viewport.focus({ preventScroll: true });
+  }
+});
+for (const select of [project, speed, playback]) {
+  let pointer = false;
+  select.addEventListener('pointerdown', () => { pointer = true; });
+  select.addEventListener('keydown', () => { pointer = false; });
+  select.addEventListener('change', () => {
+    if (pointer) viewport.focus({ preventScroll: true });
+  });
+}
+
 function resize() {
   const width = Math.max(1, viewport.clientWidth), height = Math.max(1, viewport.clientHeight);
   const ratio = Math.min(2, window.devicePixelRatio);
@@ -321,6 +337,7 @@ window.addEventListener('keydown', event => {
   }
   if (event.ctrlKey || event.metaKey || dialog.open || event.isComposing) return;
   const key = event.key.toLowerCase();
+  const stopShortcut = key === 'b';
   if (flying && ['w', 'a', 's', 'd', 'q', 'e'].includes(key)) {
     keys.add(key);
     schedule();
@@ -328,8 +345,13 @@ window.addEventListener('keydown', event => {
     return;
   } else if (key === 'f') focus();
   else if (key === 'o') focusOrigin.click();
-  else if (key === ' ' && !(event.target instanceof Element && event.target.matches('button, summary, input[type=checkbox]'))) {
-    if (!event.repeat) play.click();
+  else if (stopShortcut || key === ' ' || event.code === 'Space') {
+    if (event.altKey || event.shiftKey || event.defaultPrevented) return;
+    if (event.target instanceof Element) {
+      if (event.target.matches('input:not(#seek, [type=checkbox]), textarea, [contenteditable]')) return;
+      if (!stopShortcut && event.target.matches('button:not(#play), summary, input[type=checkbox]')) return;
+    }
+    if (!event.repeat) (stopShortcut ? stop : play).click();
   } else return;
   event.preventDefault();
 });
@@ -345,7 +367,9 @@ function labels() {
   $('#empty-model').hidden = Boolean(draw && bodies.length);
   $('#empty-model h2').textContent = t(draw ? status : 'mechanism.graphicsError');
   $('#empty-model p').textContent = draw && scene.revision ? t('mechanism.emptyHint') : '';
-  $('#no-results').hidden = !bodies.length || Boolean(pendingPlayback || scene.time.length);
+  const hint = $('#no-results');
+  hint.hidden = !bodies.length || Boolean(pendingPlayback || scene.time.length);
+  hint.textContent = t(scene.stale ? 'mechanism.staleResults' : 'mechanism.noResults');
   project.options[0].text = t('mechanism.latest') + (!path && scene.path ? ' · ' + scene.path : '');
   setPlaying(playing);
 }

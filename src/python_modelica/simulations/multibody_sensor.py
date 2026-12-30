@@ -80,6 +80,14 @@ def _port_loads(system, poses, u, simulator):
         for source in frame.sources:
             add(source["name"], "frame_b", -np.asarray(frame.load(inputs, [source])))
 
+    for tire in system.tires:
+        force, torque, _ = tire.load(poses, u)
+        wrench = np.array([force, torque])
+        add(tire.name, "frame_b", -wrench)
+        if tire.ground is not None:
+            arm = poses[tire.hub].position - poses[tire.ground].position
+            add(tire.name, "frame_a", _shift(wrench, arm))
+
     # The gas momentum enters once at B. The rigid mount transmits the
     # remaining load across A after accounting for the attached inertia.
     for name, force in system.gas_forces.items():

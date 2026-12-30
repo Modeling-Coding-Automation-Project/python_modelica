@@ -16,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [1, 2]
+        group: [1, 2, 3, 4]
     steps:
       - &checkout
         uses: actions/checkout@v7
@@ -36,7 +36,7 @@ jobs:
           pytest pytest-split==0.11.0 pytest-xdist==3.9.0
 
       - name: Run non-browser tests
-        # Both runners must use the same committed timings to partition the
+        # All runners must use the same committed timings to partition the
         # suite. Without this file pytest-split balances only test counts.
         # Keep module fixtures together within each runner.
         env:

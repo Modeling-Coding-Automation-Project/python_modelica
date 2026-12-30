@@ -22,6 +22,9 @@ t = sp.Symbol("t", real=True)
 {% set interfaces = mechanical | selectattr("pins.frame_b", "defined") | list %}
 {% set clutches = mechanical | selectattr("type", "equalto", "FrictionClutch") | list %}
 {% set converters = mechanical | selectattr("type", "equalto", "TorqueConverter") | list %}
+{% set tires = mechanical | selectattr("type", "equalto", "MagicFormulaTire") | list %}
+{% set mechanical_curves = mechanical | selectattr("curve_index", "defined") | list %}
+{% set transmissions = mechanical | selectattr("type", "equalto", "VariableRatioTransmission") | list %}
 {% set cells = electrical | selectattr("type", "equalto", "BatteryCell") | list %}
 {% set heaters = electrical | selectattr("pins.heatPort", "defined") | rejectattr("type", "equalto", "BatteryCell") | list %}
 {% set filtered_heaters = heaters | rejectattr("type", "equalto", "DCDCConverter") | list %}
@@ -49,11 +52,62 @@ _u{{ node }} = sp.Function("{{ 'u' if domain == 'electrical' else 'theta' }}{{ n
 {% if mechanical %}
 {% include "mechanical_nodes.py.jinja" %}
 {% endif %}
-{% if clutches %}
+{% if engines %}
+
+
+class _EnginePerformance(sp.Function):
+    """Crankshaft torque, fuel rate and controller dynamics at the current speed."""
+
+
+class _EngineAt(sp.Function):
+    def _numpycode(self, printer):
+        return f"{printer._print(self.args[0])}[{self.args[1]}]"
+{% endif %}
+{% if tires %}
+
+
+class _TireLoad(sp.Function):
+    """Longitudinal slip, road traction and rolling resistance torque."""
+
+
+class _TireAt(sp.Function):
+    def _numpycode(self, printer):
+        return f"{printer._print(self.args[0])}[{self.args[1]}]"
+{% endif %}
+{% if gears %}
+
+
+class _Synchronizer(sp.Function):
+    """Contact loads, travel and dissipated power at a shift position."""
+
+
+class _SyncAt(sp.Function):
+    def _numpycode(self, printer):
+        return f"{printer._print(self.args[0])}[{self.args[1]}]"
+
+
+class _ThreadFriction(sp.Function):
+    """The normal load of a self-locking thread depends on its reaction."""
+
+
+class _MeshLoss(sp.Function):
+    """Loss reaction coupled to the torque carried by this mesh."""
+
+
+class _GearTable(sp.Function):
+    """Friction as a function of differential slip."""
+{% endif %}
+{% if clutches or gears %}
 
 
 class _FrictionClutch(sp.Function):
     """The slip and torque limits are resolved with the shaft balances."""
+{% endif %}
+{% if mechanical_curves %}
+
+
+class _MechanicalCurve(sp.Function):
+    """Signed force or torque at relative deformation or speed."""
 {% endif %}
 {% if converters %}
 
@@ -358,6 +412,9 @@ class {{ part.parameter_class }}:
 {% if part.mesh_points is defined %}
     _mesh_points = {{ part.mesh_points }}
 {% endif %}
+{% if part.road_surface is defined %}
+    _road_surface = {{ part.road_surface }}
+{% endif %}
 {% if part.diameter is defined %}
     _diameter = {{ part.diameter }}  # Propeller sweep in metres, derived from the attached Body.
 {% endif %}
@@ -426,8 +483,12 @@ class {{ part.class_name }}:
 {% for key in part.driveline | default({}) %}
     {{ key }} = sp.Function("{{ part.name }}_{{ key }}", real=True)(t)
 {% endfor %}
+{% if part.drive_index is defined %}
+{% include "gear_component.py.jinja" %}
+{% else %}
 {% include "mechanical_component.py.jinja" %}
     coordinates = ({{ part.position }}, {{ part.speed }})
+{% endif %}
 {% if "frame_b" in part.pins %}
     frame_a, frame_b = {{ part.pins.frame_a }}, {{ part.pins.frame_b }}
 {% endif %}
@@ -541,7 +602,7 @@ class {{ part.class_name }}:
     pins = ({{ part.pins | join(", ") }}{{ "," if part.pins | length == 1 }})
 {% endif %}
 
-{% if part.domain not in ("gas", "multibody", "thermalLiquid", "twoPhaseFluid") and part.type not in power_measurements and part.liquid_ports is not defined %}
+{% if part.drive_index is not defined and part.domain not in ("gas", "multibody", "thermalLiquid", "twoPhaseFluid") and part.type not in power_measurements and part.liquid_ports is not defined %}
     def law(self):
 {% if part.domain in ("translational", "rotational") %}
 {% include "mechanical_law.py.jinja" %}
@@ -827,10 +888,26 @@ def _simplify(expr):
     # Keep the clipped, periodic back-EMF functions intact during elimination.
     branches.update(expr.atoms(sp.Abs))
 {% endif %}
+{% if mechanical_curves %}
+    branches.update(expr.atoms(_MechanicalCurve))
+{% endif %}
 {% if converters %}
     branches.update(expr.atoms(_ConverterAt))
 {% endif %}
-{% if clutches %}
+{% if transmissions %}
+    # Keep the smooth direction switch intact in the efficiency balance.
+    branches.update(expr.atoms(sp.tanh))
+{% endif %}
+{% if engines %}
+    branches.update(expr.atoms(_EngineAt))
+{% endif %}
+{% if tires %}
+    branches.update(expr.atoms(_TireAt))
+{% endif %}
+{% if gears %}
+    branches.update(expr.atoms(_MeshLoss, _ThreadFriction, _SyncAt))
+{% endif %}
+{% if clutches or gears %}
     branches.update(expr.atoms(_FrictionClutch))
 {% endif %}
     switches = {pw: sp.Dummy() for pw in branches}
@@ -945,6 +1022,9 @@ class DiagramToSympyPhysical:
 {% endif %}
     def generate(self) -> tuple[list[sp.Equality], list[sp.Equality]]:
         """Return the reduced DAE and direct equations for eliminated variables."""
+{% if gears and gears[0].overconstrained is defined %}
+        raise ValueError({{ gear_error }})
+{% endif %}
 {% for probe in sensors if probe.error is defined %}
         raise ValueError({{ probe.error }})
 {% endfor %}
@@ -1068,6 +1148,13 @@ class DiagramToSympyPhysical:
         speeds = {}
 {% endif %}
         for block in self.blocks.values():
+{% if gears %}
+            if hasattr(block, "gear_laws"):
+                block.gear_laws(laws, speeds, measurements)
+                for pin in block.pins:
+                    flows[pin.node] = flows.get(pin.node, sp.S.Zero) + pin.flow
+                continue
+{% endif %}
 {% if liquid or streams or two_phase or gases %}
             if hasattr(block, "law"):
                 left, right = block.law()
@@ -1098,7 +1185,11 @@ class DiagramToSympyPhysical:
                 bindings = {key: value for key, value in zip(block.coordinates, block.motion) if key != value}
                 measurements.extend(sp.Eq(k, v, evaluate=False) for k, v in bindings.items())
                 left, right = left.xreplace(bindings), right.xreplace(bindings)
-{% if clutches or converters %}
+{% if transmissions %}
+                if hasattr(block, "twist_law"):
+                    laws.append(block.twist_law())
+{% endif %}
+{% if clutches or converters or transmissions %}
                 if hasattr(block, "driveline_outputs"):
                     measurements.extend(sp.Eq(k, v, evaluate=False) for k, v in block.driveline_outputs())
 {% endif %}
@@ -1230,7 +1321,12 @@ class DiagramToSympyPhysical:
 {% for part in thermal + heaters if part.type != "ThermalMass" %}
             self.components.{{ part.path }}.T,
 {% endfor %}
-{% for part in mechanical %}
+{% for part in gears %}
+{% for pin in part.pins %}
+            self.components.{{ part.path }}.{{ "f" if pin == part.linear_pin else "tau" }}{{ pin }},
+{% endfor %}
+{% endfor %}
+{% for part in mechanical if part.drive_index is not defined %}
 {% if part.rigid and part.pins.p != part.pins.n %}
             self.components.{{ part.path }}._load,
 {% endif %}

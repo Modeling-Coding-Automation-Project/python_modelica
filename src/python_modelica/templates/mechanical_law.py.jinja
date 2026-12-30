@@ -9,10 +9,14 @@
         return self.{{ q }}, sp.S.Zero
 {% elif part.type.endswith("FreeEnd") %}
         return self.{{ f }}, sp.S.Zero
+{% elif part.curve_index is defined %}
+        return self.{{ f }}, _MechanicalCurve({{ part.curve_index }}, self.{{ q ~ " + self.preload" if part.type.endswith("Spring") else v }})
 {% elif part.type.endswith("Spring") %}
         return self.{{ f }}, self.k * (self.{{ q }} - self.{{ q }}0)
 {% elif part.type == "TorqueConverter" %}
         return self.tau, _ConverterAt(self._curve, 0)
+{% elif part.type == "VariableRatioTransmission" %}
+        return self.tau, self._base + self.muB * self.p.w
 {% elif part.type == "FrictionClutch" %}
         return self.tau, _FrictionClutch(self.w, self.tK, self.tP, self.tM, self.wTol, self.unidirectional, self.initialLocked)
 {% elif part.type.endswith("Damper") %}

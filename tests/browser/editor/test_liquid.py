@@ -36,17 +36,19 @@ def check_liquid_terminals(library):
 def test_liquid_library_and_terminal_layout(page):
     page.fill("#search", "等温液体")
     library = page.locator("#isothermal-liquid-blocks")
-    expect(page.locator("#isothermal-liquid .count")).to_have_text("48")
+    expect(page.locator("#isothermal-liquid .count")).to_have_text("49")
     expect(library).not_to_contain_text("可変")
     assert library.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
         "Sources", "Basic", "Lines", "Volumes", "MotorsPumps", "Brakes", "Cylinders", "Valves",
         "DirectionalValves", "Sensors"]
+    expect(library.locator("[data-type=HydrodynamicRotor]")).to_have_text("流体羽根車")
     expect(library.locator("[data-type=HydraulicDiscBrake]")).to_have_text("油圧ディスクブレーキ")
     check_liquid_terminals(library)
     switch_language(page, "en")
     expect(page.locator("#isothermal-liquid")).to_contain_text("Isothermal Liquid")
     expect(library).not_to_contain_text("Variable")
     expect(library.locator("[data-type=DoubleActingCylinder]")).to_have_text("Double-Acting Cylinder")
+    expect(library.locator("[data-type=HydrodynamicRotor]")).to_have_text("Hydrodynamic Rotor")
     expect(library.locator("[data-type=HydraulicDiscBrake]")).to_have_text("Hydraulic Disc Brake")
 
 
@@ -388,6 +390,7 @@ def test_liquid_limits_are_checked_before_saving(page):
         ("SharpEdgedOrifice", "param=reverseRatio", "1.1", "fraction"),
         ("PCLSPump", "param=Dmin", "0.1", "limits"),
         ("HydraulicMotor", "param=Dconst", "-0.00001", "positive"),
+        ("HydrodynamicRotor", "param=R", "0", "positive"),
         ("HydraulicDiscBrake", "param=effectiveRadius", "0", "positive"),
         ("HydraulicDiscBrake", "param=mu", "-0.1", "nonnegative"),
         ("HydraulicDiscBrake", "param=staticFrictionRatio", "0.9", "atLeastOne"),
@@ -437,6 +440,26 @@ def test_fluid_transfer_parameters(page, place, server):
         assert block["parameters"]["timeConstant"] == .01
         assert block["parameters"]["delaySteps"] == 2
         assert block["controller"] == {"read": ["timeConstant", "delaySteps"]}
+
+
+def test_hydrodynamic_rotor_liquid_and_shaft_connections(page, place):
+    pump = place("HydrodynamicRotor", 320, 180)
+    expect(page.locator("#block-name")).to_have_value("Impeller1")
+    for pin, location in [("A", "0 -60"), ("B", "0 60"), ("p", "-60 0"), ("n", "60 0")]:
+        expect(pump.locator(f"[data-pin={pin}]")).to_have_attribute("transform", f"translate({location})")
+    turbine = place("HydrodynamicRotor", 320, 400)
+    momentum = page.locator("[data-param=deltaL]")
+    momentum.fill("-2")
+    momentum.press("Enter")
+    expect(momentum).to_have_value("-2")
+    page.check("[data-write=deltaL]")
+    shaft = place("Inertia", 110, 180)
+    case = place("RotationalReference", 560, 180)
+    pump.locator("[data-pin=B]").drag_to(turbine.locator("[data-pin=A]"))
+    pump.locator("[data-pin=p]").drag_to(shaft.locator("[data-pin=n]"))
+    pump.locator("[data-pin=n]").drag_to(case.locator("[data-pin=p]"))
+    expect(page.locator("#drawing .wire[data-domain=isothermalLiquid]")).to_have_count(1)
+    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(2)
 
 
 def test_liquid_motion_ports_and_valve_control(page, place, server):

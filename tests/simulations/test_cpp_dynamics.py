@@ -121,11 +121,11 @@ def test_tumbling_free_body_preserves_angular_momentum_about_its_center(module):
 
 
 @pytest.mark.parametrize("sign", [-1, 1])
-def test_spherical_spring_uses_short_rotation_with_general_kinematics(module, sign):
+def test_spherical_spring_uses_short_rotation_with_native_kinematics(module, sign):
     initial = dict(qw=5*sign, qx=3*sign, qy=-4*sign, wx=-1, wy=.5, wz=2)
     joint = part("Spherical", 1, initial=initial, k=2, d=3)
     system = _bind(module, MultibodySystem([joint, part("Body", 1)], 0.))
-    assert system._tree_motions is None
+    assert system._tree_motions is not None
     mass, rhs, _, _ = system.dynamics(system.state.y, {})
     assert_allclose(mass, np.eye(3), atol=1e-14)
     assert_allclose(rhs, -pi * np.array([.6, -.8, 0]) - 3 * np.array([-1, .5, 2]))

@@ -53,8 +53,8 @@ def test_controller_signals_save_as_and_run(page, server):
     original = script.read_text(encoding="utf-8")
     assert "def step(self, time, R1_R)" in original
     body = "        V1_v = R1_R / 10 if time == 0 else 3.0"
-    script.write_text(original.replace("        return V1_v", body + "\n        return V1_v"),
-                      encoding="utf-8")
+    marker = "        # <<< 制御処理"
+    script.write_text(original.replace(marker, body + "\n" + marker), encoding="utf-8")
 
     page.locator('#canvas [data-id="C1"]').click()
     page.check('input[data-read="v"]')

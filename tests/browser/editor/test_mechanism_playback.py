@@ -20,6 +20,77 @@ def recording(root, path, samples):
              Body1_qw=np.ones_like(time), Body1_qx=zeros, Body1_qy=zeros, Body1_qz=zeros)
 
 
+def test_space_toggles_playback_after_pointer_commands(page, server):
+    recording(server[0], "space-playback", 101)
+    page.goto(server[3] + "?path=space-playback")
+    play = page.locator("#play")
+    expect(play).to_be_enabled()
+    speed = page.locator("#playback-speed")
+    speed.focus()
+    speed.dispatch_event("pointerdown")
+    speed.select_option("0.1")
+    page.keyboard.press("Space")
+    expect(play).to_have_attribute("aria-label", "一時停止")
+    page.keyboard.press("Space")
+    expect(play).to_have_attribute("aria-label", "再生")
+    page.click("#grid")
+    page.keyboard.down("Space")
+    page.keyboard.down("Space")  # auto-repeat must not pause
+    page.keyboard.up("Space")
+    expect(page.locator("#grid")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#time")).not_to_have_text("0.000 s")
+    page.click(".part-name")
+    page.keyboard.press("Space")
+    expect(play).to_have_attribute("aria-label", "再生")
+    paused = page.locator("#seek").input_value()
+    assert 0 < float(paused) < 2
+    page.keyboard.press("Space")
+    page.wait_for_function("t => Number(document.querySelector('#seek').value) > t", arg=float(paused))
+    page.click("#stop")
+    expect(page.locator("#time")).to_have_text("0.000 s")
+    page.keyboard.press("Space")
+    expect(play).to_have_attribute("aria-label", "一時停止")
+    play.press("Space")
+    expect(play).to_have_attribute("aria-label", "再生")
+
+    # Keyboard navigation still activates the focused control.
+    page.locator("#grid").press("Space")
+    expect(page.locator("#grid")).to_have_attribute("aria-pressed", "true")
+    page.locator("#body-list input").press("Space")
+    expect(page.locator("#body-list input")).not_to_be_checked()
+    expect(play).to_have_attribute("aria-label", "再生")
+
+
+def test_b_stops_and_rewinds_without_interfering_with_camera_or_save(page, server):
+    recording(server[0], "stop-playback", 101)
+    page.goto(server[3] + "?path=stop-playback")
+    play = page.locator("#play")
+    expect(play).to_be_enabled()
+    expect(page.locator("#stop")).to_have_attribute("aria-keyshortcuts", "B")
+    page.locator("#seek").fill("1")
+    page.keyboard.press("Space")
+    expect(play).to_have_attribute("aria-label", "一時停止")
+    page.keyboard.press("s")
+    expect(play).to_have_attribute("aria-label", "一時停止")
+    page.keyboard.press("b")
+    expect(play).to_have_attribute("aria-label", "再生")
+    expect(page.locator("#time")).to_have_text("0.000 s")
+    expect(page.locator("#pose .position")).to_have_text("0.0000, 0.0000, 0.0000 m")
+
+    page.locator("#seek").fill("1")
+    page.locator("#viewport").hover()
+    page.mouse.down(button="right")
+    page.keyboard.press("s")
+    page.mouse.up(button="right")
+    expect(page.locator("#time")).to_have_text("1.000 s")
+    with page.expect_response("**/api/mechanism/camera") as saved:
+        page.keyboard.press("Control+s")
+    assert saved.value.ok
+    expect(page.locator("#time")).to_have_text("1.000 s")
+    page.keyboard.press("b")
+    expect(page.locator("#time")).to_have_text("0.000 s")
+
+
 def test_preview_while_loading_and_retry_only_failed_playback_chunk(page, server):
     recording(server[0], "playback-retry", 20_001)
     page.add_init_script("""

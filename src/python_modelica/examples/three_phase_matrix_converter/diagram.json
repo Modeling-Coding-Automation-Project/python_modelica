@@ -97,5 +97,30 @@
     {"id":"w54", "from":{"block":"Rw", "pin":"n"}, "to":{"block":"LoadNeutral", "pin":"a"}, "points":[{"x":1870, "y":-510}, {"x":1870, "y":-670}]},
     {"id":"w55", "from":{"block":"LoadNeutral", "pin":"a"}, "to":{"block":"LoadNeutral", "pin":"b"}, "points":[{"x":1870, "y":-670}, {"x":1870, "y":-700}]},
     {"id":"w56", "from":{"block":"LoadNeutral", "pin":"b"}, "to":{"block":"LoadNeutral", "pin":"c"}, "points":[{"x":1870, "y":-700}, {"x":1870, "y":-730}]}
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "50 Hz 入力と 25 Hz 出力", "layout": "stack", "x": "time", "selected": [
+        {"key": "Vr_v", "traces": [{"key": "Vr_v", "label": "Vr.v", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Vs_v", "traces": [{"key": "Vs_v", "label": "Vs.v", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Vt_v", "traces": [{"key": "Vt_v", "label": "Vt.v", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Lu_i", "traces": [{"key": "Lu_i", "label": "Lu.i", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Lv_i", "traces": [{"key": "Lv_i", "label": "Lv.i", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Lw_i", "traces": [{"key": "Lw_i", "label": "Lw.i", "color": 2, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "入出力電力とスイッチ温度", "layout": "stack", "x": "time", "selected": [
+        {"key": "InputSensor_activePower", "traces": [{"key": "InputSensor_activePower", "label": "入力電力", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "OutputSensor_activePower", "traces": [{"key": "OutputSensor_activePower", "label": "出力電力", "color": 2, "dash": "dash", "marker": ""}]},
+        {"key": "Sru.Chip_T", "traces": [{"key": "Sru.Chip_T", "label": "R-U 間", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Ssu.Chip_T", "traces": [{"key": "Ssu.Chip_T", "label": "S-U 間", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Stu.Chip_T", "traces": [{"key": "Stu.Chip_T", "label": "T-U 間", "color": 2, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 3, "name": "U相の入力切り替え", "layout": "individual", "x": "time", "selected": [
+        {"key": "Sru.Gate_V", "traces": [{"key": "Sru.Gate_V", "label": "Sru.Gate.V", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Ssu.Gate_V", "traces": [{"key": "Ssu.Gate_V", "label": "Ssu.Gate.V", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Stu.Gate_V", "traces": [{"key": "Stu.Gate_V", "label": "Stu.Gate.V", "color": 2, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

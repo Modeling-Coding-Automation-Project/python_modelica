@@ -1,5 +1,6 @@
 """Shared project execution and NPZ output for generated run.py scripts."""
 
+from collections import ChainMap
 from collections.abc import Mapping
 from dataclasses import dataclass
 from hashlib import sha256
@@ -48,10 +49,11 @@ class SimulationResult:
     phasors: dict[str, complex | float] | None = None
 
     @classmethod
-    def from_phasors(cls, time, frequency, phasors):
+    def from_phasors(cls, time, frequency, phasors, sampled=None):
         if not all(math.isfinite(abs(value)) for value in phasors.values()):
             raise FloatingPointError(tr("server.nonfiniteResult"))
-        return cls(time, Waveforms(time, frequency, phasors), frequency, phasors)
+        waves = Waveforms(time, frequency, phasors)
+        return cls(time, ChainMap(sampled, waves) if sampled else waves, frequency, phasors)
 
     def save_npz(self, path: str | Path) -> None:
         """Publish one numeric array per variable, preserving prior results on failure."""
@@ -61,7 +63,9 @@ class SimulationResult:
             if self.phasors is None:
                 np.savez_compressed(archive, time=self.time, **self.variables)
             else:
-                np.savez_compressed(archive, time=self.time, frequency=self.frequency, **self.phasors)
+                # Only controller channels are time series in a phasor archive.
+                sampled = {k: self.variables[k] for k in self.variables if k not in self.phasors}
+                np.savez_compressed(archive, time=self.time, frequency=self.frequency, **self.phasors, **sampled)
             archive.chmod(0o600)
             archive.replace(path)
 
@@ -110,21 +114,23 @@ def record(simulator, progress: RunProgress | None = None) -> SimulationResult:
 
 def _sample(simulator, names, progress=None):
     time = sample_times(simulator.time, simulator.end_time, simulator.time_step, simulator.output_interval)
-    if getattr(simulator, "phasor_frequency", None) is not None:
-        # Only controller reads need discrete ticks. The phasors themselves
-        # are independent of the observation grid and have no write targets.
-        if simulator._controller is not None:
-            for index in range(simulator.step_count):
-                simulator.step()
-                if progress is not None:
-                    progress.report(index + 1, simulator.step_count)
-        elif progress is not None:
-            progress.report(simulator.step_count, simulator.step_count)
+    controller = getattr(simulator, "_controller", None)
+    frequency = getattr(simulator, "phasor_frequency", None)
+    if frequency is not None:
+        # Only controller reads need discrete ticks. Keep physical phasors lazy.
         peaks = {name: getattr(simulator, name) for name in names}
-        return SimulationResult.from_phasors(time, simulator.phasor_frequency, peaks)
+        if controller is None:
+            if progress is not None:
+                progress.report(simulator.step_count, simulator.step_count)
+            return SimulationResult.from_phasors(time, frequency, peaks)
+        names = ()
+    # The simulator has already executed the time-zero control tick. Keep
+    # these optional observations out of the physical and compiled outputs.
+    held = controller.log.values if controller is not None else {}
+    logged = {name: np.empty_like(time) for name in held}
     every_step = simulator.output_interval in (None, simulator.time_step)
     variables = {name: np.empty_like(time) for name in names}
-    collect = simulator._prepare_outputs(variables, variables) if getattr(simulator, "_cpp", None) else None
+    collect = simulator._prepare_outputs(variables, variables) if variables and getattr(simulator, "_cpp", None) else None
     cursor = 0
     for index in range(simulator.step_count + 1):
         if index:
@@ -135,7 +141,11 @@ def _sample(simulator, names, progress=None):
                     stop += 1
             if cursor < stop:
                 rows = slice(cursor, stop)
-                samples = IntervalSamples(simulator, time[rows], {k: v[rows] for k, v in variables.items()})
+                # Interior samples precede the next call to Controller.step.
+                for name, value in held.items():
+                    logged[name][rows] = value
+                samples = (IntervalSamples(simulator, time[rows], {k: v[rows] for k, v in variables.items()})
+                           if variables else None)
                 simulator.step(samples=samples)
                 cursor = stop
             else:
@@ -143,6 +153,9 @@ def _sample(simulator, names, progress=None):
         final = index == simulator.step_count
         if every_step or final or (cursor < len(time) and _same_time(time[cursor], simulator.time)):
             time[cursor] = simulator.time
+            if held:
+                for name, value in held.items():
+                    logged[name][cursor] = value
             if collect is not None:
                 collect(simulator, cursor)
             else:
@@ -160,6 +173,10 @@ def _sample(simulator, names, progress=None):
                 time = time[:cursor]
                 variables = {k: v[:cursor] for k, v in variables.items()}
             break
+    # A later invalid value removes its whole channel, including earlier rows.
+    variables.update((name, logged[name][:cursor]) for name in held)
+    if frequency is not None:
+        return SimulationResult.from_phasors(time, frequency, peaks, variables)
     return SimulationResult(time, variables)
 
 
@@ -190,3 +207,6 @@ def main(project: str | Path) -> None:
     else:
         for name, peak in result.phasors.items():
             print(f"{name} = {format_phasor(peak)}")
+        for name in result.variables:
+            if name not in result.phasors:
+                print(f"{name} = {result.variables[name][-1]:.12g}")

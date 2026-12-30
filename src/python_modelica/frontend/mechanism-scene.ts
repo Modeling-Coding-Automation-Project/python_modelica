@@ -90,6 +90,7 @@ export type MarkerPose = (Joint | Source) & { axes: Basis };
 export interface Scene {
   path: string;
   revision: string;
+  stale?: boolean;
   camera?: CameraView | null;
   bodies: Body[];
   time: number[];

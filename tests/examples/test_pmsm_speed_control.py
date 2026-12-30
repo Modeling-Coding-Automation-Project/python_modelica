@@ -76,6 +76,7 @@ def test_controller_compensates_measured_phase_voltage_error(tmp_path):
     error = np.array([1.0, -0.25, -0.75])
     for n, value in enumerate(error, 1):
         inputs[f"Vac{n}_v"] = value
-    command = dict(zip(spec.writes, controller.step(0.0, **inputs), strict=True))
+    _, *output = controller.step(0.0, **inputs)
+    command = dict(zip(spec.writes, output, strict=True))
     voltage = [command[f"Vac{n}_V"] * np.sin(command[f"Vac{n}_phase"]) for n in (1, 2, 3)]
     assert_allclose(voltage, -0.25 * error)

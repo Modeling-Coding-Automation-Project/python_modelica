@@ -38,13 +38,16 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(dialog.locator(".threePhase-examples strong")).to_have_text(
         ["PMSMの回転数制御", "BLDC 速度制御", "誘導電動機の回転数制御", "三相マトリックスコンバータ", "IEEE 39 母線システム"])
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却", "ヒートシンク"])
+    expect(dialog.locator(".rotational-examples strong")).to_have_text(
+        ["回転軸のねじり振動", "コラム式電動パワーステアリング（EPS）", "トルクコンバータ", "トルセンフルタイム四輪駆動"])
     expect(dialog.locator(".isothermalLiquid-examples strong")).to_have_text(
         ["油圧リフト", "油圧ブレーキ", "油圧ショベルによる掘削"])
     expect(dialog.locator(".thermalLiquid-examples strong")).to_have_text(["温水によるタンクの加熱", "遠心力ガバナー"])
     expect(dialog.locator(".twoPhaseFluid-examples strong")).to_have_text(["水の加熱と蒸発", "地中熱源ヒートポンプ", "火力発電"])
     expect(dialog.locator(".gas-examples strong")).to_have_text(["EVの熱管理"])
     expect(dialog.locator(".multibody-examples strong")).to_have_text(
-        ["直方体の落下と衝突", "二重振子", "四節リンク", "マルチコプターの制御", "戦闘機の飛行制御", "回転型倒立振子"])
+        ["直方体の落下と衝突", "二重振子", "四節リンク", "マルチコプターの制御", "戦闘機の飛行制御",
+         "四輪ハイブリッド車 スキッドパッド", "四輪ハイブリッド車　ニュルブルクリンク", "回転型倒立振子"])
     expect(dialog.locator(".example-nav, [data-slide]")).to_have_count(0)
     for name, title, count in [
         ("rlc", "交流電源の直列RLC回路", 5), ("boost", "昇圧コンバータ", 8),
@@ -60,9 +63,14 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("ieee_39_bus", "IEEE 39 母線システム", 75),
         ("cooling", "物体の冷却", 4), ("heatsink", "ヒートシンク", 8),
         ("mass_spring", "質量とバネの振動", 5), ("torsional_spring", "回転軸のねじり振動", 5),
+        ("eps", "コラム式電動パワーステアリング（EPS）", 31),
+        ("torque_converter", "トルクコンバータ", 15),
+        ("torsen_4wd", "トルセンフルタイム四輪駆動", 14),
         ("box_drop", "直方体の落下と衝突", None), ("double_pendulum", "二重振子", None),
         ("four_bar", "四節リンク", None), ("multicopter", "マルチコプターの制御", None),
-        ("fighter", "戦闘機の飛行制御", None), ("rotary_inverted_pendulum", "回転型倒立振子", None),
+        ("fighter", "戦闘機の飛行制御", None), ("hybrid_car", "四輪ハイブリッド車 スキッドパッド", None),
+        ("nurburgring", "四輪ハイブリッド車　ニュルブルクリンク", None),
+        ("rotary_inverted_pendulum", "回転型倒立振子", None),
         ("hydraulic_lift", "油圧リフト", 18), ("hydraulic_brake", "油圧ブレーキ", 12),
         ("excavator", "油圧ショベルによる掘削", None),
         ("liquid_warming", "温水によるタンクの加熱", 4), ("centrifugal_governor", "遠心力ガバナー", None),
@@ -96,8 +104,10 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "Thyristor AC-DC Converter", "Stepper Motor Control", "96-Cell Battery Pack",
         "PMSM Speed Control", "BLDC Speed Control", "Induction Motor Speed Control", "Three-Phase Matrix Converter",
         "IEEE 39-Bus System", "Cooling an Object", "Heat Sink",
-        "Mass–Spring Oscillator", "Torsional Oscillator",
+        "Mass–Spring Oscillator", "Torsional Oscillator", "Column-Type Electric Power Steering (EPS)", "Torque Converter",
+        "Torsen Full-Time Four-Wheel Drive",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control", "Fighter Flight Control",
+        "Four-Wheel Hybrid Car on a Skidpad", "Four-Wheel Hybrid Car – Nürburgring",
         "Rotary Inverted Pendulum", "Hydraulic Lift", "Hydraulic Brake", "Excavator Digging", "Warming a Tank with Hot Water",
         "Centrifugal governor", "Boiling Water into Steam", "Ground Source Heat Pump", "Thermal Power Generation",
         "EV Thermal Management",
@@ -185,7 +195,7 @@ def test_example_grid_scrolls_vertically_below_the_tabs(page, width):
     page.get_by_role("tab", name="マルチボディ").click()
     expect(cards.first).to_have_attribute("data-example", "box_drop")
     expect(cards.first).to_be_in_viewport(ratio=0.99)
-    expect(cards).to_have_count(6)
+    expect(cards).to_have_count(8)
     page.click("#cancel-x")
     expect(page.locator("#dialog")).to_be_hidden()
     expect(page.locator("#canvas .block")).to_have_count(0)
@@ -199,6 +209,10 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     titles = dialog.locator(".example-card:visible strong")
     dialog.get_by_role("tab", name="マルチボディ").click()
     expect(search).to_have_accessible_name("例のタイトルを検索")
+    search.fill("スキッドパッド")
+    expect(titles).to_have_text(["四輪ハイブリッド車 スキッドパッド"])
+    search.fill("ニュルブルクリンク")
+    expect(titles).to_have_text(["四輪ハイブリッド車　ニュルブルクリンク"])
     search.fill("振動")
     expect(dialog.get_by_role("tablist")).to_be_hidden()
     expect(headings).to_have_text(["並進運動", "回転運動"])
@@ -237,7 +251,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
     expect(dialog.get_by_role("tab", selected=True)).to_have_accessible_name("MultiBody")
-    expect(titles).to_have_count(6)
+    expect(titles).to_have_count(8)
     expect(titles.first).to_have_text("Box Drop and Impact")
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
@@ -600,6 +614,42 @@ def test_mechanical_example_loads_a_single_damped_oscillator(page, example, doma
     expect(page.locator("[data-setting=end_time]")).to_have_value("6")
 
 
+def test_eps_opens_from_rotational_with_assist_waveforms(page, server):
+    page.click("[data-action=examples]")
+    page.get_by_role("tab", name="回転運動", exact=True).click()
+    page.get_by_role("tabpanel", name="回転運動").get_by_role("button", name="コラム式電動パワーステアリング（EPS）").click()
+    expect(page.locator("#drawing .block")).to_have_count(31)
+    _, sample = save_and_check_controller_example(page, server, "eps")
+    first = sample["waveforms"]["sheets"][0]
+    assert [item["key"] for item in first["selected"]] == ["Driver_tau0", "Wheel_phi", "Rack_s"]
+    assert {"DCMotor", "WormGear", "RackAndPinion"} <= {block["type"] for block in sample["blocks"]}
+
+
+def test_torque_converter_example_connects_three_rotors(page, server):
+    choose_example(page, "torque_converter")
+    expect(page.locator("#drawing .wire[data-domain=isothermalLiquid]")).to_have_count(5)
+    _, sample = save_and_check_controller_example(page, server, "torque_converter")
+    assert {b["name"] for b in sample["blocks"] if b["type"] == "HydrodynamicRotor"} == {
+        "Pump", "Turbine", "Stator"}
+    assert all(b["type"] != "TorqueConverter" for b in sample["blocks"])
+
+
+def test_torsen_example_connects_four_tires_to_the_vehicle(page, server):
+    choose_example(page, "torsen_4wd")
+    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(11)
+    expect(page.locator("#drawing .wire[data-domain=translational]")).to_have_count(7)
+    _, sample = save_and_check_controller_example(page, server, "torsen_4wd")
+    kinds = [b["type"] for b in sample["blocks"]]
+    assert kinds.count("PlanetaryGear") == 1
+    assert kinds.count("HelicalGear") == 1
+    assert kinds.count("ForceActuatedFrictionClutch") == 1
+    assert {b["name"] for b in sample["blocks"] if "controller" in b} == {
+        "Drive", "Vehicle", "FrontLeft", "FrontRight", "RearLeft", "RearRight"}
+    assert kinds.count("Differential") == 2
+    assert kinds.count("MagicFormulaTire") == 4
+    assert sample["waveforms"]["sheets"][0]["x"] == "Vehicle_s"
+
+
 def test_box_drop_example_inserts_the_fixed_floor_and_contact(page):
     choose_example(page, "box_drop")
     expect(page.locator(
@@ -647,10 +697,12 @@ def test_four_bar_example_loads_closed_linkage(page):
 @pytest.mark.parametrize("name, directory, filename, count", [
     ("multicopter", "Quadcopter_3D_model/Exports", "Prop_FR_CCW.fbx", 5),
     ("fighter", "Fighter_3D_model/Exports", "01_Fuselage.fbx", 40),
+    ("hybrid_car", "Car_3D_model/Exports", "01_Body.fbx", 90),
+    ("nurburgring", "Nurburgring_3D_model/Exports", "Nordschleife.mtl", 6),
     ("excavator", "Excavator_3D_model/FBX", "12_Bucket.fbx", 20),
 ])
 def test_example_keeps_local_meshes_and_loads_the_bundled_set(page, server, name, directory, filename, count):
-    project = "existing-" + filename.removesuffix(".fbx")
+    project = "existing-" + filename.rsplit(".", 1)[0]
     page.click("[data-type=Resistor]")
     page.keyboard.press("Control+s")
     page.fill("#dirname", project)
@@ -672,8 +724,13 @@ def test_example_keeps_local_meshes_and_loads_the_bundled_set(page, server, name
     assert {b["mesh"] for b in mesh_blocks(saved)} == set(paths.values())
     assert local.read_bytes() == b"original project file"
     exports = ROOT / "src/python_modelica/examples" / directory
-    assert set(paths.values()) == {f"./{directory}_2/{f.name}" for f in exports.glob("*.fbx")}
-    for source in exports.glob("*.fbx"):
+    if name == "nurburgring":
+        # A material collision must move the OBJ and its MTL together.
+        assets = [*exports.glob("*.glb"), exports / "Nordschleife.obj", exports / "Nordschleife.mtl"]
+    else:
+        assets = list(exports.glob("*.fbx"))
+    assert set(paths.values()) == {f"./{directory}_2/{f.name}" for f in assets if f.suffix != ".mtl"}
+    for source in assets:
         assert (folder / f"{directory}_2" / source.name).read_bytes() == source.read_bytes()
 
 
@@ -847,11 +904,35 @@ def test_example_replaces_saved_diagram_only_after_confirmation(page, server):
         "V1", "R1", "L1", "C1", "D1", "Q1", "Pulse1", "GND1"}
     assert len(saved["connections"]) == 11
     assert saved["settings"]["time_step"] == 0.00005
+    boost = json.loads((ROOT / "src/python_modelica/examples/boost.json").read_bytes())
+    assert saved["waveforms"] == boost["waveforms"]
     assert "reference - R1_v" in saved["controller_code"]
     assert "Pulse1_duty =" in saved["controller_code"]
     controller = file.with_name("controller.py").read_text(encoding="utf-8")
     assert indent(saved["controller_code"], " " * 8) in controller
     assert module.read_bytes() != original
+
+
+def test_example_waveforms_follow_undo_until_a_view_is_saved(page, server):
+    choose_example(page, "boost")
+    choose_example(page, "rlc")
+    page.click("#replace-diagram")
+    page.keyboard.press("Control+z")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "example-views")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    file = server[0] / "example-views/diagram.json"
+    saved = json.loads(file.read_bytes())["waveforms"]
+    assert saved["sheets"][0]["name"] == "入出力電圧とデューティ比"
+
+    page.keyboard.press("Control+y")
+    expect(page.locator("#status")).to_contain_text("未保存の変更")
+    with page.expect_download() as download:
+        file_command(page, "export")
+    assert json.loads(download.value.path().read_bytes())["waveforms"] == saved
+    page.keyboard.press("Control+z")
+    expect(page.locator("#status")).to_contain_text("保存済み")
 
 
 def test_boost_and_view_api(page, server):

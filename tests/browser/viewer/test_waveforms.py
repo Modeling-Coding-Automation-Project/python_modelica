@@ -7,6 +7,74 @@ from tests.browser.viewer.helpers import PLOTS, signal
 from tests.support.circuits import circuit, series
 
 
+def test_rename_graph_tabs_and_restore_names(page, server):
+    url, store = server
+    path = "graph-tab-names"
+    created = store.create("", path, series("R1"))
+    store.run(path, created["revision"])
+    page.goto(url + "?path=" + path)
+    tabs = page.locator("#tabs button[aria-pressed]")
+    name = page.get_by_role("textbox", name="グラフのタブ名")
+    expect(tabs).to_have_text(["グラフ 1"])
+    signal(page, "R1_i").check()
+    page.click("#new-sheet")
+    expect(tabs).to_have_text(["グラフ 1", "グラフ 2"])
+
+    # Double-clicking an inactive page must switch to it and start editing.
+    tabs.first.dblclick()
+    expect(name).to_be_focused()
+    expect(name).to_have_value("グラフ 1")
+    expect(signal(page, "R1_i")).to_be_checked()
+    name.fill("  電流 <A>  ")
+    name.dispatch_event("keydown", {"key": "Enter", "isComposing": True})
+    expect(name).to_be_focused()
+    name.press("Enter")
+    expect(tabs.first).to_have_text("電流 <A>")
+    expect(tabs.first).to_be_focused()
+    expect(page.locator("#tabs button[title]").first).to_have_attribute("title", "電流 <A> を閉じる")
+
+    tabs.last.click()
+    page.keyboard.press("F2")
+    expect(name).to_have_value("グラフ 2")
+    name.fill("端子電圧")
+    with page.expect_response("**/api/results/waveforms") as saved:
+        page.keyboard.press("Control+s")
+    assert saved.value.status == 204
+    page.reload()
+    expect(tabs).to_have_text(["電流 <A>", "端子電圧"])
+    expect(tabs.last).to_have_attribute("aria-pressed", "true")
+    tabs.last.dblclick()
+    name.fill("破棄")
+    name.press("Escape")
+    expect(tabs.last).to_have_text("端子電圧")
+    page.keyboard.press("F2")
+    name.fill("　")
+    page.click("#filter")
+    expect(tabs.last).to_have_text("グラフ 2")
+    page.keyboard.press("F2")
+    expect(name).to_have_count(0)
+    page.click("#lang-toggle")
+    page.click('[data-lang="en"]')
+    expect(tabs).to_have_text(["電流 <A>", "Graph 2"])
+    with page.expect_response("**/api/results/waveforms"):
+        page.click("#save-project")
+    first, last = store.load(path)["diagram"]["waveforms"]["sheets"]
+    assert first["name"] == "電流 <A>"
+    assert "name" not in last
+
+
+def test_close_tab_during_rename_and_reuse_its_number(page):
+    tabs = page.locator("#tabs button[aria-pressed]")
+    page.click("#new-sheet")
+    tabs.first.dblclick()
+    page.fill("#tabs input", "A")
+    # Committing a short name on blur must not move the close button out from under the pointer.
+    page.locator("#tabs button[title]").first.click()
+    expect(tabs).to_have_text(["グラフ 2"])
+    page.click("#new-sheet")
+    expect(tabs).to_have_text(["グラフ 2", "グラフ 1"])
+
+
 def test_save_and_restore_sheets_with_grouped_trace_styles(page, server):
     url, store = server
     path = "waveform-sheets"

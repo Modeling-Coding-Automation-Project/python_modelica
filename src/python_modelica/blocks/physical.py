@@ -8,10 +8,11 @@ import unicodedata
 from ..codegen import render_module
 from ..i18n import tr
 from ..meshes import load_mesh, mesh_file
-from . import battery, gas, liquid, magnetics, power, propeller, sensors, thermal_liquid, torque_converter, two_phase
+from . import (battery, gas, gears, generic_engine, linear_drives, liquid, magnetics, nonlinear_mechanics, power, propeller, sensors,
+               thermal_liquid, torque_converter, two_phase)
 from .refrigerants import get_fluid
 from .electrical import (
-    AC_MOTOR_MEASUREMENTS, COMPONENTS, FLUID_HEAT_PORTS, THREE_PHASE_ROUTING, active_blocks, block_parameters,
+    AC_MOTOR_MEASUREMENTS, COMPONENTS, DRIVELINE_PINS, FLUID_HEAT_PORTS, THREE_PHASE_ROUTING, active_blocks, block_parameters,
     electrical_model, physical_blocks, python_paths, validate_diagram,
 )
 from .igbt import IC, VCE
@@ -226,6 +227,14 @@ def _physical_parts(diagram, meshes, probes=None):
             parts[-1].update(mesh=name, mesh_points=mesh.points)
             for axis, length in zip("XYZ", mesh.size):
                 params["length" + axis] = length
+    road_nodes = {part["pins"]["frame_a"] for part in parts if part["type"] == "MagicFormulaTire3D"}
+    if models and road_nodes:
+        from ..simulations.contact import contact_shapes
+        shapes = contact_shapes(parts)
+        roads = {s.body for node in road_nodes for s in shapes.get(node, ()) if s.kind == "import"}
+        for part in parts:
+            if part["name"] in roads:
+                part["road_surface"] = models[part["mesh"]].road_surface
     # A dangling Port or unused splitter does not terminate a circuit.
     terminals = Counter(index for part in parts for index in part["pins"].values())
     terminals.update(grounded)
@@ -310,10 +319,32 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
     for i, part in enumerate(converters):
         part["converter_index"] = i
         part["parameter_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in torque_converter.VECTORS}
+    curves = [p for p in parts if p["type"] in nonlinear_mechanics.MODELS]
+    for i, part in enumerate(curves):
+        part["curve_index"] = i
+        part["parameter_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in nonlinear_mechanics.VECTORS}
+    trains = [p for p in parts if p["type"] in DRIVELINE_PINS]
+    # Engines and gears share shaft equations but use independent lookup tables.
+    engines = [p for p in trains if p["type"] == "GenericEngine"]
+    for index, part in enumerate(engines):
+        params = part["parameters"]
+        part["drive_index"] = index
+        part["linear_pin"] = None
+        part["engine_states"] = generic_engine.state_initials(params)
+        part["driveline"] = generic_engine.MEASUREMENTS | part["engine_states"]
+        part["parameter_vectors"] = {key: tuple(tuple(v) if isinstance(v, list) else v for v in params.pop(key))
+                                     for key in generic_engine.VECTORS}
+    for index, part in enumerate(p for p in trains if p["type"] != "GenericEngine"):
+        params = part["parameters"]
+        part["drive_index"] = index
+        part["linear_pin"] = linear_drives.LINEAR_PIN.get(part["type"])
+        vectors = linear_drives.VECTORS if part["linear_pin"] else gears.VECTORS
+        part["parameter_vectors"] = {key: tuple(params.pop(key)) for key in vectors if key in params}
+        part["driveline"] = COMPONENTS[part["type"]]["measurements"]
     fluids = {fluid.DOMAIN: fluid for fluid in (gas, thermal_liquid, two_phase)}
     for part in parts:
         part["model"] = electrical_model(part["type"])
-        if part["type"] in ("FrictionClutch", "TorqueConverter"):
+        if part["type"] in ("FrictionClutch", "TorqueConverter", "VariableRatioTransmission"):
             part["driveline"] = COMPONENTS[part["type"]]["measurements"]
         if part["type"] in magnetics.MODELS:
             part["parameter_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in magnetics.VECTORS}
@@ -344,9 +375,10 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
     return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups, sensors=probes,
                          battery_tables=tables, battery_keys=tuple(battery.TABLES),
                          heat_conflict=heat_conflict and repr(tr("server.waterThermalLink", name=heat_conflict["name"])),
-                         mechanical=mechanical, motions=motions, grounded_phases=grounded,
+                         mechanical=mechanical, motions=motions, gears=trains, engines=engines, grounded_phases=grounded,
                          power_measurements=power.MEASUREMENTS, steady=steady,
                          isothermal_liquid=diagram["settings"].get("isothermal_liquid", {"fluid": "Water"}),
+                         gear_error=repr(tr("server.gearConstraint")),
                          gas_node_error=repr(tr("server.gasNode")),
                          gas_conflict=repr(tr("server.gasConflict")),
                          gas_intake_loop=repr(tr("server.gasIntakeLoop")),

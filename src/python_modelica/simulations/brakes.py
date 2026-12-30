@@ -2,6 +2,7 @@
 
 import math
 
+from ..i18n import tr
 from .pulse import pulse_intervals
 
 
@@ -43,7 +44,28 @@ def clutch_speed(time, current, synchronized, speed, demand, total, *settings):
     return current
 
 
-def brake_torque(direction, speed, demand, limit, ratio, scale, capacity, total=None):
+def load_torque(direction, load, response, forward, back=None):
+    """Solve T = k*(load + response*T) for a sliding clutch or screw."""
+    if not direction or not load:
+        return 0.
+    if back is None:
+        # The clutch takes compression only. Its friction opposes slip.
+        k = math.copysign(forward, direction)
+    else:
+        k = forward if direction * load > 0 else back
+    denominator = 1 - k * response
+    if denominator <= 0:
+        if back is None:
+            raise ValueError(tr("server.clutchSelfLock"))
+        raise ValueError(tr("server.screwLocked"))
+    return k * load / denominator
+
+
+# Older generated projects import the screw-specific name.
+thread_torque = load_torque
+
+
+def brake_torque(direction, speed, demand, limit, ratio, scale, capacity, total=None, *feedback):
     """Return inward torque, sharing static load between parallel contacts."""
     if total is None:  # Previously generated hydraulic brake models.
         total, capacity = capacity, limit * ratio
@@ -51,6 +73,9 @@ def brake_torque(direction, speed, demand, limit, ratio, scale, capacity, total=
         if _holds(demand, total):
             return demand if capacity == total else demand * (capacity / total)
         direction = demand
+    if feedback:
+        orientation, response, *coefficients = feedback
+        return orientation * load_torque(orientation * direction, limit, response, *coefficients)
     # Stribeck transition from breakaway to sliding friction.
     magnitude = limit if ratio == 1 else limit * (1 + (ratio - 1) * math.exp(-(speed / scale)**2))
     return math.copysign(magnitude, direction)
@@ -70,7 +95,7 @@ def advance_braked(integrate, rate, start, state, end, pulses, simulator, indice
         coordinates.append((terms, offset))
 
     def relative(y, terms, offset=0.):
-        if len(terms) > 2 or (len(terms) == 2 and offset):
+        if len(terms) > 2 or (len(terms) == 2 and offset) or any(abs(a) != 1 for _, a in terms):
             return contact_speed(*(sign * y[i] for i, sign in terms), offset)
         return offset + sum(sign * y[i] for i, sign in terms)
 
@@ -132,6 +157,6 @@ def advance_braked(integrate, rate, start, state, end, pulses, simulator, indice
             for j in stops:
                 terms, offset = coordinates[j]
                 (i, sign), *others = terms
-                state[i] = -sign * (offset + sum(s * state[k] for k, s in others))
+                state[i] = -(offset + sum(s * state[k] for k, s in others)) / sign
             left = stop
     return state

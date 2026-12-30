@@ -15,5 +15,16 @@
     {"id": "w4", "from": {"block": "Torque1", "pin": "n"}, "to": {"block": "RSpring1", "pin": "n"}, "points": [{"x": -300, "y": -120}, {"x": 0, "y": -120}]},
     {"id": "w5", "from": {"block": "RSpring1", "pin": "n"}, "to": {"block": "RDamp1", "pin": "n"}, "points": [{"x": 0, "y": -120}, {"x": 300, "y": -120}]},
     {"id": "w6", "from": {"block": "RSpring1", "pin": "n"}, "to": {"block": "RRef1", "pin": "p"}, "points": [{"x": 0, "y": -120}]}
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "ねじり振動と復元トルク", "layout": "stack", "x": "time", "selected": [
+        {"key": "J1_phi", "traces": [{"key": "J1_phi", "label": "J1.phi", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "J1_w", "traces": [{"key": "J1_w", "label": "J1.w", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "RSpring1_tau", "traces": [{"key": "RSpring1_tau", "label": "RSpring1.tau", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "RDamp1_tau", "traces": [{"key": "RDamp1_tau", "label": "RDamp1.tau", "color": 3, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

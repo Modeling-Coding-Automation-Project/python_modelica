@@ -6,6 +6,7 @@ from src.python_modelica.blocks.electrical import CATALOG, COMPONENTS, validate_
 from src.python_modelica.blocks.battery import TABLES
 from src.python_modelica.blocks.physical import physical_parts
 from src.python_modelica.simulations.settings import DEFAULT_SETTINGS
+from tests.support.gear_catalog import GEARS, LINEAR_DRIVES, drive_defaults, gear_defaults
 from tests.support.liquid_catalog import LIQUID_GROUPS, liquid_defaults, liquid_pins_and_initial
 
 
@@ -115,7 +116,8 @@ def test_library_order_types_and_units():
     ] + [
         ("Modelica.Mechanics.Translational." + path, prefix) for path, prefix in [
             ("Components.Mass", "M"), ("Components.TranslationalSpring", "Spring"),
-            ("Components.TranslationalDamper", "Damp"), ("Components.TranslationalInerter", "Inerter"),
+            ("Components.TranslationalDamper", "Damp"), ("Components.NonlinearTranslationalSpring", "NLSpring"),
+            ("Components.NonlinearTranslationalDamper", "NLDamp"), ("Components.TranslationalInerter", "Inerter"),
             ("Constraints.TranslationalReference", "Ref"), ("Constraints.TranslationalFreeEnd", "Free"),
             ("Constraints.TranslationalHardStop", "Stop"), ("Constraints.TranslationalFriction", "Fric"),
             ("Sources.ForceSource", "F"), ("Sources.TranslationalVelocitySource", "Vel"),
@@ -125,8 +127,12 @@ def test_library_order_types_and_units():
     ] + [
         ("Modelica.Mechanics.Rotational." + path, prefix) for path, prefix in [
             ("Components.Inertia", "J"), ("Components.RotationalSpring", "RSpring"),
-            ("Components.RotationalDamper", "RDamp"), ("Components.RotationalInerter", "RInerter"),
+            ("Components.RotationalDamper", "RDamp"), ("Components.NonlinearRotationalSpring", "NLRSpring"),
+            ("Components.NonlinearRotationalDamper", "NLRDamp"), ("Components.RotationalInerter", "RInerter"),
             ("Driveline.FrictionClutch", "Clutch"), ("Driveline.TorqueConverter", "Converter"),
+            ("Driveline.VariableRatioTransmission", "Transmission"),
+            *(("Driveline." + kind, prefix) for kind, (prefix, _) in (GEARS | LINEAR_DRIVES).items()),
+            ("Driveline.GenericEngine", "Engine"),
             ("Constraints.RotationalReference", "RRef"), ("Constraints.RotationalFreeEnd", "RFree"),
             ("Constraints.RotationalHardStop", "RStop"), ("Constraints.RotationalFriction", "RFric"),
             ("Sources.TorqueSource", "Torque"), ("Sources.AngularVelocitySource", "Omega"),
@@ -141,7 +147,7 @@ def test_library_order_types_and_units():
             ("Joints", "Universal"), ("Joints", "Planar"), ("Joints", "Spherical"),
             ("Transforms", "FixedTranslation"), ("Transforms", "FixedRotation"),
             ("Body", "Body"), ("Body", "Fixed"),
-            ("ContactForces", "ContactForce"),
+            ("ContactForces", "ContactForce"), ("ContactForces", "MagicFormulaTire3D"),
         ]
     ] + [
         ("Modelica.MultiBody.Sensors.MultiBodySensor", "MBS"),
@@ -211,6 +217,7 @@ def test_library_order_types_and_units():
     assert units["FixedWingForce"] == ["m²", "kg/m³", "rad", "", "1/rad", "", "", "", "m/s", "m/s", "m/s"]
     assert units["Fixed"] == []
     assert units["ContactForce"] == ["N/m", "N·s/m", "", "m/s"]
+    assert units["MagicFormulaTire3D"] == ["m", "m", "N/m", "N·s/m"] + [""] * 8 + ["m/s", "", "", "", "m"]
     linear, rotational = ["N/m", "N·s/m"], ["N·m/rad", "N·m·s/rad"]
     assert units["Prismatic"][-2:] == linear
     assert units["Revolute"][-2:] == units["Spherical"][-2:] == rotational
@@ -227,6 +234,19 @@ def test_library_order_types_and_units():
     assert units["J"] == units["RInerter"] == ["kg·m²"]
     assert units["Clutch"] == ["N·m", "N·m", "N·m", "rad/s", "", ""]
     assert units["Converter"] == ["", "", "N·m/rpm²", "N·m/rpm²", ""]
+    assert units["Transmission"] == ["", "", "N·m/rad", "N·m·s/rad", "", "", "", "W", "N·m·s/rad", "N·m·s/rad"]
+    assert units["Engine"].count("rpm") == 12
+    assert units["Tire"] == ["m", "N", "", "", "", "", "m/s", "", "", "", "kg·m²", "rad/s"]
+    assert units["Helical"] == ["", "", "m", "rad"]
+    assert units["ForceClutch"] == ["", "m", "", "", "rad/s", ""]
+    assert "mg/rev" in units["Engine"] and units["Engine"].count("g/kWh") == 2
+    for prefix, pins in GEARS.values():
+        assert units[prefix].count("N·m·s/rad") == len(pins.split())
+        assert units[prefix].count("kg·m²") == len(pins.split()) + (prefix == "DoublePinion")
+    assert units["NLSpring"] == ["", "", "N/m", "N/m", "m", "N", "", "", "m"]
+    assert units["NLDamp"] == ["", "", "N·s/m", "N·s/m", "m/s", "N", "", ""]
+    assert units["NLRSpring"] == ["", "", "N·m/rad", "N·m/rad", "rad", "N·m", "", "", "rad"]
+    assert units["NLRDamp"] == ["", "", "N·m·s/rad", "N·m·s/rad", "rad/s", "N·m", "", ""]
     assert units["Stop"] == ["m", "m", "N/m", "N·s/m"]
     assert units["RStop"] == ["rad", "rad", "N·m/rad", "N·m·s/rad"]
     assert units["Fric"] == units["F"] + units["Vel"] == ["N", "m/s"]
@@ -262,7 +282,18 @@ def test_library_order_types_and_units():
         ("PMSM", "theta0", "deg"),
         ("BLDC", "theta0", "deg"),
         ("RotationalSpring", "phi0", "deg"),
+        ("NonlinearRotationalSpring", "preload", "deg"),
         ("FrictionClutch", "wTol", "deg/s"),
+        ("SimpleGear", "velocityThreshold", "deg/s"),
+        ("WormGear", "pressureAngle", "deg"), ("WormGear", "leadAngle", "deg"),
+        ("HarmonicDrive", "velocityThreshold", "deg/s"),
+        ("LimitedSlipDifferential", "wTol", "deg/s"),
+        ("Leadscrew", "leadAngle", "deg"), ("Leadscrew", "halfAngle", "deg"),
+        ("Synchronizer", "coneAngle", "deg"), ("Synchronizer", "wTol", "deg/s"),
+        ("Synchronizer", "backlash", "deg"), ("Synchronizer", "engagementSpeed", "deg/s"),
+        ("MagicFormulaTire", "initialSpeed", "deg/s"),
+        ("HelicalGear", "helixAngle", "deg"),
+        ("ForceActuatedFrictionClutch", "wTol", "deg/s"),
         ("RotationalHardStop", "lower", "deg"), ("RotationalHardStop", "upper", "deg"),
         ("RotationalFriction", "wSmall", "deg/s"),
         ("AngularVelocitySource", "w0", "deg/s"),
@@ -284,6 +315,12 @@ def test_one_port_branch_and_bends(diagram):
     rlc = dict(mode=0, R=10, L=0, C=0)
     core = dict(coreMode=0, fieldTable=[0, 200, 400, 600, 800, 1000],
                 densityTable=[0, .81, 1.25, 1.42, 1.48, 1.49])
+    curve = dict(parameterization=0, symmetry=0, interpolation=0, extrapolation=0,
+                 inputTable=[-1, -.5, -.3, -.1, .1, .3, .5, 1])
+    # Check the size and range of the illustrative fuel calibrations.
+    fuel_maps = {key: params["GenericEngine"][key] for key in ("fuelTable", "bsfcTable", "pressureBsfcTable")}
+    for matrix in fuel_maps.values():
+        assert len(matrix) == 6 and all(len(row) == 8 and min(row) > 0 for row in matrix)
     assert params == {
         **{kind: {} for kind in COMPONENTS if kind.endswith("Sensor") and kind != "ThreePhaseSensor"},
         "ThreePhaseSensor": {"movingAverageTime": 0},
@@ -350,6 +387,12 @@ def test_one_port_branch_and_bends(diagram):
         "ThermalReference": {},
         "Mass": {"m": 1},
         "TranslationalSpring": {"k": 10, "s0": 0},
+        "NonlinearTranslationalSpring": dict(
+            curve, coefficients=[100, 0, 10, 0, 1], negativeCoefficients=[1000, -10, 100, 0, 0],
+            effortTable=[-1000, -400, -200, -50, 50, 200, 400, 1000], interpolation=1, preload=0),
+        "NonlinearTranslationalDamper": dict(
+            curve, coefficients=[10, 0, 1, 0, .1], negativeCoefficients=[100, -1, 10, 0, 0],
+            effortTable=[-100, -40, -20, -5, 5, 20, 40, 100]),
         "TranslationalDamper": {"d": 1},
         "TranslationalInerter": {"b": 1},
         "TranslationalReference": {},
@@ -364,6 +407,27 @@ def test_one_port_branch_and_bends(diagram):
         "Inertia": {"J": 1},
         "RotationalSpring": {"k": 10, "phi0": 0},
         "RotationalDamper": {"d": 1},
+        "NonlinearRotationalSpring": dict(
+            curve, coefficients=[1, 0, .1, 0, .01], negativeCoefficients=[10, -.1, 1, 0, 0],
+            effortTable=[-10, -4, -2, -.5, .5, 2, 4, 10], preload=0),
+        "NonlinearRotationalDamper": dict(
+            curve, coefficients=[.0001, 0, 1e-5, 0, 1e-6], negativeCoefficients=[.001, -1e-5, .0001, 0, 0],
+            effortTable=[-.0001, -4e-5, -2e-5, -5e-6, 5e-6, 2e-5, 4e-5, .0001]),
+        "VariableRatioTransmission": dict(ratio=1, reverse=0, kp=5e5, kv=200, ratioThreshold=.01,
+                                          losses=0, efficiency=.8, powerThreshold=.001, muB=0, muF=0),
+        **gear_defaults(), **drive_defaults(),
+        "GenericEngine": dict(
+            **fuel_maps, inputMode=0, throttle=1, torqueCommand=100, torqueLoss=0, model=0, engineType=0, maxPower=230000,
+            powerSpeed=6858, maxTorque=380, torqueSpeed=4300, maxSpeed=7000, stallSpeed=500, stallThreshold=100,
+            speedTable=[500, 1000, 2000, 3000, 4300, 5000, 6000, 7000],
+            torqueTable=[250, 280, 330, 360, 380, 370, 350, 310],
+            powerTable=[10000, 30000, 70000, 110000, 165000, 190000, 220000, 230000], interpolation=0,
+            inertiaEnabled=0, J=1, initialSpeed=800, lagEnabled=0, timeConstant=.2, initialThrottle=0,
+            idleEnabled=0, idleSpeed=1000, idleThreshold=1, idleTime=1,
+            redlineEnabled=0, redlineSpeed=5000, redlineThreshold=1, redlineTime=1,
+            fuelModel=0, fuelPerRev=25, displacement=400, revolutions=2, fuelInterpolation=0,
+            fuelSpeedTable=[1000, 2000, 3000, 4000, 5000, 6000], fuelTorqueTable=[0, 80, 160, 200, 240, 320, 360, 400],
+            pressureTable=[0, 250, 500, 625, 750, 1000, 1150, 1250]),
         "RotationalInerter": {"b": 1},
         "FrictionClutch": dict(tK=10, tP=15, tM=-15, wTol=.001, unidirectional=0, initialLocked=0),
         "TorqueConverter": dict(
@@ -396,6 +460,9 @@ def test_one_port_branch_and_bends(diagram):
         "FixedTranslation": offset,
         "FixedRotation": dict(nx=0, ny=0, nz=1, angle=0),
         "ContactForce": dict(k=1e4, c=100, mu=0.4, v_small=0.01),
+        "MagicFormulaTire3D": dict(radius=.3, groundZ=0, k=200000, c=1500, B=10, C=1.9, D=1, E=.97,
+                                   By=8, Cy=1.3, Dy=1, Ey=-.5, vLow=1, slipMin=-1.5, slipMax=1.5,
+                                   rollingResistance=.012, trail=.045),
         "Body": {"m": 1, "r_CM_x": 0.5, "r_CM_y": 0.5, "r_CM_z": 0.5,
                  "I_11": 1/6, "I_22": 1/6, "I_33": 1/6, "I_21": 0, "I_31": 0, "I_32": 0,
                  "shape": 0, "lengthX": 1, "lengthY": 1, "lengthZ": 1,
@@ -548,6 +615,9 @@ def test_pin_domains_and_initial_defaults():
         elif prefix == "FixedWingForce":
             pins = {"frame_b": "multibody"}
             initial = dict(speed=0, alpha=0, lift=0, drag=0, fx=0, fy=0, fz=0)
+        elif prefix == "MagicFormulaTire3D":
+            pins = {"frame_a": "multibody", "frame_b": "multibody"}
+            initial = dict(gap=0, slip=0, alpha=0, camber=0, fx=0, fy=0, fz=0, mx=0, my=0, mz=0, v=0, w=0)
         elif prefix in ("WorldForce", "WorldTorque", "Fixed"):
             pins, initial = {"frame_b": "multibody"}, {}
         elif entry["modelicaClass"].startswith("Modelica.MultiBody."):
@@ -566,6 +636,39 @@ def test_pin_domains_and_initial_defaults():
             if prefix not in ("Mass", "Ins", "Tref"):
                 pins["n"] = "thermal"
             initial = {"T": 293.15 if prefix == "Mass" else 0, "Q_flow": 0}
+        elif prefix == "Engine":
+            pins = dict(B="rotational", F="rotational")
+            initial = {}
+            assert entry["measurements"] == dict(phiB="rad", wB="rad/s", tauB="N·m", phiF="rad", wF="rad/s",
+                                                  tauF="N·m", w="rad/s", trq="N·m", availableTorque="N·m",
+                                                  actualThrottle="", P="W", FC="kg/s")
+        elif entry["type"] in LINEAR_DRIVES:
+            *shafts, linear = LINEAR_DRIVES[entry["type"]][1].split()
+            pins = dict.fromkeys(shafts, "rotational")
+            pins[linear] = "translational"
+            initial = {}
+            measurements = {k + pin: unit for pin in shafts
+                            for k, unit in (("phi", "rad"), ("w", "rad/s"), ("tau", "N·m"))}
+            measurements.update({k + linear: unit for k, unit in (("s", "m"), ("v", "m/s"), ("f", "N"))})
+            if prefix == "Sync":
+                measurements.update(X1="m", X2="m", slip="rad/s", coneTorque="N·m", dogTorque="N·m")
+            elif prefix == "Tire":
+                measurements.update(slip="", fx="N")
+            elif prefix == "Helical":
+                measurements.update(thrust="N")
+            elif prefix == "ForceClutch":
+                measurements.update(normalForce="N", slip="rad/s", clutchTorque="N·m", M="")
+            assert entry["measurements"] == dict(measurements, lossPower="W")
+        elif entry["type"] in GEARS:
+            pins = dict.fromkeys(GEARS[entry["type"]][1].split(), "rotational")
+            initial = {}
+            measurements = {k + pin: unit for pin in pins
+                            for k, unit in (("phi", "rad"), ("w", "rad/s"), ("tau", "N·m"))}
+            if prefix == "Gear":
+                measurements.update(backlashPosition="m")
+            if prefix == "LSD":
+                measurements.update(slip="rad/s", clutchTorque="N·m")
+            assert entry["measurements"] == dict(measurements, lossPower="W")
         elif entry["modelicaClass"].startswith("Modelica.Mechanics."):
             domain = entry["modelicaClass"].split(".")[2].lower()
             pins = {"p": domain}
@@ -634,6 +737,10 @@ def test_pin_domains_and_initial_defaults():
     ("FixedWingForce", {"k": -1}), ("FixedWingForce", {"CD0": -.01}),
     ("ContactForce", {"k": 0}), ("ContactForce", {"c": -1}),
     ("ContactForce", {"mu": -0.1}), ("ContactForce", {"v_small": 0}),
+    ("MagicFormulaTire3D", {"radius": 0}), ("MagicFormulaTire3D", {"k": -1}),
+    ("MagicFormulaTire3D", {"c": -1}), ("MagicFormulaTire3D", {"Dy": 0}),
+    ("MagicFormulaTire3D", {"vLow": 0}), ("MagicFormulaTire3D", {"slipMin": .1}),
+    ("MagicFormulaTire3D", {"trail": -1}),
 ])
 def test_reject_invalid_multibody_parameters(diagram, kind, invalid):
     block = next(b for b in diagram["blocks"] if b["type"] == kind)
@@ -854,6 +961,8 @@ def test_controller_signals_and_decimal_period(diagram):
     for block in diagram["blocks"]:
         params = [] if block["type"] == "PhasePermute" else [
             k for k, v in block["parameters"].items() if not isinstance(v, list)]
+        if block["id"] in ("NLSpring", "NLRSpring", "NLDamp", "NLRDamp"):
+            params = [k for k in params if k == "preload"]
         variables = COMPONENTS[block["type"]]["initial"]
         if block["type"] in ("Body", "Spherical"):
             variables = [v for v in variables if v not in ("qw", "qx", "qy", "qz")] + ["q"]
@@ -867,7 +976,8 @@ def test_controller_signals_and_decimal_period(diagram):
             variables = ["v1", "i1", "v2", "i2"]
         if block["id"] == "PropellerForce":
             variables = [*variables, "D", "T", "Q"]
-        if block["id"] in ("Clutch", "Converter", "JetForce", "IntakeDrag"):
+        if (block["type"] in GEARS or block["type"] in LINEAR_DRIVES
+                or block["id"] in ("Clutch", "Converter", "Transmission", "Engine", "JetForce", "IntakeDrag")):
             variables = [*variables, *COMPONENTS[block["type"]]["measurements"]]
         if block["id"] in ("Vac3ph", "YLoad", "DeltaLoad", "TL3ph", "RLC"):
             variables = [*variables, "va", "vb", "vc", "ia", "ib", "ic"]
@@ -879,6 +989,16 @@ def test_controller_signals_and_decimal_period(diagram):
             block["controller"]["write"] = [p for p in params if p not in ("coreMode", "L2")]
         if block["id"] == "Clutch":
             block["controller"]["write"] = [p for p in params if p not in ("unidirectional", "initialLocked")]
+        if block["type"] in GEARS:
+            block["controller"]["write"] = ["efficiency"] if block["id"] == "VariableEffGear" else []
+        if block["type"] in LINEAR_DRIVES:
+            block["controller"]["write"] = {
+                "Tire": ["normalLoad", "B", "C", "D", "E"], "Helical": [], "ForceClutch": [],
+            }.get(block["id"], ["temperature"])
+        if block["id"] == "Engine":
+            block["controller"]["write"] = ["throttle", "torqueCommand", "torqueLoss", "idleSpeed", "redlineSpeed"]
+        if block["id"] == "Transmission":
+            block["controller"]["write"] = [p for p in params if p not in ("reverse", "losses")]
         if block["id"] == "Vac3ph":
             block["controller"]["write"] = ["V", "f", "phase"]
         if block["id"] in ("TL", "YLoad", "DeltaLoad", "TL3ph", "RLC", "TPS"):
@@ -913,6 +1033,16 @@ def test_invalid_controller_period(diagram, period):
     ("Vac", {"write": ["v"]}), ("Iac", {"write": ["i"]}), ("SW", {"write": ["i"]}),
     ("Pulse", {"write": ["v"]}), ("Q", {"write": ["control"]}),
     ("NL", {"write": ["coreMode"]}), ("NTr", {"write": ["L2"]}),
+    ("NLSpring", {"write": ["interpolation"]}), ("NLRSpring", {"read": ["inputTable"]}),
+    ("NLDamp", {"write": ["coefficients"]}), ("NLRDamp", {"write": ["symmetry"]}),
+    ("Transmission", {"write": ["reverse"]}), ("Transmission", {"write": ["losses"]}),
+    ("Engine", {"write": ["maxPower"]}), ("Engine", {"read": ["speedTable"]}),
+    ("Gear", {"write": ["ratio"]}), ("VariableEffGear", {"write": ["minEfficiency"]}),
+    ("Screw", {"read": ["backEfficiencyTable"]}), ("Rack", {"write": ["pitch"]}),
+    ("Sync", {"write": ["maxTorque"]}), ("Sync", {"read": ["frictionTable"]}),
+    ("Sync", {"read": ["maxTorqueTable"]}), ("Sync", {"write": ["staticFrictionTable"]}),
+    ("Helical", {"write": ["helixAngle"]}), ("ForceClutch", {"write": ["friction"]}),
+    ("LSD", {"read": ["speedTable"]}), ("Ravigneaux", {"write": ["wSL"]}),
     ("NTr", {"read": ["fieldTable"]}), ("NL", {"write": ["currentTable"]}),
     ("Tr", {"read": ["v"]}), ("Tr", {"write": ["iCT"]}),
     ("DCDC", {"write": ["Q_flow"]}), ("DCDC", {"write": ["v2"]}),
@@ -945,6 +1075,7 @@ def test_invalid_controller_period(diagram, period):
     ("Spherical", {"write": ["offset_x"]}), ("Cylindrical", {"write": ["nz"]}),
     ("FixedWingForce", {"write": ["lift"]}), ("FixedWingForce", {"write": ["S"]}),
     ("ContactForce", {"write": ["k"]}), ("ContactForce", {"write": ["fn"]}),
+    ("MagicFormulaTire3D", {"write": ["fx"]}),
 ])
 def test_invalid_controller_signals(diagram, block, options):
     next(b for b in diagram["blocks"] if b["id"] == block)["controller"] = options

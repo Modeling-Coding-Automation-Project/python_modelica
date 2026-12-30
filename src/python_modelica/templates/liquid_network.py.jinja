@@ -132,13 +132,14 @@ def _directional(b, p, path):
     edge("A", tank, minus)
 
 
-def _liquid_laws(b, p, path, store, rate, flow, atmosphere, transmit):
+def _liquid_laws(b, p, path, store, rate, flow, config, transmit):
     """Return the force/torque entering the mechanical flange, if any."""
     def capacity(volume, pressure):
         # Fluid compression and wall expansion both accommodate inflow.
         return volume * (1/_LiquidBulk(pressure) + b.wallCompliance)
 
     k = b._kind
+    atmosphere = config.get("atmospheric_pressure", 101325)
     if hasattr(b, "motion"):
         x, v = b.motion
     if hasattr(b, "dp_nom"):
@@ -232,6 +233,14 @@ def _liquid_laws(b, p, path, store, rate, flow, atmosphere, transmit):
                 + stop - transmit(b, head*p["A"] - rod*p["B"]))
     elif k == "MechanicalPumpLosses":
         return b.d*v + b.tauC*sp.tanh(v/b.wSmall)
+    elif k == "HydrodynamicRotor":
+        # Euler's turbomachinery equation for one blade row. A common
+        # reference density preserves angular momentum across rows in series.
+        from src.python_modelica.blocks.isothermal_liquid_properties import get_fluid
+        gain = get_fluid(config).density(0)*b.deltaL
+        q = (dp + gain*v)/b.R
+        path("A", "B", q)
+        return transmit(b, gain*q)
     else:
         # Shaft displacement in m³/rad. Positive speed delivers fluid
         # at A on a pump, and consumes it at A on a hydraulic motor.
@@ -251,8 +260,6 @@ def _liquid_laws(b, p, path, store, rate, flow, atmosphere, transmit):
 def _liquid_network(blocks, config, transmit):
     """One pressure per connected node, with parallel compliances added."""
     from collections import defaultdict
-
-    atmosphere = config.get("atmospheric_pressure", 101325)
 
     # Factor three-way junctions as an ideal tee plus a chamber. Retain
     # the links to reconstruct each individual terminal flow afterwards.
@@ -309,7 +316,7 @@ def _liquid_network(blocks, config, transmit):
             flow[b.liquid_ports[z]] -= q
 
         p = {key: pressure[pin.node] for key, pin in b.liquid_ports.items()}
-        effort = _liquid_laws(b, p, path, capacities.__setitem__, rate, flow, atmosphere, transmit)
+        effort = _liquid_laws(b, p, path, capacities.__setitem__, rate, flow, config, transmit)
         if b.pins:
             efforts[b.p.flow] = effort
 

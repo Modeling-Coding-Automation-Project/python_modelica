@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.0005, "controller_time_step": 0.0005, "end_time": 2.0, "solver": "rk4"},
+  "controller_code": "# 前輪の初期位置を距離の原点とし、前後輪が同じ低摩擦区間を順番に通る。\ndef grip(x):\n    # 幅 2 m の区間の両端で、接地面が路面境界をまたぐ変化を近似する。\n    distance = min(abs(x - 4.0), abs(x - 15.0))\n    return 0.25 + 0.75 * min(1.0, max(0.0, (distance - 0.85) / 0.15))\n\nwheelbase = 2.8\nFrontLeft_D = FrontRight_D = grip(Vehicle_s)\nRearLeft_D = RearRight_D = grip(Vehicle_s - wheelbase)\n\n# 二つの区間の間で入力トルクを 240 N·m から 360 N·m に増やす。\nDrive_tau0 = 240.0 + 120.0 * min(1.0, max(0.0, (Vehicle_s - 8.5) / 3.0))",
+  "blocks": [
+    {"type": "RotationalReference", "name": "Housing", "id": "Housing", "x": -920, "y": -100, "rotation": 270, "parameters": {}},
+    {"type": "TorqueSource", "name": "Drive", "id": "Drive", "x": -750, "y": -100, "rotation": 180, "parameters": {"tau0": 240}, "controller": {"write": ["tau0"]}},
+    {"type": "PlanetaryGear", "name": "Center", "id": "Center", "x": -540, "y": 0, "rotation": 270, "parameters": {"ratio": 1.5, "losses": 0, "efficiency": 1, "powerThreshold": 0.001, "muC": 0, "muR": 0, "muS": 0, "JC": 0, "JR": 0, "JS": 0}, "flipped": true},
+    {"type": "HelicalGear", "name": "Helical", "id": "Helical", "x": -360, "y": 170, "rotation": 0, "parameters": {"ratio": 1, "reverse": 0, "pitchRadius": 0.04, "helixAngle": 0.4636476090008061}},
+    {"type": "ForceActuatedFrictionClutch", "name": "Friction", "id": "Friction", "x": -190, "y": 0, "rotation": 270, "parameters": {"surfaces": 4, "radius": 0.05, "friction": 0.15, "staticFriction": 0.18, "wTol": 0.001, "initialLocked": 1}},
+    {"type": "Differential", "name": "Front", "id": "Front", "x": -20, "y": 170, "rotation": 0, "parameters": {"ratio": 4, "reverse": 0, "losses": 0, "efficiency": 0.782, "powerThreshold": 0.001, "muD": 0, "muS1": 0, "muS2": 0, "JD": 0, "JS1": 0, "JS2": 0}},
+    {"type": "Differential", "name": "Rear", "id": "Rear", "x": -20, "y": -170, "rotation": 0, "parameters": {"ratio": 4, "reverse": 0, "losses": 0, "efficiency": 0.782, "powerThreshold": 0.001, "muD": 0, "muS1": 0, "muS2": 0, "JD": 0, "JS1": 0, "JS2": 0}},
+    {"type": "MagicFormulaTire", "name": "FrontLeft", "id": "FrontLeft", "x": 240, "y": 250, "rotation": 0, "parameters": {"radius": 0.3, "normalLoad": 3139.2, "B": 10, "C": 1.9, "D": 1, "E": 0.97, "vLow": 1, "slipMin": -1.5, "slipMax": 1.5, "rollingResistance": 0.012, "J": 1.2, "initialSpeed": 30}, "controller": {"write": ["D"]}},
+    {"type": "MagicFormulaTire", "name": "FrontRight", "id": "FrontRight", "x": 240, "y": 90, "rotation": 0, "parameters": {"radius": 0.3, "normalLoad": 3139.2, "B": 10, "C": 1.9, "D": 1, "E": 0.97, "vLow": 1, "slipMin": -1.5, "slipMax": 1.5, "rollingResistance": 0.012, "J": 1.2, "initialSpeed": 30}, "controller": {"write": ["D"]}},
+    {"type": "MagicFormulaTire", "name": "RearLeft", "id": "RearLeft", "x": 240, "y": -90, "rotation": 0, "parameters": {"radius": 0.3, "normalLoad": 4708.8, "B": 10, "C": 1.9, "D": 1, "E": 0.97, "vLow": 1, "slipMin": -1.5, "slipMax": 1.5, "rollingResistance": 0.012, "J": 1.8, "initialSpeed": 30}, "controller": {"write": ["D"]}},
+    {"type": "MagicFormulaTire", "name": "RearRight", "id": "RearRight", "x": 240, "y": -250, "rotation": 0, "parameters": {"radius": 0.3, "normalLoad": 4708.8, "B": 10, "C": 1.9, "D": 1, "E": 0.97, "vLow": 1, "slipMin": -1.5, "slipMax": 1.5, "rollingResistance": 0.012, "J": 1.8, "initialSpeed": 30}, "controller": {"write": ["D"]}},
+    {"type": "Mass", "name": "Vehicle", "id": "Vehicle", "x": 480, "y": 0, "rotation": 0, "parameters": {"m": 1600}, "controller": {"read": ["s"]}, "initial": {"v": 9}},
+    {"type": "TranslationalDamper", "name": "Drag", "id": "Drag", "x": 670, "y": 0, "rotation": 0, "parameters": {"d": 10}},
+    {"type": "TranslationalReference", "name": "Road", "id": "Road", "x": 840, "y": 0, "rotation": 90, "parameters": {}}
+  ],
+  "connections": [
+    {"id": "w1", "from": {"block": "Housing", "pin": "p"}, "to": {"block": "Drive", "pin": "n"}},
+    {"id": "w2", "from": {"block": "Drive", "pin": "p"}, "to": {"block": "Center", "pin": "C"}, "points": [{"x": -570, "y": -100}]},
+    {"id": "w3", "from": {"block": "Center", "pin": "S"}, "to": {"block": "Helical", "pin": "B"}, "points": [{"x": -540, "y": 170}]},
+    {"id": "w4", "from": {"block": "Center", "pin": "R"}, "to": {"block": "Rear", "pin": "D"}, "points": [{"x": -510, "y": -170}]},
+    {"id": "w5", "from": {"block": "Front", "pin": "S1"}, "to": {"block": "FrontLeft", "pin": "A"}, "points": [{"x": 100, "y": 200}, {"x": 100, "y": 250}]},
+    {"id": "w6", "from": {"block": "Front", "pin": "S2"}, "to": {"block": "FrontRight", "pin": "A"}, "points": [{"x": 100, "y": 140}, {"x": 100, "y": 90}]},
+    {"id": "w7", "from": {"block": "Rear", "pin": "S1"}, "to": {"block": "RearLeft", "pin": "A"}, "points": [{"x": 100, "y": -140}, {"x": 100, "y": -90}]},
+    {"id": "w8", "from": {"block": "Rear", "pin": "S2"}, "to": {"block": "RearRight", "pin": "A"}, "points": [{"x": 100, "y": -200}, {"x": 100, "y": -250}]},
+    {"id": "w9", "from": {"block": "FrontLeft", "pin": "H"}, "to": {"block": "FrontRight", "pin": "H"}, "points": [{"x": 360, "y": 250}, {"x": 360, "y": 90}]},
+    {"id": "w10", "from": {"block": "FrontRight", "pin": "H"}, "to": {"block": "Vehicle", "pin": "p"}, "points": [{"x": 360, "y": 90}, {"x": 360, "y": 0}]},
+    {"id": "w11", "from": {"block": "RearLeft", "pin": "H"}, "to": {"block": "Vehicle", "pin": "p"}, "points": [{"x": 360, "y": -90}, {"x": 360, "y": 0}]},
+    {"id": "w12", "from": {"block": "RearRight", "pin": "H"}, "to": {"block": "RearLeft", "pin": "H"}, "points": [{"x": 360, "y": -250}, {"x": 360, "y": -90}]},
+    {"id": "w13", "from": {"block": "Vehicle", "pin": "n"}, "to": {"block": "Drag", "pin": "p"}},
+    {"id": "w14", "from": {"block": "Drag", "pin": "n"}, "to": {"block": "Road", "pin": "p"}},
+    {"id": "w15", "from": {"block": "Helical", "pin": "F"}, "to": {"block": "Front", "pin": "D"}},
+    {"id": "w16", "from": {"block": "Helical", "pin": "F"}, "to": {"block": "Friction", "pin": "B"}, "points": [{"x": -190, "y": 170}]},
+    {"id": "w17", "from": {"block": "Center", "pin": "R"}, "to": {"block": "Friction", "pin": "F"}, "points": [{"x": -510, "y": -170}, {"x": -190, "y": -170}]},
+    {"id": "w18", "from": {"block": "Helical", "pin": "P"}, "to": {"block": "Friction", "pin": "P"}, "points": [{"x": -360, "y": 0}]}
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "路面の摩擦と前後トルク配分", "layout": "stack", "x": "Vehicle_s", "selected": [
+        {"key": "FrontLeft_D", "traces": [{"key": "FrontLeft_D", "label": "前輪の路面係数 D", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "RearLeft_D", "traces": [{"key": "RearLeft_D", "label": "後輪の路面係数 D", "color": 1, "dash": "dash", "marker": ""}]},
+        {"key": "Center_tauC", "traces": [{"key": "Center_tauC", "label": "入力", "color": 2, "dash": "dash", "marker": ""}]},
+        {"key": "Front_tauD", "traces": [{"key": "Front_tauD", "label": "前輪側", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Rear_tauD", "traces": [{"key": "Rear_tauD", "label": "後輪側", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "FrontLeft_slip", "traces": [{"key": "FrontLeft_slip", "label": "前輪のスリップ率", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "RearLeft_slip", "traces": [{"key": "RearLeft_slip", "label": "後輪のスリップ率", "color": 1, "dash": "dash", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "遊星ギアの差動と摩擦損失", "layout": "stack", "x": "time", "selected": [
+        {"key": "Center_wS", "traces": [{"key": "Center_wS", "label": "サンギア（前輪）", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Center_wR", "traces": [{"key": "Center_wR", "label": "リングギア（後輪）", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Center_wC", "traces": [{"key": "Center_wC", "label": "キャリア（入力）", "color": 2, "dash": "dash", "marker": ""}]},
+        {"key": "Friction_M", "traces": [{"key": "Friction_M", "label": "滑り方向（0 は同速）", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Friction_lossPower", "traces": [{"key": "Friction_lossPower", "label": "摩擦による損失", "color": 3, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 3, "name": "タイヤの駆動力と車速", "layout": "stack", "x": "time", "selected": [
+        {"key": "FrontLeft_fx", "traces": [{"key": "FrontLeft_fx", "label": "前輪 1 本あたり", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "RearLeft_fx", "traces": [{"key": "RearLeft_fx", "label": "後輪 1 本あたり", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Vehicle_v", "traces": [{"key": "Vehicle_v", "label": "車速", "color": 2, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 4, "name": "スラスト力と差動制限", "layout": "stack", "x": "time", "selected": [
+        {"key": "Helical_thrust", "traces": [{"key": "Helical_thrust", "label": "スラスト力", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Friction_clutchTorque", "traces": [{"key": "Friction_clutchTorque", "label": "摩擦トルク", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Friction_slip", "traces": [{"key": "Friction_slip", "label": "前輪側 − 後輪側", "color": 1, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
+}

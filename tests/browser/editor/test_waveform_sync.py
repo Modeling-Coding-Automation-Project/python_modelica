@@ -43,10 +43,14 @@ def test_editor_mechanism_and_waveform_saves_share_view_settings(page, server):
     expect(camera.locator("#save-camera")).to_be_enabled()
     camera.click("#look-y")
     signal(viewer, "Body1_z").check()
+    viewer.locator("#tabs button[aria-pressed]").dblclick()
+    viewer.fill("#tabs input", "高さ")
+    viewer.press("#tabs input", "Enter")
     save_editor(page)
     data = json.loads(file.read_bytes())
     assert data["camera"]["yaw"] == math.pi / 2
     assert selected_signals(data) == ["Body1_z"]
+    assert data["waveforms"]["sheets"][0]["name"] == "高さ"
 
     signal(viewer, "Body1_x").check()
     camera.click("#look-x")
@@ -56,6 +60,7 @@ def test_editor_mechanism_and_waveform_saves_share_view_settings(page, server):
     data = json.loads(file.read_bytes())
     assert data["camera"]["yaw"] == 0
     assert selected_signals(data) == ["Body1_z", "Body1_x"]
+    assert data["waveforms"]["sheets"][0]["name"] == "高さ"
     with page.expect_download() as download:
         file_command(page, "export")
     assert json.loads(download.value.path().read_bytes())["waveforms"] == data["waveforms"]

@@ -631,8 +631,13 @@ dialog:has(#gas-editor) .dialog-heading { margin-bottom: 12px }
 dialog:has(.curve-editor) { width: min(970px, 95vw) }
 .curve-editor { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 18px; font-size: 13px }
 .curve-tables { padding: 3px }
+.curve-tables .input { margin-top: 6px; font-weight: 400 }
+#polynomial-editor .input { width: 150px }
+.curve-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(165px, 1fr)); gap: 10px }
 .curve-tables p, .curve-tables code { color: var(--muted); font-weight: 400 }
 .curve-preview h3 { font-size: 14px }
+#inspector .curve-preview { margin-top: 14px; padding: 9px; font-size: 12px }
+#inspector .curve-preview .lookup-plot { font-size: 19px }
 .curve-preview .lookup-plot { cursor: crosshair; touch-action: none; margin-top: 10px; aspect-ratio: 466 / 290 }
 .curve-preview output { text-align: center; color: var(--accent); font-weight: 600; font-variant-numeric: tabular-nums }
 @media (max-width: 750px) {

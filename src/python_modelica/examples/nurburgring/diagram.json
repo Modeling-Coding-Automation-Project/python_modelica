@@ -1,0 +1,1049 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "id": "Ring_Chassis",
+      "name": "Chassis",
+      "type": "Body",
+      "x": -750,
+      "y": 0,
+      "rotation": 180,
+      "parameters": {
+        "m": 1380,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": 0.59,
+        "I_11": 565,
+        "I_22": 2310,
+        "I_33": 2560,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 3,
+        "lengthX": 4.941255807876587,
+        "lengthY": 2.257999897003174,
+        "lengthZ": 1.3514999747276306,
+        "red": 67,
+        "green": 77,
+        "blue": 96
+      },
+      "mesh": "./Nurburgring_3D_model/Exports/Body.glb",
+      "controller": {
+        "read": [
+          "x",
+          "y",
+          "q",
+          "vx",
+          "vy",
+          "wz",
+          "vz"
+        ]
+      },
+      "initial": {
+        "x": -1682.21145,
+        "y": -1205.308,
+        "z": 295.8251154840909,
+        "qw": 0.3324008820293013,
+        "qx": 0.023111518494684468,
+        "qy": 0.0010902750591065288,
+        "qz": 0.9428543485816396
+      }
+    },
+    {
+      "id": "Ring_Nordschleife",
+      "name": "Nordschleife",
+      "type": "Body",
+      "x": 20,
+      "y": -750,
+      "rotation": 0,
+      "parameters": {
+        "m": 1000,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": 0,
+        "I_11": 1000000000,
+        "I_22": 1000000000,
+        "I_33": 1000000000,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 3,
+        "lengthX": 6127.771484375,
+        "lengthY": 4823.24365234375,
+        "lengthZ": 298.8706786483526,
+        "red": 217,
+        "green": 165,
+        "blue": 127
+      },
+      "mesh": "./Nurburgring_3D_model/Exports/Nordschleife.obj"
+    },
+    {
+      "id": "Ring_World",
+      "name": "World",
+      "type": "Fixed",
+      "x": -410,
+      "y": -750,
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "id": "Ring_FL",
+      "name": "FL",
+      "type": "Subsystem",
+      "x": -120,
+      "y": 475,
+      "rotation": 0,
+      "parameters": {},
+      "width": 180,
+      "height": 190,
+      "library": "./FL"
+    },
+    {
+      "id": "Ring_FR",
+      "name": "FR",
+      "type": "Subsystem",
+      "x": -120,
+      "y": 175,
+      "rotation": 0,
+      "parameters": {},
+      "width": 180,
+      "height": 190,
+      "library": "./FR"
+    },
+    {
+      "id": "Ring_RL",
+      "name": "RL",
+      "type": "Subsystem",
+      "x": -120,
+      "y": -205,
+      "rotation": 0,
+      "parameters": {},
+      "width": 180,
+      "height": 190,
+      "library": "./RL"
+    },
+    {
+      "id": "Ring_RR",
+      "name": "RR",
+      "type": "Subsystem",
+      "x": -120,
+      "y": -505,
+      "rotation": 0,
+      "parameters": {},
+      "width": 180,
+      "height": 190,
+      "library": "./RR"
+    },
+    {
+      "id": "Ring_Free_FL",
+      "name": "Free_FL",
+      "type": "RotationalFreeEnd",
+      "x": 340,
+      "y": 530,
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "id": "Ring_Free_FR",
+      "name": "Free_FR",
+      "type": "RotationalFreeEnd",
+      "x": 340,
+      "y": 230,
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "id": "Ring_Pressure",
+      "name": "Pressure",
+      "type": "ConstPressureSource",
+      "x": 430,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {
+        "pressure": 0
+      },
+      "controller": {
+        "write": [
+          "pressure"
+        ]
+      }
+    },
+    {
+      "id": "Ring_Rear_def",
+      "name": "Rear_def",
+      "type": "Differential",
+      "x": 360,
+      "y": -340,
+      "rotation": 180,
+      "parameters": {
+        "ratio": 4.25,
+        "reverse": 0,
+        "losses": 0,
+        "efficiency": 0.782,
+        "powerThreshold": 0.001,
+        "muD": 0,
+        "muS1": 0,
+        "muS2": 0,
+        "JD": 0.04,
+        "JS1": 0,
+        "JS2": 0
+      },
+      "controller": {
+        "read": [
+          "ratio"
+        ]
+      }
+    },
+    {
+      "id": "Ring_Gearbox",
+      "name": "Gearbox",
+      "type": "VariableRatioTransmission",
+      "x": 550,
+      "y": -340,
+      "rotation": 180,
+      "parameters": {
+        "ratio": 2.45,
+        "reverse": 0,
+        "kp": 1150,
+        "kv": 5,
+        "ratioThreshold": 0.01,
+        "losses": 0,
+        "efficiency": 0.8,
+        "powerThreshold": 0.001,
+        "muB": 0,
+        "muF": 0
+      },
+      "controller": {
+        "write": [
+          "ratio"
+        ]
+      }
+    },
+    {
+      "id": "Ring_Mount",
+      "name": "Mount",
+      "type": "RotationalReference",
+      "x": 1160,
+      "y": 290,
+      "rotation": 90,
+      "parameters": {}
+    },
+    {
+      "id": "Ring_Engine",
+      "name": "Engine",
+      "type": "GenericEngine",
+      "x": 930,
+      "y": 290,
+      "rotation": 180,
+      "parameters": {
+        "inputMode": 1,
+        "throttle": 0,
+        "torqueCommand": 0,
+        "torqueLoss": 0,
+        "model": 0,
+        "engineType": 0,
+        "maxPower": 142000,
+        "powerSpeed": 5600,
+        "maxTorque": 310,
+        "torqueSpeed": 4200,
+        "maxSpeed": 7000,
+        "stallSpeed": 500,
+        "stallThreshold": 100,
+        "speedTable": [
+          500,
+          1000,
+          2000,
+          3000,
+          4300,
+          5000,
+          6000,
+          7000
+        ],
+        "torqueTable": [
+          250,
+          280,
+          330,
+          360,
+          380,
+          370,
+          350,
+          310
+        ],
+        "powerTable": [
+          10000,
+          30000,
+          70000,
+          110000,
+          165000,
+          190000,
+          220000,
+          230000
+        ],
+        "interpolation": 0,
+        "inertiaEnabled": 1,
+        "J": 0.16,
+        "initialSpeed": 0,
+        "lagEnabled": 1,
+        "timeConstant": 0.08,
+        "initialThrottle": 0,
+        "idleEnabled": 0,
+        "idleSpeed": 1000,
+        "idleThreshold": 1,
+        "idleTime": 1,
+        "redlineEnabled": 0,
+        "redlineSpeed": 5000,
+        "redlineThreshold": 1,
+        "redlineTime": 1,
+        "fuelModel": 4,
+        "fuelPerRev": 25,
+        "displacement": 400,
+        "revolutions": 2,
+        "fuelSpeedTable": [
+          1000,
+          2000,
+          3000,
+          4000,
+          5000,
+          6000
+        ],
+        "fuelTorqueTable": [
+          0,
+          80,
+          160,
+          200,
+          240,
+          320,
+          360,
+          400
+        ],
+        "pressureTable": [
+          0,
+          250,
+          500,
+          625,
+          750,
+          1000,
+          1150,
+          1250
+        ],
+        "fuelTable": [
+          [
+            0.3,
+            1.17,
+            1.78,
+            2.04,
+            2.304,
+            2.916,
+            3.305,
+            3.779
+          ],
+          [
+            0.3,
+            1.966,
+            3.111,
+            3.593,
+            4.084,
+            5.233,
+            5.976,
+            6.886
+          ],
+          [
+            0.3,
+            2.743,
+            4.405,
+            5.1,
+            5.808,
+            7.477,
+            8.562,
+            9.899
+          ],
+          [
+            0.3,
+            3.558,
+            5.773,
+            6.7,
+            7.644,
+            9.869,
+            11.317,
+            13.099
+          ],
+          [
+            0.3,
+            4.466,
+            7.328,
+            8.532,
+            9.76,
+            12.634,
+            14.49,
+            16.764
+          ],
+          [
+            0.3,
+            5.522,
+            9.18,
+            10.737,
+            12.322,
+            15.994,
+            18.333,
+            21.174
+          ]
+        ],
+        "bsfcTable": [
+          [
+            455,
+            374,
+            318,
+            299,
+            287,
+            281,
+            287,
+            299
+          ],
+          [
+            439,
+            358,
+            302,
+            283,
+            271,
+            265,
+            271,
+            283
+          ],
+          [
+            431,
+            350,
+            294,
+            275,
+            263,
+            257,
+            263,
+            275
+          ],
+          [
+            431,
+            350,
+            294,
+            275,
+            263,
+            257,
+            263,
+            275
+          ],
+          [
+            439,
+            358,
+            302,
+            283,
+            271,
+            265,
+            271,
+            283
+          ],
+          [
+            455,
+            374,
+            318,
+            299,
+            287,
+            281,
+            287,
+            299
+          ]
+        ],
+        "pressureBsfcTable": [
+          [
+            455,
+            374,
+            318,
+            299,
+            287,
+            281,
+            287,
+            299
+          ],
+          [
+            439,
+            358,
+            302,
+            283,
+            271,
+            265,
+            271,
+            283
+          ],
+          [
+            431,
+            350,
+            294,
+            275,
+            263,
+            257,
+            263,
+            275
+          ],
+          [
+            431,
+            350,
+            294,
+            275,
+            263,
+            257,
+            263,
+            275
+          ],
+          [
+            439,
+            358,
+            302,
+            283,
+            271,
+            265,
+            271,
+            283
+          ],
+          [
+            455,
+            374,
+            318,
+            299,
+            287,
+            281,
+            287,
+            299
+          ]
+        ],
+        "fuelInterpolation": 0
+      },
+      "controller": {
+        "write": [
+          "torqueCommand"
+        ],
+        "read": [
+          "trq"
+        ]
+      }
+    },
+    {
+      "id": "Ring_ElectricDrive",
+      "name": "ElectricDrive",
+      "type": "Subsystem",
+      "x": 930,
+      "y": -340,
+      "rotation": 180,
+      "parameters": {},
+      "width": 170,
+      "height": 200,
+      "flipped": false,
+      "library": "./ElectricDrive"
+    },
+    {
+      "name": "Drag",
+      "type": "FixedWingForce",
+      "x": -750,
+      "y": 240,
+      "rotation": 0,
+      "parameters": {
+        "S": 2.22,
+        "rho": 1.225,
+        "incidence": 0,
+        "CL0": 0,
+        "CLalpha": 0,
+        "CLmax": 1.4,
+        "CD0": 0.3,
+        "k": 0,
+        "windX": 0,
+        "windY": 0,
+        "windZ": 0
+      },
+      "id": "Ring_Drag"
+    }
+  ],
+  "connections": [
+    {
+      "id": "Ring_w1",
+      "to": {
+        "block": "Ring_Nordschleife",
+        "pin": "frame_a"
+      },
+      "from": {
+        "block": "Ring_World",
+        "pin": "frame_b"
+      },
+      "points": [
+        {
+          "x": -120,
+          "y": -750
+        }
+      ]
+    },
+    {
+      "id": "Ring_w2",
+      "to": {
+        "block": "Ring_FL",
+        "pin": "FL_Mount"
+      },
+      "from": {
+        "block": "Ring_Chassis",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -450,
+          "y": 0
+        },
+        {
+          "x": -450,
+          "y": 490
+        }
+      ]
+    },
+    {
+      "id": "Ring_w4",
+      "to": {
+        "block": "Ring_FR",
+        "pin": "FR_Mount"
+      },
+      "from": {
+        "block": "Ring_Chassis",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -450,
+          "y": 0
+        },
+        {
+          "x": -450,
+          "y": 190
+        }
+      ]
+    },
+    {
+      "id": "Ring_w6",
+      "to": {
+        "block": "Ring_RL",
+        "pin": "RL_Mount"
+      },
+      "from": {
+        "block": "Ring_Chassis",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -450,
+          "y": 0
+        },
+        {
+          "x": -450,
+          "y": -190
+        }
+      ]
+    },
+    {
+      "id": "Ring_w8",
+      "to": {
+        "block": "Ring_RR",
+        "pin": "RR_Mount"
+      },
+      "from": {
+        "block": "Ring_Chassis",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -450,
+          "y": 0
+        },
+        {
+          "x": -450,
+          "y": -490
+        }
+      ]
+    },
+    {
+      "id": "Ring_w10",
+      "to": {
+        "block": "Ring_FL",
+        "pin": "FL_Line"
+      },
+      "from": {
+        "block": "Ring_Pressure",
+        "pin": "A"
+      },
+      "points": [
+        {
+          "x": 140,
+          "y": 0
+        },
+        {
+          "x": 140,
+          "y": 450
+        }
+      ]
+    },
+    {
+      "id": "Ring_w11",
+      "to": {
+        "block": "Ring_Free_FL",
+        "pin": "p"
+      },
+      "from": {
+        "block": "Ring_FL",
+        "pin": "FL_Axle"
+      }
+    },
+    {
+      "id": "Ring_w12",
+      "to": {
+        "block": "Ring_FR",
+        "pin": "FR_Line"
+      },
+      "from": {
+        "block": "Ring_Pressure",
+        "pin": "A"
+      },
+      "points": [
+        {
+          "x": 140,
+          "y": 0
+        },
+        {
+          "x": 140,
+          "y": 150
+        }
+      ]
+    },
+    {
+      "id": "Ring_w13",
+      "to": {
+        "block": "Ring_Free_FR",
+        "pin": "p"
+      },
+      "from": {
+        "block": "Ring_FR",
+        "pin": "FR_Axle"
+      }
+    },
+    {
+      "id": "Ring_w14",
+      "to": {
+        "block": "Ring_RL",
+        "pin": "RL_Line"
+      },
+      "from": {
+        "block": "Ring_Pressure",
+        "pin": "A"
+      },
+      "points": [
+        {
+          "x": 140,
+          "y": 0
+        },
+        {
+          "x": 140,
+          "y": -230
+        }
+      ]
+    },
+    {
+      "id": "Ring_w15",
+      "to": {
+        "block": "Ring_RL",
+        "pin": "RL_Axle"
+      },
+      "from": {
+        "block": "Ring_Rear_def",
+        "pin": "S2"
+      },
+      "points": [
+        {
+          "x": 230,
+          "y": -310
+        },
+        {
+          "x": 230,
+          "y": -150
+        }
+      ]
+    },
+    {
+      "id": "Ring_w16",
+      "to": {
+        "block": "Ring_RR",
+        "pin": "RR_Line"
+      },
+      "from": {
+        "block": "Ring_Pressure",
+        "pin": "A"
+      },
+      "points": [
+        {
+          "x": 140,
+          "y": 0
+        },
+        {
+          "x": 140,
+          "y": -530
+        }
+      ]
+    },
+    {
+      "id": "Ring_w17",
+      "to": {
+        "block": "Ring_RR",
+        "pin": "RR_Axle"
+      },
+      "from": {
+        "block": "Ring_Rear_def",
+        "pin": "S1"
+      },
+      "points": [
+        {
+          "x": 230,
+          "y": -370
+        },
+        {
+          "x": 230,
+          "y": -450
+        }
+      ]
+    },
+    {
+      "id": "Ring_w18",
+      "to": {
+        "block": "Ring_Chassis",
+        "pin": "frame_a"
+      },
+      "from": {
+        "block": "Ring_Drag",
+        "pin": "frame_b"
+      },
+      "points": [
+        {
+          "x": -560,
+          "y": 240
+        },
+        {
+          "x": -560,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "Ring_w19",
+      "to": {
+        "block": "Ring_Engine",
+        "pin": "B"
+      },
+      "from": {
+        "block": "Ring_Mount",
+        "pin": "p"
+      }
+    },
+    {
+      "id": "Ring_w20",
+      "to": {
+        "block": "Ring_Gearbox",
+        "pin": "p"
+      },
+      "from": {
+        "block": "Ring_Engine",
+        "pin": "F"
+      },
+      "points": [
+        {
+          "x": 720,
+          "y": 290
+        },
+        {
+          "x": 720,
+          "y": -340
+        }
+      ]
+    },
+    {
+      "id": "Ring_w21",
+      "to": {
+        "block": "Ring_Gearbox",
+        "pin": "p"
+      },
+      "from": {
+        "block": "Ring_ElectricDrive",
+        "pin": "ElectricDrive_Shaft"
+      }
+    },
+    {
+      "id": "Ring_w22",
+      "from": {
+        "block": "Ring_Gearbox",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Ring_Rear_def",
+        "pin": "D"
+      }
+    },
+    {
+      "id": "2c1c68e9-a4cbffdc-a66e38c0",
+      "from": {
+        "block": "Ring_RR",
+        "pin": "RR_Ground"
+      },
+      "to": {
+        "block": "Ring_Nordschleife",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -120,
+          "y": -680
+        },
+        {
+          "x": -120,
+          "y": -750
+        }
+      ]
+    },
+    {
+      "id": "7c0a81ea-11408c3c-47d11e5f",
+      "from": {
+        "block": "Ring_RL",
+        "pin": "RL_Ground"
+      },
+      "to": {
+        "block": "Ring_RR",
+        "pin": "RR_Ground"
+      },
+      "points": [
+        {
+          "x": -120,
+          "y": -350
+        },
+        {
+          "x": -290,
+          "y": -350
+        },
+        {
+          "x": -290,
+          "y": -680
+        },
+        {
+          "x": -120,
+          "y": -680
+        }
+      ]
+    },
+    {
+      "id": "62573601-b21509dc-893e4349",
+      "from": {
+        "block": "Ring_FR",
+        "pin": "FR_Ground"
+      },
+      "to": {
+        "block": "Ring_RL",
+        "pin": "RL_Ground"
+      },
+      "points": [
+        {
+          "x": -120,
+          "y": 30
+        },
+        {
+          "x": -290,
+          "y": 30
+        },
+        {
+          "x": -290,
+          "y": -350
+        },
+        {
+          "x": -120,
+          "y": -350
+        }
+      ]
+    },
+    {
+      "id": "1ff39fc3-e04c8d31-b5051573",
+      "from": {
+        "block": "Ring_FL",
+        "pin": "FL_Ground"
+      },
+      "to": {
+        "block": "Ring_FR",
+        "pin": "FR_Ground"
+      },
+      "points": [
+        {
+          "x": -120,
+          "y": 330
+        },
+        {
+          "x": -290,
+          "y": 330
+        },
+        {
+          "x": -290,
+          "y": 30
+        },
+        {
+          "x": -120,
+          "y": 30
+        }
+      ]
+    }
+  ],
+  "settings": {
+    "time_step": 0.01,
+    "end_time": 780,
+    "solver": "rk4",
+    "simulation_mode": "cpp",
+    "gravity": 9.80665,
+    "controller_time_step": 0.02
+  },
+  "controller_code": "from math import atan, atan2, cos, sin, sqrt, pi\n\ndef limit(x, lo, hi):\n    return min(hi, max(lo, x))\n\n# 車速の固定上限は設けず、前後・左右の加速度を基準にする。\ng = 9.80665\nmax_accel = .8*g\n# ブレーキの応答遅れや荷重移動による過渡的な増加を見込む。\ndecel = .89*max_accel\nmass = 1560.\ndrag = .5*1.225*2.22*.30\nradius = .313\nelectric = components.ElectricDrive\nmotor = electric.Motor\n# 電流制御の過渡応答を考慮し、コンバータ定格に余裕を持たせる。\npower = .96*electric.Chopper.ratedPower\nfinal_drive = Rear_def_ratio/radius\nratios = (2.45, 1.84, 1.43, 1.15, .94, .78)\n# 各段のシフトアップ車速 [m/s]。低い車速でシフトダウンし、往復変速を防ぐ。\nup = (16., 22., 29., 36., 45.)\ndown = (12., 17.5, 23., 29.5, 37.)\nshift_time = .68\nshaft_inertia = .25  # エンジンとモーターの合計 [kg m²]\n\ndef effective_mass(reduction):\n    # 四輪とデフの回転慣性に加え、入力軸の慣性を車速に換算する。\n    return mass + 150. + shaft_inertia*reduction**2\n\ndef drive_limit(speed2, bend, crest):\n    # 駆動輪の荷重と旋回に必要な横力を道路形状から見積もる。\n    normal = max(.4*g, g - speed2*crest)\n    ay = speed2*bend\n    # 直線で後輪の駆動力を多く使う。旋回中は横力と姿勢安定のために余裕を残す。\n    straight = max(0., 1. - ay/(.4*normal))\n    budget = .79 + (.92 - .79)*straight\n    grip = sqrt(max(0., budget**2 - (ay/normal)**2))\n    # オープンデフの左右トルクは等しい。内輪荷重の2倍を基準にする。\n    # 重心高/トレッド ≈ 0.40、重心高/ホイールベース ≈ 0.20 として荷重移動を近似。\n    inner = mass*max(0., .5*normal - .40*ay)\n    return max(1400., grip*inner/(1 - .20*grip))\n\nif time == 0:\n    import json\n    from pathlib import Path\n    import numpy as np\n    from scipy.ndimage import gaussian_filter1d, maximum_filter1d\n\n    # 道路ボディと同じ OBJ を使用。各断面は左端から右端へ並ぶ7頂点で、Y が上。\n    folder = Path(__file__).parent\n    blocks = json.loads((folder / 'diagram.json').read_text(encoding='utf8'))['blocks']\n    road = next(b['mesh'] for b in blocks if b.get('mesh', '').endswith('/Nordschleife.obj'))\n    with (folder / road).open(encoding='utf8') as f:\n        vertices = np.array([line.split()[1:4] for line in f if line.startswith('v ')], dtype=float)\n    sections = vertices.reshape(-1, 7, 3)\n    center = sections[:, 3]\n    # 車体の初期位置に最も近い断面を、速度計画と走行距離の起点にする。\n    start = np.argmin(np.hypot(center[:, 0] - Chassis_x, -center[:, 2] - Chassis_y))\n    sections = np.roll(sections, -start, axis=0)\n    x, z, y = sections[:, 3].T\n    # 進行方向に向かって右端が高いとき、カント角を正とする。\n    right = sections[:, -1] - sections[:, 0]\n    bank = np.arctan2(right[:, 1], np.hypot(right[:, 0], right[:, 2]))\n    self.bank = np.rad2deg(np.r_[bank, bank[0]]).tolist()\n    y = -y\n    n = len(x)\n    dx, dy, dz = [np.roll(a, -1) - a for a in (x, y, z)]\n    ds = np.hypot(dx, dy)\n    heading = np.arctan2(dy, dx)\n    turn = heading - np.roll(heading, 1)\n    turn = np.arctan2(np.sin(turn), np.cos(turn))\n    curvature = turn / ds\n    tangent = heading - .5*turn\n    self.tangent = np.column_stack((np.cos(tangent), np.sin(tangent))).tolist()\n    self.tangent.append(self.tangent[0])\n    self.curvature = gaussian_filter1d(curvature, 2.2, mode='wrap').tolist()\n    # タイヤが使える横力は逆バンクと凸路面で小さくなる。\n    grade = dz/ds\n    crest = maximum_filter1d(np.maximum(0., (np.roll(grade, 1)-grade)/ds), 7, mode='wrap')\n    bend = np.maximum(gaussian_filter1d(abs(curvature), 1., mode='wrap'), .92*abs(curvature))\n    adverse = np.maximum(0., -np.sign(curvature)*np.sin(bank))\n    # 高速の緩いカーブは操舵の遅れを見込み、急カーブでは横力をより多く使う。\n    tight = np.clip((bend-.002)/.009,0.,1.)\n    budget = max_accel*(.51+.28*tight)\n    speed2 = (budget - g*adverse) / np.maximum(1.e-10, bend + 1.6*crest)\n    # 前後約15 mの最大曲率も使い、切り返しの途中での再加速を抑える。\n    local = maximum_filter1d(bend, 7, mode='wrap')\n    speed2 = np.minimum(speed2, (.68+.32*tight)*max_accel/np.maximum(local+1.9*crest,1.e-10))\n    speed2 = np.r_[speed2, 0.]\n    # ゴール直前の2区間は停止位置に合わせて減速を緩める。\n    speed2[-2] = min(speed2[-2], 2*1.55*ds[-1])\n    speed2[-3] = min(speed2[-3], speed2[-2]+2*3.5*ds[-2])\n    # 制動距離を終点から逆算。旋回中は摩擦円の残りで減速する。\n    for i in reversed(range(n)):\n        u = min(speed2[i], speed2[i+1])\n        ay = u*local[i] + g*adverse[i]\n        grip = .815 * max(0., g-u*crest[i])\n        longitudinal = sqrt(max(0., grip**2 - (1.5*ay)**2))\n        # コーナー進入時の内輪の荷重低下と、操舵応答の遅れに余裕を持たせる。\n        longitudinal = min(longitudinal, grip - .95*ay)\n        brake = limit(longitudinal + g*grade[i] - .5, 1.35, decel)\n        speed2[i] = min(speed2[i], speed2[i+1] + 2*brake*ds[i])\n    # 各段での到達速度を前進方向に積算する。\n    self.gear = 0\n    self.ratio = ratios[0]\n    self.shift_from = ratios[0]\n    self.shift_start = -2.\n    drive_bend = np.maximum(bend, .7*local)\n    self.bend = drive_bend.tolist()\n    self.crest = crest.tolist()\n    engine = next(b['parameters'] for b in blocks if b['type'] == 'GenericEngine')\n    peak = engine['powerSpeed']*pi/30.\n    speed2[0] = 0.\n    for i in range(n):\n        u = speed2[i]\n        speed = sqrt(u)\n        gear = sum(speed > threshold for threshold in up)\n        shaft_per_meter = final_drive*ratios[gear]\n        equivalent_mass = effective_mass(shaft_per_meter)\n        # 駆動時のタイヤの弾性変形を見込み、入力回転数を約4.5%高く見積もる。\n        omega = speed*shaft_per_meter*1.045\n        # この車両のエンジンの全開曲線。回転域を外れてもモーターで駆動できる。\n        ratio = omega/peak\n        torque = 0.\n        if engine['stallSpeed'] < omega*30./pi < engine['maxSpeed']:\n            torque = engine['maxPower']/peak * (1 + ratio - ratio*ratio)\n        torque += min(325.*motor.k, .97*power/max(1., omega))\n        # 後輪だけで駆動するため、旋回中の内輪の荷重抜けを考慮する。\n        corner_force = drive_limit(u, drive_bend[i], crest[i])*equivalent_mass/mass\n        drive = min(torque*shaft_per_meter, corner_force)\n        resistance = drag*u + mass*g*(grade[i] + .012)\n        acc = min(max_accel, (drive - resistance)/equivalent_mass)\n        speed2[i+1] = min(speed2[i+1], max(0., u + 2*acc*ds[i]))\n    station = np.cumsum(np.r_[0., ds[:-1]])\n    self.route = np.column_stack((x, y, dx/ds, dy/ds, dz/ds, ds, station)).tolist()\n    # 加減速の切り替えをなめらかにし、発進と停止の条件は維持する。\n    smooth = gaussian_filter1d(speed2, 1.35)\n    speed2[2:-3] = smooth[2:-3]\n    self.speed2 = speed2.tolist()\n    self.length = float(ds.sum())\n    self.stopped = False\n    self.vx, self.vy = Chassis_vx, Chassis_vy\n    self.index = 0\n    self.last_time = 0.\n    self.integral = 0.\n\ndt = time - self.last_time\nself.last_time = time\nw, x, y, z = Chassis_q\nyaw = atan2(2*(w*z+x*y), 1-2*(y*y+z*z))\nc, s = cos(yaw), sin(yaw)\nv = c*Chassis_vx + s*Chassis_vy\n\n# 現在区間から順に中心線へ投影し、周回の始点と終点を区別する。\nwhile True:\n    px, py, ux, uy, grade, length, station = self.route[self.index]\n    rx, ry = Chassis_x-px, Chassis_y-py\n    along = rx*ux + ry*uy\n    if along < length or self.index == len(self.route)-1:\n        break\n    self.index += 1\nlateral = ry*ux - rx*uy\ndistance = station + along\nremaining = self.length - distance\n\n# 前方注視点を通る円弧を後軸中心から求める。左右前輪は内輪差を考慮。\nwheelbase = 2.824\nlook = 4. + .48 * max(0., v)\ni = self.index\nahead = along + look\nwhile ahead > self.route[i][5]:\n    ahead -= self.route[i][5]\n    i = (i + 1) % len(self.route)\npx, py, ux, uy = self.route[i][:4]\ndx, dy = px + ahead*ux - Chassis_x, py + ahead*uy - Chassis_y\nforward, left = dx*c + dy*s + wheelbase/2, dy*c - dx*s\n# 定常旋回時の後輪横滑り角を補償。タイヤの小角域では Fy/Fz ≃ By・Cy・α。\nfraction = limit(along/length, 0., 1.)\ncurve = self.curvature[self.index]*(1-fraction) + self.curvature[(self.index+1) % len(self.route)]*fraction\nleft += .68 * (look + wheelbase/2) * v*v*curve/(g*9*1.4)\nk = limit(2*left / max(1., forward*forward + left*left), -.13, .13)\n# 中心線の接線に垂直な速度とヨーレートの偏差を減衰させる。\n(cx, cy), (nx, ny) = self.tangent[self.index:self.index+2]\noutward = (cx+(nx-cx)*fraction)*Chassis_vy - (cy+(ny-cy)*fraction)*Chassis_vx\nfor axle, offset in ((components.FL, .7875), (components.FR, -.7875)):\n    target = atan(wheelbase*k / (1 - offset*k)) + .195*(v*curve - Chassis_wz) - .27*outward/max(v, 12.)\n    axle.Driver.w0 = limit(16.*(target - axle.Steer.phi), -1.6, 1.6)\n\n# 6速オートマチック。隣の段まで滑らかに比を変え、入力軸の変速トルクを補償する。\nif time - self.shift_start >= shift_time + .18:\n    gear = self.gear\n    if gear < len(up) and v > up[gear]:\n        self.gear += 1\n    elif gear > 0 and v < down[gear-1]:\n        self.gear -= 1\n    if self.gear != gear:\n        self.shift_start = time\n        self.shift_from = self.ratio\nphase = limit((time-self.shift_start)/shift_time, 0., 1.)\nchange = ratios[self.gear] - self.shift_from\nself.ratio = self.shift_from + change*phase**2*(3-2*phase)\ncomponents.Gearbox.ratio = self.ratio\nshift_torque = shaft_inertia*motor.w/self.ratio * change*6*phase*(1-phase)/shift_time\nshaft_per_meter = final_drive*self.ratio\nequivalent_mass = effective_mass(shaft_per_meter)\n\n# 速度 PI に目標加速度、勾配抵抗、転がり抵抗を加える。\nu0, u1 = self.speed2[self.index:self.index+2]\nacc = limit((u1-u0)/(2*length), -decel, max_accel)\nreference = sqrt(u0 + (u1-u0)*fraction)\n# 1周後は目標速度をゼロに固定。上り勾配での後退をモーターで抑える。\nif not self.stopped and remaining < .10 and v < .4:\n    self.stopped = True\n    self.integral = 0.\nif self.stopped:\n    reference = acc = 0.\nerror = reference-v\n# タイヤの駆動・制動力を決める前に勾配と走行抵抗を差し引いて制限。\nresistance = drag*v*v + mass*g*(grade + .012*limit(v, 0., 1.))\ncommand = equivalent_mass*acc + resistance + 2700.*error + self.integral\navailable = drive_limit(v*v, self.bend[self.index], self.crest[self.index])*equivalent_mass/mass\nforce = limit(command, max(-12400., resistance-equivalent_mass*decel),\n              min(available, resistance+equivalent_mass*max_accel))\nif (command - force)*error <= 0:\n    self.integral = limit(self.integral + 1100.*error*dt, -600., 600.)\n\n# 電動発進後はエンジンを全開まで使い、実トルクとの差をモーターで補う。\ndrive = max(force, 0.)/shaft_per_meter\nEngine_torqueCommand = max(0., drive + shift_torque) if v > 2. else 0.\n# 後輪が横力を受け持つ旋回中は回生を弱める。\nregen = min(1450., max(-force, 0.), .96*power/max(v, 1.))\nregen *= limit((v-1.)/2., 0., 1.) * limit(1.14-.17*abs(v*Chassis_wz), .3, 1.)\nif electric.Pack.soc > .9:\n    regen = 0.\ntorque = drive + shift_torque - regen/shaft_per_meter - Engine_trq\n# 双方向DC-DCで逆起電圧に応じて昇降圧。駆動時は P=(kω+RI)I から電流上限を求める。\nemf = motor.k*motor.w\nmax_current = 2*power/(sqrt(emf*emf + 4*power*motor.R) + emf)\ncurrent = limit(torque/motor.k, -min(215., power/max(1., emf)), min(325., max_current))\n# 回生から駆動に切り替えた直後も、巻線に残る電流で定格を超えないようにする。\nvoltage = emf + motor.R*current + .12*(current - motor.i)\nelectric.Chopper.Vout = limit(voltage, 0., electric.Chopper.ratedPower/max(1., abs(motor.i)))\n\n# 回生で不足する制動力は四輪の油圧ブレーキで補う。\nbrake = max(0., -force - regen)\nPressure_pressure = brake*radius/(2*.4*.13*.008)\n\nax = ((Chassis_vx-self.vx)*c + (Chassis_vy-self.vy)*s)/dt if dt > 0 else 0.\nay = ((Chassis_vy-self.vy)*c - (Chassis_vx-self.vx)*s)/dt if dt > 0 else 0.\nself.vx, self.vy = Chassis_vx, Chassis_vy\n# 横滑り角の記録。地上速度を車体の前後・左右軸へ投影し、停止付近ではゼロとする。\nvx = (1-2*(y*y+z*z))*Chassis_vx + 2*(x*y+w*z)*Chassis_vy + 2*(x*z-w*y)*Chassis_vz\nvy = 2*(x*y-w*z)*Chassis_vx + (1-2*(x*x+z*z))*Chassis_vy + 2*(y*z+w*x)*Chassis_vz\nsideslip = atan2(vy, vx)*180/pi if vx > 1. else 0.\nbank0, bank1 = self.bank[self.index:self.index+2]\ncontroller_log['driver'] = dict(distance=distance, lateralError=lateral, speed=v,\n                                target=reference, longitudinalAcceleration=ax, lateralAcceleration=ay,\n                                sideslipDeg=sideslip, steering=components.FL.Steer.phi, grade=grade,\n                                bankDeg=bank0 + (bank1 - bank0)*fraction)\ncontroller_log['hybrid'] = dict(gear=self.gear+1, driveForce=max(0., force),\n                                regenerative=regen, hydraulic=brake,\n                                assistPower=motor.k*motor.i*motor.w)\n",
+  "camera": {
+    "target": [
+      -1682.21145,
+      -1205.308,
+      296.5051154840909
+    ],
+    "distance": 10,
+    "yaw": 2.183333928465448,
+    "pitch": -0.48,
+    "followPosition": {
+      "name": "Chassis",
+      "offset": [
+        5.099737869007126,
+        -7.257318579960333,
+        5.297791755414829
+      ]
+    },
+    "navball": true
+  },
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "北コースの走行軌跡", "layout": "stack", "x": "Chassis_x", "selected": [
+        {"key": "Chassis_y", "traces": [{"key": "Chassis_y", "label": "Chassis.y", "color": 0, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "車速追従と自動変速", "layout": "stack", "x": "time", "selected": [
+        {"key": "controller_log:driver.speed", "traces": [{"key": "controller_log:driver.speed", "label": "実車速 [m/s]", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "controller_log:driver.target", "traces": [{"key": "controller_log:driver.target", "label": "指令車速 [m/s]", "color": 2, "dash": "dash", "marker": ""}]},
+        {"key": "Gearbox_ratio", "traces": [{"key": "Gearbox_ratio", "label": "Gearbox.ratio", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Engine_w", "traces": [{"key": "Engine_w", "label": "Engine.w", "color": 3, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 3, "name": "コースの起伏と加速度", "layout": "stack", "x": "time", "selected": [
+        {"key": "Chassis_z", "traces": [{"key": "Chassis_z", "label": "Chassis.z", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "controller_log:driver.longitudinalAcceleration", "traces": [{"key": "controller_log:driver.longitudinalAcceleration", "label": "前後加速度 [m/s²]", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "controller_log:driver.lateralAcceleration", "traces": [{"key": "controller_log:driver.lateralAcceleration", "label": "横加速度 [m/s²]", "color": 1, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 4, "name": "駆動と回生・油圧制動", "layout": "stack", "x": "time", "selected": [
+        {"key": "Engine_P", "traces": [{"key": "Engine_P", "label": "Engine.P", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "ElectricDrive.Motor_i", "traces": [{"key": "ElectricDrive.Motor_i", "label": "Motor.i", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "ElectricDrive.Pack_i", "traces": [{"key": "ElectricDrive.Pack_i", "label": "Pack.i", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "controller_log:hybrid.regenerative", "traces": [{"key": "controller_log:hybrid.regenerative", "label": "回生制動力指令 [N]", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "controller_log:hybrid.hydraulic", "traces": [{"key": "controller_log:hybrid.hydraulic", "label": "油圧制動力指令 [N]", "color": 2, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
+}

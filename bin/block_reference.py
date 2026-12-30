@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ["PYTHON_MODELICA_LANG"] = "ja"
 
-from src.python_modelica.blocks import gas, liquid, multibody, power, sensors
+from src.python_modelica.blocks import gas, gears, linear_drives, liquid, multibody, nonlinear_mechanics, power, sensors
 from src.python_modelica.blocks.electrical import (
     AC_MOTOR_STATES, CATALOG, FLUID_TRANSFERS, PORT, SUBSYSTEM, electrical_model,
 )
@@ -51,6 +51,21 @@ DOMAINS = {
 RULES = {
     None: "有限の実数", "positive": "正", "nonnegative": "0 以上", "atLeastOne": "1 以上",
     "nonpositive": "0 以下", "directionality": "0 双方向、1 一方向", "initialLock": "0 解放、1 締結",
+    "parameterization": "0 多項式、1 ルックアップテーブル", "symmetry": "0 正負対称、1 正負を個別に指定",
+    "interpolation": "0 線形、1 滑らか（PCHIP）", "extrapolation": "0 線形、1 端点の値を保持、2 範囲外でエラー",
+    "reverse": "0 同方向、1 逆方向", "losses": "0 伝達損失なし、1 一定効率",
+    "gearLosses": "0 伝達損失なし、1 一定効率、2 負荷に応じた効率",
+    "gearBacklash": "0 なし、1 あり",
+    "gearInterpolation": "0 線形、1 滑らか（PCHIP）", "gearExtrapolation": "0 線形、1 端点の値を保持",
+    "engineInput": "0 スロットル開度、1 トルク指令",
+    "engineModel": "0 多項式、1 トルクテーブル、2 出力テーブル",
+    "engineType": "0 火花点火、1 ディーゼル、2 最大トルクを指定",
+    "engineSwitch": "0 無効、1 有効",
+    "engineFuel": "0 無効、1 回転あたり、2 流量、3 正味燃料消費率（トルク）、4 正味燃料消費率（平均有効圧力）",
+    "engineCycle": "1 で 2 ストローク、2 で 4 ストローク",
+    "driveLosses": "0 伝達損失なし、1 一定効率、2 温度に応じた効率",
+    "rackGeometry": "0 ピッチ円半径、1 歯数と円ピッチ",
+    "syncDog": "0 摩擦クラッチ近似、1 バックラッシを含む動的モデル", "syncStop": "0 なし、1 あり",
     "positiveInteger": "正の整数", "delaySteps": "0 以上の整数",
     "lineSections": "1～32 の整数", "phaseOrder": "123、132、213、231、312、321",
     "loadMode": "0 直列、1 並列、2 定格電力", "rlcMode": "0 直列、1 並列",
@@ -73,6 +88,18 @@ BOUNDS = {
     "TranslationalHardStop": "`lower < upper`",
     "RotationalHardStop": "`lower < upper`",
     "FrictionClutch": "`tP ≥ tK`、双方向ではさらに `tM ≤ −tK`",
+    "ForceActuatedFrictionClutch": "`静止摩擦係数 > 動摩擦係数`",
+    "MagicFormulaTire": "`slipMin < 0 < slipMax`",
+    "MagicFormulaTire3D": "`slipMin < 0 < slipMax`",
+    "GenericEngine": ("`stallThreshold < stallSpeed < maxSpeed`、両回転速度制御を使う場合は `idleSpeed < redlineSpeed`、"
+                      "多項式で最大トルクを指定する場合は `maxTorque × torqueSpeed × π / 30 < maxPower`"),
+    "CycloidalDrive": "`teeth < ringTeeth`",
+    "HarmonicDrive": "`teeth < ringTeeth`",
+    "RavigneauxGear": "`1 < largeRatio < smallRatio`",
+    "LimitedSlipDifferential": "`静止摩擦係数 > 使用する動摩擦係数の最大値`",
+    "Leadscrew": "`friction × tan(leadAngle) < cos(halfAngle)`（摩擦係数と角度から計算する場合）",
+    "Synchronizer": ("`innerDiameter < outerDiameter`、`coneGap < dogGap`、`overlap < toothHeight`、"
+                     "`backlash < 2π / teeth`、各動作点で `静止摩擦係数 > 動摩擦係数`"),
     **{kind: f"`{lo} < {hi}`" for kind, (lo, hi) in liquid.BOUNDS.items()},
 }
 INITIAL_LIMITS = {
@@ -112,8 +139,14 @@ def ports(block):
                       "下の `ref` は計測の基準端子で、スルー変数は常に 0 です。"
                       "計測値はすべて自動で記録され、Controller の Read に指定できます。")
         return "\n\n".join(result)
+    if kind in linear_drives.MODELS:
+        result.append(messages()["editor.hint." + kind]["ja"])
+        result.append("力とトルクは各端子からブロックに加わる向きを正とします。")
+        return "\n\n".join(result)
     if "multibody" in groups:
         result.append("直接つないだフレームの位置と姿勢は一致し、同じ座標系に換算した力とトルクは接続点で釣り合います。")
+        if kind == "MagicFormulaTire3D":
+            result.append(messages()["editor.hint." + kind]["ja"])
     if "isothermalLiquid" in groups:
         result.append("接続点で圧力は等しく、体積流量の和は 0 です。各端子で部品へ流れ込む向きを正とします。")
     if "gas" in groups:
@@ -150,9 +183,21 @@ def ports(block):
             continue
         if kind in ("Mass", "Inertia"):
             result.append(f"両端は一体で動きます。`{pos}` と `{speed}` は両端に共通、`{force} = p.{force} + n.{force}` です。")
+        elif kind in nonlinear_mechanics.MODELS:
+            result.append(f"左の R が `p`、右の C が `n` です。`{pos}` と `{speed}` は R から C の値を引いた相対量です。"
+                          f"`{force} = p.{force} = −n.{force}` で、R からブロックに加わる向きを正とします。")
+        elif kind in gears.MODELS:
+            result.append(messages()["editor.hint." + kind]["ja"])
+            result.append("角度と角速度は各端子の値です。端子トルクは各軸からブロックに加わる向きを正とします。")
+        elif kind == "VariableRatioTransmission":
+            result.append("左の `p` が入力軸 B、右の `n` が出力軸 F です。`phi` と `w` は B から F の値を引いた相対量です。"
+                          "`tau = p.tau`、`tauF = n.tau` は各軸からブロックに加わる向きを正とします。")
         elif kind == "FrictionClutch":
             result.append("左の `p` が基準軸 B、右の `n` が従動軸 F です。`phi` と `w` は B から F の値を引いた相対量で、"
                           "滑り角速度は逆向きの `S = −w` です。`tau = p.tau = −n.tau` です。")
+        elif kind == "GenericEngine":
+            result.append("基準軸 `B` を未接続にすると固定します。出力軸 `F` の相対角速度は `w = wF − wB` です。"
+                          "端子トルクは軸からブロックに加わる向きが正です。負荷へ渡るトルクは `−tauF` です。")
         elif kind == "TorqueConverter":
             result.append("左の `p` がインペラ I、右の `n` がタービン T です。`phi` と `w` は I から T の値を引いた相対量です。"
                           "`tau = p.tau`、`tauT = n.tau` は各軸から部品に加わる向きを正とします。"
@@ -164,6 +209,40 @@ def ports(block):
             result.append(f"`phi` と `w` はケース `{case}` に対する回転軸 `{rotor}` の角度と角速度です。"
                           "`tau` は軸を通して外部からモータに作用するトルクです。")
     return "\n\n".join(result)
+
+
+def gear_rule(kind, key, validation):
+    if validation == "fraction":
+        return "0 より大きく 1 以下"
+    if validation == "gearTable":
+        if key == "temperatureTable":
+            return "正、重複のない昇順"
+        if key in ("speedTable", "torqueTable"):
+            return "0 以上、重複のない昇順"
+        return "0 より大きく 1 以下" if key in ("efficiencyTable", "backEfficiencyTable") else "正"
+    if key == "frictionModel":
+        if kind == "Synchronizer":
+            return "0 一定、1 滑り角速度に応じた摩擦係数、2 温度に応じた摩擦係数"
+        if kind == "Leadscrew":
+            return "0 摩擦係数と角度、1 効率を指定"
+        return "0 歯面摩擦と形状、1 効率を指定" if kind == "WormGear" else "0 一定、1 ルックアップテーブル"
+    if key == "reverse" and kind.endswith("Differential"):
+        return "0 中心線の右側、1 中心線の左側"
+    if key == "reverse" and kind in ("WormGear", "Leadscrew"):
+        return "0 右ねじ、1 左ねじ"
+    if key == "reverse" and kind in ("RackAndPinion", "Synchronizer"):
+        return "0 正方向、1 負方向"
+    if validation == "driveExtrapolation":
+        return RULES["extrapolation"]
+    if key == "ratio" and (kind == "WormGear" or kind.endswith("PlanetaryGear")):
+        return "1 より大きい"
+    if key in ("leadAngle", "pressureAngle", "coneAngle"):
+        return "0 より大きく π/2 未満"
+    if key == "halfAngle":
+        return "0 以上 π/2 未満"
+    if key == "helixAngle":
+        return "−π/2 より大きく π/2 未満"
+    return RULES[validation]
 
 
 def parameters(block):
@@ -181,12 +260,34 @@ def parameters(block):
         unit = p["unit"] or "—"
         if p["displayUnit"] != p["unit"]:
             unit += f"（入力は {p['displayUnit']}）"
-        if kind in ("GasCompressor", "DCDCConverter") and p["name"] == "efficiency":
+        if kind in gears.MODELS or kind in linear_drives.MODELS:
+            default = p["default"]
+            return [f"`{p['name']}`", p["label"], unit,
+                    f"{default:.12g}" if isinstance(default, float) else str(default),
+                    gear_rule(kind, p["name"], p.get("validation"))]
+        if kind in ("GasCompressor", "DCDCConverter", "VariableRatioTransmission") and p["name"] == "efficiency":
             return ["`efficiency`", p["label"], unit, str(p["default"]), "0 より大きく 1 以下"]
+        if p.get("validation") == "mechanicalTable":
+            if p["name"] in ("coefficients", "negativeCoefficients"):
+                rule = "1～5 次の係数を 5 個"
+                if kind.endswith("Spring"):
+                    rule += "、最高次の非ゼロ係数は正"
+                return [f"`{p['name']}`", p["label"], unit + "（1 次）", str(p["default"]), rule]
+            rule = "重複のない昇順" if p["name"] == "inputTable" else "入力が 0 のとき出力も 0"
+            return [f"`{p['name']}`", p["label"], unit, f"{len(p['default'])} 点", rule]
         if p.get("validation") == "converterTable":
             rule = {"speedRatioTable": "0 から 1 までの厳密な昇順",
                     "torqueRatioTable": "1 以上、末尾は 1"}.get(p["name"], "0 以上、末尾は 0")
             return [f"`{p['name']}`", p["label"], unit, f"{len(p['default'])} 点", rule]
+        if p.get("validation") == "engineTable":
+            key, data = p["name"], p["default"]
+            if isinstance(data[0], list):
+                size = f"{len(data)} 行 × {len(data[0])} 列"
+                rule = "0 以上、行は回転速度、列は負荷"
+            else:
+                size = f"{len(data)} 点"
+                rule = "0 以上、回転速度と同じ点数" if key in ("torqueTable", "powerTable") else "0 以上、重複のない昇順"
+            return [f"`{key}`", p["label"], unit, size, rule]
         if p.get("validation") == "batteryTable":
             key, data = p["name"], p["default"]
             if key in ("socTable", "temperatureTable"):
@@ -202,11 +303,38 @@ def parameters(block):
     result = [table(["キー", "意味", "内部単位", "既定値", "設定範囲"], map(row, block["parameters"]))]
     if limits := BOUNDS.get(electrical_model(kind)):
         result.append("組み合わせの条件は " + limits + " です。")
+    if any(p.get("validation") == "gearTable" for p in block["parameters"]):
+        outside = ("範囲外では端点の接線に沿って延長するか、端点の値を保つか、エラーで計算を停止します。"
+                   if kind in linear_drives.MODELS else "範囲外では端点の接線に沿って延長するか、端点の値を保ちます。")
+        result.append("テーブルの入力と出力は同じ点数で指定します。線形補間には 2 点以上、滑らかな補間には 3 点以上必要です。" + outside)
+    if kind == "Synchronizer":
+        result.append("**温度に応じた摩擦係数** を選び、**温度別の摩擦・トルク表を編集** で特性を指定します。"
+                      "動作温度 `temperature` から動摩擦係数と静止摩擦係数を求めます。"
+                      "ドグクラッチの **摩擦クラッチ近似** を使う場合は最大伝達トルクも同じ温度から求めます。"
+                      "温度は Controller の Write で更新できます。ブロック内部の熱収支は計算しません。")
+    elif kind in ("Leadscrew", "RackAndPinion"):
+        result.append("**温度に応じた効率** を選び、**温度と伝達効率のテーブルを編集** で特性を指定します。"
+                      "動作温度 `temperature` から効率を求め、外挿時も 0 より大きく 1 以下に制限します。"
+                      "温度は Controller の Write で更新できます。ブロック内部の熱収支は計算しません。")
     if kind == "TorqueConverter":
         curves = [p for p in block["parameters"] if p.get("validation") == "converterTable"]
         defaults = zip(*(p["default"] for p in curves), strict=True)
         result.append("4 つの配列は同じ長さで、それぞれ 2 点以上を指定します。既定の特性は次のとおりです。")
         result.append(table([f"`{p['name']}`" for p in curves], (map(str, values) for values in defaults)))
+    if kind in nonlinear_mechanics.MODELS:
+        result.append("プロパティの **特性の指定方法** で多項式かルックアップテーブルを選ぶと、対応する編集ボタンが表示されます。"
+                      "編集画面のグラフをクリックまたはドラッグすると、入力に対応する出力を確認できます。")
+        result.append("**多項式係数を編集** では 1 次から 5 次までの係数を順に入力し、使わない次数には 0 を入れます。"
+                      "正負対称では両側に `coefficients` を使い、正負を個別に指定すると負側には `negativeCoefficients` を使います。")
+        result.append("**ルックアップテーブルを編集** では、上段の入力と下段の出力を同じ点数で指定します。"
+                      "線形補間は 2 点以上、滑らかな補間は 3 点以上必要です。原点を省略すると計算時に (0, 0) を補います。"
+                      "既定のテーブルは次のとおりです。")
+        axis, effort = ([f"`{p['name']}`", *map(str, p["default"])] for p in block["parameters"]
+                        if p["name"] in ("inputTable", "effortTable"))
+        result.append(table(axis, [effort]))
+        result.append("点と点の間は直線、または傾きが連続する区分 3 次エルミート補間（PCHIP）で結びます。"
+                      "範囲外では、端点の接線に沿って延長するか、端点の値を保つか、エラーで計算を停止します。"
+                      "テーブルの正負の特性は入力した点で決まり、多項式の対称性の設定は使いません。")
     if kind in FLUID_TRANSFERS:
         result.append(r"式中の $\mathcal{D}(x)$ は [むだ時間と1次遅れ](../../../physical-equations.md#駆動信号のむだ時間と1次遅れ)"
                       "を順に適用した値です。両方が 0 なら入力をそのまま使います。"
@@ -231,6 +359,17 @@ def parameters(block):
 
 
 def signal_label(kind, key, unit):
+    if kind in ("MagicFormulaTire", "MagicFormulaTire3D"):
+        label = key if key == "lossPower" else "tire." + key
+        return messages()["editor.controller." + label]["ja"]
+    if kind == "GenericEngine":
+        return messages()["editor.controller.engine." + key]["ja"]
+    if kind in ("FrictionClutch", "ForceActuatedFrictionClutch") and key == "M":
+        return messages()["editor.controller.clutchState"]["ja"]
+    if kind in linear_drives.MODELS and kind not in ("HelicalGear", "ForceActuatedFrictionClutch"):
+        return messages()["editor.controller.drive." + key]["ja"]
+    if (kind in gears.MODELS or kind in linear_drives.MODELS) and key != "lossPower":
+        return messages()["editor.controller.gear." + key]["ja"]
     if kind == "DCDCConverter" and key in ("v1", "i1", "v2", "i2"):
         return messages()["editor.controller.converter." + key]["ja"]
     if kind in gas.PORTS and key == "exitVelocity":
@@ -243,9 +382,11 @@ def signal_label(kind, key, unit):
         return messages()["editor.controller.frame." + key]["ja"]
     if kind == "FixedWingForce":
         return messages()["editor.controller.wing." + key]["ja"]
-    if kind == "FrictionClutch" and key in ("S", "M"):
-        return messages()["editor.controller." + ("slipSpeed" if key == "S" else "clutchState")]["ja"]
+    if kind == "FrictionClutch" and key == "S":
+        return messages()["editor.controller.slipSpeed"]["ja"]
     if kind == "TorqueConverter" and key in ("wI", "wT"):
+        return messages()["editor.controller." + key]["ja"]
+    if kind == "VariableRatioTransmission" and key in ("wB", "wF", "twist"):
         return messages()["editor.controller." + key]["ja"]
     if kind in sensors.SPECS:
         if kind == "TranslationalSensor" and key == "v":
@@ -290,7 +431,7 @@ def signals(block):
     kind = block["type"]
     if kind in ("Port", "Subsystem"):
         return ""
-    initial = {} if kind in ("ContactForce", "FixedWingForce") else block["initial"]
+    initial = {} if kind in ("ContactForce", "FixedWingForce", "MagicFormulaTire3D") else block["initial"]
     rows, intermediate, logged = [], [], set()
     for signal in recorded_signals([{"name": kind, "type": kind}]):
         key = signal["quantity"]

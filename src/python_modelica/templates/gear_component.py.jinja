@@ -1,0 +1,163 @@
+{% for pin, node in part.pins.items() %}
+{% if pin == part.linear_pin %}
+    {{ pin }} = _TranslationalFlange(_q{{ node }}, _vel{{ node }}, f{{ pin }}, {{ node }})
+{% else %}
+    {{ pin }} = _RotationalFlange(_q{{ node }}, _vel{{ node }}, tau{{ pin }}, {{ node }})
+{% endif %}
+{% endfor %}
+
+    def gear_laws(self, laws, speeds, measurements):
+        # The projected node motions already satisfy A*w = 0. Mesh reactions
+        # A.T * torque are unknowns in the global shaft torque balance.
+        loads = []
+        dissipation = sp.S.Zero
+{% for pin in part.pins %}
+{% set q, v = ("s", "v") if pin == part.linear_pin else ("phi", "w") %}
+        shaft = self.{{ pin }}
+        if self.{{ q }}{{ pin }} == shaft.{{ q }}:
+            speeds[shaft.{{ q }}] = shaft.{{ v }}
+        else:
+            measurements.extend((sp.Eq(self.{{ q }}{{ pin }}, shaft.{{ q }}, evaluate=False),
+                                 sp.Eq(self.{{ v }}{{ pin }}, shaft.{{ v }}, evaluate=False)))
+{% if "mu" ~ pin in part.parameters %}
+        loads.append(self.mu{{ pin }} * shaft.{{ v }}{% if part.parameters.get("J" ~ pin) %} + self.J{{ pin }} * sp.diff(shaft.w, t){% endif %})
+        dissipation += self.mu{{ pin }} * shaft.{{ v }}**2
+{% else %}
+        loads.append(sp.S.Zero)
+{% endif %}
+{% endfor %}
+{% if part.spin is defined %}
+        spin = ({% for a in part.spin %}sp.Rational({{ a.p }}, {{ a.q }}), {% endfor %})
+        planet = sum(a * shaft.w for a, shaft in zip(spin, self.pins))
+        for i, a in enumerate(spin):
+            loads[i] += a * self.JPlanet * sp.diff(planet, t)
+{% endif %}
+{% for row, drag, shaft, case in part.paths %}
+        constraint = ({% for a in row %}sp.Rational({{ a.p }}, {{ a.q }}), {% endfor %})
+{% if part.parameters.get("backlash") %}
+        # A tooth can push the opposite flank but cannot pull it.
+        x = self.baseRadius * (self.B.phi + constraint[1] * self.F.phi)
+        v = self.baseRadius * (self.B.w + constraint[1] * self.F.w)
+        half = self.gap / 2
+        deflection = sp.Piecewise((x - half, x > half), (x + half, x < -half), (0, True))
+        approach = sp.Piecewise((v, (x >= half) & (v > 0)), (v, (x <= -half) & (v < 0)), (0, True))
+        torque = self.baseRadius * (self.stiffness * deflection + self.damping * approach)
+        dissipation += self.damping * approach**2
+        measurements.append(sp.Eq(self.backlashPosition, x, evaluate=False))
+{% else %}
+        torque = sp.Function("{{ part.name }}_mesh{{ loop.index }}", real=True)(t)
+{% if part.type == "SimpleGear" %}
+        measurements.append(sp.Eq(self.backlashPosition, sp.S.Zero, evaluate=False))
+{% endif %}
+{% endif %}
+        for i, a in enumerate(constraint):
+            loads[i] += a * torque
+{% if part.type == "HelicalGear" %}
+        measurements.append(sp.Eq(self.thrust, -loads[2], evaluate=False))
+{% elif part.locking_thread is defined %}
+        friction = _ThreadFriction(self.S.w, torque, {{ part.locking_thread[0] }}, {{ part.locking_thread[1] }})
+        loads[0] += friction
+        dissipation += self.S.w * friction
+{% elif part.parameters.get("losses", 1) %}
+{% if part.parameters.get("backlash") %}
+        relative = (self.B.w - constraint[1] * self.F.w) / 2
+{% else %}
+        relative = self.{{ shaft }}.w{{ " - self." ~ case ~ ".w" if case else "" }}
+{% endif %}
+{% set command = "temperature" if part.linear_pin and part.parameters.losses == 2 else "smallEfficiency" if loop.index0 else "efficiency" %}
+        friction = _MeshLoss({{ part.drive_index }}, {{ loop.index0 }}, torque, relative, self.{{ command }})
+        drag = ({% for a in drag %}sp.Rational({{ a.p }}, {{ a.q }}), {% endfor %})
+        for i, a in enumerate(drag):
+            loads[i] += a * friction
+        dissipation += 2 * relative * friction
+{% endif %}
+{% endfor %}
+{% if part.type == "ForceActuatedFrictionClutch" %}
+        # The translational node balance solves the pressure plate reaction.
+        # Only compression clamps the plates. Slip and static holding share
+        # the same contact law as a torque-controlled friction clutch.
+        reaction = sp.Function("{{ part.name }}_press", real=True)(t)
+        normal = sp.Piecewise((reaction, reaction > 0), (0, True))
+        # Keep the force separate until the shaft balance is solved. It can
+        # include the reaction to the clutch's own torque through the mesh.
+        scale = self.surfaces * self.radius
+        static = scale * self.staticFriction
+        slip = self.B.w - self.F.w
+        coupling = _FrictionClutch(slip, scale * self.friction, static, -static, self.wTol, 0, self.initialLocked, reaction)
+        loads = (coupling, -coupling, reaction)
+        dissipation = coupling * slip
+        measurements.extend((sp.Eq(self.normalForce, normal, evaluate=False),
+                             sp.Eq(self.slip, slip, evaluate=False),
+                             sp.Eq(self.clutchTorque, coupling, evaluate=False),
+                             sp.Eq(self.M, -sp.sign(slip), evaluate=False)))
+{% endif %}
+{% if part.type == "LimitedSlipDifferential" %}
+        slip = self.S1.w - self.S2.w
+        scale = self.surfaces * self.radius * self.preloadForce
+        static = scale * self.staticFriction
+        kinetic = scale * {{ "_GearTable(" ~ part.drive_index ~ ", sp.Abs(slip))" if part.parameters.frictionModel else "self.friction" }}
+        coupling = _FrictionClutch(slip, kinetic, static, -static, self.wTol, 0, self.initialLocked)
+        loads[1] += coupling
+        loads[2] -= coupling
+        dissipation += coupling * slip
+        measurements.extend((sp.Eq(self.slip, slip, evaluate=False),
+                             sp.Eq(self.clutchTorque, coupling, evaluate=False)))
+{% endif %}
+{% if part.type == "Synchronizer" %}
+        slip = self.R.w - self.H.w
+        contact = _Synchronizer({{ part.drive_index }}, self.S.s, self.S.v, self.R.phi - self.H.phi, slip,
+                                {{ "self.temperature" if part.parameters.frictionModel == 2 else "0" }})
+        force, x1, x2, kinetic, static, dog, heat = (_SyncAt(contact, i) for i in range(7))
+{% if part.parameters.dogModel %}
+        cone = _FrictionClutch(slip, kinetic, static, -static, self.wTol, 0, 0)
+        coupling = cone + dog
+        dissipation = heat + cone * slip
+{% else %}
+        # The detent releases before dog overlap begins. The two contacts
+        # share one slip constraint, including through a lossy gear train.
+        capacity = static + dog
+        coupling = _FrictionClutch(slip, kinetic + dog, capacity, -capacity, self.wTol, 0, 0)
+        dog = sp.sign(dog) * coupling
+        cone = coupling - dog
+        dissipation = heat + coupling * slip
+{% endif %}
+        loads = (coupling, -coupling, force)
+        measurements.extend((sp.Eq(self.slip, slip, evaluate=False),
+                             sp.Eq(self.X1, x1, evaluate=False), sp.Eq(self.X2, x2, evaluate=False),
+                             sp.Eq(self.coneTorque, cone, evaluate=False), sp.Eq(self.dogTorque, dog, evaluate=False)))
+{% endif %}
+{% if part.type == "MagicFormulaTire" %}
+        # Relative motion is free. The rolling radius maps traction back
+        # to a resisting axle torque, while the hub delivers force to the load.
+        contact = _TireLoad(self.H.v, self.A.w, self.radius, self.normalLoad, self.B, self.C, self.D, self.E,
+                            self.vLow, self.slipMin, self.slipMax, self.rollingResistance)
+        slip, fx, rolling = (_TireAt(contact, i) for i in range(3))
+        loads = (self.radius * fx + rolling{% if part.parameters.J %} + self.J * sp.diff(self.A.w, t){% endif %}, -fx)
+        dissipation = fx * (self.radius * self.A.w - self.H.v) + rolling * self.A.w
+        measurements.extend((sp.Eq(self.slip, slip, evaluate=False), sp.Eq(self.fx, fx, evaluate=False)))
+{% endif %}
+{% if part.type == "GenericEngine" %}
+        # Positive generated torque accelerates F and reacts on the case B.
+        # The crankshaft inertia absorbs part of the generated torque.
+        w = self.F.w - self.B.w
+        output = _EnginePerformance({{ part.drive_index }}, w, self.throttle, self.torqueCommand,
+                                    self.torqueLoss, self.idleSpeed, self.redlineSpeed,
+                                    {{ "self.lagState" if part.parameters.lagEnabled else "0" }},
+                                    {{ "self.idleState" if part.parameters.idleEnabled else "0" }},
+                                    {{ "self.redlineState" if part.parameters.redlineEnabled else "1" }})
+        torque = _EngineAt(output, 0)
+        loads = (torque, -torque{% if part.parameters.inertiaEnabled %} + self.J * sp.diff(self.F.w, t){% endif %})
+        measurements.extend((sp.Eq(self.w, w, evaluate=False), sp.Eq(self.trq, torque, evaluate=False),
+                             sp.Eq(self.availableTorque, _EngineAt(output, 1), evaluate=False),
+                             sp.Eq(self.actualThrottle, _EngineAt(output, 2), evaluate=False),
+                             sp.Eq(self.P, _EngineAt(output, 3), evaluate=False),
+                             sp.Eq(self.FC, _EngineAt(output, 4), evaluate=False)))
+{% for state in ("lagState", "idleState", "redlineState") %}
+{% if state in part.engine_states %}
+        laws.append((sp.diff(self.{{ state }}, t), _EngineAt(output, {{ loop.index0 + 5 }})))
+{% endif %}
+{% endfor %}
+{% else %}
+        measurements.append(sp.Eq(self.lossPower, dissipation, evaluate=False))
+{% endif %}
+        laws.extend((shaft.flow, load) for shaft, load in zip(self.pins, loads))

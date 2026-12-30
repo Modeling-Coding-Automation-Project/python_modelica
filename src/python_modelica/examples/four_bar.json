@@ -52,5 +52,21 @@
      "points": [{"x": 0, "y": 0}]},
     {"id": "w8", "from": {"block": "c", "pin": "frame_b"}, "to": {"block": "right", "pin": "frame_a"},
      "points": [{"x": 200, "y": 0}]}
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "支点角と中央リンクの運動", "layout": "stack", "x": "time", "selected": [
+        {"key": "Revolute1_phi", "traces": [{"key": "Revolute1_phi", "label": "Revolute1.phi", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Revolute4_phi", "traces": [{"key": "Revolute4_phi", "label": "Revolute4.phi", "color": 1, "dash": "dash", "marker": ""}]},
+        {"key": "Body2_x", "traces": [{"key": "Body2_x", "label": "Body2.x", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Body2_z", "traces": [{"key": "Body2_z", "label": "Body2.z", "color": 3, "dash": "solid", "marker": ""}]},
+        {"key": "Body1_wy", "traces": [{"key": "Body1_wy", "label": "Body1.wy", "color": 4, "dash": "solid", "marker": ""}]},
+        {"key": "Body2_wy", "traces": [{"key": "Body2_wy", "label": "Body2.wy", "color": 5, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "中央リンク左端の軌跡", "layout": "stack", "x": "Body2_x", "selected": [
+        {"key": "Body2_z", "traces": [{"key": "Body2_z", "label": "Body2.z", "color": 0, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

@@ -5396,5 +5396,36 @@
         9.652577732204348
       ]
     }
+  },
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "高度・対気速度・姿勢", "layout": "stack", "x": "time", "selected": [
+        {"key": "Airframe_z", "traces": [{"key": "Airframe_z", "label": "Airframe.z", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Ram_speed", "traces": [{"key": "Ram_speed", "label": "Ram.speed", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Airframe_q", "traces": [{"key": "Airframe_qw", "label": "Airframe.qw", "color": 0, "dash": "solid", "marker": ""}, {"key": "Airframe_qx", "label": "Airframe.qx", "color": 1, "dash": "solid", "marker": ""}, {"key": "Airframe_qy", "label": "Airframe.qy", "color": 2, "dash": "solid", "marker": ""}, {"key": "Airframe_qz", "label": "Airframe.qz", "color": 3, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "主翼の迎角と揚力", "layout": "stack", "x": "time", "selected": [
+        {"key": "Left_alpha", "traces": [{"key": "Left_alpha", "label": "Left.alpha", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Right_alpha", "traces": [{"key": "Right_alpha", "label": "Right.alpha", "color": 2, "dash": "dash", "marker": ""}]},
+        {"key": "Left_lift", "traces": [{"key": "Left_lift", "label": "Left.lift", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Right_lift", "traces": [{"key": "Right_lift", "label": "Right.lift", "color": 2, "dash": "dash", "marker": ""}]}
+      ]},
+      {"index": 3, "name": "左右の舵角と揚力", "layout": "stack", "x": "time", "selected": [
+        {"key": "Geometry.Flaperon_L_Hinge_phi", "traces": [{"key": "Geometry.Flaperon_L_Hinge_phi", "label": "左フラペロン", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Geometry.Flaperon_R_Hinge_phi", "traces": [{"key": "Geometry.Flaperon_R_Hinge_phi", "label": "右フラペロン", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Geometry.Stabilator_L_Hinge_phi", "traces": [{"key": "Geometry.Stabilator_L_Hinge_phi", "label": "左水平尾翼", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Geometry.Stabilator_R_Hinge_phi", "traces": [{"key": "Geometry.Stabilator_R_Hinge_phi", "label": "右水平尾翼", "color": 3, "dash": "solid", "marker": ""}]},
+        {"key": "Geometry.Flaperon_L_Aero_lift", "traces": [{"key": "Geometry.Flaperon_L_Aero_lift", "label": "左フラペロン", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Geometry.Flaperon_R_Aero_lift", "traces": [{"key": "Geometry.Flaperon_R_Aero_lift", "label": "右フラペロン", "color": 2, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 4, "name": "推力偏向と吸気抵抗", "layout": "stack", "x": "time", "selected": [
+        {"key": "NozzlePitch_phi", "traces": [{"key": "NozzlePitch_phi", "label": "NozzlePitch.phi", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "NozzleYaw_phi", "traces": [{"key": "NozzleYaw_phi", "label": "NozzleYaw.phi", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Jet_f", "traces": [{"key": "Jet_f", "label": "Jet.f", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Ram_axialDrag", "traces": [{"key": "Ram_axialDrag", "label": "Ram.axialDrag", "color": 3, "dash": "solid", "marker": ""}]},
+        {"key": "Burner_fuelRate", "traces": [{"key": "Burner_fuelRate", "label": "Burner.fuelRate", "color": 4, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
   }
 }

@@ -62,7 +62,7 @@
 | [mechanism.py](../../src/python_modelica/mechanism.py) | 機構ビューア用のプロジェクト一覧、初期姿勢・接触形状・計算結果の配信 |
 | [mechanism.ts](../../src/python_modelica/frontend/mechanism.ts)・[mechanism-scene.ts](../../src/python_modelica/frontend/mechanism-scene.ts)・[mechanism-render.ts](../../src/python_modelica/frontend/mechanism-render.ts) | 機構ビューアの操作、位置と姿勢の補間、カメラと 3D 描画 |
 | [mechanism-parts.ts](../../src/python_modelica/frontend/mechanism-parts.ts)・[mechanism-markers.ts](../../src/python_modelica/frontend/mechanism-markers.ts) | パーツの複数選択、ワールド座標の表示、ジョイントの座標軸と駆動源の作用点・方向の投影 |
-| [mechanism-video.ts](../../src/python_modelica/frontend/mechanism-video.ts)・[mechanism-capture.ts](../../src/python_modelica/frontend/mechanism-capture.ts)・[mechanism_video.py](../../src/python_modelica/mechanism_video.py) | 機構ビューアの動画設定、描画レイヤーの合成、MP4 の生成 |
+| [mechanism-video.ts](../../src/python_modelica/frontend/mechanism-video.ts)・[mechanism-capture.ts](../../src/python_modelica/frontend/mechanism-capture.ts)・[mechanism_video.py](../../src/python_modelica/mechanism_video.py) | 機構ビューアの動画設定、描画レイヤーの合成、MP4・AVI の生成 |
 | [subsystem-tree.ts](../../src/python_modelica/frontend/subsystem-tree.ts) | 機構ビューアと波形表示で、階層名を含むブロック名からサブシステムのツリーを構築 |
 | [results.ts](../../src/python_modelica/frontend/results.ts) | 波形の分割受信、再試行と再利用 |
 | [plot-samples.ts](../../src/python_modelica/frontend/plot-samples.ts) | 大きな波形の表示範囲に応じた描画点の選択 |
@@ -149,9 +149,13 @@ Python では [i18n.py](../../src/python_modelica/i18n.py) の `tr()`、TypeScri
 
 ### 機構ビューアの動画出力
 
-`POST /api/mechanism/videos` に解像度とフレーム数を送り、動画の ID を取得します。ビューアが指定した区間を等間隔に分割し、通常の再生と同じ補間、カメラ追従、描画を各時刻で行います。WebGL の描画直後に計器などのレイヤーを合成し、`PUT /api/mechanism/videos/<id>/<index>` に 0 番から順に JPEG を 1 枚ずつ送信します。
+`POST /api/mechanism/videos` に `width`、`height`、`frames`、`format`（`mp4` または `avi`、省略時は `mp4`）を送ります。応答の `id` は動画の ID、`encoder` は選択された処理方式です。
 
-サーバーは Pillow で画像を確認してから FFmpeg に RGB データを渡します。`POST /api/mechanism/videos/<id>/finish` で MP4 を確定して返します。保存先のパスはクライアント側で扱います。中止時は `DELETE /api/mechanism/videos/<id>` で破棄します。未完了のまま 120 秒通信がない場合も一時ファイルとエンコーダーを解放します。
+ビューアが指定した区間を等間隔に分割し、通常の再生と同じ補間、カメラ追従、描画を各時刻で行います。WebGL の描画直後に計器などのレイヤーを合成し、`PUT /api/mechanism/videos/<id>/<index>` に 0 番から順に JPEG を 1 枚ずつ送信します。各フレームを送信中に次の 1 枚を描画し、応答を待ってから送ります。
+
+サーバーは Pillow で画像のサイズと内容を確認します。MP4 では指定解像度の 1 フレームを `h264_nvenc` で試験圧縮し、利用できなければ `libx264` を選びます。本番の画像は RGB に展開して FFmpeg に渡します。AVI では `encoder` が `mjpeg` となり、受信した JPEG データを FFmpeg の `-c:v copy` でそのまま格納します。
+
+`POST /api/mechanism/videos/<id>/finish` で動画を確定し、MP4 は `video/mp4`、AVI は `video/x-msvideo` で返します。保存先のパスはクライアント側で扱います。中止時は `DELETE /api/mechanism/videos/<id>` で破棄します。未完了のまま 120 秒通信がない場合も一時ファイルとエンコーダーを解放します。
 
 ### 実行中の進捗
 
@@ -237,9 +241,9 @@ python -m playwright install --only-shell chromium
 python -m pytest -q -ra tests
 ```
 
-[GitHub Actions のテスト](../../.github/workflows/tests.yml) は `develop` ブランチへのプッシュ時に、最大8ジョブを並列実行します。`pytest-split` が[実行時間の記録](../../.github/test-durations.json)を使ってテストを振り分けます。未記録のテストには、同じ種類のジョブで収集した記録済みテストの平均時間を使います。いずれかのジョブが失敗しても、ほかのジョブは最後まで実行します。
+[GitHub Actions のテスト](../../.github/workflows/tests.yml) は `develop` ブランチへのプッシュ時に、Python テストを4ジョブ、ブラウザテストを6ジョブに分け、最大10ジョブを並列実行します。`pytest-split` が[実行時間の記録](../../.github/test-durations.json)を使ってテストを振り分けます。未記録のテストには、同じ種類のジョブで収集した記録済みテストの平均時間を使います。いずれかのジョブが失敗しても、ほかのジョブは最後まで実行します。
 
-- **Python 1～2** では、`tests/` から `tests/browser/` を除いたテストを対象に、`least_duration` で時間がかかるテストから順に合計時間が短いジョブへ割り当てます。各ジョブでは `pytest-xdist` の2ワーカーがファイル単位で分担し、OpenBLAS は各ワーカーで1スレッドに制限します。
+- **Python 1～4** では、`tests/` から `tests/browser/` を除いたテストを対象に、`least_duration` で時間がかかるテストから順に合計時間が短いジョブへ割り当てます。各ジョブでは `pytest-xdist` の2ワーカーがファイル単位で分担し、OpenBLAS は各ワーカーで1スレッドに制限します。
 - **Browser 1～6** では、`tests/browser/` のテストを収集順に並べ、予想実行時間の合計を目安に6分割します。ブラウザテストの所要時間が未登録のときは、件数を基準に分割します。同じパッケージ内のテストをまとめることで、テスト用サーバーの起動回数を抑えます。
 
 新しいテストは `tests/` 以下に `test_*.py` として追加すると自動で収集されます。依存関係を追加するときは `tests.yml` の `Install test dependencies`（共通）または `Install browser dependencies`（ブラウザ専用）を更新し、実行ログで意図しないスキップがないか確認してください。
@@ -248,14 +252,14 @@ python -m pytest -q -ra tests
 
 ```sh
 python -m pip install pytest-split==0.11.0 pytest-xdist==3.9.0
-OPENBLAS_NUM_THREADS=1 python -m pytest -q -ra tests --ignore=tests/browser --splits 2 --group 1 \
+OPENBLAS_NUM_THREADS=1 python -m pytest -q -ra tests --ignore=tests/browser --splits 4 --group 1 \
   --splitting-algorithm least_duration --durations-path .github/test-durations.json \
   -n 2 --dist=loadfile --no-loadscope-reorder --durations=10
 python -m pytest -q -ra tests/browser --splits 6 --group 1 \
   --durations-path .github/test-durations.json --durations=10
 ```
 
-実行時間に偏りが出たら、各ジョブの末尾に表示される所要時間の上位10件を確認します。`.github/test-durations.json` には、Python テストでは実測で2秒以上かかるものを目安に、テスト ID と所要秒数を記録します。パラメータ化したテストは `[...]` を含む ID ごとに記録します。両ジョブで同じ記録を使うため、更新したファイルはリポジトリに含めます。ファイルが欠落しているときは、ワークフローに警告が表示され、件数を基準に分割します。
+実行時間に偏りが出たら、各ジョブの末尾に表示される所要時間の上位10件を確認します。`.github/test-durations.json` には、Python テストでは実測で2秒以上かかるものを目安に、テスト ID と所要秒数を記録します。パラメータ化したテストは `[...]` を含む ID ごとに記録します。すべてのジョブで同じ記録を使うため、更新したファイルはリポジトリに含めます。ファイルが欠落しているときは、ワークフローに警告が表示され、件数を基準に分割します。
 
 対象を絞るときは、確認したい機能のフォルダやテストファイルを指定します。フォルダを指定すると、その下のサブフォルダも対象になります。
 

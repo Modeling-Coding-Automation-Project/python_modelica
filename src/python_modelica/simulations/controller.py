@@ -7,13 +7,14 @@ import runpy
 
 import numpy as np
 
-from ..blocks import liquid, magnetics
+from ..blocks import generic_engine, liquid, magnetics
 from ..blocks.electrical import (
     HARD_STOPS, ZENER_LIMIT_KEYS, block_parameters, controller_body, electrical_model, physical_blocks, python_paths,
     validate_clutch, validate_comparator_voltages, validate_dc_losses, validate_gate_voltages, validate_parameter,
     validate_stop_bounds, validate_voltage_limits, validate_zener, write_parameter,
 )
 from ..i18n import tr
+from .controller_log import ControllerLog
 from .pulse import PulsePattern
 from .settings import controller_stride
 
@@ -71,6 +72,7 @@ class ControllerRuntime:
         if not isinstance(controller, type) or not callable(getattr(controller, "step", None)):
             raise ValueError(tr("server.controllerClass"))
         self._step = controller().step
+        self.log = ControllerLog()
         self._reads = reads
         self._targets = targets
         # Record the parameter actually written, including DC setpoints V and I.
@@ -78,6 +80,8 @@ class ControllerRuntime:
         self._stop_bounds = {name for kind, name, key in targets
                              if kind in HARD_STOPS and key in ("lower", "upper")}
         self._clutches = {name for kind, name, _ in targets if kind == "FrictionClutch"}
+        self._engines = {name for kind, name, key in targets
+                         if kind == "GenericEngine" and key in ("idleSpeed", "redlineSpeed")}
         self._liquid_bounds = {(kind, name) for kind, name, key in targets
                                if key in liquid.BOUNDS.get(kind, ())}
         self._triangles = {name for kind, name, key in targets
@@ -112,9 +116,15 @@ class ControllerRuntime:
             writes = self._patterns
         else:
             result = self._step(simulator.time, *(getattr(simulator, key) for key in self._reads))
-            if not self._targets and result is None:
-                return False
+            # Older and handwritten controllers may still return just the writes.
             values = result if isinstance(result, (tuple, list)) else (result,)
+            if values and isinstance(values[0], dict):
+                self.log.update(values[0])
+                values = values[1:]
+            else:
+                self.log.update(None)
+                if not self._targets and result is None:
+                    return False
             if len(values) != len(self._targets):
                 raise ValueError(tr("server.controllerOutputs", count=len(self._targets)))
             writes = tuple(zip(self._targets, self.write_names, values, strict=True))
@@ -142,6 +152,10 @@ class ControllerRuntime:
         for name in self._clutches:
             members = (f"{name}_{key}" for key in ("tK", "tP", "tM", "unidirectional"))
             validate_clutch(name, *(updates.get(k, getattr(simulator, k)) for k in members))
+        for name in self._engines:
+            if getattr(simulator, f"{name}_idleEnabled") and getattr(simulator, f"{name}_redlineEnabled"):
+                members = (f"{name}_{key}" for key in ("idleSpeed", "redlineSpeed"))
+                generic_engine.validate_control(name, *(updates.get(k, getattr(simulator, k)) for k in members))
         for kind, name in self._liquid_bounds:
             keys = (f"{name}_{key}" for key in liquid.BOUNDS[kind])
             liquid.validate_bounds(kind, name, *(updates.get(k, getattr(simulator, k)) for k in keys))

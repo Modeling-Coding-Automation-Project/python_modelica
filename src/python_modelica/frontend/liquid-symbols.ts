@@ -19,8 +19,8 @@ const compensator = 'M-43 -11V-32H-22M-29 -39L-22 -32L-29 -25';
 const piston = 'M-40 -20H40V20H-40ZM-4 -20V20H4V-20Z';
 const chambers = 'M-30 60V20M30 60V20';
 
-// ISO-style three-position symbols. Draw the neutral flow paths in the
-// middle square, and the two commanded positions on either side.
+// Three-position valves show neutral flow paths in the middle square
+// and the two commanded positions on either side.
 const housing = 'M-48 -16H48V16H-48ZM-16 -16V16M16 -16V16';
 const straight = 'M-40 13V-13l-4 6m4 -6 4 6M-24 -13V13l-4 -6m4 6 4 -6';
 const crossed = 'M23 13L41 -13l-8 4m8 -4 -1 8M23 -13L41 13l-8 -4m8 4 -1 -8';
@@ -134,6 +134,9 @@ export const liquidSymbols = {
   CylinderCushion: piston + chambers + 'M-32 -10H-4M4 -10H32M-32 10H-4M4 10H32',
   MechanicalPumpLosses: circle + 'M-12 -13L12 13M-12 13L12 -13',
   FluidPower2MechRotConst: pump + pumpArrow + 'M-8 10L0 22L8 10Z',
+  HydrodynamicRotor: pump + 'M-6 0a6 6 0 1 0 12 0a6 6 0 1 0 -12 0' +
+    'M6 0Q15 0 18 10M3 5Q7 13 0 21M-3 5Q-7 13 -18 10' +
+    'M-6 0Q-15 0 -18 -10M-3 -5Q-7 -13 0 -21M3 -5Q7 -13 18 -10',
   ConstantDisplacementPump: pump + pumpArrow,
   PCLSPumpSignalControlled: pump + pumpArrow + variable + compensator,
   PCLSPump: pump + pumpArrow + variable + compensator + 'M-60 -30H-43',
@@ -170,7 +173,7 @@ export function isLiquid(type: string): type is LiquidKind {
 export function hasRotaryShaft(type: LiquidKind) {
   return type === 'ConstantDisplacementPump' || type === 'PCLSPump' || type === 'PCLSPumpSignalControlled'
     || type === 'HydraulicMotor' || type === 'TLHydraulicMotor' || type === 'FluidPower2MechRotConst'
-    || type === 'HydraulicDiscBrake' || type === 'TPTurbine';
+    || type === 'HydrodynamicRotor' || type === 'HydraulicDiscBrake' || type === 'TPTurbine';
 }
 
 export function hasCrossPins(type: LiquidKind) {

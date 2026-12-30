@@ -2,7 +2,7 @@
 
 from ..blocks import gas, liquid, magnetics, multibody, power, sensors, thermal_liquid, two_phase
 from ..blocks.electrical import (
-    AC_MOTOR_MEASUREMENTS, AC_MOTOR_STATES, CHANNEL_SIGNALS, COMPONENTS, THREE_PHASE_ROUTING,
+    AC_MOTOR_MEASUREMENTS, AC_MOTOR_STATES, CHANNEL_SIGNALS, COMPONENTS, DRIVELINE_PINS, THREE_PHASE_ROUTING,
     THYRISTOR_SIGNALS, TRANSFORMER_SIGNALS, TWO_PORT_SIGNALS, VARIABLE_UNITS, electrical_model, write_parameter,
 )
 
@@ -97,7 +97,7 @@ def _internal_units(kind, steady, sections):
         return units
     if kind == "PropellerForce":
         return {"D": "m"}
-    if kind in ("FrictionClutch", "TorqueConverter"):
+    if kind in ("FrictionClutch", "TorqueConverter", "VariableRatioTransmission"):
         return COMPONENTS[kind]["measurements"]
     return {}
 
@@ -106,7 +106,7 @@ def _signal_groups(kind, steady, sections):
     if kind in THREE_PHASE_ROUTING or kind == "Subsystem":
         return
     domains = tuple(COMPONENTS[kind]["pinDomains"].values())
-    if kind in sensors.SPECS:
+    if kind in sensors.SPECS or kind in DRIVELINE_PINS:
         yield domains[0], COMPONENTS[kind]["measurements"], False
         return
     for domain in dict.fromkeys(domains):

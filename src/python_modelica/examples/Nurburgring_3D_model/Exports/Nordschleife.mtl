@@ -1,0 +1,9 @@
+newmtl Asphalt
+Kd 0.092 0.112 0.137
+
+newmtl Edge
+Kd 0.92 0.92 0.88
+
+newmtl Kerb
+Kd 0.76 0.028 0.032
+

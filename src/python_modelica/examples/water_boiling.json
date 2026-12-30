@@ -11,5 +11,15 @@
     {"id":"w1", "from":{"block":"atm", "pin":"A"}, "to":{"block":"water", "pin":"A"}},
     {"id":"w2", "from":{"block":"heater", "pin":"n"}, "to":{"block":"water", "pin":"heatPort"}, "points":[{"x":100,"y":-100}]},
     {"id":"w3", "from":{"block":"ref", "pin":"p"}, "to":{"block":"heater", "pin":"p"}}
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "加熱・沸騰・過熱", "layout": "individual", "x": "time", "selected": [
+        {"key": "Boiler_T", "traces": [{"key": "Boiler_T", "label": "Boiler.T", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Boiler_x", "traces": [{"key": "Boiler_x", "label": "Boiler.x", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Boiler_h", "traces": [{"key": "Boiler_h", "label": "Boiler.h", "color": 2, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

@@ -4,6 +4,7 @@ import os
 import struct
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
+from zipfile import ZipFile
 
 import numpy as np
 import pytest
@@ -142,8 +143,9 @@ def test_physical_log_matches_waveform_catalog_for_every_block():
         columns = physical_names([(kind, "", kind, SimpleNamespace(**params))])
         shown = []
         for signal in signals([{"name": kind, "type": kind, "parameters": params}]):
-            # Power losses are measured in watts, as are heat and enthalpy flows.
-            if kind.endswith("Sensor") or signal["quantity"] in ("lossPower", "power", "heatRate", "Hfuel"):
+            # The same symbol P also measures pressure on fluid ports.
+            if (kind.endswith("Sensor") or (kind == "GenericEngine" and signal["quantity"] == "P")
+                    or signal["quantity"] in ("lossPower", "power", "heatRate", "Hfuel")):
                 assert block["measurements"][signal["quantity"]] == signal["unit"]
             elif signal["unit"] == "W":
                 assert signal["quantity"] in {"Q_flow", "HA", "HB", "HAL", "HBL", "HAV", "HBV"}, kind
@@ -339,6 +341,67 @@ def test_large_series_chunks_share_one_decompression(client, tmp_path, reads):
     assert reads == ["time", "load_R_v"]
 
 
+def test_controller_log_discovery_and_chunked_read(client, tmp_path, reads):
+    time = np.arange(results.CHUNK_SAMPLES + 2, dtype=float)
+    key = "controller_log:current.目標値"
+    gain = "controller_log:gain"
+    folder = project(tmp_path / "work/a", time=time, load_R_v=time, load_R_i=time, GND1_v=time, GND1_i=time,
+                     **{key: time.astype(">i4"), gain: time.astype("f4")})
+    (folder / "controller.py").write_text("raise AssertionError('must not load controller code')")
+    info = client.get("/api/results/data?path=a").json
+    assert info["signals"][4:] == [
+        {"key": key, "type": "ControllerLog", "block": "controller_log", "quantity": "current.目標値", "unit": ""},
+        {"key": gain, "type": "ControllerLog", "block": "controller_log", "quantity": "gain", "unit": ""},
+    ]
+    assert reads == ["time"]
+    assert series(client, info, key).status_code == 400
+    assert series(client, info, key, offset=0, count=2).data == struct.pack("<dd", 0, 1)
+    assert series(client, info, key, offset=len(time) - 2, count=2).data == time[-2:].astype("<f8").tobytes()
+    assert reads == ["time", key]
+
+    replacement = project(tmp_path / "new", **{gain: [3, 4]})
+    (replacement / "result.npz").replace(folder / "result.npz")
+    assert series(client, info, key, offset=1, count=1).status_code == 409
+    current = client.get("/api/results/data?path=a").json
+    assert current["signals"] == info["signals"][:4] + info["signals"][5:]
+    assert series(client, current, key).status_code == 400
+    assert series(client, current, gain).data == struct.pack("<dd", 3, 4)
+
+
+def test_invalid_controller_log_members_do_not_hide_waveforms(client, tmp_path):
+    invalid = {
+        "controller_log:": [1, 2], "controller_log:../time": [1, 2], "other": [1, 2],
+        "controller_log:short": [1], "controller_log:scalar": 1, "controller_log:stack": [[1], [2]],
+        "controller_log:text": ["a", "b"], "controller_log:boolean": [True, False],
+        "controller_log:complex": [1j, 2j], "controller_log:object": np.array([1, 2], dtype=object),
+    }
+    valid = "controller_log:指令 [m%2Fs]"
+    folder = project(tmp_path / "work/a", **invalid, **{valid: [0, 10]})
+    with ZipFile(folder / "result.npz", "a") as archive:
+        archive.writestr("controller_log:broken.npy", b"invalid header")
+    info = client.get("/api/results/data?path=a").json
+    assert [s["key"] for s in info["signals"]] == ["load_R_v", "load_R_i", "GND1_v", "GND1_i", valid]
+    assert info["signals"][-1]["quantity"] == "指令 [m/s]"
+    assert series(client, info, "load_R_v").data == struct.pack("<dd", 2, -1)
+    assert series(client, info, valid).data == struct.pack("<dd", 0, 10)
+    for key in (*invalid, valid + ".npy", "controller_log:missing", "controller_log:broken"):
+        assert series(client, info, key).status_code == 400
+
+
+def test_controller_log_in_phasor_archive_is_a_sampled_waveform(client, tmp_path):
+    key = "controller_log:output_power"
+    project(tmp_path / "work/a", time=[0, .005], frequency=50., load_R_v=2+1j, load_R_i=1+.5j,
+            GND1_v=0j, GND1_i=0j, **{key: [3, 4]})
+    info = client.get("/api/results/data?path=a").json
+    assert info["frequency"] == 50
+    assert info["signals"][0]["phasor"] == results.polar(2+1j)
+    assert info["signals"][-1] == {
+        "key": key, "type": "ControllerLog", "block": "controller_log", "quantity": "output_power", "unit": "",
+    }
+    np.testing.assert_allclose(np.frombuffer(series(client, info, "load_R_v").data, dtype="<f8"), [1, 2])
+    assert series(client, info, key).data == struct.pack("<dd", 3, 4)
+
+
 @pytest.mark.parametrize("window", [
     {"offset": 0}, {"count": 1}, {"offset": -1, "count": 1}, {"offset": 0, "count": 0},
     {"offset": 1, "count": 2}, {"offset": 2, "count": 1}, {"offset": "x", "count": 1},
@@ -489,7 +552,10 @@ def test_waveform_settings_leave_model_and_logs_current(client, tmp_path):
 
     trace = dict(key="R1_i", label="電流", color="#cc2244", dash="dot", marker="circle")
     selected = [dict(key="R1_i", traces=[trace])]
-    settings = dict(phasors=False, active=3, sheets=[dict(index=3, x="time", layout="stack", selected=selected)])
+    settings = dict(phasors=False, active=3, sheets=[
+        dict(index=1, x="time", layout="individual", selected=[]),
+        dict(index=3, name="負荷電流 [A]", x="time", layout="stack", selected=selected),
+    ])
     response = client.put("/api/results/waveforms", json=dict(path="views", waveforms=settings))
     assert response.status_code == 204
     assert store.load("views") == {**saved, "diagram": dict(saved["diagram"], waveforms=settings)}
@@ -519,6 +585,8 @@ def test_invalid_waveform_settings_do_not_change_file(client, tmp_path):
     invalid = [None, [], dict(settings, active=2), dict(settings, phasors=1), dict(settings, sheets=[]),
                dict(settings, sheets=[sheet, sheet]), dict(settings, extra=[])]
     for change in (dict(index=True), dict(layout="unknown"), dict(x=None), dict(selected=[signal, signal]),
+                   dict(name=None), dict(name=1), dict(name=""), dict(name="　 "), dict(name="A\nB"),
+                   dict(name="A\r"), dict(name="A", unknown=True),
                    dict(selected=[dict(signal, traces=[])]), dict(selected=[dict(signal, traces=[trace, trace])])):
         invalid.append(dict(settings, sheets=[dict(sheet, **change)]))
     for change in (dict(key=[]), dict(color=True), dict(color=8), dict(color="red"), dict(dash="none"),

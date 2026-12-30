@@ -50,6 +50,7 @@ def test_theme_switch_updates_open_viewers_and_keeps_state(page, server):
     plot = page.context.new_page()
     motion = page.context.new_page()
     plot.goto(plot_url + "?path=theme-flow")
+    plot.click("#new-sheet")
     signal(plot, "Tank1_T").check()
     graph = plot.locator(PLOTS)
     expect(graph).to_be_visible()

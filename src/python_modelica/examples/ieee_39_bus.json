@@ -161,5 +161,24 @@
     {"id": "Bus39_80", "from": {"block": "Line01_39", "pin": "out"}, "to": {"block": "Line09_39", "pin": "out"}, "points": [{"x": -1420, "y": 120}]},
     {"id": "Bus39_81", "from": {"block": "Line01_39", "pin": "out"}, "to": {"block": "Gen39", "pin": "abc"}, "points": [{"x": -1420, "y": 120}]},
     {"id": "Bus39_82", "from": {"block": "Line01_39", "pin": "out"}, "to": {"block": "Load39", "pin": "abc"}, "points": [{"x": -1420, "y": 120}]}
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": true,
+    "sheets": [
+      {"index": 1, "name": "母線16の三相電圧と負荷電流", "layout": "stack", "x": "time", "selected": [
+        {"key": "Load16_va", "traces": [{"key": "Load16_va", "label": "Load16.va", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Load16_vb", "traces": [{"key": "Load16_vb", "label": "Load16.vb", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Load16_vc", "traces": [{"key": "Load16_vc", "label": "Load16.vc", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Load16_ia", "traces": [{"key": "Load16_ia", "label": "Load16.ia", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Load16_ib", "traces": [{"key": "Load16_ib", "label": "Load16.ib", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Load16_ic", "traces": [{"key": "Load16_ic", "label": "Load16.ic", "color": 2, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "母線1・2間の送電線両端", "layout": "stack", "x": "time", "selected": [
+        {"key": "Line01_02_va", "traces": [{"key": "Line01_02_va", "label": "Line01_02.va", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Line01_02_va2", "traces": [{"key": "Line01_02_va2", "label": "Line01_02.va2", "color": 1, "dash": "dash", "marker": ""}]},
+        {"key": "Line01_02_ia", "traces": [{"key": "Line01_02_ia", "label": "Line01_02.ia", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Line01_02_ia2", "traces": [{"key": "Line01_02_ia2", "label": "Line01_02.ia2", "color": 1, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

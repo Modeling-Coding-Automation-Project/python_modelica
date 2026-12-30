@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "blocks": [
+    {"id": "Suspension_FL_Frame", "name": "Frame", "type": "Port", "x": -910, "y": 0, "rotation": 180, "parameters": {}, "domain": "multibody"},
+    {"id": "Suspension_FL_Rack", "name": "Rack", "type": "Port", "x": -910, "y": -400, "rotation": 180, "parameters": {}, "domain": "multibody"},
+    {"id": "Suspension_FL_Hub", "name": "Hub", "type": "Port", "x": 880, "y": 0, "rotation": 0, "parameters": {}, "domain": "multibody"},
+    {"id": "Suspension_FL_LowerPivot", "name": "LowerPivot", "type": "Revolute", "x": -560, "y": 0, "rotation": 0, "parameters": {"nx": 1.0, "ny": 0.0, "nz": 0.0, "offset_x": 1.462, "offset_y": 0.306, "offset_z": 0.15, "k": 0, "d": 0}},
+    {"id": "Suspension_FL_Wishbone", "name": "Wishbone", "type": "Body", "x": -120, "y": 180, "rotation": 0, "parameters": {"m": 5.8, "r_CM_x": -6e-08, "r_CM_y": 0.23, "r_CM_z": 0, "I_11": 0.12, "I_22": 0.045, "I_33": 0.16, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 3, "lengthX": 0.4129999876022339, "lengthY": 0.512000011280179, "lengthZ": 0.05199999362230301, "red": 76, "green": 84, "blue": 91}, "mesh": "./Car_3D_model/Exports/Wishbone_FL.fbx"},
+    {"id": "Suspension_FL_LowerBall", "name": "LowerBall", "type": "Spherical", "x": -120, "y": 0, "rotation": 0, "parameters": {"offset_x": -0.035, "offset_y": 0.46, "offset_z": 0.0, "k": 0, "d": 0}},
+    {"id": "Suspension_FL_WheelCenter", "name": "WheelCenter", "type": "FixedTranslation", "x": 600, "y": 0, "rotation": 0, "parameters": {"offset_x": -0.015, "offset_y": 0.0215, "offset_z": 0.18}},
+    {"id": "Suspension_FL_SphericalTop", "name": "SphericalTop", "type": "Spherical", "x": -560, "y": 420, "rotation": 0, "parameters": {"offset_x": 1.358, "offset_y": 0.557, "offset_z": 0.799, "k": 0, "d": 0}},
+    {"id": "Suspension_FL_Strut", "name": "Strut", "type": "Prismatic", "x": 430, "y": 420, "rotation": 180, "parameters": {"nx": 0.08329429, "ny": 0.27832481, "nz": -0.95686852, "offset_x": -0.07477507, "offset_y": -0.22829719, "offset_z": 0.71534288, "k": 52500, "d": 4400}, "initial": {"s": 0.06933333333333333}},
+    {"id": "Suspension_FL_Piston", "name": "Piston", "type": "Body", "x": -120, "y": 650, "rotation": 0, "parameters": {"m": 3.65, "r_CM_x": 0.0037483, "r_CM_y": 0.01252459, "r_CM_z": -0.12711516, "I_11": 0.045, "I_22": 0.045, "I_33": 0.006, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 3, "lengthX": 0.17655444145202637, "lengthY": 0.1728927195072174, "lengthZ": 0.3143823742866516, "red": 79, "green": 86, "blue": 92}, "mesh": "./Car_3D_model/Exports/Piston_FL.fbx"},
+    {"id": "Suspension_FL_CoilSeat", "name": "CoilSeat", "type": "FixedTranslation", "x": -120, "y": 850, "rotation": 0, "parameters": {"offset_x": 0.025841, "offset_y": 0.086345, "offset_z": -0.29685}},
+    {"id": "Suspension_FL_Spring", "name": "Spring", "type": "Body", "x": 200, "y": 850, "rotation": 0, "parameters": {"m": 1.2, "r_CM_x": -0.01002955, "r_CM_y": -0.03068593, "r_CM_z": 0.12315165, "I_11": 0.012, "I_22": 0.012, "I_33": 0.004, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 3, "lengthX": 0.17348336428403854, "lengthY": 0.20316153764724731, "lengthZ": 0.25155654549598694, "red": 176, "green": 48, "blue": 29}, "mesh": "./Car_3D_model/Exports/Spring_FL.fbx"},
+    {"id": "Suspension_FL_TieInner", "name": "TieInner", "type": "Universal", "x": -560, "y": -400, "rotation": 0, "parameters": {"nx": 1, "ny": 0, "nz": 0, "n2x": 0, "n2y": 0, "n2z": 1, "offset_x": 8.3e-05, "offset_y": 0.439, "offset_z": 0.0, "k1": 0, "d1": 0, "k2": 0, "d2": 0}},
+    {"id": "Suspension_FL_TieRod", "name": "TieRod", "type": "Body", "x": -120, "y": -600, "rotation": 0, "parameters": {"m": 1.3, "r_CM_x": 0.00249998, "r_CM_y": 0.175, "r_CM_z": -0.00999999, "I_11": 0.014, "I_22": 0.0008, "I_33": 0.014, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 3, "lengthX": 0.067999929189682, "lengthY": 0.4019999820739031, "lengthZ": 0.07199999690055847, "red": 78, "green": 86, "blue": 93}, "mesh": "./Car_3D_model/Exports/TieRod_FL.fbx"},
+    {"id": "Suspension_FL_TieOuter", "name": "TieOuter", "type": "Spherical", "x": -120, "y": -400, "rotation": 0, "parameters": {"offset_x": 0.005, "offset_y": 0.35, "offset_z": -0.02, "k": 0, "d": 0}},
+    {"id": "Suspension_FL_SteeringArm", "name": "SteeringArm", "type": "FixedTranslation", "x": 420, "y": -400, "rotation": 180, "parameters": {"offset_x": 0.127083, "offset_y": 0.023, "offset_z": 0.035}}
+  ],
+  "connections": [
+    {"id": "Suspension_FL_w1", "from": {"block": "Suspension_FL_Frame", "pin": "p"}, "to": {"block": "Suspension_FL_LowerPivot", "pin": "frame_a"}},
+    {"id": "Suspension_FL_w2", "from": {"block": "Suspension_FL_LowerPivot", "pin": "frame_b"}, "to": {"block": "Suspension_FL_Wishbone", "pin": "frame_a"}, "points": [{"x": -350, "y": 0}, {"x": -350, "y": 180}]},
+    {"id": "Suspension_FL_w3", "from": {"block": "Suspension_FL_LowerPivot", "pin": "frame_b"}, "to": {"block": "Suspension_FL_LowerBall", "pin": "frame_a"}},
+    {"id": "Suspension_FL_w4", "from": {"block": "Suspension_FL_LowerBall", "pin": "frame_b"}, "to": {"block": "Suspension_FL_WheelCenter", "pin": "frame_a"}},
+    {"id": "Suspension_FL_w5", "from": {"block": "Suspension_FL_WheelCenter", "pin": "frame_b"}, "to": {"block": "Suspension_FL_Hub", "pin": "p"}},
+    {"id": "Suspension_FL_w6", "from": {"block": "Suspension_FL_Frame", "pin": "p"}, "to": {"block": "Suspension_FL_SphericalTop", "pin": "frame_a"}, "points": [{"x": -760, "y": 0}, {"x": -760, "y": 420}]},
+    {"id": "Suspension_FL_w7", "from": {"block": "Suspension_FL_LowerBall", "pin": "frame_b"}, "to": {"block": "Suspension_FL_Strut", "pin": "frame_a"}, "points": [{"x": 160, "y": 0}, {"x": 160, "y": 230}, {"x": 680, "y": 230}, {"x": 680, "y": 420}]},
+    {"id": "Suspension_FL_w8", "from": {"block": "Suspension_FL_SphericalTop", "pin": "frame_b"}, "to": {"block": "Suspension_FL_Strut", "pin": "frame_b"}},
+    {"id": "Suspension_FL_w9", "from": {"block": "Suspension_FL_SphericalTop", "pin": "frame_b"}, "to": {"block": "Suspension_FL_Piston", "pin": "frame_a"}, "points": [{"x": -350, "y": 420}, {"x": -350, "y": 650}]},
+    {"id": "Suspension_FL_w10", "from": {"block": "Suspension_FL_SphericalTop", "pin": "frame_b"}, "to": {"block": "Suspension_FL_CoilSeat", "pin": "frame_a"}, "points": [{"x": -350, "y": 420}, {"x": -350, "y": 850}]},
+    {"id": "Suspension_FL_w11", "from": {"block": "Suspension_FL_CoilSeat", "pin": "frame_b"}, "to": {"block": "Suspension_FL_Spring", "pin": "frame_a"}},
+    {"id": "Suspension_FL_w12", "from": {"block": "Suspension_FL_Rack", "pin": "p"}, "to": {"block": "Suspension_FL_TieInner", "pin": "frame_a"}},
+    {"id": "Suspension_FL_w13", "from": {"block": "Suspension_FL_TieInner", "pin": "frame_b"}, "to": {"block": "Suspension_FL_TieRod", "pin": "frame_a"}, "points": [{"x": -350, "y": -400}, {"x": -350, "y": -600}]},
+    {"id": "Suspension_FL_w14", "from": {"block": "Suspension_FL_TieInner", "pin": "frame_b"}, "to": {"block": "Suspension_FL_TieOuter", "pin": "frame_a"}},
+    {"id": "Suspension_FL_w15", "from": {"block": "Suspension_FL_TieOuter", "pin": "frame_b"}, "to": {"block": "Suspension_FL_SteeringArm", "pin": "frame_b"}},
+    {"id": "Suspension_FL_w16", "from": {"block": "Suspension_FL_LowerBall", "pin": "frame_b"}, "to": {"block": "Suspension_FL_SteeringArm", "pin": "frame_a"}, "points": [{"x": 160, "y": 0}, {"x": 160, "y": -220}, {"x": 680, "y": -220}, {"x": 680, "y": -400}]}
+  ]
+}

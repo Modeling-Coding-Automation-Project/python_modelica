@@ -933,6 +933,7 @@ def test_live_mechanism_and_camera(page, server):
     saved = store.create("", "motion-preview", data)
     page.goto(server[3] + "?path=motion-preview")
     expect(page.locator("#status")).to_contain_text("初期姿勢")
+    expect(page.locator("#no-results")).to_have_text("実行後に動きを再生できます。")
     expect(page.locator("#empty-model")).to_be_hidden()
     expect(page.locator("#play")).to_be_disabled()
     parts = page.locator("#parts #part-list")
@@ -982,6 +983,7 @@ def test_live_mechanism_and_camera(page, server):
     initial = quaternion.text_content()
     runner.run(server[0] / "motion-preview")
     expect(page.locator("#play")).to_be_enabled()
+    expect(page.locator("#no-results")).to_be_hidden()
     page.locator("#seek").fill("1")
     expect(page.locator("#time")).to_have_text("1.000 s")
     expect(quaternion).not_to_have_text(initial)
@@ -998,6 +1000,7 @@ def test_live_mechanism_and_camera(page, server):
     store.save("motion-preview", data, saved["revision"])
     expect(page.locator("#play")).to_be_disabled()
     expect(page.locator("#status")).to_contain_text("初期姿勢")
+    expect(page.locator("#no-results")).to_contain_text("計算後にモデルが更新されました")
     expect(active.locator(".dimensions")).to_contain_text("1.1")
     expect(page.locator("#follow")).to_have_attribute("aria-pressed", "true")
     assert grid_view() == before_save
