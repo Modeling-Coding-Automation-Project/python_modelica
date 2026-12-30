@@ -477,6 +477,7 @@ def test_language_shared_between_editor_and_plot_without_losing_selection(page, 
     expect(viewer.locator(".language + #guide")).to_be_visible()
     expect(viewer.locator("h1")).to_have_text("Simulation results")
     expect(viewer.locator("#project")).to_have_value("回路 EN")
+    viewer.click("#new-sheet")
     signal = viewer.locator('#list input[value="C1_v"]')
     signal.check()
     expect(viewer.locator(".plot-heading h3")).to_contain_text("Voltage")
