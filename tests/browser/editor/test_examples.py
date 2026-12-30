@@ -65,7 +65,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("mass_spring", "質量とバネの振動", 5), ("torsional_spring", "回転軸のねじり振動", 5),
         ("eps", "コラム式電動パワーステアリング（EPS）", 31),
         ("torque_converter", "トルクコンバータ", 15),
-        ("torsen_4wd", "トルセンフルタイム四輪駆動", 12),
+        ("torsen_4wd", "トルセンフルタイム四輪駆動", 13),
         ("box_drop", "直方体の落下と衝突", None), ("double_pendulum", "二重振子", None),
         ("four_bar", "四節リンク", None), ("multicopter", "マルチコプターの制御", None),
         ("fighter", "戦闘機の飛行制御", None), ("hybrid_car", "四輪ハイブリッド車 スキッドパッド", None),
@@ -636,11 +636,12 @@ def test_torque_converter_example_connects_three_rotors(page, server):
 
 def test_torsen_example_connects_four_tires_to_the_vehicle(page, server):
     choose_example(page, "torsen_4wd")
-    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(8)
+    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(10)
     expect(page.locator("#drawing .wire[data-domain=translational]")).to_have_count(6)
     _, sample = save_and_check_controller_example(page, server, "torsen_4wd")
     kinds = [b["type"] for b in sample["blocks"]]
     assert kinds.count("PlanetaryGear") == 1
+    assert kinds.count("FrictionClutch") == 1
     assert kinds.count("Differential") == 2
     assert kinds.count("MagicFormulaTire") == 4
     assert sample["waveforms"]["sheets"][0]["x"] == "Vehicle_s"
