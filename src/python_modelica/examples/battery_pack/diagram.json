@@ -106,5 +106,20 @@
     {"id": "rootWire1", "from": {"block": "Pack", "pin": "packP"}, "to": {"block": "Load", "pin": "loadP"}},
     {"id": "rootWire2", "from": {"block": "Pack", "pin": "packN"}, "to": {"block": "Load", "pin": "loadN"}, "points": [{"x": 0, "y": 0}]},
     {"id": "rootWire3", "from": {"block": "Pack", "pin": "packN"}, "to": {"block": "Ground", "pin": "p"}, "points": [{"x": 0, "y": 0}]}
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "パックの放電と充電率", "layout": "stack", "x": "time", "selected": [
+        {"key": "Load.Resistor_v", "traces": [{"key": "Load.Resistor_v", "label": "Load.Resistor.v", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Load.Resistor_i", "traces": [{"key": "Load.Resistor_i", "label": "Load.Resistor.i", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Pack.Module1.Cell1.Battery_soc", "traces": [{"key": "Pack.Module1.Cell1.Battery_soc", "label": "先頭セルのSOC", "color": 2, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "セル位置による温度差", "layout": "stack", "x": "time", "selected": [
+        {"key": "Pack.Module1.Cell1.Battery_T", "traces": [{"key": "Pack.Module1.Cell1.Battery_T", "label": "先頭セル（外気側）", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Pack.Module1.Cell6.Battery_T", "traces": [{"key": "Pack.Module1.Cell6.Battery_T", "label": "6番目のセル", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Pack.Module16.Cell6.Battery_T", "traces": [{"key": "Pack.Module16.Cell6.Battery_T", "label": "末端セル（断熱側）", "color": 2, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

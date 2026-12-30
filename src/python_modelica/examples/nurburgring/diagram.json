@@ -1019,5 +1019,31 @@
       ]
     },
     "navball": true
+  },
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "北コースの走行軌跡", "layout": "stack", "x": "Chassis_x", "selected": [
+        {"key": "Chassis_y", "traces": [{"key": "Chassis_y", "label": "Chassis.y", "color": 0, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "車速追従と自動変速", "layout": "stack", "x": "time", "selected": [
+        {"key": "controller_log:driver.speed", "traces": [{"key": "controller_log:driver.speed", "label": "実車速 [m/s]", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "controller_log:driver.target", "traces": [{"key": "controller_log:driver.target", "label": "指令車速 [m/s]", "color": 2, "dash": "dash", "marker": ""}]},
+        {"key": "Gearbox_ratio", "traces": [{"key": "Gearbox_ratio", "label": "Gearbox.ratio", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Engine_w", "traces": [{"key": "Engine_w", "label": "Engine.w", "color": 3, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 3, "name": "コースの起伏と加速度", "layout": "stack", "x": "time", "selected": [
+        {"key": "Chassis_z", "traces": [{"key": "Chassis_z", "label": "Chassis.z", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "controller_log:driver.longitudinalAcceleration", "traces": [{"key": "controller_log:driver.longitudinalAcceleration", "label": "前後加速度 [m/s²]", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "controller_log:driver.lateralAcceleration", "traces": [{"key": "controller_log:driver.lateralAcceleration", "label": "横加速度 [m/s²]", "color": 1, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 4, "name": "駆動と回生・油圧制動", "layout": "stack", "x": "time", "selected": [
+        {"key": "Engine_P", "traces": [{"key": "Engine_P", "label": "Engine.P", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "ElectricDrive.Motor_i", "traces": [{"key": "ElectricDrive.Motor_i", "label": "Motor.i", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "ElectricDrive.Pack_i", "traces": [{"key": "ElectricDrive.Pack_i", "label": "Pack.i", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "controller_log:hybrid.regenerative", "traces": [{"key": "controller_log:hybrid.regenerative", "label": "回生制動力指令 [N]", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "controller_log:hybrid.hydraulic", "traces": [{"key": "controller_log:hybrid.hydraulic", "label": "油圧制動力指令 [N]", "color": 2, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
   }
 }

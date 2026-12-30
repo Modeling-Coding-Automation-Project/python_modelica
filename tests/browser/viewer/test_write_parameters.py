@@ -26,6 +26,7 @@ def test_write_filter_and_step_plot_match_saved_duty_cycle(page, boost, server):
     page.click("#quantity-toggle")
     expect(page.locator('#quantity [data-kind="write"]')).to_be_hidden()
     page.goto(boost)
+    page.click("#new-sheet")
     filter_quantity(page, "write")
     expect(page.locator("#list .signal:visible small")).to_have_text(["デューティー比"])
     expect(signal(page, "Pulse1_duty")).to_be_visible()
@@ -61,6 +62,7 @@ def test_write_filter_and_step_plot_match_saved_duty_cycle(page, boost, server):
 def test_duty_and_drain_voltage_in_svg_fallback(page, boost):
     page.route("**/plotly.min.js", lambda route: route.abort())
     page.goto(boost)
+    page.click("#new-sheet")
     signal(page, "Pulse1_duty").check()
     signal(page, "Q1_v").check()
     page.click("#overlay")
@@ -75,6 +77,7 @@ def test_duty_and_drain_voltage_in_svg_fallback(page, boost):
 
 def test_pulse_voltage_is_stepped_on_the_time_axis(page, boost):
     page.goto(boost)
+    page.click("#new-sheet")
     signal(page, "Pulse1_v").check()
     plot = page.locator(PLOTS)
     expect(plot).to_be_visible()
@@ -111,6 +114,7 @@ def test_write_groups_separate_electrical_and_thermal_resistance(page, server):
     project = store.create("", "resistances", diagram)
     store.run(project["path"], project["revision"])
     page.goto(url + "?path=resistances")
+    page.click("#new-sheet")
     filter_quantity(page, "write")
     expect(page.locator("#list .signal:visible small")).to_have_text(
         ["抵抗値 [Ω]", "熱抵抗 [K/W]", "熱抵抗 [K/W]"])

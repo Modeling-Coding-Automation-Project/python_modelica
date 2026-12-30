@@ -33,5 +33,19 @@
     {"id": "w5", "from": {"block": "hinge2", "pin": "frame_b"}, "to": {"block": "mount2", "pin": "frame_a"},
      "points": [{"x": -250, "y": -260}]},
     {"id": "w6", "from": {"block": "mount2", "pin": "frame_b"}, "to": {"block": "link2", "pin": "frame_a"}}
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "上下の振子の減衰振動", "layout": "stack", "x": "time", "selected": [
+        {"key": "Revolute1_phi", "traces": [{"key": "Revolute1_phi", "label": "Revolute1.phi", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Revolute2_phi", "traces": [{"key": "Revolute2_phi", "label": "Revolute2.phi", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Revolute1_w", "traces": [{"key": "Revolute1_w", "label": "Revolute1.w", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Revolute2_w", "traces": [{"key": "Revolute2_w", "label": "Revolute2.w", "color": 3, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "上側の振子の位相軌跡", "layout": "stack", "x": "Revolute1_phi", "selected": [
+        {"key": "Revolute1_w", "traces": [{"key": "Revolute1_w", "label": "Revolute1.w", "color": 0, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

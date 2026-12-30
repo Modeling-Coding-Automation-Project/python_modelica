@@ -106,6 +106,8 @@ def test_ieee_network_is_editable_and_plottable(page):
         page.click("#viewer-link")
     viewer = opened.value
     expect(viewer.locator("#phasor-table")).to_be_visible()
+    expect(viewer.locator("#phasor-table tbody tr")).to_have_count(6)
+    viewer.click("#clear")
     block = viewer.locator('#list [data-block="Line01_02"]')
     expect(block).to_have_attribute("data-domain", "threePhase")
     viewer.fill("#filter", "受電端 a 相電圧")

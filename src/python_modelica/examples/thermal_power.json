@@ -670,5 +670,25 @@
       },
       "points": []
     }
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "加熱量と発電電力の制御", "layout": "individual", "x": "time", "selected": [
+        {"key": "TPS1_activePower", "traces": [{"key": "TPS1_activePower", "label": "TPS1.activePower", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "RS1_power", "traces": [{"key": "RS1_power", "label": "RS1.power", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Furnace_Q0", "traces": [{"key": "Furnace_Q0", "label": "Furnace.Q0", "color": 2, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "ボイラーとタービンの応答", "layout": "stack", "x": "time", "selected": [
+        {"key": "Boiler_T", "traces": [{"key": "Boiler_T", "label": "Boiler.T", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Boiler_x", "traces": [{"key": "Boiler_x", "label": "Boiler.x", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Turbine_tau", "traces": [{"key": "Turbine_tau", "label": "Turbine.tau", "color": 2, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 3, "name": "系統への送電", "layout": "stack", "x": "time", "selected": [
+        {"key": "Grid_va", "traces": [{"key": "Grid_va", "label": "Grid.va", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Grid_ia", "traces": [{"key": "Grid_ia", "label": "Grid.ia", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "TPS1_activePower", "traces": [{"key": "TPS1_activePower", "label": "TPS1.activePower", "color": 2, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

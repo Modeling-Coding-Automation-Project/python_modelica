@@ -1115,5 +1115,24 @@
     "solver": "rk4",
     "simulation_mode": "cpp"
   },
-  "controller_code": "from math import pi, sin\n\n# 三角波の谷で次の 1 周期分の指令を更新する。各相の位相差は 120°。\nfrequency = 60.0\ncarrier = 10000.0\nmodulation = 0.9\nangle = 2 * pi * frequency * (time + 0.5 / carrier)\nshift = 2 * pi / 3\n\n# 上下アームに同じ直流電圧を与える。下アームは比較の極性を反転する。\ncomponents.PWM1.DC.V = components.PWM2.DC.V = 2.5 * (1 + modulation * sin(angle))\ncomponents.PWM3.DC.V = components.PWM4.DC.V = 2.5 * (1 + modulation * sin(angle - shift))\ncomponents.PWM5.DC.V = components.PWM6.DC.V = 2.5 * (1 + modulation * sin(angle - 2 * shift))"
+  "controller_code": "from math import pi, sin\n\n# 三角波の谷で次の 1 周期分の指令を更新する。各相の位相差は 120°。\nfrequency = 60.0\ncarrier = 10000.0\nmodulation = 0.9\nangle = 2 * pi * frequency * (time + 0.5 / carrier)\nshift = 2 * pi / 3\n\n# 上下アームに同じ直流電圧を与える。下アームは比較の極性を反転する。\ncomponents.PWM1.DC.V = components.PWM2.DC.V = 2.5 * (1 + modulation * sin(angle))\ncomponents.PWM3.DC.V = components.PWM4.DC.V = 2.5 * (1 + modulation * sin(angle - shift))\ncomponents.PWM5.DC.V = components.PWM6.DC.V = 2.5 * (1 + modulation * sin(angle - 2 * shift))",
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "三相負荷電流", "layout": "stack", "x": "time", "selected": [
+        {"key": "Lu_i", "traces": [{"key": "Lu_i", "label": "Lu.i", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Lv_i", "traces": [{"key": "Lv_i", "label": "Lv.i", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Lw_i", "traces": [{"key": "Lw_i", "label": "Lw.i", "color": 2, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "U相の変調波と搬送波", "layout": "stack", "x": "time", "selected": [
+        {"key": "PWM1.Triangle_v", "traces": [{"key": "PWM1.Triangle_v", "label": "PWM1.Triangle.v", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "PWM1.DC_v", "traces": [{"key": "PWM1.DC_v", "label": "PWM1.DC.v", "color": 1, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 3, "name": "U相の上下アーム駆動", "layout": "individual", "x": "time", "selected": [
+        {"key": "PWM1.Cmp_v", "traces": [{"key": "PWM1.Cmp_v", "label": "PWM1.Cmp.v", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "PWM2.Cmp_v", "traces": [{"key": "PWM2.Cmp_v", "label": "PWM2.Cmp.v", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Lu_i", "traces": [{"key": "Lu_i", "label": "Lu.i", "color": 2, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

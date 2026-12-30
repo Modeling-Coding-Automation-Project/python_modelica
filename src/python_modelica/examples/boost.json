@@ -24,5 +24,21 @@
     {"id":"w9", "from":{"block":"q", "pin":"S"}, "to":{"block":"g", "pin":"p"}},
     {"id":"w10", "from":{"block":"pulse", "pin":"p"}, "to":{"block":"q", "pin":"G"}},
     {"id":"w11", "from":{"block":"pulse", "pin":"n"}, "to":{"block":"q", "pin":"S"}, "points":[{"x":-220, "y":-160}, {"x":-80, "y":-160}]}
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "入出力電圧とデューティ比", "layout": "stack", "x": "time", "selected": [
+        {"key": "V1_v", "traces": [{"key": "V1_v", "label": "V1.v", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "R1_v", "traces": [{"key": "R1_v", "label": "R1.v", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Pulse1_duty", "traces": [{"key": "Pulse1_duty", "label": "Pulse1.duty", "color": 2, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "スイッチングと電流経路", "layout": "stack", "x": "time", "selected": [
+        {"key": "Pulse1_v", "traces": [{"key": "Pulse1_v", "label": "Pulse1.v", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "L1_i", "traces": [{"key": "L1_i", "label": "L1.i", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Q1_i", "traces": [{"key": "Q1_i", "label": "Q1.i", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "D1_i", "traces": [{"key": "D1_i", "label": "D1.i", "color": 3, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

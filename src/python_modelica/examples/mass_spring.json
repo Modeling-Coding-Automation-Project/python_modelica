@@ -15,5 +15,16 @@
     {"id": "w4", "from": {"block": "F1", "pin": "n"}, "to": {"block": "Spring1", "pin": "n"}, "points": [{"x": -300, "y": -120}, {"x": 0, "y": -120}]},
     {"id": "w5", "from": {"block": "Spring1", "pin": "n"}, "to": {"block": "Damp1", "pin": "n"}, "points": [{"x": 0, "y": -120}, {"x": 300, "y": -120}]},
     {"id": "w6", "from": {"block": "Spring1", "pin": "n"}, "to": {"block": "Ref1", "pin": "p"}, "points": [{"x": 0, "y": -120}]}
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "台車の減衰振動と復元力", "layout": "stack", "x": "time", "selected": [
+        {"key": "M1_s", "traces": [{"key": "M1_s", "label": "M1.s", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "M1_v", "traces": [{"key": "M1_v", "label": "M1.v", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Spring1_f", "traces": [{"key": "Spring1_f", "label": "Spring1.f", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Damp1_f", "traces": [{"key": "Damp1_f", "label": "Damp1.f", "color": 3, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

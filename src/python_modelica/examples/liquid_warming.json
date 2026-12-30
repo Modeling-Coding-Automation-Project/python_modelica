@@ -11,5 +11,15 @@
     {"id":"w1", "from":{"block":"hot", "pin":"A"}, "to":{"block":"restriction", "pin":"A"}},
     {"id":"w2", "from":{"block":"restriction", "pin":"B"}, "to":{"block":"tank", "pin":"A"}},
     {"id":"w3", "from":{"block":"tank", "pin":"B"}, "to":{"block":"drain", "pin":"A"}}
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "タンクの昇温と熱の流れ", "layout": "stack", "x": "time", "selected": [
+        {"key": "Tank1_T", "traces": [{"key": "Tank1_T", "label": "Tank1.T", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Tank1_HA", "traces": [{"key": "Tank1_HA", "label": "温水の流入", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Drain1_HA", "traces": [{"key": "Drain1_HA", "label": "温水の流出", "color": 0, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

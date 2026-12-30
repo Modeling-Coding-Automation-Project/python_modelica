@@ -61,5 +61,25 @@
     {"id":"w32", "from":{"block":"Co", "pin":"p"}, "to":{"block":"Ro", "pin":"p"}, "points":[{"x":800, "y":180}, {"x":960, "y":180}]},
     {"id":"w33", "from":{"block":"Co", "pin":"n"}, "to":{"block":"Ro", "pin":"n"}, "points":[{"x":800, "y":0}, {"x":960, "y":0}]},
     {"id":"w34", "from":{"block":"Co", "pin":"n"}, "to":{"block":"GND2", "pin":"p"}}
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "出力電圧と共振電流", "layout": "stack", "x": "time", "selected": [
+        {"key": "Ro_v", "traces": [{"key": "Ro_v", "label": "Ro.v", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Lr_i", "traces": [{"key": "Lr_i", "label": "Lr.i", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Lm_i", "traces": [{"key": "Lm_i", "label": "Lm.i", "color": 2, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "二次側の全波整流", "layout": "stack", "x": "time", "selected": [
+        {"key": "Tr1_v2", "traces": [{"key": "Tr1_v2", "label": "Tr1.v2", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "D1_i", "traces": [{"key": "D1_i", "label": "D1.i", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "D2_i", "traces": [{"key": "D2_i", "label": "D2.i", "color": 2, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 3, "name": "ゲート駆動とデッドタイム", "layout": "individual", "x": "time", "selected": [
+        {"key": "Gate1_v", "traces": [{"key": "Gate1_v", "label": "Gate1.v", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Gate2_v", "traces": [{"key": "Gate2_v", "label": "Gate2.v", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Q1_v", "traces": [{"key": "Q1_v", "label": "Q1.v", "color": 2, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

@@ -49,5 +49,21 @@
     {"id": "w24", "from": {"block": "Friction", "pin": "n"}, "to": {"block": "Gravity", "pin": "n"}, "points": [{"x": 480, "y": 240}, {"x": 650, "y": 240}]},
     {"id": "w25", "from": {"block": "Gravity", "pin": "n"}, "to": {"block": "Base", "pin": "p"}, "points": [{"x": 650, "y": 240}]},
     {"id": "w26", "from": {"block": "Cylinder", "pin": "n"}, "to": {"block": "Gravity", "pin": "n"}, "points": [{"x": -130, "y": 520}, {"x": -130, "y": 640}, {"x": 780, "y": 640}, {"x": 780, "y": 240}, {"x": 650, "y": 240}]}
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "弁の切り替えと荷物の昇降", "layout": "stack", "x": "time", "selected": [
+        {"key": "Cylinder_s", "traces": [{"key": "Cylinder_s", "label": "Cylinder.s", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Load_v", "traces": [{"key": "Load_v", "label": "Load.v", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Valve_control", "traces": [{"key": "Valve_control", "label": "Valve.control", "color": 2, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "シリンダ両室の圧力と流量", "layout": "stack", "x": "time", "selected": [
+        {"key": "Cylinder_pA", "traces": [{"key": "Cylinder_pA", "label": "Cylinder.pA", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Cylinder_pB", "traces": [{"key": "Cylinder_pB", "label": "Cylinder.pB", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Cylinder_qA", "traces": [{"key": "Cylinder_qA", "label": "Cylinder.qA", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Cylinder_qB", "traces": [{"key": "Cylinder_qB", "label": "Cylinder.qB", "color": 1, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

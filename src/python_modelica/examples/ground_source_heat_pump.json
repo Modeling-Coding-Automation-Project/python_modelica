@@ -157,5 +157,33 @@
     {"id": "w14", "from": {"block": "House", "pin": "h_Return"}, "to": {"block": "HotWaterTank", "pin": "A"}, "points": [{"x": 1000, "y": -10}, {"x": 1000, "y": -120}, {"x": 690, "y": -120}]}
   ],
   "settings": {"time_step": 12, "controller_time_step": 60, "end_time": 172800, "solver": "rk4", "simulation_mode": "normal", "two_phase_fluid": "R410A"},
-  "controller_code": "import math\n\n# Daily weather and soil cycles. All temperatures are in K.\nday = math.sin(2 * math.pi * time / 86400)\noutdoor = 278.15 + 6 * day\ncomponents.House.Outdoor.T0 = outdoor\ncomponents.GroundLoop.Ground.T0 = 283.15 + 2 * day\n\n# Weather compensation and PI feedback on the mean of the four rooms.\nhouse = components.House\nindoor = (house.Room1.T + house.Room2.T + house.Room3.T + house.Room4.T) / 4\ntarget = 296.15\nerror = target - indoor\nif time == 0:\n    self.trim = 0.0\n    self.last_time = time\n# Heat loss (2160 W/K) divided by nominal delivered heat (220 kJ/kg).\nfeedforward = 2160 * (target - outdoor) / 220000\ncommand = feedforward + 0.022 * error + self.trim\nflow = max(0.09, min(0.30, command))\nif (command - flow) * error <= 0:\n    self.trim += (time - self.last_time) * 0.000012 * error\nself.last_time = time\n\n# Meter refrigerant and water according to the heating demand.\nload = flow / 0.30\ncomponents.Compressor.Flow.massFlowRate = flow\nCirculator_flowRate = 0.0015 + 0.0012 * load\nDistribution_flowRate = 0.0008 + 0.0012 * load\n\n# Regulate the low pressure for about 6 K of superheat. The two-phase\n# temperature downstream of the valve approximates the dew point.\nsuperheat = Evaporator_TB - Evaporator_TA\nSuction_pressure = max(550000, min(880000, Evaporator_pB + 8000 * (superheat - 6)))\ndelivery = 3.2e6 + 0.95e6 * load\nExpansionValve_opening = flow * 1e7 / (delivery - Suction_pressure)\n\n# Polytropic compression with n = 1.15 and efficiency 0.82.\n# h - u gives p*v at the evaporator outlet, in J/kg.\npv = Evaporator_h - Evaporator_uB\nexponent = (1.15 - 1) / 1.15\nspecific_work = pv * ((delivery / Suction_pressure)**exponent - 1) / exponent\ncomponents.Compressor.Power.Q0 = flow * specific_work / 0.82"
+  "controller_code": "import math\n\n# Daily weather and soil cycles. All temperatures are in K.\nday = math.sin(2 * math.pi * time / 86400)\noutdoor = 278.15 + 6 * day\ncomponents.House.Outdoor.T0 = outdoor\ncomponents.GroundLoop.Ground.T0 = 283.15 + 2 * day\n\n# Weather compensation and PI feedback on the mean of the four rooms.\nhouse = components.House\nindoor = (house.Room1.T + house.Room2.T + house.Room3.T + house.Room4.T) / 4\ntarget = 296.15\nerror = target - indoor\nif time == 0:\n    self.trim = 0.0\n    self.last_time = time\n# Heat loss (2160 W/K) divided by nominal delivered heat (220 kJ/kg).\nfeedforward = 2160 * (target - outdoor) / 220000\ncommand = feedforward + 0.022 * error + self.trim\nflow = max(0.09, min(0.30, command))\nif (command - flow) * error <= 0:\n    self.trim += (time - self.last_time) * 0.000012 * error\nself.last_time = time\n\n# Meter refrigerant and water according to the heating demand.\nload = flow / 0.30\ncomponents.Compressor.Flow.massFlowRate = flow\nCirculator_flowRate = 0.0015 + 0.0012 * load\nDistribution_flowRate = 0.0008 + 0.0012 * load\n\n# Regulate the low pressure for about 6 K of superheat. The two-phase\n# temperature downstream of the valve approximates the dew point.\nsuperheat = Evaporator_TB - Evaporator_TA\nSuction_pressure = max(550000, min(880000, Evaporator_pB + 8000 * (superheat - 6)))\ndelivery = 3.2e6 + 0.95e6 * load\nExpansionValve_opening = flow * 1e7 / (delivery - Suction_pressure)\n\n# Polytropic compression with n = 1.15 and efficiency 0.82.\n# h - u gives p*v at the evaporator outlet, in J/kg.\npv = Evaporator_h - Evaporator_uB\nexponent = (1.15 - 1) / 1.15\nspecific_work = pv * ((delivery / Suction_pressure)**exponent - 1) / exponent\ncomponents.Compressor.Power.Q0 = flow * specific_work / 0.82",
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "4室の暖房と圧縮機入力", "layout": "stack", "x": "time", "selected": [
+        {"key": "House.Room1_T", "traces": [{"key": "House.Room1_T", "label": "House.Room1.T", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "House.Room2_T", "traces": [{"key": "House.Room2_T", "label": "House.Room2.T", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "House.Room3_T", "traces": [{"key": "House.Room3_T", "label": "House.Room3.T", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "House.Room4_T", "traces": [{"key": "House.Room4_T", "label": "House.Room4.T", "color": 3, "dash": "solid", "marker": ""}]},
+        {"key": "House.Outdoor_T", "traces": [{"key": "House.Outdoor_T", "label": "外気温", "color": 4, "dash": "dash", "marker": ""}]},
+        {"key": "Compressor.Power_Q_flow", "traces": [{"key": "Compressor.Power_Q_flow", "label": "Compressor.Power.Q_flow", "color": 5, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "冷媒の圧力・流量・乾き度", "layout": "stack", "x": "time", "selected": [
+        {"key": "Condenser_pA", "traces": [{"key": "Condenser_pA", "label": "凝縮器入口", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Evaporator_pA", "traces": [{"key": "Evaporator_pA", "label": "蒸発器入口", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Compressor.Flow_mA", "traces": [{"key": "Compressor.Flow_mA", "label": "Compressor.Flow.mA", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Condenser_xB", "traces": [{"key": "Condenser_xB", "label": "凝縮器出口", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "ExpansionValve_xB", "traces": [{"key": "ExpansionValve_xB", "label": "膨張弁出口", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Evaporator_xB", "traces": [{"key": "Evaporator_xB", "label": "蒸発器出口", "color": 0, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 3, "name": "地中から温水への熱移動", "layout": "stack", "x": "time", "selected": [
+        {"key": "GroundLoop.Ground_T", "traces": [{"key": "GroundLoop.Ground_T", "label": "GroundLoop.Ground.T", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "HotWaterTank_T", "traces": [{"key": "HotWaterTank_T", "label": "HotWaterTank.T", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Evaporator_Q_flow", "traces": [{"key": "Evaporator_Q_flow", "label": "地中からの吸熱", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Compressor.Power_Q_flow", "traces": [{"key": "Compressor.Power_Q_flow", "label": "圧縮機入力", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "HotSide_Q_flow", "traces": [{"key": "HotSide_Q_flow", "label": "温水への放熱", "color": 2, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

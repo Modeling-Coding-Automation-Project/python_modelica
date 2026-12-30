@@ -31,5 +31,21 @@
     {"id": "w12", "from": {"block": "Brake", "pin": "n"}, "to": {"block": "Support", "pin": "p"}},
     {"id": "w13", "from": {"block": "Load", "pin": "p"}, "to": {"block": "Rotor", "pin": "p"}, "points": [{"x": 30, "y": -380}, {"x": 30, "y": -210}]},
     {"id": "w14", "from": {"block": "Load", "pin": "n"}, "to": {"block": "Support", "pin": "p"}, "points": [{"x": 450, "y": -380}, {"x": 450, "y": -210}]}
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "制動・静止保持・再始動", "layout": "stack", "x": "time", "selected": [
+        {"key": "Rotor_w", "traces": [{"key": "Rotor_w", "label": "Rotor.w", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Brake_tau", "traces": [{"key": "Brake_tau", "label": "Brake.tau", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "Load_tau0", "traces": [{"key": "Load_tau0", "label": "Load.tau0", "color": 2, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "弁の開閉とブレーキ圧", "layout": "stack", "x": "time", "selected": [
+        {"key": "Brake_pA", "traces": [{"key": "Brake_pA", "label": "Brake.pA", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Master_pA", "traces": [{"key": "Master_pA", "label": "Master.pA", "color": 1, "dash": "dash", "marker": ""}]},
+        {"key": "Inlet_opening", "traces": [{"key": "Inlet_opening", "label": "Inlet.opening", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Outlet_opening", "traces": [{"key": "Outlet_opening", "label": "Outlet.opening", "color": 3, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

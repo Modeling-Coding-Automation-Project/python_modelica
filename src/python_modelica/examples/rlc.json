@@ -14,5 +14,20 @@
     {"id":"w3", "from":{"block":"L1", "pin":"n"}, "to":{"block":"C1", "pin":"p"}, "points":[{"x":240, "y":120}]},
     {"id":"w4", "from":{"block":"C1", "pin":"n"}, "to":{"block":"GND1", "pin":"p"}, "points":[{"x":240, "y":-120}]},
     {"id":"w5", "from":{"block":"GND1", "pin":"p"}, "to":{"block":"Vac1", "pin":"n"}, "points":[{"x":-240, "y":-120}]}
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "電源電圧と電流の位相差", "layout": "stack", "x": "time", "selected": [
+        {"key": "Vac1_v", "traces": [{"key": "Vac1_v", "label": "Vac1.v", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "R1_v", "traces": [{"key": "R1_v", "label": "R1.v", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "R1_i", "traces": [{"key": "R1_i", "label": "R1.i", "color": 2, "dash": "solid", "marker": ""}]}
+      ]},
+      {"index": 2, "name": "各素子の電圧", "layout": "stack", "x": "time", "selected": [
+        {"key": "R1_v", "traces": [{"key": "R1_v", "label": "R1.v", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "L1_v", "traces": [{"key": "L1_v", "label": "L1.v", "color": 1, "dash": "solid", "marker": ""}]},
+        {"key": "C1_v", "traces": [{"key": "C1_v", "label": "C1.v", "color": 2, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

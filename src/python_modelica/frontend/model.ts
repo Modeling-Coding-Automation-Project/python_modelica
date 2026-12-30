@@ -279,7 +279,9 @@ class Model {
   camera?: CameraView;
   waveforms?: WaveformSettings;
   exampleNavball?: boolean;
-  get document(): RootDiagram { return { ...this.root, camera: this.camera, waveforms: this.waveforms }; }
+  get document(): RootDiagram {
+    return { ...this.root, camera: this.camera, waveforms: this.root.waveforms ?? this.waveforms };
+  }
   trail: Block[] = [];
   get diagram() { return this.trail.at(-1)?.diagram ?? this.root; }
   get parent() { return this.trail.at(-2)?.diagram ?? this.root; }
@@ -444,7 +446,7 @@ class Model {
   }
 
   insertExample(name: string) {
-    const { camera, waveforms, ...example } = structuredClone(config.examples[name].diagram);
+    const { camera, ...example } = structuredClone(config.examples[name].diagram);
     const meshes = [...walk(example)].filter(({ block }) => block.mesh);
     const insert = (paths: Record<string, string>) => {
       for (const { block } of meshes) {
@@ -453,7 +455,6 @@ class Model {
       this.closed = false;
       this.trail = [];
       this.selected = new Set();
-      if (!this.path) this.waveforms = waveforms;
       this.exampleNavball = camera?.navball;
       if (camera?.navball !== undefined) {
         // Preserve the user's viewpoint when opening an example in an existing project.
@@ -490,7 +491,12 @@ class Model {
   }
 
   private replace(root: RootDiagram, refreshFields = true) {
-    this.root = root;
+    // An example preset follows insertion and undo/redo until the project
+    // has a saved view. Never restore an old preset over that view.
+    if (root.waveforms && this.path && this.waveforms) {
+      const { waveforms, ...diagram } = root;
+      this.root = diagram;
+    } else this.root = root;
     // An undo can remove the subsystem that was open.
     const trail = this.trail;
     this.trail = [];

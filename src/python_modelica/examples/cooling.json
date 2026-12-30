@@ -11,5 +11,15 @@
     {"id":"w1", "from":{"block":"mass", "pin":"p"}, "to":{"block":"resistance", "pin":"p"}},
     {"id":"w2", "from":{"block":"resistance", "pin":"n"}, "to":{"block":"ambient", "pin":"p"}, "points":[{"x":-200,"y":120}]},
     {"id":"w3", "from":{"block":"ambient", "pin":"n"}, "to":{"block":"ref", "pin":"p"}}
-  ]
+  ],
+  "waveforms": {
+    "active": 1, "phasors": false,
+    "sheets": [
+      {"index": 1, "name": "物体の冷却と放熱", "layout": "stack", "x": "time", "selected": [
+        {"key": "Mass1_T", "traces": [{"key": "Mass1_T", "label": "Mass1.T", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Tsrc1_T", "traces": [{"key": "Tsrc1_T", "label": "Tsrc1.T", "color": 1, "dash": "dash", "marker": ""}]},
+        {"key": "Rth1_Q_flow", "traces": [{"key": "Rth1_Q_flow", "label": "Rth1.Q_flow", "color": 2, "dash": "solid", "marker": ""}]}
+      ]}
+    ]
+  }
 }

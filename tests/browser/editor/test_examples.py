@@ -612,13 +612,14 @@ def test_mechanical_example_loads_a_single_damped_oscillator(page, example, doma
     expect(page.locator("[data-setting=end_time]")).to_have_value("6")
 
 
-def test_eps_opens_from_rotational_without_preset_waveforms(page, server):
+def test_eps_opens_from_rotational_with_assist_waveforms(page, server):
     page.click("[data-action=examples]")
     page.get_by_role("tab", name="回転運動", exact=True).click()
     page.get_by_role("tabpanel", name="回転運動").get_by_role("button", name="コラム式電動パワーステアリング（EPS）").click()
     expect(page.locator("#drawing .block")).to_have_count(31)
     _, sample = save_and_check_controller_example(page, server, "eps")
-    assert "waveforms" not in sample
+    first = sample["waveforms"]["sheets"][0]
+    assert [item["key"] for item in first["selected"]] == ["Driver_tau0", "Wheel_phi", "Rack_s"]
     assert {"DCMotor", "WormGear", "RackAndPinion"} <= {block["type"] for block in sample["blocks"]}
 
 
@@ -885,11 +886,35 @@ def test_example_replaces_saved_diagram_only_after_confirmation(page, server):
         "V1", "R1", "L1", "C1", "D1", "Q1", "Pulse1", "GND1"}
     assert len(saved["connections"]) == 11
     assert saved["settings"]["time_step"] == 0.00005
+    boost = json.loads((ROOT / "src/python_modelica/examples/boost.json").read_bytes())
+    assert saved["waveforms"] == boost["waveforms"]
     assert "reference - R1_v" in saved["controller_code"]
     assert "Pulse1_duty =" in saved["controller_code"]
     controller = file.with_name("controller.py").read_text(encoding="utf-8")
     assert indent(saved["controller_code"], " " * 8) in controller
     assert module.read_bytes() != original
+
+
+def test_example_waveforms_follow_undo_until_a_view_is_saved(page, server):
+    choose_example(page, "boost")
+    choose_example(page, "rlc")
+    page.click("#replace-diagram")
+    page.keyboard.press("Control+z")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "example-views")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    file = server[0] / "example-views/diagram.json"
+    saved = json.loads(file.read_bytes())["waveforms"]
+    assert saved["sheets"][0]["name"] == "入出力電圧とデューティ比"
+
+    page.keyboard.press("Control+y")
+    expect(page.locator("#status")).to_contain_text("未保存の変更")
+    with page.expect_download() as download:
+        file_command(page, "export")
+    assert json.loads(download.value.path().read_bytes())["waveforms"] == saved
+    page.keyboard.press("Control+z")
+    expect(page.locator("#status")).to_contain_text("保存済み")
 
 
 def test_boost_and_view_api(page, server):
