@@ -1476,6 +1476,7 @@
   "editor.example.torsional_spring": {"ja": "回転軸のねじり振動", "en": "Torsional Oscillator"},
   "editor.example.eps": {"ja": "コラム式電動パワーステアリング（EPS）", "en": "Column-Type Electric Power Steering (EPS)"},
   "editor.example.torque_converter": {"ja": "トルクコンバータ", "en": "Torque Converter"},
+  "editor.example.torsen_4wd": {"ja": "トルセンフルタイム四輪駆動", "en": "Torsen Full-Time Four-Wheel Drive"},
   "editor.example.box_drop": {"ja": "直方体の落下と衝突", "en": "Box Drop and Impact"},
   "editor.example.double_pendulum": {"ja": "二重振子", "en": "Double Pendulum"},
   "editor.example.multicopter": {"ja": "マルチコプターの制御", "en": "Multicopter Control"},

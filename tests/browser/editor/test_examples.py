@@ -39,7 +39,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ["PMSMの回転数制御", "BLDC 速度制御", "誘導電動機の回転数制御", "三相マトリックスコンバータ", "IEEE 39 母線システム"])
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却", "ヒートシンク"])
     expect(dialog.locator(".rotational-examples strong")).to_have_text(
-        ["回転軸のねじり振動", "コラム式電動パワーステアリング（EPS）", "トルクコンバータ"])
+        ["回転軸のねじり振動", "コラム式電動パワーステアリング（EPS）", "トルクコンバータ", "トルセンフルタイム四輪駆動"])
     expect(dialog.locator(".isothermalLiquid-examples strong")).to_have_text(
         ["油圧リフト", "油圧ブレーキ", "油圧ショベルによる掘削"])
     expect(dialog.locator(".thermalLiquid-examples strong")).to_have_text(["温水によるタンクの加熱", "遠心力ガバナー"])
@@ -65,6 +65,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("mass_spring", "質量とバネの振動", 5), ("torsional_spring", "回転軸のねじり振動", 5),
         ("eps", "コラム式電動パワーステアリング（EPS）", 31),
         ("torque_converter", "トルクコンバータ", 15),
+        ("torsen_4wd", "トルセンフルタイム四輪駆動", 12),
         ("box_drop", "直方体の落下と衝突", None), ("double_pendulum", "二重振子", None),
         ("four_bar", "四節リンク", None), ("multicopter", "マルチコプターの制御", None),
         ("fighter", "戦闘機の飛行制御", None), ("hybrid_car", "四輪ハイブリッド車 スキッドパッド", None),
@@ -104,6 +105,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "PMSM Speed Control", "BLDC Speed Control", "Induction Motor Speed Control", "Three-Phase Matrix Converter",
         "IEEE 39-Bus System", "Cooling an Object", "Heat Sink",
         "Mass–Spring Oscillator", "Torsional Oscillator", "Column-Type Electric Power Steering (EPS)", "Torque Converter",
+        "Torsen Full-Time Four-Wheel Drive",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control", "Fighter Flight Control",
         "Four-Wheel Hybrid Car on a Skidpad", "Four-Wheel Hybrid Car – Nürburgring",
         "Rotary Inverted Pendulum", "Hydraulic Lift", "Hydraulic Brake", "Excavator Digging", "Warming a Tank with Hot Water",
@@ -630,6 +632,18 @@ def test_torque_converter_example_connects_three_rotors(page, server):
     assert {b["name"] for b in sample["blocks"] if b["type"] == "HydrodynamicRotor"} == {
         "Pump", "Turbine", "Stator"}
     assert all(b["type"] != "TorqueConverter" for b in sample["blocks"])
+
+
+def test_torsen_example_connects_four_tires_to_the_vehicle(page, server):
+    choose_example(page, "torsen_4wd")
+    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(8)
+    expect(page.locator("#drawing .wire[data-domain=translational]")).to_have_count(6)
+    _, sample = save_and_check_controller_example(page, server, "torsen_4wd")
+    kinds = [b["type"] for b in sample["blocks"]]
+    assert kinds.count("PlanetaryGear") == 1
+    assert kinds.count("Differential") == 2
+    assert kinds.count("MagicFormulaTire") == 4
+    assert sample["waveforms"]["sheets"][0]["x"] == "Vehicle_s"
 
 
 def test_box_drop_example_inserts_the_fixed_floor_and_contact(page):
