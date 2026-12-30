@@ -1,7 +1,7 @@
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
 import {
-  blockNames, isGasForce, isGear, isLiquid, isSensor, isThreePhaseMotor, isThreePhasePower, labels, liquidDomain, multibodyKinds,
-  sensorDomains, shape, symbolRotation, symbolViewBox,
+  blockNames, isClutchState, isGasForce, isGear, isLiquid, isSensor, isThreePhaseMotor, isThreePhasePower, labels, liquidDomain,
+  multibodyKinds, sensorDomains, shape, symbolRotation, symbolViewBox,
 } from './symbols.js';
 import { language, onLanguageChange, t } from './i18n.js';
 import { Arrangement, Charts, number, Style } from './charts.js';
@@ -170,7 +170,7 @@ function filterKind(s: Signal) {
   if (s.quantity === 'soc') return stateOfCharge.filter;
   if (s.quantity === 'spool') return spool.filter;
   if (s.quantity === 'liftFraction') return liftFraction.filter;
-  if (s.type === 'FrictionClutch' && s.quantity === 'M') return 'clutchState';
+  if (isClutchState(s.type, s.quantity)) return 'clutchState';
   if (s.quantity === 'speedRatio' || s.quantity === 'torqueRatio' || s.quantity === 'actualThrottle') return s.quantity;
   if (isQuality(s)) return quality.filter;
   if (isEnthalpyFlow(s)) return enthalpy.filter;

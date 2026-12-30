@@ -2,7 +2,7 @@ import {
   hasNamedSignals, isEnthalpyFlow, isFlow, isPower, isQuality, nameOf, powerGroup, quantities, quantityLabel,
   Signal, waveformGroups, withUnit,
 } from './results.js';
-import { isGas, isTwoPhaseFluid } from './symbols.js';
+import { isClutchState, isGas, isTwoPhaseFluid } from './symbols.js';
 import { Axes, NativePlot, nearestIndex, Scale } from './native-plot.js';
 import { PlotSamples } from './plot-samples.js';
 import { lineColor, plotTheme } from './plot-theme.js';
@@ -405,7 +405,7 @@ export class Charts {
     // Hold discrete signals until the next sample when plotting against time.
     const samples = lines.map(s => {
       const switched = (s.quantity === 'v' && (s.type === 'PulseGenerator' || s.type === 'Comparator'))
-        || (s.quantity === 'M' && s.type === 'FrictionClutch');
+        || isClutchState(s.type, s.quantity);
       return new PlotSamples(this.x.values, s.values, !this.x.key && (s.type === 'ControllerLog' || s.parameter || switched));
     });
     const traces = lines.map((s, i) => trace(s, samples[i], mixed && isFlow(s)));

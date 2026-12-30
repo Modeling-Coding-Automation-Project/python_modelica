@@ -44,9 +44,13 @@ def plan_motions(parts):
         part["position"], part["speed"], part["effort"] = fields
         part["rigid"] = kind in ("Mass", "Inertia")
         if kind in DRIVELINE_PINS:
-            # Fix an unused housing or leave an unconnected shifter at rest.
+            # A rigid pressure plate has zero stroke. Its reaction is
+            # determined by the connected translational network.
+            if kind == "ForceActuatedFrictionClutch":
+                connect(pins["P"], origin)
+            # Fix an unused housing, thrust bearing or shifter at rest.
             case = {"CycloidalDrive": "R", "HarmonicDrive": "C",
-                    "Synchronizer": "S", "GenericEngine": "B"}.get(kind)
+                    "Synchronizer": "S", "GenericEngine": "B", "HelicalGear": "P"}.get(kind)
             if case and terminals[pins[case]] == 1:
                 connect(pins[case], origin)
                 part["implicit_reference"] = pins[case]

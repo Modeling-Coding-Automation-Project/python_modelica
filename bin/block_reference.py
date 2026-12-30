@@ -88,6 +88,7 @@ BOUNDS = {
     "TranslationalHardStop": "`lower < upper`",
     "RotationalHardStop": "`lower < upper`",
     "FrictionClutch": "`tP ≥ tK`、双方向ではさらに `tM ≤ −tK`",
+    "ForceActuatedFrictionClutch": "`静止摩擦係数 > 動摩擦係数`",
     "MagicFormulaTire": "`slipMin < 0 < slipMax`",
     "MagicFormulaTire3D": "`slipMin < 0 < slipMax`",
     "GenericEngine": ("`stallThreshold < stallSpeed < maxSpeed`、両回転速度制御を使う場合は `idleSpeed < redlineSpeed`、"
@@ -239,6 +240,8 @@ def gear_rule(kind, key, validation):
         return "0 より大きく π/2 未満"
     if key == "halfAngle":
         return "0 以上 π/2 未満"
+    if key == "helixAngle":
+        return "−π/2 より大きく π/2 未満"
     return RULES[validation]
 
 
@@ -361,9 +364,11 @@ def signal_label(kind, key, unit):
         return messages()["editor.controller." + label]["ja"]
     if kind == "GenericEngine":
         return messages()["editor.controller.engine." + key]["ja"]
-    if kind in linear_drives.MODELS:
+    if kind in ("FrictionClutch", "ForceActuatedFrictionClutch") and key == "M":
+        return messages()["editor.controller.clutchState"]["ja"]
+    if kind in linear_drives.MODELS and kind not in ("HelicalGear", "ForceActuatedFrictionClutch"):
         return messages()["editor.controller.drive." + key]["ja"]
-    if kind in gears.MODELS and key != "lossPower":
+    if (kind in gears.MODELS or kind in linear_drives.MODELS) and key != "lossPower":
         return messages()["editor.controller.gear." + key]["ja"]
     if kind == "DCDCConverter" and key in ("v1", "i1", "v2", "i2"):
         return messages()["editor.controller.converter." + key]["ja"]
@@ -377,8 +382,8 @@ def signal_label(kind, key, unit):
         return messages()["editor.controller.frame." + key]["ja"]
     if kind == "FixedWingForce":
         return messages()["editor.controller.wing." + key]["ja"]
-    if kind == "FrictionClutch" and key in ("S", "M"):
-        return messages()["editor.controller." + ("slipSpeed" if key == "S" else "clutchState")]["ja"]
+    if kind == "FrictionClutch" and key == "S":
+        return messages()["editor.controller.slipSpeed"]["ja"]
     if kind == "TorqueConverter" and key in ("wI", "wT"):
         return messages()["editor.controller." + key]["ja"]
     if kind == "VariableRatioTransmission" and key in ("wB", "wF", "twist"):

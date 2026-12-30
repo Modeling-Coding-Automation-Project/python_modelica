@@ -237,6 +237,8 @@ def test_library_order_types_and_units():
     assert units["Transmission"] == ["", "", "N·m/rad", "N·m·s/rad", "", "", "", "W", "N·m·s/rad", "N·m·s/rad"]
     assert units["Engine"].count("rpm") == 12
     assert units["Tire"] == ["m", "N", "", "", "", "", "m/s", "", "", "", "kg·m²", "rad/s"]
+    assert units["Helical"] == ["", "", "m", "rad"]
+    assert units["ForceClutch"] == ["", "m", "", "", "rad/s", ""]
     assert "mg/rev" in units["Engine"] and units["Engine"].count("g/kWh") == 2
     for prefix, pins in GEARS.values():
         assert units[prefix].count("N·m·s/rad") == len(pins.split())
@@ -290,6 +292,8 @@ def test_library_order_types_and_units():
         ("Synchronizer", "coneAngle", "deg"), ("Synchronizer", "wTol", "deg/s"),
         ("Synchronizer", "backlash", "deg"), ("Synchronizer", "engagementSpeed", "deg/s"),
         ("MagicFormulaTire", "initialSpeed", "deg/s"),
+        ("HelicalGear", "helixAngle", "deg"),
+        ("ForceActuatedFrictionClutch", "wTol", "deg/s"),
         ("RotationalHardStop", "lower", "deg"), ("RotationalHardStop", "upper", "deg"),
         ("RotationalFriction", "wSmall", "deg/s"),
         ("AngularVelocitySource", "w0", "deg/s"),
@@ -650,6 +654,10 @@ def test_pin_domains_and_initial_defaults():
                 measurements.update(X1="m", X2="m", slip="rad/s", coneTorque="N·m", dogTorque="N·m")
             elif prefix == "Tire":
                 measurements.update(slip="", fx="N")
+            elif prefix == "Helical":
+                measurements.update(thrust="N")
+            elif prefix == "ForceClutch":
+                measurements.update(normalForce="N", slip="rad/s", clutchTorque="N·m", M="")
             assert entry["measurements"] == dict(measurements, lossPower="W")
         elif entry["type"] in GEARS:
             pins = dict.fromkeys(GEARS[entry["type"]][1].split(), "rotational")
@@ -984,8 +992,9 @@ def test_controller_signals_and_decimal_period(diagram):
         if block["type"] in GEARS:
             block["controller"]["write"] = ["efficiency"] if block["id"] == "VariableEffGear" else []
         if block["type"] in LINEAR_DRIVES:
-            block["controller"]["write"] = (["normalLoad", "B", "C", "D", "E"]
-                                              if block["id"] == "Tire" else ["temperature"])
+            block["controller"]["write"] = {
+                "Tire": ["normalLoad", "B", "C", "D", "E"], "Helical": [], "ForceClutch": [],
+            }.get(block["id"], ["temperature"])
         if block["id"] == "Engine":
             block["controller"]["write"] = ["throttle", "torqueCommand", "torqueLoss", "idleSpeed", "redlineSpeed"]
         if block["id"] == "Transmission":
@@ -1032,6 +1041,7 @@ def test_invalid_controller_period(diagram, period):
     ("Screw", {"read": ["backEfficiencyTable"]}), ("Rack", {"write": ["pitch"]}),
     ("Sync", {"write": ["maxTorque"]}), ("Sync", {"read": ["frictionTable"]}),
     ("Sync", {"read": ["maxTorqueTable"]}), ("Sync", {"write": ["staticFrictionTable"]}),
+    ("Helical", {"write": ["helixAngle"]}), ("ForceClutch", {"write": ["friction"]}),
     ("LSD", {"read": ["speedTable"]}), ("Ravigneaux", {"write": ["wSL"]}),
     ("NTr", {"read": ["fieldTable"]}), ("NL", {"write": ["currentTable"]}),
     ("Tr", {"read": ["v"]}), ("Tr", {"write": ["iCT"]}),

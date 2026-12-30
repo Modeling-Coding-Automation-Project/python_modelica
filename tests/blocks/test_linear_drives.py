@@ -35,6 +35,11 @@ from tests.support.circuits import circuit
     ("Sync1", dict(teeth=4, backlash=math.pi / 2)), ("Sync1", dict(dogStiffness=0)),
     ("Sync1", dict(coneGap=.005)), ("Sync1", dict(overlap=.01)), ("Sync1", dict(rearStop=2)),
     ("Sync1", dict(extrapolation=3)), ("Sync1", dict(interpolation=.5)),
+    ("Helical1", dict(ratio=0)), ("Helical1", dict(reverse=2)), ("Helical1", dict(pitchRadius=0)),
+    ("Helical1", dict(helixAngle=-math.pi / 2)), ("Helical1", dict(helixAngle=math.pi / 2)),
+    ("ForceClutch1", dict(surfaces=1.5)), ("ForceClutch1", dict(radius=0)),
+    ("ForceClutch1", dict(friction=0)), ("ForceClutch1", dict(staticFriction=.15)),
+    ("ForceClutch1", dict(wTol=0)), ("ForceClutch1", dict(initialLocked=2)),
 ])
 def test_invalid_linear_drive_parameters(name, changes):
     data = circuit(name)

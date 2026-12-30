@@ -24,6 +24,10 @@ export const gearSymbols = {
     + 'M-10 -30V-24M10 -30V-24M-14 -30H14M-16 -24V-2H16V-24M-16 -15H16M-16 -10H16'
     + 'M-4 -2L4 13M3 -2L9 10' + circle(0, 17, 9) + circle(7, 13, 3),
   SimpleGear: pair,
+  HelicalGear: 'M-60 0H-25V-15H-2V15H-25V0M60 0H25V-20H2V20H25V0'
+    + 'M-25 6L-18 -15M-19 15L-9 -15M-10 15L-2 -9M2 -9L11 20M7 -20L19 20M15 -20L25 13',
+  ForceActuatedFrictionClutch: 'M-60 0H-15V-22H-5V22H-15V0M60 0H15V-22H5V22H15V0'
+    + 'M-30 16H-21L-26 11M-21 16L-26 21M30 16H21L26 11M21 16L26 21',
   SimpleGearWithVariableEfficiency: pair + 'M-31 27L30 -27L18 -26M30 -27L28 -15',
   WormGear: 'M-60 0H-34V-15H-24M-24 -23H24V-7H-24ZM-20 -7l8 -16M-9 -7l8 -16M2 -7l8 -16M13 -7l8 -16'
     + circle(0, 12, 16) + circle(0, 12, 5) + 'M16 12H34V0H60',
@@ -54,7 +58,15 @@ export function isGear(type: string): type is Gear {
   return Object.hasOwn(gearSymbols, type);
 }
 
+export function hasThrustPort(type: string) {
+  return type === 'HelicalGear' || type === 'ForceActuatedFrictionClutch';
+}
+
 export function gearPin(type: Gear, pin: string) {
+  if (hasThrustPort(type)) {
+    if (pin === 'P') return { x: 0, y: -60 };
+    return { x: pin === 'B' ? -60 : 60, y: 0 };
+  }
   if (type === 'MagicFormulaTire') return { x: pin === 'A' ? -60 : 60, y: 0 };
   if (type === 'Synchronizer') {
     if (pin === 'S') return { x: 0, y: 60 };
@@ -70,6 +82,8 @@ export function gearPin(type: Gear, pin: string) {
 }
 
 export function gearValue(type: Gear, p: Record<string, number>) {
+  if (type === 'HelicalGear') return `β = ${+(p.helixAngle * 180 / Math.PI).toPrecision(5)}°`;
+  if (type === 'ForceActuatedFrictionClutch') return `μ = ${p.friction} · μₛ = ${p.staticFriction}`;
   if (type === 'MagicFormulaTire') return `r = ${p.radius} m`;
   if (type === 'GenericEngine') {
     const command = p.inputMode ? p.torqueCommand + ' N·m' : +(100 * p.throttle).toPrecision(5) + '%';

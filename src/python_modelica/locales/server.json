@@ -153,6 +153,8 @@
   "server.sunRatios": {"ja": "{name} の歯数比は 1 < largeRatio < smallRatio としてください。", "en": "The ratios of {name} must satisfy 1 < largeRatio < smallRatio."},
   "server.gearTeeth": {"ja": "{name} の内歯車の歯数は相手の歯数より大きくしてください。", "en": "The ring of {name} must have more teeth than its mating gear."},
   "server.wormAngle": {"ja": "{name} の圧力角と進み角は 0 度より大きく 90 度未満にしてください。", "en": "The pressure and lead angles of {name} must be strictly between 0 and 90 degrees."},
+  "server.helixAngle": {"ja": "{name} のねじれ角は −90 度より大きく 90 度未満にしてください。", "en": "The helix angle of {name} must be strictly between −90 and 90 degrees."},
+  "server.clutchSelfLock": {"ja": "クラッチの反力で押付力が増大し、滑り中のトルクが決まりません。ねじれ角、摩擦係数または摩擦面数を確認してください。", "en": "The clutch reaction increases the clamping force too much for a sliding solution. Check the helix angle, friction coefficients or number of friction surfaces."},
   "server.gearFriction": {"ja": "{name} の静止摩擦係数はすべての動摩擦係数より大きくしてください。", "en": "The static friction coefficient of {name} must exceed all active kinetic friction coefficients."},
   "server.gearTable": {"ja": "{name} の特性表は入力と出力を同じ長さで {minimum} 点以上指定してください。入力は 0 以上で重複しない昇順、出力は正の値とし、効率は 1 以下にしてください。", "en": "Use at least {minimum} matching input and output values in the table of {name}. Inputs must be nonnegative and strictly increasing. Outputs must be positive, with efficiencies at most 1."},
   "server.screwLocked": {"ja": "送りねじがセルフロックしているため、指定した方向に逆駆動できません。ねじ側の駆動トルクまたはねじの摩擦条件を確認してください。", "en": "The self-locking screw cannot be backdriven as specified. Check the drive torque at the screw and thread friction."},

@@ -45,7 +45,7 @@ from ..codegen import render_module
 from ..i18n import tr
 from ..libraries import library_files, load_diagram
 from ..meshes import project_meshes
-from .brakes import brake_rate, brake_torque, clutch_capacity, clutch_speed, contact_speed, thread_torque
+from .brakes import brake_rate, brake_torque, clutch_capacity, clutch_speed, contact_speed, load_torque
 from .controller import ControllerSpec, controller_spec
 from .pulse import advance_pulsed, comparator_input, pulse_level, triangle_level
 from .runner import SimulationResult, project_signature, record, sample_times
@@ -831,7 +831,7 @@ def _compile(equations, parameters, ports, motors, settings):
     # Give CSE plain symbols, including where a state appears in several outputs.
     inputs = {state: sp.Dummy(real=True) for state in (*states, *drives, *ports, *_motor_inputs(motors))}
     modules = [{"_Pulse": pulse_level, "_Triangle": triangle_level, "_ComparatorInput": comparator_input,
-                "_ThreadTorque": vectorized(thread_torque), "_BrakeTorque": brake_torque, "_BrakeRate": brake_rate, "_ContactSpeed": contact_speed,
+                "_LoadTorque": vectorized(load_torque), "_BrakeTorque": brake_torque, "_BrakeRate": brake_rate, "_ContactSpeed": contact_speed,
                 "_ClutchCapacity": clutch_capacity, "_ClutchSpeed": clutch_speed,
                 "_LiquidFlow": liquid_flow, "_LiquidBalance": liquid_balance, "_LiquidAt": getitem,
                 "_IGBTCurrent": igbt_current, "_SwitchingGaps": semiconductor_gaps, "_GapAt": getitem,
@@ -1086,6 +1086,8 @@ def _component_keys(kind, data):
         keys.append("shaftSpeed")
     if kind == "GenericEngine":
         keys.extend(generic_engine.state_initials(vars(data)))
+    elif kind == "ForceActuatedFrictionClutch":
+        keys.append("press")
     elif kind in DRIVELINE_PINS and kind not in ("Synchronizer", "MagicFormulaTire"):
         keys.append("mesh1")
         if kind == "RavigneauxGear":
@@ -1204,7 +1206,7 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
                 cpp_steps=None, group=None, repeat=None):
     """Print NumPy assignments, sharing terms within each evaluation stage."""
     functions = {
-        "_ThreadTorque": "thread_torque", "_BrakeTorque": "brake_torque", "_BrakeRate": "brake_rate", "_ContactSpeed": "contact_speed",
+        "_LoadTorque": "load_torque", "_BrakeTorque": "brake_torque", "_BrakeRate": "brake_rate", "_ContactSpeed": "contact_speed",
         "_ClutchCapacity": "clutch_capacity", "_ClutchSpeed": "clutch_speed",
         "_EnginePerformance": "engine_performance",
         "_TorqueConverter": "converter_lookup", "_Synchronizer": "synchronizer", "_TireLoad": "longitudinal_load",
@@ -1679,7 +1681,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         control_dependencies=control_dependencies,
         interface_temps=interface_temps, interface_values=interface_values,
         interface_coordinates=_interface_coordinates(ports, interface, states, values),
-        brake_coordinates=brakes, thread_torque="_ThreadTorque" in functions,
+        brake_coordinates=brakes, load_torque="_LoadTorque" in functions,
         clutch_states=tuple(s.func.__name__ for s in locks), lock_temps=lock_temps, lock_speeds=lock_speeds,
         motor_specs=motors, plan=plan, rate_functions=rate_functions, kernels=kernels or {},
         power_windows=_power_windows(model.parameters, output_names, plan) if not peaks else (),

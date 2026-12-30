@@ -15,8 +15,8 @@ class _BrakeTorque(sp.Function):
     """Static reaction or signed sliding torque of one friction element."""
 
 
-class _ThreadTorque(sp.Function):
-    """Sliding torque when the screw speed is imposed."""
+class _LoadTorque(sp.Function):
+    """Load-dependent friction when the slip speed is imposed."""
 
 
 class _BrakeRate(sp.Function):
@@ -64,6 +64,10 @@ def contact_loads(contacts, columns):
     return loads
 
 
+def _compression(force):
+    return sp.Piecewise((force, force > 0), (0, True))
+
+
 def brake_reactions(brakes, bind, solved, time, ports, states):
     """Find the torque required for zero relative acceleration at each contact."""
     threads = {op: d for op, d in brakes.items() if op.func.__name__ == "_ThreadFriction"}
@@ -101,10 +105,18 @@ def brake_reactions(brakes, bind, solved, time, ports, states):
                 if kind == "_ThreadFriction":
                     load, forward, back = params
                     base = load.xreplace({torque: sp.S.Zero})
-                    reactions[torque] = _ThreadTorque(sign * speed, base, load.diff(torque), forward, back)
+                    reactions[torque] = _LoadTorque(sign * speed, base, load.diff(torque), forward, back)
                     continue
-                direction = sp.sign(speed) if kind == "_FrictionClutch" else sp.tanh(speed / params[2])
-                reactions[torque] = sign * params[0] * direction
+                if kind == "_FrictionClutch":
+                    kinetic, _, _, _, _, _, *pressure = params
+                    if pressure:
+                        load, = pressure
+                        base = _compression(load.xreplace({torque: sp.S.Zero}))
+                        reactions[torque] = _LoadTorque(sign * speed, base, load.diff(torque), kinetic)
+                    else:
+                        reactions[torque] = sign * kinetic * sp.sign(speed)
+                    continue
+                reactions[torque] = sign * params[0] * sp.tanh(speed / params[2])
             continue
         demand = sp.factor_terms(free / mobility)
         if speed.is_Add and (len(speed.args) > 2 or any(abs(x.as_coeff_Mul()[0]) != 1 for x in speed.args)):
@@ -129,18 +141,31 @@ def brake_reactions(brakes, bind, solved, time, ports, states):
                             + (forward + back) * sign * sp.sign(demand) * held) / 2
                 pads.append((torque, sign, base, 1, 1, capacity, (sign, response, forward, back)))
             elif kind == "_FrictionClutch":
-                kinetic, upper, lower, tolerance, one_way, initial_lock = params
+                kinetic, upper, lower, tolerance, one_way, initial_lock, *pressure = params
+                limit, feedback = kinetic, ()
+                if pressure:
+                    # The gear reaction can include the clutch torque T.
+                    # Test sticking at N(T_required), then solve sliding
+                    # with N(T) = max(0, base + response*T).
+                    load, = pressure
+                    if load.has(torque):
+                        feedback = (sign, load.diff(torque), kinetic)
+                        limit = _compression(load.xreplace({torque: sp.S.Zero}))
+                    else:
+                        limit = kinetic * _compression(load)
+                    held = _compression(load.xreplace({torque: sign * demand}))
+                    kinetic, upper, lower = kinetic * held, upper * held, lower * held
                 # Clutch limits apply to F -> B torque, opposite to p.tau.
                 required = 0 if upper == -lower and not one_way else -sign * demand
                 capacity = _ClutchCapacity(required, kinetic, upper, lower, one_way)
                 clutches.append((kinetic, tolerance, sign * one_way, initial_lock))
-                pads.append((torque, sign, kinetic, 1, 1, capacity, ()))
+                pads.append((torque, sign, limit, 1, 1, capacity, feedback))
             else:
                 limit, ratio, scale = params
                 pads.append((torque, sign, limit, ratio, scale, limit * ratio, ()))
         total = sum(pad[5] for pad in pads)
-        for torque, sign, limit, ratio, scale, capacity, thread in pads:
-            reactions[torque] = sign * _BrakeTorque(speed, speed, demand, limit, ratio, scale, capacity, total, *thread)
+        for torque, sign, limit, ratio, scale, capacity, feedback in pads:
+            reactions[torque] = sign * _BrakeTorque(speed, speed, demand, limit, ratio, scale, capacity, total, *feedback)
         if clutches:
             # A locking impulse changes both speeds. Use each shaft's response
             # to the same internal torque so that angular momentum is conserved.

@@ -172,6 +172,8 @@
 - [ラック＆ピニオン（Rack & Pinion）](blocks/Mechanics/Rotational/Driveline/RackAndPinion.md)
 - [シンクロナイザー（Synchronizer）](blocks/Mechanics/Rotational/Driveline/Synchronizer.md)
 - [タイヤ（マジックフォーミュラ）（Tire (Magic Formula)）](blocks/Mechanics/Rotational/Driveline/MagicFormulaTire.md)
+- [はすば歯車（Helical Gear）](blocks/Mechanics/Rotational/Driveline/HelicalGear.md)
+- [押付力式摩擦クラッチ（Force-Actuated Friction Clutch）](blocks/Mechanics/Rotational/Driveline/ForceActuatedFrictionClutch.md)
 - [汎用エンジン（Generic Engine）](blocks/Mechanics/Rotational/Driveline/GenericEngine.md)
 
 ### 回転運動 → 拘束と摩擦

@@ -16,6 +16,8 @@ _SPECS = {
     "RackAndPinion": ("Rack", ("P", "R")),
     "Synchronizer": ("Sync", ("R", "H", "S")),
     "MagicFormulaTire": ("Tire", ("A", "H")),
+    "HelicalGear": ("Helical", ("B", "F", "P")),
+    "ForceActuatedFrictionClutch": ("ForceClutch", ("B", "F", "P")),
 }
 MODELS = tuple(_SPECS)
 PINS = {key: pins for key, (_, pins) in _SPECS.items()}
@@ -23,6 +25,8 @@ LINEAR_PIN = {kind: pins[-1] for kind, pins in PINS.items()}
 PREFIXES = {key: prefix for key, (prefix, _) in _SPECS.items()}
 WRITABLE = {kind: {"temperature"} for kind in MODELS}
 WRITABLE["MagicFormulaTire"] = {"normalLoad", "B", "C", "D", "E"}
+WRITABLE["HelicalGear"] = set()
+WRITABLE["ForceActuatedFrictionClutch"] = set()
 _CONE_TABLES = ("frictionTemperatureTable", "staticFrictionTable", "maxTorqueTable")
 VECTORS = ("temperatureTable", "efficiencyTable", "backEfficiencyTable", "speedTable", "frictionTable", *_CONE_TABLES)
 
@@ -36,12 +40,30 @@ def components(component):
             measurements.update(X1="m", X2="m", slip="rad/s", coneTorque="N·m", dogTorque="N·m")
         elif kind == "MagicFormulaTire":
             measurements.update(slip="", fx="N")
+        elif kind == "HelicalGear":
+            measurements.update(thrust="N")
+        elif kind == "ForceActuatedFrictionClutch":
+            measurements.update(normalForce="N", slip="rad/s", clutchTorque="N·m", M="")
         measurements["lossPower"] = "W"
         yield component("Mechanics.Rotational.Driveline", kind, prefix, *parameters(kind),
                         pins=pins, measurements=measurements)
 
 
 def parameters(kind):
+    if kind == "HelicalGear":
+        yield "ratio", "", 2, "positive"
+        yield "reverse", "", 1, "reverse"
+        yield "pitchRadius", "m", .04, "positive"
+        yield "helixAngle", "rad", math.radians(30)
+        return
+    if kind == "ForceActuatedFrictionClutch":
+        yield "surfaces", "", 4, "positiveInteger"
+        yield "radius", "m", .05, "positive"
+        yield "friction", "", .15, "positive"
+        yield "staticFriction", "", .18, "positive"
+        yield "wTol", "rad/s", .001, "positive"
+        yield "initialLocked", "", 0, "initialLock"
+        return
     if kind == "MagicFormulaTire":
         yield "radius", "m", .3, "positive"
         yield "normalLoad", "N", 3000, "nonnegative"
@@ -137,12 +159,21 @@ def validate(kind, name, params):
         tire.validate(name, params)
         return
     clutch = kind == "Synchronizer"
-    for key in ("parameterization", "frictionModel", "losses", "dogModel", "rearStop", "interpolation", "extrapolation"):
+    for key in ("parameterization", "frictionModel", "losses", "dogModel", "rearStop", "interpolation", "extrapolation",
+                "initialLocked"):
         three = key in ("losses", "extrapolation") or (key == "frictionModel" and clutch)
         choices = (0, 1, 2) if three else (0, 1)
         if key in params and params[key] not in choices:
             raise ValueError(tr("server.mechanicalOption", name=name, field=key,
                                 options=", ".join(map(str, choices))))
+    if kind == "HelicalGear":
+        if abs(params["helixAngle"]) >= math.pi / 2:
+            raise ValueError(tr("server.helixAngle", name=name))
+        return
+    if kind == "ForceActuatedFrictionClutch":
+        if params["staticFriction"] <= params["friction"]:
+            raise ValueError(tr("server.gearFriction", name=name))
+        return
     if kind == "Leadscrew":
         if max(params["leadAngle"], params["halfAngle"]) >= math.pi / 2:
             raise ValueError(tr("server.screwAngle", name=name))

@@ -10,11 +10,17 @@ from .gear_losses import thread_efficiency
 
 def _paths(part):
     kind = part["type"]
-    if kind in ("Synchronizer", "GenericEngine", "MagicFormulaTire"):
+    if kind in ("Synchronizer", "GenericEngine", "MagicFormulaTire", "ForceActuatedFrictionClutch"):
         return []  # These flanges exchange loads without a fixed speed ratio.
     params = {key: sp.Rational(str(value)) for key, value in part["parameters"].items()
               if not isinstance(value, (list, tuple))}
     if kind in linear_drives.MODELS:
+        if kind == "HelicalGear":
+            # Positive axial travel advances B relative to the geared F.
+            # The transpose of this same row supplies the signed thrust.
+            ratio = (1 - 2 * params["reverse"]) * params["ratio"]
+            slope = sp.Rational(str(math.tan(params["helixAngle"]))) / params["pitchRadius"]
+            return [((sp.S.One, -ratio, -slope), (), "B", None)]
         # A signed travel in metres per radian converts both the motion
         # and its dual force. Keep the same rational full turn in cascades.
         turn = sp.Rational(str(math.tau))

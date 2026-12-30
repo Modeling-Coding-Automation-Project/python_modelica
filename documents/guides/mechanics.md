@@ -47,7 +47,13 @@
 
 **Example → 回転運動 → トルセンフルタイム四輪駆動** を開き、**実行** を押します。車両は初速 9 m/s で直進し、滑りやすい区間を 2 か所通過します。波形表示の **路面の摩擦と前後トルク配分** では、前輪の移動距離を横軸に、前後のトルク、縦スリップ率、タイヤの最大摩擦係数 `D` を比較できます。
 
-トルセン Type-C のセンターデフを、伝達損失のない[遊星歯車](../reference/blocks/Mechanics/Rotational/Driveline/PlanetaryGear.md) `Center` と[摩擦クラッチ](../reference/blocks/Mechanics/Rotational/Driveline/FrictionClutch.md) `Friction` で表しています。駆動トルクはキャリア C に入り、サンギヤ S から前輪側の差動装置 `Front`、リングギヤ R から後輪側の `Rear` に伝わります。歯数比 R/S = 1.5 による基本配分は前後 40 対 60 です。S と R の間に接続した `Friction` が、スラスト面や遊星歯車外周の摩擦による差動制限をまとめて受け持ちます。
+トルセン Type-C のセンターデフを 3 つのブロックで近似しています。
+
+1. [遊星歯車](../reference/blocks/Mechanics/Rotational/Driveline/PlanetaryGear.md) `Center` のキャリア C に駆動トルクを加えます。サンギヤ S が前輪側、リングギヤ R が後輪側を駆動します。歯数比 R/S = 1.5 による基本配分は前後 40 対 60 です。
+2. [はすば歯車](../reference/blocks/Mechanics/Rotational/Driveline/HelicalGear.md) `Helical` の B をサンギヤ、F を前輪側の差動装置 `Front` に接続します。サンギヤのかみ合いで生じるスラスト力を表すため、回転方向を同方向、歯数比を 1 にして前輪側の回転速度を保ちます。
+3. [押付力式摩擦クラッチ](../reference/blocks/Mechanics/Rotational/Driveline/ForceActuatedFrictionClutch.md) `Friction` の B を前輪側の `Helical.F`、F を後輪側の `Center.R` に接続します。歯車のスラスト力で摩擦面を押して前後軸の差動を制限します。複数箇所で生じる摩擦をこのクラッチにまとめています。
+
+`Helical.P` と `Friction.P` は **機械 → 並進運動** の共通の接続点です。両端子の位置と速度は等しく、接続点に加わる力の和はゼロになります。この例ではクラッチの押付面を固定しているため、軸方向に移動せずに力を伝えます。三角形は並進端子を表します。
 
 前後の差動装置は減速比 4 で、左右の車輪に等しいトルクを伝えます。[マジックフォーミュラのタイヤ](../reference/blocks/Mechanics/Rotational/Driveline/MagicFormulaTire.md) 4 本の前後力で車体 `Vehicle`（1,600 kg）を加速します。左右の路面条件と荷重は同じなので、波形には左右を代表して左輪の値を表示します。
 
@@ -60,13 +66,15 @@
 | 15 m | 前輪が低摩擦路面 | 90 / 270 N·m | 25 対 75 |
 | 17.8 m | 後輪が低摩擦路面 | 198 / 162 N·m | 55 対 45 |
 
-Controller は 3～5 m と 14～16 m で `D` を 1 から 0.25 まで下げ、後輪にはホイールベース 2.8 m 分だけ遅れて同じ路面を与えます。8.5～11.5 m で駆動トルクを 240 から 360 N·m に増やします。
+Controller が設定するのは路面条件と駆動トルクだけです。3～5 m と 14～16 m で `D` を 1 から 0.25 まで下げ、後輪にはホイールベース 2.8 m 分だけ遅れて同じ路面を与えます。8.5～11.5 m で駆動トルクを 240 から 360 N·m に増やします。
 
-**スラスト力と差動制限** では、軸方向の押付力、摩擦トルク、前後軸の角速度差を比較できます。Controller は各制御周期の開始時にサンギヤの伝達トルクを読み、ピッチ半径 0.04 m とねじれ角の正接 0.5 からスラスト力を求めます。等価摩擦面を 4 面、有効摩擦半径を 0.05 m とし、動摩擦係数 0.15 と静止摩擦係数 0.18 から摩擦限界を設定します。これらは例題用の値です。
+**スラスト力と差動制限** では、クラッチに加わる力 `Friction.fP` と歯車に加わる反力 `Helical.fP` を同じグラフで確認できます。各部品が受ける力を記録するため、この 2 本の波形は大きさが等しく符号が逆になります。前後軸の角速度差 `Friction.slip`（前輪側 − 後輪側）と摩擦トルク `Friction.clutchTorque` も表示します。
+
+はすば歯車のピッチ円半径は 0.04 m、ねじれ角は約 26.565°（正接 0.5）です。クラッチは押す向きの力だけを受けて摩擦トルクを生じます。例題では摩擦面数を 4、有効摩擦半径を 0.05 m、動摩擦係数を 0.15、静止摩擦係数を 0.18 としています。
 
 例えば入力 360 N·m では、サンギヤのトルクは 144 N·m、スラスト力は 1,800 N です。同速時には静止摩擦で最大 64.8 N·m を伝え、滑り中には 54 N·m を速い軸から遅い軸へ伝えます。**遊星ギアの差動と摩擦損失** で、同速時には摩擦トルクが働いても損失動力がゼロになることを確認できます。
 
-差動制限の効果を比較するには、Controller の `tan_beta` を 0 に変えて再実行します。スラスト力がゼロになり、配分は 40 対 60 に固定されます。最大縦スリップ率は前輪で約 4.3% から 16.4%、後輪で約 6.1% から 15.6% に増えます。タイヤの垂直荷重は前後 40 対 60 で固定し、旋回や加速による荷重移動は省略しています。
+差動制限の効果を比較するには、`Helical` の **ねじれ角** を 0° に変えて再実行します。スラスト力がゼロになり、配分は 40 対 60 に固定されます。最大縦スリップ率は前輪で約 4.3% から 16.4%、後輪で約 6.1% から 15.6% に増えます。タイヤの垂直荷重は前後 40 対 60 で固定し、旋回や加速による荷重移動は省略しています。
 
 ## 駆動源と負荷をつなぐ
 
@@ -178,6 +186,8 @@ Transmission1_ratio = 2 if time < 0.3 else 0 if time < 0.5 else -1
 | 部品 | 接続と操作 |
 | --- | --- |
 | [単純歯車](../reference/blocks/Mechanics/Rotational/Driveline/SimpleGear.md) | B に回転角速度源、F に回転ダンパーを接続し、それぞれのもう一端を回転の基準につなぎます。既定の歯数比 2 では B が 180 deg/s のとき F は −90 deg/s です。 |
+| [はすば歯車](../reference/blocks/Mechanics/Rotational/Driveline/HelicalGear.md) | B と F に回転軸、P に軸方向の負荷をつなぎます。ねじれ角の符号でスラスト力の向きを変えられます。P が未接続のときは軸方向の移動を固定します。 |
+| [押付力式摩擦クラッチ](../reference/blocks/Mechanics/Rotational/Driveline/ForceActuatedFrictionClutch.md) | B と F に回転軸をつなぎ、位置が固定された押付面 P に並進力を加えます。P の力が正のときに摩擦が働き、押付力に比例して伝達できるトルクが増えます。 |
 | [可変効率単純歯車](../reference/blocks/Mechanics/Rotational/Driveline/SimpleGearWithVariableEfficiency.md) | `efficiency` の **Write** を有効にすると、シミュレーション中に効率を変更できます。角速度比は一定です。 |
 | [ウォームギヤ](../reference/blocks/Mechanics/Rotational/Driveline/WormGear.md) | W をウォーム、G をホイールに接続します。右ねじと左ねじで回転方向が変わります。 |
 | [サイクロイド減速機](../reference/blocks/Mechanics/Rotational/Driveline/CycloidalDrive.md)、[波動歯車減速機](../reference/blocks/Mechanics/Rotational/Driveline/HarmonicDrive.md) | 入力 B と出力 F に接続します。内歯車 R または C を未接続にすると固定され、既定の出力はそれぞれ入力の −1/5、−1/50 です。内歯車も回す場合はその端子に軸をつなぎます。 |

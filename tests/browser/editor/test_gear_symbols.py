@@ -53,6 +53,6 @@ def test_rotational_and_translational_gear_ports(page, place):
     page.set_viewport_size({"width": 1600, "height": 880})
     for i, (kind, (_, pins)) in enumerate(LINEAR_DRIVES.items()):
         *shaft, slider = pins.split()
-        block = place(kind, 120 + i * 200, 300)
+        block = place(kind, 120 + (i % 3) * 250, 170 + (i // 3) * 220)
         expect(block.locator("[data-pin][data-domain=rotational] .pin-label")).to_have_text(shaft)
         expect(block.locator("[data-pin][data-domain=translational] .pin-label")).to_have_text(slider)

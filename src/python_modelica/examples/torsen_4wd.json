@@ -1,12 +1,13 @@
 {
   "version": 1,
   "settings": {"time_step": 0.0005, "controller_time_step": 0.0005, "end_time": 2.0, "solver": "rk4"},
-  "controller_code": "# 前輪の初期位置を距離の原点とし、前後輪が同じ低摩擦区間を順番に通る。\ndef grip(x):\n    # 幅 2 m の区間の両端で、接地面が路面境界をまたぐ変化を近似する。\n    distance = min(abs(x - 4.0), abs(x - 15.0))\n    return 0.25 + 0.75 * min(1.0, max(0.0, (distance - 0.85) / 0.15))\n\nwheelbase = 2.8\nFrontLeft_D = FrontRight_D = grip(Vehicle_s)\nRearLeft_D = RearRight_D = grip(Vehicle_s - wheelbase)\n\n# 二つの区間の間で入力トルクを 240 N·m から 360 N·m に増やす。\nDrive_tau0 = 240.0 + 120.0 * min(1.0, max(0.0, (Vehicle_s - 8.5) / 3.0))\n\n# サンギヤの伝達トルクから、はすば歯車の接線力と軸方向の押付力を求める。\nsun_radius = 0.040  # ピッチ半径 [m]\ntan_beta = 0.5  # ねじれ角 約 26.6°\nthrust = abs(Center_tauS) / sun_radius * tan_beta\ncontroller_log[\"thrust\"] = thrust\n\n# スラスト面と遊星歯車外周の摩擦を、前後軸間の等価摩擦面にまとめる。\nfaces = 4\nmean_radius = 0.050  # 有効摩擦半径 [m]\nmu_kinetic, mu_static = 0.15, 0.18\nFriction_tK = faces * mu_kinetic * mean_radius * thrust\nFriction_tP = faces * mu_static * mean_radius * thrust\nFriction_tM = -Friction_tP",
+  "controller_code": "# 前輪の初期位置を距離の原点とし、前後輪が同じ低摩擦区間を順番に通る。\ndef grip(x):\n    # 幅 2 m の区間の両端で、接地面が路面境界をまたぐ変化を近似する。\n    distance = min(abs(x - 4.0), abs(x - 15.0))\n    return 0.25 + 0.75 * min(1.0, max(0.0, (distance - 0.85) / 0.15))\n\nwheelbase = 2.8\nFrontLeft_D = FrontRight_D = grip(Vehicle_s)\nRearLeft_D = RearRight_D = grip(Vehicle_s - wheelbase)\n\n# 二つの区間の間で入力トルクを 240 N·m から 360 N·m に増やす。\nDrive_tau0 = 240.0 + 120.0 * min(1.0, max(0.0, (Vehicle_s - 8.5) / 3.0))",
   "blocks": [
-    {"type": "RotationalReference", "name": "Housing", "id": "Housing", "x": -780, "y": -100, "rotation": 270, "parameters": {}},
-    {"type": "TorqueSource", "name": "Drive", "id": "Drive", "x": -610, "y": -100, "rotation": 180, "parameters": {"tau0": 240}, "controller": {"write": ["tau0"]}},
-    {"type": "PlanetaryGear", "name": "Center", "id": "Center", "x": -400, "y": 0, "rotation": 270, "parameters": {"ratio": 1.5, "losses": 0, "efficiency": 1, "powerThreshold": 0.001, "muC": 0, "muR": 0, "muS": 0, "JC": 0, "JR": 0, "JS": 0}, "flipped": true, "controller": {"read": ["tauS"]}},
-    {"type": "FrictionClutch", "name": "Friction", "id": "Friction", "x": -190, "y": 0, "rotation": 270, "parameters": {"tK": 36, "tP": 43.2, "tM": -43.2, "wTol": 0.001, "unidirectional": 0, "initialLocked": 1}, "controller": {"write": ["tK", "tP", "tM"]}},
+    {"type": "RotationalReference", "name": "Housing", "id": "Housing", "x": -920, "y": -100, "rotation": 270, "parameters": {}},
+    {"type": "TorqueSource", "name": "Drive", "id": "Drive", "x": -750, "y": -100, "rotation": 180, "parameters": {"tau0": 240}, "controller": {"write": ["tau0"]}},
+    {"type": "PlanetaryGear", "name": "Center", "id": "Center", "x": -540, "y": 0, "rotation": 270, "parameters": {"ratio": 1.5, "losses": 0, "efficiency": 1, "powerThreshold": 0.001, "muC": 0, "muR": 0, "muS": 0, "JC": 0, "JR": 0, "JS": 0}, "flipped": true},
+    {"type": "HelicalGear", "name": "Helical", "id": "Helical", "x": -360, "y": 170, "rotation": 0, "parameters": {"ratio": 1, "reverse": 0, "pitchRadius": 0.04, "helixAngle": 0.4636476090008061}},
+    {"type": "ForceActuatedFrictionClutch", "name": "Friction", "id": "Friction", "x": -190, "y": 0, "rotation": 270, "parameters": {"surfaces": 4, "radius": 0.05, "friction": 0.15, "staticFriction": 0.18, "wTol": 0.001, "initialLocked": 1}},
     {"type": "Differential", "name": "Front", "id": "Front", "x": -20, "y": 170, "rotation": 0, "parameters": {"ratio": 4, "reverse": 0, "losses": 0, "efficiency": 0.782, "powerThreshold": 0.001, "muD": 0, "muS1": 0, "muS2": 0, "JD": 0, "JS1": 0, "JS2": 0}},
     {"type": "Differential", "name": "Rear", "id": "Rear", "x": -20, "y": -170, "rotation": 0, "parameters": {"ratio": 4, "reverse": 0, "losses": 0, "efficiency": 0.782, "powerThreshold": 0.001, "muD": 0, "muS1": 0, "muS2": 0, "JD": 0, "JS1": 0, "JS2": 0}},
     {"type": "MagicFormulaTire", "name": "FrontLeft", "id": "FrontLeft", "x": 240, "y": 250, "rotation": 0, "parameters": {"radius": 0.3, "normalLoad": 3139.2, "B": 10, "C": 1.9, "D": 1, "E": 0.97, "vLow": 1, "slipMin": -1.5, "slipMax": 1.5, "rollingResistance": 0.012, "J": 1.2, "initialSpeed": 30}, "controller": {"write": ["D"]}},
@@ -19,9 +20,9 @@
   ],
   "connections": [
     {"id": "w1", "from": {"block": "Housing", "pin": "p"}, "to": {"block": "Drive", "pin": "n"}},
-    {"id": "w2", "from": {"block": "Drive", "pin": "p"}, "to": {"block": "Center", "pin": "C"}, "points": [{"x": -430, "y": -100}]},
-    {"id": "w3", "from": {"block": "Center", "pin": "S"}, "to": {"block": "Front", "pin": "D"}, "points": [{"x": -400, "y": 170}]},
-    {"id": "w4", "from": {"block": "Center", "pin": "R"}, "to": {"block": "Rear", "pin": "D"}, "points": [{"x": -370, "y": -170}]},
+    {"id": "w2", "from": {"block": "Drive", "pin": "p"}, "to": {"block": "Center", "pin": "C"}, "points": [{"x": -570, "y": -100}]},
+    {"id": "w3", "from": {"block": "Center", "pin": "S"}, "to": {"block": "Helical", "pin": "B"}, "points": [{"x": -540, "y": 170}]},
+    {"id": "w4", "from": {"block": "Center", "pin": "R"}, "to": {"block": "Rear", "pin": "D"}, "points": [{"x": -510, "y": -170}]},
     {"id": "w5", "from": {"block": "Front", "pin": "S1"}, "to": {"block": "FrontLeft", "pin": "A"}, "points": [{"x": 100, "y": 200}, {"x": 100, "y": 250}]},
     {"id": "w6", "from": {"block": "Front", "pin": "S2"}, "to": {"block": "FrontRight", "pin": "A"}, "points": [{"x": 100, "y": 140}, {"x": 100, "y": 90}]},
     {"id": "w7", "from": {"block": "Rear", "pin": "S1"}, "to": {"block": "RearLeft", "pin": "A"}, "points": [{"x": 100, "y": -140}, {"x": 100, "y": -90}]},
@@ -32,8 +33,10 @@
     {"id": "w12", "from": {"block": "RearRight", "pin": "H"}, "to": {"block": "RearLeft", "pin": "H"}, "points": [{"x": 360, "y": -250}, {"x": 360, "y": -90}]},
     {"id": "w13", "from": {"block": "Vehicle", "pin": "n"}, "to": {"block": "Drag", "pin": "p"}},
     {"id": "w14", "from": {"block": "Drag", "pin": "n"}, "to": {"block": "Road", "pin": "p"}},
-    {"id": "w15", "from": {"block": "Center", "pin": "S"}, "to": {"block": "Friction", "pin": "p"}, "points": [{"x": -400, "y": 170}, {"x": -190, "y": 170}]},
-    {"id": "w16", "from": {"block": "Center", "pin": "R"}, "to": {"block": "Friction", "pin": "n"}, "points": [{"x": -370, "y": -170}, {"x": -190, "y": -170}]}
+    {"id": "w15", "from": {"block": "Helical", "pin": "F"}, "to": {"block": "Front", "pin": "D"}},
+    {"id": "w16", "from": {"block": "Helical", "pin": "F"}, "to": {"block": "Friction", "pin": "B"}, "points": [{"x": -190, "y": 170}]},
+    {"id": "w17", "from": {"block": "Center", "pin": "R"}, "to": {"block": "Friction", "pin": "F"}, "points": [{"x": -510, "y": -170}, {"x": -190, "y": -170}]},
+    {"id": "w18", "from": {"block": "Helical", "pin": "P"}, "to": {"block": "Friction", "pin": "P"}, "points": [{"x": -360, "y": 0}]}
   ],
   "waveforms": {
     "active": 1, "phasors": false,
@@ -60,9 +63,10 @@
         {"key": "Vehicle_v", "traces": [{"key": "Vehicle_v", "label": "車速", "color": 2, "dash": "solid", "marker": ""}]}
       ]},
       {"index": 4, "name": "スラスト力と差動制限", "layout": "stack", "x": "time", "selected": [
-        {"key": "controller_log:thrust", "traces": [{"key": "controller_log:thrust", "label": "スラスト力 [N]", "color": 2, "dash": "solid", "marker": ""}]},
-        {"key": "Friction_tau", "traces": [{"key": "Friction_tau", "label": "摩擦トルク", "color": 0, "dash": "solid", "marker": ""}]},
-        {"key": "Friction_S", "traces": [{"key": "Friction_S", "label": "後輪側 − 前輪側", "color": 1, "dash": "solid", "marker": ""}]}
+        {"key": "Friction_fP", "traces": [{"key": "Friction_fP", "label": "クラッチに加わる力", "color": 2, "dash": "solid", "marker": ""}]},
+        {"key": "Helical_fP", "traces": [{"key": "Helical_fP", "label": "はすば歯車に加わる反力", "color": 3, "dash": "solid", "marker": ""}]},
+        {"key": "Friction_clutchTorque", "traces": [{"key": "Friction_clutchTorque", "label": "摩擦トルク", "color": 0, "dash": "solid", "marker": ""}]},
+        {"key": "Friction_slip", "traces": [{"key": "Friction_slip", "label": "前輪側 − 後輪側", "color": 1, "dash": "solid", "marker": ""}]}
       ]}
     ]
   }

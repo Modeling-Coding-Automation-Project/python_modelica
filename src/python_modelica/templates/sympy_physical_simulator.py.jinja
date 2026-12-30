@@ -12,8 +12,8 @@ import numpy as np
 from functools import partial
 from src.python_modelica.simulations.cpp import MatrixProgram
 {% endif %}
-{% if thread_torque %}
-from src.python_modelica.simulations.brakes import thread_torque
+{% if load_torque %}
+from src.python_modelica.simulations.brakes import load_torque
 {% endif %}
 {% if brake_coordinates %}
 from src.python_modelica.simulations.brakes import brake_rate, brake_torque, contact_speed

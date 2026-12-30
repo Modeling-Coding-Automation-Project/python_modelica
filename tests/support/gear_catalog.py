@@ -57,6 +57,8 @@ LINEAR_DRIVES = {
     "RackAndPinion": ("Rack", "P R"),
     "Synchronizer": ("Sync", "R H S"),
     "MagicFormulaTire": ("Tire", "A H"),
+    "HelicalGear": ("Helical", "B F P"),
+    "ForceActuatedFrictionClutch": ("ForceClutch", "B F P"),
 }
 
 
@@ -80,4 +82,7 @@ def drive_defaults():
                              stopStiffness=1e6, stopDamping=1e3, shiftDamping=100, engagementSpeed=radians(30)),
         "MagicFormulaTire": dict(radius=.3, normalLoad=3000, B=10, C=1.9, D=1, E=.97, vLow=1,
                                  slipMin=-1.5, slipMax=1.5, rollingResistance=0, J=1, initialSpeed=0),
+        "HelicalGear": dict(ratio=2, reverse=1, pitchRadius=.04, helixAngle=radians(30)),
+        "ForceActuatedFrictionClutch": dict(surfaces=4, radius=.05, friction=.15, staticFriction=.18,
+                                           wTol=.001, initialLocked=0),
     }

@@ -26,25 +26,30 @@ def test_torsen_4wd_bias_and_wheel_slip(tmp_path):
     assert_allclose(-v["Center_tauS"], .4 * drive)
     assert_allclose(-v["Center_tauR"], .6 * drive)
 
-    # The controller samples the sun torque before applying the new drive command.
-    thrust = v["controller_log:thrust"]
-    assert_allclose(thrust[1:], abs(v["Center_tauS"][:-1]) / .04 * .5)
-    assert_allclose(v["Friction_tK"], 4 * .15 * .05 * thrust)
-    assert_allclose(v["Friction_tP"], 4 * .18 * .05 * thrust)
-    assert_allclose(v["Friction_tM"], -v["Friction_tP"])
+    # The sun drives a 1:1 helical stage. Its thrust acts on the clutch
+    # at the same instant, including while the input torque is ramping.
+    thrust = v["Helical_thrust"]
+    assert_allclose(v["Helical_wF"], sun)
+    assert_allclose(thrust, -v["Center_tauS"] / .04 * .5)
+    assert_allclose(v["Helical_sP"], v["Friction_sP"])
+    assert_allclose(v["Helical_vP"], v["Friction_vP"])
+    assert_allclose(v["Friction_fP"], -v["Helical_fP"])
+    assert_allclose(v["Friction_normalForce"], thrust)
+    kinetic = 4 * .15 * .05 * thrust
+    static = 4 * .18 * .05 * thrust
 
     # The clutch transfers torque between the outputs and dissipates power only in slip.
-    bias, slip, loss = v["Friction_tau"], v["Friction_S"], v["Friction_lossPower"]
-    assert_allclose(slip, ring - sun, atol=1e-10)
+    bias, slip, loss = v["Friction_clutchTorque"], v["Friction_slip"], v["Friction_lossPower"]
+    assert_allclose(slip, sun - ring, atol=1e-10)
     assert_allclose(front, .4 * drive - bias)
     assert_allclose(rear, .6 * drive + bias)
     assert_allclose(drive * carrier - front * sun - rear * ring, loss, atol=1e-8)
-    assert_allclose(loss, -bias * slip, atol=1e-10)
+    assert_allclose(loss, bias * slip, atol=1e-10)
     sliding = slip != 0
-    assert_allclose(bias[sliding], -np.sign(slip[sliding]) * v["Friction_tK"][sliding])
+    assert_allclose(bias[sliding], np.sign(slip[sliding]) * kinetic[sliding])
     # At strip edges the stationary contact can carry more than the sliding torque.
-    assert np.any(~sliding & (abs(bias) > v["Friction_tK"]))
-    assert np.all(abs(bias) <= v["Friction_tP"] + 1e-9)
+    assert np.any(~sliding & (abs(bias) > kinetic))
+    assert np.all(abs(bias) <= static + 1e-9)
 
     # All four tire forces accelerate the same mass. Each axle has an open
     # differential with a final drive ratio of four.
@@ -68,10 +73,13 @@ def test_torsen_4wd_bias_and_wheel_slip(tmp_path):
             assert_allclose(v["RearLeft_D"][region], rear_d)
             assert_allclose(front[region] / torque, share, atol=.001)
 
-    # Release the clutch without changing the drive or road.
-    diagram["controller_code"] += "\nFriction_tK = Friction_tP = Friction_tM = 0.0"
+    # Straight teeth produce no clamping force, with identical controller code.
+    helical = next(b for b in diagram["blocks"] if b["type"] == "HelicalGear")
+    helical["parameters"]["helixAngle"] = 0
     store.create("", "open", diagram)
     baseline = run(tmp_path / "open").variables
+    assert_allclose(baseline["Friction_normalForce"], 0)
+    assert_allclose(baseline["Friction_clutchTorque"], 0)
     assert_allclose(baseline["Front_tauD"], .4 * baseline["Center_tauC"])
     for wheel in wheels:
         assert v[wheel + "_slip"].max() < .065

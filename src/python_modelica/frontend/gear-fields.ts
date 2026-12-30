@@ -1,3 +1,4 @@
+import { hasThrustPort } from './gear-symbols.js';
 import { Block, Component, Kind, scalarParameters } from './model.js';
 import { InputError, section } from './property-fields.js';
 
@@ -15,7 +16,7 @@ const contactFields = ['gap', 'baseRadius', 'stiffness', 'damping'];
 const dogContact = ['teeth', 'backlash', 'dogStiffness', 'dogDamping', 'engagementSpeed'];
 
 export function hasClutchFriction(type: Kind) {
-  return type === 'LimitedSlipDifferential' || type === 'Synchronizer';
+  return type === 'LimitedSlipDifferential' || type === 'Synchronizer' || type === 'ForceActuatedFrictionClutch';
 }
 
 export function gearChoices(type: Kind, rule: string) {
@@ -40,7 +41,7 @@ export function gearChoices(type: Kind, rule: string) {
 }
 
 export function activeGearParameter({ type, parameters: p }: Block, key: string) {
-  if (type === 'SimpleGearWithVariableEfficiency') return true;
+  if (type === 'SimpleGearWithVariableEfficiency' || hasThrustPort(type)) return true;
   if (contactFields.includes(key)) return p.backlash === 1;
   if (type === 'Synchronizer') {
     if (dogContact.includes(key)) return p.dogModel === 1;
@@ -73,6 +74,7 @@ export function activeGearParameter({ type, parameters: p }: Block, key: string)
 // Keep the clutch settings together and separate shaft drag from meshing losses.
 export function gearFields(entry: Component, render: (p: Component['parameters'][number]) => string,
                            tables: string, note: string) {
+  if (hasThrustPort(entry.type)) return section('editor.parameters', entry.parameters.map(render).join('') + note);
   if (entry.type === 'Synchronizer') {
     let linkage = '', cone = '', dog = '', detent = '';
     for (const parameter of entry.parameters) {
@@ -130,6 +132,7 @@ export function validateGear(type: Kind, key: string, parameters: Block['paramet
     if (p.backlash >= 2 * Math.PI / p.teeth) throw new InputError('editor.invalid.syncBacklash');
   }
   if (key === 'halfAngle' && p.halfAngle >= Math.PI / 2) throw new InputError('editor.invalid.threadHalfAngle');
+  if (key === 'helixAngle' && Math.abs(p.helixAngle) >= Math.PI / 2) throw new InputError('editor.invalid.helixAngle');
   if (['pressureAngle', 'leadAngle', 'coneAngle'].includes(key) && p[key] >= Math.PI / 2) {
     throw new InputError('editor.invalid.wormAngle');
   }

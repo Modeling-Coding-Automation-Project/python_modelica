@@ -1,4 +1,4 @@
-import { gearSymbols, isGear, tire } from './gear-symbols.js';
+import { gearSymbols, hasThrustPort, isGear, tire } from './gear-symbols.js';
 import { t } from './i18n.js';
 import type { Domain } from './model.js';
 import {
@@ -94,8 +94,13 @@ export function isThreePhasePower(type: Kind) {
   return isRLC(type) || type === 'ThreePhaseVoltageSource' || type === 'ThreePhaseTransmissionLine';
 }
 
+export function isClutchState(type: string, key: string) {
+  return key === 'M' && (type === 'FrictionClutch' || type === 'ForceActuatedFrictionClutch');
+}
+
 // Controller and waveform labels distinguish line-to-line voltages and line ends.
 export function signalLabel(type: Kind, key: string) {
+  if (isClutchState(type, key)) return 'clutchState';
   if (isTire(type) && key !== 'lossPower') return 'tire.' + key;
   if (type === 'GenericEngine') return 'engine.' + key;
   if (type === 'DCDCConverter') return key === 'T' ? 'temperature' : key === 'Q_flow' ? 'heatFlow' : 'converter.' + key;
@@ -117,7 +122,6 @@ export function signalLabel(type: Kind, key: string) {
   }
   if (type === 'NonlinearInductor' && key === 'iMag') return 'windingCurrent';
   if (type === 'FrictionClutch' && key === 'S') return 'slipSpeed';
-  if (type === 'FrictionClutch' && key === 'M') return 'clutchState';
   if (isTwoPhaseFluid(type) || isGas(type)) {
     if (key === 'T') return 'temperature';
     if (key === 'pA' || key === 'pB') return 'absolute_' + key;
@@ -377,7 +381,7 @@ export function symbolViewBox(type: Kind) {
   if (type === 'ResistorWithHeatTransfer') return '-40 -68 132 136';
   if (type === 'DiodeWithHeat' || type === 'ZenerDiodeWithHeat' || type === 'Thyristor') return '-66 -68 132 104';
   if (hasHeatPort(type)) return '-66 -68 132 136';
-  if (isSensor(type) || type === 'Comparator' || type === 'BatteryCell') return '-66 -36 132 104';
+  if (isSensor(type) || type === 'Comparator' || type === 'BatteryCell' || hasThrustPort(type)) return '-66 -36 132 104';
   if (isTransistor(type)) return '-86 -68 132 136';
   return isReference(type) ? '-66 -68 132 72' : '-66 -36 132 72';
 }
@@ -410,6 +414,10 @@ export function shape(type: Kind, angle: number, { mini, parameters, flipped }: 
     : symbol(type, angle % 180 !== 0, parameters?.control === 1);
   if (type === 'TransmissionLine' && parameters?.model !== 1) path += 'M-30 -30V-4M-38 -4H-22M-38 4H-22M-30 4V30';
   const body = `<path${cls} d="${path}"/>`;
+  if (hasThrustPort(type)) {
+    const flange = type === 'HelicalGear' ? 'M-20 22V27H20V24M0 27V60' : 'M-30 16V30H30V16M0 30V60';
+    return body + `<path${cls} data-domain="translational" stroke="var(--wire)" d="${flange}"/>`;
+  }
   if (type === 'ConstPressureSource') {
     return body + `<path${cls} transform="rotate(${angle})${flipped ? ' scale(-1 1)' : ''}" d="${pressureMark}"/>`;
   }
