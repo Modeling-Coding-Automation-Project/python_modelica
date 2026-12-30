@@ -1,3 +1,4 @@
+import { navigation } from './navigation.js';
 import { $, dialog, escape, icon, modal, toast } from './ui.js';
 import {
   blockNames, isClutchState, isGasForce, isGear, isLiquid, isSensor, isThreePhaseMotor, isThreePhasePower, labels, liquidDomain,
@@ -60,6 +61,8 @@ let plotVersion = 0;
 let displayed: { sheet: Sheet; x: string; keys: string[] } | undefined;
 let phasors: PhasorRow[] | undefined;
 let path = new URLSearchParams(location.search).get('path') || '';
+const updateLinks = navigation(next => { if (path !== next) selectProject(next); });
+updateLinks(path);
 let request: AbortController | undefined;
 let retryMetadata = false;
 const charts = new Charts(editStyle);
@@ -646,6 +649,7 @@ async function requestJSON<T>(url: string, signal: AbortSignal): Promise<T> {
 function switchProject(next: string) {
   if (path === next) return;
   path = next;
+  updateLinks(path);
   history.replaceState(null, '', '?' + new URLSearchParams({ path }));
   search.value = '';
   empty('ui.loadingResults');
@@ -672,7 +676,10 @@ async function refresh(reason: 'open' | 'reload' | 'select' | 'poll' = 'poll') {
     }
     const { projects } = await requestJSON<{ projects: Project[] }>('/api/results', current.signal);
     if (current.signal.aborted) return;
-    if (!path && projects.length) path = projects[0].path;
+    if (!path && projects.length) {
+      path = projects[0].path;
+      updateLinks(path);
+    }
     const info = projects.find(p => p.path === path);
     const names = projects.map(p => p.path);
     if (!info) names.unshift(path);
@@ -800,6 +807,7 @@ $('#guide').onclick = () => {
     `<tr><th scope="row">${shift ? '<kbd>Shift</kbd> + ' : ''}${t(action)}</th><td>${t(help)}</td></tr>`;
   const more = (title: string, help: string) => `<p><b>${t(title)}</b> ${t(help)}</p>`;
   modal(t('viewer.guide'), `<div class="guide">
+    <p>${t('ui.screenKeys')}</p>
     ${$('#result-mode').hidden ? '' : more('viewer.phasors', 'viewer.guide.phasorHelp')}
     <table>
       <caption>${t('viewer.guide.controls')}</caption>

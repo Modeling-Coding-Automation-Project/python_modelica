@@ -47,6 +47,7 @@
     <div class="actions">
       {{ picker(lang) }}
       <button id="guide" {{ tip('mechanism.guide') }}><i data-icon="help"></i></button>
+      {% include "navigation.html" %}
     </div>
   </header>
   <main>
@@ -235,6 +236,7 @@
       <button id="cancel-x" {{ tip('ui.close') }}><i data-icon="x"></i></button>
     </div>
     <section class="guide">
+      <p>{{ label('ui.screenKeys') }}</p>
       {% for key in ['move', 'zoom', 'look', 'cameraHelp', 'select', 'highlightHelp', 'followHelp', 'subsystems', 'axes', 'navballHelp', 'loads', 'timeline', 'videoHelp'] %}
       <p>{{ label('mechanism.' + key) }}</p>
       {% endfor %}

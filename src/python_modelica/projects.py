@@ -225,6 +225,7 @@ def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
 class _ActiveRun:
     run_id: str | None
     progress: RunProgress
+    compile_only: bool = False
     process: subprocess.Popen | None = None
     cancelled: bool = False
 
@@ -404,7 +405,7 @@ class ProjectStore:
             active.cancelled = True
             return True
 
-    def run(self, path: str, revision: str, run_id: str | None = None) -> dict:
+    def run(self, path: str, revision: str, run_id: str | None = None, *, compile_only=False) -> dict:
         """Execute the saved project's runner without blocking other projects."""
         if not path:
             raise ValueError(tr("server.chooseRunProject"))
@@ -413,19 +414,23 @@ class ProjectStore:
         folder = self._directory(path)
         # Stage on the project's filesystem so publication is a single rename.
         with TemporaryDirectory(dir=folder, prefix=".pm-run-") as directory:
-            active = _ActiveRun(run_id, RunProgress(Path(directory) / "progress.json"))
+            active = _ActiveRun(run_id, RunProgress(Path(directory) / "progress.json"), compile_only)
             with self._lock:
                 self._check_revision(folder, revision)
                 for name in (_RUNNER, _MODULE):
                     script = folder / name
                     if script.is_symlink() or not script.is_file():
                         raise ValueError(tr("server.scriptMissing", name=name))
+                # Older runners ignore command-line arguments and would run
+                # the entire simulation. Compile only through the current entry point.
+                if compile_only and (folder / _RUNNER).read_bytes() != render_runner(folder).encode():
+                    raise ValueError(tr("server.compileRunner"))
                 self._running[folder] = active
             try:
                 # Include runner startup, code generation, compilation and result publication.
                 started = perf_counter()
                 output = self._execute(folder, active)
-                if "result" in output:
+                if "result" in output or "compiled" in output:
                     output["elapsedSeconds"] = perf_counter() - started
                 return output
             finally:
@@ -441,10 +446,13 @@ class ProjectStore:
                 return {"cancelled": True}
             if log:
                 args.extend(["-u", "-X", "faulthandler"])
-                log.info("Starting simulation runner %s", _RUNNER)
+                log.info("Starting %s for %s", _RUNNER, "compilation" if active.compile_only else "simulation")
+            args.append(_RUNNER)
+            if active.compile_only:
+                args.append("--compile")
             # Older project scripts can import NumPy before setting a BLAS default.
             process = active.process = subprocess.Popen(
-                [*args, _RUNNER], cwd=folder,
+                args, cwd=folder,
                 env={"OPENBLAS_NUM_THREADS": "1", **os.environ, PROGRESS_ENV: str(active.progress.path),
                      RESULT_ENV: str(staged), "PYTHON_MODELICA_LANG": language()},
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
@@ -467,6 +475,8 @@ class ProjectStore:
                     log.error("%s pid=%d stderr:\n%s", _RUNNER, process.pid, stderr.rstrip())
                 message = stderr.strip() or stdout.strip()
                 raise SimulationError(message or tr("server.exitCode", code=process.returncode))
+            if active.compile_only:
+                return {"compiled": True}
             if staged.is_symlink() or not staged.is_file():
                 raise SimulationError(tr("server.resultMissing", file=_RESULT))
             staged.replace(folder / _RESULT)
@@ -655,13 +665,14 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
             raise ValueError(tr("server.cancelBody"))
         return {"cancelled": store.cancel(body.get("path"), body.get("runId"))}
 
-    @api.post("/projects/run")
-    def run():
+    @api.post("/projects/compile", defaults={"compile_only": True})
+    @api.post("/projects/run", defaults={"compile_only": False})
+    def run(compile_only):
         body = request.get_json(silent=True)
         if not isinstance(body, dict):
             raise ValueError(tr("server.runBody"))
         path = body.get("path")
-        output = store.run(path, body.get("revision"), body.get("runId"))
+        output = store.run(path, body.get("revision"), body.get("runId"), compile_only=compile_only)
         if bridge is not None and "result" in output:
             bridge.waveforms.simulation_complete(path)
         return output

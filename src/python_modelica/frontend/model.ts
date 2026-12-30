@@ -171,8 +171,6 @@ export const config: {
   examples: Record<string, { domain: Domain; diagram: RootDiagram; hasScreenshot: boolean }>;
   maxBytes: number;
   settings: Settings;
-  viewerPort: number;
-  mechanismPort: number;
   desktop: boolean;
 } = JSON.parse($('#config').textContent!);
 export const catalog = new Map(config.catalog.map(c => [c.type, c]));

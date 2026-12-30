@@ -22,7 +22,7 @@
   <script type="application/json" id="config">{{ config | tojson }}</script>
   <script type="module" src="/static/build/app.js"></script>
 </head>
-<body>
+<body class="editor">
   <header>
     <div class="menubar">
       <div class="brand"><img src="/static/logo.jpeg" alt="" width="42" height="42"><span>Python Modelica</span></div>
@@ -39,13 +39,11 @@
     <div class="actions">
       {{ picker(lang) }}
       {{ action('help', 'help', 'ui.help') }}
-      <a id="mechanism-link" target="_blank" rel="noopener" {{ tip('ui.mechanism') }}>
-        <i data-icon="box"></i>
-      </a>
-      {% set viewer_title = 'ui.viewerWindow' if config.desktop else 'ui.viewerTab' %}
-      <a id="viewer-link" target="_blank" rel="noopener" {{ tip(viewer_title) }}>
-        <i data-icon="chart"></i>
-      </a>
+      {% include "navigation.html" %}
+      <button type="button" class="secondary" id="compile" data-action="compile" aria-keyshortcuts="Control+B Meta+B"
+              {{ attr('title', 'editor.compileTip') }} {{ attr('aria-label', 'editor.compile') }}>
+        <i data-icon="gear"></i>{{ label('editor.compile') }}
+      </button>
       <button type="button" class="primary" id="run" data-action="run" {{ attr('title', 'ui.runTip') }} aria-keyshortcuts="Control+Enter Meta+Enter">
         <i data-icon="play"></i><span>{{ tr('editor.run') }}</span>
       </button>

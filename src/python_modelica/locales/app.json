@@ -9,6 +9,8 @@
   "app.saveFile": {"ja": "ファイルを保存", "en": "Save file"},
   "app.openFolder": {"ja": "プロジェクトを開く（diagram.json のあるフォルダ）", "en": "Open project (select the folder containing diagram.json)"},
   "app.chooseParent": {"ja": "プロジェクトの保存先を選択", "en": "Choose a folder for the project"},
+  "app.compiling": {"ja": "コンパイル中", "en": "Compiling"},
+  "app.waitCompile": {"ja": "コンパイルの終了後に閉じてください。", "en": "Wait for compilation to finish before closing the editor."},
   "app.running": {"ja": "実行中", "en": "Simulation running"},
   "app.wait": {"ja": "シミュレーションの終了後に閉じてください。", "en": "Wait for the simulation to finish before closing the editor."},
   "app.unsaved": {"ja": "未保存の変更", "en": "Unsaved changes"},

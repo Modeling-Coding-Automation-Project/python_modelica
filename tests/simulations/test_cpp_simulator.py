@@ -45,13 +45,18 @@ def test_cpp_preserves_samples_and_reuses_extension(tmp_path, monkeypatch, examp
     assert not (folder / "build").exists()
     project["diagram"]["settings"]["simulation_mode"] = "cpp"
     project = store.save(**project)
-    first = simulate()
+    previous = (folder / "result.npz").read_bytes()
+    store.run(example, project["revision"], compile_only=True)
+    assert (folder / "result.npz").read_bytes() == previous
     assert (folder / "gen_code/main.cpp").is_file()
     extension, = (folder / "build").glob("*" + sysconfig.get_config_var("EXT_SUFFIX"))
+    stamp = extension.stat().st_mtime_ns
 
-    # A new run.py process must load the project-local binary without CMake.
+    # Both the first run after Compile and subsequent runs must work without CMake.
     monkeypatch.setenv("PATH", "")
+    first = simulate()
     second = simulate()
+    assert extension.stat().st_mtime_ns == stamp
     for result in first, second:
         assert result.keys() == reference.keys()
         for name, expected in reference.items():

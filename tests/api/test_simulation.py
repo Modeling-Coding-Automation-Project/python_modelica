@@ -1,6 +1,7 @@
 """Exercise Python execution through the same project endpoint as the editor."""
 
 from concurrent.futures import ThreadPoolExecutor
+from importlib.util import cache_from_source
 import os
 from pathlib import Path
 from time import monotonic, sleep
@@ -11,7 +12,7 @@ from flask import Flask
 
 from src.python_modelica import projects
 from src.python_modelica.simulations import progress
-from tests.support.circuits import circuit
+from tests.support.circuits import circuit, series
 
 
 @pytest.fixture
@@ -28,6 +29,56 @@ def project(tmp_path):
     app.register_blueprint(projects.create_projects_blueprint(root))
     body = {"path": saved["path"], "revision": saved["revision"]}
     return app.test_client(), root / saved["path"], body
+
+
+def test_compile_prepares_scripts_and_keeps_last_result(project):
+    client, folder, body = project
+    result = folder / "result.npz"
+    result.write_bytes(b"last result")
+    endpoint = "/api/projects/compile"
+    assert client.post(endpoint, json={**body, "revision": "old"}).status_code == 409
+    response = client.post(endpoint, json={**body, "runId": "compile"})
+    assert response.status_code == 200 and response.json["compiled"]
+    assert response.json["elapsedSeconds"] > 0
+    assert result.read_bytes() == b"last result"
+    for name in ("run.py", "diagram_to_sympy_physical.py", "sympy_physical_simulator.py"):
+        assert Path(cache_from_source(str(folder / name))).is_file()
+    simulator = folder / "sympy_physical_simulator.py"
+    stamp = simulator.stat().st_mtime_ns
+    assert client.post("/api/projects/run", json=body).status_code == 200
+    assert simulator.stat().st_mtime_ns == stamp
+    with np.load(result) as data:
+        np.testing.assert_allclose(data["R1_v"], 12)
+
+
+def test_compile_rejects_legacy_runner_that_ignores_arguments(project):
+    client, folder, body = project
+    (folder / "run.py").write_text("from pathlib import Path\nPath('started').touch()\n")
+    assert client.post("/api/projects/compile", json=body).status_code == 400
+    assert not (folder / "started").exists()
+
+
+def test_compile_checks_controller_without_running_it(tmp_path):
+    store = projects.ProjectStore(tmp_path)
+    diagram = series("R1", "C1")
+    diagram["blocks"][0]["controller"] = {"write": ["V"]}
+    saved = store.create("", "control", diagram)
+    folder = tmp_path / "control"
+    controller = folder / "controller.py"
+    source = controller.read_bytes() + b"\nfrom pathlib import Path\nPath('first').touch()\n"
+    controller.write_bytes(source)
+    stamp = controller.stat()
+    store.run("control", saved["revision"], compile_only=True)
+    assert Path(cache_from_source(str(controller))).is_file()
+    assert not (folder / "first").exists()
+    # Even edits with unchanged mtime and size must supersede the cache.
+    controller.write_bytes(source.replace(b"'first'", b"'other'"))
+    os.utime(controller, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+    store.run("control", saved["revision"])
+    assert (folder / "other").exists() and not (folder / "first").exists()
+    controller.write_bytes(b"invalid syntax\n")
+    with pytest.raises(projects.SimulationError, match="controller.py"):
+        store.run("control", saved["revision"], compile_only=True)
 
 
 def test_run_grounded_project(project):

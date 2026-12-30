@@ -110,20 +110,23 @@ nav > button .icon { width: 13px; color: var(--muted) }
 .actions [data-action=help] { height: 32px; width: 32px; color: light-dark(#536177, var(--control)) }
 .actions [data-action=help] .icon { width: 20px; height: 20px }
 .actions a { display: grid; place-items: center; color: var(--control); width: 36px; height: 36px; border: 1px solid var(--edge); border-radius: 7px }
-.actions a:hover { color: var(--blue); background: var(--soft); border-color: light-dark(#b5cdfd, #527fc5) }
+.actions a:hover, #compile:hover:not(:disabled) { color: var(--blue); background: var(--soft); border-color: light-dark(#b5cdfd, #527fc5) }
 .actions a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
 button.primary, .buttons [data-action=new] {
   color: white; background: var(--primary); padding: 0 18px; height: 36px; font-size: 13px; font-weight: 600; border-radius: 7px;
 }
 .primary:hover:not(:disabled), .buttons [data-action=new]:hover { background: light-dark(#1b4bd0, #406fdf) }
 .primary:disabled { opacity: .5 }
+#compile { gap: 7px; border-radius: 7px; font-weight: 600 }
+#compile:not(:disabled) { color: var(--control) }
+#compile[aria-busy=true] { cursor: progress }
 #run { min-width: 88px; gap: 7px; box-shadow: 0 1px 2px #14399720 }
 #run .icon { width: 15px; height: 15px; fill: currentColor; stroke: none }
 #run[aria-busy=true] { opacity: 1; cursor: progress }
 #run[aria-busy=true] .icon { display: none }
 #run[aria-busy=true] i { width: 14px; height: 14px; border: 2px solid #ffffff60; border-top-color: white; border-radius: 50% }
 @media (prefers-reduced-motion: no-preference) {
-  #run[aria-busy=true] i { animation: spin .8s linear infinite }
+  #compile[aria-busy=true] i, #run[aria-busy=true] i { animation: spin .8s linear infinite }
 }
 @keyframes spin { to { transform: rotate(360deg) } }
 #menu { top: 53px; padding: 6px; width: 306px; max-height: calc(100dvh - 60px); overflow-y: auto; box-shadow: 0 9px 34px light-dark(#172d5021, #03081766) }
@@ -675,12 +678,12 @@ dialog:has(#battery-tables, .curve-editor) .buttons { margin-top: 14px; padding-
 #folders .chosen { background: var(--soft); color: var(--blue) }
 #picker p { margin-top: 10px }
 #error { color: light-dark(#bd2339, #ff94a6); font-size: 13px }
-dialog:has(#run-error, #controller-code) { width: min(600px, 95vw) }
+dialog:has(#compile-error, #run-error, #controller-code) { width: min(600px, 95vw) }
 #controller-code {
   margin: 12px 0 0; padding: 12px; background: var(--hover); border-radius: 8px;
   font: 13px/1.5 ui-monospace, monospace; max-height: 40vh; overflow: auto; user-select: text;
 }
-#run-error {
+#compile-error, #run-error {
   margin: 0; padding: 14px; background: light-dark(#fff5f6, #422432); border: 1px solid light-dark(#f4cfd5, #874451); border-radius: 8px;
   font: 13px/1.65 ui-monospace, monospace; color: light-dark(#872039, #ff94a6); max-height: 50vh; overflow: auto;
   white-space: pre-wrap; overflow-wrap: anywhere; user-select: text;
@@ -718,7 +721,12 @@ dialog:has(#run-error, #controller-code) { width: min(600px, 95vw) }
   nav > button { padding: 7px }
   #status.running ~ #last-run-time { display: none }
 }
+@media (max-width: 1100px) {
+  .editor .brand span { display: none }
+}
 @media (max-width: 960px) {
+  .editor header { padding-inline: 10px; gap: 10px }
+  .editor .actions { gap: 5px }
   #status.running ~ .model-count { display: none }
   #toolbar { gap: 1px }
   #toolbar button { width: 31px }
@@ -726,6 +734,11 @@ dialog:has(#run-error, #controller-code) { width: min(600px, 95vw) }
   .project { max-width: 32vw }
 }
 @media (max-width: 860px) {
+  .editor nav > button i, .editor .menubar > .divider { display: none }
+  .editor nav > button { padding-inline: 5px }
+  .editor nav { margin-left: 0 }
+  #compile { width: 36px; padding: 0 }
+  #compile span, #run[aria-busy=true] span { display: none }
   :is(#status.running, #last-run-time:not([hidden])) ~ :is(#coordinates, #coordinates + .divider) { display: none }
   :is(#status.running, #last-run-time:not([hidden])) ~ button:first-of-type { margin-left: auto }
   body { grid-template-rows: 56px minmax(0, 1fr) 34px }
@@ -742,7 +755,7 @@ dialog:has(#run-error, #controller-code) { width: min(600px, 95vw) }
   .project > i, #project-badge, footer .divider, #coordinates, .actions [data-action=help], .menubar > .divider { display: none }
   .actions { flex: none; gap: 5px }
   .language > button { padding-inline: 4px; gap: 2px; font-size: 13px }
-  .actions a { height: 33px; width: 33px }
+  .actions a, #compile { height: 33px; width: 33px }
   #run { min-width: 0; padding: 0 11px; height: 33px; gap: 4px }
   nav { margin-left: 0 }
   nav > button { padding: 7px; font-size: 13px }
@@ -768,9 +781,15 @@ dialog:has(#run-error, #controller-code) { width: min(600px, 95vw) }
   header .project { gap: 3px }
   nav > button { padding-inline: 5px }
 }
+@media (max-width: 480px) {
+  .editor header { gap: 4px; padding-inline: 5px }
+  .editor nav > button { padding-inline: 3px }
+  .editor .actions { gap: 3px }
+}
 @media (max-width: 430px) {
-  .actions a { width: 29px; height: 29px }
+  .actions a, #compile { width: 29px; height: 29px }
   #run { padding-inline: 7px }
+  #run span { display: none }
   footer > button { font-size: 0; gap: 0; width: 32px; height: 30px }
   #run-progress { width: 14vw }
   header { gap: 4px }
@@ -778,10 +797,11 @@ dialog:has(#run-error, #controller-code) { width: min(600px, 95vw) }
 }
 @media (max-width: 400px) {
   .brand { display: none }
-  #run span { display: none }
   nav > button { padding-inline: 5px }
 }
 @media (max-width: 375px) {
+  .editor nav > button { padding-inline: 2px; font-size: 12px }
+  .editor .actions .language > button i { display: none }
   main:not(.no-library.no-properties) #workspace .panel-toggle span { display: none }
   main:not(.no-library.no-properties) #workspace .panel-toggle { width: 35px; padding: 0 }
 }

@@ -205,6 +205,9 @@ def _jit_rk4{{ name }}(t, y, end, full, p{% if name in varying %}, middle, last{
 {{ indent }})
 {%- endmacro %}
 class SympyPhysicalSimulator(PhysicalSimulator):
+{% if controller %}
+    has_controller = True
+{% endif %}
 {% if battery_cells %}
     _battery_cells = {{ battery_cells }}
 {% endif %}
@@ -269,7 +272,7 @@ class SympyPhysicalSimulator(PhysicalSimulator):
     _control_dependencies = frozenset({{ control_dependencies[0] }}), frozenset({{ control_dependencies[1] }})
 {% endif %}
 
-    def __init__(self, *, time_step={{ time_step }}, end_time={{ end_time }}):
+    def __init__(self, *, time_step={{ time_step }}, end_time={{ end_time }}, compile_only=False):
 {% if cpp %}
         self._cpp = MatrixProgram(
             PROJECT, network={{ cpp_network }}, balances={{ cpp_balances }}, affine={{ cpp_affine }},
@@ -329,7 +332,7 @@ class SympyPhysicalSimulator(PhysicalSimulator):
         ], gravity={{ gravity }}, method={% if adaptive %}self._integrate{% else %}"{{ method }}"{% endif %}, coefficients=coefficients)
 {% endif %}
 {% if controller %}
-        controller = ControllerRuntime(
+        controller = None if compile_only else ControllerRuntime(
             PROJECT, reads={{ controller.reads }},
             targets={{ controller.targets }}, period={{ controller_time_step }},
 {% if two_phase_fluid %}
@@ -341,6 +344,23 @@ class SympyPhysicalSimulator(PhysicalSimulator):
         )
 {% endif %}
         super().__init__(time_step, end_time{% if controller %}, controller=controller{% endif %}{% if multibody %}, multibody=multibody{% endif %})
+{% set rate_kernels = (rate_functions[1:] if plan.groups else rate_functions) | map(attribute=0) | select("in", kernels) | list %}
+{% if rate_kernels or "_delay" in kernels %}
+
+    def _warmup_numba(self, prepare, t, levels):
+        # Initial sampling has already compiled the output and interface kernels.
+{% if "_delay" in kernels %}
+        prepare(_jit_delay, {{ inputs("_delay") }}, delay=True)
+{% endif %}
+{% for name in rate_kernels %}
+{% if name in rk4_groups %}
+        prepare(_jit{{ name }}, {{ inputs(name) }}, step=_jit_rk4{{ name }},
+                grouped={{ rk4_groups[name] | length > 0 }}, varying={{ name in varying }})
+{% else %}
+        prepare(_jit{{ name }}, {{ inputs(name) }})
+{% endif %}
+{% endfor %}
+{% endif %}
 {% if clutch_states %}
 
     def _clutch_speeds(self):

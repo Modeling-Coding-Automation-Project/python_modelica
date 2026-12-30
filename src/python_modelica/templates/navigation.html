@@ -1,0 +1,13 @@
+<script type="application/json" id="navigation">{{ dict(screen=screen, ports=ports, desktop=desktop) | tojson }}</script>
+{% for target, icon, title in [
+    ('editor', 'editor', 'ui.editorLink'),
+    ('viewer', 'chart', 'ui.viewerWindow' if desktop else 'ui.viewerTab'),
+    ('mechanism', 'box', 'ui.mechanism'),
+] %}
+  {% if target != screen %}
+  <a id="{{ target }}-link" target="_blank" rel="noopener" {{ tip(title) }}
+     aria-keyshortcuts="Control+{{ loop.index }} Control+Alt+{{ loop.index }}">
+    <i data-icon="{{ icon }}"></i>
+  </a>
+  {% endif %}
+{% endfor %}

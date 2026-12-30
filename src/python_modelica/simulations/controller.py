@@ -3,7 +3,6 @@
 from dataclasses import dataclass
 from fractions import Fraction
 from numbers import Real
-import runpy
 
 import numpy as np
 
@@ -13,6 +12,7 @@ from ..blocks.electrical import (
     validate_clutch, validate_comparator_voltages, validate_dc_losses, validate_gate_voltages, validate_parameter,
     validate_stop_bounds, validate_voltage_limits, validate_zener, write_parameter,
 )
+from ..codegen import load_script
 from ..i18n import tr
 from .controller_log import ControllerLog
 from .pulse import PulsePattern
@@ -68,7 +68,7 @@ class ControllerRuntime:
         path = project / "controller.py"
         if path.is_symlink() or not path.is_file():
             raise ValueError(tr("server.controllerMissing"))
-        controller = runpy.run_path(str(path)).get("Controller")
+        controller = load_script(path).get("Controller")
         if not isinstance(controller, type) or not callable(getattr(controller, "step", None)):
             raise ValueError(tr("server.controllerClass"))
         self._step = controller().step

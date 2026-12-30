@@ -272,6 +272,8 @@
   "server.resultPermission": {"ja": "シミュレーション結果の読み取り権限がありません。", "en": "You do not have permission to read the simulation results."},
   "server.resultRead": {"ja": "シミュレーション結果を読み込めません。", "en": "Could not read the simulation results."},
   "server.simulationFailed": {"ja": "シミュレーションに失敗しました。{error}", "en": "Simulation failed. {error}"},
+  "server.compileFailed": {"ja": "コンパイルに失敗しました。{error}", "en": "Compilation failed. {error}"},
+  "server.compileRunner": {"ja": "コンパイル用の run.py を生成するため、プロジェクトを保存し直してください。", "en": "Save the project again to generate a run.py that supports compilation."},
   "server.simulationComplete": {"ja": "{name} のシミュレーションが完了しました。", "en": "Simulation completed for {name}."},
   "server.simulationStats": {"ja": "終了時刻 {end} s  計算点数 {samples}", "en": "End time {end} s  Number of samples {samples}"},
   "server.resultLocation": {"ja": "保存先 {path}", "en": "Saved to {path}"},

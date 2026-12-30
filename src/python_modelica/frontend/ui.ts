@@ -11,6 +11,7 @@ const paths: Record<string, string> = {
   measure: 'M5 3v18M19 3v18M3 3h4M17 3h4M5 12h14M9 9l-3 3 3 3M15 9l3 3-3 3',
   wave: 'M2 12h4l4-9 4 18 4-9h4',
   camera: 'M3 6.5h4L9 4h6l2 2.5h4v13H3zM16 13a4 4 0 1 1-8 0 4 4 0 0 1 8 0',
+  editor: 'M3 4h7v6H3zM14 14h7v6h-7zM10 7h7v7M7 10v7h7',
   chart: 'M3 3v17h18M6 15l5-6 4 4 6-8',
   play: 'M6 4.5a1 1 0 0 1 1.5-.87l13 7.5a1 1 0 0 1 0 1.74l-13 7.5A1 1 0 0 1 6 19.5Z',
   down: 'M6 9l6 6 6-6',

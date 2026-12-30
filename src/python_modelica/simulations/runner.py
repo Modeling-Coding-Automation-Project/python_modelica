@@ -7,7 +7,6 @@ from hashlib import sha256
 import math
 import os
 from pathlib import Path
-from runpy import run_path
 from tempfile import TemporaryDirectory
 
 import numpy as np
@@ -24,7 +23,7 @@ from .settings import count_steps
 
 def project_signature(folder: Path, *, diagram: dict | None = None) -> str:
     """Identify the saved equations and settings, independently of file timestamps."""
-    digest = sha256(b"python-modelica-simulator-v13\0")
+    digest = sha256(b"python-modelica-simulator-v14\0")
     if codegen.EMBEDDED:
         # Rebuild a simulator that still refers to a source checkout.
         digest.update(b"embedded\0")
@@ -70,7 +69,7 @@ class SimulationResult:
             archive.replace(path)
 
 
-def _load_simulator(folder: Path):
+def _simulator_path(folder: Path) -> Path:
     """Use the current numerical model, regenerating it if its inputs changed."""
     path = folder / "sympy_physical_simulator.py"
     if path.is_symlink():
@@ -85,9 +84,40 @@ def _load_simulator(folder: Path):
 
         generate_simulator(folder)
 
-    # Load this project's current file even if another project ran in this process.
-    simulator_class = run_path(str(path))["SympyPhysicalSimulator"]
-    return simulator_class()
+    return path
+
+
+def _load_simulator(folder: Path):
+    return codegen.load_script(_simulator_path(folder))["SympyPhysicalSimulator"]()
+
+
+def compile_project(folder: Path) -> None:
+    """Prepare caches in the runner process without stepping or recording."""
+    import py_compile
+
+    def cache(path):
+        if path.is_symlink() or not path.is_file():
+            raise ValueError(tr("server.regularFile", name=path.name))
+        # A project can change twice in one second without changing file size.
+        try:
+            py_compile.compile(str(path), doraise=True, invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)
+        except py_compile.PyCompileError as error:
+            raise ValueError(str(error)) from error
+
+    directory = folder / "__pycache__"
+    if directory.is_symlink() or (directory.exists() and not directory.is_dir()):
+        raise ValueError(tr("server.regularFolder"))
+    path = _simulator_path(folder)
+    for script in (folder / "run.py", folder / "diagram_to_sympy_physical.py", path):
+        cache(script)
+    cls = codegen.load_script(path)["SympyPhysicalSimulator"]
+    if getattr(cls, "has_controller", False):
+        cache(folder / "controller.py")
+    # Initialization also builds and loads the native module in C++ mode.
+    simulator = cls(compile_only=True)
+    if os.environ.get("PYTHON_MODELICA_NUMBA") == "1":
+        from .warmup import warmup_numba
+        warmup_numba(simulator)
 
 
 def _same_time(a, b):
@@ -189,15 +219,18 @@ def run(project: str | Path, *, progress: RunProgress | None = None,
     return result
 
 
-def main(project: str | Path) -> None:
+def main(project: str | Path, *, compile_only=False) -> None:
     """Run a generated project's command-line entry point."""
     folder = Path(project).resolve()
     path = os.environ.pop(PROGRESS_ENV, None)
     output = os.environ.pop(RESULT_ENV, None)
     try:
+        if compile_only:
+            compile_project(folder)
+            return
         result = run(folder, progress=RunProgress(Path(path)) if path else None, output=output)
     except (ValueError, ArithmeticError, OSError) as error:
-        raise SystemExit(tr("server.simulationFailed", error=error)) from error
+        raise SystemExit(tr("server.compileFailed" if compile_only else "server.simulationFailed", error=error)) from error
     print(tr("server.simulationComplete", name=folder.name))
     print(tr("server.simulationStats", end=format(result.time[-1], "g"), samples=len(result.time)))
     print(tr("server.resultLocation", path=folder / "result.npz"))
