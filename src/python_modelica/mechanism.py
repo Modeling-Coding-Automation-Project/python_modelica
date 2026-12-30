@@ -49,8 +49,14 @@ def _proxies(spatial, bodies, poses):
                 pose = poses[node]
                 planes.append(dict(body=None, center=pose.position.tolist(),
                                    axes=_rotation(pose.quaternion).T.tolist()))
-    points = {p["name"]: p["mesh_points"] for p in spatial if "mesh_points" in p}
-    return [dict(body=i, points=points[b["name"]]) if b["name"] in points else dict(body=i)
+    # The viewer already has the imported triangles. Only the hull needs
+    # additional points in the scene JSON.
+    imports = {}
+    for part in spatial:
+        if "mesh_points" in part:
+            mode = part["parameters"].get("contactShape", 0)
+            imports[part["name"]] = dict(contactShape=mode) if mode else dict(points=part["mesh_points"])
+    return [dict(body=i, **imports.get(b["name"], {}))
             for i, b in enumerate(bodies) if b["name"] in names] + planes
 
 

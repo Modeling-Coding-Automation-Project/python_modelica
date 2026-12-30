@@ -415,6 +415,9 @@ class {{ part.parameter_class }}:
 {% if part.road_surface is defined %}
     _road_surface = {{ part.road_surface }}
 {% endif %}
+{% if part.contact_surface is defined %}
+    _contact_surface = {{ part.contact_surface }}
+{% endif %}
 {% if part.diameter is defined %}
     _diameter = {{ part.diameter }}  # Propeller sweep in metres, derived from the attached Body.
 {% endif %}

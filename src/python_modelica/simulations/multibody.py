@@ -284,13 +284,22 @@ class MultibodySystem:
             self.rank = None
             self._project(self.state.y)
             self._observe_cuts(self.state.y, 0.)
-        self._initial_contact = {}
+        # Keep the initial state for divergence diagnostics. Evaluating it
+        # here would build a Python BVH before the native module is bound.
         if self.contacts:
-            evaluate_contacts(self.contacts, self.motions(self.state.y), self.state.y[self.state.split:],
-                              None, self._initial_contact)
+            self._contact_start = self.state.y.copy()
+
+    @property
+    def contact_surfaces(self):
+        return {shape.surface for contact in self.contacts for a, b, _ in contact.pairs
+                for shape in (a, b) if shape.surface is not None}
 
     def bind_cpp(self, module):
         """Prepare each mechanism once, after assembly and native library loading."""
+        for surface in self.contact_surfaces:
+            surface.bind(module)
+        if not self.n:
+            return  # Static frames still report gaps and contact loads.
         self.cpp = module
         self._tree_motions = joint_tree(self.frames, self.roots, self.order, self.state.bases,
                                         self.identity, cpp=module)
@@ -648,7 +657,11 @@ class MultibodySystem:
             record(name, VARIABLES["FixedWingForce"], wing_force(wing["parameters"], pose, u, angle))
         if self.sensors:
             record_sensors(self, poses, u, simulator, record, names_only)
-        evaluate_contacts(self.contacts, poses, u, None, output, cpp=self.cpp)
+        if names_only:
+            for contact in self.contacts:
+                record(contact.name, VARIABLES["ContactForce"], (0.,) * len(VARIABLES["ContactForce"]))
+        else:
+            evaluate_contacts(self.contacts, poses, u, None, output, cpp=self.cpp)
         return output
 
     def sample(self, *, names_only=False):
@@ -675,11 +688,14 @@ class MultibodySystem:
             # Report it as diagnostic context only if integration breaks down.
             if not self.contacts:
                 raise
-            name = min((c.name for c in self.contacts), key=lambda key: self._initial_contact[key + "_gap"])
-            gap = self._initial_contact[name + "_gap"]
+            initial = {}
+            y = self._contact_start
+            evaluate_contacts(self.contacts, self.motions(y), y[self.state.split:], None, initial, cpp=self.cpp)
+            name = min((c.name for c in self.contacts), key=lambda key: initial[key + "_gap"])
+            gap = initial[name + "_gap"]
             if gap >= 0:
                 raise
-            force = self._initial_contact[name + "_fn"]
+            force = initial[name + "_fn"]
             message = tr("server.contactDiverged", name=name, gap=f"{gap:.6g}", force=f"{force:.6g}")
             raise FloatingPointError(message) from error
 

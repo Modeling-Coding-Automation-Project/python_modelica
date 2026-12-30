@@ -256,6 +256,29 @@ def test_contact_preview_skips_unwired_pins_and_repeated_bodies(tmp_path):
     assert plane == {"body": None, "center": [0, 0, 0], "axes": np.eye(3).tolist()}
 
 
+def test_preview_sends_only_hull_points_or_contact_mode_for_imports(tmp_path):
+    store = ProjectStore(tmp_path)
+    saved = store.create("", "surface", circuit("Body1"))
+    (tmp_path / "surface" / "floor.obj").write_text("v 0 0 0\nv 1 0 0\nv 0 0 1\nf 1 2 3\n")
+    data = circuit("Body1", "Body2", "ContactForce1", wires=[
+        ("Body1.frame_a", "ContactForce1.frame_a"), ("Body2.frame_a", "ContactForce1.frame_b"),
+    ])
+    first, second = data["blocks"][:2]
+    for body in (first, second):
+        body["parameters"]["shape"] = 3
+        body["mesh"] = "./floor.obj"
+    del first["parameters"]["contactShape"]
+    second["parameters"]["contactShape"] = 1
+    saved = store.save("surface", data, saved["revision"])
+    client = create_mechanism_app(store, build=False).test_client()
+    hull, road = client.get("/api/mechanism?path=surface").json["proxies"]
+    assert hull["body"] == 0 and hull["points"]
+    assert road == {"body": 1, "contactShape": 1}
+    first["parameters"]["contactShape"] = 2
+    store.save("surface", data, saved["revision"])
+    assert client.get("/api/mechanism?path=surface").json["proxies"] == [{"body": 0, "contactShape": 2}, road]
+
+
 def test_interface_preview_uses_drive_coordinate_and_matches_playback(tmp_path):
     data = circuit("TInterface1", "Vel1", "Fixed1", "Body1", "Ref1", wires=[
         ("TInterface1.p", "Vel1.p"), ("TInterface1.n", "Vel1.n"), ("Vel1.n", "Ref1.p"),

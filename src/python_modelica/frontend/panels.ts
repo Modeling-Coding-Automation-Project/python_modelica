@@ -432,6 +432,7 @@ const sphericalVectors: typeof bodyVectors = [
 const dimensions = ['lengthX', 'lengthY', 'lengthZ'];
 const channels = ['red', 'green', 'blue'];
 const center = ['r_CM_x', 'r_CM_y', 'r_CM_z'];
+const contactShapes = ['editor.mb.convexHull', 'editor.mb.roadSurface', 'editor.mb.triangleMesh'];
 
 function hexColor(parameters: Block['parameters']) {
   return '#' + channels.map(key => parameters[key].toString(16).padStart(2, '0')).join('');
@@ -536,6 +537,13 @@ function multibodyFields(b: Block) {
   }
   const inertia = ['I_11', 'I_22', 'I_33', 'I_21', 'I_31', 'I_32'];
   const shape = bodyShapes[p.shape];
+  function shapeSelector(key: 'shape' | 'contactShape', labels: string[]) {
+    return `<label>${parameterLabel(b.type, key)}
+      <span class="input solver"><select data-param="${key}">
+        ${labels.map((label, i) => `<option value="${i}" data-i18n="${label}">${t(label)}</option>`).join('')}
+      </select>${icon('down')}</span>
+    </label>`;
+  }
   const mesh = shape.imported ? `
     <label><span class="mesh-caption">${caption('editor.mb.meshPath')}
       <small aria-hidden="true">${escape(b.mesh?.split(/[\\/]/).at(-1) ?? '')}</small></span>
@@ -545,15 +553,12 @@ function multibodyFields(b: Block) {
     ${note('meshHint')}
     ${!model.path ? note('meshSaveHint') : ''}` : '';
   return section('editor.mb.appearance', `
-    <label>${parameterLabel(b.type, 'shape')}
-      <span class="input solver"><select data-param="shape">
-        ${bodyShapes.map(({ label }, i) => `<option value="${i}" data-i18n="${label}">${t(label)}</option>`).join('')}
-      </select>${icon('down')}</span>
-    </label>
+    ${shapeSelector('shape', bodyShapes.map(({ label }) => label))}
     ${mesh}
     ${!shape.imported || (model.path && b.mesh) ? vector(shape.size, 'm', dimensions) : ''}
     ${shape.hint ? `<p class="initial-note">${caption(shape.hint)}</p>` : ''}
-    ${note(shape.imported ? 'meshContactHint' : 'bodyContactHint')}
+    ${shape.imported ? shapeSelector('contactShape', contactShapes)
+      + `<p class="initial-note">${caption(contactShapes[p.contactShape ?? 0] + 'Hint')}</p>` : note('bodyContactHint')}
     <label class="body-color">${caption(shape.imported ? 'editor.mb.meshColor' : 'editor.mb.color')}
       <input type="color" id="body-color" value="${hexColor(p)}"></label>
     ${vector('', '', channels, ['R', 'G', 'B'])}`)
@@ -610,6 +615,7 @@ const parameterChoices: Record<string, string[]> = {
 };
 
 function activeParameter(b: Block, key: string) {
+  if (b.type === 'Body' && key === 'contactShape') return b.parameters.shape === 3;
   if (model.usesLiquidProperty(b, key)) return false;
   if (b.type === 'GenericEngine') return activeEngineParameter(b, key);
   if (isGear(b.type)) return activeGearParameter(b, key);
@@ -990,7 +996,7 @@ export function renderInspector() {
       shape.onchange = () => {
         const current = model.block;
         if (current?.id !== block.id) return;
-        const parameters = { ...current.parameters, shape: Number(shape.value) };
+        const parameters = { ...current.parameters, shape: Number(shape.value), contactShape: 0 };
         recenter(parameters);
         const next = { ...current, parameters };
         delete next.mesh;
@@ -1031,7 +1037,7 @@ export function renderInspector() {
             return;
           }
           if (current.type === 'GenericEngine' || ['mode', 'steadyState', 'coreMode', 'initialLocked', 'parameterization', 'losses', 'frictionModel',
-              'backlash', 'dogModel'].includes(key)) {
+              'backlash', 'dogModel', 'contactShape'].includes(key)) {
             model.update(next);
             return;
           }

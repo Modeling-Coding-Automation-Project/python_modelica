@@ -461,6 +461,8 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
     optional = _DELAY_KEYS if kind in _DRIVES else set()
     if kind == "ThreePhaseSensor":
         optional = {"movingAverageTime"}
+    elif kind == "Body":
+        optional = {"contactShape"}
     elif kind == "HydraulicDiscBrake":
         optional = optional | {"staticFrictionRatio"}
     check_fields(params, _PARAMETERS[kind].keys() - optional, tr("server.parameters", name=name),
@@ -562,6 +564,8 @@ def validate_parameter(kind, name, key, value, *, two_phase_fluid="Water"):
         raise ValueError(tr("server.rgbChannel", name=name, key=key))
     if rule == "shape" and value not in multibody.SHAPES:
         raise ValueError(tr("server.shapeCode", name=name))
+    if rule == "contactShape" and value not in (0, 1, 2):
+        raise ValueError(tr("server.contactShapeCode", name=name))
     if rule == "control" and value not in (0, 1):
         raise ValueError(tr("server.switchControl", name=name))
     if rule == "directionality" and value not in (0, 1):

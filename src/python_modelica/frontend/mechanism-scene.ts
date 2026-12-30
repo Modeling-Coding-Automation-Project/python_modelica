@@ -106,7 +106,8 @@ export interface Scene {
 
 // A body index follows the body's actual geometry and pose during playback.
 // A bare Fixed defines a world plane with normal axes[2].
-export type ContactProxy = { body: number; points?: Vec[] } | { body: null; center: Vec; axes: Basis };
+export type BodyProxy = { body: number; points?: Vec[]; contactShape?: 1 | 2 };
+export type ContactProxy = BodyProxy | { body: null; center: Vec; axes: Basis };
 
 export interface Pose extends Body {
   axes: Basis;

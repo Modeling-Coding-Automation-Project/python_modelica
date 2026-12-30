@@ -88,9 +88,11 @@ class _Source:
             # All mechanisms share these implementations. Joint connectivity,
             # contact shapes and parameters are data supplied at initialization.
             includes += '#include "cpp_kinematics.hpp"\n#include "cpp_contact.hpp"\n'
+            includes += '#include "cpp_mesh_contact.hpp"\n'
             includes += '#include "cpp_dynamics.hpp"\n'
             includes += '#include "cpp_constraints.hpp"\n'
-            bindings += "    pm::bind_kinematics(m);\n    pm::bind_contact(m);\n    pm::bind_dynamics(m);\n"
+            bindings += "    pm::bind_kinematics(m);\n    pm::bind_contact(m);\n"
+            bindings += "    pm::mesh::bind(m);\n    pm::bind_dynamics(m);\n"
             bindings += '    m.def("prepare_constraints", &pm::constraints::prepare);\n'
         sources["main.cpp"] = (
             '// Structural templates only. Coefficients are supplied at each evaluation.\n'
@@ -209,10 +211,10 @@ class MatrixProgram:
             self.source.rk4(name, mask, **step)
 
     def compile(self, system, coupling):
-        multibody = system is not None and system.n > 0
-        if multibody:
+        multibody = system is not None and (system.n > 0 or bool(system.contact_surfaces))
+        if multibody and system.n:
             _motion(self.source, system, coupling, self.response)
-        if self.source.functions:
+        if self.source.functions or multibody:
             native = cpp_build.build_module(self.project, self.source.generate(multibody=multibody))
             # The binary is shared across runs, the numerical factors are not.
             self.module = SimpleNamespace(**vars(native))

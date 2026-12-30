@@ -152,23 +152,36 @@ class Mesh:
         """Read-only XYZ view of the interleaved WebGL triangles in metres."""
         return np.frombuffer(self.vertices, dtype="<f4").reshape(-1, 9)[:, :3]
 
+    def _contact_faces(self, road):
+        triangles = self.positions.reshape(-1, 3, 3)
+        a, b, c = triangles.astype(float).transpose(1, 0, 2)
+        normals = np.cross(b - a, c - a)
+        lengths = np.linalg.norm(normals, axis=1)
+        area = np.abs(normals[:, 2])
+        valid = lengths > 0
+        if road:
+            # Accept either winding. Exclude walls and slopes over 60 degrees.
+            valid &= area >= .5 * lengths
+        return triangles, valid, area
+
+    def contact_surface(self, road):
+        """Keep finite faces, including holes, in the imported frame."""
+        from .simulations.road import pack_surface
+
+        triangles, valid, _ = self._contact_faces(road)
+        return pack_surface(triangles[valid]) if valid.any() else None
+
     @cached_property
     def road_surface(self):
         """Keep a flat deck compact, or preserve the triangulated driving surface."""
         from scipy.spatial import ConvexHull
         from .simulations.road import pack_surface
 
-        triangles = self.positions.reshape(-1, 3, 3)
-        # Ignore axis-conversion noise and accept either triangle winding.
+        triangles, faces, area = self._contact_faces(road=True)
+        # Ignore axis-conversion noise when picking a single flat deck.
         decimals = 6 - int(np.floor(np.log10(max(self.size))))
         z = np.round(triangles[:, :, 2].astype(float), decimals)
         flat = np.ptp(z, axis=1) == 0
-        a, b, c = triangles.astype(float).transpose(1, 0, 2)
-        normals = np.cross(b - a, c - a)
-        area = np.abs(normals[:, 2])
-        # The road is a local Z height field. Omit side walls and the steep
-        # sides of decorations such as cones when selecting its surface.
-        faces = (area > 0) & (area >= .5 * np.linalg.norm(normals, axis=1))
         if np.any(faces & ~flat):
             return pack_surface(triangles[faces])
         if not faces.any():

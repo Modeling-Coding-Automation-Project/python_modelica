@@ -1,4 +1,4 @@
-import { add, Camera, ContactProxy, dot, Pose, Vec } from './mechanism-scene.js';
+import { add, BodyProxy, Camera, ContactProxy, dot, Pose, Vec } from './mechanism-scene.js';
 import { isDark } from './theme.js';
 
 // Each vertex stores position and normal, plus material RGB for imported meshes.
@@ -201,7 +201,7 @@ void main() {
   }
   if (lines) {
     float fade = imported ? 1.0 : 1.0 - smoothstep(25.0, 80.0, length(local));
-    pixel = vec4(surface, fade);
+    pixel = vec4(imported ? vec3(1.0, 0.44, 0.03) : surface, fade);
     return;
   }
   vec3 paint = shaded();
@@ -262,10 +262,41 @@ function mesh(gl: WebGL2RenderingContext, vertices: number[] | Float32Array, mod
     gl.bindVertexArray(vao);
     gl.drawArrays(mode, 0, count);
   };
+  draw.vao = vao;
   draw.dispose = () => {
     gl.deleteVertexArray(vao);
     gl.deleteBuffer(buffer);
   };
+  return draw;
+}
+
+// Use the imported solid's existing vertex layout, file origin and GPU buffer.
+// As in Mesh.contact_surface, filter by geometric normals, not shading normals.
+function surfaceEdges(gl: WebGL2RenderingContext, vao: WebGLVertexArrayObject, data: Float32Array, road: boolean) {
+  const indices = new Uint32Array(data.length / 27 * 6);
+  let count = 0;
+  for (let i = 0; i < data.length; i += 27) {
+    const ax = data[i+9]-data[i], ay = data[i+10]-data[i+1], az = data[i+11]-data[i+2];
+    const bx = data[i+18]-data[i], by = data[i+19]-data[i+1], bz = data[i+20]-data[i+2];
+    const nx = ay*bz - az*by, ny = az*bx - ax*bz, nz = ax*by - ay*bx;
+    const length = Math.sqrt(nx*nx + ny*ny + nz*nz);
+    if (!length || (road && Math.abs(nz) < .5 * length)) continue;
+    const a = i / 9;
+    indices.set([a, a+1, a+1, a+2, a+2, a], count);
+    count += 6;
+  }
+  const buffer = gl.createBuffer();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, indices.subarray(0, count), gl.STATIC_DRAW);
+  const draw = () => {
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffer);
+    gl.drawElements(gl.LINES, count, gl.UNSIGNED_INT, 0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, null);
+  };
+  draw.vao = vao;
+  draw.dispose = () => gl.deleteBuffer(buffer);
   return draw;
 }
 
@@ -339,7 +370,7 @@ export function renderer(canvas: HTMLCanvasElement) {
   const isCylinder = location('cylinder'), isSphere = location('sphere');
   const isImported = location('imported');
   const lines = location('lines');
-  const geometry = new Map<Float32Array | Vec[], ReturnType<typeof mesh>>();
+  const geometry = new Map<Float32Array | Vec[] | BodyProxy, ReturnType<typeof mesh>>();
   gl.enable(gl.BLEND);
   gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -353,13 +384,15 @@ export function renderer(canvas: HTMLCanvasElement) {
     // Reuse buffers while only the pose changes. Release them when a mesh
     // disappears or is replaced and when the proxy overlay is turned off.
     const unused = new Set(geometry.keys());
-    const render = (data: Float32Array | Vec[]) => {
-      unused.delete(data);
-      let draw = geometry.get(data);
+    const render = (data: Float32Array | Vec[], proxy?: BodyProxy) => {
+      const key = proxy ?? data;
+      unused.delete(key);
+      let draw = geometry.get(key);
       if (!draw) {
-        draw = data instanceof Float32Array ? mesh(gl, data, gl.TRIANGLES)
-          : mesh(gl, data.flatMap(point => [...point, 1, 0.44, 0.03]), gl.POINTS);
-        geometry.set(data, draw);
+        if (!(data instanceof Float32Array)) draw = mesh(gl, data.flatMap(point => [...point, 1, 0.44, 0.03]), gl.POINTS);
+        else if (proxy) draw = surfaceEdges(gl, geometry.get(data)!.vao, data, proxy.contactShape === 1);
+        else draw = mesh(gl, data, gl.TRIANGLES);
+        geometry.set(key, draw);
       }
       draw();
     };
@@ -426,6 +459,7 @@ export function renderer(canvas: HTMLCanvasElement) {
       if (proxy.body === null) {
         // Draw a camera-sized portion of the infinite plane, aligned with its own frame.
         const { center, axes: basis } = proxy;
+        gl.uniform1i(isImported, 0);
         gl.uniformMatrix3fv(axes, false, basis.flat());
         gl.enable(gl.DEPTH_TEST);
         const spacing = 2 ** Math.round(Math.log2(view.distance / 7));
@@ -444,7 +478,8 @@ export function renderer(canvas: HTMLCanvasElement) {
         gl.disable(gl.DEPTH_TEST);
         place(body);
         if (body.shape === 'import') {
-          if (proxy.points?.length) render(proxy.points);
+          if (proxy.contactShape) render(body.vertices!, proxy);
+          else if (proxy.points?.length) render(proxy.points);
         } else outlines[body.shape]();
       }
     }
