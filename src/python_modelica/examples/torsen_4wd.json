@@ -63,8 +63,7 @@
         {"key": "Vehicle_v", "traces": [{"key": "Vehicle_v", "label": "車速", "color": 2, "dash": "solid", "marker": ""}]}
       ]},
       {"index": 4, "name": "スラスト力と差動制限", "layout": "stack", "x": "time", "selected": [
-        {"key": "Friction_fP", "traces": [{"key": "Friction_fP", "label": "クラッチに加わる力", "color": 2, "dash": "solid", "marker": ""}]},
-        {"key": "Helical_fP", "traces": [{"key": "Helical_fP", "label": "はすば歯車に加わる反力", "color": 3, "dash": "solid", "marker": ""}]},
+        {"key": "Helical_thrust", "traces": [{"key": "Helical_thrust", "label": "スラスト力", "color": 2, "dash": "solid", "marker": ""}]},
         {"key": "Friction_clutchTorque", "traces": [{"key": "Friction_clutchTorque", "label": "摩擦トルク", "color": 0, "dash": "solid", "marker": ""}]},
         {"key": "Friction_slip", "traces": [{"key": "Friction_slip", "label": "前輪側 − 後輪側", "color": 1, "dash": "solid", "marker": ""}]}
       ]}
