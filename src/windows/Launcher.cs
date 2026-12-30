@@ -49,12 +49,12 @@ internal static class Launcher
     [DataContract]
     private sealed class Package
     {
-        [DataMember(Name = "name")] public string Name;
-        [DataMember(Name = "url")] public string Url;
-        [DataMember(Name = "file")] public string FileName;
-        [DataMember(Name = "sha256")] public string Hash;
-        [DataMember(Name = "prefix")] public string Prefix;
-        [DataMember(Name = "files")] public Dictionary<string, string> Files;
+        [DataMember(Name = "name")] public string Name { get; set; }
+        [DataMember(Name = "url")] public string Url { get; set; }
+        [DataMember(Name = "file")] public string FileName { get; set; }
+        [DataMember(Name = "sha256")] public string Hash { get; set; }
+        [DataMember(Name = "prefix")] public string Prefix { get; set; }
+        [DataMember(Name = "files")] public Dictionary<string, string> Files { get; set; }
     }
 
     private static void Verify(Stream stream, string expected, string name)

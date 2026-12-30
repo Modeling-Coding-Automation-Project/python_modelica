@@ -32,10 +32,11 @@ def library_manifest():
         repo = f"external_libraries/{name}"
         revision = subprocess.check_output(
             ["git", "rev-parse", f"HEAD:{repo}"], cwd=ROOT, text=True).strip()
-        # Hash Git contents, independent of checkout line endings or GitHub's ZIP compression.
+        # Match GitHub's archive on Windows too. With text=auto, disabling
+        # autocrlf alone still leaves git archive using the platform's core.eol.
         data = subprocess.check_output([
-            "git", "-c", "core.autocrlf=false", "archive", "--format=zip", revision,
-            "LICENSE.txt", *folders,
+            "git", "-c", "core.autocrlf=false", "-c", "core.eol=lf",
+            "archive", "--format=zip", revision, "LICENSE.txt", *folders,
         ], cwd=ROOT / repo)
         with ZipFile(io.BytesIO(data)) as archive:
             files = {entry.filename: hashlib.sha256(archive.read(entry)).hexdigest()
