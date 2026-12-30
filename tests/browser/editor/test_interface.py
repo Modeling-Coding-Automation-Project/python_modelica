@@ -8,14 +8,19 @@ from tests.browser.editor.helpers import switch_language
 from tests.browser.helpers import choose_example, expect, file_command
 
 
-def test_editor_leaves_new_tab_shortcuts_to_browser(page):
+def test_editor_ctrl_t_opens_mechanism_and_preserves_browser_shortcuts(page, server):
     choose_example(page)
     # A synthetic event reaches the editor even when the browser reserves the key.
-    for modifier in ("ctrlKey", "metaKey"):
-        assert page.evaluate("""modifier => document.body.dispatchEvent(new KeyboardEvent(
-            'keydown', {key: 't', code: 'KeyT', [modifier]: true, bubbles: true, cancelable: true}
-        ))""", modifier)
-        expect(page.locator("#dialog")).not_to_be_visible()
+    for modifiers in ({"metaKey": True}, {"ctrlKey": True, "shiftKey": True}):
+        assert page.evaluate("""modifiers => document.body.dispatchEvent(new KeyboardEvent(
+            'keydown', {key: 't', code: 'KeyT', ...modifiers, bubbles: true, cancelable: true}
+        ))""", modifiers)
+
+    # Ctrl+T opens the mechanism viewer without asking to save the example.
+    with page.expect_popup() as mechanism:
+        page.keyboard.press("Control+t")
+    expect(mechanism.value).to_have_url(server[3])
+    expect(page.locator("#dialog")).not_to_be_visible()
     expect(page.locator("#status")).to_contain_text("未保存の変更")
     expect(page.locator("#run")).to_have_attribute("aria-keyshortcuts", "Control+Enter Meta+Enter")
 
