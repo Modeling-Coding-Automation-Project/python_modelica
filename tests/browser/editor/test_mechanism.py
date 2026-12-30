@@ -36,6 +36,48 @@ def test_mechanism_icon_buttons_have_localized_tooltips(page, server):
     assert all(en and en != ja for en, ja in zip(tooltips(), japanese, strict=True))
 
 
+def test_all_mechanism_draws_bind_the_same_vertex_layout(page):
+    # Exercise the first grid draw, built-in solids, an imported mesh and contact overlays.
+    result = page.evaluate("""async () => {
+        const {renderer} = await import('/static/build/mechanism-render.js');
+        const {Camera} = await import('/static/build/mechanism-scene.js');
+        const canvas = document.createElement('canvas');
+        const gl = canvas.getContext('webgl2', {antialias: true});
+        const vertices = new Float32Array([[0,0,0], [1,0,0], [0,1,0]].flatMap(
+            p => [...p, 0,0,1, 1,0,0]));
+        const result = {layouts: [], imported: false, zeroPadding: true};
+        const upload = gl.bufferData.bind(gl);
+        gl.bufferData = (target, data, usage) => {
+            if (data === vertices) result.imported = true;
+            else result.zeroPadding &&= data.every((v, i) => i % 9 < 6 || v === 0);
+            upload(target, data, usage);
+        };
+        const draw = gl.drawArrays.bind(gl);
+        gl.drawArrays = (mode, first, count) => {
+            result.layouts.push([0, 1, 2].map(i => [
+                gl.getVertexAttrib(i, gl.VERTEX_ATTRIB_ARRAY_ENABLED),
+                gl.getVertexAttrib(i, gl.VERTEX_ATTRIB_ARRAY_SIZE),
+                gl.getVertexAttrib(i, gl.VERTEX_ATTRIB_ARRAY_TYPE) === gl.FLOAT,
+                gl.getVertexAttrib(i, gl.VERTEX_ATTRIB_ARRAY_STRIDE),
+                gl.getVertexAttribOffset(i, gl.VERTEX_ATTRIB_ARRAY_POINTER),
+            ]));
+            draw(mode, first, count);
+        };
+        const axes = [[1,0,0], [0,1,0], [0,0,1]], center = [0,0,0];
+        const bodies = ['box', 'sphere', 'cylinder', 'import'].map(shape => ({
+            name: shape, shape, axes, center, position: center, size: [1,1,1], color: [255,0,0], vertices,
+        }));
+        const parts = {checked: new Set(bodies.map(b => b.name)), active: 'import'};
+        renderer(canvas)(new Camera(), bodies, parts, true,
+                         [{body: 0}, {body: 3, points: [center]}, {body: null, center, axes}]);
+        return {...result, error: gl.getError()};
+    }""")
+    assert result["error"] == 0
+    assert result["imported"] and result["zeroPadding"]
+    layout = [[True, 3, True, 36, offset] for offset in (0, 12, 24)]
+    assert result["layouts"] == [layout] * 10  # Grid, axes, selection mask, 4 bodies and 3 proxies.
+
+
 def test_outline_follows_only_the_active_body_and_preserves_visibility(page, server):
     store = ProjectStore(server[0])
     path = "outline"

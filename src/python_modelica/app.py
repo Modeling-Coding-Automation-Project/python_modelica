@@ -14,6 +14,7 @@ from urllib.parse import urlsplit
 from flask import Flask, g, render_template, request, send_file
 from werkzeug.serving import make_server
 
+from . import codegen
 from .editor import EditorBridge, create_editor_blueprint
 from .blocks.refrigerants import fluid_options
 from .blocks import gas_properties, isothermal_liquid_properties, thermal_liquid_properties
@@ -34,6 +35,13 @@ THEME_COOKIE = "pm_theme"
 
 
 def build_frontend():
+    if codegen.EMBEDDED:
+        # The EXE ships the compiled entry points without the TypeScript sources.
+        for name in ("app.js", "viewer.js", "mechanism.js"):
+            asset = HERE / "static/build" / name
+            if not asset.is_file():
+                raise FileNotFoundError(asset)
+        return
     compiler = shutil.which("tsc")
     if not compiler:
         raise RuntimeError(tr("app.typescript"))

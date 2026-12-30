@@ -22,4 +22,5 @@ appendix/
 # Generated Windows distribution and extracted runtime
 /bin/python_modelica.exe
 /bin/python_modelica.log
+/bin/python_modelica-debug-*.log
 /bin/_runtime/

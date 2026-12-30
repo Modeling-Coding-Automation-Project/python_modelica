@@ -52,25 +52,27 @@ def test_simulation_mode_round_trip(page, server, accelerator, label):
     assert json.loads(path.read_bytes())["settings"] == dict(settings, simulation_mode="normal")
 
 
-def test_cpp_library_warning_rechecks_without_reloading(page, tmp_path, monkeypatch):
+@pytest.mark.parametrize("embedded", [False, True], ids=["checkout", "packaged"])
+def test_cpp_library_warning_rechecks_without_reloading(page, tmp_path, monkeypatch, embedded):
     names = ("base_utility_cpp", "python_math_to_cpp", "python_numpy_to_cpp")
     for name in names:
         (tmp_path / name).mkdir()
     monkeypatch.setattr(cpp_build, "EXTERNAL_LIBRARIES", tmp_path)
+    monkeypatch.setattr(cpp_build, "EMBEDDED", embedded)
     mode = page.locator("[data-setting=simulation_mode]")
     warning = page.locator("#cpp-warning")
     expect(warning).to_be_hidden()
     mode.select_option("cpp")
-    expect(warning).to_contain_text("git submodule update --init")
+    expect(warning).to_contain_text("Windows 版の配布ファイルをもう一度展開" if embedded else "git submodule update --init")
     for name in names:
         expect(warning).to_contain_text(name)
     mode.select_option("numba")
     expect(warning).to_be_hidden()
     page.keyboard.press("Control+z")
     expect(mode).to_have_value("cpp")
-    expect(warning).to_contain_text("サブモジュール")
+    expect(warning).to_contain_text("ライブラリ" if embedded else "サブモジュール")
     switch_language(page, "en")
-    expect(warning).to_contain_text("submodules")
+    expect(warning).to_contain_text("Extract the Windows distribution again." if embedded else "submodules")
 
     for file in cpp_build._REQUIRED_FILES:
         (tmp_path / file).parent.mkdir(parents=True, exist_ok=True)

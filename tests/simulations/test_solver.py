@@ -27,7 +27,7 @@ def test_saved_runner_uses_its_own_project_and_latest_settings(tmp_path):
     runner = tmp_path / "lab/回路 A/run.py"
     # Run in isolation, outside both the project and repository directories.
     output = subprocess.check_output(
-        [sys.executable, "-I", "-B", runner], cwd=tmp_path, text=True, timeout=20)
+        [sys.executable, "-I", "-B", "-X", "utf8", runner], cwd=tmp_path, encoding="utf-8", timeout=20)
     assert "0.002 s" in output and "計算点数 3" in output
     assert "C1_v = 2.28" in output
     archive = runner.with_name("result.npz")

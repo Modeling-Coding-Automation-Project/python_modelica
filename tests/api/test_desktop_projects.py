@@ -9,8 +9,10 @@ import pytest
 from flask import Flask
 
 from src.python_modelica import codegen
+from src.python_modelica.desktop_debug import trace_requests
 from src.python_modelica.editor import EditorBridge
 from src.python_modelica.projects import DesktopProjectStore, ProjectStore, create_projects_blueprint
+from src.python_modelica.simulations.progress import RESULT_ENV
 from src.python_modelica.simulations.results import create_results_blueprint
 from src.python_modelica.simulations.solver import generate_simulator
 from tests import ROOT
@@ -20,6 +22,8 @@ EMPTY = circuit()
 
 
 def test_desktop_can_move_project_and_replace_source_checkout_paths(tmp_path, monkeypatch):
+    # Start with a checkout-generated project even when testing the packaged runtime.
+    monkeypatch.setattr(codegen, "EMBEDDED", False)
     diagram = series("R1")
     diagram["settings"] = {"time_step": 1e-5, "end_time": 5e-5, "solver": "rk4"}
     diagram["blocks"][0]["controller"] = {"write": ["v"]}
@@ -46,7 +50,7 @@ from src.python_modelica import codegen
 codegen.EMBEDDED = True
 runpy.run_path('run.py', run_name='__main__')
 """
-    subprocess.run([sys.executable, "-I", "-B", "-c", bootstrap, ROOT],
+    subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "-c", bootstrap, ROOT],
                    cwd=moved, check=True)
     with np.load(moved / "result.npz") as result:
         assert np.allclose(result["V1_v"], 10.0)
@@ -66,6 +70,48 @@ def pick(editor, mode):
     response = editor.post("/api/desktop/pick", json={"mode": mode})
     assert response.status_code == 200
     return response.json["path"]
+
+
+def test_desktop_request_log_uses_route_templates_only(caplog):
+    app = Flask(__name__)
+    app.add_url_rule("/api/<name>", "example", lambda name: ("", 204), methods=["POST"])
+    trace_requests(app, "mechanism")
+    with caplog.at_level("INFO", logger="python_modelica.desktop"):
+        response = app.test_client().post(
+            "/api/private-name?path=private-query", json={"project": "private-body"},
+            headers={"X-Modelica-Session": "private-token"})
+    assert response.status_code == 204
+    assert "Begin mechanism POST /api/<name>" in caplog.text
+    assert "End mechanism POST /api/<name> status=204" in caplog.text
+    assert "private-" not in caplog.text
+
+
+@pytest.mark.parametrize(("debug", "code"), [(False, 7), (True, 7), (True, 0)])
+def test_runner_diagnostics_only_log_stderr_on_debug_failure(tmp_path, caplog, debug, code):
+    folder = tmp_path / "demo"
+    ProjectStore(tmp_path).create("", folder.name, EMPTY)
+    store = DesktopProjectStore(lambda mode: folder, debug=debug)
+    editor, _ = clients(store)
+    path = pick(editor, "open")
+    (folder / "run.py").write_text(
+        "import faulthandler, os, sys\n"
+        "from pathlib import Path\n"
+        f"assert faulthandler.is_enabled() is {debug}\n"
+        f"assert sys.stdout.write_through is {debug}\n"
+        "print('controller stdout')\n"
+        "print('runner stderr', file=sys.stderr)\n"
+        f"Path(os.environ[{RESULT_ENV!r}]).touch()\n"
+        f"raise SystemExit({code})\n"
+    )
+    with caplog.at_level("INFO", logger="python_modelica.desktop"):
+        response = editor.post("/api/projects/run", json=store.load(path))
+    assert response.status_code == (422 if code else 200)
+    if code:
+        assert response.json["error"] == "runner stderr"
+    assert "controller stdout" not in caplog.text
+    assert ("runner stderr" in caplog.text) == (debug and bool(code))
+    assert ("run.py started pid=" in caplog.text) == debug
+    assert (f"returncode={code} (0x{code:08X})" in caplog.text) == debug
 
 
 def test_open_save_run_progress_and_view_only_registered_projects(tmp_path, monkeypatch):

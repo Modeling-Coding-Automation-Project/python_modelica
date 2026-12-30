@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -236,7 +237,8 @@ class ProjectStore:
         self.root.mkdir(parents=True, exist_ok=True)
         self._init_session()
 
-    def _init_session(self):
+    def _init_session(self, *, debug: bool = False):
+        self._runner_log = logging.getLogger("python_modelica.desktop") if debug else None
         self._lock = threading.RLock()
         self._running: dict[Path, _ActiveRun] = {}
 
@@ -432,12 +434,17 @@ class ProjectStore:
 
     def _execute(self, folder: Path, active: _ActiveRun) -> dict:
         staged = active.progress.path.with_name("output.npz")
+        log = self._runner_log
+        args = [sys.executable, "-I", "-B", "-X", "utf8"]
         with self._lock:
             if active.cancelled:
                 return {"cancelled": True}
+            if log:
+                args.extend(["-u", "-X", "faulthandler"])
+                log.info("Starting simulation runner %s", _RUNNER)
             # Older project scripts can import NumPy before setting a BLAS default.
             process = active.process = subprocess.Popen(
-                [sys.executable, "-I", "-B", "-X", "utf8", _RUNNER], cwd=folder,
+                [*args, _RUNNER], cwd=folder,
                 env={"OPENBLAS_NUM_THREADS": "1", **os.environ, PROGRESS_ENV: str(active.progress.path),
                      RESULT_ENV: str(staged), "PYTHON_MODELICA_LANG": language()},
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
@@ -446,11 +453,18 @@ class ProjectStore:
             )
         # The cancel endpoint must be able to acquire the lock while we wait.
         with process:
+            if log:
+                log.info("%s started pid=%d", _RUNNER, process.pid)
             stdout, stderr = process.communicate()
         with self._lock:
+            if log:
+                log.info("%s pid=%d returncode=%d (0x%08X) cancelled=%s", _RUNNER, process.pid,
+                         process.returncode, process.returncode & 0xFFFFFFFF, active.cancelled)
             if active.cancelled:
                 return {"cancelled": True}
             if process.returncode:
+                if log and stderr:
+                    log.error("%s pid=%d stderr:\n%s", _RUNNER, process.pid, stderr.rstrip())
                 message = stderr.strip() or stdout.strip()
                 raise SimulationError(message or tr("server.exitCode", code=process.returncode))
             if staged.is_symlink() or not staged.is_file():
@@ -466,8 +480,8 @@ class ProjectStore:
 class DesktopProjectStore(ProjectStore):
     """A native picker grants access to individual folders for one session."""
 
-    def __init__(self, pick_folder: Callable[[str], Path | None]):
-        self._init_session()
+    def __init__(self, pick_folder: Callable[[str], Path | None], *, debug: bool = False):
+        self._init_session(debug=debug)
         self._pick_folder = pick_folder
         self._parents: dict[str, Path] = {}
         self._projects: dict[str, Path] = {}

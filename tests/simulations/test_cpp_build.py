@@ -12,6 +12,7 @@ pybind11 = pytest.importorskip("pybind11")
 
 
 def test_missing_cpp_libraries_report_only_incomplete_submodules(tmp_path, monkeypatch):
+    monkeypatch.setattr(cpp_build, "EMBEDDED", False)
     monkeypatch.setattr(cpp_build, "EXTERNAL_LIBRARIES", tmp_path)
     for file in cpp_build._REQUIRED_FILES:
         (tmp_path / file).parent.mkdir(parents=True, exist_ok=True)
@@ -74,6 +75,7 @@ int read_coefficient() { return coefficient; }
 
 
 def test_signature_tracks_dependency_headers_and_flags(tmp_path, monkeypatch):
+    monkeypatch.setattr(cpp_build, "_TOOLCHAIN", None)
     monkeypatch.setattr(cpp_build, "_INCLUDES", (tmp_path,))
     header = tmp_path / "matrix.hpp"
     header.write_text("#define SIZE 4")

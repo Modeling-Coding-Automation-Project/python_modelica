@@ -24,7 +24,7 @@ from tests.support.models import load_model, solve
 def generate(tmp_path, diagram):
     project = tmp_path / "回路 A"
     model = load_model(tmp_path, diagram, project.name)
-    subprocess.run([sys.executable, "src/solve_sympy_physical.py", project],
+    subprocess.run([sys.executable, "-X", "utf8", "src/solve_sympy_physical.py", project],
                    cwd=ROOT, check=True, timeout=30)
 
     # Only the generated file moves. The shared src package stays importable.
@@ -149,7 +149,7 @@ sys.addaudithook(observe)
 runpy.run_path(sys.argv[1], run_name="__main__")
 """
     for script in ("run.py", "sympy_physical_simulator.py"):
-        result = subprocess.run([sys.executable, "-I", "-B", "-c", probe, script],
+        result = subprocess.run([sys.executable, "-I", "-B", "-X", "utf8", "-c", probe, script],
                                 cwd=folder, check=True, stdout=subprocess.PIPE)
         assert b"OpenBLAS=1" in result.stdout.splitlines()
 

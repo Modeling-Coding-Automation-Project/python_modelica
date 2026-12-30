@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Diagnostics.Eventing.Reader;
+using System.Globalization;
 using System.IO;
 using System.IO.Compression;
 using System.Reflection;
@@ -9,6 +12,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
+using System.Xml;
 using Microsoft.Win32;
 using Messages = System.Collections.Generic.Dictionary<string, System.Collections.Generic.Dictionary<string, string>>;
 
@@ -119,13 +123,137 @@ internal static class Launcher
         return runtime;
     }
 
-    private static int Run(string home, string runtime, bool smoke, StringBuilder log)
+    // Keep a short tail for the usual error dialog. In debug mode the launcher
+    // also persists both pipes as lines arrive, even if Python never shuts down.
+    private sealed class SessionLog
     {
+        public readonly StringBuilder Tail = new StringBuilder();
+        public string DebugPath { get; private set; }
+        private StreamWriter writer;
+
+        public void Open(string home)
+        {
+            int pid = Process.GetCurrentProcess().Id;
+            string name = String.Format(CultureInfo.InvariantCulture,
+                                        "python_modelica-debug-{0:yyyyMMdd-HHmmss-fff}-{1}.log", DateTime.Now, pid);
+            var file = new FileStream(Path.Combine(home, name), FileMode.CreateNew, FileAccess.Write, FileShare.Read);
+            writer = new StreamWriter(file, Encoding.UTF8) { AutoFlush = true };
+            DebugPath = file.Name;
+            Write("launcher", "pid=" + pid + " OS=" + Environment.OSVersion + " CLR=" + Environment.Version);
+        }
+
+        public void Write(string source, string line)
+        {
+            if (line == null) return;
+            lock (Tail)
+            {
+                Tail.AppendLine(line);
+                if (Tail.Length > 65536) Tail.Remove(0, Tail.Length - 65536);
+                if (writer == null) return;
+                try
+                {
+                    writer.WriteLine("{0:yyyy-MM-dd HH:mm:ss.fff zzz} [{1}] {2}", DateTime.Now, source, line);
+                }
+                catch (IOException error)
+                {
+                    // An asynchronous pipe callback must never bring down the launcher.
+                    Tail.AppendLine(error.Message);
+                    Close();
+                }
+            }
+        }
+
+        public void Close()
+        {
+            if (writer == null) return;
+            try { writer.Dispose(); }
+            catch (IOException error) { Tail.AppendLine(error.Message); }
+            writer = null;
+        }
+    }
+
+    private static readonly string[] CrashFields = {
+        "AppName", "AppVersion", "AppTimeStamp", "ModuleName", "ModuleVersion", "ModuleTimeStamp",
+        "ExceptionCode", "FaultingOffset", "ProcessId", "ProcessCreationTime", "AppPath", "ModulePath"
+    };
+
+    private static Dictionary<string, string> CrashDetails(string xml, string executable, int pid)
+    {
+        // The faulting PID is in EventData. System/Execution may identify the reporter.
+        var document = new XmlDocument { XmlResolver = null };
+        document.LoadXml(xml);
+        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        int index = 0;
+        foreach (XmlElement item in document.GetElementsByTagName("Data"))
+        {
+            // Older versions of Windows use unnamed fields in a fixed order.
+            string key = item.GetAttribute("Name");
+            if (key == "" && index < CrashFields.Length) key = CrashFields[index];
+            values[key] = item.InnerText;
+            index++;
+        }
+        string path, id;
+        if (!values.TryGetValue("AppPath", out path) ||
+            !String.Equals(path, executable, StringComparison.OrdinalIgnoreCase) ||
+            !values.TryGetValue("ProcessId", out id)) return null;
+        bool hex = id.StartsWith("0x", StringComparison.OrdinalIgnoreCase);
+        int found;
+        if (!Int32.TryParse(hex ? id.Substring(2) : id, hex ? NumberStyles.HexNumber : NumberStyles.Integer,
+                           CultureInfo.InvariantCulture, out found) || found != pid) return null;
+        return values;
+    }
+
+    private static bool ReadCrashEvent(string executable, int pid, DateTime started, SessionLog log)
+    {
+        const string filter = "*[System[Provider[@Name='Application Error'] and EventID=1000 " +
+                              "and TimeCreated[timediff(@SystemTime) <= 120000]]]";
+        var query = new EventLogQuery("Application", PathType.LogName, filter) { ReverseDirection = true };
+        using (var reader = new EventLogReader(query))
+        {
+            while (true)
+            {
+                using (var entry = reader.ReadEvent())
+                {
+                    if (entry == null) return false;
+                    if (entry.TimeCreated.HasValue && entry.TimeCreated.Value.ToUniversalTime() < started) continue;
+                    var values = CrashDetails(entry.ToXml(), executable, pid);
+                    if (values == null) continue;
+                    log.Write("windows", "Application Error 1000 at " + entry.TimeCreated);
+                    foreach (string key in CrashFields)
+                        if (values.ContainsKey(key)) log.Write("windows", key + "=" + values[key]);
+                    return true;
+                }
+            }
+        }
+    }
+
+    private static void RecordCrash(string executable, int pid, DateTime started, SessionLog log)
+    {
+        // Windows Error Reporting can publish the event shortly after process exit.
+        try
+        {
+            for (int i = 0; i < 5; i++)
+            {
+                if (i > 0) System.Threading.Thread.Sleep(400);
+                if (ReadCrashEvent(executable, pid, started, log)) return;
+            }
+            log.Write("windows", "No matching Application Error 1000 for pid=" + pid);
+        }
+        catch (Exception error)
+        {
+            log.Write("windows", "Cannot read Application Error 1000: " + error.Message);
+        }
+    }
+
+    private static int Run(string home, string runtime, bool smoke, SessionLog log)
+    {
+        bool debug = log.DebugPath != null;
         var start = new ProcessStartInfo
         {
             FileName = Path.Combine(runtime, "python.exe"),
             WorkingDirectory = home,
-            Arguments = "-I -B -X utf8 -m src.python_modelica.desktop" + (smoke ? " --smoke-test" : ""),
+            Arguments = "-I -B -X utf8" + (debug ? " -u -X faulthandler" : "") +
+                        " -m src.python_modelica.desktop" + (smoke ? " --smoke-test" : "") + (debug ? " --debug" : ""),
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
@@ -134,55 +262,74 @@ internal static class Launcher
             StandardErrorEncoding = Encoding.UTF8
         };
         start.EnvironmentVariables["PATH"] = runtime + ";" + start.EnvironmentVariables["PATH"];
+        if (debug)
+        {
+            log.Write("launcher", "Starting " + start.FileName + " " + start.Arguments);
+            start.EnvironmentVariables["QT_FORCE_STDERR_LOGGING"] = "1";
+            start.EnvironmentVariables["QT_LOGGING_RULES"] = "qt.webenginecontext.debug=true;js.info=true;js.debug=true;" +
+                start.EnvironmentVariables["QT_LOGGING_RULES"];
+        }
         using (var child = new Process())
         {
-            DataReceivedEventHandler record = delegate(object sender, DataReceivedEventArgs e)
-            {
-                if (e.Data == null) return;
-                lock (log)
-                {
-                    log.AppendLine(e.Data);
-                    if (log.Length > 65536) log.Remove(0, log.Length - 65536);
-                }
-            };
             child.StartInfo = start;
-            child.OutputDataReceived += record;
-            child.ErrorDataReceived += record;
+            child.OutputDataReceived += (sender, e) => log.Write("stdout", e.Data);
+            child.ErrorDataReceived += (sender, e) => log.Write("stderr", e.Data);
+            DateTime started = DateTime.UtcNow;
             child.Start();
+            if (debug) log.Write("launcher", "Python pid=" + child.Id);
             child.BeginOutputReadLine();
             child.BeginErrorReadLine();
             child.WaitForExit();
-            return child.ExitCode;
+            int code = child.ExitCode;
+            if (debug)
+            {
+                log.Write("launcher", String.Format("Python exit={0} (0x{0:X8}) elapsed={1}", code, DateTime.UtcNow - started));
+                if (code != 0) RecordCrash(start.FileName, child.Id, started, log);
+            }
+            return code;
         }
     }
 
     [STAThread]
     private static int Main(string[] args)
     {
-        bool smoke = args.Length == 1 && args[0] == "--smoke-test";
+        bool smoke = Array.IndexOf(args, "--smoke-test") >= 0;
+        bool debug = Array.IndexOf(args, "--debug") >= 0;
         string home = AppDomain.CurrentDomain.BaseDirectory;
-        var log = new StringBuilder();
+        var log = new SessionLog();
         int code = 1;
         try
         {
+            if (debug)
+            {
+                log.Open(home);
+                log.Write("launcher", "Preparing runtime");
+            }
             code = Run(home, PrepareRuntime(home, smoke), smoke, log);
             if (code == 0) return 0;
         }
         catch (Exception error)
         {
-            log.AppendLine(error.ToString());
+            log.Write("launcher", error.ToString());
+        }
+        finally
+        {
+            log.Close();
         }
 
         string message = String.Format(Text("error"), code);
         string path = Path.Combine(home, "python_modelica.log");
         try
         {
-            File.WriteAllText(path, DateTime.Now + " " + message + Environment.NewLine + log, Encoding.UTF8);
-            message += Environment.NewLine + Text("log") + Environment.NewLine + path;
+            string header = DateTime.Now + " " + message + Environment.NewLine;
+            if (log.DebugPath != null) header += log.DebugPath + Environment.NewLine;
+            File.WriteAllText(path, header + log.Tail, Encoding.UTF8);
+            message += Environment.NewLine + Text("log") + Environment.NewLine + (log.DebugPath ?? path);
         }
         catch (Exception error)
         {
-            message += Environment.NewLine + error.Message + Environment.NewLine + log;
+            message += Environment.NewLine + error.Message + Environment.NewLine + log.Tail;
+            if (log.DebugPath != null) message += Environment.NewLine + log.DebugPath;
         }
         if (!smoke)
             MessageBox.Show(message, "Python Modelica", MessageBoxButtons.OK, MessageBoxIcon.Error);

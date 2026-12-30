@@ -236,16 +236,27 @@ function program(gl: WebGL2RenderingContext) {
   return result;
 }
 
-function mesh(gl: WebGL2RenderingContext, vertices: number[] | Float32Array, mode: number, attributes = 2) {
+// Use the imported mesh layout even for the first grid draw to avoid a Windows
+// Qt WebEngine / ANGLE crash. Generated geometry leaves the material RGB at zero.
+function withMaterial(vertices: number[]) {
+  const data = new Float32Array(vertices.length / 6 * 9);
+  for (let i = 0, j = 0; i < vertices.length; i += 6, j += 9) {
+    for (let k = 0; k < 6; ++k) data[j + k] = vertices[i + k];
+  }
+  return data;
+}
+
+function mesh(gl: WebGL2RenderingContext, vertices: number[] | Float32Array, mode: number) {
   const vao = gl.createVertexArray();
   const buffer = gl.createBuffer();
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  const count = vertices.length / (3 * attributes);
-  gl.bufferData(gl.ARRAY_BUFFER, vertices instanceof Float32Array ? vertices : new Float32Array(vertices), gl.STATIC_DRAW);
-  for (let i = 0; i < attributes; i++) {
+  const data = vertices instanceof Float32Array ? vertices : withMaterial(vertices);
+  const count = data.length / 9;
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  for (let i = 0; i < 3; i++) {
     gl.enableVertexAttribArray(i);
-    gl.vertexAttribPointer(i, 3, gl.FLOAT, false, attributes * 12, i * 12);
+    gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 36, i * 12);
   }
   const draw = () => {
     gl.bindVertexArray(vao);
@@ -292,8 +303,18 @@ function selectionMask(gl: WebGL2RenderingContext) {
 }
 
 export function renderer(canvas: HTMLCanvasElement) {
+  const diagnostics = canvas.hasAttribute('data-diagnostics');
+  if (diagnostics) console.info('[mechanism] Creating WebGL2 context');
   const gl = canvas.getContext('webgl2', { antialias: true });
-  if (!gl) return;
+  if (!gl) {
+    if (diagnostics) console.warn('[mechanism] WebGL2 unavailable');
+    return;
+  }
+  if (diagnostics) {
+    const ext = gl.getExtension('WEBGL_debug_renderer_info');
+    console.info('[mechanism]', gl.getParameter(gl.VERSION),
+      gl.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+  }
   const shaders = program(gl);
   let dark = isDark();
   const objects = {
@@ -336,7 +357,7 @@ export function renderer(canvas: HTMLCanvasElement) {
       unused.delete(data);
       let draw = geometry.get(data);
       if (!draw) {
-        draw = data instanceof Float32Array ? mesh(gl, data, gl.TRIANGLES, 3)
+        draw = data instanceof Float32Array ? mesh(gl, data, gl.TRIANGLES)
           : mesh(gl, data.flatMap(point => [...point, 1, 0.44, 0.03]), gl.POINTS);
         geometry.set(data, draw);
       }

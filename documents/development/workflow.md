@@ -241,7 +241,9 @@ python -m playwright install --only-shell chromium
 python -m pytest -q -ra tests
 ```
 
-[GitHub Actions のテスト](../../.github/workflows/tests.yml) は `develop` ブランチへのプッシュ時に、Python テストを4ジョブ、ブラウザテストを6ジョブに分け、最大10ジョブを並列実行します。`pytest-split` が[実行時間の記録](../../.github/test-durations.json)を使ってテストを振り分けます。未記録のテストには、同じ種類のジョブで収集した記録済みテストの平均時間を使います。いずれかのジョブが失敗しても、ほかのジョブは最後まで実行します。
+`develop` ブランチへのプッシュ時には、[Linux のテスト](../../.github/workflows/tests.yml) と [Windows 配布版のテスト](windows.md#develop-の検証) が起動します。Windows では EXE をビルドし、起動を確認してからテストを実行します。
+
+それぞれ Python テストを4ジョブ、ブラウザテストを6ジョブに分けます。`pytest-split` が[実行時間の記録](../../.github/test-durations.json)を使ってテストを振り分けます。未記録のテストには、同じ種類のジョブで収集した記録済みテストの平均時間を使います。いずれかのテストジョブが失敗しても、ほかのテストジョブは最後まで実行します。
 
 - **Python 1～4** では、`tests/` から `tests/browser/` を除いたテストを対象に、`least_duration` で時間がかかるテストから順に合計時間が短いジョブへ割り当てます。各ジョブでは `pytest-xdist` の2ワーカーがファイル単位で分担し、OpenBLAS は各ワーカーで1スレッドに制限します。
 - **Browser 1～6** では、`tests/browser/` のテストを収集順に並べ、予想実行時間の合計を目安に6分割します。ブラウザテストの所要時間が未登録のときは、件数を基準に分割します。同じパッケージ内のテストをまとめることで、テスト用サーバーの起動回数を抑えます。

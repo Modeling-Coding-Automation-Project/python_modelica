@@ -129,7 +129,8 @@
       </section>
     </aside>
     <div id="stage">
-      <canvas id="viewport" tabindex="0" {{ attr('aria-label', 'mechanism.viewport') }}></canvas>
+      <canvas id="viewport" tabindex="0" {% if config.DESKTOP_DIAGNOSTICS %}data-diagnostics{% endif %}
+              {{ attr('aria-label', 'mechanism.viewport') }}></canvas>
       <canvas id="joint-markers" aria-hidden="true"></canvas>
       <canvas id="compass" width="208" height="208" aria-hidden="true"></canvas>
       <div id="instruments">

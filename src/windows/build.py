@@ -162,6 +162,7 @@ def main():
         translations = runtime / "src/python_modelica/locales/launcher.json"
         subprocess.run([
             compiler, "/nologo", "/codepage:65001", "/target:winexe", "/platform:x64", "/optimize+",
+            "/reference:System.Core.dll", "/reference:System.Xml.dll",
             "/reference:System.IO.Compression.dll", "/reference:System.IO.Compression.FileSystem.dll",
             "/reference:System.Runtime.Serialization.dll", f"/resource:{translations},launcher.json",
             "/reference:System.Windows.Forms.dll", f"/resource:{archive.name},{digest}",

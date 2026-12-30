@@ -42,9 +42,10 @@ def decode(path):
     return info, np.frombuffer(b"".join(frames), np.uint8).reshape(-1, height, width, 3)
 
 
-def highlight_center(frame):
-    # The selected body is on the right, away from the instruments.
-    red, green, blue = frame[:, frame.shape[1] // 2:].transpose(2, 0, 1)
+def highlight_center(frame, compass_left):
+    # Body2 stays between the midpoint and the compass. MJPEG can turn
+    # individual pixels around the blue Z label cyan.
+    red, green, blue = frame[:, frame.shape[1] // 2:compass_left].transpose(2, 0, 1)
     y, x = np.nonzero((red < 100) & (green > 150) & (blue > 190))
     assert len(y) > 100
     # Compression can change the number of cyan pixels on each edge.
@@ -111,11 +112,14 @@ def test_video_matches_live_selection_and_restores_follow_camera(page, server, c
     assert info["codec"] == codec and info["fps"] == 30
     assert len(frames) == 4  # ceil(0.25 seconds at 30 fps / 2)
     assert info["size"] == pytest.approx(stills[0].shape[1::-1], abs=1)
-    assert highlight_center(stills[0]) == pytest.approx(highlight_center(stills[-1]), abs=1)
-    assert other_body_height(stills[-1]) > other_body_height(stills[0]) + 20
     bounds = stage.bounding_box()
+    compass_left = round(page.locator("#compass").bounding_box()["x"] - bounds["x"])
+    first = highlight_center(stills[0], compass_left)
+    assert highlight_center(stills[-1], compass_left) == pytest.approx(first, abs=1)
+    assert other_body_height(stills[-1]) > other_body_height(stills[0]) + 20
     for actual, expected in zip((frames[0], frames[-1]), stills, strict=True):
-        assert highlight_center(actual) == pytest.approx(highlight_center(expected), abs=4)
+        center = highlight_center(expected, compass_left)
+        assert highlight_center(actual, compass_left) == pytest.approx(center, abs=4)
         assert other_body_height(actual) == pytest.approx(other_body_height(expected), abs=4)
         for selector in ("#nav-attitude", "#nav-direction"):
             dial = page.locator(selector).bounding_box()

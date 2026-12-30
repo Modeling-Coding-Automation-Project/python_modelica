@@ -1,0 +1,133 @@
+name: Windows EXE tests
+
+on:
+  push:
+    branches: 
+    - develop
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build and test the EXE
+    if: github.event.deleted != true
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          submodules: true
+      - uses: ./.github/actions/windows-build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-test-exe
+          path: bin/python_modelica.exe
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  python:
+    name: Windows Python ${{ matrix.group }}
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4]
+    steps:
+      # Only the test inputs come from Git. The EXE supplies src, the compiled
+      # frontend, the simulation libraries, Python and the native toolchain.
+      - &checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github
+            bin
+            documents
+            tests
+      - &download
+        uses: actions/download-artifact@v8
+        with:
+          name: windows-test-exe
+          path: ${{ runner.temp }}/pm
+      - &setup-python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.13.17'
+          architecture: x64
+          cache: pip
+          cache-dependency-path: .github/workflows/windows-tests.yml
+      - &prepare
+        name: Start the EXE and prepare its extracted runtime
+        shell: pwsh
+        env:
+          QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu
+        run: |
+          $desktop = Join-Path $env:RUNNER_TEMP 'pm'
+          $exe = Join-Path $desktop 'python_modelica.exe'
+          $process = Start-Process -FilePath $exe -ArgumentList '--debug', '--smoke-test' -WorkingDirectory $desktop -PassThru -Wait
+          if ($process.ExitCode -ne 0) {
+            Get-Content "$desktop/python_modelica*.log" -Encoding utf8 -ErrorAction SilentlyContinue
+            throw "EXE smoke test failed with exit code $($process.ExitCode)"
+          }
+          $dirs = @(Get-ChildItem -LiteralPath "$desktop/_runtime" -Directory)
+          if ($dirs.Count -ne 1) { throw 'Expected one runtime extracted by the EXE' }
+          $runtime = $dirs[0].FullName
+          Copy-Item tests, documents -Destination $runtime -Recurse
+          New-Item -ItemType Directory -Path "$runtime/bin" | Out-Null
+          Copy-Item bin/block_reference.py "$runtime/bin/"
+          Copy-Item .github/test-durations.json "$runtime/test-durations.json"
+
+          # Install test tools with the host pip. Keep the packaged modules
+          # first on the isolated interpreter's search path, including workers.
+          $tools = @('pytest', 'pytest-split==0.11.0', 'pytest-xdist==3.9.0')
+          if ($env:GITHUB_JOB -eq 'browser') { $tools += 'playwright' }
+          python -m pip install --target "$runtime/test-tools" @tools
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Add-Content -LiteralPath "$runtime/python313._pth" -Value 'test-tools' -Encoding ascii
+          Set-Location $runtime
+          .\python.exe -I -B -X utf8 -c "from src.python_modelica import codegen; assert codegen.EMBEDDED, codegen.__file__; print(codegen.__file__)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "TEST_RUNTIME=$runtime" >> $env:GITHUB_ENV
+
+      - name: Run non-browser tests in the packaged Python
+        env:
+          OPENBLAS_NUM_THREADS: '1'
+        shell: pwsh
+        # Pass UTF-8 mode explicitly to both isolated xdist workers.
+        run: |
+          Set-Location $env:TEST_RUNTIME
+          .\python.exe -I -B -X utf8 -m pytest -q -ra tests --ignore=tests/browser --rootdir=. `
+            --splits ${{ strategy.job-total }} --group ${{ matrix.group }} `
+            --splitting-algorithm least_duration --durations-path test-durations.json `
+            --tx '2*popen//python=./python.exe -B -X utf8' --dist=loadfile --no-loadscope-reorder --durations=10
+
+  browser:
+    name: Windows Browser ${{ matrix.group }}
+    needs: build
+    runs-on: windows-2022
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4, 5, 6]
+    steps:
+      - *checkout
+      - *download
+      - *setup-python
+      - *prepare
+      - name: Install Chromium and run browser tests against the packaged web apps
+        shell: pwsh
+        run: |
+          Set-Location $env:TEST_RUNTIME
+          .\python.exe -I -B -X utf8 -m playwright install --only-shell chromium
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\python.exe -I -B -X utf8 -m pytest -q -ra tests/browser --rootdir=. `
+            --splits ${{ strategy.job-total }} --group ${{ matrix.group }} `
+            --durations-path test-durations.json --durations=10

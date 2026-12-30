@@ -4,6 +4,18 @@
 
 ## GitHub Actions
 
+### develop の検証
+
+[Windows EXE tests](../../.github/workflows/windows-tests.yml) は `develop` へのプッシュごとに起動します。Actions から手動実行もできます。[Linux のテスト](../../.github/workflows/tests.yml) と並行して、次の順で Windows 版を検証します。
+
+1. 配布版と[共通の手順](../../.github/actions/windows-build/action.yml)で EXE を一度ビルドします。通常起動とデバッグ起動でエディター、シミュレーション、波形表示を検査し、同梱の C++ コンパイラーによるビルドと再利用も確認します。
+2. Python 4 ジョブとブラウザ 6 ジョブが同じ EXE を取得し、それぞれ独立した `windows-2022` 環境で起動します。ジョブ間で共有する `windows-test-exe` の保存期間は 1 日です。
+3. 各ジョブは EXE が展開した環境にテストと検証用データをコピーし、組み込みの `python.exe` で pytest を実行します。テストツールは専用フォルダに追加し、配布版のライブラリを優先して読み込みます。ブラウザテストでは同梱の JavaScript を Playwright の Chromium で検証します。
+
+起動テストでは Qt WebEngine の GPU アクセラレーションを無効にしています。実機の GPU やドライバーに依存する描画の確認は別途必要です。
+
+### 配布用ビルド
+
 [Windows application](../../.github/workflows/windows.yml) は GitHub Release の公開時と手動実行時に起動します。`windows-2022` ランナー上で TypeScript をコンパイルし、`bin/python_modelica.exe` を生成します。EXE だけを作業ツリー外にコピーし、起動と一連の操作を検証してから、次の構成を `python-modelica-windows-x64` という名前の成果物として公開します。
 
 ```text

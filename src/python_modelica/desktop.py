@@ -17,6 +17,7 @@ from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineUrlRequestInter
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from werkzeug.serving import make_server
 
+from . import desktop_debug
 from .app import HERE, THEME_COOKIE, create_app, create_mechanism_app, create_viewer_app
 from .editor import EditorBridge
 from .i18n import COOKIE, DEFAULT, LANGUAGES, tr, use_language
@@ -40,7 +41,7 @@ class LocalRequests(QWebEngineUrlRequestInterceptor):
 
 
 @contextmanager
-def serve(store, token):
+def serve(store, token, *, debug=False):
     """Bind private ports first so multiple desktop instances can coexist."""
     bridge = EditorBridge()
 
@@ -54,10 +55,13 @@ def serve(store, token):
             response.mimetype = "text/javascript"
         return response
 
-    def start(stack, app):
+    def start(stack, name, app):
         app.config["TRUSTED_HOSTS"] = ["127.0.0.1"]
         app.before_request(authorize)
         app.after_request(javascript_type)
+        if debug:
+            app.config["DESKTOP_DIAGNOSTICS"] = True
+            desktop_debug.trace_requests(app, name)
         server = stack.enter_context(make_server("127.0.0.1", 0, app, threaded=True))
         thread = Thread(target=server.serve_forever, args=(0.1,), daemon=True)
         thread.start()
@@ -66,16 +70,16 @@ def serve(store, token):
         return server.server_port
 
     with ExitStack() as stack:
-        viewer_port = start(stack, create_viewer_app(store, build=False, bridge=bridge))
-        mechanism_port = start(stack, create_mechanism_app(store, build=False, bridge=bridge))
-        editor_port = start(stack, create_app(store, viewer_port, mechanism_port=mechanism_port, bridge=bridge))
+        viewer_port = start(stack, "viewer", create_viewer_app(store, build=False, bridge=bridge))
+        mechanism_port = start(stack, "mechanism", create_mechanism_app(store, build=False, bridge=bridge))
+        editor_port = start(stack, "editor", create_app(store, viewer_port, mechanism_port=mechanism_port, bridge=bridge))
         yield editor_port, viewer_port, mechanism_port
 
 
 class Desktop(QMainWindow):
     folder_requested = Signal(str, str, object)
 
-    def __init__(self):
+    def __init__(self, *, debug=False):
         super().__init__()
         self.setWindowTitle("Python Modelica")
         self.resize(1440, 920)
@@ -87,6 +91,9 @@ class Desktop(QMainWindow):
         self.mechanism = QWebEngineView()
         self.mechanism.resize(1280, 800)
         self.mechanism.titleChanged.connect(self.mechanism.setWindowTitle)
+        if debug:
+            for name in ("editor", "viewer", "mechanism"):
+                desktop_debug.trace_view(getattr(self, name), name)
         self.editor.titleChanged.connect(self.setWindowTitle)
         self.editor.page().newWindowRequested.connect(self.open_viewer)
         self.folder_requested.connect(self.select_folder)
@@ -211,10 +218,13 @@ class Desktop(QMainWindow):
 
 def main():
     logging.getLogger("werkzeug").setLevel(logging.WARNING)
+    debug = "--debug" in sys.argv
+    if debug:
+        desktop_debug.start_logging()
     app = QApplication([sys.argv[0]])
     app.setApplicationName("Python Modelica")
     app.setWindowIcon(QIcon(str(HERE / "static" / "logo.jpeg")))
-    window = Desktop()
+    window = Desktop(debug=debug)
     with ExitStack() as stack:
         pick_folder = window.pick_folder
         if "--smoke-test" in sys.argv:
@@ -222,7 +232,8 @@ def main():
             check = stack.enter_context(SmokeTest(window))
             pick_folder = check.pick_folder
         token = token_hex(32)
-        ports = stack.enter_context(serve(DesktopProjectStore(pick_folder), token))
+        store = DesktopProjectStore(pick_folder, debug=debug)
+        ports = stack.enter_context(serve(store, token, debug=debug))
         window.start(*ports, token)
         return app.exec()
 
