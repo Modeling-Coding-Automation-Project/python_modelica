@@ -6,7 +6,9 @@ using System.Diagnostics.Eventing.Reader;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
+using System.Net;
 using System.Reflection;
+using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
 using System.Text;
@@ -44,24 +46,139 @@ internal static class Launcher
             throw new IOException(Text("link") + " " + path);
     }
 
-    private static void Extract(string cache, string runtime, string hash)
+    [DataContract]
+    private sealed class Package
+    {
+        [DataMember(Name = "name")] public string Name;
+        [DataMember(Name = "url")] public string Url;
+        [DataMember(Name = "file")] public string FileName;
+        [DataMember(Name = "sha256")] public string Hash;
+        [DataMember(Name = "prefix")] public string Prefix;
+        [DataMember(Name = "files")] public Dictionary<string, string> Files;
+    }
+
+    private static void Verify(Stream stream, string expected, string name)
+    {
+        using (SHA256 sha = SHA256.Create())
+        {
+            string actual = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
+            if (!String.Equals(actual, expected, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException(Text("checksum") + " " + name);
+        }
+    }
+
+    private static void Download(Package package, string path, Action<long, long> progress)
+    {
+        progress(0, 0);
+        Directory.CreateDirectory(Path.GetDirectoryName(path));
+        using (var client = new WebClient())
+        {
+            client.Headers[HttpRequestHeader.UserAgent] = "Python-Modelica-Setup";
+            using (Stream input = client.OpenRead(package.Url))
+            using (var output = new FileStream(path, FileMode.CreateNew, FileAccess.Write))
+            {
+                long size;
+                long.TryParse(client.ResponseHeaders[HttpResponseHeader.ContentLength], out size);
+                byte[] buffer = new byte[65536];
+                var clock = Stopwatch.StartNew();
+                int read;
+                while ((read = input.Read(buffer, 0, buffer.Length)) != 0)
+                {
+                    output.Write(buffer, 0, read);
+                    if (clock.ElapsedMilliseconds < 100) continue;
+                    progress(output.Position, size);
+                    clock.Restart();
+                }
+                progress(output.Position, size);
+            }
+        }
+    }
+
+    private static void VerifyPackage(Package package, string path, string tools)
+    {
+        if (package.Files == null)
+        {
+            using (var file = File.OpenRead(path)) Verify(file, package.Hash, package.Name);
+            return;
+        }
+        // GitHub can recompress archives. Verify and extract only the files
+        // named by the embedded Git manifest, ignoring all other entries.
+        using (var archive = ZipFile.OpenRead(path))
+        {
+            foreach (var pair in package.Files)
+            {
+                var entry = archive.GetEntry(package.Prefix + pair.Key);
+                if (entry == null) throw new InvalidDataException(package.Name + "/" + pair.Key);
+                using (var input = entry.Open()) Verify(input, pair.Value, entry.FullName);
+                string target = Path.Combine(tools, "external_libraries", package.Name, pair.Key);
+                Directory.CreateDirectory(Path.GetDirectoryName(target));
+                entry.ExtractToFile(target);
+            }
+        }
+    }
+
+    private sealed class Transfer
+    {
+        public string Name;
+        public int Total;
+        public long Received, Size;
+        public bool Verified;
+    }
+
+    private static void DownloadAll(ZipArchive archive, string stage, string tools, SessionLog log, BackgroundWorker worker)
+    {
+        var options = new DataContractJsonSerializerSettings { UseSimpleDictionaryFormat = true };
+        var serializer = new DataContractJsonSerializer(typeof(Package[]), options);
+        Package[] packages;
+        using (Stream metadata = archive.GetEntry("downloads.json").Open())
+            packages = (Package[])serializer.ReadObject(metadata);
+
+        int verified = 0;
+        foreach (Package package in packages)
+        {
+            string path = Path.Combine(stage, package.FileName);
+            log.Write("launcher", "Downloading " + package.Url);
+            Download(package, path, delegate(long received, long size)
+            {
+                if (worker != null) worker.ReportProgress(verified, new Transfer {
+                    Name = package.Name, Total = packages.Length, Received = received, Size = size
+                });
+            });
+            VerifyPackage(package, path, tools);
+            verified++;
+            log.Write("launcher", "Verified " + verified + "/" + packages.Length + " " + package.Name);
+            if (worker != null) worker.ReportProgress(verified, new Transfer {
+                Name = package.Name, Total = packages.Length, Verified = true
+            });
+        }
+    }
+
+    private static void Install(string cache, string runtime, string hash, SessionLog log, BackgroundWorker worker)
     {
         string stage = Path.Combine(cache, Guid.NewGuid().ToString("N"));
+        string tools = Path.Combine(stage, "tools");
+        Directory.CreateDirectory(stage);
         try
         {
             using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(hash))
-            using (SHA256 sha = SHA256.Create())
             {
-                string actual = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "");
-                if (!String.Equals(actual, hash, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidDataException(Text("checksum"));
+                Verify(stream, hash, "application.zip");
                 stream.Position = 0;
                 using (var archive = new ZipArchive(stream, ZipArchiveMode.Read))
-                    archive.ExtractToDirectory(stage);
+                {
+                    DownloadAll(archive, stage, tools, log, worker);
+                    ZipFile.ExtractToDirectory(Path.Combine(stage, "python.nupkg"), stage);
+                    File.Move(Path.Combine(tools, "LICENSE.txt"), Path.Combine(tools, "LICENSE-CPython.txt"));
+                    archive.ExtractToDirectory(tools);
+                }
             }
+            int code = RunPython(tools, tools, "-I -B -X utf8 -u bootstrap.py", log);
+            if (code != 0)
+                throw new InvalidOperationException(Text("installFailed") + " (" + code + ")");
             try
             {
-                Directory.Move(stage, runtime);
+                // Publish only a complete runtime. A failed first start can be retried.
+                Directory.Move(tools, runtime);
             }
             catch (IOException)
             {
@@ -75,22 +192,57 @@ internal static class Launcher
         }
     }
 
-    private static void ShowProgress(Action extract)
+    private static void ShowProgress(Action<BackgroundWorker> install)
     {
         Application.EnableVisualStyles();
         using (var window = new Form())
-        using (var worker = new BackgroundWorker())
+        using (var worker = new BackgroundWorker { WorkerReportsProgress = true })
         {
             window.Text = Text("install");
             window.StartPosition = FormStartPosition.CenterScreen;
             window.FormBorderStyle = FormBorderStyle.FixedDialog;
             window.ControlBox = false;
-            window.Width = 440;
-            window.Height = 94;
-            window.Padding = new Padding(16);
-            window.Controls.Add(new ProgressBar { Dock = DockStyle.Fill, Style = ProgressBarStyle.Marquee });
+            window.Width = 540;
+            window.Height = 410;
+            window.Padding = new Padding(18);
+            var current = new Label { Dock = DockStyle.Top, Height = 26, AutoEllipsis = true };
+            var meter = new ProgressBar { Dock = DockStyle.Top, Height = 16, Style = ProgressBarStyle.Marquee };
+            var count = new Label { Dock = DockStyle.Top, Height = 42, Padding = new Padding(0, 14, 0, 0) };
+            var completed = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false };
+            window.Controls.Add(completed);
+            window.Controls.Add(count);
+            window.Controls.Add(meter);
+            window.Controls.Add(current);
+            window.Controls.Add(new Label { Dock = DockStyle.Top, Height = 48, Text = Text("downloading") });
+
+            string downloading = Text("current"), checkedCount = Text("verified");
             Exception failure = null;
-            worker.DoWork += delegate { extract(); };
+            worker.DoWork += delegate { install(worker); };
+            worker.ProgressChanged += delegate(object sender, ProgressChangedEventArgs e)
+            {
+                var item = (Transfer)e.UserState;
+                int done = e.ProgressPercentage;
+                count.Text = String.Format(checkedCount, done, item.Total);
+                if (item.Verified)
+                {
+                    completed.SelectedIndex = completed.Items.Add(item.Name);
+                    if (done == item.Total)
+                    {
+                        current.Text = Text("configuring");
+                        meter.Style = ProgressBarStyle.Marquee;
+                    }
+                    return;
+                }
+                string volume = String.Format("{0:N1}", item.Received / 1e6);
+                if (item.Size > 0)
+                {
+                    volume += String.Format(" / {0:N1}", item.Size / 1e6);
+                    meter.Style = ProgressBarStyle.Continuous;
+                    meter.Value = (int)Math.Min(100, item.Received * 100 / item.Size);
+                }
+                else meter.Style = ProgressBarStyle.Marquee;
+                current.Text = String.Format(downloading, item.Name, volume);
+            };
             worker.RunWorkerCompleted += delegate(object sender, RunWorkerCompletedEventArgs e)
             {
                 failure = e.Error;
@@ -102,7 +254,7 @@ internal static class Launcher
         }
     }
 
-    private static string PrepareRuntime(string home, bool smoke)
+    private static string PrepareRuntime(string home, bool smoke, SessionLog log)
     {
         Assembly assembly = Assembly.GetExecutingAssembly();
         string hash = Array.Find(assembly.GetManifestResourceNames(),
@@ -116,9 +268,10 @@ internal static class Launcher
         string runtime = Path.Combine(cache, hash.Substring(0, 24));
         if (!Directory.Exists(runtime))
         {
-            if (smoke) Extract(cache, runtime, hash);
-            else ShowProgress(delegate { Extract(cache, runtime, hash); });
+            if (smoke) Install(cache, runtime, hash, log, null);
+            else ShowProgress(worker => Install(cache, runtime, hash, log, worker));
         }
+        else log.Write("launcher", "Reusing runtime " + runtime);
         CheckDirectory(runtime);
         return runtime;
     }
@@ -245,15 +398,14 @@ internal static class Launcher
         }
     }
 
-    private static int Run(string home, string runtime, bool smoke, SessionLog log)
+    private static int RunPython(string home, string runtime, string arguments, SessionLog log)
     {
         bool debug = log.DebugPath != null;
         var start = new ProcessStartInfo
         {
             FileName = Path.Combine(runtime, "python.exe"),
             WorkingDirectory = home,
-            Arguments = "-I -B -X utf8" + (debug ? " -u -X faulthandler" : "") +
-                        " -m src.python_modelica.desktop" + (smoke ? " --smoke-test" : "") + (debug ? " --debug" : ""),
+            Arguments = arguments,
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
@@ -297,6 +449,7 @@ internal static class Launcher
         bool debug = Array.IndexOf(args, "--debug") >= 0;
         string home = AppDomain.CurrentDomain.BaseDirectory;
         var log = new SessionLog();
+        bool ready = false;
         int code = 1;
         try
         {
@@ -305,7 +458,11 @@ internal static class Launcher
                 log.Open(home);
                 log.Write("launcher", "Preparing runtime");
             }
-            code = Run(home, PrepareRuntime(home, smoke), smoke, log);
+            string runtime = PrepareRuntime(home, smoke, log);
+            ready = true;
+            string arguments = "-I -B -X utf8" + (debug ? " -u -X faulthandler" : "") +
+                               " -m src.python_modelica.desktop" + (smoke ? " --smoke-test" : "") + (debug ? " --debug" : "");
+            code = RunPython(home, runtime, arguments, log);
             if (code == 0) return 0;
         }
         catch (Exception error)
@@ -317,7 +474,7 @@ internal static class Launcher
             log.Close();
         }
 
-        string message = String.Format(Text("error"), code);
+        string message = ready ? String.Format(Text("error"), code) : Text("installFailed");
         string path = Path.Combine(home, "python_modelica.log");
         try
         {

@@ -1,5 +1,5 @@
 name: Build and smoke-test the Windows application
-description: Build the standalone EXE and verify its desktop and C++ runtime.
+description: Build the application-only EXE, verify first-use downloads and reuse the installed runtime.
 runs:
   using: composite
   steps:
@@ -7,8 +7,6 @@ runs:
       with:
         python-version: '3.13.17'
         architecture: x64
-        cache: pip
-        cache-dependency-path: src/windows/requirements.txt
     - uses: actions/setup-node@v7
       with:
         node-version: '24'
@@ -18,11 +16,38 @@ runs:
       shell: pwsh
       run: npx --yes --package typescript@5.9.3 tsc --project src/python_modelica
 
-    - name: Build standalone executable
+    - name: Build the application launcher without external runtimes
       shell: pwsh
       run: python src/windows/build.py
 
-    - name: Test the packaged editor, simulation and graph
+    - name: Verify the resources in the actual distribution EXE
+      shell: pwsh
+      run: |
+        $assembly = [Reflection.Assembly]::Load([IO.File]::ReadAllBytes((Resolve-Path bin/python_modelica.exe)))
+        $resources = $assembly.GetManifestResourceNames()
+        $payload = @($resources | Where-Object { $_ -match '^[a-f0-9]{64}$' })
+        if ($resources.Count -ne 2 -or $resources -notcontains 'launcher.json' -or $payload.Count -ne 1) {
+          throw "Unexpected EXE resources: $resources"
+        }
+        $stream = $assembly.GetManifestResourceStream($payload[0])
+        $zip = [IO.Compression.ZipArchive]::new($stream)
+        try {
+          $files = $zip.Entries.FullName
+          foreach ($name in 'LICENSE.txt', 'downloads.json', 'requirements.txt', 'bootstrap.py', 'src/python_modelica/desktop.py', 'src/python_modelica/static/build/app.js') {
+            if ($files -notcontains $name) { throw "Missing application file: $name" }
+          }
+          foreach ($name in $files) {
+            if ($name -notmatch '^(src/|LICENSE\.txt$|downloads\.json$|requirements\.txt$|bootstrap\.py$)' -or
+                $name -match '\.(exe|dll|pyd|lib|so|whl|nupkg|zip|7z|msi)$') {
+              throw "Unexpected external payload: $name"
+            }
+          }
+        } finally {
+          $zip.Dispose()
+          $stream.Dispose()
+        }
+
+    - name: Download verified dependencies on first launch and reuse them on restart
       shell: pwsh
       run: |
         $desktop = Join-Path $env:RUNNER_TEMP '動作確認 Windows'
@@ -45,7 +70,7 @@ runs:
           throw "Desktop debug test failed with exit code $($process.ExitCode), $($logs.Count) logs"
         }
         $text = Get-Content -LiteralPath $logs[0].FullName -Raw -Encoding utf8
-        foreach ($marker in 'faulthandler=True', 'Qt WebEngine', 'run.py started pid=', 'viewer load finished ok=True', 'Python exit=0 (0x00000000)') {
+        foreach ($marker in 'Reusing runtime', 'faulthandler=True', 'Qt WebEngine', 'run.py started pid=', 'viewer load finished ok=True', 'Python exit=0 (0x00000000)') {
           if (-not $text.Contains($marker)) { throw "Missing desktop log entry: $marker" }
         }
 

@@ -1,143 +1,121 @@
+"""Build the Windows launcher with just the project and its installation instructions."""
+
 import hashlib
 import io
+import json
 import os
 from pathlib import Path
-import shutil
+import re
 import subprocess
 import sys
 import sysconfig
-from tempfile import TemporaryDirectory, TemporaryFile
+from tempfile import TemporaryDirectory
 from urllib.request import urlopen
-from zipfile import ZIP_DEFLATED, ZipFile
+from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 PYTHON = "3.13.17"
-EMBED_SHA256 = "9e35319bffedab8b36ad44d8f377cb4f1733bcec257a0b6d04d94f01486ddb38"
+PYTHON_SHA256 = "dce409744b088f94c6e37ba41f8100c384c27e029e843237364c602d30d475e5"
 LLVM_MINGW = "20261215"
 LLVM_SHA256 = "3a8a99a53ba23f48e8f9c41214e3170a97aeb1b0b7d9dd2eb4e2c514669a2797"
 
 
-def embed_python(runtime: Path):
-    url = f"https://www.python.org/ftp/python/{PYTHON}/python-{PYTHON}-embed-amd64.zip"
-    with urlopen(url, timeout=90) as response:
-        package = response.read()
-    if hashlib.sha256(package).hexdigest() != EMBED_SHA256:
-        raise ValueError(f"SHA-256 mismatch for {url}")
-    with ZipFile(io.BytesIO(package)) as archive:
-        archive.extractall(runtime)
-    (runtime / "LICENSE.txt").rename(runtime / "LICENSE-CPython.txt")
-    (runtime / "python313._pth").write_text("python313.zip\n.\npackages\n", encoding="ascii")
-
-
-def install_packages(runtime: Path):
-    packages = runtime / "packages"
-    subprocess.run([
-        sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
-        "--only-binary=:all:", "--platform", "win_amd64", "--implementation", "cp",
-        "--python-version", PYTHON, "--abi", "cp313", "--no-compile",
-        "--target", packages, "-r", HERE / "requirements.txt",
-    ], check=True)
-    for scripts in (packages / "Scripts", packages / "bin"):
-        if scripts.is_dir():
-            shutil.rmtree(scripts)
-    if not any((packages / "PySide6").rglob("QtWebEngineProcess.exe")):
-        raise FileNotFoundError("QtWebEngineProcess.exe")
-    if not any((packages / "imageio_ffmpeg/binaries").glob("ffmpeg*.exe")):
-        raise FileNotFoundError("FFmpeg for video export")
-    if not (packages / "plotly/package_data/plotly.min.js").is_file():
-        raise FileNotFoundError("plotly.min.js")
-
-
-def install_msvc(runtime: Path):
-    for name in ("msvcp140", "msvcp140_1", "msvcp140_2", "msvcp140_codecvt_ids",
-                 "vcruntime140", "vcruntime140_1", "concrt140"):
-        filename = name + ".dll"
-        shutil.copyfile(runtime / "packages/PySide6" / filename, runtime / filename)
-
-
-def copy_cpp_support(runtime: Path):
-    # The embeddable distribution omits the development files needed by
-    # pybind11. The build interpreter has the same version and architecture.
-    shutil.copytree(sysconfig.get_path("include"), runtime / "include")
-    (runtime / "libs").mkdir()
-    shutil.copyfile(Path(sys.base_prefix) / "libs/python313.lib", runtime / "libs/python313.lib")
-
+def library_manifest():
+    """Pin the selected headers, generator and licenses to the project's Git links."""
     for name, folders in (
         ("base_utility_cpp", ("base_utility",)),
         ("python_math_to_cpp", ("base_math", "python_math")),
         ("python_numpy_to_cpp", ("base_matrix", "python_numpy")),
     ):
-        source = ROOT / "external_libraries" / name
-        target = runtime / "external_libraries" / name
-        target.mkdir(parents=True)
-        shutil.copyfile(source / "LICENSE.txt", target / "LICENSE.txt")
-        for folder in folders:
-            # python_numpy also provides numpy_deploy.py for matrix generation.
-            shutil.copytree(source / folder, target / folder,
-                            ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+        repo = f"external_libraries/{name}"
+        revision = subprocess.check_output(
+            ["git", "rev-parse", f"HEAD:{repo}"], cwd=ROOT, text=True).strip()
+        # Hash Git contents, independent of checkout line endings or GitHub's ZIP compression.
+        data = subprocess.check_output([
+            "git", "-c", "core.autocrlf=false", "archive", "--format=zip", revision,
+            "LICENSE.txt", *folders,
+        ], cwd=ROOT / repo)
+        with ZipFile(io.BytesIO(data)) as archive:
+            files = {entry.filename: hashlib.sha256(archive.read(entry)).hexdigest()
+                     for entry in archive.infolist() if not entry.is_dir()}
+        yield {
+            "name": name,
+            "url": f"https://codeload.github.com/Modeling-Coding-Automation-Project/{name}/zip/{revision}",
+            "file": f"{name}.zip",
+            "prefix": f"{name}-{revision}/",
+            "files": files,
+        }
 
 
-def install_compiler(runtime: Path):
-    """Ship just the x64 C++ compiler, linker, headers, runtime and notices."""
-    package = f"llvm-mingw-{LLVM_MINGW}-ucrt-x86_64"
-    url = f"https://github.com/mstorsjo/llvm-mingw/releases/download/{LLVM_MINGW}/{package}.zip"
-    with TemporaryFile() as download:
-        with urlopen(url, timeout=180) as response:
-            shutil.copyfileobj(response, download)
-        download.seek(0)
-        if hashlib.file_digest(download, "sha256").hexdigest() != LLVM_SHA256:
-            raise ValueError(f"SHA-256 mismatch for {url}")
-        with ZipFile(download) as archive:
-            extract_compiler(archive, package + "/", runtime / "llvm-mingw")
-
-
-def extract_compiler(archive: ZipFile, prefix: str, target: Path):
-    # Use the actual Clang driver as clang++.exe, without the multi-target
-    # wrapper, debugger, bundled Python or tools for other architectures.
-    files = {
-        "LICENSE.TXT", "bin/clang-23.exe", "bin/ld.lld.exe", "bin/libLLVM-23.dll",
-        "bin/libclang-cpp.dll", "bin/libc++.dll", "bin/libunwind.dll",
-        "lib/clang/23/lib/windows/libclang_rt.builtins-x86_64.a",
-    }
-    files.update("x86_64-w64-mingw32/lib/" + name for name in (
-        "crtbegin.o", "crtend.o", "dllcrt2.o", "libc++.a", "libc++abi.a", "libunwind.a",
-        "libmingw32.a", "libmingwex.a", "libmoldname.a", "libmsvcrt.a",
-        "libadvapi32.a", "libshell32.a", "libuser32.a", "libkernel32.a",
-    ))
-    directories = ("include/", "lib/clang/23/include/", "x86_64-w64-mingw32/share/mingw32/")
-    for entry in archive.infolist():
-        name = entry.filename.removeprefix(prefix)
-        if entry.is_dir() or not (name in files or name.startswith(directories)):
+def wheel_download(pin: str):
+    """Look up only the URL of the wheel whose digest is pinned in Git."""
+    match = re.fullmatch(r"([\w.-]+)==([\w.]+)\s+--hash=sha256:([0-9a-f]{64})", pin)
+    if not match:
+        raise ValueError(f"Expected a pinned, hashed Windows requirement: {pin}")
+    name, version, digest = match.groups()
+    with urlopen(f"https://pypi.org/pypi/{name}/{version}/json", timeout=60) as response:
+        files = json.load(response)["urls"]
+    for item in files:
+        if item["packagetype"] != "bdist_wheel" or item["digests"]["sha256"] != digest:
             continue
-        path = target / ("bin/clang++.exe" if name == "bin/clang-23.exe" else name)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with archive.open(entry) as source, path.open("wb") as output:
-            shutil.copyfileobj(source, output)
-        files.discard(name)
-    if files:
-        raise FileNotFoundError(f"Missing LLVM-MinGW files: {sorted(files)}")
-    (target / "version.txt").write_text(LLVM_SHA256, encoding="ascii")
+        url, filename = item["url"], item["filename"]
+        if not (url.startswith("https://files.pythonhosted.org/") and url.endswith("/" + filename)
+                and re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.+-]*\.whl", filename)):
+            raise ValueError(f"Invalid PyPI wheel URL or filename for {name}")
+        return {"name": f"{name} {version}", "url": url, "file": f"wheels/{filename}", "sha256": digest}
+    raise ValueError(f"No matching PyPI wheel for {name} {version} with SHA-256 {digest}")
 
 
-def copy_sources(runtime: Path):
-    app = ROOT / "src/python_modelica"
-    for source in (app / "frontend").glob("*.ts"):
-        if not (app / "static/build" / source.with_suffix(".js").name).is_file():
-            raise FileNotFoundError("Run tsc --project src/python_modelica before packaging.")
-    target = runtime / "src/python_modelica"
-    shutil.copytree(app, target, ignore=shutil.ignore_patterns("frontend", "tsconfig.json", "__pycache__", "*.pyc"))
-    for path in (ROOT / "src").glob("*.py"):
-        shutil.copyfile(path, runtime / "src" / path.name)
-    shutil.copyfile(ROOT / "LICENSE.txt", runtime / "LICENSE.txt")
+def downloads(requirements: str):
+    return [
+        {
+            "name": f"CPython {PYTHON}",
+            "url": f"https://api.nuget.org/v3-flatcontainer/python/{PYTHON}/python.{PYTHON}.nupkg",
+            "file": "python.nupkg",
+            "sha256": PYTHON_SHA256,
+        },
+        *library_manifest(),
+        {
+            "name": f"LLVM-MinGW {LLVM_MINGW}",
+            "url": (f"https://github.com/mstorsjo/llvm-mingw/releases/download/{LLVM_MINGW}/"
+                    f"llvm-mingw-{LLVM_MINGW}-ucrt-x86_64.zip"),
+            "file": "llvm.zip",
+            "prefix": f"llvm-mingw-{LLVM_MINGW}-ucrt-x86_64/",
+            "sha256": LLVM_SHA256,
+        },
+        *(wheel_download(line) for line in requirements.splitlines() if line.strip()),
+    ]
 
 
-def make_archive(runtime: Path, archive: Path) -> str:
-    with ZipFile(archive, "w", compression=ZIP_DEFLATED, compresslevel=6) as payload:
-        for file in sorted(runtime.rglob("*")):
-            if file.is_file():
-                payload.write(file, file.relative_to(runtime).as_posix())
+def application_files():
+    # Never pick up a local environment, an old build or extra files in static/build.
+    tracked = subprocess.check_output([
+        "git", "ls-files", "-z", "--", "LICENSE.txt", "src/python_modelica", ":(glob)src/*.py",
+    ], cwd=ROOT)
+    for name in tracked.decode("utf-8").split("\0"):
+        if not name or name == "src/python_modelica/tsconfig.json":
+            continue
+        if name.startswith("src/python_modelica/frontend/"):
+            name = name.replace("/frontend/", "/static/build/", 1).removesuffix(".ts") + ".js"
+            if not (ROOT / name).is_file():
+                raise FileNotFoundError("Run tsc --project src/python_modelica before packaging.")
+        yield name, ROOT / name
+
+
+def make_archive(archive: Path) -> str:
+    # Stable timestamps keep the runtime cache reusable across identical builds.
+    with ZipFile(archive, "w") as payload:
+        def add(name, data):
+            payload.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED, compresslevel=6)
+
+        for name, file in application_files():
+            add(name, file.read_bytes())
+        add("bootstrap.py", (HERE / "bootstrap.py").read_bytes())
+        requirements = (HERE / "requirements.txt").read_text(encoding="ascii")
+        add("requirements.txt", requirements)
+        add("downloads.json", json.dumps(downloads(requirements), sort_keys=True))
     with archive.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").hexdigest()
 
@@ -150,16 +128,9 @@ def main():
     output.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as temporary:
         stage = Path(temporary)
-        runtime = stage / "runtime"
-        embed_python(runtime)
-        copy_sources(runtime)
-        copy_cpp_support(runtime)
-        install_compiler(runtime)
-        install_packages(runtime)
-        install_msvc(runtime)
-        archive = stage / "runtime.zip"
-        digest = make_archive(runtime, archive)
-        translations = runtime / "src/python_modelica/locales/launcher.json"
+        archive = stage / "application.zip"
+        digest = make_archive(archive)
+        translations = ROOT / "src/python_modelica/locales/launcher.json"
         subprocess.run([
             compiler, "/nologo", "/codepage:65001", "/target:winexe", "/platform:x64", "/optimize+",
             "/reference:System.Core.dll", "/reference:System.Xml.dll",

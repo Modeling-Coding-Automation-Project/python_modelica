@@ -47,4 +47,4 @@
 ## 開発
 
 - [開発とテスト](development/workflow.md) — ソースコードの構成、TypeScript のビルド、Python とブラウザのテスト
-- [Windows アプリのビルド](development/windows.md) — GitHub Actions、ローカルビルド、同梱する実行環境、動作検証
+- [Windows アプリのビルド](development/windows.md) — GitHub Actions、ローカルビルド、初回起動時の実行環境の取得、動作検証
