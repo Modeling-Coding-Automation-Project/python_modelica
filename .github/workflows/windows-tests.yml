@@ -2,7 +2,9 @@ name: Windows EXE tests
 
 on:
   push:
-    branches: [develop]
+    branches: 
+    - develop
+    - feature/*
 
   workflow_dispatch:
 
