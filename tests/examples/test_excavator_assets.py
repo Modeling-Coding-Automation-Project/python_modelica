@@ -3,9 +3,28 @@
 from collections import Counter
 from pathlib import Path
 
+import numpy as np
+
 from src.python_modelica import ProjectStore, meshes
 from src.python_modelica.app import _load_example, create_mechanism_app
+from src.python_modelica.blocks.electrical import physical_blocks
 from tests import ROOT
+
+
+def test_bucket_rod_stays_inside_barrel_at_full_extension():
+    blocks = {b["name"]: b for b in physical_blocks(_load_example("excavator"))}
+    slide = blocks["Bucket.Drive.Slide"]["parameters"]
+    axis = np.array([slide["n" + a] for a in "xyz"])
+    closed = blocks["Bucket.Drive.ClosedLength"]["parameters"]
+    stroke = blocks["Bucket.Drive.Cylinder"]["parameters"]["strokeLength"]
+    separation = np.linalg.norm([closed["offset_" + a] for a in "xyz"]) + stroke
+
+    # Both meshes are expressed relative to their respective mounting pins.
+    def extent(part):
+        path = ROOT / "src/python_modelica/examples" / blocks[part]["mesh"]
+        return meshes.load_mesh(path).positions @ axis
+
+    assert extent("Bucket.Bucket_Cylinder").max() - extent("Bucket.Bucket_Rod").min() > separation
 
 
 def test_excavator_copies_all_parts_and_reuses_decoded_geometry(tmp_path, monkeypatch):
