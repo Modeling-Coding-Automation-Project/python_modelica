@@ -102,6 +102,8 @@
   "server.chooseFolder": {"ja": "フォルダを指定してください。", "en": "Select a folder."},
   "server.chooseSource": {"ja": "保存元のプロジェクトを指定してください。", "en": "Select the source project."},
   "server.alreadyRunning": {"ja": "このプロジェクトはシミュレーション実行中です。", "en": "A simulation is already running for this project."},
+  "server.deleteRunning": {"ja": "このフォルダ内でコンパイルまたはシミュレーションを実行中です。終了後に削除してください。", "en": "A compilation or simulation is in progress in this folder. Wait for it to finish before deleting the project."},
+  "server.trashFailed": {"ja": "プロジェクトをゴミ箱に移動できませんでした。ファイルの使用状況とゴミ箱の設定を確認してください。", "en": "Could not move the project to the Recycle Bin. Check for open files and review the Recycle Bin settings."},
   "server.revisionConflict": {"ja": "他の操作で変更されています。プロジェクトを開き直してください。", "en": "The project has changed since you opened it. Reopen the project."},
   "server.chooseRunProject": {"ja": "実行するプロジェクトを指定してください。", "en": "Select a project to run."},
   "server.scriptMissing": {"ja": "{name} が見つかりません。プロジェクトを保存し直してください。", "en": "Could not find {name}. Save the project again."},

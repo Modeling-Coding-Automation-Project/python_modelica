@@ -3,6 +3,7 @@
 from pathlib import Path
 import subprocess
 import sys
+from unittest.mock import Mock
 
 import numpy as np
 import pytest
@@ -188,6 +189,63 @@ def test_parent_and_project_permissions_are_separate_for_create_and_save_as(tmp_
     np.savez(tmp_path / "parent/copy/result.npz", time=[0])
     info, = viewer.get("/api/results").json["projects"]
     assert info["path"] == copied.json["path"]
+
+
+def test_desktop_delete_only_lists_and_trashes_projects_in_selected_parent(tmp_path):
+    disk = ProjectStore(tmp_path)
+    parent = tmp_path / "parent"
+    parent.mkdir()
+    disk.create("", "outside", EMPTY)
+    disk.create("parent", "回路 A", EMPTY)
+    disk.create("parent", "keep", EMPTY)
+    (parent / "notes").mkdir()
+    disk.create("parent/notes", "nested", EMPTY)
+    (parent / "alias").symlink_to(tmp_path / "outside", target_is_directory=True)
+    folder = parent / "回路 A"
+    (folder / "result.npz").write_bytes(b"results")
+    trash = tmp_path / "trash"
+
+    def move_to_trash(path):
+        assert path == folder
+        path.rename(trash)
+        return True
+
+    choices = {"parent": parent, "open": folder}
+    editor, _ = clients(DesktopProjectStore(choices.get, move_to_trash=move_to_trash))
+    listing = "/api/desktop/projects"
+    query = {"parent": parent.as_posix()}
+    target = {**query, "name": folder.name}
+    assert editor.get(listing, query_string=query).status_code == 403
+    assert editor.delete("/api/projects", json=target).status_code == 403
+    assert pick(editor, "parent") == query["parent"]
+    assert editor.get(listing, query_string=query).json == {"projects": ["keep", "回路 A"]}
+    assert editor.get("/api/projects", query_string={"path": folder.as_posix()}).status_code == 403
+    assert editor.get(listing, query_string={"parent": (parent / "notes").as_posix()}).status_code == 403
+    for name in ("alias", "notes", "notes/nested", "../outside"):
+        assert 400 <= editor.delete("/api/projects", json={**query, "name": name}).status_code < 500
+
+    path = pick(editor, "open")
+    assert editor.delete("/api/projects", json=target).json == {"deleted": True}
+    assert (trash / "result.npz").read_bytes() == b"results"
+    assert editor.get(listing, query_string=query).json == {"projects": ["keep"]}
+    # Another project at the same path must not inherit the previous open grant.
+    disk.create("parent", folder.name, EMPTY)
+    assert editor.get("/api/projects", query_string={"path": path}).status_code == 403
+
+
+def test_desktop_trash_failure_keeps_project_and_access(tmp_path):
+    disk = ProjectStore(tmp_path)
+    disk.create("", "demo", EMPTY)
+    folder = tmp_path / "demo"
+    choices = {"parent": tmp_path, "open": folder}
+    trash = Mock(return_value=False)
+    editor, _ = clients(DesktopProjectStore(choices.get, move_to_trash=trash))
+    path = pick(editor, "open")
+    target = {"parent": pick(editor, "parent"), "name": folder.name}
+    response = editor.delete("/api/projects", json=target)
+    assert response.status_code >= 400 and response.json["error"]
+    trash.assert_called_once_with(folder)
+    assert editor.get("/api/projects", query_string={"path": path}).status_code == 200
 
 
 def test_unregistered_paths_never_reach_project_or_viewer_operations(tmp_path):

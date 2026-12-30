@@ -10,7 +10,7 @@ from threading import Thread
 from urllib.parse import parse_qsl
 
 from flask import request
-from PySide6.QtCore import QSettings, Qt, QUrl, Signal, Slot
+from PySide6.QtCore import QFile, QSettings, Qt, QUrl, Signal, Slot
 from PySide6.QtGui import QIcon
 from PySide6.QtNetwork import QNetworkCookie
 from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
@@ -86,6 +86,11 @@ def _viewer_project(url: QUrl) -> str | None:
     if len(query) == 1 and query[0][0] == "path":
         return query[0][1]
     return None
+
+
+def _move_to_trash(folder: Path) -> bool:
+    """Ask the OS to recycle the entire project, with no permanent-delete fallback."""
+    return QFile(folder.as_posix()).moveToTrash()
 
 
 class Desktop(QMainWindow):
@@ -262,7 +267,7 @@ def main():
             check = stack.enter_context(SmokeTest(window))
             pick_folder = check.pick_folder
         token = token_hex(32)
-        store = DesktopProjectStore(pick_folder, debug=debug)
+        store = DesktopProjectStore(pick_folder, move_to_trash=_move_to_trash, debug=debug)
         ports = stack.enter_context(serve(store, token, debug=debug))
         window.start(*ports, token)
         return app.exec()
