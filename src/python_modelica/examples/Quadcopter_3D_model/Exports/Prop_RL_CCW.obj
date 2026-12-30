@@ -1,5 +1,4 @@
 # Blender 5.2.2 LTS
-# www.blender.org
 mtllib Prop_RL_CCW.mtl
 o Prop_RL_CCW_Local
 v 0.002294 -0.004000 -0.001606

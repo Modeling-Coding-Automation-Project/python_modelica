@@ -61,7 +61,7 @@
 {% elif part.type == "FrictionClutch" %}
 
     def driveline_outputs(self):
-        # The reference defines slip as follower minus base, opposite to w.
+        # Slip is follower speed minus base speed, the negative of w.
         slip = self.n.w - self.p.w
         return ((self.S, slip), (self.M, sp.sign(slip)), (self.lossPower, self.tK * sp.Abs(slip)))
 

@@ -439,7 +439,7 @@ export class Charts {
     return { el, lines, samples, traces, layout, title };
   }
 
-  // Match the reference plotter: horizontal wheel zoom is shared by all panels.
+  // Horizontal wheel zoom is shared by all panels.
   private wheel(el: Graph, event: WheelEvent) {
     if (event.ctrlKey || event.metaKey) return;
     const position = plotPosition(el, event);

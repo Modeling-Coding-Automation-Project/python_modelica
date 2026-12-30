@@ -19,8 +19,8 @@ const compensator = 'M-43 -11V-32H-22M-29 -39L-22 -32L-29 -25';
 const piston = 'M-40 -20H40V20H-40ZM-4 -20V20H4V-20Z';
 const chambers = 'M-30 60V20M30 60V20';
 
-// ISO-style three-position symbols. Draw the neutral flow paths in the
-// middle square, and the two commanded positions on either side.
+// Three-position valves show neutral flow paths in the middle square
+// and the two commanded positions on either side.
 const housing = 'M-48 -16H48V16H-48ZM-16 -16V16M16 -16V16';
 const straight = 'M-40 13V-13l-4 6m4 -6 4 6M-24 -13V13l-4 -6m4 6 4 -6';
 const crossed = 'M23 13L41 -13l-8 4m8 -4 -1 8M23 -13L41 13l-8 -4m8 4 -1 -8';
