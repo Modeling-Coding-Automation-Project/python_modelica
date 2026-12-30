@@ -74,6 +74,11 @@ def test_cpp_preserves_samples_and_reuses_extension(tmp_path, monkeypatch, examp
     with patch.object(module, kernel, wraps=getattr(module, kernel)) as operation:
         assert simulator.step()
         operation.assert_called()
+        if kernel == "constraints":
+            assert module.svd_j.calls > 0
+            assert module.svd_j.fallbacks == 0
+        else:
+            assert not hasattr(module, "svd_j")
         if kernel == "rk4_rates":
             operation.assert_called_once()
             with pytest.raises(ValueError, match="input count"):

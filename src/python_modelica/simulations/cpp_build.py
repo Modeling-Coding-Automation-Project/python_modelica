@@ -29,6 +29,7 @@ _REQUIRED_FILES = (
     Path("python_math_to_cpp/python_math/python_math.hpp"),
     Path("python_numpy_to_cpp/base_matrix/base_matrix.hpp"),
     Path("python_numpy_to_cpp/python_numpy/python_numpy_linalg_lu.hpp"),
+    Path("python_numpy_to_cpp/python_numpy/python_numpy_singular_value_decomposition.hpp"),
     NUMPY_DEPLOY,
 )
 _TOOLCHAIN = _SIMULATIONS.parents[2] / "llvm-mingw" if EMBEDDED and os.name == "nt" else None
@@ -42,7 +43,7 @@ _WINDOWS_FLAGS = (
 )
 _INCLUDES = (
     _SIMULATIONS,
-    *(EXTERNAL_LIBRARIES / file.parent for file in _REQUIRED_FILES if file.suffix == ".hpp"),
+    *dict.fromkeys(EXTERNAL_LIBRARIES / file.parent for file in _REQUIRED_FILES if file.suffix == ".hpp"),
 )
 
 
