@@ -44,17 +44,17 @@ python run_python_modelica.py
 
 [アクセラレータ（Numba）](../reference/simulation.md#numba-で数値計算を高速化する) を選ぶ場合は、同じ Python 環境に `python -m pip install numba` で Numba もインストールします。
 
-[機構ビューアの動画出力](multibody.md#動画を出力する) を使う場合は、アプリを起動する環境に次のパッケージを追加します。Windows 配布版と Docker イメージには含まれています。
+[機構ビューアの動画出力](multibody.md#動画を出力する) を使う場合は、アプリを起動する環境に次のパッケージを追加します。Windows 配布版では初回起動時に自動で取得します。Docker イメージには含まれています。
 
 ```sh
 python -m pip install Pillow imageio-ffmpeg==0.6.0
 ```
 
-MP4 の GPU 圧縮には、H.264 の NVENC に対応した NVIDIA GPU、ドライバー、`h264_nvenc` を利用できる FFmpeg が必要です。Windows 配布版は対応する FFmpeg を同梱しています。Linux で同梱版が NVENC を使えない場合は `PATH` 上の `ffmpeg` も自動で試します。使用する FFmpeg を指定する場合は起動前に環境変数 `IMAGEIO_FFMPEG_EXE` に実行ファイルのパスを設定します。コンテナでは、その中から GPU と動画エンコード用のドライバーを利用できる構成にしてください。NVENC が使えない場合は CPU で出力できます。
+MP4 の GPU 圧縮には、H.264 の NVENC に対応した NVIDIA GPU、ドライバー、`h264_nvenc` を利用できる FFmpeg が必要です。Windows 配布版では初回起動時に `imageio-ffmpeg` とともに FFmpeg を取得します。Linux で同梱版が NVENC を使えない場合は `PATH` 上の `ffmpeg` も自動で試します。使用する FFmpeg を指定する場合は起動前に環境変数 `IMAGEIO_FFMPEG_EXE` に実行ファイルのパスを設定します。コンテナでは、その中から GPU と動画エンコード用のドライバーを利用できる構成にしてください。NVENC が使えない場合は CPU で出力できます。
 
 ## C++ モードの準備
 
-[Windows 配布版の EXE](windows.md#c-で行列計算を実行する) にはコンパイラーを含む実行環境が入っています。追加の準備は不要です。
+[Windows 配布版](windows.md#c-で行列計算を実行する) では、初回起動時にコンパイラーと必要なライブラリを自動でダウンロードします。追加の準備は不要です。
 
 [アクセラレータ（C++）](../reference/simulation.md#c-で行列計算を実行する) をソースから使う場合は、リポジトリのルートで次のコマンドを実行し、行列計算に使う 3 つのサブモジュールを `external_libraries/` に取得します。リポジトリの更新後も同じコマンドでバージョンを合わせます。
 

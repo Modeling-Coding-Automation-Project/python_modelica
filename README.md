@@ -6,7 +6,7 @@ Python Modelica は、ブロック図で物理システムをモデル化し、�
 
 ## はじめに
 
-- [Windows アプリの入手と起動](documents/guides/windows.md)
+- [Windows アプリの入手と起動](documents/guides/windows.md) — 初回起動時にインターネット接続が必要です。
 - [ブラウザで使うための環境構築と起動](documents/guides/getting-started.md)
 - [ドキュメント一覧](documents/README.md) — 操作方法、作例、仕様、開発手順
 
@@ -22,4 +22,4 @@ Python Modelica は、ブロック図で物理システムをモデル化し、�
 
 ## ライセンス
 
-[MIT License](LICENSE.txt)
+本体には [MIT License](LICENSE.txt) を適用しています。Windows 版が初回起動時に取得する外部ソフトウェアには、それぞれのライセンスが適用されます。

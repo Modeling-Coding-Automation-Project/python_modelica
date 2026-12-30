@@ -12,7 +12,7 @@ permissions:
 
 jobs:
   build:
-    name: Build and test the EXE
+    name: Build and test the first-use installer
     if: github.event.deleted != true
     runs-on: windows-2022
     timeout-minutes: 30
@@ -40,8 +40,8 @@ jobs:
       matrix:
         group: [1, 2, 3, 4]
     steps:
-      # Only the test inputs come from Git. The EXE supplies src, the compiled
-      # frontend, the simulation libraries, Python and the native toolchain.
+      # Each runner installs dependencies directly from upstream, just like
+      # a release user. Only the application EXE is shared between jobs.
       - &checkout
         uses: actions/checkout@v7
         with:
@@ -64,7 +64,7 @@ jobs:
           cache: pip
           cache-dependency-path: .github/workflows/windows-tests.yml
       - &prepare
-        name: Start the EXE and prepare its extracted runtime
+        name: Download the runtime through the EXE and prepare test tools
         shell: pwsh
         env:
           QTWEBENGINE_CHROMIUM_FLAGS: --disable-gpu
@@ -77,14 +77,23 @@ jobs:
             throw "EXE smoke test failed with exit code $($process.ExitCode)"
           }
           $dirs = @(Get-ChildItem -LiteralPath "$desktop/_runtime" -Directory)
-          if ($dirs.Count -ne 1) { throw 'Expected one runtime extracted by the EXE' }
+          if ($dirs.Count -ne 1) { throw 'Expected one runtime installed by the EXE' }
           $runtime = $dirs[0].FullName
+          $packages = Get-Content -LiteralPath "$runtime/downloads.json" -Raw -Encoding utf8 | ConvertFrom-Json
+          $log = Get-Content "$desktop/python_modelica-debug-*.log" -Raw -Encoding utf8
+          for ($i = 0; $i -lt $packages.Count; $i++) {
+            $marker = "Verified $($i + 1)/$($packages.Count) $($packages[$i].name)"
+            if (-not $log.Contains($marker)) { throw "Missing first-run progress: $marker" }
+          }
+          foreach ($file in 'python313._pth', 'include/Python.h', 'libs/python313.lib', 'packages/PySide6/Qt6Core.dll', 'llvm-mingw/bin/clang++.exe') {
+            if (-not (Test-Path -LiteralPath (Join-Path $runtime $file))) { throw "Missing installed file: $file" }
+          }
           Copy-Item tests, documents -Destination $runtime -Recurse
           New-Item -ItemType Directory -Path "$runtime/bin" | Out-Null
           Copy-Item bin/block_reference.py "$runtime/bin/"
           Copy-Item .github/test-durations.json "$runtime/test-durations.json"
 
-          # Install test tools with the host pip. Keep the packaged modules
+          # Install test tools with the host pip. Keep the downloaded modules
           # first on the isolated interpreter's search path, including workers.
           $tools = @('pytest', 'pytest-split==0.11.0', 'pytest-xdist==3.9.0')
           if ($env:GITHUB_JOB -eq 'browser') { $tools += 'playwright' }
@@ -96,7 +105,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "TEST_RUNTIME=$runtime" >> $env:GITHUB_ENV
 
-      - name: Run non-browser tests in the packaged Python
+      - name: Run non-browser tests in the application runtime
         env:
           OPENBLAS_NUM_THREADS: '1'
         shell: pwsh

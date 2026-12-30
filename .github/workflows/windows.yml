@@ -19,9 +19,11 @@ jobs:
           submodules: true
       - uses: ./.github/actions/windows-build
 
-      - name: Collect the portable distribution
+      - name: Stage only the application launcher, guide and project license
         shell: pwsh
         run: |
+          # Never publish the runtime downloaded by the smoke test.
+          if (Test-Path build/windows) { throw 'Distribution staging directory must be new' }
           New-Item -ItemType Directory -Path build/windows/bin -Force | Out-Null
           Copy-Item bin/python_modelica.exe build/windows/bin/
           Copy-Item documents/guides/windows.md build/windows/README.md
@@ -35,7 +37,7 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-      - name: Package portable zip
+      - name: Package first-use installer ZIP
         if: github.event_name == 'release'
         shell: pwsh
         run: |
@@ -48,4 +50,4 @@ jobs:
           RELEASE_TAG: ${{ github.event.release.tag_name }}
         shell: pwsh
         run: |
-          gh release upload "$env:RELEASE_TAG" bin\python_modelica.exe python-modelica-windows-x64.zip --repo "$env:GITHUB_REPOSITORY" --clobber
+          gh release upload "$env:RELEASE_TAG" build\windows\bin\python_modelica.exe python-modelica-windows-x64.zip --repo "$env:GITHUB_REPOSITORY" --clobber
