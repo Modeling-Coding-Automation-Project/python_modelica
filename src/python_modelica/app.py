@@ -48,11 +48,12 @@ def build_frontend():
     subprocess.run([compiler, "--project", str(HERE)], check=True)
 
 
-def _local_app() -> Flask:
+def _local_app(screen, root, bridge) -> Flask:
     app = Flask(__name__)
     app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
     app.json.sort_keys = False
-    app.jinja_env.globals["tr"] = tr
+    app.jinja_env.globals.update(tr=tr, screen=screen, desktop=isinstance(root, DesktopProjectStore),
+                                 ports=bridge.ports if bridge else EditorBridge.DEFAULT_PORTS.copy())
 
     @app.context_processor
     def translations():
@@ -100,7 +101,8 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
     desktop = isinstance(root, DesktopProjectStore)
     if not desktop:
         build_frontend()
-    app = _local_app()
+    app = _local_app("editor", root, bridge)
+    app.jinja_env.globals["ports"].update(viewer=viewer_port, mechanism=mechanism_port)
     app.register_blueprint(create_projects_blueprint(root, bridge=bridge))
     app.register_blueprint(create_editor_blueprint(bridge))
     # The gallery uses the registration order within each domain.
@@ -146,7 +148,7 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             "thermalLiquidFluids": thermal_liquid_properties.fluid_options(),
             "gasDefaults": gas_properties.defaults(),
             "examples": examples, "settings": DEFAULT_SETTINGS, "maxBytes": MAX_DIAGRAM_BYTES,
-            "viewerPort": viewer_port, "mechanismPort": mechanism_port, "desktop": desktop,
+            "desktop": desktop,
         })
 
     @app.get("/api/cpp/libraries")
@@ -204,7 +206,7 @@ def create_viewer_app(root: Path | ProjectStore = DEFAULT_ROOT, *, build: bool =
 
     if build:
         build_frontend()
-    app = _local_app()
+    app = _local_app("viewer", root, bridge)
     app.register_blueprint(create_results_blueprint(root, bridge))
     bundle = Path(plotly.__file__).parent / "package_data" / "plotly.min.js"
 
@@ -239,13 +241,13 @@ def create_mechanism_app(root: Path | ProjectStore = DEFAULT_ROOT, *, build: boo
     """Display saved rigid-body models before and after simulation."""
     if build:
         build_frontend()
-    app = _local_app()
+    app = _local_app("mechanism", root, bridge)
     app.register_blueprint(create_mechanism_blueprint(root, bridge))
     app.register_blueprint(create_video_blueprint())
 
     @app.get("/")
     def mechanism():
-        return render_template("mechanism.html", desktop=isinstance(root, DesktopProjectStore))
+        return render_template("mechanism.html")
 
     return app
 
@@ -271,6 +273,8 @@ def main():
     with make_server(args.host, args.port, editor, threaded=True) as main_server, \
             make_server(args.host, args.viewer_port, viewer, threaded=True) as plot_server, \
             make_server(args.host, args.mechanism_port, mechanism, threaded=True) as motion_server:
+        bridge.ports.update(editor=main_server.server_port, viewer=plot_server.server_port,
+                            mechanism=motion_server.server_port)
         host = "127.0.0.1" if args.host == "0.0.0.0" else args.host
         print(f"{tr('app.editor')}   http://{host}:{main_server.server_port}/", flush=True)
         print(f"{tr('app.viewer')}   http://{host}:{plot_server.server_port}/", flush=True)

@@ -159,7 +159,7 @@ export interface Component {
       | 'gearLosses' | 'gearFriction' | 'gearInterpolation' | 'gearExtrapolation' | 'gearTable' | 'gearBacklash'
       | 'engineTable' | 'engineInput' | 'engineModel' | 'engineType' | 'engineSwitch' | 'engineFuel' | 'engineCycle'
       | 'driveLosses' | 'driveExtrapolation' | 'rackGeometry' | 'syncStop' | 'syncDog' | 'syncFriction'
-      | 'shape' | 'rgb' | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
+      | 'shape' | 'contactShape' | 'rgb' | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
 }
 export const config: {
   catalog: Component[];
@@ -171,8 +171,6 @@ export const config: {
   examples: Record<string, { domain: Domain; diagram: RootDiagram; hasScreenshot: boolean }>;
   maxBytes: number;
   settings: Settings;
-  viewerPort: number;
-  mechanismPort: number;
   desktop: boolean;
 } = JSON.parse($('#config').textContent!);
 export const catalog = new Map(config.catalog.map(c => [c.type, c]));

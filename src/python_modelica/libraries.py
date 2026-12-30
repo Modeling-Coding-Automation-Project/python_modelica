@@ -123,6 +123,16 @@ def is_library(folder: Path) -> bool:
     return _is_library(folder, (stat.st_ino, stat.st_size, stat.st_mtime_ns))
 
 
+def is_project(folder: Path) -> bool:
+    """Recognize a project root without loading its subsystems or running any code."""
+    try:
+        data, _ = _read(folder / "diagram.json", MAX_DIAGRAM_BYTES)
+    except (ValueError, OSError):
+        return False
+    return (isinstance(data, dict) and "version" in data and isinstance(data.get("settings"), dict)
+            and isinstance(data.get("blocks"), list) and isinstance(data.get("connections"), list))
+
+
 def read_diagrams(folder: Path, *, max_bytes=MAX_DIAGRAM_BYTES, library=None):
     """Return the expanded diagram and its original files with file-local Port IDs."""
     folder = folder.resolve()

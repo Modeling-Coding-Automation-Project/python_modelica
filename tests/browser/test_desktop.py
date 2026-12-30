@@ -17,7 +17,14 @@ from tests.browser.helpers import choose_example, expect, file_command
 def desktop_server():
     build_frontend()  # The desktop package normally contains prebuilt JavaScript.
     picker = Mock()
-    app = create_app(DesktopProjectStore(pick_folder=picker))
+
+    def move_to_trash(folder):
+        trash = folder.parent / "テスト用ゴミ箱"
+        trash.mkdir(exist_ok=True)
+        folder.rename(trash / folder.name)
+        return True
+
+    app = create_app(DesktopProjectStore(pick_folder=picker, move_to_trash=move_to_trash))
     with make_server("127.0.0.1", 0, app, threaded=True) as server:
         worker = Thread(target=server.serve_forever, args=(0.05,))
         worker.start()
@@ -82,6 +89,26 @@ def test_native_create_save_as_and_reopen(desktop, tmp_path):
     page.click("#submit")
     expect(page.locator("#project-name")).to_have_text("回路 1")
     expect(page.locator("#canvas .block-name")).to_have_text("R1")
+
+
+def test_desktop_save_as_moves_existing_project_to_trash(desktop, tmp_path):
+    page, picker = desktop
+    picker.return_value = tmp_path
+    project = tmp_path / "古い回路"
+    project.mkdir()
+    (project / "diagram.json").write_text('{"version":1,"blocks":[],"connections":[],"settings":{}}')
+    (tmp_path / "通常フォルダ").mkdir()
+    file_command(page, "saveAs")
+    expect(page.locator("#folders")).to_contain_text(project.name)
+    picker.assert_called_once_with("parent")
+    page.click("#folders .delete-project")
+    expect(page.locator("#picker")).to_contain_text("ゴミ箱")
+    with page.expect_response("**/api/projects") as response:
+        page.click("#confirm-delete")
+    assert response.value.ok
+    expect(page.locator("#folders")).not_to_contain_text(project.name)
+    assert not project.exists()
+    assert (tmp_path / "テスト用ゴミ箱/古い回路/diagram.json").is_file()
 
 
 def test_cancel_native_picker_then_save_and_run(desktop, tmp_path):

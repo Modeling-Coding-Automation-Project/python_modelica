@@ -174,3 +174,27 @@ def test_native_contact_validates_jacobians_and_in_place_rhs(module):
     poses[body.node].linear = poses[body.node].linear[:, :-1]
     with pytest.raises(ValueError, match="frame shape"):
         contact.evaluate_contacts(*args, None, {}, cpp=system.cpp)
+
+
+@pytest.mark.parametrize("scenario", [
+    dict(shape=0), dict(shape=1), dict(shape=2, reverse=True),
+    dict(shape=2, mode=2, size=(1., .6, 1.2)),
+    dict(initial=dict(x=.1, z=2.)), dict(initial=dict(z=-.9)),
+    dict(partner="v 0 0 -0.1\nv 0 0 0.1\nv 0 1 0\nf 1 2 3\n", initial=dict(z=-.1)),
+    dict(mode=2, shape=0, initial=dict(z=-.02, qw=math.cos(.1), qx=math.sin(.1), vx=.1)),
+])
+def test_native_triangle_search_matches_normal_mode(module, tmp_path, monkeypatch, scenario):
+    from src.python_modelica.simulations import mesh_contact
+    from tests.simulations.test_surface_contact import surface_model
+
+    expected = evaluate(surface_model(tmp_path, **scenario))
+    # Building the native tree and all candidate tests must be independent
+    # of the reference implementation, including observations and sensors.
+    for method in ("Bvh", "convex_triangle", "_ellipsoid"):
+        monkeypatch.setattr(mesh_contact, method, Mock(side_effect=AssertionError(method)))
+    system = surface_model(tmp_path, **scenario)
+    system.sample(names_only=True)
+    cpp = SimpleNamespace(**vars(module))
+    system.bind_cpp(cpp)
+    check(evaluate(system, cpp), expected)
+    check(evaluate(system, cpp, on_force=Mock()), expected)

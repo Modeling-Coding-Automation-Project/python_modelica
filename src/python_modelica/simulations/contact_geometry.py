@@ -1,6 +1,7 @@
-"""Signed gaps and common contact points on convex multibody solids."""
+"""Signed gaps and common contact points on multibody solids and surfaces."""
 
 from dataclasses import dataclass
+from functools import cached_property
 from itertools import combinations, product
 from math import frexp, hypot, ldexp, sqrt
 
@@ -8,6 +9,7 @@ import numpy as np
 
 from ..i18n import tr
 from .spatial import NUMBA_ENABLED, _kernel, _rotation
+from .mesh_contact import Surface, surface_points
 
 
 @dataclass
@@ -18,6 +20,7 @@ class Shape:
     half: np.ndarray
     points: np.ndarray | None = None  # mesh vertices relative to the bounding-box center
     offset: np.ndarray | None = None  # local position of that center, for imported meshes
+    surface: Surface | None = None
 
     @classmethod
     def imported(cls, node, body, vertices):
@@ -34,6 +37,26 @@ class Shape:
     def order(self):
         # Put a plane or the larger box second for face contact.
         return ("import", "cylinder", "sphere", "box", "plane").index(self.kind), max(self.half), self.body
+
+    @cached_property
+    def polyhedron(self):
+        """Triangulate the solid once for contacts against a surface."""
+        from scipy.spatial import ConvexHull
+
+        if self.kind == "box":
+            vertices = _CORNERS * self.half
+        elif self.kind == "cylinder":
+            angles = np.arange(32) * (np.pi / 16)
+            ring = np.column_stack((np.cos(angles), np.sin(angles), np.ones_like(angles)))
+            vertices = np.vstack((ring, ring * [1, 1, -1])) * self.half
+        else:
+            vertices = self.points
+        hull = ConvexHull(vertices)
+        faces = hull.simplices.copy()
+        a, b, c = vertices[faces].transpose(1, 0, 2)
+        flip = np.sum(np.cross(b - a, c - a) * hull.equations[:, :3], axis=1) < 0
+        faces[flip] = faces[flip, ::-1]
+        return vertices, faces
 
 
 _CORNERS = np.array(list(product((-1., 1.), repeat=3)))
@@ -148,7 +171,8 @@ def _on_plane(shape, center, rotation, surface, normal):
     if shape.kind == "box":
         offsets = _CORNERS * shape.half
     elif shape.kind == "import":
-        offsets = _mesh_patch(shape.points, local, (center - surface) @ normal)
+        points = shape.points if shape.surface is None else shape.surface.vertices - shape.center
+        offsets = _mesh_patch(points, local, (center - surface) @ normal)
     elif shape.kind == "cylinder":
         # Include the lowest rim point and three quarter turns. A slight
         # tilt then loads the opposite sides of the cap continuously.
@@ -383,6 +407,9 @@ def contact_points(first, a, second, b, name, *, forces_only=False, solve=np.lin
     cb = b.position + rb @ second.center
     if second.kind == "plane":
         yield from _on_plane(first, ca, ra, cb, rb[:, 2])
+        return
+    if first.surface is not None or second.surface is not None:
+        yield from surface_points(first, a.position, ra, second, b.position, rb, forces_only)
         return
     if second.kind == "box":
         face = _box_face(first, ca, ra, second, cb, rb, forces_only)

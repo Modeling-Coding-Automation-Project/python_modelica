@@ -36,6 +36,7 @@
     <div class="actions">
       {{ picker(lang) }}
       {{ tool('guide', 'help', 'viewer.guide') }}
+      {% include "navigation.html" %}
       <button id="export" class="primary" disabled popovertarget="formats" {{ attr('aria-label', 'ui.export') }}>
         <i data-icon="download"></i>{{ label('ui.export') }}<i data-icon="down"></i>
       </button>

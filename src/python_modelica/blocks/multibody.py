@@ -146,7 +146,8 @@ def components(component):
         *(("r_CM_" + a, "m", 0.5) for a in "xyz"),
         *(("I_" + axis, "kg·m²", 1 / 6, "positive") for axis in ("11", "22", "33")),
         *(("I_" + axis, "kg·m²", 0) for axis in ("21", "31", "32")),
-        ("shape", "", 0, "shape"), *(("length" + a, "m", 1, "positive") for a in "XYZ"),
+        ("shape", "", 0, "shape"), ("contactShape", "", 0, "contactShape"),
+        *(("length" + a, "m", 1, "positive") for a in "XYZ"),
         ("red", "", 53, "rgb"), ("green", "", 128, "rgb"), ("blue", "", 218, "rgb"),
         pins=("frame_a",),
     )
@@ -183,6 +184,8 @@ def validate_geometry(kind, name, params):
             raise ValueError(tr("server.universalAxes", name=name))
     if kind != "Body":
         return
+    if params["shape"] != 3 and params.get("contactShape", 0):
+        raise ValueError(tr("server.contactShapeImport", name=name))
     # Sylvester's criterion on the symmetric inertia at the centre of mass.
     # Scale first to avoid overflow when checking extreme but finite entries.
     elements = [params["I_" + k] for k in ("11", "22", "33", "21", "31", "32")]

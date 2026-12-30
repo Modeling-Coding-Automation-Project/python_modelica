@@ -1,3 +1,4 @@
+import { navigation } from './navigation.js';
 import { onLanguageChange, t } from './i18n.js';
 import { drawMarkers } from './mechanism-markers.js';
 import { drawNavball } from './mechanism-navball.js';
@@ -397,6 +398,7 @@ function load(data: Scene & { playback?: boolean }) {
   set(navball, Boolean(camera.navball));
   const keep = keepView ? parts.active : '';
   scene = data;
+  updateLinks(data.path || path);
   pendingPlayback = data.playback ? new Playback(data) : undefined;
   proxies.hidden = !data.proxies?.length;
   parts.load(data, keepView);
@@ -496,18 +498,23 @@ async function poll() {
     }
   }
 }
-project.onchange = () => {
+const updateLinks = navigation(next => {
+  if (path !== next && !videoDialog.open) selectProject(next);
+});
+updateLinks(path);
+project.onchange = () => selectProject(project.value);
+function selectProject(next: string) {
   active?.abort();
   active = undefined;
   meshes.clear();
-  path = project.value;
+  path = next;
   const url = new URL(location.href);
   if (path) url.searchParams.set('path', path);
   else url.searchParams.delete('path');
   history.replaceState(null, '', url);
   load({ path: '', revision: '', bodies: [], time: [], frames: [] });
   void poll();
-};
+}
 $('#refresh').onclick = () => { void projects(); void poll(); };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) setPlaying(false);

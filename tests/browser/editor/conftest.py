@@ -21,6 +21,7 @@ def server(tmp_path_factory):
         app = create_app(root, viewer_port=viewer.server_port,
                          mechanism_port=mechanism.server_port, bridge=bridge)
         with make_server("127.0.0.1", 0, app, threaded=True) as http:
+            bridge.ports.update(editor=http.server_port, viewer=viewer.server_port, mechanism=mechanism.server_port)
             threads = [Thread(target=s.serve_forever, args=(0.05,)) for s in (http, viewer, mechanism)]
             for thread in threads:
                 thread.start()

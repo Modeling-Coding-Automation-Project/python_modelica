@@ -25,7 +25,7 @@ from .controller_codegen import render_controller
 from .editor import EditorBridge
 from .i18n import language, tr
 from .libraries import (
-    MAX_DIAGRAM_BYTES, is_library, library_path, load_diagram, read_diagrams, read_library, split_diagram,
+    MAX_DIAGRAM_BYTES, is_library, is_project, library_path, load_diagram, read_diagrams, read_library, split_diagram,
 )
 from .meshes import example_mesh_paths, load_mesh, mesh_blocks, mesh_file, project_meshes, viewer_vertices
 from .simulations.controller import controller_spec
@@ -51,6 +51,12 @@ def _check_name(name: str) -> None:
     if (not isinstance(name, str) or not name or name != name.strip()
             or name in (".", "..") or any(c in "/\\:" or ord(c) < 32 for c in name)):
         raise ValueError(tr("server.folderName"))
+
+
+def _is_folder(folder: Path) -> bool:
+    # Resolve Windows junctions too, including on Python versions before 3.12.
+    return (not folder.is_symlink() and folder.is_dir()
+            and (os.name != "nt" or folder.resolve() == folder))
 
 
 def _check_size(raw: bytes) -> None:
@@ -225,6 +231,7 @@ def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
 class _ActiveRun:
     run_id: str | None
     progress: RunProgress
+    compile_only: bool = False
     process: subprocess.Popen | None = None
     cancelled: bool = False
 
@@ -250,22 +257,18 @@ class ProjectStore:
             for name in path.split("/"):
                 _check_name(name)
                 folder /= name
-                if folder.is_symlink() or not folder.is_dir():
+                if not _is_folder(folder):
                     raise FileNotFoundError(folder)
         return folder
 
     def folders(self, path: str = "") -> dict:
-        def is_project(folder: Path) -> bool:
-            file = folder / _FILENAME
-            return not file.is_symlink() and file.is_file() and not is_library(folder)
-
         current = self._directory(path)
         with self._lock:
             active = self._running.get(current)
             staging = active.progress.path.parent if active else None
         folders = []
         for folder in sorted(current.iterdir()):
-            if folder == staging or folder.is_symlink() or not folder.is_dir():
+            if folder == staging or not _is_folder(folder):
                 continue
             folders.append({"name": folder.name, "project": is_project(folder)})
         return {"path": path, "root": str(self.root), "project": bool(path) and is_project(current),
@@ -287,6 +290,20 @@ class ProjectStore:
 
     def _created_path(self, folder: Path) -> str:
         return folder.relative_to(self.root).as_posix()
+
+    def delete(self, parent: str, name: str) -> None:
+        """Recheck the selected child under the same lock as saves and run registration."""
+        _check_name(name)
+        with self._lock:
+            folder = self._destination(parent, name)
+            if not _is_folder(folder) or folder.resolve(strict=True) != folder or not is_project(folder):
+                raise FileNotFoundError(folder)
+            if any(active.is_relative_to(folder) for active in self._running):
+                raise RevisionConflict(tr("server.deleteRunning"))
+            self._remove_project(folder)
+
+    def _remove_project(self, folder: Path) -> None:
+        shutil.rmtree(folder)
 
     def create(self, parent: str, name: str, diagram: dict, *, source_path: str | None = None,
                camera: dict | None = None, waveforms: dict | None = None,
@@ -404,7 +421,7 @@ class ProjectStore:
             active.cancelled = True
             return True
 
-    def run(self, path: str, revision: str, run_id: str | None = None) -> dict:
+    def run(self, path: str, revision: str, run_id: str | None = None, *, compile_only=False) -> dict:
         """Execute the saved project's runner without blocking other projects."""
         if not path:
             raise ValueError(tr("server.chooseRunProject"))
@@ -413,19 +430,23 @@ class ProjectStore:
         folder = self._directory(path)
         # Stage on the project's filesystem so publication is a single rename.
         with TemporaryDirectory(dir=folder, prefix=".pm-run-") as directory:
-            active = _ActiveRun(run_id, RunProgress(Path(directory) / "progress.json"))
+            active = _ActiveRun(run_id, RunProgress(Path(directory) / "progress.json"), compile_only)
             with self._lock:
                 self._check_revision(folder, revision)
                 for name in (_RUNNER, _MODULE):
                     script = folder / name
                     if script.is_symlink() or not script.is_file():
                         raise ValueError(tr("server.scriptMissing", name=name))
+                # Older runners ignore command-line arguments and would run
+                # the entire simulation. Compile only through the current entry point.
+                if compile_only and (folder / _RUNNER).read_bytes() != render_runner(folder).encode():
+                    raise ValueError(tr("server.compileRunner"))
                 self._running[folder] = active
             try:
                 # Include runner startup, code generation, compilation and result publication.
                 started = perf_counter()
                 output = self._execute(folder, active)
-                if "result" in output:
+                if "result" in output or "compiled" in output:
                     output["elapsedSeconds"] = perf_counter() - started
                 return output
             finally:
@@ -441,10 +462,13 @@ class ProjectStore:
                 return {"cancelled": True}
             if log:
                 args.extend(["-u", "-X", "faulthandler"])
-                log.info("Starting simulation runner %s", _RUNNER)
+                log.info("Starting %s for %s", _RUNNER, "compilation" if active.compile_only else "simulation")
+            args.append(_RUNNER)
+            if active.compile_only:
+                args.append("--compile")
             # Older project scripts can import NumPy before setting a BLAS default.
             process = active.process = subprocess.Popen(
-                [*args, _RUNNER], cwd=folder,
+                args, cwd=folder,
                 env={"OPENBLAS_NUM_THREADS": "1", **os.environ, PROGRESS_ENV: str(active.progress.path),
                      RESULT_ENV: str(staged), "PYTHON_MODELICA_LANG": language()},
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
@@ -467,6 +491,8 @@ class ProjectStore:
                     log.error("%s pid=%d stderr:\n%s", _RUNNER, process.pid, stderr.rstrip())
                 message = stderr.strip() or stdout.strip()
                 raise SimulationError(message or tr("server.exitCode", code=process.returncode))
+            if active.compile_only:
+                return {"compiled": True}
             if staged.is_symlink() or not staged.is_file():
                 raise SimulationError(tr("server.resultMissing", file=_RESULT))
             staged.replace(folder / _RESULT)
@@ -480,9 +506,11 @@ class ProjectStore:
 class DesktopProjectStore(ProjectStore):
     """A native picker grants access to individual folders for one session."""
 
-    def __init__(self, pick_folder: Callable[[str], Path | None], *, debug: bool = False):
+    def __init__(self, pick_folder: Callable[[str], Path | None], *,
+                 move_to_trash: Callable[[Path], bool] | None = None, debug: bool = False):
         self._init_session(debug=debug)
         self._pick_folder = pick_folder
+        self._move_to_trash = move_to_trash
         self._parents: dict[str, Path] = {}
         self._projects: dict[str, Path] = {}
 
@@ -532,6 +560,20 @@ class DesktopProjectStore(ProjectStore):
 
     def folders(self, path: str = "") -> dict:
         raise PermissionError
+
+    def project_names(self, parent: str) -> list[str]:
+        """List only immediate projects, without granting access to open them."""
+        directory = self._registered(parent, self._parents)
+        return sorted(child.name for child in directory.iterdir() if _is_folder(child) and is_project(child))
+
+    def _remove_project(self, folder: Path) -> None:
+        if self._move_to_trash is None or not self._move_to_trash(folder):
+            raise ValueError(tr("server.trashFailed"))
+        # A replacement at the same path must not inherit an old picker grant.
+        for allowed in (self._projects, self._parents):
+            for path, registered in tuple(allowed.items()):
+                if registered.is_relative_to(folder):
+                    del allowed[path]
 
     def _project_folders(self, filename):
         with self._lock:
@@ -590,6 +632,10 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
         return snapshot
 
     if isinstance(store, DesktopProjectStore):
+        @api.get("/desktop/projects")
+        def desktop_projects():
+            return {"projects": store.project_names(request.args.get("parent"))}, 200, {"Cache-Control": "no-store"}
+
         @api.post("/desktop/pick")
         def pick():
             body = request.get_json(silent=True)
@@ -629,6 +675,14 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
     def load():
         return opened(store.load(request.args.get("path")))
 
+    @api.delete("/projects")
+    def delete():
+        body = request.get_json(silent=True)
+        if not isinstance(body, dict) or body.keys() != {"parent", "name"}:
+            raise ValueError(tr("server.projectBody"))
+        store.delete(body["parent"], body["name"])
+        return {"deleted": True}
+
     @api.route("/projects", methods=["POST", "PUT"])
     def write():
         body = request.get_json(silent=True)
@@ -655,13 +709,14 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
             raise ValueError(tr("server.cancelBody"))
         return {"cancelled": store.cancel(body.get("path"), body.get("runId"))}
 
-    @api.post("/projects/run")
-    def run():
+    @api.post("/projects/compile", defaults={"compile_only": True})
+    @api.post("/projects/run", defaults={"compile_only": False})
+    def run(compile_only):
         body = request.get_json(silent=True)
         if not isinstance(body, dict):
             raise ValueError(tr("server.runBody"))
         path = body.get("path")
-        output = store.run(path, body.get("revision"), body.get("runId"))
+        output = store.run(path, body.get("revision"), body.get("runId"), compile_only=compile_only)
         if bridge is not None and "result" in output:
             bridge.waveforms.simulation_complete(path)
         return output

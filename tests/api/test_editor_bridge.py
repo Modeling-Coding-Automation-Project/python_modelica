@@ -74,15 +74,22 @@ def test_unsuccessful_run_does_not_notify_viewer(clients, tmp_path, script):
         assert read_event(reconnect) == before
 
 
-def test_cancelled_run_does_not_notify_viewer(clients, monkeypatch):
+@pytest.mark.parametrize("action, output", [
+    ("run", {"cancelled": True}),
+    ("compile", {"compiled": True}),
+])
+def test_no_result_does_not_notify_viewer(clients, monkeypatch, action, output):
     editor, viewer = clients
     url = "/api/results/events"
     with viewer.get(url) as stream:
         before = read_event(stream)
-    monkeypatch.setattr("src.python_modelica.projects.ProjectStore.run",
-                        lambda *args: {"cancelled": True})
-    response = editor.post("/api/projects/run", json={"path": PROJECT, "runId": "test"})
-    assert response.json == {"cancelled": True}
+    def execute(*args, compile_only):
+        assert compile_only == (action == "compile")
+        return output
+
+    monkeypatch.setattr("src.python_modelica.projects.ProjectStore.run", execute)
+    response = editor.post(f"/api/projects/{action}", json={"path": PROJECT, "runId": "test"})
+    assert response.json == output
     with viewer.get(url, headers={"Last-Event-ID": before[0]}) as reconnect:
         assert read_event(reconnect) == before
 

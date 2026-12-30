@@ -7,8 +7,10 @@ import { $, dialog, escape, icon, modal, toast } from './ui.js';
 interface Project { path: string; diagram: RootDiagram; revision: string }
 interface SaveRequest { diagram: RootDiagram; destination?: { parent: string; name: string } }
 interface Progress { completed: number; total: number }
+type JobResult = { result: string; elapsedSeconds: number; warning?: string } | { compiled: true } | { cancelled: true };
 interface Listing { root: string; path: string; project: boolean; folders: { name: string; project: boolean }[] }
 type Mode = 'open' | 'new' | 'saveAs';
+type Action = 'save' | 'compile' | 'run';
 
 async function api<T>(route: string, method = 'GET', data?: unknown, signal?: AbortSignal): Promise<T> {
   try {
@@ -25,7 +27,7 @@ async function api<T>(route: string, method = 'GET', data?: unknown, signal?: Ab
   }
 }
 
-function watchProgress(path: string, runId: string) {
+function watchProgress(path: string, runId: string, compiling: boolean) {
   const meter = $('#run-meter');
   const bar = $<HTMLProgressElement>('#run-progress');
   const label = $('#run-percent');
@@ -33,6 +35,8 @@ function watchProgress(path: string, runId: string) {
   const controller = new AbortController();
   const url = 'projects/progress?path=' + encodeURIComponent(path);
   bar.removeAttribute('value');
+  bar.dataset.i18nAriaLabel = compiling ? 'editor.compiling' : 'ui.progress';
+  bar.setAttribute('aria-label', t(bar.dataset.i18nAriaLabel));
   label.dataset.i18n = 'editor.preparing';
   label.textContent = t('editor.preparing');
   meter.hidden = false;
@@ -59,7 +63,8 @@ function watchProgress(path: string, runId: string) {
     void requestCancel();
   };
   let waiting = false;
-  const timer = window.setInterval(async () => {
+  // Compilation can be cancelled, but has no simulation steps to poll.
+  const timer = compiling ? undefined : window.setInterval(async () => {
     if (waiting || cancel.disabled) return;
     waiting = true;
     try {
@@ -88,15 +93,41 @@ function watchProgress(path: string, runId: string) {
 
 const basename = (path: string) => path.split('/').at(-1) || path;
 const input = $<HTMLInputElement>('#import-input');
-const join = (base: string, name: string) => base ? base + '/' + name : name;
+const join = (base: string, name: string) => base && !base.endsWith('/') ? base + '/' + name : base + name;
+
+function confirmDeletion(form: HTMLFormElement, name: string): Promise<boolean> {
+  const prompt = document.createElement('dialog');
+  prompt.setAttribute('aria-labelledby', 'delete-title');
+  prompt.setAttribute('aria-describedby', 'delete-message');
+  prompt.innerHTML = `<h3 id="delete-title">${t('editor.file.deleteTitle')}</h3>
+    <p id="delete-message"></p>
+    <div class="buttons">
+      <button id="cancel-delete" type="button" class="secondary" autofocus>${t('editor.cancel')}</button>
+      <button id="confirm-delete" type="button" class="danger">${t(config.desktop ? 'editor.file.trash' : 'editor.delete')}</button>
+    </div>`;
+  form.append(prompt);
+  $('#delete-message').textContent = t(config.desktop ? 'editor.file.confirmTrash' : 'editor.file.confirmDelete', { name });
+  $('#cancel-delete').onclick = () => prompt.close();
+  $('#confirm-delete').onclick = () => prompt.close('delete');
+  return new Promise(resolve => {
+    prompt.onclose = () => {
+      prompt.remove();
+      resolve(prompt.returnValue === 'delete');
+    };
+    prompt.showModal();
+  });
+}
 
 export class Files {
-  private pending?: 'file' | 'save' | 'run';
+  private pending?: 'file' | Action;
   private runDiagram?: RootDiagram;
   private queuedSave?: SaveRequest;
   private lastRun?: { path: string; diagram?: RootDiagram; elapsedSeconds: number };
 
   get running() { return !!this.runDiagram; }
+  get compiling() { return this.pending === 'compile'; }
+  get busy() { return this.running || this.compiling; }
+  get saving() { return this.pending === 'save'; }
   get saveQueued() { return !!this.queuedSave; }
   get lastRunSeconds() { return this.lastRun?.elapsedSeconds; }
 
@@ -158,7 +189,7 @@ export class Files {
     };
     window.addEventListener('beforeunload', e => {
       const field = document.querySelector<HTMLInputElement>('#inspector input:focus');
-      if (this.running || this.pending === 'save' || model.dirty || (field && field.value !== field.defaultValue) || document.querySelector('#inspector input:invalid')) {
+      if (this.busy || this.saving || model.dirty || (field && field.value !== field.defaultValue) || document.querySelector('#inspector input:invalid')) {
         e.preventDefault();
         e.returnValue = true;
       }
@@ -171,22 +202,23 @@ export class Files {
       // Editing invalidates the completion status, but not the last successful duration.
       this.lastRun.diagram = undefined;
     }
-    if (this.running) return t(this.pending === 'save' ? 'editor.waitingForSave' : 'editor.running');
-    if (this.pending === 'save') return t('editor.saving');
+    if (this.running) return t(this.saving ? 'editor.waitingForSave' : 'editor.running');
+    if (this.compiling) return t('editor.compiling');
+    if (this.saving) return t('editor.saving');
     return this.lastRun?.diagram ? t('editor.completed') : '';
   }
 
   command(action: string) {
-    const queueRun = action === 'run' && this.pending === 'save' && !this.running;
-    if (this.pending && !queueRun && !(this.running && ['save', 'saveAs', 'export'].includes(action))) return;
+    const queueRun = action === 'run' && this.saving && !this.running;
+    if (this.pending && !queueRun && !(this.busy && ['save', 'saveAs', 'export'].includes(action))) return;
     document.querySelector<HTMLInputElement>('#inspector input:focus')?.blur();
-    // Ctrl+S may have just committed a path whose definition is still loading.
+    // A shortcut may have just committed a path whose definition is still loading.
     if (model.pendingReference) {
       void model.pendingReference.then(ok => { if (ok) this.command(action); });
       return;
     }
     const invalid = document.querySelector<HTMLInputElement>('#inspector input:invalid');
-    if (invalid && ['save', 'saveAs', 'export', 'run'].includes(action)) {
+    if (invalid && ['save', 'saveAs', 'export', 'compile', 'run'].includes(action)) {
       setPanelVisible('properties', true);
       invalid.focus();
       toast(invalid.validationMessage, true);
@@ -194,7 +226,7 @@ export class Files {
     }
     if (queueRun) {
       // The in-flight save will continue with this run only if it succeeds.
-      this.beginRun();
+      this.beginJob('run');
       return;
     }
     switch (action) {
@@ -209,10 +241,10 @@ export class Files {
         this.discard(() => this.picker(action));
         break;
       case 'saveAs': this.picker('saveAs'); break;
-      case 'save': case 'run':
-        if (model.path === null) this.picker('saveAs', action === 'run');
-        else if (this.running) this.deferSave();
-        else void this.submit(model.path, action === 'save' ? { diagram: model.root } : undefined);
+      case 'save': case 'compile': case 'run':
+        if (model.path === null) this.picker('saveAs', action);
+        else if (this.busy) this.deferSave();
+        else void this.submit(model.path, action, action === 'run' ? undefined : { diagram: model.root });
         break;
       case 'import': input.click(); break;
       case 'export': {
@@ -239,12 +271,15 @@ export class Files {
     };
   }
 
-  private beginRun() {
-    // As with undo history, edits replace the root rather than mutating it.
-    // Keep the exact run request even while a manual save is still in flight.
-    this.runDiagram = model.root;
-    if (!this.pending) this.pending = model.dirty ? 'save' : 'run';
-    if (this.lastRun) this.lastRun.diagram = undefined;
+  private beginJob(action: 'compile' | 'run') {
+    if (action === 'compile') this.pending = 'compile';
+    else {
+      // As with undo history, edits replace the root rather than mutating it.
+      // Keep the exact run request even while a manual save is still in flight.
+      this.runDiagram = model.root;
+      if (!this.pending) this.pending = model.dirty ? 'save' : 'run';
+      if (this.lastRun) this.lastRun.diagram = undefined;
+    }
     $('#toast').hidden = true;
     this.view.cancel();
     model.onChange(false);
@@ -253,7 +288,7 @@ export class Files {
   private deferSave(destination = this.queuedSave?.destination) {
     this.queuedSave = { diagram: model.root, destination };
     model.onChange(false);
-    toast(t('editor.file.saveQueued'));
+    toast(t(this.compiling ? 'editor.file.compileSaveQueued' : 'editor.file.saveQueued'));
   }
 
   private async save(path: string, { diagram, destination }: SaveRequest, beforeRun?: boolean) {
@@ -271,27 +306,30 @@ export class Files {
     return result.path;
   }
 
-  private reportError(message: string, running: boolean) {
+  private reportError(message: string, operation?: 'run' | 'compile') {
     if (dialog.open) {
       // Leave an active dialog intact, including a run error preceding a save error.
-      dialog.addEventListener('close', () => this.reportError(message, running), { once: true });
+      dialog.addEventListener('close', () => this.reportError(message, operation), { once: true });
       return;
     }
-    if (!running) return toast(message, true);
-    modal(t('editor.file.runError'), `<pre id="run-error" role="alert"></pre>
+    if (!operation) return toast(message, true);
+    modal(t('editor.file.' + operation + 'Error'), `<pre id="${operation}-error" role="alert"></pre>
       <div class="buttons"><button class="primary" id="dismiss-error" autofocus>${t('editor.button.ok')}</button></div>`);
-    $('#run-error').textContent = message;
+    $('#' + operation + '-error').textContent = message;
     $('#dismiss-error').onclick = () => dialog.close();
   }
 
-  private async submit(path: string, save?: SaveRequest, fromQueue = false) {
+  private async submit(path: string, action: Action | 'queued', save?: SaveRequest) {
     let stopProgress: (() => void) | undefined;
     try {
-      if (save) {
+      if (action === 'run' || action === 'compile') this.beginJob(action);
+      else {
         this.pending = 'save';
         model.onChange(false);
-        path = await this.save(path, save);
-      } else this.beginRun();
+      }
+      // Compile regenerates even a clean project's scripts. A new project
+      // already went through the writer in the initial save dialog.
+      if (save) path = await this.save(path, save, this.compiling);
       const diagram = this.runDiagram;
       if (diagram) {
         // Include edits made between starting a manual save and pressing Run.
@@ -301,20 +339,26 @@ export class Files {
           this.pending = 'run';
           model.onChange(false);
         }
+      }
+      if (this.busy) {
         const runId = uniqueId();
-        stopProgress = watchProgress(path, runId);
-        const response = await api<{ result: string; elapsedSeconds: number; warning?: string } | { cancelled: true }>(
-          'projects/run', 'POST', { path, revision: model.revision, runId });
+        stopProgress = watchProgress(path, runId, this.compiling);
+        const response = await api<JobResult>(this.compiling ? 'projects/compile' : 'projects/run',
+          'POST', { path, revision: model.revision, runId });
         if ('cancelled' in response) {
-          toast(t('editor.cancelled'));
+          toast(t(this.compiling ? 'editor.compileCancelled' : 'editor.cancelled'));
+          return;
+        }
+        if ('compiled' in response) {
+          toast(t('editor.file.compiled'));
           return;
         }
         this.lastRun = { path, diagram, elapsedSeconds: response.elapsedSeconds };
         const saved = t('editor.file.results', { path: response.result });
         toast(response.warning ? saved + ' ' + response.warning : saved, !!response.warning);
-      } else if (!fromQueue) toast(t('editor.file.saved'));
+      } else if (action !== 'queued') toast(t('editor.file.saved'));
     } catch (error) {
-      this.reportError((error as Error).message, this.running);
+      this.reportError((error as Error).message, this.compiling ? 'compile' : this.running ? 'run' : undefined);
     } finally {
       stopProgress?.();
       this.runDiagram = undefined;
@@ -323,17 +367,17 @@ export class Files {
       this.queuedSave = undefined;
       // The server releases the project before returning success, cancellation or error.
       // Keep the run outcome visible while the status bar reports the save.
-      if (queued) void this.submit(path, queued, true);
+      if (queued) void this.submit(path, 'queued', queued);
       else model.onChange(false);
     }
   }
 
-  private async picker(mode: Mode, runAfterSave = false) {
+  private async picker(mode: Mode, action: Action = 'save') {
     const open = mode === 'open';
     let selected: string | null = null;
     let location = '';
     if (config.desktop) {
-      if (!this.running) this.pending = 'file';
+      if (!this.busy) this.pending = 'file';
       try {
         const { path } = await api<{ path: string | null }>('desktop/pick', 'POST', {
           mode: open ? 'open' : 'parent',
@@ -349,12 +393,14 @@ export class Files {
       }
     }
     const title = t('editor.' + mode);
-    const submit = t('editor.button.' + (open ? 'open' : mode === 'new' ? 'create' : runAfterSave ? 'saveAndRun' : 'save'));
-    const folderPicker = config.desktop
+    const saveLabel = { save: 'save', compile: 'saveAndCompile', run: 'saveAndRun' }[action];
+    const submit = t('editor.button.' + (open ? 'open' : mode === 'new' ? 'create' : saveLabel));
+    const showList = !config.desktop || mode === 'saveAs';
+    const folderPicker = !showList
       ? `<div class="location picked">${icon('folder')}<span id="path">${escape(location)}</span></div>`
       : `<div class="location">
-           <button id="parent" title="${t('editor.file.up')}" type="button">${icon('up')}</button>
-           <span id="path"></span>
+           ${config.desktop ? icon('folder') : `<button id="parent" title="${t('editor.file.up')}" type="button">${icon('up')}</button>`}
+           <span id="path">${escape(location)}</span>
            <button id="refresh-folders" type="button">${icon('refresh')}${t('editor.file.refresh')}</button>
          </div>
          <div id="folders"></div>`;
@@ -382,37 +428,62 @@ export class Files {
       name.value = this.queuedSave?.destination?.name ?? model.name;
       name.select();
     }
+    async function removeProject(project: string) {
+      if (!await confirmDeletion(form, project)) return;
+      form.inert = true;
+      error.textContent = '';
+      try {
+        await api('projects', 'DELETE', { parent: location, name: project });
+        if (form.isConnected && dialog.open) await browse(location, true);
+      } catch (ex) {
+        error.textContent = (ex as Error).message;
+      } finally {
+        form.inert = false;
+        if (form.isConnected && dialog.open) name.focus();
+      }
+    }
+    async function listingFor(path: string): Promise<Listing> {
+      if (!config.desktop) return api<Listing>('folders?path=' + encodeURIComponent(path));
+      const { projects } = await api<{ projects: string[] }>('desktop/projects?parent=' + encodeURIComponent(path));
+      return { root: '', path, project: false, folders: projects.map(name => ({ name, project: true })) };
+    }
     async function browse(path: string, refreshing = false) {
       const folders = $('#folders');
-      const parent = $<HTMLButtonElement>('#parent');
+      const parent = form.querySelector<HTMLButtonElement>('#parent');
       const previous = refreshing ? selected : null;
       const scrollTop = refreshing ? folders.scrollTop : 0;
-      submitButton.disabled = true;
-      parent.disabled = true;
+      // The native picker has already fixed the destination, even if listing fails.
+      if (!config.desktop) submitButton.disabled = true;
+      if (parent) parent.disabled = true;
       if (refresh) refresh.disabled = true;
       error.textContent = '';
       folders.textContent = t('editor.file.loading');
       selected = null;
       try {
-        const listing = await api<Listing>('folders?path=' + encodeURIComponent(path));
+        const listing = await listingFor(path);
         if (!form.isConnected) return;
         location = listing.path;
         $('#path').textContent = join(listing.root, location);
         if (open && listing.project && (!previous || previous === location)) selected = location;
         folders.innerHTML = '';
         for (const entry of listing.folders) {
-          const folder = document.createElement('button');
+          const folder = document.createElement(config.desktop ? 'div' : 'button');
           const target = join(location, entry.name);
-          folder.type = 'button';
-          folder.innerHTML = `${icon('folder')}<span>${escape(entry.name)}</span>${entry.project ? '<small>diagram.json</small>' : ''}${icon('right')}`;
-          folder.onclick = e => {
-            if (open && entry.project && !(e.target as Element).closest('svg:last-child')) {
-              selected = target;
-              folders.querySelector('.chosen')?.classList.remove('chosen');
-              folder.classList.add('chosen');
-              submitButton.disabled = false;
-            } else void browse(target);
-          };
+          folder.className = 'folder-entry';
+          folder.title = entry.name;
+          folder.innerHTML = `${icon('folder')}<span>${escape(entry.name)}</span>${entry.project ? '<small>diagram.json</small>' : ''}`;
+          if (folder instanceof HTMLButtonElement) {
+            folder.type = 'button';
+            folder.insertAdjacentHTML('beforeend', icon('right'));
+            folder.onclick = e => {
+              if (open && entry.project && !(e.target as Element).closest('svg:last-child')) {
+                selected = target;
+                folders.querySelector('.chosen')?.classList.remove('chosen');
+                folder.classList.add('chosen');
+                submitButton.disabled = false;
+              } else void browse(target);
+            };
+          }
           if (open && entry.project) {
             folder.ondblclick = () => form.requestSubmit();
             if (target === previous) {
@@ -420,27 +491,44 @@ export class Files {
               folder.classList.add('chosen');
             }
           }
-          folders.append(folder);
+          if (mode === 'saveAs' && entry.project) {
+            const row = document.createElement('div');
+            row.className = 'project-row';
+            const remove = document.createElement('button');
+            remove.type = 'button';
+            remove.className = 'delete-project';
+            remove.innerHTML = icon('trash') + t('editor.delete');
+            remove.setAttribute('aria-label', t('editor.file.deleteProject', { name: entry.name }));
+            // Save As copies controller.py and imported assets from the open project.
+            remove.disabled = model.path === target || !!model.path?.startsWith(target + '/');
+            if (remove.disabled) remove.title = t('editor.file.deleteSource');
+            remove.onclick = () => void removeProject(entry.name);
+            row.append(folder, remove);
+            folders.append(row);
+          } else folders.append(folder);
         }
         submitButton.disabled = open && selected === null;
         folders.scrollTop = scrollTop;
-        if (!folders.childElementCount) folders.textContent = t('editor.file.empty');
+        if (!folders.childElementCount) folders.textContent = t(config.desktop ? 'editor.file.noProjects' : 'editor.file.empty');
       } catch (ex) {
         error.textContent = (ex as Error).message;
         folders.textContent = '';
       } finally {
-        parent.disabled = !path;
-        parent.onclick = () => void browse(path.split('/').slice(0, -1).join('/'));
+        if (parent) {
+          parent.disabled = !path;
+          parent.onclick = () => void browse(path.split('/').slice(0, -1).join('/'));
+        }
         if (refresh) refresh.disabled = false;
       }
     }
     $('#cancel').onclick = () => dialog.close();
     if (refresh) refresh.onclick = () => void browse(location, true);
-    if (!config.desktop) void browse(this.queuedSave?.destination?.parent ?? model.path?.split('/').slice(0, -1).join('/') ?? '');
+    if (showList) void browse(config.desktop ? location
+      : this.queuedSave?.destination?.parent ?? model.path?.split('/').slice(0, -1).join('/') ?? '');
     form.onsubmit = async e => {
       e.preventDefault();
       if (submitButton.disabled) return;
-      if (mode === 'saveAs' && this.running) {
+      if (mode === 'saveAs' && this.busy) {
         this.deferSave({ parent: location, name: name.value.trim() });
         dialog.close();
         return;
@@ -469,7 +557,7 @@ export class Files {
           model.load(result.diagram, basename(result.path), result.path, result.revision);
           this.view.fit(true);
         }
-        if (!runAfterSave) toast(open ? t('editor.file.opened') : mode === 'new' ? t('editor.file.created') : t('editor.file.saved'));
+        if (action === 'save') toast(open ? t('editor.file.opened') : mode === 'new' ? t('editor.file.created') : t('editor.file.saved'));
       } catch (ex) {
         error.textContent = (ex as Error).message;
         return;
@@ -477,7 +565,7 @@ export class Files {
         this.pending = undefined;
         form.inert = false;
       }
-      if (runAfterSave) this.command('run');
+      if (action !== 'save') void this.submit(model.path!, action);
     };
   }
 }

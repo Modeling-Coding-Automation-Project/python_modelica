@@ -22,12 +22,17 @@ def pack_surface(triangles):
             for key, data in (("vertices", vertices), ("indices", deltas))}
 
 
+def unpack_surface(packed):
+    points = np.frombuffer(zlib.decompress(b64decode(packed["vertices"])), "<f4").reshape(-1, 3).astype(float)
+    indices = np.frombuffer(zlib.decompress(b64decode(packed["indices"])), "<i4").cumsum()
+    return points, indices
+
+
 class RoadMesh:
     """Index projected triangles once, sharing the lookup among all wheels."""
 
     def __init__(self, packed):
-        points = np.frombuffer(zlib.decompress(b64decode(packed["vertices"])), "<f4").reshape(-1, 3).astype(float)
-        indices = np.frombuffer(zlib.decompress(b64decode(packed["indices"])), "<i4").cumsum()
+        points, indices = unpack_surface(packed)
         triangles = points[indices].reshape(-1, 3, 3)
         a, b, c = triangles.transpose(1, 0, 2)
         ab, ac = b - a, c - a

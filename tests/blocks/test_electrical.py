@@ -2,7 +2,7 @@ from math import pi
 
 import pytest
 
-from src.python_modelica.blocks.electrical import CATALOG, COMPONENTS, validate_diagram
+from src.python_modelica.blocks.electrical import CATALOG, COMPONENTS, block_parameters, validate_diagram
 from src.python_modelica.blocks.battery import TABLES
 from src.python_modelica.blocks.physical import physical_parts
 from src.python_modelica.simulations.settings import DEFAULT_SETTINGS
@@ -465,7 +465,7 @@ def test_one_port_branch_and_bends(diagram):
                                    rollingResistance=.012, trail=.045),
         "Body": {"m": 1, "r_CM_x": 0.5, "r_CM_y": 0.5, "r_CM_z": 0.5,
                  "I_11": 1/6, "I_22": 1/6, "I_33": 1/6, "I_21": 0, "I_31": 0, "I_32": 0,
-                 "shape": 0, "lengthX": 1, "lengthY": 1, "lengthZ": 1,
+                 "shape": 0, "contactShape": 0, "lengthX": 1, "lengthY": 1, "lengthZ": 1,
                  "red": 53, "green": 128, "blue": 218},
         "Fixed": {},
         **liquid_defaults(),
@@ -732,6 +732,7 @@ def test_pin_domains_and_initial_defaults():
     ("Universal", {"n2y": 0}), ("Universal", {"n2x": -2, "n2y": 0}),
     ("FixedRotation", {"nz": 0}), ("Fixed", {"r_x": 1}),
     ("Body", {"lengthX": 0}), ("Body", {"lengthY": -1}), ("Body", {"lengthZ": 0}),
+    ("Body", {"contactShape": 1}), ("Body", {"shape": 2, "contactShape": 2}),
     ("ContactForce", {"radius": 0.5}), ("ContactForce", {"lengthX": 1}),
     ("FixedWingForce", {"S": 0}), ("FixedWingForce", {"rho": -1}), ("FixedWingForce", {"CLmax": 0}),
     ("FixedWingForce", {"k": -1}), ("FixedWingForce", {"CD0": -.01}),
@@ -747,6 +748,25 @@ def test_reject_invalid_multibody_parameters(diagram, kind, invalid):
     block["parameters"].update(invalid)
     with pytest.raises(ValueError, match=block["name"]):
         validate_diagram(diagram)
+
+
+def test_imported_body_contact_shape_and_legacy_default(diagram):
+    body = next(b for b in diagram["blocks"] if b["type"] == "Body")
+    body["mesh"] = "./road.obj"
+    params = body["parameters"]
+    params["shape"] = 3
+    del params["contactShape"]
+    validate_diagram(diagram)
+    assert block_parameters(body)["contactShape"] == 0
+    assert "contactShape" not in params
+    for option in (0, 1, 2):
+        params["contactShape"] = option
+        validate_diagram(diagram)
+        assert block_parameters(body)["contactShape"] == option
+    for invalid in (-1, 1.5, 3, "1", True):
+        params["contactShape"] = invalid
+        with pytest.raises(ValueError, match=body["name"]):
+            validate_diagram(diagram)
 
 
 def test_spherical_initial_orientation_must_be_nonzero(diagram):

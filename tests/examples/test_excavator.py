@@ -45,7 +45,7 @@ def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
     # Each pin separation must include both the closed length and the live stroke.
     for group, side, suffix, closed, limit in [
         ("Boom", "_L", "L", 2.19, 1.3), ("Boom", "_R", "R", 2.19, 1.3),
-        ("Stick", "", "", 2.54, 1.5), ("Bucket", "", "", 1.36, 1.0),
+        ("Stick", "", "", 2.54, 1.5), ("Bucket", "", "", 1.86, 1.18),
     ]:
         part = f"{group}.{group}{side}"
         separation = np.linalg.norm(vector(part + "_Rod") - vector(part + "_Cylinder"), axis=1)
@@ -65,8 +65,8 @@ def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
     assert_allclose(pin("Bucket.BucketLink", [.197178803, 0, -.687919617]),
                     pin("Bucket.Bucket", [.505585633, 0, .460716963]), atol=1e-6)
 
-    reach, curl, lift, start, midpoint, stop, slew, dump = np.searchsorted(
-        t, [4.5, 8.9, 11.4, 12, 16, 20, 21.4, 31.9])
+    reach, curl, lift, start, midpoint, stop, slew, release, dump = np.searchsorted(
+        t, [4.5, 8.9, 11.4, 12, 16, 20, 21.4, 28.3, 31.9])
     phase = np.clip((t - 12) / 8, 0, 1)
     target_yaw = (np.pi / 2) * (phase - np.sin(2 * np.pi * phase) / (2 * np.pi))
     to_chassis = rotation("Chassis.Carbody").inv()
@@ -108,17 +108,23 @@ def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
     assert -.02 < gap.min() < 0 and gap[lift:].min() > 1
     assert y["Bucket.Bucket_x"][reach] - y["Bucket.Bucket_x"][curl] > .8
     angle = y["Bucket.BucketPin_phi"]
-    assert angle[curl] - angle[reach] > .4 and angle[curl] - angle[dump] > .4
-    # Keep the raised bucket curled until the vehicle stops at the dump site.
+    assert angle[curl] - angle[reach] > .4
+    assert_allclose(np.degrees(angle[start] - angle[curl]), 90, atol=2)
+    assert_allclose(angle[start:release], angle[start], atol=.01)
+    assert np.degrees(angle[release] - angle[dump]) > 110
+    # The outward normal of the opening (between the lip and the teeth)
+    # must face up throughout travel and slewing, then down at the dump site.
+    opening_z = rotation("Bucket.Bucket").apply([-.822, 0, -.570])[:, 2]
+    assert opening_z[start:release].min() > .85
+    assert opening_z[dump] < -.85
     chassis = vector("Chassis.Carbody")
-    assert_allclose(angle[start:stop], angle[start], atol=.01)
     assert_allclose(chassis[:start, :2], 0, atol=.01)
     # A point just ahead of the chassis origin should trace the commanded
     # 3 m quarter circle and remain at its endpoint while the upper frame slews.
     radius = 3 / (np.pi / 2)
-    center = np.array([.29, -radius])
+    center = np.array([.225, -radius])
     target = center + radius * np.column_stack([-np.sin(target_yaw), np.cos(target_yaw)])
-    actual = pin("Chassis.Carbody", [.29, 0, 0])[:, :2]
+    actual = pin("Chassis.Carbody", [.225, 0, 0])[:, :2]
     error = np.linalg.norm(actual - target, axis=1)
     # The outer rollers reach their speed limit midway through the 8 s turn.
     # Check that the controller recovers the transient lag before slewing.

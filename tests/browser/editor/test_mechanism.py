@@ -78,6 +78,47 @@ def test_all_mechanism_draws_bind_the_same_vertex_layout(page):
     assert result["layouts"] == [layout] * 10  # Grid, axes, selection mask, 4 bodies and 3 proxies.
 
 
+def test_contact_mesh_edges_share_vertices_filter_faces_and_release_buffers(page):
+    result = page.evaluate("""async () => {
+        const {renderer} = await import('/static/build/mechanism-render.js');
+        const {Camera} = await import('/static/build/mechanism-scene.js');
+        const canvas = document.createElement('canvas');
+        const gl = canvas.getContext('webgl2', {antialias: true});
+        const draw = renderer(canvas), view = new Camera();
+        // A downward-facing floor, a wall and a degenerate face. Shading normals are unrelated.
+        const vertices = new Float32Array([
+            [0,0,0], [0,1,0], [1,0,0], [0,0,0], [1,0,0], [0,0,1], [0,0,0], [1,0,0], [2,0,0],
+        ].flatMap(p => [...p, 0,0,1, 1,0,0]));
+        const bodies = ['road', 'mesh'].map(name => ({
+            name, shape: 'import', axes: [[1,0,0], [0,1,0], [0,0,1]],
+            position: [0,0,0], size: [1,1,1], color: [255,0,0], vertices,
+        }));
+        const parts = {checked: new Set(['road', 'mesh']), active: ''};
+        const proxies = [{body: 0, contactShape: 1}, {body: 1, contactShape: 2}];
+        const buffers = [], counts = [], upload = gl.bufferData.bind(gl), elements = gl.drawElements.bind(gl);
+        let solids = 0;
+        gl.bufferData = (target, data, usage) => {
+            if (target === gl.ELEMENT_ARRAY_BUFFER) buffers.push(gl.getParameter(gl.ELEMENT_ARRAY_BUFFER_BINDING));
+            else if (data === vertices) solids++;
+            upload(target, data, usage);
+        };
+        gl.drawElements = (mode, count, type, offset) => {
+            if (mode === gl.LINES) counts.push(count);
+            elements(mode, count, type, offset);
+        };
+        draw(view, bodies, parts, false, proxies);
+        bodies[0].position[0] = 1;
+        draw(view, bodies, parts, false, proxies);
+        parts.checked.delete('road');
+        draw(view, bodies, parts, false, proxies);
+        const hidden = buffers.map(b => gl.isBuffer(b));
+        draw(view, bodies, parts, false);
+        return {solids, counts, hidden, disabled: buffers.map(b => gl.isBuffer(b)), error: gl.getError()};
+    }""")
+    assert result == {"solids": 1, "counts": [6, 12, 6, 12, 12], "hidden": [False, True],
+                      "disabled": [False, False], "error": 0}
+
+
 def test_outline_follows_only_the_active_body_and_preserves_visibility(page, server):
     store = ProjectStore(server[0])
     path = "outline"

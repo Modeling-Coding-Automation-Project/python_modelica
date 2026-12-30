@@ -228,6 +228,7 @@ class MultibodySystem:
     """All connected bodies and contact pairs share the same integration stages."""
 
     cpp = None
+    _svd_j = _svd_g = _raw_basis = None
 
     def __init__(self, parts, gravity, coefficients=None, *, preview=False):
         self.gravity = np.array([0., 0., -gravity])
@@ -284,13 +285,22 @@ class MultibodySystem:
             self.rank = None
             self._project(self.state.y)
             self._observe_cuts(self.state.y, 0.)
-        self._initial_contact = {}
+        # Keep the initial state for divergence diagnostics. Evaluating it
+        # here would build a Python BVH before the native module is bound.
         if self.contacts:
-            evaluate_contacts(self.contacts, self.motions(self.state.y), self.state.y[self.state.split:],
-                              None, self._initial_contact)
+            self._contact_start = self.state.y.copy()
+
+    @property
+    def contact_surfaces(self):
+        return {shape.surface for contact in self.contacts for a, b, _ in contact.pairs
+                for shape in (a, b) if shape.surface is not None}
 
     def bind_cpp(self, module):
         """Prepare each mechanism once, after assembly and native library loading."""
+        for surface in self.contact_surfaces:
+            surface.bind(module)
+        if not self.n:
+            return  # Static frames still report gaps and contact loads.
         self.cpp = module
         self._tree_motions = joint_tree(self.frames, self.roots, self.order, self.state.bases,
                                         self.identity, cpp=module)
@@ -312,6 +322,10 @@ class MultibodySystem:
         module.assembly = module.prepare_assembly(self.n, self.state.split, len(nodes), bodies, springs, propellers)
         if self.cuts:
             cuts = []
+            self._svd_j = getattr(module, "svd_j", None)
+            self._svd_g = getattr(module, "svd_g", None)
+            if self._svd_j is not None and self.rank == sum(len(j.constraint) for j in self.cuts):
+                self._raw_basis = np.eye(self.rank)
             self._cut_loads = []
             for i, joint in enumerate(self.cuts):
                 dampers = []
@@ -409,6 +423,10 @@ class MultibodySystem:
     def _independent(self, jac, *, assembled=False):
         # A planar 4R loop in space has three redundant reactions. Work in
         # the independent row space and verify ALL position residuals separately.
+        if self._svd_j is not None:
+            basis = self._svd_j(jac, assembled)
+            if basis is not None:
+                return self._raw_basis if basis is True else basis
         left, singular, _ = np.linalg.svd(jac, full_matrices=False)
         rank = np.count_nonzero(singular > 1e-10 * max(1., singular.max(initial=0)))
         if self.rank is not None:
@@ -489,6 +507,10 @@ class MultibodySystem:
                 if self.rank is None:
                     self._check_initial_rank(y, jac, basis)
                     self.rank = len(basis)
+                    # The diagonal of the orthogonal projector gives each
+                    # disconnected component's rank without another SVD.
+                    if self.driven and self.rank < len(jac):
+                        self.initial_row_weights = np.einsum("ij,ij->j", basis, basis)
                 if len(basis):
                     mass, _ = self._mass(poses)
                     rows, target = self._project_rows(basis, jac, jac @ u)
@@ -497,9 +519,12 @@ class MultibodySystem:
                         # owns the driven velocity even at a command change.
                         rows = np.vstack((rows, self.identity[self.driven]))
                         target = np.concatenate((target, np.zeros(len(self.driven))))
-                        left, singular, _ = np.linalg.svd(rows, full_matrices=False)
-                        independent = left[:, singular > 1e-10].T
-                        rows, target = independent @ rows, independent @ target
+                        independent = self._svd_g(rows) if self._svd_g is not None else None
+                        if independent is None:
+                            left, singular, _ = np.linalg.svd(rows, full_matrices=False)
+                            independent = left[:, singular > 1e-10].T
+                        if independent is not True:
+                            rows, target = independent @ rows, independent @ target
                     self.projection_rank = len(rows)
                     u[:] += self._solve(mass, np.zeros_like(u), rows, target)
                     if self.driven and np.linalg.norm(jac @ u) > 1e-9 * (1 + np.linalg.norm(u)):
@@ -516,7 +541,9 @@ class MultibodySystem:
         raise ValueError(tr("server.loopAssembly", names=self.loop_names))
 
     def _project_rows(self, basis, jac, bias):
-        if self.cpp is not None and len(basis):
+        if basis is self._raw_basis:
+            return jac, -bias
+        if self.cpp is not None and len(basis) and hasattr(self.cpp, "project"):
             rows, projected = self.cpp.project(basis, jac, bias)
             return rows, -projected
         return basis @ jac, -basis @ bias
@@ -648,7 +675,11 @@ class MultibodySystem:
             record(name, VARIABLES["FixedWingForce"], wing_force(wing["parameters"], pose, u, angle))
         if self.sensors:
             record_sensors(self, poses, u, simulator, record, names_only)
-        evaluate_contacts(self.contacts, poses, u, None, output, cpp=self.cpp)
+        if names_only:
+            for contact in self.contacts:
+                record(contact.name, VARIABLES["ContactForce"], (0.,) * len(VARIABLES["ContactForce"]))
+        else:
+            evaluate_contacts(self.contacts, poses, u, None, output, cpp=self.cpp)
         return output
 
     def sample(self, *, names_only=False):
@@ -675,11 +706,14 @@ class MultibodySystem:
             # Report it as diagnostic context only if integration breaks down.
             if not self.contacts:
                 raise
-            name = min((c.name for c in self.contacts), key=lambda key: self._initial_contact[key + "_gap"])
-            gap = self._initial_contact[name + "_gap"]
+            initial = {}
+            y = self._contact_start
+            evaluate_contacts(self.contacts, self.motions(y), y[self.state.split:], None, initial, cpp=self.cpp)
+            name = min((c.name for c in self.contacts), key=lambda key: initial[key + "_gap"])
+            gap = initial[name + "_gap"]
             if gap >= 0:
                 raise
-            force = self._initial_contact[name + "_fn"]
+            force = initial[name + "_fn"]
             message = tr("server.contactDiverged", name=name, gap=f"{gap:.6g}", force=f"{force:.6g}")
             raise FloatingPointError(message) from error
 

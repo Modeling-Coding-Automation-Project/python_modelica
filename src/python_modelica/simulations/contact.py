@@ -11,6 +11,7 @@ from ..blocks.multibody import RIGID_LINKS, SHAPES
 from ..i18n import tr
 from .acceleration import NUMBA_ENABLED, _kernel
 from .contact_geometry import Shape, _cylinder_face, _length, contact_points
+from .mesh_contact import Surface
 from .spatial import _skew
 
 
@@ -74,6 +75,24 @@ def contact_pairs(parts):
     if not blocks:
         return []
     shapes = contact_shapes(parts)
+    imported = {p["name"]: p for p in parts if p["type"] == "Body" and p["parameters"].get("contactShape")}
+    surfaces = {}
+
+    def bind_surface(shape):
+        if shape.body not in imported or shape.surface is not None:
+            return
+        body = imported[shape.body]
+        data = body.get("contact_surface")
+        if data is None:
+            raise ValueError(tr("server.noContactSurface", name=shape.body))
+        # Separate generated parameter classes may contain the same local
+        # geometry. Its hierarchy is independent of the poses of the copies.
+        road = body["parameters"]["contactShape"] == 1
+        key = data["vertices"], data["indices"], road
+        if key not in surfaces:
+            surfaces[key] = Surface(data, road)
+        shape.surface = surfaces[key]
+
     contacts = []
     for part in blocks:
         name, pins = part["name"], part["pins"]
@@ -84,6 +103,8 @@ def contact_pairs(parts):
         for first, second in product(shapes.get(a, ()), shapes.get(b, ())):
             if first.node == second.node or first.body == second.body:
                 continue
+            bind_surface(first)
+            bind_surface(second)
             pairs.append((first, second, 1) if first.order < second.order else (second, first, -1))
         if not pairs:
             raise ValueError(tr("server.contactGeometry", name=name))
@@ -253,7 +274,10 @@ def step_limit(contacts, poses, velocities, h):
             speed = (hypot(*((a.linear - b.linear) @ velocities))
                      + hypot(*a.omega) * (hypot(*first.center) + hypot(*first.half))
                      + hypot(*b.omega) * (hypot(*second.center) + hypot(*second.half)))
-            margin = min(min(first.half), min(second.half)) / 2
+            # A flat import's artificial convex skin has no role in a surface
+            # contact. Limit the step by the size of the moving solid instead.
+            solids = [min(s.half) for s in (first, second) if s.surface is None]
+            margin = min(solids or [min(first.half), min(second.half)]) / 2
             if speed * h > margin:
                 points = contact_points(first, a, second, b, contact.name)
                 gap = min(gap for _, _, gap in points)

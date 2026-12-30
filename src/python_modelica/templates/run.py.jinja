@@ -18,4 +18,7 @@ def run():
 
 
 if __name__ == "__main__":
-    runner.main(PROJECT)
+    if sys.argv[1:] == ["--compile"]:
+        runner.main(PROJECT, compile_only=True)
+    else:
+        runner.main(PROJECT)

@@ -139,6 +139,8 @@ def _multibody_parts(parameters):
                 parts[-1]["mesh_points"] = data._mesh_points
             if hasattr(data, "_road_surface"):
                 parts[-1]["road_surface"] = data._road_surface
+            if hasattr(data, "_contact_surface"):
+                parts[-1]["contact_surface"] = data._contact_surface
         elif kind in gas.FRAME_INPUTS:
             parts.append(gas_frame_part(name, kind, asdict(data), data._frames))
         elif kind == "MultiBodySensor":

@@ -14,7 +14,7 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from . import cpp_build
+from . import cpp_build, svd_structure
 
 
 def _deploy():
@@ -34,6 +34,7 @@ class _Source:
         self.patterns = {}
         self.functions = []
         self.solvers = []
+        self.has_svd = False
 
     def matrix(self, mask):
         if isinstance(mask, tuple):
@@ -57,6 +58,19 @@ class _Source:
     def solve(self, name, mask, capacity=1):
         self.solvers.append(name)
         self.functions.append(f'    m.def("{name}", &pm::make_solver<{self.matrix(mask)}::type, {capacity}>);')
+
+    def svd(self, name, shape, blocks, rank, *, jacobian):
+        """Specialize only the static matrix layouts, leaving values and rank tests live."""
+        self.has_svd = True
+        m, n = shape
+        self.solvers.append(name)
+        lines = [f'    m.def("{name}", []() {{',
+                 f'        auto plan = std::make_unique<pm::svd::Basis>({m}, {n}, {rank}, {str(jacobian).lower()});']
+        for rows, cols, mask in blocks:
+            matrix = self.matrix(mask)
+            indices = ", ".join("{" + ", ".join(map(str, axis)) + "}" for axis in (rows, cols))
+            lines.append(f'        plan->add<{matrix}::type, {str(rank < m).lower()}>({indices});')
+        self.functions.append("\n".join([*lines, '        plan->prepare();', '        return plan;', '    });']))
 
     def rk4(self, name, mask, *, n, count, varying, code, network):
         matrix = self.matrix(mask)
@@ -84,13 +98,18 @@ class _Source:
         includes = "".join(f'#include "{name}"\n' for name in sources)
         includes += '#include "cpp_outputs.hpp"\n'
         bindings = '    m.def("prepare_outputs", &pm::outputs::prepare);\n'
+        if self.has_svd:
+            includes += '#include "cpp_svd.hpp"\n'
+            bindings += '    pm::svd::bind(m);\n'
         if multibody:
             # All mechanisms share these implementations. Joint connectivity,
             # contact shapes and parameters are data supplied at initialization.
             includes += '#include "cpp_kinematics.hpp"\n#include "cpp_contact.hpp"\n'
+            includes += '#include "cpp_mesh_contact.hpp"\n'
             includes += '#include "cpp_dynamics.hpp"\n'
             includes += '#include "cpp_constraints.hpp"\n'
-            bindings += "    pm::bind_kinematics(m);\n    pm::bind_contact(m);\n    pm::bind_dynamics(m);\n"
+            bindings += "    pm::bind_kinematics(m);\n    pm::bind_contact(m);\n"
+            bindings += "    pm::mesh::bind(m);\n    pm::bind_dynamics(m);\n"
             bindings += '    m.def("prepare_constraints", &pm::constraints::prepare);\n'
         sources["main.cpp"] = (
             '// Structural templates only. Coefficients are supplied at each evaluation.\n'
@@ -102,16 +121,22 @@ class _Source:
 def _mass_mask(system):
     """Only coordinates on a body's path to its root can affect its inertia."""
     n = system.n
-    active = {node: np.zeros(n, dtype=bool) for node in system.roots}
-    for node, (_, speeds) in system.state.bases.items():
-        active[node][speeds] = True
-    for joint in system.order:
-        active[joint.child] = active[joint.parent].copy()
-        active[joint.child][joint.speeds] = True
+    active = svd_structure.paths(system)
     mask = np.zeros((n, n), dtype=bool)
     for node in system.inertias:
         mask |= np.outer(active[node], active[node])
     return mask
+
+
+def _constraint_svd(source, system):
+    mask = svd_structure.constraint_mask(system)
+    blocks = svd_structure.blocks(mask)
+    source.svd("svd_j", mask.shape, blocks, system.rank, jacobian=True)
+    if system.driven:
+        ranks = svd_structure.initial_ranks(system, blocks)
+        if ranks is not None:
+            g = svd_structure.projection_mask(system, blocks, ranks)
+            source.svd("svd_g", g.shape, svd_structure.blocks(g), system.projection_rank, jacobian=False)
 
 
 def _augmented(mask, rows):
@@ -144,9 +169,12 @@ def _motion(source, system, coupling, response):
     # Projection and the acceleration solve can have different dimensions.
     solves = {}
     if rank:
+        _constraint_svd(source, system)
         constraints = sum(len(j.constraint) for j in system.cuts)
-        source.function("project", dict(p=(rank, constraints), j=(constraints, n), b=(constraints, 1)),
-                        "pybind11::make_tuple(pm::to_numpy(p * j), pm::to_numpy(p * b, true))")
+        # A verified full row basis needs no dense matrix multiplication.
+        if rank < constraints or not source.has_svd:
+            source.function("project", dict(p=(rank, constraints), j=(constraints, n), b=(constraints, 1)),
+                            "pybind11::make_tuple(pm::to_numpy(p * j), pm::to_numpy(p * b, true))")
         size = system.projection_rank
         solves[n + size] = _augmented(mass, size)
     if coupling is None or not coupling.names:
@@ -209,10 +237,10 @@ class MatrixProgram:
             self.source.rk4(name, mask, **step)
 
     def compile(self, system, coupling):
-        multibody = system is not None and system.n > 0
-        if multibody:
+        multibody = system is not None and (system.n > 0 or bool(system.contact_surfaces))
+        if multibody and system.n:
             _motion(self.source, system, coupling, self.response)
-        if self.source.functions:
+        if self.source.functions or multibody:
             native = cpp_build.build_module(self.project, self.source.generate(multibody=multibody))
             # The binary is shared across runs, the numerical factors are not.
             self.module = SimpleNamespace(**vars(native))

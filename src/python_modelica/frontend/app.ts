@@ -1,3 +1,4 @@
+import { navigation } from './navigation.js';
 import { editAttitude } from './attitude.js';
 import { editBatteryTables } from './battery-tables.js';
 import { BlockSearch } from './block-search.js';
@@ -35,13 +36,15 @@ const menus: Record<string, Menu> = {
 const view = new Canvas();
 const search = new BlockSearch(view);
 const files = new Files(view);
+const updateLinks = navigation();
 const menu = $('#menu');
 const main = $('main');
 let clipboard: { diagram: Diagram; cut: boolean } | undefined;
 const activeField = () => document.querySelector<HTMLInputElement | HTMLSelectElement>('input:focus, select:focus');
 
 function disabled(action: string) {
-  if (files.running && ['run', 'new', 'open', 'import', 'close'].includes(action)) return true;
+  if (action === 'compile') return model.closed || files.busy || files.saving;
+  if (files.busy && ['run', 'new', 'open', 'import', 'close'].includes(action)) return true;
   if (['save', 'saveAs', 'run', 'close', 'export', 'select', 'wire', 'hand', 'find'].includes(action)) return model.closed;
   if (['rotate', 'rotate-left', 'duplicate'].includes(action)) return !model.block;
   if (action === 'selectAll') return model.closed || !model.diagram.blocks.length;
@@ -64,26 +67,22 @@ function refresh(refreshFields = true) {
   const title = model.title + (dirty ? ' *' : '');
   $('#project-name').textContent = title;
   $('#project-badge').textContent = model.path === null && model.name ? 'JSON' : '';
-  const viewer = new URL('/', window.location.href);
-  viewer.port = String(config.viewerPort);
-  if (model.path) viewer.searchParams.set('path', model.path);
-  $<HTMLAnchorElement>('#viewer-link').href = viewer.href;
-  viewer.port = String(config.mechanismPort);
-  $<HTMLAnchorElement>('#mechanism-link').href = viewer.href;
+  updateLinks(model.path);
   document.title = title + ' – Python Modelica';
   $('#block-count').textContent = t('editor.blocks', { count: model.diagram.blocks.length });
   $('#wire-count').textContent = t('editor.wires', { count: model.diagram.connections.length });
   const status = files.runStatus();
-  $('#status span').textContent = files.saveQueued ? t('editor.saveQueued')
+  $('#status span').textContent = files.saveQueued ? t(files.compiling ? 'editor.compileSaveQueued' : 'editor.saveQueued')
     : status || t(dirty ? 'editor.dirty' : model.path !== null ? 'editor.saved' : 'editor.ready');
   $('#status').classList.toggle('dirty', dirty);
-  $('#status').classList.toggle('running', files.running);
+  $('#status').classList.toggle('running', files.busy);
   const seconds = files.lastRunSeconds;
   const duration = $('#last-run-time');
   duration.hidden = seconds === undefined;
   if (seconds !== undefined) {
     duration.textContent = seconds <= 1 ? t('editor.lastRunShort') : t('editor.lastRun', { seconds: seconds.toFixed(2) });
   }
+  $('#compile').setAttribute('aria-busy', String(files.compiling));
   $('#run').setAttribute('aria-busy', String(files.running));
   $('#run span').textContent = files.running ? status : t('editor.run');
   $('#empty').hidden = model.closed || model.diagram.blocks.length !== 0;
@@ -155,7 +154,7 @@ function help() {
     ['category.Thermal', 'thermal'], ['category.Mechanics', 'mechanics'], ['category.MultiBody', 'multibody'],
     ['category.IsothermalLiquid', 'isothermalLiquid'], ['category.ThermalLiquid', 'thermalLiquid'],
     ['category.TwoPhaseFluid', 'twoPhaseFluid'], ['category.Gas', 'gas'],
-    ['settings', 'simulation'], ['guide.controller', 'controller'], ['run', 'run'],
+    ['settings', 'simulation'], ['guide.controller', 'controller'], ['compile', 'compile'], ['run', 'run'],
     ['guide.results', 'results'], ['guide.pan', 'pan'], ['guide.example', 'example'], ['button.save', 'save'],
   ];
   const shortcuts = [
@@ -163,13 +162,15 @@ function help() {
     ['rotation', 'R'], ['flip', 'T'], ['cancel', 'Esc'],
     ['connect-nearest', 'L'], ['selectAll', 'Ctrl+A'], ['group', 'G'], ['up', 'Esc'],
     ['cut', 'Ctrl+X'], ['copy', 'Ctrl+C'], ['paste', 'Ctrl+V'], ['duplicate', 'Ctrl+D'],
-    ['comment', 'Ctrl+Shift+X'], ['button.save', 'Ctrl+S'], ['button.open', 'Ctrl+O'], ['undo', 'Ctrl+Z'], ['redo', 'Ctrl+Y'], ['run', 'Ctrl+Enter'],
+    ['comment', 'Ctrl+Shift+X'], ['button.save', 'Ctrl+S'], ['button.open', 'Ctrl+O'], ['undo', 'Ctrl+Z'], ['redo', 'Ctrl+Y'],
+    ['compile', 'Ctrl+B'], ['run', 'Ctrl+Enter'],
   ];
   const target = t(config.desktop ? 'editor.guide.window' : 'editor.guide.tab');
   modal(t('editor.help'), `<div class="guide">
     ${topics.map(([title, key]) =>
       `<p><b>${t('editor.' + title)}</b> ${t('editor.guide.' + key + 'Text', { target })}</p>`).join('')}
     <h3>${t('editor.guide.shortcuts')}</h3>
+    <p>${t('ui.screenKeys')}</p>
     <div>${shortcuts.map(([label, key]) =>
       `<span>${t('editor.' + label)}<kbd>${key}</kbd></span>`).join('')}</div></div>`);
 }
@@ -269,9 +270,9 @@ document.addEventListener('keydown', e => {
     tabProperty(e);
     return;
   }
-  if (ctrl && !e.shiftKey && !e.altKey && key === 'enter') {
+  if (ctrl && !e.shiftKey && !e.altKey && (key === 'enter' || key === 'b')) {
     e.preventDefault();
-    if (!e.repeat) execute('run');
+    if (!e.repeat) execute(key === 'b' ? 'compile' : 'run');
     return;
   }
   const field = activeField();
@@ -299,7 +300,7 @@ document.addEventListener('keydown', e => {
   if (key === 'l' && (e.shiftKey || e.altKey)) return;
   if (key === ' ' && !ctrl && !e.altKey) {
     if (e.target instanceof HTMLElement && e.target.matches(
-      '#run, #inspector summary, #cpp-warning button, .panel-toggle, .library-actions button, [aria-haspopup=dialog], #block-search button, #subsystem-up, [data-action=group], [data-action=enter-subsystem]')) return;
+      '#compile, #run, #inspector summary, #cpp-warning button, .panel-toggle, .library-actions button, [aria-haspopup=dialog], #block-search button, #subsystem-up, [data-action=group], [data-action=enter-subsystem]')) return;
     e.preventDefault();
     if (!e.repeat) view.pressSpace();
     return;
@@ -371,7 +372,7 @@ events.onmessage = e => {
     if (command.path === model.path) model.camera = command.camera;
     return;
   }
-  if (dialog.open || activeField() || model.closed || files.running) return;
+  if (dialog.open || activeField() || model.closed || files.busy) return;
   if (command.action === 'fit') view.fit();
   if (command.action === 'tool') view.cancel(command.tool);
   if (command.action === 'select') {

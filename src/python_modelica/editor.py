@@ -166,8 +166,12 @@ class ResultChannel(TabChannel):
 class EditorBridge(TabChannel):
     """Share the editor's event streams with both viewers in this server process."""
 
+    DEFAULT_PORTS = {"editor": 5000, "viewer": 5001, "mechanism": 5002}
+
     def __init__(self):
         super().__init__()
+        # The desktop host binds ephemeral ports after creating the apps.
+        self.ports = self.DEFAULT_PORTS.copy()
         self.cameras = TabChannel()
         self.waveforms = ResultChannel()
 

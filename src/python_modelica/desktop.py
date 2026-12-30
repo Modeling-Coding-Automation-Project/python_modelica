@@ -1,4 +1,4 @@
-"""Windows desktop host for the prebuilt editor and result viewer."""
+"""Windows desktop host for the prebuilt editor and both viewers."""
 
 from contextlib import ExitStack, contextmanager
 import logging
@@ -7,9 +7,10 @@ from queue import Queue
 from secrets import token_hex
 import sys
 from threading import Thread
+from urllib.parse import parse_qsl
 
 from flask import request
-from PySide6.QtCore import QSettings, QUrl, Signal, Slot
+from PySide6.QtCore import QFile, QSettings, Qt, QUrl, Signal, Slot
 from PySide6.QtGui import QIcon
 from PySide6.QtNetwork import QNetworkCookie
 from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
@@ -73,7 +74,23 @@ def serve(store, token, *, debug=False):
         viewer_port = start(stack, "viewer", create_viewer_app(store, build=False, bridge=bridge))
         mechanism_port = start(stack, "mechanism", create_mechanism_app(store, build=False, bridge=bridge))
         editor_port = start(stack, "editor", create_app(store, viewer_port, mechanism_port=mechanism_port, bridge=bridge))
+        bridge.ports.update(editor=editor_port, viewer=viewer_port, mechanism=mechanism_port)
         yield editor_port, viewer_port, mechanism_port
+
+
+def _viewer_project(url: QUrl) -> str | None:
+    """Accept only the viewer's optional path, decoded as in URLSearchParams."""
+    query = parse_qsl(url.query(QUrl.FullyEncoded), keep_blank_values=True)
+    if not query:
+        return ""
+    if len(query) == 1 and query[0][0] == "path":
+        return query[0][1]
+    return None
+
+
+def _move_to_trash(folder: Path) -> bool:
+    """Ask the OS to recycle the entire project, with no permanent-delete fallback."""
+    return QFile(folder.as_posix()).moveToTrash()
 
 
 class Desktop(QMainWindow):
@@ -91,11 +108,12 @@ class Desktop(QMainWindow):
         self.mechanism = QWebEngineView()
         self.mechanism.resize(1280, 800)
         self.mechanism.titleChanged.connect(self.mechanism.setWindowTitle)
-        if debug:
-            for name in ("editor", "viewer", "mechanism"):
-                desktop_debug.trace_view(getattr(self, name), name)
+        for name in ("editor", "viewer", "mechanism"):
+            view = getattr(self, name)
+            view.page().newWindowRequested.connect(self.open_window)
+            if debug:
+                desktop_debug.trace_view(view, name)
         self.editor.titleChanged.connect(self.setWindowTitle)
-        self.editor.page().newWindowRequested.connect(self.open_viewer)
         self.folder_requested.connect(self.select_folder)
         self.directory = Path.home()
         self._closing = False
@@ -103,7 +121,7 @@ class Desktop(QMainWindow):
         self.locale = self.settings.value("language", DEFAULT) if self.settings else DEFAULT
 
     def start(self, editor_port, viewer_port, mechanism_port, token):
-        self.viewer_port = viewer_port
+        self.editor_port = editor_port
         self.viewers = {viewer_port: self.viewer, mechanism_port: self.mechanism}
         profile = QWebEngineProfile.defaultProfile()
         self._requests = LocalRequests((editor_port, *self.viewers), token, self)
@@ -136,16 +154,29 @@ class Desktop(QMainWindow):
         elif name == THEME_COOKIE.encode() and code in ("light", "dark") and self.settings:
             self.settings.setValue("theme", code)
 
-    def open_viewer(self, event):
+    def open_window(self, event):
         url = event.requestedUrl()
-        if url.scheme() != "http" or url.host() != "127.0.0.1" or url.port() not in self.viewers:
+        if (url.scheme() != "http" or url.host() != "127.0.0.1" or url.userInfo()
+                or url.path() != "/" or url.hasFragment()):
             return
-        viewer = self.viewers[url.port()]
-        if viewer.url() != url:
-            viewer.load(url)
-        viewer.showNormal()
-        viewer.raise_()
-        viewer.activateWindow()
+        if url.port() == self.editor_port and not url.hasQuery():
+            # The editor owns unsaved changes. Returning to it must never navigate.
+            window = self
+        elif url.port() in self.viewers:
+            project = _viewer_project(url)
+            if project is None:
+                return
+            window = self.viewers[url.port()]
+            current = window.url()
+            if current.port() != url.port() or _viewer_project(current) != project:
+                window.load(url)
+        else:
+            return
+        if window.isMinimized():
+            window.setWindowState(window.windowState() & ~Qt.WindowMinimized)
+        window.show()
+        window.raise_()
+        window.activateWindow()
 
     def download(self, item):
         parent = next((view for view in self.viewers.values() if view.isActiveWindow()), self)
@@ -193,6 +224,7 @@ class Desktop(QMainWindow):
             return
         event.ignore()
         self.editor.page().runJavaScript("""(() => {
+            if (document.querySelector('#compile[aria-busy=true]')) return 'compiling'
             if (document.querySelector('#run[aria-busy=true]')) return 'running'
             const field = document.querySelector('#inspector input:focus')
             return document.querySelector('#status.dirty, #inspector input:invalid') ||
@@ -201,6 +233,9 @@ class Desktop(QMainWindow):
 
     def confirm_close(self, status):
         with use_language(self.locale):
+            if status == "compiling":
+                QMessageBox.information(self, tr("app.compiling"), tr("app.waitCompile"))
+                return
             if status == "running":
                 QMessageBox.information(self, tr("app.running"), tr("app.wait"))
                 return
@@ -232,7 +267,7 @@ def main():
             check = stack.enter_context(SmokeTest(window))
             pick_folder = check.pick_folder
         token = token_hex(32)
-        store = DesktopProjectStore(pick_folder, debug=debug)
+        store = DesktopProjectStore(pick_folder, move_to_trash=_move_to_trash, debug=debug)
         ports = stack.enter_context(serve(store, token, debug=debug))
         window.start(*ports, token)
         return app.exec()

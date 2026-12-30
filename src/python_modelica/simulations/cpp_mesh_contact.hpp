@@ -1,0 +1,170 @@
+#pragma once
+
+#include "cpp_spatial.hpp"
+#include "cpp_triangle_bvh.hpp"
+#include "cpp_triangle_convex.hpp"
+
+#include <pybind11/numpy.h>
+#include <pybind11/stl.h>
+#include <tuple>
+
+namespace pm::mesh {
+
+using namespace pm::spatial;
+namespace py = pybind11;
+
+inline V quotient(V a, V b) {
+    return {a[0] / b[0], a[1] / b[1], a[2] / b[2]};
+}
+
+// Map the ellipsoid to a unit sphere. Outside the projected face the
+// nearest point belongs to a finite edge (including its endpoints).
+inline Hit ellipsoid(const Tri &triangle, V center, const Rotation &axes, V half, bool road) {
+    Tri scaled;
+    for (int i = 0; i < 3; ++i)
+        scaled[i] = quotient(inverse_rotate(axes, triangle[i] - center), half);
+    V normal = cross(scaled[1] - scaled[0], scaled[2] - scaled[1]);
+    normal = normal * (1. / std::sqrt(dot(normal, normal)));
+    const double side = -dot(normal, scaled[0]);
+    V point = normal * -side;
+    bool outside = false;
+    for (int i = 0; i < 3; ++i) {
+        const V a = scaled[i], edge = scaled[(i + 1) % 3] - a;
+        outside |= dot(cross(edge, point - a), normal) < 0.;
+    }
+    if (outside) {
+        double best = std::numeric_limits<double>::infinity();
+        for (int i = 0; i < 3; ++i) {
+            const V a = scaled[i], edge = scaled[(i + 1) % 3] - a;
+            const V q = a + edge * std::clamp(-dot(edge, a) / dot(edge, edge), 0., 1.);
+            const double squared = dot(q, q);
+            if (squared < best) {
+                best = squared;
+                point = q;
+            }
+        }
+    }
+    const double distance = std::sqrt(dot(point, point));
+    const V unit = distance > 1e-14 ? point * (-1. / distance) : normal;
+    const V gradient = rotate(axes, quotient(unit, half));
+    const double length = std::sqrt(dot(gradient, gradient));
+    double gap = (distance - 1.) / length;
+    if (road && side < 0.)
+        gap = std::max(0., gap);
+    V offset = (point - unit) * .5;
+    for (int i = 0; i < 3; ++i)
+        offset[i] *= half[i];
+    return {center + rotate(axes, offset), gradient * (1. / length), gap};
+}
+
+using Hits = std::vector<std::tuple<V, V, double>>;
+using TriangleArray = py::array_t<double, py::array::c_style | py::array::forcecast>;
+
+class Surface {
+    std::vector<Tri> triangles;
+    bool road;
+    Bvh tree;
+    V origin, size;
+
+    static std::vector<Tri> read(const TriangleArray &data) {
+        if (data.ndim() != 3 || data.shape(1) != 3 || data.shape(2) != 3 || !data.size())
+            throw py::value_error("Expected a nonempty array of triangles");
+        std::vector<Tri> result(data.shape(0));
+        const auto *p = data.data();
+        for (auto &triangle : result)
+            for (auto &vertex : triangle) {
+                vertex = vec(p);
+                p += 3;
+            }
+        return result;
+    }
+
+public:
+    Surface(const TriangleArray &data, bool road) : triangles(read(data)), road(road), tree(triangles) {
+        V low = triangles[0][0], high = low;
+        for (const auto &triangle : triangles)
+            for (const auto &vertex : triangle)
+                for (int i = 0; i < 3; ++i) {
+                    low[i] = std::min(low[i], vertex[i]);
+                    high[i] = std::max(high[i], vertex[i]);
+                }
+        origin = (low + high) * .5;
+        size = (high - low) * .5;
+    }
+
+    // All three paths traverse the hierarchy and run the narrow phase here.
+    // No per-candidate callback or indexing of Python objects is needed.
+    std::pair<double, Hits> query(V center, const Rotation &axes, V half,
+                                  std::vector<V> vertices, const std::vector<Face> &faces,
+                                  const Surface *other, bool forces_only) const {
+        constexpr double infinity = std::numeric_limits<double>::infinity();
+        double limit = forces_only ? 0. : infinity;
+        Hits hits;
+        auto record = [&](const Hit &hit) {
+            if (hit.gap < 0.)
+                hits.emplace_back(hit.point, hit.normal, hit.gap);
+            return hit.gap;
+        };
+        auto solid = [&](const std::vector<V> &points, const std::vector<Face> &facets) {
+            V low = points.front(), high = low;
+            for (const auto &v : points)
+                for (int i = 0; i < 3; ++i) {
+                    low[i] = std::min(low[i], v[i]);
+                    high[i] = std::max(high[i], v[i]);
+                }
+            return tree.query(low, high, [&](int i) {
+                double gap = infinity;
+                for (const auto &hit : convex_triangle(triangles[i], points, facets, road))
+                    gap = std::min(gap, record(hit));
+                return gap;
+            }, limit);
+        };
+
+        if (other) {
+            const V local = inverse_rotate(axes, origin - center);
+            V extent{};
+            for (int i = 0; i < 3; ++i)
+                for (int j = 0; j < 3; ++j)
+                    extent[i] += std::abs(axes[i][j]) * size[j];
+            const std::vector<Face> sides{{0, 1, 2}, {0, 2, 1}};
+            std::vector<V> points(3);
+            limit = other->tree.query(local - extent, local + extent, [&](int j) {
+                for (int i = 0; i < 3; ++i)
+                    points[i] = center + rotate(axes, other->triangles[j][i]);
+                limit = solid(points, sides);
+                return limit;
+            }, limit);
+        } else if (!vertices.empty()) {
+            if (faces.empty())
+                throw std::invalid_argument("Missing convex faces");
+            for (const auto &face : faces)
+                for (int index : face)
+                    if (index < 0 || static_cast<std::size_t>(index) >= vertices.size())
+                        throw std::invalid_argument("Invalid convex face index");
+            for (auto &v : vertices)
+                v = center + rotate(axes, v);
+            limit = solid(vertices, faces);
+        } else {
+            V extent{};
+            for (int i = 0; i < 3; ++i) {
+                for (int j = 0; j < 3; ++j) {
+                    const double d = axes[j][i] * half[j];
+                    extent[i] += d * d;
+                }
+                extent[i] = std::sqrt(extent[i]);
+            }
+            limit = tree.query(center - extent, center + extent, [&](int i) {
+                return record(ellipsoid(triangles[i], center, axes, half, road));
+            }, limit);
+        }
+        return {limit, std::move(hits)};
+    }
+};
+
+inline void bind(py::module_ &m) {
+    py::class_<Surface>(m, "ContactSurface", py::module_local())
+        .def(py::init<const TriangleArray &, bool>())
+        .def("query", &Surface::query, py::call_guard<py::gil_scoped_release>());
+}
+
+} // namespace pm::mesh

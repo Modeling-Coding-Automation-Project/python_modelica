@@ -84,6 +84,66 @@ def test_settings_and_initial_values_round_trip(tmp_path):
     assert_project_files(tmp_path / "設定", diagram)
 
 
+def test_delete_project_removes_its_files_and_releases_the_name(client, tmp_path):
+    parent = tmp_path / "work/lab"
+    parent.mkdir()
+    target = {"parent": "lab", "name": "回路 A"}
+    body = {**target, "diagram": EMPTY}
+    assert client.post("/api/projects", json=body).status_code == 201
+    assert client.post("/api/projects", json={**body, "name": "keep"}).status_code == 201
+    folder = parent / target["name"]
+    (folder / "build").mkdir()
+    (folder / "build/model.so").touch()
+    (folder / "result.npz").touch()
+
+    response = client.delete("/api/projects", json=target)
+    assert response.status_code == 200 and response.json == {"deleted": True}
+    assert not folder.exists()
+    assert_project_files(parent / "keep", EMPTY)
+    assert client.get("/api/folders?path=lab").json["folders"] == [{"name": "keep", "project": True}]
+    assert client.post("/api/projects", json=body).status_code == 201
+
+
+def test_delete_checks_project_and_parent_before_removing_anything(client, tmp_path):
+    root = tmp_path / "work"
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "diagram.json").write_text(json.dumps(EMPTY))
+    (root / "alias").symlink_to(outside, target_is_directory=True)
+    (root / "linked").mkdir()
+    (root / "linked/diagram.json").symlink_to(outside / "diagram.json")
+    (root / "notes").mkdir()
+    (root / "notes/diagram.json").write_text('{"unrelated": true}')
+    (root / "empty").mkdir()
+    (root / "library").mkdir()
+    (root / "library/diagram.json").write_text(json.dumps({k: v for k, v in EMPTY.items() if k != "settings"}))
+    for body in ([], {}, {"parent": "..", "name": "outside"}, {"parent": "", "name": "../outside"},
+                 {"parent": "", "name": "."}, {"parent": "", "name": ""}):
+        assert client.delete("/api/projects", json=body).status_code == 400
+    for name in ("alias", "linked", "empty", "notes", "library"):
+        response = client.delete("/api/projects", json={"parent": "", "name": name})
+        assert 400 <= response.status_code < 500 and response.json["error"]
+        assert (root / name).is_dir()
+    assert (outside / "diagram.json").is_file()
+
+
+@pytest.mark.parametrize("action", ["run", "compile"])
+def test_delete_rejects_active_project_and_its_parent(client, monkeypatch, action):
+    outer = {"parent": "", "name": "outer"}
+    inner = {"parent": "outer", "name": "inner"}
+    assert client.post("/api/projects", json={**outer, "diagram": EMPTY}).status_code == 201
+    project = client.post("/api/projects", json={**inner, "diagram": EMPTY}).json
+
+    def execute(store, folder, active):
+        for target in (inner, outer):
+            assert client.delete("/api/projects", json=target).status_code == 409
+        return {"cancelled": True}
+
+    monkeypatch.setattr(projects.ProjectStore, "_execute", execute)
+    assert client.post("/api/projects/" + action, json=project).json == {"cancelled": True}
+    assert client.delete("/api/projects", json=inner).status_code == 200
+
+
 @pytest.mark.parametrize("path", ["..", "/tmp", "a/b", "a\\b", "", ".", "a\x00b", None])
 def test_invalid_name(client, path):
     result = client.post(

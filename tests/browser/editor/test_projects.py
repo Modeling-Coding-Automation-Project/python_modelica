@@ -66,6 +66,39 @@ def test_refresh_destination_keeps_folder_and_project_name(page, server, action)
     expect(page.locator("#submit")).to_be_enabled()
 
 
+def test_save_as_deletes_only_confirmed_project_and_keeps_destination(page, server):
+    parent = server[0] / "整理先"
+    project = parent / "古い回路"
+    project.mkdir(parents=True)
+    (parent / "通常フォルダ").mkdir()
+    diagram = project / "diagram.json"
+    diagram.write_text(json.dumps(dict(version=1, blocks=[], connections=[], settings=DEFAULT_SETTINGS)))
+    (project / "result.npz").touch()
+
+    file_command(page, "saveAs")
+    page.locator("#folders button", has_text=parent.name).click()
+    expect(page.locator("#path")).to_contain_text(parent.name)
+    page.fill("#dirname", "新しい回路")
+    remove = page.locator("#folders .delete-project")
+    expect(remove).to_have_count(1)
+    remove.click()
+    page.click("#cancel-delete")
+    assert diagram.is_file()
+    remove.click()
+    with page.expect_response("**/api/projects") as response:
+        page.click("#confirm-delete")
+    assert response.value.ok
+    expect(remove).to_have_count(0)
+    expect(page.locator("#folders")).to_contain_text("通常フォルダ")
+    assert not project.exists()
+    expect(page.locator("#dirname")).to_have_value("新しい回路")
+    page.click("#submit")
+    expect(page.locator("#project-name")).to_have_text("新しい回路")
+    assert (parent / "新しい回路/diagram.json").is_file()
+    page.keyboard.press("Control+Shift+s")
+    expect(page.locator("#folders .delete-project")).to_be_disabled()
+
+
 def test_project_round_trip(page, server):
     file_command(page, "new")
     page.locator("#folders button", has_text="作業").click()
