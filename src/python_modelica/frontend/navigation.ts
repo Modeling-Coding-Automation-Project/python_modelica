@@ -3,8 +3,8 @@ import { toast } from './ui.js';
 
 // Each screen is served on its own port. Keep links usable as ordinary URLs
 // and let the desktop host handle its own three top-level windows.
-const screens = ['editor', 'viewer', 'mechanism'] as const;
-type Screen = typeof screens[number];
+type Screen = 'editor' | 'viewer' | 'mechanism';
+const shortcuts = new Map<string, Screen>([['E', 'editor'], ['R', 'viewer'], ['T', 'mechanism']]);
 type Peer = { tab: Window; name: string; ancestor?: boolean };
 
 export function navigation(select?: (path: string) => void) {
@@ -12,23 +12,24 @@ export function navigation(select?: (path: string) => void) {
     JSON.parse(document.querySelector('#navigation')!.textContent!);
   const links = new Map<Screen, HTMLAnchorElement>();
   const origins = new Map<string, Screen>();
-  for (const target of screens) {
+  for (const [key, target] of shortcuts) {
     if (target === screen) continue;
     const url = new URL('/', location.href);
     url.port = String(ports[target]);
     origins.set(url.origin, target);
     const link = document.querySelector<HTMLAnchorElement>('#' + target + '-link')!;
     link.href = url.href;
+    link.setAttribute('aria-keyshortcuts', `Control+${key} Control+Alt+${key}`);
     links.set(target, link);
   }
 
   window.addEventListener('keydown', event => {
     if (event.isComposing || event.shiftKey || !event.ctrlKey || event.metaKey) return;
-    const key = event.code.match(/^(?:Digit|Numpad)([123])$/)?.[1] ?? event.key;
-    if (!/^[123]$/.test(key)) return;
+    const target = shortcuts.get(event.key.toUpperCase());
+    if (!target) return;
     event.preventDefault();
     event.stopPropagation();
-    if (!event.repeat) links.get(screens[Number(key) - 1])?.click();
+    if (!event.repeat) links.get(target)?.click();
   }, true);
 
   if (!desktop) connectTabs(links, origins, select);

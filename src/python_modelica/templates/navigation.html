@@ -5,8 +5,7 @@
     ('mechanism', 'box', 'ui.mechanism'),
 ] %}
   {% if target != screen %}
-  <a id="{{ target }}-link" target="_blank" rel="noopener" {{ tip(title) }}
-     aria-keyshortcuts="Control+{{ loop.index }} Control+Alt+{{ loop.index }}">
+  <a id="{{ target }}-link" target="_blank" rel="noopener" {{ tip(title) }}>
     <i data-icon="{{ icon }}"></i>
   </a>
   {% endif %}

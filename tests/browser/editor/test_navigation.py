@@ -28,9 +28,13 @@ def test_linked_tabs_reuse_windows_and_follow_saved_project(page, server, siblin
         expect(tab.locator("header .actions a")).to_have_count(2)
         return tab
 
-    viewer = open_tab(page, "Control+2", server[2])
-    mechanism = open_tab(page if siblings else viewer, "Control+3", server[3])
-    for tab in (page, viewer, mechanism):
+    viewer = open_tab(page, "Control+r", server[2])
+    mechanism = open_tab(page if siblings else viewer, "Control+t", server[3])
+    for tab, keys in ((page, "RT"), (viewer, "ET"), (mechanism, "ER")):
+        links = tab.locator("header .actions a")
+        for index, key in enumerate(keys):
+            expect(links.nth(index)).to_have_attribute("aria-keyshortcuts", f"Control+{key} Control+Alt+{key}")
+            assert f"Ctrl+{key}" in links.nth(index).get_attribute("title")
         tab.evaluate("""() => {
             window.intact = true;
             window.projects = [];
@@ -49,12 +53,12 @@ def test_linked_tabs_reuse_windows_and_follow_saved_project(page, server, siblin
     # No reload when moving back to a tab that owns unsaved changes.
     page.fill("[data-setting=end_time]", "1.25")
     page.locator("[data-setting=end_time]").blur()
-    viewer.keyboard.press("Control+1")
+    viewer.keyboard.press("Control+e")
     viewer.wait_for_function("window.returned")
     expect(page.locator("[data-setting=end_time]")).to_have_value("1.25")
     viewer.click("#mechanism-link")
     mechanism.wait_for_function("window.projects.length === 1")
-    mechanism.keyboard.press("Control+Alt+2")
+    mechanism.keyboard.press("Control+Alt+r")
     viewer.wait_for_function("window.projects.length === 1")
     viewer.evaluate("window.returned = false")
     mechanism.click("#editor-link")
@@ -65,7 +69,7 @@ def test_linked_tabs_reuse_windows_and_follow_saved_project(page, server, siblin
     page.fill("#dirname", name + " B")
     page.click("#submit")
     expect(page.locator("#project-name")).to_have_text(name + " B")
-    page.keyboard.press("Control+Alt+3")
+    page.keyboard.press("Control+Alt+t")
     expect(mechanism.locator("#project")).to_have_value(name + " B")
     mechanism.click("#viewer-link")
     expect(viewer.locator("#project")).to_have_value(name + " B")
@@ -76,5 +80,12 @@ def test_linked_tabs_reuse_windows_and_follow_saved_project(page, server, siblin
 
 def test_popup_blocked_reports_failure(page):
     page.evaluate("window.open = () => null")
-    page.keyboard.press("Control+2")
+    page.keyboard.press("Control+r")
     expect(page.locator("#toast.error")).to_contain_text("ポップアップ")
+
+
+def test_navigation_leaves_number_shortcuts_to_browser(page):
+    for key in "123":
+        assert page.evaluate("""key => window.dispatchEvent(new KeyboardEvent('keydown', {
+            key, code: 'Digit' + key, ctrlKey: true, cancelable: true
+        }))""", key)
