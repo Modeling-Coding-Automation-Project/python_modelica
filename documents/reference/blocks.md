@@ -270,6 +270,7 @@
 - [負荷感応式圧力補償ポンプ（Pressure-Compensated Load-Sensing Pump）](blocks/IsothermalLiquid/MotorsPumps/PCLSPump.md)
 - [負荷感応式ポンプ（信号制御）（Signal-Controlled Load-Sensing Pump）](blocks/IsothermalLiquid/MotorsPumps/PCLSPumpSignalControlled.md)
 - [油圧モータ（Hydraulic Motor）](blocks/IsothermalLiquid/MotorsPumps/HydraulicMotor.md)
+- [流体羽根車（Hydrodynamic Rotor）](blocks/IsothermalLiquid/MotorsPumps/HydrodynamicRotor.md)
 - [ポンプの機械損失（Mechanical Pump Losses）](blocks/IsothermalLiquid/MotorsPumps/MechanicalPumpLosses.md)
 
 ### ブレーキ

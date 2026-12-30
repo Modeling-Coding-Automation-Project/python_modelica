@@ -114,7 +114,7 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             ("ieee_39_bus", "threePhase"),
             ("cooling", "thermal"), ("heatsink", "thermal"),
             ("mass_spring", "translational"), ("torsional_spring", "rotational"),
-            ("eps", "rotational"),
+            ("eps", "rotational"), ("torque_converter", "rotational"),
             ("box_drop", "multibody"), ("double_pendulum", "multibody"), ("four_bar", "multibody"),
             ("multicopter", "multibody"), ("fighter", "multibody"),
             ("hybrid_car", "multibody"), ("nurburgring", "multibody"),

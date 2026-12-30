@@ -18,7 +18,7 @@ LIQUID_GROUPS = {
     "MotorsPumps": [
         ("FluidPower2MechRotConst", "RotPort"), ("ConstantDisplacementPump", "Pump"),
         ("PCLSPump", "LSPump"), ("PCLSPumpSignalControlled", "LSSignalPump"),
-        ("HydraulicMotor", "HydMotor"), ("MechanicalPumpLosses", "PumpLoss"),
+        ("HydraulicMotor", "HydMotor"), ("HydrodynamicRotor", "Impeller"), ("MechanicalPumpLosses", "PumpLoss"),
     ],
     "Brakes": [("HydraulicDiscBrake", "Brake")],
     "Cylinders": [
@@ -57,6 +57,7 @@ def liquid_defaults():
         "FluidPower2MechRotConst": dict(Dconst=2e-5, **transfer),
         "ConstantDisplacementPump": dict(Dconst=2e-5, **losses),
         "HydraulicMotor": dict(Dconst=2e-5, **losses),
+        "HydrodynamicRotor": dict(deltaL=1, R=1e6, **transfer),
         "PCLSPump": dict(**limit, p_margin=1e6, **losses),
         "PCLSPumpSignalControlled": dict(**limit, p_margin=1e6, p_meas=0, **losses),
         "MechanicalPumpLosses": dict(tauC=.1, d=.001, wSmall=.1),

@@ -9,7 +9,7 @@ FLANGES = {
                     "translational"),
     **dict.fromkeys(("FluidPower2MechRotConst", "ConstantDisplacementPump",
                      "PCLSPump", "PCLSPumpSignalControlled",
-                     "HydraulicMotor", "MechanicalPumpLosses", "HydraulicDiscBrake"), "rotational"),
+                     "HydraulicMotor", "HydrodynamicRotor", "MechanicalPumpLosses", "HydraulicDiscBrake"), "rotational"),
 }
 _FOUR = ("P", "T", "A", "B")
 _SIX = ("P1", "T1", "P2", "T2", "A", "B")
@@ -84,6 +84,8 @@ def _specs():
     yield "MotorsPumps", "PCLSPumpSignalControlled", "LSSignalPump", ab, (
         *limits, margin, ("p_meas", "Pa", 0), leakage, drag)
     yield "MotorsPumps", "HydraulicMotor", "HydMotor", ab, ((*displacement, "positive"), leakage, drag)
+    yield "MotorsPumps", "HydrodynamicRotor", "Impeller", ab, (
+        ("deltaL", "m²/s", 1), ("R", "Pa·s/m³", 1e6, "positive"))
     yield "MotorsPumps", "MechanicalPumpLosses", "PumpLoss", (), (
         ("tauC", "N·m", .1, "nonnegative"), drag, ("wSmall", "rad/s", .1, "positive"))
 
