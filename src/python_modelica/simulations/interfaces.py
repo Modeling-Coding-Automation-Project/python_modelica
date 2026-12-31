@@ -177,6 +177,7 @@ class SampledMotion(CoupledMotion):
         self.velocity = {i for i in self.drives if table[i, 3 + i] == 1}
         self.origin = table[:, 0].copy()
         self.response = None
+        self.predict_reaction = simulator._predict_shaft_reaction
         # Shared shafts add constraint rows beyond prescribed velocities.
         # Their count is needed before the first C++ solve is generated.
         if simulator._cpp is not None:
@@ -237,7 +238,11 @@ class SampledMotion(CoupledMotion):
         """Sample only the fast side, leaving the last accepted 3D state intact."""
         state = [getattr(simulator, key) for key in simulator.state_names]
         table = self._table(simulator, simulator.time, state)
-        self._sample_drives(table)
+        drive = self._sample_drives(table)
+        if self.predict_reaction:
+            # The delay lines already advanced to this tick. Reuse the last
+            # spatial equations with the new torques for the winding solve.
+            _, simulator._transfer = self._apply_drives(self._held_dynamics, 0., drive)
 
     def _assemble(self, simulator, time, state, motion):
         table = self._table(simulator, time, state)
@@ -248,8 +253,18 @@ class SampledMotion(CoupledMotion):
         return (drive,)
 
     def _solve(self, motion, loads, dt, drive=None, *, measure=False):
+        dynamics = self.system.dynamics(motion, loads, dt)
+        if self.predict_reaction and drive is not None:
+            # Only accepted samples have a drive vector. RK stages use the
+            # interval's mean efforts and must not replace the held equations.
+            self._held_dynamics = dynamics
+        return self._apply_drives(dynamics, dt, drive, measure=measure)
+
+    def _apply_drives(self, dynamics, dt, drive, *, measure=False):
         system = self.system
-        mass, rhs, jac, target = system.dynamics(motion, loads, dt)
+        mass, rhs, jac, target = dynamics
+        if self.predict_reaction and drive is not None:
+            rhs = rhs.copy()  # Each estimate starts from the same external forces.
         applied = np.zeros(len(self.names)) if drive is None else drive.copy()
         for i, line in self.drives.items():
             if i not in self.velocity:

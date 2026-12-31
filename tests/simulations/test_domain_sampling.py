@@ -1,5 +1,7 @@
 """Base clocks, partial intervals and sampled 1D/3D coupling."""
 
+from unittest.mock import patch
+
 import numpy as np
 from numpy.testing import assert_allclose
 import pytest
@@ -128,7 +130,8 @@ def test_direct_coupling_uses_base_clock_and_delayed_drive_keeps_every_impulse(t
     assert_allclose(y["Torque1_tau0"], np.r_[np.arange(1, 11), 10])
 
 
-def test_shorted_motor_uses_current_shaft_reaction_between_body_samples(tmp_path):
+@pytest.mark.parametrize("stride", [2, 5])
+def test_shorted_motor_uses_current_shaft_reaction_between_body_samples(tmp_path, stride):
     # The humanoid elbow, reduced to one axis with no contacts or controller.
     data = circuit("Motor1", "RInterface1", "Body1", "GND1", wires=[
         ("Motor1.p", "GND1.p"), ("Motor1.n", "GND1.p"),
@@ -142,14 +145,31 @@ def test_shorted_motor_uses_current_shaft_reaction_between_body_samples(tmp_path
     port["parameters"]["delaySteps"] = 1
     body["parameters"].update(I_33=.004, r_CM_x=0, r_CM_y=0)
     _, reference = simulate(tmp_path / "base", data)
-    data["settings"]["domain_time_steps"] = {"multibody": .002}
+    period = .001 * stride
+    data["settings"]["domain_time_steps"] = {"multibody": period}
     _, y = simulate(tmp_path / "slow", data)
-    # Keep the one commanded tick of delay and the 2 ms body output clock.
-    assert_allclose(y["Body1_wz"][:3], [0, 0, .001*(12/7)/.016])
-    assert_allclose(y["Body1_wz"][1::2], y["Body1_wz"][:-1:2])
-    assert_allclose(y["Body1_wz"][::2], reference["Body1_wz"][::2])
+    # For this constant inertia, the reaction estimate is exact. Keep the
+    # commanded delay even though the body only advances on the slow clock.
+    assert_allclose(y["Motor1_w"][:3], [0, 0, .001*(12/7)/.016])
+    samples = np.arange(len(y["Body1_wz"])) // stride * stride
+    assert_allclose(y["Body1_wz"], reference["Body1_wz"][samples])
     assert_allclose(y["Motor1_i"], reference["Motor1_i"])
+    assert_allclose(y["RInterface1_tau"], reference["RInterface1_tau"])
     assert np.max(np.abs(y["Body1_wz"][-20:])) < .001
+
+    # Check the integration intervals directly. Held output alone cannot
+    # distinguish the requested step from a series of shorter steps.
+    sim = runner._load_simulator(tmp_path / "slow" / "project")
+    sim.end_time = 2*period + .0015
+    system = sim._mechanism
+    with patch.object(system, "step", wraps=system.step) as advance:
+        previous = system.state.y.copy()
+        while sim.step():
+            if sim._index % stride and sim.time < sim.end_time:
+                np.testing.assert_array_equal(system.state.y, previous)
+            else:
+                previous = system.state.y.copy()
+    assert_allclose([call.args[0] for call in advance.call_args_list], [period, period, .0015])
 
 
 def test_prescribed_speed_integrates_delayed_filtered_input_and_logging_is_passive(tmp_path):

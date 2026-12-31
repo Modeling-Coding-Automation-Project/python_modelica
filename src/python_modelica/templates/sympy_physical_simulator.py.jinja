@@ -265,8 +265,8 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% if plan.motion_stride > 1 %}
     motion_stride = {{ plan.motion_stride }}
 {% endif %}
-{% if plan.subcycle_motion %}
-    _subcycle_motion = True
+{% if plan.predict_shaft_reaction %}
+    _predict_shaft_reaction = True
 {% endif %}
 {% if fixed_zeros %}
     fixed_zeros = {{ fixed_zeros }}

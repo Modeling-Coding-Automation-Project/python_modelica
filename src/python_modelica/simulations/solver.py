@@ -966,7 +966,7 @@ def _solve_coupled(parameters, settings, method, ports, motors, compiled, logged
             self.rate_groups = plan.groups
             self.rate_strides = plan.strides
             self.motion_stride = plan.motion_stride
-            self._subcycle_motion = plan.subcycle_motion
+            self._predict_shaft_reaction = plan.predict_shaft_reaction
             self.pulse_groups = plan.pulses
             self._integrate = method if callable(method) else INTEGRATORS[method]
             self.output_interval = settings.output_interval if callable(method) else None
@@ -1360,7 +1360,7 @@ class _RatePlan:
     motion_stride: int = 1
     pulses: tuple[bool, ...] = ()
     output_strides: tuple[int, ...] = ()
-    subcycle_motion: bool = False
+    predict_shaft_reaction: bool = False
 
 
 def _output_groups(outputs, plan, parameters):
@@ -1502,11 +1502,10 @@ def _rate_plan(settings, parameters, states, rates, ports, interface, motors, ou
 
     output_steps = tuple(map(output_stride, outputs))
     steps = [strides.get(domains[state], 1) for state in states]
-    # Holding the spatial reaction between body samples adds unintended
-    # delay to feedback such as a motor's back EMF. Integrate these shafts
-    # at the base rate, retaining the requested clock for 3D observations.
-    subcycle = motion > 1 and _fast_drive_feedback(ports, interface, states, rates, steps, domains)
-    timing = dict(motion_stride=motion, output_strides=output_steps, subcycle_motion=subcycle)
+    # Keep the requested spatial stride. A winding with back EMF needs
+    # an estimate of the shaft reaction between accepted body states.
+    predict = motion > 1 and _fast_drive_feedback(ports, interface, states, rates, steps, domains)
+    timing = dict(motion_stride=motion, output_strides=output_steps, predict_shaft_reaction=predict)
     if not any(s > 1 for s in steps):
         return _RatePlan(groups, **timing)
 

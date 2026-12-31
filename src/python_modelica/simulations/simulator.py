@@ -181,7 +181,7 @@ class PhysicalSimulator:
     rate_strides: tuple[int, ...] = ()
     pulse_groups: tuple[bool, ...] = ()
     motion_stride: int = 1
-    _subcycle_motion = False
+    _predict_shaft_reaction = False
     _mean_torques = None
     _mean_delays = None
     output_interval: float | None = None
@@ -286,7 +286,6 @@ class PhysicalSimulator:
             self._init_multibody(**multibody)
         if self._cpp is not None:
             self._cpp.compile(self._mechanism, self._coupling)
-        self._motion_step_stride = 1 if self._subcycle_motion else self.motion_stride
         self._groups = tuple(self._independent_groups())
         # Run one solve on the caller thread. Additional groups can use workers.
         jobs = len(self._groups) + int(self._mechanism is not None)
@@ -345,23 +344,28 @@ class PhysicalSimulator:
                 raise FloatingPointError(tr("server.nonfiniteResult"))
             return
         motion = self._mechanism is not None and self._motion_time == self.time
+        predict = self._predict_shaft_reaction and not motion
         repeat = False
         if control and self._control_dependencies is not None:
             ports, outputs = self._control_dependencies
             changed = self._controller.changed
             # A projection can alter joint velocities even with identical inputs.
             # A new coupling solution can change any transfer-dependent output.
-            if motion and not (self._coupling and self._coupling.projected):
-                motion = not ports.isdisjoint(changed)
-            if not motion and outputs.isdisjoint(changed):
+            if ports.isdisjoint(changed):
+                motion = motion and bool(self._coupling and self._coupling.projected)
+                predict = False
+            if not (motion or predict) and outputs.isdisjoint(changed):
                 return  # Controller writes were validated before being committed.
-            repeat = not motion
+            repeat = not (motion or predict)
         if motion:
             if self._coupling:
                 self._coupling.sample(self)
-            if self._output_due(self.motion_stride):
-                for name, value in self._mechanism.observations(self).items():
-                    setattr(self, name, value)
+            for name, value in self._mechanism.observations(self).items():
+                setattr(self, name, value)
+        elif predict:
+            # The controller and the fast-side torque outputs must see the
+            # same predicted reaction as the next winding integration.
+            self._coupling.sample_inputs(self)
         if repeat:
             self._update_outputs(repeat=True)
         else:
@@ -405,7 +409,7 @@ class PhysicalSimulator:
                 self.step_count = self._index
                 self._simulation_warning = tr("server.batteryCutoff")
                 break
-        if self._coupling and self._motion_time != self.time:
+        if self._coupling and self._motion_time != self.time and not self._predict_shaft_reaction:
             self._coupling.sample_inputs(self)
         for (name, _, _, k), drive in zip(self.motor_specs, self._motor_drives, strict=True):
             drive.set_input(getattr(self, name + "_k", k) * getattr(self, name + "_i"))
@@ -451,7 +455,8 @@ class PhysicalSimulator:
             keys = tuple(self.state_names[j] for j in indices)
             stride = self.rate_strides[i] if self.rate_strides else 1
             speeds = []
-            if coupling and coupling.separate and stride == self._motion_step_stride:
+            if coupling and coupling.separate and (
+                    stride == self.motion_stride or (stride == 1 and self._predict_shaft_reaction)):
                 speeds = [k for k, j in enumerate(indices) if j in coupling.returned_speeds]
             yield (keys, list(indices) if self.rate_groups else None, i, speeds)
 
@@ -482,9 +487,9 @@ class PhysicalSimulator:
                     stage = full
                 result = evaluate(t, stage, levels)
                 if speeds:
-                    # The spatial reaction is valid only at the first stage.
-                    # Predict shaft motion with that acceleration until the
-                    # spatial solve returns the actual position and velocity.
+                    # The measured or predicted shaft reaction applies at
+                    # the start of this scalar step. Hold that acceleration
+                    # through its stages until the next feedback sample.
                     if acceleration is None:
                         acceleration = result[speeds]
                     else:
@@ -531,9 +536,9 @@ class PhysicalSimulator:
         return jobs
 
     def _advance_motion(self, end, samples, due):
-        if self._motion_step_stride == 1:
+        if self.motion_stride == 1:
             if self._coupling:
-                self._coupling.step(self, end, None if self._subcycle_motion else samples)
+                self._coupling.step(self, end, samples)
             else:
                 loads = {key: getattr(self, key) for key in self._loads}
                 method = self._motion_method if samples is None else samples.spatial(self._motion_method)
@@ -557,7 +562,7 @@ class PhysicalSimulator:
         # Each job reads the same start-of-step state. No controller writes
         # or delay updates may race with a trial stage, even on solver failure.
         active = self._scalar_jobs(end, samples)
-        motion_due = self._mechanism is not None and self._due(self._motion_step_stride)
+        motion_due = self._mechanism is not None and self._due(self.motion_stride)
         jobs = []
         try:
             if self._parallel:
