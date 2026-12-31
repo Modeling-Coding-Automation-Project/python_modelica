@@ -305,6 +305,40 @@ def test_contact_vector_endpoint_keeps_only_touching_rows_and_supports_pose_only
     assert result["reference"] == {"force": 100, "torque": 25}
 
 
+def test_vector_chunks_match_full_json_and_expire_on_new_result(tmp_path, monkeypatch):
+    from src.python_modelica import mechanism
+
+    data = circuit("Body1", "RInterface1", wires=[("Body1.frame_a", "RInterface1.frame_b")])
+    ProjectStore(tmp_path).create("", "loads", data)
+    client = create_mechanism_app(tmp_path, build=False).test_client()
+    file = tmp_path / "loads/result.npz"
+    time = np.linspace(0., 2., 40_001)
+    np.savez(file, time=time, RInterface1_tau=np.sin(time))
+    revision = client.get("/api/mechanism?path=loads&preview=1").json["revision"]
+    url = f"/api/mechanism/vectors?path=loads&revision={revision}"
+    whole = client.get(url).data
+    assert len(whole) > 512 * 1024
+
+    def unexpected_rebuild(*args):
+        pytest.fail("A chunk request recomputed the same loads")
+
+    monkeypatch.setattr(mechanism, "_vector_tracks", unexpected_rebuild)
+    received = bytearray()
+    while len(received) < len(whole):
+        response = client.get(f"{url}&offset={len(received)}", headers={"Accept-Encoding": "gzip"})
+        assert response.status_code == 200
+        assert int(response.headers["X-Vector-Bytes"]) == len(whole)
+        size = int(response.headers["X-Chunk-Bytes"])
+        chunk = gzip.decompress(response.data)
+        assert len(chunk) == min(size, len(whole) - len(received))
+        received.extend(chunk)
+    assert received == whole
+    for offset, status in [(-1, 400), ("bad", 400), (len(whole), 416)]:
+        assert client.get(f"{url}&offset={offset}").status_code == status
+    np.savez(file, time=time[:2], RInterface1_tau=[1., -1.])
+    assert client.get(f"{url}&offset={size}").status_code == 409
+
+
 def test_contact_preview_skips_unwired_pins_and_repeated_bodies(tmp_path):
     data = circuit("Body1", "Body2", "Fixed1", "ContactForce1", "ContactForce2", wires=[
         ("Body2.frame_a", "ContactForce1.frame_b"),

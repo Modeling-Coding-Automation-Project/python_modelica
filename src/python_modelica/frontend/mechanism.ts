@@ -3,7 +3,7 @@ import { onLanguageChange, t } from './i18n.js';
 import { drawMarkers } from './mechanism-markers.js';
 import { drawNavball } from './mechanism-navball.js';
 import { PartsPane } from './mechanism-parts.js';
-import { Playback, PlaybackChanged } from './mechanism-playback.js';
+import { fetchVectors, Playback, PlaybackChanged } from './mechanism-playback.js';
 import { compass, renderer } from './mechanism-render.js';
 import { add, Camera, fetchMesh, loadVectors, MarkerPose, markerPoses, Pose, poses, Scene } from './mechanism-scene.js';
 import { exportVideo, initVideoExport, videoDialog } from './mechanism-video.js';
@@ -253,19 +253,17 @@ async function requestVectors() {
   if (!vectorsEnabled() || !scene.time.length || scene.vectors || vectorRequest) return;
   vectorRequest = new AbortController();
   const { signal } = vectorRequest;
-  const { path, revision } = scene;
   try {
-    const query = new URLSearchParams({ path, revision });
-    const response = await fetch('/api/mechanism/vectors?' + query, { signal });
-    if (response.status === 409) {
+    const tracks = await fetchVectors(scene, signal);
+    if (!signal.aborted) scene.vectors = tracks;
+  } catch (error) {
+    if (signal.aborted) return;
+    if (error instanceof PlaybackChanged) {
       void poll();
       return;
     }
-    if (!response.ok) throw new Error();
-    const tracks = await response.json();
-    if (!signal.aborted) scene.vectors = tracks;
-  } catch {
-    if (!signal.aborted && vectorsEnabled()) {
+    if (vectorsEnabled()) {
+      console.warn(t('mechanism.vectorError'), error);
       set(forces, false);
       set(torques, false);
       toast(t('mechanism.vectorError'), true);

@@ -33,6 +33,7 @@ from .simulations.wing import wing_force
 _COMPUTED_FORCES = {"FixedWingForce", *gas.FRAME_INPUTS}
 _SOURCE_FIELDS = LOAD_FIELDS | dict.fromkeys(_COMPUTED_FORCES, LOAD_FIELDS["WorldForce"])
 _VELOCITY = ("vx", "vy", "vz")
+_CHUNK_BYTES = 512 * 1024
 
 
 def _proxies(spatial, bodies, poses):
@@ -428,7 +429,7 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
             offset = request.args.get("offset", type=int)
             if offset is None or not 0 <= offset < total:
                 return {"error": tr("mechanism.meshError")}, 400
-            response = _binary_response(mesh.vertices[offset:offset + 512 * 1024])
+            response = _binary_response(mesh.vertices[offset:offset + _CHUNK_BYTES])
         else:
             response = _binary_response(mesh.vertices, compressed=lambda: viewer_vertices(
                 file, compress=True, mesh=mesh))
@@ -478,25 +479,41 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
         response.headers["X-Chunk-Samples"] = str(count)
         return response
 
-    @api.get("/vectors")
-    def vectors():
-        # Reconstruct contact loads only on explicit request, never while
-        # simulating or on the normal preview and playback paths.
-        path = request.args.get("path")
-        folder = store._directory(path)
+    @lru_cache(maxsize=2)
+    def vector_bytes(path, folder, revision):
+        # Reconstruct contacts once per run, even if the transfer is retried.
+        # Slice the same encoded JSON so all parts share one sample grid.
         diagram, result, _, token = describe(path, folder)
-        if not result or token != request.args.get("revision"):
-            return "", 409
+        if not result or token != revision:
+            return None, None
         data = _scene(path, token)
         system, spatial = _preview(data, diagram, project_meshes(diagram, folder))
         if not data["bodies"]:
-            return "", 409
+            return None, None
         with np.load(folder / "result.npz", allow_pickle=False) as archive:
             tracks = _vector_tracks(data, system, spatial, diagram, archive)
-        if (result, False) != _playback_status(path, folder):
+        return result, jsonify(tracks).get_data()
+
+    @api.get("/vectors")
+    def vectors():
+        path = request.args.get("path")
+        folder = store._directory(path)
+        offset = request.args.get("offset", type=int)
+        if "offset" in request.args and (offset is None or offset < 0):
+            return "", 400
+        result, payload = vector_bytes(path, folder, request.args.get("revision"))
+        if payload is None or (result, False) != _playback_status(path, folder):
             return "", 409
-        response = _binary_response(jsonify(tracks).get_data())
-        response.mimetype = "application/json"
+        if offset is None:
+            response = _binary_response(payload)
+            response.mimetype = "application/json"
+        else:
+            if offset >= len(payload):
+                return "", 416
+            # Offsets and lengths refer to decoded bytes, independent of gzip.
+            response = _binary_response(payload[offset:offset + _CHUNK_BYTES])
+            response.headers["X-Vector-Bytes"] = str(len(payload))
+            response.headers["X-Chunk-Bytes"] = str(_CHUNK_BYTES)
         return response
 
     @api.get("")

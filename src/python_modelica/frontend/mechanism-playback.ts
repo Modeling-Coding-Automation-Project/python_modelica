@@ -1,6 +1,44 @@
-import type { Scene } from './mechanism-scene.js';
+import type { Scene, VectorTracks } from './mechanism-scene.js';
 
 export class PlaybackChanged extends Error {}
+
+// A contact-heavy recording can produce several MiB of JSON. Keep completed
+// chunks when a forwarded connection closes, including on a short HTTP 200.
+export async function fetchVectors({ path, revision }: Scene, signal: AbortSignal): Promise<VectorTracks> {
+  const query = new URLSearchParams({ path, revision });
+  let bytes: Uint8Array | undefined;
+  let offset = 0, retries = 0;
+  while (!bytes || offset < bytes.length) {
+    query.set('offset', String(offset));
+    try {
+      const response = await fetch('/api/mechanism/vectors?' + query, { signal });
+      if (response.status === 409) throw new PlaybackChanged();
+      if (!response.ok) {
+        const message = 'HTTP ' + response.status;
+        if ([408, 502, 503, 504].includes(response.status)) throw new TypeError(message);
+        throw new Error(message);
+      }
+      // The previous server version ignores offset and returns complete JSON.
+      if (!offset && !response.headers.has('X-Vector-Bytes')) return await response.json();
+      const total = Number(response.headers.get('X-Vector-Bytes'));
+      const size = Number(response.headers.get('X-Chunk-Bytes'));
+      const part = await response.arrayBuffer();
+      if (!Number.isSafeInteger(total) || total <= 0 || !Number.isSafeInteger(size) || size <= 0 ||
+          (bytes && bytes.length !== total) || part.byteLength !== Math.min(size, total - offset)) {
+        throw new TypeError('Incomplete vector data at byte ' + offset);
+      }
+      bytes ??= new Uint8Array(total);
+      bytes.set(new Uint8Array(part), offset);
+      offset += part.byteLength;
+      retries = 0;
+    } catch (error) {
+      if (signal.aborted || retries >= 2 || !(error instanceof TypeError || error instanceof SyntaxError)) throw error;
+      retries++;
+    }
+  }
+  // A boundary can fall inside a number or a UTF-8 sequence.
+  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+}
 
 const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
