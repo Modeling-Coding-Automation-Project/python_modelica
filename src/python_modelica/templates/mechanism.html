@@ -108,6 +108,14 @@
     </section>
     <aside id="parts" {{ attr('aria-label', 'mechanism.parts') }}>
       <h2><i data-icon="blocks"></i>{{ label('mechanism.parts') }}<small id="part-count"></small></h2>
+      <div class="library-actions">
+        <button type="button" id="expand-parts" aria-controls="subsystem-list" disabled>
+          <i data-icon="expandAll"></i>{{ label('editor.library.expandAll') }}
+        </button>
+        <button type="button" id="collapse-parts" aria-controls="subsystem-list" disabled>
+          <i data-icon="collapseAll"></i>{{ label('editor.library.collapseAll') }}
+        </button>
+      </div>
       <div id="part-list">
         <section hidden>
           <h3><i data-icon="box"></i>{{ label('mechanism.body') }}</h3>

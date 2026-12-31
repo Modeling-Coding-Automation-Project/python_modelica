@@ -34,7 +34,7 @@
   "mechanism.viewport": {"ja": "機構の3D表示", "en": "3D mechanism viewport"},
   "mechanism.parts": {"ja": "パーツ", "en": "Parts"},
   "mechanism.toggleParts": {"ja": "パーツ欄の表示を切り替え", "en": "Show or hide the Parts pane"},
-  "mechanism.subsystems": {"ja": "サブシステム名をクリックするとツリーが開閉します。チェック欄で下位階層を含むパーツの表示をまとめて切り替えます。「−」は一部のみ表示中です。クリックするとすべて表示します。", "en": "Click a subsystem name to expand or collapse its branch. Its checkbox shows or hides all parts in that branch, including nested subsystems. A dash means some parts are visible. Click it to show all."},
+  "mechanism.subsystems": {"ja": "「すべて展開」「すべて折りたたむ」でツリー全体を開閉します。個別に開閉するにはサブシステム名をクリックします。チェック欄で下位階層を含むパーツの表示をまとめて切り替えます。「−」は一部のみ表示中です。クリックするとすべて表示します。", "en": "Use Expand all or Collapse all for the entire tree, or click a subsystem name to open or close one branch. Its checkbox shows or hides all parts in that branch, including nested subsystems. A dash means some parts are visible. Click it to show all."},
   "mechanism.body": {"ja": "ボディ", "en": "Bodies"},
   "mechanism.selected": {"ja": "{count} / {total} 選択中", "en": "{count} / {total} selected"},
   "mechanism.world": {"ja": "ワールド座標", "en": "World coordinates"},

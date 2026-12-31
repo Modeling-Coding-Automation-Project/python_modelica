@@ -17,6 +17,12 @@ def test_mechanism_icon_buttons_have_localized_tooltips(page, server):
     page.goto(server[3] + "?path=viewer-tools")
     focus = page.locator("#focus-body")
     expect(focus).to_be_enabled()
+    expand = page.locator("#expand-parts")
+    collapse = page.locator("#collapse-parts")
+    expect(expand).to_be_disabled()
+    expect(collapse).to_be_disabled()
+    expect(expand).to_have_accessible_name("すべて展開")
+    expect(collapse).to_have_accessible_name("すべて折りたたむ")
     focus.hover()
     expect(focus).to_have_attribute("title", "選択にフォーカス（F）")
     buttons = page.locator(".toolbar > button, .transport > button")
@@ -33,6 +39,8 @@ def test_mechanism_icon_buttons_have_localized_tooltips(page, server):
     page.click("#lang-toggle")
     page.click('[data-lang="en"]')
     expect(focus).to_have_attribute("title", "Focus selection (F)")
+    expect(expand).to_have_accessible_name("Expand all")
+    expect(collapse).to_have_accessible_name("Collapse all")
     assert all(en and en != ja for en, ja in zip(tooltips(), japanese, strict=True))
 
 
@@ -681,7 +689,7 @@ def markers(page):
     return page.locator("#joint-markers").evaluate("canvas => canvas.toDataURL()")
 
 
-def test_nested_subsystem_checkboxes_control_only_their_descendants(page, server):
+def _nested_parts_diagram():
     def subsystem(name, diagram):
         del diagram["settings"]
         return dict(id=name, name=name, type="Subsystem", parameters={}, diagram=diagram,
@@ -698,7 +706,39 @@ def test_nested_subsystem_checkboxes_control_only_their_descendants(page, server
     data = circuit()
     data["settings"].update(time_step=.01, end_time=.1, gravity=0)
     data["blocks"] = [subsystem("Arm", arm), subsystem("Arm2", other)]
-    ProjectStore(server[0]).create("", "parts-tree", data)
+    return data
+
+
+def test_parts_tree_buttons_preserve_selection_and_leave_two_poses_in_view(page, server):
+    page.set_viewport_size({"width": 1600, "height": 1000})
+    ProjectStore(server[0]).create("", "parts-fold", _nested_parts_diagram())
+    page.goto(server[3] + "?path=parts-fold")
+    branches = page.locator(".part-subsystem[open]")
+    expect(branches).to_have_count(3)
+    link = page.locator('.part-name[title="Arm.Axis.Body1"]')
+    link.click()
+    poses = page.locator("#part-details .part-pose")
+    expect(poses).to_have_count(3)
+    expect(poses.nth(1)).to_be_in_viewport(ratio=.95)
+    expect(poses.last).not_to_be_in_viewport(ratio=.2)
+    poses.last.scroll_into_view_if_needed()
+    expect(poses.last).to_be_in_viewport(ratio=.95)
+
+    page.click("#collapse-parts")
+    expect(branches).to_have_count(0)
+    expect(link).to_be_hidden()
+    expect(page.locator("#pose strong")).to_have_text("Arm.Axis.Body1")
+    expect(poses).to_have_count(3)
+    page.click("#expand-parts")
+    expect(branches).to_have_count(3)
+    expect(link).to_be_visible()
+    expect(link).to_have_attribute("aria-current", "true")
+    expect(page.locator(".part-row input:checked")).to_have_count(3)
+    expect(page.locator('input[value="Arm.Axis.Revolute1"]')).not_to_be_checked()
+
+
+def test_nested_subsystem_checkboxes_control_only_their_descendants(page, server):
+    ProjectStore(server[0]).create("", "parts-tree", _nested_parts_diagram())
     page.goto(server[3] + "?path=parts-tree")
 
     parent = page.locator('details.part-subsystem[data-path="Arm"]')
