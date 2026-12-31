@@ -128,6 +128,30 @@ def test_direct_coupling_uses_base_clock_and_delayed_drive_keeps_every_impulse(t
     assert_allclose(y["Torque1_tau0"], np.r_[np.arange(1, 11), 10])
 
 
+def test_shorted_motor_uses_current_shaft_reaction_between_body_samples(tmp_path):
+    # The humanoid elbow, reduced to one axis with no contacts or controller.
+    data = circuit("Motor1", "RInterface1", "Body1", "GND1", wires=[
+        ("Motor1.p", "GND1.p"), ("Motor1.n", "GND1.p"),
+        ("Motor1.flange", "RInterface1.p"), ("Motor1.support", "RInterface1.n"),
+        ("RInterface1.frame_b", "Body1.frame_a"),
+    ])
+    data["settings"].update(time_step=.001, end_time=.3, gravity=0)
+    motor, port, body = data["blocks"][:3]
+    motor["initial"] = dict(i=1)
+    motor["parameters"].update(R=.25, L=.00025, k=12/7, J=.012)
+    port["parameters"]["delaySteps"] = 1
+    body["parameters"].update(I_33=.004, r_CM_x=0, r_CM_y=0)
+    _, reference = simulate(tmp_path / "base", data)
+    data["settings"]["domain_time_steps"] = {"multibody": .002}
+    _, y = simulate(tmp_path / "slow", data)
+    # Keep the one commanded tick of delay and the 2 ms body output clock.
+    assert_allclose(y["Body1_wz"][:3], [0, 0, .001*(12/7)/.016])
+    assert_allclose(y["Body1_wz"][1::2], y["Body1_wz"][:-1:2])
+    assert_allclose(y["Body1_wz"][::2], reference["Body1_wz"][::2])
+    assert_allclose(y["Motor1_i"], reference["Motor1_i"])
+    assert np.max(np.abs(y["Body1_wz"][-20:])) < .001
+
+
 def test_prescribed_speed_integrates_delayed_filtered_input_and_logging_is_passive(tmp_path):
     data = circuit("Vel1", "TInterface1", "Ref1", "Body1", wires=[
         ("Vel1.p", "TInterface1.p"), ("Vel1.n", "TInterface1.n"),

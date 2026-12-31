@@ -181,6 +181,7 @@ class PhysicalSimulator:
     rate_strides: tuple[int, ...] = ()
     pulse_groups: tuple[bool, ...] = ()
     motion_stride: int = 1
+    _subcycle_motion = False
     _mean_torques = None
     _mean_delays = None
     output_interval: float | None = None
@@ -285,6 +286,7 @@ class PhysicalSimulator:
             self._init_multibody(**multibody)
         if self._cpp is not None:
             self._cpp.compile(self._mechanism, self._coupling)
+        self._motion_step_stride = 1 if self._subcycle_motion else self.motion_stride
         self._groups = tuple(self._independent_groups())
         # Run one solve on the caller thread. Additional groups can use workers.
         jobs = len(self._groups) + int(self._mechanism is not None)
@@ -357,8 +359,9 @@ class PhysicalSimulator:
         if motion:
             if self._coupling:
                 self._coupling.sample(self)
-            for name, value in self._mechanism.observations(self).items():
-                setattr(self, name, value)
+            if self._output_due(self.motion_stride):
+                for name, value in self._mechanism.observations(self).items():
+                    setattr(self, name, value)
         if repeat:
             self._update_outputs(repeat=True)
         else:
@@ -448,7 +451,7 @@ class PhysicalSimulator:
             keys = tuple(self.state_names[j] for j in indices)
             stride = self.rate_strides[i] if self.rate_strides else 1
             speeds = []
-            if coupling and coupling.separate and stride == self.motion_stride:
+            if coupling and coupling.separate and stride == self._motion_step_stride:
                 speeds = [k for k, j in enumerate(indices) if j in coupling.returned_speeds]
             yield (keys, list(indices) if self.rate_groups else None, i, speeds)
 
@@ -528,9 +531,9 @@ class PhysicalSimulator:
         return jobs
 
     def _advance_motion(self, end, samples, due):
-        if self.motion_stride == 1:
+        if self._motion_step_stride == 1:
             if self._coupling:
-                self._coupling.step(self, end, samples)
+                self._coupling.step(self, end, None if self._subcycle_motion else samples)
             else:
                 loads = {key: getattr(self, key) for key in self._loads}
                 method = self._motion_method if samples is None else samples.spatial(self._motion_method)
@@ -554,7 +557,7 @@ class PhysicalSimulator:
         # Each job reads the same start-of-step state. No controller writes
         # or delay updates may race with a trial stage, even on solver failure.
         active = self._scalar_jobs(end, samples)
-        motion_due = self._mechanism is not None and self._due(self.motion_stride)
+        motion_due = self._mechanism is not None and self._due(self._motion_step_stride)
         jobs = []
         try:
             if self._parallel:
