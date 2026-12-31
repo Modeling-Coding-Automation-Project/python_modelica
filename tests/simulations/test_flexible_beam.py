@@ -74,6 +74,30 @@ def test_reverse_mount_and_chain_start_in_natural_shape():
     assert result["A_energy"] + result["B_energy"] < 1e-24
 
 
+@pytest.mark.parametrize("side, angle", [(1, -math.pi), (-1, math.pi)])
+def test_initial_straight_ends_wrap_toward_attachment_without_permanent_curvature(side, angle):
+    # Two straight elements, four chords of a semicircle and one straight element.
+    # Rotate the entire assembly so the bend is in the world YZ plane.
+    h = .2
+    radius = h / (2 * math.sin(math.pi / 8))
+    model = MultibodySystem([
+        part("Fixed", 0),
+        part("FixedRotation", 1, angle=math.pi/2),
+        part("FixedTranslation", 2, parent=1, offset_x=side*2*radius, offset_z=h),
+        part("FixedRotation", 3, parent=2, name="End", ny=1, nz=0, angle=angle),
+        part("FlexibleBeam", 3, parent=1, length=7*h, elements=7, EI2=2.,
+             initialStraightA=2, initialStraightB=1),
+    ], 0.)
+    y = model.sample()
+    positions = np.array([[y[f"{name}_{c}"] for c in "xyz"] for name in model.beams[0].names])
+    assert_allclose(positions[[2, 4, 6]], [
+        [0, 0, 2*h], [0, side*radius, 2*h + radius], [0, side*2*radius, 2*h],
+    ], atol=1e-12)
+    assert_allclose(np.linalg.norm(np.diff(positions, axis=0), axis=1), h)
+    # Pure bending energy: the initial wrap has not changed the material rest shape.
+    assert_allclose(y["FlexibleBeam_energy"], .5 * 2. * math.pi**2 / (4*h))
+
+
 @pytest.mark.parametrize("stretch, tension_only, force", [(.05, 0, 25.), (-.1, 0, -50.), (-.1, 1, 0.)])
 def test_prescribed_ends_transmit_axial_load_and_respect_slack(stretch, tension_only, force):
     parts = [part("Fixed", 0), part("FixedTranslation", 1, offset_z=1 + stretch),

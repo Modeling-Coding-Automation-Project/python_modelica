@@ -463,6 +463,8 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
         optional = {"movingAverageTime"}
     elif kind == "Body":
         optional = {"contactShape"}
+    elif kind == "FlexibleBeam":
+        optional = {"initialStraightA", "initialStraightB"}
     elif kind == "HydraulicDiscBrake":
         optional = optional | {"staticFrictionRatio"}
     check_fields(params, _PARAMETERS[kind].keys() - optional, tr("server.parameters", name=name),
@@ -596,6 +598,8 @@ def validate_parameter(kind, name, key, value, *, two_phase_fluid="Water"):
         raise ValueError(tr("server.phaseOrder", name=name))
     if rule == "positiveInteger" and (value <= 0 or int(value) != value):
         raise ValueError(tr("server.positiveIntegerParameter", name=name, field=key))
+    if rule == "nonnegativeInteger" and (value < 0 or int(value) != value):
+        raise ValueError(tr("server.nonnegativeIntegerParameter", name=name, field=key))
     if rule == "nonnegative" and value < 0:
         raise ValueError(tr("server.nonnegativeParameter", name=name, field=key))
     if rule == "atLeastOne" and value < 1:

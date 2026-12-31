@@ -169,6 +169,7 @@ def components(component):
         ("GJ", "N·m²", .4, "nonnegative"),
         *(("kappa" + i, "1/m", 0) for i in "123"),
         ("damping", "s", .0005, "nonnegative"), ("tensionOnly", "", 0, "tensionOnly"),
+        ("initialStraightA", "", 0, "nonnegativeInteger"), ("initialStraightB", "", 0, "nonnegativeInteger"),
         ("red", "", 53, "rgb"), ("green", "", 128, "rgb"), ("blue", "", 218, "rgb"),
         pins=frames, measurements=VARIABLES["FlexibleBeam"],
     )
@@ -188,6 +189,8 @@ def components(component):
 
 def validate_geometry(kind, name, params):
     if kind == "FlexibleBeam":
+        if params.get("initialStraightA", 0) + params.get("initialStraightB", 0) >= params["elements"]:
+            raise ValueError(tr("server.beamStraightCount", name=name))
         # Each element represents the shortest relative rotation between its sections.
         curvature = math.hypot(*(params["kappa" + i] for i in "123"))
         if curvature * (params["length"] / params["elements"]) >= math.pi:

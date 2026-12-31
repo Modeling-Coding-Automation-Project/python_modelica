@@ -693,9 +693,11 @@ def test_wrecking_ball_example_preserves_rope_and_slew_drive(page, server):
 
 def test_elevator_example_preserves_hoist_and_rope(page, server):
     choose_example(page, "elevator")
-    page.locator("#drawing .block-name", has_text="Wrap").click()
+    page.locator("#drawing .block-name", has_text="Cable").click()
     expect(page.locator("[data-param=tensionOnly]")).to_have_value("1")
-    expect(page.locator("[data-param=elements]")).to_have_value("8")
+    expect(page.locator("[data-param=elements]")).to_have_value("21")
+    expect(page.locator("[data-param=initialStraightA]")).to_have_value("9")
+    expect(page.locator("[data-param=initialStraightB]")).to_have_value("4")
     save_and_check_controller_example(page, server, "elevator")
 
 

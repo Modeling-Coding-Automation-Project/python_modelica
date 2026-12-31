@@ -66,13 +66,22 @@ def test_flexible_beam_parameters_and_read_only_measurements(diagram):
     for fields in [dict(elements=1.5), dict(elements=0), dict(elements=65), dict(length=0),
                    dict(massPerLength=-1), dict(radius=0), dict(EA=0), dict(GA1=-1), dict(EI2=-1),
                    dict(GJ=-1), dict(damping=-1), dict(tensionOnly=2), dict(red=256),
-                   dict(kappa1=pi), dict(kappa2=2.5, kappa3=2.5)]:
+                   dict(kappa1=pi), dict(kappa2=2.5, kappa3=2.5), dict(initialStraightA=-1),
+                   dict(initialStraightB=.5), dict(elements=4, initialStraightA=2, initialStraightB=2)]:
         with pytest.raises(ValueError, match=beam["name"]):
             validate_diagram({**diagram, "blocks": [{**beam, "parameters": {**beam["parameters"], **fields}}],
                               "connections": []})
     for invalid in [dict(initial={"arcLength": 1}), dict(controller={"write": ["EA"]}), dict(visible=0)]:
         with pytest.raises(ValueError, match=beam["name"]):
             validate_diagram({**diagram, "blocks": [{**beam, **invalid}], "connections": []})
+    beam["parameters"].update(elements=4, initialStraightA=2, initialStraightB=1)
+    validate_diagram(diagram)
+    # Older beams have neither field. They can also be edited one field at a time.
+    for key in ("initialStraightA", "initialStraightB"):
+        del beam["parameters"][key]
+        validate_diagram(diagram)
+        assert block_parameters(beam)[key] == 0
+        assert key not in beam["parameters"]
 
 
 def test_library_order_types_and_units():
@@ -234,7 +243,7 @@ def test_library_order_types_and_units():
     assert units["FixedWingForce"] == ["m²", "kg/m³", "rad", "", "1/rad", "", "", "", "m/s", "m/s", "m/s"]
     assert units["Fixed"] == []
     assert units["FlexibleBeam"] == (["m", "", "m", "kg/m"] + ["N"] * 3 + ["N·m²"] * 3
-                                     + ["1/m"] * 3 + ["s", "", "", "", ""])
+                                     + ["1/m"] * 3 + ["s"] + [""] * 6)
     assert units["ContactForce"] == ["N/m", "N·s/m", "", "m/s"]
     assert units["MagicFormulaTire3D"] == ["m", "m", "N/m", "N·s/m"] + [""] * 8 + ["m/s", "", "", "", "m"]
     linear, rotational = ["N/m", "N·s/m"], ["N·m/rad", "N·m·s/rad"]
@@ -480,7 +489,7 @@ def test_one_port_branch_and_bends(diagram):
         "FixedRotation": dict(nx=0, ny=0, nz=1, angle=0),
         "FlexibleBeam": dict(length=1, elements=6, radius=.03, massPerLength=1, EA=500, GA1=100, GA2=100,
                              EI1=.5, EI2=.5, GJ=.4, kappa1=0, kappa2=0, kappa3=0, damping=.0005,
-                             tensionOnly=0, red=53, green=128, blue=218),
+                             tensionOnly=0, initialStraightA=0, initialStraightB=0, red=53, green=128, blue=218),
         "ContactForce": dict(k=1e4, c=100, mu=0.4, v_small=0.01),
         "MagicFormulaTire3D": dict(radius=.3, groundZ=0, k=200000, c=1500, B=10, C=1.9, D=1, E=.97,
                                    By=8, Cy=1.3, Dy=1, Ey=-.5, vLow=1, slipMin=-1.5, slipMax=1.5,

@@ -120,6 +120,17 @@ def test_flexible_beam_properties_and_waveforms(page, place, server):
     curvature.press("Enter")
     expect(curvature).to_have_attribute("data-error", "editor.invalid.beamCurvature")
     curvature.fill("1.5")
+    straight_a = page.locator("[data-param=initialStraightA]")
+    straight_b = page.locator("[data-param=initialStraightB]")
+    expect(straight_a).to_have_value("0")
+    straight_a.fill("0.5")
+    straight_a.press("Enter")
+    expect(straight_a).to_have_attribute("data-error", "editor.invalid.nonnegativeInteger")
+    straight_a.fill("1")
+    straight_b.fill("1")
+    straight_b.press("Enter")
+    expect(straight_b).to_have_attribute("data-error", "editor.invalid.beamStraightCount")
+    straight_b.fill("0")
     page.select_option("[data-param=tensionOnly]", "1")
     page.fill("#body-color", "#337755")
     expect(page.locator("[data-param=green]")).to_have_value("119")
@@ -141,6 +152,7 @@ def test_flexible_beam_properties_and_waveforms(page, place, server):
     assert block["controller"] == {"read": ["arcLength", "energy"]}
     params = block["parameters"]
     assert [params[k] for k in ("elements", "kappa1", "tensionOnly", "green")] == [2, 1.5, 1, 119]
+    assert params["initialStraightA"] == 1 and params["initialStraightB"] == 0
     with page.context.expect_page() as opened:
         page.click("#viewer-link")
     viewer = opened.value

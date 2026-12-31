@@ -8,17 +8,14 @@
     {"id": "Ground", "name": "Ground", "type": "RotationalReference", "x": -680, "y": 590, "rotation": 270, "parameters": {}},
     {"id": "Axle", "name": "Axle", "type": "RotationalMultibodyInterface", "x": -460, "y": 330, "rotation": 270, "parameters": {"nx": 0, "ny": 1, "nz": 0, "timeConstant": 0, "delaySteps": 0}, "controller": {"read": ["w"]}},
     {"id": "Bearing", "name": "Bearing", "type": "FixedTranslation", "x": -780, "y": 300, "rotation": 0, "parameters": {"offset_x": 0, "offset_y": 0, "offset_z": 4.2}},
-    {"id": "Axis", "name": "Axis", "type": "FixedRotation", "x": -220, "y": 300, "rotation": 0, "parameters": {"nx": 1, "ny": 0, "nz": 0, "angle": 1.5707963268}},
+    {"id": "Axis", "name": "Axis", "type": "FixedRotation", "x": -220, "y": 300, "rotation": 0, "parameters": {"nx": 1, "ny": 0, "nz": 0, "angle": 1.5707963267948966}},
     {"id": "Rim", "name": "Rim", "type": "FixedTranslation", "x": 0, "y": 300, "rotation": 0, "parameters": {"offset_x": -0.7, "offset_y": -0.7, "offset_z": -0.135}},
     {"id": "Pulley", "name": "Pulley", "type": "Body", "x": 420, "y": 510, "rotation": 90, "parameters": {"m": 95, "r_CM_x": 0.7, "r_CM_y": 0.7, "r_CM_z": 0.135, "I_11": 12.214625, "I_22": 12.214625, "I_33": 23.275, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 1, "lengthX": 1.4, "lengthY": 1.4, "lengthZ": 0.27, "red": 74, "green": 101, "blue": 134}},
-    {"id": "CarGuide", "name": "CarGuide", "type": "Prismatic", "x": -790, "y": -200, "rotation": 0, "parameters": {"nx": 0, "ny": 0, "nz": 1, "offset_x": -0.754, "offset_y": 0, "offset_z": 1.6, "k": 0, "d": 110}, "controller": {"read": ["s", "v"]}},
-    {"id": "WeightGuide", "name": "WeightGuide", "type": "Prismatic", "x": -790, "y": -550, "rotation": 0, "parameters": {"nx": 0, "ny": 0, "nz": 1, "offset_x": 0.754, "offset_y": 0, "offset_z": 2.895, "k": 0, "d": 110}, "controller": {"read": ["v"]}},
-    {"id": "Return", "name": "Return", "type": "FixedRotation", "x": 900, "y": -550, "rotation": 0, "parameters": {"nx": 0, "ny": 1, "nz": 0, "angle": 3.1415926536}},
-    {"id": "CarRope", "name": "CarRope", "type": "FlexibleBeam", "x": -115, "y": -200, "rotation": 0, "parameters": {"length": 2.6, "elements": 8, "radius": 0.052, "massPerLength": 15, "EA": 350000, "GA1": 5400, "GA2": 5400, "EI1": 0.32, "EI2": 0.32, "GJ": 0.32, "kappa1": 0, "kappa2": 0, "kappa3": 0, "damping": 0.00055, "tensionOnly": 1, "red": 179, "green": 49, "blue": 40}},
-    {"id": "Wrap", "name": "Wrap", "type": "FlexibleBeam", "x": 330, "y": -200, "rotation": 0, "parameters": {"length": 2.35357, "elements": 8, "radius": 0.055, "massPerLength": 15, "EA": 350000, "GA1": 5400, "GA2": 5400, "EI1": 0.32, "EI2": 0.32, "GJ": 0.32, "kappa1": 0, "kappa2": 1.33482035, "kappa3": 0, "damping": 0.00055, "tensionOnly": 1, "red": 241, "green": 98, "blue": 39}},
-    {"id": "BalanceRope", "name": "BalanceRope", "type": "FlexibleBeam", "x": 590, "y": -200, "rotation": 0, "parameters": {"length": 1.3, "elements": 4, "radius": 0.052, "massPerLength": 15, "EA": 350000, "GA1": 5400, "GA2": 5400, "EI1": 0.32, "EI2": 0.32, "GJ": 0.32, "kappa1": 0, "kappa2": 0, "kappa3": 0, "damping": 0.00055, "tensionOnly": 1, "red": 179, "green": 49, "blue": 40}},
+    {"id": "CarGuide", "name": "CarGuide", "type": "Prismatic", "x": -790, "y": -200, "rotation": 0, "parameters": {"nx": 0, "ny": 0, "nz": 1, "offset_x": -0.754, "offset_y": 0, "offset_z": 1.55223415, "k": 0, "d": 110}, "controller": {"read": ["s", "v"]}},
+    {"id": "WeightGuide", "name": "WeightGuide", "type": "Prismatic", "x": -790, "y": -550, "rotation": 0, "parameters": {"nx": 0, "ny": 0, "nz": 1, "offset_x": 0.754, "offset_y": 0, "offset_z": 3.02321518, "k": 0, "d": 110}, "controller": {"read": ["v"]}},
+    {"id": "Return", "name": "Return", "type": "FixedRotation", "x": 330, "y": -550, "rotation": 0, "parameters": {"nx": 0, "ny": 1, "nz": 0, "angle": 3.141592653589793}},
+    {"id": "Cable", "name": "Cable", "type": "FlexibleBeam", "x": 330, "y": -200, "rotation": 0, "parameters": {"length": 6.1623, "elements": 21, "radius": 0.055, "massPerLength": 15, "EA": 350000, "GA1": 5400, "GA2": 5400, "EI1": 0.32, "EI2": 0.32, "GJ": 0.32, "kappa1": 0, "kappa2": 0, "kappa3": 0, "damping": 0.00055, "tensionOnly": 1, "red": 219, "green": 64, "blue": 30, "initialStraightA": 9, "initialStraightB": 4}},
     {"id": "Traction", "name": "Traction", "type": "ContactForce", "x": 140, "y": 50, "rotation": 90, "parameters": {"k": 380000, "c": 860, "mu": 0.42, "v_small": 0.4}},
-    {"id": "ReturnContact", "name": "ReturnContact", "type": "ContactForce", "x": 750, "y": 50, "rotation": 90, "parameters": {"k": 380000, "c": 860, "mu": 0.42, "v_small": 0.4}},
     {"id": "Cabin", "name": "Cabin", "type": "Subsystem", "x": -420, "y": -370, "rotation": 0, "width": 180, "height": 110, "parameters": {}, "diagram": {
       "version": 1,
       "blocks": [
@@ -168,20 +165,16 @@
     {"id": "w9", "from": {"block": "Base", "pin": "frame_b"}, "to": {"block": "CarGuide", "pin": "frame_a"}},
     {"id": "w10", "from": {"block": "Base", "pin": "frame_b"}, "to": {"block": "WeightGuide", "pin": "frame_a"}},
     {"id": "w11", "from": {"block": "WeightGuide", "pin": "frame_b"}, "to": {"block": "Return", "pin": "frame_a"}},
-    {"id": "w12", "from": {"block": "CarGuide", "pin": "frame_b"}, "to": {"block": "CarRope", "pin": "frame_a"}},
-    {"id": "w13", "from": {"block": "CarRope", "pin": "frame_b"}, "to": {"block": "Wrap", "pin": "frame_a"}},
-    {"id": "w14", "from": {"block": "Wrap", "pin": "frame_b"}, "to": {"block": "BalanceRope", "pin": "frame_a"}},
-    {"id": "w15", "from": {"block": "BalanceRope", "pin": "frame_b"}, "to": {"block": "Return", "pin": "frame_b"}, "points": [{"x": 1020, "y": -200}, {"x": 1020, "y": -550}]},
-    {"id": "w16", "from": {"block": "Wrap", "pin": "frame_a"}, "to": {"block": "Traction", "pin": "frame_a"}, "points": [{"x": 140, "y": -200}]},
+    {"id": "w12", "from": {"block": "CarGuide", "pin": "frame_b"}, "to": {"block": "Cable", "pin": "frame_a"}},
+    {"id": "w15", "from": {"block": "Cable", "pin": "frame_b"}, "to": {"block": "Return", "pin": "frame_b"}, "points": [{"x": 520, "y": -200}, {"x": 520, "y": -550}]},
+    {"id": "w16", "from": {"block": "Cable", "pin": "frame_a"}, "to": {"block": "Traction", "pin": "frame_a"}, "points": [{"x": 140, "y": -200}]},
     {"id": "w17", "from": {"block": "Pulley", "pin": "frame_a"}, "to": {"block": "Traction", "pin": "frame_b"}, "points": [{"x": 420, "y": 300}, {"x": 140, "y": 300}]},
-    {"id": "w18", "from": {"block": "BalanceRope", "pin": "frame_b"}, "to": {"block": "ReturnContact", "pin": "frame_a"}, "points": [{"x": 750, "y": -200}]},
-    {"id": "w19", "from": {"block": "Pulley", "pin": "frame_a"}, "to": {"block": "ReturnContact", "pin": "frame_b"}, "points": [{"x": 420, "y": 300}, {"x": 750, "y": 300}]},
     {"id": "w20", "from": {"block": "CarGuide", "pin": "frame_b"}, "to": {"block": "Cabin", "pin": "Cabin_Mount"}},
     {"id": "w21", "from": {"block": "WeightGuide", "pin": "frame_b"}, "to": {"block": "Ballast", "pin": "Ballast_Mount"}},
     {"id": "w22", "from": {"block": "Axis", "pin": "frame_b"}, "to": {"block": "Hub", "pin": "Hub_Mount"}},
     {"id": "w23", "from": {"block": "Base", "pin": "frame_b"}, "to": {"block": "Shaft", "pin": "Shaft_Origin"}}
   ],
-  "controller_code": "from math import pi\n\n# 1.3 m 上昇、0.5 s 停止、下降。両端で速度と加速度が 0 になる軌道。\ntravel, duration, pause = 1.3, 2.3, 0.5\nt = time - 0.45\ndescending = t > duration + pause\nif descending:\n    t -= duration + pause\nu = min(1., max(0., t / duration))\ntarget = travel * u**3 * (10 - 15*u + 6*u**2)\nspeed = travel * 30 * u**2 * (1-u)**2 / duration\naccel = travel * 60 * u * (1-u) * (1-2*u) / duration**2\nif descending:\n    target, speed, accel = travel - target, -speed, -accel\ncontroller_log[\"Target\"] = target\n\n# 左右のつり下げ長の差、ガイドの減衰、移動質量から必要な牽引力を推定。\nradius, pitch_radius = 0.7, 0.754\ndensity, gravity = 15., 9.80665\ncar, weight = 65., 65.\nleft, right, wrap = 2.6, 1.3, 2.354\nimbalance = car - weight + density * (left - right - 2*target)\nmass = car + weight + density * (left + right + wrap)\nforce = imbalance * gravity + 2*110*speed + mass*accel\n\n# 摩擦の低速域でのすべりを補償し、かごの位置と両ガイドの速度で補正。\nnormal = pi * gravity * (car + weight + density*(left + right)) / 2\nslip = 1.2 * 0.4 * force / (0.42 * normal)\nmeasured = (CarGuide_v - WeightGuide_v) / 2\ncommand = speed + 11*(target - CarGuide_s) + 0.55*(speed - measured)\nomega = command / pitch_radius + slip / radius\n# 円筒の慣性を含むフィードフォワードと軸の速度フィードバック。\ntorque = radius * (force + 95*accel/2) + 680*(omega - Axle_w)\nMachine_tau0 = max(-640., min(640., torque))\n",
+  "controller_code": "from math import pi\n\n# 1.3 m 上昇、0.5 s 停止、下降。両端で速度と加速度が 0 になる軌道。\ntravel, duration, pause = 1.3, 2.3, 0.5\nt = time - 0.45\ndescending = t > duration + pause\nif descending:\n    t -= duration + pause\nu = min(1., max(0., t / duration))\ntarget = travel * u**3 * (10 - 15*u + 6*u**2)\nspeed = travel * 30 * u**2 * (1-u)**2 / duration\naccel = travel * 60 * u * (1-u) * (1-2*u) / duration**2\nif descending:\n    target, speed, accel = travel - target, -speed, -accel\ncontroller_log[\"Target\"] = target\n\n# 左右のつり下げ長の差、ガイドの減衰、移動質量から必要な牽引力を推定。\nradius, pitch_radius = 0.7, 0.754\ndensity, gravity = 15., 9.80665\ncar, weight = 65., 65.\n# ケーブルの全21要素のうち、初期状態で左右に9要素と4要素が垂れ下がる。\nlength = 6.1623\nleft, right = length * 9/21, length * 4/21\nimbalance = car - weight + density * (left - right - 2*target)\nmass = car + weight + density * length\nforce = imbalance * gravity + 2*110*speed + mass*accel\n\n# 摩擦の低速域でのすべりを補償し、かごの位置と両ガイドの速度で補正。\nnormal = pi * gravity * (car + weight + density*(left + right)) / 2\nslip = 1.2 * 0.4 * force / (0.42 * normal)\nmeasured = (CarGuide_v - WeightGuide_v) / 2\ncommand = speed + 11*(target - CarGuide_s) + 0.55*(speed - measured)\nomega = command / pitch_radius + slip / radius\n# 円筒の慣性を含むフィードフォワードと軸の速度フィードバック。\ntorque = radius * (force + 95*accel/2) + 680*(omega - Axle_w)\nMachine_tau0 = max(-640., min(640., torque))\n",
   "waveforms": {
     "active": 1,
     "phasors": false,
@@ -212,14 +205,14 @@
       },
       {
         "index": 3,
-        "name": "ロープ中央の節点の移動",
+        "name": "プーリー頂部にあった節点の移動",
         "layout": "stack",
         "x": "time",
         "selected": [
-          {"key": "Wrap.node4_x", "traces": [{"key": "Wrap.node4_x", "label": "X 座標", "color": 0, "dash": "solid", "marker": ""}]},
-          {"key": "Wrap.node4_z", "traces": [{"key": "Wrap.node4_z", "label": "Z 座標", "color": 1, "dash": "solid", "marker": ""}]},
-          {"key": "Wrap.node4_vx", "traces": [{"key": "Wrap.node4_vx", "label": "X 方向速度", "color": 2, "dash": "solid", "marker": ""}]},
-          {"key": "Wrap.node4_vz", "traces": [{"key": "Wrap.node4_vz", "label": "Z 方向速度", "color": 3, "dash": "solid", "marker": ""}]}
+          {"key": "Cable.node13_x", "traces": [{"key": "Cable.node13_x", "label": "X 座標", "color": 0, "dash": "solid", "marker": ""}]},
+          {"key": "Cable.node13_z", "traces": [{"key": "Cable.node13_z", "label": "Z 座標", "color": 1, "dash": "solid", "marker": ""}]},
+          {"key": "Cable.node13_vx", "traces": [{"key": "Cable.node13_vx", "label": "X 方向速度", "color": 2, "dash": "solid", "marker": ""}]},
+          {"key": "Cable.node13_vz", "traces": [{"key": "Cable.node13_vz", "label": "Z 方向速度", "color": 3, "dash": "solid", "marker": ""}]}
         ]
       }
     ]

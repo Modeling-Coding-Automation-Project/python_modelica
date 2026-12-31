@@ -66,7 +66,7 @@ RULES = {
     "driveLosses": "0 伝達損失なし、1 一定効率、2 温度に応じた効率",
     "rackGeometry": "0 ピッチ円半径、1 歯数と円ピッチ",
     "syncDog": "0 摩擦クラッチ近似、1 バックラッシを含む動的モデル", "syncStop": "0 なし、1 あり",
-    "positiveInteger": "正の整数", "delaySteps": "0 以上の整数",
+    "positiveInteger": "正の整数", "nonnegativeInteger": "0 以上の整数", "delaySteps": "0 以上の整数",
     "lineSections": "1～32 の整数", "phaseOrder": "123、132、213、231、312、321",
     "beamElements": "1～64 の整数", "tensionOnly": "0 引張と圧縮、1 引張のみ",
     "loadMode": "0 直列、1 並列、2 定格電力", "rlcMode": "0 直列、1 並列",
@@ -93,7 +93,8 @@ BOUNDS = {
     "ForceActuatedFrictionClutch": "`静止摩擦係数 > 動摩擦係数`",
     "MagicFormulaTire": "`slipMin < 0 < slipMax`",
     "MagicFormulaTire3D": "`slipMin < 0 < slipMax`",
-    "FlexibleBeam": "`√(kappa1² + kappa2² + kappa3²) × length / elements < π`",
+    "FlexibleBeam": ("`√(kappa1² + kappa2² + kappa3²) × length / elements < π`、"
+                     "`initialStraightA + initialStraightB < elements`"),
     "GenericEngine": ("`stallThreshold < stallSpeed < maxSpeed`、両回転速度制御を使う場合は `idleSpeed < redlineSpeed`、"
                       "多項式で最大トルクを指定する場合は `maxTorque × torqueSpeed × π / 30 < maxPower`"),
     "CycloidalDrive": "`teeth < ringTeeth`",

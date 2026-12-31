@@ -54,15 +54,44 @@ class FlexibleBeam:
                        for i, (name, node) in enumerate(zip(self.names, self.nodes, strict=True))]
 
     def rest_curve(self, pose, reverse=False):
-        """Integrate the same midpoint directors used by the strain operator."""
         h = self.material.h * (-1 if reverse else 1)
-        half = _exp(.5 * h * self.material.natural)
+        return self._curve(pose, h, h * self.material.natural, 0, len(self.nodes) - 1)
+
+    def initial_curve(self, a, b):
+        """Distribute the prescribed end rotation over the initially bent span."""
+        start = int(self.parameters.get("initialStraightA", 0))
+        end = len(self.nodes) - 1 - int(self.parameters.get("initialStraightB", 0))
+        if start == 0 and end == len(self.nodes) - 1:
+            return self.rest_curve(a)
+        relative = _product(_conjugate(a.quaternion), b.quaternion)
+        turn = _rotation_vector(relative)
+        # At a half turn either sense is equally short. Bend toward the other
+        # attachment, independent of quaternion sign or angle roundoff.
+        if abs(relative[0]) < 1e-9:
+            offset = _rotation(a.quaternion).T @ (b.position - a.position)
+            if np.cross(turn, [0., 0., 1.]) @ offset < 0:
+                turn = -turn
+        curve = self._curve(a, self.material.h, turn / (end - start), start, end)
+        # Fit a uniform initial stretch before distributing any residual offset.
+        # This lets both legs carry tension even when they point in opposite directions.
+        span = np.linalg.norm(curve[-1][0] - a.position)
+        distance = np.linalg.norm(b.position - a.position)
+        if span > 0 and distance > 0:
+            scale = distance / span
+            curve = [(a.position + scale * (p - a.position), q) for p, q in curve]
+        return curve
+
+    def _curve(self, pose, h, increment, start, end):
+        """Integrate the same midpoint directors used by the strain operator."""
+        half = _exp(.5 * increment)
         position, q = pose.position.copy(), pose.quaternion.copy()
         points = [(position, q)]
-        for _ in self.nodes[1:]:
-            mid = _product(q, half)
+        for i in range(len(self.nodes) - 1):
+            mid = q
+            if start <= i < end:
+                mid = _product(q, half)
+                q = _product(mid, half)
             position = position + h * _rotation(mid)[:, 2]
-            q = _product(mid, half)
             points.append((position, q))
         return points
 
@@ -147,7 +176,7 @@ def initialize_beams(system):
     poses = system.motions(state.y)
     for beam in system.beams:
         a, b = poses[beam.nodes[0]], poses[beam.nodes[-1]]
-        curve = beam.rest_curve(a)
+        curve = beam.initial_curve(a, b)
         delta = b.position - curve[-1][0]
         twist = _rotation_vector(_product(b.quaternion, _conjugate(curve[-1][1])))
         for i, node in enumerate(beam.nodes[1:-1], 1):

@@ -507,6 +507,7 @@ function multibodyFields(b: Block) {
       + section('editor.mb.beamElasticity', selector('tensionOnly', ['editor.mb.beamSolid', 'editor.mb.beamCable'])
         + ['EA', 'GA1', 'GA2', 'EI1', 'EI2', 'GJ', 'damping'].map(scalar).join('') + note('beamCableHint'))
       + section('editor.mb.beamRest', ['kappa1', 'kappa2', 'kappa3'].map(scalar).join(''))
+      + section('editor.mb.beamInitial', scalar('initialStraightA') + scalar('initialStraightB') + note('beamInitialHint'))
       + section('editor.mb.appearance', colorFields());
   }
   if (b.type === 'ContactForce') {
@@ -1319,6 +1320,9 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (rule === 'positiveInteger' && (!Number.isSafeInteger(value) || value <= 0)) {
     throw new InputError('editor.invalid.positiveInteger');
   }
+  if (rule === 'nonnegativeInteger' && (!Number.isSafeInteger(value) || value < 0)) {
+    throw new InputError('editor.invalid.nonnegativeInteger');
+  }
   if (rule === 'lineSections' && (!Number.isInteger(value) || value < 1 || value > 32)) {
     throw new InputError('editor.invalid.lineSections');
   }
@@ -1342,7 +1346,10 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (rule === 'delaySteps' && (!Number.isSafeInteger(value) || value < 0)) throw new InputError('editor.invalid.delaySteps');
   const parameters = { ...block.parameters, [param!]: value };
   if (block.type === 'FlexibleBeam') {
-    const { kappa1, kappa2, kappa3, length, elements } = scalarParameters(parameters);
+    const { kappa1, kappa2, kappa3, length, elements, initialStraightA = 0, initialStraightB = 0 } = scalarParameters(parameters);
+    if (initialStraightA + initialStraightB >= elements) {
+      throw new InputError('editor.invalid.beamStraightCount');
+    }
     if (Math.hypot(kappa1, kappa2, kappa3) * (length / elements) >= Math.PI) {
       throw new InputError('editor.invalid.beamCurvature');
     }
