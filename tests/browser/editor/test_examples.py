@@ -48,7 +48,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(dialog.locator(".multibody-examples strong")).to_have_text(
         ["直方体の落下と衝突", "二重振子", "四節リンク", "マルチコプターの制御", "戦闘機の飛行制御",
          "四輪ハイブリッド車 スキッドパッド", "四輪ハイブリッド車　ニュルブルクリンク", "回転型倒立振子", "人型ロボットの歩行",
-         "ピック&プレース", "鉄球クレーン"])
+         "ピック&プレース", "鉄球クレーン", "エレベーター"])
     expect(dialog.locator(".example-nav, [data-slide]")).to_have_count(0)
     for name, title, count in [
         ("rlc", "交流電源の直列RLC回路", 5), ("boost", "昇圧コンバータ", 8),
@@ -73,6 +73,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("nurburgring", "四輪ハイブリッド車　ニュルブルクリンク", None),
         ("rotary_inverted_pendulum", "回転型倒立振子", None), ("humanoid_walking", "人型ロボットの歩行", None),
         ("pick_and_place", "ピック&プレース", None), ("flexible_beam", "鉄球クレーン", None),
+        ("elevator", "エレベーター", None),
         ("hydraulic_lift", "油圧リフト", 18), ("hydraulic_brake", "油圧ブレーキ", 12),
         ("excavator", "油圧ショベルによる掘削", None),
         ("liquid_warming", "温水によるタンクの加熱", 4), ("centrifugal_governor", "遠心力ガバナー", None),
@@ -110,7 +111,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "Torsen Full-Time Four-Wheel Drive",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control", "Fighter Flight Control",
         "Four-Wheel Hybrid Car on a Skidpad", "Four-Wheel Hybrid Car – Nürburgring",
-        "Rotary Inverted Pendulum", "Humanoid Walking", "Pick and Place", "Wrecking ball",
+        "Rotary Inverted Pendulum", "Humanoid Walking", "Pick and Place", "Wrecking ball", "elevator",
         "Hydraulic Lift", "Hydraulic Brake", "Excavator Digging",
         "Warming a Tank with Hot Water",
         "Centrifugal governor", "Boiling Water into Steam", "Ground Source Heat Pump", "Thermal Power Generation",
@@ -199,7 +200,7 @@ def test_example_grid_scrolls_vertically_below_the_tabs(page, width):
     page.get_by_role("tab", name="マルチボディ").click()
     expect(cards.first).to_have_attribute("data-example", "box_drop")
     expect(cards.first).to_be_in_viewport(ratio=0.99)
-    expect(cards).to_have_count(11)
+    expect(cards).to_have_count(12)
     page.click("#cancel-x")
     expect(page.locator("#dialog")).to_be_hidden()
     expect(page.locator("#canvas .block")).to_have_count(0)
@@ -221,6 +222,8 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(titles).to_have_text(["ピック&プレース"])
     search.fill("鉄球クレーン")
     expect(titles).to_have_text(["鉄球クレーン"])
+    search.fill("エレベーター")
+    expect(titles).to_have_text(["エレベーター"])
     search.fill("振動")
     expect(dialog.get_by_role("tablist")).to_be_hidden()
     expect(headings).to_have_text(["並進運動", "回転運動"])
@@ -242,6 +245,8 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(dialog.get_by_role("status")).to_be_hidden()
     search.fill("wrecking")
     expect(titles).to_have_text(["Wrecking ball"])
+    search.fill("elevator")
+    expect(titles).to_have_text(["elevator"])
     search.fill("mass-spring")
     expect(titles).to_have_text(["Mass–Spring Oscillator"])
     search.fill("speed control")
@@ -261,7 +266,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
     expect(dialog.get_by_role("tab", selected=True)).to_have_accessible_name("MultiBody")
-    expect(titles).to_have_count(11)
+    expect(titles).to_have_count(12)
     expect(titles.first).to_have_text("Box Drop and Impact")
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
@@ -684,6 +689,14 @@ def test_wrecking_ball_example_preserves_rope_and_slew_drive(page, server):
     _, sample = save_and_check_controller_example(page, server, "flexible_beam")
     assert {b["name"] for b in sample["blocks"] if b["type"] == "ContactForce"} == {
         "BallWall", "BallFloor", "WallFloor"}
+
+
+def test_elevator_example_preserves_hoist_and_rope(page, server):
+    choose_example(page, "elevator")
+    page.locator("#drawing .block-name", has_text="Wrap").click()
+    expect(page.locator("[data-param=tensionOnly]")).to_have_value("1")
+    expect(page.locator("[data-param=elements]")).to_have_value("8")
+    save_and_check_controller_example(page, server, "elevator")
 
 
 def test_double_pendulum_example_loads_two_damped_joints(page):

@@ -1517,6 +1517,7 @@
   "editor.example.humanoid_walking": {"ja": "人型ロボットの歩行", "en": "Humanoid Walking"},
   "editor.example.pick_and_place": {"ja": "ピック&プレース", "en": "Pick and Place"},
   "editor.example.flexible_beam": {"ja": "鉄球クレーン", "en": "Wrecking ball"},
+  "editor.example.elevator": {"ja": "エレベーター", "en": "elevator"},
   "editor.example.mass_spring": {"ja": "質量とバネの振動", "en": "Mass–Spring Oscillator"},
   "editor.example.torsional_spring": {"ja": "回転軸のねじり振動", "en": "Torsional Oscillator"},
   "editor.example.eps": {"ja": "コラム式電動パワーステアリング（EPS）", "en": "Column-Type Electric Power Steering (EPS)"},

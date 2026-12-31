@@ -162,3 +162,27 @@ def test_contact_on_free_tip_is_not_a_rigid_load_on_the_support(end):
     initial = MultibodySystem(parts, 0).sample()
     assert initial["ContactForce_fn"] == pytest.approx(10.)
     assert initial["Probe_fz"] == pytest.approx(0., abs=1e-10)
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_pulley_drives_only_the_contacting_midspan_node(sign):
+    # The beam lies along X. Only its midpoint overlaps the rim by 1 mm.
+    model = MultibodySystem([
+        part("Fixed", 0), part("FixedRotation", 1, ny=1, nz=0, angle=math.pi/2),
+        part("FlexibleBeam", 2, parent=1, elements=2, radius=.03),
+        part("Revolute", 3, offset_x=.5, offset_y=-.229),
+        part("WorldTorque", 3, tz=sign*10),
+        part("FixedTranslation", 4, parent=3, offset_x=-.2, offset_y=-.2, offset_z=-.1),
+        part("Body", 4, shape=1, lengthX=.4, lengthY=.4, lengthZ=.2,
+             r_CM_x=.2, r_CM_y=.2, r_CM_z=.1, I_33=.01),
+        part("ContactForce", 4, parent=2),
+    ], 0.)
+    assert model.sample()["ContactForce_fn"] == pytest.approx(10.)
+    # One explicit step isolates the normal impulse before friction acts.
+    model.step(.0001, "euler", {})
+    y = model.sample()
+    assert y["FlexibleBeam.node1_vy"] == pytest.approx(.002)
+    assert y["FlexibleBeam.node2_vy"] == pytest.approx(0.)
+    assert sign * y["ContactForce_fx"] < 0
+    model.step(.0001, "euler", {})
+    assert sign * model.sample()["FlexibleBeam.node1_vx"] < 0
