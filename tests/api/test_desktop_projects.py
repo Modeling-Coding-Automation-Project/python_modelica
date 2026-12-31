@@ -233,6 +233,31 @@ def test_desktop_delete_only_lists_and_trashes_projects_in_selected_parent(tmp_p
     assert editor.get("/api/projects", query_string={"path": path}).status_code == 403
 
 
+def test_desktop_open_grants_delete_only_for_picked_project(tmp_path):
+    disk = ProjectStore(tmp_path)
+    disk.create("", "picked", EMPTY)
+    disk.create("", "other", EMPTY)
+    chosen = tmp_path / "picked"
+    trash = tmp_path / "trash"
+
+    def move_to_trash(folder):
+        folder.rename(trash)
+        return True
+
+    editor, _ = clients(DesktopProjectStore(lambda mode: chosen, move_to_trash=move_to_trash))
+    path = pick(editor, "open")
+    parent = {"parent": tmp_path.as_posix()}
+    assert editor.get("/api/desktop/projects", query_string=parent).status_code == 403
+    assert editor.delete("/api/projects", json={**parent, "name": "other"}).status_code == 403
+    for other in ((tmp_path / "other").as_posix(), path + "/../other", parent["parent"]):
+        assert editor.delete("/api/projects", json={"path": other}).status_code == 403
+    assert editor.delete("/api/projects", json={"path": path}).json == {"deleted": True}
+    assert (trash / "diagram.json").is_file()
+    assert (tmp_path / "other/diagram.json").is_file()
+    disk.create("", "picked", EMPTY)
+    assert editor.delete("/api/projects", json={"path": path}).status_code == 403
+
+
 def test_desktop_trash_failure_keeps_project_and_access(tmp_path):
     disk = ProjectStore(tmp_path)
     disk.create("", "demo", EMPTY)

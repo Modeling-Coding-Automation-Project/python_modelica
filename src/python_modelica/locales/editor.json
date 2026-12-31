@@ -1614,7 +1614,7 @@
   "editor.file.empty": {"ja": "サブフォルダはありません。", "en": "No subfolders."},
   "editor.file.noProjects": {"ja": "保存先にプロジェクトはありません。", "en": "No projects in this folder."},
   "editor.file.deleteProject": {"ja": "「{name}」を削除", "en": "Delete “{name}”"},
-  "editor.file.deleteSource": {"ja": "保存元のプロジェクトを含むフォルダは削除できません。", "en": "This folder contains the project you are copying."},
+  "editor.file.deleteSource": {"ja": "開いているプロジェクトと、それを含むフォルダは削除できません。", "en": "You cannot delete the open project or a folder containing it."},
   "editor.file.deleteTitle": {"ja": "プロジェクトの削除", "en": "Delete project"},
   "editor.file.confirmDelete": {"ja": "「{name}」フォルダとその中のすべてのファイル・サブフォルダを完全に削除しますか？ この操作は元に戻せません。", "en": "Permanently delete the folder “{name}” and all its files and subfolders? This cannot be undone."},
   "editor.file.confirmTrash": {"ja": "「{name}」フォルダとその中のすべてのファイル・サブフォルダをゴミ箱に移動しますか？", "en": "Move the folder “{name}” and all its files and subfolders to the Recycle Bin?"},

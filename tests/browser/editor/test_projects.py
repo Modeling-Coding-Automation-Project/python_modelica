@@ -66,8 +66,45 @@ def test_refresh_destination_keeps_folder_and_project_name(page, server, action)
     expect(page.locator("#submit")).to_be_enabled()
 
 
-def test_save_as_deletes_only_confirmed_project_and_keeps_destination(page, server):
-    parent = server[0] / "整理先"
+def test_open_deletes_only_confirmed_project_and_updates_selection(page, server):
+    parent = server[0] / "開く画面"
+    empty = json.dumps(dict(version=1, blocks=[], connections=[], settings=DEFAULT_SETTINGS))
+    for name in ("残す", "選択中", "別の回路"):
+        folder = parent / name
+        folder.mkdir(parents=True)
+        (folder / "diagram.json").write_text(empty)
+    (parent / "通常フォルダ").mkdir()
+
+    file_command(page, "open")
+    page.locator("#folders .folder-entry", has_text=parent.name).click()
+    expect(page.locator("#folders .delete-project")).to_have_count(3)
+    page.locator("#folders .folder-entry", has_text="選択中").click()
+    other = page.get_by_role("button", name="「別の回路」を削除")
+    other.click()
+    expect(page.locator("#delete-message")).to_contain_text("別の回路")
+    page.click("#cancel-delete")
+    assert (parent / "別の回路/diagram.json").is_file()
+    other.click()
+    page.click("#confirm-delete")
+    expect(other).to_have_count(0)
+    expect(page.locator("#folders .chosen span")).to_have_text("選択中")
+    assert not (parent / "別の回路").exists()
+    expect(page.locator("#submit")).to_be_enabled()
+
+    page.get_by_role("button", name="「選択中」を削除").click()
+    page.click("#confirm-delete")
+    expect(page.locator("#folders .delete-project")).to_have_count(1)
+    expect(page.locator("#submit")).to_be_disabled()
+    expect(page.locator("#path")).to_contain_text(parent.name)
+    page.locator("#folders .folder-entry", has_text="残す").dblclick()
+    expect(page.locator("#project-name")).to_have_text("残す")
+    file_command(page, "open")
+    expect(page.locator("#folders .delete-project")).to_be_disabled()
+
+
+@pytest.mark.parametrize("action", ["new", "saveAs"])
+def test_destination_deletes_only_confirmed_project_and_keeps_name(page, server, action):
+    parent = server[0] / f"整理先-{action}"
     project = parent / "古い回路"
     project.mkdir(parents=True)
     (parent / "通常フォルダ").mkdir()
@@ -75,7 +112,7 @@ def test_save_as_deletes_only_confirmed_project_and_keeps_destination(page, serv
     diagram.write_text(json.dumps(dict(version=1, blocks=[], connections=[], settings=DEFAULT_SETTINGS)))
     (project / "result.npz").touch()
 
-    file_command(page, "saveAs")
+    file_command(page, action)
     page.locator("#folders button", has_text=parent.name).click()
     expect(page.locator("#path")).to_contain_text(parent.name)
     page.fill("#dirname", "新しい回路")
@@ -95,7 +132,7 @@ def test_save_as_deletes_only_confirmed_project_and_keeps_destination(page, serv
     page.click("#submit")
     expect(page.locator("#project-name")).to_have_text("新しい回路")
     assert (parent / "新しい回路/diagram.json").is_file()
-    page.keyboard.press("Control+Shift+s")
+    file_command(page, action)
     expect(page.locator("#folders .delete-project")).to_be_disabled()
 
 

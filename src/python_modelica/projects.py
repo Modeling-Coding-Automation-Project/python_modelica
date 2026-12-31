@@ -335,15 +335,17 @@ class ProjectStore:
         return folder.relative_to(self.root).as_posix()
 
     def delete(self, parent: str, name: str) -> None:
-        """Recheck the selected child under the same lock as saves and run registration."""
         _check_name(name)
         with self._lock:
-            folder = self._destination(parent, name)
-            if not _is_folder(folder) or folder.resolve(strict=True) != folder or not is_project(folder):
-                raise FileNotFoundError(folder)
-            if any(active.is_relative_to(folder) for active in self._running):
-                raise RevisionConflict(tr("server.deleteRunning"))
-            self._remove_project(folder)
+            self._delete_folder(self._destination(parent, name))
+
+    def _delete_folder(self, folder: Path) -> None:
+        """Recheck the selected project under the same lock as saves and run registration."""
+        if not _is_folder(folder) or folder.resolve(strict=True) != folder or not is_project(folder):
+            raise FileNotFoundError(folder)
+        if any(active.is_relative_to(folder) for active in self._running):
+            raise RevisionConflict(tr("server.deleteRunning"))
+        self._remove_project(folder)
 
     def _remove_project(self, folder: Path) -> None:
         shutil.rmtree(folder)
@@ -674,6 +676,13 @@ class DesktopProjectStore(ProjectStore):
         directory = self._registered(parent, self._parents)
         return sorted(child.name for child in directory.iterdir() if _is_folder(child) and is_project(child))
 
+    def delete_picked(self, path: str) -> None:
+        """The Open picker grants access to one project without granting its parent."""
+        with self._lock:
+            folder = self._directory(path)
+            _check_name(folder.name)
+            self._delete_folder(folder)
+
     def _remove_project(self, folder: Path) -> None:
         if self._move_to_trash is None or not self._move_to_trash(folder):
             raise ValueError(tr("server.trashFailed"))
@@ -788,9 +797,12 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
     @api.delete("/projects")
     def delete():
         body = request.get_json(silent=True)
-        if not isinstance(body, dict) or body.keys() != {"parent", "name"}:
+        if isinstance(body, dict) and body.keys() == {"parent", "name"}:
+            store.delete(body["parent"], body["name"])
+        elif isinstance(store, DesktopProjectStore) and isinstance(body, dict) and body.keys() == {"path"}:
+            store.delete_picked(body["path"])
+        else:
             raise ValueError(tr("server.projectBody"))
-        store.delete(body["parent"], body["name"])
         return {"deleted": True}
 
     @api.route("/projects", methods=["POST", "PUT"])

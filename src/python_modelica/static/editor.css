@@ -681,10 +681,12 @@ dialog:has(#battery-tables, .curve-editor) .buttons { margin-top: 14px; padding-
 #folders .project-row .folder-entry span { min-width: 0; margin-right: 0; text-align: start }
 #folders .project-row .folder-entry small { grid-column: 4; justify-self: end }
 #folders .project-row .folder-entry .icon:last-child { grid-column: 5 }
-#folders .delete-project { grid-area: 1 / 3; padding: 6px 8px; gap: 4px; z-index: 1 }
-#folders .delete-project .icon { width: 15px; height: 15px }
-#folders .delete-project:not(:disabled) { color: light-dark(#bd2339, #ff94a6) }
-#folders .delete-project:hover:not(:disabled) { background: light-dark(#fff1f2, #502531) }
+#folders .delete-project { grid-area: 1 / 3 }
+.picked .delete-project { flex: none; margin-left: auto }
+#picker .delete-project { padding: 6px 8px; gap: 4px; z-index: 1 }
+#picker .delete-project .icon { width: 15px; height: 15px }
+#picker .delete-project:not(:disabled) { color: light-dark(#bd2339, #ff94a6) }
+#picker .delete-project:hover:not(:disabled) { background: light-dark(#fff1f2, #502531) }
 #delete-message { line-height: 1.7; overflow-wrap: anywhere }
 @media (max-width: 420px) {
   #folders .project-row small { display: none }

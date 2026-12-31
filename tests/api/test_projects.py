@@ -117,7 +117,7 @@ def test_delete_checks_project_and_parent_before_removing_anything(client, tmp_p
     (root / "empty").mkdir()
     (root / "library").mkdir()
     (root / "library/diagram.json").write_text(json.dumps({k: v for k, v in EMPTY.items() if k != "settings"}))
-    for body in ([], {}, {"parent": "..", "name": "outside"}, {"parent": "", "name": "../outside"},
+    for body in ([], {}, {"path": str(outside)}, {"parent": "..", "name": "outside"}, {"parent": "", "name": "../outside"},
                  {"parent": "", "name": "."}, {"parent": "", "name": ""}):
         assert client.delete("/api/projects", json=body).status_code == 400
     for name in ("alias", "linked", "empty", "notes", "library"):

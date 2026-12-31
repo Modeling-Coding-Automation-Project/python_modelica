@@ -408,7 +408,7 @@ export class Files {
     const title = t('editor.' + mode);
     const saveLabel = { save: 'save', compile: 'saveAndCompile', run: 'saveAndRun' }[action];
     const submit = t('editor.button.' + (open ? 'open' : mode === 'new' ? 'create' : saveLabel));
-    const showList = !config.desktop || mode === 'saveAs';
+    const showList = !config.desktop || !open;
     const folderPicker = !showList
       ? `<div class="location picked">${icon('folder')}<span id="path">${escape(location)}</span></div>`
       : `<div class="location">
@@ -441,18 +441,31 @@ export class Files {
       name.value = this.queuedSave?.destination?.name ?? model.name;
       name.select();
     }
+    function deleteButton(project: string, target: string) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'delete-project';
+      remove.innerHTML = icon('trash') + t('editor.delete');
+      remove.setAttribute('aria-label', t('editor.file.deleteProject', { name: project }));
+      remove.disabled = model.path === target || !!model.path?.startsWith(target + '/');
+      if (remove.disabled) remove.title = t('editor.file.deleteSource');
+      remove.onclick = () => void removeProject(project);
+      return remove;
+    }
     async function removeProject(project: string) {
       if (!await confirmDeletion(form, project)) return;
       form.inert = true;
       error.textContent = '';
       try {
-        await api('projects', 'DELETE', { parent: location, name: project });
-        if (form.isConnected && dialog.open) await browse(location, true);
+        await api('projects', 'DELETE', showList ? { parent: location, name: project } : { path: location });
+        if (!form.isConnected || !dialog.open) return;
+        if (showList) await browse(location, true);
+        else dialog.close();
       } catch (ex) {
         error.textContent = (ex as Error).message;
       } finally {
         form.inert = false;
-        if (form.isConnected && dialog.open) name.focus();
+        if (form.isConnected && dialog.open) (open ? refresh : name)?.focus();
       }
     }
     async function listingFor(path: string): Promise<Listing> {
@@ -504,19 +517,10 @@ export class Files {
               folder.classList.add('chosen');
             }
           }
-          if (mode === 'saveAs' && entry.project) {
+          if (entry.project) {
             const row = document.createElement('div');
             row.className = 'project-row';
-            const remove = document.createElement('button');
-            remove.type = 'button';
-            remove.className = 'delete-project';
-            remove.innerHTML = icon('trash') + t('editor.delete');
-            remove.setAttribute('aria-label', t('editor.file.deleteProject', { name: entry.name }));
-            // Save As copies controller.py and imported assets from the open project.
-            remove.disabled = model.path === target || !!model.path?.startsWith(target + '/');
-            if (remove.disabled) remove.title = t('editor.file.deleteSource');
-            remove.onclick = () => void removeProject(entry.name);
-            row.append(folder, remove);
+            row.append(folder, deleteButton(entry.name, target));
             folders.append(row);
           } else folders.append(folder);
         }
@@ -535,6 +539,7 @@ export class Files {
       }
     }
     $('#cancel').onclick = () => dialog.close();
+    if (!showList) $('.location.picked').append(deleteButton(basename(location), location));
     if (refresh) refresh.onclick = () => void browse(location, true);
     if (showList) void browse(config.desktop ? location
       : this.queuedSave?.destination?.parent ?? model.path?.split('/').slice(0, -1).join('/') ?? '');
