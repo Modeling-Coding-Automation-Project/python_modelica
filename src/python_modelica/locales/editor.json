@@ -1488,6 +1488,7 @@
   "editor.example.nurburgring": {"ja": "四輪ハイブリッド車　ニュルブルクリンク", "en": "Four-Wheel Hybrid Car – Nürburgring"},
   "editor.example.rotary_inverted_pendulum": {"ja": "回転型倒立振子", "en": "Rotary Inverted Pendulum"},
   "editor.example.humanoid_walking": {"ja": "人型ロボットの歩行", "en": "Humanoid Walking"},
+  "editor.example.pick_and_place": {"ja": "ピック&プレース", "en": "Pick and Place"},
   "editor.example.mass_spring": {"ja": "質量とバネの振動", "en": "Mass–Spring Oscillator"},
   "editor.example.torsional_spring": {"ja": "回転軸のねじり振動", "en": "Torsional Oscillator"},
   "editor.example.eps": {"ja": "コラム式電動パワーステアリング（EPS）", "en": "Column-Type Electric Power Steering (EPS)"},
