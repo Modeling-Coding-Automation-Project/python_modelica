@@ -1,7 +1,7 @@
 {
   "version": 1,
   "blocks": [
-    {"id": "LeftLeg_AnklePitch_Axis", "name": "Axis", "type": "RotationalMultibodyInterface", "x": 370, "y": 0, "rotation": 0, "parameters": {"nx": 0, "ny": 1, "nz": 0, "timeConstant": 0, "delaySteps": 0}, "initial": {"phi": -0.3743545833963158, "w": 0}, "controller": {"read": ["phi", "w"]}},
+    {"id": "LeftLeg_AnklePitch_Axis", "name": "Axis", "type": "RotationalMultibodyInterface", "x": 370, "y": 0, "rotation": 0, "parameters": {"nx": 0, "ny": 1, "nz": 0, "timeConstant": 0, "delaySteps": 1}, "initial": {"phi": -0.3743545833963158, "w": 0}, "controller": {"read": ["phi", "w"]}},
     {"id": "LeftLeg_AnklePitch_Base", "name": "Base", "type": "Port", "x": 400, "y": -240, "rotation": 270, "parameters": {}, "domain": "multibody"},
     {"id": "LeftLeg_AnklePitch_Link", "name": "Link", "type": "Port", "x": 400, "y": 240, "rotation": 90, "parameters": {}, "domain": "multibody"},
     {"id": "LeftLeg_AnklePitch_Motor", "name": "Motor", "type": "DCMotor", "x": -80, "y": 0, "rotation": 0, "parameters": {"R": 0.25, "L": 0.00025, "k": 1.7142857142857142, "J": 0.025, "timeConstant": 0, "delaySteps": 0}, "initial": {"phi": -0.3743545833963158, "w": 0}, "controller": {"read": ["k", "R"]}},

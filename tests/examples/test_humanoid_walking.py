@@ -1,4 +1,4 @@
-"""Exercise the floating-base robot, its four sole contacts and joint drives."""
+"""Exercise the floating-base robot, its floor contacts and joint drives."""
 
 import shutil
 
@@ -17,7 +17,8 @@ def test_humanoid_walks_six_steps_and_stops(tmp_path):
     bodies = [b for b in blocks if b["type"] == "Body" and "mesh" in b]
     assert len({b["mesh"] for b in bodies}) == 33
     assert sum(b["type"] == "DCMotor" for b in blocks) == 18
-    assert sum(b["type"] == "ContactForce" for b in blocks) == 4
+    contacts = {b["name"] for b in blocks if b["type"] == "ContactForce"}
+    assert len(contacts) == 20
     # The only fixed frame belongs to the floor.
     assert [b["name"] for b in blocks if b["type"] == "Fixed"] == ["Base"]
     if not shutil.which("cmake"):
@@ -32,6 +33,11 @@ def test_humanoid_walks_six_steps_and_stops(tmp_path):
     assert_allclose(y["Pelvis_z"], .756, atol=.015)
     assert np.min(y["Pelvis_qw"]) > .995
     assert abs(y["Pelvis_vx"][-1]) < .04
+
+    # The head, pelvis and limbs stay clear of the floor throughout the walk.
+    soles = {side + "Leg." + pad + "Contact" for side in ("Left", "Right") for pad in ("Heel", "Toe")}
+    for contact in contacts - soles:
+        assert_allclose(y[contact + "_fn"], 0.)
 
     # Halfway through each swing the other foot should carry the robot.
     midpoints = np.searchsorted(t, .81 + .56*np.arange(6))
