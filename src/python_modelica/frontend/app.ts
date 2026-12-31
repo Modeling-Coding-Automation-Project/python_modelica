@@ -325,7 +325,7 @@ document.addEventListener('keydown', e => {
     execute(shortcuts[key]);
   } else if (!ctrl && key.startsWith('arrow') && model.selectedBlocks.length) {
     e.preventDefault();
-    const step = view.snap ? 10 : 1;
+    const step = view.snapStep;
     const dx = key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0;
     const dy = key === 'arrowup' ? step : key === 'arrowdown' ? -step : 0;
     view.nudge({ x: dx, y: dy });

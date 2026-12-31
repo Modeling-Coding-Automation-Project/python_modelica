@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { Block, Diagram, Kind, model, pinDomain, Point, Terminal, Tool, Wire } from './model.js';
-import { bounds, branchAt, Draft, draftPoints, draw, resizeSubsystem, subsystemLayout, terminal, WireDrag, wireDrag } from './drawing.js';
+import { bounds, branchAt, Draft, draftPoints, draw, gridStep, resizeSubsystem, subsystemLayout, terminal, WireDrag, wireDrag } from './drawing.js';
 import { largeSymbolCaption } from './symbols.js';
 import { $ } from './ui.js';
 import { BlockDrop, wireInsertion } from './wire-insertion.js';
@@ -80,9 +80,12 @@ export class Canvas {
     this.view();
   }
 
+  get snapStep() {
+    return this.snap ? gridStep : 1;
+  }
+
   private snapValue(value: number) {
-    const step = this.snap ? 10 : 1;
-    return Math.round(value / step) * step;
+    return Math.round(value / this.snapStep) * this.snapStep;
   }
 
   private round(p: Point): Point {
@@ -266,7 +269,7 @@ export class Canvas {
       w => w.from.block !== block.id && w.to.block !== block.id) } : current;
     if (!model.insideComment) {
       // Automatic bends can fall halfway between adjacent snap positions.
-      const insertion = wireInsertion(diagram, block, this.snap ? 5 : .5);
+      const insertion = wireInsertion(diagram, block, this.snapStep / 2);
       if (insertion) return insertion;
     }
     if (detach) return { block, connections: diagram.connections };
@@ -312,7 +315,7 @@ export class Canvas {
     const id = element?.closest<SVGGElement>('#drawing .wire')?.dataset.id;
     if (!id || !this.draft) return;
     const wire = model.diagram.connections.find(w => w.id === id);
-    if (wire) return branchAt(model.diagram, wire, this.draft, pos, this.round(pos));
+    if (wire) return branchAt(model.diagram, wire, this.draft, pos, this.round(pos), this.snapStep / 2);
   }
 
   private down(e: PointerEvent) {

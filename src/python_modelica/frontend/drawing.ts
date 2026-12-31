@@ -12,6 +12,8 @@ import {
 } from './symbols.js';
 import { escape } from './ui.js';
 
+export const gridStep = 10;
+
 // Pin locations in the unrotated symbol, in diagram coordinates.
 const offsets: Record<string, Point> = {
   p: { x: -60, y: 0 }, n: { x: 60, y: 0 }, out: { x: 60, y: 0 },
@@ -653,21 +655,33 @@ function cleanPath(points: Point[]) {
 
 const waypointKey = (p: Point, pin: Terminal) => `${p.x},${p.y}:${terminalKey(pin)}`;
 
-// A branch shares a waypoint and a terminal with the wire it joins.
-// A user bend or a crossing of separate nets does not have this constraint.
-function sharedWaypoints(wires: Wire[]) {
-  const owner = new Map<string, Wire>();
-  const shared = new Set<string>();
-  for (const w of wires) {
-    for (const point of w.points ?? []) {
-      for (const pin of [w.from, w.to]) {
+// A branch shares a waypoint and a terminal with the wire it joins. Keep
+// the index so we can distinguish a tap on a straight run from a corner.
+function waypointOwners(wires: Wire[]) {
+  const owners = new Map<string, { wire: Wire; index: number }[]>();
+  for (const wire of wires) {
+    if (!wire.points) continue;
+    for (const [index, point] of wire.points.entries()) {
+      for (const pin of [wire.from, wire.to]) {
         const key = waypointKey(point, pin);
-        if (owner.has(key) && owner.get(key) !== w) shared.add(key);
-        owner.set(key, w);
+        if (!owners.has(key)) owners.set(key, []);
+        owners.get(key)!.push({ wire, index });
       }
     }
   }
-  return shared;
+  return owners;
+}
+
+// A pin can fall between grid lines, e.g. after resizing a subsystem.
+// Align only on the perpendicular segment in front of the pin, never past a bend.
+function alignedTap(pin: Point, block: Block, at: Point, a: Point, b: Point, tolerance: number) {
+  const horizontal = horizontalPin(block, pin);
+  const axis = horizontal ? 'x' : 'y';
+  const cross = horizontal ? 'y' : 'x';
+  if (a[axis] !== b[axis] || (a[axis] - pin[axis]) * (pin[axis] - block[axis]) <= 0
+      || Math.abs(at[cross] - pin[cross]) > tolerance
+      || (pin[cross] - a[cross]) * (pin[cross] - b[cross]) > 0) return;
+  return elbow(pin, a, horizontal);
 }
 
 function lead(pin: Point, block: Block, anchor: Point, next?: Point) {
@@ -708,7 +722,8 @@ function crossesSubsystem(path: Point[], block: Block) {
   return false;
 }
 
-function wirePath(w: Wire, from: Block, to: Block, shared: Set<string>, blocks: Block[]) {
+function wirePath(w: Wire, index: Map<string, Block>, owners: ReturnType<typeof waypointOwners>, blocks: Block[]) {
+  const from = index.get(w.from.block)!, to = index.get(w.to.block)!;
   const a = terminal(from, w.from.pin), b = terminal(to, w.to.pin);
   const points = w.points ?? [];
   if (!points.length) {
@@ -719,12 +734,30 @@ function wirePath(w: Wire, from: Block, to: Block, shared: Set<string>, blocks: 
     }
     return cleanPath(autoRoute(a, b, from, to));
   }
-  const first = points[0], last = points.at(-1)!;
-  const path = lead(a, from, first, shared.has(waypointKey(first, w.to)) ? points[1] ?? b : undefined);
+  function endLead(pin: Point, block: Block, anchor: Point, next: Point, common: Terminal) {
+    const peers = owners.get(waypointKey(anchor, common));
+    if (!peers?.some(peer => peer.wire !== w)) return lead(pin, block, anchor);
+    // Older diagrams snapped both copies of the tap to the grid. Keep the
+    // saved run intact and let the visible split slide along it to the pin.
+    const axis = horizontalPin(block, pin) ? 'x' : 'y';
+    const cross = axis === 'x' ? 'y' : 'x';
+    if (next[axis] === anchor[axis] && anchor[cross] % gridStep === 0 && pin[cross] !== anchor[cross]) {
+      for (const { wire, index: i } of peers) {
+        if (wire === w) continue;
+        const prev = wire.points![i - 1] ?? terminal(index.get(wire.from.block)!, wire.from.pin);
+        if (prev[axis] !== anchor[axis]) continue;
+        const following = wire.points![i + 1] ?? terminal(index.get(wire.to.block)!, wire.to.pin);
+        const tap = alignedTap(pin, block, anchor, prev, following, gridStep / 2);
+        if (tap) return [pin, tap, anchor];
+      }
+    }
+    return lead(pin, block, anchor, next);
+  }
+  const path = endLead(a, from, points[0], points[1] ?? b, w.to);
   for (let i = 1; i < points.length; i++) {
     path.push(elbow(points[i - 1], points[i], horizontalPin(from, a)), points[i]);
   }
-  const end = lead(b, to, last, shared.has(waypointKey(last, w.from)) ? points.at(-2) ?? a : undefined);
+  const end = endLead(b, to, points.at(-1)!, points.at(-2) ?? a, w.from);
   const route = cleanPath([...path, ...end.reverse()]);
   if (crossesSubsystem(route, from) || crossesSubsystem(route, to)) return cleanPath(autoRoute(a, b, from, to));
   return route;
@@ -733,17 +766,17 @@ function wirePath(w: Wire, from: Block, to: Block, shared: Set<string>, blocks: 
 // Hit tests and edits must use the same bends as the rendered polylines.
 export function wireRoutes(diagram: Diagram) {
   const blocks = new Map(diagram.blocks.map(b => [b.id, b]));
-  const shared = sharedWaypoints(diagram.connections);
-  const route = (w: Wire) => wirePath(w, blocks.get(w.from.block)!, blocks.get(w.to.block)!, shared, diagram.blocks);
+  const owners = waypointOwners(diagram.connections);
+  const route = (w: Wire) => wirePath(w, blocks, owners, diagram.blocks);
   return { blocks, route };
 }
 
 // Hit-test the displayed route, including automatic bends missing from the JSON.
-function projectToWire(path: Point[], cursor: Point, snapped = cursor) {
+function projectToWire(path: Point[], cursor: Point, snap?: (a: Point, b: Point) => Point) {
   const clamp = (n: number, a: number, b: number) => Math.min(Math.max(a, b), Math.max(Math.min(a, b), n));
   const distance = (a: Point, b: Point) => Math.hypot(b.x - a.x, b.y - a.y);
   let best = Infinity, segment = 1, length = 0, along = 0;
-  let at = snapped;
+  let at = cursor;
   for (let i = 1; i < path.length; i++) {
     const a = path[i - 1], b = path[i];
     const project = (p: Point) => ({ x: clamp(p.x, a.x, b.x), y: clamp(p.y, a.y, b.y) });
@@ -751,7 +784,7 @@ function projectToWire(path: Point[], cursor: Point, snapped = cursor) {
     if (gap < best) {
       best = gap;
       segment = i;
-      at = project(snapped);
+      at = project(snap?.(a, b) ?? cursor);
       along = length + distance(a, at);
     }
     length += distance(a, b);
@@ -761,12 +794,15 @@ function projectToWire(path: Point[], cursor: Point, snapped = cursor) {
 
 // Both paths keep the junction as a waypoint. The branch follows the shorter
 // side of the existing wire to a real pin, so the saved graph stays pin-to-pin.
-export function branchAt(diagram: Diagram, wire: Wire, draft: Draft, cursor: Point, snapped: Point) {
+export function branchAt(diagram: Diagram, wire: Wire, draft: Draft, cursor: Point, snapped: Point, tolerance: number) {
   const { blocks, route } = wireRoutes(diagram);
   const block = (pin: Terminal) => blocks.get(pin.block)!;
   const path = route(wire);
   if (path.length < 2) return;
-  const { segment, at, first } = projectToWire(path, cursor, snapped);
+  const from = block(draft.from);
+  const pin = terminal(from, draft.from.pin);
+  const { segment, at, first } = projectToWire(path, cursor, (a, b) =>
+    draft.points.length ? snapped : alignedTap(pin, from, snapped, a, b, tolerance) ?? snapped);
   const before = path.slice(1, segment), after = path.slice(segment, -1);
   const parent = { ...wire, points: [...before, at, ...after].filter(distinct) };
   const to = first ? wire.from : wire.to;
@@ -774,10 +810,9 @@ export function branchAt(diagram: Diagram, wire: Wire, draft: Draft, cursor: Poi
   // Keep user clicks and the shared run. Automatic elbows are display geometry.
   const tail = first ? before.reverse() : after;
   const points = [...draft.points, at, ...tail].filter(distinct);
-  const from = block(draft.from);
   const next = points[draft.points.length + 1] ?? terminal(block(to), to.pin);
   const approach = draft.points.length ? draftPoints(diagram, { ...draft, cursor: at })
-    : line(cleanPath(lead(terminal(from, draft.from.pin), from, at, next)));
+    : line(cleanPath(lead(pin, from, at, next)));
   return { parent, to, points, at, approach };
 }
 
