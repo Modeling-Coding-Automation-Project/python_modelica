@@ -26,6 +26,8 @@ docker compose -f docker/docker-compose.yml -f docker/docker-compose.nvidia.yml 
 
 VS Code でリポジトリを Dev Container として開きます。環境設定を変更した場合はコンテナを再ビルドします。Python 仮想環境、Node.js、npm、TypeScript はコンテナに含まれ、ポート 5000、5001、5002 が転送されます。
 
+ホスト上の Docker で一時コンテナを起動し、NVIDIA GPU にアクセスできるか確認します。利用できる場合は GPU 1 台と動画エンコード用 FFmpeg を有効にし、確認に失敗した場合はログに理由を表示して通常の CPU 環境を使います。初回の確認には `ubuntu:26.04` イメージの取得が必要な場合があります。Docker 自体やイメージの取得に失敗した場合は起動を中止します。GPU の状態が変わった場合は Dev Container を再ビルドしてください。
+
 コンテナ内のターミナルで実行します。
 
 ```sh
