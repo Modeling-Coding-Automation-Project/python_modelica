@@ -48,7 +48,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(dialog.locator(".multibody-examples strong")).to_have_text(
         ["直方体の落下と衝突", "二重振子", "四節リンク", "マルチコプターの制御", "戦闘機の飛行制御",
          "四輪ハイブリッド車 スキッドパッド", "四輪ハイブリッド車　ニュルブルクリンク", "回転型倒立振子", "人型ロボットの歩行",
-         "ピック&プレース", "おもり付き片持ち梁のたわみ"])
+         "ピック&プレース", "鉄球クレーン"])
     expect(dialog.locator(".example-nav, [data-slide]")).to_have_count(0)
     for name, title, count in [
         ("rlc", "交流電源の直列RLC回路", 5), ("boost", "昇圧コンバータ", 8),
@@ -72,7 +72,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("fighter", "戦闘機の飛行制御", None), ("hybrid_car", "四輪ハイブリッド車 スキッドパッド", None),
         ("nurburgring", "四輪ハイブリッド車　ニュルブルクリンク", None),
         ("rotary_inverted_pendulum", "回転型倒立振子", None), ("humanoid_walking", "人型ロボットの歩行", None),
-        ("pick_and_place", "ピック&プレース", None), ("flexible_beam", "おもり付き片持ち梁のたわみ", None),
+        ("pick_and_place", "ピック&プレース", None), ("flexible_beam", "鉄球クレーン", None),
         ("hydraulic_lift", "油圧リフト", 18), ("hydraulic_brake", "油圧ブレーキ", 12),
         ("excavator", "油圧ショベルによる掘削", None),
         ("liquid_warming", "温水によるタンクの加熱", 4), ("centrifugal_governor", "遠心力ガバナー", None),
@@ -110,7 +110,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "Torsen Full-Time Four-Wheel Drive",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control", "Fighter Flight Control",
         "Four-Wheel Hybrid Car on a Skidpad", "Four-Wheel Hybrid Car – Nürburgring",
-        "Rotary Inverted Pendulum", "Humanoid Walking", "Pick and Place", "Flexible Cantilever with a Tip Mass",
+        "Rotary Inverted Pendulum", "Humanoid Walking", "Pick and Place", "Wrecking ball",
         "Hydraulic Lift", "Hydraulic Brake", "Excavator Digging",
         "Warming a Tank with Hot Water",
         "Centrifugal governor", "Boiling Water into Steam", "Ground Source Heat Pump", "Thermal Power Generation",
@@ -219,8 +219,8 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(titles).to_have_text(["四輪ハイブリッド車　ニュルブルクリンク"])
     search.fill("ピック&プレース")
     expect(titles).to_have_text(["ピック&プレース"])
-    search.fill("片持ち梁")
-    expect(titles).to_have_text(["おもり付き片持ち梁のたわみ"])
+    search.fill("鉄球クレーン")
+    expect(titles).to_have_text(["鉄球クレーン"])
     search.fill("振動")
     expect(dialog.get_by_role("tablist")).to_be_hidden()
     expect(headings).to_have_text(["並進運動", "回転運動"])
@@ -240,6 +240,8 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(headings).to_have_text(["Thermal", "Two-Phase Fluid"])
     expect(titles).to_have_text(["Heat Sink", "Ground Source Heat Pump"])
     expect(dialog.get_by_role("status")).to_be_hidden()
+    search.fill("wrecking")
+    expect(titles).to_have_text(["Wrecking ball"])
     search.fill("mass-spring")
     expect(titles).to_have_text(["Mass–Spring Oscillator"])
     search.fill("speed control")
@@ -671,6 +673,17 @@ def test_box_drop_example_inserts_the_fixed_floor_and_contact(page):
     page.locator("#drawing .block-name", has_text="ContactForce1").click()
     expect(page.locator("[data-param=mu]")).to_have_value("0.4")
     expect(page.locator("[data-param=c]")).to_have_value("60")
+
+
+def test_wrecking_ball_example_preserves_rope_and_slew_drive(page, server):
+    choose_example(page, "flexible_beam")
+    expect(page.locator("[data-setting=simulation_mode]")).to_have_value("cpp")
+    expect(page.locator("[data-setting=end_time]")).to_have_value("6")
+    page.locator("#drawing .block-name", has_text="Rope").click()
+    expect(page.locator("[data-param=tensionOnly]")).to_have_value("1")
+    _, sample = save_and_check_controller_example(page, server, "flexible_beam")
+    assert {b["name"] for b in sample["blocks"] if b["type"] == "ContactForce"} == {
+        "BallWall", "BallFloor", "WallFloor"}
 
 
 def test_double_pendulum_example_loads_two_damped_joints(page):
