@@ -177,7 +177,15 @@ def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
         stage = Path(staging)
         previous = stage / "previous"
         previous.mkdir()
-        _stage_file(stage / _FILENAME, _encode(root), folder / _FILENAME if view_only else None)
+        staged_diagram = stage / _FILENAME
+        _stage_file(staged_diagram, _encode(root), folder / _FILENAME if view_only else None)
+        if not view_only and (folder / _RESULT).is_file():
+            # Windows can give consecutive writes the same timestamp. A model
+            # edit must follow the old result by at least one NTFS tick (100 ns).
+            result_time = (folder / _RESULT).lstat().st_mtime_ns
+            info = staged_diagram.stat()
+            if info.st_mtime_ns <= result_time:
+                os.utime(staged_diagram, ns=(info.st_atime_ns, result_time + 100))
         files = {Path(name): source.encode("utf-8") for name, source in generated.items()}
         for name, definition in definitions.items():
             target = library_path(folder, name)
@@ -219,7 +227,7 @@ def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
                         created.append(directory)
                 os.replace(pending / relative, target)
                 replaced.append(relative)
-            os.replace(stage / _FILENAME, folder / _FILENAME)
+            os.replace(staged_diagram, folder / _FILENAME)
         except (OSError, RevisionConflict, ValueError):
             for relative in reversed(replaced):
                 if (previous / relative).exists():

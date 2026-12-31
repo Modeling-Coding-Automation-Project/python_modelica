@@ -2,11 +2,13 @@
 
 import gzip
 import json
+import os
 
 import numpy as np
 from numpy.testing import assert_allclose
 import pytest
 
+from src.python_modelica import projects
 from src.python_modelica.app import create_mechanism_app
 from src.python_modelica.blocks.electrical import validate_diagram
 from src.python_modelica.projects import ProjectStore, RevisionConflict
@@ -619,6 +621,40 @@ def test_frame_validation():
         validate_diagram(data)
     body["initial"]["qz"] = 1
     assert validate_diagram(data) == data
+
+
+def test_save_and_rerun_with_identical_file_timestamps(tmp_path, monkeypatch):
+    store = ProjectStore(tmp_path)
+    saved = store.create("", "motion", circuit("Body1"))
+    folder = tmp_path / "motion"
+    client = create_mechanism_app(store, build=False).test_client()
+    url = "/api/mechanism?path=motion"
+
+    # Force the same filesystem clock tick for both results and the intervening save.
+    stamp = (folder / "diagram.json").stat().st_mtime_ns
+    stage_file = projects._stage_file
+    save_archive = np.savez_compressed
+
+    def stage(path, *args):
+        stage_file(path, *args)
+        if path.name == "diagram.json":
+            os.utime(path, ns=(stamp, stamp))
+
+    def archive(path, **arrays):
+        save_archive(path, **arrays)
+        os.utime(path, ns=(stamp, stamp))
+
+    monkeypatch.setattr(projects, "_stage_file", stage)
+    monkeypatch.setattr(np, "savez_compressed", archive)
+    runner.run(folder)
+    assert client.get(url).json["time"]
+    saved["diagram"]["blocks"][0]["parameters"]["lengthX"] = 3
+    store.save(**saved)
+    preview = client.get(url).json
+    assert preview["stale"] and not preview["time"] and not preview["frames"]
+    assert preview["bodies"][0]["size"][0] == 3
+    runner.run(folder)
+    assert client.get(url).json["time"]
 
 
 @pytest.mark.parametrize("shape, name", [(1, "cylinder"), (2, "sphere")])

@@ -48,8 +48,10 @@ jobs:
         with:
           persist-credentials: false
           sparse-checkout: |
+            .devcontainer
             .github
             bin
+            docker
             documents
             tests
       - &download
@@ -112,6 +114,8 @@ jobs:
         shell: pwsh
         # Pass UTF-8 mode explicitly to both isolated xdist workers.
         run: |
+          # The GPU selector and Compose override are test inputs outside the EXE.
+          Copy-Item '.devcontainer', 'docker' -Destination $env:TEST_RUNTIME -Recurse
           Set-Location $env:TEST_RUNTIME
           .\python.exe -I -B -X utf8 -m pytest -q -ra tests --ignore=tests/browser --rootdir=. `
             --splits ${{ strategy.job-total }} --group ${{ matrix.group }} `

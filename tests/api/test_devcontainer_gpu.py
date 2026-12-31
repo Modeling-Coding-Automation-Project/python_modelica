@@ -9,6 +9,23 @@ import unittest
 
 
 ROOT = Path(__file__).resolve().parents[2]
+# Use Git Bash on Windows, where bash.exe on PATH may launch WSL.
+BASH = Path(os.environ["ProgramFiles"]) / "Git/bin/bash.exe" if os.name == "nt" else "bash"
+
+# Find Git Bash's Unix utilities even when launched from PowerShell. Keep Docker
+# local to this shell so an installed docker.exe cannot run the probe.
+MOCK_DOCKER = """
+PATH="/usr/bin:$PATH"
+docker() {
+  case "$1" in
+    info) return "${INFO_STATUS:-0}" ;;
+    image) return "${IMAGE_STATUS:-0}" ;;
+    pull) return "${PULL_STATUS:-0}" ;;
+    run) echo "GPU probe result" >&2; return "${GPU_STATUS:-0}" ;;
+    *) return 99 ;;
+  esac
+}
+"""
 
 
 class DevContainerGpuTests(unittest.TestCase):
@@ -19,28 +36,16 @@ class DevContainerGpuTests(unittest.TestCase):
         self.config = root / ".devcontainer"
         self.config.mkdir()
         (root / "docker").mkdir()
-        shutil.copy(ROOT / ".devcontainer/select-gpu.sh", self.config)
+        script = (ROOT / ".devcontainer/select-gpu.sh").read_text()
+        (self.config / "select-gpu.sh").write_text(script, newline="\n")
         shutil.copy(ROOT / "docker/docker-compose.nvidia.yml", root / "docker")
-        binary = root / "bin"
-        binary.mkdir()
-        docker = binary / "docker"
-        docker.write_text("""#!/bin/sh
-case "$1" in
-  info) exit "${INFO_STATUS:-0}" ;;
-  image) exit "${IMAGE_STATUS:-0}" ;;
-  pull) exit "${PULL_STATUS:-0}" ;;
-  run) echo "GPU probe result" >&2; exit "${GPU_STATUS:-0}" ;;
-  *) exit 99 ;;
-esac
-""")
-        docker.chmod(0o755)
-        self.env = {**os.environ, "PATH": f"{binary}:{os.environ['PATH']}"}
         self.override = self.config / "docker-compose.generated.yml"
 
     def run_selector(self, **env):
+        # Supply the script as $0 so its relative paths resolve as in a direct invocation.
         return subprocess.run(
-            ["bash", str(self.config / "select-gpu.sh")],
-            env={**self.env, **env}, text=True, capture_output=True,
+            [BASH, "-c", MOCK_DOCKER + 'source "$0"', ".devcontainer/select-gpu.sh"],
+            cwd=self.config.parent, env={**os.environ, **env}, text=True, capture_output=True,
         )
 
     def test_selects_gpu_and_falls_back_to_cpu_on_failed_probe(self):
