@@ -531,22 +531,23 @@ def _ellipsoids(first, ca, ra, second, cb, rb, solve):
     return None
 
 
-def _nearest_facet(points):
-    """Closest point on a convex hull to zero, with barycentric weights.
+def _nearest_facet(points, query):
+    """Closest point on a convex hull to the query, with barycentric weights.
 
-    If zero lies inside, its closest boundary is on the nearest face plane.
+    If the query lies inside, its closest boundary is on the nearest face plane.
     Outside, a closest point can also lie on a visible edge or vertex.
     """
     from scipy.spatial import ConvexHull
 
     hull = ConvexHull(points)
-    normals, gaps = hull.equations[:, :3], hull.equations[:, 3]
+    normals = hull.equations[:, :3]
+    gaps = normals @ query + hull.equations[:, 3]
     gap = max(gaps)
     candidates = np.flatnonzero(gaps >= gap - 1e-13)
     for i in candidates:
         indices = hull.simplices[i]
         a, b, c = points[indices]
-        target = -gaps[i] * normals[i]
+        target = query - gaps[i] * normals[i]
         u, v = np.linalg.lstsq(np.column_stack((b - a, c - a)), target - a, rcond=None)[0]
         if min(u, v, 1 - u - v) >= -1e-10:
             return gaps[i], normals[i], indices, [1 - u - v, u, v]
@@ -556,8 +557,8 @@ def _nearest_facet(points):
     end = np.roll(faces, -1, axis=1).ravel()
     a = points[start]
     d = points[end] - a
-    t = np.clip(-np.sum(a * d, axis=1) / np.sum(d * d, axis=1), 0., 1.)
-    closest = a + t[:, None] * d
+    t = np.clip(np.sum((query - a) * d, axis=1) / np.sum(d * d, axis=1), 0., 1.)
+    closest = a + t[:, None] * d - query
     i = np.argmin(np.sum(closest * closest, axis=1))
     distance = hypot(*closest[i])
     if distance <= 1e-14:
@@ -572,13 +573,15 @@ def _convex_contact(first, ca, ra, second, cb, rb):
     the original surfaces. Interpolating these gives a common force point
     even if the nearest feature is an edge or a flat face.
     """
-    delta = ca - cb
     scale = max(max(first.half), max(second.half))
+    # Keep the hull local. Adding a large center separation to each support
+    # point can round all vertices to the same coordinate before triangulation.
+    query = (cb - ca) / scale
 
     def support(direction):
         x = ra @ _support(first, ra.T @ direction)
         y = rb @ _support(second, rb.T @ -direction)
-        return (delta + x - y) / scale, (ca + cb + x + y) / 2
+        return (x - y) / scale, (ca + cb + x + y) / 2
 
     points, midpoints = [], []
     for direction in (*ra.T, *-ra.T):
@@ -597,9 +600,9 @@ def _convex_contact(first, ca, ra, second, cb, rb):
                 points.append(point)
                 midpoints.append(midpoint)
     for _ in range(64):
-        gap, direction, indices, weights = _nearest_facet(np.array(points))
+        gap, direction, indices, weights = _nearest_facet(np.array(points), query)
         point, midpoint = support(direction)
-        bound = -(point @ direction)
+        bound = (query - point) @ direction
         # The inner hull and its parallel supporting plane bracket the gap.
         if gap - bound <= 1e-9:
             break

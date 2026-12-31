@@ -90,6 +90,17 @@
           <ellipse cx="12" cy="10" rx="8" ry="3"/><path d="M2 21h20"/>
         </svg>
       </button>
+      <div class="divider"></div>
+      <button id="force-vectors" {{ tip('mechanism.forceVectors') }} aria-pressed="false">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+          <circle cx="5" cy="19" r="2.5"/><path d="m7 17 13-13m-9 0h9v9"/>
+        </svg>
+      </button>
+      <button id="torque-vectors" {{ tip('mechanism.torqueVectors') }} aria-pressed="false">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="2"/><path d="M20 15a8.5 8.5 0 1 1-.7-7.4L21 10m0-6v6h-6"/>
+        </svg>
+      </button>
       <div class="camera-controls">
         <div class="view-directions" role="group" {{ attr('aria-label', 'mechanism.lookDirection') }}>
           {% for axis in 'XYZ' %}
@@ -108,6 +119,14 @@
     </section>
     <aside id="parts" {{ attr('aria-label', 'mechanism.parts') }}>
       <h2><i data-icon="blocks"></i>{{ label('mechanism.parts') }}<small id="part-count"></small></h2>
+      <div class="library-actions">
+        <button type="button" id="expand-parts" aria-controls="subsystem-list" disabled>
+          <i data-icon="expandAll"></i>{{ label('editor.library.expandAll') }}
+        </button>
+        <button type="button" id="collapse-parts" aria-controls="subsystem-list" disabled>
+          <i data-icon="collapseAll"></i>{{ label('editor.library.collapseAll') }}
+        </button>
+      </div>
       <div id="part-list">
         <section hidden>
           <h3><i data-icon="box"></i>{{ label('mechanism.body') }}</h3>

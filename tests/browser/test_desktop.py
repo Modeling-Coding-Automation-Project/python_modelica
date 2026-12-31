@@ -10,6 +10,7 @@ from werkzeug.serving import make_server
 
 from src.python_modelica.app import build_frontend, create_app
 from src.python_modelica.projects import DesktopProjectStore
+from src.python_modelica.simulations.settings import DEFAULT_SETTINGS
 from tests.browser.helpers import choose_example, expect, file_command
 
 
@@ -58,7 +59,7 @@ def test_native_create_save_as_and_reopen(desktop, tmp_path):
     file_command(page, "new")
     expect(page.locator("#path")).to_have_text(parent.as_posix())
     picker.assert_called_once_with("parent")
-    expect(page.locator("#folders")).to_have_count(0)
+    expect(page.locator("#folders")).to_have_text("保存先にプロジェクトはありません。")
     page.fill("#dirname", "回路 1")
     page.click("#submit")
     expect(page.locator("#project-name")).to_have_text("回路 1")
@@ -91,16 +92,40 @@ def test_native_create_save_as_and_reopen(desktop, tmp_path):
     expect(page.locator("#canvas .block-name")).to_have_text("R1")
 
 
-def test_desktop_save_as_moves_existing_project_to_trash(desktop, tmp_path):
+def test_desktop_open_can_trash_the_picked_project(desktop, tmp_path):
+    page, picker = desktop
+    project = tmp_path / "整理する回路"
+    project.mkdir()
+    empty = dict(version=1, blocks=[], connections=[], settings=DEFAULT_SETTINGS)
+    (project / "diagram.json").write_text(json.dumps(empty))
+    picker.return_value = project
+    file_command(page, "open")
+    remove = page.get_by_role("button", name="「整理する回路」を削除")
+    remove.click()
+    picker.assert_called_once_with("open")
+    expect(page.locator("#delete-message")).to_contain_text("ゴミ箱")
+    page.click("#cancel-delete")
+    expect(page.locator("#submit")).to_be_enabled()
+    assert project.is_dir()
+    remove.click()
+    page.click("#confirm-delete")
+    expect(page.locator("#dialog")).not_to_be_visible()
+    assert not project.exists()
+    assert (tmp_path / "テスト用ゴミ箱/整理する回路/diagram.json").is_file()
+
+
+@pytest.mark.parametrize("action", ["new", "saveAs"])
+def test_desktop_destination_moves_existing_project_to_trash(desktop, tmp_path, action):
     page, picker = desktop
     picker.return_value = tmp_path
     project = tmp_path / "古い回路"
     project.mkdir()
     (project / "diagram.json").write_text('{"version":1,"blocks":[],"connections":[],"settings":{}}')
     (tmp_path / "通常フォルダ").mkdir()
-    file_command(page, "saveAs")
+    file_command(page, action)
     expect(page.locator("#folders")).to_contain_text(project.name)
     picker.assert_called_once_with("parent")
+    page.fill("#dirname", "新しい回路")
     page.click("#folders .delete-project")
     expect(page.locator("#picker")).to_contain_text("ゴミ箱")
     with page.expect_response("**/api/projects") as response:
@@ -109,6 +134,10 @@ def test_desktop_save_as_moves_existing_project_to_trash(desktop, tmp_path):
     expect(page.locator("#folders")).not_to_contain_text(project.name)
     assert not project.exists()
     assert (tmp_path / "テスト用ゴミ箱/古い回路/diagram.json").is_file()
+    expect(page.locator("#dirname")).to_have_value("新しい回路")
+    page.click("#submit")
+    expect(page.locator("#project-name")).to_have_text("新しい回路")
+    assert (tmp_path / "新しい回路/diagram.json").is_file()
 
 
 def test_cancel_native_picker_then_save_and_run(desktop, tmp_path):

@@ -92,6 +92,19 @@ function watchProgress(path: string, runId: string, compiling: boolean) {
 }
 
 const basename = (path: string) => path.split('/').at(-1) || path;
+const readProject = (path: string) => api<Project>('projects?path=' + encodeURIComponent(path));
+function loadProject({ diagram, path, revision }: Project) {
+  model.load(diagram, basename(path), path, revision);
+}
+
+export async function openInitialProject(path: string) {
+  try {
+    loadProject(await readProject(path));
+  } catch (error) {
+    toast((error as Error).message, true);
+  }
+}
+
 const input = $<HTMLInputElement>('#import-input');
 const join = (base: string, name: string) => base && !base.endsWith('/') ? base + '/' + name : base + name;
 
@@ -395,7 +408,7 @@ export class Files {
     const title = t('editor.' + mode);
     const saveLabel = { save: 'save', compile: 'saveAndCompile', run: 'saveAndRun' }[action];
     const submit = t('editor.button.' + (open ? 'open' : mode === 'new' ? 'create' : saveLabel));
-    const showList = !config.desktop || mode === 'saveAs';
+    const showList = !config.desktop || !open;
     const folderPicker = !showList
       ? `<div class="location picked">${icon('folder')}<span id="path">${escape(location)}</span></div>`
       : `<div class="location">
@@ -428,18 +441,31 @@ export class Files {
       name.value = this.queuedSave?.destination?.name ?? model.name;
       name.select();
     }
+    function deleteButton(project: string, target: string) {
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'delete-project';
+      remove.innerHTML = icon('trash') + t('editor.delete');
+      remove.setAttribute('aria-label', t('editor.file.deleteProject', { name: project }));
+      remove.disabled = model.path === target || !!model.path?.startsWith(target + '/');
+      if (remove.disabled) remove.title = t('editor.file.deleteSource');
+      remove.onclick = () => void removeProject(project);
+      return remove;
+    }
     async function removeProject(project: string) {
       if (!await confirmDeletion(form, project)) return;
       form.inert = true;
       error.textContent = '';
       try {
-        await api('projects', 'DELETE', { parent: location, name: project });
-        if (form.isConnected && dialog.open) await browse(location, true);
+        await api('projects', 'DELETE', showList ? { parent: location, name: project } : { path: location });
+        if (!form.isConnected || !dialog.open) return;
+        if (showList) await browse(location, true);
+        else dialog.close();
       } catch (ex) {
         error.textContent = (ex as Error).message;
       } finally {
         form.inert = false;
-        if (form.isConnected && dialog.open) name.focus();
+        if (form.isConnected && dialog.open) (open ? refresh : name)?.focus();
       }
     }
     async function listingFor(path: string): Promise<Listing> {
@@ -491,19 +517,10 @@ export class Files {
               folder.classList.add('chosen');
             }
           }
-          if (mode === 'saveAs' && entry.project) {
+          if (entry.project) {
             const row = document.createElement('div');
             row.className = 'project-row';
-            const remove = document.createElement('button');
-            remove.type = 'button';
-            remove.className = 'delete-project';
-            remove.innerHTML = icon('trash') + t('editor.delete');
-            remove.setAttribute('aria-label', t('editor.file.deleteProject', { name: entry.name }));
-            // Save As copies controller.py and imported assets from the open project.
-            remove.disabled = model.path === target || !!model.path?.startsWith(target + '/');
-            if (remove.disabled) remove.title = t('editor.file.deleteSource');
-            remove.onclick = () => void removeProject(entry.name);
-            row.append(folder, remove);
+            row.append(folder, deleteButton(entry.name, target));
             folders.append(row);
           } else folders.append(folder);
         }
@@ -515,13 +532,14 @@ export class Files {
         folders.textContent = '';
       } finally {
         if (parent) {
-          parent.disabled = !path;
+          parent.disabled = !path || path === config.projectHome;
           parent.onclick = () => void browse(path.split('/').slice(0, -1).join('/'));
         }
         if (refresh) refresh.disabled = false;
       }
     }
     $('#cancel').onclick = () => dialog.close();
+    if (!showList) $('.location.picked').append(deleteButton(basename(location), location));
     if (refresh) refresh.onclick = () => void browse(location, true);
     if (showList) void browse(config.desktop ? location
       : this.queuedSave?.destination?.parent ?? model.path?.split('/').slice(0, -1).join('/') ?? '');
@@ -539,7 +557,7 @@ export class Files {
       try {
         const submitted = model.root;
         const result = open
-          ? await api<Project>('projects?path=' + encodeURIComponent(selected!))
+          ? await readProject(selected!)
           : await api<Project>('projects', 'POST', {
             parent: location, name: name.value.trim(), diagram: mode === 'new' ? emptyDiagram() : model.document,
             sourcePath: mode === 'saveAs' ? model.path : null,
@@ -554,7 +572,7 @@ export class Files {
           model.markSaved(result.diagram, result.revision, submitted);
           model.onChange();
         } else {
-          model.load(result.diagram, basename(result.path), result.path, result.revision);
+          loadProject(result);
           this.view.fit(true);
         }
         if (action === 'save') toast(open ? t('editor.file.opened') : mode === 'new' ? t('editor.file.created') : t('editor.file.saved'));

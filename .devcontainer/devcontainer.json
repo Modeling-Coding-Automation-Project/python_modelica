@@ -1,11 +1,10 @@
 {
   "name": "python_modelica_env",
-  "build": {
-    "dockerfile": "../docker/Dockerfile",
-    "context": "../docker"
-  },
+  "initializeCommand": ["bash", ".devcontainer/select-gpu.sh"],
+  "dockerComposeFile": ["docker-compose.yml", "docker-compose.generated.yml"],
+  "service": "python_modelica_env",
   "workspaceFolder": "/workspace",
-  "workspaceMount": "source=${localWorkspaceFolder},target=/workspace,type=bind",
+  "overrideCommand": true,
   "forwardPorts": [5000, 5001, 5002],
   "customizations": {
     "vscode": {

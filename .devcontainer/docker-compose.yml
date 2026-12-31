@@ -1,0 +1,6 @@
+services:
+  python_modelica_env:
+    build:
+      context: ../docker
+    volumes:
+      - ../:/workspace

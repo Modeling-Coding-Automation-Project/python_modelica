@@ -143,6 +143,94 @@ def test_preview_while_loading_and_retry_only_failed_playback_chunk(page, server
     assert attempts[0] == 1 and all(count == 1 for count in attempts.values())
 
 
+def test_footer_shows_only_requested_vectors_while_loading(page, server):
+    recording(server[0], "vector-status", 101)
+    page.add_init_script("""
+        const send = window.fetch;
+        const wait = new Promise(resolve => window.resumeVectors = resolve);
+        window.vectorRequests = 0;
+        window.fetch = async (url, options) => {
+            if (new URL(url, location.href).pathname === '/api/mechanism/vectors') {
+                window.vectorRequests++;
+                await wait;
+            }
+            return send(url, options);
+        };
+    """)
+    page.goto(server[3] + "?path=vector-status")
+    status = page.locator("footer #status span")
+    expect(status).to_have_text("シミュレーション結果")
+    page.click("#force-vectors")
+    expect(status).to_be_visible()
+    expect(status).to_have_text("力ベクトルを読み込み中…")
+    page.click("#torque-vectors")
+    expect(status).to_have_text("力・トルクベクトルを読み込み中…")
+    page.click("#force-vectors")
+    expect(status).to_have_text("トルクベクトルを読み込み中…")
+    page.click("#torque-vectors")
+    expect(status).to_have_text("シミュレーション結果")
+    page.click("#torque-vectors")
+    expect(status).to_have_text("トルクベクトルを読み込み中…")
+    page.evaluate("resumeVectors()")
+    expect(status).to_have_text("シミュレーション結果")
+    page.click("#force-vectors")
+    expect(status).to_have_text("シミュレーション結果")
+    assert page.evaluate("vectorRequests") == 1
+
+
+def test_vector_toggle_recovers_partial_response_and_keeps_playback_position(page, server, monkeypatch):
+    from src.python_modelica import mechanism
+
+    monkeypatch.setattr(mechanism, "_CHUNK_BYTES", 512)
+    data = circuit("Body1", "ContactForce1", "Fixed1", wires=[
+        ("Body1.frame_a", "ContactForce1.frame_a"), ("Fixed1.frame_b", "ContactForce1.frame_b"),
+    ])
+    data["blocks"][0]["parameters"]["shape"] = 2
+    ProjectStore(server[0]).create("", "vector-retry", data)
+    time = np.linspace(0., 2., 101)
+    zeros = np.zeros_like(time)
+    touching = time >= 1.96
+    # A longer initial contact makes the transfer span multiple chunks.
+    touching |= time < 1.
+    np.savez(server[0] / "vector-retry/result.npz", time=time, Body1_x=zeros, Body1_y=zeros,
+             Body1_z=np.where(touching, -.01, .1), Body1_qw=np.ones_like(time),
+             Body1_qx=zeros, Body1_qy=zeros, Body1_qz=zeros, ContactForce1_fx=zeros,
+             ContactForce1_fy=zeros, ContactForce1_fz=100. * touching)
+    page.add_init_script("""
+        const send = window.fetch;
+        window.offsets = [];
+        window.fetch = async (url, options) => {
+            const request = new URL(url, location.href);
+            if (request.pathname !== '/api/mechanism/vectors') return send(url, options);
+            const offset = Number(request.searchParams.get('offset'));
+            window.offsets.push(offset);
+            const attempt = offsets.filter(i => i === offset).length;
+            if (offset === 512 && attempt === 1) throw new TypeError('connection dropped');
+            const response = await send(url, options);
+            if (offset === 512 && attempt === 2) {
+                return new Response((await response.arrayBuffer()).slice(0, 32), {headers: response.headers});
+            }
+            return response;
+        };
+    """)
+    page.goto(server[3] + "?path=vector-retry")
+    expect(page.locator("#play")).to_be_enabled()
+    page.locator("#seek").fill("1.916")
+    markers = page.locator("#joint-markers")
+    blank = markers.evaluate("c => c.toDataURL()")
+    page.click("#force-vectors")
+    expect(page.locator("#status span")).to_have_text("シミュレーション結果")
+    expect(page.locator("#force-vectors")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#toast")).to_be_hidden()
+    expect(page.locator("#time")).to_have_text("1.916 s")
+    assert markers.evaluate("c => c.toDataURL()") == blank
+    page.locator("#seek").fill("2")
+    assert markers.evaluate("c => c.toDataURL()") != blank
+    attempts = Counter(page.evaluate("offsets"))
+    assert attempts.pop(512) == 3
+    assert len(attempts) >= 2 and all(count == 1 for count in attempts.values())
+
+
 def test_new_result_replaces_partial_tracks(page, server):
     recording(server[0], "playback-update", 10_001)
     page.add_init_script("""

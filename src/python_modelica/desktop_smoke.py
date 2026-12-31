@@ -19,6 +19,7 @@ class SmokeTest:
         self.folder.mkdir()
 
     def __enter__(self):
+        print(f"Initial file dialog directory={self.window.directory}", file=sys.stderr, flush=True)
         self.timer.start(90000)
         self.window.editor.loadFinished.connect(self.editor_loaded)
         self.window.viewer.loadFinished.connect(self.viewer_loaded)

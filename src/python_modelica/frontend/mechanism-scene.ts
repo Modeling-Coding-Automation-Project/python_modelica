@@ -87,6 +87,20 @@ export interface Source extends Part {
 }
 export type MarkerPose = (Joint | Source) & { axes: Basis };
 
+export interface LoadVector {
+  position: Vec;
+  vector: Vec;
+  kind: 'force' | 'torque';
+  reference: number;
+}
+
+export interface VectorTracks {
+  reference: Record<LoadVector['kind'], number>;
+  interfaces: { name: string; kind: LoadVector['kind']; axis: Vec; values: number[] }[];
+  // Sparse rows contain a body-local point, world force and world moment.
+  contacts: { body: string; center: Vec; samples: Record<number, number[]> }[];
+}
+
 export interface Scene {
   path: string;
   revision: string;
@@ -100,6 +114,7 @@ export interface Scene {
   sources?: Source[];
   sourceFrames?: number[][];
   sourceVectors?: number[][]; // XYZ samples of varying loads, empty for constants
+  vectors?: VectorTracks;
   velocities?: number[][]; // XYZ samples for bodies, joints, then sources
   proxies?: ContactProxy[];
 }
@@ -195,6 +210,43 @@ export function poses({ bodies, time, frames, velocities }: Scene, seconds: numb
       add(point, axis, body.centerOffset?.[i] ?? body.size[i] / 2), body.position);
     return { ...body, center };
   });
+}
+
+function transform(part: MarkerPose | Pose, local: Vec, origin: Vec) {
+  return part.axes.reduce((point, axis, i) => add(point, axis, local[i]), origin);
+}
+
+export function loadVectors(scene: Scene, seconds: number, bodies: Pose[], frames: MarkerPose[],
+                            checked: Set<string>, force: boolean, torque: boolean): LoadVector[] {
+  const loads: LoadVector[] = [];
+  if (!scene.vectors || (!force && !torque)) return loads;
+  const { interfaces, contacts, reference } = scene.vectors;
+  const index = interval(scene.time, seconds).low;
+  const append = (kind: LoadVector['kind'], position: Vec, vector: Vec) => {
+    if ((kind === 'force' ? force : torque) && vector.some(value => value !== 0)) {
+      loads.push({ kind, position, vector, reference: reference[kind] });
+    }
+  };
+  for (const part of frames) {
+    if ('vector' in part && checked.has(part.name)) {
+      append(part.type === 'WorldTorque' ? 'torque' : 'force', part.position, part.vector);
+    }
+  }
+  const joints = new Map(frames.map(part => [part.name, part]));
+  for (const { name, kind, axis, values } of interfaces) {
+    const part = joints.get(name);
+    if (!part || !checked.has(name)) continue;
+    const direction = transform(part, axis, [0, 0, 0]);
+    append(kind, part.position, add([0, 0, 0], direction, values[index]));
+  }
+  const solids = new Map(bodies.map(body => [body.name, body]));
+  for (const { body, center, samples } of contacts) {
+    const part = solids.get(body), row = samples[index];
+    if (!part || !row || !checked.has(body)) continue;
+    append('force', transform(part, row.slice(0, 3) as Vec, part.position), row.slice(3, 6) as Vec);
+    append('torque', transform(part, center, part.position), row.slice(6, 9) as Vec);
+  }
+  return loads;
 }
 
 // After the box test, intersect both sides of each triangle in file coordinates.

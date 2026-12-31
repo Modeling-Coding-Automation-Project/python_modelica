@@ -1,4 +1,6 @@
-"""Storage for directory-based electrical diagram projects."""
+"""Store and execute directory-based Python Modelica projects."""
+
+from __future__ import annotations
 
 import hashlib
 import json
@@ -14,15 +16,13 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import perf_counter
-
-from flask import Blueprint, Response, jsonify, request
+from time import perf_counter, sleep
+from typing import TYPE_CHECKING
 
 from .blocks.electrical import validate_diagram, validate_subsystem
 from .blocks.physical import render_physical_module
 from .codegen import diagram_bytes, render_runner
 from .controller_codegen import render_controller
-from .editor import EditorBridge
 from .i18n import language, tr
 from .libraries import (
     MAX_DIAGRAM_BYTES, is_library, is_project, library_path, load_diagram, read_diagrams, read_library, split_diagram,
@@ -31,6 +31,10 @@ from .meshes import example_mesh_paths, load_mesh, mesh_blocks, mesh_file, proje
 from .simulations.controller import controller_spec
 from .simulations.progress import PROGRESS_ENV, RESULT_ENV, RunProgress
 from .validation import validate_camera, validate_waveforms
+
+if TYPE_CHECKING:
+    from flask import Blueprint
+    from .editor import EditorBridge
 
 _FILENAME = "diagram.json"
 _MODULE = "diagram_to_sympy_physical.py"
@@ -140,6 +144,20 @@ def _stage_file(target: Path, raw: bytes, preserve_time: Path | None = None) -> 
         os.utime(target, ns=(info.st_atime_ns, info.st_mtime_ns))
 
 
+def _publish_diagram(staged: Path, target: Path) -> None:
+    # On Windows a preview poll can briefly prevent replacing an open diagram.
+    # Retry only the atomic rename, keeping the old file intact throughout.
+    for delay in (0.005, 0.01, 0.02, 0.04, 0.08):
+        try:
+            os.replace(staged, target)
+            return
+        except PermissionError as error:
+            if getattr(error, "winerror", None) not in (5, 32):  # Access denied or sharing violation.
+                raise
+            sleep(delay)
+    os.replace(staged, target)
+
+
 def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
            asset_source=None, view_only=False) -> None:
     for name in (_MODULE, _RUNNER):
@@ -173,7 +191,15 @@ def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
         stage = Path(staging)
         previous = stage / "previous"
         previous.mkdir()
-        _stage_file(stage / _FILENAME, _encode(root), folder / _FILENAME if view_only else None)
+        staged_diagram = stage / _FILENAME
+        _stage_file(staged_diagram, _encode(root), folder / _FILENAME if view_only else None)
+        if not view_only and (folder / _RESULT).is_file():
+            # Windows can give consecutive writes the same timestamp. A model
+            # edit must follow the old result by at least one NTFS tick (100 ns).
+            result_time = (folder / _RESULT).lstat().st_mtime_ns
+            info = staged_diagram.stat()
+            if info.st_mtime_ns <= result_time:
+                os.utime(staged_diagram, ns=(info.st_atime_ns, result_time + 100))
         files = {Path(name): source.encode("utf-8") for name, source in generated.items()}
         for name, definition in definitions.items():
             target = library_path(folder, name)
@@ -215,7 +241,7 @@ def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
                         created.append(directory)
                 os.replace(pending / relative, target)
                 replaced.append(relative)
-            os.replace(stage / _FILENAME, folder / _FILENAME)
+            _publish_diagram(staged_diagram, folder / _FILENAME)
         except (OSError, RevisionConflict, ValueError):
             for relative in reversed(replaced):
                 if (previous / relative).exists():
@@ -232,16 +258,51 @@ class _ActiveRun:
     run_id: str | None
     progress: RunProgress
     compile_only: bool = False
+    on_progress: Callable[[dict], None] | None = None
     process: subprocess.Popen | None = None
     cancelled: bool = False
+
+    def communicate(self):
+        """Drain both pipes while sampling the editor's per-run progress file."""
+        process = self.process
+        assert process is not None
+        try:
+            if self.on_progress is None:
+                return process.communicate()
+            previous = None
+            while True:
+                try:
+                    output = process.communicate(timeout=0.2)
+                except subprocess.TimeoutExpired:
+                    output = None
+                # Read once more on exit, even for runs shorter than one poll.
+                current = self.progress.read()
+                if current is not None and current != previous:
+                    self.on_progress(current)
+                    previous = current
+                if output is not None:
+                    return output
+        except BaseException:
+            # Ctrl+C in the terminal may not reach the child on Windows.
+            if process.returncode is None:
+                process.kill()
+                process.communicate()
+            raise
 
 
 class ProjectStore:
     """Paths are slash-separated and relative to the configured projects root."""
 
-    def __init__(self, root: Path):
-        self.root = Path(root).resolve()
-        self.root.mkdir(parents=True, exist_ok=True)
+    def __init__(self, root: Path, *, root_is_project: bool = False):
+        directory = Path(root).resolve()
+        if root_is_project and not directory.name:
+            raise ValueError(tr("server.chooseProject"))
+        # A project opened outside the workspace needs a nonempty path for
+        # saves, runs and viewer links, without granting access to siblings.
+        self.root = directory.parent if root_is_project else directory
+        self.home = directory.name if root_is_project else ""
+        if not root_is_project:
+            directory.mkdir(parents=True, exist_ok=True)
         self._init_session()
 
     def _init_session(self, *, debug: bool = False):
@@ -252,6 +313,8 @@ class ProjectStore:
     def _directory(self, path: str) -> Path:
         if not isinstance(path, str):
             raise ValueError(tr("server.chooseFolder"))
+        if self.home and path.partition("/")[0] != self.home:
+            raise PermissionError
         folder = self.root
         if path:
             for name in path.split("/"):
@@ -262,6 +325,8 @@ class ProjectStore:
         return folder
 
     def folders(self, path: str = "") -> dict:
+        if path == "":
+            path = self.home
         current = self._directory(path)
         with self._lock:
             active = self._running.get(current)
@@ -281,7 +346,7 @@ class ProjectStore:
         return ((path, folder) for path, folder in self._project_folders(_FILENAME) if not is_library(folder))
 
     def _project_folders(self, filename):
-        for entry in self.root.rglob(filename):
+        for entry in self._directory(self.home).rglob(filename):
             if entry.parent != self.root:
                 yield entry.parent.relative_to(self.root).as_posix(), entry.parent
 
@@ -292,15 +357,17 @@ class ProjectStore:
         return folder.relative_to(self.root).as_posix()
 
     def delete(self, parent: str, name: str) -> None:
-        """Recheck the selected child under the same lock as saves and run registration."""
         _check_name(name)
         with self._lock:
-            folder = self._destination(parent, name)
-            if not _is_folder(folder) or folder.resolve(strict=True) != folder or not is_project(folder):
-                raise FileNotFoundError(folder)
-            if any(active.is_relative_to(folder) for active in self._running):
-                raise RevisionConflict(tr("server.deleteRunning"))
-            self._remove_project(folder)
+            self._delete_folder(self._destination(parent, name))
+
+    def _delete_folder(self, folder: Path) -> None:
+        """Recheck the selected project under the same lock as saves and run registration."""
+        if not _is_folder(folder) or folder.resolve(strict=True) != folder or not is_project(folder):
+            raise FileNotFoundError(folder)
+        if any(active.is_relative_to(folder) for active in self._running):
+            raise RevisionConflict(tr("server.deleteRunning"))
+        self._remove_project(folder)
 
     def _remove_project(self, folder: Path) -> None:
         shutil.rmtree(folder)
@@ -387,7 +454,7 @@ class ProjectStore:
             with TemporaryDirectory(dir=folder) as staging:
                 stage = Path(staging)
                 _stage_file(stage / _FILENAME, raw, folder / _FILENAME)
-                os.replace(stage / _FILENAME, folder / _FILENAME)
+                _publish_diagram(stage / _FILENAME, folder / _FILENAME)
 
     def _check_revision(self, folder: Path, revision: str) -> dict:
         if folder in self._running:
@@ -421,7 +488,8 @@ class ProjectStore:
             active.cancelled = True
             return True
 
-    def run(self, path: str, revision: str, run_id: str | None = None, *, compile_only=False) -> dict:
+    def run(self, path: str, revision: str, run_id: str | None = None, *, compile_only=False,
+            on_progress: Callable[[dict], None] | None = None) -> dict:
         """Execute the saved project's runner without blocking other projects."""
         if not path:
             raise ValueError(tr("server.chooseRunProject"))
@@ -430,7 +498,7 @@ class ProjectStore:
         folder = self._directory(path)
         # Stage on the project's filesystem so publication is a single rename.
         with TemporaryDirectory(dir=folder, prefix=".pm-run-") as directory:
-            active = _ActiveRun(run_id, RunProgress(Path(directory) / "progress.json"), compile_only)
+            active = _ActiveRun(run_id, RunProgress(Path(directory) / "progress.json"), compile_only, on_progress)
             with self._lock:
                 self._check_revision(folder, revision)
                 for name in (_RUNNER, _MODULE):
@@ -479,7 +547,7 @@ class ProjectStore:
         with process:
             if log:
                 log.info("%s started pid=%d", _RUNNER, process.pid)
-            stdout, stderr = process.communicate()
+            stdout, stderr = active.communicate()
         with self._lock:
             if log:
                 log.info("%s pid=%d returncode=%d (0x%08X) cancelled=%s", _RUNNER, process.pid,
@@ -501,6 +569,70 @@ class ProjectStore:
             if isinstance(progress, dict) and isinstance(progress.get("warning"), str):
                 return {"result": _RESULT, "warning": progress["warning"]}
             return {"result": _RESULT}
+
+
+def _open_project(project: str | Path) -> tuple[ProjectStore, dict]:
+    if not project:
+        raise ValueError(tr("server.chooseRunProject"))
+    store = ProjectStore(Path(project).expanduser(), root_is_project=True)
+    return store, store.load(store.home)
+
+
+def compile_project(project: str | Path) -> dict:
+    """Regenerate and compile a saved project as in the editor, keeping its last result."""
+    print(tr("editor.compiling"), tr("editor.preparing"), flush=True)
+    store, saved = _open_project(project)
+    saved = store.save(**saved)
+    output = store.run(saved["path"], saved["revision"], compile_only=True)
+    print(tr("editor.file.compiled"), flush=True)
+    return output
+
+
+class _ProgressBar:
+    def __init__(self):
+        self.interactive = getattr(sys.stdout, "isatty", lambda: False)()
+        self.width = max(1, min(32, shutil.get_terminal_size().columns - 10))
+        self.pending = False
+
+    def __call__(self, snapshot: dict) -> None:
+        # A custom runner's incomplete progress report must not abort a calculation.
+        if not isinstance(snapshot, dict):
+            return
+        completed, total = snapshot.get("completed"), snapshot.get("total")
+        if type(completed) is not int or type(total) is not int or not 0 <= completed <= total:
+            return
+        # Truncate to tenths like the editor. A zero-step run is already complete.
+        done = completed == total
+        filled = self.width if done else self.width * completed // total
+        percent = 100 if done else (1000 * completed // total) / 10
+        bar = "#" * filled + "-" * (self.width - filled)
+        prefix = "\r" if self.pending else ""
+        suffix = " " + tr("editor.savingResults") if done else ""
+        self.pending = self.interactive and not done
+        print(f"{prefix}[{bar}] {percent:5g}%{suffix}", end="" if self.pending else "\n", flush=True)
+
+    def finish(self) -> None:
+        if self.pending:
+            print(flush=True)
+
+
+def run_simulation(project: str | Path) -> dict:
+    """Run the saved scripts in a child process and print the editor's progress."""
+    print(tr("editor.running"), tr("editor.preparing"), flush=True)
+    store, saved = _open_project(project)
+    progress = _ProgressBar()
+    try:
+        output = store.run(saved["path"], saved["revision"], on_progress=progress)
+    finally:
+        progress.finish()
+    seconds = output["elapsedSeconds"]
+    duration = tr("editor.lastRunShort") if seconds <= 1 else tr("editor.lastRun", seconds=f"{seconds:.2f}")
+    print(tr("editor.completed"), duration, flush=True)
+    message = tr("editor.file.results", path=output["result"])
+    if output.get("warning"):
+        message += " " + output["warning"]
+    print(message, flush=True)
+    return output
 
 
 class DesktopProjectStore(ProjectStore):
@@ -566,6 +698,13 @@ class DesktopProjectStore(ProjectStore):
         directory = self._registered(parent, self._parents)
         return sorted(child.name for child in directory.iterdir() if _is_folder(child) and is_project(child))
 
+    def delete_picked(self, path: str) -> None:
+        """The Open picker grants access to one project without granting its parent."""
+        with self._lock:
+            folder = self._directory(path)
+            _check_name(folder.name)
+            self._delete_folder(folder)
+
     def _remove_project(self, folder: Path) -> None:
         if self._move_to_trash is None or not self._move_to_trash(folder):
             raise ValueError(tr("server.trashFailed"))
@@ -595,6 +734,8 @@ def save_view(store: ProjectStore, bridge: EditorBridge | None, path: str, **sub
 
 def create_projects_blueprint(root: Path | ProjectStore, *,
                               bridge: EditorBridge | None = None) -> Blueprint:
+    from flask import Blueprint, Response, jsonify, request
+
     store = root if isinstance(root, ProjectStore) else ProjectStore(root)
     api = Blueprint("projects", __name__, url_prefix="/api")
     # The editor and mechanism viewer share the process-local mesh cache.
@@ -678,9 +819,12 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
     @api.delete("/projects")
     def delete():
         body = request.get_json(silent=True)
-        if not isinstance(body, dict) or body.keys() != {"parent", "name"}:
+        if isinstance(body, dict) and body.keys() == {"parent", "name"}:
+            store.delete(body["parent"], body["name"])
+        elif isinstance(store, DesktopProjectStore) and isinstance(body, dict) and body.keys() == {"path"}:
+            store.delete_picked(body["path"])
+        else:
             raise ValueError(tr("server.projectBody"))
-        store.delete(body["parent"], body["name"])
         return {"deleted": True}
 
     @api.route("/projects", methods=["POST", "PUT"])

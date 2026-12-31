@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "blocks": [
+    {"id": "LeftArm_ShoulderPitch_Axis", "name": "Axis", "type": "RotationalMultibodyInterface", "x": 370, "y": 0, "rotation": 0, "parameters": {"nx": 0, "ny": 1, "nz": 0, "timeConstant": 0, "delaySteps": 1}, "initial": {"phi": 0.12, "w": 0}, "controller": {"read": ["phi", "w"]}},
+    {"id": "LeftArm_ShoulderPitch_Base", "name": "Base", "type": "Port", "x": 400, "y": -240, "rotation": 270, "parameters": {}, "domain": "multibody"},
+    {"id": "LeftArm_ShoulderPitch_Link", "name": "Link", "type": "Port", "x": 400, "y": 240, "rotation": 90, "parameters": {}, "domain": "multibody"},
+    {"id": "LeftArm_ShoulderPitch_Motor", "name": "Motor", "type": "DCMotor", "x": -80, "y": 0, "rotation": 0, "parameters": {"R": 0.25, "L": 0.00025, "k": 1.0909090909090908, "J": 0.012, "timeConstant": 0, "delaySteps": 0}, "initial": {"phi": 0.12, "w": 0}, "controller": {"read": ["k", "R"]}},
+    {"id": "LeftArm_ShoulderPitch_Drive", "name": "Drive", "type": "ConstantVoltage", "x": -360, "y": 0, "rotation": 270, "parameters": {"V": 0}, "controller": {"write": ["V"]}},
+    {"id": "LeftArm_ShoulderPitch_Ground", "name": "Ground", "type": "Ground", "x": -230, "y": -220, "rotation": 0, "parameters": {}},
+    {"id": "LeftArm_ShoulderPitch_Housing", "name": "Housing", "type": "RotationalReference", "x": 140, "y": -220, "rotation": 0, "parameters": {}}
+  ],
+  "connections": [
+    {"id": "LeftArm_ShoulderPitch_wire1", "from": {"block": "LeftArm_ShoulderPitch_Base", "pin": "p"}, "to": {"block": "LeftArm_ShoulderPitch_Axis", "pin": "frame_a"}},
+    {"id": "LeftArm_ShoulderPitch_wire2", "from": {"block": "LeftArm_ShoulderPitch_Axis", "pin": "frame_b"}, "to": {"block": "LeftArm_ShoulderPitch_Link", "pin": "p"}},
+    {"id": "LeftArm_ShoulderPitch_wire3", "from": {"block": "LeftArm_ShoulderPitch_Drive", "pin": "p"}, "to": {"block": "LeftArm_ShoulderPitch_Motor", "pin": "p"}, "points": [{"x": -360, "y": 120}, {"x": -110, "y": 120}]},
+    {"id": "LeftArm_ShoulderPitch_wire4", "from": {"block": "LeftArm_ShoulderPitch_Drive", "pin": "n"}, "to": {"block": "LeftArm_ShoulderPitch_Motor", "pin": "n"}, "points": [{"x": -360, "y": -120}, {"x": -230, "y": -120}, {"x": -110, "y": -120}]},
+    {"id": "LeftArm_ShoulderPitch_wire5", "from": {"block": "LeftArm_ShoulderPitch_Drive", "pin": "n"}, "to": {"block": "LeftArm_ShoulderPitch_Ground", "pin": "p"}, "points": [{"x": -360, "y": -120}, {"x": -230, "y": -120}]},
+    {"id": "LeftArm_ShoulderPitch_wire6", "from": {"block": "LeftArm_ShoulderPitch_Motor", "pin": "flange"}, "to": {"block": "LeftArm_ShoulderPitch_Axis", "pin": "p"}, "points": [{"x": -50, "y": 120}, {"x": 140, "y": 120}, {"x": 340, "y": 120}]},
+    {"id": "LeftArm_ShoulderPitch_wire7", "from": {"block": "LeftArm_ShoulderPitch_Motor", "pin": "support"}, "to": {"block": "LeftArm_ShoulderPitch_Axis", "pin": "n"}, "points": [{"x": -50, "y": -120}, {"x": 140, "y": -120}, {"x": 340, "y": -120}]},
+    {"id": "LeftArm_ShoulderPitch_wire8", "from": {"block": "LeftArm_ShoulderPitch_Motor", "pin": "support"}, "to": {"block": "LeftArm_ShoulderPitch_Housing", "pin": "p"}, "points": [{"x": -50, "y": -120}, {"x": 140, "y": -120}]}
+  ]
+}

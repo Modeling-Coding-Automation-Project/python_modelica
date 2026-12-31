@@ -23,7 +23,7 @@ from .settings import count_steps
 
 def project_signature(folder: Path, *, diagram: dict | None = None) -> str:
     """Identify the saved equations and settings, independently of file timestamps."""
-    digest = sha256(b"python-modelica-simulator-v14\0")
+    digest = sha256(b"python-modelica-simulator-v16\0")
     if codegen.EMBEDDED:
         # Rebuild a simulator that still refers to a source checkout.
         digest.update(b"embedded\0")
@@ -54,7 +54,7 @@ class SimulationResult:
         waves = Waveforms(time, frequency, phasors)
         return cls(time, ChainMap(sampled, waves) if sampled else waves, frequency, phasors)
 
-    def save_npz(self, path: str | Path) -> None:
+    def save_npz(self, path: str | Path, *, model_mtime_ns: int = 0) -> None:
         """Publish one numeric array per variable, preserving prior results on failure."""
         path = Path(path)
         with TemporaryDirectory(dir=path.parent) as staging:
@@ -66,6 +66,11 @@ class SimulationResult:
                 sampled = {k: self.variables[k] for k in self.variables if k not in self.phasors}
                 np.savez_compressed(archive, time=self.time, frequency=self.frequency, **self.phasors, **sampled)
             archive.chmod(0o600)
+            # A rerun in the same clock tick must catch up with a model save
+            # whose timestamp was advanced to invalidate the previous run.
+            info = archive.stat()
+            if info.st_mtime_ns < model_mtime_ns:
+                os.utime(archive, ns=(info.st_atime_ns, model_mtime_ns))
             archive.replace(path)
 
 
@@ -214,8 +219,10 @@ def run(project: str | Path, *, progress: RunProgress | None = None,
         output: str | Path | None = None) -> SimulationResult:
     """Simulate a project from time zero, save the samples and return them."""
     folder = Path(project).resolve()
+    diagram = folder / "diagram.json"
+    model_mtime_ns = diagram.stat().st_mtime_ns if diagram.is_file() else 0
     result = record(_load_simulator(folder), progress)
-    result.save_npz(output or folder / "result.npz")
+    result.save_npz(output or folder / "result.npz", model_mtime_ns=model_mtime_ns)
     return result
 
 

@@ -9,12 +9,22 @@ type Part = Body | Joint | Source;
 const pane = $('#parts');
 const list = $('#part-list');
 const toggle = $('#toggle-parts');
+const expandAll = $<HTMLButtonElement>('#expand-parts');
+const collapseAll = $<HTMLButtonElement>('#collapse-parts');
+
 function expand(value: boolean) {
   pane.hidden = !value;
   toggle.setAttribute('aria-expanded', String(value));
 }
 toggle.onclick = () => expand(pane.hidden);
 expand(!matchMedia('(max-width: 640px)').matches);
+
+function setAllExpanded(expanded: boolean) {
+  for (const branch of list.querySelectorAll('details')) branch.open = expanded;
+  list.scrollTop = 0;
+}
+expandAll.onclick = () => setAllExpanded(true);
+collapseAll.onclick = () => setAllExpanded(false);
 
 const format = (n: number) => Math.abs(n) >= 1e5 || (n !== 0 && Math.abs(n) < 0.0001)
   ? n.toExponential(3) : n.toFixed(4);
@@ -140,6 +150,7 @@ export class PartsPane {
       }
     }
     $('#subsystem-list').innerHTML = branches(root, collapsed);
+    expandAll.disabled = collapseAll.disabled = !root.children.size;
     this.groups.clear();
     for (const branch of list.querySelectorAll('details')) {
       const box = branch.querySelector<HTMLInputElement>('summary input')!;

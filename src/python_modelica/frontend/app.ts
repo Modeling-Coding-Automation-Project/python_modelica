@@ -7,7 +7,7 @@ import { connectNearest } from './connect-nearest.js';
 import { editCurves } from './curve-editor.js';
 import { editEngine } from './engine-editor.js';
 import { openExamples } from './examples.js';
-import { Files } from './files.js';
+import { Files, openInitialProject } from './files.js';
 import { onLanguageChange, t } from './i18n.js';
 import { config, Diagram, model, walk } from './model.js';
 import { initPanels, renderInspector, renderLevel, setPanelVisible, tabProperty } from './panels.js';
@@ -33,6 +33,7 @@ const menus: Record<string, Menu> = {
   ],
 };
 
+if (config.initialProject) await openInitialProject(config.initialProject);
 const view = new Canvas();
 const search = new BlockSearch(view);
 const files = new Files(view);
@@ -324,7 +325,7 @@ document.addEventListener('keydown', e => {
     execute(shortcuts[key]);
   } else if (!ctrl && key.startsWith('arrow') && model.selectedBlocks.length) {
     e.preventDefault();
-    const step = view.snap ? 10 : 1;
+    const step = view.snapStep;
     const dx = key === 'arrowleft' ? -step : key === 'arrowright' ? step : 0;
     const dy = key === 'arrowup' ? step : key === 'arrowdown' ? -step : 0;
     view.nudge({ x: dx, y: dy });

@@ -966,6 +966,7 @@ def _solve_coupled(parameters, settings, method, ports, motors, compiled, logged
             self.rate_groups = plan.groups
             self.rate_strides = plan.strides
             self.motion_stride = plan.motion_stride
+            self._predict_shaft_reaction = plan.predict_shaft_reaction
             self.pulse_groups = plan.pulses
             self._integrate = method if callable(method) else INTEGRATORS[method]
             self.output_interval = settings.output_interval if callable(method) else None
@@ -1359,6 +1360,7 @@ class _RatePlan:
     motion_stride: int = 1
     pulses: tuple[bool, ...] = ()
     output_strides: tuple[int, ...] = ()
+    predict_shaft_reaction: bool = False
 
 
 def _output_groups(outputs, plan, parameters):
@@ -1455,6 +1457,23 @@ def _signal_domains(parameters, controller):
     return domains, bridges, coupled
 
 
+def _fast_drive_feedback(ports, interface, states, rates, steps, domains):
+    """Find a DC drive whose winding dynamics and joint torque depend on each other."""
+    windings = {state: rate.atoms(AppliedUndef)
+                for state, rate, step in zip(states, rates, steps, strict=True)
+                if step == 1 and domains[state] == "electrical"}
+    width = 3 + len(ports)
+    for i, (_, kind) in enumerate(ports.values()):
+        if kind != "RotationalMultibodyInterface":
+            continue
+        speed, torque = interface[i * width + 1:i * width + 3]
+        shaft = speed.atoms(AppliedUndef)
+        for current in torque.atoms(AppliedUndef):
+            if current in windings and not shaft.isdisjoint(windings[current]):
+                return True
+    return False
+
+
 def _rate_plan(settings, parameters, states, rates, ports, interface, motors, outputs, clocks, controller=None):
     """Use the same integration groups for lambdified and generated equations."""
     groups = _rate_groups(states, rates, ports, interface, motors, outputs)
@@ -1483,8 +1502,12 @@ def _rate_plan(settings, parameters, states, rates, ports, interface, motors, ou
 
     output_steps = tuple(map(output_stride, outputs))
     steps = [strides.get(domains[state], 1) for state in states]
+    # Keep the requested spatial stride. A winding with back EMF needs
+    # an estimate of the shaft reaction between accepted body states.
+    predict = motion > 1 and _fast_drive_feedback(ports, interface, states, rates, steps, domains)
+    timing = dict(motion_stride=motion, output_strides=output_steps, predict_shaft_reaction=predict)
     if not any(s > 1 for s in steps):
-        return _RatePlan(groups, motion_stride=motion, output_strides=output_steps)
+        return _RatePlan(groups, **timing)
 
     # Keep any independent motor winding group, splitting it only where
     # rates differ. Direct 3D interfaces always integrate group zero.
@@ -1498,9 +1521,9 @@ def _rate_plan(settings, parameters, states, rates, ports, interface, motors, ou
                 parts.append((step, indices))
     periods, indices = zip(*parts)
     if len(parts) == 1:
-        return _RatePlan((), periods, motion, output_strides=output_steps)
+        return _RatePlan((), periods, **timing)
     pulses = tuple(any(rates[i].has(*clocks, _NETWORK) for i in group) for group in indices) if clocks else ()
-    return _RatePlan(indices, periods, motion, pulses, output_steps)
+    return _RatePlan(indices, periods, pulses=pulses, **timing)
 
 
 def _required_nonzero(controller, equations, values, initial, expressions, ports, motors):

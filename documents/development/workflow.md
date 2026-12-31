@@ -61,7 +61,7 @@
 | [projects.py](../../src/python_modelica/projects.py) | プロジェクトの保存・復元と HTTP API |
 | [mechanism.py](../../src/python_modelica/mechanism.py) | 機構ビューア用のプロジェクト一覧、初期姿勢・接触形状・計算結果の配信 |
 | [mechanism.ts](../../src/python_modelica/frontend/mechanism.ts)・[mechanism-scene.ts](../../src/python_modelica/frontend/mechanism-scene.ts)・[mechanism-render.ts](../../src/python_modelica/frontend/mechanism-render.ts) | 機構ビューアの操作、位置と姿勢の補間、カメラと 3D 描画 |
-| [mechanism-parts.ts](../../src/python_modelica/frontend/mechanism-parts.ts)・[mechanism-markers.ts](../../src/python_modelica/frontend/mechanism-markers.ts) | パーツの複数選択、ワールド座標の表示、ジョイントの座標軸と駆動源の作用点・方向の投影 |
+| [mechanism-parts.ts](../../src/python_modelica/frontend/mechanism-parts.ts)・[mechanism-markers.ts](../../src/python_modelica/frontend/mechanism-markers.ts)・[mechanism-vectors.ts](../../src/python_modelica/frontend/mechanism-vectors.ts) | パーツの複数選択、ワールド座標の表示、ジョイントの座標軸と力・トルクの投影 |
 | [mechanism-video.ts](../../src/python_modelica/frontend/mechanism-video.ts)・[mechanism-capture.ts](../../src/python_modelica/frontend/mechanism-capture.ts)・[mechanism_video.py](../../src/python_modelica/mechanism_video.py) | 機構ビューアの動画設定、描画レイヤーの合成、MP4・AVI の生成 |
 | [subsystem-tree.ts](../../src/python_modelica/frontend/subsystem-tree.ts) | 機構ビューアと波形表示で、階層名を含むブロック名からサブシステムのツリーを構築 |
 | [results.ts](../../src/python_modelica/frontend/results.ts) | 波形の分割受信、再試行と再利用 |
@@ -146,6 +146,10 @@ Python では [i18n.py](../../src/python_modelica/i18n.py) の `tr()`、TypeScri
 `preview=1` を省いた場合は時系列も JSON に含めます。`bodies`、`joints`、`sources` はボディの `frame_a`、ジョイントと駆動源の `frame_b` の初期位置・姿勢をワールド座標で持ちます。`frames`、`jointFrames`、`sourceFrames` の各配列は対応するパーツと同順で、共通の `time` の各時刻に `x, y, z, qw, qx, qy, qz` の 7 値を並べます。ボディと同じフレームにはそのボディの記録を使えます。中間フレームが必要な場合は `result.npz` の浮動ベースの位置・姿勢とジョイントの一般化座標から `MultibodySystem.motions` で復元します。
 
 `sources` の `vector` は力またはトルクのワールド座標成分です。Write 対象を含む駆動源は、計算結果から各記録時刻の XYZ 成分を取り出し、`sourceVectors` の対応する行に並べます。定数だけの駆動源は空の行を返し、表示には `vector` を使います。
+
+ベクトル表示をオンにすると、`GET /api/mechanism/vectors` に再生中の `path`、`revision` と、展開後のバイト位置 `offset` を渡します。`X-Vector-Bytes` は JSON 全体のバイト数、`X-Chunk-Bytes` は 1 回の転送上限（512 KiB）です。ビューアは受信長を確認し、転送が途切れた部分だけを最大 2 回再取得します。全バイトを結合してから JSON を読み取ります。`offset` を省略すると従来どおり JSON 全体を返します。
+
+`reference` は全記録時刻の非ゼロの大きさから力とトルク別に求めた中央値です。`interfaces` は可動側のローカル軸と符号付きの値を持ちます。`contacts` はボディ名、ローカル重心、接触中の再生サンプル番号ごとの 9 成分（ローカル作用点、ワールド座標の力と重心まわりのトルク）を持ちます。ビューアは補間した位置・姿勢でローカル軸と作用点を変換します。版が変わるまで同じデータを再利用します。
 
 ### 機構ビューアの動画出力
 

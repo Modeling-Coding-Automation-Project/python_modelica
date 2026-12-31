@@ -2,11 +2,13 @@
 
 import gzip
 import json
+import os
 
 import numpy as np
 from numpy.testing import assert_allclose
 import pytest
 
+from src.python_modelica import projects
 from src.python_modelica.app import create_mechanism_app
 from src.python_modelica.blocks.electrical import validate_diagram
 from src.python_modelica.projects import ProjectStore, RevisionConflict
@@ -127,6 +129,50 @@ def test_camera_is_independent_of_model_revision_and_results(tmp_path):
         store.save(**saved)
 
 
+def test_camera_save_retries_when_windows_preview_holds_diagram_open(tmp_path, monkeypatch):
+    store = ProjectStore(tmp_path)
+    saved = store.create("", "view", circuit("Body1"))
+    client = create_mechanism_app(store, build=False).test_client()
+    file = tmp_path / "view" / "diagram.json"
+    stamp = file.stat().st_mtime_ns
+    camera = dict(target=[1, 2, 3], yaw=0, pitch=0, distance=5)
+    replace = os.replace
+    conflicts = [32, 5]
+
+    def busy(source, target):
+        if target == file and conflicts:
+            error = PermissionError("diagram open for preview")
+            error.winerror = conflicts.pop(0)
+            raise error
+        replace(source, target)
+
+    monkeypatch.setattr(os, "replace", busy)
+    response = client.put("/api/mechanism/camera", json=dict(path="view", camera=camera))
+    assert response.status_code == 204
+    assert not conflicts
+    assert store.load("view") == {**saved, "diagram": {**saved["diagram"], "camera": camera}}
+    assert file.stat().st_mtime_ns == stamp
+
+
+@pytest.mark.parametrize("error, status", [(PermissionError("access denied"), 403), (OSError("disk failure"), 500)])
+def test_camera_save_reports_persistent_file_errors(tmp_path, monkeypatch, error, status):
+    store = ProjectStore(tmp_path)
+    saved = store.create("", "view", circuit("Body1"))
+    client = create_mechanism_app(store, build=False).test_client()
+    camera = dict(target=[1, 2, 3], yaw=0, pitch=0, distance=5)
+
+    if isinstance(error, PermissionError):
+        error.winerror = 5
+
+    def fail_replace(source, target):
+        raise error
+
+    monkeypatch.setattr(os, "replace", fail_replace)
+    response = client.put("/api/mechanism/camera", json=dict(path="view", camera=camera))
+    assert response.status_code == status
+    assert store.load("view") == saved
+
+
 def test_invalid_camera_cannot_overwrite_view_or_break_preview(tmp_path):
     store = ProjectStore(tmp_path)
     store.create("", "view", circuit("Body1"))
@@ -239,6 +285,104 @@ def test_contact_uses_rotated_body_geometry_even_when_fixed_is_last(tmp_path):
     y = runner.run(tmp_path / "floor").variables
     assert_allclose(y["ContactForce1_gap"], -.01)
     assert_allclose(y["ContactForce1_fn"], 100)
+
+
+def test_vectors_use_the_full_recording_even_when_playback_is_decimated(tmp_path):
+    data = circuit("Body1", "WorldForce1", "WorldTorque1", "RInterface1", wires=[
+        ("Body1.frame_a", "WorldForce1.frame_b"), ("Body1.frame_a", "WorldTorque1.frame_b"),
+        ("Body1.frame_a", "RInterface1.frame_b"),
+    ])
+    data["blocks"][1]["controller"] = {"write": ["fx"]}
+    data["blocks"][2]["parameters"]["tz"] = -10
+    store = ProjectStore(tmp_path)
+    store.create("", "loads", data)
+    client = create_mechanism_app(store, build=False).test_client()
+    scene = "/api/mechanism?path=loads&preview=1"
+    preview = client.get(scene).json
+    assert preview["vectors"]["reference"]["torque"] == 10
+    time = np.arange(90_001, dtype=float)
+    # Deliberately bias the 30,000 playback samples. Include an idle period.
+    indices = np.linspace(0, len(time) - 1, 30_000, dtype=int)
+    force = np.full_like(time, -3)
+    force[indices] = 1000
+    force[1::6] = 0
+    torque = np.full_like(time, -2)
+    torque[indices] = 4
+    file = tmp_path / "loads/result.npz"
+    np.savez(file, time=time, WorldForce1_fx=force, RInterface1_tau=torque)
+    revision = client.get(scene).json["revision"]
+    url = f"/api/mechanism/vectors?path=loads&revision={revision}"
+    response = client.get(url, headers={"Accept-Encoding": "gzip"})
+    assert response.content_encoding == "gzip"
+    tracks = json.loads(gzip.decompress(response.data))
+    assert tracks["reference"] == {"force": 3, "torque": 7}
+    axis, = tracks["interfaces"]
+    assert axis["kind"] == "torque" and axis["name"] == "RInterface1"
+    assert axis["axis"] == [0, 0, 1]
+    assert_allclose(axis["values"], torque[indices])
+    file.unlink()
+    assert client.get(url).status_code == 409
+
+
+def test_contact_vector_endpoint_keeps_only_touching_rows_and_supports_pose_only_results(tmp_path):
+    data = circuit("Body1", "Fixed1", "ContactForce1", wires=[
+        ("Body1.frame_a", "ContactForce1.frame_a"), ("Fixed1.frame_b", "ContactForce1.frame_b"),
+    ])
+    data["blocks"][0]["parameters"].update(shape=2, r_CM_x=.25)
+    store = ProjectStore(tmp_path)
+    store.create("", "ball", data)
+    client = create_mechanism_app(store, build=False).test_client()
+    positions = dict(Body1_x=[0., 0.], Body1_y=[0., 0.], Body1_z=[.1, -.01],
+                     Body1_qw=[1., 1.], Body1_qx=[0., 0.], Body1_qy=[0., 0.], Body1_qz=[0., 0.])
+
+    def tracks(**signals):
+        np.savez(tmp_path / "ball/result.npz", time=[0., .1], **positions, **signals)
+        scene = client.get("/api/mechanism?path=ball&preview=1").json
+        return client.get("/api/mechanism/vectors", query_string={
+            "path": "ball", "revision": scene["revision"],
+        }).json
+
+    assert tracks()["contacts"] == []
+    result = tracks(ContactForce1_fx=[0., 0.], ContactForce1_fy=[0., 0.], ContactForce1_fz=[0., 100.])
+    body, = result["contacts"]
+    assert body["body"] == "Body1" and body["center"] == [.25, .5, .5]
+    assert list(body["samples"]) == ["1"]
+    assert_allclose(body["samples"]["1"], [.5, .5, .005, 0, 0, 100, 0, -25, 0], atol=1e-12)
+    assert result["reference"] == {"force": 100, "torque": 25}
+
+
+def test_vector_chunks_match_full_json_and_expire_on_new_result(tmp_path, monkeypatch):
+    from src.python_modelica import mechanism
+
+    data = circuit("Body1", "RInterface1", wires=[("Body1.frame_a", "RInterface1.frame_b")])
+    ProjectStore(tmp_path).create("", "loads", data)
+    client = create_mechanism_app(tmp_path, build=False).test_client()
+    file = tmp_path / "loads/result.npz"
+    time = np.linspace(0., 2., 40_001)
+    np.savez(file, time=time, RInterface1_tau=np.sin(time))
+    revision = client.get("/api/mechanism?path=loads&preview=1").json["revision"]
+    url = f"/api/mechanism/vectors?path=loads&revision={revision}"
+    whole = client.get(url).data
+    assert len(whole) > 512 * 1024
+
+    def unexpected_rebuild(*args):
+        pytest.fail("A chunk request recomputed the same loads")
+
+    monkeypatch.setattr(mechanism, "_vector_tracks", unexpected_rebuild)
+    received = bytearray()
+    while len(received) < len(whole):
+        response = client.get(f"{url}&offset={len(received)}", headers={"Accept-Encoding": "gzip"})
+        assert response.status_code == 200
+        assert int(response.headers["X-Vector-Bytes"]) == len(whole)
+        size = int(response.headers["X-Chunk-Bytes"])
+        chunk = gzip.decompress(response.data)
+        assert len(chunk) == min(size, len(whole) - len(received))
+        received.extend(chunk)
+    assert received == whole
+    for offset, status in [(-1, 400), ("bad", 400), (len(whole), 416)]:
+        assert client.get(f"{url}&offset={offset}").status_code == status
+    np.savez(file, time=time[:2], RInterface1_tau=[1., -1.])
+    assert client.get(f"{url}&offset={size}").status_code == 409
 
 
 def test_contact_preview_skips_unwired_pins_and_repeated_bodies(tmp_path):
@@ -521,6 +665,40 @@ def test_frame_validation():
         validate_diagram(data)
     body["initial"]["qz"] = 1
     assert validate_diagram(data) == data
+
+
+def test_save_and_rerun_with_identical_file_timestamps(tmp_path, monkeypatch):
+    store = ProjectStore(tmp_path)
+    saved = store.create("", "motion", circuit("Body1"))
+    folder = tmp_path / "motion"
+    client = create_mechanism_app(store, build=False).test_client()
+    url = "/api/mechanism?path=motion"
+
+    # Force the same filesystem clock tick for both results and the intervening save.
+    stamp = (folder / "diagram.json").stat().st_mtime_ns
+    stage_file = projects._stage_file
+    save_archive = np.savez_compressed
+
+    def stage(path, *args):
+        stage_file(path, *args)
+        if path.name == "diagram.json":
+            os.utime(path, ns=(stamp, stamp))
+
+    def archive(path, **arrays):
+        save_archive(path, **arrays)
+        os.utime(path, ns=(stamp, stamp))
+
+    monkeypatch.setattr(projects, "_stage_file", stage)
+    monkeypatch.setattr(np, "savez_compressed", archive)
+    runner.run(folder)
+    assert client.get(url).json["time"]
+    saved["diagram"]["blocks"][0]["parameters"]["lengthX"] = 3
+    store.save(**saved)
+    preview = client.get(url).json
+    assert preview["stale"] and not preview["time"] and not preview["frames"]
+    assert preview["bodies"][0]["size"][0] == 3
+    runner.run(folder)
+    assert client.get(url).json["time"]
 
 
 @pytest.mark.parametrize("shape, name", [(1, "cylinder"), (2, "sphere")])

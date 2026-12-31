@@ -3,6 +3,8 @@
 import json
 from runpy import run_path
 
+import pytest
+
 from tests.browser.editor.helpers import open_diagram, screen
 from tests.browser.helpers import expect, file_command
 from tests.support.circuits import circuit
@@ -12,6 +14,61 @@ def drag_to_wire(page, block, pin, x, y):
     page.locator(f'#drawing [data-id="{block}"] [data-pin="{pin}"]').hover()
     page.mouse.down()
     page.mouse.move(*screen(page, x, y), steps=5)
+
+
+@pytest.mark.parametrize("horizontal", [True, False])
+def test_off_grid_tap_is_straight_in_preview_and_saved_on_both_wires(page, server, horizontal):
+    data = circuit("R1", "R2", "R3", wires=[("R1.n", "R2.p")])
+    if horizontal:
+        for block in data["blocks"][:2]:
+            block["rotation"] = 270
+        positions = [(0, 240), (0, -240), (200, 35)]
+        cursor, tap, lead = (0, 37), {"x": 0, "y": 35}, "140,-35 0,-35"
+    else:
+        data["blocks"][2]["rotation"] = 270
+        positions = [(-240, 0), (240, 0), (35, -200)]
+        cursor, tap, lead = (33, 0), {"x": 35, "y": 0}, "35,140 35,0"
+    open_diagram(page, data, positions)
+    drag_to_wire(page, "R3", "p", *cursor)
+    expect(page.locator("#drawing .draft")).to_have_attribute("points", lead)
+    page.mouse.up()
+    expect(page.locator("#drawing .wire")).to_have_count(2)
+    assert page.locator("#drawing .wire .hit").last.get_attribute("points").startswith(lead + " ")
+    page.keyboard.press("Control+s")
+    folder = "straight-horizontal" if horizontal else "straight-vertical"
+    page.fill("#dirname", folder)
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    saved = json.loads((server[0] / folder / "diagram.json").read_bytes())
+    assert [wire["points"] for wire in saved["connections"]] == [[tap], [tap]]
+
+
+@pytest.mark.parametrize("snapped_y", [30, 40])
+def test_saved_branch_aligns_with_subsystem_pin_between_grid_lines(page, snapped_y):
+    data = circuit("R1", "R2", wires=[("R1.n", "R2.p"), ("Arm.Port1", "R1.n")])
+    for block in data["blocks"]:
+        block["rotation"] = 270
+    port = dict(id="Port1", name="Port1", type="Port", parameters={}, domain="electrical", x=0, y=0, rotation=180)
+    data["blocks"].append(dict(id="Arm", name="Arm", type="Subsystem", parameters={}, rotation=0,
+                               width=180, height=120, diagram=dict(version=1, blocks=[port], connections=[])))
+    data["connections"][0]["points"] = [{"x": 0, "y": 40}, {"x": 0, "y": 30}]
+    data["connections"][1]["points"] = [{"x": 0, "y": snapped_y}]
+    open_diagram(page, data, [(0, 240), (0, -240), (250, 35)])
+    branch = page.locator('#drawing [data-id="wire1"] .hit')
+    assert branch.get_attribute("points").startswith("140,-35 0,-35 ")
+    expect(page.locator("#drawing .junction")).to_have_attribute("cy", "-35")
+
+
+def test_off_grid_tap_respects_a_manual_bend(page):
+    data = circuit("R1", "R2", "R3", wires=[("R1.n", "R2.p")])
+    for block in data["blocks"][:2]:
+        block["rotation"] = 270
+    open_diagram(page, data, [(0, 240), (0, -240), (200, 35)])
+    page.click('#drawing [data-id="R3"] [data-pin="p"]')
+    page.mouse.click(*screen(page, 80, 41))
+    page.mouse.click(*screen(page, 0, 41))
+    expect(page.locator("#drawing .junction")).to_have_attribute("cy", "-40")
+    assert "80,-40" in page.locator("#drawing .wire .hit").last.get_attribute("points").split()
 
 
 def test_ground_branch_undo_reject_same_node_and_reload(page, server):

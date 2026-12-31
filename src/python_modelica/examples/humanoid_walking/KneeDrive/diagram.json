@@ -1,0 +1,31 @@
+{
+  "version": 1,
+  "blocks": [
+    {"id": "LeftLeg_Knee_Axis", "name": "Axis", "type": "RotationalMultibodyInterface", "x": 370, "y": 0, "rotation": 0, "parameters": {"nx": 0, "ny": 1, "nz": 0, "timeConstant": 0, "delaySteps": 1}, "initial": {"phi": 0.7063451127635254, "w": 0}, "controller": {"read": ["phi", "w"]}},
+    {"id": "LeftLeg_Knee_Base", "name": "Base", "type": "Port", "x": 400, "y": -240, "rotation": 270, "parameters": {}, "domain": "multibody"},
+    {"id": "LeftLeg_Knee_Link", "name": "Link", "type": "Port", "x": 400, "y": 240, "rotation": 90, "parameters": {}, "domain": "multibody"},
+    {"id": "LeftLeg_Knee_Motor", "name": "Motor", "type": "DCMotor", "x": -80, "y": 0, "rotation": 0, "parameters": {"R": 0.25, "L": 0.00025, "k": 2.6666666666666665, "J": 0.08, "timeConstant": 0, "delaySteps": 0}, "initial": {"phi": 0.7063451127635254, "w": 0}, "controller": {"read": ["k", "R"]}},
+    {"id": "LeftLeg_Knee_Drive", "name": "Drive", "type": "ConstantVoltage", "x": -360, "y": 0, "rotation": 270, "parameters": {"V": 0}, "controller": {"write": ["V"]}},
+    {"id": "LeftLeg_Knee_Ground", "name": "Ground", "type": "Ground", "x": -230, "y": -220, "rotation": 0, "parameters": {}},
+    {"id": "LeftLeg_Knee_Housing", "name": "Housing", "type": "RotationalReference", "x": 140, "y": -220, "rotation": 0, "parameters": {}},
+    {"id": "LeftLeg_Knee_Rack", "name": "Rack", "type": "RackAndPinion", "x": 140, "y": 240, "rotation": 90, "parameters": {"parameterization": 0, "radius": 0.02, "teeth": 20, "pitch": 0.005, "reverse": 0, "losses": 0, "efficiency": 0.8, "temperature": 300, "temperatureTable": [280, 300, 320], "efficiencyTable": [0.95, 0.9, 0.85], "powerThreshold": 0.001, "muP": 0, "muR": 0, "interpolation": 0, "extrapolation": 0}},
+    {"id": "LeftLeg_Knee_Spring", "name": "Spring", "type": "TranslationalSpring", "x": -110, "y": 360, "rotation": 180, "parameters": {"k": 7500, "s0": 0}},
+    {"id": "LeftLeg_Knee_Damper", "name": "Damper", "type": "TranslationalDamper", "x": -110, "y": 530, "rotation": 180, "parameters": {"d": 750}},
+    {"id": "LeftLeg_Knee_Anchor", "name": "Anchor", "type": "TranslationalReference", "x": -360, "y": 360, "rotation": 270, "parameters": {}}
+  ],
+  "connections": [
+    {"id": "LeftLeg_Knee_wire1", "from": {"block": "LeftLeg_Knee_Base", "pin": "p"}, "to": {"block": "LeftLeg_Knee_Axis", "pin": "frame_a"}},
+    {"id": "LeftLeg_Knee_wire2", "from": {"block": "LeftLeg_Knee_Axis", "pin": "frame_b"}, "to": {"block": "LeftLeg_Knee_Link", "pin": "p"}},
+    {"id": "LeftLeg_Knee_wire3", "from": {"block": "LeftLeg_Knee_Drive", "pin": "p"}, "to": {"block": "LeftLeg_Knee_Motor", "pin": "p"}, "points": [{"x": -360, "y": 120}, {"x": -110, "y": 120}]},
+    {"id": "LeftLeg_Knee_wire4", "from": {"block": "LeftLeg_Knee_Drive", "pin": "n"}, "to": {"block": "LeftLeg_Knee_Motor", "pin": "n"}, "points": [{"x": -360, "y": -120}, {"x": -230, "y": -120}, {"x": -110, "y": -120}]},
+    {"id": "LeftLeg_Knee_wire5", "from": {"block": "LeftLeg_Knee_Drive", "pin": "n"}, "to": {"block": "LeftLeg_Knee_Ground", "pin": "p"}, "points": [{"x": -360, "y": -120}, {"x": -230, "y": -120}]},
+    {"id": "LeftLeg_Knee_wire6", "from": {"block": "LeftLeg_Knee_Motor", "pin": "flange"}, "to": {"block": "LeftLeg_Knee_Axis", "pin": "p"}, "points": [{"x": -50, "y": 120}, {"x": 140, "y": 120}, {"x": 340, "y": 120}]},
+    {"id": "LeftLeg_Knee_wire7", "from": {"block": "LeftLeg_Knee_Motor", "pin": "support"}, "to": {"block": "LeftLeg_Knee_Axis", "pin": "n"}, "points": [{"x": -50, "y": -120}, {"x": 140, "y": -120}, {"x": 340, "y": -120}]},
+    {"id": "LeftLeg_Knee_wire8", "from": {"block": "LeftLeg_Knee_Motor", "pin": "support"}, "to": {"block": "LeftLeg_Knee_Housing", "pin": "p"}, "points": [{"x": -50, "y": -120}, {"x": 140, "y": -120}]},
+    {"id": "LeftLeg_Knee_wire9", "from": {"block": "LeftLeg_Knee_Rack", "pin": "P"}, "to": {"block": "LeftLeg_Knee_Motor", "pin": "flange"}, "points": [{"x": 140, "y": 120}, {"x": -50, "y": 120}]},
+    {"id": "LeftLeg_Knee_wire10", "from": {"block": "LeftLeg_Knee_Rack", "pin": "R"}, "to": {"block": "LeftLeg_Knee_Spring", "pin": "p"}, "points": [{"x": 140, "y": 360}]},
+    {"id": "LeftLeg_Knee_wire11", "from": {"block": "LeftLeg_Knee_Rack", "pin": "R"}, "to": {"block": "LeftLeg_Knee_Damper", "pin": "p"}, "points": [{"x": 140, "y": 360}, {"x": 140, "y": 530}]},
+    {"id": "LeftLeg_Knee_wire12", "from": {"block": "LeftLeg_Knee_Spring", "pin": "n"}, "to": {"block": "LeftLeg_Knee_Damper", "pin": "n"}, "points": [{"x": -240, "y": 360}, {"x": -240, "y": 530}]},
+    {"id": "LeftLeg_Knee_wire13", "from": {"block": "LeftLeg_Knee_Spring", "pin": "n"}, "to": {"block": "LeftLeg_Knee_Anchor", "pin": "p"}, "points": [{"x": -240, "y": 360}]}
+  ]
+}

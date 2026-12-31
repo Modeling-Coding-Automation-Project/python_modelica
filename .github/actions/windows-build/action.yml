@@ -63,14 +63,16 @@ runs:
         if (Get-ChildItem -LiteralPath $desktop -Filter 'python_modelica-debug-*.log') {
           throw 'Unexpected debug log on normal startup'
         }
-        $process = Start-Process -FilePath $exe -ArgumentList '--debug', '--smoke-test' -WorkingDirectory $desktop -PassThru -Wait
+        # Also verify the initial file dialog directory when launched from elsewhere.
+        $process = Start-Process -FilePath $exe -ArgumentList '--debug', '--smoke-test' -WorkingDirectory $env:RUNNER_TEMP -PassThru -Wait
         $logs = @(Get-ChildItem -LiteralPath $desktop -Filter 'python_modelica-debug-*.log')
         if ($process.ExitCode -ne 0 -or $logs.Count -ne 1) {
           Get-Content -LiteralPath (Join-Path $desktop 'python_modelica.log') -ErrorAction SilentlyContinue
           throw "Desktop debug test failed with exit code $($process.ExitCode), $($logs.Count) logs"
         }
         $text = Get-Content -LiteralPath $logs[0].FullName -Raw -Encoding utf8
-        foreach ($marker in 'Reusing runtime', 'faulthandler=True', 'Qt WebEngine', 'run.py started pid=', 'viewer load finished ok=True', 'Python exit=0 (0x00000000)') {
+        foreach ($marker in 'Reusing runtime', 'faulthandler=True', 'Qt WebEngine', "Initial file dialog directory=$desktop", 'editor load finished ok=True',
+                            'Startup window closed after editor shown', 'run.py started pid=', 'viewer load finished ok=True', 'Python exit=0 (0x00000000)') {
           if (-not $text.Contains($marker)) { throw "Missing desktop log entry: $marker" }
         }
 

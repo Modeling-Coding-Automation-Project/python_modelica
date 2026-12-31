@@ -8,6 +8,7 @@ Python Modelica は、ブロック図で物理システムをモデル化し、�
 
 - [Windows アプリの入手と起動](documents/guides/windows.md) — 初回起動時にインターネット接続が必要です。
 - [ブラウザで使うための環境構築と起動](documents/guides/getting-started.md)
+- [Python API でプロジェクトをコンパイル・実行する](documents/reference/python-api.md) — エディターを起動せずに、ターミナルで進捗を確認できます。
 - [ドキュメント一覧](documents/README.md) — 操作方法、作例、仕様、開発手順
 
 ## 参考資料
@@ -15,6 +16,7 @@ Python Modelica は、ブロック図で物理システムをモデル化し、�
 - [FuelLib](https://github.com/NatLabRockies/FuelLib) — 等温液体と熱液体で、ジェット燃料の物性値の一部に使用しています。
 - [CoolProp](https://github.com/CoolProp/CoolProp) — 等温液体、熱液体、二相流体の物性値の一部に使用しています。
 - [OpenStreetMap](https://www.openstreetmap.org/) — 本デモの自動車走行コースは、OpenStreetMapの情報を用いています。
+- [Franka Emika Panda](https://github.com/frankarobotics/franka_description) - 本デモのロボットアームは、Franka Emika Pandaのモデル情報を用いています。
 
 ## サポートと貢献
 

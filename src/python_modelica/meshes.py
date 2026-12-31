@@ -24,6 +24,8 @@ _EXPORTS = {
     "fighter": (Path("Fighter_3D_model/Exports"), {".fbx"}),
     "hybrid_car": (Path("Car_3D_model/Exports"), {".fbx"}),
     "nurburgring": (Path("Nurburgring_3D_model/Exports"), {".glb", ".obj"}),
+    "humanoid_walking": (Path("HumanoidRobot_3D_model/Exports"), {".fbx"}),
+    "pick_and_place": (Path("RobotArm_3D_model/Exports"), {".fbx"}),
     "excavator": (Path("Excavator_3D_model/FBX"), {".fbx"}),
 }
 _MAX_BYTES = 64 * 1024 * 1024

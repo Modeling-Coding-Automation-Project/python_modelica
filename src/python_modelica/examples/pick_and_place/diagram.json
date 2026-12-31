@@ -1,0 +1,382 @@
+{
+  "version": 1,
+  "blocks": [
+    {"id": "Arm", "name": "Arm", "type": "Subsystem", "x": -540, "y": 0, "rotation": 0, "parameters": {}, "width": 180, "height": 120, "diagram": {
+      "version": 1,
+      "blocks": [
+        {"id": "Arm_Mount", "name": "Mount", "type": "Fixed", "x": -620, "y": 140, "rotation": 0, "parameters": {}},
+        {"id": "Arm_Base", "name": "Base", "type": "Body", "x": -340, "y": 340, "rotation": 0, "parameters": {"m": 2.3966, "r_CM_x": -0.0172, "r_CM_y": 0.0004, "r_CM_z": 0.0745, "I_11": 0.009, "I_22": 0.0115, "I_33": 0.0085, "I_21": 0.0, "I_31": 0.002, "I_32": 0.0, "shape": 3, "contactShape": 0, "lengthX": 0.24750001728534698, "lengthY": 0.18000000715255737, "lengthZ": 0.1445000022649765, "red": 40, "green": 55, "blue": 73}, "mesh": "./RobotArm_3D_model/Exports/link0.fbx"},
+        {"id": "Arm_Joint1", "name": "Joint1", "type": "Subsystem", "x": -280, "y": 140, "rotation": 0, "parameters": {}, "width": 180, "height": 120, "diagram": {
+          "version": 1,
+          "blocks": [
+            {"id": "Arm_Joint1_Base", "name": "Base", "type": "Port", "x": -650, "y": -360, "rotation": 180, "parameters": {}, "domain": "multibody"},
+            {"id": "Arm_Joint1_Offset", "name": "Offset", "type": "FixedTranslation", "x": -360, "y": -360, "rotation": 0, "parameters": {"offset_x": 0, "offset_y": 0, "offset_z": 0.333}},
+            {"id": "Arm_Joint1_Axis", "name": "Axis", "type": "RotationalMultibodyInterface", "x": 170, "y": 0, "rotation": 0, "parameters": {"nx": 0, "ny": 0, "nz": 1, "timeConstant": 0, "delaySteps": 0}, "initial": {"phi": -0.42902941004504497, "w": 0}, "controller": {"read": ["phi", "w"]}},
+            {"id": "Arm_Joint1_Drive", "name": "Drive", "type": "TorqueSource", "x": -340, "y": 0, "rotation": 270, "parameters": {"tau0": 0}, "controller": {"write": ["tau0"]}},
+            {"id": "Arm_Joint1_Rotor", "name": "Rotor", "type": "Inertia", "x": -100, "y": 130, "rotation": 0, "parameters": {"J": 0.605721456}, "initial": {"phi": -0.42902941004504497, "w": 0}},
+            {"id": "Arm_Joint1_Housing", "name": "Housing", "type": "RotationalReference", "x": -100, "y": -240, "rotation": 0, "parameters": {}},
+            {"id": "Arm_Joint1_Link", "name": "Link", "type": "Body", "x": 480, "y": 170, "rotation": 0, "parameters": {"m": 4.970684, "r_CM_x": 0.003875, "r_CM_y": 0.002081, "r_CM_z": 0.0, "I_11": 0.70337, "I_22": 0.70661, "I_33": 0.009117, "I_21": -0.000139, "I_31": 0.006772, "I_32": 0.019169, "shape": 3, "contactShape": 0, "lengthX": 0.11000001803040504, "lengthY": 0.19158000499010086, "lengthZ": 0.24500001594424248, "red": 216, "green": 227, "blue": 238}, "mesh": "./RobotArm_3D_model/Exports/link1.fbx", "controller": {"read": ["x", "y", "q", "m", "r_CM_x", "r_CM_y", "r_CM_z"]}},
+            {"id": "Arm_Joint1_Tip", "name": "Tip", "type": "Port", "x": 650, "y": 330, "rotation": 0, "parameters": {}, "domain": "multibody"}
+          ],
+          "connections": [
+            {"id": "Arm_Joint1_wire1", "from": {"block": "Arm_Joint1_Base", "pin": "p"}, "to": {"block": "Arm_Joint1_Offset", "pin": "frame_a"}},
+            {"id": "Arm_Joint1_wire2", "from": {"block": "Arm_Joint1_Drive", "pin": "p"}, "to": {"block": "Arm_Joint1_Rotor", "pin": "p"}, "points": [{"x": -340, "y": 130}]},
+            {"id": "Arm_Joint1_wire3", "from": {"block": "Arm_Joint1_Rotor", "pin": "n"}, "to": {"block": "Arm_Joint1_Axis", "pin": "p"}, "points": [{"x": 140, "y": 130}]},
+            {"id": "Arm_Joint1_wire4", "from": {"block": "Arm_Joint1_Drive", "pin": "n"}, "to": {"block": "Arm_Joint1_Axis", "pin": "n"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}, {"x": 140, "y": -130}]},
+            {"id": "Arm_Joint1_wire5", "from": {"block": "Arm_Joint1_Drive", "pin": "n"}, "to": {"block": "Arm_Joint1_Housing", "pin": "p"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}]},
+            {"id": "Arm_Joint1_wire6", "from": {"block": "Arm_Joint1_Offset", "pin": "frame_b"}, "to": {"block": "Arm_Joint1_Axis", "pin": "frame_a"}, "points": [{"x": 200, "y": -360}]},
+            {"id": "Arm_Joint1_wire7", "from": {"block": "Arm_Joint1_Axis", "pin": "frame_b"}, "to": {"block": "Arm_Joint1_Link", "pin": "frame_a"}, "points": [{"x": 200, "y": 170}]},
+            {"id": "Arm_Joint1_wire8", "from": {"block": "Arm_Joint1_Axis", "pin": "frame_b"}, "to": {"block": "Arm_Joint1_Tip", "pin": "p"}, "points": [{"x": 200, "y": 170}, {"x": 200, "y": 330}]}
+          ]
+        }},
+        {"id": "Arm_Joint2", "name": "Joint2", "type": "Subsystem", "x": 40, "y": 140, "rotation": 0, "parameters": {}, "width": 180, "height": 120, "diagram": {
+          "version": 1,
+          "blocks": [
+            {"id": "Arm_Joint2_Base", "name": "Base", "type": "Port", "x": -650, "y": -360, "rotation": 180, "parameters": {}, "domain": "multibody"},
+            {"id": "Arm_Joint2_Twist", "name": "Twist", "type": "FixedRotation", "x": -100, "y": -360, "rotation": 0, "parameters": {"nx": 1, "ny": 0, "nz": 0, "angle": -1.5707963267948966}},
+            {"id": "Arm_Joint2_Axis", "name": "Axis", "type": "RotationalMultibodyInterface", "x": 170, "y": 0, "rotation": 0, "parameters": {"nx": 0, "ny": 0, "nz": 1, "timeConstant": 0, "delaySteps": 0}, "initial": {"phi": 0.08909837015581606, "w": 0}, "controller": {"read": ["phi", "w"]}},
+            {"id": "Arm_Joint2_Drive", "name": "Drive", "type": "TorqueSource", "x": -340, "y": 0, "rotation": 270, "parameters": {"tau0": 0}, "controller": {"write": ["tau0"]}},
+            {"id": "Arm_Joint2_Rotor", "name": "Rotor", "type": "Inertia", "x": -100, "y": 130, "rotation": 0, "parameters": {"J": 0.605721456}, "initial": {"phi": 0.08909837015581606, "w": 0}},
+            {"id": "Arm_Joint2_Housing", "name": "Housing", "type": "RotationalReference", "x": -100, "y": -240, "rotation": 0, "parameters": {}},
+            {"id": "Arm_Joint2_Link", "name": "Link", "type": "Body", "x": 480, "y": 170, "rotation": 0, "parameters": {"m": 0.646926, "r_CM_x": -0.003141, "r_CM_y": -0.02872, "r_CM_z": 0.003495, "I_11": 0.007962, "I_22": 0.02811, "I_33": 0.025995, "I_21": -0.003925, "I_31": 0.010254, "I_32": 0.000704, "shape": 3, "contactShape": 0, "lengthX": 0.10978595912456512, "lengthY": 0.25200001522898674, "lengthZ": 0.1631000004708767, "red": 216, "green": 227, "blue": 238}, "mesh": "./RobotArm_3D_model/Exports/link2.fbx", "controller": {"read": ["x", "y", "q", "m", "r_CM_x", "r_CM_y", "r_CM_z"]}},
+            {"id": "Arm_Joint2_Tip", "name": "Tip", "type": "Port", "x": 650, "y": 330, "rotation": 0, "parameters": {}, "domain": "multibody"}
+          ],
+          "connections": [
+            {"id": "Arm_Joint2_wire1", "from": {"block": "Arm_Joint2_Base", "pin": "p"}, "to": {"block": "Arm_Joint2_Twist", "pin": "frame_a"}},
+            {"id": "Arm_Joint2_wire2", "from": {"block": "Arm_Joint2_Drive", "pin": "p"}, "to": {"block": "Arm_Joint2_Rotor", "pin": "p"}, "points": [{"x": -340, "y": 130}]},
+            {"id": "Arm_Joint2_wire3", "from": {"block": "Arm_Joint2_Rotor", "pin": "n"}, "to": {"block": "Arm_Joint2_Axis", "pin": "p"}, "points": [{"x": 140, "y": 130}]},
+            {"id": "Arm_Joint2_wire4", "from": {"block": "Arm_Joint2_Drive", "pin": "n"}, "to": {"block": "Arm_Joint2_Axis", "pin": "n"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}, {"x": 140, "y": -130}]},
+            {"id": "Arm_Joint2_wire5", "from": {"block": "Arm_Joint2_Drive", "pin": "n"}, "to": {"block": "Arm_Joint2_Housing", "pin": "p"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}]},
+            {"id": "Arm_Joint2_wire6", "from": {"block": "Arm_Joint2_Twist", "pin": "frame_b"}, "to": {"block": "Arm_Joint2_Axis", "pin": "frame_a"}, "points": [{"x": 200, "y": -360}]},
+            {"id": "Arm_Joint2_wire7", "from": {"block": "Arm_Joint2_Axis", "pin": "frame_b"}, "to": {"block": "Arm_Joint2_Link", "pin": "frame_a"}, "points": [{"x": 200, "y": 170}]},
+            {"id": "Arm_Joint2_wire8", "from": {"block": "Arm_Joint2_Axis", "pin": "frame_b"}, "to": {"block": "Arm_Joint2_Tip", "pin": "p"}, "points": [{"x": 200, "y": 170}, {"x": 200, "y": 330}]}
+          ]
+        }},
+        {"id": "Arm_Joint3", "name": "Joint3", "type": "Subsystem", "x": 360, "y": 140, "rotation": 0, "parameters": {}, "width": 180, "height": 120, "diagram": {
+          "version": 1,
+          "blocks": [
+            {"id": "Arm_Joint3_Base", "name": "Base", "type": "Port", "x": -650, "y": -360, "rotation": 180, "parameters": {}, "domain": "multibody"},
+            {"id": "Arm_Joint3_Offset", "name": "Offset", "type": "FixedTranslation", "x": -360, "y": -360, "rotation": 0, "parameters": {"offset_x": 0, "offset_y": -0.316, "offset_z": 0}},
+            {"id": "Arm_Joint3_Twist", "name": "Twist", "type": "FixedRotation", "x": -100, "y": -360, "rotation": 0, "parameters": {"nx": 1, "ny": 0, "nz": 0, "angle": 1.5707963267948966}},
+            {"id": "Arm_Joint3_Axis", "name": "Axis", "type": "RotationalMultibodyInterface", "x": 170, "y": 0, "rotation": 0, "parameters": {"nx": 0, "ny": 0, "nz": 1, "timeConstant": 0, "delaySteps": 0}, "initial": {"phi": 0.0, "w": 0}, "controller": {"read": ["phi", "w"]}},
+            {"id": "Arm_Joint3_Drive", "name": "Drive", "type": "TorqueSource", "x": -340, "y": 0, "rotation": 270, "parameters": {"tau0": 0}, "controller": {"write": ["tau0"]}},
+            {"id": "Arm_Joint3_Rotor", "name": "Rotor", "type": "Inertia", "x": -100, "y": 130, "rotation": 0, "parameters": {"J": 0.462474144}, "initial": {"phi": 0.0, "w": 0}},
+            {"id": "Arm_Joint3_Housing", "name": "Housing", "type": "RotationalReference", "x": -100, "y": -240, "rotation": 0, "parameters": {}},
+            {"id": "Arm_Joint3_Link", "name": "Link", "type": "Body", "x": 480, "y": 170, "rotation": 0, "parameters": {"m": 3.228604, "r_CM_x": 0.027518, "r_CM_y": 0.039252, "r_CM_z": -0.066502, "I_11": 0.037242, "I_22": 0.036155, "I_33": 0.01083, "I_21": -0.004761, "I_31": -0.011396, "I_32": -0.012805, "shape": 3, "contactShape": 0, "lengthX": 0.18917462974786758, "lengthY": 0.17708002775907516, "lengthZ": 0.17400000616908073, "red": 216, "green": 227, "blue": 238}, "mesh": "./RobotArm_3D_model/Exports/link3.fbx", "controller": {"read": ["x", "y", "q", "m", "r_CM_x", "r_CM_y", "r_CM_z"]}},
+            {"id": "Arm_Joint3_Tip", "name": "Tip", "type": "Port", "x": 650, "y": 330, "rotation": 0, "parameters": {}, "domain": "multibody"}
+          ],
+          "connections": [
+            {"id": "Arm_Joint3_wire1", "from": {"block": "Arm_Joint3_Base", "pin": "p"}, "to": {"block": "Arm_Joint3_Offset", "pin": "frame_a"}},
+            {"id": "Arm_Joint3_wire2", "from": {"block": "Arm_Joint3_Offset", "pin": "frame_b"}, "to": {"block": "Arm_Joint3_Twist", "pin": "frame_a"}},
+            {"id": "Arm_Joint3_wire3", "from": {"block": "Arm_Joint3_Drive", "pin": "p"}, "to": {"block": "Arm_Joint3_Rotor", "pin": "p"}, "points": [{"x": -340, "y": 130}]},
+            {"id": "Arm_Joint3_wire4", "from": {"block": "Arm_Joint3_Rotor", "pin": "n"}, "to": {"block": "Arm_Joint3_Axis", "pin": "p"}, "points": [{"x": 140, "y": 130}]},
+            {"id": "Arm_Joint3_wire5", "from": {"block": "Arm_Joint3_Drive", "pin": "n"}, "to": {"block": "Arm_Joint3_Axis", "pin": "n"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}, {"x": 140, "y": -130}]},
+            {"id": "Arm_Joint3_wire6", "from": {"block": "Arm_Joint3_Drive", "pin": "n"}, "to": {"block": "Arm_Joint3_Housing", "pin": "p"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}]},
+            {"id": "Arm_Joint3_wire7", "from": {"block": "Arm_Joint3_Twist", "pin": "frame_b"}, "to": {"block": "Arm_Joint3_Axis", "pin": "frame_a"}, "points": [{"x": 200, "y": -360}]},
+            {"id": "Arm_Joint3_wire8", "from": {"block": "Arm_Joint3_Axis", "pin": "frame_b"}, "to": {"block": "Arm_Joint3_Link", "pin": "frame_a"}, "points": [{"x": 200, "y": 170}]},
+            {"id": "Arm_Joint3_wire9", "from": {"block": "Arm_Joint3_Axis", "pin": "frame_b"}, "to": {"block": "Arm_Joint3_Tip", "pin": "p"}, "points": [{"x": 200, "y": 170}, {"x": 200, "y": 330}]}
+          ]
+        }},
+        {"id": "Arm_Joint4", "name": "Joint4", "type": "Subsystem", "x": 680, "y": 140, "rotation": 0, "parameters": {}, "width": 180, "height": 120, "diagram": {
+          "version": 1,
+          "blocks": [
+            {"id": "Arm_Joint4_Base", "name": "Base", "type": "Port", "x": -650, "y": -360, "rotation": 180, "parameters": {}, "domain": "multibody"},
+            {"id": "Arm_Joint4_Offset", "name": "Offset", "type": "FixedTranslation", "x": -360, "y": -360, "rotation": 0, "parameters": {"offset_x": 0.0825, "offset_y": 0, "offset_z": 0}},
+            {"id": "Arm_Joint4_Twist", "name": "Twist", "type": "FixedRotation", "x": -100, "y": -360, "rotation": 0, "parameters": {"nx": 1, "ny": 0, "nz": 0, "angle": 1.5707963267948966}},
+            {"id": "Arm_Joint4_Axis", "name": "Axis", "type": "RotationalMultibodyInterface", "x": 170, "y": 0, "rotation": 0, "parameters": {"nx": 0, "ny": 0, "nz": 1, "timeConstant": 0, "delaySteps": 0}, "initial": {"phi": -2.3181724415091454, "w": 0}, "controller": {"read": ["phi", "w"]}},
+            {"id": "Arm_Joint4_Drive", "name": "Drive", "type": "TorqueSource", "x": -340, "y": 0, "rotation": 270, "parameters": {"tau0": 0}, "controller": {"write": ["tau0"]}},
+            {"id": "Arm_Joint4_Rotor", "name": "Rotor", "type": "Inertia", "x": -100, "y": 130, "rotation": 0, "parameters": {"J": 0.462474144}, "initial": {"phi": -2.3181724415091454, "w": 0}},
+            {"id": "Arm_Joint4_Housing", "name": "Housing", "type": "RotationalReference", "x": -100, "y": -240, "rotation": 0, "parameters": {}},
+            {"id": "Arm_Joint4_Link", "name": "Link", "type": "Body", "x": 480, "y": 170, "rotation": 0, "parameters": {"m": 3.587895, "r_CM_x": -0.05317, "r_CM_y": 0.104419, "r_CM_z": 0.027454, "I_11": 0.025853, "I_22": 0.019552, "I_33": 0.028323, "I_21": 0.007796, "I_31": -0.001332, "I_32": 0.008641, "shape": 3, "contactShape": 0, "lengthX": 0.18275002762675285, "lengthY": 0.1835000030696392, "lengthZ": 0.15609999746084213, "red": 216, "green": 227, "blue": 238}, "mesh": "./RobotArm_3D_model/Exports/link4.fbx", "controller": {"read": ["x", "y", "q", "m", "r_CM_x", "r_CM_y", "r_CM_z"]}},
+            {"id": "Arm_Joint4_Tip", "name": "Tip", "type": "Port", "x": 650, "y": 330, "rotation": 0, "parameters": {}, "domain": "multibody"}
+          ],
+          "connections": [
+            {"id": "Arm_Joint4_wire1", "from": {"block": "Arm_Joint4_Base", "pin": "p"}, "to": {"block": "Arm_Joint4_Offset", "pin": "frame_a"}},
+            {"id": "Arm_Joint4_wire2", "from": {"block": "Arm_Joint4_Offset", "pin": "frame_b"}, "to": {"block": "Arm_Joint4_Twist", "pin": "frame_a"}},
+            {"id": "Arm_Joint4_wire3", "from": {"block": "Arm_Joint4_Drive", "pin": "p"}, "to": {"block": "Arm_Joint4_Rotor", "pin": "p"}, "points": [{"x": -340, "y": 130}]},
+            {"id": "Arm_Joint4_wire4", "from": {"block": "Arm_Joint4_Rotor", "pin": "n"}, "to": {"block": "Arm_Joint4_Axis", "pin": "p"}, "points": [{"x": 140, "y": 130}]},
+            {"id": "Arm_Joint4_wire5", "from": {"block": "Arm_Joint4_Drive", "pin": "n"}, "to": {"block": "Arm_Joint4_Axis", "pin": "n"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}, {"x": 140, "y": -130}]},
+            {"id": "Arm_Joint4_wire6", "from": {"block": "Arm_Joint4_Drive", "pin": "n"}, "to": {"block": "Arm_Joint4_Housing", "pin": "p"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}]},
+            {"id": "Arm_Joint4_wire7", "from": {"block": "Arm_Joint4_Twist", "pin": "frame_b"}, "to": {"block": "Arm_Joint4_Axis", "pin": "frame_a"}, "points": [{"x": 200, "y": -360}]},
+            {"id": "Arm_Joint4_wire8", "from": {"block": "Arm_Joint4_Axis", "pin": "frame_b"}, "to": {"block": "Arm_Joint4_Link", "pin": "frame_a"}, "points": [{"x": 200, "y": 170}]},
+            {"id": "Arm_Joint4_wire9", "from": {"block": "Arm_Joint4_Axis", "pin": "frame_b"}, "to": {"block": "Arm_Joint4_Tip", "pin": "p"}, "points": [{"x": 200, "y": 170}, {"x": 200, "y": 330}]}
+          ]
+        }},
+        {"id": "Arm_Joint5", "name": "Joint5", "type": "Subsystem", "x": 680, "y": -140, "rotation": 180, "parameters": {}, "width": 180, "height": 120, "diagram": {
+          "version": 1,
+          "blocks": [
+            {"id": "Arm_Joint5_Base", "name": "Base", "type": "Port", "x": -650, "y": -360, "rotation": 180, "parameters": {}, "domain": "multibody"},
+            {"id": "Arm_Joint5_Offset", "name": "Offset", "type": "FixedTranslation", "x": -360, "y": -360, "rotation": 0, "parameters": {"offset_x": -0.0825, "offset_y": 0.384, "offset_z": 0}},
+            {"id": "Arm_Joint5_Twist", "name": "Twist", "type": "FixedRotation", "x": -100, "y": -360, "rotation": 0, "parameters": {"nx": 1, "ny": 0, "nz": 0, "angle": -1.5707963267948966}},
+            {"id": "Arm_Joint5_Axis", "name": "Axis", "type": "RotationalMultibodyInterface", "x": 170, "y": 0, "rotation": 0, "parameters": {"nx": 0, "ny": 0, "nz": 1, "timeConstant": 0, "delaySteps": 0}, "initial": {"phi": 0.0, "w": 0}, "controller": {"read": ["phi", "w"]}},
+            {"id": "Arm_Joint5_Drive", "name": "Drive", "type": "TorqueSource", "x": -340, "y": 0, "rotation": 270, "parameters": {"tau0": 0}, "controller": {"write": ["tau0"]}},
+            {"id": "Arm_Joint5_Rotor", "name": "Rotor", "type": "Inertia", "x": -100, "y": 130, "rotation": 0, "parameters": {"J": 0.205544064}, "initial": {"phi": 0.0, "w": 0}},
+            {"id": "Arm_Joint5_Housing", "name": "Housing", "type": "RotationalReference", "x": -100, "y": -240, "rotation": 0, "parameters": {}},
+            {"id": "Arm_Joint5_Link", "name": "Link", "type": "Body", "x": 480, "y": 170, "rotation": 0, "parameters": {"m": 1.225946, "r_CM_x": -0.011953, "r_CM_y": 0.041065, "r_CM_z": -0.038437, "I_11": 0.035549, "I_22": 0.029474, "I_33": 0.008627, "I_21": -0.002117, "I_31": -0.004037, "I_32": 0.000229, "shape": 3, "contactShape": 0, "lengthX": 0.09600000828504562, "lengthY": 0.18018000572919846, "lengthZ": 0.3030000254511833, "red": 40, "green": 55, "blue": 73}, "mesh": "./RobotArm_3D_model/Exports/link5.fbx", "controller": {"read": ["x", "y", "q", "m", "r_CM_x", "r_CM_y", "r_CM_z"]}},
+            {"id": "Arm_Joint5_Tip", "name": "Tip", "type": "Port", "x": 650, "y": 330, "rotation": 0, "parameters": {}, "domain": "multibody"}
+          ],
+          "connections": [
+            {"id": "Arm_Joint5_wire1", "from": {"block": "Arm_Joint5_Base", "pin": "p"}, "to": {"block": "Arm_Joint5_Offset", "pin": "frame_a"}},
+            {"id": "Arm_Joint5_wire2", "from": {"block": "Arm_Joint5_Offset", "pin": "frame_b"}, "to": {"block": "Arm_Joint5_Twist", "pin": "frame_a"}},
+            {"id": "Arm_Joint5_wire3", "from": {"block": "Arm_Joint5_Drive", "pin": "p"}, "to": {"block": "Arm_Joint5_Rotor", "pin": "p"}, "points": [{"x": -340, "y": 130}]},
+            {"id": "Arm_Joint5_wire4", "from": {"block": "Arm_Joint5_Rotor", "pin": "n"}, "to": {"block": "Arm_Joint5_Axis", "pin": "p"}, "points": [{"x": 140, "y": 130}]},
+            {"id": "Arm_Joint5_wire5", "from": {"block": "Arm_Joint5_Drive", "pin": "n"}, "to": {"block": "Arm_Joint5_Axis", "pin": "n"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}, {"x": 140, "y": -130}]},
+            {"id": "Arm_Joint5_wire6", "from": {"block": "Arm_Joint5_Drive", "pin": "n"}, "to": {"block": "Arm_Joint5_Housing", "pin": "p"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}]},
+            {"id": "Arm_Joint5_wire7", "from": {"block": "Arm_Joint5_Twist", "pin": "frame_b"}, "to": {"block": "Arm_Joint5_Axis", "pin": "frame_a"}, "points": [{"x": 200, "y": -360}]},
+            {"id": "Arm_Joint5_wire8", "from": {"block": "Arm_Joint5_Axis", "pin": "frame_b"}, "to": {"block": "Arm_Joint5_Link", "pin": "frame_a"}, "points": [{"x": 200, "y": 170}]},
+            {"id": "Arm_Joint5_wire9", "from": {"block": "Arm_Joint5_Axis", "pin": "frame_b"}, "to": {"block": "Arm_Joint5_Tip", "pin": "p"}, "points": [{"x": 200, "y": 170}, {"x": 200, "y": 330}]}
+          ]
+        }},
+        {"id": "Arm_Joint6", "name": "Joint6", "type": "Subsystem", "x": 360, "y": -140, "rotation": 180, "parameters": {}, "width": 180, "height": 120, "diagram": {
+          "version": 1,
+          "blocks": [
+            {"id": "Arm_Joint6_Base", "name": "Base", "type": "Port", "x": -650, "y": -360, "rotation": 180, "parameters": {}, "domain": "multibody"},
+            {"id": "Arm_Joint6_Twist", "name": "Twist", "type": "FixedRotation", "x": -100, "y": -360, "rotation": 0, "parameters": {"nx": 1, "ny": 0, "nz": 0, "angle": 1.5707963267948966}},
+            {"id": "Arm_Joint6_Axis", "name": "Axis", "type": "RotationalMultibodyInterface", "x": 170, "y": 0, "rotation": 0, "parameters": {"nx": 0, "ny": 0, "nz": 1, "timeConstant": 0, "delaySteps": 0}, "initial": {"phi": 2.4072708116649615, "w": 0}, "controller": {"read": ["phi", "w"]}},
+            {"id": "Arm_Joint6_Drive", "name": "Drive", "type": "TorqueSource", "x": -340, "y": 0, "rotation": 270, "parameters": {"tau0": 0}, "controller": {"write": ["tau0"]}},
+            {"id": "Arm_Joint6_Rotor", "name": "Rotor", "type": "Inertia", "x": -100, "y": 130, "rotation": 0, "parameters": {"J": 0.205544064}, "initial": {"phi": 2.4072708116649615, "w": 0}},
+            {"id": "Arm_Joint6_Housing", "name": "Housing", "type": "RotationalReference", "x": -100, "y": -240, "rotation": 0, "parameters": {}},
+            {"id": "Arm_Joint6_Link", "name": "Link", "type": "Body", "x": 480, "y": 170, "rotation": 0, "parameters": {"m": 1.666555, "r_CM_x": 0.060149, "r_CM_y": -0.014117, "r_CM_z": -0.010517, "I_11": 0.001964, "I_22": 0.004354, "I_33": 0.005433, "I_21": 0.000109, "I_31": -0.001158, "I_32": 0.000341, "shape": 3, "contactShape": 0, "lengthX": 0.17725000903010368, "lengthY": 0.10750000178813934, "lengthZ": 0.12209999933838844, "red": 216, "green": 227, "blue": 238}, "mesh": "./RobotArm_3D_model/Exports/link6.fbx", "controller": {"read": ["x", "y", "q", "m", "r_CM_x", "r_CM_y", "r_CM_z"]}},
+            {"id": "Arm_Joint6_Tip", "name": "Tip", "type": "Port", "x": 650, "y": 330, "rotation": 0, "parameters": {}, "domain": "multibody"}
+          ],
+          "connections": [
+            {"id": "Arm_Joint6_wire1", "from": {"block": "Arm_Joint6_Base", "pin": "p"}, "to": {"block": "Arm_Joint6_Twist", "pin": "frame_a"}},
+            {"id": "Arm_Joint6_wire2", "from": {"block": "Arm_Joint6_Drive", "pin": "p"}, "to": {"block": "Arm_Joint6_Rotor", "pin": "p"}, "points": [{"x": -340, "y": 130}]},
+            {"id": "Arm_Joint6_wire3", "from": {"block": "Arm_Joint6_Rotor", "pin": "n"}, "to": {"block": "Arm_Joint6_Axis", "pin": "p"}, "points": [{"x": 140, "y": 130}]},
+            {"id": "Arm_Joint6_wire4", "from": {"block": "Arm_Joint6_Drive", "pin": "n"}, "to": {"block": "Arm_Joint6_Axis", "pin": "n"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}, {"x": 140, "y": -130}]},
+            {"id": "Arm_Joint6_wire5", "from": {"block": "Arm_Joint6_Drive", "pin": "n"}, "to": {"block": "Arm_Joint6_Housing", "pin": "p"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}]},
+            {"id": "Arm_Joint6_wire6", "from": {"block": "Arm_Joint6_Twist", "pin": "frame_b"}, "to": {"block": "Arm_Joint6_Axis", "pin": "frame_a"}, "points": [{"x": 200, "y": -360}]},
+            {"id": "Arm_Joint6_wire7", "from": {"block": "Arm_Joint6_Axis", "pin": "frame_b"}, "to": {"block": "Arm_Joint6_Link", "pin": "frame_a"}, "points": [{"x": 200, "y": 170}]},
+            {"id": "Arm_Joint6_wire8", "from": {"block": "Arm_Joint6_Axis", "pin": "frame_b"}, "to": {"block": "Arm_Joint6_Tip", "pin": "p"}, "points": [{"x": 200, "y": 170}, {"x": 200, "y": 330}]}
+          ]
+        }},
+        {"id": "Arm_Joint7", "name": "Joint7", "type": "Subsystem", "x": 40, "y": -140, "rotation": 180, "parameters": {}, "width": 180, "height": 120, "diagram": {
+          "version": 1,
+          "blocks": [
+            {"id": "Arm_Joint7_Base", "name": "Base", "type": "Port", "x": -650, "y": -360, "rotation": 180, "parameters": {}, "domain": "multibody"},
+            {"id": "Arm_Joint7_Offset", "name": "Offset", "type": "FixedTranslation", "x": -360, "y": -360, "rotation": 0, "parameters": {"offset_x": 0.088, "offset_y": 0, "offset_z": 0}},
+            {"id": "Arm_Joint7_Twist", "name": "Twist", "type": "FixedRotation", "x": -100, "y": -360, "rotation": 0, "parameters": {"nx": 1, "ny": 0, "nz": 0, "angle": 1.5707963267948966}},
+            {"id": "Arm_Joint7_Axis", "name": "Axis", "type": "RotationalMultibodyInterface", "x": 170, "y": 0, "rotation": 0, "parameters": {"nx": 0, "ny": 0, "nz": 1, "timeConstant": 0, "delaySteps": 0}, "initial": {"phi": 0.3563687533524033, "w": 0}, "controller": {"read": ["phi", "w"]}},
+            {"id": "Arm_Joint7_Drive", "name": "Drive", "type": "TorqueSource", "x": -340, "y": 0, "rotation": 270, "parameters": {"tau0": 0}, "controller": {"write": ["tau0"]}},
+            {"id": "Arm_Joint7_Rotor", "name": "Rotor", "type": "Inertia", "x": -100, "y": 130, "rotation": 0, "parameters": {"J": 0.205544064}, "initial": {"phi": 0.3563687533524033, "w": 0}},
+            {"id": "Arm_Joint7_Housing", "name": "Housing", "type": "RotationalReference", "x": -100, "y": -240, "rotation": 0, "parameters": {}},
+            {"id": "Arm_Joint7_Link", "name": "Link", "type": "Body", "x": 480, "y": 170, "rotation": 0, "parameters": {"m": 0.660522, "r_CM_x": 0.0117111691571, "r_CM_y": -0.0047347999673, "r_CM_z": 0.0571796982296, "I_11": 0.0123537254229, "I_22": 0.00985699787319, "I_33": 0.00473762925109, "I_21": -0.000431734691844, "I_31": -0.00123016997103, "I_32": -0.000727185155765, "shape": 3, "contactShape": 0, "lengthX": 0.08810000866651535, "lengthY": 0.08810000866651535, "lengthZ": 0.03500000387430191, "red": 40, "green": 55, "blue": 73}, "mesh": "./RobotArm_3D_model/Exports/link7.fbx", "controller": {"read": ["x", "y", "q", "m", "r_CM_x", "r_CM_y", "r_CM_z"]}},
+            {"id": "Arm_Joint7_Tip", "name": "Tip", "type": "Port", "x": 650, "y": 330, "rotation": 0, "parameters": {}, "domain": "multibody"}
+          ],
+          "connections": [
+            {"id": "Arm_Joint7_wire1", "from": {"block": "Arm_Joint7_Base", "pin": "p"}, "to": {"block": "Arm_Joint7_Offset", "pin": "frame_a"}},
+            {"id": "Arm_Joint7_wire2", "from": {"block": "Arm_Joint7_Offset", "pin": "frame_b"}, "to": {"block": "Arm_Joint7_Twist", "pin": "frame_a"}},
+            {"id": "Arm_Joint7_wire3", "from": {"block": "Arm_Joint7_Drive", "pin": "p"}, "to": {"block": "Arm_Joint7_Rotor", "pin": "p"}, "points": [{"x": -340, "y": 130}]},
+            {"id": "Arm_Joint7_wire4", "from": {"block": "Arm_Joint7_Rotor", "pin": "n"}, "to": {"block": "Arm_Joint7_Axis", "pin": "p"}, "points": [{"x": 140, "y": 130}]},
+            {"id": "Arm_Joint7_wire5", "from": {"block": "Arm_Joint7_Drive", "pin": "n"}, "to": {"block": "Arm_Joint7_Axis", "pin": "n"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}, {"x": 140, "y": -130}]},
+            {"id": "Arm_Joint7_wire6", "from": {"block": "Arm_Joint7_Drive", "pin": "n"}, "to": {"block": "Arm_Joint7_Housing", "pin": "p"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}]},
+            {"id": "Arm_Joint7_wire7", "from": {"block": "Arm_Joint7_Twist", "pin": "frame_b"}, "to": {"block": "Arm_Joint7_Axis", "pin": "frame_a"}, "points": [{"x": 200, "y": -360}]},
+            {"id": "Arm_Joint7_wire8", "from": {"block": "Arm_Joint7_Axis", "pin": "frame_b"}, "to": {"block": "Arm_Joint7_Link", "pin": "frame_a"}, "points": [{"x": 200, "y": 170}]},
+            {"id": "Arm_Joint7_wire9", "from": {"block": "Arm_Joint7_Axis", "pin": "frame_b"}, "to": {"block": "Arm_Joint7_Tip", "pin": "p"}, "points": [{"x": 200, "y": 170}, {"x": 200, "y": 330}]}
+          ]
+        }},
+        {"id": "Arm_Tip", "name": "Tip", "type": "Port", "x": 930, "y": -360, "rotation": 0, "parameters": {}, "domain": "multibody"}
+      ],
+      "connections": [
+        {"id": "Arm_wire1", "from": {"block": "Arm_Mount", "pin": "frame_b"}, "to": {"block": "Arm_Base", "pin": "frame_a"}, "points": [{"x": -470, "y": 140}, {"x": -470, "y": 340}]},
+        {"id": "Arm_wire2", "from": {"block": "Arm_Mount", "pin": "frame_b"}, "to": {"block": "Arm_Joint1", "pin": "Arm_Joint1_Base"}, "points": [{"x": -470, "y": 140}]},
+        {"id": "Arm_wire3", "from": {"block": "Arm_Joint1", "pin": "Arm_Joint1_Tip"}, "to": {"block": "Arm_Joint2", "pin": "Arm_Joint2_Base"}},
+        {"id": "Arm_wire4", "from": {"block": "Arm_Joint2", "pin": "Arm_Joint2_Tip"}, "to": {"block": "Arm_Joint3", "pin": "Arm_Joint3_Base"}},
+        {"id": "Arm_wire5", "from": {"block": "Arm_Joint3", "pin": "Arm_Joint3_Tip"}, "to": {"block": "Arm_Joint4", "pin": "Arm_Joint4_Base"}},
+        {"id": "Arm_wire6", "from": {"block": "Arm_Joint4", "pin": "Arm_Joint4_Tip"}, "to": {"block": "Arm_Joint5", "pin": "Arm_Joint5_Base"}, "points": [{"x": 880, "y": 140}, {"x": 880, "y": -140}]},
+        {"id": "Arm_wire7", "from": {"block": "Arm_Joint5", "pin": "Arm_Joint5_Tip"}, "to": {"block": "Arm_Joint6", "pin": "Arm_Joint6_Base"}},
+        {"id": "Arm_wire8", "from": {"block": "Arm_Joint6", "pin": "Arm_Joint6_Tip"}, "to": {"block": "Arm_Joint7", "pin": "Arm_Joint7_Base"}},
+        {"id": "Arm_wire9", "from": {"block": "Arm_Joint7", "pin": "Arm_Joint7_Tip"}, "to": {"block": "Arm_Tip", "pin": "p"}, "points": [{"x": -190, "y": -140}, {"x": -190, "y": -360}]}
+      ]
+    }},
+    {"id": "Gripper", "name": "Gripper", "type": "Subsystem", "x": -200, "y": 0, "rotation": 0, "parameters": {}, "width": 180, "height": 120, "diagram": {
+      "version": 1,
+      "blocks": [
+        {"id": "Gripper_WristOffset", "name": "WristOffset", "type": "FixedTranslation", "x": -630, "y": 0, "rotation": 0, "parameters": {"offset_x": 0, "offset_y": 0, "offset_z": 0.107}},
+        {"id": "Gripper_Base", "name": "Base", "type": "Port", "x": -860, "y": 0, "rotation": 180, "parameters": {}, "domain": "multibody"},
+        {"id": "Gripper_Flange", "name": "Flange", "type": "Body", "x": -310, "y": 210, "rotation": 0, "parameters": {"m": 0.075, "r_CM_x": 0.0, "r_CM_y": 0.0, "r_CM_z": -0.0065, "I_11": 3.4367921875e-05, "I_22": 3.4367921875e-05, "I_33": 6.662334375e-05, "I_21": 0.0, "I_31": 0.0, "I_32": 0.0, "shape": 3, "contactShape": 0, "lengthX": 0.08430000394582748, "lengthY": 0.08430000394582748, "lengthZ": 0.013000000268220901, "red": 40, "green": 55, "blue": 73}, "mesh": "./RobotArm_3D_model/Exports/link8.fbx", "controller": {"read": ["x", "y", "q", "m", "r_CM_x", "r_CM_y", "r_CM_z"]}},
+        {"id": "Gripper_WristRotation", "name": "WristRotation", "type": "FixedRotation", "x": -310, "y": 0, "rotation": 0, "parameters": {"nx": 0, "ny": 0, "nz": 1, "angle": -0.7853981633974483}},
+        {"id": "Gripper_Hand", "name": "Hand", "type": "Body", "x": 20, "y": 210, "rotation": 0, "parameters": {"m": 0.6544, "r_CM_x": -3.76e-05, "r_CM_y": 0.0119128, "r_CM_z": 0.020726, "I_11": 0.00186, "I_22": 0.0003, "I_33": 0.00174, "I_21": 0.0, "I_31": 0.0, "I_32": -2e-05, "shape": 3, "contactShape": 0, "lengthX": 0.07380000501871109, "lengthY": 0.18800000846385956, "lengthZ": 0.06175000121584162, "red": 216, "green": 227, "blue": 238}, "mesh": "./RobotArm_3D_model/Exports/hand.fbx", "controller": {"read": ["x", "y", "z", "q", "m", "r_CM_x", "r_CM_y", "r_CM_z"]}},
+        {"id": "Gripper_Guide", "name": "Guide", "type": "FixedTranslation", "x": 20, "y": 0, "rotation": 0, "parameters": {"offset_x": 0, "offset_y": 0, "offset_z": 0.0584}},
+        {"id": "Gripper_Load", "name": "Load", "type": "Port", "x": 1050, "y": 0, "rotation": 0, "parameters": {}, "domain": "multibody"},
+        {"id": "Gripper_Left", "name": "Left", "type": "Subsystem", "x": 590, "y": 200, "rotation": 0, "parameters": {}, "width": 180, "height": 120, "diagram": {
+          "version": 1,
+          "blocks": [
+            {"id": "Gripper_Left_Axis", "name": "Axis", "type": "TranslationalMultibodyInterface", "x": 170, "y": 0, "rotation": 0, "parameters": {"nx": 0, "ny": 1, "nz": 0, "timeConstant": 0, "delaySteps": 0}, "initial": {"s": 0.037, "v": 0}, "controller": {"read": ["s", "v"]}},
+            {"id": "Gripper_Left_Drive", "name": "Drive", "type": "ForceSource", "x": -340, "y": 0, "rotation": 270, "parameters": {"F": 0}, "controller": {"write": ["F"]}},
+            {"id": "Gripper_Left_Carriage", "name": "Carriage", "type": "Mass", "x": -100, "y": 130, "rotation": 0, "parameters": {"m": 0.12}, "initial": {"s": 0.037, "v": 0}},
+            {"id": "Gripper_Left_Housing", "name": "Housing", "type": "TranslationalReference", "x": -100, "y": -240, "rotation": 0, "parameters": {}},
+            {"id": "Gripper_Left_Base", "name": "Base", "type": "Port", "x": -620, "y": -360, "rotation": 180, "parameters": {}, "domain": "multibody"},
+            {"id": "Gripper_Left_Finger", "name": "Finger", "type": "Body", "x": 480, "y": 170, "rotation": 0, "parameters": {"m": 0.0291, "r_CM_x": 0.0, "r_CM_y": 0.015285, "r_CM_z": 0.0219675, "I_11": 8.49e-06, "I_22": 8.53e-06, "I_33": 1.77e-06, "I_21": 0.0, "I_31": 0.0, "I_32": -1.06e-06, "shape": 3, "contactShape": 0, "lengthX": 0.0280000027269125, "lengthY": 0.02650000424900184, "lengthZ": 0.0580000018235296, "red": 40, "green": 55, "blue": 73}, "mesh": "./RobotArm_3D_model/Exports/leftfinger.fbx", "controller": {"read": ["x", "y", "q", "m", "r_CM_x", "r_CM_y", "r_CM_z"]}},
+            {"id": "Gripper_Left_PadOffset", "name": "PadOffset", "type": "FixedTranslation", "x": -100, "y": 320, "rotation": 180, "parameters": {"offset_x": -0.00875, "offset_y": 0, "offset_z": 0.036}},
+            {"id": "Gripper_Left_Pad", "name": "Pad", "type": "Body", "x": -340, "y": 500, "rotation": 0, "parameters": {"m": 0.0001, "r_CM_x": 0.00875, "r_CM_y": 0.0076, "r_CM_z": 0.00925, "I_11": 4.777416666666666e-09, "I_22": 5.404166666666667e-09, "I_33": 4.4774166666666676e-09, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "contactShape": 0, "lengthX": 0.0175, "lengthY": 0.0152, "lengthZ": 0.0185, "red": 27, "green": 47, "blue": 61}},
+            {"id": "Gripper_Left_Contact", "name": "Contact", "type": "ContactForce", "x": 200, "y": 680, "rotation": 0, "parameters": {"k": 2300, "c": 5, "mu": 0.9, "v_small": 0.035}, "controller": {"read": ["fn"]}},
+            {"id": "Gripper_Left_Load", "name": "Load", "type": "Port", "x": 650, "y": 680, "rotation": 0, "parameters": {}, "domain": "multibody"}
+          ],
+          "connections": [
+            {"id": "Gripper_Left_wire1", "from": {"block": "Gripper_Left_Drive", "pin": "p"}, "to": {"block": "Gripper_Left_Carriage", "pin": "p"}, "points": [{"x": -340, "y": 130}]},
+            {"id": "Gripper_Left_wire2", "from": {"block": "Gripper_Left_Carriage", "pin": "n"}, "to": {"block": "Gripper_Left_Axis", "pin": "p"}, "points": [{"x": 140, "y": 130}]},
+            {"id": "Gripper_Left_wire3", "from": {"block": "Gripper_Left_Drive", "pin": "n"}, "to": {"block": "Gripper_Left_Axis", "pin": "n"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}, {"x": 140, "y": -130}]},
+            {"id": "Gripper_Left_wire4", "from": {"block": "Gripper_Left_Drive", "pin": "n"}, "to": {"block": "Gripper_Left_Housing", "pin": "p"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}]},
+            {"id": "Gripper_Left_wire5", "from": {"block": "Gripper_Left_Base", "pin": "p"}, "to": {"block": "Gripper_Left_Axis", "pin": "frame_a"}, "points": [{"x": 200, "y": -360}]},
+            {"id": "Gripper_Left_wire6", "from": {"block": "Gripper_Left_Axis", "pin": "frame_b"}, "to": {"block": "Gripper_Left_Finger", "pin": "frame_a"}, "points": [{"x": 200, "y": 170}]},
+            {"id": "Gripper_Left_wire7", "from": {"block": "Gripper_Left_Axis", "pin": "frame_b"}, "to": {"block": "Gripper_Left_PadOffset", "pin": "frame_a"}, "points": [{"x": 200, "y": 170}, {"x": 200, "y": 320}]},
+            {"id": "Gripper_Left_wire8", "from": {"block": "Gripper_Left_PadOffset", "pin": "frame_b"}, "to": {"block": "Gripper_Left_Pad", "pin": "frame_a"}, "points": [{"x": -510, "y": 320}, {"x": -510, "y": 500}]},
+            {"id": "Gripper_Left_wire9", "from": {"block": "Gripper_Left_PadOffset", "pin": "frame_b"}, "to": {"block": "Gripper_Left_Contact", "pin": "frame_a"}, "points": [{"x": -510, "y": 320}, {"x": -510, "y": 500}, {"x": -510, "y": 680}]},
+            {"id": "Gripper_Left_wire10", "from": {"block": "Gripper_Left_Contact", "pin": "frame_b"}, "to": {"block": "Gripper_Left_Load", "pin": "p"}}
+          ]
+        }},
+        {"id": "Gripper_Right", "name": "Right", "type": "Subsystem", "x": 590, "y": -200, "rotation": 0, "parameters": {}, "width": 180, "height": 120, "diagram": {
+          "version": 1,
+          "blocks": [
+            {"id": "Gripper_Right_Axis", "name": "Axis", "type": "TranslationalMultibodyInterface", "x": 170, "y": 0, "rotation": 0, "parameters": {"nx": 0, "ny": 1, "nz": 0, "timeConstant": 0, "delaySteps": 0}, "initial": {"s": 0.037, "v": 0}, "controller": {"read": ["s", "v"]}},
+            {"id": "Gripper_Right_Drive", "name": "Drive", "type": "ForceSource", "x": -340, "y": 0, "rotation": 270, "parameters": {"F": 0}, "controller": {"write": ["F"]}},
+            {"id": "Gripper_Right_Carriage", "name": "Carriage", "type": "Mass", "x": -100, "y": 130, "rotation": 0, "parameters": {"m": 0.12}, "initial": {"s": 0.037, "v": 0}},
+            {"id": "Gripper_Right_Housing", "name": "Housing", "type": "TranslationalReference", "x": -100, "y": -240, "rotation": 0, "parameters": {}},
+            {"id": "Gripper_Right_Base", "name": "Base", "type": "Port", "x": -620, "y": -360, "rotation": 180, "parameters": {}, "domain": "multibody"},
+            {"id": "Gripper_Right_Finger", "name": "Finger", "type": "Body", "x": 480, "y": 170, "rotation": 0, "parameters": {"m": 0.0291, "r_CM_x": 0.0, "r_CM_y": 0.015285, "r_CM_z": 0.0219675, "I_11": 8.49e-06, "I_22": 8.53e-06, "I_33": 1.77e-06, "I_21": 0.0, "I_31": 0.0, "I_32": -1.06e-06, "shape": 3, "contactShape": 0, "lengthX": 0.0280000027269125, "lengthY": 0.02650000424900184, "lengthZ": 0.0580000018235296, "red": 40, "green": 55, "blue": 73}, "mesh": "./RobotArm_3D_model/Exports/rightfinger.fbx", "controller": {"read": ["x", "y", "q", "m", "r_CM_x", "r_CM_y", "r_CM_z"]}},
+            {"id": "Gripper_Right_PadOffset", "name": "PadOffset", "type": "FixedTranslation", "x": -100, "y": 320, "rotation": 180, "parameters": {"offset_x": -0.00875, "offset_y": 0, "offset_z": 0.036}},
+            {"id": "Gripper_Right_Pad", "name": "Pad", "type": "Body", "x": -340, "y": 500, "rotation": 0, "parameters": {"m": 0.0001, "r_CM_x": 0.00875, "r_CM_y": 0.0076, "r_CM_z": 0.00925, "I_11": 4.777416666666666e-09, "I_22": 5.404166666666667e-09, "I_33": 4.4774166666666676e-09, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "contactShape": 0, "lengthX": 0.0175, "lengthY": 0.0152, "lengthZ": 0.0185, "red": 27, "green": 47, "blue": 61}},
+            {"id": "Gripper_Right_Contact", "name": "Contact", "type": "ContactForce", "x": 200, "y": 680, "rotation": 0, "parameters": {"k": 2300, "c": 5, "mu": 0.9, "v_small": 0.035}, "controller": {"read": ["fn"]}},
+            {"id": "Gripper_Right_Load", "name": "Load", "type": "Port", "x": 650, "y": 680, "rotation": 0, "parameters": {}, "domain": "multibody"}
+          ],
+          "connections": [
+            {"id": "Gripper_Right_wire1", "from": {"block": "Gripper_Right_Drive", "pin": "p"}, "to": {"block": "Gripper_Right_Carriage", "pin": "p"}, "points": [{"x": -340, "y": 130}]},
+            {"id": "Gripper_Right_wire2", "from": {"block": "Gripper_Right_Carriage", "pin": "n"}, "to": {"block": "Gripper_Right_Axis", "pin": "p"}, "points": [{"x": 140, "y": 130}]},
+            {"id": "Gripper_Right_wire3", "from": {"block": "Gripper_Right_Drive", "pin": "n"}, "to": {"block": "Gripper_Right_Axis", "pin": "n"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}, {"x": 140, "y": -130}]},
+            {"id": "Gripper_Right_wire4", "from": {"block": "Gripper_Right_Drive", "pin": "n"}, "to": {"block": "Gripper_Right_Housing", "pin": "p"}, "points": [{"x": -340, "y": -130}, {"x": -100, "y": -130}]},
+            {"id": "Gripper_Right_wire5", "from": {"block": "Gripper_Right_Base", "pin": "p"}, "to": {"block": "Gripper_Right_Axis", "pin": "frame_a"}, "points": [{"x": 200, "y": -360}]},
+            {"id": "Gripper_Right_wire6", "from": {"block": "Gripper_Right_Axis", "pin": "frame_b"}, "to": {"block": "Gripper_Right_Finger", "pin": "frame_a"}, "points": [{"x": 200, "y": 170}]},
+            {"id": "Gripper_Right_wire7", "from": {"block": "Gripper_Right_Axis", "pin": "frame_b"}, "to": {"block": "Gripper_Right_PadOffset", "pin": "frame_a"}, "points": [{"x": 200, "y": 170}, {"x": 200, "y": 320}]},
+            {"id": "Gripper_Right_wire8", "from": {"block": "Gripper_Right_PadOffset", "pin": "frame_b"}, "to": {"block": "Gripper_Right_Pad", "pin": "frame_a"}, "points": [{"x": -510, "y": 320}, {"x": -510, "y": 500}]},
+            {"id": "Gripper_Right_wire9", "from": {"block": "Gripper_Right_PadOffset", "pin": "frame_b"}, "to": {"block": "Gripper_Right_Contact", "pin": "frame_a"}, "points": [{"x": -510, "y": 320}, {"x": -510, "y": 500}, {"x": -510, "y": 680}]},
+            {"id": "Gripper_Right_wire10", "from": {"block": "Gripper_Right_Contact", "pin": "frame_b"}, "to": {"block": "Gripper_Right_Load", "pin": "p"}}
+          ]
+        }},
+        {"id": "Gripper_Mirror", "name": "Mirror", "type": "FixedRotation", "x": 350, "y": -200, "rotation": 0, "parameters": {"nx": 0, "ny": 0, "nz": 1, "angle": 3.141592653589793}}
+      ],
+      "connections": [
+        {"id": "Gripper_wire1", "from": {"block": "Gripper_Base", "pin": "p"}, "to": {"block": "Gripper_WristOffset", "pin": "frame_a"}},
+        {"id": "Gripper_wire2", "from": {"block": "Gripper_WristOffset", "pin": "frame_b"}, "to": {"block": "Gripper_Flange", "pin": "frame_a"}, "points": [{"x": -480, "y": 0}, {"x": -480, "y": 210}]},
+        {"id": "Gripper_wire3", "from": {"block": "Gripper_WristOffset", "pin": "frame_b"}, "to": {"block": "Gripper_WristRotation", "pin": "frame_a"}, "points": [{"x": -480, "y": 0}]},
+        {"id": "Gripper_wire4", "from": {"block": "Gripper_WristRotation", "pin": "frame_b"}, "to": {"block": "Gripper_Hand", "pin": "frame_a"}, "points": [{"x": -150, "y": 0}, {"x": -150, "y": 210}]},
+        {"id": "Gripper_wire5", "from": {"block": "Gripper_WristRotation", "pin": "frame_b"}, "to": {"block": "Gripper_Guide", "pin": "frame_a"}, "points": [{"x": -150, "y": 0}]},
+        {"id": "Gripper_wire6", "from": {"block": "Gripper_Guide", "pin": "frame_b"}, "to": {"block": "Gripper_Left", "pin": "Gripper_Left_Base"}, "points": [{"x": 220, "y": 0}, {"x": 220, "y": 200}]},
+        {"id": "Gripper_wire7", "from": {"block": "Gripper_Left", "pin": "Gripper_Left_Load"}, "to": {"block": "Gripper_Load", "pin": "p"}, "points": [{"x": 830, "y": 200}, {"x": 830, "y": 0}]},
+        {"id": "Gripper_wire8", "from": {"block": "Gripper_Guide", "pin": "frame_b"}, "to": {"block": "Gripper_Mirror", "pin": "frame_a"}, "points": [{"x": 220, "y": 0}, {"x": 220, "y": -200}]},
+        {"id": "Gripper_wire9", "from": {"block": "Gripper_Mirror", "pin": "frame_b"}, "to": {"block": "Gripper_Right", "pin": "Gripper_Right_Base"}},
+        {"id": "Gripper_wire10", "from": {"block": "Gripper_Right", "pin": "Gripper_Right_Load"}, "to": {"block": "Gripper_Load", "pin": "p"}, "points": [{"x": 830, "y": -200}, {"x": 830, "y": 0}]}
+      ]
+    }},
+    {"id": "Workpiece", "name": "Workpiece", "type": "Body", "x": 170, "y": 220, "rotation": 0, "parameters": {"m": 0.15, "r_CM_x": 0.029, "r_CM_y": 0.023, "r_CM_z": 0.035, "I_11": 8.77e-05, "I_22": 0.0001033, "I_33": 6.85e-05, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "contactShape": 0, "lengthX": 0.058, "lengthY": 0.046, "lengthZ": 0.07, "red": 250, "green": 122, "blue": 23}, "initial": {"x": 0.441, "y": -0.238, "z": -2.4516625e-05}, "controller": {"read": ["x", "y", "q", "r_CM_x", "r_CM_y", "r_CM_z"]}},
+    {"id": "Support", "name": "Support", "type": "ContactForce", "x": 280, "y": 0, "rotation": 0, "parameters": {"k": 15000, "c": 30, "mu": 0.55, "v_small": 0.02}, "controller": {"read": ["fn"]}},
+    {"id": "Bench", "name": "Bench", "type": "Subsystem", "x": 600, "y": 0, "rotation": 0, "parameters": {}, "width": 180, "height": 120, "diagram": {
+      "version": 1,
+      "blocks": [
+        {"id": "Bench_Mount", "name": "Mount", "type": "Fixed", "x": -410, "y": 0, "rotation": 0, "parameters": {}},
+        {"id": "Bench_Top", "name": "Top", "type": "Port", "x": -650, "y": 510, "rotation": 180, "parameters": {}, "domain": "multibody"},
+        {"id": "Bench_TableOffset", "name": "TableOffset", "type": "FixedTranslation", "x": 0, "y": 330, "rotation": 0, "parameters": {"offset_x": -0.18, "offset_y": -0.45, "offset_z": -0.06}},
+        {"id": "Bench_Table", "name": "Table", "type": "Body", "x": 320, "y": 330, "rotation": 0, "parameters": {"m": 65, "r_CM_x": 0.455, "r_CM_y": 0.45, "r_CM_z": 0.026, "I_11": 4.402146666666667, "I_22": 4.500188333333334, "I_33": 8.873041666666667, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "contactShape": 0, "lengthX": 0.91, "lengthY": 0.9, "lengthZ": 0.052, "red": 65, "green": 92, "blue": 117}},
+        {"id": "Bench_BaseplateOffset", "name": "BaseplateOffset", "type": "FixedTranslation", "x": 0, "y": 110, "rotation": 0, "parameters": {"offset_x": -0.106, "offset_y": -0.106, "offset_z": -0.008}},
+        {"id": "Bench_Baseplate", "name": "Baseplate", "type": "Body", "x": 320, "y": 110, "rotation": 0, "parameters": {"m": 2, "r_CM_x": 0.106, "r_CM_y": 0.106, "r_CM_z": 0.004, "I_11": 0.007501333333333333, "I_22": 0.007501333333333333, "I_33": 0.014981333333333333, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "contactShape": 0, "lengthX": 0.212, "lengthY": 0.212, "lengthZ": 0.008, "red": 32, "green": 52, "blue": 72}},
+        {"id": "Bench_StartOffset", "name": "StartOffset", "type": "FixedTranslation", "x": 0, "y": -110, "rotation": 0, "parameters": {"offset_x": 0.4035, "offset_y": -0.2815, "offset_z": -0.008}},
+        {"id": "Bench_Start", "name": "Start", "type": "Body", "x": 320, "y": -110, "rotation": 0, "parameters": {"m": 0.3, "r_CM_x": 0.0665, "r_CM_y": 0.0665, "r_CM_z": 0.004, "I_11": 0.0004438250000000001, "I_22": 0.0004438250000000001, "I_33": 0.0008844500000000002, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "contactShape": 0, "lengthX": 0.133, "lengthY": 0.133, "lengthZ": 0.008, "red": 43, "green": 151, "blue": 231}},
+        {"id": "Bench_GoalOffset", "name": "GoalOffset", "type": "FixedTranslation", "x": 0, "y": -330, "rotation": 0, "parameters": {"offset_x": 0.4035, "offset_y": 0.1485, "offset_z": -0.008}},
+        {"id": "Bench_Goal", "name": "Goal", "type": "Body", "x": 320, "y": -330, "rotation": 0, "parameters": {"m": 0.3, "r_CM_x": 0.0665, "r_CM_y": 0.0665, "r_CM_z": 0.004, "I_11": 0.0004438250000000001, "I_22": 0.0004438250000000001, "I_33": 0.0008844500000000002, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "contactShape": 0, "lengthX": 0.133, "lengthY": 0.133, "lengthZ": 0.008, "red": 12, "green": 194, "blue": 160}}
+      ],
+      "connections": [
+        {"id": "Bench_wire1", "from": {"block": "Bench_Top", "pin": "p"}, "to": {"block": "Bench_Mount", "pin": "frame_b"}, "points": [{"x": -240, "y": 510}, {"x": -240, "y": 330}, {"x": -240, "y": 110}, {"x": -240, "y": 0}]},
+        {"id": "Bench_wire2", "from": {"block": "Bench_Mount", "pin": "frame_b"}, "to": {"block": "Bench_TableOffset", "pin": "frame_a"}, "points": [{"x": -240, "y": 0}, {"x": -240, "y": 110}, {"x": -240, "y": 330}]},
+        {"id": "Bench_wire3", "from": {"block": "Bench_TableOffset", "pin": "frame_b"}, "to": {"block": "Bench_Table", "pin": "frame_a"}},
+        {"id": "Bench_wire4", "from": {"block": "Bench_Mount", "pin": "frame_b"}, "to": {"block": "Bench_BaseplateOffset", "pin": "frame_a"}, "points": [{"x": -240, "y": 0}, {"x": -240, "y": 110}]},
+        {"id": "Bench_wire5", "from": {"block": "Bench_BaseplateOffset", "pin": "frame_b"}, "to": {"block": "Bench_Baseplate", "pin": "frame_a"}},
+        {"id": "Bench_wire6", "from": {"block": "Bench_Mount", "pin": "frame_b"}, "to": {"block": "Bench_StartOffset", "pin": "frame_a"}, "points": [{"x": -240, "y": 0}, {"x": -240, "y": -110}]},
+        {"id": "Bench_wire7", "from": {"block": "Bench_StartOffset", "pin": "frame_b"}, "to": {"block": "Bench_Start", "pin": "frame_a"}},
+        {"id": "Bench_wire8", "from": {"block": "Bench_Mount", "pin": "frame_b"}, "to": {"block": "Bench_GoalOffset", "pin": "frame_a"}, "points": [{"x": -240, "y": 0}, {"x": -240, "y": -110}, {"x": -240, "y": -330}]},
+        {"id": "Bench_wire9", "from": {"block": "Bench_GoalOffset", "pin": "frame_b"}, "to": {"block": "Bench_Goal", "pin": "frame_a"}}
+      ]
+    }}
+  ],
+  "connections": [
+    {"id": "wire1", "from": {"block": "Arm", "pin": "Arm_Tip"}, "to": {"block": "Gripper", "pin": "Gripper_Base"}},
+    {"id": "wire2", "from": {"block": "Gripper", "pin": "Gripper_Load"}, "to": {"block": "Workpiece", "pin": "frame_a"}, "points": [{"x": 40, "y": 0}, {"x": 40, "y": 220}]},
+    {"id": "wire3", "from": {"block": "Gripper", "pin": "Gripper_Load"}, "to": {"block": "Support", "pin": "frame_a"}, "points": [{"x": 40, "y": 0}]},
+    {"id": "wire4", "from": {"block": "Support", "pin": "frame_b"}, "to": {"block": "Bench", "pin": "Bench_Top"}}
+  ],
+  "settings": {"time_step": 0.001, "controller_time_step": 0.001, "end_time": 5.2, "solver": "rk4", "gravity": 9.80665, "simulation_mode": "cpp"},
+  "camera": {"target": [0.25, 0, 0.28], "distance": 1.34, "yaw": 2.33, "pitch": -0.31},
+  "controller_code": "from math import atan2, hypot, sin, cos, acos, pi\n\n# Metres, seconds, radians and newtons. Target the midpoint of the finger pads.\nreach, pick_y, place_y = .470, -.215, .215\nhover_z, grasp_z, approach_z = .200, .031, .050\ntool_offset = .0584 + .04525\ngrip_force = 5.\n\ndef angles(x, y, z):\n    # Closed-form inverse kinematics for a vertical tool and parallel jaws.\n    azimuth = atan2(y, x)\n    r, h = hypot(x, y) - .088, z + .107 + tool_offset - .333\n    a, b = hypot(.316, .0825), hypot(.384, .0825)\n    elbow = acos((r*r + h*h - a*a - b*b) / (2*a*b))\n    shoulder = atan2(r, h) - atan2(b*sin(elbow), a + b*cos(elbow)) - atan2(.0825, .316)\n    joint4 = -elbow - atan2(.0825, .316) - atan2(.0825, .384)\n    return azimuth, shoulder, 0., joint4, 0., shoulder-joint4, azimuth+pi/4\n\ndef ramp(t, start, duration):\n    u = min(1., max(0., (t-start)/duration))\n    return u**3 * (10. - 15.*u + 6.*u*u)\n\ndef limit(x, max_abs):\n    return min(max(x, -max_abs), max_abs)\n\narm, grip = components.Arm, components.Gripper\nfingers = (grip.Left, grip.Right)\nif time == 0:\n    self.lift = self.release = None\n    self.last_time = 0.\n\n# Wait for both jaws before lifting and for bench contact before opening.\nif self.lift is None and time >= 1.18 and min(f.Contact.fn for f in fingers) > 3.:\n    self.lift = time\ncarry = time - self.lift if self.lift is not None else 0.\nif self.release is None and carry > 2.40 and components.Support.fn > .6:\n    self.release = time\nrelease = time - self.release if self.release is not None else 0.\n\n# Approach, lift and translate with zero endpoint velocity and acceleration.\ny = pick_y + (place_y - pick_y)*ramp(carry, .75, 1.10)\nz = hover_z - (hover_z - grasp_z)*(ramp(time, 0., .75) - ramp(carry, 0., .72))\n# Slow down over the last few millimetres and stop descent on contact.\ndescent = carry - release\nz -= (hover_z - approach_z)*ramp(descent, 1.9, .80) + .008*ramp(descent, 2.70, .52)\nz += (hover_z - z)*ramp(release, .30, .62)\ntarget = angles(reach, y, z)\n\n# Project each local centre of mass onto the horizontal plane.\ndef projected_com(body):\n    w, x, y, z = body.q\n    a, b, c = body.r_CM_x, body.r_CM_y, body.r_CM_z\n    cx = body.x + (1-2*(y*y+z*z))*a + 2*(x*y-w*z)*b + 2*(x*z+w*y)*c\n    cy = body.y + 2*(x*y+w*z)*a + (1-2*(x*x+z*z))*b + 2*(y*z-w*x)*c\n    return cx, cy\n\njoints = (arm.Joint1, arm.Joint2, arm.Joint3, arm.Joint4, arm.Joint5, arm.Joint6, arm.Joint7)\nkp = (2500, 3200, 2400, 2000, 1200, 1100, 800)\nkd = (130, 150, 110, 90, 40, 40, 30)\ntorque_limit = (87, 87, 87, 87, 12, 12, 12)\ndt = time-self.last_time\n# Sum downstream gravity moments about each measured joint axis.\nmass = mx = my = 0.\nfor body in (grip.Flange, grip.Hand, grip.Left.Finger, grip.Right.Finger):\n    dx, dy = projected_com(body)\n    mx, my, mass = mx+body.m*dx, my+body.m*dy, mass+body.m\nfor i in reversed(range(7)):\n    joint = joints[i]\n    body, axis = joint.Link, joint.Axis\n    dx, dy = projected_com(body)\n    mx, my, mass = mx+body.m*dx, my+body.m*dy, mass+body.m\n    w, qx, qy, qz = body.q\n    ax, ay = 2*(qx*qz+w*qy), 2*(qy*qz-w*qx)\n    gravity = 9.80665 * (ax*(my-mass*body.y) - ay*(mx-mass*body.x))\n    speed = (target[i] - self.last_q[i])/dt if dt > 0. else 0.\n    torque = gravity + kp[i]*(target[i]-axis.phi) + kd[i]*(speed-axis.w)\n    joint.Drive.tau0 = limit(torque, torque_limit[i])\nself.last_time, self.last_q = time, target\n\n# Finger position tracking and normal force feedback, per jaw.\nopening = .037 - .0145*(ramp(time, .82, .24) - ramp(release, .04, .21))\nfor finger in fingers:\n    axis = finger.Axis\n    effort = 2300*(opening-axis.s) - 36*axis.v\n    if time >= 1.06 and self.release is None:\n        force_error = grip_force - finger.Contact.fn\n        effort -= ramp(time, 1.06, .07) * (grip_force + .25*force_error)\n    finger.Drive.F = limit(effort, 12.)\n\nq = grip.Hand.q\ncontroller_log[\"ToolZ\"] = grip.Hand.z + tool_offset*(1 - 2*(q.x*q.x + q.y*q.y))\ncontroller_log[\"TargetY\"] = y\ncontroller_log[\"CenterY\"] = projected_com(components.Workpiece)[1]\ncontroller_log[\"TargetZ\"] = z\ncontroller_log[\"TargetQ1\"] = target[0]\n",
+  "waveforms": {
+    "active": 1,
+    "phasors": false,
+    "sheets": [
+      {
+        "name": "Transfer",
+        "index": 1,
+        "layout": "overlay",
+        "x": "time",
+        "selected": [
+          {"key": "controller_log:TargetY", "traces": [{"key": "controller_log:TargetY", "label": "TargetY", "color": 0, "dash": "dash", "marker": ""}]},
+          {"key": "controller_log:CenterY", "traces": [{"key": "controller_log:CenterY", "label": "CenterY", "color": 1, "dash": "solid", "marker": ""}]}
+        ]
+      },
+      {
+        "name": "Height",
+        "index": 2,
+        "layout": "overlay",
+        "x": "time",
+        "selected": [
+          {"key": "controller_log:TargetZ", "traces": [{"key": "controller_log:TargetZ", "label": "TargetZ", "color": 0, "dash": "dash", "marker": ""}]},
+          {"key": "controller_log:ToolZ", "traces": [{"key": "controller_log:ToolZ", "label": "ToolZ", "color": 1, "dash": "solid", "marker": ""}]},
+          {"key": "Workpiece_z", "traces": [{"key": "Workpiece_z", "label": "Workpiece.z", "color": 2, "dash": "solid", "marker": ""}]}
+        ]
+      },
+      {
+        "name": "Contact",
+        "index": 3,
+        "layout": "overlay",
+        "x": "time",
+        "selected": [
+          {"key": "Gripper.Left.Contact_fn", "traces": [{"key": "Gripper.Left.Contact_fn", "label": "Gripper.Left.Contact.fn", "color": 0, "dash": "solid", "marker": ""}]},
+          {"key": "Gripper.Right.Contact_fn", "traces": [{"key": "Gripper.Right.Contact_fn", "label": "Gripper.Right.Contact.fn", "color": 1, "dash": "dash", "marker": ""}]},
+          {"key": "Support_fn", "traces": [{"key": "Support_fn", "label": "Support.fn", "color": 2, "dash": "solid", "marker": ""}]}
+        ]
+      },
+      {
+        "name": "Opening",
+        "index": 4,
+        "layout": "overlay",
+        "x": "time",
+        "selected": [
+          {"key": "Gripper.Left.Axis_s", "traces": [{"key": "Gripper.Left.Axis_s", "label": "Gripper.Left.Axis.s", "color": 0, "dash": "solid", "marker": ""}]},
+          {"key": "Gripper.Right.Axis_s", "traces": [{"key": "Gripper.Right.Axis_s", "label": "Gripper.Right.Axis.s", "color": 1, "dash": "dash", "marker": ""}]}
+        ]
+      },
+      {
+        "name": "Joint 1",
+        "index": 5,
+        "layout": "overlay",
+        "x": "time",
+        "selected": [
+          {"key": "controller_log:TargetQ1", "traces": [{"key": "controller_log:TargetQ1", "label": "TargetQ1", "color": 0, "dash": "dash", "marker": ""}]},
+          {"key": "Arm.Joint1.Axis_phi", "traces": [{"key": "Arm.Joint1.Axis_phi", "label": "Arm.Joint1.Axis.phi", "color": 1, "dash": "solid", "marker": ""}]}
+        ]
+      },
+      {
+        "name": "Torque",
+        "index": 6,
+        "layout": "stack",
+        "x": "time",
+        "selected": [
+          {"key": "Arm.Joint1.Drive_tau0", "traces": [{"key": "Arm.Joint1.Drive_tau0", "label": "Arm.Joint1.Drive.tau0", "color": 0, "dash": "solid", "marker": ""}]},
+          {"key": "Arm.Joint2.Drive_tau0", "traces": [{"key": "Arm.Joint2.Drive_tau0", "label": "Arm.Joint2.Drive.tau0", "color": 1, "dash": "solid", "marker": ""}]},
+          {"key": "Arm.Joint3.Drive_tau0", "traces": [{"key": "Arm.Joint3.Drive_tau0", "label": "Arm.Joint3.Drive.tau0", "color": 2, "dash": "solid", "marker": ""}]},
+          {"key": "Arm.Joint4.Drive_tau0", "traces": [{"key": "Arm.Joint4.Drive_tau0", "label": "Arm.Joint4.Drive.tau0", "color": 3, "dash": "solid", "marker": ""}]},
+          {"key": "Arm.Joint5.Drive_tau0", "traces": [{"key": "Arm.Joint5.Drive_tau0", "label": "Arm.Joint5.Drive.tau0", "color": 4, "dash": "solid", "marker": ""}]},
+          {"key": "Arm.Joint6.Drive_tau0", "traces": [{"key": "Arm.Joint6.Drive_tau0", "label": "Arm.Joint6.Drive.tau0", "color": 5, "dash": "solid", "marker": ""}]},
+          {"key": "Arm.Joint7.Drive_tau0", "traces": [{"key": "Arm.Joint7.Drive_tau0", "label": "Arm.Joint7.Drive.tau0", "color": 6, "dash": "solid", "marker": ""}]}
+        ]
+      }
+    ]
+  }
+}

@@ -17,6 +17,12 @@ def test_mechanism_icon_buttons_have_localized_tooltips(page, server):
     page.goto(server[3] + "?path=viewer-tools")
     focus = page.locator("#focus-body")
     expect(focus).to_be_enabled()
+    expand = page.locator("#expand-parts")
+    collapse = page.locator("#collapse-parts")
+    expect(expand).to_be_disabled()
+    expect(collapse).to_be_disabled()
+    expect(expand).to_have_accessible_name("すべて展開")
+    expect(collapse).to_have_accessible_name("すべて折りたたむ")
     focus.hover()
     expect(focus).to_have_attribute("title", "選択にフォーカス（F）")
     buttons = page.locator(".toolbar > button, .transport > button")
@@ -30,9 +36,12 @@ def test_mechanism_icon_buttons_have_localized_tooltips(page, server):
     japanese = tooltips()
     assert all(japanese)
     assert "選択したパーツの輪郭をハイライト" in japanese
+    assert "力ベクトルを表示" in japanese and "トルクベクトルを表示" in japanese
     page.click("#lang-toggle")
     page.click('[data-lang="en"]')
     expect(focus).to_have_attribute("title", "Focus selection (F)")
+    expect(expand).to_have_accessible_name("Expand all")
+    expect(collapse).to_have_accessible_name("Collapse all")
     assert all(en and en != ja for en, ja in zip(tooltips(), japanese, strict=True))
 
 
@@ -681,7 +690,7 @@ def markers(page):
     return page.locator("#joint-markers").evaluate("canvas => canvas.toDataURL()")
 
 
-def test_nested_subsystem_checkboxes_control_only_their_descendants(page, server):
+def _nested_parts_diagram():
     def subsystem(name, diagram):
         del diagram["settings"]
         return dict(id=name, name=name, type="Subsystem", parameters={}, diagram=diagram,
@@ -698,7 +707,39 @@ def test_nested_subsystem_checkboxes_control_only_their_descendants(page, server
     data = circuit()
     data["settings"].update(time_step=.01, end_time=.1, gravity=0)
     data["blocks"] = [subsystem("Arm", arm), subsystem("Arm2", other)]
-    ProjectStore(server[0]).create("", "parts-tree", data)
+    return data
+
+
+def test_parts_tree_buttons_preserve_selection_and_leave_two_poses_in_view(page, server):
+    page.set_viewport_size({"width": 1600, "height": 1000})
+    ProjectStore(server[0]).create("", "parts-fold", _nested_parts_diagram())
+    page.goto(server[3] + "?path=parts-fold")
+    branches = page.locator(".part-subsystem[open]")
+    expect(branches).to_have_count(3)
+    link = page.locator('.part-name[title="Arm.Axis.Body1"]')
+    link.click()
+    poses = page.locator("#part-details .part-pose")
+    expect(poses).to_have_count(3)
+    expect(poses.nth(1)).to_be_in_viewport(ratio=.95)
+    expect(poses.last).not_to_be_in_viewport(ratio=.2)
+    poses.last.scroll_into_view_if_needed()
+    expect(poses.last).to_be_in_viewport(ratio=.95)
+
+    page.click("#collapse-parts")
+    expect(branches).to_have_count(0)
+    expect(link).to_be_hidden()
+    expect(page.locator("#pose strong")).to_have_text("Arm.Axis.Body1")
+    expect(poses).to_have_count(3)
+    page.click("#expand-parts")
+    expect(branches).to_have_count(3)
+    expect(link).to_be_visible()
+    expect(link).to_have_attribute("aria-current", "true")
+    expect(page.locator(".part-row input:checked")).to_have_count(3)
+    expect(page.locator('input[value="Arm.Axis.Revolute1"]')).not_to_be_checked()
+
+
+def test_nested_subsystem_checkboxes_control_only_their_descendants(page, server):
+    ProjectStore(server[0]).create("", "parts-tree", _nested_parts_diagram())
     page.goto(server[3] + "?path=parts-tree")
 
     parent = page.locator('details.part-subsystem[data-path="Arm"]')
@@ -873,6 +914,17 @@ def test_force_and_torque_application_points_follow_playback(page, server):
     expect(position).to_have_text("-0.9000, -0.1600, 1.8000 m")
     expect(vector).to_have_text("0.0000, 0.2200, 0.0000 N·m")
 
+    # Before a run the two source markers remain visible with arrows off.
+    origins = markers(page)
+    page.click("#force-vectors")
+    force_only = markers(page)
+    page.click("#torque-vectors")
+    both = markers(page)
+    page.click("#force-vectors")
+    assert len({origins, force_only, both, markers(page)}) == 4
+    page.click("#torque-vectors")
+    assert markers(page) == origins
+
     runner.run(server[0] / "source-preview")
     expect(page.locator("#play")).to_be_enabled()
     before_seek = markers(page)
@@ -915,6 +967,71 @@ def test_source_marker_at_zero_load_and_held_controller_values(page, server):
     expect(vector).to_have_text("1.0000, 0.0000, 0.0000 N")
     page.locator("#seek").fill("0.02")
     expect(vector).to_have_text("2.0000, 0.0000, 0.0000 N")
+
+
+def test_vector_toggles_follow_visible_contact_bodies_during_playback(page, server):
+    data = circuit("Body1", "Fixed1", "ContactForce1", wires=[
+        ("Body1.frame_a", "ContactForce1.frame_a"), ("Fixed1.frame_b", "ContactForce1.frame_b"),
+    ])
+    data["blocks"][0]["parameters"].update(shape=2, r_CM_x=.25)
+    data["blocks"][0]["initial"] = {"z": -.01, "vz": 1}
+    data["settings"].update(end_time=.025, gravity=0)
+    ProjectStore(server[0]).create("", "contact-arrows", data)
+    runner.run(server[0] / "contact-arrows")
+    requests = []
+    page.on("request", lambda r: requests.append(r.url) if "/api/mechanism/vectors?" in r.url else None)
+    page.goto(server[3] + "?path=contact-arrows")
+    expect(page.locator("#play")).to_be_enabled()
+    empty = markers(page)
+    assert not requests
+    page.click("#force-vectors")
+    expect(page.locator("#status span")).to_have_text("シミュレーション結果")
+    force = markers(page)
+    page.click("#torque-vectors")
+    both = markers(page)
+    page.click("#force-vectors")
+    assert len({empty, force, both, markers(page)}) == 4
+    page.click("#force-vectors")
+    page.uncheck('#body-list input[value="Body1"]')
+    assert markers(page) == empty
+    page.check('#body-list input[value="Body1"]')
+    assert markers(page) == both
+    page.locator("#seek").fill("0.025")
+    assert markers(page) == empty
+    page.click("#stop")
+    assert markers(page) == both
+    assert len(requests) == 1
+
+
+def test_vector_axes_origins_and_logarithmic_lengths(page):
+    result = page.evaluate("""async () => {
+        const {Camera, loadVectors, rotation} = await import('/static/build/mechanism-scene.js');
+        const {drawVectors, projectVectors} = await import('/static/build/mechanism-vectors.js');
+        const camera = new Camera();
+        camera.yaw = camera.pitch = 0;
+        const frame = {name: 'Joint', position: [2, 1, 0], axes: rotation([.5, .5, .5, .5])};
+        const scene = {time: [0, 1], vectors: {reference: {force: 10, torque: 2},
+          interfaces: [{name: 'Joint', kind: 'force', axis: [1, 0, 0], values: [1, -5]}], contacts: []}};
+        const vector = loadVectors(scene, 1, [], [frame], new Set(['Joint']), true, false);
+        const hidden = loadVectors(scene, 1, [], [frame], new Set(), true, false);
+        const ctx = document.createElement('canvas').getContext('2d');
+        const lengths = [], windings = [];
+        ctx.lineTo = (x, y) => { if (x > 0 && !y) lengths.push(x); };
+        ctx.ellipse = () => { const {a,b,c,d} = ctx.getTransform(); windings.push(Math.sign(a*d-b*c)); };
+        const arrows = [0, 1, 10, 100].map(value => ({
+          kind: 'force', position: [0,0,0], vector: [0,-value,0], reference: 10
+        })).concat([-1, 1].map(sign => ({
+          kind: 'torque', position: [0,0,0], vector: [sign,0,0], reference: 2
+        })));
+        drawVectors(ctx, projectVectors(camera, arrows, 500, 500));
+        return {vector, hidden, lengths, windings};
+    }""")
+    assert result["vector"] == [dict(kind="force", position=[2, 1, 0], vector=[0, -5, 0], reference=10)]
+    assert result["hidden"] == []
+    small, medium, large = result["lengths"]
+    assert 0 < small < medium < large
+    assert large - medium < 2 * (medium - small)
+    assert result["windings"] == [-1, 1]
 
 
 def test_save_and_restore_camera_from_viewer_and_editor(page, server):

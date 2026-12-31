@@ -106,6 +106,17 @@ def test_two_slender_imports_can_share_only_two_axial_extrema():
     assert_allclose(gap, np.sqrt(3) * .1)
 
 
+def test_distant_import_keeps_distinct_support_points_for_gap_measurement():
+    body = Shape.imported(1, "Body", mesh_support_points(landing_gear()))
+    floor = Shape(2, "Floor", "box", np.array([5., .6, .03]))
+    # The separation exceeds the precision available for the local vertices.
+    offset = np.array([9.2e25, 5.6e23, 4.6e25])
+    (point, normal, gap), = contact_points(body, pose(offset), floor, pose([0, 0, 0]), "Pair")
+    assert_allclose(point, offset / 2)
+    assert_allclose(gap, np.linalg.norm(offset))
+    assert_allclose(normal, offset / gap)
+
+
 def test_direction_sampling_preserves_thickness_of_a_diagonal_spindle():
     angle = np.linspace(0., 2 * np.pi, 360, endpoint=False)
     waist = np.column_stack((1e-4 * np.cos(angle), 1e-4 * np.sin(angle), np.zeros_like(angle)))

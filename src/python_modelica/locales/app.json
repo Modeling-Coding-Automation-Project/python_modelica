@@ -1,6 +1,7 @@
 {
   "app.typescript": {"ja": "TypeScript が必要です。npm install -g typescript@5.9.3 を実行してください。", "en": "TypeScript is required. Run npm install -g typescript@5.9.3."},
   "app.root": {"ja": "プロジェクトの保存先", "en": "Project directory"},
+  "app.outsideRoot": {"ja": "プロジェクトは --root で指定した {root} 内から選んでください。", "en": "Choose a project inside the specified --root directory ({root})."},
   "app.ports": {"ja": "エディター、可視化画面、機構ビューアには別々のポートを指定してください。", "en": "Choose separate ports for the editor, results viewer and mechanism viewer."},
   "app.editor": {"ja": "エディター", "en": "Editor"},
   "app.viewer": {"ja": "可視化画面", "en": "Viewer"},

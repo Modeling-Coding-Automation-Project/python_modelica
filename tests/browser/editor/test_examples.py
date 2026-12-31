@@ -47,7 +47,8 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(dialog.locator(".gas-examples strong")).to_have_text(["EVの熱管理"])
     expect(dialog.locator(".multibody-examples strong")).to_have_text(
         ["直方体の落下と衝突", "二重振子", "四節リンク", "マルチコプターの制御", "戦闘機の飛行制御",
-         "四輪ハイブリッド車 スキッドパッド", "四輪ハイブリッド車　ニュルブルクリンク", "回転型倒立振子"])
+         "四輪ハイブリッド車 スキッドパッド", "四輪ハイブリッド車　ニュルブルクリンク", "回転型倒立振子", "人型ロボットの歩行",
+         "ピック&プレース"])
     expect(dialog.locator(".example-nav, [data-slide]")).to_have_count(0)
     for name, title, count in [
         ("rlc", "交流電源の直列RLC回路", 5), ("boost", "昇圧コンバータ", 8),
@@ -70,7 +71,8 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("four_bar", "四節リンク", None), ("multicopter", "マルチコプターの制御", None),
         ("fighter", "戦闘機の飛行制御", None), ("hybrid_car", "四輪ハイブリッド車 スキッドパッド", None),
         ("nurburgring", "四輪ハイブリッド車　ニュルブルクリンク", None),
-        ("rotary_inverted_pendulum", "回転型倒立振子", None),
+        ("rotary_inverted_pendulum", "回転型倒立振子", None), ("humanoid_walking", "人型ロボットの歩行", None),
+        ("pick_and_place", "ピック&プレース", None),
         ("hydraulic_lift", "油圧リフト", 18), ("hydraulic_brake", "油圧ブレーキ", 12),
         ("excavator", "油圧ショベルによる掘削", None),
         ("liquid_warming", "温水によるタンクの加熱", 4), ("centrifugal_governor", "遠心力ガバナー", None),
@@ -108,7 +110,9 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "Torsen Full-Time Four-Wheel Drive",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control", "Fighter Flight Control",
         "Four-Wheel Hybrid Car on a Skidpad", "Four-Wheel Hybrid Car – Nürburgring",
-        "Rotary Inverted Pendulum", "Hydraulic Lift", "Hydraulic Brake", "Excavator Digging", "Warming a Tank with Hot Water",
+        "Rotary Inverted Pendulum", "Humanoid Walking", "Pick and Place",
+        "Hydraulic Lift", "Hydraulic Brake", "Excavator Digging",
+        "Warming a Tank with Hot Water",
         "Centrifugal governor", "Boiling Water into Steam", "Ground Source Heat Pump", "Thermal Power Generation",
         "EV Thermal Management",
     ])
@@ -195,7 +199,7 @@ def test_example_grid_scrolls_vertically_below_the_tabs(page, width):
     page.get_by_role("tab", name="マルチボディ").click()
     expect(cards.first).to_have_attribute("data-example", "box_drop")
     expect(cards.first).to_be_in_viewport(ratio=0.99)
-    expect(cards).to_have_count(8)
+    expect(cards).to_have_count(10)
     page.click("#cancel-x")
     expect(page.locator("#dialog")).to_be_hidden()
     expect(page.locator("#canvas .block")).to_have_count(0)
@@ -213,6 +217,8 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(titles).to_have_text(["四輪ハイブリッド車 スキッドパッド"])
     search.fill("ニュルブルクリンク")
     expect(titles).to_have_text(["四輪ハイブリッド車　ニュルブルクリンク"])
+    search.fill("ピック&プレース")
+    expect(titles).to_have_text(["ピック&プレース"])
     search.fill("振動")
     expect(dialog.get_by_role("tablist")).to_be_hidden()
     expect(headings).to_have_text(["並進運動", "回転運動"])
@@ -251,7 +257,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
     expect(dialog.get_by_role("tab", selected=True)).to_have_accessible_name("MultiBody")
-    expect(titles).to_have_count(8)
+    expect(titles).to_have_count(10)
     expect(titles.first).to_have_text("Box Drop and Impact")
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
@@ -699,6 +705,8 @@ def test_four_bar_example_loads_closed_linkage(page):
     ("fighter", "Fighter_3D_model/Exports", "01_Fuselage.fbx", 40),
     ("hybrid_car", "Car_3D_model/Exports", "01_Body.fbx", 90),
     ("nurburgring", "Nurburgring_3D_model/Exports", "Nordschleife.mtl", 6),
+    ("humanoid_walking", "HumanoidRobot_3D_model/Exports", "pelvis.fbx", 33),
+    ("pick_and_place", "RobotArm_3D_model/Exports", "link0.fbx", 12),
     ("excavator", "Excavator_3D_model/FBX", "12_Bucket.fbx", 20),
 ])
 def test_example_keeps_local_meshes_and_loads_the_bundled_set(page, server, name, directory, filename, count):

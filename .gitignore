@@ -24,3 +24,7 @@ appendix/
 /bin/python_modelica.log
 /bin/python_modelica-debug-*.log
 /bin/_runtime/
+
+# Generated Dev Container GPU selection
+/.devcontainer/docker-compose.generated.yml
+/.devcontainer/.docker-compose.generated.*

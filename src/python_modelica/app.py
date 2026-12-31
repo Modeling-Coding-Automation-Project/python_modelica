@@ -97,7 +97,8 @@ def _load_example(name: str) -> dict:
 
 
 def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001,
-               *, mechanism_port: int = 5002, bridge: EditorBridge | None = None) -> Flask:
+               *, mechanism_port: int = 5002, bridge: EditorBridge | None = None,
+               initial_project: str | None = None) -> Flask:
     desktop = isinstance(root, DesktopProjectStore)
     if not desktop:
         build_frontend()
@@ -129,7 +130,8 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             ("box_drop", "multibody"), ("double_pendulum", "multibody"), ("four_bar", "multibody"),
             ("multicopter", "multibody"), ("fighter", "multibody"),
             ("hybrid_car", "multibody"), ("nurburgring", "multibody"),
-            ("rotary_inverted_pendulum", "multibody"),
+            ("rotary_inverted_pendulum", "multibody"), ("humanoid_walking", "multibody"),
+            ("pick_and_place", "multibody"),
             ("hydraulic_lift", "isothermalLiquid"), ("hydraulic_brake", "isothermalLiquid"),
             ("excavator", "isothermalLiquid"),
             ("liquid_warming", "thermalLiquid"), ("centrifugal_governor", "thermalLiquid"),
@@ -148,7 +150,8 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             "thermalLiquidFluids": thermal_liquid_properties.fluid_options(),
             "gasDefaults": gas_properties.defaults(),
             "examples": examples, "settings": DEFAULT_SETTINGS, "maxBytes": MAX_DIAGRAM_BYTES,
-            "desktop": desktop,
+            "desktop": desktop, "initialProject": initial_project,
+            "projectHome": root.home if isinstance(root, ProjectStore) and not desktop else "",
         })
 
     @app.get("/api/cpp/libraries")
@@ -252,10 +255,31 @@ def create_mechanism_app(root: Path | ProjectStore = DEFAULT_ROOT, *, build: boo
     return app
 
 
+def _startup_project(root: Path | None, project: Path | None) -> tuple[ProjectStore, str | None]:
+    if project is None:
+        return ProjectStore(root or DEFAULT_ROOT), None
+    folder = project.expanduser().resolve(strict=True)
+    workspace = (root or DEFAULT_ROOT).resolve()
+    if not folder.is_dir():
+        raise ValueError(tr("app.openFolder"))
+    if folder != workspace and folder.is_relative_to(workspace):
+        store = ProjectStore(workspace)
+        path = folder.relative_to(workspace).as_posix()
+    elif root is not None and folder != workspace:
+        raise ValueError(tr("app.outsideRoot", root=workspace))
+    else:
+        store = ProjectStore(folder, root_is_project=True)
+        path = store.home
+    # Validate before starting any servers. Each tab then opens the latest
+    # saved revision via the same endpoint as File > Open.
+    store.load(path)
+    return store, path
+
+
 def main():
     parser = argparse.ArgumentParser(description="Python Modelica")
-    parser.add_argument("--root", type=Path,
-                        default=DEFAULT_ROOT, help=tr("app.root"))
+    parser.add_argument("project", type=Path, nargs="?", help=tr("app.openFolder"))
+    parser.add_argument("--root", type=Path, help=tr("app.root"))
     parser.add_argument(
         "--host", default=os.getenv("PYTHON_MODELICA_HOST", "127.0.0.1"))
     parser.add_argument("--port", type=int, default=5000)
@@ -265,9 +289,15 @@ def main():
     if len({args.port, args.viewer_port, args.mechanism_port}) != 3:
         parser.error(tr("app.ports"))
 
+    try:
+        store, initial_project = _startup_project(args.root, args.project)
+    except FileNotFoundError as error:
+        parser.error(f"{tr('server.folderMissing')} {error}")
+    except (ValueError, OSError, RuntimeError) as error:
+        parser.error(str(error))
     bridge = EditorBridge()
-    store = ProjectStore(args.root)
-    editor = create_app(store, args.viewer_port, mechanism_port=args.mechanism_port, bridge=bridge)
+    editor = create_app(store, args.viewer_port, mechanism_port=args.mechanism_port, bridge=bridge,
+                        initial_project=initial_project)
     viewer = create_viewer_app(store, build=False, bridge=bridge)
     mechanism = create_mechanism_app(store, build=False, bridge=bridge)
     with make_server(args.host, args.port, editor, threaded=True) as main_server, \
