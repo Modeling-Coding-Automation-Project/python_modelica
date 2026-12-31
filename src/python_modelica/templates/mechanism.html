@@ -90,6 +90,17 @@
           <ellipse cx="12" cy="10" rx="8" ry="3"/><path d="M2 21h20"/>
         </svg>
       </button>
+      <div class="divider"></div>
+      <button id="force-vectors" {{ tip('mechanism.forceVectors') }} aria-pressed="false">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+          <circle cx="5" cy="19" r="2.5"/><path d="m7 17 13-13m-9 0h9v9"/>
+        </svg>
+      </button>
+      <button id="torque-vectors" {{ tip('mechanism.torqueVectors') }} aria-pressed="false">
+        <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="2"/><path d="M20 15a8.5 8.5 0 1 1-.7-7.4L21 10m0-6v6h-6"/>
+        </svg>
+      </button>
       <div class="camera-controls">
         <div class="view-directions" role="group" {{ attr('aria-label', 'mechanism.lookDirection') }}>
           {% for axis in 'XYZ' %}

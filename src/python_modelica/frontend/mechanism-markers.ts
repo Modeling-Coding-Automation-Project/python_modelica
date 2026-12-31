@@ -1,23 +1,29 @@
 import { markerColors } from './mechanism-render.js';
-import { add, Camera, dot, MarkerPose, Source, Vec } from './mechanism-scene.js';
+import { add, Camera, dot, LoadVector, MarkerPose, Source, Vec } from './mechanism-scene.js';
+import { Arrow, drawVectors, projectVectors } from './mechanism-vectors.js';
 
 interface Marker {
   name: string;
   x: number;
   y: number;
   axes: Vec[];
-  load?: { type: Source['type']; direction: Vec };
+  load?: Source['type'];
 }
 
 // Separate nearly coincident axis tips along their projected directions.
 // An axis pointing straight at the camera has no screen direction.
-function spaceTips(axes: Vec[]) {
+function spaceTips(axes: Vec[], arrows: Arrow[]) {
   const length = ([x, y]: Vec) => Math.hypot(x, y);
   const tips = axes.filter(axis => length(axis) >= 4).sort((a, b) => length(a) - length(b));
   for (const [i, tip] of tips.entries()) {
     const r = length(tip);
     const x = tip[0] / r, y = tip[1] / r;
     let distance = Math.max(18, r);
+    // Keep the axis letters clear of a drive's arc or collinear force arrow.
+    for (const { angle, length, radius } of arrows) {
+      if (radius) distance = Math.max(distance, radius + 14);
+      else if (x * Math.cos(angle) + y * Math.sin(angle) > .94) distance = Math.max(distance, length + 14);
+    }
     for (let j = 0; j < i; j++) {
       const [u, v] = tips[j];
       if (Math.hypot(x * distance - u, y * distance - v) < 19) {
@@ -31,7 +37,7 @@ function spaceTips(axes: Vec[]) {
 
 // Use the same perspective and near plane as the WebGL scene. Scale the frame
 // with depth so its axes stay legible at any zoom, even inside opaque links.
-function project(camera: Camera, parts: MarkerPose[], width: number, height: number) {
+function project(camera: Camera, parts: MarkerPose[], width: number, height: number, arrows: Arrow[]) {
   const [right, up, forward] = camera.basis, eye = camera.eye;
   const fx = width / (2 * camera.tangent * camera.aspect), fy = height / (2 * camera.tangent);
   const view = (p: Vec): Vec => [dot(p, right), dot(p, up), dot(p, forward)];
@@ -43,15 +49,7 @@ function project(camera: Camera, parts: MarkerPose[], width: number, height: num
     const x = width / 2 + fx * u / depth, y = height / 2 - fy * v / depth;
     if (x < 0 || x > width || y < 0 || y > height) continue;
     if ('vector' in part) {
-      // Load vectors are already in world coordinates. Project their direction
-      // at the attachment point, keeping the glyph legible at any zoom.
-      const [a, b, c] = view(part.vector);
-      const dx = (a - c * u / depth) * fx / fy, dy = c * v / depth - b;
-      const projected = Math.hypot(dx, dy);
-      const length = Math.min(part.type === 'WorldTorque' ? 82 : 65, width / 4, height / 4);
-      const scale = projected > .05 * Math.hypot(a, b, c) ? length / projected : 0;
-      const direction: Vec = [dx * scale, dy * scale, c];
-      markers.push({ name: part.name, x, y, axes: [], load: { type: part.type, direction } });
+      markers.push({ name: part.name, x, y, axes: [], load: part.type });
       continue;
     }
     const length = Math.min(42, width / 6, height / 6) * depth / fy;
@@ -59,7 +57,7 @@ function project(camera: Camera, parts: MarkerPose[], width: number, height: num
       const [a, b, c] = view(add(origin, axis, length));
       return [fx * (a / c - u / depth), -fy * (b / c - v / depth), c];
     });
-    spaceTips(axes);
+    spaceTips(axes, arrows.filter(a => Math.hypot(a.x - x, a.y - y) < 1));
     markers.push({ name: part.name, x, y, axes });
   }
   return markers;
@@ -67,45 +65,6 @@ function project(camera: Camera, parts: MarkerPose[], width: number, height: num
 
 type Context = CanvasRenderingContext2D;
 type Colors = ReturnType<typeof markerColors>;
-
-function arrow(ctx: Context, { x, y, load }: Marker, colors: Colors) {
-  if (!load) return;
-  const [dx, dy, depth] = load.direction;
-  const length = Math.hypot(dx, dy);
-  ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(Math.atan2(dy, dx));
-  ctx.lineJoin = ctx.lineCap = 'round';
-  ctx.beginPath();
-  if (length) {
-    ctx.moveTo(0, 0);
-    ctx.lineTo(length, 0);
-    // One arrowhead for force, two for the torque axis (right-hand rule).
-    const count = load.type === 'WorldTorque' ? 2 : 1;
-    for (let i = 0; i < count; i++) {
-      const tip = length - i * 9;
-      ctx.moveTo(tip - 9, -6);
-      ctx.lineTo(tip, 0);
-      ctx.lineTo(tip - 9, 6);
-    }
-  } else if (depth) {
-    // A vector along the line of sight points toward (dot) or away (cross).
-    ctx.arc(0, 0, 13, 0, 2 * Math.PI);
-    if (depth > 0) {
-      ctx.moveTo(-9, -9);
-      ctx.lineTo(9, 9);
-      ctx.moveTo(-9, 9);
-      ctx.lineTo(9, -9);
-    }
-  }
-  ctx.lineWidth = 7;
-  ctx.strokeStyle = colors.backdrop;
-  ctx.stroke();
-  ctx.lineWidth = 3.5;
-  ctx.strokeStyle = colors[load.type];
-  ctx.stroke();
-  ctx.restore();
-}
 
 function frame(ctx: Context, { x, y, axes, load }: Marker, active: boolean, colors: Colors) {
   ctx.save();
@@ -139,7 +98,7 @@ function frame(ctx: Context, { x, y, axes, load }: Marker, active: boolean, colo
   }
   ctx.beginPath();
   ctx.arc(0, 0, active ? 5.5 : 4, 0, 2 * Math.PI);
-  ctx.fillStyle = load ? colors[load.type] : active ? colors.accent : colors.ink;
+  ctx.fillStyle = load ? colors[load] : active ? colors.accent : colors.ink;
   ctx.fill();
   ctx.strokeStyle = colors.backdrop;
   ctx.lineWidth = 2;
@@ -154,7 +113,7 @@ interface Box { x: number; y: number; w: number; h: number }
 function label(ctx: Context, marker: Marker, active: boolean, boxes: Box[], width: number, height: number,
                colors: Colors) {
   const { x, y, name, load } = marker;
-  const color = load ? colors[load.type] : colors.accent;
+  const color = load ? colors[load] : colors.accent;
   const text = name.length > 26 ? '…' + name.slice(-25) : name;
   const w = Math.min(width - 12, ctx.measureText(text).width + 18), h = 24;
   const corners = [[1, -1], [-1, -1], [1, 1], [-1, 1], [0, -1], [0, 1]];
@@ -186,11 +145,11 @@ function label(ctx: Context, marker: Marker, active: boolean, boxes: Box[], widt
 }
 
 export function drawMarkers(canvas: HTMLCanvasElement, camera: Camera, parts: MarkerPose[], active: string,
-                            compass: HTMLCanvasElement, highlight: boolean) {
+                            compass: HTMLCanvasElement, highlight: boolean, vectors: LoadVector[]) {
   const ctx = canvas.getContext('2d')!;
   ctx.resetTransform();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  if (!parts.length) return;
+  if (!parts.length && !vectors.length) return;
   const width = canvas.clientWidth, height = canvas.clientHeight;
   if (width < 36 || height < 36) return;
   ctx.scale(canvas.width / width, canvas.height / height);
@@ -198,18 +157,21 @@ export function drawMarkers(canvas: HTMLCanvasElement, camera: Camera, parts: Ma
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   const colors = markerColors();
-  const markers = project(camera, parts, width, height);
+  const arrows = projectVectors(camera, vectors, width, height);
+  const markers = project(camera, parts, width, height, arrows);
   markers.sort((a, b) => Number(b.name === active) - Number(a.name === active));
   const boxes = markers.map(({ x, y }) => ({ x: x - 49, y: y - 49, w: 98, h: 98 }));
-  for (const { x, y, load } of markers) {
-    if (!load) continue;
-    const [dx, dy] = load.direction;
-    boxes.push({ x: x + dx - 10, y: y + dy - 10, w: 20, h: 20 });
+  for (const { x, y, angle, length, radius } of arrows) {
+    if (radius) {
+      boxes.push({ x: x - radius, y: y - radius, w: 2 * radius, h: 2 * radius });
+    } else {
+      boxes.push({ x: x + length * Math.cos(angle) - 10, y: y + length * Math.sin(angle) - 10, w: 20, h: 20 });
+    }
   }
   boxes.push({ x: compass.offsetLeft, y: compass.offsetTop, w: compass.offsetWidth, h: compass.offsetHeight });
   for (const marker of markers) label(ctx, marker, marker.name === active, boxes, width, height, colors);
-  for (const marker of markers) arrow(ctx, marker, colors);
   for (const marker of markers.reverse()) frame(ctx, marker, marker.name === active, colors);
+  if (arrows.length) drawVectors(ctx, arrows);
   // Joints and loads have a marker origin instead of a solid silhouette.
   const current = highlight && markers.find(marker => marker.name === active);
   if (current) {

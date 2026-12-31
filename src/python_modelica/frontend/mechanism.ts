@@ -5,7 +5,7 @@ import { drawNavball } from './mechanism-navball.js';
 import { PartsPane } from './mechanism-parts.js';
 import { Playback, PlaybackChanged } from './mechanism-playback.js';
 import { compass, renderer } from './mechanism-render.js';
-import { add, Camera, fetchMesh, MarkerPose, markerPoses, Pose, poses, Scene } from './mechanism-scene.js';
+import { add, Camera, fetchMesh, loadVectors, MarkerPose, markerPoses, Pose, poses, Scene } from './mechanism-scene.js';
 import { exportVideo, initVideoExport, videoDialog } from './mechanism-video.js';
 import { onThemeChange } from './theme.js';
 import { $, dialog, toast } from './ui.js';
@@ -29,6 +29,8 @@ const grid = $('#grid');
 const highlight = $('#highlight');
 const navball = $<HTMLButtonElement>('#toggle-navball');
 const proxies = $('#proxies');
+const forces = $('#force-vectors');
+const torques = $('#torque-vectors');
 const camera = new Camera();
 let savedView: Camera['view'] | undefined;
 // Toggling the instruments during playback download does not move the camera.
@@ -36,6 +38,7 @@ const cameraPose = () => JSON.stringify([camera.target, camera.distance, camera.
 const keys = new Set<string>();
 let scene: Scene = { path: '', revision: '', bodies: [], time: [], frames: [] };
 let pendingPlayback: Playback | undefined;
+let vectorRequest: AbortController | undefined;
 let initialView: string | undefined;
 let bodies: Pose[] = [];
 let frames: MarkerPose[] = [];
@@ -58,8 +61,9 @@ function paint() {
   const showOutline = pressed(highlight);
   const selection = { checked: parts.checked, active: showOutline ? parts.active : '' };
   draw?.(camera, bodies, selection, pressed(grid), pressed(proxies) ? scene.proxies : undefined);
+  const vectors = loadVectors(scene, seconds, bodies, frames, parts.checked, pressed(forces), pressed(torques));
   drawMarkers(markers, camera, frames.filter(item => parts.checked.has(item.name)), parts.active, triad.canvas,
-    showOutline);
+    showOutline, vectors);
   compass(triad, camera);
   drawNavball(camera.navball ? partPose(parts.active) : undefined);
 }
@@ -244,6 +248,45 @@ for (const toggle of [grid, highlight, proxies]) {
   toggle.onclick = () => { set(toggle, !pressed(toggle)); paint(); };
 }
 
+const vectorsEnabled = () => pressed(forces) || pressed(torques);
+async function requestVectors() {
+  if (!vectorsEnabled() || !scene.time.length || scene.vectors || vectorRequest) return;
+  vectorRequest = new AbortController();
+  const { signal } = vectorRequest;
+  const { path, revision } = scene;
+  try {
+    const query = new URLSearchParams({ path, revision });
+    const response = await fetch('/api/mechanism/vectors?' + query, { signal });
+    if (response.status === 409) {
+      void poll();
+      return;
+    }
+    if (!response.ok) throw new Error();
+    const tracks = await response.json();
+    if (!signal.aborted) scene.vectors = tracks;
+  } catch {
+    if (!signal.aborted && vectorsEnabled()) {
+      set(forces, false);
+      set(torques, false);
+      toast(t('mechanism.vectorError'), true);
+    }
+  } finally {
+    if (!signal.aborted) {
+      vectorRequest = undefined;
+      labels();
+      paint();
+    }
+  }
+}
+for (const toggle of [forces, torques]) {
+  toggle.onclick = () => {
+    set(toggle, !pressed(toggle));
+    void requestVectors();
+    labels();
+    paint();
+  };
+}
+
 let drag: { button: number; x: number; y: number } | undefined;
 function release() {
   flying = false;
@@ -361,9 +404,11 @@ $('#guide').onclick = () => dialog.showModal();
 $('#cancel-x').onclick = () => dialog.close();
 
 function labels() {
-  exportVideo.disabled = !draw || !duration() || !bodies.length;
+  const loadingVectors = Boolean(vectorRequest && vectorsEnabled());
+  exportVideo.disabled = !draw || !duration() || !bodies.length || loadingVectors;
   const status = !scene.revision ? 'ui.loading' : !bodies.length ? 'mechanism.empty'
-    : pendingPlayback ? 'mechanism.loadingPlayback' : scene.time.length ? 'mechanism.result' : 'mechanism.initial';
+    : pendingPlayback ? 'mechanism.loadingPlayback' : loadingVectors ? 'mechanism.loadingVectors'
+    : scene.time.length ? 'mechanism.result' : 'mechanism.initial';
   $('#status span').textContent = t(status);
   $('#empty-model').hidden = Boolean(draw && bodies.length);
   $('#empty-model h2').textContent = t(draw ? status : 'mechanism.graphicsError');
@@ -383,12 +428,15 @@ function timeline(keepView = false) {
   // Reopening starts at t=0 even if the offset was saved mid-playback.
   // A live model edit instead keeps the current eye and resets the anchor.
   sample(0, !keepView && Boolean(camera.following));
+  void requestVectors();
   labels();
   paint();
 }
 
 function load(data: Scene & { playback?: boolean }) {
   setPlaying(false);
+  vectorRequest?.abort();
+  vectorRequest = undefined;
   const keepView = scene.path === data.path && scene.bodies.length > 0;
   if (!keepView) camera.restore(data);
   else if (camera.navball === scene.camera?.navball) {
