@@ -7,7 +7,7 @@ import { connectNearest } from './connect-nearest.js';
 import { editCurves } from './curve-editor.js';
 import { editEngine } from './engine-editor.js';
 import { openExamples } from './examples.js';
-import { Files } from './files.js';
+import { Files, openInitialProject } from './files.js';
 import { onLanguageChange, t } from './i18n.js';
 import { config, Diagram, model, walk } from './model.js';
 import { initPanels, renderInspector, renderLevel, setPanelVisible, tabProperty } from './panels.js';
@@ -33,6 +33,7 @@ const menus: Record<string, Menu> = {
   ],
 };
 
+if (config.initialProject) await openInitialProject(config.initialProject);
 const view = new Canvas();
 const search = new BlockSearch(view);
 const files = new Files(view);

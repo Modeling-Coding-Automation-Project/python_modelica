@@ -1,4 +1,6 @@
-"""Storage for directory-based electrical diagram projects."""
+"""Store and execute directory-based Python Modelica projects."""
+
+from __future__ import annotations
 
 import hashlib
 import json
@@ -15,14 +17,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import perf_counter
-
-from flask import Blueprint, Response, jsonify, request
+from typing import TYPE_CHECKING
 
 from .blocks.electrical import validate_diagram, validate_subsystem
 from .blocks.physical import render_physical_module
 from .codegen import diagram_bytes, render_runner
 from .controller_codegen import render_controller
-from .editor import EditorBridge
 from .i18n import language, tr
 from .libraries import (
     MAX_DIAGRAM_BYTES, is_library, is_project, library_path, load_diagram, read_diagrams, read_library, split_diagram,
@@ -31,6 +31,10 @@ from .meshes import example_mesh_paths, load_mesh, mesh_blocks, mesh_file, proje
 from .simulations.controller import controller_spec
 from .simulations.progress import PROGRESS_ENV, RESULT_ENV, RunProgress
 from .validation import validate_camera, validate_waveforms
+
+if TYPE_CHECKING:
+    from flask import Blueprint
+    from .editor import EditorBridge
 
 _FILENAME = "diagram.json"
 _MODULE = "diagram_to_sympy_physical.py"
@@ -232,16 +236,51 @@ class _ActiveRun:
     run_id: str | None
     progress: RunProgress
     compile_only: bool = False
+    on_progress: Callable[[dict], None] | None = None
     process: subprocess.Popen | None = None
     cancelled: bool = False
+
+    def communicate(self):
+        """Drain both pipes while sampling the editor's per-run progress file."""
+        process = self.process
+        assert process is not None
+        try:
+            if self.on_progress is None:
+                return process.communicate()
+            previous = None
+            while True:
+                try:
+                    output = process.communicate(timeout=1)
+                except subprocess.TimeoutExpired:
+                    output = None
+                # Read once more on exit, even for runs shorter than one poll.
+                current = self.progress.read()
+                if current is not None and current != previous:
+                    self.on_progress(current)
+                    previous = current
+                if output is not None:
+                    return output
+        except BaseException:
+            # Ctrl+C in the terminal may not reach the child on Windows.
+            if process.returncode is None:
+                process.kill()
+                process.communicate()
+            raise
 
 
 class ProjectStore:
     """Paths are slash-separated and relative to the configured projects root."""
 
-    def __init__(self, root: Path):
-        self.root = Path(root).resolve()
-        self.root.mkdir(parents=True, exist_ok=True)
+    def __init__(self, root: Path, *, root_is_project: bool = False):
+        directory = Path(root).resolve()
+        if root_is_project and not directory.name:
+            raise ValueError(tr("server.chooseProject"))
+        # A project opened outside the workspace needs a nonempty path for
+        # saves, runs and viewer links, without granting access to siblings.
+        self.root = directory.parent if root_is_project else directory
+        self.home = directory.name if root_is_project else ""
+        if not root_is_project:
+            directory.mkdir(parents=True, exist_ok=True)
         self._init_session()
 
     def _init_session(self, *, debug: bool = False):
@@ -252,6 +291,8 @@ class ProjectStore:
     def _directory(self, path: str) -> Path:
         if not isinstance(path, str):
             raise ValueError(tr("server.chooseFolder"))
+        if self.home and path.partition("/")[0] != self.home:
+            raise PermissionError
         folder = self.root
         if path:
             for name in path.split("/"):
@@ -262,6 +303,8 @@ class ProjectStore:
         return folder
 
     def folders(self, path: str = "") -> dict:
+        if path == "":
+            path = self.home
         current = self._directory(path)
         with self._lock:
             active = self._running.get(current)
@@ -281,7 +324,7 @@ class ProjectStore:
         return ((path, folder) for path, folder in self._project_folders(_FILENAME) if not is_library(folder))
 
     def _project_folders(self, filename):
-        for entry in self.root.rglob(filename):
+        for entry in self._directory(self.home).rglob(filename):
             if entry.parent != self.root:
                 yield entry.parent.relative_to(self.root).as_posix(), entry.parent
 
@@ -421,7 +464,8 @@ class ProjectStore:
             active.cancelled = True
             return True
 
-    def run(self, path: str, revision: str, run_id: str | None = None, *, compile_only=False) -> dict:
+    def run(self, path: str, revision: str, run_id: str | None = None, *, compile_only=False,
+            on_progress: Callable[[dict], None] | None = None) -> dict:
         """Execute the saved project's runner without blocking other projects."""
         if not path:
             raise ValueError(tr("server.chooseRunProject"))
@@ -430,7 +474,7 @@ class ProjectStore:
         folder = self._directory(path)
         # Stage on the project's filesystem so publication is a single rename.
         with TemporaryDirectory(dir=folder, prefix=".pm-run-") as directory:
-            active = _ActiveRun(run_id, RunProgress(Path(directory) / "progress.json"), compile_only)
+            active = _ActiveRun(run_id, RunProgress(Path(directory) / "progress.json"), compile_only, on_progress)
             with self._lock:
                 self._check_revision(folder, revision)
                 for name in (_RUNNER, _MODULE):
@@ -479,7 +523,7 @@ class ProjectStore:
         with process:
             if log:
                 log.info("%s started pid=%d", _RUNNER, process.pid)
-            stdout, stderr = process.communicate()
+            stdout, stderr = active.communicate()
         with self._lock:
             if log:
                 log.info("%s pid=%d returncode=%d (0x%08X) cancelled=%s", _RUNNER, process.pid,
@@ -501,6 +545,52 @@ class ProjectStore:
             if isinstance(progress, dict) and isinstance(progress.get("warning"), str):
                 return {"result": _RESULT, "warning": progress["warning"]}
             return {"result": _RESULT}
+
+
+def _open_project(project: str | Path) -> tuple[ProjectStore, dict]:
+    if not project:
+        raise ValueError(tr("server.chooseRunProject"))
+    store = ProjectStore(Path(project).expanduser(), root_is_project=True)
+    return store, store.load(store.home)
+
+
+def compile_project(project: str | Path) -> dict:
+    """Regenerate and compile a saved project as in the editor, keeping its last result."""
+    print(tr("editor.compiling"), tr("editor.preparing"), flush=True)
+    store, saved = _open_project(project)
+    saved = store.save(**saved)
+    output = store.run(saved["path"], saved["revision"], compile_only=True)
+    print(tr("editor.file.compiled"), flush=True)
+    return output
+
+
+def _print_progress(snapshot: dict) -> None:
+    # A custom runner's incomplete progress report must not abort a calculation.
+    if not isinstance(snapshot, dict):
+        return
+    completed, total = snapshot.get("completed"), snapshot.get("total")
+    if type(completed) is not int or type(total) is not int or not 0 <= completed <= total:
+        return
+    if completed == total:
+        print("100%", tr("editor.savingResults"), flush=True)
+    else:
+        # As in the editor, truncate to tenths so only the last step reaches 100%.
+        print(f"{1000 * completed // total / 10:g}%", flush=True)
+
+
+def run_simulation(project: str | Path) -> dict:
+    """Run the saved scripts in a child process and print the editor's progress."""
+    print(tr("editor.running"), tr("editor.preparing"), flush=True)
+    store, saved = _open_project(project)
+    output = store.run(saved["path"], saved["revision"], on_progress=_print_progress)
+    seconds = output["elapsedSeconds"]
+    duration = tr("editor.lastRunShort") if seconds <= 1 else tr("editor.lastRun", seconds=f"{seconds:.2f}")
+    print(tr("editor.completed"), duration, flush=True)
+    message = tr("editor.file.results", path=output["result"])
+    if output.get("warning"):
+        message += " " + output["warning"]
+    print(message, flush=True)
+    return output
 
 
 class DesktopProjectStore(ProjectStore):
@@ -595,6 +685,8 @@ def save_view(store: ProjectStore, bridge: EditorBridge | None, path: str, **sub
 
 def create_projects_blueprint(root: Path | ProjectStore, *,
                               bridge: EditorBridge | None = None) -> Blueprint:
+    from flask import Blueprint, Response, jsonify, request
+
     store = root if isinstance(root, ProjectStore) else ProjectStore(root)
     api = Blueprint("projects", __name__, url_prefix="/api")
     # The editor and mechanism viewer share the process-local mesh cache.

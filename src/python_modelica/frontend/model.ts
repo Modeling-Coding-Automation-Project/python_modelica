@@ -172,6 +172,8 @@ export const config: {
   maxBytes: number;
   settings: Settings;
   desktop: boolean;
+  initialProject: string | null;
+  projectHome: string;
 } = JSON.parse($('#config').textContent!);
 export const catalog = new Map(config.catalog.map(c => [c.type, c]));
 const liquids = new Map(config.thermalLiquidFluids.map(f => [f.id, f]));

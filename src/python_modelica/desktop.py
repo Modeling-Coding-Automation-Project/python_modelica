@@ -14,7 +14,7 @@ from PySide6.QtCore import QFile, QSettings, Qt, QUrl, Signal, Slot
 from PySide6.QtGui import QIcon
 from PySide6.QtNetwork import QNetworkCookie
 from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
-from PySide6.QtWebEngineCore import QWebEngineProfile, QWebEngineUrlRequestInterceptor
+from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineUrlRequestInterceptor
 from PySide6.QtWebEngineWidgets import QWebEngineView
 from werkzeug.serving import make_server
 
@@ -93,6 +93,21 @@ def _move_to_trash(folder: Path) -> bool:
     return QFile(folder.as_posix()).moveToTrash()
 
 
+class EditorPage(QWebEnginePage):
+    def chooseFiles(self, mode, old_files, mime_types):
+        # Use the same starting folder for the editor's JSON input and native dialogs.
+        if mode != QWebEnginePage.FileSelectionMode.FileSelectOpen or "application/json" not in mime_types:
+            return super().chooseFiles(mode, old_files, mime_types)
+        window = self.parent()
+        with use_language(window.locale):
+            selected, _ = QFileDialog.getOpenFileName(
+                window, tr("editor.import"), str(window.directory), "JSON (*.json)")
+        if not selected:
+            return []
+        window.directory = Path(selected).parent
+        return [selected]
+
+
 class Desktop(QMainWindow):
     folder_requested = Signal(str, str, object)
 
@@ -100,7 +115,9 @@ class Desktop(QMainWindow):
         super().__init__()
         self.setWindowTitle("Python Modelica")
         self.resize(1440, 920)
-        self.editor = QWebEngineView(self)
+        # Launcher.cs starts Python in the folder containing python_modelica.exe.
+        self.directory = Path.cwd()
+        self.editor = QWebEngineView(EditorPage(self), self)
         self.setCentralWidget(self.editor)
         self.viewer = QWebEngineView()
         self.viewer.resize(1280, 800)
@@ -115,7 +132,6 @@ class Desktop(QMainWindow):
                 desktop_debug.trace_view(view, name)
         self.editor.titleChanged.connect(self.setWindowTitle)
         self.folder_requested.connect(self.select_folder)
-        self.directory = Path.home()
         self._closing = False
         self.settings = None if "--smoke-test" in sys.argv else QSettings("Python Modelica", "Python Modelica")
         self.locale = self.settings.value("language", DEFAULT) if self.settings else DEFAULT
@@ -141,8 +157,18 @@ class Desktop(QMainWindow):
             restore(COOKIE, self.locale)
         if self.settings and self.settings.value("theme") == "dark":
             restore(THEME_COOKIE, "dark")
+        self.editor.loadFinished.connect(self.show_editor, Qt.ConnectionType.SingleShotConnection)
         self.editor.load(url)
+
+    @Slot(bool)
+    def show_editor(self, ok):
+        if not ok:
+            print("Could not load the editor", file=sys.stderr, flush=True)
+            QApplication.exit(1)
+            return
         self.show()
+        # The Windows launcher reads this line from the redirected stdout pipe.
+        print("Python Modelica editor shown", flush=True)
 
     def cookie_added(self, cookie):
         name = bytes(cookie.name())
@@ -184,7 +210,7 @@ class Desktop(QMainWindow):
         suffix = extensions.get(item.mimeType())
         with use_language(self.locale):
             destination, _ = QFileDialog.getSaveFileName(
-                parent, tr("app.saveFile"), str(Path(item.downloadDirectory()) / item.downloadFileName()),
+                parent, tr("app.saveFile"), str(self.directory / item.downloadFileName()),
                 f"{suffix[1:].upper()} (*{suffix})" if suffix else "")
             if destination and suffix and not destination.lower().endswith(suffix):
                 # The file is already encoded. Correct the other video extension
@@ -199,7 +225,8 @@ class Desktop(QMainWindow):
                     if QMessageBox.question(parent, tr("app.saveFile"), replace) != QMessageBox.Yes:
                         return
         if destination:
-            item.setDownloadDirectory(str(Path(destination).parent))
+            self.directory = Path(destination).parent
+            item.setDownloadDirectory(str(self.directory))
             item.setDownloadFileName(Path(destination).name)
             item.accept()
 

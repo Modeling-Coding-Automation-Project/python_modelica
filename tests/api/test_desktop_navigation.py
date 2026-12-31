@@ -26,6 +26,15 @@ def follow(desktop, address):
     Desktop.open_window(desktop, request)
 
 
+def test_failed_editor_load_exits_without_signaling_ready(desktop, monkeypatch, capsys):
+    app = Mock()
+    monkeypatch.setattr("src.python_modelica.desktop.QApplication", app)
+    Desktop.show_editor(desktop, False)
+    desktop.show.assert_not_called()
+    assert not capsys.readouterr().out
+    app.exit.assert_called_once_with(1)
+
+
 def test_return_to_editor_restores_window_without_navigating(desktop):
     desktop.isMinimized.return_value = True
     desktop.windowState.return_value = Qt.WindowMinimized | Qt.WindowMaximized

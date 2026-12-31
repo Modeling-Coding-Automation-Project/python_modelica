@@ -92,6 +92,19 @@ function watchProgress(path: string, runId: string, compiling: boolean) {
 }
 
 const basename = (path: string) => path.split('/').at(-1) || path;
+const readProject = (path: string) => api<Project>('projects?path=' + encodeURIComponent(path));
+function loadProject({ diagram, path, revision }: Project) {
+  model.load(diagram, basename(path), path, revision);
+}
+
+export async function openInitialProject(path: string) {
+  try {
+    loadProject(await readProject(path));
+  } catch (error) {
+    toast((error as Error).message, true);
+  }
+}
+
 const input = $<HTMLInputElement>('#import-input');
 const join = (base: string, name: string) => base && !base.endsWith('/') ? base + '/' + name : base + name;
 
@@ -515,7 +528,7 @@ export class Files {
         folders.textContent = '';
       } finally {
         if (parent) {
-          parent.disabled = !path;
+          parent.disabled = !path || path === config.projectHome;
           parent.onclick = () => void browse(path.split('/').slice(0, -1).join('/'));
         }
         if (refresh) refresh.disabled = false;
@@ -539,7 +552,7 @@ export class Files {
       try {
         const submitted = model.root;
         const result = open
-          ? await api<Project>('projects?path=' + encodeURIComponent(selected!))
+          ? await readProject(selected!)
           : await api<Project>('projects', 'POST', {
             parent: location, name: name.value.trim(), diagram: mode === 'new' ? emptyDiagram() : model.document,
             sourcePath: mode === 'saveAs' ? model.path : null,
@@ -554,7 +567,7 @@ export class Files {
           model.markSaved(result.diagram, result.revision, submitted);
           model.onChange();
         } else {
-          model.load(result.diagram, basename(result.path), result.path, result.revision);
+          loadProject(result);
           this.view.fit(true);
         }
         if (action === 'save') toast(open ? t('editor.file.opened') : mode === 'new' ? t('editor.file.created') : t('editor.file.saved'));

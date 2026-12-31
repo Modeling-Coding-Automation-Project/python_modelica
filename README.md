@@ -8,6 +8,7 @@ Python Modelica は、ブロック図で物理システムをモデル化し、�
 
 - [Windows アプリの入手と起動](documents/guides/windows.md) — 初回起動時にインターネット接続が必要です。
 - [ブラウザで使うための環境構築と起動](documents/guides/getting-started.md)
+- [Python API でプロジェクトをコンパイル・実行する](documents/reference/python-api.md) — エディターを起動せずに、ターミナルで進捗を確認できます。
 - [ドキュメント一覧](documents/README.md) — 操作方法、作例、仕様、開発手順
 
 ## 参考資料

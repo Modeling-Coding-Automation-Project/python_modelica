@@ -2,7 +2,28 @@
 
 [ドキュメント一覧](../README.md) · [回路図の JSON 形式](diagram-format.md)
 
-リポジトリのルートから Python を実行します。画面の操作には `Editor`、保存した回路図の読み書きには `ProjectStore`、[プロジェクトのシミュレーション](#シミュレーションを実行する)には `runner.run()` を使います。
+[環境構築](../guides/getting-started.md)で用意した Python を使います。リポジトリのルートで実行するか、別の場所から使う場合はルートを `PYTHONPATH` に追加してください。ブラウザの表示を操作する `Editor` 以外は、エディターやサーバーを起動せずに使えます。
+
+## プロジェクトをコンパイル・実行する
+
+エディターの **コンパイル** と **実行** に対応する関数です。どちらにも `diagram.json` のあるフォルダを文字列または `Path` で渡します。絶対パスと、現在の作業フォルダからの相対パスを使えます。プロジェクト内の Python コードを使用するので、信頼できるプロジェクトで実行してください。
+
+```python
+from pathlib import Path
+from src.python_modelica import compile_project, run_simulation
+
+project = Path("work/my_elec")
+compile_project(project)  # 事前にコンパイルする場合
+report = run_simulation(project)
+print(project / report["result"])
+```
+
+- `compile_project(project)` は図を保存し、`run.py` と `diagram_to_sympy_physical.py` を再生成してから、[設定したモードでコンパイル](../guides/editor.md#実行前にコンパイルする)します。`Controller.step()` は呼び出さず、前回の `result.npz` を残します。戻り値の `compiled` は `True` です。
+- `run_simulation(project)` は保存済みの `run.py` を別プロセスで実行し、成功時に `result.npz` を更新します。事前のコンパイルは省略できます。生成された Python ファイルがない場合や、フォルダを移動して共通コードの参照先が変わった場合は、一度 `compile_project(project)` を実行してください。
+
+処理が終わるまで、エディター左下と同じ進捗をターミナルに表示します。コンパイル中は「コンパイル中…」「準備中」、シミュレーションでは準備、計算の進捗率、結果の保存、実行完了と処理時間を表示します。短い計算では途中の進捗率を表示せずに完了することがあります。
+
+どちらの関数も処理時間（秒）を `elapsedSeconds` に含む辞書を返します。実行時には `result` にファイル名が入り、モデルの警告があれば `warning` も返します。子プロセスで失敗すると `SimulationError` が発生します。計算結果を直接 Python のオブジェクトで受け取る場合は [`runner.run()`](#シミュレーションを実行する) を使えます。
 
 ## ブラウザの表示を操作する
 
@@ -48,7 +69,7 @@ print(project["diagram"]["controller_code"])  # 図に保存した PI 制御の�
 | `store.create(parent, name, diagram, *, source_path=None)` | 親フォルダの中に新しいフォルダを作り、回路図を保存します。保存元のプロジェクトの相対パスを `source_path` に指定し、保存元と `controller_code` が同じ場合は、コントローラの手編集も引き継ぎます。 |
 | `store.load(path)` | プロジェクトの `diagram.json` を読み込みます。 |
 | `store.save(path, diagram, revision)` | ディスク上の内容が指定の版と一致するときに上書きします。 |
-| `store.run(path, revision)` | 指定した版のプロジェクトで `run.py` を実行し、成功時に `{"result": "result.npz"}` を返します。 |
+| `store.run(path, revision)` | 指定した版のプロジェクトで `run.py` を実行し、結果ファイル名と処理時間を返します。`on_progress` に関数を渡すと、実行中の進捗を辞書で受け取れます。 |
 | `store.progress(path)` | 同じ `ProjectStore` で実行中の進捗を取得します。`completed` は完了した `step()` の回数、`total` は全ステップ数です。実行中の処理がない場合や最初の進捗報告の前は `None` を返します。 |
 
 `create` と `save` は、回路図とともに [方程式を導出する Python ファイル](physical-equations.md) と [シミュレーション用の `run.py`](simulation.md) を生成します。Read または Write を設定した場合は [`controller.py`](../guides/controller.md) も生成・更新します。初回生成時に `controller_code` があれば、`Controller.step()` にその処理を挿入します。`load` はファイルを変更せず、`controller.py` の手編集を回路図に取り込むこともありません。

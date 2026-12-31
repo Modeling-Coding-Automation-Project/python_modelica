@@ -6,6 +6,7 @@
   "launcher.current": {"ja": "ダウンロード中　{0}　（{1} MB）", "en": "Downloading {0}  ({1} MB)"},
   "launcher.verified": {"ja": "ダウンロード・検証済み　{0} / {1} 件", "en": "Downloaded and verified  {0} / {1}"},
   "launcher.configuring": {"ja": "ダウンロード完了　実行環境をセットアップしています…", "en": "Downloads complete. Setting up the runtime…"},
+  "launcher.starting": {"ja": "エディターを起動しています…", "en": "Starting the editor…"},
   "launcher.installFailed": {"ja": "実行環境を準備できませんでした。インターネット接続と空き容量を確認し、もう一度起動してください。", "en": "Could not prepare the runtime. Check your internet connection and free disk space, then start the application again."},
   "launcher.id": {"ja": "実行環境の識別子が不正です。", "en": "The runtime identifier is invalid."},
   "launcher.error": {"ja": "Python Modelica を正常に実行できませんでした。終了コード {0}", "en": "Python Modelica could not run. Exit code {0}."},

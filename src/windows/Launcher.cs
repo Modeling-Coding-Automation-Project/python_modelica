@@ -13,6 +13,7 @@ using System.Runtime.Serialization.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using System.Xml;
 using Microsoft.Win32;
@@ -192,19 +193,24 @@ internal static class Launcher
         }
     }
 
+    private static Form ProgressWindow(string title, int width, int height)
+    {
+        return new Form {
+            Text = title,
+            StartPosition = FormStartPosition.CenterScreen,
+            FormBorderStyle = FormBorderStyle.FixedDialog,
+            ControlBox = false,
+            Width = width,
+            Height = height,
+            Padding = new Padding(18)
+        };
+    }
+
     private static void ShowProgress(Action<BackgroundWorker> install)
     {
-        Application.EnableVisualStyles();
-        using (var window = new Form())
+        using (var window = ProgressWindow(Text("install"), 540, 410))
         using (var worker = new BackgroundWorker { WorkerReportsProgress = true })
         {
-            window.Text = Text("install");
-            window.StartPosition = FormStartPosition.CenterScreen;
-            window.FormBorderStyle = FormBorderStyle.FixedDialog;
-            window.ControlBox = false;
-            window.Width = 540;
-            window.Height = 410;
-            window.Padding = new Padding(18);
             var current = new Label { Dock = DockStyle.Top, Height = 26, AutoEllipsis = true };
             var meter = new ProgressBar { Dock = DockStyle.Top, Height = 16, Style = ProgressBarStyle.Marquee };
             var count = new Label { Dock = DockStyle.Top, Height = 42, Padding = new Padding(0, 14, 0, 0) };
@@ -398,7 +404,8 @@ internal static class Launcher
         }
     }
 
-    private static int RunPython(string home, string runtime, string arguments, SessionLog log)
+    private static int RunPython(string home, string runtime, string arguments, SessionLog log,
+                                 Action editorShown = null)
     {
         bool debug = log.DebugPath != null;
         var start = new ProcessStartInfo
@@ -424,7 +431,11 @@ internal static class Launcher
         using (var child = new Process())
         {
             child.StartInfo = start;
-            child.OutputDataReceived += (sender, e) => log.Write("stdout", e.Data);
+            child.OutputDataReceived += (sender, e) =>
+            {
+                log.Write("stdout", e.Data);
+                if (editorShown != null && e.Data == "Python Modelica editor shown") editorShown();
+            };
             child.ErrorDataReceived += (sender, e) => log.Write("stderr", e.Data);
             DateTime started = DateTime.UtcNow;
             child.Start();
@@ -442,6 +453,28 @@ internal static class Launcher
         }
     }
 
+    private static int StartEditor(string home, string runtime, string arguments, SessionLog log)
+    {
+        // Keep the launcher responsive during Python imports and WebEngine initialization.
+        // A failed launch must also dismiss this window so Main can report the error.
+        using (var window = ProgressWindow("Python Modelica", 380, 126))
+        {
+            window.Controls.Add(new ProgressBar { Dock = DockStyle.Top, Height = 16, Style = ProgressBarStyle.Marquee });
+            window.Controls.Add(new Label { Dock = DockStyle.Top, Height = 32, Text = Text("starting") });
+
+            var shown = new TaskCompletionSource<bool>();
+            var exit = Task.Run(() => RunPython(home, runtime, arguments, log, () => shown.TrySetResult(true)));
+            window.Shown += async delegate
+            {
+                var first = await Task.WhenAny(shown.Task, exit);
+                window.Close();
+                if (first == shown.Task) log.Write("launcher", "Startup window closed after editor shown");
+            };
+            Application.Run(window);
+            return exit.GetAwaiter().GetResult();
+        }
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
@@ -453,6 +486,7 @@ internal static class Launcher
         int code = 1;
         try
         {
+            Application.EnableVisualStyles();
             if (debug)
             {
                 log.Open(home);
@@ -462,7 +496,7 @@ internal static class Launcher
             ready = true;
             string arguments = "-I -B -X utf8" + (debug ? " -u -X faulthandler" : "") +
                                " -m src.python_modelica.desktop" + (smoke ? " --smoke-test" : "") + (debug ? " --debug" : "");
-            code = RunPython(home, runtime, arguments, log);
+            code = StartEditor(home, runtime, arguments, log);
             if (code == 0) return 0;
         }
         catch (Exception error)
