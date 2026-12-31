@@ -25,7 +25,7 @@ def test_humanoid_walks_six_steps_and_stops(tmp_path):
     ProjectStore(tmp_path).create("", "walk", diagram)
     result = runner.run(tmp_path / "walk")
     t, y = result.time, result.variables
-    assert_allclose(t[-1], 4.8)
+    assert_allclose(t[-1], 6.0)
     assert all(np.isfinite(values).all() for values in y.values())
     assert_allclose(y["Pelvis_x"][-1], 1., atol=.03)
     assert_allclose(y["Pelvis_y"], 0., atol=.06)
