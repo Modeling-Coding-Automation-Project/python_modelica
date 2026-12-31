@@ -143,6 +143,41 @@ def test_preview_while_loading_and_retry_only_failed_playback_chunk(page, server
     assert attempts[0] == 1 and all(count == 1 for count in attempts.values())
 
 
+def test_footer_shows_only_requested_vectors_while_loading(page, server):
+    recording(server[0], "vector-status", 101)
+    page.add_init_script("""
+        const send = window.fetch;
+        const wait = new Promise(resolve => window.resumeVectors = resolve);
+        window.vectorRequests = 0;
+        window.fetch = async (url, options) => {
+            if (new URL(url, location.href).pathname === '/api/mechanism/vectors') {
+                window.vectorRequests++;
+                await wait;
+            }
+            return send(url, options);
+        };
+    """)
+    page.goto(server[3] + "?path=vector-status")
+    status = page.locator("footer #status span")
+    expect(status).to_have_text("シミュレーション結果")
+    page.click("#force-vectors")
+    expect(status).to_be_visible()
+    expect(status).to_have_text("力ベクトルを読み込み中…")
+    page.click("#torque-vectors")
+    expect(status).to_have_text("力・トルクベクトルを読み込み中…")
+    page.click("#force-vectors")
+    expect(status).to_have_text("トルクベクトルを読み込み中…")
+    page.click("#torque-vectors")
+    expect(status).to_have_text("シミュレーション結果")
+    page.click("#torque-vectors")
+    expect(status).to_have_text("トルクベクトルを読み込み中…")
+    page.evaluate("resumeVectors()")
+    expect(status).to_have_text("シミュレーション結果")
+    page.click("#force-vectors")
+    expect(status).to_have_text("シミュレーション結果")
+    assert page.evaluate("vectorRequests") == 1
+
+
 def test_vector_toggle_recovers_partial_response_and_keeps_playback_position(page, server, monkeypatch):
     from src.python_modelica import mechanism
 

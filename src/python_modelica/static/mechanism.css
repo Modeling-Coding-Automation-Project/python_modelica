@@ -150,6 +150,14 @@ button.part-name:hover:not(:disabled) { background: none }
 #seek:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px }
 #playback-speed { border-color: transparent; background: var(--hover) }
 #status { color: light-dark(#41577a, var(--control)) }
+#status.loading-vectors { color: var(--blue); font-weight: 600 }
+#status.loading-vectors b {
+  width: 13px; height: 13px; background: none;
+  border: 2px solid currentColor; border-right-color: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #status.loading-vectors b { animation: spin .8s linear infinite }
+}
 .hint { margin-left: auto }
 
 @media (max-width: 1360px) {

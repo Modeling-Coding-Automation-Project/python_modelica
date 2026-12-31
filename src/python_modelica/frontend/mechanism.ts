@@ -401,12 +401,19 @@ window.addEventListener('keyup', event => keys.delete(event.key.toLowerCase()));
 $('#guide').onclick = () => dialog.showModal();
 $('#cancel-x').onclick = () => dialog.close();
 
+function vectorLoadingStatus() {
+  // A click can precede the end of the playback download that supplies the time grid.
+  if (!pendingPlayback && !vectorRequest) return;
+  if (pressed(forces)) return pressed(torques) ? 'mechanism.loadingVectors' : 'mechanism.loadingForceVectors';
+  if (pressed(torques)) return 'mechanism.loadingTorqueVectors';
+}
+
 function labels() {
-  const loadingVectors = Boolean(vectorRequest && vectorsEnabled());
-  exportVideo.disabled = !draw || !duration() || !bodies.length || loadingVectors;
-  const status = !scene.revision ? 'ui.loading' : !bodies.length ? 'mechanism.empty'
-    : pendingPlayback ? 'mechanism.loadingPlayback' : loadingVectors ? 'mechanism.loadingVectors'
-    : scene.time.length ? 'mechanism.result' : 'mechanism.initial';
+  const loading = vectorLoadingStatus();
+  exportVideo.disabled = !draw || !duration() || !bodies.length || Boolean(loading);
+  const status = loading ?? (!scene.revision ? 'ui.loading' : !bodies.length ? 'mechanism.empty'
+    : pendingPlayback ? 'mechanism.loadingPlayback' : scene.time.length ? 'mechanism.result' : 'mechanism.initial');
+  $('#status').classList.toggle('loading-vectors', Boolean(loading));
   $('#status span').textContent = t(status);
   $('#empty-model').hidden = Boolean(draw && bodies.length);
   $('#empty-model h2').textContent = t(draw ? status : 'mechanism.graphicsError');
