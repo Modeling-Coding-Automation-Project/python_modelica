@@ -5,6 +5,7 @@
 
 #include <pybind11/stl.h>
 #include <cmath>
+#include <limits>
 #include <tuple>
 #include <vector>
 
@@ -20,12 +21,12 @@ enum class Kind { Box, Cylinder, Sphere, Plane, Other };
 struct Shape {
     std::size_t node;
     Kind kind;
-    Vec3 half;
+    Vec3 half, center; // A beam node is centered on its frame, a solid usually starts at a corner.
 };
 
 struct Pair {
     Shape a, b;
-    double sign;
+    double sign, reach;
 };
 
 struct Contact {
@@ -59,6 +60,12 @@ inline Pose pose(const py::tuple &frame, py::ssize_t n) {
 
 inline double length(Vec3 v) {
     return std::hypot(v[0], v[1], v[2]);
+}
+
+inline double bound(const Shape &shape) {
+    if (shape.kind == Kind::Plane)
+        return std::numeric_limits<double>::infinity();
+    return shape.kind == Kind::Sphere ? shape.half[0] : length(shape.half);
 }
 
 // Match contact_points: a common midpoint and signed gap for each support.
@@ -161,14 +168,52 @@ inline void samples(const Shape &shape, const Pose &a, Vec3 center, Patch &patch
     }
 }
 
-inline bool geometry(const Pair &pair, const Pose &a, const Pose &b, Patch &patch) {
-    const auto center = a.position + rotate(a.axes, pair.a.half);
-    const auto origin = b.position + rotate(b.axes, pair.b.half);
+// The closest point on a circular cylinder is determined by its radial and
+// axial clearances. Match _round_cylinder on the side, cap, rim and interior.
+inline void cylinder_sphere(const Pair &pair, const Rotation &axes, Vec3 center, Vec3 sphere, Patch &patch) {
+    const auto delta = sphere - center;
+    const auto &h = pair.a.half;
+    const double radius = pair.b.half[0];
+    const double height = dot(delta, axes[2]);
+    const auto radial = delta - axes[2] * height;
+    const double distance = length(radial);
+    const double side = distance - h[0], cap = std::abs(height) - h[2];
+    const double dr = std::max(side, 0.), dz = std::max(cap, 0.);
+    const double outside = std::hypot(dr, dz);
+    const double gap = (outside > 0. ? outside : std::max(side, cap)) - radius;
+    patch.count = 1;
+    patch.points[0].gap = gap;
+    if (gap >= 0.)
+        return;
+    // The pair order is cylinder A, sphere B. The normal points from B to A.
+    const auto end = axes[2] * (height >= 0. ? 1. : -1.);
+    for (int i = 0; i < 3; ++i) {
+        const double rim = distance > 0. ? radial[i] / distance : axes[0][i];
+        patch.normal[i] = outside > 0. ? -(dr * rim + dz * end[i]) / outside
+                                       : -(side >= cap ? rim : end[i]);
+    }
+    patch.points[0].common = sphere + patch.normal * (radius + .5 * gap);
+}
+
+inline bool geometry(const Pair &pair, const Pose &a, const Pose &b, double limit, Patch &patch) {
+    const auto center = a.position + rotate(a.axes, pair.a.center);
+    const auto origin = b.position + rotate(b.axes, pair.b.center);
+    // A bounding sphere test skips distant nodes. For observations retain
+    // every pair that could improve the minimum gap, even if all are clear.
+    const auto delta = center - origin;
+    const double reach = pair.reach + limit;
+    if (dot(delta, delta) > reach * reach) {
+        patch.count = 0;
+        return true;
+    }
     if (pair.b.kind == Kind::Plane) {
         patch.surface = origin;
         patch.normal = b.axes[2];
     } else if (pair.b.kind == Kind::Sphere) {
-        const auto delta = center - origin;
+        if (pair.a.kind == Kind::Cylinder) {
+            cylinder_sphere(pair, a.axes, center, origin, patch);
+            return true;
+        }
         const double distance = length(delta);
         if (distance == 0.)
             return false; // Python supplies the localized error.
@@ -179,16 +224,16 @@ inline bool geometry(const Pair &pair, const Pose &a, const Pose &b, Patch &patc
     } else if (!face(pair, a, b, center, origin, patch)) {
         if (pair.a.kind != Kind::Sphere)
             return false;
-        const auto local = inverse_rotate(b.axes, center - origin);
-        Vec3 delta;
+        const auto local = inverse_rotate(b.axes, delta);
+        Vec3 offset;
         for (int i = 0; i < 3; ++i) {
             const double half = pair.b.half[i];
-            delta[i] = local[i] - std::clamp(local[i], -half, half);
+            offset[i] = local[i] - std::clamp(local[i], -half, half);
         }
-        const double distance = length(delta);
+        const double distance = length(offset);
         if (distance == 0.)
             return false;
-        const auto world = rotate(b.axes, delta);
+        const auto world = rotate(b.axes, offset);
         for (int i = 0; i < 3; ++i)
             patch.normal[i] = world[i] / distance;
         patch.sphere(center, pair.a.half[0], distance - pair.a.half[0]);
@@ -199,19 +244,22 @@ inline bool geometry(const Pair &pair, const Pose &a, const Pose &b, Patch &patc
 }
 
 struct Result {
+    std::size_t block;
+    const py::object &on_pair;
     double gap = std::numeric_limits<double>::infinity();
     double load = 0.;
     Vec3 friction{}, resultant{};
 };
 
-inline void apply(const Contact &contact, const Pair &pair, const Patch &patch, const Pose &a, const Pose &b,
+inline void apply(const Contact &contact, std::size_t index, const Patch &patch, const Pose &a, const Pose &b,
                   const Array &u, double *rhs, std::vector<Vec3> &ja, std::vector<Vec3> &jb, Result &result) {
-    const Vec3 normal = patch.normal;
+    const auto &pair = contact.pairs[index];
     for (int i = 0; i < patch.count; ++i) {
         const auto &[common, gap] = patch.points[i];
         result.gap = std::min(result.gap, gap);
         if (gap >= 0.)
             continue;
+        const Vec3 normal = patch.normal;
         const auto ra = common - a.position, rb = common - b.position;
         Vec3 relative{};
         for (py::ssize_t k = 0; k < u.size(); ++k) {
@@ -237,11 +285,13 @@ inline void apply(const Contact &contact, const Pair &pair, const Patch &patch, 
         result.load += fn;
         result.friction = result.friction + tangent * pair.sign;
         result.resultant = result.resultant + force * pair.sign;
+        if (!result.on_pair.is_none())
+            result.on_pair(result.block, index, common, force * pair.sign);
     }
 }
 
 inline py::list evaluate(const std::vector<Contact> &contacts, const py::list &frames, const Array &u,
-                         const py::object &rhs, bool observe, const py::function &fallback) {
+                         const py::object &rhs, bool observe, const py::function &fallback, const py::object &on_pair) {
     if (u.ndim() != 1)
         throw py::value_error("Unexpected contact speed shape");
     double *target = nullptr;
@@ -267,9 +317,12 @@ inline py::list evaluate(const std::vector<Contact> &contacts, const py::list &f
         // contacts and degenerate cases must run once, in their original order.
         patches.resize(c.pairs.size());
         std::size_t j = 0;
+        double limit = observe ? std::numeric_limits<double>::infinity() : 0.;
         for (const auto &pair : c.pairs) {
-            if (!geometry(pair, poses.at(pair.a.node), poses.at(pair.b.node), patches[j]))
+            if (!geometry(pair, poses.at(pair.a.node), poses.at(pair.b.node), limit, patches[j]))
                 break;
+            if (patches[j].count == 1)
+                limit = std::min(limit, std::max(patches[j].points[0].gap, 0.));
             ++j;
         }
         if (j == 0 || j != c.pairs.size()) {
@@ -278,10 +331,10 @@ inline py::list evaluate(const std::vector<Contact> &contacts, const py::list &f
                 values.append(row);
             continue;
         }
-        Result result;
+        Result result{i, on_pair};
         for (std::size_t k = 0; k < j; ++k) {
             const auto &pair = c.pairs[k];
-            apply(c, pair, patches[k], poses[pair.a.node], poses[pair.b.node], u, target, ja, jb, result);
+            apply(c, k, patches[k], poses[pair.a.node], poses[pair.b.node], u, target, ja, jb, result);
         }
         if (observe) {
             const auto &f = result.resultant;
@@ -291,12 +344,12 @@ inline py::list evaluate(const std::vector<Contact> &contacts, const py::list &f
     return values;
 }
 
-using ShapeInput = std::tuple<std::size_t, std::string, Vec3>;
+using ShapeInput = std::tuple<std::size_t, std::string, Vec3, Vec3>;
 using PairInput = std::tuple<ShapeInput, ShapeInput, double>;
 using ContactInput = std::tuple<std::array<double, 4>, std::vector<PairInput>>;
 
 inline Shape shape(const ShapeInput &input) {
-    const auto &[index, name, half] = input;
+    const auto &[index, name, half, center] = input;
     Kind kind = Kind::Other;
     if (name == "box")
         kind = Kind::Box;
@@ -306,7 +359,7 @@ inline Shape shape(const ShapeInput &input) {
         kind = Kind::Plane;
     if (name == "sphere" && half[0] == half[1] && half[1] == half[2])
         kind = Kind::Sphere;
-    return {index, kind, half};
+    return {index, kind, half, center};
 }
 
 inline py::object prepare(const std::vector<ContactInput> &inputs) {
@@ -316,13 +369,13 @@ inline py::object prepare(const std::vector<ContactInput> &inputs) {
         Contact block{k, c, mu, regularization, {}};
         for (const auto &[first, second, sign] : pairs) {
             const auto a = shape(first), b = shape(second);
+            const bool round = a.kind == Kind::Sphere || (a.kind == Kind::Cylinder && a.half[0] == a.half[1]);
             if (a.kind == Kind::Other || a.kind == Kind::Plane ||
-                !(b.kind == Kind::Plane || b.kind == Kind::Box ||
-                  (a.kind == Kind::Sphere && b.kind == Kind::Sphere))) {
+                !(b.kind == Kind::Plane || b.kind == Kind::Box || (round && b.kind == Kind::Sphere))) {
                 block.pairs.clear();
                 break;
             }
-            block.pairs.push_back({a, b, sign});
+            block.pairs.push_back({a, b, sign, bound(a) + bound(b)});
         }
         contacts.push_back(std::move(block));
     }
@@ -331,8 +384,8 @@ inline py::object prepare(const std::vector<ContactInput> &inputs) {
         return py::none();
     return py::cpp_function([contacts = std::move(contacts)](const py::list &frames, const Array &u,
                                                              const py::object &rhs, bool observe,
-                                                             const py::function &fallback) {
-        return evaluate(contacts, frames, u, rhs, observe, fallback);
+                                                             const py::function &fallback, const py::object &on_pair) {
+        return evaluate(contacts, frames, u, rhs, observe, fallback, on_pair);
     });
 }
 

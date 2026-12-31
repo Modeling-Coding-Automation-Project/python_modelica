@@ -173,7 +173,7 @@ def pack_contacts(contacts, cpp):
     indices, blocks, columns = {}, [], []
 
     def shape(item):
-        return indices.setdefault(item.node, len(indices)), item.kind, item.half
+        return indices.setdefault(item.node, len(indices)), item.kind, item.half, item.center
 
     for contact in contacts:
         parameters = tuple(contact.parameters[key] for key in ("k", "c", "mu", "v_small"))
@@ -192,7 +192,7 @@ def evaluate_contacts(contacts, poses, velocities, rhs, output=None, *, cpp=None
     if on_force is not None:
         def on_pair(name, point, force, a, b):
             on_force(name, point, force)
-    if batch is None or on_pair is not None:
+    if batch is None:
         return _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_pair)
 
     nodes, columns, evaluate = batch
@@ -205,11 +205,16 @@ def evaluate_contacts(contacts, poses, velocities, rhs, output=None, *, cpp=None
         # Called before the next block so that neither projected forces nor
         # observations change order when a solid moves beyond a face.
         row = {} if output is not None else None
-        _evaluate_contacts((contacts[i],), poses, velocities, rhs, row, cpp, None)
+        _evaluate_contacts((contacts[i],), poses, velocities, rhs, row, cpp, on_pair)
         if row is not None:
             return tuple(row[key] for key in columns[i])
 
-    rows = evaluate(frames, velocities, rhs, output is not None, fallback)
+    def report(i, j, point, force):
+        first, second, sign = contacts[i].pairs[j]
+        shapes = (first, second) if sign > 0 else (second, first)
+        on_pair(contacts[i].name, np.asarray(point), np.asarray(force), *shapes)
+
+    rows = evaluate(frames, velocities, rhs, output is not None, fallback, report if on_pair is not None else None)
     if output is not None:
         for keys, row in zip(columns, rows, strict=True):
             output.update(zip(keys, row, strict=True))

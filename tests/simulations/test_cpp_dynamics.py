@@ -131,6 +131,73 @@ def test_spherical_spring_uses_short_rotation_with_native_kinematics(module, sig
     assert_allclose(rhs, -pi * np.array([.6, -.8, 0]) - 3 * np.array([-1, .5, 2]))
 
 
+@pytest.mark.parametrize("count,damping,tension", [(1, 0., 0), (5, .05, 0), (16, .003, 1)])
+def test_beam_wrenches_and_projection_share_the_same_native_kernel(module, count, damping, tension):
+    # The attachment has a moving lever arm. The module was compiled for a
+    # rigid mechanism and the number of sections is supplied at run time.
+    parts = [
+        part("Body", 0), part("Revolute", 1, nx=1, ny=-2),
+        part("FixedTranslation", 2, parent=1, offset_x=.2, offset_z=.3),
+        part("FlexibleBeam", 3, parent=2, length=1.5, elements=count,
+             EA=370., GA1=23., GA2=33., EI1=.8, EI2=.7, GJ=.36, kappa1=.2, kappa2=-.4, kappa3=.9,
+             damping=damping, tensionOnly=tension),
+    ]
+    reference = MultibodySystem(parts, 0.)
+    system = _bind(module, MultibodySystem(parts, 0.))
+    native = system.beams[0]
+    native.material.evaluate = Mock(side_effect=AssertionError("Unexpected Python beam evaluation"))
+    states = np.random.default_rng(103).normal(size=(len(system.state.y), 5)).T
+    for y in states:
+        u = y[system.state.split:]
+        rhs = np.linspace(-1., 1., system.n)
+        expected_rhs = rhs.copy()
+        expected = reference.beams[0].evaluate(reference.motions(y), u, expected_rhs)
+        poses = system.motions(y)
+        for loads in (rhs, None):
+            actual = native.evaluate(poses, u, loads)
+            for value, target in zip(actual, expected, strict=True):
+                assert_allclose(value, target, rtol=1e-12, atol=1e-11)
+        assert_allclose(rhs, expected_rhs, rtol=1e-12, atol=1e-11)
+
+
+def test_native_beam_handles_quaternion_sign_tie_and_slack(module):
+    system = _bind(module, MultibodySystem([
+        part("Fixed", 0), part("FlexibleBeam", 1, elements=1, length=1., damping=.1,
+                              tensionOnly=1, EA=400., GJ=2.),
+    ], 0.))
+    state = system.state
+    q, v = state.bases[1]
+    # A half turn about the axis has the same positive principal log under
+    # either quaternion sign. Unloading and slack cannot produce compression.
+    for sign in (-1., 1.):
+        for length, speed, tension in [(.9, 2., 0.), (1.1, -2., 0.), (1.1, 1., 80.)]:
+            state.y[q] = (0., 0., length, 0., 0., 0., sign)
+            u = state.y[state.split:]
+            u[v][2] = speed
+            f, torque, energy, _ = system.beams[0].evaluate(system.motions(state.y), u)
+            assert_allclose(f[:, 2], [tension, -tension])
+            assert_allclose(torque[:, 2], [2*pi, -2*pi])
+            assert energy == pytest.approx(pi**2 + (2. if length > 1 else 0.))
+
+
+def test_native_beam_validates_shared_frames_and_in_place_loads(module):
+    properties = (1., [2., 2., 5.], [1., 1., 1.], [0., 0., 0.], .1, False)
+    with pytest.raises(ValueError):
+        module.prepare_beam(2, [0, 2], *properties)
+    evaluate = module.prepare_beam(2, [0, 1], *properties)
+    frames = np.zeros((2, 16 + 6*2))
+    frames[:, 3] = 1.
+    u = np.zeros(2)
+    with pytest.raises(ValueError):
+        evaluate(frames[:1], u, None)
+    with pytest.raises(ValueError):
+        evaluate(frames, u[:1], None)
+    with pytest.raises(ValueError):
+        evaluate(frames, u, np.zeros(3))
+    with pytest.raises(TypeError):
+        evaluate(frames, u, np.zeros(4)[::2])
+
+
 @pytest.mark.parametrize("sign", [-1, 1])
 def test_thrust_and_drag_at_a_moving_offset_hub(module, sign):
     propeller = part("Revolute", 2, parent=1, D=.5, rho=1.2, CT=.1, CQ=.03,

@@ -106,10 +106,12 @@ class _Source:
             # contact shapes and parameters are data supplied at initialization.
             includes += '#include "cpp_kinematics.hpp"\n#include "cpp_contact.hpp"\n'
             includes += '#include "cpp_mesh_contact.hpp"\n'
+            includes += '#include "cpp_beam.hpp"\n'
             includes += '#include "cpp_dynamics.hpp"\n'
             includes += '#include "cpp_constraints.hpp"\n'
             bindings += "    pm::bind_kinematics(m);\n    pm::bind_contact(m);\n"
             bindings += "    pm::mesh::bind(m);\n    pm::bind_dynamics(m);\n"
+            bindings += '    m.def("prepare_beam", &pm::beam::prepare);\n'
             bindings += '    m.def("prepare_constraints", &pm::constraints::prepare);\n'
         sources["main.cpp"] = (
             '// Structural templates only. Coefficients are supplied at each evaluation.\n'

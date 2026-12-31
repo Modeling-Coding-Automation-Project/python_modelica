@@ -5,6 +5,7 @@ import numpy as np
 from ..blocks.multibody import BODY_UNITS, VARIABLES, beam_node_names
 from .beam_element import BeamElement
 from .joints import _rotation_vector
+from .kinematics import frame_data
 from .spatial import _axis_angle, _conjugate, _product, _rotation
 
 
@@ -42,6 +43,8 @@ def expand_beams(parts):
 
 
 class FlexibleBeam:
+    _native = None
+
     def __init__(self, part, start):
         self.name = part["name"]
         self.parameters = p = part["parameters"]
@@ -108,26 +111,33 @@ class FlexibleBeam:
             points.append((position, q))
         return points
 
-    def evaluate(self, poses, u):
+    def bind_cpp(self, module, rows):
+        material = self.material
+        self._rows = rows
+        self._native = module.prepare_beam(
+            len(rows), [rows[node] for node in self.nodes], material.h, material.linear,
+            material.angular, material.natural, material.damping, material.tension_only)
+
+    def evaluate(self, poses, u, rhs=None):
+        """Return section loads and optionally project them onto the mechanism."""
+        if self._native is not None:
+            return self._native(frame_data(poses, self._rows, len(u)), u, rhs)
         frames = [poses[node] for node in self.nodes]
         positions = np.array([frame.position for frame in frames])
-        force, torque, energy = self.material.evaluate(
+        forces, torques, energy = self.material.evaluate(
             positions, np.array([frame.quaternion for frame in frames]),
             np.array([frame.linear @ u for frame in frames]), np.array([frame.omega for frame in frames]))
-        return force, torque, energy, positions
+        if rhs is not None:
+            for frame, force, torque in zip(frames, forces, torques, strict=True):
+                rhs += frame.linear.T @ force + frame.angular.T @ torque
+        return forces, torques, energy, positions
 
-    def apply(self, poses, u, rhs):
-        forces, torques, _, _ = self.evaluate(poses, u)
-        for node, force, torque in zip(self.nodes, forces, torques, strict=True):
-            frame = poses[node]
-            rhs += frame.linear.T @ force + frame.angular.T @ torque
-
-    def observe(self, poses, u, record, names_only):
+    def observe(self, poses, u, record, names_only, *, evaluated=None):
         fields = VARIABLES["FlexibleBeam"]
         if names_only:
             record(self.name, fields, (0.,) * len(fields))
             return
-        forces, torques, energy, positions = self.evaluate(poses, u)
+        forces, torques, energy, positions = self.evaluate(poses, u) if evaluated is None else evaluated
         length = np.linalg.norm(np.diff(positions, axis=0), axis=1).sum()
         record(self.name, fields, (length, energy, *forces[0], *torques[0]))
 

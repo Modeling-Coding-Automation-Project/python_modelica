@@ -31,6 +31,20 @@ class _WingLoads:
 
 
 @dataclass
+class _MotionSample:
+    """Spatial equations and matching outputs for one accepted sample."""
+    key: tuple
+    poses: dict
+    beams: dict = field(default_factory=dict)
+    contacts: dict = field(default_factory=dict)
+    points: list = field(default_factory=list)
+    equations: tuple = ()
+
+    def add_point(self, *point):
+        self.points.append(point)
+
+
+@dataclass
 class _Frame:
     node: int
     bodies: list = field(default_factory=list)
@@ -313,6 +327,8 @@ class MultibodySystem:
         # for massless frames, which can still carry external loads.
         nodes = [*self.roots, *(joint.child for joint in self.order)]
         self._frame_rows = rows = {node: i for i, node in enumerate(nodes)}
+        for beam in self.beams:
+            beam.bind_cpp(module, rows)
         bodies = []
         for node, coefficients in self.inertias.items():
             for body, (inertia, _) in zip(self.frames[node].bodies, coefficients, strict=True):
@@ -346,9 +362,7 @@ class MultibodySystem:
                         dampers = [(*pair, d) for pair, d in zip(axes, joint.damping, strict=True) if d]
                 cuts.append((rows[joint.a], rows[joint.b], joint.constraint, joint.target, dampers))
             module.constraints = module.prepare_constraints(self.n, len(nodes), cuts)
-        if self.contacts and not self.beams:
-            # The native contact batch assumes a corner-based solid frame.
-            # Beam contact spheres instead have their origin at the center.
+        if self.contacts:
             module.contact_batch = pack_contacts(self.contacts, module)
 
     def motions(self, y):
@@ -571,16 +585,33 @@ class MultibodySystem:
         # Unlike prescribed world forces, air loads depend on each RK stage.
         return _WingLoads(world, inputs) if self.wings else world
 
-    def dynamics(self, y, loads, dt=0.):
+    def sample_dynamics(self, inputs, dt, previous=None):
+        """Share the accepted spatial state with the recorder and controller.
+
+        A controller write can change the interface effort without changing any
+        spatial loads. The coupled solve still runs with the new effort. Keep
+        the snapshot local to the tick, separate from all integration stages.
+        """
+        y = self.state.y
+        key = (y.tobytes(), inputs.copy(), self.gas_inputs.tobytes(), dt)
+        if previous is not None and previous.key == key:
+            return previous
+        sample = _MotionSample(key, self.motions(y))
+        sample.equations = self.dynamics(y, self.loads(inputs), dt, sample)
+        return sample
+
+    def dynamics(self, y, loads, dt=0., sample=None):
         """Assemble M a = rhs and any independent loop acceleration constraints."""
-        poses = self.motions(y)
+        poses = self.motions(y) if sample is None else sample.poses
         u = y[self.state.split:]
         commands = None
         if isinstance(loads, _WingLoads):
             loads, commands = loads.world, loads.inputs
         mass, rhs = self._mass(poses, loads, y)
         for beam in self.beams:
-            beam.apply(poses, u, rhs)
+            result = beam.evaluate(poses, u, rhs)
+            if sample is not None:
+                sample.beams[beam] = result
         for tire in self.tires:
             pose = poses[tire.hub]
             force, torque, _ = tire.load(poses, u)
@@ -609,7 +640,8 @@ class MultibodySystem:
                 rhs += pose.linear.T @ force
                 forces[name] = force
             self.gas_forces = forces
-        evaluate_contacts(self.contacts, poses, u, rhs, cpp=self.cpp)
+        evaluate_contacts(self.contacts, poses, u, rhs, None if sample is None else sample.contacts,
+                          cpp=self.cpp, on_pair=sample.add_point if sample is not None and self.sensors else None)
         if self.cuts:
             _, jac, bias = self._constraints(poses, u, rhs=rhs, dt=dt)
             basis = self._independent(jac)
@@ -633,11 +665,15 @@ class MultibodySystem:
             joint.previous, mapping = joint.cut_motion(relative, dt)
             joint.velocity = mapping @ u
 
-    def observations(self, simulator=None, *, names_only=False):
+    def observations(self, simulator=None, *, names_only=False, sample=None):
         """Live block signals. Each orientation is a single immutable snapshot."""
         y = self.state.y
         u = y[self.state.split:]
-        poses = self.motions(y)
+        if self.sensors and not names_only and sample is None:
+            # Standalone sensors also need the equations for the frame reactions.
+            inputs = self.last_inputs if simulator is None else {k: getattr(simulator, k) for k in simulator._loads}
+            sample = self.sample_dynamics(inputs, 0.)
+        poses = self.motions(y) if sample is None else sample.poses
         output = {}
 
         def record(name, keys, values):
@@ -658,7 +694,7 @@ class MultibodySystem:
                     record(name, QUATERNION, pose.quaternion)
                 record(name, _SPEED_FIELDS, (*(pose.linear @ u), *pose.omega))
         for beam in self.beams:
-            beam.observe(poses, u, record, names_only)
+            beam.observe(poses, u, record, names_only, evaluated=None if sample is None else sample.beams[beam])
         for joint in self.order:
             if joint.interface:
                 continue  # The coupled 1D equations already record motion and effort.
@@ -688,10 +724,12 @@ class MultibodySystem:
             angle = self.last_inputs.get(key) if simulator is None else getattr(simulator, key)
             record(name, VARIABLES["FixedWingForce"], wing_force(wing["parameters"], pose, u, angle))
         if self.sensors:
-            record_sensors(self, poses, u, simulator, record, names_only)
+            record_sensors(self, poses, u, simulator, record, sample)
         if names_only:
             for contact in self.contacts:
                 record(contact.name, VARIABLES["ContactForce"], (0.,) * len(VARIABLES["ContactForce"]))
+        elif sample is not None:
+            output.update(sample.contacts)
         else:
             evaluate_contacts(self.contacts, poses, u, None, output, cpp=self.cpp)
         return output

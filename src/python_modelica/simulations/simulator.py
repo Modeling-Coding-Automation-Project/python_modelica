@@ -337,7 +337,7 @@ class PhysicalSimulator:
         return [tuple(getattr(self, key) if isinstance(key, str) else key for key in names)
                 for names in self.pulse_names]
 
-    def _refresh(self, *, control=False):
+    def _refresh(self, *, control=False, previous=None):
         if self.phasor_frequency is not None:
             # Immutable phasors have already been assigned by the generated model.
             if self._index == 0 and not all(math.isfinite(abs(getattr(self, name))) for name in self.output_names):
@@ -357,11 +357,14 @@ class PhysicalSimulator:
             if not (motion or predict) and outputs.isdisjoint(changed):
                 return  # Controller writes were validated before being committed.
             repeat = not (motion or predict)
+        sample = None
         if motion:
             if self._coupling:
-                self._coupling.sample(self)
-            for name, value in self._mechanism.observations(self).items():
-                setattr(self, name, value)
+                sample = self._coupling.sample(self, previous=previous)
+            # Sensors also use the newly solved accelerations and reactions.
+            if sample is None or sample is not previous or self._mechanism.sensors:
+                for name, value in self._mechanism.observations(self, sample=sample).items():
+                    setattr(self, name, value)
         elif predict:
             # The controller and the fast-side torque outputs must see the
             # same predicted reaction as the next winding integration.
@@ -385,12 +388,13 @@ class PhysicalSimulator:
                   else all(math.isfinite(getattr(self, name)) for name in self._computed_names))
         if not finite:
             raise FloatingPointError(tr("server.nonfiniteResult"))
+        return sample
 
     def _sample(self):
-        self._refresh()
+        sample = self._refresh()
         if self._controller is not None and self._controller.apply(self, self._index):
             # Record the algebraic response to the new inputs at this same time.
-            self._refresh(control=True)
+            self._refresh(control=True, previous=sample)
         if self.clutch_states:
             # Use the new clutch commands before capturing a small residual
             # slip. Update both shafts from the same pre-engagement velocities.

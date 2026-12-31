@@ -145,11 +145,10 @@ class IntervalSamples:
                 system.state.y = self.motions[i]
                 system.state.normalize(system.state.y)
                 system.cuts = [copy(joint) for joint in self.cuts]
-                if view._coupling is not None:
-                    view._coupling.sample(view, at=time)
+                sample = view._coupling.sample(view, at=time) if view._coupling is not None else None
                 if system.cuts:
                     system._observe_cuts(system.state.y, time - self.start)
-                for key, value in system.observations(view).items():
+                for key, value in system.observations(view, sample=sample).items():
                     setattr(view, key, value)
             view.time = time
             view._update_outputs()

@@ -165,6 +165,20 @@ def test_tip_body_shares_inertia_and_pose_under_force(sign):
     assert y["Body_vz"] == y["FlexibleBeam.node2_vz"] == pytest.approx(.003)
 
 
+def test_spatial_sample_is_invalidated_by_in_place_state_or_load_changes():
+    system = MultibodySystem([
+        part("Fixed", 0), part("FlexibleBeam", 1, elements=2), part("WorldForce", 1),
+    ], 0.)
+    inputs = {"WorldForce_fx": 2.}
+    sample = system.sample_dynamics(inputs, 0.)
+    assert system.sample_dynamics(dict(inputs), 0., sample) is sample
+    inputs["WorldForce_fx"] = 3.
+    updated = system.sample_dynamics(inputs, 0., sample)
+    assert not np.array_equal(updated.equations[1], sample.equations[1])
+    system.state.y[-1] += .5
+    assert system.sample_dynamics(inputs, 0., updated) is not updated
+
+
 def test_frame_sensor_includes_half_element_weight_and_beam_tension(tmp_path):
     data = circuit("Fixed1", "MBS1", "FlexibleBeam1", "FixedTranslation1", wires=[
         ("Fixed1.frame_b", "MBS1.p"), ("MBS1.n", "FlexibleBeam1.frame_a"),

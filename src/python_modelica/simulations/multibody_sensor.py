@@ -6,7 +6,6 @@ from math import copysign
 import numpy as np
 
 from ..blocks.sensors import SPECS
-from .contact import evaluate_contacts
 from .spatial import Relative, _body_frame, _rotation
 from .wing import wing_force
 
@@ -42,16 +41,16 @@ def _cut_loads(system, poses, u, reactions, add):
         add(joint.name, "frame_a", _shift(world, b.position - a.position))
 
 
-def _port_loads(system, poses, u, simulator):
+def _port_loads(system, sample, u, simulator):
     """Newton-Euler balance at each frame, positive into the attached part."""
+    poses = sample.poses
     inputs = system.last_inputs if simulator is None else {k: getattr(simulator, k) for k in simulator._loads}
     coupling = simulator._coupling if simulator is not None else None
     if coupling is not None:
         # Preserve the actual actuator reaction, including delayed drives.
         acceleration, reactions = coupling.acceleration, coupling.reactions
     else:
-        loads = system.loads(inputs)
-        solution = system._solve(*system.dynamics(system.state.y, loads), reactions=True)
+        solution = system._solve(*sample.equations, reactions=True)
         acceleration, reactions = solution[:system.n], solution[system.n:]
 
     ports = {}
@@ -81,7 +80,7 @@ def _port_loads(system, poses, u, simulator):
             add(source["name"], "frame_b", -np.asarray(frame.load(inputs, [source])))
 
     for beam in system.beams:
-        forces, torques, _, _ = beam.evaluate(poses, u)
+        forces, torques, _, _ = sample.beams[beam]
         for i, pin in ((0, "frame_a"), (-1, "frame_b")):
             # Include the endpoint's lumped inertia in the beam port balance.
             load = -np.array([forces[i], torques[i]])
@@ -101,7 +100,7 @@ def _port_loads(system, poses, u, simulator):
     for name, force in system.gas_forces.items():
         add(name, "frame_b", -np.array([force, np.zeros(3)]))
 
-    def contact(name, point, force, a, b):
+    for name, point, force, a, b in sample.points:
         # ContactForce may reference a shape through a fixed transform.
         # Transport each force to the connector before summing moments.
         for pin, load, shape in (("frame_a", -force, a), ("frame_b", force, b)):
@@ -120,7 +119,6 @@ def _port_loads(system, poses, u, simulator):
                         arm = point - poses[shape.node].position
                         add(beam, other, np.array([load, np.cross(arm, load)]))
 
-    evaluate_contacts(system.contacts, poses, u, None, cpp=system.cpp, on_pair=contact)
     if system.cuts:
         _cut_loads(system, poses, u, reactions, add)
 
@@ -145,13 +143,13 @@ def _port_loads(system, poses, u, simulator):
     return ports
 
 
-def record_sensors(system, poses, u, simulator, record, names_only):
+def record_sensors(system, poses, u, simulator, record, sample):
     """Position is differential. Power uses the absolute twist at the cut."""
-    ports = {} if names_only else _port_loads(system, poses, u, simulator)
+    ports = {} if sample is None else _port_loads(system, sample, u, simulator)
     for sensor in system.sensors:
         name = sensor["name"]
         pose = poses.get(sensor["node"])
-        if names_only or pose is None:
+        if sample is None or pose is None:
             record(name, _FIELDS, np.zeros(len(_FIELDS)))
             continue
         ref = poses.get(sensor["ref"])
