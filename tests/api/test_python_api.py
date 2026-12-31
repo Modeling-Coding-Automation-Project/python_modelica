@@ -2,6 +2,7 @@
 
 from contextlib import redirect_stdout
 from importlib.util import cache_from_source
+from io import StringIO
 from pathlib import Path
 
 import numpy as np
@@ -69,9 +70,41 @@ Path(os.environ[{RESULT_ENV!r}]).write_bytes(b"new")
     with use_language("en"), terminal.open("w", encoding="utf-8") as stream, redirect_stdout(stream):
         report = run_simulation(folder)
     log = terminal.read_text(encoding="utf-8")
+    assert b"\r" not in terminal.read_bytes().replace(b"\r\n", b"\n")
+    assert "[#" in log and "-]" in log
     assert log.index("Running") < log.index("33.3%") < log.index("Saving results") < log.index("Run complete")
     assert report["warning"] == "test warning" and report["warning"] in log
     assert (folder / "result.npz").read_bytes() == b"new"
+
+
+@pytest.mark.parametrize("fail", [False, True])
+def test_terminal_progress_reuses_one_line_and_finishes_it(tmp_path, monkeypatch, fail):
+    ProjectStore(tmp_path).create("", "demo", series("R1"))
+    monkeypatch.setenv("COLUMNS", "30")
+    terminal = StringIO()
+    terminal.isatty = lambda: True
+
+    def run(self, path, revision, *, on_progress):
+        on_progress({"completed": 1, "total": 4})
+        on_progress({"completed": 2, "total": 4})
+        if fail:
+            raise SimulationError("stopped")
+        on_progress({"completed": 4, "total": 4})
+        return {"result": "result.npz", "elapsedSeconds": 1.0}
+
+    monkeypatch.setattr(ProjectStore, "run", run)
+    with redirect_stdout(terminal):
+        if fail:
+            with pytest.raises(SimulationError, match="stopped"):
+                run_simulation(tmp_path / "demo")
+        else:
+            run_simulation(tmp_path / "demo")
+    log = terminal.getvalue()
+    assert "[#####---------------]    25%\r[##########----------]    50%" in log
+    if fail:
+        assert log.endswith("50%\n")
+    else:
+        assert "\r[####################]   100% 結果を保存中\n実行完了" in log
 
 
 def test_run_failure_keeps_previous_result(tmp_path, capsys):

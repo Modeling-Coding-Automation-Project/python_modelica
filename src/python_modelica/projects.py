@@ -250,7 +250,7 @@ class _ActiveRun:
             previous = None
             while True:
                 try:
-                    output = process.communicate(timeout=1)
+                    output = process.communicate(timeout=0.2)
                 except subprocess.TimeoutExpired:
                     output = None
                 # Read once more on exit, even for runs shorter than one poll.
@@ -564,25 +564,43 @@ def compile_project(project: str | Path) -> dict:
     return output
 
 
-def _print_progress(snapshot: dict) -> None:
-    # A custom runner's incomplete progress report must not abort a calculation.
-    if not isinstance(snapshot, dict):
-        return
-    completed, total = snapshot.get("completed"), snapshot.get("total")
-    if type(completed) is not int or type(total) is not int or not 0 <= completed <= total:
-        return
-    if completed == total:
-        print("100%", tr("editor.savingResults"), flush=True)
-    else:
-        # As in the editor, truncate to tenths so only the last step reaches 100%.
-        print(f"{1000 * completed // total / 10:g}%", flush=True)
+class _ProgressBar:
+    def __init__(self):
+        self.interactive = getattr(sys.stdout, "isatty", lambda: False)()
+        self.width = max(1, min(32, shutil.get_terminal_size().columns - 10))
+        self.pending = False
+
+    def __call__(self, snapshot: dict) -> None:
+        # A custom runner's incomplete progress report must not abort a calculation.
+        if not isinstance(snapshot, dict):
+            return
+        completed, total = snapshot.get("completed"), snapshot.get("total")
+        if type(completed) is not int or type(total) is not int or not 0 <= completed <= total:
+            return
+        # Truncate to tenths like the editor. A zero-step run is already complete.
+        done = completed == total
+        filled = self.width if done else self.width * completed // total
+        percent = 100 if done else (1000 * completed // total) / 10
+        bar = "#" * filled + "-" * (self.width - filled)
+        prefix = "\r" if self.pending else ""
+        suffix = " " + tr("editor.savingResults") if done else ""
+        self.pending = self.interactive and not done
+        print(f"{prefix}[{bar}] {percent:5g}%{suffix}", end="" if self.pending else "\n", flush=True)
+
+    def finish(self) -> None:
+        if self.pending:
+            print(flush=True)
 
 
 def run_simulation(project: str | Path) -> dict:
     """Run the saved scripts in a child process and print the editor's progress."""
     print(tr("editor.running"), tr("editor.preparing"), flush=True)
     store, saved = _open_project(project)
-    output = store.run(saved["path"], saved["revision"], on_progress=_print_progress)
+    progress = _ProgressBar()
+    try:
+        output = store.run(saved["path"], saved["revision"], on_progress=progress)
+    finally:
+        progress.finish()
     seconds = output["elapsedSeconds"]
     duration = tr("editor.lastRunShort") if seconds <= 1 else tr("editor.lastRun", seconds=f"{seconds:.2f}")
     print(tr("editor.completed"), duration, flush=True)
