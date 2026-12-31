@@ -8,6 +8,15 @@ from src.python_modelica.simulations.settings import DEFAULT_SETTINGS
 from tests.browser.editor.helpers import MODULE, generated_parameters, load_rc
 from tests.browser.helpers import choose_example, expect, file_command
 
+LONG_PROJECT_NAME = "project-with-a-long-name"
+
+
+def _assert_project_buttons_separate(page):
+    row = page.locator("#folders .project-row", has_text=LONG_PROJECT_NAME)
+    entry = row.locator(".folder-entry").bounding_box()
+    remove = row.locator(".delete-project").bounding_box()
+    assert entry["x"] + entry["width"] <= remove["x"]
+
 
 def test_open_refreshes_current_folder_and_clears_missing_project(page, server):
     file_command(page, "open")
@@ -69,7 +78,7 @@ def test_refresh_destination_keeps_folder_and_project_name(page, server, action)
 def test_open_deletes_only_confirmed_project_and_updates_selection(page, server):
     parent = server[0] / "開く画面"
     empty = json.dumps(dict(version=1, blocks=[], connections=[], settings=DEFAULT_SETTINGS))
-    for name in ("残す", "選択中", "別の回路"):
+    for name in (LONG_PROJECT_NAME, "選択中", "別の回路"):
         folder = parent / name
         folder.mkdir(parents=True)
         (folder / "diagram.json").write_text(empty)
@@ -78,6 +87,7 @@ def test_open_deletes_only_confirmed_project_and_updates_selection(page, server)
     file_command(page, "open")
     page.locator("#folders .folder-entry", has_text=parent.name).click()
     expect(page.locator("#folders .delete-project")).to_have_count(3)
+    _assert_project_buttons_separate(page)
     page.locator("#folders .folder-entry", has_text="選択中").click()
     other = page.get_by_role("button", name="「別の回路」を削除")
     other.click()
@@ -96,8 +106,8 @@ def test_open_deletes_only_confirmed_project_and_updates_selection(page, server)
     expect(page.locator("#folders .delete-project")).to_have_count(1)
     expect(page.locator("#submit")).to_be_disabled()
     expect(page.locator("#path")).to_contain_text(parent.name)
-    page.locator("#folders .folder-entry", has_text="残す").dblclick()
-    expect(page.locator("#project-name")).to_have_text("残す")
+    page.locator("#folders .folder-entry", has_text=LONG_PROJECT_NAME).dblclick()
+    expect(page.locator("#project-name")).to_have_text(LONG_PROJECT_NAME)
     file_command(page, "open")
     expect(page.locator("#folders .delete-project")).to_be_disabled()
 
@@ -105,7 +115,7 @@ def test_open_deletes_only_confirmed_project_and_updates_selection(page, server)
 @pytest.mark.parametrize("action", ["new", "saveAs"])
 def test_destination_deletes_only_confirmed_project_and_keeps_name(page, server, action):
     parent = server[0] / f"整理先-{action}"
-    project = parent / "古い回路"
+    project = parent / LONG_PROJECT_NAME
     project.mkdir(parents=True)
     (parent / "通常フォルダ").mkdir()
     diagram = project / "diagram.json"
@@ -118,6 +128,7 @@ def test_destination_deletes_only_confirmed_project_and_keeps_name(page, server,
     page.fill("#dirname", "新しい回路")
     remove = page.locator("#folders .delete-project")
     expect(remove).to_have_count(1)
+    _assert_project_buttons_separate(page)
     remove.click()
     page.click("#cancel-delete")
     assert diagram.is_file()

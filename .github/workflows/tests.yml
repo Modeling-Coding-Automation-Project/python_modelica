@@ -2,7 +2,9 @@ name: Tests
 
 on:
   push:
-    branches: [develop]
+    branches: 
+    - develop
+    - feature/*
 
 permissions:
   contents: read
