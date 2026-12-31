@@ -551,7 +551,11 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
 
     @api.errorhandler(OSError)
     def unavailable(error):
-        return {"error": tr("server.chooseProject")}, 404
+        if isinstance(error, FileNotFoundError):
+            return {"error": tr("server.chooseProject")}, 404
+        if isinstance(error, PermissionError):
+            return {"error": tr("server.accessDenied")}, 403
+        return {"error": tr("server.fileError")}, 500
 
     @api.after_request
     def no_cache(response):

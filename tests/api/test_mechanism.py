@@ -129,6 +129,50 @@ def test_camera_is_independent_of_model_revision_and_results(tmp_path):
         store.save(**saved)
 
 
+def test_camera_save_retries_when_windows_preview_holds_diagram_open(tmp_path, monkeypatch):
+    store = ProjectStore(tmp_path)
+    saved = store.create("", "view", circuit("Body1"))
+    client = create_mechanism_app(store, build=False).test_client()
+    file = tmp_path / "view" / "diagram.json"
+    stamp = file.stat().st_mtime_ns
+    camera = dict(target=[1, 2, 3], yaw=0, pitch=0, distance=5)
+    replace = os.replace
+    conflicts = [32, 5]
+
+    def busy(source, target):
+        if target == file and conflicts:
+            error = PermissionError("diagram open for preview")
+            error.winerror = conflicts.pop(0)
+            raise error
+        replace(source, target)
+
+    monkeypatch.setattr(os, "replace", busy)
+    response = client.put("/api/mechanism/camera", json=dict(path="view", camera=camera))
+    assert response.status_code == 204
+    assert not conflicts
+    assert store.load("view") == {**saved, "diagram": {**saved["diagram"], "camera": camera}}
+    assert file.stat().st_mtime_ns == stamp
+
+
+@pytest.mark.parametrize("error, status", [(PermissionError("access denied"), 403), (OSError("disk failure"), 500)])
+def test_camera_save_reports_persistent_file_errors(tmp_path, monkeypatch, error, status):
+    store = ProjectStore(tmp_path)
+    saved = store.create("", "view", circuit("Body1"))
+    client = create_mechanism_app(store, build=False).test_client()
+    camera = dict(target=[1, 2, 3], yaw=0, pitch=0, distance=5)
+
+    if isinstance(error, PermissionError):
+        error.winerror = 5
+
+    def fail_replace(source, target):
+        raise error
+
+    monkeypatch.setattr(os, "replace", fail_replace)
+    response = client.put("/api/mechanism/camera", json=dict(path="view", camera=camera))
+    assert response.status_code == status
+    assert store.load("view") == saved
+
+
 def test_invalid_camera_cannot_overwrite_view_or_break_preview(tmp_path):
     store = ProjectStore(tmp_path)
     store.create("", "view", circuit("Body1"))

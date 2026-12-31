@@ -16,7 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from time import perf_counter
+from time import perf_counter, sleep
 from typing import TYPE_CHECKING
 
 from .blocks.electrical import validate_diagram, validate_subsystem
@@ -144,6 +144,20 @@ def _stage_file(target: Path, raw: bytes, preserve_time: Path | None = None) -> 
         os.utime(target, ns=(info.st_atime_ns, info.st_mtime_ns))
 
 
+def _publish_diagram(staged: Path, target: Path) -> None:
+    # On Windows a preview poll can briefly prevent replacing an open diagram.
+    # Retry only the atomic rename, keeping the old file intact throughout.
+    for delay in (0.005, 0.01, 0.02, 0.04, 0.08):
+        try:
+            os.replace(staged, target)
+            return
+        except PermissionError as error:
+            if getattr(error, "winerror", None) not in (5, 32):  # Access denied or sharing violation.
+                raise
+            sleep(delay)
+    os.replace(staged, target)
+
+
 def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
            asset_source=None, view_only=False) -> None:
     for name in (_MODULE, _RUNNER):
@@ -227,7 +241,7 @@ def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
                         created.append(directory)
                 os.replace(pending / relative, target)
                 replaced.append(relative)
-            os.replace(staged_diagram, folder / _FILENAME)
+            _publish_diagram(staged_diagram, folder / _FILENAME)
         except (OSError, RevisionConflict, ValueError):
             for relative in reversed(replaced):
                 if (previous / relative).exists():
@@ -440,7 +454,7 @@ class ProjectStore:
             with TemporaryDirectory(dir=folder) as staging:
                 stage = Path(staging)
                 _stage_file(stage / _FILENAME, raw, folder / _FILENAME)
-                os.replace(stage / _FILENAME, folder / _FILENAME)
+                _publish_diagram(stage / _FILENAME, folder / _FILENAME)
 
     def _check_revision(self, folder: Path, revision: str) -> dict:
         if folder in self._running:
