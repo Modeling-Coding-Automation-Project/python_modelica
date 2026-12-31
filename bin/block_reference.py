@@ -69,6 +69,7 @@ RULES = {
     "positiveInteger": "正の整数", "nonnegativeInteger": "0 以上の整数", "delaySteps": "0 以上の整数",
     "lineSections": "1～32 の整数", "phaseOrder": "123、132、213、231、312、321",
     "beamElements": "1～64 の整数", "tensionOnly": "0 引張と圧縮、1 引張のみ",
+    "beamRotations": "空配列または要素数 × 3 の配列、各行のベクトルの長さは π 未満",
     "loadMode": "0 直列、1 並列、2 定格電力", "rlcMode": "0 直列、1 並列",
     "lineModel": "0 π 形、1 L 形", "steadyState": "0 過渡解析、1 フェーザ解析",
     "shape": "0 直方体、1 円筒、2 球、3 インポート", "rgb": "0～255 の整数",
@@ -94,7 +95,7 @@ BOUNDS = {
     "MagicFormulaTire": "`slipMin < 0 < slipMax`",
     "MagicFormulaTire3D": "`slipMin < 0 < slipMax`",
     "FlexibleBeam": ("`√(kappa1² + kappa2² + kappa3²) × length / elements < π`、"
-                     "`initialStraightA + initialStraightB < elements`"),
+                     "自動配置の場合は `initialStraightA + initialStraightB < elements`"),
     "GenericEngine": ("`stallThreshold < stallSpeed < maxSpeed`、両回転速度制御を使う場合は `idleSpeed < redlineSpeed`、"
                       "多項式で最大トルクを指定する場合は `maxTorque × torqueSpeed × π / 30 < maxPower`"),
     "CycloidalDrive": "`teeth < ringTeeth`",

@@ -693,12 +693,23 @@ def test_wrecking_ball_example_preserves_rope_and_slew_drive(page, server):
 
 def test_elevator_example_preserves_hoist_and_rope(page, server):
     choose_example(page, "elevator")
+    expect(page.locator("#drawing .block-name", has_text="Deflector")).to_have_count(1)
     page.locator("#drawing .block-name", has_text="Cable").click()
     expect(page.locator("[data-param=tensionOnly]")).to_have_value("1")
-    expect(page.locator("[data-param=elements]")).to_have_value("21")
-    expect(page.locator("[data-param=initialStraightA]")).to_have_value("9")
-    expect(page.locator("[data-param=initialStraightB]")).to_have_value("4")
+    expect(page.locator("[data-param=elements]")).to_have_value("24")
+    page.click("#edit-beam-shape")
+    bends = page.locator("#beam-grid input[data-axis=Y]")
+    expect(bends).to_have_count(24)
+    angles = bends.evaluate_all("inputs => inputs.map(input => input.valueAsNumber)")
+    assert sum(angles[10:14]) == pytest.approx(125.)
+    assert angles[19] == pytest.approx(55.)
+    page.click("#beam-shape-apply")
     save_and_check_controller_example(page, server, "elevator")
+    page.goto(server[3] + "?path=elevator")
+    expect(page.locator("#body-list .part-name", has_text="柔軟梁")).to_have_count(1)
+    expect(page.locator('#body-list .part-name[title="Cable"]')).to_contain_text("柔軟梁")
+    for name in ("Pulley", "Deflector"):
+        expect(page.locator(f'#body-list .part-name[title="{name}"]')).to_contain_text("円筒")
 
 
 def test_double_pendulum_example_loads_two_damped_joints(page):

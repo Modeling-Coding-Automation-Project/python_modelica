@@ -1,4 +1,5 @@
 import { quaternionKeys } from './attitude-math.js';
+import { resampleRotations } from './beam-shape.js';
 import { Canvas, coordinates } from './canvas.js';
 import { activeConnections, connectedTerminals } from './connectivity.js';
 import { activeEngineParameter, engineChoices, engineFields, validateEngine } from './engine-fields.js';
@@ -502,12 +503,16 @@ function multibodyFields(b: Block) {
       ${vector('', '', channels, ['R', 'G', 'B'])}`;
   }
   if (b.type === 'FlexibleBeam') {
+    const custom = Array.isArray(b.parameters.initialRotations) && b.parameters.initialRotations.length;
+    const shape = `<button class="secondary" id="edit-beam-shape" data-action="edit-beam-shape"
+      aria-haspopup="dialog" aria-controls="dialog">${icon('box')}${caption('editor.beamShape.edit')}</button>`;
     return section('editor.mb.beamGeometry', ['length', 'elements', 'radius', 'massPerLength'].map(scalar).join('')
       + note('beamHint'))
+      + section('editor.mb.beamInitial', shape + (custom ? note('beamCustomHint')
+        : scalar('initialStraightA') + scalar('initialStraightB') + note('beamInitialHint')))
       + section('editor.mb.beamElasticity', selector('tensionOnly', ['editor.mb.beamSolid', 'editor.mb.beamCable'])
         + ['EA', 'GA1', 'GA2', 'EI1', 'EI2', 'GJ', 'damping'].map(scalar).join('') + note('beamCableHint'))
       + section('editor.mb.beamRest', ['kappa1', 'kappa2', 'kappa3'].map(scalar).join(''))
-      + section('editor.mb.beamInitial', scalar('initialStraightA') + scalar('initialStraightB') + note('beamInitialHint'))
       + section('editor.mb.appearance', colorFields());
   }
   if (b.type === 'ContactForce') {
@@ -1347,7 +1352,10 @@ function edited(block: Block, input: HTMLInputElement): Block {
   const parameters = { ...block.parameters, [param!]: value };
   if (block.type === 'FlexibleBeam') {
     const { kappa1, kappa2, kappa3, length, elements, initialStraightA = 0, initialStraightB = 0 } = scalarParameters(parameters);
-    if (initialStraightA + initialStraightB >= elements) {
+    const rotations = parameters.initialRotations as number[][] | undefined;
+    if (rotations?.length) {
+      if (param === 'elements') parameters.initialRotations = resampleRotations(rotations, elements);
+    } else if (initialStraightA + initialStraightB >= elements) {
       throw new InputError('editor.invalid.beamStraightCount');
     }
     if (Math.hypot(kappa1, kappa2, kappa3) * (length / elements) >= Math.PI) {

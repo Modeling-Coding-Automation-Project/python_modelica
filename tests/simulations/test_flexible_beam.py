@@ -98,6 +98,31 @@ def test_initial_straight_ends_wrap_toward_attachment_without_permanent_curvatur
     assert_allclose(y["FlexibleBeam_energy"], .5 * 2. * math.pi**2 / (4*h))
 
 
+@pytest.mark.parametrize("support", [0, 1])
+def test_table_rotations_follow_local_axes_from_either_attachment(support):
+    # Twist the section so that a subsequent local X bend turns toward world X.
+    angle = math.pi/2
+    rotations = [[0, 0, angle], [angle, 0, 0], [-angle, 0, 0], [0, 0, -angle]]
+    beam = part("FlexibleBeam", 1, length=4., elements=4, initialRotations=rotations)
+    model = MultibodySystem([beam, part("Fixed", support)], 0.)
+    y = model.sample()
+    nodes = np.array([[y[f"{name}_{c}"] for c in "xyz"] for name in model.beams[0].names])
+    h = math.sqrt(.5)
+    expected = np.array([[0., 0., 1.], [h, 0., h], [h, 0., h], [0., 0., 1.]])
+    assert_allclose(np.diff(nodes, axis=0), expected, atol=1e-12)
+    assert_allclose(nodes[4*support], 0., atol=1e-12)
+    # Shape is an initial condition. With zero rest curvature the rod uncoils.
+    assert_allclose(y["FlexibleBeam_energy"], (.5 + .4) * angle**2)
+
+
+def test_table_closes_a_loop_without_scaling_away_the_shape():
+    beam = part("FlexibleBeam", 1, elements=4, initialRotations=[[0., math.pi/2, 0.]] * 4)
+    model = MultibodySystem([part("Fixed", 0), part("Fixed", 1, name="End"), beam], 0.)
+    y = model.sample()
+    assert_allclose(y["FlexibleBeam_arcLength"], 1.)
+    assert_allclose(y["FlexibleBeam.node2_x"], math.sqrt(.125))
+
+
 @pytest.mark.parametrize("stretch, tension_only, force", [(.05, 0, 25.), (-.1, 0, -50.), (-.1, 1, 0.)])
 def test_prescribed_ends_transmit_axial_load_and_respect_slack(stretch, tension_only, force):
     parts = [part("Fixed", 0), part("FixedTranslation", 1, offset_z=1 + stretch),

@@ -10,6 +10,16 @@ from tests.support.circuits import circuit
 from tests.support.models import generate, load_model
 
 
+def test_beam_initial_rotations_are_a_table_outside_scalar_equations(tmp_path):
+    data = circuit("FlexibleBeam1")
+    rotations = [[0, .5, 0], [.2, 0, -.1]]
+    data["blocks"][0]["parameters"].update(elements=2, initialRotations=rotations)
+    model = load_model(tmp_path, data)
+    assert model.parameters.FlexibleBeam1.initialRotations == tuple(map(tuple, rotations))
+    assert "FlexibleBeam1_initialRotations" not in {str(key) for key in model.parameter_values}
+    assert len(model.generate_multibody()) == 3
+
+
 def check_reconstruction(model, definitions, solution, *laws):
     """One simultaneous substitution must recover all pin, branch and node equations."""
     currents = {}

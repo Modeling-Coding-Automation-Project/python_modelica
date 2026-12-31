@@ -159,7 +159,7 @@ export interface Component {
       | 'gearLosses' | 'gearFriction' | 'gearInterpolation' | 'gearExtrapolation' | 'gearTable' | 'gearBacklash'
       | 'engineTable' | 'engineInput' | 'engineModel' | 'engineType' | 'engineSwitch' | 'engineFuel' | 'engineCycle'
       | 'driveLosses' | 'driveExtrapolation' | 'rackGeometry' | 'syncStop' | 'syncDog' | 'syncFriction'
-      | 'beamElements' | 'nonnegativeInteger' | 'tensionOnly' | 'shape' | 'contactShape' | 'rgb'
+      | 'beamElements' | 'beamRotations' | 'nonnegativeInteger' | 'tensionOnly' | 'shape' | 'contactShape' | 'rgb'
       | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
 }
 export const config: {

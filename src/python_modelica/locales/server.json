@@ -72,6 +72,8 @@
   "server.negativeGravity": {"ja": "重力加速度は 0 以上の値を指定してください。", "en": "Gravity must be nonnegative."},
   "server.beamElements": {"ja": "{name} の要素数は 1～64 の整数を指定してください。", "en": "Set the number of elements on {name} to an integer from 1 to 64."},
   "server.beamStraightCount": {"ja": "{name} の両端の直線要素数の合計を梁の要素数より小さくしてください。", "en": "The sum of the straight element counts on {name} must be less than the total element count."},
+  "server.beamRotationCount": {"ja": "{name} の初期回転ベクトルは要素数と同じ行数で指定するか、空の配列にしてください。", "en": "Provide one initial rotation vector per element of {name} or leave the array empty."},
+  "server.beamRotationRow": {"ja": "{name} の初期回転ベクトルの {row} 行目は、長さが π rad 未満になるように 3 つの数値を指定してください。", "en": "Row {row} of the initial rotations for {name} must contain three numbers with a vector magnitude below π rad."},
   "server.beamCurvature": {"ja": "{name} の自然曲率とねじりによる 1 要素あたりの回転角を 180° 未満にしてください。", "en": "Keep the rest rotation per element of {name} below 180°."},
   "server.beamTensionOnly": {"ja": "{name} の tensionOnly は 0（引張と圧縮）または 1（引張のみ）を指定してください。", "en": "Set tensionOnly on {name} to 0 (tension and compression) or 1 (tension only)."},
   "server.jointAxis": {"ja": "{name} の軸方向にはゼロ以外のベクトルを指定してください。", "en": "The joint axis of {name} must be a nonzero vector."},

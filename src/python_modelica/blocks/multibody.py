@@ -170,6 +170,7 @@ def components(component):
         *(("kappa" + i, "1/m", 0) for i in "123"),
         ("damping", "s", .0005, "nonnegative"), ("tensionOnly", "", 0, "tensionOnly"),
         ("initialStraightA", "", 0, "nonnegativeInteger"), ("initialStraightB", "", 0, "nonnegativeInteger"),
+        ("initialRotations", "rad", [], "beamRotations"),
         ("red", "", 53, "rgb"), ("green", "", 128, "rgb"), ("blue", "", 218, "rgb"),
         pins=frames, measurements=VARIABLES["FlexibleBeam"],
     )
@@ -189,7 +190,16 @@ def components(component):
 
 def validate_geometry(kind, name, params):
     if kind == "FlexibleBeam":
-        if params.get("initialStraightA", 0) + params.get("initialStraightB", 0) >= params["elements"]:
+        rotations = params.get("initialRotations", [])
+        if not isinstance(rotations, (list, tuple)) or len(rotations) not in (0, params["elements"]):
+            raise ValueError(tr("server.beamRotationCount", name=name))
+        for i, row in enumerate(rotations, 1):
+            if (not isinstance(row, (list, tuple)) or len(row) != 3
+                    or not all(type(v) in (int, float) and abs(v) < math.pi for v in row)
+                    or math.hypot(*row) >= math.pi):
+                raise ValueError(tr("server.beamRotationRow", name=name, row=i))
+        straight = params.get("initialStraightA", 0) + params.get("initialStraightB", 0)
+        if not rotations and straight >= params["elements"]:
             raise ValueError(tr("server.beamStraightCount", name=name))
         # Each element represents the shortest relative rotation between its sections.
         curvature = math.hypot(*(params["kappa" + i] for i in "123"))

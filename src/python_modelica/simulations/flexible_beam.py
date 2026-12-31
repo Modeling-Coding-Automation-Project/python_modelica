@@ -53,45 +53,58 @@ class FlexibleBeam:
         self.bodies = [_section(name, node, mass/2 if i in (0, count) else mass, p["radius"])
                        for i, (name, node) in enumerate(zip(self.names, self.nodes, strict=True))]
 
-    def rest_curve(self, pose, reverse=False):
-        h = self.material.h * (-1 if reverse else 1)
-        return self._curve(pose, h, h * self.material.natural, 0, len(self.nodes) - 1)
+    def attachment_curve(self, pose, reverse=False):
+        """Place an unprescribed end from the initial directors, in either direction."""
+        h = self.material.h
+        rotations = self.parameters.get("initialRotations")
+        if rotations:
+            increments = np.asarray(rotations)
+        else:
+            increments = np.tile(h * self.material.natural, (len(self.nodes) - 1, 1))
+        if reverse:
+            return self._curve(pose, -h, -increments[::-1])
+        return self._curve(pose, h, increments)
 
     def initial_curve(self, a, b):
-        """Distribute the prescribed end rotation over the initially bent span."""
-        start = int(self.parameters.get("initialStraightA", 0))
-        end = len(self.nodes) - 1 - int(self.parameters.get("initialStraightB", 0))
-        if start == 0 and end == len(self.nodes) - 1:
-            return self.rest_curve(a)
-        relative = _product(_conjugate(a.quaternion), b.quaternion)
-        turn = _rotation_vector(relative)
-        # At a half turn either sense is equally short. Bend toward the other
-        # attachment, independent of quaternion sign or angle roundoff.
-        if abs(relative[0]) < 1e-9:
-            offset = _rotation(a.quaternion).T @ (b.position - a.position)
-            if np.cross(turn, [0., 0., 1.]) @ offset < 0:
-                turn = -turn
-        curve = self._curve(a, self.material.h, turn / (end - start), start, end)
-        # Fit a uniform initial stretch before distributing any residual offset.
-        # This lets both legs carry tension even when they point in opposite directions.
+        """Use the specified local rotations or interpolate the initially bent span."""
+        count = len(self.nodes) - 1
+        if self.parameters.get("initialRotations"):
+            curve = self.attachment_curve(a)
+        else:
+            start = int(self.parameters.get("initialStraightA", 0))
+            end = count - int(self.parameters.get("initialStraightB", 0))
+            if start == 0 and end == count:
+                return self.attachment_curve(a)
+            relative = _product(_conjugate(a.quaternion), b.quaternion)
+            turn = _rotation_vector(relative)
+            # At a half turn either sense is equally short. Bend toward the other
+            # attachment, independent of quaternion sign or angle roundoff.
+            if abs(relative[0]) < 1e-9:
+                offset = _rotation(a.quaternion).T @ (b.position - a.position)
+                if np.cross(turn, [0., 0., 1.]) @ offset < 0:
+                    turn = -turn
+            increments = np.zeros((count, 3))
+            increments[start:end] = turn / (end - start)
+            curve = self._curve(a, self.material.h, increments)
+        # Fit uniform tension to the attachment span before distributing any
+        # residual offset. A closed loop has no meaningful span ratio.
         span = np.linalg.norm(curve[-1][0] - a.position)
         distance = np.linalg.norm(b.position - a.position)
-        if span > 0 and distance > 0:
+        if min(span, distance) > 1e-9 * self.parameters["length"]:
             scale = distance / span
             curve = [(a.position + scale * (p - a.position), q) for p, q in curve]
         return curve
 
-    def _curve(self, pose, h, increment, start, end):
+    @staticmethod
+    def _curve(pose, h, increments):
         """Integrate the same midpoint directors used by the strain operator."""
-        half = _exp(.5 * increment)
         position, q = pose.position.copy(), pose.quaternion.copy()
         points = [(position, q)]
-        for i in range(len(self.nodes) - 1):
-            mid = q
-            if start <= i < end:
-                mid = _product(q, half)
-                q = _product(mid, half)
+        for increment in increments:
+            half = _exp(.5 * increment)
+            mid = _product(q, half)
             position = position + h * _rotation(mid)[:, 2]
+            q = _product(mid, half)
             points.append((position, q))
         return points
 
@@ -140,7 +153,7 @@ def _place_tree(system, root, end, reference, target):
 
 
 def initialize_beams(system):
-    """Propagate rest poses along chains, then interpolate any prescribed end mismatch."""
+    """Propagate initial poses along chains, then interpolate any prescribed end mismatch."""
     state = system.state
     u = state.y[state.split:]
     roots = {node: node for node in system.roots}
@@ -169,7 +182,7 @@ def initialize_beams(system):
         if roots[a] not in placed or roots[b] not in placed:
             reverse = roots[b] in placed
             free, known = (a, b) if reverse else (b, a)
-            target = beam.rest_curve(poses[known], reverse)[-1]
+            target = beam.attachment_curve(poses[known], reverse)[-1]
             _place_tree(system, roots[free], poses[free], poses[known], target)
             placed.add(roots[free])
 
