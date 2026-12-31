@@ -47,7 +47,8 @@ function label(key: string) {
 function row(part: Part) {
   const name = escape(part.name);
   const local = name.slice(name.lastIndexOf('.') + 1);
-  const type = 'shape' in part ? 'editor.mb.' + part.shape : 'editor.block.' + part.type;
+  const type = 'shape' in part ? (part.shape === 'beam' ? 'editor.block.FlexibleBeam' : 'editor.mb.' + part.shape)
+    : 'editor.block.' + part.type;
   return `<div class="part-row">
     <input type="checkbox" value="${name}" aria-label="${name}">
     <button class="part-name" title="${name}">${symbol(part)}<span>${local}</span><small>${label(type)}</small></button>
@@ -67,7 +68,7 @@ function branches(node: SubsystemNode<Part>, collapsed: Set<string>): string {
 
 function details(part: Part, current: boolean) {
   const name = escape(part.name);
-  const description = 'size' in part
+  const description = 'size' in part && part.shape !== 'beam'
     ? part.size.map(n => part.shape === 'import' ? +n.toPrecision(5) : n).join(' × ') + ' m' : 'frame_b';
   const source = 'vector' in part;
   const quantity = source ? (part.type === 'WorldTorque' ? 'mechanism.torque' : 'mechanism.force') : 'mechanism.quaternion';

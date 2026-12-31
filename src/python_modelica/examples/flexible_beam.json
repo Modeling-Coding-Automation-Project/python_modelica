@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.001, "end_time": 2, "solver": "rk4", "gravity": 9.80665},
+  "camera": {"target": [0.55, 0.14, 0.62], "distance": 2.3, "yaw": 1.94, "pitch": -0.28},
+  "blocks": [
+    {"id": "base", "name": "Fixed1", "type": "Fixed", "x": -510, "y": 60, "rotation": 0, "parameters": {}},
+    {"id": "support", "name": "Support", "type": "Body", "x": -310, "y": -120, "rotation": 0,
+     "parameters": {"m": 5, "r_CM_x": 0.06, "r_CM_y": 0.14, "r_CM_z": 0.62,
+       "I_11": 0.673333, "I_22": 0.646667, "I_33": 0.038667, "I_21": 0, "I_31": 0, "I_32": 0,
+       "shape": 0, "lengthX": 0.12, "lengthY": 0.28, "lengthZ": 1.24, "red": 65, "green": 84, "blue": 109}},
+    {"id": "mount", "name": "Mount", "type": "FixedTranslation", "x": -310, "y": 60, "rotation": 0,
+     "parameters": {"offset_x": 0.12, "offset_y": 0.14, "offset_z": 1.12}},
+    {"id": "align", "name": "Align", "type": "FixedRotation", "x": -110, "y": 60, "rotation": 0,
+     "parameters": {"nx": 0, "ny": 1, "nz": 0, "angle": 1.5707963267948966}},
+    {"id": "beam", "name": "Beam", "type": "FlexibleBeam", "x": 90, "y": 60, "rotation": 0,
+     "parameters": {"length": 1, "elements": 10, "radius": 0.045, "massPerLength": 1,
+       "EA": 900, "GA1": 120, "GA2": 120, "EI1": 2.35, "EI2": 2.35, "GJ": 1.4,
+       "kappa1": 0, "kappa2": 0, "kappa3": 0, "damping": 0.0005, "tensionOnly": 0,
+       "red": 20, "green": 155, "blue": 176}},
+    {"id": "tip", "name": "TipOffset", "type": "FixedTranslation", "x": 290, "y": 60, "rotation": 0,
+     "parameters": {"offset_x": -0.085, "offset_y": -0.085, "offset_z": -0.045}},
+    {"id": "weight", "name": "Weight", "type": "Body", "x": 490, "y": 60, "rotation": 0,
+     "parameters": {"m": 0.12, "r_CM_x": 0.085, "r_CM_y": 0.085, "r_CM_z": 0.085,
+       "I_11": 0.0003468, "I_22": 0.0003468, "I_33": 0.0003468, "I_21": 0, "I_31": 0, "I_32": 0,
+       "shape": 2, "lengthX": 0.17, "lengthY": 0.17, "lengthZ": 0.17, "red": 242, "green": 132, "blue": 40}}
+  ],
+  "connections": [
+    {"id": "w1", "from": {"block": "base", "pin": "frame_b"}, "to": {"block": "mount", "pin": "frame_a"}},
+    {"id": "w2", "from": {"block": "base", "pin": "frame_b"}, "to": {"block": "support", "pin": "frame_a"}},
+    {"id": "w3", "from": {"block": "mount", "pin": "frame_b"}, "to": {"block": "align", "pin": "frame_a"}},
+    {"id": "w4", "from": {"block": "align", "pin": "frame_b"}, "to": {"block": "beam", "pin": "frame_a"}},
+    {"id": "w5", "from": {"block": "beam", "pin": "frame_b"}, "to": {"block": "tip", "pin": "frame_a"}},
+    {"id": "w6", "from": {"block": "tip", "pin": "frame_b"}, "to": {"block": "weight", "pin": "frame_a"}}
+  ]
+}

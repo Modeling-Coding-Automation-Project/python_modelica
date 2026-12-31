@@ -1,4 +1,4 @@
-"""Frame ports, SI units and validation for 3D rigid bodies and joints."""
+"""Frame ports, SI units and validation for rigid bodies, flexible beams and joints."""
 
 import math
 from typing import NamedTuple
@@ -26,6 +26,10 @@ BODY_UNITS = {
 }
 VARIABLES = {
     "Body": BODY_UNITS,
+    "FlexibleBeam": {
+        "arcLength": "m", "energy": "J", "fx": "N", "fy": "N", "fz": "N",
+        "tx": "N·m", "ty": "N·m", "tz": "N·m",
+    },
     "Fixed": {},
     "Prismatic": {"s": "m", "v": "m/s"},
     "Revolute": {"phi": "rad", "w": "rad/s"},
@@ -85,6 +89,11 @@ def interface_joint(part):
                 pins={k: part["pins"][k] for k in ("frame_a", "frame_b")},
                 parameters=parameters,
                 initial={k: part["initial"][k] for k in VARIABLES[kind]})
+
+
+def beam_node_names(name, elements):
+    """Use the beam's own namespace for its section pose and velocity tracks."""
+    return tuple(f"{name}.node{i}" for i in range(int(elements) + 1))
 
 
 def signal_keys(fields):
@@ -151,6 +160,18 @@ def components(component):
         ("red", "", 53, "rgb"), ("green", "", 128, "rgb"), ("blue", "", 218, "rgb"),
         pins=("frame_a",),
     )
+    yield component(
+        "MultiBody.Body", "FlexibleBeam", "FlexibleBeam",
+        ("length", "m", 1, "positive"), ("elements", "", 6, "beamElements"),
+        ("radius", "m", .03, "positive"), ("massPerLength", "kg/m", 1, "positive"),
+        ("EA", "N", 500, "positive"), ("GA1", "N", 100, "positive"), ("GA2", "N", 100, "positive"),
+        ("EI1", "N·m²", .5, "nonnegative"), ("EI2", "N·m²", .5, "nonnegative"),
+        ("GJ", "N·m²", .4, "nonnegative"),
+        *(("kappa" + i, "1/m", 0) for i in "123"),
+        ("damping", "s", .0005, "nonnegative"), ("tensionOnly", "", 0, "tensionOnly"),
+        ("red", "", 53, "rgb"), ("green", "", 128, "rgb"), ("blue", "", 218, "rgb"),
+        pins=frames, measurements=VARIABLES["FlexibleBeam"],
+    )
     yield component("MultiBody.Body", "Fixed", "Fixed", pins=("frame_b",))
     yield component("MultiBody.ContactForces", "ContactForce", "ContactForce",
                     ("k", "N/m", 1e4, "positive"), ("c", "N·s/m", 100, "nonnegative"),
@@ -166,6 +187,11 @@ def components(component):
 
 
 def validate_geometry(kind, name, params):
+    if kind == "FlexibleBeam":
+        # Each element represents the shortest relative rotation between its sections.
+        curvature = math.hypot(*(params["kappa" + i] for i in "123"))
+        if curvature * (params["length"] / params["elements"]) >= math.pi:
+            raise ValueError(tr("server.beamCurvature", name=name))
     if kind == "MagicFormulaTire3D":
         tire.validate(name, params)
     if "nx" in params and not any(params["n" + a] for a in "xyz"):

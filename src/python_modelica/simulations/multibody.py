@@ -10,6 +10,7 @@ from ..blocks.gas import FRAME_INPUTS
 from ..blocks.multibody import POSE, QUATERNION, VARIABLES, Quaternion, quaternion
 from ..i18n import tr
 from .contact import contact_pairs, evaluate_contacts, pack_contacts, step_limit
+from .flexible_beam import expand_beams, initialize_beams
 from .joints import ANGULAR, FIELDS, Joint
 from .kinematics import frame_data, joint_tree
 from .multibody_sensor import record_sensors
@@ -238,7 +239,8 @@ class MultibodySystem:
         if self.sensors:
             parts = [part for part in parts if part["type"] != "MultiBodySensor"]
         degree = Counter(node for part in parts for node in part["pins"].values())
-        self.frames, joints = _topology(parts, degree)
+        rigid, self.beams = expand_beams(parts)
+        self.frames, joints = _topology(rigid, degree)
         self.wings = [part for part in parts if part["type"] == "FixedWingForce"]
         self.tires = [] if preview else tire_contacts(parts, degree)
         self.gas_mounts = [part for part in parts if part["type"] in FRAME_INPUTS]
@@ -250,7 +252,7 @@ class MultibodySystem:
         self.gas_forces = {p["name"]: np.zeros(3) for p in self.gas_mounts}
         self.last_inputs = {}
         # Preview needs the frame poses even while a contact pin is unwired.
-        self.contacts = [] if preview else contact_pairs(parts)
+        self.contacts = [] if preview else contact_pairs(parts, beams=self.beams)
         self.roots, self.order, self.cuts = _forest(self.frames, joints)
         self.loaded_joints = [joint for joint in self.order if joint.has_spring_damper]
         self.propellers = [joint for joint in self.order if joint.interface == "PropellerForce"]
@@ -262,10 +264,13 @@ class MultibodySystem:
         self.zero = np.zeros((3, self.n))
         if coefficients is None:
             from .spatial_symbolic import numerical
-            coefficients = numerical(parts)
+            coefficients = numerical(rigid)
+        if self.beams:
+            initialize_beams(self)
         if self.sensors:
             self.sensor_coefficients = coefficients
-            self.sensor_pins = {part["name"]: part["pins"] for part in parts}
+            self.sensor_pins = {part["name"]: part["pins"] for part in rigid}
+            self.sensor_pins.update((p["name"], p["pins"]) for p in parts if p["type"] == "FlexibleBeam")
             self.sensor_anchors = {part["name"]: part["pins"]["frame_b"]
                                    for part in parts if part["type"] == "Fixed"}
         # A rigid transform inherits its parent's mobility. World-fixed frames
@@ -341,7 +346,9 @@ class MultibodySystem:
                         dampers = [(*pair, d) for pair, d in zip(axes, joint.damping, strict=True) if d]
                 cuts.append((rows[joint.a], rows[joint.b], joint.constraint, joint.target, dampers))
             module.constraints = module.prepare_constraints(self.n, len(nodes), cuts)
-        if self.contacts:
+        if self.contacts and not self.beams:
+            # The native contact batch assumes a corner-based solid frame.
+            # Beam contact spheres instead have their origin at the center.
             module.contact_batch = pack_contacts(self.contacts, module)
 
     def motions(self, y):
@@ -572,6 +579,8 @@ class MultibodySystem:
         if isinstance(loads, _WingLoads):
             loads, commands = loads.world, loads.inputs
         mass, rhs = self._mass(poses, loads, y)
+        for beam in self.beams:
+            beam.apply(poses, u, rhs)
         for tire in self.tires:
             pose = poses[tire.hub]
             force, torque, _ = tire.load(poses, u)
@@ -642,9 +651,14 @@ class MultibodySystem:
             pose = poses[node]
             for body in frame.bodies:
                 name = body["name"]
-                record(name, POSE[:3], pose.position)
-                record(name, QUATERNION, pose.quaternion)
+                if body.get("section"):
+                    record(name, POSE, (*pose.position, *pose.quaternion))
+                else:
+                    record(name, POSE[:3], pose.position)
+                    record(name, QUATERNION, pose.quaternion)
                 record(name, _SPEED_FIELDS, (*(pose.linear @ u), *pose.omega))
+        for beam in self.beams:
+            beam.observe(poses, u, record, names_only)
         for joint in self.order:
             if joint.interface:
                 continue  # The coupled 1D equations already record motion and effort.

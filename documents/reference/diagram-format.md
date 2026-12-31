@@ -564,6 +564,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 | 固定並進 | `FixedTranslation` | `frame_a, frame_b` | `offset_x, offset_y, offset_z` は各 0 |
 | 固定回転 | `FixedRotation` | `frame_a, frame_b` | `nx, ny, nz` は (0, 0, 1)、`angle` は 0 rad |
 | ボディ | `Body` | `frame_a` | 下表の全項目 |
+| [柔軟梁](blocks/MultiBody/Body/FlexibleBeam.md) | `FlexibleBeam` | `frame_a, frame_b` | 自然長 `length` は 1 m、要素数 `elements` は 6。断面・剛性などを含む全項目はリンク先の表を参照 |
 | 固定 | `Fixed` | `frame_b` | `parameters` は `{}` |
 | 接触力 | `ContactForce` | `frame_a, frame_b` | `k` は 10000 N/m、`c` は 100 N·s/m、`mu` は 0.4、`v_small` は 0.01 m/s |
 
@@ -596,7 +597,9 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 ブロック直下の `x, y, rotation` は作図用です。3D の初期位置は `initial` の `x, y, z` で指定します。姿勢は実部を先頭とするクオータニオンです。クオータニオンと軸方向のベクトルは長さが 0 にならない値を指定し、計算時に正規化します。機構全体の[初期位置と速度](../guides/multibody.md#初期位置と速度の決まり方)は、固定点または基準となるボディの初期値と、ジョイントの相対運動から求めます。
 
-`Body` のブロック直下に `"visible": false` を指定すると、機構ビューアで開いたときにそのボディと接触形状が非表示になります。省略時は `true` です。**パーツ** 欄で表示を切り替えられます。非表示の間も質量や接触力は計算され、位置と姿勢が記録されます。
+`FlexibleBeam` は直線の自然状態で `frame_a` のローカル +Z 軸に沿います。曲がった自然形状には `kappa1, kappa2, kappa3` を指定します。端点の初期位置と姿勢は接続先から決まり、梁自体に `initial` は指定しません。ロープのように軸方向の圧縮力を伝えない場合は `tensionOnly` を 1 にします。
+
+`Body` または `FlexibleBeam` のブロック直下に `"visible": false` を指定すると、機構ビューアで開いたときにその部品が非表示になります。省略時は `true` です。**パーツ** 欄で表示を切り替えられます。非表示の間も質量や接触力は計算され、位置と姿勢が記録されます。
 
 `parameters.shape` が 3 のときだけ、`Body` のブロック直下に `"mesh": "./model.fbx"` のような相対パスを指定します。[マルチコプターの例](../../src/python_modelica/examples/multicopter/diagram.json)では機体と各プロペラが別のファイルを参照します。[対応形式と座標系](../guides/multibody.md#3d-ファイルを読み込む)に従い、表示と接触計算の両方でファイル内の原点を使います。絶対パス、親ディレクトリへの移動、シンボリックリンクは使えません。
 
@@ -604,6 +607,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 
 **接触力ブロックの項目** は[球の落下と反発](../guides/contact.json)も参照してください。
 
+- `FlexibleBeam` のいずれかの端子を `ContactForce` に接続すると、梁の各節点で半径 `radius` の球を使って接触を判定します。節点間に隙間があると小さな物体が通過することがあるため、必要に応じて要素数を増やしてください。
 - `ContactForce` の両端に異なるボディをつなぎます。`frame_a` と `frame_b` は交換できます。[接触形状と寸法](../guides/multibody.md#接触形状と力の指定)には各 `Body` の基本形状と寸法、またはインポートした `mesh` と `parameters.contactShape` を使います。片側にボディを持たない `Fixed` をつなぐと、そのフレームの XY 平面が接触面になります。`contactShape` は `MagicFormulaTire3D` の路面判定には影響しません。
 - `parameters` には接触剛性 `k`、減衰係数 `c`、摩擦係数 `mu`、摩擦の遷移速度 `v_small` を指定します。剛性と遷移速度には正の値、減衰係数と摩擦係数には 0 以上を指定します。
 - 出力は最小隙間 `gap` [m]、法線力の合計 `fn` [N]、接線力の合力の大きさ `ft` [N]、端子 A に作用する合力のワールド座標成分 `fx, fy, fz` [N] です。初期値の指定は不要です。

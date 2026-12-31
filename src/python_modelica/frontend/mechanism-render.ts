@@ -422,9 +422,10 @@ export function renderer(canvas: HTMLCanvasElement) {
     gl.enable(gl.DEPTH_TEST);
     gl.uniform1i(lines, 0);
     const place = (body: Pose) => {
-      gl.uniform1i(isImported, Number(body.shape === 'import'));
+      const mesh = body.shape === 'import' || body.shape === 'beam';
+      gl.uniform1i(isImported, Number(mesh));
       gl.uniformMatrix3fv(axes, false, body.axes.flat());
-      if (body.shape === 'import') {
+      if (mesh) {
         gl.uniform3f(size, 1, 1, 1);
         gl.uniform3fv(offset, add(body.position, eye, -1));
       } else {
@@ -434,7 +435,7 @@ export function renderer(canvas: HTMLCanvasElement) {
     };
     const solid = (body: Pose) => {
       place(body);
-      if (body.shape === 'import') render(body.vertices!);
+      if (body.shape === 'import' || body.shape === 'beam') render(body.vertices!);
       else objects[body.shape]();
     };
     const active = parts.checked.has(parts.active) ? bodies.find(b => b.name === parts.active) : undefined;
@@ -477,7 +478,17 @@ export function renderer(canvas: HTMLCanvasElement) {
         // Keep the far side of the wireframe visible through the solid.
         gl.disable(gl.DEPTH_TEST);
         place(body);
-        if (body.shape === 'import') {
+        if (body.shape === 'beam') {
+          if (!body.sections || !proxy.radius) continue;
+          const diameter = 2 * proxy.radius;
+          gl.uniform1i(isImported, 0);
+          gl.uniform3f(size, diameter, diameter, diameter);
+          for (const section of [...body.sections, body]) {
+            gl.uniform3fv(offset, add(section.position, eye, -1));
+            gl.uniformMatrix3fv(axes, false, section.axes.flat());
+            outlines.sphere();
+          }
+        } else if (body.shape === 'import') {
           if (proxy.contactShape) render(body.vertices!, proxy);
           else if (proxy.points?.length) render(proxy.points);
         } else outlines[body.shape]();

@@ -89,7 +89,7 @@
   "mechanism.seek": {"ja": "再生位置（秒）", "en": "Playback time (seconds)"},
   "mechanism.playbackSpeed": {"ja": "再生速度", "en": "Playback speed"},
   "mechanism.empty": {"ja": "表示するボディがありません", "en": "No bodies to display"},
-  "mechanism.emptyHint": {"ja": "エディターでボディを配置して保存すると、ここに初期姿勢が表示されます。", "en": "Add a body in the editor and save the project to see its initial pose here."},
+  "mechanism.emptyHint": {"ja": "エディターでボディまたは柔軟梁を配置して保存すると、ここに初期姿勢が表示されます。", "en": "Add a body or flexible beam in the editor and save the project to see its initial pose here."},
   "mechanism.noResults": {"ja": "実行後に動きを再生できます。", "en": "Run the simulation to enable playback."},
   "mechanism.staleResults": {"ja": "計算後にモデルが更新されました。エディターで再実行すると再生できます。", "en": "The model was updated after the last run. Run it again in the editor to enable playback."},
   "mechanism.loadError": {"ja": "プロジェクトを取得できません。接続を再試行しています。", "en": "Unable to load the project. Retrying the connection."},

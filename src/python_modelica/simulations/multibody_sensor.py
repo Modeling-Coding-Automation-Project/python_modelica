@@ -80,6 +80,14 @@ def _port_loads(system, poses, u, simulator):
         for source in frame.sources:
             add(source["name"], "frame_b", -np.asarray(frame.load(inputs, [source])))
 
+    for beam in system.beams:
+        forces, torques, _, _ = beam.evaluate(poses, u)
+        for i, pin in ((0, "frame_a"), (-1, "frame_b")):
+            # Include the endpoint's lumped inertia in the beam port balance.
+            load = -np.array([forces[i], torques[i]])
+            add(beam.name, pin, load)
+            ports[beam.name, pin] += ports[beam.names[i], "frame_a"]
+
     for tire in system.tires:
         force, torque, _ = tire.load(poses, u)
         wrench = np.array([force, torque])
@@ -93,14 +101,26 @@ def _port_loads(system, poses, u, simulator):
     for name, force in system.gas_forces.items():
         add(name, "frame_b", -np.array([force, np.zeros(3)]))
 
-    def contact(name, point, force):
+    def contact(name, point, force, a, b):
         # ContactForce may reference a shape through a fixed transform.
         # Transport each force to the connector before summing moments.
-        for pin, load in (("frame_a", -force), ("frame_b", force)):
+        for pin, load, shape in (("frame_a", -force, a), ("frame_b", force, b)):
             origin = poses[system.sensor_pins[name][pin]].position
             add(name, pin, np.array([load, np.cross(point - origin, load)]))
+            if shape.beam_port:
+                # The connector identifies the beam, but the force acts at the
+                # actual section. Do not conduct a tip load rigidly to the base.
+                beam, end = shape.beam_port
+                nodes = system.sensor_pins[beam]
+                if nodes[end] != shape.node:
+                    arm = point - poses[nodes[end]].position
+                    add(beam, end, -np.array([load, np.cross(arm, load)]))
+                    other = "frame_b" if end == "frame_a" else "frame_a"
+                    if nodes[other] == shape.node:
+                        arm = point - poses[shape.node].position
+                        add(beam, other, np.array([load, np.cross(arm, load)]))
 
-    evaluate_contacts(system.contacts, poses, u, None, cpp=system.cpp, on_force=contact)
+    evaluate_contacts(system.contacts, poses, u, None, cpp=system.cpp, on_pair=contact)
     if system.cuts:
         _cut_loads(system, poses, u, reactions, add)
 

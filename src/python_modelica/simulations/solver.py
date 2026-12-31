@@ -133,7 +133,7 @@ def _multibody_parts(parameters):
     for name, _, kind, data in _parameter_fields(parameters):
         if kind in FRAME_VARIABLES:
             params = asdict(data)
-            initial = {key: params.pop(key) for key in FRAME_VARIABLES[kind]}
+            initial = {key: params.pop(key) for key in COMPONENTS[kind]["initial"]}
             parts.append(dict(name=name, type=kind, pins=data._frames, parameters=params, initial=initial))
             if hasattr(data, "_mesh_points"):
                 parts[-1]["mesh_points"] = data._mesh_points

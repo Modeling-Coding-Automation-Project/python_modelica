@@ -23,7 +23,7 @@ class Contact:
     pairs: list[tuple[Shape, Shape, int]]
 
 
-def contact_shapes(parts):
+def contact_shapes(parts, *, beams=()):
     """Resolve the same geometry for the solver and the mechanism viewer.
 
     A rigid transform can carry a contact connection to another frame of
@@ -51,6 +51,16 @@ def contact_shapes(parts):
             links[a].add(b)
             links[b].add(a)
 
+    # Either end can expose the entire flexible centerline to a ContactForce.
+    # A nodal sphere follows its own frame, not the attachment's rigid motion.
+    for beam in beams:
+        half = np.full(3, beam.parameters["radius"], dtype=float)
+        for pin, end in (("frame_a", beam.nodes[0]), ("frame_b", beam.nodes[-1])):
+            if pin == "frame_b" and end == beam.nodes[0]:
+                continue
+            bodies[end].extend(Shape(node, name, "sphere", half, offset=np.zeros(3), beam_port=(beam.name, pin))
+                               for node, name in zip(beam.nodes, beam.names, strict=True))
+
     result = {}
     remaining = set(bodies) | fixed | set(links)
     while remaining:
@@ -70,11 +80,11 @@ def contact_shapes(parts):
     return result
 
 
-def contact_pairs(parts):
+def contact_pairs(parts, *, beams=()):
     blocks = [part for part in parts if part["type"] == "ContactForce"]
     if not blocks:
         return []
-    shapes = contact_shapes(parts)
+    shapes = contact_shapes(parts, beams=beams)
     imported = {p["name"]: p for p in parts if p["type"] == "Body" and p["parameters"].get("contactShape")}
     surfaces = {}
 
@@ -174,13 +184,16 @@ def pack_contacts(contacts, cpp):
     return (tuple(indices), columns, evaluate) if evaluate is not None else None
 
 
-def evaluate_contacts(contacts, poses, velocities, rhs, output=None, *, cpp=None, on_force=None):
+def evaluate_contacts(contacts, poses, velocities, rhs, output=None, *, cpp=None, on_force=None, on_pair=None):
     """Apply opposite world forces at each contact and report the resultant on A."""
     batch = getattr(cpp, "contact_batch", None)
     # Sensors need individual application points to translate each moment to
     # their own connector. Preserve that path even when there is no RHS.
-    if batch is None or on_force is not None:
-        return _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_force)
+    if on_force is not None:
+        def on_pair(name, point, force, a, b):
+            on_force(name, point, force)
+    if batch is None or on_pair is not None:
+        return _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_pair)
 
     nodes, columns, evaluate = batch
     frames = []
@@ -202,13 +215,13 @@ def evaluate_contacts(contacts, poses, velocities, rhs, output=None, *, cpp=None
             output.update(zip(keys, row, strict=True))
 
 
-def _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_force):
+def _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_pair):
     for contact in contacts:
         min_gap, normal_load = np.inf, 0.
         friction, resultant = np.zeros(3), np.zeros(3)
         for first, second, sign in contact.pairs:
             a, b = poses[first.node], poses[second.node]
-            if NUMBA_ENABLED and on_force is None and first.kind == "cylinder" and second.kind == "box":
+            if NUMBA_ENABLED and on_pair is None and first.kind == "cylinder" and second.kind == "box":
                 # Keep one compiled signature for integer and real JSON values,
                 # and pass an empty RHS for observation-only calls.
                 p = contact.parameters
@@ -239,8 +252,9 @@ def _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_force):
                         a.linear, a.angular, _skew(point - a.position),
                         b.linear, b.angular, _skew(point - b.position), velocities)
                 fn, tangent, force = _point_force(contact.parameters, normal, gap, relative)
-                if on_force is not None:
-                    on_force(contact.name, point, sign * force)
+                if on_pair is not None:
+                    shapes = (first, second) if sign > 0 else (second, first)
+                    on_pair(contact.name, point, sign * force, *shapes)
                 if rhs is not None:
                     # Each transpose maps F to both translation and r × F.
                     # Apply before summing so different lever arms are retained.

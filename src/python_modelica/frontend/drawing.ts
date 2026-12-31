@@ -127,6 +127,7 @@ function valueLabel(b: { type: Kind; parameters: Record<string, number> }) {
   if (b.type === 'IdealDiode' || b.type === 'IdealOpAmp') return labels[b.type];
   if (b.type === 'RadiativeHeatTransfer') return 'ε = ' + b.parameters.epsilon;
   if (b.type === 'Body') return b.parameters.m + ' kg';
+  if (b.type === 'FlexibleBeam') return 'L = ' + b.parameters.length + ' m';
   if (b.type === 'IntakeDrag') {
     const { windX, windY, windZ } = b.parameters;
     return t('editor.mb.windShort') + ' [' + [windX, windY, windZ].join(', ') + '] m/s';
@@ -349,7 +350,7 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
       ? { p: '+', n: '−', flange: 'F', support: 'S' }
       : { p: 'p', n: 'n', A: 'A', B: 'B', frame_b: 'B', frame_a: 'A' };
     designation = pinLabel(`${-Math.sign(x) * 13} ${Math.sign(y) * 13}`, names[pin]);
-  } else if (b.type === 'ContactForce' || b.type === 'MagicFormulaTire3D') {
+  } else if (b.type === 'FlexibleBeam' || b.type === 'ContactForce' || b.type === 'MagicFormulaTire3D') {
     designation = pin === 'frame_a' ? pinLabel('15 10', 'A') : pinLabel('-15 -10', 'B');
   } else if (b.type === 'Comparator' && pin === 'ref') {
     designation = pinLabel('16 -18', pin);

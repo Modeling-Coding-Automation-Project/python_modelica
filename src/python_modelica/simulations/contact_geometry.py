@@ -19,8 +19,9 @@ class Shape:
     kind: str
     half: np.ndarray
     points: np.ndarray | None = None  # mesh vertices relative to the bounding-box center
-    offset: np.ndarray | None = None  # local position of that center, for imported meshes
+    offset: np.ndarray | None = None  # local center when the origin is not a bounding-box corner
     surface: Surface | None = None
+    beam_port: tuple[str, str] | None = None  # connector exposing a deforming section
 
     @classmethod
     def imported(cls, node, body, vertices):
@@ -398,7 +399,7 @@ def _partial_box_face(first, ca, ra, second, cb, rb, forces_only):
 
 def contact_points(first, a, second, b, name, *, forces_only=False, solve=np.linalg.solve):
     """Yield (midpoint, normal from B to A, signed separation) in world axes."""
-    if NUMBA_ENABLED and forces_only and first.kind == "sphere" and second.kind == "box":
+    if NUMBA_ENABLED and forces_only and first.kind == "sphere" and first.offset is None and second.kind == "box":
         if _sphere_box_separated(a.position, a.quaternion, first.half,
                                  b.position, b.quaternion, second.half):
             return

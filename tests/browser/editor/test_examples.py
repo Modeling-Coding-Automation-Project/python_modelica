@@ -48,7 +48,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(dialog.locator(".multibody-examples strong")).to_have_text(
         ["直方体の落下と衝突", "二重振子", "四節リンク", "マルチコプターの制御", "戦闘機の飛行制御",
          "四輪ハイブリッド車 スキッドパッド", "四輪ハイブリッド車　ニュルブルクリンク", "回転型倒立振子", "人型ロボットの歩行",
-         "ピック&プレース"])
+         "ピック&プレース", "おもり付き片持ち梁のたわみ"])
     expect(dialog.locator(".example-nav, [data-slide]")).to_have_count(0)
     for name, title, count in [
         ("rlc", "交流電源の直列RLC回路", 5), ("boost", "昇圧コンバータ", 8),
@@ -72,7 +72,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("fighter", "戦闘機の飛行制御", None), ("hybrid_car", "四輪ハイブリッド車 スキッドパッド", None),
         ("nurburgring", "四輪ハイブリッド車　ニュルブルクリンク", None),
         ("rotary_inverted_pendulum", "回転型倒立振子", None), ("humanoid_walking", "人型ロボットの歩行", None),
-        ("pick_and_place", "ピック&プレース", None),
+        ("pick_and_place", "ピック&プレース", None), ("flexible_beam", "おもり付き片持ち梁のたわみ", None),
         ("hydraulic_lift", "油圧リフト", 18), ("hydraulic_brake", "油圧ブレーキ", 12),
         ("excavator", "油圧ショベルによる掘削", None),
         ("liquid_warming", "温水によるタンクの加熱", 4), ("centrifugal_governor", "遠心力ガバナー", None),
@@ -110,7 +110,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "Torsen Full-Time Four-Wheel Drive",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control", "Fighter Flight Control",
         "Four-Wheel Hybrid Car on a Skidpad", "Four-Wheel Hybrid Car – Nürburgring",
-        "Rotary Inverted Pendulum", "Humanoid Walking", "Pick and Place",
+        "Rotary Inverted Pendulum", "Humanoid Walking", "Pick and Place", "Flexible Cantilever with a Tip Mass",
         "Hydraulic Lift", "Hydraulic Brake", "Excavator Digging",
         "Warming a Tank with Hot Water",
         "Centrifugal governor", "Boiling Water into Steam", "Ground Source Heat Pump", "Thermal Power Generation",
@@ -199,7 +199,7 @@ def test_example_grid_scrolls_vertically_below_the_tabs(page, width):
     page.get_by_role("tab", name="マルチボディ").click()
     expect(cards.first).to_have_attribute("data-example", "box_drop")
     expect(cards.first).to_be_in_viewport(ratio=0.99)
-    expect(cards).to_have_count(10)
+    expect(cards).to_have_count(11)
     page.click("#cancel-x")
     expect(page.locator("#dialog")).to_be_hidden()
     expect(page.locator("#canvas .block")).to_have_count(0)
@@ -219,6 +219,8 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(titles).to_have_text(["四輪ハイブリッド車　ニュルブルクリンク"])
     search.fill("ピック&プレース")
     expect(titles).to_have_text(["ピック&プレース"])
+    search.fill("片持ち梁")
+    expect(titles).to_have_text(["おもり付き片持ち梁のたわみ"])
     search.fill("振動")
     expect(dialog.get_by_role("tablist")).to_be_hidden()
     expect(headings).to_have_text(["並進運動", "回転運動"])
@@ -257,7 +259,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
     expect(dialog.get_by_role("tab", selected=True)).to_have_accessible_name("MultiBody")
-    expect(titles).to_have_count(10)
+    expect(titles).to_have_count(11)
     expect(titles.first).to_have_text("Box Drop and Impact")
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
