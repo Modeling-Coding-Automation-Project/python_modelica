@@ -19,13 +19,13 @@ using namespace pm::spatial;
 // simulator. No model-dependent number or matrix shape is compiled here.
 enum class Kind { Box, Cylinder, Sphere, Plane, Other };
 
-using Road = std::shared_ptr<mesh::Surface>;
+using SurfacePtr = std::shared_ptr<mesh::Surface>;
 
 struct Shape {
     std::size_t node;
     Kind kind;
     Vec3 half, center; // A beam node is centered on its frame, a solid usually starts at a corner.
-    Road road;
+    SurfacePtr surface;
 };
 
 struct Pair {
@@ -202,14 +202,21 @@ inline void cylinder_sphere(const Pair &pair, const Rotation &axes, Vec3 center,
 }
 
 inline bool geometry(const Pair &pair, const Pose &a, const Pose &b, double limit, Patch &patch) {
-    if (pair.a.road) {
-        // The imported surface uses its file origin. The sphere's frame
-        // can be offset from its centre and the road may itself move.
+    if (pair.a.surface) {
+        // The imported surface uses its file origin. The other body's frame
+        // can be offset from its centre and the surface may itself move.
         Rotation axes;
         for (int i = 0; i < 3; ++i)
             axes[i] = inverse_rotate(a.axes, b.axes[i]);
         const auto center = inverse_rotate(a.axes, b.position - a.position) + rotate(axes, pair.b.center);
-        const auto [gap, hits] = pair.a.road->sphere_contacts(center, axes, pair.b.half[0], limit <= 0.);
+        if (pair.b.kind == Kind::Cylinder) {
+            const auto hit = pair.a.surface->cylinder_contact(
+                center, axes[2], pair.b.half[0], pair.b.half[2], limit <= 0.);
+            patch.count = hit.gap < 0. || limit > 0.;
+            patch.points[0] = {a.position + rotate(a.axes, hit.point), hit.gap, rotate(a.axes, hit.normal) * -1.};
+            return true;
+        }
+        const auto [gap, hits] = pair.a.surface->sphere_contacts(center, axes, pair.b.half[0], limit <= 0.);
         patch.count = 0;
         for (const auto &[p, n, depth] : hits)
             patch.points[patch.count++] = {a.position + rotate(a.axes, p), depth, rotate(a.axes, n) * -1.};
@@ -364,12 +371,12 @@ inline py::list evaluate(const std::vector<Contact> &contacts, const py::list &f
     return values;
 }
 
-using ShapeInput = std::tuple<std::size_t, std::string, Vec3, Vec3, Road>;
+using ShapeInput = std::tuple<std::size_t, std::string, Vec3, Vec3, SurfacePtr>;
 using PairInput = std::tuple<ShapeInput, ShapeInput, double>;
 using ContactInput = std::tuple<std::array<double, 4>, std::vector<PairInput>>;
 
 inline Shape shape(const ShapeInput &input) {
-    const auto &[index, name, half, center, road] = input;
+    const auto &[index, name, half, center, surface] = input;
     Kind kind = Kind::Other;
     if (name == "box")
         kind = Kind::Box;
@@ -379,7 +386,7 @@ inline Shape shape(const ShapeInput &input) {
         kind = Kind::Plane;
     if (name == "sphere" && half[0] == half[1] && half[1] == half[2])
         kind = Kind::Sphere;
-    return {index, kind, half, center, road};
+    return {index, kind, half, center, surface};
 }
 
 inline py::object prepare(const std::vector<ContactInput> &inputs) {
@@ -389,7 +396,7 @@ inline py::object prepare(const std::vector<ContactInput> &inputs) {
         Contact block{k, c, mu, regularization, {}};
         for (const auto &[first, second, sign] : pairs) {
             const auto a = shape(first), b = shape(second);
-            if (a.road && b.kind == Kind::Sphere) {
+            if (a.surface && (b.kind == Kind::Sphere || b.kind == Kind::Cylinder)) {
                 block.pairs.push_back({a, b, sign, 0.});
                 continue;
             }

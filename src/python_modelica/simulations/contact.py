@@ -172,13 +172,16 @@ def pack_contacts(contacts, cpp):
     """Bind fixed geometry and coefficients to this simulator's C++ kernel."""
     indices, blocks, columns = {}, [], []
 
-    def shape(item):
-        road = item.surface.native if item.surface is not None and item.surface.road else None
-        return indices.setdefault(item.node, len(indices)), item.kind, item.half, item.center, road
+    def shape(item, partner):
+        surface = item.surface
+        native = None
+        if surface is not None and ((surface.road and partner.kind == "sphere") or surface.uses_disk(partner)):
+            native = surface.native
+        return indices.setdefault(item.node, len(indices)), item.kind, item.half, item.center, native
 
     for contact in contacts:
         parameters = tuple(contact.parameters[key] for key in ("k", "c", "mu", "v_small"))
-        pairs = [(shape(a), shape(b), sign) for a, b, sign in contact.pairs]
+        pairs = [(shape(a, b), shape(b, a), sign) for a, b, sign in contact.pairs]
         blocks.append((parameters, pairs))
         columns.append(tuple(contact.name + "_" + key for key in ("gap", "fn", "ft", "fx", "fy", "fz")))
     evaluate = cpp.prepare_contacts(blocks)

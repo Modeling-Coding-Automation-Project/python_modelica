@@ -8,6 +8,7 @@ import numpy as np
 from .road import unpack_surface
 from .triangle_bvh import Bvh
 from .triangle_convex import convex_triangle
+from .triangle_cylinder import cylinder_triangle
 
 
 _TRIANGLE_FACES = np.array([[0, 1, 2], [0, 2, 1]])
@@ -43,12 +44,42 @@ class Surface:
     def __init__(self, data, road):
         self.road = road
         self.vertices, indices = unpack_surface(data)
-        self.triangles = self.vertices[indices].reshape(-1, 3, 3)
+        self.faces = indices.reshape(-1, 3)
+        self.triangles = self.vertices[self.faces]
         if road:
             a, b, c = self.triangles.transpose(1, 0, 2)
             down = np.cross(b - a, c - a)[:, 2] < 0
             self.triangles[down] = self.triangles[down, ::-1]
         self.native = None
+
+    @cached_property
+    def closed(self):
+        # A closed mesh has exactly two triangles on every undirected edge.
+        a = self.faces.astype(np.int64, copy=False)
+        b = np.roll(a, 1, axis=1)
+        keys = np.minimum(a, b) * len(self.vertices) + np.maximum(a, b)
+        return bool(np.all(np.unique(keys, return_counts=True)[1] == 2))
+
+    def uses_disk(self, partner):
+        # Keep the multi-point polyhedral patch for long or elliptic cylinders.
+        return (partner.kind == "cylinder" and partner.half[0] == partner.half[1] > partner.half[2]
+                and not self.road and self.closed)
+
+    def cylinder_contact(self, center, axis, radius, half, forces_only):
+        if self.native is not None:
+            return self.native.cylinder_contact(center, axis, radius, half, forces_only)
+        extent = np.abs(axis) * half + radius * np.sqrt(np.maximum(0., 1. - axis * axis))
+        best = (None, None, 0. if forces_only else inf)
+
+        def visit(i):
+            nonlocal best
+            hit = cylinder_triangle(self.triangles[i], center, axis, radius, half)
+            if hit[2] < best[2]:
+                best = hit
+            return best[2] * 2**.5
+
+        self.tree.query(center - extent, center + extent, visit, best[2])
+        return best
 
     @cached_property
     def tree(self):
@@ -169,6 +200,12 @@ def surface_points(first, pa, ra, second, pb, rb, forces_only):
     vertices, faces = _EMPTY, _EMPTY
     if partner.surface is None:
         center += axes @ partner.center
+        if surface.uses_disk(partner):
+            point, normal, depth = surface.cylinder_contact(
+                center, axes[:, 2], partner.half[0], partner.half[2], forces_only)
+            if depth < 0. or not forces_only:
+                yield origin + rotation @ point, sign * (rotation @ normal), depth
+            return
         if partner.kind != "sphere":
             vertices, faces = partner.polyhedron
     radii = partner.half if partner.kind == "sphere" else None

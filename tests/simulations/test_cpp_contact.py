@@ -262,3 +262,39 @@ def test_batched_sphere_on_moving_road(module, tmp_path, monkeypatch, reverse, h
     for (name, *pair_a), (key, *pair_b) in zip(actual, reference, strict=True):
         assert name == key
         assert_allclose(pair_a, pair_b, atol=1e-10, rtol=1e-12)
+
+
+@pytest.mark.parametrize("radius,half,lateral,gap,force", [
+    (.43, .0465, 0., -.012, (0., 0., 120.)),       # tread
+    (.477, .011, .05625, .014, (0., 0., 0.)),      # flange clear of the rail
+    (.477, .011, .04125, -.001, (0., 10., 0.)),    # flange on either side
+    (.477, .011, -.04125, -.001, (0., -10., 0.)),
+])
+def test_disk_on_closed_rail_mesh(module, tmp_path, monkeypatch, radius, half, lateral, gap, force):
+    from scipy.spatial.transform import Rotation
+    from tests.simulations.test_surface_contact import surface_model
+
+    # The top diagonal passes through x=y=0. A spinning disk crossing it
+    # should have one support, with no change of load or normal.
+    rail = ("v -2 0 0.03125\nv 2 0 0.03125\nv 2 0 -0.03125\nv -2 0 -0.03125\n"
+            "v -2 -0.15 0.03125\nv 2 -0.15 0.03125\nv 2 -0.15 -0.03125\nv -2 -0.15 -0.03125\n"
+            "f 1 2 3 4\nf 5 8 7 6\nf 1 5 6 2\nf 2 6 7 3\nf 3 7 8 4\nf 4 8 5 1\n")
+    for x, spin in [(-.3, 0.), (0., .08), (.3, 1.23)]:
+        rotation = Rotation.from_euler("zx", [spin, math.pi/2])
+        qx, qy, qz, qw = rotation.as_quat()
+        px, py, pz = [x, lateral, .418] - rotation.apply([radius, radius, half])
+        system = surface_model(tmp_path, obj=rail, mode=2, shape=1, size=(2*radius, 2*radius, 2*half),
+                               initial=dict(x=px, y=py, z=pz, qw=qw, qx=qx, qy=qy, qz=qz))
+        points = []
+        expected = evaluate(system, on_force=lambda _, p, f: points.append(p))
+        assert len(points) == int(gap < 0.)
+        if lateral == 0.:
+            assert_allclose(points[0], [x, 0., gap/2], atol=1e-10)
+        row = expected[1]
+        assert_allclose([row["ContactForce1_" + k] for k in ("gap", "fx", "fy", "fz")],
+                        [gap, *force], atol=1e-10)
+        cpp = SimpleNamespace(**vars(module))
+        system.bind_cpp(cpp)
+        with monkeypatch.context() as patch:
+            patch.setattr(contact, "_evaluate_contacts", Mock(side_effect=AssertionError("Python contact")))
+            check(evaluate(system, cpp), expected)

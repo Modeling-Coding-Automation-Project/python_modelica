@@ -8,6 +8,7 @@ from scipy.spatial import cKDTree
 
 from src.python_modelica import ProjectStore
 from src.python_modelica.app import _load_example
+from src.python_modelica.blocks.electrical import physical_blocks
 from src.python_modelica.blocks.physical import physical_parts
 from src.python_modelica.simulations import runner
 
@@ -26,15 +27,28 @@ def test_train_powertrain_and_contacts():
         assert motor["pins"][pin] == parts["Drive.Phase" + phase]["pins"]["p"]
     assert motor["pins"]["R"] == gear["pins"]["B"]
     assert gear["parameters"]["ratio"] == 97 / 16
+    blocks = {b["name"]: b for b in physical_blocks(diagram)}
+    assert not blocks["Rails"]["visible"]
+    assert parts["Rails"]["parameters"]["contactShape"] == 2
+    assert {k for k, p in parts.items() if p["type"] in ("WorldForce", "WorldTorque")} == {"Resistance"}
     for i in range(1, 5):
         assert parts[f"Powered.Axle{i}"]["pins"]["p"] == gear["pins"]["F"]
         assert parts[f"Coasting.Axle{i}"]["type"] == "Revolute"
         for car in ("Powered", "Coasting"):
             for side in ("Left", "Right"):
-                name = f"{car}.Set{i}.{side}"
-                assert parts[name]["type"] == "ContactForce"
-                assert parts[name]["pins"]["frame_a"] == parts[name + "Tread"]["pins"]["frame_a"]
-                assert parts[name]["pins"]["frame_b"] == parts["Rails"]["pins"]["frame_a"]
+                wheel = f"{car}.Set{i}.{side}"
+                for suffix, disk in (("", "Tread"), ("Inner", "InnerDisk"), ("Outer", "OuterDisk")):
+                    body, contact = parts[wheel + disk], parts[wheel + suffix]
+                    assert not blocks[wheel + disk]["visible"]
+                    assert body["parameters"]["shape"] == 1
+                    assert contact["type"] == "ContactForce"
+                    assert contact["pins"]["frame_a"] == body["pins"]["frame_a"]
+                    assert contact["pins"]["frame_b"] == parts["Rails"]["pins"]["frame_a"]
+                    if suffix:
+                        assert contact["parameters"]["mu"] == 0
+                        assert body["parameters"]["lengthX"] > parts[wheel + "Tread"]["parameters"]["lengthX"]
+                    else:
+                        assert contact["parameters"]["mu"] > 0
 
 
 def test_train_station_to_station(tmp_path):
@@ -43,14 +57,14 @@ def test_train_station_to_station(tmp_path):
         diagram["settings"]["simulation_mode"] = "numba"
     ProjectStore(tmp_path).create("", "train", diagram)
     folder = tmp_path / "train"
-    # Sample only the channels under test. Recording all 643 channels at 1 ms
-    # for the entire trip would require about 2 GB per test worker.
+    # Sample only the channels under test to avoid several GB per worker.
     loads = [f"{car}.Set{i}.{side}_fn" for car in ("Powered", "Coasting")
              for i in range(1, 5) for side in ("Left", "Right")]
+    flanges = [f"Powered.Set1.{side}{face}_fn" for side in ("Left", "Right") for face in ("Inner", "Outer")]
     positions = [f"{car}_{axis}" for car in ("Trailer", "MotorCar") for axis in "xyz"]
     axles = [f"{car}.Axle{i}_w" for car in ("Powered", "Coasting") for i in range(1, 5)]
     drive = ["Drive.Motor_Te", "Drive.Motor_w", "Drive.Line_i", "Drive.Inverter_v", "Drive.Feeder_i"]
-    result = runner._sample(runner._load_simulator(folder), loads + positions + axles + drive)
+    result = runner._sample(runner._load_simulator(folder), loads + flanges + positions + axles + drive)
     t, y = result.time, result.variables
     assert_allclose(t[-1], 372)
     assert all(np.isfinite(v).all() for v in y.values())
@@ -58,7 +72,9 @@ def test_train_station_to_station(tmp_path):
     # Independently check both vehicle centres against the mesh in world coordinates.
     with (folder / "Train_3D_model/Exports/Rails.obj").open(encoding="ascii") as obj:
         vertices = np.array([row.split()[1:4] for row in obj if row.startswith("v ")], dtype=float)
-    track = vertices.reshape(-1, 4, 3).mean(axis=1)[:, (0, 2, 1)] * (1, -1, 1)
+    sections = vertices.reshape(-1, 8, 3)
+    assert_allclose(np.linalg.norm(sections[:, 0] - sections[:, 1], axis=1), .065, atol=2e-6)
+    track = sections[:, :4].mean(axis=1)[:, (0, 2, 1)] * (1, -1, 1)
     distance = np.r_[0., np.cumsum(np.linalg.norm(np.diff(track, axis=0), axis=1))]
     assert 7629 < distance[-1] < 7630
     tree = cKDTree(track)
@@ -80,6 +96,7 @@ def test_train_station_to_station(tmp_path):
         assert_allclose(y[axle][arrival], 0, atol=.02)
     assert_allclose(np.mean(sum(y[k] for k in loads)), 62900 * 9.80665, rtol=.01)
     assert all(y[k].min() > 0 for k in loads)
+    assert all(y[k][0] == 0 and y[k].max() > 100 for k in flanges)
     assert_allclose(y["Powered.Axle1_w"][t == 200] * .43, 25, atol=1)
 
     # The motor changes torque sign at positive speed and the current actually

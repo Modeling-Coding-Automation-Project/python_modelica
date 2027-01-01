@@ -3,6 +3,7 @@
 #include "cpp_spatial.hpp"
 #include "cpp_triangle_bvh.hpp"
 #include "cpp_triangle_convex.hpp"
+#include "cpp_triangle_cylinder.hpp"
 
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
@@ -91,6 +92,23 @@ public:
                 }
         origin = (low + high) * .5;
         size = (high - low) * .5;
+    }
+
+    // A disk meeting a solid edge may cut the two adjoining faces at
+    // once. Use their deepest common support, without summing seam forces.
+    Hit cylinder_contact(V center, V axis, double radius, double half, bool forces_only) const {
+        V extent;
+        for (int i = 0; i < 3; ++i)
+            extent[i] = half * std::abs(axis[i]) + radius * std::sqrt(std::max(0., 1. - axis[i]*axis[i]));
+        Hit best{{}, {}, forces_only ? 0. : std::numeric_limits<double>::infinity()};
+        // Increasing both dimensions by g expands the box by at most sqrt(2)*g.
+        tree.query(center - extent, center + extent, [&](int i) {
+            const auto hit = cylinder_triangle(triangles[i], center, axis, radius, half);
+            if (hit.gap < best.gap)
+                best = hit;
+            return best.gap * std::sqrt(2.);
+        }, best.gap);
+        return best;
     }
 
     // Match mesh_contact._patch for equal radii. After the deepest support,
@@ -220,6 +238,11 @@ public:
 inline void bind(py::module_ &m) {
     py::class_<Surface, std::shared_ptr<Surface>>(m, "ContactSurface", py::module_local())
         .def(py::init<const TriangleArray &, bool>())
+        .def("cylinder_contact", [](const Surface &surface, V center, V axis, double radius,
+                                    double half, bool forces_only) {
+            const auto hit = surface.cylinder_contact(center, axis, radius, half, forces_only);
+            return std::make_tuple(hit.point, hit.normal, hit.gap);
+        }, py::call_guard<py::gil_scoped_release>())
         .def("sphere_contacts", &Surface::sphere_contacts, py::call_guard<py::gil_scoped_release>())
         .def("query", &Surface::query, py::call_guard<py::gil_scoped_release>());
 }
