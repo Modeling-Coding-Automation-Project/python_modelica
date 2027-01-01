@@ -145,7 +145,7 @@
         "Lls": 0.00045,
         "Llr": 0.00045,
         "Lm": 0.01,
-        "J": 10.0,
+        "J": 10,
         "B": 0.012
       },
       "controller": {
@@ -165,7 +165,7 @@
         ]
       },
       "initial": {
-        "iAlpha": 155.0,
+        "iAlpha": 155,
         "psiAlpha": 1.55
       }
     },
@@ -192,7 +192,7 @@
       "name": "Gear",
       "type": "SimpleGear",
       "x": 625,
-      "y": 0,
+      "y": 130,
       "rotation": 0,
       "parameters": {
         "ratio": 6.0625,
@@ -216,8 +216,8 @@
         "backlash": 0,
         "gap": 1e-06,
         "baseRadius": 0.1,
-        "stiffness": 1000000.0,
-        "damping": 1000.0,
+        "stiffness": 1000000,
+        "damping": 1000,
         "muB": 0,
         "muF": 0,
         "JB": 0,
@@ -228,9 +228,9 @@
       "id": "Drive_Shaft",
       "type": "Port",
       "name": "Shaft",
-      "x": 835,
-      "y": 0,
-      "rotation": 0,
+      "x": 630,
+      "y": 320,
+      "rotation": 180,
       "parameters": {},
       "domain": "rotational"
     }
@@ -491,15 +491,11 @@
       "points": [
         {
           "x": 340,
-          "y": 125
+          "y": 130
         },
         {
           "x": 510,
-          "y": 125
-        },
-        {
-          "x": 510,
-          "y": 0
+          "y": 130
         }
       ]
     },
@@ -513,7 +509,16 @@
         "block": "Drive_Shaft",
         "pin": "p"
       },
-      "points": []
+      "points": [
+        {
+          "x": 770,
+          "y": 130
+        },
+        {
+          "x": 770,
+          "y": 320
+        }
+      ]
     }
   ]
 }

@@ -5,8 +5,8 @@
       "id": "Train_World",
       "name": "World",
       "type": "Fixed",
-      "x": -330,
-      "y": 530,
+      "x": -470,
+      "y": 670,
       "rotation": 90,
       "parameters": {}
     },
@@ -14,8 +14,8 @@
       "id": "Train_Tracks",
       "name": "Tracks",
       "type": "Body",
-      "x": -330,
-      "y": 680,
+      "x": -340,
+      "y": 810,
       "rotation": 0,
       "parameters": {
         "m": 1,
@@ -44,7 +44,7 @@
       "name": "Bed",
       "type": "Fixed",
       "x": 0,
-      "y": 555,
+      "y": 655,
       "rotation": 90,
       "parameters": {}
     },
@@ -53,7 +53,7 @@
       "name": "Rails",
       "type": "Body",
       "x": 0,
-      "y": 710,
+      "y": 810,
       "rotation": 0,
       "parameters": {
         "m": 1,
@@ -82,8 +82,8 @@
       "id": "Train_DepartureBase",
       "name": "DepartureBase",
       "type": "Fixed",
-      "x": -705,
-      "y": 535,
+      "x": -830,
+      "y": 670,
       "rotation": 90,
       "parameters": {}
     },
@@ -91,17 +91,17 @@
       "id": "Train_Departure",
       "name": "Departure",
       "type": "Body",
-      "x": -705,
-      "y": 680,
+      "x": -715,
+      "y": 810,
       "rotation": 0,
       "parameters": {
         "m": 65000,
         "r_CM_x": 27.5,
         "r_CM_y": 2.1,
         "r_CM_z": 0.75,
-        "I_11": 100000.0,
-        "I_22": 16000000.0,
-        "I_33": 16000000.0,
+        "I_11": 100000,
+        "I_22": 16000000,
+        "I_33": 16000000,
         "I_21": 0,
         "I_31": 0,
         "I_32": 0,
@@ -128,8 +128,8 @@
       "id": "Train_ArrivalBase",
       "name": "ArrivalBase",
       "type": "Fixed",
-      "x": 705,
-      "y": 535,
+      "x": 700,
+      "y": 660,
       "rotation": 90,
       "parameters": {}
     },
@@ -137,17 +137,17 @@
       "id": "Train_Arrival",
       "name": "Arrival",
       "type": "Body",
-      "x": 705,
-      "y": 680,
+      "x": 830,
+      "y": 810,
       "rotation": 0,
       "parameters": {
         "m": 65000,
         "r_CM_x": 27.5,
         "r_CM_y": 2.1,
         "r_CM_z": 0.75,
-        "I_11": 100000.0,
-        "I_22": 16000000.0,
-        "I_33": 16000000.0,
+        "I_11": 100000,
+        "I_22": 16000000,
+        "I_33": 16000000,
         "I_21": 0,
         "I_31": 0,
         "I_32": 0,
@@ -175,7 +175,7 @@
       "name": "Trailer",
       "type": "Body",
       "x": -510,
-      "y": 0,
+      "y": -140,
       "rotation": 0,
       "parameters": {
         "m": 21000,
@@ -222,8 +222,8 @@
       "id": "Train_AGuide",
       "name": "AGuide",
       "type": "WorldForce",
-      "x": -625,
-      "y": -235,
+      "x": -590,
+      "y": -380,
       "rotation": 90,
       "parameters": {
         "fx": 0,
@@ -242,7 +242,7 @@
       "name": "AYaw",
       "type": "WorldTorque",
       "x": -395,
-      "y": -235,
+      "y": -375,
       "rotation": 90,
       "parameters": {
         "tx": 0,
@@ -260,7 +260,7 @@
       "name": "Coasting",
       "type": "Subsystem",
       "x": -510,
-      "y": 300,
+      "y": 450,
       "rotation": 0,
       "parameters": {},
       "width": 230,
@@ -400,8 +400,8 @@
       "id": "Train_Drive",
       "name": "Drive",
       "type": "Subsystem",
-      "x": 40,
-      "y": 255,
+      "x": 940,
+      "y": 160,
       "rotation": 0,
       "parameters": {},
       "width": 230,
@@ -466,16 +466,12 @@
       },
       "points": [
         {
-          "x": -625,
-          "y": -110
+          "x": -590,
+          "y": -250
         },
         {
-          "x": -595,
-          "y": -110
-        },
-        {
-          "x": -595,
-          "y": 0
+          "x": -590,
+          "y": -140
         }
       ]
     },
@@ -492,15 +488,15 @@
       "points": [
         {
           "x": -395,
-          "y": -110
+          "y": -250
         },
         {
-          "x": -595,
-          "y": -110
+          "x": -590,
+          "y": -250
         },
         {
-          "x": -595,
-          "y": 0
+          "x": -590,
+          "y": -140
         }
       ]
     },
@@ -538,19 +534,19 @@
       "points": [
         {
           "x": -334,
-          "y": 300
-        },
-        {
-          "x": -334,
-          "y": 455
+          "y": 450
         },
         {
           "x": -90,
-          "y": 455
+          "y": 450
         },
         {
           "x": -90,
           "y": 710
+        },
+        {
+          "x": -90,
+          "y": 810
         }
       ]
     },
@@ -638,19 +634,23 @@
       "points": [
         {
           "x": 686,
-          "y": 300
+          "y": 315
         },
         {
           "x": 686,
-          "y": 455
+          "y": 450
         },
         {
           "x": -90,
-          "y": 455
+          "y": 450
         },
         {
           "x": -90,
           "y": 710
+        },
+        {
+          "x": -90,
+          "y": 810
         }
       ]
     },
@@ -666,16 +666,12 @@
       },
       "points": [
         {
-          "x": -595,
+          "x": -590,
+          "y": -140
+        },
+        {
+          "x": -590,
           "y": 0
-        },
-        {
-          "x": -595,
-          "y": 130
-        },
-        {
-          "x": -355,
-          "y": 130
         },
         {
           "x": -355,
@@ -730,7 +726,7 @@
   ],
   "settings": {
     "time_step": 0.001,
-    "end_time": 395.0,
+    "end_time": 372,
     "solver": "rk4",
     "simulation_mode": "cpp",
     "gravity": 9.80665,
@@ -739,24 +735,25 @@
       "multibody": 0.01
     }
   },
-  "controller_code": "from math import sqrt, tanh\n\n# 右レールの両端、左レールの両端の順。OBJ は Y が上。\nif time == 0:\n    from pathlib import Path\n    import json\n    import numpy as np\n    folder = Path(__file__).parent\n    blocks = json.loads((folder / 'diagram.json').read_text(encoding='utf8'))['blocks']\n    rails = next(b['mesh'] for b in blocks if b.get('mesh', '').endswith('/Rails.obj'))\n    with (folder / rails).open(encoding='ascii') as f:\n        points = np.array([row.split()[1:4] for row in f if row.startswith('v ')], dtype=float)\n    xyz = points.reshape(-1,4,3).mean(axis=1)[:, (0,2,1)] * (1,-1,1)\n    delta = np.diff(xyz, axis=0)\n    span = np.hypot(delta[:,0], delta[:,1])\n    length = np.linalg.norm(delta, axis=1)\n    station = np.r_[0., length.cumsum()]\n    self.route = np.column_stack((xyz[:-1,:2], delta / span[:,None], span, station[:-1], length)).tolist()\n    self.stop = station[-1] - 31.\n    self.segment = [0]*4\n    self.integral = 0.\n    self.last_motion = -1.\n\n# 輪重と駆動・制動力は各輪の接触力から得る。フランジの横案内は台車中心の\n# 軌道に対する横変位と横速度から求め、車体原点での合力とヨーモーメントに換算。\ndef guide(first, x, y, vx, vy, q, wz):\n    a, b, c, d = q\n    cx, cy = 1-2*(c*c+d*d), 2*(a*d+b*c)\n    fx = fy = mz = distance = speed = grade = lateral = 0.\n    for j, arm in enumerate((6.9, -6.9), first):\n        dx, dy = arm*cx, arm*cy\n        i = self.segment[j]\n        while True:\n            px, py, ux, uy, slope, span, s, length = self.route[i]\n            rx, ry = x + dx - px, y + dy - py\n            along = rx*ux + ry*uy\n            if along <= span or i == len(self.route)-1:\n                break\n            i += 1\n        self.segment[j] = i\n        offset = ry*ux - rx*uy\n        vx1, vy1 = vx-wz*dy, vy+wz*dx\n        normal = -3200000*offset - 180000*(vy1*ux-vx1*uy)\n        fx -= uy*normal\n        fy += ux*normal\n        mz += (ux*dx+uy*dy)*normal\n        speed += (vx1*ux+vy1*uy)*length/span\n        distance += s + along*length/span\n        grade += slope\n        lateral = max(lateral, abs(offset))\n    return fx, fy, mz, .5*distance, .5*speed, .5*grade, lateral\n\n# 機構の更新周期で案内力・走行抵抗と速度制御を更新する。\nif time - self.last_motion >= .01-1e-9:\n    dt = time-self.last_motion if time else 0.\n    self.last_motion = time\n    front = guide(0, Trailer_x, Trailer_y, Trailer_vx, Trailer_vy, Trailer_q, Trailer_wz)\n    rear = guide(2, MotorCar_x, MotorCar_y, MotorCar_vx, MotorCar_vy, MotorCar_q, MotorCar_wz)\n    s, v, grade = [(front[j]+rear[j])*.5 for j in (3,4,5)]\n    remaining = self.stop-s\n    self.resistance = 1050*tanh(v/.4) + 4.6*v*abs(v)\n    self.guide = (front[0]-abs(self.resistance)*Trailer_vx/max(.1,abs(v)),\n                  front[1]-abs(self.resistance)*Trailer_vy/max(.1,abs(v)), front[2], *rear[:3])\n\n    # 走行位置から回生開始点を決める。停車直前は残距離に比例して目標速度を下げる。\n    decel = .30\n    if remaining <= .6:\n        target = max(-.3, .5*remaining)\n        feed = -.5*target\n    else:\n        target = min(25., sqrt(2*decel*(remaining-.45)))\n        feed = -decel if target < 25. else 0.\n    error = target - v\n    force = 73500*(feed + 1.5*error + self.integral) + 62900*9.80665*grade + self.resistance\n    if abs(force) < min(56500., 545000/max(1., abs(v))):\n        self.integral = max(-.25, min(.25, self.integral + .65*error*dt))\n    torque = force * .43 / 6.0625\n    self.request = max(-4000., min(4000., torque))\n    self.trip = dict(distance=s-31., remaining=remaining, speed=v*3.6, target=target*3.6,\n                     grade=1000*grade, lateral=max(front[-1],rear[-1])*1000)\nAGuide_fx, AGuide_fy, AYaw_tz, BGuide_fx, BGuide_fy, BYaw_tz = self.guide\ncontroller_log['Trip'] = self.trip\nmotor_request = self.request\n\nfrom math import atan2, pi, sqrt\n\n# 4台並列のかご形誘導機を1台に集約。車輪径 860 mm、減速比 97/16。\ndrive = components.Drive\nmotor = drive.Motor\nlr = motor.Lm + motor.Llr\nk = motor.Lm / lr\nleakage = motor.Lls + k * motor.Llr\nflux = complex(motor.psiAlpha, motor.psiBeta)\ncurrent = complex(motor.iAlpha, motor.iBeta)\npsi = max(.10, abs(flux))\naxis = flux / psi if abs(flux) > .1 else 1 + 0j\nrotor = motor.N * motor.w\nvoltage_limit = min(1100 * sqrt(2/3), .60 * max(0., drive.Inverter.v))\n\n# 回転子磁束方向を d 軸にとるベクトル制御。高速域は弱め磁束、軸出力は 140 kW × 4。\nlimit = min(4100., 560000 / max(1., abs(motor.w)))\ndemand = min(limit, max(-limit, motor_request))\nif time == 0:\n    self.drive_time, self.torque_trim = 0., 0.\ndt = time - self.drive_time\nself.drive_time = time\nself.torque_trim = min(50., max(-50., self.torque_trim + 8 * dt * (demand - motor.Te)))\ntarget_flux = min(1.55, .87 * voltage_limit / max(1., abs(rotor)))\nid_ref = min(380., max(0., target_flux / motor.Lm + 750 * (target_flux - psi)))\niq_ref = min(940., max(-940., (demand + self.torque_trim) / (1.5 * motor.N * k * psi)))\nslip = motor.Rr * k * iq_ref / psi\nomega = rotor + slip\ntarget = complex(id_ref, iq_ref) * axis\ndpsi = motor.Rr / lr * (motor.Lm * current - flux) + 1j * rotor * flux\nvoltage = motor.Rs * current + k * dpsi + leakage * (1j * omega * current + 250 * (target - current))\n\n# 三相電圧を120°ずつずらし、制御点間は電気角周波数に従って正弦波を発生させる。\nif abs(voltage) > voltage_limit:\n    voltage *= voltage_limit / abs(voltage)\nphase = atan2(voltage.imag, voltage.real) + pi/2 - omega * time\ndrive.PhaseU.V = drive.PhaseV.V = drive.PhaseW.V = abs(voltage)\ndrive.PhaseU.f = drive.PhaseV.f = drive.PhaseW.f = omega / (2*pi)\ndrive.PhaseU.phase, drive.PhaseV.phase, drive.PhaseW.phase = phase, phase - 2*pi/3, phase + 2*pi/3\n\n# 平均値インバータの電力収支。負なら回生。架線抵抗を含む P = (V - R I) I を解く。\nac_power = 1.5 * (voltage * current.conjugate()).real\ndc_power = ac_power / .97 if ac_power >= 0 else ac_power * .97\nline = drive.Line.v\ndrive.Inverter.I = 2 * dc_power / max(1., line + sqrt(max(0., line**2 - 4 * drive.Feeder.R * dc_power)))\ncontroller_log[\"Power_kW\"] = dc_power / 1000\ncontroller_log[\"TorqueRequest\"] = demand\ncontroller_log[\"Frequency_Hz\"] = omega / (2*pi)\n",
+  "controller_code": "from math import sqrt, tanh\n\n# 右レールの両端、左レールの両端の順。OBJ は Y が上。\nif time == 0:\n    from pathlib import Path\n    import json\n    import numpy as np\n    folder = Path(__file__).parent\n    blocks = json.loads((folder / 'diagram.json').read_text(encoding='utf8'))['blocks']\n    rails = next(b['mesh'] for b in blocks if b.get('mesh', '').endswith('/Rails.obj'))\n    with (folder / rails).open(encoding='ascii') as f:\n        points = np.array([row.split()[1:4] for row in f if row.startswith('v ')], dtype=float)\n    xyz = points.reshape(-1,4,3).mean(axis=1)[:, (0,2,1)] * (1,-1,1)\n    delta = np.diff(xyz, axis=0)\n    span = np.hypot(delta[:,0], delta[:,1])\n    length = np.linalg.norm(delta, axis=1)\n    station = np.r_[0., length.cumsum()]\n    self.route = np.column_stack((xyz[:-1,:2], delta / span[:,None], span, station[:-1], length)).tolist()\n    self.stop = station[-1] - 31.\n    self.segment = [0]*4\n    self.integral = 0.\n    self.brake_position = None\n    self.last_motion = -1.\n\n# 輪重と駆動・制動力は各輪の接触力から得る。フランジの横案内は台車中心の\n# 軌道に対する横変位と横速度から求め、車体原点での合力とヨーモーメントに換算。\ndef guide(first, x, y, vx, vy, q, wz):\n    a, b, c, d = q\n    cx, cy = 1-2*(c*c+d*d), 2*(a*d+b*c)\n    fx = fy = mz = distance = speed = grade = lateral = 0.\n    for j, arm in enumerate((6.9, -6.9), first):\n        dx, dy = arm*cx, arm*cy\n        i = self.segment[j]\n        while True:\n            px, py, ux, uy, slope, span, s, length = self.route[i]\n            rx, ry = x + dx - px, y + dy - py\n            along = rx*ux + ry*uy\n            if along <= span or i == len(self.route)-1:\n                break\n            i += 1\n        self.segment[j] = i\n        offset = ry*ux - rx*uy\n        vx1, vy1 = vx-wz*dy, vy+wz*dx\n        normal = -3200000*offset - 180000*(vy1*ux-vx1*uy)\n        fx -= uy*normal\n        fy += ux*normal\n        mz += (ux*dx+uy*dy)*normal\n        speed += (vx1*ux+vy1*uy)*length/span\n        distance += s + along*length/span\n        grade += slope\n        lateral = max(lateral, abs(offset))\n    return fx, fy, mz, .5*distance, .5*speed, .5*grade, lateral\n\n# 機構の更新周期で案内力・走行抵抗と速度制御を更新する。\nif time - self.last_motion >= .01-1e-9:\n    dt = time-self.last_motion if time else 0.\n    self.last_motion = time\n    front = guide(0, Trailer_x, Trailer_y, Trailer_vx, Trailer_vy, Trailer_q, Trailer_wz)\n    rear = guide(2, MotorCar_x, MotorCar_y, MotorCar_vx, MotorCar_vy, MotorCar_q, MotorCar_wz)\n    s, v, grade = [(front[j]+rear[j])*.5 for j in (3,4,5)]\n    remaining = self.stop-s\n    resistance = 1050*tanh(v/.4) + 4.6*v*abs(v)\n    drag = abs(resistance)/max(.1,abs(v))\n    fx, fy = front[0]-drag*Trailer_vx, front[1]-drag*Trailer_vy\n\n    # 残り 0.6 m は減速度を緩め、目標速度が有限時間でゼロになるようにする。\n    if remaining <= .6:\n        decel = .075\n        target = sqrt(2*decel*max(0., remaining))\n    else:\n        decel = .30\n        target = min(25., sqrt(2*decel*(remaining-.45)))\n\n    # 停止直前に留置ブレーキを掛ける。すべりがないと摩擦力が消えるため、\n    # 勾配に抗する保持力を締結位置からの変位と速度で近似し、編成の合力として加える。\n    if self.brake_position is None and remaining <= .006 and abs(v) < .05:\n        self.brake_position = s\n    if self.brake_position is not None:\n        target = 0.\n        self.request = 0.\n        brake = max(-55000., min(55000., 1500000*(self.brake_position-s) - 660000*v))\n        ux, uy = self.route[self.segment[0]][2:4]\n        fx += ux*brake\n        fy += uy*brake\n    else:\n        error = target - v\n        feed = -decel if target < 25. else 0.\n        force = 73500*(feed + 1.5*error + self.integral) + 62900*9.80665*grade + resistance\n        if abs(force) < min(56500., 545000/max(1., abs(v))):\n            self.integral = max(-.25, min(.25, self.integral + .65*error*dt))\n        torque = force * .43 / 6.0625\n        self.request = max(-4000., min(4000., torque))\n    self.guide = (fx, fy, front[2], *rear[:3])\n    self.trip = dict(distance=s-31., remaining=remaining, speed=v*3.6, target=target*3.6,\n                     grade=1000*grade, lateral=max(front[-1],rear[-1])*1000)\nAGuide_fx, AGuide_fy, AYaw_tz, BGuide_fx, BGuide_fy, BYaw_tz = self.guide\ncontroller_log['Trip'] = self.trip\nmotor_request = self.request\n\nfrom math import atan2, pi, sqrt\n\n# 4台並列のかご形誘導機を1台に集約。車輪径 860 mm、減速比 97/16。\ndrive = components.Drive\nmotor = drive.Motor\nlr = motor.Lm + motor.Llr\nk = motor.Lm / lr\nleakage = motor.Lls + k * motor.Llr\nflux = complex(motor.psiAlpha, motor.psiBeta)\ncurrent = complex(motor.iAlpha, motor.iBeta)\npsi = max(.10, abs(flux))\naxis = flux / psi if abs(flux) > .1 else 1 + 0j\nrotor = motor.N * motor.w\nvoltage_limit = min(1100 * sqrt(2/3), .60 * max(0., drive.Inverter.v))\n\n# 回転子磁束方向を d 軸にとるベクトル制御。高速域は弱め磁束、軸出力は 140 kW × 4。\nlimit = min(4100., 560000 / max(1., abs(motor.w)))\ndemand = min(limit, max(-limit, motor_request))\nif time == 0:\n    self.drive_time, self.torque_trim = 0., 0.\ndt = time - self.drive_time\nself.drive_time = time\nself.torque_trim = min(50., max(-50., self.torque_trim + 8 * dt * (demand - motor.Te)))\ntarget_flux = min(1.55, .87 * voltage_limit / max(1., abs(rotor)))\nid_ref = min(380., max(0., target_flux / motor.Lm + 750 * (target_flux - psi)))\niq_ref = min(940., max(-940., (demand + self.torque_trim) / (1.5 * motor.N * k * psi)))\nslip = motor.Rr * k * iq_ref / psi\nomega = rotor + slip\ntarget = complex(id_ref, iq_ref) * axis\ndpsi = motor.Rr / lr * (motor.Lm * current - flux) + 1j * rotor * flux\nvoltage = motor.Rs * current + k * dpsi + leakage * (1j * omega * current + 250 * (target - current))\n\n# 三相電圧を120°ずつずらし、制御点間は電気角周波数に従って正弦波を発生させる。\nif abs(voltage) > voltage_limit:\n    voltage *= voltage_limit / abs(voltage)\nphase = atan2(voltage.imag, voltage.real) + pi/2 - omega * time\ndrive.PhaseU.V = drive.PhaseV.V = drive.PhaseW.V = abs(voltage)\ndrive.PhaseU.f = drive.PhaseV.f = drive.PhaseW.f = omega / (2*pi)\ndrive.PhaseU.phase, drive.PhaseV.phase, drive.PhaseW.phase = phase, phase - 2*pi/3, phase + 2*pi/3\n\n# 平均値インバータの電力収支。負なら回生。架線抵抗を含む P = (V - R I) I を解く。\nac_power = 1.5 * (voltage * current.conjugate()).real\ndc_power = ac_power / .97 if ac_power >= 0 else ac_power * .97\nline = drive.Line.v\ndrive.Inverter.I = 2 * dc_power / max(1., line + sqrt(max(0., line**2 - 4 * drive.Feeder.R * dc_power)))\ncontroller_log[\"Power_kW\"] = dc_power / 1000\ncontroller_log[\"TorqueRequest\"] = demand\ncontroller_log[\"Frequency_Hz\"] = omega / (2*pi)\n",
   "camera": {
     "target": [
-      -8.607425963488843,
-      40.08217444219066,
-      1.6740385395537511
+      1.153964906994527,
+      35.01197577549521,
+      2.839403097647314
     ],
-    "distance": 22.0,
-    "yaw": 4.339237586308302,
-    "pitch": -0.21,
+    "distance": 39.048818285809034,
+    "yaw": 6.909237586308339,
+    "pitch": -0.23499999999999965,
     "followPosition": {
       "name": "Trailer",
       "offset": [
-        7.84394365855216,
-        20.035969440908968,
-        4.58611779661419
+        -21.012114804777752,
+        -27.321301855186206,
+        9.774806132871877
       ]
-    }
+    },
+    "navball": true
   },
   "waveforms": {
     "active": 1,
