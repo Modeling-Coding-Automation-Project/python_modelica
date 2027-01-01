@@ -24,6 +24,7 @@ def test_elevator_traction_lifts_stops_and_returns(tmp_path):
         assert_allclose(body["I_33"], body["m"] * diameter**2 / 8)
     cable = blocks["Cable"]["parameters"]
     assert len(cable["initialRotations"]) == len(cable["initialStrains"]) == cable["elements"] == 30
+    assert cable["radius"] == .02
     assert cable["massPerLength"] == 1
     if not shutil.which("cmake"):
         data["settings"]["simulation_mode"] = "numba"
@@ -54,9 +55,9 @@ def test_elevator_traction_lifts_stops_and_returns(tmp_path):
     assert y["Cable_fz"].min() > 0
     assert_allclose(car[rest], 0., atol=1e-9)
     assert_allclose(weight[rest], 0., atol=1e-9)
-    assert_allclose(car, y["controller_log:Target"], atol=.02)
-    assert_allclose(car[(t >= 2.75) & (t <= 3.25)], 1.3, atol=.01)
-    assert_allclose(car[-1], 0., atol=.01)
+    assert_allclose(car, y["controller_log:Target"], atol=.01)
+    assert_allclose(car[(t >= 2.75) & (t <= 3.25)], 1.3, atol=.005)
+    assert_allclose(car[-1], 0., atol=.002)
     assert_allclose(car + weight, 0., atol=.01)
     for node, displacement in [(0, car), (cable["elements"], weight)]:
         z = y[f"Cable.node{node}_z"]

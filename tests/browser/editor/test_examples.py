@@ -696,6 +696,7 @@ def test_elevator_example_preserves_hoist_and_rope(page, server):
     expect(page.locator("#drawing .block-name", has_text="Deflector")).to_have_count(1)
     page.locator("#drawing .block-name", has_text="Cable").click()
     expect(page.locator("[data-param=tensionOnly]")).to_have_value("1")
+    expect(page.locator("[data-param=radius]")).to_have_value("0.02")
     expect(page.locator("[data-param=elements]")).to_have_value("30")
     expect(page.locator("[data-param=massPerLength]")).to_have_value("1")
     page.click("#edit-beam-shape")
