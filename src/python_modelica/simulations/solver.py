@@ -964,6 +964,8 @@ def _solve_coupled(parameters, settings, method, ports, motors, compiled, logged
             if capture:
                 self.clutch_states = capture[0]
             self.rate_groups = plan.groups
+            if plan.dependencies:
+                self._rate_dependencies = plan.dependencies
             self.rate_strides = plan.strides
             self.motion_stride = plan.motion_stride
             self._predict_shaft_reaction = plan.predict_shaft_reaction
@@ -1357,6 +1359,51 @@ def _rate_groups(states, rates, ports, interface, motors, outputs):
             tuple(i for i, state in enumerate(states) if state in winding))
 
 
+def _network_dependencies(matrix, rhs):
+    """Propagate state inputs through each connected block of A x = b."""
+    n = len(rhs)
+    links = []
+    inputs = [set() for _ in rhs]
+    for i, value in enumerate(rhs):
+        row = matrix[i * n:(i + 1) * n]
+        columns = [j for j, entry in enumerate(row) if entry.is_zero is not True]
+        if columns:
+            links.append(columns)
+            sources = inputs[columns[0]]
+            sources.update(value.atoms(AppliedUndef))
+            for j in columns:
+                sources.update(row[j].atoms(AppliedUndef))
+    result = {}
+    for block in _components(range(n), links):
+        sources = set().union(*(inputs[j] for j in block))
+        result.update({_GapAt(_NETWORK, j): sources for j in block})
+    return result
+
+
+def _rate_dependencies(states, rates, groups, network):
+    """Structural Jacobian rows in the local coordinates of each Radau solve.
+
+    The isolated expressions include every branch and algebraic intermediate,
+    except for shared linear solves, which are represented by indexed reads.
+    Other rate groups and sampled inputs are held fixed during trial stages.
+    """
+    indirect = _network_dependencies(*network) if network else {}
+    result = []
+    for indices in groups or (range(len(states)),):
+        columns = {states[i]: j for j, i in enumerate(indices)}
+        rows = []
+        for i in indices:
+            sources = rates[i].atoms(AppliedUndef)
+            if indirect:
+                for read in rates[i].atoms(_GapAt):
+                    sources.update(indirect.get(read, ()))
+            rows.append(tuple(sorted(columns[s] for s in sources if s in columns)))
+        # A shared current, for example, can couple every cell in a pack.
+        # Keep the dense path without serializing n² redundant indices.
+        result.append(None if rows and all(len(row) == len(rows) for row in rows) else tuple(rows))
+    return tuple(result)
+
+
 @dataclass(frozen=True)
 class _RatePlan:
     groups: tuple[tuple[int, ...], ...]
@@ -1365,6 +1412,7 @@ class _RatePlan:
     pulses: tuple[bool, ...] = ()
     output_strides: tuple[int, ...] = ()
     predict_shaft_reaction: bool = False
+    dependencies: tuple[tuple[tuple[int, ...], ...] | None, ...] = ()
 
 
 def _output_groups(outputs, plan, parameters):
@@ -1478,12 +1526,19 @@ def _fast_drive_feedback(ports, interface, states, rates, steps, domains):
     return False
 
 
-def _rate_plan(settings, parameters, states, rates, ports, interface, motors, outputs, clocks, controller=None):
+def _rate_plan(settings, parameters, states, rates, ports, interface, motors, outputs, clocks,
+               controller=None, network=()):
     """Use the same integration groups for lambdified and generated equations."""
+    def plan(indices, periods=(), **timing):
+        dependencies = ()
+        if states and settings.solver == "radau" and settings.simulation_mode == "cpp":
+            dependencies = _rate_dependencies(states, rates, indices, network)
+        return _RatePlan(indices, periods, dependencies=dependencies, **timing)
+
     groups = _rate_groups(states, rates, ports, interface, motors, outputs)
     strides = domain_strides(settings)
     if not any(s > 1 for s in strides.values()):
-        return _RatePlan(groups)
+        return plan(groups)
     names, bridges, coupled = _signal_domains(parameters, controller)
     domains = {state: names.get(state.func.__name__) for state in states}
     for state, rate in zip(states, rates, strict=True):
@@ -1511,7 +1566,7 @@ def _rate_plan(settings, parameters, states, rates, ports, interface, motors, ou
     predict = motion > 1 and _fast_drive_feedback(ports, interface, states, rates, steps, domains)
     timing = dict(motion_stride=motion, output_strides=output_steps, predict_shaft_reaction=predict)
     if not any(s > 1 for s in steps):
-        return _RatePlan(groups, **timing)
+        return plan(groups, **timing)
 
     # Keep any independent motor winding group, splitting it only where
     # rates differ. Direct 3D interfaces always integrate group zero.
@@ -1525,9 +1580,9 @@ def _rate_plan(settings, parameters, states, rates, ports, interface, motors, ou
                 parts.append((step, indices))
     periods, indices = zip(*parts)
     if len(parts) == 1:
-        return _RatePlan((), periods, **timing)
+        return plan((), periods, **timing)
     pulses = tuple(any(rates[i].has(*clocks, _NETWORK) for i in group) for group in indices) if clocks else ()
-    return _RatePlan(indices, periods, pulses=pulses, **timing)
+    return plan(indices, periods, pulses=pulses, **timing)
 
 
 def _required_nonzero(controller, equations, values, initial, expressions, ports, motors):
@@ -1609,7 +1664,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     slips, brakes = brake_inputs(states, rates)
     stage.update({op: sp.Symbol(f"levels[{i - len(slips)}]") for i, op in enumerate(slips)})
     plan = _rate_plan(settings, model.parameters, states, rates, ports, interface, motors, outputs,
-                      clocks, controller)
+                      clocks, controller, network)
     rate_functions = []
     rate_sets = {"_rates": rates}
     rate_sets.update({f"_rates_{i}": [rates[j] for j in group] for i, group in enumerate(plan.groups)})

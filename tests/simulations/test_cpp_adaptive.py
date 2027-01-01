@@ -14,7 +14,7 @@ from src.python_modelica.simulations.cpp import standalone_integrator
 from src.python_modelica.simulations.runner import _load_simulator, record
 from src.python_modelica.simulations.settings import SimulationSettings
 from src.python_modelica.simulations.simulator import AdaptiveIntegrator
-from tests.support.circuits import series
+from tests.support.circuits import circuit, series
 from tests.support.models import load_model, solve
 
 pytest.importorskip("pybind11")
@@ -121,3 +121,106 @@ def test_project_switches_solver_without_rebuilding_or_scipy(tmp_path):
         ticks = np.arange(42)
         assert_allclose(result.time, ticks / 1000)
         assert_allclose(result.variables["L1_i"], .2*(ticks//10*3 + np.minimum(ticks % 10, 3)), atol=1e-12)
+
+
+def test_native_radau_prepares_separate_scalar_and_motion_plans(tmp_path, native):
+    data = series("L1", "R1", "C1")
+    data["blocks"].extend(circuit("Body1", "Body2")["blocks"])
+    model = load_model(tmp_path, data)
+    settings = SimulationSettings(simulation_mode="cpp", solver="radau", time_step=.001, end_time=.003)
+    with patch.object(native, "integrate", wraps=native.integrate) as advance:
+        result = solve(model, settings)
+    plans = [call.args[-1] for call in advance.call_args_list]
+    assert len(plans) == 6 and len({id(p) for p in plans}) == 2
+    scalar, spatial = sorted(set(plans), key=lambda p: p.size)
+    assert scalar.size == 2 and not scalar.sparse
+    assert spatial.size == 26 and spatial.sparse and spatial.colors == 13
+    for key in ("Body1_z", "Body2_z"):
+        assert_allclose(result.variables[key], -.5 * settings.gravity * result.time**2, atol=1e-12)
+
+
+def test_radau_coloring_and_sparse_solve_across_intervals(native):
+    n = 96
+    rows = [range(max(i-1, 0), min(i+2, n)) for i in range(n)]
+    dense = AdaptiveIntegrator("Radau", .025, 1e-8, 1e-11, native)
+    sparse = dense.with_dependencies(rows)
+    plan = sparse.plan
+    assert (plan.size, plan.nnz, plan.colors, plan.sparse) == (n, 3*n-2, 3, True)
+    initial = np.linspace(.5, 1.5, n)
+    probes = []
+
+    def rate(t, y):
+        if t == start:
+            probes.append(np.flatnonzero(y != initial))
+        f = -(150 + y**2)*y
+        f[1:] += 90*y[:-1]
+        f[:-1] += 50*y[1:]
+        return f
+
+    for start in (0., .1):
+        times = np.linspace(start, start+.1, 17)
+        expected, actual = [], []
+        dense(rate, start, initial, times[-1], times=times, observe=expected.append)
+        probes.clear()
+        final = sparse(rate, start, initial, times[-1], times=times, observe=actual.append)
+        # One base evaluation, then three simultaneous differences.
+        assert len(probes) == 4
+        assert_array_equal(np.sort(np.concatenate(probes)), np.arange(n))
+        for columns in probes[1:]:
+            assert np.all(np.diff(columns) >= 3)
+        assert sparse.plan is plan
+        assert_allclose(actual[0], expected[0], rtol=2e-8, atol=1e-11)
+        initial = final
+
+
+def test_radau_sparse_pivoting_and_missing_diagonal(native):
+    # A scaled pair of oscillators forces off-diagonal pivots. Include
+    # structural zeros and an entirely constant row and column.
+    n = 33
+    rows = [[i ^ 1] for i in range(n-1)] + [[]]
+    sparse = AdaptiveIntegrator("Radau", .05, 1e-9, 1e-12, native).with_dependencies(rows)
+    assert sparse.plan.sparse and sparse.plan.colors == 1
+    y = np.zeros(n)
+    y[1::2] = 1.
+
+    def rate(t, state):
+        result = np.ones(n)
+        result[:-1:2] = 1e5 * state[1::2]
+        result[1::2] = -1e-5 * state[:-1:2]
+        return result
+
+    final = sparse(rate, 0., y, 1.)
+    assert_allclose(final[:-1:2], 1e5 * np.sin(1.), rtol=1e-9)
+    assert_allclose(final[1::2], np.cos(1.), rtol=1e-9)
+    assert_allclose(final[-1], 1., rtol=1e-12)
+
+
+def test_radau_contact_coloring_changes_without_replacing_lu_pattern(native):
+    rows = [[0], [1], [2], [0, 3]] + [[j] for j in range(4, 32)]
+    gates = [(0, (x, 0., 0.), 1., (3,), (0,)) for x in (-3., 3.)]
+    solver = AdaptiveIntegrator("Radau", .01, 1e-8, 1e-11, native).with_dependencies(rows, gates)
+
+    def rate(t, state):
+        f = -state
+        f[3] += max(0., 1. - abs(abs(state[0])-3.))
+        return f
+
+    for x, colors in ((10., 1), (3.5, 2), (-3.5, 2), (1.9999, 2), (0., 1)):
+        y = np.zeros(32)
+        y[0], y[3] = x, 1.
+        dense = replace(solver, plan=None)
+        assert_allclose(solver(rate, 0., y, .02), dense(rate, 0., y, .02), atol=1e-12)
+        assert solver.plan.colors == colors
+        assert solver.plan.nnz == 33
+
+
+def test_radau_plan_bounds_and_constant_system(native):
+    dense = AdaptiveIntegrator("Radau", .1, 1e-6, 1e-9, native)
+    assert dense.with_dependencies([[0, 1], [0, 1]]) is dense
+    with pytest.raises(ValueError, match="dependency"):
+        native.RadauPlan([[2], []])
+    with pytest.raises(ValueError, match="dimension"):
+        dense.with_dependencies([[], []])(lambda t, y: y, 0., np.ones(1), .2)
+    constant = dense.with_dependencies([[]] * 128)
+    assert constant.plan.sparse and constant.plan.nnz == constant.plan.colors == 0
+    assert_allclose(constant(lambda t, y: np.ones_like(y), 0., np.zeros(128), .25), .25)

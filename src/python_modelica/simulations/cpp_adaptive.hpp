@@ -3,6 +3,7 @@
 #include "cpp_rk45.hpp"
 #include "cpp_radau.hpp"
 #include <pybind11/numpy.h>
+#include <pybind11/stl.h>
 
 namespace pm::adaptive {
 
@@ -56,7 +57,8 @@ struct Samples {
 
 inline py::tuple integrate(const std::string& method, const py::function& callback,
                            double t, const Array& state, double end, double max_step,
-                           double rtol, double atol, const py::object& times) {
+                           double rtol, double atol, const py::object& times,
+                           const radau_detail::JacobianPlan* plan) {
     if (state.ndim() != 1 || !state.size() || !std::isfinite(t) || !std::isfinite(end) ||
         !(t < end && max_step > 0 && rtol > 0 && atol > 0))
         throw py::value_error("Invalid integration interval, state or tolerance");
@@ -84,7 +86,7 @@ inline py::tuple integrate(const std::string& method, const py::function& callba
     if (method == "RK45")
         rk45(rate, t, y, end, max_step, rtol, atol, output);
     else if (method == "Radau")
-        radau(rate, t, y, end, max_step, rtol, atol, output);
+        radau(rate, t, y, end, max_step, rtol, atol, output, plan);
     else
         throw py::value_error("Unknown adaptive integrator");
     if (output.index != output.count) throw Failure("Incomplete integration interval");
@@ -93,7 +95,17 @@ inline py::tuple integrate(const std::string& method, const py::function& callba
 
 inline void bind(py::module_& m) {
     py::register_local_exception<Failure>(m, "IntegrationError", PyExc_ValueError);
-    m.def("integrate", &integrate);
+    using Plan = radau_detail::JacobianPlan;
+    py::class_<Plan>(m, "RadauPlan", py::module_local())
+        .def(py::init<const Plan::Rows&, const std::vector<Plan::Gate>&>(),
+             py::arg("dependencies"), py::arg("gates") = py::tuple())
+        .def_readonly("size", &Plan::n)
+        .def_property_readonly("nnz", [](const Plan& p) { return p.pattern.rows.size(); })
+        .def_property_readonly("sparse", &Plan::sparse)
+        .def_property_readonly("colors", &Plan::colors);
+    m.def("integrate", &integrate, py::arg("method"), py::arg("callback"), py::arg("t"),
+          py::arg("state"), py::arg("end"), py::arg("max_step"), py::arg("rtol"),
+          py::arg("atol"), py::arg("times"), py::arg("plan") = nullptr);
 }
 
 } // namespace pm::adaptive

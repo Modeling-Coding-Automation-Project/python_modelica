@@ -1,12 +1,13 @@
 #pragma once
 
-#include "cpp_adaptive_common.hpp"
+#include "cpp_radau_plan.hpp"
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <complex>
 #include <cstddef>
 #include <limits>
+#include <optional>
 #include <vector>
 
 namespace pm::adaptive {
@@ -57,13 +58,13 @@ inline Complex subtract_product(Complex a, Complex b, Complex c) {
 // In-place row-major LU with partial pivoting. Reuse the factors across
 // Newton iterations, the error estimate, and subsequent unchanged steps.
 template<class Scalar>
-class ShiftedLU {
+class DenseLU {
     std::size_t n;
     std::vector<std::size_t> pivots;
     std::vector<Scalar> lu;
 
 public:
-    explicit ShiftedLU(std::size_t size) : n(size), pivots(n), lu(n*n) {}
+    explicit DenseLU(std::size_t size) : n(size), pivots(n), lu(n*n) {}
 
     bool factor(const Vector &jacobian, Scalar shift) {
         for (std::size_t i = 0; i < n*n; ++i) lu[i] = -jacobian[i];
@@ -101,50 +102,95 @@ public:
     }
 };
 
+template<class Scalar>
+class ShiftedLU {
+    DenseLU<Scalar> dense;
+    std::optional<SparseLU<Scalar>> sparse;
+
+public:
+    ShiftedLU(std::size_t n, const SparsePlan* plan) : dense(plan ? 0 : n) {
+        if (plan) sparse.emplace(*plan);
+    }
+
+    bool factor(const Vector& jacobian, Scalar shift) {
+        return sparse ? sparse->factor(jacobian, shift) : dense.factor(jacobian, shift);
+    }
+
+    void solve(std::vector<Scalar>& rhs) const {
+        if (sparse) sparse->solve(rhs);
+        else dense.solve(rhs);
+    }
+};
+
 class Jacobian {
-    Vector delta, probe, candidate;
+    const JacobianPlan* plan;
+    Vector delta, probe, candidate, best;
+    JacobianPlan::Indices pending;
+
 public:
     Vector values;
-    explicit Jacobian(std::size_t n)
-        : delta(n, std::sqrt(std::numeric_limits<double>::epsilon())), probe(n), candidate(n), values(n*n) {}
+    Jacobian(std::size_t n, const JacobianPlan* pattern)
+        : plan(pattern), delta(n, std::sqrt(std::numeric_limits<double>::epsilon())),
+          probe(n), candidate(n), best(n), values(plan && plan->sparse() ? plan->pattern.rows.size() : n*n) {}
 
-    // A perturbed evaluation can lose all significant digits to rounding.
-    // Compare the largest change against the magnitude of that component,
-    // retry with a wider difference if necessary and retain the better one.
+    // No two columns of a color affect the same row. Retry only columns
+    // that lost precision, retaining the better difference per column.
     template<class Rate>
     void evaluate(Rate &rate, double t, const Vector &y, const Vector &f, double atol) {
-        const std::size_t n = y.size();
-        constexpr double eps = std::numeric_limits<double>::epsilon();
+        const auto n = y.size();
+        constexpr auto eps = std::numeric_limits<double>::epsilon();
+        const auto colors = plan ? plan->coloring(y, atol) : nullptr;
+        const bool sparse = plan && plan->sparse();
+        if (plan) std::fill(values.begin(), values.end(), 0.);
         probe = y;
-        for (std::size_t j = 0; j < n; ++j) {
-            const double unit = (f[j] >= 0 ? 1. : -1.) * std::max(atol, std::abs(y[j]));
-            double best = -1.;
-            for (int attempt = 0; attempt < 2; ++attempt) {
-                double multiplier = delta[j] * (attempt == 0 ? 1 : 10);
-                probe[j] = y[j] + unit * multiplier;
-                if (probe[j] == y[j]) probe[j] = std::nextafter(y[j], y[j] + unit);
-                const double step = probe[j] - y[j];
-                if (!std::isfinite(step) || !step) throw Failure("Invalid Jacobian perturbation");
+        for (std::size_t c = 0; c < (colors ? colors->groups.size() : n); ++c) {
+            if (colors) pending = colors->groups[c];
+            else pending.assign(1, c);
+            for (auto j : pending) best[j] = -1.;
+            for (int attempt = 0; attempt < 2 && !pending.empty(); ++attempt) {
+                const double widen = attempt ? 10. : 1.;
+                for (auto j : pending) {
+                    const double unit = (f[j] >= 0 ? 1. : -1.) * std::max(atol, std::abs(y[j]));
+                    probe[j] = y[j] + unit * (delta[j] * widen);
+                    if (probe[j] == y[j]) probe[j] = std::nextafter(y[j], y[j] + unit);
+                    if (!std::isfinite(probe[j]) || probe[j] == y[j])
+                        throw Failure("Invalid Jacobian perturbation");
+                }
                 rate(t, probe, candidate);
-                probe[j] = y[j];
-                std::size_t k = 0;
-                for (std::size_t i = 1; i < n; ++i) {
-                    if (std::abs(candidate[i]-f[i]) > std::abs(candidate[k]-f[k])) k = i;
+                std::size_t retries = 0;
+                for (auto j : pending) {
+                    const double step = probe[j] - y[j];
+                    probe[j] = y[j];
+                    const auto start = plan ? plan->pattern.offsets[j] : 0;
+                    const auto end = plan ? plan->pattern.offsets[j+1] : n;
+                    std::size_t k = n;
+                    for (auto p = start; p < end; ++p) {
+                        if (colors && !colors->enabled[p]) continue;
+                        const auto i = plan ? plan->pattern.rows[p] : p;
+                        if (k == n || std::abs(candidate[i]-f[i]) > std::abs(candidate[k]-f[k])) k = i;
+                    }
+                    const double scale = std::max(std::abs(f[k]), std::abs(candidate[k]));
+                    const double quality = scale ? std::abs(candidate[k]-f[k]) / scale : 0.;
+                    if (quality > best[j]) {
+                        for (auto p = start; p < end; ++p) {
+                            if (colors && !colors->enabled[p]) continue;
+                            const auto i = plan ? plan->pattern.rows[p] : p;
+                            values[sparse ? p : i*n+j] = (candidate[i]-f[i]) / step;
+                        }
+                        best[j] = quality;
+                        delta[j] *= widen;
+                    }
+                    if (!attempt && scale && quality < 2.0097183471152322e-14) { // eps^0.875
+                        pending[retries++] = j;
+                        continue;
+                    }
+                    if (best[j] == 0.) delta[j] = std::sqrt(eps);
+                    else if (best[j] < 0x1p-39) delta[j] *= 10;  // eps^0.75
+                    else if (best[j] > 0x1p-13) delta[j] *= .1;  // eps^0.25
+                    delta[j] = std::clamp(delta[j], 1000 * eps, 0x1p-13);
                 }
-                const double scale = std::max(std::abs(f[k]), std::abs(candidate[k]));
-                const double quality = scale ? std::abs(candidate[k]-f[k]) / scale : 0.;
-                if (quality > best) {
-                    for (std::size_t i = 0; i < n; ++i) values[i*n+j] = (candidate[i]-f[i]) / step;
-                    best = quality;
-                    delta[j] = multiplier;
-                }
-                if (!scale || quality >= 2.0097183471152322e-14) break; // eps^0.875
+                pending.resize(retries);
             }
-            // Bound probes even for states absent from the differential equations.
-            if (best == 0.) delta[j] = std::sqrt(eps);
-            else if (best < 0x1p-39) delta[j] *= 10;  // eps^0.75
-            else if (best > 0x1p-13) delta[j] *= .1;  // eps^0.25
-            delta[j] = std::clamp(delta[j], 1000 * eps, 0x1p-13);
         }
     }
 };
@@ -164,8 +210,8 @@ public:
     int iterations = 0;
     bool factored = false;
 
-    explicit Collocation(std::size_t size)
-        : n(size), real_lu(n), complex_lu(n), w{Vector(n),Vector(n),Vector(n)}, slopes(w),
+    Collocation(std::size_t size, const SparsePlan* plan)
+        : n(size), real_lu(n, plan), complex_lu(n, plan), w{Vector(n),Vector(n),Vector(n)}, slopes(w),
           complex_rhs(n), norm_terms(3*n), trial(n), correction(n), z(w) {}
 
     template<class Rate>
@@ -280,20 +326,22 @@ struct Cubic {
 
 template<class Rate, class Output>
 void radau(Rate &rate, double t, Vector &y, double end, double max_step,
-           double rtol, double atol, Output &output) {
+           double rtol, double atol, Output &output, const radau_detail::JacobianPlan* plan = nullptr) {
     using namespace radau_detail;
     const std::size_t n = y.size();
     if (!n || t >= end) return;
-    if (n > std::vector<Complex>().max_size() / n) throw Failure("Radau system too large");
+    if (plan && plan->n != n) throw Failure("Radau plan does not match the state dimension");
+    const auto* sparse = plan && plan->sparse() ? &plan->pattern : nullptr;
+    if (!sparse && n > std::vector<Complex>().max_size() / n) throw Failure("Radau system too large");
     const double tolerance = std::max(10 * std::numeric_limits<double>::epsilon() / rtol,
                                       std::min(.03, std::sqrt(rtol)));
     Vector f(n), trial(n), scale(n), error_scale(n);
     rate(t, y, f);
     double proposal = initial_step(rate, t, y, end, max_step, rtol, atol, f, 3);
-    Jacobian jac(n);
+    Jacobian jac(n, plan);
     jac.evaluate(rate, t, y, f, atol);
     bool current = true;
-    Collocation stages(n);
+    Collocation stages(n, sparse);
     Cubic cubic(n);
     double old_proposal = 0., old_error = 0.;
     while (t < end) {

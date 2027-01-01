@@ -46,6 +46,13 @@ class AdaptiveIntegrator:
     rtol: float
     atol: float
     native: object = None
+    plan: object = None
+
+    def with_dependencies(self, rows, gates=()):
+        """Prepare once per integrated state layout, across ticks and events."""
+        if not rows or (not gates and all(len(row) == len(rows) for row in rows)):
+            return self
+        return replace(self, plan=self.native.RadauPlan(tuple(map(tuple, rows)), gates))
 
     def __call__(self, rate, t, y, next_time, *, times=None, observe=None):
         if not y.size or t == next_time:
@@ -53,7 +60,7 @@ class AdaptiveIntegrator:
         if self.native is not None:
             try:
                 state, values = self.native.integrate(self.method, rate, t, y, next_time,
-                                                      self.max_step, self.rtol, self.atol, times)
+                                                      self.max_step, self.rtol, self.atol, times, self.plan)
             except self.native.IntegrationError as error:
                 raise ValueError(tr("server.integrationFailed", method=self.method, error=str(error))) from error
             if observe is not None:
@@ -187,6 +194,8 @@ class PhysicalSimulator:
     motor_specs: tuple[tuple[str, int, float, float], ...] = ()
     power_windows: tuple[tuple[str, float, int], ...] = ()
     rate_groups: tuple[tuple[int, ...], ...] = ()
+    _rate_dependencies = ()
+    _group_integrators = None
     _rk4_steps = ()  # Generated whole-step functions, or None per unsupported group.
     rate_strides: tuple[int, ...] = ()
     pulse_groups: tuple[bool, ...] = ()
@@ -303,6 +312,9 @@ class PhysicalSimulator:
                 if self._mechanism is not None:
                     self._motion_method = self._integrate
         self._groups = tuple(self._independent_groups())
+        method = getattr(self, "_integrate", None)
+        if isinstance(method, AdaptiveIntegrator) and method.native is not None and method.method == "Radau":
+            self._prepare_radau(method)
         # Run one solve on the caller thread. Additional groups can use workers.
         jobs = len(self._groups) + int(self._mechanism is not None)
         self._parallel = jobs > 1 and os.environ.get("PYTHON_MODELICA_PARALLEL") == "1"
@@ -464,6 +476,23 @@ class PhysicalSimulator:
         self._sample()
         return True
 
+    def _prepare_radau(self, method):
+        if self._rate_dependencies:
+            self._group_integrators = {
+                i: method.with_dependencies(self._rate_dependencies[i]) for _, _, i, _ in self._groups
+            }
+        if self._mechanism is not None:
+            from .motion_sparsity import motion_dependencies
+
+            # Direct interfaces advance group 0 and the independent spatial
+            # coordinates together. Sampled drives advance motion separately.
+            count = 0
+            if self._coupling and not self._coupling.separate:
+                count = len(self.rate_groups[0] if self.rate_groups else self.state_names)
+            gates = []
+            rows = motion_dependencies(self._mechanism, self._coupling, count, gates=gates)
+            self._motion_method = method.with_dependencies(rows, gates)
+
     def _independent_groups(self):
         coupling = self._coupling
         groups = self.rate_groups or (tuple(range(len(self.state_names))),)
@@ -516,7 +545,7 @@ class PhysicalSimulator:
                         result[speeds] = acceleration
                 return result
 
-        integrate = self._integrate
+        integrate = self._group_integrators[i] if self._group_integrators else self._integrate
         if samples is not None:
             integrate = samples.scalar(integrate, indices)
         with np.errstate(over="raise", invalid="raise", divide="raise"):

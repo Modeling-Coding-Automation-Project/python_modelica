@@ -256,6 +256,9 @@ class SympyPhysicalSimulator(PhysicalSimulator):
 {% if plan.groups %}
     rate_groups = {{ plan.groups }}
 {% endif %}
+{% if plan.dependencies %}
+    _rate_dependencies = {{ plan.dependencies }}
+{% endif %}
 {% if plan.strides %}
     rate_strides = {{ plan.strides }}
 {% endif %}
