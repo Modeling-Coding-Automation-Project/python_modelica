@@ -61,7 +61,8 @@ FLUID_HEAT_PORTS = {"GasChamber", "TLChamber", *two_phase.STORAGE}
 FLUID_TRANSFERS = FLUID_MECHANICAL_BRIDGES | FLUID_HEAT_PORTS
 _DRIVES = {"DCMotor", *multibody.INTERFACES, *FLUID_TRANSFERS}
 _DELAY_KEYS = {"timeConstant", "delaySteps"}
-_TABLE_RULES = {"batteryTable", "coreTable", "converterTable", "mechanicalTable", "gearTable", "engineTable"}
+_TABLE_RULES = {"batteryTable", "coreTable", "converterTable", "mechanicalTable", "gearTable", "engineTable",
+                "beamRotations", "beamStrains"}
 _MECHANICAL_OPTIONS = {**nonlinear_mechanics.OPTIONS, "reverse": (0, 1), "losses": (0, 1)}
 DRIVELINE_PINS = gears.PINS | linear_drives.PINS | {"GenericEngine": ("B", "F")}
 _DRIVELINE_WRITABLE = gears.WRITABLE | linear_drives.WRITABLE | {"GenericEngine": generic_engine.WRITABLE}
@@ -111,7 +112,7 @@ def _component(package, kind, prefix, *parameters, pins=("p", "n"), with_heat=Fa
         domains.update(a="electrical", b="electrical", c="electrical")
     elif kind in multibody.INTERFACES or kind in gas.FRAME_INPUTS:
         domains.update(frame_b="multibody", frame_a="multibody")
-    if kind in sensors.SPECS or kind in DRIVELINE_PINS:
+    if kind in sensors.SPECS or kind in DRIVELINE_PINS or kind == "FlexibleBeam":
         initial = {}
     elif kind in gas.FLANGES or kind in two_phase.FLANGES or kind in thermal_liquid.FLANGES:
         initial = dict.fromkeys(VARIABLE_UNITS[domains["p"]], 0)
@@ -463,6 +464,8 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
         optional = {"movingAverageTime"}
     elif kind == "Body":
         optional = {"contactShape"}
+    elif kind == "FlexibleBeam":
+        optional = {"initialStraightA", "initialStraightB", "initialRotations", "initialStrains"}
     elif kind == "HydraulicDiscBrake":
         optional = optional | {"staticFrictionRatio"}
     check_fields(params, _PARAMETERS[kind].keys() - optional, tr("server.parameters", name=name),
@@ -588,10 +591,16 @@ def validate_parameter(kind, name, key, value, *, two_phase_fluid="Water"):
         raise ValueError(tr("server.powerOption", name=name, field=key))
     if rule == "lineSections" and (int(value) != value or not 1 <= value <= 32):
         raise ValueError(tr("server.lineSections", name=name))
+    if rule == "beamElements" and (int(value) != value or not 1 <= value <= 64):
+        raise ValueError(tr("server.beamElements", name=name))
+    if rule == "tensionOnly" and value not in (0, 1):
+        raise ValueError(tr("server.beamTensionOnly", name=name))
     if rule == "phaseOrder" and value not in (123, 132, 213, 231, 312, 321):
         raise ValueError(tr("server.phaseOrder", name=name))
     if rule == "positiveInteger" and (value <= 0 or int(value) != value):
         raise ValueError(tr("server.positiveIntegerParameter", name=name, field=key))
+    if rule == "nonnegativeInteger" and (value < 0 or int(value) != value):
+        raise ValueError(tr("server.nonnegativeIntegerParameter", name=name, field=key))
     if rule == "nonnegative" and value < 0:
         raise ValueError(tr("server.nonnegativeParameter", name=name, field=key))
     if rule == "atLeastOne" and value < 1:
@@ -736,8 +745,10 @@ def _validate_block(block, used_ids, names, fluid):
     elif kind == "Port":
         check_fields(block, required, tr("server.block"), optional=flags | {"domain"})
     else:
+        if kind in ("Body", "FlexibleBeam"):
+            flags.add("visible")
         if kind == "Body":
-            flags.update(("mesh", "visible"))
+            flags.add("mesh")
         check_fields(block, required, tr("server.block"), optional=flags | {"initial", "controller"})
     if type(block.get("flipped", False)) is not bool:
         raise ValueError(tr("server.flipped"))
@@ -760,9 +771,9 @@ def _validate_block(block, used_ids, names, fluid):
         check_fields(block["parameters"], set(), tr("server.parameters", name=name))
         return
     validate_parameters(kind, name, block["parameters"], two_phase_fluid=fluid)
+    if type(block.get("visible", True)) is not bool:
+        raise ValueError(tr("server.bodyVisible", name=name))
     if kind == "Body":
-        if type(block.get("visible", True)) is not bool:
-            raise ValueError(tr("server.bodyVisible", name=name))
         if block["parameters"]["shape"] == 3:
             mesh_key(block.get("mesh"))
         elif "mesh" in block:

@@ -3,7 +3,7 @@
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor, wait
 from copy import copy, deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 import math
 from operator import attrgetter
@@ -45,12 +45,29 @@ class AdaptiveIntegrator:
     max_step: float
     rtol: float
     atol: float
+    native: object = None
+    plan: object = None
 
-    def __call__(self, rate, t, y, next_time, *, observe=None):
-        from scipy.integrate import solve_ivp
+    def with_dependencies(self, rows, gates=()):
+        """Prepare once per integrated state layout, across ticks and events."""
+        if not rows or (not gates and all(len(row) == len(rows) for row in rows)):
+            return self
+        return replace(self, plan=self.native.RadauPlan(tuple(map(tuple, rows)), gates))
 
+    def __call__(self, rate, t, y, next_time, *, times=None, observe=None):
         if not y.size or t == next_time:
             return y
+        if self.native is not None:
+            try:
+                state, values = self.native.integrate(self.method, rate, t, y, next_time,
+                                                      self.max_step, self.rtol, self.atol, times, self.plan)
+            except self.native.IntegrationError as error:
+                raise ValueError(tr("server.integrationFailed", method=self.method, error=str(error))) from error
+            if observe is not None:
+                observe(values)
+            return state
+        from scipy.integrate import solve_ivp
+
         # The endpoint is evaluated identically with or without logging.
         # Only accepted intervals can supply interpolants to the recorder.
         result = solve_ivp(rate, (t, next_time), y, method=self.method, t_eval=[next_time],
@@ -59,7 +76,7 @@ class AdaptiveIntegrator:
         if not result.success:
             raise ValueError(tr("server.integrationFailed", method=self.method, error=result.message))
         if observe is not None:
-            observe(result.sol)
+            observe(result.sol(times).T)
         return result.y[:, -1]
 
 
@@ -177,6 +194,8 @@ class PhysicalSimulator:
     motor_specs: tuple[tuple[str, int, float, float], ...] = ()
     power_windows: tuple[tuple[str, float, int], ...] = ()
     rate_groups: tuple[tuple[int, ...], ...] = ()
+    _rate_dependencies = ()
+    _group_integrators = None
     _rk4_steps = ()  # Generated whole-step functions, or None per unsupported group.
     rate_strides: tuple[int, ...] = ()
     pulse_groups: tuple[bool, ...] = ()
@@ -285,8 +304,17 @@ class PhysicalSimulator:
         if multibody is not None:
             self._init_multibody(**multibody)
         if self._cpp is not None:
-            self._cpp.compile(self._mechanism, self._coupling)
+            adaptive = isinstance(getattr(self, "_integrate", None), AdaptiveIntegrator)
+            self._cpp.compile(self._mechanism, self._coupling, adaptive=adaptive)
+            if adaptive:
+                # The generated class shares settings, never a project's native module.
+                self._integrate = replace(self._integrate, native=self._cpp.module)
+                if self._mechanism is not None:
+                    self._motion_method = self._integrate
         self._groups = tuple(self._independent_groups())
+        method = getattr(self, "_integrate", None)
+        if isinstance(method, AdaptiveIntegrator) and method.native is not None and method.method == "Radau":
+            self._prepare_radau(method)
         # Run one solve on the caller thread. Additional groups can use workers.
         jobs = len(self._groups) + int(self._mechanism is not None)
         self._parallel = jobs > 1 and os.environ.get("PYTHON_MODELICA_PARALLEL") == "1"
@@ -337,7 +365,7 @@ class PhysicalSimulator:
         return [tuple(getattr(self, key) if isinstance(key, str) else key for key in names)
                 for names in self.pulse_names]
 
-    def _refresh(self, *, control=False):
+    def _refresh(self, *, control=False, previous=None):
         if self.phasor_frequency is not None:
             # Immutable phasors have already been assigned by the generated model.
             if self._index == 0 and not all(math.isfinite(abs(getattr(self, name))) for name in self.output_names):
@@ -357,11 +385,14 @@ class PhysicalSimulator:
             if not (motion or predict) and outputs.isdisjoint(changed):
                 return  # Controller writes were validated before being committed.
             repeat = not (motion or predict)
+        sample = None
         if motion:
             if self._coupling:
-                self._coupling.sample(self)
-            for name, value in self._mechanism.observations(self).items():
-                setattr(self, name, value)
+                sample = self._coupling.sample(self, previous=previous)
+            # Sensors also use the newly solved accelerations and reactions.
+            if sample is None or sample is not previous or self._mechanism.sensors:
+                for name, value in self._mechanism.observations(self, sample=sample).items():
+                    setattr(self, name, value)
         elif predict:
             # The controller and the fast-side torque outputs must see the
             # same predicted reaction as the next winding integration.
@@ -385,12 +416,13 @@ class PhysicalSimulator:
                   else all(math.isfinite(getattr(self, name)) for name in self._computed_names))
         if not finite:
             raise FloatingPointError(tr("server.nonfiniteResult"))
+        return sample
 
     def _sample(self):
-        self._refresh()
+        sample = self._refresh()
         if self._controller is not None and self._controller.apply(self, self._index):
             # Record the algebraic response to the new inputs at this same time.
-            self._refresh(control=True)
+            self._refresh(control=True, previous=sample)
         if self.clutch_states:
             # Use the new clutch commands before capturing a small residual
             # slip. Update both shafts from the same pre-engagement velocities.
@@ -444,6 +476,23 @@ class PhysicalSimulator:
         self._sample()
         return True
 
+    def _prepare_radau(self, method):
+        if self._rate_dependencies:
+            self._group_integrators = {
+                i: method.with_dependencies(self._rate_dependencies[i]) for _, _, i, _ in self._groups
+            }
+        if self._mechanism is not None:
+            from .motion_sparsity import motion_dependencies
+
+            # Direct interfaces advance group 0 and the independent spatial
+            # coordinates together. Sampled drives advance motion separately.
+            count = 0
+            if self._coupling and not self._coupling.separate:
+                count = len(self.rate_groups[0] if self.rate_groups else self.state_names)
+            gates = []
+            rows = motion_dependencies(self._mechanism, self._coupling, count, gates=gates)
+            self._motion_method = method.with_dependencies(rows, gates)
+
     def _independent_groups(self):
         coupling = self._coupling
         groups = self.rate_groups or (tuple(range(len(self.state_names))),)
@@ -496,7 +545,7 @@ class PhysicalSimulator:
                         result[speeds] = acceleration
                 return result
 
-        integrate = self._integrate
+        integrate = self._group_integrators[i] if self._group_integrators else self._integrate
         if samples is not None:
             integrate = samples.scalar(integrate, indices)
         with np.errstate(over="raise", invalid="raise", divide="raise"):

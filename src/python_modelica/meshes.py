@@ -17,9 +17,11 @@ from .i18n import tr
 from .libraries import check_library_name
 
 _EXAMPLES = Path(__file__).resolve().parent / "examples"
-# Several assemblies contain alternative exports of the same parts. Keep
-# only the formats used by each diagram in the editor's asset mapping.
+# Several assemblies contain alternative exports of the same parts. Select
+# files by extension or by name when an assembly also has its source parts.
 _EXPORTS = {
+    "train": (Path("Train_3D_model/Exports"),
+              {"A_Car.glb", "B_Car.glb", "A_Bogie_1.fbx", "A_Wheelset_1.fbx", "Tracks.fbx", "Rails.obj"}),
     "multicopter": (Path("Quadcopter_3D_model/Exports"), {".fbx"}),
     "fighter": (Path("Fighter_3D_model/Exports"), {".fbx"}),
     "hybrid_car": (Path("Car_3D_model/Exports"), {".fbx"}),
@@ -59,8 +61,9 @@ def example_mesh_paths(folder: Path | None, example: str) -> dict[str, str]:
     """Keep a complete assembly together without replacing local files."""
     if example not in _EXPORTS:
         raise ValueError(tr("server.meshPath"))
-    exports, extensions = _EXPORTS[example]
-    assets = [path for path in (_EXAMPLES / exports).iterdir() if path.suffix.lower() in extensions]
+    exports, allowed = _EXPORTS[example]
+    assets = [path for path in (_EXAMPLES / exports).iterdir()
+              if path.name in allowed or path.suffix.lower() in allowed]
     files = assets + [material for asset in assets if (material := material_file(asset))]
     for index in count(1):
         directory = exports if index == 1 else exports.with_name(f"{exports.name}_{index}")

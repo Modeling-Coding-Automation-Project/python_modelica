@@ -58,6 +58,14 @@
           <label><input type="checkbox" data-kind="" checked>{{ label('ui.all') }}</label>
           <label {{ attr('title', 'viewer.writeParameter') }}><input type="checkbox" data-kind="write">{{ label('editor.controller.write') }}</label>
         </div>
+        <div class="library-actions">
+          <button type="button" id="expand-signals" aria-controls="list" disabled>
+            <i data-icon="expandAll"></i>{{ label('editor.library.expandAll') }}
+          </button>
+          <button type="button" id="collapse-signals" aria-controls="list" disabled>
+            <i data-icon="collapseAll"></i>{{ label('editor.library.collapseAll') }}
+          </button>
+        </div>
       </div>
       <div id="list"></div>
       <div class="bulk"><button id="check-all">{{ label('ui.selectVisible') }}</button><button id="clear">{{ label('ui.clearSelection') }}</button></div>

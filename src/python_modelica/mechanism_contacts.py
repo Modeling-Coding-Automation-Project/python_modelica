@@ -128,9 +128,10 @@ def _wheel(tire, wheel, road, poses, signals):
         yield road.load(point, -force, hub, -moment)
 
 
-def contact_vectors(spatial, poses, columns):
+def contact_vectors(spatial, poses, columns, *, beams=()):
     """Yield owner, local point, world force, local center of mass and world torque."""
     bodies = {p["name"]: p["parameters"] for p in spatial if p["type"] == "Body"}
+    bodies.update((b["name"], b["parameters"]) for beam in beams for b in beam.bodies)
 
     @cache
     def track(name, node, count):
@@ -151,7 +152,7 @@ def contact_vectors(spatial, poses, columns):
                 return values
         return np.zeros((count, 6))
 
-    for contact in contact_pairs(spatial):
+    for contact in contact_pairs(spatial, beams=beams):
         recorded = columns(contact.name, ("fx", "fy", "fz"), optional=True)
         if recorded is None:
             continue

@@ -1,0 +1,276 @@
+{
+  "version": 1,
+  "settings": {"time_step": 0.001, "end_time": 6, "simulation_mode": "cpp", "solver": "rk4", "gravity": 9.80665},
+  "camera": {"target": [0, 0, 2.6], "distance": 10.2, "yaw": 1.89, "pitch": -0.15},
+  "blocks": [
+    {"id": "Base", "name": "Base", "type": "Fixed", "x": -1090, "y": 0, "rotation": 0, "parameters": {}},
+    {"id": "Machine", "name": "Machine", "type": "TorqueSource", "x": -460, "y": 590, "rotation": 180, "parameters": {"tau0": 0}, "controller": {"write": ["tau0"]}},
+    {"id": "Ground", "name": "Ground", "type": "RotationalReference", "x": -680, "y": 590, "rotation": 270, "parameters": {}},
+    {"id": "Axle", "name": "Axle", "type": "RotationalMultibodyInterface", "x": -460, "y": 330, "rotation": 270, "parameters": {"nx": 0, "ny": 1, "nz": 0, "timeConstant": 0, "delaySteps": 0}, "controller": {"read": ["w"]}},
+    {"id": "Bearing", "name": "Bearing", "type": "FixedTranslation", "x": -780, "y": 300, "rotation": 0, "parameters": {"offset_x": -0.664141878616, "offset_y": 0, "offset_z": 4.734715530712}},
+    {"id": "Axis", "name": "Axis", "type": "FixedRotation", "x": -220, "y": 300, "rotation": 0, "parameters": {"nx": 1, "ny": 0, "nz": 0, "angle": 1.5707963267948966}},
+    {"id": "Rim", "name": "Rim", "type": "FixedTranslation", "x": 0, "y": 300, "rotation": 0, "parameters": {"offset_x": -0.31963897785, "offset_y": -0.31963897785, "offset_z": -0.135}},
+    {"id": "Pulley", "name": "Pulley", "type": "Body", "x": 300, "y": 510, "rotation": 90, "parameters": {"m": 95, "r_CM_x": 0.31963897785, "r_CM_y": 0.31963897785, "r_CM_z": 0.135, "I_11": 3.003640558824, "I_22": 3.003640558824, "I_33": 4.853031117647, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 1, "lengthX": 0.6392779557, "lengthY": 0.6392779557, "lengthZ": 0.27, "red": 74, "green": 101, "blue": 134}},
+    {"id": "CarGuide", "name": "CarGuide", "type": "Prismatic", "x": -790, "y": -200, "rotation": 0, "parameters": {"nx": 0, "ny": 0, "nz": 1, "offset_x": -1.064585314772, "offset_y": 0, "offset_z": 1.608037944, "k": 0, "d": 45}, "controller": {"read": ["s", "v"]}},
+    {"id": "WeightGuide", "name": "WeightGuide", "type": "Prismatic", "x": -790, "y": -550, "rotation": 0, "parameters": {"nx": 0, "ny": 0, "nz": 1, "offset_x": 1.064585314772, "offset_y": 0, "offset_z": 2.668410110959, "k": 0, "d": 45}, "controller": {"read": ["v"]}},
+    {"id": "Return", "name": "Return", "type": "FixedRotation", "x": 720, "y": -550, "rotation": 0, "parameters": {"nx": 0, "ny": 1, "nz": 0, "angle": 3.141592653589793}},
+    {"id": "Cable", "name": "Cable", "type": "FlexibleBeam", "x": 720, "y": -200, "rotation": 0, "parameters": {"length": 6.90321446223558, "elements": 30, "radius": 0.02, "massPerLength": 1, "EA": 85000, "GA1": 1150, "GA2": 1150, "EI1": 0.22, "EI2": 0.22, "GJ": 0.32, "kappa1": 0, "kappa2": 0, "kappa3": 0, "damping": 0.00012, "tensionOnly": 1, "red": 219, "green": 64, "blue": 30, "initialStraightA": 0, "initialStraightB": 0, "initialRotations": [[0, 0.041061629022374, 0], [0, -0.024535437549033, 0], [0, 0.01361366039862, 0], [0, -0.006393886773718, 0], [0, 0.000357122037813, 0], [0, 0.005223805591375, 0], [0, -0.01246433664266, 0], [0, 0.02240615755401, 0], [0, -0.038236596412919, 0], [0, 0.063135515068072, 0], [0, -0.103986173692404, 0], [0, 0.170179839228792, 0], [0, -0.278819740726671, 0], [0, 0.456043898071167, 0], [0, 0.748836031551691, 0], [0, 0.76746218572296, 0], [0, 0.495276924888667, 0], [0, -0.240373574450489, 0], [0, 0.121393953743413, 0], [0, -0.044404446556255, 0], [0, -0.033534018189281, 0], [0, 0.107682276379791, 0], [0, -0.220385631320025, 0], [0, 0.37515672217076, 0], [0, 0.778087102238169, 0], [0, -0.083316494906629, 0], [0, 0.041973635204568, 0], [0, -0.011499347482081, 0], [0, -0.01658433201348, 0], [0, 0.048236211433195, 0]], "initialStrains": [[0.002843508220387, 0, 0.007514850481117], [-0.001802728585297, 0, 0.007541448814766], [0.001195463976982, 0, 0.007568010333501], [-0.00087668085231, 0, 0.007594557776917], [0.000770708634457, 0, 0.007621099387968], [-0.000853571912862, 0, 0.007647637343419], [0.001147507600591, 0, 0.007674169958775], [-0.001727165432008, 0, 0.00770068986657], [0.002738500152798, 0, 0.007727176211839], [-0.004435859099019, 0, 0.007753572547472], [0.007245918376404, 0, 0.007779726999171], [-0.011874828665183, 0, 0.007805231223029], [0.019482668323349, 0, 0.007828988412437], [-0.031959303208403, 0, 0.007848062153996], [0.027639044035252, 0, 0.007980852608456], [-0.028031239396562, 0, 0.007995228512133], [0.032605501142038, 0, 0.007970356800357], [-0.019527266307956, 0, 0.007856477145342], [0.013379004637694, 0, 0.007843989740281], [-0.01055513009314, 0, 0.007829997765876], [0.010346284604875, 0, 0.007815330583939], [-0.012685599358696, 0, 0.007800042793554], [0.01813153902039, 0, 0.00778347574957], [-0.027988025824037, 0, 0.007763584456051], [0.025052930945414, 0, 0.008660244980297], [-0.00698842170464, 0, 0.007809854495507], [0.004864104144757, 0, 0.007783614736093], [-0.003953033257522, 0, 0.00775717478697], [0.004019711420386, 0, 0.007730634182842], [-0.005070593576992, 0, 0.007703986459229]]}},
+    {"id": "Traction", "name": "Traction", "type": "ContactForce", "x": 140, "y": 50, "rotation": 90, "parameters": {"k": 220000, "c": 200, "mu": 0.55, "v_small": 2.25}},
+    {"id": "Idler", "name": "Idler", "type": "Revolute", "x": -780, "y": 890, "rotation": 0, "parameters": {"nx": 0, "ny": 1, "nz": 0, "offset_x": 0.779602453646, "offset_y": 0, "offset_z": 3.863391579463, "k": 0, "d": 0.4}},
+    {"id": "IdlerAxis", "name": "IdlerAxis", "type": "FixedRotation", "x": -220, "y": 890, "rotation": 0, "parameters": {"nx": 1, "ny": 0, "nz": 0, "angle": 1.5707963267948966}},
+    {"id": "IdlerRim", "name": "IdlerRim", "type": "FixedTranslation", "x": 0, "y": 890, "rotation": 0, "parameters": {"offset_x": -0.23196154125, "offset_y": -0.23196154125, "offset_z": -0.135}},
+    {"id": "Deflector", "name": "Deflector", "type": "Body", "x": 540, "y": 1090, "rotation": 90, "parameters": {"m": 12, "r_CM_x": 0.23196154125, "r_CM_y": 0.23196154125, "r_CM_z": 0.135, "I_11": 0.234318469857, "I_22": 0.234318469857, "I_33": 0.322836939714, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 1, "lengthX": 0.4639230825, "lengthY": 0.4639230825, "lengthZ": 0.27, "red": 82, "green": 135, "blue": 140}},
+    {"id": "IdlerHub", "name": "IdlerHub", "type": "Subsystem", "x": 0, "y": 1130, "rotation": 0, "width": 180, "height": 110, "parameters": {}, "diagram": {
+      "version": 1,
+      "blocks": [
+        {"id": "IdlerHub_Mount", "name": "Mount", "type": "Port", "x": -620, "y": 0, "rotation": 180, "parameters": {}, "domain": "multibody"},
+        {"id": "IdlerHub_BossOffset", "name": "BossOffset", "type": "FixedTranslation", "x": -230, "y": 225, "rotation": 0, "parameters": {"offset_x": -0.04125, "offset_y": -0.04125, "offset_z": 0.135}},
+        {"id": "IdlerHub_Boss", "name": "Boss", "type": "Body", "x": 20, "y": 225, "rotation": 0, "parameters": {"m": 0.3125, "r_CM_x": 0.04125, "r_CM_y": 0.04125, "r_CM_z": 0.035, "I_11": 0.000260538737, "I_22": 0.000260538737, "I_33": 0.000265869141, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 1, "lengthX": 0.0825, "lengthY": 0.0825, "lengthZ": 0.07, "red": 195, "green": 213, "blue": 230}},
+        {"id": "IdlerHub_AxleEndOffset", "name": "AxleEndOffset", "type": "FixedTranslation", "x": -230, "y": 75, "rotation": 0, "parameters": {"offset_x": -0.02, "offset_y": -0.02, "offset_z": 0.135}},
+        {"id": "IdlerHub_AxleEnd", "name": "AxleEnd", "type": "Body", "x": 20, "y": 75, "rotation": 0, "parameters": {"m": 0.125, "r_CM_x": 0.02, "r_CM_y": 0.02, "r_CM_z": 0.04, "I_11": 7.9166667e-05, "I_22": 7.9166667e-05, "I_33": 2.5e-05, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 1, "lengthX": 0.04, "lengthY": 0.04, "lengthZ": 0.08, "red": 46, "green": 61, "blue": 85}},
+        {"id": "IdlerHub_IndexOffset", "name": "IndexOffset", "type": "FixedTranslation", "x": -230, "y": -75, "rotation": 0, "parameters": {"offset_x": 0.0575, "offset_y": -0.007375, "offset_z": 0.135}},
+        {"id": "IdlerHub_Index", "name": "Index", "type": "Body", "x": 20, "y": -75, "rotation": 0, "parameters": {"m": 0.00625, "r_CM_x": 0.04875, "r_CM_y": 0.007375, "r_CM_z": 0.006, "I_11": 1.88314e-07, "I_22": 5.026172e-06, "I_33": 5.064486e-06, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.0975, "lengthY": 0.01475, "lengthZ": 0.012, "red": 250, "green": 160, "blue": 34}},
+        {"id": "IdlerHub_PointerOffset", "name": "PointerOffset", "type": "FixedTranslation", "x": -230, "y": -225, "rotation": 0, "parameters": {"offset_x": -0.113625, "offset_y": -0.007375, "offset_z": 0.135}},
+        {"id": "IdlerHub_Pointer", "name": "Pointer", "type": "Body", "x": 20, "y": -225, "rotation": 0, "parameters": {"m": 0.00625, "r_CM_x": 0.007375, "r_CM_y": 0.007375, "r_CM_z": 0.006, "I_11": 1.88314e-07, "I_22": 1.88314e-07, "I_33": 2.26628e-07, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.01475, "lengthY": 0.01475, "lengthZ": 0.012, "red": 195, "green": 213, "blue": 230}}
+      ],
+      "connections": [
+        {"id": "IdlerHub_w1", "from": {"block": "IdlerHub_Mount", "pin": "p"}, "to": {"block": "IdlerHub_BossOffset", "pin": "frame_a"}},
+        {"id": "IdlerHub_w2", "from": {"block": "IdlerHub_BossOffset", "pin": "frame_b"}, "to": {"block": "IdlerHub_Boss", "pin": "frame_a"}},
+        {"id": "IdlerHub_w3", "from": {"block": "IdlerHub_Mount", "pin": "p"}, "to": {"block": "IdlerHub_AxleEndOffset", "pin": "frame_a"}},
+        {"id": "IdlerHub_w4", "from": {"block": "IdlerHub_AxleEndOffset", "pin": "frame_b"}, "to": {"block": "IdlerHub_AxleEnd", "pin": "frame_a"}},
+        {"id": "IdlerHub_w5", "from": {"block": "IdlerHub_Mount", "pin": "p"}, "to": {"block": "IdlerHub_IndexOffset", "pin": "frame_a"}},
+        {"id": "IdlerHub_w6", "from": {"block": "IdlerHub_IndexOffset", "pin": "frame_b"}, "to": {"block": "IdlerHub_Index", "pin": "frame_a"}},
+        {"id": "IdlerHub_w7", "from": {"block": "IdlerHub_Mount", "pin": "p"}, "to": {"block": "IdlerHub_PointerOffset", "pin": "frame_a"}},
+        {"id": "IdlerHub_w8", "from": {"block": "IdlerHub_PointerOffset", "pin": "frame_b"}, "to": {"block": "IdlerHub_Pointer", "pin": "frame_a"}}
+      ]
+    }},
+    {"id": "Deflection", "name": "Deflection", "type": "ContactForce", "x": 540, "y": 50, "rotation": 90, "parameters": {"k": 190000, "c": 175, "mu": 0.18, "v_small": 0.8}},
+    {"id": "Cabin", "name": "Cabin", "type": "Subsystem", "x": -420, "y": -370, "rotation": 0, "width": 180, "height": 110, "parameters": {}, "diagram": {
+      "version": 1,
+      "blocks": [
+        {"id": "Cabin_Mount", "name": "Mount", "type": "Port", "x": -620, "y": 0, "rotation": 180, "parameters": {}, "domain": "multibody"},
+        {"id": "Cabin_CarOffset", "name": "CarOffset", "type": "FixedTranslation", "x": -230, "y": 525, "rotation": 0, "parameters": {"offset_x": -0.54, "offset_y": -0.47, "offset_z": -1.42}},
+        {"id": "Cabin_Car", "name": "Car", "type": "Body", "x": 20, "y": 525, "rotation": 0, "parameters": {"m": 55, "r_CM_x": 0.54, "r_CM_y": 0.47, "r_CM_z": 0.69, "I_11": 12.7783333, "I_22": 14.0745, "I_33": 9.3958333, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 1.08, "lengthY": 0.94, "lengthZ": 1.38, "red": 27, "green": 135, "blue": 182}},
+        {"id": "Cabin_ThresholdOffset", "name": "ThresholdOffset", "type": "FixedTranslation", "x": -230, "y": 375, "rotation": 0, "parameters": {"offset_x": -0.57, "offset_y": -0.5, "offset_z": -1.42}},
+        {"id": "Cabin_Threshold", "name": "Threshold", "type": "Body", "x": 20, "y": 375, "rotation": 0, "parameters": {"m": 2, "r_CM_x": 0.57, "r_CM_y": 0.5, "r_CM_z": 0.0325, "I_11": 0.1673708, "I_22": 0.2173042, "I_33": 0.3832667, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 1.14, "lengthY": 1, "lengthZ": 0.065, "red": 65, "green": 84, "blue": 111}},
+        {"id": "Cabin_DoorFrameOffset", "name": "DoorFrameOffset", "type": "FixedTranslation", "x": -230, "y": 225, "rotation": 0, "parameters": {"offset_x": -0.45, "offset_y": -0.494, "offset_z": -1.355}},
+        {"id": "Cabin_DoorFrame", "name": "DoorFrame", "type": "Body", "x": 20, "y": 225, "rotation": 0, "parameters": {"m": 1, "r_CM_x": 0.45, "r_CM_y": 0.012, "r_CM_z": 0.565, "I_11": 0.1064563, "I_22": 0.1739083, "I_33": 0.067548, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.9, "lengthY": 0.024, "lengthZ": 1.13, "red": 46, "green": 61, "blue": 85}},
+        {"id": "Cabin_LeftDoorOffset", "name": "LeftDoorOffset", "type": "FixedTranslation", "x": -230, "y": 75, "rotation": 0, "parameters": {"offset_x": -0.411, "offset_y": -0.516, "offset_z": -1.346}},
+        {"id": "Cabin_LeftDoor", "name": "LeftDoor", "type": "Body", "x": 20, "y": 75, "rotation": 0, "parameters": {"m": 2, "r_CM_x": 0.1995, "r_CM_y": 0.011, "r_CM_z": 0.539, "I_11": 0.1937613, "I_22": 0.2202142, "I_33": 0.0266142, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.399, "lengthY": 0.022, "lengthZ": 1.078, "red": 195, "green": 213, "blue": 230}},
+        {"id": "Cabin_RightDoorOffset", "name": "RightDoorOffset", "type": "FixedTranslation", "x": -230, "y": -75, "rotation": 0, "parameters": {"offset_x": 0.012, "offset_y": -0.516, "offset_z": -1.346}},
+        {"id": "Cabin_RightDoor", "name": "RightDoor", "type": "Body", "x": 20, "y": -75, "rotation": 0, "parameters": {"m": 2, "r_CM_x": 0.1995, "r_CM_y": 0.011, "r_CM_z": 0.539, "I_11": 0.1937613, "I_22": 0.2202142, "I_33": 0.0266142, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.399, "lengthY": 0.022, "lengthZ": 1.078, "red": 195, "green": 213, "blue": 230}},
+        {"id": "Cabin_IndicatorOffset", "name": "IndicatorOffset", "type": "FixedTranslation", "x": -230, "y": -225, "rotation": 0, "parameters": {"offset_x": -0.125, "offset_y": -0.488, "offset_z": -0.177}},
+        {"id": "Cabin_Indicator", "name": "Indicator", "type": "Body", "x": 20, "y": -225, "rotation": 0, "parameters": {"m": 0.2, "r_CM_x": 0.125, "r_CM_y": 0.009, "r_CM_z": 0.0375, "I_11": 9.91e-05, "I_22": 0.0011354, "I_33": 0.0010471, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.25, "lengthY": 0.018, "lengthZ": 0.075, "red": 10, "green": 44, "blue": 70}},
+        {"id": "Cabin_LightOffset", "name": "LightOffset", "type": "FixedTranslation", "x": -230, "y": -375, "rotation": 0, "parameters": {"offset_x": -0.075, "offset_y": -0.5, "offset_z": -0.154}},
+        {"id": "Cabin_Light", "name": "Light", "type": "Body", "x": 20, "y": -375, "rotation": 0, "parameters": {"m": 0.1, "r_CM_x": 0.075, "r_CM_y": 0.006, "r_CM_z": 0.015, "I_11": 8.7e-06, "I_22": 0.000195, "I_33": 0.0001887, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.15, "lengthY": 0.012, "lengthZ": 0.03, "red": 100, "green": 232, "blue": 210}},
+        {"id": "Cabin_RoofOffset", "name": "RoofOffset", "type": "FixedTranslation", "x": -230, "y": -525, "rotation": 0, "parameters": {"offset_x": -0.57, "offset_y": -0.5, "offset_z": -0.06}},
+        {"id": "Cabin_Roof", "name": "Roof", "type": "Body", "x": 20, "y": -525, "rotation": 0, "parameters": {"m": 2.7, "r_CM_x": 0.57, "r_CM_y": 0.5, "r_CM_z": 0.03, "I_11": 0.22581, "I_22": 0.29322, "I_33": 0.51741, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 1.14, "lengthY": 1, "lengthZ": 0.06, "red": 32, "green": 93, "blue": 138}}
+      ],
+      "connections": [
+        {"id": "Cabin_w1", "from": {"block": "Cabin_Mount", "pin": "p"}, "to": {"block": "Cabin_CarOffset", "pin": "frame_a"}},
+        {"id": "Cabin_w2", "from": {"block": "Cabin_CarOffset", "pin": "frame_b"}, "to": {"block": "Cabin_Car", "pin": "frame_a"}},
+        {"id": "Cabin_w3", "from": {"block": "Cabin_Mount", "pin": "p"}, "to": {"block": "Cabin_ThresholdOffset", "pin": "frame_a"}},
+        {"id": "Cabin_w4", "from": {"block": "Cabin_ThresholdOffset", "pin": "frame_b"}, "to": {"block": "Cabin_Threshold", "pin": "frame_a"}},
+        {"id": "Cabin_w5", "from": {"block": "Cabin_Mount", "pin": "p"}, "to": {"block": "Cabin_DoorFrameOffset", "pin": "frame_a"}},
+        {"id": "Cabin_w6", "from": {"block": "Cabin_DoorFrameOffset", "pin": "frame_b"}, "to": {"block": "Cabin_DoorFrame", "pin": "frame_a"}},
+        {"id": "Cabin_w7", "from": {"block": "Cabin_Mount", "pin": "p"}, "to": {"block": "Cabin_LeftDoorOffset", "pin": "frame_a"}},
+        {"id": "Cabin_w8", "from": {"block": "Cabin_LeftDoorOffset", "pin": "frame_b"}, "to": {"block": "Cabin_LeftDoor", "pin": "frame_a"}},
+        {"id": "Cabin_w9", "from": {"block": "Cabin_Mount", "pin": "p"}, "to": {"block": "Cabin_RightDoorOffset", "pin": "frame_a"}},
+        {"id": "Cabin_w10", "from": {"block": "Cabin_RightDoorOffset", "pin": "frame_b"}, "to": {"block": "Cabin_RightDoor", "pin": "frame_a"}},
+        {"id": "Cabin_w11", "from": {"block": "Cabin_Mount", "pin": "p"}, "to": {"block": "Cabin_IndicatorOffset", "pin": "frame_a"}},
+        {"id": "Cabin_w12", "from": {"block": "Cabin_IndicatorOffset", "pin": "frame_b"}, "to": {"block": "Cabin_Indicator", "pin": "frame_a"}},
+        {"id": "Cabin_w13", "from": {"block": "Cabin_Mount", "pin": "p"}, "to": {"block": "Cabin_LightOffset", "pin": "frame_a"}},
+        {"id": "Cabin_w14", "from": {"block": "Cabin_LightOffset", "pin": "frame_b"}, "to": {"block": "Cabin_Light", "pin": "frame_a"}},
+        {"id": "Cabin_w15", "from": {"block": "Cabin_Mount", "pin": "p"}, "to": {"block": "Cabin_RoofOffset", "pin": "frame_a"}},
+        {"id": "Cabin_w16", "from": {"block": "Cabin_RoofOffset", "pin": "frame_b"}, "to": {"block": "Cabin_Roof", "pin": "frame_a"}}
+      ]
+    }},
+    {"id": "Ballast", "name": "Ballast", "type": "Subsystem", "x": -420, "y": -730, "rotation": 0, "width": 180, "height": 110, "parameters": {}, "diagram": {
+      "version": 1,
+      "blocks": [
+        {"id": "Ballast_Mount", "name": "Mount", "type": "Port", "x": -620, "y": 0, "rotation": 180, "parameters": {}, "domain": "multibody"},
+        {"id": "Ballast_CounterweightOffset", "name": "CounterweightOffset", "type": "FixedTranslation", "x": -230, "y": 300, "rotation": 0, "parameters": {"offset_x": -0.275, "offset_y": -0.31, "offset_z": -1.05}},
+        {"id": "Ballast_Counterweight", "name": "Counterweight", "type": "Body", "x": 20, "y": 300, "rotation": 0, "parameters": {"m": 60.626165955317, "r_CM_x": 0.275, "r_CM_y": 0.31, "r_CM_z": 0.51, "I_11": 7.1983467711, "I_22": 6.7845731884, "I_33": 3.4703427829, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.55, "lengthY": 0.62, "lengthZ": 1.02, "red": 250, "green": 160, "blue": 34}},
+        {"id": "Ballast_TopOffset", "name": "TopOffset", "type": "FixedTranslation", "x": -230, "y": 150, "rotation": 0, "parameters": {"offset_x": -0.315, "offset_y": -0.335, "offset_z": -0.085}},
+        {"id": "Ballast_Top", "name": "Top", "type": "Body", "x": 20, "y": 150, "rotation": 0, "parameters": {"m": 2, "r_CM_x": 0.315, "r_CM_y": 0.335, "r_CM_z": 0.0425, "I_11": 0.0760208, "I_22": 0.0673542, "I_33": 0.1409667, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.63, "lengthY": 0.67, "lengthZ": 0.085, "red": 65, "green": 84, "blue": 111}},
+        {"id": "Ballast_BottomOffset", "name": "BottomOffset", "type": "FixedTranslation", "x": -230, "y": 0, "rotation": 0, "parameters": {"offset_x": -0.315, "offset_y": -0.335, "offset_z": -1.08}},
+        {"id": "Ballast_Bottom", "name": "Bottom", "type": "Body", "x": 20, "y": 0, "rotation": 0, "parameters": {"m": 2, "r_CM_x": 0.315, "r_CM_y": 0.335, "r_CM_z": 0.0425, "I_11": 0.0760208, "I_22": 0.0673542, "I_33": 0.1409667, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.63, "lengthY": 0.67, "lengthZ": 0.085, "red": 65, "green": 84, "blue": 111}},
+        {"id": "Ballast_BandAOffset", "name": "BandAOffset", "type": "FixedTranslation", "x": -230, "y": -150, "rotation": 0, "parameters": {"offset_x": -0.28, "offset_y": -0.315, "offset_z": -0.4}},
+        {"id": "Ballast_BandA", "name": "BandA", "type": "Body", "x": 20, "y": -150, "rotation": 0, "parameters": {"m": 1, "r_CM_x": 0.28, "r_CM_y": 0.315, "r_CM_z": 0.019, "I_11": 0.0331953, "I_22": 0.0262537, "I_33": 0.0592083, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.56, "lengthY": 0.63, "lengthZ": 0.038, "red": 169, "green": 92, "blue": 30}},
+        {"id": "Ballast_BandBOffset", "name": "BandBOffset", "type": "FixedTranslation", "x": -230, "y": -300, "rotation": 0, "parameters": {"offset_x": -0.28, "offset_y": -0.315, "offset_z": -0.72}},
+        {"id": "Ballast_BandB", "name": "BandB", "type": "Body", "x": 20, "y": -300, "rotation": 0, "parameters": {"m": 1, "r_CM_x": 0.28, "r_CM_y": 0.315, "r_CM_z": 0.019, "I_11": 0.0331953, "I_22": 0.0262537, "I_33": 0.0592083, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.56, "lengthY": 0.63, "lengthZ": 0.038, "red": 169, "green": 92, "blue": 30}}
+      ],
+      "connections": [
+        {"id": "Ballast_w1", "from": {"block": "Ballast_Mount", "pin": "p"}, "to": {"block": "Ballast_CounterweightOffset", "pin": "frame_a"}},
+        {"id": "Ballast_w2", "from": {"block": "Ballast_CounterweightOffset", "pin": "frame_b"}, "to": {"block": "Ballast_Counterweight", "pin": "frame_a"}},
+        {"id": "Ballast_w3", "from": {"block": "Ballast_Mount", "pin": "p"}, "to": {"block": "Ballast_TopOffset", "pin": "frame_a"}},
+        {"id": "Ballast_w4", "from": {"block": "Ballast_TopOffset", "pin": "frame_b"}, "to": {"block": "Ballast_Top", "pin": "frame_a"}},
+        {"id": "Ballast_w5", "from": {"block": "Ballast_Mount", "pin": "p"}, "to": {"block": "Ballast_BottomOffset", "pin": "frame_a"}},
+        {"id": "Ballast_w6", "from": {"block": "Ballast_BottomOffset", "pin": "frame_b"}, "to": {"block": "Ballast_Bottom", "pin": "frame_a"}},
+        {"id": "Ballast_w7", "from": {"block": "Ballast_Mount", "pin": "p"}, "to": {"block": "Ballast_BandAOffset", "pin": "frame_a"}},
+        {"id": "Ballast_w8", "from": {"block": "Ballast_BandAOffset", "pin": "frame_b"}, "to": {"block": "Ballast_BandA", "pin": "frame_a"}},
+        {"id": "Ballast_w9", "from": {"block": "Ballast_Mount", "pin": "p"}, "to": {"block": "Ballast_BandBOffset", "pin": "frame_a"}},
+        {"id": "Ballast_w10", "from": {"block": "Ballast_BandBOffset", "pin": "frame_b"}, "to": {"block": "Ballast_BandB", "pin": "frame_a"}}
+      ]
+    }},
+    {"id": "Hub", "name": "Hub", "type": "Subsystem", "x": 0, "y": 560, "rotation": 0, "width": 180, "height": 110, "parameters": {}, "diagram": {
+      "version": 1,
+      "blocks": [
+        {"id": "Hub_Mount", "name": "Mount", "type": "Port", "x": -620, "y": 0, "rotation": 180, "parameters": {}, "domain": "multibody"},
+        {"id": "Hub_BossOffset", "name": "BossOffset", "type": "FixedTranslation", "x": -230, "y": 225, "rotation": 0, "parameters": {"offset_x": -0.0825, "offset_y": -0.0825, "offset_z": 0.135}},
+        {"id": "Hub_Boss", "name": "Boss", "type": "Body", "x": 20, "y": 225, "rotation": 0, "parameters": {"m": 1.25, "r_CM_x": 0.0825, "r_CM_y": 0.0825, "r_CM_z": 0.035, "I_11": 0.002637369792, "I_22": 0.002637369792, "I_33": 0.00425390625, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 1, "lengthX": 0.165, "lengthY": 0.165, "lengthZ": 0.07, "red": 195, "green": 213, "blue": 230}},
+        {"id": "Hub_AxleEndOffset", "name": "AxleEndOffset", "type": "FixedTranslation", "x": -230, "y": 75, "rotation": 0, "parameters": {"offset_x": -0.04, "offset_y": -0.04, "offset_z": 0.135}},
+        {"id": "Hub_AxleEnd", "name": "AxleEnd", "type": "Body", "x": 20, "y": 75, "rotation": 0, "parameters": {"m": 0.5, "r_CM_x": 0.04, "r_CM_y": 0.04, "r_CM_z": 0.04, "I_11": 0.000466666667, "I_22": 0.000466666667, "I_33": 0.0004, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 1, "lengthX": 0.08, "lengthY": 0.08, "lengthZ": 0.08, "red": 46, "green": 61, "blue": 85}},
+        {"id": "Hub_IndexOffset", "name": "IndexOffset", "type": "FixedTranslation", "x": -230, "y": -75, "rotation": 0, "parameters": {"offset_x": 0.115, "offset_y": -0.01475, "offset_z": 0.135}},
+        {"id": "Hub_Index", "name": "Index", "type": "Body", "x": 20, "y": -75, "rotation": 0, "parameters": {"m": 0.025, "r_CM_x": 0.0975, "r_CM_y": 0.01475, "r_CM_z": 0.006, "I_11": 2.113021e-06, "I_22": 7.951875e-05, "I_33": 8.1031771e-05, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.195, "lengthY": 0.0295, "lengthZ": 0.012, "red": 250, "green": 160, "blue": 34}},
+        {"id": "Hub_PointerOffset", "name": "PointerOffset", "type": "FixedTranslation", "x": -230, "y": -225, "rotation": 0, "parameters": {"offset_x": -0.22725, "offset_y": -0.01475, "offset_z": 0.135}},
+        {"id": "Hub_Pointer", "name": "Pointer", "type": "Body", "x": 20, "y": -225, "rotation": 0, "parameters": {"m": 0.025, "r_CM_x": 0.01475, "r_CM_y": 0.01475, "r_CM_z": 0.006, "I_11": 2.113021e-06, "I_22": 2.113021e-06, "I_33": 3.626042e-06, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.0295, "lengthY": 0.0295, "lengthZ": 0.012, "red": 195, "green": 213, "blue": 230}}
+      ],
+      "connections": [
+        {"id": "Hub_w1", "from": {"block": "Hub_Mount", "pin": "p"}, "to": {"block": "Hub_BossOffset", "pin": "frame_a"}},
+        {"id": "Hub_w2", "from": {"block": "Hub_BossOffset", "pin": "frame_b"}, "to": {"block": "Hub_Boss", "pin": "frame_a"}},
+        {"id": "Hub_w3", "from": {"block": "Hub_Mount", "pin": "p"}, "to": {"block": "Hub_AxleEndOffset", "pin": "frame_a"}},
+        {"id": "Hub_w4", "from": {"block": "Hub_AxleEndOffset", "pin": "frame_b"}, "to": {"block": "Hub_AxleEnd", "pin": "frame_a"}},
+        {"id": "Hub_w5", "from": {"block": "Hub_Mount", "pin": "p"}, "to": {"block": "Hub_IndexOffset", "pin": "frame_a"}},
+        {"id": "Hub_w6", "from": {"block": "Hub_IndexOffset", "pin": "frame_b"}, "to": {"block": "Hub_Index", "pin": "frame_a"}},
+        {"id": "Hub_w7", "from": {"block": "Hub_Mount", "pin": "p"}, "to": {"block": "Hub_PointerOffset", "pin": "frame_a"}},
+        {"id": "Hub_w8", "from": {"block": "Hub_PointerOffset", "pin": "frame_b"}, "to": {"block": "Hub_Pointer", "pin": "frame_a"}}
+      ]
+    }},
+    {"id": "Shaft", "name": "Shaft", "type": "Subsystem", "x": -875, "y": 590, "rotation": 0, "width": 180, "height": 110, "parameters": {}, "diagram": {
+      "version": 1,
+      "blocks": [
+        {"id": "Shaft_Origin", "name": "Origin", "type": "Port", "x": -620, "y": 0, "rotation": 180, "parameters": {}, "domain": "multibody"},
+        {"id": "Shaft_BaseOffset", "name": "BaseOffset", "type": "FixedTranslation", "x": -230, "y": 600, "rotation": 0, "parameters": {"offset_x": -1.94, "offset_y": -0.87, "offset_z": -0.15}},
+        {"id": "Shaft_Base", "name": "Base", "type": "Body", "x": 20, "y": 600, "rotation": 0, "parameters": {"m": 400, "r_CM_x": 1.94, "r_CM_y": 0.93, "r_CM_z": 0.075, "I_11": 116.07, "I_22": 502.563333333, "I_33": 617.133333333, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 3.88, "lengthY": 1.86, "lengthZ": 0.15, "red": 65, "green": 84, "blue": 111}},
+        {"id": "Shaft_SillOffset", "name": "SillOffset", "type": "FixedTranslation", "x": -230, "y": 450, "rotation": 0, "parameters": {"offset_x": -1.85, "offset_y": -0.77, "offset_z": 0}},
+        {"id": "Shaft_Sill", "name": "Sill", "type": "Body", "x": 20, "y": 450, "rotation": 0, "parameters": {"m": 40, "r_CM_x": 1.85, "r_CM_y": 0.79, "r_CM_z": 0.025, "I_11": 8.329666667, "I_22": 45.641666667, "I_33": 53.954666667, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 3.7, "lengthY": 1.58, "lengthZ": 0.05, "red": 154, "green": 177, "blue": 196}},
+        {"id": "Shaft_LeftRailOffset", "name": "LeftRailOffset", "type": "FixedTranslation", "x": -230, "y": 300, "rotation": 0, "parameters": {"offset_x": -1.584585314772, "offset_y": 0.505, "offset_z": 0}},
+        {"id": "Shaft_LeftRail", "name": "LeftRail", "type": "Body", "x": 20, "y": 300, "rotation": 0, "parameters": {"m": 25, "r_CM_x": 0.0375, "r_CM_y": 0.06, "r_CM_z": 1.7, "I_11": 24.113333333, "I_22": 24.095052083, "I_33": 0.04171875, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.075, "lengthY": 0.12, "lengthZ": 3.4, "red": 125, "green": 146, "blue": 166}},
+        {"id": "Shaft_RightRailOffset", "name": "RightRailOffset", "type": "FixedTranslation", "x": -230, "y": 150, "rotation": 0, "parameters": {"offset_x": -0.619585314772, "offset_y": 0.505, "offset_z": 0}},
+        {"id": "Shaft_RightRail", "name": "RightRail", "type": "Body", "x": 20, "y": 150, "rotation": 0, "parameters": {"m": 25, "r_CM_x": 0.0375, "r_CM_y": 0.06, "r_CM_z": 1.7, "I_11": 24.113333333, "I_22": 24.095052083, "I_33": 0.04171875, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.075, "lengthY": 0.12, "lengthZ": 3.4, "red": 125, "green": 146, "blue": 166}},
+        {"id": "Shaft_GuideLOffset", "name": "GuideLOffset", "type": "FixedTranslation", "x": -230, "y": 0, "rotation": 0, "parameters": {"offset_x": 0.764585314772, "offset_y": 0.34, "offset_z": 0}},
+        {"id": "Shaft_GuideL", "name": "GuideL", "type": "Body", "x": 20, "y": 0, "rotation": 0, "parameters": {"m": 20, "r_CM_x": 0.035, "r_CM_y": 0.06, "r_CM_z": 1.7, "I_11": 19.290666667, "I_22": 19.274833333, "I_33": 0.032166667, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.07, "lengthY": 0.12, "lengthZ": 3.4, "red": 125, "green": 146, "blue": 166}},
+        {"id": "Shaft_GuideROffset", "name": "GuideROffset", "type": "FixedTranslation", "x": -230, "y": -150, "rotation": 0, "parameters": {"offset_x": 1.294585314772, "offset_y": 0.34, "offset_z": 0}},
+        {"id": "Shaft_GuideR", "name": "GuideR", "type": "Body", "x": 20, "y": -150, "rotation": 0, "parameters": {"m": 20, "r_CM_x": 0.035, "r_CM_y": 0.06, "r_CM_z": 1.7, "I_11": 19.290666667, "I_22": 19.274833333, "I_33": 0.032166667, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.07, "lengthY": 0.12, "lengthZ": 3.4, "red": 125, "green": 146, "blue": 166}},
+        {"id": "Shaft_BeamOffset", "name": "BeamOffset", "type": "FixedTranslation", "x": -230, "y": -300, "rotation": 0, "parameters": {"offset_x": -1.76, "offset_y": 0.33, "offset_z": 3.3}},
+        {"id": "Shaft_Beam", "name": "Beam", "type": "Body", "x": 20, "y": -300, "rotation": 0, "parameters": {"m": 30, "r_CM_x": 1.76, "r_CM_y": 0.16, "r_CM_z": 0.08, "I_11": 0.32, "I_22": 31.04, "I_33": 31.232, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 3.52, "lengthY": 0.32, "lengthZ": 0.16, "red": 65, "green": 84, "blue": 111}},
+        {"id": "Shaft_MountOffset", "name": "MountOffset", "type": "FixedTranslation", "x": -230, "y": -450, "rotation": 0, "parameters": {"offset_x": -0.844141878616, "offset_y": 0.33, "offset_z": 3.46}},
+        {"id": "Shaft_Mount", "name": "Mount", "type": "Body", "x": 20, "y": -450, "rotation": 0, "parameters": {"m": 40, "r_CM_x": 0.18, "r_CM_y": 0.16, "r_CM_z": 0.737357765356, "I_11": 7.590619655079, "I_22": 7.681286321746, "I_33": 0.773333333333, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.36, "lengthY": 0.32, "lengthZ": 1.474715530712, "red": 65, "green": 84, "blue": 111}},
+        {"id": "Shaft_SpindleOffset", "name": "SpindleOffset", "type": "FixedTranslation", "x": -230, "y": -600, "rotation": 0, "parameters": {"offset_x": -0.754141878616, "offset_y": 0.135, "offset_z": 4.644715530712}},
+        {"id": "Shaft_Spindle", "name": "Spindle", "type": "Body", "x": 20, "y": -600, "rotation": 0, "parameters": {"m": 25, "r_CM_x": 0.09, "r_CM_y": 0.25, "r_CM_z": 0.09, "I_11": 0.588333333, "I_22": 0.135, "I_33": 0.588333333, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.18, "lengthY": 0.5, "lengthZ": 0.18, "red": 46, "green": 61, "blue": 85}},
+        {"id": "Shaft_IdlerMountOffset", "name": "IdlerMountOffset", "type": "FixedTranslation", "x": -230, "y": -750, "rotation": 0, "parameters": {"offset_x": 0.664602453646, "offset_y": 0.33, "offset_z": 3.46}},
+        {"id": "Shaft_IdlerMount", "name": "IdlerMount", "type": "Body", "x": 20, "y": -750, "rotation": 0, "parameters": {"m": 40, "r_CM_x": 0.115, "r_CM_y": 0.16, "r_CM_z": 0.266695789731, "I_11": 1.289688590139, "I_22": 1.124688590139, "I_33": 0.517666666667, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.23, "lengthY": 0.32, "lengthZ": 0.533391579463, "red": 65, "green": 84, "blue": 111}},
+        {"id": "Shaft_IdlerSpindleOffset", "name": "IdlerSpindleOffset", "type": "FixedTranslation", "x": -230, "y": -900, "rotation": 0, "parameters": {"offset_x": 0.714602453646, "offset_y": 0.135, "offset_z": 3.798391579463}},
+        {"id": "Shaft_IdlerSpindle", "name": "IdlerSpindle", "type": "Body", "x": 20, "y": -900, "rotation": 0, "parameters": {"m": 40, "r_CM_x": 0.065, "r_CM_y": 0.25, "r_CM_z": 0.065, "I_11": 0.889666667, "I_22": 0.112666667, "I_33": 0.889666667, "I_21": 0, "I_31": 0, "I_32": 0, "shape": 0, "lengthX": 0.13, "lengthY": 0.5, "lengthZ": 0.13, "red": 65, "green": 84, "blue": 111}}
+      ],
+      "connections": [
+        {"id": "Shaft_w1", "from": {"block": "Shaft_Origin", "pin": "p"}, "to": {"block": "Shaft_BaseOffset", "pin": "frame_a"}},
+        {"id": "Shaft_w2", "from": {"block": "Shaft_BaseOffset", "pin": "frame_b"}, "to": {"block": "Shaft_Base", "pin": "frame_a"}},
+        {"id": "Shaft_w3", "from": {"block": "Shaft_Origin", "pin": "p"}, "to": {"block": "Shaft_SillOffset", "pin": "frame_a"}},
+        {"id": "Shaft_w4", "from": {"block": "Shaft_SillOffset", "pin": "frame_b"}, "to": {"block": "Shaft_Sill", "pin": "frame_a"}},
+        {"id": "Shaft_w5", "from": {"block": "Shaft_Origin", "pin": "p"}, "to": {"block": "Shaft_LeftRailOffset", "pin": "frame_a"}},
+        {"id": "Shaft_w6", "from": {"block": "Shaft_LeftRailOffset", "pin": "frame_b"}, "to": {"block": "Shaft_LeftRail", "pin": "frame_a"}},
+        {"id": "Shaft_w7", "from": {"block": "Shaft_Origin", "pin": "p"}, "to": {"block": "Shaft_RightRailOffset", "pin": "frame_a"}},
+        {"id": "Shaft_w8", "from": {"block": "Shaft_RightRailOffset", "pin": "frame_b"}, "to": {"block": "Shaft_RightRail", "pin": "frame_a"}},
+        {"id": "Shaft_w9", "from": {"block": "Shaft_Origin", "pin": "p"}, "to": {"block": "Shaft_GuideLOffset", "pin": "frame_a"}},
+        {"id": "Shaft_w10", "from": {"block": "Shaft_GuideLOffset", "pin": "frame_b"}, "to": {"block": "Shaft_GuideL", "pin": "frame_a"}},
+        {"id": "Shaft_w11", "from": {"block": "Shaft_Origin", "pin": "p"}, "to": {"block": "Shaft_GuideROffset", "pin": "frame_a"}},
+        {"id": "Shaft_w12", "from": {"block": "Shaft_GuideROffset", "pin": "frame_b"}, "to": {"block": "Shaft_GuideR", "pin": "frame_a"}},
+        {"id": "Shaft_w13", "from": {"block": "Shaft_Origin", "pin": "p"}, "to": {"block": "Shaft_BeamOffset", "pin": "frame_a"}},
+        {"id": "Shaft_w14", "from": {"block": "Shaft_BeamOffset", "pin": "frame_b"}, "to": {"block": "Shaft_Beam", "pin": "frame_a"}},
+        {"id": "Shaft_w15", "from": {"block": "Shaft_Origin", "pin": "p"}, "to": {"block": "Shaft_MountOffset", "pin": "frame_a"}},
+        {"id": "Shaft_w16", "from": {"block": "Shaft_MountOffset", "pin": "frame_b"}, "to": {"block": "Shaft_Mount", "pin": "frame_a"}},
+        {"id": "Shaft_w17", "from": {"block": "Shaft_Origin", "pin": "p"}, "to": {"block": "Shaft_SpindleOffset", "pin": "frame_a"}},
+        {"id": "Shaft_w18", "from": {"block": "Shaft_SpindleOffset", "pin": "frame_b"}, "to": {"block": "Shaft_Spindle", "pin": "frame_a"}},
+        {"id": "Shaft_w19", "from": {"block": "Shaft_Origin", "pin": "p"}, "to": {"block": "Shaft_IdlerMountOffset", "pin": "frame_a"}},
+        {"id": "Shaft_w20", "from": {"block": "Shaft_IdlerMountOffset", "pin": "frame_b"}, "to": {"block": "Shaft_IdlerMount", "pin": "frame_a"}},
+        {"id": "Shaft_w21", "from": {"block": "Shaft_Origin", "pin": "p"}, "to": {"block": "Shaft_IdlerSpindleOffset", "pin": "frame_a"}},
+        {"id": "Shaft_w22", "from": {"block": "Shaft_IdlerSpindleOffset", "pin": "frame_b"}, "to": {"block": "Shaft_IdlerSpindle", "pin": "frame_a"}}
+      ]
+    }}
+  ],
+  "connections": [
+    {"id": "w1", "from": {"block": "Machine", "pin": "p"}, "to": {"block": "Axle", "pin": "p"}},
+    {"id": "w2", "from": {"block": "Machine", "pin": "n"}, "to": {"block": "Axle", "pin": "n"}},
+    {"id": "w3", "from": {"block": "Machine", "pin": "n"}, "to": {"block": "Ground", "pin": "p"}},
+    {"id": "w4", "from": {"block": "Base", "pin": "frame_b"}, "to": {"block": "Bearing", "pin": "frame_a"}},
+    {"id": "w5", "from": {"block": "Bearing", "pin": "frame_b"}, "to": {"block": "Axle", "pin": "frame_a"}},
+    {"id": "w6", "from": {"block": "Axle", "pin": "frame_b"}, "to": {"block": "Axis", "pin": "frame_a"}},
+    {"id": "w7", "from": {"block": "Axis", "pin": "frame_b"}, "to": {"block": "Rim", "pin": "frame_a"}},
+    {"id": "w8", "from": {"block": "Rim", "pin": "frame_b"}, "to": {"block": "Pulley", "pin": "frame_a"}},
+    {"id": "w9", "from": {"block": "Base", "pin": "frame_b"}, "to": {"block": "CarGuide", "pin": "frame_a"}},
+    {"id": "w10", "from": {"block": "Base", "pin": "frame_b"}, "to": {"block": "WeightGuide", "pin": "frame_a"}},
+    {"id": "w11", "from": {"block": "WeightGuide", "pin": "frame_b"}, "to": {"block": "Return", "pin": "frame_a"}},
+    {"id": "w12", "from": {"block": "CarGuide", "pin": "frame_b"}, "to": {"block": "Cable", "pin": "frame_a"}},
+    {"id": "w15", "from": {"block": "Cable", "pin": "frame_b"}, "to": {"block": "Return", "pin": "frame_b"}, "points": [{"x": 920, "y": -200}, {"x": 920, "y": -550}]},
+    {"id": "w16", "from": {"block": "Cable", "pin": "frame_a"}, "to": {"block": "Traction", "pin": "frame_a"}, "points": [{"x": 140, "y": -200}]},
+    {"id": "w17", "from": {"block": "Pulley", "pin": "frame_a"}, "to": {"block": "Traction", "pin": "frame_b"}, "points": [{"x": 300, "y": 300}, {"x": 140, "y": 300}]},
+    {"id": "w20", "from": {"block": "CarGuide", "pin": "frame_b"}, "to": {"block": "Cabin", "pin": "Cabin_Mount"}},
+    {"id": "w21", "from": {"block": "WeightGuide", "pin": "frame_b"}, "to": {"block": "Ballast", "pin": "Ballast_Mount"}},
+    {"id": "w22", "from": {"block": "Axis", "pin": "frame_b"}, "to": {"block": "Hub", "pin": "Hub_Mount"}},
+    {"id": "w23", "from": {"block": "Base", "pin": "frame_b"}, "to": {"block": "Shaft", "pin": "Shaft_Origin"}, "points": [{"x": -1010, "y": 0}, {"x": -1010, "y": 590}]},
+    {"id": "w24", "from": {"block": "Base", "pin": "frame_b"}, "to": {"block": "Idler", "pin": "frame_a"}, "points": [{"x": -1010, "y": 0}, {"x": -1010, "y": 890}]},
+    {"id": "w25", "from": {"block": "Idler", "pin": "frame_b"}, "to": {"block": "IdlerAxis", "pin": "frame_a"}},
+    {"id": "w26", "from": {"block": "IdlerAxis", "pin": "frame_b"}, "to": {"block": "IdlerRim", "pin": "frame_a"}},
+    {"id": "w27", "from": {"block": "IdlerRim", "pin": "frame_b"}, "to": {"block": "Deflector", "pin": "frame_a"}},
+    {"id": "w28", "from": {"block": "IdlerAxis", "pin": "frame_b"}, "to": {"block": "IdlerHub", "pin": "IdlerHub_Mount"}},
+    {"id": "w29", "from": {"block": "Cable", "pin": "frame_a"}, "to": {"block": "Deflection", "pin": "frame_a"}, "points": [{"x": 540, "y": -200}]},
+    {"id": "w30", "from": {"block": "Deflector", "pin": "frame_a"}, "to": {"block": "Deflection", "pin": "frame_b"}}
+  ],
+  "controller_code": "from math import pi\n\n# 1.3 m 上昇、0.5 s 停止、下降。両端で速度と加速度が 0 になる軌道。\ntravel, duration, pause = 1.3, 2.3, 0.5\nstart = 0.45\nt = time - start\ndescending = t > duration + pause\nif descending:\n    t -= duration + pause\nu = min(1., max(0., t / duration))\ntarget = travel * u**3 * (10 - 15*u + 6*u**2)\nspeed = travel * 30 * u**2 * (1-u)**2 / duration\naccel = travel * 60 * u * (1-u) * (1-2*u) / duration**2\nif descending:\n    target, speed, accel = travel - target, -speed, -accel\ncontroller_log[\"Target\"] = target\n\n# 静止時の張力と重力は初期形状・初期ひずみ・釣合おもりで釣り合う。\n# かごの上昇で左側のロープが短くなり、右側が同じ長さだけ伸びる。\nradius, pitch_radius = 0.319638978, 0.338\ndensity, gravity = 1., 9.80665\ncar, weight, length = 65., 66.626165955, 6.903214462\nimbalance = -2*density*target\n# そらせ車の回転慣性を並進質量に換算する。\nmass = car + weight + density*length + 12/2\nforce = imbalance*gravity + 2*45*speed + mass*accel\n\n# 摩擦の低速域でのすべりを補償し、かごの位置と両ガイドの速度で補正。\nnormal = (125*pi/180) * gravity * (car + weight + density*length*0.55) / 2\nslip = 0.95 * 2.25 * force / (0.55 * normal)\nmeasured = (CarGuide_v - WeightGuide_v) / 2\ncommand = speed + 70*(target - CarGuide_s) + 1.5*(speed - measured)\nomega = command / pitch_radius + slip / radius\n# 出発まで駆動トルクは 0。出発後は巻上機の角速度をフィードバックする。\ntorque = radius * (force + 95*accel/2) + 400*(omega - Axle_w)\nMachine_tau0 = 0.0 if time <= start else max(-640., min(640., torque))\n",
+  "waveforms": {
+    "active": 1,
+    "phasors": false,
+    "sheets": [
+      {
+        "index": 1,
+        "name": "かごと釣合おもりの昇降",
+        "layout": "stack",
+        "x": "time",
+        "selected": [
+          {"key": "controller_log:Target", "traces": [{"key": "controller_log:Target", "label": "かごの目標変位", "color": 0, "dash": "solid", "marker": ""}]},
+          {"key": "CarGuide_s", "traces": [{"key": "CarGuide_s", "label": "かごの変位", "color": 1, "dash": "solid", "marker": ""}]},
+          {"key": "WeightGuide_s", "traces": [{"key": "WeightGuide_s", "label": "釣合おもりの変位", "color": 2, "dash": "solid", "marker": ""}]},
+          {"key": "CarGuide_v", "traces": [{"key": "CarGuide_v", "label": "かごの速度", "color": 3, "dash": "solid", "marker": ""}]}
+        ]
+      },
+      {
+        "index": 2,
+        "name": "巻上機とケーブルの接触",
+        "layout": "stack",
+        "x": "time",
+        "selected": [
+          {"key": "Machine_tau0", "traces": [{"key": "Machine_tau0", "label": "巻上機のトルク", "color": 0, "dash": "solid", "marker": ""}]},
+          {"key": "Axle_w", "traces": [{"key": "Axle_w", "label": "巻上機の角速度", "color": 1, "dash": "solid", "marker": ""}]},
+          {"key": "Traction_fn", "traces": [{"key": "Traction_fn", "label": "法線力", "color": 2, "dash": "solid", "marker": ""}]},
+          {"key": "Traction_ft", "traces": [{"key": "Traction_ft", "label": "摩擦力", "color": 3, "dash": "solid", "marker": ""}]}
+        ]
+      },
+      {
+        "index": 3,
+        "name": "巻上機の頂部付近にあった節点の移動",
+        "layout": "stack",
+        "x": "time",
+        "selected": [
+          {"key": "Cable.node16_x", "traces": [{"key": "Cable.node16_x", "label": "X 座標", "color": 0, "dash": "solid", "marker": ""}]},
+          {"key": "Cable.node16_z", "traces": [{"key": "Cable.node16_z", "label": "Z 座標", "color": 1, "dash": "solid", "marker": ""}]},
+          {"key": "Cable.node16_vx", "traces": [{"key": "Cable.node16_vx", "label": "X 方向速度", "color": 2, "dash": "solid", "marker": ""}]},
+          {"key": "Cable.node16_vz", "traces": [{"key": "Cable.node16_vz", "label": "Z 方向速度", "color": 3, "dash": "solid", "marker": ""}]}
+        ]
+      },
+      {
+        "index": 4,
+        "name": "そらせ車とケーブルの接触",
+        "layout": "stack",
+        "x": "time",
+        "selected": [
+          {"key": "Idler_phi", "traces": [{"key": "Idler_phi", "label": "そらせ車の回転角", "color": 0, "dash": "solid", "marker": ""}]},
+          {"key": "Idler_w", "traces": [{"key": "Idler_w", "label": "そらせ車の角速度", "color": 1, "dash": "solid", "marker": ""}]},
+          {"key": "Deflection_fn", "traces": [{"key": "Deflection_fn", "label": "法線力", "color": 2, "dash": "solid", "marker": ""}]},
+          {"key": "Deflection_ft", "traces": [{"key": "Deflection_ft", "label": "摩擦力", "color": 3, "dash": "solid", "marker": ""}]}
+        ]
+      }
+    ]
+  }
+}

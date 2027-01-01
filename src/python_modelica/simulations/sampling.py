@@ -106,10 +106,10 @@ class IntervalSamples:
             if lo == hi:
                 return method(rate, start, state, end)
 
-            def observe(interpolate):
-                store(slice(lo, hi), interpolate(times[lo:hi]).T)
+            def observe(values):
+                store(slice(lo, hi), values)
 
-            return method(rate, start, state, end, observe=observe)
+            return method(rate, start, state, end, times=times[lo:hi], observe=observe)
 
         return advance
 
@@ -145,11 +145,10 @@ class IntervalSamples:
                 system.state.y = self.motions[i]
                 system.state.normalize(system.state.y)
                 system.cuts = [copy(joint) for joint in self.cuts]
-                if view._coupling is not None:
-                    view._coupling.sample(view, at=time)
+                sample = view._coupling.sample(view, at=time) if view._coupling is not None else None
                 if system.cuts:
                     system._observe_cuts(system.state.y, time - self.start)
-                for key, value in system.observations(view).items():
+                for key, value in system.observations(view, sample=sample).items():
                     setattr(view, key, value)
             view.time = time
             view._update_outputs()

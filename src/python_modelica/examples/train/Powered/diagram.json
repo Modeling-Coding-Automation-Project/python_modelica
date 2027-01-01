@@ -1,0 +1,820 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "id": "Powered_Chassis",
+      "name": "Chassis",
+      "type": "Port",
+      "x": -1360,
+      "y": 0,
+      "rotation": 180,
+      "parameters": {},
+      "domain": "multibody"
+    },
+    {
+      "id": "Powered_Track",
+      "name": "Track",
+      "type": "Port",
+      "x": 645,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {},
+      "domain": "multibody"
+    },
+    {
+      "id": "Powered_Shaft",
+      "name": "Shaft",
+      "type": "Port",
+      "x": 130,
+      "y": -760,
+      "rotation": 270,
+      "parameters": {},
+      "domain": "rotational"
+    },
+    {
+      "id": "Powered_Housing",
+      "name": "Housing",
+      "type": "RotationalReference",
+      "x": -130,
+      "y": 730,
+      "rotation": 180,
+      "parameters": {}
+    },
+    {
+      "id": "Powered_AirSpring1",
+      "name": "AirSpring1",
+      "type": "Prismatic",
+      "x": -1040,
+      "y": -320,
+      "rotation": 0,
+      "parameters": {
+        "nx": 0,
+        "ny": 0,
+        "nz": 1,
+        "offset_x": 6.9,
+        "offset_y": 0,
+        "offset_z": -0.11825666176470587,
+        "k": 850000,
+        "d": 64000
+      },
+      "initial": {
+        "s": 0.11825666176470587
+      }
+    },
+    {
+      "id": "Powered_Pivot1",
+      "name": "Pivot1",
+      "type": "Revolute",
+      "x": -795,
+      "y": -320,
+      "rotation": 0,
+      "parameters": {
+        "nx": 1,
+        "ny": 0,
+        "nz": 0,
+        "offset_x": 0,
+        "offset_y": 0,
+        "offset_z": 0,
+        "k": 600000,
+        "d": 28000
+      }
+    },
+    {
+      "id": "Powered_Bogie1",
+      "name": "Bogie1",
+      "type": "Body",
+      "x": -510,
+      "y": -320,
+      "rotation": 0,
+      "parameters": {
+        "m": 3100,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": 0.57,
+        "I_11": 2150,
+        "I_22": 2250,
+        "I_33": 3800,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 3,
+        "contactShape": 0,
+        "lengthX": 2.8234567642211914,
+        "lengthY": 2.557000160217285,
+        "lengthZ": 0.6349999904632568,
+        "red": 120,
+        "green": 137,
+        "blue": 156
+      },
+      "mesh": "./Train_3D_model/Exports/A_Bogie_1.fbx"
+    },
+    {
+      "id": "Powered_AirSpring2",
+      "name": "AirSpring2",
+      "type": "Prismatic",
+      "x": -1040,
+      "y": 320,
+      "rotation": 0,
+      "parameters": {
+        "nx": 0,
+        "ny": 0,
+        "nz": 1,
+        "offset_x": -6.9,
+        "offset_y": 0,
+        "offset_z": -0.11825666176470587,
+        "k": 850000,
+        "d": 64000
+      },
+      "initial": {
+        "s": 0.11825666176470587
+      }
+    },
+    {
+      "id": "Powered_Pivot2",
+      "name": "Pivot2",
+      "type": "Revolute",
+      "x": -795,
+      "y": 320,
+      "rotation": 0,
+      "parameters": {
+        "nx": 1,
+        "ny": 0,
+        "nz": 0,
+        "offset_x": 0,
+        "offset_y": 0,
+        "offset_z": 0,
+        "k": 600000,
+        "d": 28000
+      }
+    },
+    {
+      "id": "Powered_Bogie2",
+      "name": "Bogie2",
+      "type": "Body",
+      "x": -510,
+      "y": 320,
+      "rotation": 0,
+      "parameters": {
+        "m": 3100,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": 0.57,
+        "I_11": 2150,
+        "I_22": 2250,
+        "I_33": 3800,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 3,
+        "contactShape": 0,
+        "lengthX": 2.8234567642211914,
+        "lengthY": 2.557000160217285,
+        "lengthZ": 0.6349999904632568,
+        "red": 120,
+        "green": 137,
+        "blue": 156
+      },
+      "mesh": "./Train_3D_model/Exports/A_Bogie_1.fbx"
+    },
+    {
+      "id": "Powered_Bearing1",
+      "name": "Bearing1",
+      "type": "FixedTranslation",
+      "x": -325,
+      "y": -510,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": 1.05,
+        "offset_y": 0,
+        "offset_z": 0.43
+      }
+    },
+    {
+      "id": "Powered_Axle1",
+      "name": "Axle1",
+      "type": "RotationalMultibodyInterface",
+      "x": 0,
+      "y": -480,
+      "rotation": 270,
+      "parameters": {
+        "nx": 0,
+        "ny": 1,
+        "nz": 0,
+        "timeConstant": 0.012,
+        "delaySteps": 0
+      }
+    },
+    {
+      "id": "Powered_Set1",
+      "name": "Set1",
+      "type": "Subsystem",
+      "x": 310,
+      "y": -510,
+      "rotation": 0,
+      "parameters": {},
+      "width": 170,
+      "height": 120,
+      "library": "./Wheelset"
+    },
+    {
+      "id": "Powered_Bearing2",
+      "name": "Bearing2",
+      "type": "FixedTranslation",
+      "x": -325,
+      "y": -190,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -1.05,
+        "offset_y": 0,
+        "offset_z": 0.43
+      }
+    },
+    {
+      "id": "Powered_Axle2",
+      "name": "Axle2",
+      "type": "RotationalMultibodyInterface",
+      "x": 0,
+      "y": -160,
+      "rotation": 270,
+      "parameters": {
+        "nx": 0,
+        "ny": 1,
+        "nz": 0,
+        "timeConstant": 0.012,
+        "delaySteps": 0
+      }
+    },
+    {
+      "id": "Powered_Set2",
+      "name": "Set2",
+      "type": "Subsystem",
+      "x": 310,
+      "y": -190,
+      "rotation": 0,
+      "parameters": {},
+      "width": 170,
+      "height": 120,
+      "library": "./Wheelset"
+    },
+    {
+      "id": "Powered_Bearing3",
+      "name": "Bearing3",
+      "type": "FixedTranslation",
+      "x": -325,
+      "y": 130,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": 1.05,
+        "offset_y": 0,
+        "offset_z": 0.43
+      }
+    },
+    {
+      "id": "Powered_Axle3",
+      "name": "Axle3",
+      "type": "RotationalMultibodyInterface",
+      "x": 0,
+      "y": 160,
+      "rotation": 270,
+      "parameters": {
+        "nx": 0,
+        "ny": 1,
+        "nz": 0,
+        "timeConstant": 0.012,
+        "delaySteps": 0
+      }
+    },
+    {
+      "id": "Powered_Set3",
+      "name": "Set3",
+      "type": "Subsystem",
+      "x": 310,
+      "y": 130,
+      "rotation": 0,
+      "parameters": {},
+      "width": 170,
+      "height": 120,
+      "library": "./Wheelset"
+    },
+    {
+      "id": "Powered_Bearing4",
+      "name": "Bearing4",
+      "type": "FixedTranslation",
+      "x": -325,
+      "y": 450,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -1.05,
+        "offset_y": 0,
+        "offset_z": 0.43
+      }
+    },
+    {
+      "id": "Powered_Axle4",
+      "name": "Axle4",
+      "type": "RotationalMultibodyInterface",
+      "x": 0,
+      "y": 480,
+      "rotation": 270,
+      "parameters": {
+        "nx": 0,
+        "ny": 1,
+        "nz": 0,
+        "timeConstant": 0.012,
+        "delaySteps": 0
+      }
+    },
+    {
+      "id": "Powered_Set4",
+      "name": "Set4",
+      "type": "Subsystem",
+      "x": 310,
+      "y": 450,
+      "rotation": 0,
+      "parameters": {},
+      "width": 170,
+      "height": 120,
+      "library": "./Wheelset"
+    }
+  ],
+  "connections": [
+    {
+      "id": "Powered_w1",
+      "from": {
+        "block": "Powered_Chassis",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Powered_AirSpring1",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -1200,
+          "y": 0
+        },
+        {
+          "x": -1200,
+          "y": -320
+        }
+      ]
+    },
+    {
+      "id": "Powered_w2",
+      "from": {
+        "block": "Powered_AirSpring1",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Powered_Pivot1",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "Powered_w3",
+      "from": {
+        "block": "Powered_Pivot1",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Powered_Bogie1",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "Powered_w4",
+      "from": {
+        "block": "Powered_Chassis",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Powered_AirSpring2",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -1200,
+          "y": 0
+        },
+        {
+          "x": -1200,
+          "y": 320
+        }
+      ]
+    },
+    {
+      "id": "Powered_w5",
+      "from": {
+        "block": "Powered_AirSpring2",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Powered_Pivot2",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "Powered_w6",
+      "from": {
+        "block": "Powered_Pivot2",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Powered_Bogie2",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "Powered_w7",
+      "from": {
+        "block": "Powered_Pivot1",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Powered_Bearing1",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -640,
+          "y": -320
+        },
+        {
+          "x": -640,
+          "y": -510
+        }
+      ]
+    },
+    {
+      "id": "Powered_w8",
+      "from": {
+        "block": "Powered_Shaft",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Powered_Axle1",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 130,
+          "y": -450
+        }
+      ]
+    },
+    {
+      "id": "Powered_w9",
+      "from": {
+        "block": "Powered_Axle1",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Powered_Housing",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": -130,
+          "y": -450
+        }
+      ]
+    },
+    {
+      "id": "Powered_w10",
+      "from": {
+        "block": "Powered_Bearing1",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Powered_Axle1",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "Powered_w11",
+      "from": {
+        "block": "Powered_Axle1",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Powered_Set1",
+        "pin": "CoastingSet1_Hub"
+      }
+    },
+    {
+      "id": "Powered_w12",
+      "from": {
+        "block": "Powered_Set1",
+        "pin": "CoastingSet1_Rail"
+      },
+      "to": {
+        "block": "Powered_Track",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 510,
+          "y": -510
+        },
+        {
+          "x": 510,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "Powered_w13",
+      "from": {
+        "block": "Powered_Pivot1",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Powered_Bearing2",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -640,
+          "y": -320
+        },
+        {
+          "x": -640,
+          "y": -190
+        }
+      ]
+    },
+    {
+      "id": "Powered_w14",
+      "from": {
+        "block": "Powered_Shaft",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Powered_Axle2",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 130,
+          "y": -130
+        }
+      ]
+    },
+    {
+      "id": "Powered_w15",
+      "from": {
+        "block": "Powered_Axle2",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Powered_Housing",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": -130,
+          "y": -130
+        }
+      ]
+    },
+    {
+      "id": "Powered_w16",
+      "from": {
+        "block": "Powered_Bearing2",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Powered_Axle2",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "Powered_w17",
+      "from": {
+        "block": "Powered_Axle2",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Powered_Set2",
+        "pin": "CoastingSet1_Hub"
+      }
+    },
+    {
+      "id": "Powered_w18",
+      "from": {
+        "block": "Powered_Set2",
+        "pin": "CoastingSet1_Rail"
+      },
+      "to": {
+        "block": "Powered_Track",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 510,
+          "y": -190
+        },
+        {
+          "x": 510,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "Powered_w19",
+      "from": {
+        "block": "Powered_Pivot2",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Powered_Bearing3",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -640,
+          "y": 320
+        },
+        {
+          "x": -640,
+          "y": 130
+        }
+      ]
+    },
+    {
+      "id": "Powered_w20",
+      "from": {
+        "block": "Powered_Shaft",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Powered_Axle3",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 130,
+          "y": 190
+        }
+      ]
+    },
+    {
+      "id": "Powered_w21",
+      "from": {
+        "block": "Powered_Axle3",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Powered_Housing",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": -130,
+          "y": 190
+        }
+      ]
+    },
+    {
+      "id": "Powered_w22",
+      "from": {
+        "block": "Powered_Bearing3",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Powered_Axle3",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "Powered_w23",
+      "from": {
+        "block": "Powered_Axle3",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Powered_Set3",
+        "pin": "CoastingSet1_Hub"
+      }
+    },
+    {
+      "id": "Powered_w24",
+      "from": {
+        "block": "Powered_Set3",
+        "pin": "CoastingSet1_Rail"
+      },
+      "to": {
+        "block": "Powered_Track",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 510,
+          "y": 130
+        },
+        {
+          "x": 510,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "Powered_w25",
+      "from": {
+        "block": "Powered_Pivot2",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Powered_Bearing4",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -640,
+          "y": 320
+        },
+        {
+          "x": -640,
+          "y": 450
+        }
+      ]
+    },
+    {
+      "id": "Powered_w26",
+      "from": {
+        "block": "Powered_Shaft",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Powered_Axle4",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 130,
+          "y": 510
+        }
+      ]
+    },
+    {
+      "id": "Powered_w27",
+      "from": {
+        "block": "Powered_Axle4",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Powered_Housing",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": -130,
+          "y": 510
+        }
+      ]
+    },
+    {
+      "id": "Powered_w28",
+      "from": {
+        "block": "Powered_Bearing4",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Powered_Axle4",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "Powered_w29",
+      "from": {
+        "block": "Powered_Axle4",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Powered_Set4",
+        "pin": "CoastingSet1_Hub"
+      }
+    },
+    {
+      "id": "Powered_w30",
+      "from": {
+        "block": "Powered_Set4",
+        "pin": "CoastingSet1_Rail"
+      },
+      "to": {
+        "block": "Powered_Track",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 510,
+          "y": 450
+        },
+        {
+          "x": 510,
+          "y": 0
+        }
+      ]
+    }
+  ]
+}

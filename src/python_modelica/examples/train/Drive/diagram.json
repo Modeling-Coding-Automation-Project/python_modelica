@@ -1,0 +1,344 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "id": "Drive_PhaseU",
+      "name": "PhaseU",
+      "type": "SineVoltage",
+      "x": -230,
+      "y": 165,
+      "rotation": 180,
+      "parameters": {
+        "V": 0,
+        "f": 0,
+        "phase": 0
+      },
+      "controller": {
+        "write": [
+          "V",
+          "f",
+          "phase"
+        ]
+      }
+    },
+    {
+      "id": "Drive_PhaseV",
+      "name": "PhaseV",
+      "type": "SineVoltage",
+      "x": -230,
+      "y": 0,
+      "rotation": 180,
+      "parameters": {
+        "V": 0,
+        "f": 0,
+        "phase": -2.0943951023931953
+      },
+      "controller": {
+        "write": [
+          "V",
+          "f",
+          "phase"
+        ]
+      }
+    },
+    {
+      "id": "Drive_PhaseW",
+      "name": "PhaseW",
+      "type": "SineVoltage",
+      "x": -230,
+      "y": -165,
+      "rotation": 180,
+      "parameters": {
+        "V": 0,
+        "f": 0,
+        "phase": 2.0943951023931953
+      },
+      "controller": {
+        "write": [
+          "V",
+          "f",
+          "phase"
+        ]
+      }
+    },
+    {
+      "id": "Drive_Ground",
+      "name": "Ground",
+      "type": "Ground",
+      "x": -470,
+      "y": 0,
+      "rotation": 270,
+      "parameters": {}
+    },
+    {
+      "id": "Drive_Phases",
+      "name": "Phases",
+      "type": "PhaseSplitter",
+      "x": 90,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {},
+      "flipped": true
+    },
+    {
+      "id": "Drive_Motor",
+      "name": "Motor",
+      "type": "InductionMotor",
+      "x": 310,
+      "y": -110,
+      "rotation": 0,
+      "parameters": {
+        "N": 2,
+        "Rs": 0.0225,
+        "Rr": 0.02775,
+        "Lls": 0.00045,
+        "Llr": 0.00045,
+        "Lm": 0.01,
+        "J": 10,
+        "B": 0.012
+      },
+      "controller": {
+        "read": [
+          "w",
+          "iAlpha",
+          "iBeta"
+        ]
+      },
+      "initial": {
+        "iAlpha": 155,
+        "psiAlpha": 1.55
+      }
+    },
+    {
+      "id": "Drive_Neutral",
+      "name": "Neutral",
+      "type": "GroundedNeutral",
+      "x": 280,
+      "y": -390,
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "id": "Drive_Gear",
+      "name": "Gear",
+      "type": "SimpleGear",
+      "x": 590,
+      "y": 50,
+      "rotation": 0,
+      "parameters": {
+        "ratio": 6.0625,
+        "reverse": 0,
+        "losses": 0,
+        "efficiency": 0.8,
+        "powerThreshold": 0.001,
+        "velocityThreshold": 0.01,
+        "torqueTable": [
+          1,
+          5,
+          10
+        ],
+        "efficiencyTable": [
+          0.85,
+          0.95,
+          0.85
+        ],
+        "interpolation": 0,
+        "extrapolation": 1,
+        "backlash": 0,
+        "gap": 1e-06,
+        "baseRadius": 0.1,
+        "stiffness": 1000000,
+        "damping": 1000,
+        "muB": 0,
+        "muF": 0,
+        "JB": 0,
+        "JF": 0
+      }
+    },
+    {
+      "id": "Drive_Case",
+      "name": "Case",
+      "type": "RotationalReference",
+      "x": 460,
+      "y": -430,
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "id": "Drive_Shaft",
+      "type": "Port",
+      "name": "Shaft",
+      "x": 590,
+      "y": 195,
+      "rotation": 180,
+      "parameters": {},
+      "domain": "rotational"
+    }
+  ],
+  "connections": [
+    {
+      "id": "Drive_w1",
+      "from": {
+        "block": "Drive_PhaseU",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Drive_PhaseV",
+        "pin": "n"
+      },
+      "points": [
+        {
+          "x": -380,
+          "y": 165
+        },
+        {
+          "x": -380,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "Drive_w2",
+      "from": {
+        "block": "Drive_PhaseW",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Drive_PhaseV",
+        "pin": "n"
+      },
+      "points": [
+        {
+          "x": -380,
+          "y": -165
+        },
+        {
+          "x": -380,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "Drive_w3",
+      "from": {
+        "block": "Drive_Ground",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Drive_PhaseV",
+        "pin": "n"
+      },
+      "points": [
+        {
+          "x": -380,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "Drive_w4",
+      "from": {
+        "block": "Drive_Phases",
+        "pin": "a"
+      },
+      "to": {
+        "block": "Drive_PhaseU",
+        "pin": "p"
+      },
+      "points": []
+    },
+    {
+      "id": "Drive_w5",
+      "from": {
+        "block": "Drive_Phases",
+        "pin": "b"
+      },
+      "to": {
+        "block": "Drive_PhaseV",
+        "pin": "p"
+      },
+      "points": []
+    },
+    {
+      "id": "Drive_w6",
+      "from": {
+        "block": "Drive_Phases",
+        "pin": "c"
+      },
+      "to": {
+        "block": "Drive_PhaseW",
+        "pin": "p"
+      },
+      "points": []
+    },
+    {
+      "id": "Drive_w7",
+      "from": {
+        "block": "Drive_Motor",
+        "pin": "abc"
+      },
+      "to": {
+        "block": "Drive_Phases",
+        "pin": "abc"
+      },
+      "points": []
+    },
+    {
+      "id": "Drive_w8",
+      "from": {
+        "block": "Drive_Neutral",
+        "pin": "abc"
+      },
+      "to": {
+        "block": "Drive_Motor",
+        "pin": "abc2"
+      },
+      "points": []
+    },
+    {
+      "id": "Drive_w9",
+      "from": {
+        "block": "Drive_Gear",
+        "pin": "B"
+      },
+      "to": {
+        "block": "Drive_Motor",
+        "pin": "R"
+      },
+      "points": []
+    },
+    {
+      "id": "Drive_w10",
+      "from": {
+        "block": "Drive_Case",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Drive_Motor",
+        "pin": "C"
+      },
+      "points": []
+    },
+    {
+      "id": "Drive_w11",
+      "from": {
+        "block": "Drive_Gear",
+        "pin": "F"
+      },
+      "to": {
+        "block": "Drive_Shaft",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 725,
+          "y": 50
+        },
+        {
+          "x": 725,
+          "y": 195
+        }
+      ]
+    }
+  ]
+}

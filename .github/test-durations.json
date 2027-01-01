@@ -27,6 +27,7 @@
   "tests/examples/test_thyristor_ac_dc.py::test_thyristor_bridge_firing_angle_and_filtered_voltage": 23.0,
   "tests/examples/test_torque_converter.py::test_torque_converter_oil_circuit_and_freewheel": 7.2,
   "tests/examples/test_torsen_4wd.py::test_torsen_4wd_bias_and_wheel_slip": 4.8,
+  "tests/examples/test_train.py::test_train_station_to_station": 233.0,
   "tests/simulations/test_bldc.py::test_loaded_shaft_neutral_and_energy_balance[False]": 2.4,
   "tests/simulations/test_bldc.py::test_loaded_shaft_neutral_and_energy_balance[True]": 2.5,
   "tests/simulations/test_cpp_build.py::test_compile_and_reload_from_unrelated_directory": 9.8,

@@ -1,0 +1,677 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "id": "Coasting_Chassis",
+      "name": "Chassis",
+      "type": "Port",
+      "x": -1360,
+      "y": 0,
+      "rotation": 180,
+      "parameters": {},
+      "domain": "multibody"
+    },
+    {
+      "id": "Coasting_Track",
+      "name": "Track",
+      "type": "Port",
+      "x": 645,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {},
+      "domain": "multibody"
+    },
+    {
+      "id": "Coasting_AirSpring1",
+      "name": "AirSpring1",
+      "type": "Prismatic",
+      "x": -1040,
+      "y": -320,
+      "rotation": 0,
+      "parameters": {
+        "nx": 0,
+        "ny": 0,
+        "nz": 1,
+        "offset_x": 6.9,
+        "offset_y": 0,
+        "offset_z": -0.1211409705882353,
+        "k": 850000,
+        "d": 64000
+      },
+      "initial": {
+        "s": 0.1211409705882353
+      }
+    },
+    {
+      "id": "Coasting_Pivot1",
+      "name": "Pivot1",
+      "type": "Revolute",
+      "x": -795,
+      "y": -320,
+      "rotation": 0,
+      "parameters": {
+        "nx": 1,
+        "ny": 0,
+        "nz": 0,
+        "offset_x": 0,
+        "offset_y": 0,
+        "offset_z": 0,
+        "k": 600000,
+        "d": 28000
+      }
+    },
+    {
+      "id": "Coasting_Bogie1",
+      "name": "Bogie1",
+      "type": "Body",
+      "x": -510,
+      "y": -320,
+      "rotation": 0,
+      "parameters": {
+        "m": 2200,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": 0.57,
+        "I_11": 2150,
+        "I_22": 2250,
+        "I_33": 3800,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 3,
+        "contactShape": 0,
+        "lengthX": 2.8234567642211914,
+        "lengthY": 2.557000160217285,
+        "lengthZ": 0.6349999904632568,
+        "red": 120,
+        "green": 137,
+        "blue": 156
+      },
+      "mesh": "./Train_3D_model/Exports/A_Bogie_1.fbx"
+    },
+    {
+      "id": "Coasting_AirSpring2",
+      "name": "AirSpring2",
+      "type": "Prismatic",
+      "x": -1040,
+      "y": 320,
+      "rotation": 0,
+      "parameters": {
+        "nx": 0,
+        "ny": 0,
+        "nz": 1,
+        "offset_x": -6.9,
+        "offset_y": 0,
+        "offset_z": -0.1211409705882353,
+        "k": 850000,
+        "d": 64000
+      },
+      "initial": {
+        "s": 0.1211409705882353
+      }
+    },
+    {
+      "id": "Coasting_Pivot2",
+      "name": "Pivot2",
+      "type": "Revolute",
+      "x": -795,
+      "y": 320,
+      "rotation": 0,
+      "parameters": {
+        "nx": 1,
+        "ny": 0,
+        "nz": 0,
+        "offset_x": 0,
+        "offset_y": 0,
+        "offset_z": 0,
+        "k": 600000,
+        "d": 28000
+      }
+    },
+    {
+      "id": "Coasting_Bogie2",
+      "name": "Bogie2",
+      "type": "Body",
+      "x": -510,
+      "y": 320,
+      "rotation": 0,
+      "parameters": {
+        "m": 2200,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": 0.57,
+        "I_11": 2150,
+        "I_22": 2250,
+        "I_33": 3800,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 3,
+        "contactShape": 0,
+        "lengthX": 2.8234567642211914,
+        "lengthY": 2.557000160217285,
+        "lengthZ": 0.6349999904632568,
+        "red": 120,
+        "green": 137,
+        "blue": 156
+      },
+      "mesh": "./Train_3D_model/Exports/A_Bogie_1.fbx"
+    },
+    {
+      "id": "Coasting_Bearing1",
+      "name": "Bearing1",
+      "type": "FixedTranslation",
+      "x": -325,
+      "y": -480,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": 1.05,
+        "offset_y": 0,
+        "offset_z": 0.43
+      }
+    },
+    {
+      "id": "Coasting_Axle1",
+      "name": "Axle1",
+      "type": "Revolute",
+      "x": 0,
+      "y": -480,
+      "rotation": 0,
+      "parameters": {
+        "nx": 0,
+        "ny": 1,
+        "nz": 0,
+        "offset_x": 0,
+        "offset_y": 0,
+        "offset_z": 0,
+        "k": 0,
+        "d": 0
+      }
+    },
+    {
+      "id": "Coasting_Set1",
+      "name": "Set1",
+      "type": "Subsystem",
+      "x": 310,
+      "y": -480,
+      "rotation": 0,
+      "parameters": {},
+      "width": 170,
+      "height": 120,
+      "library": "./Wheelset"
+    },
+    {
+      "id": "Coasting_Bearing2",
+      "name": "Bearing2",
+      "type": "FixedTranslation",
+      "x": -325,
+      "y": -160,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -1.05,
+        "offset_y": 0,
+        "offset_z": 0.43
+      }
+    },
+    {
+      "id": "Coasting_Axle2",
+      "name": "Axle2",
+      "type": "Revolute",
+      "x": 0,
+      "y": -160,
+      "rotation": 0,
+      "parameters": {
+        "nx": 0,
+        "ny": 1,
+        "nz": 0,
+        "offset_x": 0,
+        "offset_y": 0,
+        "offset_z": 0,
+        "k": 0,
+        "d": 0
+      }
+    },
+    {
+      "id": "Coasting_Set2",
+      "name": "Set2",
+      "type": "Subsystem",
+      "x": 310,
+      "y": -160,
+      "rotation": 0,
+      "parameters": {},
+      "width": 170,
+      "height": 120,
+      "library": "./Wheelset"
+    },
+    {
+      "id": "Coasting_Bearing3",
+      "name": "Bearing3",
+      "type": "FixedTranslation",
+      "x": -325,
+      "y": 160,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": 1.05,
+        "offset_y": 0,
+        "offset_z": 0.43
+      }
+    },
+    {
+      "id": "Coasting_Axle3",
+      "name": "Axle3",
+      "type": "Revolute",
+      "x": 0,
+      "y": 160,
+      "rotation": 0,
+      "parameters": {
+        "nx": 0,
+        "ny": 1,
+        "nz": 0,
+        "offset_x": 0,
+        "offset_y": 0,
+        "offset_z": 0,
+        "k": 0,
+        "d": 0
+      }
+    },
+    {
+      "id": "Coasting_Set3",
+      "name": "Set3",
+      "type": "Subsystem",
+      "x": 310,
+      "y": 160,
+      "rotation": 0,
+      "parameters": {},
+      "width": 170,
+      "height": 120,
+      "library": "./Wheelset"
+    },
+    {
+      "id": "Coasting_Bearing4",
+      "name": "Bearing4",
+      "type": "FixedTranslation",
+      "x": -325,
+      "y": 480,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -1.05,
+        "offset_y": 0,
+        "offset_z": 0.43
+      }
+    },
+    {
+      "id": "Coasting_Axle4",
+      "name": "Axle4",
+      "type": "Revolute",
+      "x": 0,
+      "y": 480,
+      "rotation": 0,
+      "parameters": {
+        "nx": 0,
+        "ny": 1,
+        "nz": 0,
+        "offset_x": 0,
+        "offset_y": 0,
+        "offset_z": 0,
+        "k": 0,
+        "d": 0
+      }
+    },
+    {
+      "id": "Coasting_Set4",
+      "name": "Set4",
+      "type": "Subsystem",
+      "x": 310,
+      "y": 480,
+      "rotation": 0,
+      "parameters": {},
+      "width": 170,
+      "height": 120,
+      "library": "./Wheelset"
+    }
+  ],
+  "connections": [
+    {
+      "id": "Coasting_w1",
+      "from": {
+        "block": "Coasting_Chassis",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Coasting_AirSpring1",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -1200,
+          "y": 0
+        },
+        {
+          "x": -1200,
+          "y": -320
+        }
+      ]
+    },
+    {
+      "id": "Coasting_w2",
+      "from": {
+        "block": "Coasting_AirSpring1",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Coasting_Pivot1",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "Coasting_w3",
+      "from": {
+        "block": "Coasting_Pivot1",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Coasting_Bogie1",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "Coasting_w4",
+      "from": {
+        "block": "Coasting_Chassis",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Coasting_AirSpring2",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -1200,
+          "y": 0
+        },
+        {
+          "x": -1200,
+          "y": 320
+        }
+      ]
+    },
+    {
+      "id": "Coasting_w5",
+      "from": {
+        "block": "Coasting_AirSpring2",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Coasting_Pivot2",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "Coasting_w6",
+      "from": {
+        "block": "Coasting_Pivot2",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Coasting_Bogie2",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "Coasting_w7",
+      "from": {
+        "block": "Coasting_Pivot1",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Coasting_Bearing1",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -640,
+          "y": -320
+        },
+        {
+          "x": -640,
+          "y": -480
+        }
+      ]
+    },
+    {
+      "id": "Coasting_w8",
+      "from": {
+        "block": "Coasting_Bearing1",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Coasting_Axle1",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "Coasting_w9",
+      "from": {
+        "block": "Coasting_Axle1",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Coasting_Set1",
+        "pin": "CoastingSet1_Hub"
+      }
+    },
+    {
+      "id": "Coasting_w10",
+      "from": {
+        "block": "Coasting_Set1",
+        "pin": "CoastingSet1_Rail"
+      },
+      "to": {
+        "block": "Coasting_Track",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 510,
+          "y": -480
+        },
+        {
+          "x": 510,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "Coasting_w11",
+      "from": {
+        "block": "Coasting_Pivot1",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Coasting_Bearing2",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -640,
+          "y": -320
+        },
+        {
+          "x": -640,
+          "y": -160
+        }
+      ]
+    },
+    {
+      "id": "Coasting_w12",
+      "from": {
+        "block": "Coasting_Bearing2",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Coasting_Axle2",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "Coasting_w13",
+      "from": {
+        "block": "Coasting_Axle2",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Coasting_Set2",
+        "pin": "CoastingSet1_Hub"
+      }
+    },
+    {
+      "id": "Coasting_w14",
+      "from": {
+        "block": "Coasting_Set2",
+        "pin": "CoastingSet1_Rail"
+      },
+      "to": {
+        "block": "Coasting_Track",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 510,
+          "y": -160
+        },
+        {
+          "x": 510,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "Coasting_w15",
+      "from": {
+        "block": "Coasting_Pivot2",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Coasting_Bearing3",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -640,
+          "y": 320
+        },
+        {
+          "x": -640,
+          "y": 160
+        }
+      ]
+    },
+    {
+      "id": "Coasting_w16",
+      "from": {
+        "block": "Coasting_Bearing3",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Coasting_Axle3",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "Coasting_w17",
+      "from": {
+        "block": "Coasting_Axle3",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Coasting_Set3",
+        "pin": "CoastingSet1_Hub"
+      }
+    },
+    {
+      "id": "Coasting_w18",
+      "from": {
+        "block": "Coasting_Set3",
+        "pin": "CoastingSet1_Rail"
+      },
+      "to": {
+        "block": "Coasting_Track",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 510,
+          "y": 160
+        },
+        {
+          "x": 510,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "Coasting_w19",
+      "from": {
+        "block": "Coasting_Pivot2",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Coasting_Bearing4",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -640,
+          "y": 320
+        },
+        {
+          "x": -640,
+          "y": 480
+        }
+      ]
+    },
+    {
+      "id": "Coasting_w20",
+      "from": {
+        "block": "Coasting_Bearing4",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Coasting_Axle4",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "Coasting_w21",
+      "from": {
+        "block": "Coasting_Axle4",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Coasting_Set4",
+        "pin": "CoastingSet1_Hub"
+      }
+    },
+    {
+      "id": "Coasting_w22",
+      "from": {
+        "block": "Coasting_Set4",
+        "pin": "CoastingSet1_Rail"
+      },
+      "to": {
+        "block": "Coasting_Track",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 510,
+          "y": 480
+        },
+        {
+          "x": 510,
+          "y": 0
+        }
+      ]
+    }
+  ]
+}

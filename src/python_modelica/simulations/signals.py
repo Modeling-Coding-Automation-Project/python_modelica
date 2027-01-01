@@ -139,6 +139,11 @@ def signals(blocks):
     steady = any(b["type"] == power.SOURCE and b.get("parameters", {}).get("steadyState") for b in blocks)
     for block in blocks:
         name, kind = block["name"], block["type"]
+        if kind == "FlexibleBeam" and "elements" in block.get("parameters", {}):
+            # The viewer groups these under the beam, using the same pose
+            # and velocity columns for waveforms and for 3D playback.
+            nodes = multibody.beam_node_names(name, block["parameters"]["elements"])
+            yield from signals({"name": node, "type": "Body"} for node in nodes)
         sections = block.get("parameters", {}).get("sections", 0)
         for domain, units, relative in _signal_groups(kind, steady, sections):
             for quantity in multibody.signal_keys(units):

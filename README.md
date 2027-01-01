@@ -15,7 +15,8 @@ Python Modelica は、ブロック図で物理システムをモデル化し、�
 
 - [FuelLib](https://github.com/NatLabRockies/FuelLib) — 等温液体と熱液体で、ジェット燃料の物性値の一部に使用しています。
 - [CoolProp](https://github.com/CoolProp/CoolProp) — 等温液体、熱液体、二相流体の物性値の一部に使用しています。
-- [OpenStreetMap](https://www.openstreetmap.org/) — 本デモの自動車走行コースは、OpenStreetMapの情報を用いています。
+- [OpenStreetMap](https://www.openstreetmap.org/) — 本デモの自動車走行コース、電車走行コースは、OpenStreetMapの情報を用いています。
+- [国土地理院](https://www.gsi.go.jp/) - 本デモの電車走行コースは、国土地理院の情報を用いています。
 - [Franka Emika Panda](https://github.com/frankarobotics/franka_description) - 本デモのロボットアームは、Franka Emika Pandaのモデル情報を用いています。
 
 ## サポートと貢献

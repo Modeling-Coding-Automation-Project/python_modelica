@@ -107,6 +107,7 @@ export function signalLabel(type: Kind, key: string) {
   if (type === 'Leadscrew' || type === 'RackAndPinion' || type === 'Synchronizer') return 'drive.' + key;
   if (isGear(type) && key !== 'lossPower') return 'gear.' + key;
   if (type === 'FixedWingForce') return 'wing.' + key;
+  if (type === 'FlexibleBeam') return 'beam.' + key;
   if (isGasForce(type)) {
     if (key === 'f' || key === 'thrust') return 'jet.' + key;
     if (key === 'speed' || key === 'drag' || key === 'axialDrag') return 'intake.' + key;
@@ -169,14 +170,15 @@ export function largeSymbolCaption(type: Kind, angle: number) {
 
 export const multibodyKinds = new Set<Kind>([
   'WorldForce', 'WorldTorque', 'FixedWingForce', 'Prismatic', 'Revolute', 'Cylindrical', 'Universal', 'Planar', 'Spherical',
-  'FixedTranslation', 'FixedRotation', 'Body', 'Fixed', 'ContactForce', 'MagicFormulaTire3D',
+  'FixedTranslation', 'FixedRotation', 'Body', 'FlexibleBeam', 'Fixed', 'ContactForce', 'MagicFormulaTire3D',
 ]);
 
 // Keep both names searchable regardless of the current display language.
 export function blockNames(type: Kind) {
   const key = 'editor.block.' + type;
   const ja = t(key, {}, 'ja');
-  const alias = type === 'ThreePhaseVoltageSource' ? ' Three-Phase Voltage Source' : '';
+  const alias = type === 'ThreePhaseVoltageSource' ? ' Three-Phase Voltage Source'
+    : type === 'FlexibleBeam' ? ' ' + t('editor.mb.beamSearch', {}, 'ja') + ' ' + t('editor.mb.beamSearch', {}, 'en') : '';
   return ja + ' ' + t(key, {}, 'en') + (ja.includes(' ') ? ' ' + ja.replaceAll(' ', '') : '') + alias;
 }
 
@@ -351,6 +353,8 @@ const symbols = {
   ContactForce: 'M-60 0H-37V-23H-24V23H-37V0M60 0H37V-23H24V23H37V0M-24 0H24M-14 -9L-24 0L-14 9M14 -9L24 0L14 9',
   MagicFormulaTire3D: 'M-60 0H-38V25H-32' + tire + 'M-31 10A33 33 0 0 1 -3 -33M-13 -24L-3 -33L-16 -34',
   Body: bodyShapes[0].path,
+  FlexibleBeam: 'M-60 0H-34M34 0H60M-34 -7C-18 -7 -16 17 0 17S18 -7 34 -7V7C22 7 18 31 0 31S-22 7 -34 7Z'
+    + 'M-15 5L-24 14M0 17V31M15 5L24 14M0 -30V5M-8 -4L0 5L8 -4',
   Fixed: 'M0 -30V30M0 -12L-30 -30M0 0L-30 -18M0 12L-30 -6M0 24L-30 6M0 0H60',
   AngularVelocitySource: source + 'M-17 -9C-22 13 -5 21 0 5C5 21 22 13 17 -9M0 5V-5',
   Port: 'M-60 0H-34L-17 -17H32V17H-17L-34 0M-14 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0M-4 0H8M8 0a5 5 0 1 0 10 0a5 5 0 1 0 -10 0',

@@ -66,8 +66,11 @@ RULES = {
     "driveLosses": "0 伝達損失なし、1 一定効率、2 温度に応じた効率",
     "rackGeometry": "0 ピッチ円半径、1 歯数と円ピッチ",
     "syncDog": "0 摩擦クラッチ近似、1 バックラッシを含む動的モデル", "syncStop": "0 なし、1 あり",
-    "positiveInteger": "正の整数", "delaySteps": "0 以上の整数",
+    "positiveInteger": "正の整数", "nonnegativeInteger": "0 以上の整数", "delaySteps": "0 以上の整数",
     "lineSections": "1～32 の整数", "phaseOrder": "123、132、213、231、312、321",
+    "beamElements": "1～64 の整数", "tensionOnly": "0 引張と圧縮、1 引張のみ",
+    "beamRotations": "空配列または要素数 × 3 の配列、各行のベクトルの長さは π 未満",
+    "beamStrains": "空配列または初期回転と同じ行数の 3 列の配列、軸ひずみは −1 より大きい値",
     "loadMode": "0 直列、1 並列、2 定格電力", "rlcMode": "0 直列、1 並列",
     "lineModel": "0 π 形、1 L 形", "steadyState": "0 過渡解析、1 フェーザ解析",
     "shape": "0 直方体、1 円筒、2 球、3 インポート", "rgb": "0～255 の整数",
@@ -92,6 +95,8 @@ BOUNDS = {
     "ForceActuatedFrictionClutch": "`静止摩擦係数 > 動摩擦係数`",
     "MagicFormulaTire": "`slipMin < 0 < slipMax`",
     "MagicFormulaTire3D": "`slipMin < 0 < slipMax`",
+    "FlexibleBeam": ("`√(kappa1² + kappa2² + kappa3²) × length / elements < π`、"
+                     "自動配置の場合は `initialStraightA + initialStraightB < elements`"),
     "GenericEngine": ("`stallThreshold < stallSpeed < maxSpeed`、両回転速度制御を使う場合は `idleSpeed < redlineSpeed`、"
                       "多項式で最大トルクを指定する場合は `maxTorque × torqueSpeed × π / 30 < maxPower`"),
     "CycloidalDrive": "`teeth < ringTeeth`",
@@ -383,6 +388,8 @@ def signal_label(kind, key, unit):
         return messages()["editor.controller.frame." + key]["ja"]
     if kind == "FixedWingForce":
         return messages()["editor.controller.wing." + key]["ja"]
+    if kind == "FlexibleBeam":
+        return messages()["editor.controller.beam." + key]["ja"]
     if kind == "FrictionClutch" and key == "S":
         return messages()["editor.controller.slipSpeed"]["ja"]
     if kind == "TorqueConverter" and key in ("wI", "wT"):
@@ -453,6 +460,10 @@ def signals(block):
     result = ["## 記録する物理量と初期値", table(headers, rows)] if rows else []
     if intermediate:
         result.extend(["## 記録する中間物理量", table(headers, intermediate)])
+    if kind == "FlexibleBeam":
+        result.append("各節点についても[ボディ](Body.md)と同じ位置、姿勢、速度、角速度を記録します。"
+                      "波形ビューアでは端子 A が `node0`、端子 B が `nodeN`（N は要素数）です。"
+                      "例えば `elements = 6` なら `FlexibleBeam1.node3.z` は梁の中央のワールド Z 座標です。")
     if kind in power.LINES:
         phase = "a" if kind == "ThreePhaseTransmissionLine" else ""
         result.extend(["## 記録する中間物理量",

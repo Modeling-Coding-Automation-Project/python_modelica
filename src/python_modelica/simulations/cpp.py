@@ -27,6 +27,37 @@ def _deploy():
     return module.NumpyDeploy
 
 
+def _matrix_mask(mask):
+    return np.ones(mask, dtype=bool) if isinstance(mask, tuple) else np.asarray(mask, dtype=bool)
+
+
+def _lu_blocks(mask):
+    """Fit independent diagonal regions into small fixed-coordinate LU solves."""
+    n = len(mask)
+    if n <= np.iinfo(np.uintp).bits:
+        return (mask,)
+    # A cut is valid only when neither off-diagonal rectangle can contain
+    # a nonzero. Keep the original ordering, including the order of pivot ties.
+    edges = mask | mask.T
+    np.fill_diagonal(edges, True)
+    reach = np.maximum.accumulate(n - edges[:, ::-1].argmax(axis=1))
+    cuts = np.flatnonzero(reach == np.arange(1, n + 1)) + 1
+    # Pack consecutive regions so repeated small blocks share a matrix type.
+    # At 24 rows even a full pattern fits the fixed-step pruning budget.
+    limit = 24
+    blocks = []
+    start = end = 0
+    for cut in cuts:
+        if cut - end > limit:
+            return (mask,)
+        if cut - start > limit:
+            blocks.append(mask[start:end, start:end])
+            start = end
+        end = cut
+    blocks.append(mask[start:, start:])
+    return tuple(blocks)
+
+
 class _Source:
     """Intern matrix types across operations, including identical CSR patterns."""
 
@@ -34,12 +65,11 @@ class _Source:
         self.patterns = {}
         self.functions = []
         self.solvers = []
+        self.linear_solves = []
         self.has_svd = False
 
     def matrix(self, mask):
-        if isinstance(mask, tuple):
-            mask = np.ones(mask, dtype=bool)
-        mask = np.asarray(mask, dtype=bool)
+        mask = _matrix_mask(mask)
         key = mask.shape, mask.tobytes()
         if key not in self.patterns:
             self.patterns[key] = (f"matrix_{len(self.patterns)}", mask)
@@ -57,7 +87,13 @@ class _Source:
 
     def solve(self, name, mask, capacity=1):
         self.solvers.append(name)
-        self.functions.append(f'    m.def("{name}", &pm::make_solver<{self.matrix(mask)}::type, {capacity}>);')
+        self.linear_solves.append((name, _matrix_mask(mask), capacity))
+
+    def _linear_solver(self, name, mask, capacity, adaptive):
+        blocks = (mask,) if adaptive else _lu_blocks(mask)
+        types = ", ".join(self.matrix(block) + "::type" for block in blocks)
+        layout = types if len(blocks) == 1 else f"pm::BlockDiagonal<{types}>"
+        return f'    m.def("{name}", &pm::make_solver<{layout}, {capacity}>);'
 
     def svd(self, name, shape, blocks, rank, *, jacobian):
         """Specialize only the static matrix layouts, leaving values and rank tests live."""
@@ -84,8 +120,9 @@ class _Source:
         return pm::rk4<{n}, {count}, {str(varying).lower()}>(start, state, end, inputs, rate);
     }});""")
 
-    def generate(self, *, multibody=False):
+    def generate(self, *, multibody=False, adaptive=False):
         deploy = _deploy()
+        solves = [self._linear_solver(*spec, adaptive) for spec in self.linear_solves]
         sources = {}
         with TemporaryDirectory() as folder:
             for name, mask in self.patterns.values():
@@ -98,6 +135,9 @@ class _Source:
         includes = "".join(f'#include "{name}"\n' for name in sources)
         includes += '#include "cpp_outputs.hpp"\n'
         bindings = '    m.def("prepare_outputs", &pm::outputs::prepare);\n'
+        if adaptive:
+            includes += '#include "cpp_adaptive.hpp"\n'
+            bindings += '    pm::adaptive::bind(m);\n'
         if self.has_svd:
             includes += '#include "cpp_svd.hpp"\n'
             bindings += '    pm::svd::bind(m);\n'
@@ -106,16 +146,25 @@ class _Source:
             # contact shapes and parameters are data supplied at initialization.
             includes += '#include "cpp_kinematics.hpp"\n#include "cpp_contact.hpp"\n'
             includes += '#include "cpp_mesh_contact.hpp"\n'
+            includes += '#include "cpp_beam.hpp"\n'
             includes += '#include "cpp_dynamics.hpp"\n'
             includes += '#include "cpp_constraints.hpp"\n'
             bindings += "    pm::bind_kinematics(m);\n    pm::bind_contact(m);\n"
             bindings += "    pm::mesh::bind(m);\n    pm::bind_dynamics(m);\n"
+            bindings += '    m.def("prepare_beam", &pm::beam::prepare);\n'
             bindings += '    m.def("prepare_constraints", &pm::constraints::prepare);\n'
+        options = '' if adaptive else '#define PM_FIXED_STEP\n'
         sources["main.cpp"] = (
-            '// Structural templates only. Coefficients are supplied at each evaluation.\n'
+            '// Structural templates only. Coefficients are supplied at each evaluation.\n' + options +
             '#include "cpp_rk4.hpp"\n' + includes +
-            '\nPYBIND11_MODULE(PM_MODULE_NAME, m) {\n' + bindings + "\n".join(self.functions) + '\n}\n')
+            '\nPYBIND11_MODULE(PM_MODULE_NAME, m) {\n' + bindings + "\n".join([*self.functions, *solves]) + '\n}\n')
         return sources
+
+
+def standalone_integrator():
+    """Direct equation solves have no project directory or generated physics."""
+    directory = Path.home() / ".cache" / "python_modelica" / "adaptive"
+    return cpp_build.build_module(directory, _Source().generate(adaptive=True))
 
 
 def _mass_mask(system):
@@ -236,12 +285,13 @@ class MatrixProgram:
             mask = network if step["network"] else affine["affine" + name]
             self.source.rk4(name, mask, **step)
 
-    def compile(self, system, coupling):
+    def compile(self, system, coupling, *, adaptive=False):
         multibody = system is not None and (system.n > 0 or bool(system.contact_surfaces))
         if multibody and system.n:
             _motion(self.source, system, coupling, self.response)
-        if self.source.functions or multibody:
-            native = cpp_build.build_module(self.project, self.source.generate(multibody=multibody))
+        if self.source.functions or self.source.linear_solves or multibody or adaptive:
+            sources = self.source.generate(multibody=multibody, adaptive=adaptive)
+            native = cpp_build.build_module(self.project, sources)
             # The binary is shared across runs, the numerical factors are not.
             self.module = SimpleNamespace(**vars(native))
             for name in self.source.solvers:

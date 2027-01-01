@@ -5,6 +5,7 @@ from unittest.mock import patch
 from numpy.testing import assert_allclose
 
 from src.python_modelica.projects import ProjectStore
+from src.python_modelica.simulations import contact
 from src.python_modelica.simulations.cpp import MatrixProgram
 from src.python_modelica.simulations.runner import _load_simulator, record
 from tests.support.circuits import circuit, series
@@ -66,6 +67,31 @@ def test_only_changes_affecting_the_interface_repeat_the_spatial_solve(tmp_path)
         sim._sample()
         assert solve.call_count == observe.call_count == 2
         assert_allclose([sim.MBS1_fx, sim.TInterface1_f, sim.R1_i], [5, 5, .06])
+
+
+def test_new_drive_effort_reuses_section_loads_and_contact_points_at_the_same_state(tmp_path):
+    data = circuit("TInterface1", "F1", "FlexibleBeam1", "Fixed1", "Ref1", "MBS1",
+                   "ContactForce1", "Fixed2", wires=[
+        ("F1.p", "TInterface1.p"), ("F1.n", "Ref1.p"), ("Ref1.p", "TInterface1.n"),
+        ("Fixed1.frame_b", "TInterface1.frame_a"), ("TInterface1.frame_b", "MBS1.p"),
+        ("MBS1.n", "FlexibleBeam1.frame_a"), ("MBS1.ref", "Fixed1.frame_b"),
+        ("FlexibleBeam1.frame_b", "ContactForce1.frame_a"), ("ContactForce1.frame_b", "Fixed2.frame_b"),
+    ])
+    data["blocks"][0]["controller"] = {"read": ["f"]}
+    data["blocks"][1]["controller"] = {"write": ["F"]}
+    data["controller_code"] = "F1_F = 5 + TInterface1_f"
+    sim = _simulator(tmp_path, data)
+    before = sim.TInterface1_f
+    beam, = sim._mechanism.beams
+    with patch.object(beam, "evaluate", wraps=beam.evaluate) as sections, \
+            patch.object(contact, "_evaluate_contacts", wraps=contact._evaluate_contacts) as points, \
+            patch.object(sim._coupling, "_solve", wraps=sim._coupling._solve) as solve:
+        sim._sample()
+        # The new effort changes the reactions at the same spatial state.
+        assert solve.call_count == 2
+        assert sections.call_count == points.call_count == 1
+    assert sim.ContactForce1_fn > 0.
+    assert_allclose([sim.TInterface1_f, sim.MBS1_fx], before + 5.)
 
 
 def test_world_force_updates_probe_without_a_scalar_interface(tmp_path):

@@ -1,5 +1,6 @@
 import { navigation } from './navigation.js';
 import { editAttitude } from './attitude.js';
+import { editBeamShape } from './beam-shape.js';
 import { editBatteryTables } from './battery-tables.js';
 import { BlockSearch } from './block-search.js';
 import { Canvas } from './canvas.js';
@@ -196,6 +197,7 @@ function execute(action: string) {
     case 'edit-polynomial-table':
     case 'edit-mechanical-table': if (b) editCurves(b); break;
     case 'edit-attitude': if (b?.type === 'Body') editAttitude(b); break;
+    case 'edit-beam-shape': if (b?.type === 'FlexibleBeam') editBeamShape(b); break;
     case 'select': case 'wire': case 'hand': view.cancel(action); break;
     case 'grid': view.grid = !view.grid; view.render(); break;
     case 'snap': view.snap = !view.snap; view.updateTools(); break;

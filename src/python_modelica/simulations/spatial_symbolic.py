@@ -10,6 +10,7 @@ from functools import lru_cache
 import numpy as np
 import sympy as sp
 
+from .flexible_beam import expand_beams
 from .joints import FIELDS, Joint
 from .spatial import _rotation
 
@@ -59,6 +60,7 @@ def _joint(joint):
 
 def equations(parts):
     """Return (inertia, applied force) or (relative-pose matrix, target) per block."""
+    parts, _ = expand_beams(parts)
     result = {}
     for part in parts:
         kind, name = part["type"], part["name"]
@@ -77,6 +79,7 @@ def _compile_force(force):
 
 def numerical(parts):
     """Direct simulation uses the same coefficients as the generated file."""
+    parts, _ = expand_beams(parts)
     result = {}
     kinds = {p["name"]: p["type"] for p in parts}
     for name, (matrix, rhs) in equations(parts).items():
@@ -88,6 +91,7 @@ def numerical(parts):
 
 def source(parts, laws):
     """Specialize dimensions and inertias once, leaving velocity and gravity live."""
+    parts, _ = expand_beams(parts)
     for i, part in enumerate(parts):
         name = part["name"]
         if name not in laws:

@@ -115,3 +115,72 @@ def test_cached_lu_recomputes_rhs_and_detects_mutated_input(matrices, suffix):
     np.testing.assert_array_equal(cached(a, b), reference(a, b))
     with pytest.raises(ValueError, match="shape"):
         cached(a[:2], b)
+
+
+def test_fixed_step_lu_partition_uses_both_triangles_and_structural_zeros():
+    from src.python_modelica.simulations.cpp import _lu_blocks
+
+    mask = np.kron(np.eye(12, dtype=bool), np.ones((6, 6), dtype=bool))
+    assert [len(block) for block in _lu_blocks(mask)] == [24, 24, 24]
+    for i, j in [(0, 71), (71, 0)]:
+        linked = mask.copy()
+        linked[i, j] = True  # A possible link, even if its initial value is zero.
+        full, = _lu_blocks(linked)
+        np.testing.assert_array_equal(full, linked)
+
+
+def test_fixed_step_pruning_and_independent_solve_cache(tmp_path):
+    from src.python_modelica.simulations.cpp import _Source
+
+    pytest.importorskip("pybind11")
+    if not shutil.which("cmake"):
+        pytest.skip("CMake is required to compile the C++ kernels")
+    mask = np.kron(np.eye(12, dtype=bool), np.ones((6, 6), dtype=bool))
+    # Include unequal blocks and a remainder with its own pivot order.
+    mask[-12:, -12:] = True
+    mask = mask[:-3, :-3]
+
+    def sources(adaptive):
+        source = _Source()
+        source.solve("separate", mask)
+        narrow = np.eye(36, dtype=bool)
+        narrow |= np.eye(36, k=1, dtype=bool)
+        name = source.matrix(narrow)
+        # Over the native word width, retain Shared (via Automatic) on
+        # narrow bands and switch to Loop for more densely coupled systems.
+        wide = np.tril(np.ones((65, 65), dtype=bool))
+        dense_name = source.matrix(wide)
+        band_name = source.matrix(np.eye(65, dtype=bool) | np.eye(65, k=1, dtype=bool))
+        if not adaptive:
+            source.functions.append(
+                f"static_assert(sizeof(std::size_t) < 8 || pm::detail::lu_mode<{name}::type>() "
+                "== PythonNumpy::SparseLUMode::Pruned);")
+            for matrix, mode in [(dense_name, "Loop"), (band_name, "Automatic")]:
+                source.functions.append(
+                    f"static_assert(pm::detail::lu_mode<{matrix}::type>() "
+                    f"== PythonNumpy::SparseLUMode::{mode});")
+        return source.generate(adaptive=adaptive)
+
+    adaptive = sources(True)["main.cpp"]
+    assert "BlockDiagonal" not in adaptive and "PM_FIXED_STEP" not in adaptive
+    fixed = sources(False)
+    assert "BlockDiagonal" in fixed["main.cpp"]
+    cached = build_module(tmp_path, fixed).separate()
+    n = len(mask)
+    rng = np.random.default_rng(42)
+    a = rng.normal(size=mask.shape) * mask + np.eye(n) * 12
+    a[[-1, -2]] = a[[-2, -1]]
+    rhs = rng.normal(size=n)
+    for b in (rhs, rhs[::-1]):
+        np.testing.assert_allclose(cached(a, b), np.linalg.solve(a, b), rtol=1e-12, atol=1e-14)
+    # A changed later block must invalidate the entire cached factorization.
+    a[25, 25] += 1.
+    np.testing.assert_allclose(cached(a, rhs), np.linalg.solve(a, rhs), atol=1e-14)
+    singular = a.copy()
+    singular[-1] = 0.
+    for _ in range(2):
+        with pytest.raises(np.linalg.LinAlgError, match="Singular matrix"):
+            cached(singular, rhs)
+    np.testing.assert_allclose(cached(a, rhs), np.linalg.solve(a, rhs), atol=1e-14)
+    with pytest.raises(ValueError, match="shape"):
+        cached(a, rhs[:-1])

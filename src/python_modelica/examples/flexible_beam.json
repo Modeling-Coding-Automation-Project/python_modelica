@@ -1,0 +1,747 @@
+{
+  "version": 1,
+  "settings": {
+    "time_step": 0.001,
+    "end_time": 6,
+    "simulation_mode": "cpp",
+    "solver": "rk4",
+    "gravity": 9.80665
+  },
+  "controller_code": "from math import cos, pi\n\n# 0.2 秒から 2 秒まで旋回し、停止後は鉄球の慣性で壁に当てる。\nangle = 0.7  # rad\nduration = 1.8  # s\nu = min(1.0, max(0.0, (time - 0.2) / duration))\nDrive_w0 = angle / duration * (1 - cos(2 * pi * u))\n",
+  "blocks": [
+    {
+      "id": "Base",
+      "name": "Base",
+      "type": "Fixed",
+      "x": -940,
+      "y": -40,
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "id": "Pedestal",
+      "name": "Pedestal",
+      "type": "Body",
+      "x": -810,
+      "y": -240,
+      "rotation": 0,
+      "initial": {
+        "x": -0.35,
+        "y": -0.35,
+        "z": 0
+      },
+      "parameters": {
+        "m": 150,
+        "r_CM_x": 0.35,
+        "r_CM_y": 0.35,
+        "r_CM_z": 0.09,
+        "I_11": 4.99875,
+        "I_22": 4.99875,
+        "I_33": 9.1875,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 1,
+        "lengthX": 0.7,
+        "lengthY": 0.7,
+        "lengthZ": 0.18,
+        "red": 76,
+        "green": 89,
+        "blue": 104
+      }
+    },
+    {
+      "id": "Pivot",
+      "name": "Pivot",
+      "type": "FixedTranslation",
+      "x": -740,
+      "y": -40,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": 0.35,
+        "offset_y": 0.35,
+        "offset_z": 0.14
+      }
+    },
+    {
+      "id": "Slew",
+      "name": "Slew",
+      "type": "RotationalMultibodyInterface",
+      "x": -530,
+      "y": -10,
+      "rotation": 270,
+      "initial": {
+        "phi": -0.7
+      },
+      "parameters": {
+        "nx": 0,
+        "ny": 0,
+        "nz": 1,
+        "timeConstant": 0,
+        "delaySteps": 0
+      }
+    },
+    {
+      "id": "Drive",
+      "name": "Drive",
+      "type": "AngularVelocitySource",
+      "x": -530,
+      "y": 190,
+      "rotation": 180,
+      "initial": {
+        "phi": -0.7
+      },
+      "controller": {
+        "write": [
+          "w0"
+        ]
+      },
+      "parameters": {
+        "w0": 0
+      }
+    },
+    {
+      "id": "Ground",
+      "name": "Ground",
+      "type": "RotationalReference",
+      "x": -790,
+      "y": 190,
+      "rotation": 270,
+      "parameters": {}
+    },
+    {
+      "id": "Elevation",
+      "name": "Elevation",
+      "type": "FixedRotation",
+      "x": -370,
+      "y": -40,
+      "rotation": 0,
+      "parameters": {
+        "nx": 1,
+        "ny": 0,
+        "nz": 0,
+        "angle": 0.7853981633974483
+      }
+    },
+    {
+      "id": "Center",
+      "name": "Center",
+      "type": "FixedTranslation",
+      "x": -170,
+      "y": -240,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -0.075,
+        "offset_y": -0.075,
+        "offset_z": 0
+      }
+    },
+    {
+      "id": "Boom",
+      "name": "Boom",
+      "type": "Body",
+      "x": 30,
+      "y": -240,
+      "rotation": 0,
+      "parameters": {
+        "m": 450,
+        "r_CM_x": 0.075,
+        "r_CM_y": 0.075,
+        "r_CM_z": 2.4,
+        "I_11": 864.84375,
+        "I_22": 864.84375,
+        "I_33": 1.6875,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 0,
+        "lengthX": 0.15,
+        "lengthY": 0.15,
+        "lengthZ": 4.8,
+        "red": 111,
+        "green": 177,
+        "blue": 60
+      }
+    },
+    {
+      "id": "Tip",
+      "name": "Tip",
+      "type": "FixedTranslation",
+      "x": -170,
+      "y": -40,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": 0,
+        "offset_y": 0,
+        "offset_z": 4.8
+      }
+    },
+    {
+      "id": "Down",
+      "name": "Down",
+      "type": "FixedRotation",
+      "x": 30,
+      "y": -40,
+      "rotation": 0,
+      "parameters": {
+        "nx": 1,
+        "ny": 0,
+        "nz": 0,
+        "angle": 2.356194490192345
+      }
+    },
+    {
+      "id": "Rope",
+      "name": "Rope",
+      "type": "FlexibleBeam",
+      "x": 230,
+      "y": -40,
+      "rotation": 0,
+      "parameters": {
+        "length": 2.3,
+        "elements": 10,
+        "radius": 0.045,
+        "massPerLength": 50,
+        "EA": 4000000,
+        "GA1": 12000,
+        "GA2": 12000,
+        "EI1": 2.5,
+        "EI2": 2.5,
+        "GJ": 2.5,
+        "kappa1": 0,
+        "kappa2": 0,
+        "kappa3": 0,
+        "damping": 0.00035,
+        "tensionOnly": 1,
+        "red": 222,
+        "green": 42,
+        "blue": 31
+      }
+    },
+    {
+      "id": "Hook",
+      "name": "Hook",
+      "type": "FixedTranslation",
+      "x": 430,
+      "y": -40,
+      "rotation": 180,
+      "parameters": {
+        "offset_x": 0.21,
+        "offset_y": 0.21,
+        "offset_z": 0
+      }
+    },
+    {
+      "id": "Ball",
+      "name": "Ball",
+      "type": "Body",
+      "x": 660,
+      "y": -40,
+      "rotation": 0,
+      "initial": {
+        "x": -2.211878482,
+        "y": -2.300057893,
+        "z": 1.23209667,
+        "qw": 0,
+        "qx": 0.939372713,
+        "qy": -0.342897807,
+        "qz": 0
+      },
+      "parameters": {
+        "m": 300,
+        "r_CM_x": 0.21,
+        "r_CM_y": 0.21,
+        "r_CM_z": 0.21,
+        "I_11": 5.292,
+        "I_22": 5.292,
+        "I_33": 5.292,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 2,
+        "lengthX": 0.42,
+        "lengthY": 0.42,
+        "lengthZ": 0.42,
+        "red": 39,
+        "green": 46,
+        "blue": 57
+      }
+    },
+    {
+      "id": "Anchor",
+      "name": "Anchor",
+      "type": "Fixed",
+      "x": -740,
+      "y": 380,
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
+      "id": "Floor",
+      "name": "Floor",
+      "type": "Body",
+      "x": -530,
+      "y": 550,
+      "rotation": 90,
+      "initial": {
+        "x": -5,
+        "y": -5.6,
+        "z": -0.16
+      },
+      "parameters": {
+        "m": 25000,
+        "r_CM_x": 5,
+        "r_CM_y": 3.5,
+        "r_CM_z": 0.08,
+        "I_11": 102136.6666667,
+        "I_22": 208386.6666667,
+        "I_33": 310416.6666667,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 0,
+        "lengthX": 10,
+        "lengthY": 7,
+        "lengthZ": 0.16,
+        "red": 150,
+        "green": 159,
+        "blue": 167
+      }
+    },
+    {
+      "id": "Wall",
+      "name": "Wall",
+      "type": "Body",
+      "x": 660,
+      "y": 380,
+      "rotation": 0,
+      "initial": {
+        "x": 1.2,
+        "y": -4.6,
+        "z": -0.000588399
+      },
+      "parameters": {
+        "m": 1200,
+        "r_CM_x": 0.12,
+        "r_CM_y": 0.75,
+        "r_CM_z": 1.05,
+        "I_11": 666,
+        "I_22": 446.76,
+        "I_33": 230.76,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 0,
+        "lengthX": 0.24,
+        "lengthY": 1.5,
+        "lengthZ": 2.1,
+        "red": 53,
+        "green": 110,
+        "blue": 191
+      }
+    },
+    {
+      "id": "BallWall",
+      "name": "BallWall",
+      "type": "ContactForce",
+      "x": 550,
+      "y": 180,
+      "rotation": 90,
+      "parameters": {
+        "k": 6500000,
+        "c": 2600,
+        "mu": 0.07,
+        "v_small": 0.12
+      }
+    },
+    {
+      "id": "WallFloor",
+      "name": "WallFloor",
+      "type": "ContactForce",
+      "x": 30,
+      "y": 380,
+      "rotation": 180,
+      "parameters": {
+        "k": 5000000,
+        "c": 85000,
+        "mu": 0.65,
+        "v_small": 0.12
+      }
+    },
+    {
+      "id": "BallFloor",
+      "name": "BallFloor",
+      "type": "ContactForce",
+      "x": 30,
+      "y": 180,
+      "rotation": 180,
+      "parameters": {
+        "k": 5000000,
+        "c": 85000,
+        "mu": 0.65,
+        "v_small": 0.12
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "w1",
+      "from": {
+        "block": "Base",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Pedestal",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "w2",
+      "from": {
+        "block": "Base",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Pivot",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "w3",
+      "from": {
+        "block": "Drive",
+        "pin": "p"
+      },
+      "to": {
+        "block": "Slew",
+        "pin": "p"
+      }
+    },
+    {
+      "id": "w4",
+      "from": {
+        "block": "Drive",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Slew",
+        "pin": "n"
+      }
+    },
+    {
+      "id": "w5",
+      "from": {
+        "block": "Drive",
+        "pin": "n"
+      },
+      "to": {
+        "block": "Ground",
+        "pin": "p"
+      }
+    },
+    {
+      "id": "w6",
+      "from": {
+        "block": "Pivot",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Slew",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "w7",
+      "from": {
+        "block": "Slew",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Elevation",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "w8",
+      "from": {
+        "block": "Elevation",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Tip",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "w9",
+      "from": {
+        "block": "Tip",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Down",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "w10",
+      "from": {
+        "block": "Down",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Rope",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "w11",
+      "from": {
+        "block": "Rope",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Hook",
+        "pin": "frame_b"
+      }
+    },
+    {
+      "id": "w12",
+      "from": {
+        "block": "Hook",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "Ball",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "w13",
+      "from": {
+        "block": "Elevation",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Center",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "w14",
+      "from": {
+        "block": "Center",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Boom",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "w15",
+      "from": {
+        "block": "Anchor",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Floor",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "w16",
+      "from": {
+        "block": "Ball",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "BallWall",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "w17",
+      "from": {
+        "block": "Wall",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "BallWall",
+        "pin": "frame_b"
+      }
+    },
+    {
+      "id": "w18",
+      "from": {
+        "block": "Wall",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "WallFloor",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "w19",
+      "from": {
+        "block": "Floor",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "WallFloor",
+        "pin": "frame_b"
+      }
+    },
+    {
+      "id": "w20",
+      "from": {
+        "block": "BallWall",
+        "pin": "frame_a"
+      },
+      "to": {
+        "block": "BallFloor",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "w21",
+      "from": {
+        "block": "WallFloor",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "BallFloor",
+        "pin": "frame_b"
+      }
+    }
+  ],
+  "camera": {
+    "target": [
+      0.62,
+      -2.7,
+      1.5
+    ],
+    "distance": 8.6,
+    "yaw": 1.36,
+    "pitch": -0.18
+  },
+  "waveforms": {
+    "active": 1,
+    "phasors": false,
+    "sheets": [
+      {
+        "index": 1,
+        "name": "旋回・衝突・壁の転倒",
+        "layout": "stack",
+        "x": "time",
+        "selected": [
+          {
+            "key": "Slew_w",
+            "traces": [
+              {
+                "key": "Slew_w",
+                "label": "Slew.w",
+                "color": 0,
+                "dash": "solid",
+                "marker": ""
+              }
+            ]
+          },
+          {
+            "key": "BallWall_fn",
+            "traces": [
+              {
+                "key": "BallWall_fn",
+                "label": "BallWall.fn",
+                "color": 1,
+                "dash": "solid",
+                "marker": ""
+              }
+            ]
+          },
+          {
+            "key": "Wall_wy",
+            "traces": [
+              {
+                "key": "Wall_wy",
+                "label": "Wall.wy",
+                "color": 2,
+                "dash": "solid",
+                "marker": ""
+              }
+            ]
+          },
+          {
+            "key": "WallFloor_fn",
+            "traces": [
+              {
+                "key": "WallFloor_fn",
+                "label": "WallFloor.fn",
+                "color": 3,
+                "dash": "solid",
+                "marker": ""
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "index": 2,
+        "name": "ロープの変形と反力",
+        "layout": "stack",
+        "x": "time",
+        "selected": [
+          {
+            "key": "Rope_arcLength",
+            "traces": [
+              {
+                "key": "Rope_arcLength",
+                "label": "Rope.arcLength",
+                "color": 0,
+                "dash": "solid",
+                "marker": ""
+              }
+            ]
+          },
+          {
+            "key": "Rope_energy",
+            "traces": [
+              {
+                "key": "Rope_energy",
+                "label": "Rope.energy",
+                "color": 1,
+                "dash": "solid",
+                "marker": ""
+              }
+            ]
+          },
+          {
+            "key": "Rope_fx",
+            "traces": [
+              {
+                "key": "Rope_fx",
+                "label": "Rope.fx",
+                "color": 2,
+                "dash": "solid",
+                "marker": ""
+              }
+            ]
+          },
+          {
+            "key": "Rope_fz",
+            "traces": [
+              {
+                "key": "Rope_fz",
+                "label": "Rope.fz",
+                "color": 3,
+                "dash": "solid",
+                "marker": ""
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}

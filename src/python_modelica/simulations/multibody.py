@@ -10,6 +10,7 @@ from ..blocks.gas import FRAME_INPUTS
 from ..blocks.multibody import POSE, QUATERNION, VARIABLES, Quaternion, quaternion
 from ..i18n import tr
 from .contact import contact_pairs, evaluate_contacts, pack_contacts, step_limit
+from .flexible_beam import expand_beams, initialize_beams
 from .joints import ANGULAR, FIELDS, Joint
 from .kinematics import frame_data, joint_tree
 from .multibody_sensor import record_sensors
@@ -27,6 +28,20 @@ class _WingLoads:
     """Held commands and external wrenches for the current integration interval."""
     world: dict
     inputs: dict
+
+
+@dataclass
+class _MotionSample:
+    """Spatial equations and matching outputs for one accepted sample."""
+    key: tuple
+    poses: dict
+    beams: dict = field(default_factory=dict)
+    contacts: dict = field(default_factory=dict)
+    points: list = field(default_factory=list)
+    equations: tuple = ()
+
+    def add_point(self, *point):
+        self.points.append(point)
 
 
 @dataclass
@@ -238,7 +253,8 @@ class MultibodySystem:
         if self.sensors:
             parts = [part for part in parts if part["type"] != "MultiBodySensor"]
         degree = Counter(node for part in parts for node in part["pins"].values())
-        self.frames, joints = _topology(parts, degree)
+        rigid, self.beams = expand_beams(parts)
+        self.frames, joints = _topology(rigid, degree)
         self.wings = [part for part in parts if part["type"] == "FixedWingForce"]
         self.tires = [] if preview else tire_contacts(parts, degree)
         self.gas_mounts = [part for part in parts if part["type"] in FRAME_INPUTS]
@@ -250,7 +266,7 @@ class MultibodySystem:
         self.gas_forces = {p["name"]: np.zeros(3) for p in self.gas_mounts}
         self.last_inputs = {}
         # Preview needs the frame poses even while a contact pin is unwired.
-        self.contacts = [] if preview else contact_pairs(parts)
+        self.contacts = [] if preview else contact_pairs(parts, beams=self.beams)
         self.roots, self.order, self.cuts = _forest(self.frames, joints)
         self.loaded_joints = [joint for joint in self.order if joint.has_spring_damper]
         self.propellers = [joint for joint in self.order if joint.interface == "PropellerForce"]
@@ -262,10 +278,13 @@ class MultibodySystem:
         self.zero = np.zeros((3, self.n))
         if coefficients is None:
             from .spatial_symbolic import numerical
-            coefficients = numerical(parts)
+            coefficients = numerical(rigid)
+        if self.beams:
+            initialize_beams(self)
         if self.sensors:
             self.sensor_coefficients = coefficients
-            self.sensor_pins = {part["name"]: part["pins"] for part in parts}
+            self.sensor_pins = {part["name"]: part["pins"] for part in rigid}
+            self.sensor_pins.update((p["name"], p["pins"]) for p in parts if p["type"] == "FlexibleBeam")
             self.sensor_anchors = {part["name"]: part["pins"]["frame_b"]
                                    for part in parts if part["type"] == "Fixed"}
         # A rigid transform inherits its parent's mobility. World-fixed frames
@@ -308,6 +327,8 @@ class MultibodySystem:
         # for massless frames, which can still carry external loads.
         nodes = [*self.roots, *(joint.child for joint in self.order)]
         self._frame_rows = rows = {node: i for i, node in enumerate(nodes)}
+        for beam in self.beams:
+            beam.bind_cpp(module, rows)
         bodies = []
         for node, coefficients in self.inertias.items():
             for body, (inertia, _) in zip(self.frames[node].bodies, coefficients, strict=True):
@@ -564,14 +585,33 @@ class MultibodySystem:
         # Unlike prescribed world forces, air loads depend on each RK stage.
         return _WingLoads(world, inputs) if self.wings else world
 
-    def dynamics(self, y, loads, dt=0.):
+    def sample_dynamics(self, inputs, dt, previous=None):
+        """Share the accepted spatial state with the recorder and controller.
+
+        A controller write can change the interface effort without changing any
+        spatial loads. The coupled solve still runs with the new effort. Keep
+        the snapshot local to the tick, separate from all integration stages.
+        """
+        y = self.state.y
+        key = (y.tobytes(), inputs.copy(), self.gas_inputs.tobytes(), dt)
+        if previous is not None and previous.key == key:
+            return previous
+        sample = _MotionSample(key, self.motions(y))
+        sample.equations = self.dynamics(y, self.loads(inputs), dt, sample)
+        return sample
+
+    def dynamics(self, y, loads, dt=0., sample=None):
         """Assemble M a = rhs and any independent loop acceleration constraints."""
-        poses = self.motions(y)
+        poses = self.motions(y) if sample is None else sample.poses
         u = y[self.state.split:]
         commands = None
         if isinstance(loads, _WingLoads):
             loads, commands = loads.world, loads.inputs
         mass, rhs = self._mass(poses, loads, y)
+        for beam in self.beams:
+            result = beam.evaluate(poses, u, rhs)
+            if sample is not None:
+                sample.beams[beam] = result
         for tire in self.tires:
             pose = poses[tire.hub]
             force, torque, _ = tire.load(poses, u)
@@ -600,7 +640,8 @@ class MultibodySystem:
                 rhs += pose.linear.T @ force
                 forces[name] = force
             self.gas_forces = forces
-        evaluate_contacts(self.contacts, poses, u, rhs, cpp=self.cpp)
+        evaluate_contacts(self.contacts, poses, u, rhs, None if sample is None else sample.contacts,
+                          cpp=self.cpp, on_pair=sample.add_point if sample is not None and self.sensors else None)
         if self.cuts:
             _, jac, bias = self._constraints(poses, u, rhs=rhs, dt=dt)
             basis = self._independent(jac)
@@ -624,11 +665,15 @@ class MultibodySystem:
             joint.previous, mapping = joint.cut_motion(relative, dt)
             joint.velocity = mapping @ u
 
-    def observations(self, simulator=None, *, names_only=False):
+    def observations(self, simulator=None, *, names_only=False, sample=None):
         """Live block signals. Each orientation is a single immutable snapshot."""
         y = self.state.y
         u = y[self.state.split:]
-        poses = self.motions(y)
+        if self.sensors and not names_only and sample is None:
+            # Standalone sensors also need the equations for the frame reactions.
+            inputs = self.last_inputs if simulator is None else {k: getattr(simulator, k) for k in simulator._loads}
+            sample = self.sample_dynamics(inputs, 0.)
+        poses = self.motions(y) if sample is None else sample.poses
         output = {}
 
         def record(name, keys, values):
@@ -642,9 +687,14 @@ class MultibodySystem:
             pose = poses[node]
             for body in frame.bodies:
                 name = body["name"]
-                record(name, POSE[:3], pose.position)
-                record(name, QUATERNION, pose.quaternion)
+                if body.get("section"):
+                    record(name, POSE, (*pose.position, *pose.quaternion))
+                else:
+                    record(name, POSE[:3], pose.position)
+                    record(name, QUATERNION, pose.quaternion)
                 record(name, _SPEED_FIELDS, (*(pose.linear @ u), *pose.omega))
+        for beam in self.beams:
+            beam.observe(poses, u, record, names_only, evaluated=None if sample is None else sample.beams[beam])
         for joint in self.order:
             if joint.interface:
                 continue  # The coupled 1D equations already record motion and effort.
@@ -674,10 +724,12 @@ class MultibodySystem:
             angle = self.last_inputs.get(key) if simulator is None else getattr(simulator, key)
             record(name, VARIABLES["FixedWingForce"], wing_force(wing["parameters"], pose, u, angle))
         if self.sensors:
-            record_sensors(self, poses, u, simulator, record, names_only)
+            record_sensors(self, poses, u, simulator, record, sample)
         if names_only:
             for contact in self.contacts:
                 record(contact.name, VARIABLES["ContactForce"], (0.,) * len(VARIABLES["ContactForce"]))
+        elif sample is not None:
+            output.update(sample.contacts)
         else:
             evaluate_contacts(self.contacts, poses, u, None, output, cpp=self.cpp)
         return output

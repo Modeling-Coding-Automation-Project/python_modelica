@@ -159,7 +159,8 @@ export interface Component {
       | 'gearLosses' | 'gearFriction' | 'gearInterpolation' | 'gearExtrapolation' | 'gearTable' | 'gearBacklash'
       | 'engineTable' | 'engineInput' | 'engineModel' | 'engineType' | 'engineSwitch' | 'engineFuel' | 'engineCycle'
       | 'driveLosses' | 'driveExtrapolation' | 'rackGeometry' | 'syncStop' | 'syncDog' | 'syncFriction'
-      | 'shape' | 'contactShape' | 'rgb' | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
+      | 'beamElements' | 'beamRotations' | 'beamStrains' | 'nonnegativeInteger' | 'tensionOnly' | 'shape' | 'contactShape' | 'rgb'
+      | 'phaseOrder' | 'loadMode' | 'rlcMode' | 'lineModel' | 'lineSections' | 'steadyState' }[];
 }
 export const config: {
   catalog: Component[];

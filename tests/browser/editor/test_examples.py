@@ -36,7 +36,8 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ["交流電源の直列RLC回路", "昇圧コンバータ", "三相電圧形インバータ", "LLC共振コンバータ", "サイリスタによるAC-DC変換",
          "ステッピングモーターの制御", "96セルバッテリーパック"])
     expect(dialog.locator(".threePhase-examples strong")).to_have_text(
-        ["PMSMの回転数制御", "BLDC 速度制御", "誘導電動機の回転数制御", "三相マトリックスコンバータ", "IEEE 39 母線システム"])
+        ["PMSMの回転数制御", "BLDC 速度制御", "誘導電動機の回転数制御",
+         "三相マトリックスコンバータ", "IEEE 39 母線システム", "電車の走行制御"])
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却", "ヒートシンク"])
     expect(dialog.locator(".rotational-examples strong")).to_have_text(
         ["回転軸のねじり振動", "コラム式電動パワーステアリング（EPS）", "トルクコンバータ", "トルセンフルタイム四輪駆動"])
@@ -48,7 +49,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(dialog.locator(".multibody-examples strong")).to_have_text(
         ["直方体の落下と衝突", "二重振子", "四節リンク", "マルチコプターの制御", "戦闘機の飛行制御",
          "四輪ハイブリッド車 スキッドパッド", "四輪ハイブリッド車　ニュルブルクリンク", "回転型倒立振子", "人型ロボットの歩行",
-         "ピック&プレース"])
+         "ピック&プレース", "鉄球クレーン", "エレベーター"])
     expect(dialog.locator(".example-nav, [data-slide]")).to_have_count(0)
     for name, title, count in [
         ("rlc", "交流電源の直列RLC回路", 5), ("boost", "昇圧コンバータ", 8),
@@ -62,6 +63,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("induction_motor_speed_control", "誘導電動機の回転数制御", 10),
         ("three_phase_matrix_converter", "三相マトリックスコンバータ", 36),
         ("ieee_39_bus", "IEEE 39 母線システム", 75),
+        ("train", "電車の走行制御", None),
         ("cooling", "物体の冷却", 4), ("heatsink", "ヒートシンク", 8),
         ("mass_spring", "質量とバネの振動", 5), ("torsional_spring", "回転軸のねじり振動", 5),
         ("eps", "コラム式電動パワーステアリング（EPS）", 31),
@@ -72,7 +74,8 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("fighter", "戦闘機の飛行制御", None), ("hybrid_car", "四輪ハイブリッド車 スキッドパッド", None),
         ("nurburgring", "四輪ハイブリッド車　ニュルブルクリンク", None),
         ("rotary_inverted_pendulum", "回転型倒立振子", None), ("humanoid_walking", "人型ロボットの歩行", None),
-        ("pick_and_place", "ピック&プレース", None),
+        ("pick_and_place", "ピック&プレース", None), ("flexible_beam", "鉄球クレーン", None),
+        ("elevator", "エレベーター", None),
         ("hydraulic_lift", "油圧リフト", 18), ("hydraulic_brake", "油圧ブレーキ", 12),
         ("excavator", "油圧ショベルによる掘削", None),
         ("liquid_warming", "温水によるタンクの加熱", 4), ("centrifugal_governor", "遠心力ガバナー", None),
@@ -104,13 +107,13 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(page.locator("#examples strong")).to_have_text([
         "AC Series RLC Circuit", "Boost Converter", "Three-Phase Voltage Source Inverter", "LLC Resonant Converter",
         "Thyristor AC-DC Converter", "Stepper Motor Control", "96-Cell Battery Pack",
-        "PMSM Speed Control", "BLDC Speed Control", "Induction Motor Speed Control", "Three-Phase Matrix Converter",
-        "IEEE 39-Bus System", "Cooling an Object", "Heat Sink",
+        "PMSM Speed Control", "BLDC Speed Control", "Induction Motor Speed Control",
+        "Three-Phase Matrix Converter", "IEEE 39-Bus System", "Train Running Control", "Cooling an Object", "Heat Sink",
         "Mass–Spring Oscillator", "Torsional Oscillator", "Column-Type Electric Power Steering (EPS)", "Torque Converter",
         "Torsen Full-Time Four-Wheel Drive",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control", "Fighter Flight Control",
         "Four-Wheel Hybrid Car on a Skidpad", "Four-Wheel Hybrid Car – Nürburgring",
-        "Rotary Inverted Pendulum", "Humanoid Walking", "Pick and Place",
+        "Rotary Inverted Pendulum", "Humanoid Walking", "Pick and Place", "Wrecking ball", "elevator",
         "Hydraulic Lift", "Hydraulic Brake", "Excavator Digging",
         "Warming a Tank with Hot Water",
         "Centrifugal governor", "Boiling Water into Steam", "Ground Source Heat Pump", "Thermal Power Generation",
@@ -130,7 +133,7 @@ def test_example_tabs_select_one_domain_with_keyboard(page, width):
     dialog = page.locator("#dialog")
     dialog.get_by_role("tab", name="電気").focus()
     for key, name, count in [
-        ("ArrowRight", "三相交流", 5),
+        ("ArrowRight", "三相交流", 6),
         ("End", "気体", 1),
         ("ArrowLeft", "二相流体", 3),
         ("ArrowLeft", "熱液体", 2),
@@ -152,7 +155,7 @@ def test_example_tabs_select_one_domain_with_keyboard(page, width):
 @pytest.mark.parametrize("width", [1600, 1280, 1024])
 def test_example_grid_wraps_after_every_fifth_card(page, width):
     page.set_viewport_size({"width": width, "height": 800})
-    # With 12 cards the third row must start in the same column as the first two.
+    # With 13 cards the third row must start in the same column as the first two.
     page.evaluate("""async () => {
         const {config} = await import('/static/build/model.js');
         for (const example of Object.values(config.examples)) {
@@ -162,7 +165,7 @@ def test_example_grid_wraps_after_every_fifth_card(page, width):
     page.click("[data-action=examples]")
     expect(page.get_by_role("tab", name="三相交流")).to_have_count(0)
     cards = page.locator("#examples .example-card:visible")
-    expect(cards).to_have_count(12)
+    expect(cards).to_have_count(13)
     boxes = [card.bounding_box() for card in cards.all()]
     for i, box in enumerate(boxes):
         row, column = divmod(i, 5)
@@ -199,7 +202,7 @@ def test_example_grid_scrolls_vertically_below_the_tabs(page, width):
     page.get_by_role("tab", name="マルチボディ").click()
     expect(cards.first).to_have_attribute("data-example", "box_drop")
     expect(cards.first).to_be_in_viewport(ratio=0.99)
-    expect(cards).to_have_count(10)
+    expect(cards).to_have_count(12)
     page.click("#cancel-x")
     expect(page.locator("#dialog")).to_be_hidden()
     expect(page.locator("#canvas .block")).to_have_count(0)
@@ -219,6 +222,10 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(titles).to_have_text(["四輪ハイブリッド車　ニュルブルクリンク"])
     search.fill("ピック&プレース")
     expect(titles).to_have_text(["ピック&プレース"])
+    search.fill("鉄球クレーン")
+    expect(titles).to_have_text(["鉄球クレーン"])
+    search.fill("エレベーター")
+    expect(titles).to_have_text(["エレベーター"])
     search.fill("振動")
     expect(dialog.get_by_role("tablist")).to_be_hidden()
     expect(headings).to_have_text(["並進運動", "回転運動"])
@@ -238,6 +245,10 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(headings).to_have_text(["Thermal", "Two-Phase Fluid"])
     expect(titles).to_have_text(["Heat Sink", "Ground Source Heat Pump"])
     expect(dialog.get_by_role("status")).to_be_hidden()
+    search.fill("wrecking")
+    expect(titles).to_have_text(["Wrecking ball"])
+    search.fill("elevator")
+    expect(titles).to_have_text(["elevator"])
     search.fill("mass-spring")
     expect(titles).to_have_text(["Mass–Spring Oscillator"])
     search.fill("speed control")
@@ -257,7 +268,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     expect(dialog.get_by_role("status")).to_have_text("No matching examples.")
     search.clear()
     expect(dialog.get_by_role("tab", selected=True)).to_have_accessible_name("MultiBody")
-    expect(titles).to_have_count(10)
+    expect(titles).to_have_count(12)
     expect(titles.first).to_have_text("Box Drop and Impact")
     search.fill("cool")
     expect(headings).to_have_text(["Thermal"])
@@ -671,6 +682,44 @@ def test_box_drop_example_inserts_the_fixed_floor_and_contact(page):
     expect(page.locator("[data-param=c]")).to_have_value("60")
 
 
+def test_wrecking_ball_example_preserves_rope_and_slew_drive(page, server):
+    choose_example(page, "flexible_beam")
+    expect(page.locator("[data-setting=simulation_mode]")).to_have_value("cpp")
+    expect(page.locator("[data-setting=end_time]")).to_have_value("6")
+    page.locator("#drawing .block-name", has_text="Rope").click()
+    expect(page.locator("[data-param=tensionOnly]")).to_have_value("1")
+    _, sample = save_and_check_controller_example(page, server, "flexible_beam")
+    assert {b["name"] for b in sample["blocks"] if b["type"] == "ContactForce"} == {
+        "BallWall", "BallFloor", "WallFloor"}
+
+
+def test_elevator_example_preserves_hoist_and_rope(page, server):
+    choose_example(page, "elevator")
+    expect(page.locator("#drawing .block-name", has_text="Deflector")).to_have_count(1)
+    page.locator("#drawing .block-name", has_text="Cable").click()
+    expect(page.locator("[data-param=tensionOnly]")).to_have_value("1")
+    expect(page.locator("[data-param=radius]")).to_have_value("0.02")
+    expect(page.locator("[data-param=elements]")).to_have_value("30")
+    expect(page.locator("[data-param=massPerLength]")).to_have_value("1")
+    page.click("#edit-beam-shape")
+    bends = page.locator("#beam-grid input[data-axis=Y]")
+    expect(bends).to_have_count(30)
+    angles = bends.evaluate_all("inputs => inputs.map(input => input.valueAsNumber)")
+    assert sum(angles) == pytest.approx(180.)
+    assert 120 < sum(angles[:20]) < 130
+    page.click("#beam-strains")
+    axial = page.locator("#beam-grid input[data-axis=Z]")
+    expect(axial).to_have_count(30)
+    assert all(0 < value < .01 for value in axial.evaluate_all("cells => cells.map(c => c.valueAsNumber)"))
+    page.click("#beam-shape-apply")
+    save_and_check_controller_example(page, server, "elevator")
+    page.goto(server[3] + "?path=elevator")
+    expect(page.locator("#body-list .part-name", has_text="柔軟梁")).to_have_count(1)
+    expect(page.locator('#body-list .part-name[title="Cable"]')).to_contain_text("柔軟梁")
+    for name in ("Pulley", "Deflector"):
+        expect(page.locator(f'#body-list .part-name[title="{name}"]')).to_contain_text("円筒")
+
+
 def test_double_pendulum_example_loads_two_damped_joints(page):
     choose_example(page, "double_pendulum")
     expect(page.locator(
@@ -701,6 +750,7 @@ def test_four_bar_example_loads_closed_linkage(page):
 
 
 @pytest.mark.parametrize("name, directory, filename, count", [
+    ("train", "Train_3D_model/Exports", "Tracks.fbx", 6),
     ("multicopter", "Quadcopter_3D_model/Exports", "Prop_FR_CCW.fbx", 5),
     ("fighter", "Fighter_3D_model/Exports", "01_Fuselage.fbx", 40),
     ("hybrid_car", "Car_3D_model/Exports", "01_Body.fbx", 90),
@@ -735,6 +785,9 @@ def test_example_keeps_local_meshes_and_loads_the_bundled_set(page, server, name
     if name == "nurburgring":
         # A material collision must move the OBJ and its MTL together.
         assets = [*exports.glob("*.glb"), exports / "Nordschleife.obj", exports / "Nordschleife.mtl"]
+    elif name == "train":
+        files = ("A_Car.glb", "B_Car.glb", "A_Bogie_1.fbx", "A_Wheelset_1.fbx", "Tracks.fbx", "Rails.obj")
+        assets = [exports / file for file in files]
     else:
         assets = list(exports.glob("*.fbx"))
     assert set(paths.values()) == {f"./{directory}_2/{f.name}" for f in assets if f.suffix != ".mtl"}

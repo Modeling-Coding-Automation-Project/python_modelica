@@ -12,7 +12,9 @@ import pytest
 
 from src.python_modelica.simulations import contact
 from src.python_modelica.simulations.cpp import MatrixProgram
+from src.python_modelica.simulations.multibody import MultibodySystem
 from tests.simulations.test_contact import mechanism, pair
+from tests.simulations.test_multibody import part
 
 
 @pytest.fixture(scope="module")
@@ -75,6 +77,40 @@ def test_supports_moving_frames_in_both_orders(module, monkeypatch, shape, floor
     assert expected[1]["ContactForce1_fn"] > 0
     monkeypatch.setattr(contact, "contact_points", Mock(side_effect=AssertionError("unexpected fallback")))
     check(evaluate(system, cpp), expected)
+
+
+@pytest.mark.parametrize("x,y,reverse", [
+    (0., .205, False), (.15, .16, True), (-.145, .22, False),  # side, cap and rim
+    (.03, .18, True), (.104, .13, False), (0., 2.1, True),  # inside the cylinder, or entirely clear
+])
+def test_beam_nodes_against_a_moving_cylinder(module, monkeypatch, x, y, reverse):
+    # The beam follows Z. The cylinder's axis is X and its center is (x, y, .5).
+    a, b = (2, 1) if reverse else (1, 2)
+    system = MultibodySystem([
+        part("FlexibleBeam", 1, length=1., elements=10, radius=.05),
+        part("Body", 2, shape=1, lengthX=.4, lengthY=.4, lengthZ=.25,
+             initial=dict(x=x-.125, y=y-.2, z=.7, qw=math.cos(math.pi/4), qy=math.sin(math.pi/4))),
+        part("ContactForce", b, parent=a, mu=.3, v_small=.05),
+    ], 0.)
+    state = system.state
+    state.y[state.split:] = np.random.default_rng(7).normal(size=system.n)
+    expected_points, points = [], []
+    expected = evaluate(system, on_force=lambda *point: expected_points.append(point))
+    if y > 1:
+        assert expected[1]["ContactForce_gap"] == pytest.approx(1.85)
+    else:
+        assert expected[1]["ContactForce_fn"] > 0
+    cpp = SimpleNamespace(**vars(module))
+    system.bind_cpp(cpp)
+    monkeypatch.setattr(contact, "_evaluate_contacts", Mock(side_effect=AssertionError("unexpected fallback")))
+    check(evaluate(system, cpp, on_force=lambda *point: points.append(point)), expected)
+    for (name, *actual), (key, *reference) in zip(points, expected_points, strict=True):
+        assert name == key
+        assert_allclose(actual, reference, atol=1e-10, rtol=1e-12)
+    # A single pass can also supply both the force and the signed gap.
+    rhs, output = np.linspace(-3., 2., system.n), {}
+    contact.evaluate_contacts(system.contacts, system.motions(state.y), state.y[state.split:], rhs, output, cpp=cpp)
+    check((rhs, output), expected)
 
 
 def test_one_call_for_many_blocks_and_pairs_preserves_moments(module):
@@ -198,3 +234,67 @@ def test_native_triangle_search_matches_normal_mode(module, tmp_path, monkeypatc
     system.bind_cpp(cpp)
     check(evaluate(system, cpp), expected)
     check(evaluate(system, cpp, on_force=Mock()), expected)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("height,count", [(-.1, 2), (.2, 0), (-.95, 0)])
+def test_batched_sphere_on_moving_road(module, tmp_path, monkeypatch, reverse, height, count):
+    from src.python_modelica.simulations import mesh_contact
+    from tests.simulations.test_surface_contact import surface_model
+
+    # A V-shaped road has two distinct support normals. The seam between
+    # them and the diagonals within each side must not add extra springs.
+    trough = ("v -2 1 2\nv 0 0 2\nv 2 1 2\nv -2 1 -2\nv 0 0 -2\nv 2 1 -2\n"
+              "f 1 2 5\nf 1 4 5\nf 2 3 6\nf 2 5 6\n")
+    system = surface_model(tmp_path, obj=trough, reverse=reverse,
+                           initial=dict(x=-.5, y=-.5, z=height, wz=1.3, vx=.2),
+                           ground=dict(qw=math.cos(.04), qy=math.sin(.04), wz=.5, vy=-.4))
+    reference, actual = [], []
+    expected = evaluate(system, on_force=lambda *row: reference.append(row))
+    assert len(reference) == count
+    cpp = SimpleNamespace(**vars(module))
+    system.bind_cpp(cpp)
+    monkeypatch.setattr(mesh_contact, "_patch", Mock(side_effect=AssertionError("Python patch")))
+    # A block mixing unsupported shapes can also call the native patch separately.
+    check(evaluate(system, SimpleNamespace(**dict(vars(cpp), contact_batch=None))), expected)
+    monkeypatch.setattr(contact, "_evaluate_contacts", Mock(side_effect=AssertionError("Python contact")))
+    check(evaluate(system, cpp, on_force=lambda *row: actual.append(row)), expected)
+    for (name, *pair_a), (key, *pair_b) in zip(actual, reference, strict=True):
+        assert name == key
+        assert_allclose(pair_a, pair_b, atol=1e-10, rtol=1e-12)
+
+
+@pytest.mark.parametrize("radius,half,lateral,gap,force", [
+    (.43, .0465, 0., -.012, (0., 0., 120.)),       # tread
+    (.477, .011, .05625, .014, (0., 0., 0.)),      # flange clear of the rail
+    (.477, .011, .04125, -.001, (0., 10., 0.)),    # flange on either side
+    (.477, .011, -.04125, -.001, (0., -10., 0.)),
+])
+def test_disk_on_closed_rail_mesh(module, tmp_path, monkeypatch, radius, half, lateral, gap, force):
+    from scipy.spatial.transform import Rotation
+    from tests.simulations.test_surface_contact import surface_model
+
+    # The top diagonal passes through x=y=0. A spinning disk crossing it
+    # should have one support, with no change of load or normal.
+    rail = ("v -2 0 0.03125\nv 2 0 0.03125\nv 2 0 -0.03125\nv -2 0 -0.03125\n"
+            "v -2 -0.15 0.03125\nv 2 -0.15 0.03125\nv 2 -0.15 -0.03125\nv -2 -0.15 -0.03125\n"
+            "f 1 2 3 4\nf 5 8 7 6\nf 1 5 6 2\nf 2 6 7 3\nf 3 7 8 4\nf 4 8 5 1\n")
+    for x, spin in [(-.3, 0.), (0., .08), (.3, 1.23)]:
+        rotation = Rotation.from_euler("zx", [spin, math.pi/2])
+        qx, qy, qz, qw = rotation.as_quat()
+        px, py, pz = [x, lateral, .418] - rotation.apply([radius, radius, half])
+        system = surface_model(tmp_path, obj=rail, mode=2, shape=1, size=(2*radius, 2*radius, 2*half),
+                               initial=dict(x=px, y=py, z=pz, qw=qw, qx=qx, qy=qy, qz=qz))
+        points = []
+        expected = evaluate(system, on_force=lambda _, p, f: points.append(p))
+        assert len(points) == int(gap < 0.)
+        if lateral == 0.:
+            assert_allclose(points[0], [x, 0., gap/2], atol=1e-10)
+        row = expected[1]
+        assert_allclose([row["ContactForce1_" + k] for k in ("gap", "fx", "fy", "fz")],
+                        [gap, *force], atol=1e-10)
+        cpp = SimpleNamespace(**vars(module))
+        system.bind_cpp(cpp)
+        with monkeypatch.context() as patch:
+            patch.setattr(contact, "_evaluate_contacts", Mock(side_effect=AssertionError("Python contact")))
+            check(evaluate(system, cpp), expected)

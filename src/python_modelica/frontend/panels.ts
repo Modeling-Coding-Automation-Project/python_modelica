@@ -1,4 +1,5 @@
 import { quaternionKeys } from './attitude-math.js';
+import { resampleBeamRows } from './beam-shape.js';
 import { Canvas, coordinates } from './canvas.js';
 import { activeConnections, connectedTerminals } from './connectivity.js';
 import { activeEngineParameter, engineChoices, engineFields, validateEngine } from './engine-fields.js';
@@ -489,6 +490,32 @@ function multibodyFields(b: Block) {
     if (body) return section('editor.mb.fixedBody', `<strong>${escape(body.qualifiedName)}</strong>` + note('fixedBodyHint'));
     return section('editor.mb.fixedFrame', note('fixedHint'));
   }
+  function selector(key: 'shape' | 'contactShape' | 'tensionOnly', labels: string[]) {
+    return `<label>${parameterLabel(b.type, key)}
+      <span class="input solver"><select data-param="${key}">
+        ${labels.map((label, i) => `<option value="${i}" data-i18n="${label}">${t(label)}</option>`).join('')}
+      </select>${icon('down')}</span>
+    </label>`;
+  }
+  function colorFields(imported = false) {
+    return `<label class="body-color">${caption(imported ? 'editor.mb.meshColor' : 'editor.mb.color')}
+      <input type="color" id="body-color" value="${hexColor(p)}"></label>
+      ${vector('', '', channels, ['R', 'G', 'B'])}`;
+  }
+  if (b.type === 'FlexibleBeam') {
+    const custom = Array.isArray(b.parameters.initialRotations) && b.parameters.initialRotations.length;
+    const strains = Array.isArray(b.parameters.initialStrains) && b.parameters.initialStrains.length;
+    const shape = `<button class="secondary" id="edit-beam-shape" data-action="edit-beam-shape"
+      aria-haspopup="dialog" aria-controls="dialog">${icon('box')}${caption('editor.beamShape.edit')}</button>`;
+    return section('editor.mb.beamGeometry', ['length', 'elements', 'radius', 'massPerLength'].map(scalar).join('')
+      + note('beamHint'))
+      + section('editor.mb.beamInitial', shape + (custom ? note(strains ? 'beamStrainHint' : 'beamCustomHint')
+        : scalar('initialStraightA') + scalar('initialStraightB') + note('beamInitialHint')))
+      + section('editor.mb.beamElasticity', selector('tensionOnly', ['editor.mb.beamSolid', 'editor.mb.beamCable'])
+        + ['EA', 'GA1', 'GA2', 'EI1', 'EI2', 'GJ', 'damping'].map(scalar).join('') + note('beamCableHint'))
+      + section('editor.mb.beamRest', ['kappa1', 'kappa2', 'kappa3'].map(scalar).join(''))
+      + section('editor.mb.appearance', colorFields());
+  }
   if (b.type === 'ContactForce') {
     return section('editor.mb.contactLaw', entry.parameters.map(param => scalar(param.name)).join('')
       + note('frictionHint') + note('contactHint'));
@@ -537,13 +564,6 @@ function multibodyFields(b: Block) {
   }
   const inertia = ['I_11', 'I_22', 'I_33', 'I_21', 'I_31', 'I_32'];
   const shape = bodyShapes[p.shape];
-  function shapeSelector(key: 'shape' | 'contactShape', labels: string[]) {
-    return `<label>${parameterLabel(b.type, key)}
-      <span class="input solver"><select data-param="${key}">
-        ${labels.map((label, i) => `<option value="${i}" data-i18n="${label}">${t(label)}</option>`).join('')}
-      </select>${icon('down')}</span>
-    </label>`;
-  }
   const mesh = shape.imported ? `
     <label><span class="mesh-caption">${caption('editor.mb.meshPath')}
       <small aria-hidden="true">${escape(b.mesh?.split(/[\\/]/).at(-1) ?? '')}</small></span>
@@ -553,15 +573,13 @@ function multibodyFields(b: Block) {
     ${note('meshHint')}
     ${!model.path ? note('meshSaveHint') : ''}` : '';
   return section('editor.mb.appearance', `
-    ${shapeSelector('shape', bodyShapes.map(({ label }) => label))}
+    ${selector('shape', bodyShapes.map(({ label }) => label))}
     ${mesh}
     ${!shape.imported || (model.path && b.mesh) ? vector(shape.size, 'm', dimensions) : ''}
     ${shape.hint ? `<p class="initial-note">${caption(shape.hint)}</p>` : ''}
-    ${shape.imported ? shapeSelector('contactShape', contactShapes)
+    ${shape.imported ? selector('contactShape', contactShapes)
       + `<p class="initial-note">${caption(contactShapes[p.contactShape ?? 0] + 'Hint')}</p>` : note('bodyContactHint')}
-    <label class="body-color">${caption(shape.imported ? 'editor.mb.meshColor' : 'editor.mb.color')}
-      <input type="color" id="body-color" value="${hexColor(p)}"></label>
-    ${vector('', '', channels, ['R', 'G', 'B'])}`)
+    ${colorFields(shape.imported)}`)
     + section('editor.mb.massProperties', quantity('param', 'm', parameterLabel(b.type, 'm') + ' (m)', p.m, 'kg')
       + vector('editor.mb.center', 'm', center)
       + note(shape.imported ? 'meshCenterHint' : 'centerHint')
@@ -1308,8 +1326,14 @@ function edited(block: Block, input: HTMLInputElement): Block {
   if (rule === 'positiveInteger' && (!Number.isSafeInteger(value) || value <= 0)) {
     throw new InputError('editor.invalid.positiveInteger');
   }
+  if (rule === 'nonnegativeInteger' && (!Number.isSafeInteger(value) || value < 0)) {
+    throw new InputError('editor.invalid.nonnegativeInteger');
+  }
   if (rule === 'lineSections' && (!Number.isInteger(value) || value < 1 || value > 32)) {
     throw new InputError('editor.invalid.lineSections');
+  }
+  if (rule === 'beamElements' && (!Number.isInteger(value) || value < 1 || value > 64)) {
+    throw new InputError('editor.invalid.beamElements');
   }
   if (rule === 'epsilon' && (value < 0 || value > 1)) throw new InputError('editor.invalid.epsilon');
   if (rule === 'duty' && (value < 0 || value > 1)) throw new InputError('editor.invalid.duty');
@@ -1327,6 +1351,22 @@ function edited(block: Block, input: HTMLInputElement): Block {
   }
   if (rule === 'delaySteps' && (!Number.isSafeInteger(value) || value < 0)) throw new InputError('editor.invalid.delaySteps');
   const parameters = { ...block.parameters, [param!]: value };
+  if (block.type === 'FlexibleBeam') {
+    const { kappa1, kappa2, kappa3, length, elements, initialStraightA = 0, initialStraightB = 0 } = scalarParameters(parameters);
+    const rotations = parameters.initialRotations as number[][] | undefined;
+    if (rotations?.length) {
+      if (param === 'elements') {
+        parameters.initialRotations = resampleBeamRows(rotations, elements, 'rotation');
+        const strains = parameters.initialStrains as number[][] | undefined;
+        if (strains?.length) parameters.initialStrains = resampleBeamRows(strains, elements, 'strain');
+      }
+    } else if (initialStraightA + initialStraightB >= elements) {
+      throw new InputError('editor.invalid.beamStraightCount');
+    }
+    if (Math.hypot(kappa1, kappa2, kappa3) * (length / elements) >= Math.PI) {
+      throw new InputError('editor.invalid.beamCurvature');
+    }
+  }
   if (isTire(block.type) && ((param === 'slipMin' && value >= 0) || (param === 'slipMax' && value <= 0))) {
     throw new InputError('editor.invalid.tireSlipRange');
   }

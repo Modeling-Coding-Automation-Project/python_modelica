@@ -38,9 +38,9 @@ class CoupledMotion:
         table, self.system.gas_inputs = simulator._spatial_inputs(time, state, len(self.names))
         return table
 
-    def loads(self, simulator):
-        commands = {key: getattr(simulator, key) for key in simulator._loads}
-        return self.system.loads(commands)
+    @staticmethod
+    def _commands(simulator):
+        return {key: getattr(simulator, key) for key in simulator._loads}
 
     def _assemble(self, simulator, time, state, motion):
         table = self._table(simulator, time, state)
@@ -48,13 +48,13 @@ class CoupledMotion:
         motion[self.system.state.split:][self.u] = table[:, 1]
         return table[:, 2], table[:, 3:]
 
-    def _solve(self, motion, loads, dt, effort, response, *, measure=False):
+    def _solve(self, dynamics, dt, effort, response, *, measure=False):
         # SymPy eliminates the 1D network in terms of a free port variable L.
         # In SI units F = effort + response @ L and a_1D = F - L.
         # With B mapping speeds to joint rates, impose B a_3D = a_1D
         # and apply B.T F to the bodies. The unit inertia cancels exactly.
         system, B = self.system, self.mapping
-        mass, rhs, jac, target = system.dynamics(motion, loads, dt)
+        mass, rhs, jac, target = dynamics
         if not self.names:
             # Pure gas-to-body coupling introduces no 1D transfer unknowns.
             solution = system._solve(mass, rhs, jac, target, reactions=True)
@@ -82,7 +82,7 @@ class CoupledMotion:
             self.reactions = solution[system.n + len(effort):]
         return solution[:system.n], solution[system.n:system.n + len(effort)]
 
-    def sample(self, simulator, *, at=None):
+    def sample(self, simulator, *, at=None, previous=None):
         time = simulator.time if at is None else at
         dt = time - simulator.time
         motion = self.system.state.y
@@ -91,20 +91,22 @@ class CoupledMotion:
             self.return_motion(simulator, time)
         state = [getattr(simulator, key) for key in simulator.state_names]
         speeds = motion[self.system.state.split:]
-        previous = speeds[self.u]
+        old_speeds = speeds[self.u]
         terms = self._assemble(simulator, time, state, motion)
-        self.projected = bool(self.system.cuts) and not np.allclose(previous, speeds[self.u],
+        self.projected = bool(self.system.cuts) and not np.allclose(old_speeds, speeds[self.u],
                                                                    rtol=1e-12, atol=1e-13)
         if self.projected:
             self.system._project(motion)
             self.system._observe_cuts(motion, 0.)
+        sample = self.system.sample_dynamics(self._commands(simulator), dt, previous)
         self.acceleration, simulator._transfer = self._solve(
-            motion, self.loads(simulator), dt, *terms, measure=bool(self.system.sensors))
+            sample.equations, dt, *terms, measure=bool(self.system.sensors))
+        return sample
 
     def step(self, simulator, end, samples=None):
         system = self.system
         time = simulator.time
-        loads = self.loads(simulator)
+        loads = system.loads(self._commands(simulator))
         method = simulator._motion_method
         integrate = method if callable(method) else INTEGRATORS[method]
         scalar = np.array([getattr(simulator, key) for key in simulator.state_names], dtype=float)
@@ -125,7 +127,8 @@ class CoupledMotion:
             motion[self.keep] = stage[n:]
             scalar[indices] = stage[:n]
             terms = self._assemble(simulator, t, scalar, motion)
-            acceleration, simulator._transfer = self._solve(motion, loads, t - time, *terms)
+            dynamics = system.dynamics(motion, loads, t - time)
+            acceleration, simulator._transfer = self._solve(dynamics, t - time, *terms)
             dy = system.state.derivative(motion, motion[system.state.split:])
             dy[system.state.split:] = acceleration
             rates = evaluate(t, scalar, levels) if n else ()
@@ -252,8 +255,7 @@ class SampledMotion(CoupledMotion):
         self.prescribe(motion, time - simulator.time)
         return (drive,)
 
-    def _solve(self, motion, loads, dt, drive=None, *, measure=False):
-        dynamics = self.system.dynamics(motion, loads, dt)
+    def _solve(self, dynamics, dt, drive=None, *, measure=False):
         if self.predict_reaction and drive is not None:
             # Only accepted samples have a drive vector. RK stages use the
             # interval's mean efforts and must not replace the held equations.
@@ -263,8 +265,8 @@ class SampledMotion(CoupledMotion):
     def _apply_drives(self, dynamics, dt, drive, *, measure=False):
         system = self.system
         mass, rhs, jac, target = dynamics
-        if self.predict_reaction and drive is not None:
-            rhs = rhs.copy()  # Each estimate starts from the same external forces.
+        if drive is not None:
+            rhs = rhs.copy()  # The accepted spatial equations may serve multiple drive estimates.
         applied = np.zeros(len(self.names)) if drive is None else drive.copy()
         for i, line in self.drives.items():
             if i not in self.velocity:
@@ -298,13 +300,13 @@ class SampledMotion(CoupledMotion):
             self.prescribe(motion, dt)
         split = self.system.state.split
         rates = self.system.state.derivative(motion, motion[split:])
-        rates[split:], _ = self._solve(motion, loads, dt)
+        rates[split:], _ = self._solve(self.system.dynamics(motion, loads, dt), dt)
         return rates
 
     def step(self, simulator, end, samples=None):
         dt = end - simulator.time
         if self.separate:
-            loads = {key: getattr(simulator, key) for key in simulator._loads}
+            loads = self._commands(simulator)
             method = simulator._motion_method if samples is None else samples.spatial(simulator._motion_method)
             self.system.step(dt, method, loads, boundary=self)
         else:

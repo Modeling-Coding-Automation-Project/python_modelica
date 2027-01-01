@@ -32,7 +32,7 @@ def test_multibody_categories_and_shape_properties(page, server):
         ["駆動源 Sources", "ジョイント Joints", "固定変換 Transforms", "ボディ Body", "接触力 Contact Forces", "センサ Sensors"])
     expect(root.locator(".tile")).to_have_text([
         "力源", "トルク源", "プロペラ力", "ジェット推力", "吸気抵抗", "固定翼力", "並進ジョイント", "回転ジョイント", "円筒ジョイント", "ユニバーサルジョイント",
-        "平面ジョイント", "球面ジョイント", "固定並進", "固定回転", "ボディ", "固定", "接触力", "3Dタイヤ（マジックフォーミュラ）", "マルチボディセンサ",
+        "平面ジョイント", "球面ジョイント", "固定並進", "固定回転", "ボディ", "柔軟梁", "固定", "接触力", "3Dタイヤ（マジックフォーミュラ）", "マルチボディセンサ",
     ])
     expect(page.locator("#mechanism-link")).to_have_attribute("href", server[3])
     gravity = page.locator("[data-setting=gravity]")
@@ -79,7 +79,7 @@ def test_multibody_categories_and_shape_properties(page, server):
     expect(root.locator(".tile")).to_have_text([
         "World Force", "World Torque", "Propeller Force", "Jet Force", "Intake Drag", "Fixed Wing Force", "Prismatic Joint", "Revolute Joint", "Cylindrical Joint",
         "Universal Joint", "Planar Joint", "Spherical Joint", "Fixed Translation", "Fixed Rotation",
-        "Body", "Fixed", "Contact Force", "3D Tire (Magic Formula)", "MultiBody Sensor",
+        "Body", "Flexible Beam", "Fixed", "Contact Force", "3D Tire (Magic Formula)", "MultiBody Sensor",
     ])
     expect(page.locator("[data-param=shape] option:checked")).to_have_text("Cylinder")
     page.keyboard.press("Control+s")
@@ -98,6 +98,73 @@ def test_multibody_categories_and_shape_properties(page, server):
     assert p["shape"] == 1 and p["I_32"] == -0.01
     assert [p["r_CM_" + axis] for axis in "xyz"] == [2, 0.4, 3]
     assert [p[key] for key in ("red", "green", "blue")] == [255, 136, 170]
+
+
+def test_flexible_beam_properties_and_waveforms(page, place, server):
+    page.fill("[data-setting=end_time]", "0.005")
+    fixed = place("Fixed", 160, 240)
+    page.fill("#search", "ケーブル")
+    expect(page.locator("#multibody-blocks .tile")).to_have_text(["柔軟梁"])
+    beam = place("FlexibleBeam", 385, 240)
+    expect(beam.locator('[data-domain="multibody"][data-pin]')).to_have_count(2)
+    expect(page.locator("[data-initial], [data-write]")).to_have_count(0)
+    expect(page.locator("[data-param=EI1] + span")).to_have_text("N·m²")
+    expect(page.locator("[data-param=massPerLength] + span")).to_have_text("kg/m")
+    elements = page.locator("[data-param=elements]")
+    elements.fill("2.5")
+    elements.press("Enter")
+    expect(elements).to_have_attribute("data-error", "editor.invalid.beamElements")
+    elements.fill("2")
+    curvature = page.locator("[data-param=kappa1]")
+    curvature.fill("7")
+    curvature.press("Enter")
+    expect(curvature).to_have_attribute("data-error", "editor.invalid.beamCurvature")
+    curvature.fill("1.5")
+    straight_a = page.locator("[data-param=initialStraightA]")
+    straight_b = page.locator("[data-param=initialStraightB]")
+    expect(straight_a).to_have_value("0")
+    straight_a.fill("0.5")
+    straight_a.press("Enter")
+    expect(straight_a).to_have_attribute("data-error", "editor.invalid.nonnegativeInteger")
+    straight_a.fill("1")
+    straight_b.fill("1")
+    straight_b.press("Enter")
+    expect(straight_b).to_have_attribute("data-error", "editor.invalid.beamStraightCount")
+    straight_b.fill("0")
+    page.select_option("[data-param=tensionOnly]", "1")
+    page.fill("#body-color", "#337755")
+    expect(page.locator("[data-param=green]")).to_have_value("119")
+    page.check("[data-read=arcLength]")
+    page.check("[data-read=energy]")
+    switch_language(page, "en")
+    expect(page.locator("[data-param=tensionOnly] option:checked")).to_have_text("Tension only")
+    expect(page.locator(".controller-io")).to_contain_text("Elastic energy")
+    switch_language(page, "ja")
+    fixed.locator("[data-pin=frame_b]").drag_to(beam.locator("[data-pin=frame_a]"))
+    page.click("#run")
+    page.fill("#dirname", "flexible-beam")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
+    expect(page.locator("#mechanism-link")).to_have_attribute("href", server[3] + "?path=flexible-beam")
+    diagram = json.loads((server[0] / "flexible-beam/diagram.json").read_bytes())
+    assert len(diagram["connections"]) == 1
+    block = diagram["blocks"][1]
+    assert block["controller"] == {"read": ["arcLength", "energy"]}
+    params = block["parameters"]
+    assert [params[k] for k in ("elements", "kappa1", "tensionOnly", "green")] == [2, 1.5, 1, 119]
+    assert params["initialStraightA"] == 1 and params["initialStraightB"] == 0
+    with page.context.expect_page() as opened:
+        page.click("#viewer-link")
+    viewer = opened.value
+    group = viewer.locator('#list [data-block="FlexibleBeam1"]')
+    expect(group.locator(".signal")).to_have_count(8)
+    expect(viewer.locator('#list [data-block^="FlexibleBeam1.node"]')).to_have_count(3)
+    expect(viewer.locator('input[value="FlexibleBeam1.node1_z"]')).to_have_count(1)
+    for key, label in [("arcLength", "中心線の長さ [m]"), ("energy", "弾性エネルギー [J]"),
+                       ("fz", "端子 A に作用する力 Z [N]"), ("tx", "端子 A に作用するトルク X [N·m]")]:
+        row = group.locator(f'.signal:has(input[value="FlexibleBeam1_{key}"])')
+        expect(row.locator("small")).to_have_text(label)
+    viewer.close()
 
 
 def test_propeller_force_ports_properties_and_waveforms(page, place, server):

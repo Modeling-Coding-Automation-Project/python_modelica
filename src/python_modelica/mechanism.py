@@ -36,13 +36,13 @@ _VELOCITY = ("vx", "vy", "vz")
 _CHUNK_BYTES = 512 * 1024
 
 
-def _proxies(spatial, bodies, poses):
+def _proxies(spatial, bodies, poses, beams):
     """Reference each contacting body once, and locate fixed planes in world space."""
     nodes = {node for part in spatial if part["type"] == "ContactForce"
              for node in part["pins"].values()}
     if not nodes:
         return []
-    shapes = contact_shapes(spatial)
+    shapes = contact_shapes(spatial, beams=beams)
     names, planes = set(), []
     for node in sorted(nodes):
         for shape in shapes.get(node, ()):
@@ -54,12 +54,16 @@ def _proxies(spatial, bodies, poses):
                                    axes=_rotation(pose.quaternion).T.tolist()))
     # The viewer already has the imported triangles. Only the hull needs
     # additional points in the scene JSON.
-    imports = {}
+    geometry = {}
     for part in spatial:
         if "mesh_points" in part:
             mode = part["parameters"].get("contactShape", 0)
-            imports[part["name"]] = dict(contactShape=mode) if mode else dict(points=part["mesh_points"])
-    return [dict(body=i, **imports.get(b["name"], {}))
+            geometry[part["name"]] = dict(contactShape=mode) if mode else dict(points=part["mesh_points"])
+    for beam in beams:
+        if any(name in names for name in beam.names):
+            names.add(beam.name)
+            geometry[beam.name] = dict(radius=beam.parameters["radius"])
+    return [dict(body=i, **geometry.get(b["name"], {}))
             for i, b in enumerate(bodies) if b["name"] in names] + planes
 
 
@@ -149,7 +153,21 @@ def _preview(data, diagram, meshes):
             model = meshes[part["mesh"]]
             query = urlencode({"path": data["path"], "file": part["mesh"], "v": model.version})
             data["bodies"][-1].update(centerOffset=model.center, mesh="/api/mechanism/mesh?" + query)
-    proxies = _proxies(spatial, data["bodies"], poses)
+    beams = system.beams if system is not None else ()
+    for beam in beams:
+        # One selectable part. The position, attitude and velocity shown in
+        # the inspector belong to frame_b. The other sections deform its skin.
+        p = beam.parameters
+        sections = [dict(position=poses[node].position.tolist(), quaternion=poses[node].quaternion.tolist())
+                    for node in beam.nodes]
+        tip = sections.pop()
+        data["bodies"].append(dict(
+            name=beam.name, shape="beam", visible=beam.name not in hidden, sections=sections,
+            size=[2 * p["radius"], 2 * p["radius"], p["length"]],
+            color=[int(p[key]) for key in ("red", "green", "blue")],
+            velocity=(poses[beam.nodes[-1]].linear @ u).tolist(), **tip,
+        ))
+    proxies = _proxies(spatial, data["bodies"], poses, beams)
     if proxies:
         data["proxies"] = proxies
     return system, spatial
@@ -229,6 +247,7 @@ def _source_loads(sources, recorded, columns, count):
 def _playback_indices(data, count):
     # Bound the playback size for long, finely sampled runs. Keep both ends.
     parts = sum(len(data[k]) for k in ("bodies", "joints", "sources"))
+    parts += sum(len(body.get("sections", ())) for body in data["bodies"])
     limit = max(2, 120_000 // parts)
     return np.linspace(0, count - 1, min(limit, count), dtype=int)
 
@@ -236,7 +255,11 @@ def _playback_indices(data, count):
 def _playback(data, system, diagram, file, result, cache, *, binary=False, velocity=False):
     bodies, joints, sources = data["bodies"], data["joints"], data["sources"]
     recorded = _recorded_sources(diagram, sources)
-    keys = {f"{b['name']}_{k}" for b in bodies for k in POSE}
+    beams = system.beams if system is not None else ()
+    tips = {beam.name: beam.names[-1] for beam in beams}
+    sections = [name for beam in beams for name in beam.names[:-1]]
+    body_names = [tips.get(b["name"], b["name"]) for b in bodies]
+    keys = {f"{name}_{k}" for name in body_names + sections for k in POSE}
     keys.update(f"{name}_{k}" for name, fields in recorded.items() for k in fields)
     if joints or sources:
         keys.update(f"{j.name}_{k}" for j in system.order for k in j.qkeys)
@@ -255,10 +278,13 @@ def _playback(data, system, diagram, file, result, cache, *, binary=False, veloc
         return np.column_stack([cache.get(file, result, keys, key, len(time))[indices] for key in names])
 
     tracks = {}
-    for body in bodies:
-        name = body["name"]
-        speed = columns(name, _VELOCITY, optional=True) if velocity else None
+    # Only exposed frames need a velocity for the navigation display.
+    moving = set(body_names) | {beam.names[0] for beam in beams} if velocity else set()
+    for name in body_names + sections:
+        speed = columns(name, _VELOCITY, optional=True) if name in moving else None
         tracks[name] = columns(name, POSE), speed
+    for beam, tip in tips.items():
+        tracks[beam] = tracks[tip]
     if joints or sources:
         _frame_tracks(system, joints + sources, tracks, columns, len(indices), velocity)
     times = time[indices]
@@ -276,11 +302,12 @@ def _playback(data, system, diagram, file, result, cache, *, binary=False, veloc
                     speed = np.gradient(track[:, :3] - track[0, :3], times, axis=0,
                                         edge_order=min(2, len(times) - 1))
             velocities.append(speed)
+    section_poses = [tracks[name][0] for name in sections]
     loads = list(_source_loads(sources, recorded, columns, len(indices)))
     if binary:
         # One little-endian Float64 row per instant. Adjacent identical body
         # and joint poses compress together without reducing precision.
-        return np.column_stack([times, *poses, *loads, *velocities]).astype("<f8", copy=False)
+        return np.column_stack([times, *poses, *loads, *velocities, *section_poses]).astype("<f8", copy=False)
 
     data["time"] = times.tolist()
     frames = [track.ravel().tolist() for track in poses]
@@ -288,6 +315,8 @@ def _playback(data, system, diagram, file, result, cache, *, binary=False, veloc
     data["frames"] = frames[:len(bodies)]
     data["jointFrames"] = frames[len(bodies):split]
     data["sourceFrames"] = frames[split:]
+    if sections:
+        data["sectionFrames"] = [track.ravel().tolist() for track in section_poses]
     if velocity:
         data["velocities"] = [speed.ravel().tolist() for speed in velocities]
     data["sourceVectors"] = [v.ravel().tolist() if recorded[s["name"]] else []
@@ -327,7 +356,8 @@ def _vector_tracks(data, system, spatial, diagram, archive=None):
         interfaces.append(dict(name=name, kind=kind, axis=axis, values=values[indices].tolist()))
     if archive is not None and system is not None:
         poses = system.motions(system.state.y)
-        for body, point, force, center, torque in contact_vectors(spatial, poses, columns):
+        sections = {name: (beam.name, i) for beam in system.beams for i, name in enumerate(beam.names)}
+        for body, point, force, center, torque in contact_vectors(spatial, poses, columns, beams=system.beams):
             measure("force", force)
             measure("torque", torque)
             # Most pairs are separated most of the time. Send only active rows,
@@ -335,7 +365,10 @@ def _vector_tracks(data, system, spatial, diagram, archive=None):
             rows = np.column_stack((point[indices], force[indices], torque[indices]))
             active = np.flatnonzero(np.any(rows[:, 3:], axis=1))
             if active.size:
-                contacts.append(dict(body=body, center=center.tolist(),
+                owner = dict(body=body)
+                if body in sections:
+                    owner["body"], owner["section"] = sections[body]
+                contacts.append(dict(**owner, center=center.tolist(),
                                      samples=dict(zip(active.tolist(), rows[active].tolist(), strict=True))))
     reference = {kind: float(np.median(np.concatenate(series))) if series else 1.
                  for kind, series in magnitudes.items()}
@@ -371,7 +404,7 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
 
     @lru_cache(maxsize=256)
     def has_body(path, version):
-        return any(b["type"] == "Body" for b in physical_blocks(store.load(path)["diagram"]))
+        return any(b["type"] in ("Body", "FlexibleBeam") for b in physical_blocks(store.load(path)["diagram"]))
 
     def projects():
         entries = []

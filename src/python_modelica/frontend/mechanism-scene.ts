@@ -1,17 +1,21 @@
 import type { Quaternion } from './attitude-math.js';
+import { beamSkin } from './mechanism-beam.js';
 
 // Vectors are in metres in a right-handed world (+X forward, +Y left, +Z up).
 export type Vec = [number, number, number];
 type Basis = [Vec, Vec, Vec]; // columns
-interface Part {
-  name: string;
+interface Section {
   position: Vec;
   quaternion: Quaternion;
   velocity?: Vec; // world velocity of the frame origin in m/s
 }
 
+interface Part extends Section { name: string }
+export interface SectionPose extends Section { axes: Basis }
+
 export interface Body extends Part {
-  shape: 'box' | 'cylinder' | 'sphere' | 'import';
+  shape: 'box' | 'cylinder' | 'sphere' | 'import' | 'beam';
+  sections?: Section[]; // In material order from frame_a up to (but excluding) frame_b.
   visible?: boolean;
   size: Vec;
   color: Vec;
@@ -98,7 +102,7 @@ export interface VectorTracks {
   reference: Record<LoadVector['kind'], number>;
   interfaces: { name: string; kind: LoadVector['kind']; axis: Vec; values: number[] }[];
   // Sparse rows contain a body-local point, world force and world moment.
-  contacts: { body: string; center: Vec; samples: Record<number, number[]> }[];
+  contacts: { body: string; section?: number; center: Vec; samples: Record<number, number[]> }[];
 }
 
 export interface Scene {
@@ -109,6 +113,7 @@ export interface Scene {
   bodies: Body[];
   time: number[];
   frames: number[][]; // one flat trajectory per body, with seven scalars per sample
+  sectionFrames?: number[][]; // concatenated across flexible bodies in scene order
   joints?: Joint[];
   jointFrames?: number[][]; // frame_b poses on the same time grid
   sources?: Source[];
@@ -121,12 +126,13 @@ export interface Scene {
 
 // A body index follows the body's actual geometry and pose during playback.
 // A bare Fixed defines a world plane with normal axes[2].
-export type BodyProxy = { body: number; points?: Vec[]; contactShape?: 1 | 2 };
+export type BodyProxy = { body: number; points?: Vec[]; contactShape?: 1 | 2; radius?: number };
 export type ContactProxy = BodyProxy | { body: null; center: Vec; axes: Basis };
 
 export interface Pose extends Body {
   axes: Basis;
   center: Vec;
+  sections?: SectionPose[];
 }
 
 export function add(a: Vec, b: Vec, scale = 1): Vec {
@@ -166,7 +172,7 @@ function interval(time: number[], seconds: number) {
   return { low, high, weight };
 }
 
-function samplePoses<T extends Part>(parts: T[], frames: number[][], sample: ReturnType<typeof interval>,
+function samplePoses<T extends Section>(parts: T[], frames: number[][], sample: ReturnType<typeof interval>,
                                     velocities?: number[][], offset = 0) {
   const { low, high, weight } = sample;
   const vector = (values: number[], stride: number) => [0, 1, 2].map(j => {
@@ -204,15 +210,41 @@ export function markerPoses(scene: Scene, seconds: number): MarkerPose[] {
   return [...joints, ...sources];
 }
 
-export function poses({ bodies, time, frames, velocities }: Scene, seconds: number): Pose[] {
-  return samplePoses(bodies, frames, interval(time, seconds), velocities).map(body => {
+// Straight triangles connecting two nearly opposite material rings would
+// pinch a highly twisted beam. Subdivide only the skin, at most 15° per strip.
+function skinRings(nodes: SectionPose[]) {
+  const rings = [nodes[0]];
+  for (let i = 1; i < nodes.length; i++) {
+    const a = nodes[i - 1], b = nodes[i];
+    const cos = a.quaternion.reduce((sum, v, k) => sum + v * b.quaternion[k], 0);
+    const count = Math.ceil(Math.acos(Math.min(1, Math.abs(cos))) * 24 / Math.PI);
+    for (let j = 1; j < count; j++) {
+      const quaternion = interpolate(a.quaternion, b.quaternion, j / count);
+      const position = add(a.position, add(b.position, a.position, -1), j / count);
+      rings.push({ position, quaternion, axes: rotation(quaternion) });
+    }
+    rings.push(b);
+  }
+  return rings;
+}
+
+export function poses({ bodies, time, frames, velocities, sectionFrames }: Scene, seconds: number): Pose[] {
+  const sample = interval(time, seconds);
+  let first = 0;
+  return samplePoses(bodies, frames, sample, velocities).map(({ sections, ...body }) => {
+    if (sections) {
+      const tracks = sectionFrames?.slice(first, first + sections.length) ?? [];
+      first += sections.length;
+      const nodes = samplePoses(sections, tracks, sample);
+      return { ...body, sections: nodes, ...beamSkin(body, skinRings([...nodes, body])) };
+    }
     const center = body.axes.reduce((point, axis, i) =>
       add(point, axis, body.centerOffset?.[i] ?? body.size[i] / 2), body.position);
     return { ...body, center };
   });
 }
 
-function transform(part: MarkerPose | Pose, local: Vec, origin: Vec) {
+function transform(part: SectionPose, local: Vec, origin: Vec) {
   return part.axes.reduce((point, axis, i) => add(point, axis, local[i]), origin);
 }
 
@@ -240,9 +272,10 @@ export function loadVectors(scene: Scene, seconds: number, bodies: Pose[], frame
     append(kind, part.position, add([0, 0, 0], direction, values[index]));
   }
   const solids = new Map(bodies.map(body => [body.name, body]));
-  for (const { body, center, samples } of contacts) {
-    const part = solids.get(body), row = samples[index];
-    if (!part || !row || !checked.has(body)) continue;
+  for (const { body, section, center, samples } of contacts) {
+    const solid = solids.get(body), row = samples[index];
+    if (!solid || !row || !checked.has(body)) continue;
+    const part = section === undefined ? solid : solid.sections?.[section] ?? solid;
     append('force', transform(part, row.slice(0, 3) as Vec, part.position), row.slice(3, 6) as Vec);
     append('torque', transform(part, center, part.position), row.slice(6, 9) as Vec);
   }
@@ -410,10 +443,30 @@ export class Camera {
     if (!scene.bodies.length) return this.focus([0, 0, 0], 1.5);
     const low = [Infinity, Infinity, Infinity], high = low.map(n => -n);
     const basis = this.basis;
+    const includeOrigin = (track: number[], radius = 0) => {
+      for (let start = 0; start < track.length; start += 7) {
+        const origin: Vec = [track[start], track[start+1], track[start+2]];
+        for (let j = 0; j < 3; j++) {
+          const value = dot(origin, basis[j]);
+          low[j] = Math.min(low[j], value - radius);
+          high[j] = Math.max(high[j], value + radius);
+        }
+      }
+    };
     // Accumulate camera-space bounds of the transformed shapes over the whole
     // trajectory. A joint can rotate a long body without moving its origin.
+    let sectionIndex = 0;
     scene.bodies.forEach((body, index) => {
       const track = scene.frames[index] ?? [...body.position, ...body.quaternion];
+      if (body.sections) {
+        // Every interpolated section lies inside the endpoint bounds plus its radius.
+        includeOrigin(track, body.size[0] / 2);
+        for (const section of body.sections) {
+          includeOrigin(scene.sectionFrames?.[sectionIndex] ?? section.position, body.size[0] / 2);
+          sectionIndex++;
+        }
+        return;
+      }
       for (let start = 0; start < track.length; start += 7) {
         const origin: Vec = [track[start], track[start+1], track[start+2]];
         const axes = rotation(track.slice(start+3, start+7) as Quaternion);
@@ -433,16 +486,6 @@ export class Camera {
       }
     });
     // A fixed transform can place a joint or load well outside its linked body.
-    const includeOrigin = (track: number[]) => {
-      for (let start = 0; start < track.length; start += 7) {
-        const origin: Vec = [track[start], track[start+1], track[start+2]];
-        for (let j = 0; j < 3; j++) {
-          const value = dot(origin, basis[j]);
-          low[j] = Math.min(low[j], value);
-          high[j] = Math.max(high[j], value);
-        }
-      }
-    };
     scene.joints?.forEach((j, i) => includeOrigin(scene.jointFrames?.[i] ?? j.position));
     scene.sources?.forEach((s, i) => includeOrigin(scene.sourceFrames?.[i] ?? s.position));
     this.target = basis.reduce<Vec>((point, axis, i) => add(point, axis, (low[i] + high[i]) / 2), [0, 0, 0]);

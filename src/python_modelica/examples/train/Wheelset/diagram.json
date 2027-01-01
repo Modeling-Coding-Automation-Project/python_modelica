@@ -1,0 +1,882 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "id": "CoastingSet1_Hub",
+      "name": "Hub",
+      "type": "Port",
+      "x": -930,
+      "y": 0,
+      "rotation": 180,
+      "parameters": {},
+      "domain": "multibody"
+    },
+    {
+      "id": "CoastingSet1_Rail",
+      "name": "Rail",
+      "type": "Port",
+      "x": 660,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {},
+      "domain": "multibody"
+    },
+    {
+      "id": "CoastingSet1_Wheelset",
+      "name": "Wheelset",
+      "type": "Body",
+      "x": -555,
+      "y": 160,
+      "rotation": 0,
+      "parameters": {
+        "m": 1150,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": 0,
+        "I_11": 484.879526666667,
+        "I_22": 142.45742,
+        "I_33": 484.879526666667,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 3,
+        "contactShape": 0,
+        "lengthX": 0.9220000505447388,
+        "lengthY": 2.0980000495910645,
+        "lengthZ": 0.921999990940094,
+        "red": 120,
+        "green": 137,
+        "blue": 156
+      },
+      "mesh": "./Train_3D_model/Exports/A_Wheelset_1.fbx"
+    },
+    {
+      "id": "CoastingSet1_DiskAxis",
+      "name": "DiskAxis",
+      "type": "FixedRotation",
+      "x": -555,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {
+        "nx": 1,
+        "ny": 0,
+        "nz": 0,
+        "angle": -1.5707963267948966
+      }
+    },
+    {
+      "id": "CoastingSet1_LeftOuterOffset",
+      "name": "LeftOuterOffset",
+      "type": "FixedTranslation",
+      "x": -120,
+      "y": 600,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -0.477,
+        "offset_y": -0.477,
+        "offset_z": 0.6125
+      }
+    },
+    {
+      "id": "CoastingSet1_LeftOuterDisk",
+      "name": "LeftOuterDisk",
+      "type": "Body",
+      "x": 120,
+      "y": 700,
+      "rotation": 0,
+      "parameters": {
+        "m": 10,
+        "r_CM_x": 0.477,
+        "r_CM_y": 0.477,
+        "r_CM_z": 0.011,
+        "I_11": 0.569225833333,
+        "I_22": 0.569225833333,
+        "I_33": 1.137645,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 1,
+        "contactShape": 0,
+        "lengthX": 0.954,
+        "lengthY": 0.954,
+        "lengthZ": 0.022,
+        "red": 117,
+        "green": 173,
+        "blue": 68
+      },
+      "visible": false
+    },
+    {
+      "id": "CoastingSet1_LeftOuter",
+      "name": "LeftOuter",
+      "type": "ContactForce",
+      "x": 365,
+      "y": 600,
+      "rotation": 0,
+      "parameters": {
+        "k": 4000000,
+        "c": 90000,
+        "mu": 0,
+        "v_small": 0.55
+      }
+    },
+    {
+      "id": "CoastingSet1_LeftOffset",
+      "name": "LeftOffset",
+      "type": "FixedTranslation",
+      "x": -120,
+      "y": 380,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -0.43,
+        "offset_y": -0.43,
+        "offset_z": 0.5195
+      }
+    },
+    {
+      "id": "CoastingSet1_LeftTread",
+      "name": "LeftTread",
+      "type": "Body",
+      "x": 120,
+      "y": 480,
+      "rotation": 0,
+      "parameters": {
+        "m": 80,
+        "r_CM_x": 0.43,
+        "r_CM_y": 0.43,
+        "r_CM_z": 0.0465,
+        "I_11": 3.75566,
+        "I_22": 3.75566,
+        "I_33": 7.396,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 1,
+        "contactShape": 0,
+        "lengthX": 0.86,
+        "lengthY": 0.86,
+        "lengthZ": 0.093,
+        "red": 238,
+        "green": 139,
+        "blue": 43
+      },
+      "visible": false
+    },
+    {
+      "id": "CoastingSet1_Left",
+      "name": "Left",
+      "type": "ContactForce",
+      "x": 365,
+      "y": 380,
+      "rotation": 0,
+      "parameters": {
+        "k": 3300000,
+        "c": 135000,
+        "mu": 0.3,
+        "v_small": 0.55
+      }
+    },
+    {
+      "id": "CoastingSet1_LeftInnerOffset",
+      "name": "LeftInnerOffset",
+      "type": "FixedTranslation",
+      "x": -120,
+      "y": 160,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -0.477,
+        "offset_y": -0.477,
+        "offset_z": 0.4975
+      }
+    },
+    {
+      "id": "CoastingSet1_LeftInnerDisk",
+      "name": "LeftInnerDisk",
+      "type": "Body",
+      "x": 120,
+      "y": 260,
+      "rotation": 0,
+      "parameters": {
+        "m": 10,
+        "r_CM_x": 0.477,
+        "r_CM_y": 0.477,
+        "r_CM_z": 0.011,
+        "I_11": 0.569225833333,
+        "I_22": 0.569225833333,
+        "I_33": 1.137645,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 1,
+        "contactShape": 0,
+        "lengthX": 0.954,
+        "lengthY": 0.954,
+        "lengthZ": 0.022,
+        "red": 117,
+        "green": 173,
+        "blue": 68
+      },
+      "visible": false
+    },
+    {
+      "id": "CoastingSet1_LeftInner",
+      "name": "LeftInner",
+      "type": "ContactForce",
+      "x": 365,
+      "y": 160,
+      "rotation": 0,
+      "parameters": {
+        "k": 4000000,
+        "c": 90000,
+        "mu": 0,
+        "v_small": 0.55
+      }
+    },
+    {
+      "id": "CoastingSet1_RightOuterOffset",
+      "name": "RightOuterOffset",
+      "type": "FixedTranslation",
+      "x": -120,
+      "y": -600,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -0.477,
+        "offset_y": -0.477,
+        "offset_z": -0.6345
+      }
+    },
+    {
+      "id": "CoastingSet1_RightOuterDisk",
+      "name": "RightOuterDisk",
+      "type": "Body",
+      "x": 120,
+      "y": -500,
+      "rotation": 0,
+      "parameters": {
+        "m": 10,
+        "r_CM_x": 0.477,
+        "r_CM_y": 0.477,
+        "r_CM_z": 0.011,
+        "I_11": 0.569225833333,
+        "I_22": 0.569225833333,
+        "I_33": 1.137645,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 1,
+        "contactShape": 0,
+        "lengthX": 0.954,
+        "lengthY": 0.954,
+        "lengthZ": 0.022,
+        "red": 117,
+        "green": 173,
+        "blue": 68
+      },
+      "visible": false
+    },
+    {
+      "id": "CoastingSet1_RightOuter",
+      "name": "RightOuter",
+      "type": "ContactForce",
+      "x": 365,
+      "y": -600,
+      "rotation": 0,
+      "parameters": {
+        "k": 4000000,
+        "c": 90000,
+        "mu": 0,
+        "v_small": 0.55
+      }
+    },
+    {
+      "id": "CoastingSet1_RightOffset",
+      "name": "RightOffset",
+      "type": "FixedTranslation",
+      "x": -120,
+      "y": -380,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -0.43,
+        "offset_y": -0.43,
+        "offset_z": -0.6125
+      }
+    },
+    {
+      "id": "CoastingSet1_RightTread",
+      "name": "RightTread",
+      "type": "Body",
+      "x": 120,
+      "y": -280,
+      "rotation": 0,
+      "parameters": {
+        "m": 80,
+        "r_CM_x": 0.43,
+        "r_CM_y": 0.43,
+        "r_CM_z": 0.0465,
+        "I_11": 3.75566,
+        "I_22": 3.75566,
+        "I_33": 7.396,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 1,
+        "contactShape": 0,
+        "lengthX": 0.86,
+        "lengthY": 0.86,
+        "lengthZ": 0.093,
+        "red": 238,
+        "green": 139,
+        "blue": 43
+      },
+      "visible": false
+    },
+    {
+      "id": "CoastingSet1_Right",
+      "name": "Right",
+      "type": "ContactForce",
+      "x": 365,
+      "y": -380,
+      "rotation": 0,
+      "parameters": {
+        "k": 3300000,
+        "c": 135000,
+        "mu": 0.3,
+        "v_small": 0.55
+      }
+    },
+    {
+      "id": "CoastingSet1_RightInnerOffset",
+      "name": "RightInnerOffset",
+      "type": "FixedTranslation",
+      "x": -120,
+      "y": -160,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -0.477,
+        "offset_y": -0.477,
+        "offset_z": -0.5195
+      }
+    },
+    {
+      "id": "CoastingSet1_RightInnerDisk",
+      "name": "RightInnerDisk",
+      "type": "Body",
+      "x": 120,
+      "y": -60,
+      "rotation": 0,
+      "parameters": {
+        "m": 10,
+        "r_CM_x": 0.477,
+        "r_CM_y": 0.477,
+        "r_CM_z": 0.011,
+        "I_11": 0.569225833333,
+        "I_22": 0.569225833333,
+        "I_33": 1.137645,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 1,
+        "contactShape": 0,
+        "lengthX": 0.954,
+        "lengthY": 0.954,
+        "lengthZ": 0.022,
+        "red": 117,
+        "green": 173,
+        "blue": 68
+      },
+      "visible": false
+    },
+    {
+      "id": "CoastingSet1_RightInner",
+      "name": "RightInner",
+      "type": "ContactForce",
+      "x": 365,
+      "y": -160,
+      "rotation": 0,
+      "parameters": {
+        "k": 4000000,
+        "c": 90000,
+        "mu": 0,
+        "v_small": 0.55
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "CoastingSet1_w1",
+      "from": {
+        "block": "CoastingSet1_Hub",
+        "pin": "p"
+      },
+      "to": {
+        "block": "CoastingSet1_DiskAxis",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "CoastingSet1_w2",
+      "from": {
+        "block": "CoastingSet1_Hub",
+        "pin": "p"
+      },
+      "to": {
+        "block": "CoastingSet1_Wheelset",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -750,
+          "y": 0
+        },
+        {
+          "x": -750,
+          "y": 160
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w3",
+      "from": {
+        "block": "CoastingSet1_DiskAxis",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_LeftOuterOffset",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -355,
+          "y": 0
+        },
+        {
+          "x": -355,
+          "y": 600
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w4",
+      "from": {
+        "block": "CoastingSet1_LeftOuterOffset",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_LeftOuter",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "CoastingSet1_w5",
+      "from": {
+        "block": "CoastingSet1_LeftOuterOffset",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_LeftOuterDisk",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 10,
+          "y": 600
+        },
+        {
+          "x": 10,
+          "y": 700
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w6",
+      "from": {
+        "block": "CoastingSet1_LeftOuter",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_Rail",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 525,
+          "y": 600
+        },
+        {
+          "x": 525,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w7",
+      "from": {
+        "block": "CoastingSet1_DiskAxis",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_LeftOffset",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -355,
+          "y": 0
+        },
+        {
+          "x": -355,
+          "y": 380
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w8",
+      "from": {
+        "block": "CoastingSet1_LeftOffset",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_Left",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "CoastingSet1_w9",
+      "from": {
+        "block": "CoastingSet1_LeftOffset",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_LeftTread",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 10,
+          "y": 380
+        },
+        {
+          "x": 10,
+          "y": 480
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w10",
+      "from": {
+        "block": "CoastingSet1_Left",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_Rail",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 525,
+          "y": 380
+        },
+        {
+          "x": 525,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w11",
+      "from": {
+        "block": "CoastingSet1_DiskAxis",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_LeftInnerOffset",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -355,
+          "y": 0
+        },
+        {
+          "x": -355,
+          "y": 160
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w12",
+      "from": {
+        "block": "CoastingSet1_LeftInnerOffset",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_LeftInner",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "CoastingSet1_w13",
+      "from": {
+        "block": "CoastingSet1_LeftInnerOffset",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_LeftInnerDisk",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 10,
+          "y": 160
+        },
+        {
+          "x": 10,
+          "y": 260
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w14",
+      "from": {
+        "block": "CoastingSet1_LeftInner",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_Rail",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 525,
+          "y": 160
+        },
+        {
+          "x": 525,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w15",
+      "from": {
+        "block": "CoastingSet1_DiskAxis",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_RightOuterOffset",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -355,
+          "y": 0
+        },
+        {
+          "x": -355,
+          "y": -600
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w16",
+      "from": {
+        "block": "CoastingSet1_RightOuterOffset",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_RightOuter",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "CoastingSet1_w17",
+      "from": {
+        "block": "CoastingSet1_RightOuterOffset",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_RightOuterDisk",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 10,
+          "y": -600
+        },
+        {
+          "x": 10,
+          "y": -500
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w18",
+      "from": {
+        "block": "CoastingSet1_RightOuter",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_Rail",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 525,
+          "y": -600
+        },
+        {
+          "x": 525,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w19",
+      "from": {
+        "block": "CoastingSet1_DiskAxis",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_RightOffset",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -355,
+          "y": 0
+        },
+        {
+          "x": -355,
+          "y": -380
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w20",
+      "from": {
+        "block": "CoastingSet1_RightOffset",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_Right",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "CoastingSet1_w21",
+      "from": {
+        "block": "CoastingSet1_RightOffset",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_RightTread",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 10,
+          "y": -380
+        },
+        {
+          "x": 10,
+          "y": -280
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w22",
+      "from": {
+        "block": "CoastingSet1_Right",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_Rail",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 525,
+          "y": -380
+        },
+        {
+          "x": 525,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w23",
+      "from": {
+        "block": "CoastingSet1_DiskAxis",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_RightInnerOffset",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -355,
+          "y": 0
+        },
+        {
+          "x": -355,
+          "y": -160
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w24",
+      "from": {
+        "block": "CoastingSet1_RightInnerOffset",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_RightInner",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "CoastingSet1_w25",
+      "from": {
+        "block": "CoastingSet1_RightInnerOffset",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_RightInnerDisk",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 10,
+          "y": -160
+        },
+        {
+          "x": 10,
+          "y": -60
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w26",
+      "from": {
+        "block": "CoastingSet1_RightInner",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_Rail",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 525,
+          "y": -160
+        },
+        {
+          "x": 525,
+          "y": 0
+        }
+      ]
+    }
+  ]
+}

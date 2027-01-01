@@ -94,7 +94,7 @@ function drawShape(ctx: Context, shape: number, axes: Vec[], size: number[], col
   ctx.restore();
 }
 
-function localAxes(ctx: Context, axes: Vec[], length: number) {
+export function localAxes(ctx: Context, axes: Vec[], length: number) {
   const colors = markerColors();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';

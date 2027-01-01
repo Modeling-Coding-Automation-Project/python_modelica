@@ -44,10 +44,12 @@ const littleEndian = new Uint8Array(new Uint16Array([1]).buffer)[0] === 1;
 
 // Each row contains time, seven values per body/joint/source, each source's
 // XYZ vector and, when requested, XYZ velocity in the same order as poses.
+// Extra section poses of flexible beams follow the rigid-body layout.
 export class Playback {
   private readonly chunks = new Map<number, Float64Array>();
   private readonly width: number;
   private readonly velocity: boolean;
+  private readonly sections: number;
   private count = 0;
   private chunkSize = 0;
 
@@ -55,7 +57,8 @@ export class Playback {
     const sources = scene.sources?.length ?? 0;
     const parts = scene.bodies.length + (scene.joints?.length ?? 0) + sources;
     this.velocity = scene.bodies[0]?.velocity !== undefined;
-    this.width = 1 + (this.velocity ? 10 : 7) * parts + 3 * sources;
+    this.sections = scene.bodies.reduce((sum, body) => sum + (body.sections?.length ?? 0), 0);
+    this.width = 1 + (this.velocity ? 10 : 7) * parts + 3 * sources + 7 * this.sections;
   }
 
   private async read(offset: number, signal: AbortSignal) {
@@ -109,6 +112,7 @@ export class Playback {
     const poses = Array.from({ length: bodies + joints + sources }, (): number[] => []);
     const sourceVectors = Array.from({ length: sources }, (): number[] => []);
     const velocities = this.velocity ? poses.map((): number[] => []) : [];
+    const sectionFrames = Array.from({ length: this.sections }, (): number[] => []);
     for (let offset = 0; offset < this.count; offset += this.chunkSize) {
       const values = this.chunks.get(offset)!;
       for (let i = 0; i < values.length;) {
@@ -118,9 +122,12 @@ export class Playback {
         }
         for (const vector of sourceVectors) vector.push(values[i++], values[i++], values[i++]);
         for (const velocity of velocities) velocity.push(values[i++], values[i++], values[i++]);
+        for (const section of sectionFrames) {
+          for (let j = 0; j < 7; j++) section.push(values[i++]);
+        }
       }
     }
     return { time, frames: poses.slice(0, bodies), jointFrames: poses.slice(bodies, bodies + joints),
-      sourceFrames: poses.slice(bodies + joints), sourceVectors, velocities };
+      sourceFrames: poses.slice(bodies + joints), sourceVectors, velocities, sectionFrames };
   }
 }

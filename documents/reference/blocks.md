@@ -224,6 +224,7 @@
 ### ボディ
 
 - [ボディ（Body）](blocks/MultiBody/Body/Body.md)
+- [柔軟梁（Flexible Beam）](blocks/MultiBody/Body/FlexibleBeam.md)
 - [固定（Fixed）](blocks/MultiBody/Body/Fixed.md)
 
 ### 接触力
