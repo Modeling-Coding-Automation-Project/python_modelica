@@ -70,6 +70,7 @@ RULES = {
     "lineSections": "1～32 の整数", "phaseOrder": "123、132、213、231、312、321",
     "beamElements": "1～64 の整数", "tensionOnly": "0 引張と圧縮、1 引張のみ",
     "beamRotations": "空配列または要素数 × 3 の配列、各行のベクトルの長さは π 未満",
+    "beamStrains": "空配列または初期回転と同じ行数の 3 列の配列、軸ひずみは −1 より大きい値",
     "loadMode": "0 直列、1 並列、2 定格電力", "rlcMode": "0 直列、1 並列",
     "lineModel": "0 π 形、1 L 形", "steadyState": "0 過渡解析、1 フェーザ解析",
     "shape": "0 直方体、1 円筒、2 球、3 インポート", "rgb": "0～255 の整数",
