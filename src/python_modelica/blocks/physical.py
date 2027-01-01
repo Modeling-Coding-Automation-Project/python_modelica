@@ -359,8 +359,8 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
         if part["type"] in magnetics.MODELS:
             part["parameter_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in magnetics.VECTORS}
         if part["type"] == "FlexibleBeam":
-            rotations = part["parameters"].pop("initialRotations")
-            part["parameter_vectors"] = {"initialRotations": tuple(map(tuple, rotations))}
+            part["parameter_vectors"] = {key: tuple(map(tuple, part["parameters"].pop(key)))
+                                         for key in ("initialRotations", "initialStrains")}
         if part["domain"] in fluids:
             fluid = fluids[part["domain"]]
             part["fluid_ports"] = fluid.PORTS[part["type"]]

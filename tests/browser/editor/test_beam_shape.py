@@ -1,4 +1,4 @@
-"""Edit local beam rotations in degrees, radians and spreadsheet ranges."""
+"""Edit local beam rotations and strains in tables and arrays."""
 
 import json
 import math
@@ -96,6 +96,50 @@ def test_beam_shape_array_validation_and_resegmentation(page):
     expect(page.locator("[data-param=initialStraightA]")).to_have_value("0")
 
 
+def test_initial_strain_uses_local_axes_and_resamples_as_averages(page, server):
+    page.click("[data-type=FlexibleBeam]")
+    page.fill("[data-param=elements]", "2")
+    page.press("[data-param=elements]", "Enter")
+    page.click("#edit-beam-shape")
+    page.click("#beam-strains")
+    expect(page.locator("#beam-unit")).to_be_hidden()
+    preview = page.locator("#beam-shape-preview")
+    straight = preview.screenshot()
+    x = page.locator("#beam-grid input[data-axis=X]")
+    table_paste(x.first, "0.5\t0\t0.01\n0\t0.1\t0.04")
+    assert preview.screenshot() != straight
+    page.click("#beam-array-mode")
+    array, apply = page.locator("#beam-array"), page.locator("#beam-shape-apply")
+    assert json.loads(array.input_value()) == [[.5, 0, .01], [0, .1, .04]]
+    array.fill("[[0,0,-1],[0,0,0]]")
+    expect(apply).to_be_disabled()
+    array.fill("[[0.5,0,0.01],[0,0.1,0.04]]")
+    apply.click()
+    page.fill("[data-param=elements]", "3")
+    page.press("[data-param=elements]", "Enter")
+    page.click("#edit-beam-shape")
+    x.first.fill("5")
+    page.click("#beam-strains")
+    page.click("#beam-array-mode")
+    expected = [[.5, 0, .01], [.25, .05, .025], [0, .1, .04]]
+    np.testing.assert_allclose(json.loads(array.input_value()), expected)
+    page.click("#beam-clear-strains")
+    expect(page.locator("#beam-mode")).to_have_text("未指定")
+    page.click("#beam-rotations")
+    assert json.loads(array.input_value())[0] == [5, 0, 0]
+    page.click("#beam-strains")
+    array.fill(json.dumps(expected))
+    apply.click()
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "beam-strain")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    saved = json.loads((server[0] / "beam-strain/diagram.json").read_bytes())
+    params = saved["blocks"][0]["parameters"]
+    np.testing.assert_allclose(params["initialStrains"], expected)
+    assert params["initialRotations"][0][0] == math.radians(5)
+
+
 def test_elevator_shape_editor_preserves_untouched_angles(page, server):
     page.set_viewport_size({"width": 1024, "height": 680})
     choose_example(page, "elevator")
@@ -116,6 +160,7 @@ def test_elevator_shape_editor_preserves_untouched_angles(page, server):
     params = next(b["parameters"] for b in saved["blocks"] if b["name"] == "Cable")
     rotations[-1][0] = math.radians(5)
     assert params["initialRotations"] == rotations
+    assert params["initialStrains"] == source["parameters"]["initialStrains"]
 
 
 def test_beam_shape_clipboard_buttons_and_keyboard_fallback(page):

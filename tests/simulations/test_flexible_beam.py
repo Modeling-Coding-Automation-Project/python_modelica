@@ -115,6 +115,31 @@ def test_table_rotations_follow_local_axes_from_either_attachment(support):
     assert_allclose(y["FlexibleBeam_energy"], (.5 + .4) * angle**2)
 
 
+@pytest.mark.parametrize("support", [0, 1])
+def test_initial_strains_use_each_local_midpoint_and_store_elastic_energy(support):
+    # Twist 90 degrees and back. Both element midpoints are rotated by 45 degrees.
+    rotations = [[0, 0, math.pi/2], [0, 0, -math.pi/2]]
+    strains = [[.04, 0, .02], [0, .03, -.01]]
+    beam = part("FlexibleBeam", 1, length=2., elements=2, initialRotations=rotations, initialStrains=strains)
+    model = MultibodySystem([beam, part("Fixed", support)], 0.)
+    y = model.sample()
+    nodes = np.array([[y[f"{name}_{c}"] for c in "xyz"] for name in model.beams[0].names])
+    s = math.sqrt(.5)
+    assert_allclose(nodes[2*support], 0., atol=1e-12)
+    assert_allclose(np.diff(nodes, axis=0), [[.04*s, .04*s, 1.02], [-.03*s, .03*s, .99]], atol=1e-12)
+    assert_allclose(y["FlexibleBeam_energy"], .4*(math.pi/2)**2 + .5*(100*.05**2 + 500*(.02**2+.01**2)))
+
+
+def test_explicit_preload_balances_gravity_without_scaling_the_strain_gradient():
+    # Two 1 m elements. The middle node weighs 10 N, so tension in the upper
+    # element must be 10 N higher. The two extensions add up to the prescribed .06 m.
+    beam = part("FlexibleBeam", 1, length=2., elements=2, initialRotations=[[0, 0, 0]]*2,
+                initialStrains=[[0, 0, .02], [0, 0, .04]])
+    model = MultibodySystem([part("Fixed", 0), part("FixedTranslation", 1, offset_z=2.06), beam], 10.)
+    assert_allclose(model.sample()["FlexibleBeam.node1_z"], 1.02)
+    assert_allclose(model.dynamics(model.state.y, {})[1], 0., atol=1e-11)
+
+
 def test_table_closes_a_loop_without_scaling_away_the_shape():
     beam = part("FlexibleBeam", 1, elements=4, initialRotations=[[0., math.pi/2, 0.]] * 4)
     model = MultibodySystem([part("Fixed", 0), part("Fixed", 1, name="End"), beam], 0.)

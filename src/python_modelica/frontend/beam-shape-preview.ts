@@ -8,17 +8,19 @@ const zero: Vec = [0, 0, 0];
 
 // Accumulate local rotations from frame A. Use the same midpoint director as
 // the solver, before any adjustment for externally prescribed end frames.
-function sections(rotations: number[][], length: number) {
+function sections(rotations: number[][], strains: number[][], length: number) {
   let position = zero, axes = rotation([1, 0, 0, 0]);
   const nodes = [{ position, axes }];
-  for (const [x, y, z] of rotations) {
+  const h = length / rotations.length;
+  for (const [i, [x, y, z]] of rotations.entries()) {
     const angle = Math.hypot(x, y, z);
     const k = angle ? Math.sin(angle / 4) / angle : 0;
     const half = rotation([Math.cos(angle / 4), x*k, y*k, z*k]);
     const advance = (): typeof axes => half.map(([a, b, c]) =>
       add(add(add(zero, axes[0], a), axes[1], b), axes[2], c)) as typeof axes;
     axes = advance();
-    position = add(position, axes[2], length / rotations.length);
+    const [sx, sy, axial] = strains[i] ?? zero;
+    position = add(add(add(position, axes[0], h*sx), axes[1], h*sy), axes[2], h*(1+axial));
     axes = advance();
     nodes.push({ position, axes });
   }
@@ -164,8 +166,8 @@ export function beamShapePreview(canvas: HTMLCanvasElement, block: Block, select
   };
 
   return {
-    update(rotations: number[][], index: number) {
-      nodes = sections(rotations, Number(length));
+    update(rotations: number[][], strains: number[][], index: number) {
+      nodes = sections(rotations, strains, Number(length));
       selected = index;
       draw();
     },

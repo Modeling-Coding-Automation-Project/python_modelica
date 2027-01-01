@@ -10,13 +10,17 @@ from tests.support.circuits import circuit
 from tests.support.models import generate, load_model
 
 
-def test_beam_initial_rotations_are_a_table_outside_scalar_equations(tmp_path):
+def test_beam_initial_rotations_and_strains_are_tables_outside_scalar_equations(tmp_path):
     data = circuit("FlexibleBeam1")
     rotations = [[0, .5, 0], [.2, 0, -.1]]
-    data["blocks"][0]["parameters"].update(elements=2, initialRotations=rotations)
+    strains = [[.03, 0, -.04], [0, .01, .05]]
+    data["blocks"][0]["parameters"].update(elements=2, initialRotations=rotations, initialStrains=strains)
     model = load_model(tmp_path, data)
     assert model.parameters.FlexibleBeam1.initialRotations == tuple(map(tuple, rotations))
-    assert "FlexibleBeam1_initialRotations" not in {str(key) for key in model.parameter_values}
+    assert model.parameters.FlexibleBeam1.initialStrains == tuple(map(tuple, strains))
+    keys = {str(key) for key in model.parameter_values}
+    assert "FlexibleBeam1_initialRotations" not in keys
+    assert "FlexibleBeam1_initialStrains" not in keys
     assert len(model.generate_multibody()) == 3
 
 

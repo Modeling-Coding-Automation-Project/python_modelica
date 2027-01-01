@@ -8,18 +8,19 @@ import { $, dialog, icon, modal } from './ui.js';
 const text = (key: string, args?: Record<string, number>) => t('editor.beamShape.' + key, args);
 const axes = ['X', 'Y', 'Z'];
 
-// Integrate the old piecewise-constant local curvature on the new intervals.
+// Integrate rotations over each new interval and average strains over it.
 // Integer interval boundaries avoid mixing values across coincident nodes.
-export function resampleRotations(rows: number[][], count: number) {
+export function resampleBeamRows(rows: number[][], count: number, kind: 'rotation' | 'strain') {
   const n = rows.length;
+  const width = kind === 'rotation' ? count : n;
   return Array.from({ length: count }, (_, i) => {
     const row = [0, 0, 0];
     const start = i*n, end = start + n;
     for (let j = Math.floor(start / count); j*count < end; j++) {
       const overlap = Math.min(end, (j+1)*count) - Math.max(start, j*count);
-      for (let k = 0; k < 3; k++) row[k] += rows[j][k] * (overlap / count);
+      for (let k = 0; k < 3; k++) row[k] += rows[j][k] * (overlap / width);
     }
-    if (Math.hypot(...row) >= Math.PI) throw new InputError('editor.invalid.beamRotation');
+    if (kind === 'rotation' && Math.hypot(...row) >= Math.PI) throw new InputError('editor.invalid.beamRotation');
     return row;
   });
 }
@@ -39,32 +40,37 @@ function readRows(value: string): number[][] | undefined {
 
 function shapeControls(count: number) {
   return `<div class="beam-controls">
-    <div class="beam-heading"><strong>${text('elements', { count })}</strong><span id="beam-mode"></span></div>
-    <p>${text('hint')}</p>
+    <div class="beam-heading beam-toolbar">
+      <div role="group" aria-label="${text('shape')}">
+        <button id="beam-rotations">${text('rotations')}</button>
+        <button id="beam-strains">${text('strains')}</button>
+      </div>
+      <strong>${text('elements', { count })}</strong><span id="beam-mode"></span>
+    </div>
+    <p id="beam-description"></p>
     <div class="beam-toolbar">
       <div role="group" aria-label="${text('format')}">
         <button id="beam-table-mode" aria-pressed="true">${icon('grid')}${text('table')}</button>
         <button id="beam-array-mode" aria-pressed="false">${text('array')}</button>
       </div>
-      <div role="group" aria-label="${text('unit')}">
+      <div role="group" id="beam-unit" aria-label="${text('unit')}">
         <button id="beam-deg" aria-pressed="true">deg</button>
         <button id="beam-rad" aria-pressed="false">rad</button>
       </div>
+      <button class="secondary" id="beam-clear-strains" hidden>${text('clearStrains')}</button>
       <button class="secondary" id="beam-copy">${icon('copy')}${t('editor.copy')}</button>
       <button class="secondary" id="beam-paste">${t('editor.paste')}</button>
     </div>
     <div id="beam-grid">
       <table aria-label="${text('table')}">
-        <thead><tr><th scope="col">${text('element')}</th>${axes.map((axis, i) =>
-          `<th scope="col">${text(i < 2 ? 'bend' : 'twist')} ${axis}</th>`).join('')}</tr></thead>
+        <thead><tr><th scope="col">${text('element')}</th>${axes.map(() => '<th scope="col"></th>').join('')}</tr></thead>
         <tbody>${Array.from({ length: count }, (_, i) =>
           `<tr><th scope="row">${i+1}</th>${axes.map(axis =>
             `<td><input type="number" step="any" required data-axis="${axis}"
               aria-label="${text('element')} ${i+1} ${axis}"></td>`).join('')}</tr>`).join('')}</tbody>
       </table>
     </div>
-    <textarea id="beam-array" data-param="initialRotations" spellcheck="false"
-      aria-label="${t('editor.parameter.FlexibleBeam.initialRotations')}" hidden></textarea>
+    <textarea id="beam-array" spellcheck="false" hidden></textarea>
     <p id="beam-hint" role="status"></p><p id="beam-error" role="alert" hidden></p>
   </div>`;
 }
@@ -73,8 +79,10 @@ export function editBeamShape(block: Block) {
   const { elements, length, kappa1, kappa2, kappa3, initialStraightA = 0, initialStraightB = 0,
     red, green, blue } = scalarParameters(block.parameters);
   const saved = (block.parameters.initialRotations ?? []) as number[][];
+  const savedStrains = (block.parameters.initialStrains ?? []) as number[][];
   const natural = Array.from({ length: elements }, () => [kappa1, kappa2, kappa3].map(v => v * length / elements));
   let custom = !!saved.length, rotations = custom ? saved : natural;
+  let editingStrains = false, strains = savedStrains;
   let scale = Math.PI / 180;
   let selected = 0;
 
@@ -118,23 +126,41 @@ export function editBeamShape(block: Block) {
     selected = index;
     rows[selected].classList.add('selected');
     $('#beam-selected').textContent = text('selected', { index: index+1 });
-    preview.update(rotations, selected);
+    preview.update(rotations, strains, selected);
   }
 
   function feedback(message = '') {
     error.hidden = !message;
     error.textContent = message;
     hint.hidden = !!message;
-    hint.textContent = text(!custom && initialStraightA + initialStraightB ? 'autoHint' : grid.hidden ? 'arrayHint' : 'tableHint');
-    $('#beam-mode').textContent = text(custom ? 'custom' : 'auto');
+    hint.textContent = text(editingStrains ? 'strainHint'
+      : !custom && initialStraightA + initialStraightB ? 'autoHint' : grid.hidden ? 'arrayHint' : 'tableHint');
+    $('#beam-mode').textContent = text(editingStrains && !strains.length ? 'unset' : custom ? 'custom' : 'auto');
     apply.disabled = !!message;
-    for (const id of ['table-mode', 'array-mode', 'deg', 'rad', 'copy']) {
+    for (const id of ['rotations', 'strains', 'table-mode', 'array-mode', 'deg', 'rad', 'copy']) {
       $<HTMLButtonElement>('#beam-' + id).disabled = !!message;
     }
   }
 
   function shown() {
+    if (editingStrains) return strains.length ? strains : Array.from({ length: elements }, () => [0, 0, 0]);
     return rotations.map(row => row.map(v => scale === 1 ? v : Number((v / scale).toPrecision(15))));
+  }
+
+  function switchField(strain: boolean) {
+    editingStrains = strain;
+    $('#beam-rotations').setAttribute('aria-pressed', String(!strain));
+    $('#beam-strains').setAttribute('aria-pressed', String(strain));
+    $('#beam-unit').hidden = strain;
+    $('#beam-clear-strains').hidden = !strain;
+    $('#beam-description').textContent = text(strain ? 'strainDescription' : 'hint');
+    array.dataset.param = strain ? 'initialStrains' : 'initialRotations';
+    array.setAttribute('aria-label', t('editor.parameter.FlexibleBeam.' + array.dataset.param));
+    const labels = strain ? ['shear', 'shear', 'axial'] : ['bend', 'bend', 'twist'];
+    grid.querySelectorAll('thead th:not(:first-child)').forEach((cell, i) => {
+      cell.textContent = text(labels[i]) + ' ' + axes[i];
+    });
+    switchView(grid.hidden);
   }
 
   function switchView(asArray: boolean) {
@@ -157,18 +183,20 @@ export function editBeamShape(block: Block) {
       return;
     }
     const previous = shown();
-    const next = values.map((row, i) => row.map((v, j) => v === previous[i][j] ? rotations[i][j] : v * scale));
+    const next = editingStrains ? values : values.map((row, i) =>
+      row.map((v, j) => v === previous[i][j] ? rotations[i][j] : v * scale));
     let invalid = -1;
     next.forEach((row, i) => {
-      const bad = !isVector(row) || Math.hypot(...row) >= Math.PI;
+      const bad = !isVector(row) || (editingStrains ? row[2] <= -1 : Math.hypot(...row) >= Math.PI);
       rows[i].classList.toggle('invalid', bad);
       if (bad && invalid < 0) invalid = i;
     });
     if (invalid >= 0) {
-      feedback(text('invalidRow', { index: invalid+1 }));
+      feedback(text(editingStrains ? 'invalidStrain' : 'invalidRow', { index: invalid+1 }));
       return;
     }
-    rotations = next;
+    if (editingStrains) strains = next;
+    else rotations = next;
     custom = true;
     feedback();
     select(selected);
@@ -205,6 +233,13 @@ export function editBeamShape(block: Block) {
     };
   }));
   grid.oninput = array.oninput = read;
+  $('#beam-rotations').onclick = () => switchField(false);
+  $('#beam-strains').onclick = () => switchField(true);
+  $('#beam-clear-strains').onclick = () => {
+    strains = [];
+    rows.forEach(row => row.classList.remove('invalid'));
+    switchView(grid.hidden);
+  };
   $('#beam-table-mode').onclick = () => switchView(false);
   $('#beam-array-mode').onclick = () => { switchView(true); array.select(); };
   $('#beam-deg').onclick = () => { scale = Math.PI / 180; switchView(grid.hidden); };
@@ -236,20 +271,23 @@ export function editBeamShape(block: Block) {
   $('#beam-shape-reset').onclick = () => {
     custom = false;
     rotations = natural;
+    strains = [];
     rows.forEach(row => row.classList.remove('invalid'));
-    switchView(grid.hidden);
+    switchField(false);
   };
   $('#beam-shape-cancel').onclick = () => dialog.close();
   apply.onclick = () => {
     dialog.close();
     const initialRotations = custom ? rotations : [];
-    if (model.block !== block || JSON.stringify(saved) === JSON.stringify(initialRotations)) return;
-    const parameters = { ...block.parameters, initialRotations };
+    const strainsChanged = JSON.stringify(savedStrains) !== JSON.stringify(strains);
+    if (model.block !== block || (!strainsChanged && JSON.stringify(saved) === JSON.stringify(initialRotations))) return;
+    const parameters: Block['parameters'] = { ...block.parameters, initialRotations };
+    if (strainsChanged) parameters.initialStrains = strains;
     if (!custom && initialStraightA + initialStraightB >= elements) {
       Object.assign(parameters, { initialStraightA: 0, initialStraightB: 0 });
     }
     model.update({ ...block, parameters });
     $('#edit-beam-shape').focus({ preventScroll: true });
   };
-  switchView(false);
+  switchField(false);
 }

@@ -1,6 +1,7 @@
 """Frame ports, SI units and validation for rigid bodies, flexible beams and joints."""
 
 import math
+import sys
 from typing import NamedTuple
 
 from ..i18n import tr
@@ -171,6 +172,7 @@ def components(component):
         ("damping", "s", .0005, "nonnegative"), ("tensionOnly", "", 0, "tensionOnly"),
         ("initialStraightA", "", 0, "nonnegativeInteger"), ("initialStraightB", "", 0, "nonnegativeInteger"),
         ("initialRotations", "rad", [], "beamRotations"),
+        ("initialStrains", "", [], "beamStrains"),
         ("red", "", 53, "rgb"), ("green", "", 128, "rgb"), ("blue", "", 218, "rgb"),
         pins=frames, measurements=VARIABLES["FlexibleBeam"],
     )
@@ -198,6 +200,14 @@ def validate_geometry(kind, name, params):
                     or not all(type(v) in (int, float) and abs(v) < math.pi for v in row)
                     or math.hypot(*row) >= math.pi):
                 raise ValueError(tr("server.beamRotationRow", name=name, row=i))
+        strains = params.get("initialStrains", [])
+        if not isinstance(strains, (list, tuple)) or len(strains) not in (0, len(rotations)):
+            raise ValueError(tr("server.beamStrainCount", name=name))
+        for i, row in enumerate(strains, 1):
+            if (not isinstance(row, (list, tuple)) or len(row) != 3
+                    or not all(type(v) in (int, float) and abs(v) <= sys.float_info.max for v in row)
+                    or row[2] <= -1):
+                raise ValueError(tr("server.beamStrainRow", name=name, row=i))
         straight = params.get("initialStraightA", 0) + params.get("initialStraightB", 0)
         if not rotations and straight >= params["elements"]:
             raise ValueError(tr("server.beamStraightCount", name=name))

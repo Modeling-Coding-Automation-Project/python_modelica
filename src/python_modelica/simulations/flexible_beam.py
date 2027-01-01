@@ -60,19 +60,25 @@ class FlexibleBeam:
         """Place an unprescribed end from the initial directors, in either direction."""
         h = self.material.h
         rotations = self.parameters.get("initialRotations")
+        strains = self.parameters.get("initialStrains", ())
         if rotations:
             increments = np.asarray(rotations)
         else:
             increments = np.tile(h * self.material.natural, (len(self.nodes) - 1, 1))
         if reverse:
-            return self._curve(pose, -h, -increments[::-1])
-        return self._curve(pose, h, increments)
+            # The negative step reverses the chord, not the local strain.
+            return self._curve(pose, -h, -increments[::-1], strains[::-1])
+        return self._curve(pose, h, increments, strains)
 
     def initial_curve(self, a, b):
         """Use the specified local rotations or interpolate the initially bent span."""
         count = len(self.nodes) - 1
         if self.parameters.get("initialRotations"):
             curve = self.attachment_curve(a)
+            if self.parameters.get("initialStrains"):
+                # Explicit strains already include the preload. The caller
+                # distributes any remaining mismatch at a prescribed tip.
+                return curve
         else:
             start = int(self.parameters.get("initialStraightA", 0))
             end = count - int(self.parameters.get("initialStraightB", 0))
@@ -99,14 +105,17 @@ class FlexibleBeam:
         return curve
 
     @staticmethod
-    def _curve(pose, h, increments):
+    def _curve(pose, h, increments, strains=()):
         """Integrate the same midpoint directors used by the strain operator."""
         position, q = pose.position.copy(), pose.quaternion.copy()
         points = [(position, q)]
-        for increment in increments:
+        for i, increment in enumerate(increments):
             half = _exp(.5 * increment)
             mid = _product(q, half)
-            position = position + h * _rotation(mid)[:, 2]
+            # Invert BeamElement's midpoint strain r' = R (e3 + epsilon).
+            frame = _rotation(mid)
+            tangent = frame[:, 2] + frame @ strains[i] if strains else frame[:, 2]
+            position = position + h * tangent
             q = _product(mid, half)
             points.append((position, q))
         return points

@@ -77,8 +77,10 @@ def test_flexible_beam_parameters_and_read_only_measurements(diagram):
     beam["parameters"].update(elements=4, initialStraightA=2, initialStraightB=1)
     validate_diagram(diagram)
     # Older beams have no shape fields. They can also be edited one field at a time.
-    del beam["parameters"]["initialRotations"]
-    assert block_parameters(beam)["initialRotations"] == []
+    for key in ("initialStrains", "initialRotations"):
+        del beam["parameters"][key]
+        validate_diagram(diagram)
+        assert block_parameters(beam)[key] == []
     for key in ("initialStraightA", "initialStraightB"):
         del beam["parameters"][key]
         validate_diagram(diagram)
@@ -104,6 +106,27 @@ def test_flexible_beam_initial_rotation_table(diagram):
                 [[0, float("nan"), 0], [0, 0, 0]], [[float("inf"), 0, 0], [0, 0, 0]],
                 [[0, 0, 0], [0, -pi, 0]], [[2, 2, 2], [0, 0, 0]]):
         params["initialRotations"] = bad
+        with pytest.raises(ValueError, match=beam["name"]):
+            validate_diagram(diagram)
+
+
+def test_flexible_beam_initial_strains_require_matching_rotations(diagram):
+    beam = next(b for b in diagram["blocks"] if b["type"] == "FlexibleBeam")
+    diagram.update(blocks=[beam], connections=[])
+    params = beam["parameters"]
+    params.update(elements=2, initialStrains=[[-2, 1, .05], [.3, -.4, -.99]])
+    with pytest.raises(ValueError, match=beam["name"]):
+        validate_diagram(diagram)
+    params["initialRotations"] = [[0, 0, 0], [0, pi/2, 0]]
+    validate_diagram(diagram)
+    for direction in ("read", "write"):
+        with pytest.raises(ValueError, match=beam["name"]):
+            validate_diagram({**diagram, "blocks": [{**beam, "controller": {direction: ["initialStrains"]}}]})
+    zero = [0, 0, 0]
+    for bad in (None, {}, 0, [zero], [zero] * 3, [zero, 1], [zero, [0, 0]], [zero, [0, 0, 0, 0]],
+                [zero, [0, 0, -1]], [zero, [0, 0, -2]], [zero, [True, 0, 0]], [zero, [0, "0", 0]],
+                [zero, [0, 0, float("nan")]], [zero, [0, float("inf"), 0]], [zero, [10**400, 0, 0]]):
+        params["initialStrains"] = bad
         with pytest.raises(ValueError, match=beam["name"]):
             validate_diagram(diagram)
 
@@ -267,7 +290,7 @@ def test_library_order_types_and_units():
     assert units["FixedWingForce"] == ["m²", "kg/m³", "rad", "", "1/rad", "", "", "", "m/s", "m/s", "m/s"]
     assert units["Fixed"] == []
     assert units["FlexibleBeam"] == (["m", "", "m", "kg/m"] + ["N"] * 3 + ["N·m²"] * 3
-                                     + ["1/m"] * 3 + ["s"] + [""] * 3 + ["rad"] + [""] * 3)
+                                     + ["1/m"] * 3 + ["s"] + [""] * 3 + ["rad"] + [""] * 4)
     assert units["ContactForce"] == ["N/m", "N·s/m", "", "m/s"]
     assert units["MagicFormulaTire3D"] == ["m", "m", "N/m", "N·s/m"] + [""] * 8 + ["m/s", "", "", "", "m"]
     linear, rotational = ["N/m", "N·s/m"], ["N·m/rad", "N·m·s/rad"]
@@ -514,7 +537,7 @@ def test_one_port_branch_and_bends(diagram):
         "FlexibleBeam": dict(length=1, elements=6, radius=.03, massPerLength=1, EA=500, GA1=100, GA2=100,
                              EI1=.5, EI2=.5, GJ=.4, kappa1=0, kappa2=0, kappa3=0, damping=.0005,
                              tensionOnly=0, initialStraightA=0, initialStraightB=0, initialRotations=[],
-                             red=53, green=128, blue=218),
+                             initialStrains=[], red=53, green=128, blue=218),
         "ContactForce": dict(k=1e4, c=100, mu=0.4, v_small=0.01),
         "MagicFormulaTire3D": dict(radius=.3, groundZ=0, k=200000, c=1500, B=10, C=1.9, D=1, E=.97,
                                    By=8, Cy=1.3, Dy=1, Ey=-.5, vLow=1, slipMin=-1.5, slipMax=1.5,

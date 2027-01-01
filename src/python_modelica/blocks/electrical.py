@@ -62,7 +62,7 @@ FLUID_TRANSFERS = FLUID_MECHANICAL_BRIDGES | FLUID_HEAT_PORTS
 _DRIVES = {"DCMotor", *multibody.INTERFACES, *FLUID_TRANSFERS}
 _DELAY_KEYS = {"timeConstant", "delaySteps"}
 _TABLE_RULES = {"batteryTable", "coreTable", "converterTable", "mechanicalTable", "gearTable", "engineTable",
-                "beamRotations"}
+                "beamRotations", "beamStrains"}
 _MECHANICAL_OPTIONS = {**nonlinear_mechanics.OPTIONS, "reverse": (0, 1), "losses": (0, 1)}
 DRIVELINE_PINS = gears.PINS | linear_drives.PINS | {"GenericEngine": ("B", "F")}
 _DRIVELINE_WRITABLE = gears.WRITABLE | linear_drives.WRITABLE | {"GenericEngine": generic_engine.WRITABLE}
@@ -465,7 +465,7 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
     elif kind == "Body":
         optional = {"contactShape"}
     elif kind == "FlexibleBeam":
-        optional = {"initialStraightA", "initialStraightB", "initialRotations"}
+        optional = {"initialStraightA", "initialStraightB", "initialRotations", "initialStrains"}
     elif kind == "HydraulicDiscBrake":
         optional = optional | {"staticFrictionRatio"}
     check_fields(params, _PARAMETERS[kind].keys() - optional, tr("server.parameters", name=name),
