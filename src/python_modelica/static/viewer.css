@@ -24,6 +24,7 @@ select:hover { border-color: light-dark(#a6b8d5, var(--accent)) }
 #count { margin-left: 0; color: light-dark(#4d6590, var(--control)); background: light-dark(#eff3fa, var(--raised)); font-variant-numeric: tabular-nums }
 .collapsed #signals, main:not(.collapsed) #show-list { display: none }
 .filters { padding: 16px 16px 9px }
+#signals .library-actions { margin: 9px 0 0 }
 .segment { display: flex; align-items: center; padding: 3px; gap: 2px; border-radius: 8px; background: light-dark(#f0f3f8, var(--raised)) }
 .segment button { height: 28px; flex: 1; font-size: 13px; color: light-dark(#5a687d, var(--muted)); border-radius: 5px }
 .segment button[aria-pressed=true] { background: light-dark(white, var(--selected)); color: var(--blue); font-weight: 600; box-shadow: 0 1px 4px #1f304521 }

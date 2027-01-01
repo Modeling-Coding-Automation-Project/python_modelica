@@ -55,6 +55,30 @@ def test_nested_subsystem_search_reveals_a_hidden_orientation_without_losing_sel
     expect(signal(page, "Right.Link.Body1_q")).not_to_be_checked()
     expect(page.locator(".legend button span")).to_have_text(names)
 
+    collapse = page.get_by_role("button", name="すべて折りたたむ")
+    expand = page.get_by_role("button", name="すべて展開")
+    collapse.click()
+    expect(page.locator("#list details[open]")).to_have_count(0)
+    expect(orientation).to_be_hidden()
+    expect(page.locator(".legend button span")).to_have_text(names)
+
+    page.fill("#filter", "left.link.body1.qx")
+    expect(orientation).to_be_visible()
+    collapse.click()
+    expect(orientation).to_be_hidden()
+    expand.press("Space")
+    expect(orientation).to_be_visible()
+    expect(page.locator("#list details[hidden][open]")).to_have_count(0)
+    page.fill("#filter", "no-matching-signal")
+    expect(expand).to_be_disabled()
+    expect(collapse).to_be_disabled()
+    page.fill("#filter", "")
+    expect(page.locator("#list details[open]")).to_have_count(0)
+    expand.click()
+    expect(page.locator("#list details:not([open])")).to_have_count(0)
+    expect(orientation).to_be_visible()
+    expect(orientation).to_be_checked()
+
 
 def test_quaternions_stay_together_in_every_layout(page, server):
     url, store = server

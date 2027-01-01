@@ -51,6 +51,8 @@ for (const { filter, label } of [...Object.values(waveformGroups), ...driveline,
 const quantityOptions = quantityFilter.querySelectorAll<HTMLInputElement>('input:not([data-kind=""])');
 const selectedKinds = new Set<string>();
 const list = $('#list');
+const expandAll = $<HTMLButtonElement>('#expand-signals');
+const collapseAll = $<HTMLButtonElement>('#collapse-signals');
 // Tree order can differ from the result columns, e.g. a root block after a subsystem.
 const signalRows = new Map<Signal, HTMLLabelElement>();
 const openBeforeFilter = new WeakMap<HTMLDetailsElement, boolean>();
@@ -339,8 +341,14 @@ function filterList() {
     }
   }
   list.classList.toggle('no-match', signalRows.size > 0 && !matches);
+  expandAll.disabled = collapseAll.disabled = !matches;
   $<HTMLButtonElement>('#check-all').disabled = !matches;
   if (phasors) updatePhasors();
+}
+
+function setAllExpanded(expanded: boolean) {
+  for (const group of list.querySelectorAll<HTMLDetailsElement>('details:not([hidden])')) group.open = expanded;
+  list.scrollTop = 0;
 }
 
 function placeholder(title: string, message = '', detail = '') {
@@ -747,6 +755,8 @@ saveProject.onclick = async () => {
   }
 };
 search.oninput = filterList;
+expandAll.onclick = () => setAllExpanded(true);
+collapseAll.onclick = () => setAllExpanded(false);
 quantityFilter.onchange = event => {
   const input = event.target as HTMLInputElement;
   const kind = input.dataset.kind!;
