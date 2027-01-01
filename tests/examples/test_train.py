@@ -20,14 +20,23 @@ def test_train_powertrain_and_contacts():
         assert parts[station]["type"] == "Body"
         assert parts[station]["parameters"]["shape"] == 0
         assert parts[station]["pins"]["frame_a"] == parts[station + "Base"]["pins"]["frame_b"]
-    assert parts["Drive.Line"]["parameters"]["V"] == 1500
+    blocks = {b["name"]: b for b in physical_blocks(diagram)}
+    drive = {k: b for k, b in blocks.items() if k.startswith("Drive.")}
+    assert {k: b["controller"]["read"] for k, b in drive.items() if b.get("controller", {}).get("read")} == {
+        "Drive.Motor": ["w", "iAlpha", "iBeta"]}
+    assert not {"ConstantVoltage", "ConstantCurrent", "Resistor"} & {b["type"] for b in drive.values()}
+    assert drive["Drive.Phases"]["type"] == "PhaseSplitter"
+    assert drive["Drive.Neutral"]["type"] == "GroundedNeutral"
     motor, gear = parts["Drive.Motor"], parts["Drive.Gear"]
     assert motor["type"] == "InductionMotor"
     for phase, pin in zip("UVW", "abc"):
-        assert motor["pins"][pin] == parts["Drive.Phase" + phase]["pins"]["p"]
+        source = parts["Drive.Phase" + phase]
+        assert source["type"] == "SineVoltage"
+        assert source["pins"]["n"] == parts["Drive.Ground"]["pins"]["p"]
+        assert motor["pins"][pin] == source["pins"]["p"]
+    assert motor["pins"]["C"] == parts["Drive.Case"]["pins"]["p"]
     assert motor["pins"]["R"] == gear["pins"]["B"]
     assert gear["parameters"]["ratio"] == 97 / 16
-    blocks = {b["name"]: b for b in physical_blocks(diagram)}
     assert not blocks["Rails"]["visible"]
     assert parts["Rails"]["parameters"]["contactShape"] == 2
     assert {k for k, p in parts.items() if p["type"] in ("WorldForce", "WorldTorque")} == {"Resistance"}
@@ -63,10 +72,11 @@ def test_train_station_to_station(tmp_path):
     flanges = [f"Powered.Set1.{side}{face}_fn" for side in ("Left", "Right") for face in ("Inner", "Outer")]
     positions = [f"{car}_{axis}" for car in ("Trailer", "MotorCar") for axis in "xyz"]
     axles = [f"{car}.Axle{i}_w" for car in ("Powered", "Coasting") for i in range(1, 5)]
-    drive = ["Drive.Motor_Te", "Drive.Motor_w", "Drive.Line_i", "Drive.Inverter_v", "Drive.Feeder_i"]
+    drive = ["Drive.Motor_Te", "Drive.Motor_w"]
+    drive += [f"Drive.Phase{phase}_{key}" for phase in "UVW" for key in ("v", "i")]
     result = runner._sample(runner._load_simulator(folder), loads + flanges + positions + axles + drive)
     t, y = result.time, result.variables
-    assert_allclose(t[-1], 372)
+    assert_allclose(t[-1], 336)
     assert all(np.isfinite(v).all() for v in y.values())
 
     # Independently check both vehicle centres against the mesh in world coordinates.
@@ -84,8 +94,19 @@ def test_train_station_to_station(tmp_path):
         for p, s in ((pos[0], 31 + offset), (pos[-1], distance[-1] - 31 + offset)):
             assert_allclose(p, [np.interp(s, distance, col) for col in track.T], atol=.1)
     speed = y["controller_log:Trip.speed"]
+    target = y["controller_log:Trip.target"]
+    motor_target = y["controller_log:MotorTarget"]
     assert_allclose(speed[0], 0)
-    assert_allclose(speed[(t > 60) & (t < 275)], 90, atol=.5)
+    assert_allclose(target.max(), 110)
+    cruise = (t > 100) & (t < 215)
+    assert_allclose(target[cruise], 110)
+    # The steepest climb can temporarily demand more than the rated 560 kW.
+    # Check tracking before the climb and recovery afterwards.
+    tracking = cruise & ((t < 175) | (t > 205))
+    assert_allclose(speed[tracking], target[tracking], atol=.5)
+    assert_allclose(y["Drive.Motor_w"][tracking], motor_target[tracking], atol=5)
+    assert speed.max() <= 110.2
+    assert speed[cruise].min() > 109
     # The motor counters the uphill grade. Regularized friction requires
     # a small amount of wheel slip as the train approaches the stop.
     arrival = t >= t[-1] - 1
@@ -97,14 +118,13 @@ def test_train_station_to_station(tmp_path):
     assert_allclose(np.mean(sum(y[k] for k in loads)), 62900 * 9.80665, rtol=.01)
     assert all(y[k].min() > 0 for k in loads)
     assert all(y[k][0] == 0 and y[k].max() > 100 for k in flanges)
-    assert_allclose(y["Powered.Axle1_w"][t == 200] * .43, 25, atol=1)
+    assert_allclose(y["Powered.Axle1_w"][t == 200] * .43, 110 / 3.6, atol=1)
 
-    # The motor changes torque sign at positive speed and the current actually
-    # flows back into the DC line. Check the averaged converter's power balance.
+    # Source currents are positive into the sources. Verify the power returned
+    # during braking independently of the controller's alpha/beta calculation.
     shaft = y["Drive.Motor_Te"] * y["Drive.Motor_w"]
-    line = -1500 * y["Drive.Line_i"]
-    assert np.any((t < 50) & (shaft > 500000) & (line > 500000))
-    regen = (t > 280) & (shaft < -100000) & (line < -100000)
+    ac = -sum(y[f"Drive.Phase{p}_v"] * y[f"Drive.Phase{p}_i"] for p in "UVW")
+    assert np.any((t < 50) & (shaft > 500000) & (ac > 500000))
+    regen = (target < 110) & (shaft < -100000) & (ac < -100000)
     assert np.trapezoid(regen.astype(float), t) > 40
-    assert_allclose(y["Drive.Inverter_v"] * y["Drive.Feeder_i"],
-                    1000 * y["controller_log:Power_kW"], atol=1e-5)
+    assert_allclose(ac, 1000 * y["controller_log:Power_kW"], atol=1e-4)

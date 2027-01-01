@@ -2,71 +2,11 @@
   "version": 1,
   "blocks": [
     {
-      "id": "Drive_Line",
-      "name": "Line",
-      "type": "ConstantVoltage",
-      "x": -700,
-      "y": 0,
-      "rotation": 270,
-      "parameters": {
-        "V": 1500
-      },
-      "controller": {
-        "read": [
-          "v"
-        ]
-      }
-    },
-    {
-      "id": "Drive_Feeder",
-      "name": "Feeder",
-      "type": "Resistor",
-      "x": -580,
-      "y": 150,
-      "rotation": 0,
-      "parameters": {
-        "R": 0.08
-      },
-      "controller": {
-        "read": [
-          "R"
-        ]
-      }
-    },
-    {
-      "id": "Drive_Inverter",
-      "name": "Inverter",
-      "type": "ConstantCurrent",
-      "x": -460,
-      "y": 0,
-      "rotation": 270,
-      "parameters": {
-        "I": 0
-      },
-      "controller": {
-        "read": [
-          "v"
-        ],
-        "write": [
-          "I"
-        ]
-      }
-    },
-    {
-      "id": "Drive_Return",
-      "name": "Return",
-      "type": "Ground",
-      "x": -580,
-      "y": -260,
-      "rotation": 0,
-      "parameters": {}
-    },
-    {
       "id": "Drive_PhaseU",
       "name": "PhaseU",
       "type": "SineVoltage",
-      "x": -160,
-      "y": 190,
+      "x": -230,
+      "y": 165,
       "rotation": 180,
       "parameters": {
         "V": 0,
@@ -85,7 +25,7 @@
       "id": "Drive_PhaseV",
       "name": "PhaseV",
       "type": "SineVoltage",
-      "x": -160,
+      "x": -230,
       "y": 0,
       "rotation": 180,
       "parameters": {
@@ -105,8 +45,8 @@
       "id": "Drive_PhaseW",
       "name": "PhaseW",
       "type": "SineVoltage",
-      "x": -160,
-      "y": -190,
+      "x": -230,
+      "y": -165,
       "rotation": 180,
       "parameters": {
         "V": 0,
@@ -120,6 +60,15 @@
           "phase"
         ]
       }
+    },
+    {
+      "id": "Drive_Ground",
+      "name": "Ground",
+      "type": "Ground",
+      "x": -470,
+      "y": 0,
+      "rotation": 270,
+      "parameters": {}
     },
     {
       "id": "Drive_Phases",
@@ -136,7 +85,7 @@
       "name": "Motor",
       "type": "InductionMotor",
       "x": 310,
-      "y": -70,
+      "y": -110,
       "rotation": 0,
       "parameters": {
         "N": 2,
@@ -150,18 +99,9 @@
       },
       "controller": {
         "read": [
-          "N",
-          "Rs",
-          "Rr",
-          "Lls",
-          "Llr",
-          "Lm",
           "w",
-          "Te",
           "iAlpha",
-          "iBeta",
-          "psiAlpha",
-          "psiBeta"
+          "iBeta"
         ]
       },
       "initial": {
@@ -174,16 +114,7 @@
       "name": "Neutral",
       "type": "GroundedNeutral",
       "x": 280,
-      "y": -365,
-      "rotation": 0,
-      "parameters": {}
-    },
-    {
-      "id": "Drive_Case",
-      "name": "Case",
-      "type": "RotationalReference",
-      "x": 360,
-      "y": -365,
+      "y": -390,
       "rotation": 0,
       "parameters": {}
     },
@@ -191,8 +122,8 @@
       "id": "Drive_Gear",
       "name": "Gear",
       "type": "SimpleGear",
-      "x": 625,
-      "y": 130,
+      "x": 590,
+      "y": 50,
       "rotation": 0,
       "parameters": {
         "ratio": 6.0625,
@@ -225,11 +156,20 @@
       }
     },
     {
+      "id": "Drive_Case",
+      "name": "Case",
+      "type": "RotationalReference",
+      "x": 460,
+      "y": -430,
+      "rotation": 0,
+      "parameters": {}
+    },
+    {
       "id": "Drive_Shaft",
       "type": "Port",
       "name": "Shaft",
-      "x": 630,
-      "y": 320,
+      "x": 590,
+      "y": 195,
       "rotation": 180,
       "parameters": {},
       "domain": "rotational"
@@ -239,214 +179,112 @@
     {
       "id": "Drive_w1",
       "from": {
-        "block": "Drive_Line",
-        "pin": "p"
+        "block": "Drive_PhaseU",
+        "pin": "n"
       },
       "to": {
-        "block": "Drive_Feeder",
-        "pin": "p"
+        "block": "Drive_PhaseV",
+        "pin": "n"
       },
       "points": [
         {
-          "x": -700,
-          "y": 150
+          "x": -380,
+          "y": 165
+        },
+        {
+          "x": -380,
+          "y": 0
         }
       ]
     },
     {
       "id": "Drive_w2",
       "from": {
-        "block": "Drive_Feeder",
+        "block": "Drive_PhaseW",
         "pin": "n"
       },
       "to": {
-        "block": "Drive_Inverter",
-        "pin": "p"
+        "block": "Drive_PhaseV",
+        "pin": "n"
       },
       "points": [
         {
-          "x": -460,
-          "y": 150
+          "x": -380,
+          "y": -165
+        },
+        {
+          "x": -380,
+          "y": 0
         }
       ]
     },
     {
       "id": "Drive_w3",
       "from": {
-        "block": "Drive_Line",
-        "pin": "n"
+        "block": "Drive_Ground",
+        "pin": "p"
       },
       "to": {
-        "block": "Drive_Inverter",
+        "block": "Drive_PhaseV",
         "pin": "n"
       },
       "points": [
         {
-          "x": -700,
-          "y": -150
-        },
-        {
-          "x": -460,
-          "y": -150
+          "x": -380,
+          "y": 0
         }
       ]
     },
     {
       "id": "Drive_w4",
       "from": {
-        "block": "Drive_Return",
-        "pin": "p"
+        "block": "Drive_Phases",
+        "pin": "a"
       },
       "to": {
-        "block": "Drive_Line",
-        "pin": "n"
+        "block": "Drive_PhaseU",
+        "pin": "p"
       },
-      "points": [
-        {
-          "x": -580,
-          "y": -150
-        },
-        {
-          "x": -700,
-          "y": -150
-        }
-      ]
+      "points": []
     },
     {
       "id": "Drive_w5",
       "from": {
-        "block": "Drive_PhaseU",
-        "pin": "p"
+        "block": "Drive_Phases",
+        "pin": "b"
       },
       "to": {
-        "block": "Drive_Phases",
-        "pin": "a"
+        "block": "Drive_PhaseV",
+        "pin": "p"
       },
-      "points": [
-        {
-          "x": -40,
-          "y": 190
-        },
-        {
-          "x": -40,
-          "y": 30
-        }
-      ]
+      "points": []
     },
     {
       "id": "Drive_w6",
       "from": {
-        "block": "Drive_PhaseV",
-        "pin": "p"
+        "block": "Drive_Phases",
+        "pin": "c"
       },
       "to": {
-        "block": "Drive_Phases",
-        "pin": "b"
+        "block": "Drive_PhaseW",
+        "pin": "p"
       },
       "points": []
     },
     {
       "id": "Drive_w7",
       "from": {
-        "block": "Drive_PhaseW",
-        "pin": "p"
-      },
-      "to": {
-        "block": "Drive_Phases",
-        "pin": "c"
-      },
-      "points": [
-        {
-          "x": -40,
-          "y": -190
-        },
-        {
-          "x": -40,
-          "y": -30
-        }
-      ]
-    },
-    {
-      "id": "Drive_w8",
-      "from": {
-        "block": "Drive_PhaseU",
-        "pin": "n"
-      },
-      "to": {
-        "block": "Drive_PhaseV",
-        "pin": "n"
-      },
-      "points": [
-        {
-          "x": -300,
-          "y": 190
-        },
-        {
-          "x": -300,
-          "y": 0
-        }
-      ]
-    },
-    {
-      "id": "Drive_w9",
-      "from": {
-        "block": "Drive_PhaseW",
-        "pin": "n"
-      },
-      "to": {
-        "block": "Drive_PhaseV",
-        "pin": "n"
-      },
-      "points": [
-        {
-          "x": -300,
-          "y": -190
-        },
-        {
-          "x": -300,
-          "y": 0
-        }
-      ]
-    },
-    {
-      "id": "Drive_w10",
-      "from": {
-        "block": "Drive_PhaseV",
-        "pin": "n"
-      },
-      "to": {
-        "block": "Drive_Inverter",
-        "pin": "n"
-      },
-      "points": [
-        {
-          "x": -300,
-          "y": 0
-        },
-        {
-          "x": -300,
-          "y": -150
-        },
-        {
-          "x": -460,
-          "y": -150
-        }
-      ]
-    },
-    {
-      "id": "Drive_w11",
-      "from": {
-        "block": "Drive_Phases",
+        "block": "Drive_Motor",
         "pin": "abc"
       },
       "to": {
-        "block": "Drive_Motor",
+        "block": "Drive_Phases",
         "pin": "abc"
       },
       "points": []
     },
     {
-      "id": "Drive_w12",
+      "id": "Drive_w8",
       "from": {
         "block": "Drive_Neutral",
         "pin": "abc"
@@ -458,7 +296,19 @@
       "points": []
     },
     {
-      "id": "Drive_w13",
+      "id": "Drive_w9",
+      "from": {
+        "block": "Drive_Gear",
+        "pin": "B"
+      },
+      "to": {
+        "block": "Drive_Motor",
+        "pin": "R"
+      },
+      "points": []
+    },
+    {
+      "id": "Drive_w10",
       "from": {
         "block": "Drive_Case",
         "pin": "p"
@@ -467,40 +317,10 @@
         "block": "Drive_Motor",
         "pin": "C"
       },
-      "points": [
-        {
-          "x": 360,
-          "y": -265
-        },
-        {
-          "x": 340,
-          "y": -265
-        }
-      ]
+      "points": []
     },
     {
-      "id": "Drive_w14",
-      "from": {
-        "block": "Drive_Motor",
-        "pin": "R"
-      },
-      "to": {
-        "block": "Drive_Gear",
-        "pin": "B"
-      },
-      "points": [
-        {
-          "x": 340,
-          "y": 130
-        },
-        {
-          "x": 510,
-          "y": 130
-        }
-      ]
-    },
-    {
-      "id": "Drive_w15",
+      "id": "Drive_w11",
       "from": {
         "block": "Drive_Gear",
         "pin": "F"
@@ -511,12 +331,12 @@
       },
       "points": [
         {
-          "x": 770,
-          "y": 130
+          "x": 725,
+          "y": 50
         },
         {
-          "x": 770,
-          "y": 320
+          "x": 725,
+          "y": 195
         }
       ]
     }
