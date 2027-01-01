@@ -39,6 +39,7 @@
 | [simulations/solver.py](../../src/python_modelica/simulations/solver.py) | 解の一意性の判定、微分項の分離、NumPy の計算式への変換、[数値モデルの生成](../../src/python_modelica/templates/sympy_physical_simulator.py.jinja) |
 | [simulations/cpp.py](../../src/python_modelica/simulations/cpp.py)・[cpp_networks.py](../../src/python_modelica/simulations/cpp_networks.py) | 行列の寸法と非ゼロになり得る要素の判定、`numpy_deploy.py` による行列型の生成、C++ 関数の定義 |
 | [simulations/cpp_rk4.py](../../src/python_modelica/simulations/cpp_rk4.py)・[cpp_rk4.hpp](../../src/python_modelica/simulations/cpp_rk4.hpp) | SymPy の式から各段の計算を生成し、固定ステップの RK4 の4段と状態更新を C++ で一括実行 |
+| [simulations/cpp_adaptive.hpp](../../src/python_modelica/simulations/cpp_adaptive.hpp)・[cpp_rk45.hpp](../../src/python_modelica/simulations/cpp_rk45.hpp)・[cpp_radau.hpp](../../src/python_modelica/simulations/cpp_radau.hpp) | 状態ベクトルと時間微分を求める関数を受け取り、可変ステップでの積分、誤差判定、記録時刻への補間を C++ で実行 |
 | [simulations/cpp_matrix.hpp](../../src/python_modelica/simulations/cpp_matrix.hpp)・[cpp_build.py](../../src/python_modelica/simulations/cpp_build.py) | NumPy 配列と C++ 行列の変換、LU 分解による求解、pybind11 [拡張モジュールのビルドと再利用](../reference/simulation.md#初回のビルドと再利用) |
 | [simulations/simulator.py](../../src/python_modelica/simulations/simulator.py) | 生成したモデルに共通の初期化、時刻管理、`step()`、固定・可変ステップの積分 |
 | [simulations/sampling.py](../../src/python_modelica/simulations/sampling.py) | 可変ステップの補間式から記録時刻の状態量を求め、制御や遅延の履歴を進めずに出力値を計算 |

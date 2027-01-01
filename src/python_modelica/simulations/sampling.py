@@ -106,10 +106,10 @@ class IntervalSamples:
             if lo == hi:
                 return method(rate, start, state, end)
 
-            def observe(interpolate):
-                store(slice(lo, hi), interpolate(times[lo:hi]).T)
+            def observe(values):
+                store(slice(lo, hi), values)
 
-            return method(rate, start, state, end, observe=observe)
+            return method(rate, start, state, end, times=times[lo:hi], observe=observe)
 
         return advance
 

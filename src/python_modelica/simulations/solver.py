@@ -1,7 +1,7 @@
 """Convert physical equations to a NumPy time simulation or project source."""
 
 import argparse
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, fields, replace
 from functools import partialmethod
 import math
 from operator import getitem
@@ -1039,6 +1039,10 @@ class SympyPhiscalSolver:
          fluid, pressures, brakes, _) = compiled
         windows = _power_windows(parameters, outputs, plan)
         method = _adaptive(settings) or settings.solver
+        if settings.simulation_mode == "cpp" and isinstance(method, AdaptiveIntegrator):
+            from .cpp import standalone_integrator
+
+            method = replace(method, native=standalone_integrator())
         with np.errstate(over="raise", invalid="raise", divide="raise"):
             if (brakes or interface or motors or windows or callable(method)
                     or settings.domain_time_steps or _battery_cells(parameters)):

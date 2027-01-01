@@ -3,7 +3,7 @@
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor, wait
 from copy import copy, deepcopy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cache
 import math
 from operator import attrgetter
@@ -45,12 +45,22 @@ class AdaptiveIntegrator:
     max_step: float
     rtol: float
     atol: float
+    native: object = None
 
-    def __call__(self, rate, t, y, next_time, *, observe=None):
-        from scipy.integrate import solve_ivp
-
+    def __call__(self, rate, t, y, next_time, *, times=None, observe=None):
         if not y.size or t == next_time:
             return y
+        if self.native is not None:
+            try:
+                state, values = self.native.integrate(self.method, rate, t, y, next_time,
+                                                      self.max_step, self.rtol, self.atol, times)
+            except self.native.IntegrationError as error:
+                raise ValueError(tr("server.integrationFailed", method=self.method, error=str(error))) from error
+            if observe is not None:
+                observe(values)
+            return state
+        from scipy.integrate import solve_ivp
+
         # The endpoint is evaluated identically with or without logging.
         # Only accepted intervals can supply interpolants to the recorder.
         result = solve_ivp(rate, (t, next_time), y, method=self.method, t_eval=[next_time],
@@ -59,7 +69,7 @@ class AdaptiveIntegrator:
         if not result.success:
             raise ValueError(tr("server.integrationFailed", method=self.method, error=result.message))
         if observe is not None:
-            observe(result.sol)
+            observe(result.sol(times).T)
         return result.y[:, -1]
 
 
@@ -285,7 +295,13 @@ class PhysicalSimulator:
         if multibody is not None:
             self._init_multibody(**multibody)
         if self._cpp is not None:
-            self._cpp.compile(self._mechanism, self._coupling)
+            adaptive = isinstance(getattr(self, "_integrate", None), AdaptiveIntegrator)
+            self._cpp.compile(self._mechanism, self._coupling, adaptive=adaptive)
+            if adaptive:
+                # The generated class shares settings, never a project's native module.
+                self._integrate = replace(self._integrate, native=self._cpp.module)
+                if self._mechanism is not None:
+                    self._motion_method = self._integrate
         self._groups = tuple(self._independent_groups())
         # Run one solve on the caller thread. Additional groups can use workers.
         jobs = len(self._groups) + int(self._mechanism is not None)

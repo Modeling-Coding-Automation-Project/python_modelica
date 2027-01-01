@@ -17,7 +17,7 @@
 
 保存時に [`blocks/physical.py`](../../src/python_modelica/blocks/physical.py) が検証済みの回路図から接続点を特定し、`diagram_to_sympy_physical.py` を生成します。`generate()` の導出には Python と SymPy を使います。[マルチボディの式](#マルチボディのフレーム)を取り出す `generate_multibody()` には、さらに NumPy とリポジトリの共通コードが必要です。
 
-[数値モデルの生成コマンド](simulation.md#数値計算用の-python-ファイルを生成する)または [`run.py`](simulation.md#runpy-で実行する) を実行すると、導出した方程式から `sympy_physical_simulator.py` が作られます。[生成した数値モデルの実行](simulation.md#生成したモデルを1ステップずつ実行する)には NumPy とリポジトリの共通コードを使います。可変ステップの RK45 と Radau では SciPy の `solve_ivp` を呼び出します。環境の準備は[環境構築と起動](../guides/getting-started.md)を参照してください。
+[数値モデルの生成コマンド](simulation.md#数値計算用の-python-ファイルを生成する)または [`run.py`](simulation.md#runpy-で実行する) を実行すると、導出した方程式から `sympy_physical_simulator.py` が作られます。[生成した数値モデルの実行](simulation.md#生成したモデルを1ステップずつ実行する)には NumPy とリポジトリの共通コードを使います。可変ステップの RK45 と Radau では、[アクセラレータ（C++）](simulation.md#可変ステップの積分を-c-で実行する)は共通の C++ 積分器を使い、ノーマルと Numba は SciPy の `solve_ivp` を呼び出します。環境の準備は[環境構築と起動](../guides/getting-started.md)を参照してください。
 
 ## 実行例
 

@@ -110,9 +110,12 @@ def test_sampled_shared_shaft_uses_augmented_lu_with_rk45(tmp_path):
     module = simulator._cpp.module
     assert not simulator._rk4_steps
     # Two shaft velocities, one reaction from the shared axis.
-    with patch.object(module, "motion_3", wraps=module.motion_3) as operation:
+    with patch.object(module, "motion_3", wraps=module.motion_3) as operation, \
+            patch.object(module, "integrate", wraps=module.integrate) as integrate, \
+            patch("scipy.integrate.solve_ivp", side_effect=AssertionError):
         result = record(simulator)
         operation.assert_called()
+        integrate.assert_called()
     for body in ("Body1", "Body2"):
         np.testing.assert_allclose(result.variables[body + "_wz"], 2 * np.maximum(result.time - .02, 0), atol=1e-11)
 

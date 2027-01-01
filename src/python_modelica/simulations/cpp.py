@@ -84,7 +84,7 @@ class _Source:
         return pm::rk4<{n}, {count}, {str(varying).lower()}>(start, state, end, inputs, rate);
     }});""")
 
-    def generate(self, *, multibody=False):
+    def generate(self, *, multibody=False, adaptive=False):
         deploy = _deploy()
         sources = {}
         with TemporaryDirectory() as folder:
@@ -98,6 +98,9 @@ class _Source:
         includes = "".join(f'#include "{name}"\n' for name in sources)
         includes += '#include "cpp_outputs.hpp"\n'
         bindings = '    m.def("prepare_outputs", &pm::outputs::prepare);\n'
+        if adaptive:
+            includes += '#include "cpp_adaptive.hpp"\n'
+            bindings += '    pm::adaptive::bind(m);\n'
         if self.has_svd:
             includes += '#include "cpp_svd.hpp"\n'
             bindings += '    pm::svd::bind(m);\n'
@@ -118,6 +121,12 @@ class _Source:
             '#include "cpp_rk4.hpp"\n' + includes +
             '\nPYBIND11_MODULE(PM_MODULE_NAME, m) {\n' + bindings + "\n".join(self.functions) + '\n}\n')
         return sources
+
+
+def standalone_integrator():
+    """Direct equation solves have no project directory or generated physics."""
+    directory = Path.home() / ".cache" / "python_modelica" / "adaptive"
+    return cpp_build.build_module(directory, _Source().generate(adaptive=True))
 
 
 def _mass_mask(system):
@@ -238,12 +247,13 @@ class MatrixProgram:
             mask = network if step["network"] else affine["affine" + name]
             self.source.rk4(name, mask, **step)
 
-    def compile(self, system, coupling):
+    def compile(self, system, coupling, *, adaptive=False):
         multibody = system is not None and (system.n > 0 or bool(system.contact_surfaces))
         if multibody and system.n:
             _motion(self.source, system, coupling, self.response)
-        if self.source.functions or multibody:
-            native = cpp_build.build_module(self.project, self.source.generate(multibody=multibody))
+        if self.source.functions or multibody or adaptive:
+            sources = self.source.generate(multibody=multibody, adaptive=adaptive)
+            native = cpp_build.build_module(self.project, sources)
             # The binary is shared across runs, the numerical factors are not.
             self.module = SimpleNamespace(**vars(native))
             for name in self.source.solvers:
