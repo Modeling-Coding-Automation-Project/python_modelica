@@ -123,6 +123,7 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             ("induction_motor_speed_control", "threePhase"),
             ("three_phase_matrix_converter", "threePhase"),
             ("ieee_39_bus", "threePhase"),
+            ("train", "threePhase"),
             ("cooling", "thermal"), ("heatsink", "thermal"),
             ("mass_spring", "translational"), ("torsional_spring", "rotational"),
             ("eps", "rotational"), ("torque_converter", "rotational"),

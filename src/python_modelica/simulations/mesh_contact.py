@@ -171,10 +171,14 @@ def surface_points(first, pa, ra, second, pb, rb, forces_only):
         center += axes @ partner.center
         if partner.kind != "sphere":
             vertices, faces = partner.polyhedron
-    gap, hits = surface.query(center, axes, partner.half, vertices, faces, partner.surface, forces_only)
-    if hits:
-        radii = partner.half if partner.kind == "sphere" else None
-        for point, normal, depth in _patch(hits, center, axes, radii):
+    radii = partner.half if partner.kind == "sphere" else None
+    if surface.native is not None and surface.road and radii is not None and radii[0] == radii[1] == radii[2]:
+        gap, patch = surface.native.sphere_contacts(center, axes.T, radii[0], forces_only)
+    else:
+        gap, hits = surface.query(center, axes, partner.half, vertices, faces, partner.surface, forces_only)
+        patch = _patch(hits, center, axes, radii) if hits else ()
+    if patch:
+        for point, normal, depth in patch:
             yield origin + rotation @ point, sign * (rotation @ normal), depth
     elif not forces_only:
         # Separated contacts only contribute a gap to the observation.

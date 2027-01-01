@@ -173,7 +173,8 @@ def pack_contacts(contacts, cpp):
     indices, blocks, columns = {}, [], []
 
     def shape(item):
-        return indices.setdefault(item.node, len(indices)), item.kind, item.half, item.center
+        road = item.surface.native if item.surface is not None and item.surface.road else None
+        return indices.setdefault(item.node, len(indices)), item.kind, item.half, item.center, road
 
     for contact in contacts:
         parameters = tuple(contact.parameters[key] for key in ("k", "c", "mu", "v_small"))

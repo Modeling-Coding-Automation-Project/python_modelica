@@ -234,3 +234,31 @@ def test_native_triangle_search_matches_normal_mode(module, tmp_path, monkeypatc
     system.bind_cpp(cpp)
     check(evaluate(system, cpp), expected)
     check(evaluate(system, cpp, on_force=Mock()), expected)
+
+
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize("height,count", [(-.1, 2), (.2, 0), (-.95, 0)])
+def test_batched_sphere_on_moving_road(module, tmp_path, monkeypatch, reverse, height, count):
+    from src.python_modelica.simulations import mesh_contact
+    from tests.simulations.test_surface_contact import surface_model
+
+    # A V-shaped road has two distinct support normals. The seam between
+    # them and the diagonals within each side must not add extra springs.
+    trough = ("v -2 1 2\nv 0 0 2\nv 2 1 2\nv -2 1 -2\nv 0 0 -2\nv 2 1 -2\n"
+              "f 1 2 5\nf 1 4 5\nf 2 3 6\nf 2 5 6\n")
+    system = surface_model(tmp_path, obj=trough, reverse=reverse,
+                           initial=dict(x=-.5, y=-.5, z=height, wz=1.3, vx=.2),
+                           ground=dict(qw=math.cos(.04), qy=math.sin(.04), wz=.5, vy=-.4))
+    reference, actual = [], []
+    expected = evaluate(system, on_force=lambda *row: reference.append(row))
+    assert len(reference) == count
+    cpp = SimpleNamespace(**vars(module))
+    system.bind_cpp(cpp)
+    monkeypatch.setattr(mesh_contact, "_patch", Mock(side_effect=AssertionError("Python patch")))
+    # A block mixing unsupported shapes can also call the native patch separately.
+    check(evaluate(system, SimpleNamespace(**dict(vars(cpp), contact_batch=None))), expected)
+    monkeypatch.setattr(contact, "_evaluate_contacts", Mock(side_effect=AssertionError("Python contact")))
+    check(evaluate(system, cpp, on_force=lambda *row: actual.append(row)), expected)
+    for (name, *pair_a), (key, *pair_b) in zip(actual, reference, strict=True):
+        assert name == key
+        assert_allclose(pair_a, pair_b, atol=1e-10, rtol=1e-12)

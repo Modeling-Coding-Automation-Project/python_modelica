@@ -6,6 +6,7 @@
 
 #include <pybind11/numpy.h>
 #include <pybind11/stl.h>
+#include <memory>
 #include <tuple>
 
 namespace pm::mesh {
@@ -92,6 +93,61 @@ public:
         size = (high - low) * .5;
     }
 
+    // Match mesh_contact._patch for equal radii. After the deepest support,
+    // only points above its tangent plane on a distinct face may contribute.
+    std::pair<double, Hits> sphere_contacts(V center, const Rotation &axes, double radius,
+                                             bool forces_only) const {
+        auto result = query(center, axes, {radius, radius, radius}, {}, {}, nullptr, forces_only);
+        auto &hits = result.second;
+        if (hits.size() < 2)
+            return result;
+        V mean{};
+        for (const auto &hit : hits)
+            mean = mean + std::get<0>(hit);
+        mean = mean * (1. / hits.size());
+
+        // Score the deepest ties by distance from the mean, then by minimum
+        // distance to any retained support. Rejected seams remain ineligible.
+        std::vector<double> scores;
+        scores.reserve(hits.size());
+        for (const auto &hit : hits) {
+            const V d = std::get<0>(hit) - mean;
+            scores.push_back(dot(d, d));
+        }
+        Hits patch;
+        patch.reserve(4);
+        while (true) {
+            double deepest = std::numeric_limits<double>::infinity();
+            for (std::size_t j = 0; j < hits.size(); ++j)
+                if (scores[j] >= 0.)
+                    deepest = std::min(deepest, std::get<2>(hits[j]));
+            std::size_t best = hits.size();
+            for (std::size_t j = 0; j < hits.size(); ++j)
+                if (scores[j] >= 0. && std::get<2>(hits[j]) <= deepest + 1e-12 &&
+                    (best == hits.size() || scores[j] > scores[best]))
+                    best = j;
+            if (best == hits.size())
+                break;
+            patch.push_back(hits[best]);
+            const auto &[point, normal, gap] = hits[best];
+            if (patch.size() == 4)
+                break;
+            for (std::size_t j = 0; j < hits.size(); ++j) {
+                const auto &[p, n, depth] = hits[j];
+                const V d = p - point;
+                // For a sphere the surface point is 2p - center + radius*n.
+                const V edge = d * 2. + (n - normal) * radius;
+                const double dist = dot(d, d);
+                if (dist <= 1e-20 || dot(edge, normal) <= 1e-10 || dot(n, normal) >= .999999)
+                    scores[j] = -1.;
+                else if (scores[j] >= 0.)
+                    scores[j] = patch.size() == 1 ? dist : std::min(scores[j], dist);
+            }
+        }
+        hits = std::move(patch);
+        return result;
+    }
+
     // All three paths traverse the hierarchy and run the narrow phase here.
     // No per-candidate callback or indexing of Python objects is needed.
     std::pair<double, Hits> query(V center, const Rotation &axes, V half,
@@ -162,8 +218,9 @@ public:
 };
 
 inline void bind(py::module_ &m) {
-    py::class_<Surface>(m, "ContactSurface", py::module_local())
+    py::class_<Surface, std::shared_ptr<Surface>>(m, "ContactSurface", py::module_local())
         .def(py::init<const TriangleArray &, bool>())
+        .def("sphere_contacts", &Surface::sphere_contacts, py::call_guard<py::gil_scoped_release>())
         .def("query", &Surface::query, py::call_guard<py::gil_scoped_release>());
 }
 

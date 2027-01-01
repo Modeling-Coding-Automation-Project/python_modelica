@@ -1,0 +1,327 @@
+{
+  "version": 1,
+  "blocks": [
+    {
+      "id": "CoastingSet1_Hub",
+      "name": "Hub",
+      "type": "Port",
+      "x": -480,
+      "y": 0,
+      "rotation": 180,
+      "parameters": {},
+      "domain": "multibody"
+    },
+    {
+      "id": "CoastingSet1_Rail",
+      "name": "Rail",
+      "type": "Port",
+      "x": 540,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {},
+      "domain": "multibody"
+    },
+    {
+      "id": "CoastingSet1_Wheelset",
+      "name": "Wheelset",
+      "type": "Body",
+      "x": -100,
+      "y": 0,
+      "rotation": 0,
+      "parameters": {
+        "m": 1150,
+        "r_CM_x": 0,
+        "r_CM_y": 0,
+        "r_CM_z": 0,
+        "I_11": 480,
+        "I_22": 147,
+        "I_33": 480,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 3,
+        "contactShape": 0,
+        "lengthX": 0.9220000505447388,
+        "lengthY": 2.0980000495910645,
+        "lengthZ": 0.921999990940094,
+        "red": 120,
+        "green": 137,
+        "blue": 156
+      },
+      "mesh": "./Train_3D_model/Exports/A_Wheelset_1.fbx"
+    },
+    {
+      "id": "CoastingSet1_LeftOffset",
+      "name": "LeftOffset",
+      "type": "FixedTranslation",
+      "x": -190,
+      "y": -180,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -0.43,
+        "offset_y": 0.136,
+        "offset_z": -0.43
+      }
+    },
+    {
+      "id": "CoastingSet1_LeftTread",
+      "name": "LeftTread",
+      "type": "Body",
+      "x": 60,
+      "y": -80,
+      "rotation": 0,
+      "parameters": {
+        "m": 100,
+        "r_CM_x": 0.43,
+        "r_CM_y": 0.43,
+        "r_CM_z": 0.43,
+        "I_11": 7.4,
+        "I_22": 7.4,
+        "I_33": 7.4,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 2,
+        "contactShape": 0,
+        "lengthX": 0.86,
+        "lengthY": 0.86,
+        "lengthZ": 0.86,
+        "red": 120,
+        "green": 137,
+        "blue": 156
+      },
+      "visible": false
+    },
+    {
+      "id": "CoastingSet1_Left",
+      "name": "Left",
+      "type": "ContactForce",
+      "x": 280,
+      "y": -180,
+      "rotation": 0,
+      "parameters": {
+        "k": 3300000,
+        "c": 135000,
+        "mu": 0.3,
+        "v_small": 0.55
+      }
+    },
+    {
+      "id": "CoastingSet1_RightOffset",
+      "name": "RightOffset",
+      "type": "FixedTranslation",
+      "x": -190,
+      "y": 180,
+      "rotation": 0,
+      "parameters": {
+        "offset_x": -0.43,
+        "offset_y": -0.996,
+        "offset_z": -0.43
+      }
+    },
+    {
+      "id": "CoastingSet1_RightTread",
+      "name": "RightTread",
+      "type": "Body",
+      "x": 60,
+      "y": 80,
+      "rotation": 0,
+      "parameters": {
+        "m": 100,
+        "r_CM_x": 0.43,
+        "r_CM_y": 0.43,
+        "r_CM_z": 0.43,
+        "I_11": 7.4,
+        "I_22": 7.4,
+        "I_33": 7.4,
+        "I_21": 0,
+        "I_31": 0,
+        "I_32": 0,
+        "shape": 2,
+        "contactShape": 0,
+        "lengthX": 0.86,
+        "lengthY": 0.86,
+        "lengthZ": 0.86,
+        "red": 120,
+        "green": 137,
+        "blue": 156
+      },
+      "visible": false
+    },
+    {
+      "id": "CoastingSet1_Right",
+      "name": "Right",
+      "type": "ContactForce",
+      "x": 280,
+      "y": 180,
+      "rotation": 0,
+      "parameters": {
+        "k": 3300000,
+        "c": 135000,
+        "mu": 0.3,
+        "v_small": 0.55
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "CoastingSet1_w1",
+      "from": {
+        "block": "CoastingSet1_Hub",
+        "pin": "p"
+      },
+      "to": {
+        "block": "CoastingSet1_Wheelset",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "CoastingSet1_w2",
+      "from": {
+        "block": "CoastingSet1_Hub",
+        "pin": "p"
+      },
+      "to": {
+        "block": "CoastingSet1_LeftOffset",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -350,
+          "y": 0
+        },
+        {
+          "x": -350,
+          "y": -180
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w3",
+      "from": {
+        "block": "CoastingSet1_LeftOffset",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_Left",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "CoastingSet1_w4",
+      "from": {
+        "block": "CoastingSet1_LeftOffset",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_LeftTread",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -30,
+          "y": -180
+        },
+        {
+          "x": -30,
+          "y": -80
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w5",
+      "from": {
+        "block": "CoastingSet1_Left",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_Rail",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 435,
+          "y": -180
+        },
+        {
+          "x": 435,
+          "y": 0
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w6",
+      "from": {
+        "block": "CoastingSet1_Hub",
+        "pin": "p"
+      },
+      "to": {
+        "block": "CoastingSet1_RightOffset",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -350,
+          "y": 0
+        },
+        {
+          "x": -350,
+          "y": 180
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w7",
+      "from": {
+        "block": "CoastingSet1_RightOffset",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_Right",
+        "pin": "frame_a"
+      }
+    },
+    {
+      "id": "CoastingSet1_w8",
+      "from": {
+        "block": "CoastingSet1_RightOffset",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_RightTread",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -30,
+          "y": 180
+        },
+        {
+          "x": -30,
+          "y": 80
+        }
+      ]
+    },
+    {
+      "id": "CoastingSet1_w9",
+      "from": {
+        "block": "CoastingSet1_Right",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "CoastingSet1_Rail",
+        "pin": "p"
+      },
+      "points": [
+        {
+          "x": 435,
+          "y": 180
+        },
+        {
+          "x": 435,
+          "y": 0
+        }
+      ]
+    }
+  ]
+}

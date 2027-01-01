@@ -36,7 +36,8 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ["交流電源の直列RLC回路", "昇圧コンバータ", "三相電圧形インバータ", "LLC共振コンバータ", "サイリスタによるAC-DC変換",
          "ステッピングモーターの制御", "96セルバッテリーパック"])
     expect(dialog.locator(".threePhase-examples strong")).to_have_text(
-        ["PMSMの回転数制御", "BLDC 速度制御", "誘導電動機の回転数制御", "三相マトリックスコンバータ", "IEEE 39 母線システム"])
+        ["PMSMの回転数制御", "BLDC 速度制御", "誘導電動機の回転数制御",
+         "三相マトリックスコンバータ", "IEEE 39 母線システム", "電車の走行制御"])
     expect(dialog.locator(".thermal-examples strong")).to_have_text(["物体の冷却", "ヒートシンク"])
     expect(dialog.locator(".rotational-examples strong")).to_have_text(
         ["回転軸のねじり振動", "コラム式電動パワーステアリング（EPS）", "トルクコンバータ", "トルセンフルタイム四輪駆動"])
@@ -62,6 +63,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         ("induction_motor_speed_control", "誘導電動機の回転数制御", 10),
         ("three_phase_matrix_converter", "三相マトリックスコンバータ", 36),
         ("ieee_39_bus", "IEEE 39 母線システム", 75),
+        ("train", "電車の走行制御", None),
         ("cooling", "物体の冷却", 4), ("heatsink", "ヒートシンク", 8),
         ("mass_spring", "質量とバネの振動", 5), ("torsional_spring", "回転軸のねじり振動", 5),
         ("eps", "コラム式電動パワーステアリング（EPS）", 31),
@@ -105,8 +107,8 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
     expect(page.locator("#examples strong")).to_have_text([
         "AC Series RLC Circuit", "Boost Converter", "Three-Phase Voltage Source Inverter", "LLC Resonant Converter",
         "Thyristor AC-DC Converter", "Stepper Motor Control", "96-Cell Battery Pack",
-        "PMSM Speed Control", "BLDC Speed Control", "Induction Motor Speed Control", "Three-Phase Matrix Converter",
-        "IEEE 39-Bus System", "Cooling an Object", "Heat Sink",
+        "PMSM Speed Control", "BLDC Speed Control", "Induction Motor Speed Control",
+        "Three-Phase Matrix Converter", "IEEE 39-Bus System", "Train Running Control", "Cooling an Object", "Heat Sink",
         "Mass–Spring Oscillator", "Torsional Oscillator", "Column-Type Electric Power Steering (EPS)", "Torque Converter",
         "Torsen Full-Time Four-Wheel Drive",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control", "Fighter Flight Control",
@@ -131,7 +133,7 @@ def test_example_tabs_select_one_domain_with_keyboard(page, width):
     dialog = page.locator("#dialog")
     dialog.get_by_role("tab", name="電気").focus()
     for key, name, count in [
-        ("ArrowRight", "三相交流", 5),
+        ("ArrowRight", "三相交流", 6),
         ("End", "気体", 1),
         ("ArrowLeft", "二相流体", 3),
         ("ArrowLeft", "熱液体", 2),
@@ -153,7 +155,7 @@ def test_example_tabs_select_one_domain_with_keyboard(page, width):
 @pytest.mark.parametrize("width", [1600, 1280, 1024])
 def test_example_grid_wraps_after_every_fifth_card(page, width):
     page.set_viewport_size({"width": width, "height": 800})
-    # With 12 cards the third row must start in the same column as the first two.
+    # With 13 cards the third row must start in the same column as the first two.
     page.evaluate("""async () => {
         const {config} = await import('/static/build/model.js');
         for (const example of Object.values(config.examples)) {
@@ -163,7 +165,7 @@ def test_example_grid_wraps_after_every_fifth_card(page, width):
     page.click("[data-action=examples]")
     expect(page.get_by_role("tab", name="三相交流")).to_have_count(0)
     cards = page.locator("#examples .example-card:visible")
-    expect(cards).to_have_count(12)
+    expect(cards).to_have_count(13)
     boxes = [card.bounding_box() for card in cards.all()]
     for i, box in enumerate(boxes):
         row, column = divmod(i, 5)
@@ -748,6 +750,7 @@ def test_four_bar_example_loads_closed_linkage(page):
 
 
 @pytest.mark.parametrize("name, directory, filename, count", [
+    ("train", "Train_3D_model/Exports", "Tracks.fbx", 6),
     ("multicopter", "Quadcopter_3D_model/Exports", "Prop_FR_CCW.fbx", 5),
     ("fighter", "Fighter_3D_model/Exports", "01_Fuselage.fbx", 40),
     ("hybrid_car", "Car_3D_model/Exports", "01_Body.fbx", 90),
@@ -782,6 +785,9 @@ def test_example_keeps_local_meshes_and_loads_the_bundled_set(page, server, name
     if name == "nurburgring":
         # A material collision must move the OBJ and its MTL together.
         assets = [*exports.glob("*.glb"), exports / "Nordschleife.obj", exports / "Nordschleife.mtl"]
+    elif name == "train":
+        files = ("A_Car.glb", "B_Car.glb", "A_Bogie_1.fbx", "A_Wheelset_1.fbx", "Tracks.fbx", "Rails.obj")
+        assets = [exports / file for file in files]
     else:
         assets = list(exports.glob("*.fbx"))
     assert set(paths.values()) == {f"./{directory}_2/{f.name}" for f in assets if f.suffix != ".mtl"}

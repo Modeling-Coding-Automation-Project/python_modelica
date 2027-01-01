@@ -1513,6 +1513,7 @@
   "editor.example.pmsm_speed_control": {"ja": "PMSMの回転数制御", "en": "PMSM Speed Control"},
   "editor.example.bldc_speed_control": {"ja": "BLDC 速度制御", "en": "BLDC Speed Control"},
   "editor.example.induction_motor_speed_control": {"ja": "誘導電動機の回転数制御", "en": "Induction Motor Speed Control"},
+  "editor.example.train": {"ja": "電車の走行制御", "en": "Train Running Control"},
   "editor.example.cooling": {"ja": "物体の冷却", "en": "Cooling an Object"},
   "editor.example.heatsink": {"ja": "ヒートシンク", "en": "Heat Sink"},
   "editor.example.hybrid_car": {"ja": "四輪ハイブリッド車 スキッドパッド", "en": "Four-Wheel Hybrid Car on a Skidpad"},

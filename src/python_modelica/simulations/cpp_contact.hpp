@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cpp_matrix.hpp"
+#include "cpp_mesh_contact.hpp"
 #include "cpp_spatial.hpp"
 
 #include <pybind11/stl.h>
@@ -18,10 +19,13 @@ using namespace pm::spatial;
 // simulator. No model-dependent number or matrix shape is compiled here.
 enum class Kind { Box, Cylinder, Sphere, Plane, Other };
 
+using Road = std::shared_ptr<mesh::Surface>;
+
 struct Shape {
     std::size_t node;
     Kind kind;
     Vec3 half, center; // A beam node is centered on its frame, a solid usually starts at a corner.
+    Road road;
 };
 
 struct Pair {
@@ -72,6 +76,7 @@ inline double bound(const Shape &shape) {
 struct Point {
     Vec3 common;
     double gap;
+    Vec3 normal;
 };
 
 struct Patch {
@@ -81,12 +86,12 @@ struct Patch {
 
     void add(Vec3 point) {
         const double gap = dot(point - surface, normal);
-        points[count++] = {point - normal * (.5 * gap), gap};
+        points[count++] = {point - normal * (.5 * gap), gap, normal};
     }
 
     void sphere(Vec3 center, double radius, double gap) {
         count = 1;
-        points[0] = {center - normal * (radius + .5 * gap), gap};
+        points[0] = {center - normal * (radius + .5 * gap), gap, normal};
     }
 };
 
@@ -193,9 +198,25 @@ inline void cylinder_sphere(const Pair &pair, const Rotation &axes, Vec3 center,
                                        : -(side >= cap ? rim : end[i]);
     }
     patch.points[0].common = sphere + patch.normal * (radius + .5 * gap);
+    patch.points[0].normal = patch.normal;
 }
 
 inline bool geometry(const Pair &pair, const Pose &a, const Pose &b, double limit, Patch &patch) {
+    if (pair.a.road) {
+        // The imported surface uses its file origin. The sphere's frame
+        // can be offset from its centre and the road may itself move.
+        Rotation axes;
+        for (int i = 0; i < 3; ++i)
+            axes[i] = inverse_rotate(a.axes, b.axes[i]);
+        const auto center = inverse_rotate(a.axes, b.position - a.position) + rotate(axes, pair.b.center);
+        const auto [gap, hits] = pair.a.road->sphere_contacts(center, axes, pair.b.half[0], limit <= 0.);
+        patch.count = 0;
+        for (const auto &[p, n, depth] : hits)
+            patch.points[patch.count++] = {a.position + rotate(a.axes, p), depth, rotate(a.axes, n) * -1.};
+        if (hits.empty() && limit > 0.)
+            patch.points[patch.count++] = {{}, gap, {}};
+        return true;
+    }
     const auto center = a.position + rotate(a.axes, pair.a.center);
     const auto origin = b.position + rotate(b.axes, pair.b.center);
     // A bounding sphere test skips distant nodes. For observations retain
@@ -255,11 +276,10 @@ inline void apply(const Contact &contact, std::size_t index, const Patch &patch,
                   const Array &u, double *rhs, std::vector<Vec3> &ja, std::vector<Vec3> &jb, Result &result) {
     const auto &pair = contact.pairs[index];
     for (int i = 0; i < patch.count; ++i) {
-        const auto &[common, gap] = patch.points[i];
+        const auto &[common, gap, normal] = patch.points[i];
         result.gap = std::min(result.gap, gap);
         if (gap >= 0.)
             continue;
-        const Vec3 normal = patch.normal;
         const auto ra = common - a.position, rb = common - b.position;
         Vec3 relative{};
         for (py::ssize_t k = 0; k < u.size(); ++k) {
@@ -344,12 +364,12 @@ inline py::list evaluate(const std::vector<Contact> &contacts, const py::list &f
     return values;
 }
 
-using ShapeInput = std::tuple<std::size_t, std::string, Vec3, Vec3>;
+using ShapeInput = std::tuple<std::size_t, std::string, Vec3, Vec3, Road>;
 using PairInput = std::tuple<ShapeInput, ShapeInput, double>;
 using ContactInput = std::tuple<std::array<double, 4>, std::vector<PairInput>>;
 
 inline Shape shape(const ShapeInput &input) {
-    const auto &[index, name, half, center] = input;
+    const auto &[index, name, half, center, road] = input;
     Kind kind = Kind::Other;
     if (name == "box")
         kind = Kind::Box;
@@ -359,7 +379,7 @@ inline Shape shape(const ShapeInput &input) {
         kind = Kind::Plane;
     if (name == "sphere" && half[0] == half[1] && half[1] == half[2])
         kind = Kind::Sphere;
-    return {index, kind, half, center};
+    return {index, kind, half, center, road};
 }
 
 inline py::object prepare(const std::vector<ContactInput> &inputs) {
@@ -369,6 +389,10 @@ inline py::object prepare(const std::vector<ContactInput> &inputs) {
         Contact block{k, c, mu, regularization, {}};
         for (const auto &[first, second, sign] : pairs) {
             const auto a = shape(first), b = shape(second);
+            if (a.road && b.kind == Kind::Sphere) {
+                block.pairs.push_back({a, b, sign, 0.});
+                continue;
+            }
             const bool round = a.kind == Kind::Sphere || (a.kind == Kind::Cylinder && a.half[0] == a.half[1]);
             if (a.kind == Kind::Other || a.kind == Kind::Plane ||
                 !(b.kind == Kind::Plane || b.kind == Kind::Box || (round && b.kind == Kind::Sphere))) {
@@ -379,7 +403,7 @@ inline py::object prepare(const std::vector<ContactInput> &inputs) {
         }
         contacts.push_back(std::move(block));
     }
-    // An all-mesh mechanism would only send every block back through Python.
+    // Avoid a round trip when every pair requires the general solver.
     if (std::none_of(contacts.begin(), contacts.end(), [](const Contact &c) { return !c.pairs.empty(); }))
         return py::none();
     return py::cpp_function([contacts = std::move(contacts)](const py::list &frames, const Array &u,
