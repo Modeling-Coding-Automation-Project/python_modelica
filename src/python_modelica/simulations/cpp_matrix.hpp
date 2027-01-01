@@ -11,6 +11,7 @@
 #include <memory>
 #include <iterator>
 #include <limits>
+#include <tuple>
 #include <utility>
 
 namespace pm {
@@ -56,8 +57,8 @@ void store_row(const Matrix &matrix, double *row, std::index_sequence<Col...>) {
 }
 
 template <class Matrix, std::size_t... Row>
-void load(Matrix &matrix, const double *data, std::index_sequence<Row...>) {
-    (load_row<Row>(matrix, data + Row * Matrix::COLS, columns<Matrix, Row>()), ...);
+void load(Matrix &matrix, const double *data, std::index_sequence<Row...>, std::size_t stride = Matrix::COLS) {
+    (load_row<Row>(matrix, data + Row * stride, columns<Matrix, Row>()), ...);
 }
 
 template <class Matrix, std::size_t... Row>
@@ -67,6 +68,33 @@ void store(const Matrix &matrix, double *data, std::index_sequence<Row...>) {
     }
     (store_row<Row>(matrix, data + Row * Matrix::COLS, columns<Matrix, Row>()), ...);
 }
+
+template <class A>
+constexpr PythonNumpy::SparseLUMode lu_mode() {
+    using Mode = PythonNumpy::SparseLUMode;
+#if defined(PM_FIXED_STEP) && !defined(BASE_MATRIX_USE_FOR_LOOP_OPERATION_)
+    constexpr auto n = A::ROWS;
+    if constexpr (PythonNumpy::Is_Sparse_Matrix<A>::value && n > 16) {
+        using Mask = typename A::SparseAvailable_Type;
+        using Pointers = PythonNumpy::CSRPointersFromSparseAvailable<Mask>;
+        if constexpr (n <= std::numeric_limits<std::size_t>::digits) {
+            // Repeated stages amortize extra fixed-coordinate work. Include
+            // fill from all possible pivots in the library's cost estimate.
+            namespace lu = Base::Matrix::SparseLUDetail;
+            using Layout = lu::Pattern<n, PythonNumpy::CSRIndicesFromSparseAvailable<Mask>, Pointers, true>;
+            constexpr auto budget = 3 * Base::Matrix::IndexRange::MAX_FIXED_TRAVERSAL_WORK;
+            if constexpr (lu::Work<Layout, n, n>::value <= budget) return Mode::Pruned;
+        }
+        // With many potential nonzeros the contiguous loop is cheaper than
+        // the Shared kernel's per-row checks for zero multipliers.
+        if constexpr (n > 32 && 3 * Pointers::list[n] >= n * n) return Mode::Loop;
+    }
+#endif
+    return Mode::Automatic;
+}
+
+template <class A>
+using LU = PythonNumpy::LinalgSolverLU<A, lu_mode<A>()>;
 
 } // namespace detail
 
@@ -116,7 +144,7 @@ auto solve(const A &a, const B &b) {
         // The library's diagonal overload resets the pivot threshold.
         return solve(a.create_dense(), b);
     } else {
-        auto lu = PythonNumpy::make_LinalgSolverLU<A>();
+        detail::LU<A> lu;
         // A fixed absolute cutoff would reject nonsingular small-scale systems.
         lu.set_division_min(std::numeric_limits<double>::denorm_min());
         auto x = lu.template solve_refined<1, long double>(a, b);
@@ -132,11 +160,11 @@ class Factorized {
     static_assert(A::ROWS == A::COLS);
     using B = Dense<A::ROWS, 1>;
     A coefficients_;
-    typename PythonNumpy::LinalgSolverLU<A>::Decomposition_Type lu_;
+    typename detail::LU<A>::Decomposition_Type lu_;
 
 public:
-    void factor(const double *values) {
-        detail::load(coefficients_, values, std::make_index_sequence<A::ROWS>{});
+    void factor(const double *values, std::size_t stride = A::COLS) {
+        detail::load(coefficients_, values, std::make_index_sequence<A::ROWS>{}, stride);
         lu_.division_min = std::numeric_limits<double>::denorm_min();
         lu_.solve(coefficients_.matrix);
         check_lu(lu_.is_valid());
@@ -153,6 +181,47 @@ public:
 
     Array solve(const Array &b) const {
         return to_numpy(solve_vector(from_numpy<B>(b)), true);
+    }
+};
+
+// A single cache entry still covers the complete coefficient matrix. Only
+// structurally independent diagonal blocks can be factored separately.
+template <class... Blocks>
+struct BlockDiagonal {
+    static constexpr std::size_t ROWS = (Blocks::ROWS + ...);
+    static constexpr std::size_t COLS = ROWS;
+};
+
+template <class... Blocks>
+class Factorized<BlockDiagonal<Blocks...>> {
+    static constexpr auto n = BlockDiagonal<Blocks...>::ROWS;
+    std::tuple<Factorized<Blocks>...> factors;
+
+public:
+    void factor(const double *values) {
+        std::size_t offset = 0;
+        std::apply([&](auto&... block) {
+            ((block.factor(values + offset * (n + 1), n), offset += Blocks::ROWS), ...);
+        }, factors);
+    }
+
+    Array solve(const Array& b) const {
+        check_shape<Dense<n, 1>>(b);
+        Array result(n);
+        const auto* in = b.data();
+        auto* out = result.mutable_data();
+        auto solve_block = [&](const auto& block, auto rows) {
+            constexpr auto count = decltype(rows)::size();
+            Dense<count, 1> rhs;
+            detail::load(rhs, in, rows);
+            detail::store(block.solve_vector(rhs), out, rows);
+            in += count;
+            out += count;
+        };
+        std::apply([&](const auto&... block) {
+            (solve_block(block, std::make_index_sequence<Blocks::ROWS>{}), ...);
+        }, factors);
+        return result;
     }
 };
 
