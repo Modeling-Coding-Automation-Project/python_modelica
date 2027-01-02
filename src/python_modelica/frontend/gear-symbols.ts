@@ -9,15 +9,16 @@ const tire = circle(0, 0, 23) + circle(0, 0, 16) + circle(0, 0, 5)
   + 'M0 -16V-5M0 5V16M-16 0H-5M5 0H16M23 0H60M-32 25H32M-22 25l-6 6M-8 25l-6 6M6 25l-6 6M20 25l-6 6';
 const axleTire = 'M-60 0H-23' + tire;
 const hubTire = 'M-60 0H-38V25H-32' + tire + 'M-31 10A33 33 0 0 1 -3 -33M-13 -24L-3 -33L-16 -34';
+const magicMark = 'M24 -14V-30L31 -20L38 -30V-14';
 const fialaMark = 'M24 -14V-30H35M24 -22H32';
 const brushMark = 'M24 -14V-30H30a4 4 0 0 1 0 8H24M30 -22a4 4 0 0 1 0 8H24';
 const rotationalTires = {
-  MagicFormulaTire: axleTire,
+  MagicFormulaTire: axleTire + magicMark,
   FialaTire: axleTire + fialaMark,
   BrushTire: axleTire + brushMark,
 };
 export const spatialTires = {
-  MagicFormulaTire3D: hubTire,
+  MagicFormulaTire3D: hubTire + magicMark,
   FialaTire3D: hubTire + fialaMark,
   BrushTire3D: hubTire + brushMark,
 };
