@@ -6,8 +6,8 @@ class Controller:
     # 波形に残す数値は controller["log"]["変数名"] に代入してください。
     # controller["simulation"]["end_flag"] = True で現在時刻までの結果を保存して終了します。
     def step(self, time, _read_0, _read_1, _read_2, _read_3, _read_4, _read_5, _read_6, _read_7, _read_8, _read_9, _read_10, _read_11, _read_12, _read_13, _read_14, _read_15, _read_16, _read_17, _read_18, _read_19, _read_20, _read_21, _read_22, _read_23, _read_24, _read_25, _read_26, _read_27, _read_28, _read_29, _read_30, _read_31, _read_32, _read_33, _read_34, _read_35, _read_36, _read_37, _read_38, _read_39, _read_40, _read_41, _read_42, _read_43, _read_44, _read_45, _read_46, _read_47, _read_48, _read_49, _read_50, _read_51, _read_52, _read_53, _read_54, _read_55, _read_56, _read_57, _read_58, _read_59, _read_60, _read_61, _read_62, _read_63, _read_64, _read_65, _read_66, _read_67, _read_68, _read_69, _read_70, _read_71, _read_72, _read_73, _read_74, _read_75, _read_76, _read_77, _read_78, _read_79, _read_80, _read_81, _read_82, _read_83, _read_84, _read_85, _read_86, _read_87, _read_88, _read_89, _read_90, _read_91, _read_92, _read_93, _read_94, _read_95, _read_96, _read_97, _read_98, _read_99, _read_100, _read_101, Workpiece_x, Workpiece_y, Workpiece_q, Workpiece_r_CM_x, Workpiece_r_CM_y, Workpiece_r_CM_z, Support_fn):
-        controller = {"log": {}, "simulation": {
-            "end_flag": False}}  # 自動生成 9f17322e311c
+        controller = {"log": {}}  # 自動生成 9343c461aed5
+        controller["simulation"] = {"end_flag": False}  # 自動生成 475e0f0895b4
         from types import SimpleNamespace as _Group  # 自動生成 812e8a1bfa44
         components = _Group()  # 自動生成 1bef61d1727f
         components.Arm = _Group()  # 自動生成 fcc032b509ba

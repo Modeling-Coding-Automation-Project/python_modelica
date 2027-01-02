@@ -18,7 +18,10 @@ _HELP = (
     '# 波形に残す数値は controller["log"]["変数名"] に代入してください。',
     '# controller["simulation"]["end_flag"] = True で現在時刻までの結果を保存して終了します。',
 )
-_RESULT = 'controller = {"log": {}, "simulation": {"end_flag": False}}'
+_OLD_RESULT = 'controller = {"log": {}, "simulation": {"end_flag": False}}'
+# Each generated assignment must fit on one line together with its tag.
+_RESULT = 'controller = {"log": {}}'
+_SIMULATION = 'controller["simulation"] = {"end_flag": False}'
 _SYNC_LOG = 'controller["log"] = controller_log'
 
 
@@ -167,12 +170,19 @@ def _update(source, arguments, defaults, output, processing):
     remove = set()
     output_index = None
     for node in step.body:
-        if node.lineno != node.end_lineno or not isinstance(node, (ast.Assign, ast.ImportFrom, ast.Return)):
+        if not isinstance(node, (ast.Assign, ast.ImportFrom, ast.Return)):
             continue
         index = node.lineno - 1
         if marker is not None and marker < index < step.end_lineno - 1:
             continue
         text = lines[index].strip()
+        if node.lineno != node.end_lineno:
+            # autopep8 wrapped the old initializer just before "end_flag".
+            # Remove both lines only if the original statement and tag match.
+            if (node.end_lineno == node.lineno + 1
+                    and text + lines[index + 1].strip() == _generated(_OLD_RESULT)):
+                remove.update((index, index + 1))
+            continue
         if _TAG not in text or text != _generated(text.partition(_TAG)[0]):
             continue
         if isinstance(node, (ast.Assign, ast.ImportFrom)):
@@ -254,7 +264,7 @@ def _interface(spec):
 def render_controller(spec, previous: str | None = None) -> str:
     reads, lines, writes = _interface(spec)
     arguments = ", ".join(("self", "time", *reads))
-    defaults = [_generated(line) for line in (_RESULT, *lines)]
+    defaults = [_generated(line) for line in (_RESULT, _SIMULATION, *lines)]
     output = _generated("return " + ", ".join(("controller", *writes)))
     processing = _processing(spec.code)
     try:

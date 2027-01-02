@@ -9,7 +9,8 @@
 `Controller.step()` は最初の戻り値として辞書 `controller` を返します。自動生成される次の行で、制御処理を呼び出すたびに初期化します。
 
 ```python
-controller = {"log": {}, "simulation": {"end_flag": False}}
+controller = {"log": {}}
+controller["simulation"] = {"end_flag": False}
 ```
 
 プロジェクトで Read または Write を設定して保存し、`controller.py` の `# >>> 制御処理` と `# <<< 制御処理` の間に記録する値や終了条件を書きます。初期化と [`return` の行](#step-の引数と戻り値)は自動生成されるので、追加するのは制御処理だけです。

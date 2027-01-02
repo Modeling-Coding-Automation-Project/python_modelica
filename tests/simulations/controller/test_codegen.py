@@ -214,6 +214,26 @@ def test_step_returns_fresh_controller_without_write_targets(tmp_path):
     assert first == {"log": {"current": 12}, "simulation": {"end_flag": True}}
 
 
+@pytest.mark.parametrize("wrap", ["", "\n            "])
+def test_old_controller_initializer_is_replaced_once_after_formatting(wrap):
+    spec = controller_spec(circuit(V1={"write": ["v"]}))
+    old = '''"""Python Modelica controller.py"""
+
+class Controller:
+    def step(self, time):
+        controller = {"log": {}, "simulation": {
+            "end_flag": False}}  # 自動生成 9f17322e311c
+        V1_v = time
+'''.replace('\n            "end_flag"', wrap + '"end_flag"')
+    updated = render_controller(spec, old)
+    assert updated.count("controller = ") == 1
+    assert "V1_v = time" in updated
+    assert render_controller(spec, updated) == updated
+    # An edited default belongs to the user even if its old tag is still present.
+    edited = old.replace("False", "True")
+    assert '"end_flag": True' in render_controller(spec, edited)
+
+
 def test_updating_legacy_controller_adds_alias_once_and_preserves_local_edits(tmp_path):
     store = projects.ProjectStore(tmp_path)
     diagram = circuit(V1={"write": ["v"]})
