@@ -173,8 +173,10 @@ def check_lap(folder):
         motor = signals["ElectricDrive.Motor_i"]
         pack = signals["ElectricDrive.Pack_i"]
         assert signals["Engine_P"].max() > 140000
-        assert 60000 < np.max(
-            abs(signals["ElectricDrive.Chopper_v2"] * motor)) <= 64000
+        # Reconstructing power from (ratedPower / current) * current can
+        # round one float64 step above the 64 kW limit.
+        peak_power = np.max(abs(signals["ElectricDrive.Chopper_v2"] * motor))
+        assert 60000 < peak_power <= np.nextafter(64000., np.inf)
         assert np.any((signals["Engine_P"] > 10000)
                       & (motor > 10) & (pack < 0))
         regen = (signals["controller_log:hybrid.regenerative"]

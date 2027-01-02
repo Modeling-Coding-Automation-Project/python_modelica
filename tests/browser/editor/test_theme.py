@@ -53,6 +53,11 @@ def test_theme_switch_updates_open_viewers_and_keeps_state(page, server):
     store.create("", "theme-motion", _load_example("double_pendulum"))
     plot = page.context.new_page()
     motion = page.context.new_page()
+    # Simulate a missed cookie notification on one port. The other viewer
+    # receives changes normally, and neither needs to be reloaded or focused.
+    plot.add_init_script("""
+        window.cookieStore?.addEventListener('change', event => event.stopImmediatePropagation());
+    """)
     plot.goto(plot_url + "?path=theme-flow")
     plot.click("#new-sheet")
     signal(plot, "Tank1_T").check()
@@ -71,6 +76,7 @@ def test_theme_switch_updates_open_viewers_and_keeps_state(page, server):
     for mode in ("dark", "light"):
         page.click("[data-menu=View]")
         page.click(f"[data-action={mode}Mode]")
+        expect(page.locator("html")).to_have_attribute("data-theme", mode)
         for tab in (plot, motion):
             expect(tab.locator("html")).to_have_attribute("data-theme", mode)
         dark = mode == "dark"

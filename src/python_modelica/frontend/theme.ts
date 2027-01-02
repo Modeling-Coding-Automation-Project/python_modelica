@@ -30,7 +30,7 @@ window.addEventListener('focus', sync);
 document.addEventListener('visibilitychange', sync);
 if ('cookieStore' in window) {
   (window.cookieStore as EventTarget).addEventListener('change', sync);
-} else {
-  // Also update a visible viewer on a second monitor without a focus change.
-  setInterval(() => { if (!document.hidden) sync(); }, 1000);
 }
+// A viewer on another port can miss the change event and stay unfocused.
+// Recheck the shared cookie locally. apply() only redraws on a change.
+setInterval(sync, 1000);
