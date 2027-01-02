@@ -52,7 +52,7 @@ def test_chunked_waveform_retries_only_truncated_part_and_exports_every_sample(p
         return [x.length, y.length, x.at(-1), y[n-1], y[n], ...y.slice(-3)]
     }""", CHUNK) == [len(time), len(time), time[-1], 72, -45, 11, 0, -8]
 
-    page.click("#export")
+    page.click("#file-menu-button")
     with page.expect_download() as download:
         page.click("#csv")
     exported = np.loadtxt(download.value.path(),

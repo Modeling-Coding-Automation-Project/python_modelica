@@ -69,7 +69,7 @@ def test_thermal_only_simulation_and_csv(page, server):
     page.fill("#filter", "Rth1")
     page.click("#check-all")
     expect(page.locator(PLOTS)).to_have_count(2)
-    page.click("#export")
+    page.click("#file-menu-button")
     with page.expect_download() as download:
         page.click("#csv")
     csv = download.value.path()

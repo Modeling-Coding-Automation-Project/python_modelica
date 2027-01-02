@@ -94,6 +94,10 @@ nav { gap: 4px; margin-left: -10px }
 nav > :is(button, a) { padding: 7px 10px; gap: 7px; font-weight: 500 }
 nav > a { color: inherit; text-decoration: none; border-radius: 6px }
 nav > button .icon { width: 13px; color: var(--muted) }
+#file-menu { position: relative; margin-left: 0 }
+#file-actions { top: calc(100% + 5px); left: 0; padding: 5px; width: max-content; min-width: 175px }
+#file-actions button { padding: 10px 13px; width: 100%; justify-content: start; font-size: 13px }
+#file-actions button:enabled .icon { color: var(--blue) }
 .project { gap: 9px; min-width: 0; max-width: 27vw; white-space: nowrap }
 .project .icon { color: var(--muted); width: 17px }
 .project strong { font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis }

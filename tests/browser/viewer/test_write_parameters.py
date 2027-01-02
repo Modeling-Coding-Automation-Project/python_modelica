@@ -39,7 +39,7 @@ def test_write_filter_and_step_plot_match_saved_duty_cycle(page, boost, server):
     assert plot.evaluate("p => p.data[0].line.shape") == "hv"
     page.click("#measure")
     expect(page.locator("#values tbody th").last).to_have_text("Pulse1.duty")
-    page.click("#export")
+    page.click("#file-menu-button")
     with page.expect_download() as download:
         page.click("#csv")
     csv = download.value.path()

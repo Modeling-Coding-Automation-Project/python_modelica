@@ -1,4 +1,4 @@
-{% from "language.html" import attr, help_link, label, picker, tip %}
+{% from "language.html" import attr, label, picker, tip, viewer_menu %}
 {% macro tool(id, icon, title) -%}
 <button type="button" id="{{ id }}" {{ tip(title) }}><i data-icon="{{ icon }}"></i></button>
 {%- endmacro %}
@@ -21,7 +21,14 @@
       <div class="brand"><img src="/static/logo.jpeg" alt="" width="42" height="42"><span>Python Modelica</span></div>
       <div class="divider"></div>
       <h1>{{ label('ui.results') }}</h1>
-      <nav {{ attr('aria-label', 'ui.menu') }}>{{ help_link() }}</nav>
+      {% call viewer_menu() %}
+        <button id="html" role="menuitem" disabled>
+          <i data-icon="download"></i>{{ label('ui.saveCharts') }} <small>HTML</small>
+        </button>
+        <button id="csv" role="menuitem" disabled>
+          <i data-icon="download"></i>{{ label('ui.saveData') }} <small>CSV</small>
+        </button>
+      {% endcall %}
     </div>
     <div class="project">
       <label class="picker"><i data-icon="folder"></i>
@@ -38,13 +45,6 @@
       {{ picker(lang) }}
       {{ tool('guide', 'help', 'viewer.guide') }}
       {% include "navigation.html" %}
-      <button id="export" class="primary" disabled popovertarget="formats" {{ attr('aria-label', 'ui.export') }}>
-        <i data-icon="download"></i>{{ label('ui.export') }}<i data-icon="down"></i>
-      </button>
-      <div id="formats" popover>
-        <button id="html">{{ label('ui.saveCharts') }} <small>HTML</small></button>
-        <button id="csv">{{ label('ui.saveData') }} <small>CSV</small></button>
-      </div>
     </div>
   </header>
   <main>

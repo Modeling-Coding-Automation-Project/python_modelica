@@ -92,7 +92,7 @@ def test_polar_table_filters_and_csv(page, phasor_project):
     filter_quantity(page, "v")
     expect(table.locator(".phasor-block strong")).to_have_text("YLoad1")
     expect(table.locator('[data-signal=YLoad1_ia]')).to_have_count(0)
-    page.click("#export")
+    page.click("#file-menu-button")
     expect(page.locator("#html")).to_be_hidden()
     with page.expect_download() as download:
         page.click("#csv")
@@ -108,7 +108,7 @@ def test_polar_table_filters_and_csv(page, phasor_project):
         [400 * sqrt(2 / 3), 22.5, 400 / sqrt(3), 50])
     page.fill("#filter", "no-matching-signal")
     expect(page.locator("#phasors p")).to_be_visible()
-    expect(page.locator("#export")).to_be_disabled()
+    expect(page.locator("#csv")).to_be_disabled()
     assert not any("/api/results/series?" in url for url in requests)
 
 
@@ -116,7 +116,7 @@ def test_zero_voltage_has_no_phase(page, server):
     page.goto(run_phasor_project(server, "zero_voltage", 0))
     expect(page.locator(
         '#phasor-table [data-signal=YLoad1_va] .polar')).to_have_text("0 V ∠ —")
-    page.click("#export")
+    page.click("#file-menu-button")
     with page.expect_download() as download:
         page.click("#csv")
     with download.value.path().open() as source:
@@ -145,7 +145,7 @@ def test_three_phase_probe_exports_signed_power_without_phase(page, server):
         row = page.locator(f'#phasor-table [data-signal="TPS1_{key}"]')
         expect(row.locator("td")).to_have_text([f"{value} {unit}", "—"])
         expect(row).to_contain_text(label)
-    page.click("#export")
+    page.click("#file-menu-button")
     with page.expect_download() as download:
         page.click("#csv")
     with download.value.path().open() as source:

@@ -69,6 +69,36 @@ export function escape(text: string): string {
   return text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;');
 }
 
+export function setupFileMenu() {
+  const toggle = $('#file-menu-button');
+  const menu = $('#file-actions');
+  function show(open: boolean) {
+    menu.hidden = !open;
+    toggle.setAttribute('aria-expanded', String(open));
+  }
+  toggle.onclick = () => show(menu.hidden);
+  toggle.onkeydown = menu.onkeydown = event => {
+    if (event.key === 'Escape' && !menu.hidden) {
+      show(false);
+      toggle.focus();
+    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      show(true);
+      const items = Array.from(menu.querySelectorAll<HTMLButtonElement>('button:enabled:not([hidden])'));
+      if (event.key === 'ArrowUp') items.reverse();
+      const index = items.findIndex(item => item === document.activeElement);
+      (items[index + 1] ?? items[0])?.focus();
+    } else return;
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  for (const type of ['pointerdown', 'focusin']) {
+    document.addEventListener(type, e => {
+      if (!toggle.contains(e.target as Node) && !menu.contains(e.target as Node)) show(false);
+    });
+  }
+  return () => show(false);
+}
+
 let timer = 0;
 export function toast(message: string, error = false) {
   const node = $('#toast');

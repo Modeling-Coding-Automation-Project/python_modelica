@@ -1,5 +1,5 @@
 import { navigation } from './navigation.js';
-import { $, dialog, escape, icon, modal, toast } from './ui.js';
+import { $, dialog, escape, icon, modal, setupFileMenu, toast } from './ui.js';
 import {
   blockNames, isClutchState, isGasForce, isGear, isLiquid, isSensor, isThreePhaseMotor, isThreePhasePower, labels, liquidDomain,
   multibodyKinds, sensorDomains, shape, symbolRotation, symbolViewBox,
@@ -26,6 +26,9 @@ interface Sheet {
 
 const project = $<HTMLSelectElement>('#project');
 const saveProject = $<HTMLButtonElement>('#save-project');
+const hideFileMenu = setupFileMenu();
+const saveCharts = $<HTMLButtonElement>('#html');
+const saveData = $<HTMLButtonElement>('#csv');
 const search = $<HTMLInputElement>('#filter');
 const xAxis = $<HTMLSelectElement>('#x-axis');
 const quantityToggle = $('#quantity-toggle');
@@ -393,7 +396,7 @@ function setView(preferPhasors: boolean) {
   $('#phasors').hidden = $('#phasor-hint').hidden = !active;
   $('#phasor-frequency').hidden = !active || info?.frequency === undefined;
   if (info?.frequency !== undefined) $('#phasor-frequency').textContent = number(info.frequency) + ' Hz';
-  $('#workspace-results').hidden = $('#wheel-hint').hidden = $('#html').hidden = active;
+  $('#workspace-results').hidden = $('#wheel-hint').hidden = saveCharts.hidden = active;
   $('#duration').hidden = $('#samples').hidden = active || !info;
   const label = $('#csv [data-i18n]');
   label.dataset.i18n = active ? 'viewer.savePhasors' : 'ui.saveData';
@@ -407,7 +410,8 @@ function updatePhasors() {
   const selected = signals.filter(s => sheet.selected.has(s.key));
   const visible = selected.length ? selected : signals.filter(s => !signalRows.get(s)!.hidden);
   phasors = renderPhasors(visible);
-  $<HTMLButtonElement>('#export').disabled = !phasors.length;
+  saveData.disabled = !phasors.length;
+  saveCharts.disabled = true;
   counts();
 }
 
@@ -461,6 +465,7 @@ async function updatePlot(version: number) {
     ready(result.info);
     return;
   }
+  saveData.disabled = saveCharts.disabled = true;
   const keys = selected.size ? new Set(['time', sheet.x]) : new Set<string>();
   for (const styles of selected.values()) for (const key of styles.keys()) keys.add(key);
   const loading = result?.load(keys, percent => {
@@ -478,7 +483,6 @@ async function updatePlot(version: number) {
     if (displayed && (displayed.sheet !== sheet || displayed.x !== sheet.x ||
         displayed.keys.some(key => !selected.has(key)))) clearPlot();
     $('#no-plot').hidden = true;
-    $<HTMLButtonElement>('#export').disabled = true;
     status('viewer.loadingWave');
     try {
       await loading;
@@ -513,7 +517,7 @@ async function updatePlot(version: number) {
   status('viewer.loading');
   await charts.draw(lines, { title, key: other?.key, values: values.get(sheet.x)! }, sheet.layout);
   if (version !== plotVersion) return;
-  $<HTMLButtonElement>('#export').disabled = false;
+  saveData.disabled = saveCharts.disabled = false;
   counts();
   ready(result.info);
 }
@@ -802,14 +806,14 @@ $('#new-sheet').onclick = () => {
 };
 $('#hide-list').onclick = () => $('main').classList.add('collapsed');
 $('#show-list').onclick = () => $('main').classList.remove('collapsed');
-$('#csv').onclick = () => {
-  $('#formats').hidePopover();
+saveData.onclick = () => {
+  hideFileMenu();
   if (phasors) return savePhasors(phasors, result?.info.frequency);
   const time = result?.get('time');
   if (time) charts.csv('result', time);
 };
-$('#html').onclick = () => {
-  $('#formats').hidePopover();
+saveCharts.onclick = () => {
+  hideFileMenu();
   void charts.html('result').catch(() => toast(t('viewer.htmlError'), true));
 };
 $('#guide').onclick = () => {

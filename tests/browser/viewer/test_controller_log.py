@@ -88,7 +88,7 @@ def test_log_names_are_literal_text_and_valid_csv_columns(page, logged):
     page.select_option("#x-axis", "time")
     expect(page.locator(".legend button")).to_have_text(
         'controller_log.<b>信号, "A"')
-    page.click("#export")
+    page.click("#file-menu-button")
     with page.expect_download() as download:
         page.click("#csv")
     with download.value.path().open(encoding="utf-8") as source:

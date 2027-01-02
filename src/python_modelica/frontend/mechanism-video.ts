@@ -1,6 +1,6 @@
 import { t } from './i18n.js';
 import { captureStage } from './mechanism-capture.js';
-import { $, toast } from './ui.js';
+import { $, setupFileMenu, toast } from './ui.js';
 
 export const videoDialog = $<HTMLDialogElement>('#video-dialog');
 export const exportVideo = $<HTMLButtonElement>('#export-video');
@@ -160,34 +160,8 @@ async function save(response: Response, filename: string, folder: FileSystemDire
   }
 }
 
-function setupMenu() {
-  const toggle = $('#file-menu-button');
-  const menu = $('#file-actions');
-  function show(open: boolean) {
-    menu.hidden = !open;
-    toggle.setAttribute('aria-expanded', String(open));
-  }
-  toggle.onclick = () => show(menu.hidden);
-  toggle.onkeydown = menu.onkeydown = event => {
-    if (event.key === 'Escape') {
-      show(false);
-      toggle.focus();
-    } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
-      show(true);
-      exportVideo.focus();
-    } else return;
-    event.preventDefault();
-  };
-  for (const type of ['pointerdown', 'focusin']) {
-    document.addEventListener(type, e => {
-      if (!toggle.contains(e.target as Node) && !menu.contains(e.target as Node)) show(false);
-    });
-  }
-  return () => show(false);
-}
-
 export function initVideoExport(begin: () => Recording) {
-  const hideMenu = setupMenu();
+  const hideMenu = setupFileMenu();
   const picker = window as DirectoryPicker;
   const desktop = videoDialog.hasAttribute('data-desktop');
   browse.hidden = desktop || !picker.showDirectoryPicker;

@@ -26,7 +26,8 @@ def test_fetches_only_selected_binary_series_and_reuses_time(page):
     expect(page.locator("#list input")).to_have_count(6)
     expect(page.locator("#list input:checked")).to_have_count(0)
     expect(page.locator("#no-plot")).to_be_visible()
-    expect(page.locator("#export")).to_be_disabled()
+    expect(page.locator("#csv")).to_be_disabled()
+    expect(page.locator("#html")).to_be_disabled()
     page.select_option("#x-axis", "V1_v")
     page.select_option("#x-axis", "time")
     assert not requests
@@ -107,10 +108,12 @@ def test_retry_failure_keeps_current_plot_and_refresh_fetches_only_missing_signa
     expect(page.locator("#plot-loading")).to_be_hidden()
     expect(page.locator("#list input:checked")).to_have_count(2)
     expect(page.locator(".legend")).to_have_text("R1.v")
-    expect(page.locator("#export")).to_be_disabled()
+    expect(page.locator("#csv")).to_be_disabled()
+    expect(page.locator("#html")).to_be_disabled()
     page.click("#refresh")
     expect(page.locator(PLOTS)).to_have_count(2)
-    expect(page.locator("#export")).to_be_enabled()
+    expect(page.locator("#csv")).to_be_enabled()
+    expect(page.locator("#html")).to_be_enabled()
     assert requested == ["R1_i"] * 3
 
 

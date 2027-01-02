@@ -132,7 +132,7 @@ def test_motion_overlay_and_csv(page, motion, server):
         ["m/s", "N", [["M1.v", "y"], ["M1.f", "y2"]]],
         ["rad/s", "N·m", [["J1.w", "y"], ["J1.tau", "y2"]]],
     ]
-    page.click("#export")
+    page.click("#file-menu-button")
     with page.expect_download() as download:
         page.click("#csv")
     csv = download.value.path()

@@ -1,4 +1,4 @@
-{% from "language.html" import attr, help_link, label, picker, tip %}
+{% from "language.html" import attr, label, picker, tip, viewer_menu %}
 <!doctype html>
 <html lang="{{ lang }}" data-theme="{{ theme }}">
 <head>
@@ -17,20 +17,14 @@
       <div class="brand"><img src="/static/logo.jpeg" alt="" width="42" height="42"><span>Python Modelica</span></div>
       <div class="divider"></div>
       <h1>{{ label('mechanism.title') }}</h1>
-      <nav id="file-menu" {{ attr('aria-label', 'ui.menu') }}>
-        <button id="file-menu-button" data-menu="File" aria-haspopup="menu" aria-controls="file-actions" aria-expanded="false">
-          File <i data-icon="down"></i>
+      {% call viewer_menu() %}
+        <button id="export-video" role="menuitem" disabled>
+          <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+            <rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-4v12l-6-4"/>
+          </svg>
+          {{ label('mechanism.exportVideo') }}
         </button>
-        <div id="file-actions" class="floating" role="menu" aria-labelledby="file-menu-button" hidden>
-          <button id="export-video" role="menuitem" disabled>
-            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
-              <rect x="2" y="5" width="14" height="14" rx="2"/><path d="M16 10l6-4v12l-6-4"/>
-            </svg>
-            {{ label('mechanism.exportVideo') }}
-          </button>
-        </div>
-        {{ help_link() }}
-      </nav>
+      {% endcall %}
     </div>
     <div class="project">
       <label><i data-icon="folder"></i>

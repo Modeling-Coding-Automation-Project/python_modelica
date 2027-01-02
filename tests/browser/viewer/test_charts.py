@@ -206,7 +206,8 @@ def test_new_sheet_starts_without_selected_signals(page):
         "aria-pressed", "true")
     expect(page.locator("#no-plot")).to_be_visible()
     expect(page.locator("#list input:checked")).to_have_count(0)
-    expect(page.locator("#export")).to_be_disabled()
+    expect(page.locator("#csv")).to_be_disabled()
+    expect(page.locator("#html")).to_be_disabled()
 
     page.locator("#tabs button[aria-pressed]").first.click()
     expect(page.locator("#overlay")).to_have_attribute("aria-pressed", "true")
@@ -331,6 +332,33 @@ def test_cursor_buttons_move_only_their_own_line_on_all_panels(page, renderer):
     expect(panels.locator(cursors)).to_have_count(0)
 
 
+def test_file_menu_before_help_and_keyboard_navigation(page):
+    toggle = page.locator("#file-menu-button")
+    menu = page.locator("#file-actions")
+    expect(page.locator(".menubar nav > button, .menubar nav > a")
+           ).to_have_text(["File", "Help"])
+    expect(page.locator(".actions #export")).to_have_count(0)
+    toggle.click()
+    expect(menu).to_be_visible()
+    expect(menu.get_by_role("menuitem")).to_have_count(2)
+    expect(page.locator("#html")).to_be_disabled()
+    expect(page.locator("#csv")).to_be_disabled()
+    page.click("#filter")
+    expect(menu).to_be_hidden()
+
+    signal(page, "R1_i").check()
+    expect(page.locator("#csv")).to_be_enabled()
+    page.set_viewport_size({"width": 390, "height": 760})
+    toggle.press("ArrowDown")
+    expect(menu).to_be_in_viewport(ratio=1)
+    expect(page.locator("#html")).to_be_focused()
+    page.keyboard.press("ArrowDown")
+    expect(page.locator("#csv")).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(menu).to_be_hidden()
+    expect(toggle).to_be_focused()
+
+
 def test_style_xy_and_export(page, tmp_path):
     signal(page, "R1_i").check()
     page.select_option("#x-axis", "V1_v")
@@ -347,9 +375,10 @@ def test_style_xy_and_export(page, tmp_path):
         return p.data[0].x[0] === 12 && p.data[0].line.dash === "dash" && p.data[0].mode === "lines+markers"
     }""")
     for ext in ("csv", "html"):
-        page.click("#export")
+        page.click("#file-menu-button")
         with page.expect_download() as download:
             page.click("#" + ext)
+        expect(page.locator("#file-actions")).to_be_hidden()
         download.value.save_as(tmp_path / ("result." + ext))
     assert (tmp_path / "result.csv").read_text().splitlines()[:2] == [
         "time,V1_v,R1_i", "0,12,0.12",

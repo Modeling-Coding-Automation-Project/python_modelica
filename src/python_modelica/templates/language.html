@@ -14,6 +14,18 @@
 <a id="help" href="/help/documents/README.html" target="_blank" rel="noopener" {{ attr('title', 'ui.documentation') }}>Help</a>
 {%- endmacro %}
 
+{% macro viewer_menu() -%}
+<nav id="file-menu" {{ attr('aria-label', 'ui.menu') }}>
+  <button id="file-menu-button" data-menu="File" aria-haspopup="menu" aria-controls="file-actions" aria-expanded="false">
+    File <i data-icon="down"></i>
+  </button>
+  <div id="file-actions" class="floating" role="menu" aria-labelledby="file-menu-button" hidden>
+    {{ caller() }}
+  </div>
+  {{ help_link() }}
+</nav>
+{%- endmacro %}
+
 {% macro picker(lang, prefix='') -%}
 <div class="language">
   <button type="button" id="{{ prefix }}lang-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="{{ prefix }}lang-menu" {{ attr('title', 'ui.language') }}>Lang<i data-icon="down"></i></button>

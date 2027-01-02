@@ -119,7 +119,7 @@ def test_quaternions_stay_together_in_every_layout(page, server):
     page.select_option("#x-axis", "Body1_qy")
     expect(page.locator(".legend button span")).to_have_text(
         ["Body1.qw", "X", "Body1.qy", "Body1.qz"])
-    page.click("#export")
+    page.click("#file-menu-button")
     with page.expect_download() as download:
         page.click("#csv")
     csv = download.value.path()

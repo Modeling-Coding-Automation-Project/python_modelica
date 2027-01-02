@@ -242,7 +242,6 @@ export class Charts {
     this.lines = lines;
     this.x = x;
     this.container.hidden = !lines.length;
-    $<HTMLButtonElement>('#export').disabled = true;
     for (const id of ['zoom', 'pan', 'fit', 'measure']) {
       $<HTMLButtonElement>('#' + id).disabled = !lines.length;
     }
