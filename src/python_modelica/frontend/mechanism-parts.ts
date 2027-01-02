@@ -130,7 +130,7 @@ export class PartsPane {
     for (const name of retained) {
       if (this.items.has(name)) this.checked.add(name);
     }
-    const followed = scene.camera?.followPosition?.name;
+    const followed = scene.camera?.followPosition?.name ?? scene.camera?.followRotation?.name;
     if (!keep && followed && this.items.has(followed)) {
       // A saved joint, source or initially hidden body must also be selectable.
       this.checked.delete(followed);

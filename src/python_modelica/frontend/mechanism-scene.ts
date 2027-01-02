@@ -1,4 +1,4 @@
-import type { Quaternion } from './attitude-math.js';
+import { normalizeAttitude, type Quaternion } from './attitude-math.js';
 import { beamSkin } from './mechanism-beam.js';
 
 // Vectors are in metres in a right-handed world (+X forward, +Y left, +Z up).
@@ -355,7 +355,57 @@ export interface CameraView {
   yaw: number;
   pitch: number;
   followPosition?: { name: string; offset: Vec };
+  followRotation?: { name: string; anchor: Vec; quaternion: Quaternion };
   navball?: boolean;
+}
+
+function reorient(v: Vec, from: Basis, to: Basis) {
+  return to.reduce<Vec>((out, axis, i) => add(out, axis, dot(from[i], v)), [0, 0, 0]);
+}
+
+// With only rotation enabled the pivot itself can move. Integrate one
+// reference point about the part's centre at each recorded interval, not
+// each display frame. Seeking, playback and video then use the same orbit.
+function rotationPath(scene: Scene, part: Pose | MarkerPose) {
+  const { time } = scene;
+  const samples = 'shape' in part ? scene.frames[scene.bodies.findIndex(b => b.name === part.name)]
+    : 'vector' in part ? scene.sourceFrames![scene.sources!.findIndex(s => s.name === part.name)]
+    : scene.jointFrames![scene.joints!.findIndex(j => j.name === part.name)];
+  // Flexible beams report the orientation of their end frame.
+  const offset = 'shape' in part && !part.sections ? part.centerOffset ?? part.size.map(v => v / 2) : undefined;
+  function point({ position, axes }: SectionPose) {
+    return offset ? axes.reduce((p, axis, i) => add(p, axis, offset[i]), position) : position;
+  }
+  function sample(i: number) {
+    const start = 7 * i;
+    const position = samples.slice(start, start + 3) as Vec;
+    const quaternion = normalizeAttitude(samples.slice(start + 3, start + 7) as Quaternion);
+    return { position, quaternion, axes: rotation(quaternion) };
+  }
+  function advance(reference: Vec, from: SectionPose, to: SectionPose) {
+    if (from.quaternion.every((v, i) => v === to.quaternion[i])) return reference;
+    const a = point(from), b = point(to);
+    const pivot = add(a, add(b, a, -1), .5);
+    return add(pivot, reorient(add(reference, pivot, -1), from.axes, to.axes));
+  }
+  // Keep just three numbers per sample of the one selected track.
+  let index = 0, last = sample(0), reference = point(last);
+  const references = new Float64Array(3 * time.length);
+  references.set(reference);
+  return {
+    time,
+    at(seconds: number, pose: SectionPose) {
+      const { low, weight } = interval(time, seconds);
+      while (index < low) {
+        const next = sample(++index);
+        reference = advance(reference, last, next);
+        references.set(reference, 3 * index);
+        last = next;
+      }
+      const start = low === index ? reference : Array.from(references.subarray(3 * low, 3 * low + 3)) as Vec;
+      return weight ? advance(start, low === index ? last : sample(low), pose) : start;
+    },
+  };
 }
 
 export class Camera {
@@ -363,7 +413,10 @@ export class Camera {
   distance = 5;
   yaw = 0.96;
   pitch = -0.45;
-  following?: { name: string; anchor: Vec };
+  following?: {
+    name: string; anchor: Vec; position: boolean; quaternion?: Quaternion;
+    path?: ReturnType<typeof rotationPath>;
+  };
   navball?: boolean;
   aspect = 1;
   readonly tangent = Math.tan(Math.PI / 8); // 45° vertical field of view
@@ -380,18 +433,60 @@ export class Camera {
   get view(): CameraView {
     const { target, distance, yaw, pitch, following } = this;
     // Include all navigation since the last playback sample, even while paused.
-    const followPosition = following && { name: following.name, offset: add(this.eye, following.anchor, -1) };
-    return { target, distance, yaw, pitch, followPosition, navball: this.navball };
+    const followPosition = following?.position ? {
+      name: following.name, offset: add(this.eye, following.anchor, -1),
+    } : undefined;
+    const followRotation = following?.quaternion && {
+      name: following.name, anchor: following.anchor, quaternion: following.quaternion,
+    };
+    return { target, distance, yaw, pitch, followPosition, followRotation, navball: this.navball };
   }
 
   restore(scene: Scene) {
     // Keep the current viewport aspect ratio, even on a different display.
-    const { followPosition, navball, ...view } = scene.camera ?? new Camera().view;
+    const { followPosition, followRotation, navball, ...view } = scene.camera ?? new Camera().view;
     Object.assign(this, view);
     this.navball = navball;
     // Recover the anchor at save time so the first sample follows it back to t=0.
-    this.following = followPosition && { name: followPosition.name, anchor: add(this.eye, followPosition.offset, -1) };
+    const follow = followPosition ?? followRotation;
+    this.following = follow && {
+      name: follow.name, position: Boolean(followPosition),
+      anchor: 'offset' in follow ? add(this.eye, follow.offset, -1) : follow.anchor,
+      quaternion: followRotation && normalizeAttitude(followRotation.quaternion),
+    };
     if (!scene.camera) this.fit(scene);
+  }
+
+  track(scene: Scene, seconds: number, part: Pose | MarkerPose, move: boolean) {
+    const previous = this.following!;
+    const { position, quaternion } = previous;
+    let anchor = 'center' in part ? part.center : part.position;
+    if (!position) {
+      if (scene.time.length) {
+        if (previous.path?.time !== scene.time) previous.path = rotationPath(scene, part);
+        anchor = previous.path.at(seconds, part);
+      } else {
+        previous.path = undefined;
+        if ('sections' in part && part.sections) anchor = part.position;
+      }
+    }
+    if (move && quaternion && quaternion.some((value, i) => value !== part.quaternion[i])) {
+      // R(now) R(previous)^T integrates the part's angular motion even on a
+      // backward seek. Apply it to the current view, including manual edits.
+      const from = rotation(quaternion);
+      const rotate = (v: Vec) => reorient(v, from, part.axes);
+      this.target = add(anchor, rotate(add(this.target, previous.anchor, -1)));
+      // A rotated target and forward vector also rotate the eye about the
+      // pivot. Rebuild the screen axes from world +Z, never from part roll.
+      const [x, y, z] = rotate(this.basis[2]);
+      const horizontal = Math.hypot(x, y);
+      if (horizontal > 1e-12) this.yaw = Math.atan2(y, x);
+      this.pitch = Math.atan2(z, horizontal);
+    } else if (move) {
+      this.target = add(this.target, add(anchor, previous.anchor, -1));
+    }
+    previous.anchor = anchor;
+    if (quaternion) previous.quaternion = part.quaternion;
   }
 
   lookAlong(axis: 'X' | 'Y' | 'Z', sign: 1 | -1 = 1) {

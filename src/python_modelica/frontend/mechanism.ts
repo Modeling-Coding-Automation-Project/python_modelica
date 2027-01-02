@@ -25,6 +25,7 @@ const focusOrigin = $<HTMLButtonElement>('#focus-origin');
 const fit = $<HTMLButtonElement>('#fit');
 const follow = $<HTMLButtonElement>('#follow');
 const followPosition = $<HTMLButtonElement>('#follow-position');
+const followRotation = $<HTMLButtonElement>('#follow-rotation');
 const grid = $('#grid');
 const highlight = $('#highlight');
 const navball = $<HTMLButtonElement>('#toggle-navball');
@@ -69,23 +70,27 @@ function paint() {
 }
 onThemeChange(paint);
 
-function followActivePart() {
+function followActivePart(position: boolean, rotate: boolean) {
   const item = partPose(parts.active);
-  return item && { name: item.name, anchor: anchor(item) };
+  if (item && (position || rotate)) {
+    camera.following = { name: item.name, anchor: anchor(item), position, quaternion: rotate ? item.quaternion : undefined };
+    camera.track(scene, seconds, item, false);
+  } else camera.following = undefined;
 }
 
 function updateSelection() {
   if (camera.following) {
-    const { name } = camera.following;
+    const { name, position, quaternion } = camera.following;
     if (!parts.checked.has(name)) camera.following = undefined;
-    // Start measuring displacement at the new part's current pose, without moving the camera.
-    else if (name !== parts.active) camera.following = followActivePart();
+    // Start both measurements at the new part's pose without moving the camera.
+    else if (name !== parts.active) followActivePart(position, Boolean(quaternion));
   }
   const following = camera.following;
   const active = Boolean(following);
   if (active || !parts.active) set(follow, false);
-  set(followPosition, active);
-  navball.disabled = focusBody.disabled = follow.disabled = followPosition.disabled = !parts.active;
+  set(followPosition, Boolean(following?.position));
+  set(followRotation, Boolean(following?.quaternion));
+  for (const button of [navball, focusBody, follow, followPosition, followRotation]) button.disabled = !parts.active;
   $('#following strong').textContent = following?.name ?? '';
   $('#following').hidden = $('#follow-hint').hidden = !active;
   $('#navigation-hint').hidden = active;
@@ -97,12 +102,8 @@ function showPose(track = true) {
   const following = camera.following;
   const item = partPose(following?.name ?? parts.active);
   if (!item) return;
-  if (following) {
-    // Translate the current view by the part's displacement. Navigation stays independent.
-    const position = anchor(item);
-    if (track) camera.target = add(camera.target, add(position, following.anchor, -1));
-    following.anchor = position;
-  } else if (track && pressed(follow)) camera.target = anchor(item);
+  if (following) camera.track(scene, seconds, item, track);
+  else if (track && pressed(follow)) camera.target = anchor(item);
 }
 
 function sample(value: number, track?: boolean) {
@@ -234,11 +235,14 @@ follow.onclick = () => {
   set(follow, !pressed(follow));
   if (pressed(follow)) focus();
 };
-followPosition.onclick = () => {
-  release();
-  camera.following = camera.following ? undefined : followActivePart();
-  updateSelection();
-};
+for (const button of [followPosition, followRotation]) {
+  button.onclick = () => {
+    release();
+    set(button, !pressed(button));
+    followActivePart(pressed(followPosition), pressed(followRotation));
+    updateSelection();
+  };
+}
 navball.onclick = () => {
   camera.navball = !camera.navball;
   set(navball, camera.navball);
@@ -582,8 +586,8 @@ initVideoExport(() => {
   const wasPlaying = playing;
   setPlaying(false);
   release();
-  const time = seconds, target = camera.target;
-  savedView = camera.view;
+  const time = seconds, view = camera.view;
+  savedView = view;
   return {
     path: scene.path, duration: duration(), speed: Number(playback.value),
     render(time) {
@@ -592,8 +596,8 @@ initVideoExport(() => {
       paint();
     },
     restore() {
+      camera.restore({ ...scene, camera: view });
       sample(time, false);
-      camera.target = target;
       paint();
     },
     close() {

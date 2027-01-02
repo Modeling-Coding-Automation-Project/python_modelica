@@ -104,7 +104,8 @@ def test_camera_is_independent_of_model_revision_and_results(tmp_path):
     scene = client.get("/api/mechanism").json
     assert scene["camera"] is None and scene["time"]
     camera = dict(target=[3, 2, -1], yaw=0.7, pitch=-np.pi / 2, distance=5, navball=True,
-                  followPosition=dict(name="Body1", offset=[3, 2, 4]))
+                  followPosition=dict(name="Body1", offset=[3, 2, 4]),
+                  followRotation=dict(name="Body1", anchor=[0, 0, 0], quaternion=[.5, .5, .5, .5]))
     response = client.put("/api/mechanism/camera", json=dict(path="view", camera=camera))
     assert response.status_code == 204
     assert not (folder / "camera.json").exists()
@@ -181,13 +182,20 @@ def test_invalid_camera_cannot_overwrite_view_or_break_preview(tmp_path):
     original = file.read_bytes()
     assert client.get("/api/mechanism").json["camera"] is None
     camera = dict(target=[1, 2, 3], yaw=0, pitch=0, distance=1)
+    rotation = dict(name="Body1", anchor=[1, 2, 3], quaternion=[1, 0, 0, 0])
     for bad in [dict(target=[0]), dict(target=[0, True, 4]), dict(distance=0),
                 dict(pitch=2), dict(yaw=float("nan")), dict(aspect=2),
                 dict(navball=1), dict(navball="false"), dict(navball=None),
                 dict(followPosition=True), dict(followPosition={"name": "Body1"}),
                 dict(followPosition={"name": "", "offset": [0, 1, 2]}),
                 dict(followPosition={"name": "Body1", "offset": [0, 1, float("inf")]}),
-                dict(followPosition={"name": "Body1", "offset": [1, 2]})]:
+                dict(followPosition={"name": "Body1", "offset": [1, 2]}),
+                dict(followRotation=True), dict(followRotation={"name": "Body1"}),
+                dict(followRotation=dict(rotation, anchor=[1, 2])),
+                dict(followRotation=dict(rotation, quaternion=[0, 0, 0, 0])),
+                dict(followRotation=dict(rotation, quaternion=[1, 2, 3])),
+                dict(followRotation=dict(rotation, quaternion=[1, 0, 0, float("nan")])),
+                dict(followRotation=rotation, followPosition=dict(name="Other", offset=[0, 0, 0]))]:
         body = dict(path="view", camera={**camera, **bad})
         assert client.put("/api/mechanism/camera", json=body).status_code == 400
         with pytest.raises(ValueError):

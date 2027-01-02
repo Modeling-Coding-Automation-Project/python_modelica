@@ -17,6 +17,7 @@ main { grid-template: auto minmax(0, 1fr) auto / auto minmax(0, 1fr) }
 .toolbar, .transport { grid-column: 1 / -1; padding: 10px 20px; font-size: 13px; font-weight: 500; color: var(--control) }
 .toolbar { border-bottom: 1px solid var(--edge); gap: 6px; flex-wrap: wrap }
 .toolbar > button { width: 34px; height: 34px }
+#follow-position .icon, #follow-rotation .icon { width: 20px; height: 20px }
 .toolbar .divider { margin: 0 4px }
 .toolbar label { gap: 7px }
 .camera-controls { display: flex; align-items: center; gap: 12px; margin-left: auto }

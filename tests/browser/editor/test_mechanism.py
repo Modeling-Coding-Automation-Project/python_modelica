@@ -3,7 +3,9 @@
 import json
 import math
 
+import numpy as np
 import pytest
+from scipy.spatial.transform import Rotation
 
 from src.python_modelica.projects import ProjectStore
 from src.python_modelica.simulations import runner
@@ -35,6 +37,7 @@ def test_mechanism_icon_buttons_have_localized_tooltips(page, server):
 
     japanese = tooltips()
     assert all(japanese)
+    assert japanese[japanese.index("選択したパーツの移動に追従") + 1] == "選択したパーツの回転に追従"
     assert "選択したパーツの輪郭をハイライト" in japanese
     assert "力ベクトルを表示" in japanese and "トルクベクトルを表示" in japanese
     page.click("#lang-toggle")
@@ -478,6 +481,88 @@ def _eye(view):
     return [p - view["distance"] * v for p, v in zip(view["target"], forward, strict=True)]
 
 
+def test_follow_rotation_orbits_with_world_up_and_keeps_manual_edits(page, server):
+    data = circuit("Body1")
+    data["settings"].update(time_step=.25, end_time=1, gravity=0)
+    data["camera"] = dict(target=[1, 1, 2], distance=5, yaw=0, pitch=0)
+    ProjectStore(server[0]).create("", "rotate", data)
+    # Roll about the line of sight, translate, then rotate about different world axes.
+    centers = np.array([[.5, .5, .5], [.5, .5, .5], [2, 3, 1], [3, 4, 1], [2, 4, 3]])
+    rotations = Rotation.from_euler("xyz", [[0, 0, 0], [90, 0, 0], [90, 0, 0],
+                                             [90, 30, 60], [-60, 40, 90]], degrees=True)
+    x, y, z = (centers - rotations.apply([.5, .5, .5])).T
+    qx, qy, qz, qw = rotations.as_quat().T
+    np.savez(server[0] / "rotate/result.npz", time=np.linspace(0, 1, 5),
+             Body1_x=x, Body1_y=y, Body1_z=z, Body1_qw=qw, Body1_qx=qx, Body1_qy=qy, Body1_qz=qz)
+    page.goto(server[3] + "?path=rotate")
+    seek = page.locator("#seek")
+    expect(seek).to_be_enabled()
+    position, rotation = page.locator("#follow-position"), page.locator("#follow-rotation")
+    compass = page.locator("#compass")
+    original = compass.evaluate("canvas => canvas.toDataURL()")
+    rotation.click()
+    expect(position).to_have_attribute("aria-pressed", "false")
+    assert _eye(_camera_view(page)) == pytest.approx([-4, 1, 2])
+    seek.fill("0.25")
+    rolled = _camera_view(page)
+    assert _eye(rolled) == pytest.approx([-4, -1, 1])
+    assert rolled["target"] == pytest.approx([1, -1, 1])
+    assert compass.evaluate("canvas => canvas.toDataURL()") == original
+    assert "followPosition" not in rolled
+    assert rolled["followRotation"]["name"] == "Body1"
+    page.reload()
+    expect(seek).to_be_enabled()
+    expect(rotation).to_have_attribute("aria-pressed", "true")
+    expect(position).to_have_attribute("aria-pressed", "false")
+    assert _eye(_camera_view(page)) == pytest.approx([-4, 1, 2])
+    seek.fill("0.25")
+    seek.fill("0.5")
+    assert _eye(_camera_view(page)) == pytest.approx(_eye(rolled))
+    # Rotation alone still orbits the moving centre. Its path must not depend
+    # on how many intermediate samples the display managed to draw.
+    for time in ("0.625", "0.75", "0.95", "1"):
+        seek.fill(time)
+    stepped = _camera_view(page)
+    page.click("#stop")
+    assert _eye(_camera_view(page)) == pytest.approx([-4, 1, 2])
+    seek.fill("1")
+    assert _eye(_camera_view(page)) == pytest.approx(_eye(stepped))
+    seek.fill("0.5")
+
+    position.click()
+    expect(rotation).to_have_attribute("aria-pressed", "true")
+    viewport = page.locator("#viewport")
+    for button in ("middle", "right"):
+        viewport.hover()
+        box = viewport.bounding_box()
+        page.mouse.down(button=button)
+        page.mouse.move(box["x"] + box["width"] / 2 + 30, box["y"] + box["height"] / 2 + 20)
+        page.mouse.up(button=button)
+    edited = _camera_view(page)
+    assert _eye(edited) != pytest.approx(_eye(rolled))
+    assert edited["pitch"] != rolled["pitch"]
+    seek.fill("0.75")
+    seek.fill("1")
+    moved = _camera_view(page)
+    delta = rotations[4] * rotations[2].inv()
+    for before, after in [(_eye(edited), _eye(moved)), (edited["target"], moved["target"])]:
+        assert after == pytest.approx(centers[4] + delta.apply(before - centers[2]))
+    assert moved["followPosition"]["name"] == moved["followRotation"]["name"] == "Body1"
+    page.reload()
+    expect(seek).to_be_enabled()
+    expect(position).to_have_attribute("aria-pressed", "true")
+    expect(rotation).to_have_attribute("aria-pressed", "true")
+    seek.fill("0.5")
+    restored = _camera_view(page)
+    assert _eye(restored) == pytest.approx(_eye(edited))
+    assert restored["target"] == pytest.approx(edited["target"])
+    rotation.click()
+    seek.fill("1")
+    translated = _camera_view(page)
+    assert "followRotation" not in translated
+    assert _eye(translated) == pytest.approx(_eye(edited) + centers[4] - centers[2])
+
+
 def test_follow_position_adds_part_motion_to_manual_camera_movement(page, server):
     data = circuit("Body1", "Body2")
     data["blocks"][0]["initial"] = {"vx": 1, "vy": -2, "vz": 3}
@@ -639,6 +724,8 @@ def test_editor_restores_followed_joint_and_viewer_can_clear_it(page, server):
     joint = viewer.locator('#joint-list input[value="Revolute2"]')
     mode = viewer.locator("#follow-position")
     mode.click()
+    rotate = viewer.locator("#follow-rotation")
+    rotate.click()
     expect(viewer.locator("#following strong")).to_have_text("Body1")
     joint.check()
     expect(viewer.locator("#following strong")).to_have_text("Revolute2")
@@ -650,10 +737,12 @@ def test_editor_restores_followed_joint_and_viewer_can_clear_it(page, server):
     file = root / path / "diagram.json"
     camera = json.loads(file.read_bytes())["camera"]
     assert camera["followPosition"]["name"] == "Revolute2"
+    assert camera["followRotation"]["name"] == "Revolute2"
     assert camera["navball"] is True
     assert camera["yaw"] == -math.pi / 2
     viewer.reload()
     expect(mode).to_have_attribute("aria-pressed", "true")
+    expect(rotate).to_have_attribute("aria-pressed", "true")
     expect(joint).to_be_checked()
     expect(viewer.locator("#pose strong")).to_have_text("Revolute2")
     expect(viewer.locator("#following strong")).to_have_text("Revolute2")
@@ -665,6 +754,7 @@ def test_editor_restores_followed_joint_and_viewer_can_clear_it(page, server):
     expect(viewer.locator("#toast")).to_contain_text("保存しました")
     cleared = json.loads(file.read_bytes())["camera"]
     assert "followPosition" not in cleared
+    assert "followRotation" not in cleared
     assert cleared["navball"] is False
     viewer.reload()
     expect(viewer.locator("#save-camera")).to_be_enabled()

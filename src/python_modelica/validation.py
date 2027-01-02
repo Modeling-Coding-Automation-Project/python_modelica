@@ -32,17 +32,26 @@ def _vector3(value):
 
 def validate_camera(camera: object) -> dict:
     if (not isinstance(camera, dict)
-            or camera.keys() - {"followPosition", "navball"} != {"target", "distance", "yaw", "pitch"}
+            or camera.keys() - {"followPosition", "followRotation", "navball"} != {"target", "distance", "yaw", "pitch"}
             or not isinstance(camera.get("navball", False), bool)
             or not _vector3(camera["target"])
             or not all(_finite(camera[k]) for k in ("distance", "yaw", "pitch"))
             or camera["distance"] <= 0 or abs(camera["pitch"]) > math.pi / 2):
         raise ValueError(tr("mechanism.invalidCamera"))
-    if "followPosition" in camera:
-        follow = camera["followPosition"]
-        if (not isinstance(follow, dict) or follow.keys() != {"name", "offset"}
+    for mode, vector in (("followPosition", "offset"), ("followRotation", "anchor")):
+        if mode not in camera:
+            continue
+        follow = camera[mode]
+        fields = {"name", vector} if mode == "followPosition" else {"name", vector, "quaternion"}
+        if (not isinstance(follow, dict) or follow.keys() != fields
                 or not isinstance(follow["name"], str) or not follow["name"].strip()
-                or not _vector3(follow["offset"])):
+                or not _vector3(follow[vector])):
+            raise ValueError(tr("mechanism.invalidCamera"))
+    if "followRotation" in camera:
+        rotation = camera["followRotation"]
+        q = rotation["quaternion"]
+        if (not isinstance(q, list) or len(q) != 4 or not all(_finite(v) for v in q) or not any(q)
+                or ("followPosition" in camera and camera["followPosition"]["name"] != rotation["name"])):
             raise ValueError(tr("mechanism.invalidCamera"))
     return camera
 
