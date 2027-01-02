@@ -45,14 +45,27 @@ def _reactions(mobility, demand, limits):
     return weights * force
 
 
-class StaticFriction:
-    """Collect low-speed contact points until all external loads are assembled."""
-
-    def __init__(self, step, output=None, on_pair=None):
-        self.step = step
+class _FrictionOutput:
+    def __init__(self, output, on_pair):
         self.output = output
         self.on_pair = on_pair
         self.sliding = {}
+
+    def _totals(self, totals):
+        for name, total in totals.items():
+            self.output[name + "_ft"] = hypot(*(self.sliding[name] + total))
+            for axis, value in zip("xyz", total, strict=True):
+                self.output[name + "_f" + axis] += float(value)
+        # Only the first solve belongs to the accepted spatial sample.
+        self.output = None
+
+
+class StaticFriction(_FrictionOutput):
+    """Collect low-speed contact points until all external loads are assembled."""
+
+    def __init__(self, step, output=None, on_pair=None):
+        super().__init__(output, on_pair)
+        self.step = step
         self.points = []
         self.rows = []
         self.targets = []
@@ -70,7 +83,11 @@ class StaticFriction:
         if self.output is not None:
             self.points.append((contact.name, pair, point, tangent))
 
-    def solve(self, matrix, rhs):
+    @property
+    def active(self):
+        return bool(self.rows)
+
+    def solve(self, matrix, rhs, solver=np.linalg.solve):
         # Eliminate inertia, loop constraints and 1D interface unknowns in one
         # factorization. Contact reactions only act on the mechanical rows.
         rows = np.vstack(self.rows)
@@ -78,15 +95,12 @@ class StaticFriction:
         loads = np.zeros((len(rhs), 1 + len(rows)))
         loads[:, 0] = rhs
         loads[:n, 1:] = rows.T
-        response = np.linalg.solve(matrix, loads)
+        response = solver(matrix, loads)
         free, influence = response[:, 0], response[:, 1:]
         demand = np.concatenate(self.targets) - rows @ free[:n]
         forces = _reactions(rows @ influence[:n], demand, self.limits)
         if self.output is not None:
             self._record(forces.reshape(-1, 2))
-            # The fast side may reuse this solve for a later drive estimate.
-            # Only the first solve belongs to the accepted spatial sample.
-            self.output = None
         return free + influence @ forces
 
     def _record(self, forces):
@@ -99,7 +113,40 @@ class StaticFriction:
                 self.on_pair(name, point, world, *shapes)
             # The sensor keeps each individual point force for its moment.
             totals[name] = totals.get(name, 0.) + world
-        for name, total in totals.items():
-            self.output[name + "_ft"] = hypot(*(self.sliding[name] + total))
-            for axis, value in zip("xyz", total, strict=True):
-                self.output[name + "_f" + axis] += float(value)
+        self._totals(totals)
+
+
+class NativeFriction(_FrictionOutput):
+    """Use the same motion LU for an arbitrary number of native sticking points."""
+
+    def __init__(self, system, output, on_pair):
+        super().__init__(output, on_pair)
+        self.contacts = system.contacts
+        self.native = system.cpp.Sticking(system.n, system.friction_step, output is not None)
+
+    @property
+    def active(self):
+        return self.native.active
+
+    def add(self, contact, pair, a, b, point, normal, fn, slip):
+        # Python-only surfaces participate in the same solve as native solids.
+        i = next(i for i, block in enumerate(self.contacts) if block is contact)
+        j = next(j for j, (first, second, _) in enumerate(contact.pairs) if first is pair[0] and second is pair[1])
+        ja, ba = _point_motion(a, point)
+        jb, bb = _point_motion(b, point)
+        self.native.add_surface(i, j, pair[2], point, normal, contact.parameters.get("mu_static", .5) * fn,
+                                slip, bb - ba, ja - jb)
+
+    def _report(self, i, j, point, world):
+        contact = self.contacts[i]
+        a, b, sign = contact.pairs[j]
+        shapes = (a, b) if sign > 0 else (b, a)
+        self.on_pair(contact.name, np.asarray(point), np.asarray(world), *shapes)
+
+    def solve(self, matrix, rhs, solver):
+        response = solver(matrix, self.native.loads(rhs))
+        solution, totals = self.native.resolve(response, self.output is not None,
+                                               self._report if self.on_pair is not None else None)
+        if self.output is not None:
+            self._totals({self.contacts[i].name: total for i, total in totals.items()})
+        return solution

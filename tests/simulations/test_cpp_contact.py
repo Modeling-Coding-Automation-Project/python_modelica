@@ -165,15 +165,123 @@ def test_opposing_friction_forces_on_a_spinning_box_still_apply_a_torque(module)
     assert actual[0][-1] < 0.
 
 
-def test_overhang_falls_back_once_without_double_applying_the_first_pair(module, monkeypatch):
-    system = model(0, x=2.8, z=-.14)
-    overhang, = system.contacts
-    body, floor, sign = overhang.pairs[0]
-    # The first pair fits, but the second projects beyond the finite floor.
+def check_native_patch(module, monkeypatch, system, count):
+    reference, actual = [], []
+    expected = evaluate(system, on_force=lambda _, point, force: reference.append((point, force)))
+    assert len(reference) == count
+    cpp = SimpleNamespace(**vars(module))
+    system.bind_cpp(cpp)
+    monkeypatch.setattr(contact, "_evaluate_contacts", Mock(side_effect=AssertionError("unexpected fallback")))
+    check(evaluate(system, cpp, on_force=lambda _, point, force: actual.append((point, force))), expected)
+    assert_allclose(actual, reference, atol=1e-10, rtol=1e-12)
+
+
+@pytest.mark.parametrize("x,y,z,yaw,pitch,count", [
+    (2.8, 0., -.01, 0., 0., 4), (2.8, 2.9, -.01, 0., 0., 4),  # one side, two sides
+    (2.32, 0., -.01, .37, 0., 4),  # reduce a clipped pentagon to four supports
+    (2.6, .3, .02, 0., .2, 2),     # tilted body defines the reference normal
+])
+def test_native_box_overhang_matches_clipped_supports(module, monkeypatch, x, y, z, yaw, pitch, count):
+    from scipy.spatial.transform import Rotation
+
+    data = pair(0, "Body2")
+    body, floor, _ = data["blocks"]
+    body["parameters"].update(lengthX=.8, lengthY=.6, lengthZ=.4)
+    qx, qy, qz, qw = Rotation.from_euler("yz", [pitch, yaw]).as_quat()
+    body["initial"] = dict(x=x, y=y, z=z, qw=qw, qx=qx, qy=qy, qz=qz, vz=-.12, wx=.3)
+    floor["parameters"].update(lengthX=6., lengthY=6., lengthZ=.1)
+    floor["initial"] = dict(x=-3., y=-3., z=-.1, vx=.1)
+    check_native_patch(module, monkeypatch, mechanism(data), count)
+
+
+@pytest.mark.parametrize("x,z,angle,count", [
+    (.68, .08, 0., 1), (.05, -.47, math.pi, 1), (0., .45, 0., 1), (.75, .6, math.pi, 0),
+    (.68, .08, math.pi/2, 1),  # nonparallel axes require the convex solver
+])
+def test_cylinder_pairs_side_cap_and_clearance(module, monkeypatch, x, z, angle, count):
+    from scipy.spatial.transform import Rotation
+
+    data = pair(1, "Body2")
+    a, b, _ = data["blocks"]
+    a["parameters"].update(lengthX=.6, lengthY=.6, lengthZ=.4)
+    b["parameters"].update(shape=1, lengthX=.8, lengthY=.8, lengthZ=.6)
+    a["initial"] = dict(x=-.3, y=-.3, z=-.2, wz=.7, vy=.2)
+    px, py, pz = [x, 0., z] - Rotation.from_rotvec([angle, 0., 0.]).apply([.4, .4, .3])
+    b["initial"] = dict(x=px, y=py, z=pz, vx=-.2, wy=.4, qw=math.cos(angle/2), qx=math.sin(angle/2))
+    check_native_patch(module, monkeypatch, mechanism(data), count)
+
+
+@pytest.mark.parametrize("x,count", [(.66, 1), (1.2, 0)])
+def test_rotated_ellipsoids_find_common_normal(module, monkeypatch, x, count):
+    data = pair(2, "Body2")
+    a, b, _ = data["blocks"]
+    a["parameters"].update(lengthX=.8, lengthY=.6, lengthZ=.4)
+    b["parameters"].update(shape=2, lengthX=.7, lengthY=.8, lengthZ=.6)
+    a["initial"] = dict(qw=math.cos(.06), qz=math.sin(.06), vy=.3, wx=.7)
+    b["initial"] = dict(x=x, y=.02, z=-.1, vx=-.2, wy=.4)
+    check_native_patch(module, monkeypatch, mechanism(data), count)
+
+
+@pytest.mark.parametrize("gap", [-.001, .001])
+def test_convex_skew_box_edges(module, monkeypatch, gap):
+    from scipy.spatial.transform import Rotation
+
+    # All six face projections overlap. Two skew edges set the signed distance.
+    u = np.ones(3) / np.sqrt(3)
+    v = np.array([1., -1., 0.]) / np.sqrt(2)
+    w = np.cross(u, v)
+    center = np.array([0., .05, -.05]) + gap * np.array([0., 1., -1.]) / np.sqrt(2) - .05 * (v - w)
+    rotation = Rotation.from_matrix(np.column_stack((u, v, w)))
+    x, y, z = center - rotation.apply([1., .05, .05])
+    qx, qy, qz, qw = rotation.as_quat()
+    data = pair(0, "Body2")
+    a, b, _ = data["blocks"]
+    for block in (a, b):
+        block["parameters"].update(lengthX=2., lengthY=.1, lengthZ=.1)
+    a["initial"] = dict(x=x, y=y, z=z, qw=qw, qx=qx, qy=qy, qz=qz, vz=.1, wx=.3)
+    b["initial"] = dict(x=-1., y=-.05, z=-.05, vx=.2)
+    check_native_patch(module, monkeypatch, mechanism(data), int(gap < 0.))
+
+
+@pytest.mark.parametrize("shape,x,z", [(0, 2.5, .1), (2, 2.66, 1.45)])
+def test_convex_import_with_file_offset(module, monkeypatch, tmp_path, shape, x, z):
+    from tests.simulations.test_surface_contact import TETRAHEDRON, surface_model
+
+    # Contact at the lowest vertex against a box, or the upper face
+    # against a sphere. Only the latter needs the generic convex hull.
+    system = surface_model(tmp_path, shape=shape, obj=TETRAHEDRON, mode=0,
+                           initial=dict(x=x, y=-.5, z=z, vy=.12, wx=.4))
+    check_native_patch(module, monkeypatch, system, 1)
+
+
+def test_unresolved_convex_normal_uses_reference_approximation(module, monkeypatch, tmp_path):
+    from tests.simulations.test_surface_contact import TETRAHEDRON, surface_model
+
+    # Exact alignment of the sphere and the lowest vertex reaches the hull
+    # refinement limit. A different triangulation would change the moment.
+    system = surface_model(tmp_path, shape=2, obj=TETRAHEDRON, mode=0,
+                           initial=dict(x=2.5, y=-.5, z=.1, vy=.12, wx=.4))
+    expected = evaluate(system)
+    cpp = SimpleNamespace(**vars(module))
+    system.bind_cpp(cpp)
+    assert cpp.contact_batch is not None
+    fallback = Mock(wraps=contact._evaluate_contacts)
+    monkeypatch.setattr(contact, "_evaluate_contacts", fallback)
+    check(evaluate(system, cpp), expected)
+    assert fallback.call_count == 2
+
+
+def test_unsupported_surface_falls_back_once_without_double_applying_the_first_pair(module, monkeypatch, tmp_path):
+    from tests.simulations.test_surface_contact import surface_model
+
+    system = surface_model(tmp_path, shape=0)
+    mixed, = system.contacts
+    floor, body, sign = mixed.pairs[0]
+    # The first pair is native. The second needs the triangle-surface path.
     plane = contact.Shape(floor.node, None, "plane", np.zeros(3))
-    overhang.pairs.insert(0, (body, plane, sign))
-    system.contacts.insert(0, contact.Contact("Before", overhang.parameters, [(body, plane, sign)]))
-    system.contacts.append(contact.Contact("After", overhang.parameters, [(body, plane, -sign)]))
+    mixed.pairs.insert(0, (body, plane, sign))
+    system.contacts.insert(0, contact.Contact("Before", mixed.parameters, [(body, plane, sign)]))
+    system.contacts.append(contact.Contact("After", mixed.parameters, [(body, plane, -sign)]))
     expected = evaluate(system)
     assert expected[1]["Before_fn"] > 0
     cpp = SimpleNamespace(**vars(module))
@@ -181,7 +289,32 @@ def test_overhang_falls_back_once_without_double_applying_the_first_pair(module,
     fallback = Mock(wraps=contact._evaluate_contacts)
     monkeypatch.setattr(contact, "_evaluate_contacts", fallback)
     check(evaluate(system, cpp), expected)
-    assert [call.args[0] for call in fallback.call_args_list] == [(overhang,), (overhang,)]
+    assert [call.args[0] for call in fallback.call_args_list] == [(mixed,), (mixed,)]
+
+
+def test_native_and_triangle_surface_share_one_friction_solve(module, tmp_path):
+    from tests.simulations.test_surface_contact import surface_model
+
+    system = surface_model(tmp_path, shape=0, initial=dict(x=-.4, y=-.5, z=-.001, vx=.0002))
+    mesh, = system.contacts
+    floor, body, sign = mesh.pairs[0]
+    plane = contact.Shape(floor.node, None, "plane", np.zeros(3))
+    parameters = dict(mesh.parameters, mu_static=.5, v_static=.001)
+    system.contacts = [contact.Contact("Mesh", parameters, mesh.pairs),
+                       contact.Contact("Plane", parameters, [(body, plane, -sign)])]
+    system.static_friction = True
+    expected = system.sample()
+    cpp = SimpleNamespace(**vars(module))
+    system.bind_cpp(cpp)
+    assert cpp.contact_batch is not None
+    cpp.motion_12 = Mock(wraps=cpp.motion_12)
+    actual = system.sample()
+    cpp.motion_12.assert_called_once()
+    assert cpp.motion_12.call_args.args[1].shape == (12, 17)
+    for name in ("Mesh", "Plane"):
+        assert expected[name + "_ft"] > 0.
+        for key in ("_fx", "_fy", "_fz", "_ft"):
+            assert_allclose(actual[name + key], expected[name + key], atol=1e-9)
 
 
 def test_sensor_receives_each_common_point_with_force_on_a(module):

@@ -3,6 +3,7 @@
 #include "cpp_matrix.hpp"
 #include "cpp_mesh_contact.hpp"
 #include "cpp_spatial.hpp"
+#include "cpp_static_friction.hpp"
 
 #include <pybind11/stl.h>
 #include <cmath>
@@ -17,7 +18,7 @@ using namespace pm::spatial;
 
 // All dimensions, frame indices and coefficients belong to an individual
 // simulator. No model-dependent number or matrix shape is compiled here.
-enum class Kind { Box, Cylinder, Sphere, Plane, Other };
+enum class Kind { Box, Cylinder, Sphere, Ellipsoid, Import, Plane, Other };
 
 using SurfacePtr = std::shared_ptr<mesh::Surface>;
 
@@ -26,6 +27,7 @@ struct Shape {
     Kind kind;
     Vec3 half, center; // A beam node is centered on its frame, a solid usually starts at a corner.
     SurfacePtr surface;
+    std::vector<Vec3> points;
 };
 
 struct Pair {
@@ -34,7 +36,7 @@ struct Pair {
 };
 
 struct Contact {
-    double k, c, mu, regularization, stick_speed, stribeck, viscous;
+    double k, c, mu, regularization, stick_speed, stribeck, viscous, mu_static;
     bool combined;
     std::vector<Pair> pairs;
 };
@@ -43,6 +45,11 @@ struct Pose {
     Vec3 position;
     Rotation axes;
     Array linear, angular;
+    Vec3 omega{}, acceleration{}, alpha{};
+
+    Vec3 bias(Vec3 arm) const {
+        return acceleration - cross(arm, alpha) - cross(omega, cross(arm, omega));
+    }
 
     Vec3 column(py::ssize_t i, Vec3 arm) const {
         const auto n = linear.shape(1);
@@ -52,7 +59,7 @@ struct Pose {
 };
 
 inline Pose pose(const py::tuple &frame, py::ssize_t n) {
-    if (frame.size() != 4)
+    if (frame.size() != 4 && frame.size() != 7)
         throw py::value_error("Expected a contact frame");
     const auto p = frame[0].cast<Array>(), q = frame[1].cast<Array>();
     const auto v = frame[2].cast<Array>(), w = frame[3].cast<Array>();
@@ -60,7 +67,19 @@ inline Pose pose(const py::tuple &frame, py::ssize_t n) {
         v.shape(0) != 3 || v.shape(1) != n || w.ndim() != 2 || w.shape(0) != 3 || w.shape(1) != n) {
         throw py::value_error("Unexpected contact frame shape");
     }
-    return {vec(p.data()), rotation(quat(q.data())), v, w};
+    Pose result{vec(p.data()), rotation(quat(q.data())), v, w};
+    if (frame.size() == 7) {
+        auto vector = [&](int index) {
+            const auto a = frame[index].cast<Array>();
+            if (a.ndim() != 1 || a.size() != 3)
+                throw py::value_error("Unexpected contact bias shape");
+            return vec(a.data());
+        };
+        result.omega = vector(4);
+        result.acceleration = vector(5);
+        result.alpha = vector(6);
+    }
+    return result;
 }
 
 inline double length(Vec3 v) {
@@ -99,8 +118,17 @@ struct Patch {
 inline Vec3 support(const Shape &shape, Vec3 d) {
     const auto &h = shape.half;
     Vec3 point{};
-    if (shape.kind == Kind::Sphere) {
-        const auto scaled = d * h[0];
+    if (shape.kind == Kind::Import) {
+        double best = -std::numeric_limits<double>::infinity();
+        for (auto vertex : shape.points) {
+            const double projection = dot(vertex, d);
+            if (projection > best) {
+                point = vertex;
+                best = projection;
+            }
+        }
+    } else if (shape.kind == Kind::Sphere || shape.kind == Kind::Ellipsoid) {
+        const Vec3 scaled{d[0] * h[0], d[1] * h[1], d[2] * h[2]};
         const double radius = length(scaled);
         for (int i = 0; i < 3; ++i)
             point[i] = h[i] * scaled[i] / radius;
@@ -122,13 +150,18 @@ inline Vec3 support(const Shape &shape, Vec3 d) {
 
 inline bool face(const Pair &pair, const Pose &a, const Pose &b, Vec3 center, Vec3 origin, Patch &patch) {
     const auto &box = pair.b.half;
-    const auto local = inverse_rotate(b.axes, center - origin);
+    auto local = inverse_rotate(b.axes, center - origin);
     Vec3 extents;
     double best = -std::numeric_limits<double>::infinity();
     int axis = 0;
     for (int i = 0; i < 3; ++i) {
         const auto d = inverse_rotate(a.axes, b.axes[i]);
         extents[i] = dot(d, support(pair.a, d));
+        if (pair.a.kind == Kind::Import) {
+            const double low = dot(d, support(pair.a, d * -1.));
+            local[i] += .5 * (extents[i] + low);
+            extents[i] = .5 * (extents[i] - low);
+        }
         const double gap = std::abs(local[i]) - box[i] - extents[i];
         if (gap > best) {
             best = gap;
@@ -147,7 +180,41 @@ inline void samples(const Shape &shape, const Pose &a, Vec3 center, Patch &patch
     const auto &h = shape.half;
     const auto local = inverse_rotate(a.axes, patch.normal * -1.);
     patch.count = 0;
-    if (shape.kind == Kind::Sphere) {
+    if (shape.kind == Kind::Import) {
+        // Match _mesh_patch. A densely triangulated face still has at most
+        // four supports, starting with the deepest penetrating vertex.
+        const double distance = dot(center - patch.surface, patch.normal);
+        std::vector<Vec3> active;
+        const Vec3 deepest = support(shape, local);
+        auto add = [&](Vec3 p) { patch.add(center + rotate(a.axes, p)); };
+        if (dot(deepest, local) <= distance) {
+            add(deepest);
+            return;
+        }
+        for (auto p : shape.points)
+            if (dot(p, local) > distance)
+                active.push_back(p);
+        if (active.size() <= 4) {
+            for (auto p : active)
+                add(p);
+            return;
+        }
+        std::vector<double> nearest(active.size(), std::numeric_limits<double>::infinity());
+        Vec3 last = deepest;
+        add(last);
+        while (patch.count < 4) {
+            for (std::size_t i = 0; i < active.size(); ++i) {
+                const auto delta = active[i] - last;
+                const auto lateral = delta - local * dot(delta, local);
+                nearest[i] = std::min(nearest[i], dot(lateral, lateral));
+            }
+            const auto it = std::max_element(nearest.begin(), nearest.end());
+            if (*it <= 1e-24)
+                break;
+            last = active[it - nearest.begin()];
+            add(last);
+        }
+    } else if (shape.kind == Kind::Sphere || shape.kind == Kind::Ellipsoid) {
         patch.add(center + rotate(a.axes, support(shape, local)));
     } else if (shape.kind == Kind::Cylinder) {
         double x = 1., y = 0.;
@@ -202,6 +269,13 @@ inline void cylinder_sphere(const Pair &pair, const Rotation &axes, Vec3 center,
     patch.points[0].normal = patch.normal;
 }
 
+} // namespace pm::contact
+
+#include "cpp_contact_geometry.hpp"
+#include "cpp_convex_contact.hpp"
+
+namespace pm::contact {
+
 inline bool geometry(const Pair &pair, const Pose &a, const Pose &b, double limit, Patch &patch) {
     if (pair.a.surface) {
         // The imported surface uses its file origin. The other body's frame
@@ -235,14 +309,43 @@ inline bool geometry(const Pair &pair, const Pose &a, const Pose &b, double limi
         patch.count = 0;
         return true;
     }
-    if (pair.b.kind == Kind::Plane) {
+    const auto first = pair.a.kind, second = pair.b.kind;
+    if (second == Kind::Plane) {
         patch.surface = origin;
         patch.normal = b.axes[2];
-    } else if (pair.b.kind == Kind::Sphere) {
-        if (pair.a.kind == Kind::Cylinder) {
-            cylinder_sphere(pair, a.axes, center, origin, patch);
+        samples(pair.a, a, center, patch);
+        return true;
+    }
+    if (second == Kind::Box) {
+        if (face(pair, a, b, center, origin, patch)) {
+            samples(pair.a, a, center, patch);
             return true;
         }
+        if (first == Kind::Box && partial_box_face(pair, a, b, center, origin, limit <= 0., patch))
+            return true;
+        if (first == Kind::Sphere) {
+            const auto local = inverse_rotate(b.axes, delta);
+            const auto &h = pair.b.half;
+            Vec3 offset, margins;
+            for (int i = 0; i < 3; ++i) {
+                offset[i] = local[i] - std::clamp(local[i], -h[i], h[i]);
+                margins[i] = h[i] - std::abs(local[i]);
+            }
+            double distance = length(offset);
+            if (distance > 0.) {
+                const auto world = rotate(b.axes, offset);
+                for (int i = 0; i < 3; ++i)
+                    patch.normal[i] = world[i] / distance;
+            } else {
+                const auto axis = std::min_element(margins.begin(), margins.end()) - margins.begin();
+                patch.normal = b.axes[axis] * std::copysign(1., local[axis]);
+                distance = -margins[axis];
+            }
+            patch.sphere(center, pair.a.half[0], distance - pair.a.half[0]);
+            return true;
+        }
+    }
+    if (first == Kind::Sphere && second == Kind::Sphere) {
         const double distance = length(delta);
         if (distance == 0.)
             return false; // Python supplies the localized error.
@@ -250,32 +353,42 @@ inline bool geometry(const Pair &pair, const Pose &a, const Pose &b, double limi
             patch.normal[i] = delta[i] / distance;
         patch.sphere(center, pair.a.half[0], distance - pair.a.half[0] - pair.b.half[0]);
         return true;
-    } else if (!face(pair, a, b, center, origin, patch)) {
-        if (pair.a.kind != Kind::Sphere)
-            return false;
-        const auto local = inverse_rotate(b.axes, delta);
-        Vec3 offset;
-        for (int i = 0; i < 3; ++i) {
-            const double half = pair.b.half[i];
-            offset[i] = local[i] - std::clamp(local[i], -half, half);
-        }
-        const double distance = length(offset);
-        if (distance == 0.)
-            return false;
-        const auto world = rotate(b.axes, offset);
-        for (int i = 0; i < 3; ++i)
-            patch.normal[i] = world[i] / distance;
-        patch.sphere(center, pair.a.half[0], distance - pair.a.half[0]);
-        return true;
     }
-    samples(pair.a, a, center, patch);
-    return true;
+    if ((first == Kind::Sphere || first == Kind::Ellipsoid) &&
+        (second == Kind::Sphere || second == Kind::Ellipsoid) &&
+        ellipsoids(pair, a, b, center, origin, patch))
+        return true;
+    if (first == Kind::Cylinder && pair.a.half[0] == pair.a.half[1]) {
+        if (second == Kind::Sphere) {
+            cylinder_sphere(pair, a.axes, center, origin, patch);
+            return true;
+        }
+        if (second == Kind::Cylinder && pair.b.half[0] == pair.b.half[1] &&
+            std::hypot(dot(a.axes[0], b.axes[2]), dot(a.axes[1], b.axes[2])) < 1e-12) {
+            parallel_cylinders(pair, a, b, center, origin, patch);
+            return true;
+        }
+    }
+    // A single separating plane suffices during integration. Observations
+    // still need the actual minimum gap when the bodies are apart.
+    if (limit <= 0.) {
+        const double distance = length(delta);
+        if (distance > 0.) {
+            const auto u = inverse_rotate(a.axes, delta * (-1. / distance));
+            const auto v = inverse_rotate(b.axes, delta * (1. / distance));
+            if (distance > dot(u, support(pair.a, u)) + dot(v, support(pair.b, v))) {
+                patch.count = 0;
+                return true;
+            }
+        }
+    }
+    return convex_contact(pair, a, b, center, origin, patch);
 }
 
 struct Result {
     std::size_t block;
     const py::object &on_pair;
-    const py::object &on_stick;
+    friction::Sticking *sticking;
     double gap = std::numeric_limits<double>::infinity();
     double load = 0.;
     Vec3 friction{}, resultant{};
@@ -309,9 +422,10 @@ inline void apply(const Contact &contact, std::size_t index, const Patch &patch,
             const double mu = std::sqrt(2. * std::exp(1.)) * contact.stribeck * x * std::exp(-x * x)
                               + contact.mu * std::tanh(u);
             tangent = slip * (-(mu * fn / speed_t + contact.viscous));
-        } else if (contact.stick_speed > 0. && fn > 0. && !result.on_stick.is_none()) {
+        } else if (contact.stick_speed > 0. && fn > 0. && result.sticking) {
             // Tangential reactions require the assembled system, including 1D drives.
-            result.on_stick(result.block, index, common, normal, fn, slip);
+            result.sticking->add(result.block, index, pair.sign, common, normal, contact.mu_static * fn,
+                                 slip, b.bias(rb) - a.bias(ra), ja, jb);
         }
         const auto force = normal * fn + tangent;
         if (!std::isfinite(force[0]) || !std::isfinite(force[1]) || !std::isfinite(force[2])) {
@@ -334,7 +448,7 @@ inline void apply(const Contact &contact, std::size_t index, const Patch &patch,
 
 inline py::list evaluate(const std::vector<Contact> &contacts, const py::list &frames, const Array &u,
                          const py::object &rhs, bool observe, const py::function &fallback, const py::object &on_pair,
-                         const py::object &on_stick) {
+                         friction::Sticking *sticking) {
     if (u.ndim() != 1)
         throw py::value_error("Unexpected contact speed shape");
     double *target = nullptr;
@@ -356,8 +470,8 @@ inline py::list evaluate(const std::vector<Contact> &contacts, const py::list &f
     py::list values;
     for (std::size_t i = 0; i < contacts.size(); ++i) {
         const auto &c = contacts[i];
-        // Resolve the whole block before applying any forces. Overhangs, convex
-        // contacts and degenerate cases must run once, in their original order.
+        // Resolve the whole block before applying any forces. If a fallback
+        // is necessary, every point must be applied once in its original order.
         patches.resize(c.pairs.size());
         std::size_t j = 0;
         double limit = observe ? std::numeric_limits<double>::infinity() : 0.;
@@ -374,14 +488,14 @@ inline py::list evaluate(const std::vector<Contact> &contacts, const py::list &f
                 values.append(row);
             continue;
         }
-        Result result{i, on_pair, on_stick};
+        Result result{i, on_pair, sticking};
         for (std::size_t k = 0; k < j; ++k) {
             const auto &pair = c.pairs[k];
             apply(c, k, patches[k], poses[pair.a.node], poses[pair.b.node], u, target, ja, jb, result);
         }
         if (observe) {
             const auto &f = result.resultant;
-            if (c.stick_speed > 0. && !on_stick.is_none())
+            if (c.stick_speed > 0. && sticking)
                 values.append(py::make_tuple(result.gap, result.load, length(result.friction), f[0], f[1], f[2],
                                              result.friction));
             else
@@ -391,12 +505,12 @@ inline py::list evaluate(const std::vector<Contact> &contacts, const py::list &f
     return values;
 }
 
-using ShapeInput = std::tuple<std::size_t, std::string, Vec3, Vec3, SurfacePtr>;
+using ShapeInput = std::tuple<std::size_t, std::string, Vec3, Vec3, SurfacePtr, std::vector<Vec3>>;
 using PairInput = std::tuple<ShapeInput, ShapeInput, double>;
-using ContactInput = std::tuple<std::array<double, 7>, std::vector<PairInput>>;
+using ContactInput = std::tuple<std::array<double, 8>, std::vector<PairInput>>;
 
 inline Shape shape(const ShapeInput &input) {
-    const auto &[index, name, half, center, surface] = input;
+    const auto &[index, name, half, center, surface, points] = input;
     Kind kind = Kind::Other;
     if (name == "box")
         kind = Kind::Box;
@@ -404,16 +518,18 @@ inline Shape shape(const ShapeInput &input) {
         kind = Kind::Cylinder;
     if (name == "plane")
         kind = Kind::Plane;
-    if (name == "sphere" && half[0] == half[1] && half[1] == half[2])
-        kind = Kind::Sphere;
-    return {index, kind, half, center, surface};
+    if (name == "sphere")
+        kind = half[0] == half[1] && half[1] == half[2] ? Kind::Sphere : Kind::Ellipsoid;
+    if (name == "import" && !points.empty())
+        kind = Kind::Import;
+    return {index, kind, half, center, surface, points};
 }
 
 inline py::object prepare(const std::vector<ContactInput> &inputs) {
     std::vector<Contact> contacts;
     for (const auto &[params, pairs] : inputs) {
-        auto [k, c, mu, regularization, stick_speed, stribeck, viscous] = params;
-        Contact block{k, c, mu, regularization, stick_speed, stribeck, viscous,
+        auto [k, c, mu, regularization, stick_speed, stribeck, viscous, mu_static] = params;
+        Contact block{k, c, mu, regularization, stick_speed, stribeck, viscous, mu_static,
                       stick_speed > 0. || stribeck > 0. || viscous > 0., {}};
         for (const auto &[first, second, sign] : pairs) {
             const auto a = shape(first), b = shape(second);
@@ -421,9 +537,7 @@ inline py::object prepare(const std::vector<ContactInput> &inputs) {
                 block.pairs.push_back({a, b, sign, 0.});
                 continue;
             }
-            const bool round = a.kind == Kind::Sphere || (a.kind == Kind::Cylinder && a.half[0] == a.half[1]);
-            if (a.kind == Kind::Other || a.kind == Kind::Plane ||
-                !(b.kind == Kind::Plane || b.kind == Kind::Box || (round && b.kind == Kind::Sphere))) {
+            if (a.kind == Kind::Other || a.kind == Kind::Plane || b.kind == Kind::Other) {
                 block.pairs.clear();
                 break;
             }
@@ -437,8 +551,8 @@ inline py::object prepare(const std::vector<ContactInput> &inputs) {
     return py::cpp_function([contacts = std::move(contacts)](const py::list &frames, const Array &u,
                                                              const py::object &rhs, bool observe,
                                                              const py::function &fallback, const py::object &on_pair,
-                                                             const py::object &on_stick) {
-        return evaluate(contacts, frames, u, rhs, observe, fallback, on_pair, on_stick);
+                                                             friction::Sticking *sticking) {
+        return evaluate(contacts, frames, u, rhs, observe, fallback, on_pair, sticking);
     });
 }
 
@@ -446,6 +560,7 @@ inline py::object prepare(const std::vector<ContactInput> &inputs) {
 
 namespace pm {
 inline void bind_contact(pybind11::module_ &m) {
+    friction::bind(m);
     m.def("prepare_contacts", &contact::prepare);
 }
 } // namespace pm

@@ -62,11 +62,23 @@ void load(Matrix &matrix, const double *data, std::index_sequence<Row...>, std::
 }
 
 template <class Matrix, std::size_t... Row>
-void store(const Matrix &matrix, double *data, std::index_sequence<Row...>) {
+void store(const Matrix &matrix, double *data, std::index_sequence<Row...>, std::size_t stride = Matrix::COLS) {
     if constexpr (!PythonNumpy::Is_Dense_Matrix<Matrix>::value) {
-        std::fill_n(data, Matrix::ROWS * Matrix::COLS, 0.0);
+        for (std::size_t i = 0; i < Matrix::ROWS; ++i)
+            std::fill_n(data + i * stride, Matrix::COLS, 0.0);
     }
-    (store_row<Row>(matrix, data + Row * Matrix::COLS, columns<Matrix, Row>()), ...);
+    (store_row<Row>(matrix, data + Row * stride, columns<Matrix, Row>()), ...);
+}
+
+template <class Solver>
+Array solve_rhs(const Solver &solver, const Array &b, std::size_t n) {
+    if ((b.ndim() != 1 && b.ndim() != 2) || std::size_t(b.shape(0)) != n)
+        throw pybind11::value_error("Unexpected RHS shape");
+    const std::size_t cols = b.ndim() == 1 ? 1 : b.shape(1);
+    // A single column has historically returned a flat vector.
+    Array result = cols == 1 ? Array(n) : Array({n, cols});
+    if (cols) solver.solve_columns(b.data(), result.mutable_data(), cols);
+    return result;
 }
 
 template <class A>
@@ -153,8 +165,9 @@ auto solve(const A &a, const B &b) {
     }
 }
 
-// The generated kernels have one RHS at a time. Keep the original matrix
-// for residual correction, together with its pivoted dense or sparse factors.
+// Keep the original matrix for residual correction, together with its
+// pivoted dense or sparse factors. The number of active contacts varies,
+// so only the coefficient matrix dimensions are known at compile time.
 template <class A>
 class Factorized {
     static_assert(A::ROWS == A::COLS);
@@ -179,8 +192,17 @@ public:
         return result;
     }
 
+    void solve_columns(const double *in, double *out, std::size_t cols) const {
+        constexpr auto rows = std::make_index_sequence<A::ROWS>{};
+        B rhs;
+        for (std::size_t j = 0; j < cols; ++j) {
+            detail::load(rhs, in + j, rows, cols);
+            detail::store(solve_vector(rhs), out + j, rows, cols);
+        }
+    }
+
     Array solve(const Array &b) const {
-        return to_numpy(solve_vector(from_numpy<B>(b)), true);
+        return detail::solve_rhs(*this, b, A::ROWS);
     }
 };
 
@@ -205,23 +227,15 @@ public:
         }, factors);
     }
 
-    Array solve(const Array& b) const {
-        check_shape<Dense<n, 1>>(b);
-        Array result(n);
-        const auto* in = b.data();
-        auto* out = result.mutable_data();
-        auto solve_block = [&](const auto& block, auto rows) {
-            constexpr auto count = decltype(rows)::size();
-            Dense<count, 1> rhs;
-            detail::load(rhs, in, rows);
-            detail::store(block.solve_vector(rhs), out, rows);
-            in += count;
-            out += count;
-        };
+    void solve_columns(const double *in, double *out, std::size_t cols) const {
+        std::size_t offset = 0;
         std::apply([&](const auto&... block) {
-            (solve_block(block, std::make_index_sequence<Blocks::ROWS>{}), ...);
+            ((block.solve_columns(in + offset, out + offset, cols), offset += Blocks::ROWS * cols), ...);
         }, factors);
-        return result;
+    }
+
+    Array solve(const Array &b) const {
+        return detail::solve_rhs(*this, b, n);
     }
 };
 

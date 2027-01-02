@@ -216,12 +216,14 @@ def pack_contacts(contacts, cpp):
         native = None
         if surface is not None and ((surface.road and partner.kind == "sphere") or surface.uses_disk(partner)):
             native = surface.native
-        return indices.setdefault(item.node, len(indices)), item.kind, item.half, item.center, native
+        # Never substitute a convex hull for an explicitly triangulated surface.
+        points = item.points if surface is None and item.points is not None else ()
+        return indices.setdefault(item.node, len(indices)), item.kind, item.half, item.center, native, points
 
     for contact in contacts:
         p = contact.parameters
         parameters = (p["k"], p["c"], p["mu"], p["v_small"], contact.stick_speed,
-                      contact.stribeck, contact.viscous)
+                      contact.stribeck, contact.viscous, p.get("mu_static", .5))
         pairs = [(shape(a, b), shape(b, a), sign) for a, b, sign in contact.pairs]
         blocks.append((parameters, pairs))
         columns.append(tuple(contact.name + "_" + key for key in ("gap", "fn", "ft", "fx", "fy", "fz")))
@@ -238,18 +240,22 @@ def evaluate_contacts(contacts, poses, velocities, rhs, output=None, *, cpp=None
     if on_force is not None:
         def on_pair(name, point, force, a, b):
             on_force(name, point, force)
-    if batch is None:
+    native = getattr(sticking, "native", None)
+    if batch is None or (sticking is not None and native is None):
         return _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_pair, sticking)
 
     nodes, columns, evaluate = batch
     frames = []
     for node in nodes:
         p = poses[node]
-        frames.append((p.position, p.quaternion, p.linear, p.angular))
+        frame = p.position, p.quaternion, p.linear, p.angular
+        if sticking is not None:
+            frame += p.omega, p.acceleration, p.alpha
+        frames.append(frame)
 
     def fallback(i):
         # Called before the next block so that neither projected forces nor
-        # observations change order when a solid moves beyond a face.
+        # observations change order on a Python-only surface.
         row = {} if output is not None else None
         _evaluate_contacts((contacts[i],), poses, velocities, rhs, row, cpp, on_pair, sticking)
         if row is not None:
@@ -260,13 +266,8 @@ def evaluate_contacts(contacts, poses, velocities, rhs, output=None, *, cpp=None
         shapes = (first, second) if sign > 0 else (second, first)
         on_pair(contacts[i].name, np.asarray(point), np.asarray(force), *shapes)
 
-    def stick(i, j, point, normal, load, slip):
-        pair = contacts[i].pairs[j]
-        sticking.add(contacts[i], pair, poses[pair[0].node], poses[pair[1].node],
-                     np.asarray(point), np.asarray(normal), load, np.asarray(slip))
-
     rows = evaluate(frames, velocities, rhs, output is not None, fallback,
-                    report if on_pair is not None else None, stick if sticking is not None else None)
+                    report if on_pair is not None else None, native)
     if output is not None:
         for contact, keys, row in zip(contacts, columns, rows, strict=True):
             if len(row) > len(keys):

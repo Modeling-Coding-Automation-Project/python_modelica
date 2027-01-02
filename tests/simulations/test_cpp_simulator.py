@@ -163,12 +163,10 @@ def test_two_ellipsoids_transfer_momentum_at_a_moving_contact(tmp_path):
     store.create("", "contact", data)
     simulator = _load_simulator(tmp_path / "contact")
     module = simulator._cpp.module
-    assert module.contact_batch is None
-    with patch.object(module, "ellipsoid", wraps=module.ellipsoid) as solve, \
-            patch.object(module, "contact_force", wraps=module.contact_force) as project:
+    assert module.contact_batch is not None
+    with patch("src.python_modelica.simulations.contact._evaluate_contacts",
+               side_effect=AssertionError("unexpected ellipsoid fallback")):
         result = record(simulator)
-        solve.assert_called()
-        project.assert_called()
     for name, reference in expected.variables.items():
         np.testing.assert_allclose(result.variables[name], reference, rtol=1e-9, atol=1e-10, err_msg=name)
 

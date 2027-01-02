@@ -18,7 +18,7 @@ from .multibody_sensor import record_sensors
 from .settings import ADAPTIVE_SOLVERS, SimulationSettings
 from .simulator import INTEGRATORS, AdaptiveIntegrator
 from .spatial import NUMBA_ENABLED, Motion, Relative, _axis_angle, _product, _rotation, _skew, _unit
-from .static_friction import StaticFriction
+from .static_friction import NativeFriction, StaticFriction
 from .tire import pack_tires, tire_contacts
 from .wing import wing_force
 
@@ -585,7 +585,7 @@ class MultibodySystem:
             rhs = np.concatenate((rhs, target))
         try:
             solve = getattr(self.cpp, f"motion_{len(mass)}", np.linalg.solve) if self.cpp else np.linalg.solve
-            solution = sticking.solve(mass, rhs) if sticking is not None else solve(mass, rhs)
+            solution = sticking.solve(mass, rhs, solve) if sticking is not None else solve(mass, rhs)
             return solution if reactions else solution[:self.n]
         except np.linalg.LinAlgError as exc:
             raise ValueError(tr("server.multibodySingular")) from exc
@@ -670,7 +670,10 @@ class MultibodySystem:
             self.gas_forces = forces
         output = sample.contacts if sample is not None else None
         on_pair = sample.add_point if sample is not None and self.sensors else None
-        sticking = StaticFriction(self.friction_step, output, on_pair) if self.static_friction and self.n else None
+        sticking = None
+        if self.static_friction and self.n:
+            sticking = (NativeFriction(self, output, on_pair) if self.cpp is not None
+                        else StaticFriction(self.friction_step, output, on_pair))
         evaluate_contacts(self.contacts, poses, u, rhs, output, cpp=self.cpp, on_pair=on_pair, sticking=sticking)
         rows = target = None
         if self.cuts:
@@ -681,7 +684,7 @@ class MultibodySystem:
             rows, target = self._project_rows(basis, jac, bias)
         # Defer sticking until the interface solver has added reflected inertia,
         # prescribed speeds and drive forces to the same equations.
-        if sticking is not None and sticking.rows:
+        if sticking is not None and sticking.active:
             return mass, rhs, rows, target, sticking
         return mass, rhs, rows, target
 

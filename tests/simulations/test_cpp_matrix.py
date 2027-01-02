@@ -90,6 +90,25 @@ def test_lu_multiple_right_hand_sides(matrices):
     np.testing.assert_allclose(matrices.solve_diag(diagonal, a), np.linalg.solve(diagonal, a))
 
 
+@pytest.mark.parametrize("suffix", ["", "_sparse"])
+def test_cached_lu_variable_rhs_count(matrices, suffix):
+    solve = getattr(matrices, "cached" + suffix)()
+    a = np.array([[0., 2., 3.], [4., 0., 0.], [1., 0., 2.]])
+    # Reuse one pivoted factor as the number of active contact points varies.
+    for cols in (3, 9, 0, 1, 5):
+        b = np.arange(cols * 3.).reshape(cols, 3).T
+        if cols == 1:
+            np.testing.assert_array_equal(solve(a, b), solve(a, b[:, 0]))
+        else:
+            x = solve(a, b)
+            np.testing.assert_allclose(x, np.linalg.solve(a, b), atol=1e-14)
+            for j in range(cols):
+                np.testing.assert_array_equal(x[:, j], solve(a, b[:, j]))
+    for shape in ((), (2, 3), (3, 2, 1)):
+        with pytest.raises(ValueError, match="shape"):
+            solve(a, np.ones(shape))
+
+
 def test_alternating_matrices_keep_both_factorizations(matrices):
     a = np.eye(3)
     b = a.copy()
@@ -171,7 +190,7 @@ def test_fixed_step_pruning_and_independent_solve_cache(tmp_path):
     a = rng.normal(size=mask.shape) * mask + np.eye(n) * 12
     a[[-1, -2]] = a[[-2, -1]]
     rhs = rng.normal(size=n)
-    for b in (rhs, rhs[::-1]):
+    for b in (rhs, rhs[::-1], rng.normal(size=(n, 9)), rng.normal(size=(3, n)).T):
         np.testing.assert_allclose(cached(a, b), np.linalg.solve(a, b), rtol=1e-12, atol=1e-14)
     # A changed later block must invalidate the entire cached factorization.
     a[25, 25] += 1.

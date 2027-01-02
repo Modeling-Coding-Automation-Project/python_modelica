@@ -75,7 +75,7 @@ class CoupledMotion:
             vector = np.concatenate((vector, target))
         try:
             solve = system.cpp.coupled if system.cpp is not None else np.linalg.solve
-            solution = sticking[0].solve(matrix, vector) if sticking else solve(matrix, vector)
+            solution = sticking[0].solve(matrix, vector, solve) if sticking else solve(matrix, vector)
         except np.linalg.LinAlgError as error:
             raise ValueError(tr("server.interfaceLoop", name=", ".join(self.names))) from error
         if measure:
