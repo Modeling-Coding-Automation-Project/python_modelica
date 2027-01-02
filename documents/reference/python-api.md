@@ -4,6 +4,38 @@
 
 [環境構築](../guides/getting-started.md)で用意した Python を使います。リポジトリのルートで実行するか、別の場所から使う場合はルートを `PYTHONPATH` に追加してください。ブラウザの表示を操作する `Editor` 以外は、エディターやサーバーを起動せずに使えます。
 
+## 制御コードを JSON に書き出して復元する
+
+`controller.py` を編集したら、次の2行で制御処理を `work/my_elec/diagram.json` に反映し、その JSON から別のプロジェクトを作成できます。両方ともエディターを起動せずに使えます。
+
+```sh
+python -m src.python_modelica export-controller work/my_elec
+python -m src.python_modelica create-project work/my_elec/diagram.json work/my_copy
+```
+
+Python では同じ操作を次のように呼び出します。戻り値はそれぞれ JSON ファイルと作成先フォルダの絶対パスです（`Path`）。
+
+```python
+from src.python_modelica import export_controller, create_project_from_json
+
+json_file = export_controller("work/my_elec")
+project = create_project_from_json(json_file, "work/my_copy")
+```
+
+### 書き出す範囲と保存先
+
+`export_controller(project, json_file=None)` の第1引数はプロジェクトフォルダまたは `controller.py` のパスです。`Controller.step()` の `# >>> 制御処理` と `# <<< 制御処理` の間を [`controller_code`](diagram-format.md#制御コード) に書き込みます。自動生成の初期案内、区間外の import や補助メソッドは含みません。元の Python ファイルは変更しません。
+
+- 第2引数を省略すると、同じフォルダの `diagram.json` を更新します。エディターで開いている場合は、書き出し後にプロジェクトを開き直してください。
+- 既存の JSON を指定すると、その図の `controller_code` を更新します。制御処理で使うブロック名や Read・Write の設定は、指定した図に合わせてください。
+- 新しいファイル名を指定すると、プロジェクトの図とサブシステムの定義を1つの JSON にまとめます。例えば `python -m src.python_modelica export-controller work/my_elec share/model.json` で書き出せます。外部の3Dモデルは JSON に埋め込まれないため、共有時は参照先のファイルも相対パスを保って配置してください。
+
+### プロジェクトの作成
+
+`create_project_from_json(json_file, project)` の第1引数に JSON ファイル、第2引数に作成先フォルダを指定します。フォルダがなければ作成し、`diagram.json` として保存して `controller.py`、`run.py`、`diagram_to_sympy_physical.py` を生成します。外部参照のサブシステムは入力 JSON のあるフォルダを基準に読み込みます。既存のプロジェクトファイルと競合する場合は上書きせずに停止します。
+
+制御処理の復元には JSON の内容を使います。Read・Write がどちらも未設定でも `controller.py` は生成しますが、シミュレーションで呼び出すには少なくとも1つの信号を設定してください。どちらのコマンドも制御処理を実行しません。受け取ったコードの内容を確認したうえで、下記の `run_simulation(project)` で実行できます。
+
 ## プロジェクトをコンパイル・実行する
 
 エディターの **コンパイル** と **実行** に対応する関数です。どちらにも `diagram.json` のあるフォルダを文字列または `Path` で渡します。絶対パスと、現在の作業フォルダからの相対パスを使えます。プロジェクト内の Python コードを使用するので、信頼できるプロジェクトで実行してください。

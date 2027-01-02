@@ -29,7 +29,7 @@ class ControllerSpec:
     code: str = ""
 
 
-def controller_spec(diagram: dict) -> ControllerSpec | None:
+def controller_spec(diagram: dict, *, include_empty=False) -> ControllerSpec | None:
     """Use the same argument and return order for generation and execution."""
     reads, writes, defaults, targets = [], [], [], []
     paths = {}
@@ -50,7 +50,7 @@ def controller_spec(diagram: dict) -> ControllerSpec | None:
             parameter = write_parameter(kind, key)
             defaults.append(float(parameters[parameter]))
             targets.append((kind, name, parameter))
-    if not reads and not writes:
+    if not reads and not writes and not include_empty:
         return None
     # Only root signals are bare Python identifiers inside Controller.
     signals = {name for name in paths if "." not in name}

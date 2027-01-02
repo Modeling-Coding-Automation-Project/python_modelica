@@ -51,10 +51,10 @@ def _read(file: Path, limit: int):
         data = json.loads(raw)
     except (ValueError, RecursionError) as error:
         raise ValueError(tr("server.diagramRead")) from error
-    return data, len(raw)
+    return data, raw
 
 
-def _items(level):
+def _items(level, *, embedded=False):
     """Visit blocks and wires in one file, including inline subsystems."""
     if (not isinstance(level, dict) or not isinstance(level.get("blocks"), list)
             or not isinstance(level.get("connections"), list)):
@@ -64,9 +64,9 @@ def _items(level):
             raise ValueError(tr("server.diagramRead"))
         yield item
         if "diagram" in item:
-            if "library" in item:
+            if "library" in item and not embedded:
                 raise ValueError(tr("server.libraryReference"))
-            yield from _items(item["diagram"])
+            yield from _items(item["diagram"], embedded=embedded)
     yield from level["connections"]
 
 
@@ -95,12 +95,12 @@ def _map_pins(level, maps):
 
 def read_library(folder, name, limit=MAX_DIAGRAM_BYTES):
     try:
-        data, size = _read(library_path(folder, name), limit)
+        data, raw = _read(library_path(folder, name), limit)
     except FileNotFoundError as error:
         raise ValueError(tr("server.libraryMissing", name=name)) from error
     if not isinstance(data, dict) or data.keys() != {"version", "blocks", "connections"}:
         raise ValueError(tr("server.libraryPath", name=name))
-    return data, size
+    return data, len(raw)
 
 
 @lru_cache(maxsize=512)
@@ -133,15 +133,34 @@ def is_project(folder: Path) -> bool:
             and isinstance(data.get("blocks"), list) and isinstance(data.get("connections"), list))
 
 
+def read_diagram_file(file: Path) -> tuple[dict, dict, bytes]:
+    """Read a standalone editor export or a project root with relative libraries."""
+    root, raw = _read(file, MAX_DIAGRAM_BYTES)
+    # Editor exports already contain the library instances and their unique IDs.
+    try:
+        external = any("library" in item and "diagram" not in item
+                       for item in _items(root, embedded=True))
+    except (TypeError, RecursionError) as error:
+        raise ValueError(tr("server.diagramRead")) from error
+    data = root
+    if external:
+        data, _, _ = _expand_diagrams(file.parent.resolve(), root, MAX_DIAGRAM_BYTES - len(raw), None)
+    return data, root, raw
+
+
 def read_diagrams(folder: Path, *, max_bytes=MAX_DIAGRAM_BYTES, library=None):
     """Return the expanded diagram and its original files with file-local Port IDs."""
     folder = folder.resolve()
     if library is None:
-        root, size = _read(folder / "diagram.json", max_bytes)
+        root, raw = _read(folder / "diagram.json", max_bytes)
+        size = len(raw)
     else:
         library = check_library_name(library)
         root, size = read_library(folder, library, max_bytes)
-    remaining = max_bytes - size
+    return _expand_diagrams(folder, root, max_bytes - size, library)
+
+
+def _expand_diagrams(folder, root, remaining, library):
     used = set()
     sources = {}
 

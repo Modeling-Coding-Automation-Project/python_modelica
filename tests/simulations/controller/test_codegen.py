@@ -5,6 +5,8 @@ import pytest
 from flask import Flask
 
 from src.python_modelica import projects
+from src.python_modelica.controller_codegen import extract_controller_code, render_controller
+from src.python_modelica.simulations.controller import controller_spec
 from tests.support.circuits import series
 
 
@@ -25,6 +27,44 @@ def controller(path):
 
 def contents(folder):
     return {file.name: file.read_bytes() for file in folder.iterdir()}
+
+
+def test_extract_edited_controller_preserves_source_without_running_it():
+    diagram = circuit(V1={"write": ["v"]})
+    diagram["controller_code"] = "V1_v = 3"
+    source = render_controller(controller_spec(diagram))
+    code = ('# 手動で変更\nif time == 0:\n    self.note = """運転\n# <<< 制御処理\n"""\n\n'
+            'V1_v = 7\ncontroller["log"]["V"] = V1_v')
+    source = source.replace("V1_v = 3", code.replace("\n", "\n        "))
+    source = 'raise RuntimeError("do not import")\n' + source + '\n# >>> 制御処理\n'
+    assert extract_controller_code("\ufeff" + source.replace("\n", "\r\n")) == code
+
+
+def test_extract_empty_and_locally_populated_controller_can_be_saved():
+    diagram = circuit(V1={"write": ["v"]})
+    placeholder = render_controller(controller_spec(diagram))
+    assert extract_controller_code(placeholder) == ""
+    edited = placeholder.replace("        # <<<", "        V1_v = time\n        # <<<")
+    diagram["controller_code"] = extract_controller_code(edited)
+    assert diagram["controller_code"] == "V1_v = time"
+    spec = controller_spec(diagram)
+    updated = render_controller(spec, edited)
+    assert updated == render_controller(spec)
+
+    cleared = updated.replace("        V1_v = time\n", "")
+    diagram["controller_code"] = extract_controller_code(cleared)
+    assert diagram["controller_code"] == ""
+    assert render_controller(controller_spec(diagram), cleared) == placeholder
+    with pytest.raises(ValueError, match="controller_code"):
+        render_controller(controller_spec(diagram), updated.replace("V1_v = time", "V1_v = 7"))
+
+
+@pytest.mark.parametrize("replacement", ["", "# >>> 制御処理", "# <<< 制御処理\n        # <<< 制御処理",
+                                         "# <<< 制御処理\n        if :"])
+def test_extract_rejects_missing_duplicate_or_broken_control_section(replacement):
+    source = render_controller(controller_spec(circuit(V1={"write": ["v"]})))
+    with pytest.raises(ValueError, match="controller.py"):
+        extract_controller_code(source.replace("# <<< 制御処理", replacement))
 
 
 def test_json_controller_code_round_trip_and_execution(tmp_path):

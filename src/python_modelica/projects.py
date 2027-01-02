@@ -22,10 +22,11 @@ from typing import TYPE_CHECKING
 from .blocks.electrical import validate_diagram, validate_subsystem
 from .blocks.physical import render_physical_module
 from .codegen import diagram_bytes, render_runner
-from .controller_codegen import render_controller
+from .controller_codegen import extract_controller_code, render_controller
 from .i18n import language, tr
 from .libraries import (
-    MAX_DIAGRAM_BYTES, is_library, is_project, library_path, load_diagram, read_diagrams, read_library, split_diagram,
+    MAX_DIAGRAM_BYTES, is_library, is_project, library_path, load_diagram, read_diagram_file,
+    read_diagrams, read_library, split_diagram,
 )
 from .meshes import example_mesh_paths, load_mesh, mesh_blocks, mesh_file, project_meshes, viewer_vertices
 from .simulations.controller import controller_spec
@@ -159,7 +160,7 @@ def _publish_diagram(staged: Path, target: Path) -> None:
 
 
 def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
-           asset_source=None, view_only=False) -> None:
+           asset_source=None, view_only=False, source_json: bytes | None = None) -> None:
     for name in (_MODULE, _RUNNER):
         path = folder / name
         if path.is_symlink() or (path.exists() and not path.is_file()):
@@ -169,9 +170,9 @@ def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
     # Generate from the same bounded JSON representation that will be persisted.
     diagram = json.loads(_encode(diagram))
     root, definitions = split_diagram(diagram)
-    spec = controller_spec(diagram)
+    spec = controller_spec(diagram, include_empty=source_json is not None)
     original = _read_controller(folder) if spec is not None else None
-    if source_folder is not None and original is not None:
+    if (source_folder is not None or source_json is not None) and original is not None:
         raise FileExistsError(folder / _CONTROLLER)
     try:
         generated = {
@@ -192,7 +193,9 @@ def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
         previous = stage / "previous"
         previous.mkdir()
         staged_diagram = stage / _FILENAME
-        _stage_file(staged_diagram, _encode(root), folder / _FILENAME if view_only else None)
+        # Preserve the supplied file verbatim unless packing libraries or updating mesh dimensions changed it.
+        raw = source_json if source_json is not None and json.loads(source_json) == root else _encode(root)
+        _stage_file(staged_diagram, raw, folder / _FILENAME if view_only else None)
         if not view_only and (folder / _RESULT).is_file():
             # Windows can give consecutive writes the same timestamp. A model
             # edit must follow the old result by at least one NTFS tick (100 ns).
@@ -209,6 +212,8 @@ def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
                 current, _ = read_library(folder, name)
                 if diagram_bytes(current) == content:
                     continue
+                if source_json is not None:
+                    raise FileExistsError(target)
             files[target.relative_to(folder)] = content
         pending = stage / "pending"
         pending.mkdir()
@@ -576,6 +581,69 @@ def _open_project(project: str | Path) -> tuple[ProjectStore, dict]:
         raise ValueError(tr("server.chooseRunProject"))
     store = ProjectStore(Path(project).expanduser(), root_is_project=True)
     return store, store.load(store.home)
+
+
+def export_controller(project: str | Path, json_file: str | Path | None = None) -> Path:
+    """Write the editable section of controller.py into a diagram and return its path."""
+    if not project:
+        raise ValueError(tr("server.chooseFolder"))
+    source = Path(project).expanduser()
+    if source.name == _CONTROLLER and not source.is_dir():
+        source = source.parent
+    folder = source.resolve()
+    controller = _read_controller(folder)
+    if controller is None:
+        raise FileNotFoundError(folder / _CONTROLLER)
+    code = extract_controller_code(controller)
+    target = Path(json_file).expanduser() if json_file is not None else folder / _FILENAME
+    target = target.parent.resolve() / target.name
+    if target.suffix.lower() != ".json" or target.is_symlink():
+        raise ValueError(tr("server.diagramTarget"))
+    # Keep file-local IDs when updating a project. A new export carries all the
+    # subsystem definitions, just like a JSON download from the editor.
+    existing = target.exists()
+    diagram, root, original = read_diagram_file(target if existing else folder / _FILENAME)
+    diagram["controller_code"] = root["controller_code"] = code
+    validate_diagram(diagram)
+    raw = _encode(root if existing else diagram)
+    if existing and raw == original:
+        return target
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=target.parent) as staging:
+        staged = Path(staging) / _FILENAME
+        _stage_file(staged, raw)
+        if existing and target.read_bytes() != original:
+            raise RevisionConflict(tr("server.revisionConflict"))
+        if not existing and target.exists():
+            raise FileExistsError(target)
+        _publish_diagram(staged, target)
+    return target
+
+
+def create_project_from_json(json_file: str | Path, project: str | Path) -> Path:
+    """Copy a diagram and generate a runnable project using its embedded controller."""
+    if not project:
+        raise ValueError(tr("server.chooseFolder"))
+    source = Path(json_file).expanduser()
+    source = source.parent.resolve() / source.name
+    diagram, _, raw = read_diagram_file(source)
+    validate_diagram(diagram)
+    folder = Path(project).expanduser().resolve()
+    for name in (_FILENAME, _CONTROLLER, _RUNNER, _MODULE):
+        target = folder / name
+        if name == _FILENAME and target == source:
+            continue
+        if target.exists() or target.is_symlink():
+            raise FileExistsError(target)
+    created = not folder.exists()
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        _write(folder, diagram, asset_source=source.parent, source_json=raw)
+    except Exception:
+        if created and not any(folder.iterdir()):
+            folder.rmdir()
+        raise
+    return folder
 
 
 def compile_project(project: str | Path) -> dict:

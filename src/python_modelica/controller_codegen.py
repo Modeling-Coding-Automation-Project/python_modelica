@@ -2,7 +2,9 @@
 
 import ast
 import hashlib
+from io import StringIO
 import re
+import tokenize
 
 from .codegen import render_module
 from .i18n import tr
@@ -41,19 +43,64 @@ def _processing(code):
     return [_START + _TAG + _digest(body), *body.split("\n"), _END]
 
 
+def _start_marker(line):
+    return line == _START or re.fullmatch(re.escape(_START + _TAG) + r"[0-9a-f]{12}", line)
+
+
+def _editable_lines(block):
+    body = block[1:-1]
+    if block[0] == _START and body[:1] == [_HINT]:
+        body = body[1:]
+    return body if any(line.strip() for line in body) else []
+
+
+def extract_controller_code(source: str) -> str:
+    """Read the editable part of Controller.step without importing the project."""
+    source = source.removeprefix("\ufeff").replace("\r\n", "\n")
+    if "\r" in source:
+        raise _unsafe()
+    try:
+        compile(source, "controller.py", "exec")
+        step = _step(ast.parse(source, "controller.py"))
+        lines = source.split("\n")
+        indent = lines[step.body[0].lineno - 1][:step.body[0].col_offset]
+        # Marker-like text in a multiline string is part of the user's code.
+        markers = []
+        for token in tokenize.generate_tokens(StringIO(source).readline):
+            row, column = token.start
+            if (token.type == tokenize.COMMENT and step.lineno < row <= step.end_lineno
+                    and token.line[:column] == indent
+                    and (_start_marker(token.string) or token.string == _END)):
+                markers.append(row - 1)
+    except (SyntaxError, tokenize.TokenError, RecursionError, OverflowError) as error:
+        raise ValueError(tr("server.controllerSyntax")) from error
+    if len(markers) != 2:
+        raise _unsafe()
+    start, end = markers
+    block = [line.removeprefix(indent) for line in lines[start:end + 1]]
+    if not _start_marker(block[0]) or block[-1] != _END:
+        raise _unsafe()
+    body = _editable_lines(block)
+    # _processing consumes one terminal newline. Preserve intentional blank lines.
+    return "\n".join(body) + ("\n" if body and not body[-1] else "")
+
+
 def _replace_processing(lines, start, stop, indent, cr, processing):
     """Replace only an intact generated block between defaults and return."""
     if stop is None:
         raise ValueError(tr("server.controllerConflict"))
     block = [line.removesuffix(cr).removeprefix(indent) for line in lines[start:stop]]
-    if len(block) < 3 or block[-1] != _END:
+    if len(block) < 2 or not _start_marker(block[0]) or block[-1] != _END:
         raise ValueError(tr("server.controllerConflict"))
-    if block[0].startswith(_START + _TAG) and block[1:] == processing[1:]:
-        # The incoming example already contains the local edit. Only refresh its marker.
+    if block[1:] == processing[1:]:
+        # Keep the exact whitespace of a matching body, including multiline strings.
         lines[start] = indent + processing[0] + cr
         return
+    # An explicit export may have synchronized edits to a new, untagged
+    # controller, or emptied an existing one. Refresh its generated marker.
+    matches = _editable_lines(block) == _editable_lines(processing)
     expected = _START + _TAG + _digest("\n".join(block[1:-1]))
-    if block != _processing(None) and block[0] != expected:
+    if not matches and block != _processing(None) and block[0] != expected:
         raise ValueError(tr("server.controllerConflict"))
     lines[start:stop] = [(indent + line if line else "") + cr for line in processing]
 
