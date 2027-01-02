@@ -51,23 +51,29 @@ def _mixed(stiffness):
     arm = dict(offset_x=.2, offset_y=-.3, offset_z=.5)
     turn = dict(nx=1, ny=1, nz=-2, angle=.6)
     return MultibodySystem([
-        part("Fixed", 0), left, slide, right, part("Body", 1, name="A"), part("Body", 3, name="B"),
+        part("Fixed", 0), left, slide, right, part(
+            "Body", 1, name="A"), part("Body", 3, name="B"),
         part("FixedTranslation", 4, parent=3, name="Mount", **arm),
         part("FixedRotation", 5, parent=3, name="MountRotation", **turn),
         part("FixedTranslation", 4, parent=1, **arm),
         part("FixedRotation", 5, parent=1, **turn),
         part("Prismatic", 4, parent=1, **arm, k=stiffness, d=2),
-        part("Revolute", 4, parent=1, **arm, nx=1, ny=-2, nz=2, k=stiffness, d=3),
-        part("Cylindrical", 4, parent=1, **arm, k_s=stiffness, d_s=.5, k_phi=stiffness, d_phi=4),
-        part("Universal", 4, parent=1, **arm, k1=stiffness, d1=.5, k2=stiffness, d2=5),
-        part("Planar", 4, parent=1, **arm, k_s=stiffness, d_s=.7, k_phi=stiffness, d_phi=1.7),
+        part("Revolute", 4, parent=1, **arm,
+             nx=1, ny=-2, nz=2, k=stiffness, d=3),
+        part("Cylindrical", 4, parent=1, **arm,
+             k_s=stiffness, d_s=.5, k_phi=stiffness, d_phi=4),
+        part("Universal", 4, parent=1, **arm,
+             k1=stiffness, d1=.5, k2=stiffness, d2=5),
+        part("Planar", 4, parent=1, **arm, k_s=stiffness,
+             d_s=.7, k_phi=stiffness, d_phi=1.7),
         part("Spherical", 4, parent=1, **arm, k=stiffness, d=1.3),
     ], 0.)
 
 
 def _evaluate(system, y):
     rhs = np.arange(system.n, dtype=float) + .7
-    rows = system._constraints(system.motions(y), y[system.state.split:], rhs=rhs, dt=.08)
+    rows = system._constraints(system.motions(
+        y), y[system.state.split:], rhs=rhs, dt=.08)
     return (*rows, rhs)
 
 
@@ -83,7 +89,8 @@ def test_all_cut_types_share_one_call_for_dynamics_and_one_for_projection(module
     assert len(system.cuts) == 8
     batch = system.cpp.constraints = Mock(wraps=system.cpp.constraints)
     # Radau can evaluate a strided state away from the constraint manifold.
-    states = np.random.default_rng(142).normal(scale=.3, size=(len(system.state.y), 4)).T
+    states = np.random.default_rng(142).normal(
+        scale=.3, size=(len(system.state.y), 4)).T
     for y in states:
         u = y[system.state.split:]
         assert not u.flags.c_contiguous
@@ -98,7 +105,8 @@ def test_all_cut_types_share_one_call_for_dynamics_and_one_for_projection(module
 
 def test_concurrent_loops_keep_their_coefficients_and_result_arrays(module):
     systems = [_bind(module, _mixed(k)) for k in (0., 4.)]
-    states = np.random.default_rng(24).normal(scale=.2, size=(8, len(systems[0].state.y)))
+    states = np.random.default_rng(24).normal(
+        scale=.2, size=(8, len(systems[0].state.y)))
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(_evaluate, systems * 4, states))
     references = [_mixed(k) for k in (0., 4.)]
@@ -108,8 +116,10 @@ def test_concurrent_loops_keep_their_coefficients_and_result_arrays(module):
 
 def test_reversed_cut_spring_predicts_turns_without_accepting_trial_states(module):
     system = _bind(module, MultibodySystem([
-        part("Fixed", 0), part("Revolute", 1, name="Hinge", initial=dict(phi=3., w=8.)),
-        part("Body", 1), part("Revolute", 0, parent=1, name="Return", initial=dict(phi=-3.), k=4, d=2),
+        part("Fixed", 0), part("Revolute", 1,
+                               name="Hinge", initial=dict(phi=3., w=8.)),
+        part("Body", 1), part("Revolute", 0, parent=1,
+                              name="Return", initial=dict(phi=-3.), k=4, d=2),
     ], 0.))
     cut, = system.cuts
     trial = np.array([7.8, 8.])
@@ -135,7 +145,8 @@ def test_redundant_ball_joint_rows_preserve_support_reaction(module):
     for key in expected:
         if key.startswith("Probe_"):
             assert_allclose(actual[key], expected[key], atol=1e-11)
-    assert_allclose([actual["Probe_fz"], actual["Probe_power"]], [5., 0.], atol=1e-11)
+    assert_allclose([actual["Probe_fz"], actual["Probe_power"]], [
+                    5., 0.], atol=1e-11)
 
 
 def test_native_constraint_plan_owns_rows_and_validates_buffers(module):

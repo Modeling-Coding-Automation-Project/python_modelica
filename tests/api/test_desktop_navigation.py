@@ -46,7 +46,8 @@ def test_return_to_editor_restores_window_without_navigating(desktop):
 
 def test_keep_editor_open_during_compile(desktop, monkeypatch):
     message = Mock()
-    monkeypatch.setattr("src.python_modelica.desktop.QMessageBox.information", message)
+    monkeypatch.setattr(
+        "src.python_modelica.desktop.QMessageBox.information", message)
     desktop.locale = "ja"
     Desktop.confirm_close(desktop, "compiling")
     message.assert_called_once_with(desktop, "コンパイル中", "コンパイルの終了後に閉じてください。")

@@ -137,15 +137,19 @@ def components(component):
     yield gas.jet_force(component, _axis("x"))
     yield gas.intake_drag(component)
     yield component("MultiBody.Sources", "FixedWingForce", "FixedWingForce",
-                    ("S", "m²", 1, "positive"), ("rho", "kg/m³", 1.225, "nonnegative"),
-                    ("incidence", "rad", 0), ("CL0", "", 0), ("CLalpha", "1/rad", 5, "nonnegative"),
+                    ("S", "m²", 1, "positive"), ("rho",
+                                                 "kg/m³", 1.225, "nonnegative"),
+                    ("incidence", "rad", 0), ("CL0", "",
+                                              0), ("CLalpha", "1/rad", 5, "nonnegative"),
                     ("CLmax", "", 1.4, "positive"), ("CD0", "", .02, "nonnegative"),
-                    ("k", "", .06, "nonnegative"), *(("wind" + a, "m/s", 0) for a in "XYZ"),
+                    ("k", "", .06, "nonnegative"), *
+                    (("wind" + a, "m/s", 0) for a in "XYZ"),
                     pins=("frame_b",))
     frames = ("frame_a", "frame_b")
     for kind, axes in (
         ("Prismatic", _axis("x")), ("Revolute", _axis()), ("Cylindrical", _axis()),
-        ("Universal", _axis("x") + _axis("y", "n2")), ("Planar", _axis()), ("Spherical", []),
+        ("Universal", _axis("x") + _axis("y", "n2")
+         ), ("Planar", _axis()), ("Spherical", []),
     ):
         yield component("MultiBody.Joints", kind, kind, *axes, *_offset(), *_spring_damper(kind), pins=frames)
     yield component("MultiBody.Transforms", "FixedTranslation", "FixedTranslation", *_offset(), pins=frames)
@@ -154,45 +158,59 @@ def components(component):
     yield component(
         "MultiBody.Body", "Body", "Body", ("m", "kg", 1, "positive"),
         *(("r_CM_" + a, "m", 0.5) for a in "xyz"),
-        *(("I_" + axis, "kg·m²", 1 / 6, "positive") for axis in ("11", "22", "33")),
+        *(("I_" + axis, "kg·m²", 1 / 6, "positive")
+          for axis in ("11", "22", "33")),
         *(("I_" + axis, "kg·m²", 0) for axis in ("21", "31", "32")),
         ("shape", "", 0, "shape"), ("contactShape", "", 0, "contactShape"),
         *(("length" + a, "m", 1, "positive") for a in "XYZ"),
-        ("red", "", 53, "rgb"), ("green", "", 128, "rgb"), ("blue", "", 218, "rgb"),
+        ("red", "", 53, "rgb"), ("green", "",
+                                 128, "rgb"), ("blue", "", 218, "rgb"),
         pins=("frame_a",),
     )
     yield component(
         "MultiBody.Body", "FlexibleBeam", "FlexibleBeam",
         ("length", "m", 1, "positive"), ("elements", "", 6, "beamElements"),
         ("radius", "m", .03, "positive"), ("massPerLength", "kg/m", 1, "positive"),
-        ("EA", "N", 500, "positive"), ("GA1", "N", 100, "positive"), ("GA2", "N", 100, "positive"),
+        ("EA", "N", 500, "positive"), ("GA1", "N", 100,
+                                       "positive"), ("GA2", "N", 100, "positive"),
         ("EI1", "N·m²", .5, "nonnegative"), ("EI2", "N·m²", .5, "nonnegative"),
         ("GJ", "N·m²", .4, "nonnegative"),
         *(("kappa" + i, "1/m", 0) for i in "123"),
         ("damping", "s", .0005, "nonnegative"), ("tensionOnly", "", 0, "tensionOnly"),
-        ("initialStraightA", "", 0, "nonnegativeInteger"), ("initialStraightB", "", 0, "nonnegativeInteger"),
+        ("initialStraightA", "", 0, "nonnegativeInteger"), ("initialStraightB",
+                                                            "", 0, "nonnegativeInteger"),
         ("initialRotations", "rad", [], "beamRotations"),
         ("initialStrains", "", [], "beamStrains"),
-        ("displayWidth", "m", 0, "nonnegative"), ("displayThickness", "m", 0, "nonnegative"),
-        ("red", "", 53, "rgb"), ("green", "", 128, "rgb"), ("blue", "", 218, "rgb"),
+        ("displayWidth", "m", 0,
+         "nonnegative"), ("displayThickness", "m", 0, "nonnegative"),
+        ("red", "", 53, "rgb"), ("green", "",
+                                 128, "rgb"), ("blue", "", 218, "rgb"),
         pins=frames, measurements=VARIABLES["FlexibleBeam"],
     )
     yield component("MultiBody.Body", "Fixed", "Fixed", pins=("frame_b",))
     yield component("MultiBody.ContactForces", "ContactForce", "ContactForce",
-                    ("k", "N/m", 1e4, "positive"), ("c", "N·s/m", 100, "nonnegative"),
-                    ("mu", "", 0.4, "nonnegative"), ("v_small", "m/s", 0.01, "positive"),
-                    ("v_static", "m/s", 0, "nonnegative"), ("mu_static", "", 0.5, "nonnegative"),
+                    ("k", "N/m", 1e4, "positive"), ("c",
+                                                    "N·s/m", 100, "nonnegative"),
+                    ("mu", "", 0.4, "nonnegative"), ("v_small",
+                                                     "m/s", 0.01, "positive"),
+                    ("v_static", "m/s", 0, "nonnegative"), ("mu_static",
+                                                            "", 0.5, "nonnegative"),
                     ("mu_stribeck", "", 0, "nonnegative"), ("viscous", "N·s/m", 0, "nonnegative"), pins=frames)
     for kind in tire.SPATIAL:
         coefficients = (
-            ("B", "", 10, "positive"), ("C", "", 1.9, "positive"), ("D", "", 1, "positive"), ("E", "", .97),
-            ("By", "", 8, "positive"), ("Cy", "", 1.3, "positive"), ("Dy", "", 1, "positive"), ("Ey", "", -.5),
+            ("B", "", 10, "positive"), ("C", "", 1.9,
+                                        "positive"), ("D", "", 1, "positive"), ("E", "", .97),
+            ("By", "", 8, "positive"), ("Cy", "", 1.3,
+                                        "positive"), ("Dy", "", 1, "positive"), ("Ey", "", -.5),
         ) if kind == "MagicFormulaTire3D" else tire.parameters(kind)
         yield component("MultiBody.ContactForces", kind, kind,
                         ("radius", "m", .3, "positive"), ("groundZ", "m", 0),
-                        ("k", "N/m", 200000, "positive"), ("c", "N·s/m", 1500, "nonnegative"),
-                        *coefficients, ("vLow", "m/s", 1, "positive"), ("slipMin", "", -1.5), ("slipMax", "", 1.5),
-                        ("rollingResistance", "", .012, "nonnegative"), ("trail", "m", .045, "nonnegative"),
+                        ("k", "N/m", 200000, "positive"), ("c",
+                                                           "N·s/m", 1500, "nonnegative"),
+                        *coefficients, ("vLow", "m/s", 1, "positive"), ("slipMin",
+                                                                        "", -1.5), ("slipMax", "", 1.5),
+                        ("rollingResistance", "", .012,
+                         "nonnegative"), ("trail", "m", .045, "nonnegative"),
                         pins=frames)
 
 
@@ -205,7 +223,8 @@ def validate_geometry(kind, name, params):
             if (not isinstance(row, (list, tuple)) or len(row) != 3
                     or not all(type(v) in (int, float) and abs(v) < math.pi for v in row)
                     or math.hypot(*row) >= math.pi):
-                raise ValueError(tr("server.beamRotationRow", name=name, row=i))
+                raise ValueError(
+                    tr("server.beamRotationRow", name=name, row=i))
         strains = params.get("initialStrains", [])
         if not isinstance(strains, (list, tuple)) or len(strains) not in (0, len(rotations)):
             raise ValueError(tr("server.beamStrainCount", name=name))
@@ -214,7 +233,8 @@ def validate_geometry(kind, name, params):
                     or not all(type(v) in (int, float) and abs(v) <= sys.float_info.max for v in row)
                     or row[2] <= -1):
                 raise ValueError(tr("server.beamStrainRow", name=name, row=i))
-        straight = params.get("initialStraightA", 0) + params.get("initialStraightB", 0)
+        straight = params.get("initialStraightA", 0) + \
+            params.get("initialStraightB", 0)
         if not rotations and straight >= params["elements"]:
             raise ValueError(tr("server.beamStraightCount", name=name))
         # Each element represents the shortest relative rotation between its sections.
@@ -235,7 +255,7 @@ def validate_geometry(kind, name, params):
                 raise ValueError(tr("server.jointAxis", name=name))
             axes.append([x / norm for x in axis])
         a, b = axes
-        if math.hypot(*(a[i-1]*b[i] - b[i-1]*a[i] for i in range(3))) < 1e-10:
+        if math.hypot(*(a[i - 1] * b[i] - b[i - 1] * a[i] for i in range(3))) < 1e-10:
             raise ValueError(tr("server.universalAxes", name=name))
     if kind != "Body":
         return
@@ -246,7 +266,7 @@ def validate_geometry(kind, name, params):
     elements = [params["I_" + k] for k in ("11", "22", "33", "21", "31", "32")]
     scale = max(map(abs, elements))
     a, b, c, d, e, f = (x / scale for x in elements)
-    if a*b <= d*d or a*b*c + 2*d*e*f <= a*f*f + b*e*e + c*d*d:
+    if a * b <= d * d or a * b * c + 2 * d * e * f <= a * f * f + b * e * e + c * d * d:
         raise ValueError(tr("server.inertiaTensor", name=name))
 
 

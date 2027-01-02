@@ -14,10 +14,13 @@ def test_beam_initial_rotations_and_strains_are_tables_outside_scalar_equations(
     data = circuit("FlexibleBeam1")
     rotations = [[0, .5, 0], [.2, 0, -.1]]
     strains = [[.03, 0, -.04], [0, .01, .05]]
-    data["blocks"][0]["parameters"].update(elements=2, initialRotations=rotations, initialStrains=strains)
+    data["blocks"][0]["parameters"].update(
+        elements=2, initialRotations=rotations, initialStrains=strains)
     model = load_model(tmp_path, data)
-    assert model.parameters.FlexibleBeam1.initialRotations == tuple(map(tuple, rotations))
-    assert model.parameters.FlexibleBeam1.initialStrains == tuple(map(tuple, strains))
+    assert model.parameters.FlexibleBeam1.initialRotations == tuple(
+        map(tuple, rotations))
+    assert model.parameters.FlexibleBeam1.initialStrains == tuple(
+        map(tuple, strains))
     keys = {str(key) for key in model.parameter_values}
     assert "FlexibleBeam1_initialRotations" not in keys
     assert "FlexibleBeam1_initialStrains" not in keys
@@ -55,7 +58,8 @@ def test_series_rc_differential_equation(tmp_path):
     rate = sp.diff(c.v, model.t)
     dae, definitions = generate(model)
     assert len(dae) == 1
-    assert set(definitions) == {v.i, v.v, r.i, r.v, c.i, v.p.v, c.p.v, g.v, g.i}
+    assert set(definitions) == {v.i, v.v, r.i,
+                                r.v, c.i, v.p.v, c.p.v, g.v, g.i}
     solution, = sp.solve(dae, rate, dict=True)
     assert solution == {rate: (v.V - c.v) / (c.C * r.R)}
     check_reconstruction(model, definitions, solution,
@@ -223,7 +227,8 @@ def test_distinct_ground_nodes_close_the_return_path(tmp_path):
     solution, = sp.solve(dae, list(remaining), dict=True)
     assert definitions[g1.i].xreplace(solution) == -v.V / r.R
     assert definitions[g2.i].xreplace(solution) == v.V / r.R
-    check_reconstruction(model, definitions, solution, v.v - v.V, r.v - r.R * r.i)
+    check_reconstruction(model, definitions, solution,
+                         v.v - v.V, r.v - r.R * r.i)
 
 
 def test_grounds_on_same_node_do_not_assign_an_arbitrary_current_split(tmp_path):
@@ -267,7 +272,8 @@ def test_short_preserves_contradiction_and_empty_diagram(tmp_path):
 
 def test_mutable_parameters_and_initial_values(tmp_path):
     parts = ["R1", "C1", "D1", "L1", "V1"]
-    diagram = circuit(*parts, "GND1", wires=[(name + ".n", "GND1.p") for name in parts])
+    diagram = circuit(
+        *parts, "GND1", wires=[(name + ".n", "GND1.p") for name in parts])
     diagram["blocks"][0]["initial"] = {"i": -0.125, "v": 3}
     model = load_model(tmp_path, diagram, "電源回路")
     params = model.parameters
@@ -279,10 +285,12 @@ def test_mutable_parameters_and_initial_values(tmp_path):
         name = block["name"]
         values = getattr(params, name)
         assert type(values).__name__ == name + "_parameters"
-        assert {f.name for f in fields(values)} == {"i", "v", *block["parameters"]}
+        assert {f.name for f in fields(values)} == {
+            "i", "v", *block["parameters"]}
         for key, value in block["parameters"].items():
             assert getattr(values, key) == value
-            expected[getattr(model.blocks[name], key)] = sp.Rational(str(value))
+            expected[getattr(model.blocks[name], key)
+                     ] = sp.Rational(str(value))
     assert model.parameter_values == expected
 
     other = type(model)()
@@ -309,15 +317,18 @@ def test_python_name_collisions_and_non_code_ids(tmp_path):
              "field", "_field", "__", "__dict__", "__debug__", "_Block_",
              "project", "R1_parameters", "R1", "_Block_def"]
     parts = [f"R{j}" for j in range(len(names))]
-    data = circuit(*parts, "GND1", wires=[(name + ".n", "GND1.p") for name in parts])
+    data = circuit(
+        *parts, "GND1", wires=[(name + ".n", "GND1.p") for name in parts])
     for b, name, wire in zip(data["blocks"], names, data["connections"]):
         b["name"] = name
         b["id"] += "'; raise RuntimeError(); #"
         wire["from"]["block"] = b["id"]
     model = load_model(tmp_path, data)
     assert set(model.blocks) == {*names, "GND1"}
-    assert len(set(type(b) for b in model.blocks.values())) == len(model.blocks)
-    entries = [f for f in fields(model.parameters) if f.metadata["type"] == "Resistor"]
+    assert len(set(type(b)
+               for b in model.blocks.values())) == len(model.blocks)
+    entries = [f for f in fields(model.parameters)
+               if f.metadata["type"] == "Resistor"]
     assert {entry.metadata["block"] for entry in entries} == set(names)
     assert len({entry.default_factory for entry in entries}) == len(names)
     for index, entry in enumerate(entries):

@@ -12,8 +12,10 @@ from src.python_modelica.simulations import runner
 
 def test_elevator_traction_lifts_stops_and_returns(tmp_path):
     data = _load_example("elevator")
-    assert [b["name"] for b in data["blocks"] if b["type"] == "FlexibleBeam"] == ["Cable"]
-    assert [b["name"] for b in data["blocks"] if b["type"] == "ContactForce"] == ["Traction", "Deflection"]
+    assert [b["name"] for b in data["blocks"]
+            if b["type"] == "FlexibleBeam"] == ["Cable"]
+    assert [b["name"] for b in data["blocks"] if b["type"]
+            == "ContactForce"] == ["Traction", "Deflection"]
     blocks = {b["name"]: b for b in data["blocks"]}
     assert blocks["Idler"]["type"] == "Revolute"
     for name, diameter in [("Pulley", .6392779557), ("Deflector", .4639230825)]:
@@ -23,7 +25,8 @@ def test_elevator_traction_lifts_stops_and_returns(tmp_path):
         assert_allclose([body["lengthX"], body["lengthY"]], diameter)
         assert_allclose(body["I_33"], body["m"] * diameter**2 / 8)
     cable = blocks["Cable"]["parameters"]
-    assert len(cable["initialRotations"]) == len(cable["initialStrains"]) == cable["elements"] == 30
+    assert len(cable["initialRotations"]) == len(
+        cable["initialStrains"]) == cable["elements"] == 30
     assert cable["radius"] == .02
     assert cable["massPerLength"] == 1
     if not shutil.which("cmake"):
@@ -46,8 +49,10 @@ def test_elevator_traction_lifts_stops_and_returns(tmp_path):
             assert_allclose(y[f"Cable.node{i}_{field}"][rest], 0., atol=1e-7)
     for key in ("Traction_fn", "Deflection_fn", "Cable_fz"):
         assert_allclose(y[key][rest], y[key][0], rtol=1e-8)
-    end_mass = cable["massPerLength"] * cable["length"] / (2 * cable["elements"])
-    assert_allclose(y["Cable_fz"][0], (65 + end_mass) * data["settings"]["gravity"], atol=1e-6)
+    end_mass = cable["massPerLength"] * \
+        cable["length"] / (2 * cable["elements"])
+    assert_allclose(y["Cable_fz"][0], (65 + end_mass) *
+                    data["settings"]["gravity"], atol=1e-6)
 
     # Check the bodies themselves, including the dwell and return to the lower landing.
     car = y["Cabin.Car_z"] - y["Cabin.Car_z"][0]
@@ -68,7 +73,8 @@ def test_elevator_traction_lifts_stops_and_returns(tmp_path):
     assert y["Traction_ft"].max() > 100
     assert y["Axle_w"].max() > 1 and y["Axle_w"].min() < -1
     crown = y["Cable.node16_x"] - blocks["Bearing"]["parameters"]["offset_x"]
-    assert y["Cable.node16_z"][0] == max(y[f"Cable.node{i}_z"][0] for i in range(cable["elements"] + 1))
+    assert y["Cable.node16_z"][0] == max(
+        y[f"Cable.node{i}_z"][0] for i in range(cable["elements"] + 1))
     assert abs(crown[0]) < cable["length"] / (2 * cable["elements"])
     assert_allclose(crown[-1], crown[0], atol=.03)
     assert crown[np.searchsorted(t, 3.)] > .7
@@ -79,7 +85,10 @@ def test_elevator_traction_lifts_stops_and_returns(tmp_path):
     assert y["Deflection_fn"].min() > 0
     assert y["Deflection_ft"].max() > 10
     assert y["Idler_w"].max() > 2 and y["Idler_w"].min() < -2
-    pitch_radius = blocks["Deflector"]["parameters"]["lengthX"]/2 + cable["radius"]
-    assert_allclose(y["Idler_phi"][np.searchsorted(t, 3.)] * pitch_radius, 1.3, atol=.05)
+    pitch_radius = blocks["Deflector"]["parameters"]["lengthX"] / \
+        2 + cable["radius"]
+    assert_allclose(y["Idler_phi"][np.searchsorted(t, 3.)]
+                    * pitch_radius, 1.3, atol=.05)
     assert abs(y["Idler_phi"][-1]) < .2
-    assert y["Cable.node26_z"][0] - y["Cable.node26_z"][np.searchsorted(t, 3.)] > 1.2
+    assert y["Cable.node26_z"][0] - \
+        y["Cable.node26_z"][np.searchsorted(t, 3.)] > 1.2

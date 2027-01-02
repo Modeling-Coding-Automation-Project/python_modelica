@@ -49,10 +49,11 @@ class Tire:
         position = axes.T @ arm
         edge = None
         if self.mesh is not None:
-            position[2], tangent, edge = self.mesh.contact(position, axes.T @ axle, self.parameters["radius"])
+            position[2], tangent, edge = self.mesh.contact(
+                position, axes.T @ axle, self.parameters["radius"])
             axes = axes @ tangent
         force, torque, signals = _tire_load(self, state, rates, position, axes.T @ axle, axes.T @ velocity,
-                                           axes.T @ (hub.omega - road.omega), edge)
+                                            axes.T @ (hub.omega - road.omega), edge)
         return axes @ force, axes @ torque, signals
 
     def edge_gap(self, x, y):
@@ -61,7 +62,7 @@ class Tire:
             # A cylinder's local frame starts at the bounding box minimum.
             a, b = self.radii
             return (hypot(x / a - 1, y / b - 1) - 1) * min(a, b)
-        return max(nx*x + ny*y + d for nx, ny, d in self.edges)
+        return max(nx * x + ny * y + d for nx, ny, d in self.edges)
 
 
 def tire_contacts(parts, degree):
@@ -70,7 +71,8 @@ def tire_contacts(parts, degree):
     if not wheels:
         return []
     shapes = contact_shapes(parts)
-    imported = {p["name"]: p["road_surface"] for p in parts if "road_surface" in p}
+    imported = {p["name"]: p["road_surface"]
+                for p in parts if "road_surface" in p}
     meshes = {}
     tires = []
     for part in wheels:
@@ -78,7 +80,8 @@ def tire_contacts(parts, degree):
         a, b = pins.get("frame_a"), pins["frame_b"]
         if a is None or degree[a] == 1:
             # Old diagrams have a single hub port and a world-height parameter.
-            tires.append(Tire(name, part["type"], p, b, None, None, p["groundZ"]))
+            tires.append(
+                Tire(name, part["type"], p, b, None, None, p["groundZ"]))
             continue
         if a == b:
             raise ValueError(tr("server.contactFrames", name=name))
@@ -91,7 +94,8 @@ def tire_contacts(parts, degree):
             continue
         if shape.kind == "cylinder":
             x, y, z = shape.half
-            tires.append(Tire(name, part["type"], p, b, a, shape.node, 2*z, radii=(x, y)))
+            tires.append(
+                Tire(name, part["type"], p, b, a, shape.node, 2 * z, radii=(x, y)))
             continue
         if shape.kind == "box":
             x, y, height = 2 * shape.half
@@ -101,12 +105,14 @@ def tire_contacts(parts, degree):
             if isinstance(surface, dict):
                 if shape.body not in meshes:
                     meshes[shape.body] = RoadMesh(surface)
-                tires.append(Tire(name, part["type"], p, b, a, shape.node, 0., mesh=meshes[shape.body]))
+                tires.append(
+                    Tire(name, part["type"], p, b, a, shape.node, 0., mesh=meshes[shape.body]))
                 continue
             height, edges = surface
         else:
             raise ValueError(tr("server.tireGround", name=name))
-        tires.append(Tire(name, part["type"], p, b, a, shape.node, height, tuple(edges)))
+        tires.append(Tire(name, part["type"], p, b,
+                     a, shape.node, height, tuple(edges)))
     return tires
 
 
@@ -117,10 +123,14 @@ def pack_tires(tires, frames, rows, split, cpp):
         ground = tire.ground
         if ground is not None and frames[ground].fixed is not None:
             ground = None
-        nodes = (rows[tire.hub], rows.get(tire.surface, -1), rows.get(ground, -1))
-        states = tuple(i if i is not None else -1 for i in (tire.slip_state, tire.angle_state))
-        mesh = meshes.setdefault(tire.mesh, len(meshes)) if tire.mesh is not None else -1
-        wheels.append((tire.kind, tire.parameters, nodes, states, tire.height, tire.edges, tire.radii or (0., 0.), mesh))
+        nodes = (rows[tire.hub], rows.get(
+            tire.surface, -1), rows.get(ground, -1))
+        states = tuple(i if i is not None else -
+                       1 for i in (tire.slip_state, tire.angle_state))
+        mesh = meshes.setdefault(tire.mesh, len(
+            meshes)) if tire.mesh is not None else -1
+        wheels.append((tire.kind, tire.parameters, nodes, states,
+                      tire.height, tire.edges, tire.radii or (0., 0.), mesh))
     return cpp.prepare_tires(len(rows), split, wheels, [(m.vertices, m.faces) for m in meshes])
 
 
@@ -130,7 +140,8 @@ def _tire_load(tire, state, rates, position, axle, velocity, omega, edge=None):
     ax, ay, az = axle
     horizontal = hypot(ax, ay)
     # Only a horizontal wheel (vertical axle) has no preferred heading.
-    cos_yaw, sin_yaw = (ay / horizontal, -ax / horizontal) if horizontal > 1e-12 else (1., 0.)
+    cos_yaw, sin_yaw = (ay / horizontal, -ax /
+                        horizontal) if horizontal > 1e-12 else (1., 0.)
     camber = atan2(az, horizontal)
     vx, vy, vz = velocity
     wx, wy, wz = omega
@@ -143,10 +154,12 @@ def _tire_load(tire, state, rates, position, axle, velocity, omega, edge=None):
     height = position[2] - tire.height
     radius = p["radius"]
     gap = height - radius * horizontal
-    loaded = min(radius, max(0., height) / horizontal) if horizontal > 1e-12 else 0.
+    loaded = min(radius, max(0., height) /
+                 horizontal) if horizontal > 1e-12 else 0.
     depth, offset = loaded * horizontal, loaded * az
     if tire.edges or tire.radii:
-        edge = tire.edge_gap(position[0] - sin_yaw * offset, position[1] + cos_yaw * offset)
+        edge = tire.edge_gap(
+            position[0] - sin_yaw * offset, position[1] + cos_yaw * offset)
     if edge is not None and (edge > 0 or height < 0):
         gap = hypot(max(edge, 0.), max(gap, -height, 0.))
     gap_rate = vz + radius * az * roll
@@ -176,12 +189,14 @@ def _tire_load(tire, state, rates, position, axle, velocity, omega, edge=None):
         if tire.slip_state is not None:
             effective = state[tire.slip_state]
             if rates is not None:
-                rates[tire.slip_state] = relaxation_rate(effective, slip, v, low, p["relaxationX"], fz)
+                rates[tire.slip_state] = relaxation_rate(
+                    effective, slip, v, low, p["relaxationX"], fz)
         if tire.angle_state is not None:
             angle = state[tire.angle_state]
             tangent = tan(angle)
             if rates is not None:
-                rates[tire.angle_state] = relaxation_rate(angle, alpha, v, low, p["relaxationY"], fz)
+                rates[tire.angle_state] = relaxation_rate(
+                    angle, alpha, v, low, p["relaxationY"], fz)
         if tire.kind == "FialaTire3D":
             fx, fy, h = fiala(effective, tangent, fz, p["Cx"], p["Cy"], p["muStatic"], p["muSliding"],
                               -p["camberStiffness"] * camber)
@@ -191,7 +206,7 @@ def _tire_load(tire, state, rates, position, axle, velocity, omega, edge=None):
                               p["muStatic"], p["muSliding"])
         # trail is the small-slip value. The aligning couple vanishes at
         # full sliding, with the ratio (1-h)h³ / (1-h³) normalised at h=1.
-        trail *= 3 * h**3 / (1 + h + h*h)
+        trail *= 3 * h**3 / (1 + h + h * h)
 
     # Shift the patch forces to the hub and apply rolling resistance along
     # the tilted axle. Projecting this wrench also loads the spin joint.

@@ -15,7 +15,8 @@ from tests import ROOT
 
 EXAMPLES = ROOT / "src/python_modelica/examples"
 GUIDES = ROOT / "documents/guides"
-EXAMPLE_FILES = sorted([*EXAMPLES.glob("*.json"), *EXAMPLES.glob("*/diagram.json")])
+EXAMPLE_FILES = sorted(
+    [*EXAMPLES.glob("*.json"), *EXAMPLES.glob("*/diagram.json")])
 
 
 def example_name(path):
@@ -36,7 +37,8 @@ def test_example_waveforms(path):
         for item in sheet["selected"]:
             key = item["key"]
             # Controller channels are scalar and are discovered only at run time.
-            expected = [key] if controller_log.valid_key(key) else list(scalar_keys([available[key]]))
+            expected = [key] if controller_log.valid_key(
+                key) else list(scalar_keys([available[key]]))
             assert [trace["key"] for trace in item["traces"]] == expected
 
 
@@ -53,9 +55,12 @@ def test_distributed_diagram_round_trip(tmp_path, path):
     assert store.load("demo")["diagram"] == diagram
 
     folder = tmp_path / "demo"
-    assert SimulationSettings.from_json(folder / "diagram.json") == SimulationSettings.from_json(path)
-    assert json.loads((folder / "diagram.json").read_bytes()) == json.loads(path.read_bytes())
+    assert SimulationSettings.from_json(
+        folder / "diagram.json") == SimulationSettings.from_json(path)
+    assert json.loads((folder / "diagram.json").read_bytes()
+                      ) == json.loads(path.read_bytes())
     if path.name == "diagram.json":
         for library in path.parent.rglob("*/diagram.json"):
             saved = folder / library.relative_to(path.parent)
-            assert json.loads(saved.read_bytes()) == json.loads(library.read_bytes())
+            assert json.loads(saved.read_bytes()) == json.loads(
+                library.read_bytes())

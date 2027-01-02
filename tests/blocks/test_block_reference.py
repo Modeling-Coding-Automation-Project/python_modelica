@@ -7,4 +7,5 @@ from tests import ROOT
 
 
 def test_block_reference_matches_catalog():
-    subprocess.run([sys.executable, ROOT / "bin/block_reference.py", "--check"], check=True)
+    subprocess.run(
+        [sys.executable, ROOT / "bin/block_reference.py", "--check"], check=True)

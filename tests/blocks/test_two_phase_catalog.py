@@ -7,12 +7,15 @@ from tests.support.circuits import circuit
 
 
 def test_two_phase_controller_signals_and_units():
-    diagram = circuit("TPRes1", "TPFlow1", "TPR1", "TPValve1", "Turbine1", "TPTank1", "TPRec1")
+    diagram = circuit("TPRes1", "TPFlow1", "TPR1", "TPValve1",
+                      "Turbine1", "TPTank1", "TPRec1")
     units = {"p": "Pa", "u": "J/kg", "m": "kg/s", "H": "W", "T": "K", "x": ""}
     for block in diagram["blocks"]:
         kind = block["type"]
-        pins = {"TPReservoir": ("A",), "TPReceiverAccumulator": ("AL", "BL", "AV", "BV")}
-        signals = {key + pin: unit for pin in pins.get(kind, ("A", "B")) for key, unit in units.items()}
+        pins = {"TPReservoir": ("A",), "TPReceiverAccumulator": (
+            "AL", "BL", "AV", "BV")}
+        signals = {
+            key + pin: unit for pin in pins.get(kind, ("A", "B")) for key, unit in units.items()}
         if kind in ("TPChamber", "TPReceiverAccumulator"):
             signals.update(T="K", x="", Q_flow="W")
         if kind == "TPReceiverAccumulator":

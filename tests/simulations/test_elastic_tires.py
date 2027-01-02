@@ -48,7 +48,7 @@ def test_brush_integrates_stick_and_slide_over_the_same_patch(slip, tangent):
     # Sum bristle forces independently, from the leading to the trailing edge.
     z = (np.arange(50000) + .5) / 50000
     elastic = np.array([60000 * slip, -45000 * tangent])[:, None] * 2 * z
-    pressure = 6 * 3000 * z * (1-z)
+    pressure = 6 * 3000 * z * (1 - z)
     magnitude = np.linalg.norm(elastic, axis=0)
     stick = magnitude <= pressure
     elastic[:, ~stick] *= .8 * pressure[~stick] / magnitude[~stick]
@@ -63,10 +63,12 @@ def axle(kind):
         (kind + ".H", "Vel1.p"), ("Vel1.n", "Ref1.p"),
     ])
 
+
 @pytest.mark.parametrize("kind", ["FialaTire", "BrushTire"])
 def test_controller_checks_friction_after_simultaneous_writes(tmp_path, kind):
     data = axle(kind)
-    data["blocks"][0]["controller"] = {"read": ["fx"], "write": ["muStatic", "muSliding"]}
+    data["blocks"][0]["controller"] = {
+        "read": ["fx"], "write": ["muStatic", "muSliding"]}
     data["controller_code"] = f"{kind}_muStatic = .6\n{kind}_muSliding = .5 if time < .001 else .7"
     data["settings"].update(end_time=.005, time_step=.001)
     load_model(tmp_path, data)
@@ -87,7 +89,7 @@ def test_axle_force_and_relaxation(tmp_path, kind, length):
     hub["parameters"]["v0"] = 10
     data["settings"].update(end_time=.05, time_step=.0005, solver="rk4")
     t, signals = simulate(tmp_path, data)
-    slip = .02 * (1 - np.exp(-10*t/length)) if length else .02
+    slip = .02 * (1 - np.exp(-10 * t / length)) if length else .02
     force = 60000 * slip
     if kind == "BrushTire":
         force = 3000 * (1 - (1 - force / 9000)**3)
@@ -112,13 +114,16 @@ def test_inconsistent_tire_parameters(kind, changes):
 
 @pytest.mark.parametrize("kind", ["FialaTire3D", "BrushTire3D"])
 def test_relaxed_tire_transmits_reaction_to_moving_road(kind):
-    hub = part("Body", 1, name="Hub", m=100, initial=dict(x=1., y=1., z=.48, vx=12., vy=1., wy=40.))
+    hub = part("Body", 1, name="Hub", m=100, initial=dict(
+        x=1., y=1., z=.48, vx=12., vy=1., wy=40.))
     road = part("Body", 2, name="Road", m=400, lengthX=5, lengthY=5, lengthZ=.2, I_11=800, I_22=800, I_33=1200,
                 initial=dict(vx=2.))
-    tire = part(kind, 1, parent=2, name="Wheel", relaxationX=.2, relaxationY=.5, rollingResistance=0)
+    tire = part(kind, 1, parent=2, name="Wheel", relaxationX=.2,
+                relaxationY=.5, rollingResistance=0)
     system = MultibodySystem([hub, tire, road], 0.)
     s = system.sample()
-    assert_allclose([s["Wheel_slip"], s["Wheel_alpha"], s["Wheel_fx"], s["Wheel_fy"]], [.12, atan(.1), 0, 0])
+    assert_allclose([s["Wheel_slip"], s["Wheel_alpha"],
+                    s["Wheel_fx"], s["Wheel_fy"]], [.12, atan(.1), 0, 0])
     # Probing the RHS or sampling must never advance the relaxation states.
     deps = motion_dependencies(system)
     tx, ty = system.tires[0].slip_state, system.tires[0].angle_state
@@ -137,21 +142,24 @@ def test_relaxed_tire_transmits_reaction_to_moving_road(kind):
     system.step(.001, "euler", {})
     s = system.sample()
     for axis, initial in zip("xyz", [2000, 100, 0]):
-        assert_allclose(100*s["Hub_v"+axis] + 400*s["Road_v"+axis], initial, atol=1e-11)
+        assert_allclose(100 * s["Hub_v" + axis] + 400 *
+                        s["Road_v" + axis], initial, atol=1e-11)
 
 
 def test_brush_load_scaling_and_fiala_camber():
     def sample(kind, z, angle=0, **parameters):
-        body = part("Body", 1, initial=dict(z=z, vx=10., vy=1., qw=cos(angle/2), qx=sin(angle/2)))
+        body = part("Body", 1, initial=dict(z=z, vx=10., vy=1.,
+                    qw=cos(angle / 2), qx=sin(angle / 2)))
         wheel = part(kind, 1, name="T", **parameters)
         return MultibodySystem([body, wheel], 0.).sample()
 
     a = sample("BrushTire3D", .28, nominalLoad=3000)
     b = sample("BrushTire3D", .29, nominalLoad=3000)
-    assert_allclose([a["T_fx"], a["T_fy"]], [2*b["T_fx"], 2*b["T_fy"]])
+    assert_allclose([a["T_fx"], a["T_fy"]], [2 * b["T_fx"], 2 * b["T_fy"]])
     c = sample("FialaTire3D", .28, .05, camberStiffness=5000, Cx=50, Cy=50)
     d = sample("FialaTire3D", .28, .05, Cx=50, Cy=50)
     assert_allclose(c["T_fy"] - d["T_fy"], -250)
     for kind in ("FialaTire3D", "BrushTire3D"):
         free = sample(kind, .4, .05)
-        assert_allclose([free["T_" + k] for k in ("fx", "fy", "fz", "mx", "my", "mz")], 0)
+        assert_allclose([free["T_" + k]
+                        for k in ("fx", "fy", "fz", "mx", "my", "mz")], 0)

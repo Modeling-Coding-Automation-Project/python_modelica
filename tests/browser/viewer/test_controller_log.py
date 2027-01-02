@@ -13,7 +13,8 @@ from tests.support.circuits import circuit, series
 def logged(server):
     url, store = server
     diagram = series("R1")
-    diagram["settings"].update(time_step=.001, controller_time_step=.002, end_time=.02)
+    diagram["settings"].update(
+        time_step=.001, controller_time_step=.002, end_time=.02)
     # A block with the same name must retain its own group and units.
     diagram["blocks"][2]["name"] = "controller_log"
     diagram["blocks"][0]["controller"] = {"read": ["v"]}
@@ -41,7 +42,8 @@ def test_controller_filter_step_waveforms_xy_and_restore(page, logged):
     page.fill("#filter", "controller.py")
     expect(page.locator("#list .signal:visible")).to_have_count(5)
     page.fill("#filter", "current.target")
-    expect(page.locator("#list .signal:visible input")).to_have_value("controller_log:current.target")
+    expect(page.locator("#list .signal:visible input")
+           ).to_have_value("controller_log:current.target")
     page.fill("#filter", "")
     filter_quantity(page, "controllerLog")
     expect(signal(page, "controller_log_v")).to_be_hidden()
@@ -84,7 +86,8 @@ def test_log_names_are_literal_text_and_valid_csv_columns(page, logged):
     expect(row.locator("b")).to_have_count(0)
     row.locator("input").check()
     page.select_option("#x-axis", "time")
-    expect(page.locator(".legend button")).to_have_text('controller_log.<b>信号, "A"')
+    expect(page.locator(".legend button")).to_have_text(
+        'controller_log.<b>信号, "A"')
     page.click("#export")
     with page.expect_download() as download:
         page.click("#csv")
@@ -96,7 +99,8 @@ def test_log_names_are_literal_text_and_valid_csv_columns(page, logged):
 
 def test_log_in_steady_state_project_only_appears_as_waveform(page, server):
     url, store = server
-    diagram = circuit("Vac3ph1", "YLoad1", wires=[("Vac3ph1.abc", "YLoad1.abc")])
+    diagram = circuit("Vac3ph1", "YLoad1", wires=[
+                      ("Vac3ph1.abc", "YLoad1.abc")])
     diagram["blocks"][0]["parameters"]["steadyState"] = 1
     diagram["blocks"][0]["controller"] = {"read": ["va"]}
     diagram["settings"].update(time_step=.001, end_time=.002)
@@ -104,11 +108,16 @@ def test_log_in_steady_state_project_only_appears_as_waveform(page, server):
     saved = store.create("", "controller-steady", diagram)
     store.run(saved["path"], saved["revision"])
     page.goto(url + "?path=" + saved["path"])
-    expect(page.locator("#show-phasors")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#show-phasors")
+           ).to_have_attribute("aria-pressed", "true")
     signal(page, "controller_log:counter").check()
-    expect(page.locator("#show-waveforms")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#show-waveforms")
+           ).to_have_attribute("aria-pressed", "true")
     expect(page.locator(PLOTS)).to_be_visible()
-    assert page.locator(PLOTS).evaluate("p => Array.from(p.data[0].y)") == [0, 1, 2]
+    assert page.locator(PLOTS).evaluate(
+        "p => Array.from(p.data[0].y)") == [0, 1, 2]
     page.click("#show-phasors")
-    expect(page.locator('#phasor-table [data-signal="controller_log:counter"]')).to_have_count(0)
-    expect(page.locator('#phasor-table [data-signal="Vac3ph1_va"]')).to_be_visible()
+    expect(page.locator(
+        '#phasor-table [data-signal="controller_log:counter"]')).to_have_count(0)
+    expect(page.locator(
+        '#phasor-table [data-signal="Vac3ph1_va"]')).to_be_visible()

@@ -55,18 +55,21 @@ def test_compile_button_and_shortcut_generate_scripts_without_running(page, serv
     runner.unlink()
     module.unlink()
     page.get_by_role("button", name="Compile", exact=True).click()
-    expect(page.locator("#toast")).to_contain_text("Compilation complete", timeout=15000)
+    expect(page.locator("#toast")).to_contain_text(
+        "Compilation complete", timeout=15000)
     assert runner.is_file() and module.is_file()
     assert result.read_bytes() == b"previous result"
     writes, builds = requests[::2], requests[1::2]
     assert [request.method for request in writes] == ["POST", "PUT", "PUT"]
     assert all(request.url.endswith("/api/projects") for request in writes)
     assert all(request.post_data_json["beforeRun"] for request in writes[1:])
-    assert all(request.url.endswith("/api/projects/compile") and request.method == "POST" for request in builds)
+    assert all(request.url.endswith("/api/projects/compile")
+               and request.method == "POST" for request in builds)
     assert len({request.post_data_json["runId"] for request in builds}) == 3
     for write, build in zip(writes, builds, strict=True):
         assert build.post_data_json["path"] == folder.name
-        assert build.post_data_json["revision"] == write.response().json()["revision"]
+        assert build.post_data_json["revision"] == write.response().json()[
+            "revision"]
     expect(page.locator("#run-meter")).to_be_hidden()
     expect(page.locator("#last-run-time")).to_be_hidden()
 
@@ -119,18 +122,21 @@ def test_compile_validates_edits_and_recovers_from_generation_error(page, server
             page.keyboard.press("Control+Enter")
         finally:
             release.set()
-        expect(page.locator("#compile-error")).to_have_text("generation failed")
+        expect(page.locator("#compile-error")
+               ).to_have_text("generation failed")
         page.click("#dismiss-error")
     expect(page.locator("#status")).to_contain_text("未保存")
     expect(page.locator("#run")).to_be_enabled()
     assert (folder / "diagram.json").read_bytes() == previous
-    page.route("**/api/projects/compile", lambda route: route.fulfill(status=422, json={"error": "warmup failed"}))
+    page.route("**/api/projects/compile",
+               lambda route: route.fulfill(status=422, json={"error": "warmup failed"}))
     page.click("#compile")
     expect(page.locator("#compile-error")).to_have_text("warmup failed")
     page.click("#dismiss-error")
     expect(page.locator("#status")).to_have_text("保存済み")
     expect(page.locator("#compile")).to_be_enabled()
-    assert json.loads((folder / "diagram.json").read_bytes())["settings"]["end_time"] == 0.002
+    assert json.loads((folder / "diagram.json").read_bytes()
+                      )["settings"]["end_time"] == 0.002
     assert not (folder / "result.npz").exists()
 
 
@@ -138,7 +144,8 @@ def test_cancel_compile_preserves_the_last_save_request_and_newer_edits(page, se
     load_rc(page)
     pending = []
     page.route("**/api/projects/compile", pending.append)
-    page.route("**/api/projects/cancel", lambda route: route.fulfill(json={"cancelled": True}))
+    page.route("**/api/projects/cancel",
+               lambda route: route.fulfill(json={"cancelled": True}))
     page.keyboard.press("Control+b")
     folder = server[0] / "compile-cancel"
     page.fill("#dirname", folder.name)
@@ -158,7 +165,8 @@ def test_cancel_compile_preserves_the_last_save_request_and_newer_edits(page, se
     duration.press("Enter")
     with page.expect_response("**/api/projects/cancel") as cancel:
         page.click("#cancel-run")
-    assert cancel.value.request.post_data_json == {"path": folder.name, "runId": build.value.post_data_json["runId"]}
+    assert cancel.value.request.post_data_json == {
+        "path": folder.name, "runId": build.value.post_data_json["runId"]}
     route, = pending
     route.fulfill(json={"cancelled": True})
     expect(page.locator("#toast")).to_contain_text("コンパイルをキャンセル")
@@ -167,7 +175,8 @@ def test_cancel_compile_preserves_the_last_save_request_and_newer_edits(page, se
     expect(page.locator("#run")).to_be_enabled()
     expect(page.locator("#compile")).to_be_enabled()
     expect(duration).to_have_value("0.02")
-    assert json.loads((folder / "diagram.json").read_bytes())["settings"]["end_time"] == 0.01
+    assert json.loads((folder / "diagram.json").read_bytes()
+                      )["settings"]["end_time"] == 0.01
     assert not (folder / "result.npz").exists()
 
 

@@ -14,12 +14,14 @@ def test_plotly_recovery_starts_in_parallel_before_first_selection(page):
         bundles.append(part)
         if not part:
             return route.abort()
-        if len(bundles) == 3:  # Hold the second byte range until after selection.
+        # Hold the second byte range until after selection.
+        if len(bundles) == 3:
             return paused.append(route)
         route.continue_()
 
     page.route("**/plotly.min.js", interrupt_bundle)
-    page.on("request", lambda req: series.append(req) if "/api/results/series?" in req.url else None)
+    page.on("request", lambda req: series.append(req)
+            if "/api/results/series?" in req.url else None)
     # A later range must finish while the second is still in flight.
     with page.expect_response(lambda res: res.url.endswith("/plotly.min.js")
                               and res.status == 206 and len(bundles) >= 4):
@@ -81,12 +83,15 @@ def test_drag_preview_dims_outside_selection_only(page, renderer):
     signal(page, "R1_v").check()
     graph = page.locator("#graphs .plot")
     native = renderer == "svg"
-    box = plot_bounds(page, ".native-plot > g > rect" if native else "#graphs .nsewdrag")
+    box = plot_bounds(
+        page, ".native-plot > g > rect" if native else "#graphs .nsewdrag")
     expect(page.locator(".svg-badge")).to_have_count(int(native))
     mask = graph.locator(".native-zoom" if native else ".zoombox")
-    page.mouse.move(box["x"] + .75 * box["width"], box["y"] + .8 * box["height"])
+    page.mouse.move(box["x"] + .75 * box["width"],
+                    box["y"] + .8 * box["height"])
     page.mouse.down()
-    page.mouse.move(box["x"] + .25 * box["width"], box["y"] + .2 * box["height"], steps=4)
+    page.mouse.move(box["x"] + .25 * box["width"],
+                    box["y"] + .2 * box["height"], steps=4)
     expect(mask).to_be_visible()
     expect(mask).to_have_css("fill", "rgba(0, 0, 0, 0.4)")
     # Test the actual cutout, independent of each renderer's SVG transforms.
@@ -99,10 +104,13 @@ def test_drag_preview_dims_outside_selection_only(page, renderer):
     expect(mask).to_have_count(0)
     if native:
         # The selected half of the original time range no longer contains zero.
-        expect(graph.locator(".native-plot text", has_text="0.001")).not_to_have_count(0)
-        expect(graph.locator(".native-plot").get_by_text("0", exact=True)).to_have_count(0)
+        expect(graph.locator(".native-plot text",
+               has_text="0.001")).not_to_have_count(0)
+        expect(graph.locator(".native-plot").get_by_text("0",
+               exact=True)).to_have_count(0)
     else:
-        page.wait_for_function("() => document.querySelector('#graphs .plot')._fullLayout.xaxis.range[0] > 0")
+        page.wait_for_function(
+            "() => document.querySelector('#graphs .plot')._fullLayout.xaxis.range[0] > 0")
 
 
 def test_svg_recolors_on_focus_and_preserves_explicit_line_color(page):
@@ -119,9 +127,11 @@ def test_svg_recolors_on_focus_and_preserves_explicit_line_color(page):
         document.cookie = 'pm_theme=dark; Path=/'
         window.dispatchEvent(new Event('focus'))
     }""")
-    expect(page.locator(".native-plot > rect")).to_have_attribute("fill", "#171f2e")
+    expect(page.locator(".native-plot > rect")
+           ).to_have_attribute("fill", "#171f2e")
     expect(curve).to_have_attribute("stroke", "#df579a")
-    expect(page.locator(".legend i")).to_have_css("background-color", "rgb(223, 87, 154)")
+    expect(page.locator(".legend i")).to_have_css(
+        "background-color", "rgb(223, 87, 154)")
 
 
 def test_svg_drag_preview_clears_on_cancel_and_skips_pan(page):

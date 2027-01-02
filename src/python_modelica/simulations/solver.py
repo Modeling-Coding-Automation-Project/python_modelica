@@ -133,8 +133,10 @@ def _multibody_parts(parameters):
     for name, _, kind, data in _parameter_fields(parameters):
         if kind in FRAME_VARIABLES:
             params = asdict(data)
-            initial = {key: params.pop(key) for key in COMPONENTS[kind]["initial"]}
-            parts.append(dict(name=name, type=kind, pins=data._frames, parameters=params, initial=initial))
+            initial = {key: params.pop(key)
+                       for key in COMPONENTS[kind]["initial"]}
+            parts.append(dict(name=name, type=kind, pins=data._frames,
+                         parameters=params, initial=initial))
             if hasattr(data, "_mesh_points"):
                 parts[-1]["mesh_points"] = data._mesh_points
             if hasattr(data, "_road_surface"):
@@ -142,12 +144,15 @@ def _multibody_parts(parameters):
             if hasattr(data, "_contact_surface"):
                 parts[-1]["contact_surface"] = data._contact_surface
         elif kind in gas.FRAME_INPUTS:
-            parts.append(gas_frame_part(name, kind, asdict(data), data._frames))
+            parts.append(gas_frame_part(
+                name, kind, asdict(data), data._frames))
         elif kind == "MultiBodySensor":
-            parts.append(dict(data._sensor, pins={}, initial={}, parameters={}))
+            parts.append(dict(data._sensor, pins={},
+                         initial={}, parameters={}))
         elif kind in INTERFACES:
             params = asdict(data)
-            initial = {key: params.pop(key) for key in COMPONENTS[kind]["initial"]}
+            initial = {key: params.pop(key)
+                       for key in COMPONENTS[kind]["initial"]}
             parts.append(interface_joint(dict(name=name, type=kind, pins=data._frames,
                                               parameters=params, initial=initial,
                                               diameter=getattr(data, "_diameter", None))))
@@ -186,19 +191,23 @@ def _interface_values(ports, outputs, parameters):
     time = sp.Symbol("t", real=True)
     values = []
     for name, kind in ports.values():
-        q, v, effort = (sp.Function(f"{name}_{key}", real=True)(time) for key in COMPONENTS[kind]["initial"])
+        q, v, effort = (sp.Function(f"{name}_{key}", real=True)(
+            time) for key in COMPONENTS[kind]["initial"])
         position, speed = outputs.get(q, q), outputs.get(v, v)
         try:
-            response, constant = sp.linear_eq_to_matrix([outputs[effort]], list(ports))
+            response, constant = sp.linear_eq_to_matrix(
+                [outputs[effort]], list(ports))
         except NonlinearError as error:
-            raise NonExplicitSystemError(tr("server.interfaceLoop", name=name)) from error
+            raise NonExplicitSystemError(
+                tr("server.interfaceLoop", name=name)) from error
         if position.has(*ports) or speed.has(*ports):
             raise NonExplicitSystemError(tr("server.interfaceLoop", name=name))
         values.extend((position, speed, -constant[0], *response))
     # Keep gas inputs in the same traversal order as the spatial parts.
     for name, _, kind, _ in _parameter_fields(parameters):
         if kind in gas.FRAME_INPUTS:
-            signal = sp.Function(f"{name}_{gas.FRAME_INPUTS[kind]}", real=True)(time)
+            signal = sp.Function(
+                f"{name}_{gas.FRAME_INPUTS[kind]}", real=True)(time)
             values.append(outputs[signal])
     return values
 
@@ -214,9 +223,11 @@ def _interface_coordinates(ports, table, states, values):
         for expr in table[offset:offset + 2]:
             try:
                 coefficients, _ = sp.linear_eq_to_matrix([expr], states)
-                rows.append(tuple(float(c.xreplace(values)) for c in coefficients))
+                rows.append(tuple(float(c.xreplace(values))
+                            for c in coefficients))
             except (NonlinearError, TypeError) as error:
-                raise NonExplicitSystemError(tr("server.interfaceLoop", name=name)) from error
+                raise NonExplicitSystemError(
+                    tr("server.interfaceLoop", name=name)) from error
     return tuple(rows)
 
 
@@ -244,7 +255,8 @@ def _parameter_values(parameters, settings):
         for key in COMPONENTS[kind]["initial"]:
             value = part.pop(key)
             if type(value) not in (int, float) or not math.isfinite(value):
-                raise ValueError(tr("server.finiteVariable", name=name, field=key))
+                raise ValueError(
+                    tr("server.finiteVariable", name=name, field=key))
             if kind in gas.STORAGE:
                 gas.validate_initial(name, key, value)
             if kind in two_phase.STORAGE:
@@ -257,12 +269,14 @@ def _parameter_values(parameters, settings):
                 initial[f"{name}_{key}"] = float(value)
         if kind in _HEAT_OUTPUTS:
             initial[f"{name}_filtered"] = initial[f"{name}_Q_flow"]
-        validate_parameters(kind, name, part, two_phase_fluid=settings.two_phase_fluid)
+        validate_parameters(
+            kind, name, part, two_phase_fluid=settings.two_phase_fluid)
         if kind in DRIVELINE_PINS:
             # A free shaft can provide an independent coordinate when the
             # user sets a gear inertia and does not add an external Inertia.
             for pin in DRIVELINE_PINS[kind]:
-                q, v = ("s", "v") if pin == linear_drives.LINEAR_PIN.get(kind) else ("phi", "w")
+                q, v = ("s", "v") if pin == linear_drives.LINEAR_PIN.get(
+                    kind) else ("phi", "w")
                 initial[f"{name}_{q}{pin}"] = initial[f"{name}_{v}{pin}"] = 0.
         if kind in ROTATIONAL_TIRES:
             if data.J:
@@ -272,7 +286,8 @@ def _parameter_values(parameters, settings):
         if kind == "GenericEngine":
             if data.inertiaEnabled:
                 initial[f"{name}_wF"] = data.initialSpeed * math.pi / 30
-            initial.update({f"{name}_{key}": value for key, value in generic_engine.state_initials(part).items()})
+            initial.update({f"{name}_{key}": value for key,
+                           value in generic_engine.state_initials(part).items()})
         if kind == "VariableRatioTransmission":
             # The initial base torque specifies the elastic preload before
             # adding the instantaneous damper and bearing reactions.
@@ -283,13 +298,16 @@ def _parameter_values(parameters, settings):
             for key in (*power.MEASUREMENTS[kind], *power.line_internals(kind, data.sections)):
                 initial[f"{name}_{key}"] = 0.
         for key, value in part.items():
-            if isinstance(value, (tuple, list)):  # Validated tables are not scalar parameters.
+            # Validated tables are not scalar parameters.
+            if isinstance(value, (tuple, list)):
                 continue
-            values[sp.Symbol(f"{name}_{key}", real=True)] = sp.Rational(str(value))
+            values[sp.Symbol(f"{name}_{key}", real=True)
+                   ] = sp.Rational(str(value))
     return values, initial
 
 
-_SWITCHES = ("_IGBTCurrent", "_ThyristorCurrent", "_ThyristorGate", "_ZenerCurrent", "_GateJunction", "_FetCurrent")
+_SWITCHES = ("_IGBTCurrent", "_ThyristorCurrent", "_ThyristorGate",
+             "_ZenerCurrent", "_GateJunction", "_FetCurrent")
 
 
 def _switching_gaps(gaps, devices, solution, free):
@@ -314,24 +332,31 @@ def _switching_gaps(gaps, devices, solution, free):
             for param in parameters:
                 drive = param.xreplace(solution)
                 if drive.has(*free):
-                    raise NonExplicitSystemError(tr("server.nonlinearConstraints"))
+                    raise NonExplicitSystemError(
+                        tr("server.nonlinearConstraints"))
                 switches.append(drive)
         # x = A*d + b. The second argument is y = d - x for each device.
-        matrix, rhs = sp.linear_eq_to_matrix([x.xreplace(solution) for x, _ in gaps.values()], list(gaps))
+        matrix, rhs = sp.linear_eq_to_matrix(
+            [x.xreplace(solution) for x, _ in gaps.values()], list(gaps))
         if any(counts[4:]):
             if gate_rows:
                 try:
-                    coefficients, constant = sp.linear_eq_to_matrix(gate_rows, list(gaps))
+                    coefficients, constant = sp.linear_eq_to_matrix(
+                        gate_rows, list(gaps))
                 except NonlinearError as exc:
-                    raise NonExplicitSystemError(tr("server.nonlinearConstraints")) from exc
+                    raise NonExplicitSystemError(
+                        tr("server.nonlinearConstraints")) from exc
                 switches.extend(coefficients.row_join(-constant))
-            shared = _FetGaps(*counts, len(gaps), *switches, *matrix.row_join(-rhs))
+            shared = _FetGaps(*counts, len(gaps), *switches,
+                              *matrix.row_join(-rhs))
         else:
-            shared = _SwitchingGaps(*counts[:4], len(gaps), *switches, *matrix.row_join(-rhs))
+            shared = _SwitchingGaps(
+                *counts[:4], len(gaps), *switches, *matrix.row_join(-rhs))
         return {d: _GapAt(shared, j) for j, d in enumerate(gaps)}
 
     # Solve independent diodes and pairs such as a center-tapped rectifier.
-    branches = {d: (x.xreplace(solution), y.xreplace(solution)) for d, (x, y) in gaps.items()}
+    branches = {d: (x.xreplace(solution), y.xreplace(solution))
+                for d, (x, y) in gaps.items()}
     arguments = {}
     for d, (x, y) in branches.items():
         if d in arguments:
@@ -344,7 +369,8 @@ def _switching_gaps(gaps, devices, solution, free):
             other, = others
             pair = opposed_diodes(d, other, branches, free)
             if pair is not None:
-                arguments[d], arguments[other] = _GapAt(pair, 0), _GapAt(pair, 1)
+                arguments[d], arguments[other] = _GapAt(
+                    pair, 0), _GapAt(pair, 1)
                 continue
         if b.has(*free) or a.has(*free) or c.has(*free):
             raise NonExplicitSystemError(tr("server.idealDiodeConstraint"))
@@ -358,7 +384,8 @@ def _dc_balance(currents, solved):
     # linear input circuit are known. Converters on one bus share a voltage.
     buses = {}
     for op, token in currents.items():
-        voltage, power = (arg.xreplace(currents).xreplace(solved) for arg in op.args[:2])
+        voltage, power = (arg.xreplace(currents).xreplace(solved)
+                          for arg in op.args[:2])
         buses.setdefault(voltage, {})[token] = (op.func, power)
     restore = {}
     for voltage, loads in buses.items():
@@ -367,8 +394,10 @@ def _dc_balance(currents, solved):
         try:
             coefficients, rhs = sp.linear_eq_to_matrix([voltage], list(loads))
         except NonlinearError as exc:
-            raise NonExplicitSystemError(tr("server.nonlinearConstraints")) from exc
-        drop = -sum(c * power for c, (_, power) in zip(coefficients, loads.values()))
+            raise NonExplicitSystemError(
+                tr("server.nonlinearConstraints")) from exc
+        drop = -sum(c * power for c, (_, power)
+                    in zip(coefficients, loads.values()))
         for token, (func, power) in loads.items():
             restore[token] = func(-rhs[0], power, drop)
     if any(expr.has(*restore) for expr in restore.values()):
@@ -381,14 +410,16 @@ def _shift_balance(forces, residuals, unknowns, values):
     # Temporarily give each shifter unit damping and solve for v = b - a*d,
     # where d = F(v) - v is the correction returned by the contact model.
     held = {op: op.args[0].args[2] + d for op, d in forces.items()}
-    solved = _isolate([row.xreplace(held) for row in residuals], unknowns, values)
+    solved = _isolate([row.xreplace(held)
+                      for row in residuals], unknowns, values)
     corrections = {}
     for op, d in forces.items():
         contact, _ = op.args
         index, x, v, angle, slip, temperature = contact.args
         speed = v.xreplace(solved)
         free = speed.xreplace({d: sp.S.Zero})
-        reaction = contact.func(index, x, free, angle, slip, temperature, -speed.diff(d))
+        reaction = contact.func(index, x, free, angle,
+                                slip, temperature, -speed.diff(d))
         if reaction.has(*forces.values(), *unknowns):
             raise NonExplicitSystemError(tr("server.nonlinearConstraints"))
         corrections[d] = reaction
@@ -416,7 +447,8 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
     if shifters:
         return _shift_balance(shifters, residuals, unknowns, values)
     if rates:
-        solved = _isolate([row.xreplace(rates) for row in residuals], unknowns, values, thermal=thermal)
+        solved = _isolate([row.xreplace(rates)
+                          for row in residuals], unknowns, values, thermal=thermal)
         restore = {token: op.xreplace(solved) for op, token in rates.items()}
         return {var: expr.xreplace(restore) for var, expr in solved.items()}
 
@@ -438,7 +470,8 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
     # part once. Its on-state segment is chosen at each integration stage.
     devices = {op for row in rows for op in row.atoms(sp.Function)
                if op.func.__name__ in _SWITCHES and op.has(*symbols.values())}
-    order = sorted(devices, key=lambda op: (_SWITCHES.index(op.func.__name__), sp.default_sort_key(op)))
+    order = sorted(devices, key=lambda op: (
+        _SWITCHES.index(op.func.__name__), sp.default_sort_key(op)))
     devices = {op: sp.Dummy(real=True) for op in order}
     gaps = {}
     if devices:
@@ -457,7 +490,8 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
             d = sp.Dummy(real=True)
             gaps[d] = row.args
             rows[index] = sum(row.args) - d
-    targets = [*symbols.values(), *q.values(), *z.values(), *devices.values(), *gaps]
+    targets = [*symbols.values(), *q.values(), *z.values(),
+               *devices.values(), *gaps]
     try:
         solutions = sp.linsolve(rows, targets)
     except NonlinearError as exc:
@@ -469,7 +503,8 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
             try:
                 solution = isolate_radiation(rows, targets)
             except (NonlinearError, ValueError) as error:
-                raise NonExplicitSystemError(tr("server.radiationConstraint")) from error
+                raise NonExplicitSystemError(
+                    tr("server.radiationConstraint")) from error
             return {var: solution[symbol] for var, symbol in symbols.items()}
         # A comparator can sense an algebraic voltage, e.g. a resistive
         # divider. Solve the circuit with its switched level held symbolic,
@@ -479,15 +514,20 @@ def _isolate(residuals, unknowns, values, *, thermal=False):
         if switches:
             held = [row.xreplace(switches) for row in residuals]
             solved = _isolate(held, unknowns, values)
-            pending = {key: pw.xreplace(solved) for pw, key in switches.items()}
+            pending = {key: pw.xreplace(solved)
+                       for pw, key in switches.items()}
             while pending:
-                ready = {k: v for k, v in pending.items() if not v.has(*pending)}
+                ready = {k: v for k, v in pending.items()
+                         if not v.has(*pending)}
                 if not ready:  # Algebraic feedback would require choosing a branch.
-                    raise NonExplicitSystemError(tr("server.nonlinearConstraints")) from exc
+                    raise NonExplicitSystemError(
+                        tr("server.nonlinearConstraints")) from exc
                 solved = {k: v.xreplace(ready) for k, v in solved.items()}
-                pending = {k: v.xreplace(ready) for k, v in pending.items() if k not in ready}
+                pending = {k: v.xreplace(ready)
+                           for k, v in pending.items() if k not in ready}
             return solved
-        raise NonExplicitSystemError(tr("server.nonlinearConstraints")) from exc
+        raise NonExplicitSystemError(
+            tr("server.nonlinearConstraints")) from exc
     if not solutions:
         raise NonExplicitSystemError(tr("server.inconsistentEquations"))
     solution = dict(zip(targets, next(iter(solutions))))
@@ -589,9 +629,11 @@ def _isolate_components(rows, variables, values):
     # term at a junction. A prescribed inflow then has no path to leave.
     if any(map(is_liquid_pressure, unknowns.difference(*links))):
         raise NonExplicitSystemError(tr("server.liquidBalance"))
-    solution = _isolate([r for r, link in zip(rows, links) if not link], [], values)
+    solution = _isolate([r for r, link in zip(
+        rows, links) if not link], [], values)
     for group in _components(variables, links):
-        balances = [r for r, link in zip(rows, links) if not link.isdisjoint(group)]
+        balances = [r for r, link in zip(
+            rows, links) if not link.isdisjoint(group)]
         columns = [var for var in variables if var in group]
         # Chamber and spool equations already have the form d(state)/dt = f.
         # Expanding the whole valve network in linsolve can dominate codegen.
@@ -607,9 +649,11 @@ def _isolate_components(rows, variables, values):
         if rates and any(map(is_liquid_pressure, columns)):
             static = [r for r in balances if not r.has(*rates)]
             if len(static) == len(columns) - len(rates):
-                pressure = _isolate(static, [v for v in columns if v not in rates], values)
+                pressure = _isolate(
+                    static, [v for v in columns if v not in rates], values)
                 solution.update(pressure)
-                balances = [r.xreplace(pressure) for r in balances if r.has(*rates)]
+                balances = [r.xreplace(pressure)
+                            for r in balances if r.has(*rates)]
                 columns = rates
         solution.update(_isolate(balances, columns, values))
     return solution
@@ -647,14 +691,16 @@ def _cell_string(rows, variables, *, keep_network):
     # Keep the sum of all cell voltages and resistances out of each local
     # derivative. The generated program evaluates the balance once per stage.
     network = (tuple(matrix), tuple(rhs)) if keep_network else ()
-    solution = {algebraic[0]: _GapAt(_NETWORK, 0) if keep_network else rhs[0] / matrix[0]}
+    solution = {algebraic[0]: _GapAt(
+        _NETWORK, 0) if keep_network else rhs[0] / matrix[0]}
     solution.update({d: expr.xreplace(solution) for d, expr in rates.items()})
     return solution, network
 
 
 def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=(), check_only=False):
     """Isolate the same DAE for numerical evaluation and source generation."""
-    dae, auxiliary = equations if isinstance(equations, tuple) else (equations, [])
+    dae, auxiliary = equations if isinstance(
+        equations, tuple) else (equations, [])
     delay_ops, delays = _lower_delays([*dae, *auxiliary], values)
     raw, thermal, functions = [], [], set()
     cells = False
@@ -663,20 +709,24 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
         lhs, rhs = eq.lhs.xreplace(delay_ops), eq.rhs.xreplace(delay_ops)
         terms = lhs.atoms(AppliedUndef) | rhs.atoms(AppliedUndef)
         functions.update(terms)
-        is_heat = not getattr(eq, "hydraulic_balance", False) and any(map(_is_thermal, terms))
+        is_heat = not getattr(eq, "hydraulic_balance", False) and any(
+            map(_is_thermal, terms))
         if is_heat:
             # Fluid devices and battery cells use temperatures and stored energies.
             # These are stage inputs, not thermal unknowns in the shaft balance.
             networks = {op: sp.Dummy() for op in eq.atoms(sp.Function)
                         if op.func.__name__ in ("_TPNetwork", "_BatteryProperty", "_GasBranch", "_GasRates")}
             if networks:
-                cells |= any(op.func.__name__ == "_BatteryProperty" for op in networks)
-                is_heat = any(map(_is_thermal, eq.xreplace(networks).atoms(AppliedUndef)))
+                cells |= any(op.func.__name__ ==
+                             "_BatteryProperty" for op in networks)
+                is_heat = any(map(_is_thermal, eq.xreplace(
+                    networks).atoms(AppliedUndef)))
         (thermal if is_heat else raw).append(lhs - rhs)
     restore = {eq.lhs: eq.rhs.xreplace(delay_ops) for eq in auxiliary}
     if any(re.fullmatch(r"motion[0-9]+", var.func.__name__) for var in functions):
         raise NonExplicitSystemError(tr("server.missingMechanicalReference"))
-    expressions = [*raw, *thermal, *restore.values(), *(expr for _, expr in delays.values())]
+    expressions = [*raw, *thermal, *
+                   restore.values(), *(expr for _, expr in delays.values())]
     laws = _diode_laws(expressions)
     brakes = brake_laws(expressions)
     meshes = gear_losses.mesh_laws(expressions)
@@ -698,7 +748,8 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
     def bind(expr):
         return expr.xreplace(laws).xreplace(bindings)
 
-    derivatives = sorted({d for r in raw + thermal for d in r.atoms(sp.Derivative)}, key=str)
+    derivatives = sorted(
+        {d for r in raw + thermal for d in r.atoms(sp.Derivative)}, key=str)
     time = sp.Symbol("t", real=True)
     if any(not isinstance(d.expr, AppliedUndef) or d.variables != (time,)
            or d.expr.args != (time,) for d in derivatives):
@@ -721,9 +772,11 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
     if string is not None:
         solved, network = string
     else:
-        network = _switching_matrix(rows, primary_vars) if symbolic and not (motors or ports or brakes or meshes) else ()
+        network = _switching_matrix(rows, primary_vars) if symbolic and not (
+            motors or ports or brakes or meshes) else ()
         if network:
-            solved = {var: _GapAt(_NETWORK, i) for i, var in enumerate(primary_vars)}
+            solved = {var: _GapAt(_NETWORK, i)
+                      for i, var in enumerate(primary_vars)}
         else:
             solved = isolate(rows, primary_vars, values)
         if thermal:
@@ -734,22 +787,29 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
     # when a clutch or a brake is connected through a lossy gear.
     reactions, locks, measured = {}, {}, {}
     if brakes:
-        reactions, locks, measured = brake_reactions(brakes, bind, solved, time, ports, states)
+        reactions, locks, measured = brake_reactions(
+            brakes, bind, solved, time, ports, states)
     if meshes:
         drag = gear_losses.reactions(meshes, bind, solved, _GapAt, reactions)
-        reactions = {var: expr.xreplace(drag) for var, expr in reactions.items()}
+        reactions = {var: expr.xreplace(drag)
+                     for var, expr in reactions.items()}
         locks = {var: expr.xreplace(drag) for var, expr in locks.items()}
         solved = {var: expr.xreplace(drag) for var, expr in solved.items()}
         laws.update({op: drag[d] for op, d in meshes.items()})
     rates = [solved[d] for d in derivatives]
     outputs = {var: solved[var] for var in algebraic}
-    outputs.update({var: bind(expr).xreplace(solved) for var, expr in restore.items()})
+    outputs.update({var: bind(expr).xreplace(solved)
+                   for var, expr in restore.items()})
 
-    drives = {key: (spec, bind(expr).xreplace(solved)) for key, (spec, expr) in delays.items()}
+    drives = {key: (spec, bind(expr).xreplace(solved))
+              for key, (spec, expr) in delays.items()}
     if brakes:
-        rates = hold_directions(states, [expr.xreplace(reactions) for expr in rates], reactions)
-        outputs = {var: expr.xreplace(reactions).xreplace(measured) for var, expr in outputs.items()}
-        drives = {key: (spec, expr.xreplace(reactions)) for key, (spec, expr) in drives.items()}
+        rates = hold_directions(states, [expr.xreplace(
+            reactions) for expr in rates], reactions)
+        outputs = {var: expr.xreplace(reactions).xreplace(
+            measured) for var, expr in outputs.items()}
+        drives = {key: (spec, expr.xreplace(reactions))
+                  for key, (spec, expr) in drives.items()}
     allowed = {time, *delays, *ports, *_motor_inputs(motors)}
     if symbolic:
         allowed.update(values)
@@ -760,13 +820,16 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
         if (expr.free_symbols - allowed
                 or expr.has(sp.Derivative, sp.zoo, sp.nan, sp.oo, -sp.oo)
                 or expr.atoms(AppliedUndef).difference(states)):
-            raise NonExplicitSystemError(tr("server.expressionConversion", expr=expr))
+            raise NonExplicitSystemError(
+                tr("server.expressionConversion", expr=expr))
     names = [state.func.__name__ for state in states]
     # A sampled motor on a massless mount starts with zero drive history.
     # Its corrected shaft speed therefore starts at the given relative speed.
-    aliases = {name: name.removesuffix("_shaftSpeed") + "_w" for name in names if name.endswith("_shaftSpeed")}
+    aliases = {name: name.removesuffix(
+        "_shaftSpeed") + "_w" for name in names if name.endswith("_shaftSpeed")}
     try:
-        start = np.array([initial[aliases.get(name, name)] for name in names], dtype=float)
+        start = np.array([initial[aliases.get(name, name)]
+                         for name in names], dtype=float)
     except KeyError as exc:
         raise ValueError(tr("server.initialMissing", variable=exc)) from exc
     output_names = [var.func.__name__ for var in outputs]
@@ -774,7 +837,8 @@ def _explicit(equations, values, initial, *, symbolic=False, ports=(), motors=()
         missing = set(initial).difference(names, output_names)
         if missing:
             variables = ", ".join(sorted(missing))
-            raise NonExplicitSystemError(tr("server.missingVariables", variables=variables))
+            raise NonExplicitSystemError(
+                tr("server.missingVariables", variables=variables))
     return states, rates, outputs, start, bindings, drives, network, locks
 
 
@@ -834,7 +898,8 @@ def _compile(equations, parameters, ports, motors, settings):
     output_names = [var.func.__name__ for var in outputs]
     time = sp.Symbol("t", real=True)
     # Give CSE plain symbols, including where a state appears in several outputs.
-    inputs = {state: sp.Dummy(real=True) for state in (*states, *drives, *ports, *_motor_inputs(motors))}
+    inputs = {state: sp.Dummy(real=True) for state in (
+        *states, *drives, *ports, *_motor_inputs(motors))}
     modules = [{"_Pulse": pulse_level, "_Triangle": triangle_level, "_ComparatorInput": comparator_input,
                 "_LoadTorque": vectorized(load_torque), "_BrakeTorque": brake_torque, "_BrakeRate": brake_rate, "_ContactSpeed": contact_speed,
                 "_ClutchCapacity": clutch_capacity, "_ClutchSpeed": clutch_speed,
@@ -853,10 +918,12 @@ def _compile(equations, parameters, ports, motors, settings):
         modules[0]["_BatteryProperty"] = battery.make_lookup(tables, indices)
     converters = _converter_tables(parameters)
     if converters:
-        modules[0].update(_TorqueConverter=torque_converter.make_lookup(converters), _ConverterAt=getitem)
+        modules[0].update(_TorqueConverter=torque_converter.make_lookup(
+            converters), _ConverterAt=getitem)
     engines = _engines(parameters)
     if engines:
-        modules[0].update(_EnginePerformance=vectorized(generic_engine.make_lookup(engines)), _EngineAt=getitem)
+        modules[0].update(_EnginePerformance=vectorized(
+            generic_engine.make_lookup(engines)), _EngineAt=getitem)
     trains = _gears(parameters)
     if trains:
         table, balance = gear_losses.make_functions(trains)
@@ -865,17 +932,21 @@ def _compile(equations, parameters, ports, motors, settings):
             modules[0].update(_TireLoad=vectorized(longitudinal_load),
                               _ElasticTireLoad=vectorized(elastic_load), _TireAt=getitem)
         if any(kind == "Synchronizer" for _, kind, _ in trains):
-            modules[0].update(_Synchronizer=vectorized(make_synchronizer(trains)), _SyncAt=getitem)
+            modules[0].update(_Synchronizer=vectorized(
+                make_synchronizer(trains)), _SyncAt=getitem)
     curves = _mechanical_curves(parameters)
     if curves:
-        modules[0]["_MechanicalCurve"] = nonlinear_mechanics.make_lookup(curves)
+        modules[0]["_MechanicalCurve"] = nonlinear_mechanics.make_lookup(
+            curves)
     pressures = _liquid_pressures(parameters)
     fluid = None
     if pressures:
         fluid, flow, balance = liquid_functions(settings.isothermal_liquid)
-        modules[0].update(_LiquidBulk=fluid.bulk_modulus, _LiquidFlow=flow, _LiquidBalance=balance)
+        modules[0].update(_LiquidBulk=fluid.bulk_modulus,
+                          _LiquidFlow=flow, _LiquidBalance=balance)
     if any(kind in thermal_liquid.PORTS for _, _, kind, _ in _parameter_fields(parameters)):
-        liquid = thermal_liquid.ThermalLiquidNetwork(*_thermal_liquid_args(settings))
+        liquid = thermal_liquid.ThermalLiquidNetwork(
+            *_thermal_liquid_args(settings))
         modules[0].update(_TLStreams=liquid.streams, _TLAt=getitem,
                           _TLCapacity=liquid.fluid.capacity, _TLViscosity=liquid.viscosity)
     if any(kind in gas.PORTS for _, _, kind, _ in _parameter_fields(parameters)):
@@ -884,7 +955,8 @@ def _compile(equations, parameters, ports, motors, settings):
                           _GasFuel=vectorized(mixture.fuel), _GasAt=getitem)
     if any(kind in two_phase.PORTS for _, _, kind, _ in _parameter_fields(parameters)):
         network, receiver = two_phase_functions(settings.two_phase_fluid)
-        modules[0].update(_TPNetwork=network, _TPReceiver=receiver, _TPAt=getitem)
+        modules[0].update(_TPNetwork=network,
+                          _TPReceiver=receiver, _TPAt=getitem)
 
     def compile_numpy(expressions, clocks=()):
         args = {**inputs, **{op: sp.Dummy(real=True) for op in clocks}}
@@ -892,19 +964,22 @@ def _compile(equations, parameters, ports, motors, settings):
         return sp.lambdify((time, *args.values()), exprs, modules, cse=True, docstring_limit=0)
 
     delays = tuple(spec for spec, _ in drives.values())
-    drive = compile_numpy(expr for _, expr in drives.values()) if delays else None
+    drive = compile_numpy(
+        expr for _, expr in drives.values()) if delays else None
     clocks = _pulses(rates)
     slips, brakes = brake_inputs(states, rates)
     pulses = [tuple(map(float, op.args[1:])) for op in clocks]
     table = _interface_values(ports, outputs, parameters)
     interface = compile_numpy(table) if table else None
     coordinates = _interface_coordinates(ports, table, states, values)
-    plan = _rate_plan(settings, parameters, states, rates, ports, table, motors, outputs, clocks)
+    plan = _rate_plan(settings, parameters, states, rates,
+                      ports, table, motors, outputs, clocks)
     grouped = [compile_numpy([rates[i] for i in group], (clocks if not plan.pulses or plan.pulses[j] else []) + slips)
                for j, group in enumerate(plan.groups)]
     evaluators = [(stride, tuple(group), compile_numpy(group.values()))
                   for (stride, _), group in _output_groups(outputs, plan, parameters).items()]
-    capture = (tuple(s.func.__name__ for s in locks), compile_numpy(locks.values())) if locks else None
+    capture = (tuple(s.func.__name__ for s in locks),
+               compile_numpy(locks.values())) if locks else None
     return (names, start, compile_numpy(rates, clocks + slips), output_names, evaluators,
             delays, drive, pulses, interface, coordinates, plan, grouped, fluid, pressures, brakes, capture)
 
@@ -930,13 +1005,14 @@ def _integrate(time, start, rhs, method, delays, drive, pulses):
 
     advance = method if callable(method) else INTEGRATORS[method]
     for j in range(1, len(time)):
-        left, end = time[j-1], time[j]
+        left, end = time[j - 1], time[j]
         if delays:
             samples = drive(left, *states[:, j - 1], *history[:, j - 1])
             for line, sample in zip(delays, samples, strict=True):
                 line.set_input(sample)
         if pulses:
-            states[:, j] = advance_pulsed(advance, rate, left, states[:, j - 1], end, pulses)
+            states[:, j] = advance_pulsed(
+                advance, rate, left, states[:, j - 1], end, pulses)
         else:
             states[:, j] = advance(rate, left, states[:, j - 1], end)
         for k, line in enumerate(delays):
@@ -974,20 +1050,25 @@ def _solve_coupled(parameters, settings, method, ports, motors, compiled, logged
             self.motion_stride = plan.motion_stride
             self._predict_shaft_reaction = plan.predict_shaft_reaction
             self.pulse_groups = plan.pulses
-            self._integrate = method if callable(method) else INTEGRATORS[method]
-            self.output_interval = settings.output_interval if callable(method) else None
+            self._integrate = method if callable(
+                method) else INTEGRATORS[method]
+            self.output_interval = settings.output_interval if callable(
+                method) else None
             self._transfer = np.zeros(len(ports))
             for name, value in zip(names, start, strict=True):
                 setattr(self, name, float(value))
             parts = _multibody_parts(parameters)
             for part in parts:
                 for key in LOAD_FIELDS.get(part["type"], ()):
-                    setattr(self, part["name"] + "_" + key, part["parameters"][key])
-            multibody = dict(parts=parts, gravity=settings.gravity, method=method, coefficients=None) if parts else None
+                    setattr(self, part["name"] + "_" +
+                            key, part["parameters"][key])
+            multibody = dict(parts=parts, gravity=settings.gravity,
+                             method=method, coefficients=None) if parts else None
             super().__init__(settings.time_step, settings.end_time, multibody=multibody)
 
         def _args(self, t, y):
-            args = (*y, *(self._delay_value(i, t) for i in range(len(delays))), *self._transfer)
+            args = (*y, *(self._delay_value(i, t)
+                    for i in range(len(delays))), *self._transfer)
             if not motors:
                 return args
             return (*args, *(val for i in range(len(motors))
@@ -1016,7 +1097,8 @@ def _solve_coupled(parameters, settings, method, ports, motors, compiled, logged
                         setattr(self, name, float(value))
 
     for i, function in enumerate(grouped):
-        setattr(Model, f"_rates_{i}", partialmethod(Model._rates, evaluate=function))
+        setattr(Model, f"_rates_{i}", partialmethod(
+            Model._rates, evaluate=function))
     return record(Model())
 
 
@@ -1035,7 +1117,8 @@ class SympyPhiscalSolver:
             values, initial = _parameter_values(parameters, settings)
             _, _, outputs, *_ = _explicit(equations, values, initial)
             interval = settings.output_interval if settings.solver in ADAPTIVE_SOLVERS else None
-            time = sample_times(0., settings.end_time, settings.time_step, interval)
+            time = sample_times(0., settings.end_time,
+                                settings.time_step, interval)
             peaks = _peak_values(outputs)
             if logged is not None:
                 peaks = {key: peaks[key] for key in logged}
@@ -1054,19 +1137,23 @@ class SympyPhiscalSolver:
                     or settings.domain_time_steps or _battery_cells(parameters)):
                 return _solve_coupled(parameters, settings, method, ports, motors, compiled, logged, windows)
             time = sample_times(0., settings.end_time, settings.time_step)
-            states, history = _integrate(time, start, rhs, method, delays, drive, pulses)
+            states, history = _integrate(
+                time, start, rhs, method, delays, drive, pulses)
             variables = dict(zip(names, states))
             for _, keys, evaluate in evaluators:
                 for name, value in zip(keys, evaluate(time, *states, *history), strict=True):
-                    variables[name] = np.broadcast_to(np.asarray(value, dtype=float), time.shape).copy()
+                    variables[name] = np.broadcast_to(
+                        np.asarray(value, dtype=float), time.shape).copy()
             if pressures:
-                fluid.check_pressure(min(np.min(variables[key]) for key in pressures))
+                fluid.check_pressure(
+                    min(np.min(variables[key]) for key in pressures))
             parts = _multibody_parts(parameters)
             if parts:
                 from .multibody import MultibodySystem
 
                 system = MultibodySystem(parts, settings.gravity)
-                series = {key: np.empty_like(time) for key in system.sample(names_only=True)}
+                series = {key: np.empty_like(time)
+                          for key in system.sample(names_only=True)}
                 for index, t in enumerate(time):
                     if index:
                         system.step(t - time[index - 1], method, {})
@@ -1078,7 +1165,8 @@ class SympyPhiscalSolver:
         if logged is not None:
             # Passing just the DAE omits reconstruction equations for the
             # eliminated port variables.
-            variables = {key: variables[key] for key in logged if key in variables}
+            variables = {key: variables[key]
+                         for key in logged if key in variables}
         return SimulationResult(time, variables)
 
 
@@ -1092,7 +1180,8 @@ def _member(name: str, members: dict) -> str:
 
 
 def _component_keys(kind, data):
-    keys = [f.name for f in fields(data) if not isinstance(getattr(data, f.name), (tuple, list))]
+    keys = [f.name for f in fields(data) if not isinstance(
+        getattr(data, f.name), (tuple, list))]
     if kind in ("Mass", "Inertia"):
         keys.append("load")  # Effort at p, distinct from the body's net load
     if kind == "DCMotor":
@@ -1175,7 +1264,8 @@ def _rate_matrix(terms):
     For example a motor's rotor angle can enter sin/cos in A. The currents
     and speed can still form a linear block at each integration stage.
     """
-    symbols = {s for term in terms for s in term.free_symbols if s.name.startswith("y[")}
+    symbols = {
+        s for term in terms for s in term.free_symbols if s.name.startswith("y[")}
     for term in terms:
         for op in term.atoms(sp.Function, sp.Pow):
             symbols.difference_update(op.free_symbols)
@@ -1279,8 +1369,10 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
                      if original.is_zero is not True]
             if group is not None and all(map(_scalar_expression, terms)):
                 from .cpp_rk4 import network_setup
-                step_network = network_setup(terms[:-n], temps, entries, n, slots, code)
-            assignments.append(("network", f"self._cpp.network(({', '.join(slots)},), [{b}])"))
+                step_network = network_setup(
+                    terms[:-n], temps, entries, n, slots, code)
+            assignments.append(
+                ("network", f"self._cpp.network(({', '.join(slots)},), [{b}])"))
         else:
             a = code(sp.ImmutableMatrix(n, n, entries[:-n]))
             assignments.append(("network", f"np.linalg.solve({a}, [{b}])"))
@@ -1292,24 +1384,29 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
             matrix, states, offset = block
             operation = "affine" + name
             cpp[operation] = _pattern(matrix)
-            temps, entries = sp.cse([*matrix, *offset], symbols=symbols, optimizations="basic")
+            temps, entries = sp.cse(
+                [*matrix, *offset], symbols=symbols, optimizations="basic")
             if group is not None:
                 from .cpp_rk4 import stage_code
-                step = stage_code(cpp[operation], states, temps, entries, group)
+                step = stage_code(cpp[operation], states,
+                                  temps, entries, group)
                 if step is not None:
                     cpp_steps[name] = step
-            assignments.extend((str(symbol), code(expr)) for symbol, expr in temps)
+            assignments.extend((str(symbol), code(expr))
+                               for symbol, expr in temps)
             n = len(terms)
             a = code(sp.ImmutableMatrix(n, len(states), entries[:-n]))
             x = ", ".join(map(str, states))
             b = ", ".join(map(code, entries[-n:]))
-            assignments.append(("linear", f"self._cpp.module.{operation}({a}, [{x}], [{b}])"))
+            assignments.append(
+                ("linear", f"self._cpp.module.{operation}({a}, [{x}], [{b}])"))
             return assignments, []
     # Factoring the same series current or coupled mesh balance for every
     # observed shaft before CSE defeats the benefit of sharing the solve.
     shared = any(f.func.__name__ in ("_BatteryProperty", "_MeshBalance", "_Synchronizer", "_EnginePerformance")
                  for term in terms for f in term.atoms(sp.Function))
-    temps, results = sp.cse(terms, symbols=symbols, optimizations=None if shared else "basic")
+    temps, results = sp.cse(terms, symbols=symbols,
+                            optimizations=None if shared else "basic")
     if repeat is not None:
         repeat.include_dependencies(temps, results)
     if step_network and all(_scalar_expression(term, network=True) for term in terms):
@@ -1355,7 +1452,8 @@ def _rate_groups(states, rates, ports, interface, motors, outputs):
     # A winding current can be reconstructed from another series component.
     currents = set()
     for name, *_ in motors:
-        current = sp.Function(name + "_i", real=True)(sp.Symbol("t", real=True))
+        current = sp.Function(
+            name + "_i", real=True)(sp.Symbol("t", real=True))
         currents.update(outputs.get(current, current).atoms(AppliedUndef))
     winding = set()
     for group in _components(states, links):
@@ -1374,7 +1472,8 @@ def _network_dependencies(matrix, rhs):
     inputs = [set() for _ in rhs]
     for i, value in enumerate(rhs):
         row = matrix[i * n:(i + 1) * n]
-        columns = [j for j, entry in enumerate(row) if entry.is_zero is not True]
+        columns = [j for j, entry in enumerate(
+            row) if entry.is_zero is not True]
         if columns:
             links.append(columns)
             sources = inputs[columns[0]]
@@ -1405,10 +1504,12 @@ def _rate_dependencies(states, rates, groups, network):
             if indirect:
                 for read in rates[i].atoms(_GapAt):
                     sources.update(indirect.get(read, ()))
-            rows.append(tuple(sorted(columns[s] for s in sources if s in columns)))
+            rows.append(tuple(sorted(columns[s]
+                        for s in sources if s in columns)))
         # A shared current, for example, can couple every cell in a pack.
         # Keep the dense path without serializing n² redundant indices.
-        result.append(None if rows and all(len(row) == len(rows) for row in rows) else tuple(rows))
+        result.append(None if rows and all(len(row) == len(rows)
+                      for row in rows) else tuple(rows))
     return tuple(result)
 
 
@@ -1466,7 +1567,8 @@ def _signal_domains(parameters, controller):
             continue
         pins = COMPONENTS[kind]["pinDomains"]
         domain = next(iter(pins.values()))
-        signals = {f"{name}_{key}": domain for key in _component_keys(kind, data)}
+        signals = {
+            f"{name}_{key}": domain for key in _component_keys(kind, data)}
         if kind in gas.FRAME_INPUTS:
             bridges.update(signals)
             coupled.update(pins.values())
@@ -1505,7 +1607,8 @@ def _signal_domains(parameters, controller):
         # Probes read existing signals and never couple integration clocks.
         if domain in conductors and kind not in sensors.SPECS:
             conductors[domain].update(data._electrical_nodes)
-            domains.update({f"u{node}": domain for node in data._electrical_nodes})
+            domains.update(
+                {f"u{node}": domain for node in data._electrical_nodes})
         domains.update(signals)
     # A floating/grounded star point alone does not couple the AC and scalar
     # electrical solvers. A shared live neutral or phase conductor does.
@@ -1553,7 +1656,8 @@ def _rate_plan(settings, parameters, states, rates, ports, interface, motors, ou
         domain = domains[state]
         for source in rate.atoms(AppliedUndef):
             if domain == "thermal" and source.func.__name__.endswith("_filtered"):
-                continue  # The runtime averages the filter output over a thermal step.
+                # The runtime averages the filter output over a thermal step.
+                continue
             if domains[source] != domain:
                 coupled.update((domain, domains[source]))
     for domain in coupled:
@@ -1571,8 +1675,10 @@ def _rate_plan(settings, parameters, states, rates, ports, interface, motors, ou
     steps = [strides.get(domains[state], 1) for state in states]
     # Keep the requested spatial stride. A winding with back EMF needs
     # an estimate of the shaft reaction between accepted body states.
-    predict = motion > 1 and _fast_drive_feedback(ports, interface, states, rates, steps, domains)
-    timing = dict(motion_stride=motion, output_strides=output_steps, predict_shaft_reaction=predict)
+    predict = motion > 1 and _fast_drive_feedback(
+        ports, interface, states, rates, steps, domains)
+    timing = dict(motion_stride=motion, output_strides=output_steps,
+                  predict_shaft_reaction=predict)
     if not any(s > 1 for s in steps):
         return plan(groups, **timing)
 
@@ -1589,7 +1695,8 @@ def _rate_plan(settings, parameters, states, rates, ports, interface, motors, ou
     periods, indices = zip(*parts)
     if len(parts) == 1:
         return plan((), periods, **timing)
-    pulses = tuple(any(rates[i].has(*clocks, _NETWORK) for i in group) for group in indices) if clocks else ()
+    pulses = tuple(any(rates[i].has(*clocks, _NETWORK)
+                   for i in group) for group in indices) if clocks else ()
     return plan(indices, periods, pulses=pulses, **timing)
 
 
@@ -1602,13 +1709,15 @@ def _required_nonzero(controller, equations, values, initial, expressions, ports
             continue
         # Only recheck parameters that disappeared during elimination.
         try:
-            _explicit(equations, {**values, symbol: sp.S.Zero}, initial, ports=ports, motors=motors)
+            _explicit(equations, {**values, symbol: sp.S.Zero},
+                      initial, ports=ports, motors=motors)
         except NonExplicitSystemError:
             yield symbol.name
 
     # A switch can lose a voltage reference on opening, or the unique
     # current split on closing, even if only its control signal is writable.
-    switches = {name for kind, name, _ in controller.targets if kind == "IdealClosingSwitch"}
+    switches = {name for kind, name,
+                _ in controller.targets if kind == "IdealClosingSwitch"}
     for name in sorted(switches):
         control = sp.Symbol(f"{name}_control", real=True)
         for state, key in ((0, "Goff"), (1, "Ron")):
@@ -1633,7 +1742,8 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     motors = _motor_specs(model.parameters)
     # Check rank at the actual operating parameters before symbolic elimination
     # can cancel a zero coefficient and hide an undetermined variable.
-    _explicit(equations, values, initial, ports=ports, motors=motors, check_only=True)
+    _explicit(equations, values, initial, ports=ports,
+              motors=motors, check_only=True)
     states, rates, outputs, start, fixed, drives, network, locks = _explicit(
         equations, values, initial, symbolic=True, ports=ports, motors=motors)
     if settings.domain_time_steps:
@@ -1650,7 +1760,8 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     state_members = [_member(name, paths) for name in state_names]
     output_names = [var.func.__name__ for var in outputs]
     params = {key: sp.Symbol(_member(key.name, paths)) for key in values}
-    params.update({key: sp.Symbol(f"self._transfer[{i}]") for i, key in enumerate(ports)})
+    params.update(
+        {key: sp.Symbol(f"self._transfer[{i}]") for i, key in enumerate(ports)})
 
     def delay_members(time):
         return {key: sp.Symbol(f"self._delay_value({i}, {time})") for i, key in enumerate(drives)}
@@ -1667,16 +1778,21 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     samples = [expr for _, expr in drives.values()]
     coefficients = [x for row in network for x in row]
     clocks = _pulses([*rates, *coefficients])
-    output_pulses = {op.func.__name__ for op in _pulses([*outputs.values(), *samples, *coefficients])}
-    stage.update({op: sp.Symbol(f"levels[{i}]") for i, op in enumerate(clocks)})
+    output_pulses = {op.func.__name__ for op in _pulses(
+        [*outputs.values(), *samples, *coefficients])}
+    stage.update({op: sp.Symbol(f"levels[{i}]")
+                 for i, op in enumerate(clocks)})
     slips, brakes = brake_inputs(states, rates)
-    stage.update({op: sp.Symbol(f"levels[{i - len(slips)}]") for i, op in enumerate(slips)})
+    stage.update(
+        {op: sp.Symbol(f"levels[{i - len(slips)}]") for i, op in enumerate(slips)})
     plan = _rate_plan(settings, model.parameters, states, rates, ports, interface, motors, outputs,
                       clocks, controller, network)
     rate_functions = []
     rate_sets = {"_rates": rates}
-    rate_sets.update({f"_rates_{i}": [rates[j] for j in group] for i, group in enumerate(plan.groups)})
-    groups = {f"_rates_{i}": group for i, group in enumerate(plan.groups)} or {"_rates": ()}
+    rate_sets.update({f"_rates_{i}": [rates[j] for j in group]
+                     for i, group in enumerate(plan.groups)})
+    groups = {f"_rates_{i}": group for i, group in enumerate(plan.groups)} or {
+        "_rates": ()}
     if settings.solver != "rk4":
         groups = {}
     cpp_steps = {}
@@ -1687,8 +1803,10 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     # Direct 3D coupling still calls the single-stage functions with live
     # reaction forces. Only independent scalar jobs use these RK4 entry points.
     steps = kernels if kernels is not None else cpp_steps
-    rk4_groups = {name: group for name, group in groups.items() if name in steps}
-    varying = {name for name in rk4_groups if _varying_inputs(steps[name].inputs)}
+    rk4_groups = {name: group for name,
+                  group in groups.items() if name in steps}
+    varying = {name for name in rk4_groups if _varying_inputs(
+        steps[name].inputs)}
     cpp_rk4 = {name: dict(n=step.size, count=len(step.inputs), varying=name in varying,
                           code=step.code, network=bool(step.setup))
                for name, step in cpp_steps.items()}
@@ -1701,7 +1819,8 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
     # A sampled motor can change its own feedback speed during the first pass.
     control_dependencies = None
     if cpp and controller and controller.targets and not motors:
-        control_dependencies = _control_dependencies(controller, interface, outputs.values(), network)
+        control_dependencies = _control_dependencies(
+            controller, interface, outputs.values(), network)
     output_groups = []
     if not peaks:
         groups = _output_groups(outputs, plan, model.parameters)
@@ -1731,13 +1850,18 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
                 # Shared temporaries must precede both sets of assignments.
                 if repeat.indices:
                     output_groups.append((stride, kernel, False,
-                                          [t for t in temps if t[0] in repeat.temps],
+                                          [t for t in temps if t[0]
+                                              in repeat.temps],
                                           [a for i, a in enumerate(assignments) if i in repeat.indices]))
                 temps = [t for t in temps if t[0] not in repeat.temps]
-                assignments = [a for i, a in enumerate(assignments) if i not in repeat.indices]
-            output_groups.append((stride, kernel, repeat is not None, temps, assignments))
-    delay_temps, inputs = _numpy_code(samples, members, network, kernels=kernels, name="_delay", cpp=affine)
-    lock_temps, lock_speeds = _numpy_code(locks.values(), members) if locks else ([], [])
+                assignments = [a for i, a in enumerate(
+                    assignments) if i not in repeat.indices]
+            output_groups.append(
+                (stride, kernel, repeat is not None, temps, assignments))
+    delay_temps, inputs = _numpy_code(
+        samples, members, network, kernels=kernels, name="_delay", cpp=affine)
+    lock_temps, lock_speeds = _numpy_code(
+        locks.values(), members) if locks else ([], [])
     expressions = (*rates, *outputs.values(), *samples, *coefficients)
     cpp_network, cpp_balances, cpp_response, cpp_products = [], {}, [], {}
     if cpp:
@@ -1746,14 +1870,17 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         cpp_products = network_products((*expressions, *interface))
         if ports:
             n = len(ports)
-            cpp_response = _pattern(sp.ImmutableMatrix(n, 3 + n, interface[:n*(3+n)])[:, 3:])
+            cpp_response = _pattern(sp.ImmutableMatrix(
+                n, 3 + n, interface[:n * (3 + n)])[:, 3:])
         if network and len(network[1]) > 1:
             matrix, rhs = network
-            cpp_network = _pattern(sp.ImmutableMatrix(len(rhs), len(rhs), matrix))
-    functions = {op.func.__name__ for expr in expressions for op in expr.atoms(sp.Function)}
+            cpp_network = _pattern(
+                sp.ImmutableMatrix(len(rhs), len(rhs), matrix))
+    functions = {
+        op.func.__name__ for expr in expressions for op in expr.atoms(sp.Function)}
     diode_functions = [name for func, name in ((_LimitedExp, "limited_exp"), (_InverseExp, "inverse_exp"),
-                                              (_IdealDiodeGap, "ideal_diode_gap"),
-                                              (_IdealDiodePair, "ideal_diode_pair"))
+                                               (_IdealDiodeGap, "ideal_diode_gap"),
+                                               (_IdealDiodePair, "ideal_diode_pair"))
                        if any(expr.has(func) for expr in expressions)]
     if "_ZenerCurrent" in functions:
         diode_functions.append("zener_current")
@@ -1772,13 +1899,16 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         controller=controller, controller_time_step=settings.controller_time_step,
         control_dependencies=control_dependencies,
         interface_temps=interface_temps, interface_values=interface_values,
-        interface_coordinates=_interface_coordinates(ports, interface, states, values),
+        interface_coordinates=_interface_coordinates(
+            ports, interface, states, values),
         brake_coordinates=brakes, load_torque="_LoadTorque" in functions,
         clutch_states=tuple(s.func.__name__ for s in locks), lock_temps=lock_temps, lock_speeds=lock_speeds,
         motor_specs=motors, plan=plan, rate_functions=rate_functions, kernels=kernels or {},
-        power_windows=_power_windows(model.parameters, output_names, plan) if not peaks else (),
+        power_windows=_power_windows(
+            model.parameters, output_names, plan) if not peaks else (),
         rk4_groups=rk4_groups, steps=steps, varying=varying, cpp_rk4=cpp_rk4,
-        required_nonzero=tuple(_required_nonzero(controller, equations, values, initial, expressions, ports, motors))
+        required_nonzero=tuple(_required_nonzero(
+            controller, equations, values, initial, expressions, ports, motors))
         if controller else (),
         pulse_names=tuple(tuple(arg.name if arg.is_Symbol else float(arg) for arg in op.args[1:])
                           for op in clocks),
@@ -1790,7 +1920,8 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         converter_tables=_converter_tables(model.parameters),
         engine_settings=_engines(model.parameters),
         mechanical_curves=_mechanical_curves(model.parameters),
-        gear_settings=_gears(model.parameters) if {"_MeshBalance", "_GearTable", "_Synchronizer"} & functions else (),
+        gear_settings=_gears(model.parameters) if {
+            "_MeshBalance", "_GearTable", "_Synchronizer"} & functions else (),
         synchronizer="_Synchronizer" in functions,
         tire_load={"_TireLoad", "_ElasticTireLoad"} & functions,
         thyristor="_ThyristorRate" in functions, igbt="_IGBTCurrent" in functions,
@@ -1800,19 +1931,23 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         parameters=[(_member(p.name, paths), int(value) if p.name.endswith("_delaySteps") else float(value))
                     for p, value in values.items()],
         delays=delays, delay_temps=delay_temps, delay_inputs=inputs,
-        radiation=any(expr.has(_RadiationTemperatures) for expr in expressions),
+        radiation=any(expr.has(_RadiationTemperatures)
+                      for expr in expressions),
         liquid=bool({"_LiquidFlow", "_LiquidBalance"} & functions),
         isothermal_liquid=repr(settings.isothermal_liquid),
         liquid_pressures=_liquid_pressures(model.parameters),
         gas_args=repr((settings.gas, _thermal_liquid_args(settings)))
         if {"_GasBranch", "_GasRates", "_GasFuel"} & functions else None,
-        thermal_liquid_args=repr(_thermal_liquid_args(settings)) if "_TLStreams" in functions else None,
-        two_phase_fluid=repr(settings.two_phase_fluid) if "_TPNetwork" in functions else None,
+        thermal_liquid_args=repr(_thermal_liquid_args(
+            settings)) if "_TLStreams" in functions else None,
+        two_phase_fluid=repr(
+            settings.two_phase_fluid) if "_TPNetwork" in functions else None,
         fixed_zeros=tuple(p.name for p in fixed), diode_functions=diode_functions,
         states=list(zip(state_members, start.tolist())), state_names=tuple(state_names),
         output_names=tuple(output_names),
         physical_names=physical_names(_parameter_fields(model.parameters)),
-        phasor_frequency=frequency, phasors=[(_member(name, paths), repr(value)) for name, value in peaks.items()],
+        phasor_frequency=frequency, phasors=[
+            (_member(name, paths), repr(value)) for name, value in peaks.items()],
         output_groups=output_groups,
     )
 
@@ -1834,9 +1969,11 @@ def generate_simulator(project: str | Path) -> Path:
         if meshes or library_files(folder):
             # Referenced meshes and libraries may have changed since the last save.
             module = Path(staging) / module.name
-            module.write_text(render_physical_module(data, project_name=folder.name, meshes=meshes), encoding="utf-8")
+            module.write_text(render_physical_module(
+                data, project_name=folder.name, meshes=meshes), encoding="utf-8")
         model = runpy.run_path(str(module))["DiagramToSympyPhysical"]()
-        source = _simulator_source(folder, model, settings, signature, controller_spec(data))
+        source = _simulator_source(
+            folder, model, settings, signature, controller_spec(data))
         temporary = Path(staging) / target.name
         temporary.write_bytes(source.encode("utf-8"))
         temporary.chmod(0o600)
@@ -1847,8 +1984,10 @@ def generate_simulator(project: str | Path) -> Path:
 
 
 def main():
-    default = Path.cwd() if (Path.cwd() / "diagram.json").is_file() else _ROOT / "work/my_elec"
-    parser = argparse.ArgumentParser(description=tr("server.solverDescription"))
+    default = Path.cwd() if (
+        Path.cwd() / "diagram.json").is_file() else _ROOT / "work/my_elec"
+    parser = argparse.ArgumentParser(
+        description=tr("server.solverDescription"))
     parser.add_argument("project", nargs="?", type=Path, default=default,
                         help=tr("server.solverHelp"))
     args = parser.parse_args()

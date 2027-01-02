@@ -34,7 +34,8 @@ def generate(tmp_path, diagram):
     script = script.rename(detached / script.name)
     generated = runpy.run_path(str(script))
     cls = generated["SympyPhysicalSimulator"]
-    assert "step" not in vars(cls) and cls.step.__module__ == simulator.__name__
+    assert "step" not in vars(
+        cls) and cls.step.__module__ == simulator.__name__
 
     imports = set()
     for node in ast.walk(ast.parse(script.read_text(encoding="utf-8"))):
@@ -46,14 +47,16 @@ def generate(tmp_path, diagram):
     if any(block["type"] in ("Diode", "IdealDiode") for block in diagram["blocks"]):
         shared.add(diode.__name__)
     standard = sys.stdlib_module_names | {"numpy"}
-    assert {name for name in imports if name.split(".")[0] not in standard} == shared
+    assert {name for name in imports if name.split(
+        ".")[0] not in standard} == shared
     return model, cls()
 
 
 @pytest.mark.parametrize("method", ["euler", "rk4"])
 def test_rc_step_with_live_resistance_and_short_final_step(tmp_path, method):
     diagram = series("R1", "C1")
-    diagram["settings"] = {"time_step": 0.001, "end_time": 0.0025, "solver": method}
+    diagram["settings"] = {"time_step": 0.001,
+                           "end_time": 0.0025, "solver": method}
     diagram["blocks"][-1]["initial"] = {"v": 1.5, "i": 0}
     _, sim = generate(tmp_path, diagram)
     assert not hasattr(sim, "solver")
@@ -70,7 +73,8 @@ def test_rc_step_with_live_resistance_and_short_final_step(tmp_path, method):
             decay += z**2 / 2 - z**3 / 6 + z**4 / 24
         voltage = 12 + (voltage - 12) * decay
         assert sim.step() is True
-        assert_allclose([sim.time, sim.C1_v, sim.R1_i], [time, voltage, (12 - voltage) / resistance])
+        assert_allclose([sim.time, sim.C1_v, sim.R1_i], [
+                        time, voltage, (12 - voltage) / resistance])
     assert sim.step() is False
     assert sim.time == sim.end_time
     assert_allclose(sim.C1_v, voltage)
@@ -78,8 +82,10 @@ def test_rc_step_with_live_resistance_and_short_final_step(tmp_path, method):
 
 def test_diode_rc_matches_solver_across_linearization_limit(tmp_path):
     diagram = series("D1", "R1", "C1")
-    diagram["settings"] = {"time_step": 0.001, "end_time": 0.012, "solver": "rk4"}
-    part = next(block for block in diagram["blocks"] if block["type"] == "Diode")
+    diagram["settings"] = {"time_step": 0.001,
+                           "end_time": 0.012, "solver": "rk4"}
+    part = next(
+        block for block in diagram["blocks"] if block["type"] == "Diode")
     part["parameters"]["Maxexp"] = 11
     model, sim = generate(tmp_path, diagram)
     expected = solve(model, SimulationSettings(**diagram["settings"]))
@@ -89,7 +95,8 @@ def test_diode_rc_matches_solver_across_linearization_limit(tmp_path):
             assert sim.step() is True
         assert_allclose(sim.time, time)
         for name, values in expected.variables.items():
-            assert_allclose(getattr(sim, name), values[index], atol=1e-10, err_msg=name)
+            assert_allclose(getattr(sim, name),
+                            values[index], atol=1e-10, err_msg=name)
     assert sim.D1_v < sim.D1_Vt * sim.D1_Maxexp
     assert sim.step() is False
 
@@ -124,8 +131,10 @@ def test_generated_main_overrides_inherited_numba_flag(tmp_path, monkeypatch, mo
     diagram = series("R1")
     diagram["settings"]["simulation_mode"] = mode
     ProjectStore(tmp_path).create("", project.name, diagram)
-    assert SimulationSettings.from_json(project / "diagram.json").simulation_mode == mode
-    monkeypatch.setenv("PYTHON_MODELICA_NUMBA", "0" if expected_numba == "1" else "1")
+    assert SimulationSettings.from_json(
+        project / "diagram.json").simulation_mode == mode
+    monkeypatch.setenv("PYTHON_MODELICA_NUMBA",
+                       "0" if expected_numba == "1" else "1")
     monkeypatch.setenv("OPENBLAS_NUM_THREADS", "3")
     with patch("src.python_modelica.simulations.runner.main", autospec=True) as main:
         runpy.run_path(str(project / "run.py"), run_name="__main__")
@@ -157,7 +166,8 @@ runpy.run_path(sys.argv[1], run_name="__main__")
 @pytest.mark.parametrize("loads", [("R1",), ("R1", "C1"), ("L1", "C1")], ids=["dc", "rc", "lc"])
 def test_shared_runner_matches_solve_for_zero_one_and_two_states(tmp_path, loads):
     diagram = series(*loads)
-    diagram["settings"] = {"time_step": 1e-4, "end_time": 2.5e-4, "solver": "rk4"}
+    diagram["settings"] = {"time_step": 1e-4,
+                           "end_time": 2.5e-4, "solver": "rk4"}
     model = load_model(tmp_path, diagram)
     expected = solve(model, SimulationSettings(**diagram["settings"]))
     run = runpy.run_path(str(tmp_path / "project/run.py"))["run"]
@@ -165,7 +175,8 @@ def test_shared_runner_matches_solve_for_zero_one_and_two_states(tmp_path, loads
     assert_allclose(actual.time, expected.time)
     assert actual.variables.keys() == expected.variables.keys()
     for name, values in expected.variables.items():
-        assert_allclose(actual.variables[name], values, atol=1e-10, err_msg=name)
+        assert_allclose(actual.variables[name],
+                        values, atol=1e-10, err_msg=name)
 
 
 def test_new_project_defaults_do_not_change_saved_model_signature(tmp_path, monkeypatch):
@@ -180,7 +191,8 @@ def test_new_project_defaults_do_not_change_saved_model_signature(tmp_path, monk
 def test_runner_regenerates_changed_method_and_reuses_the_current_file(tmp_path, monkeypatch):
     store = ProjectStore(tmp_path)
     diagram = series("R1", "C1")
-    diagram["settings"] = {"time_step": 0.001, "end_time": 0.001, "solver": "euler"}
+    diagram["settings"] = {"time_step": 0.001,
+                           "end_time": 0.001, "solver": "euler"}
     saved = store.create("", "rc", diagram)
     folder = tmp_path / "rc"
     path = folder / "sympy_physical_simulator.py"
@@ -229,7 +241,8 @@ def test_failed_generation_never_runs_the_previous_model(tmp_path):
 
 def test_numerical_model_skips_symbolic_imports(tmp_path):
     diagram = series("D1", "R1", "C1")
-    diagram["settings"] = {"time_step": 1e-4, "end_time": 2e-4, "solver": "rk4"}
+    diagram["settings"] = {"time_step": 1e-4,
+                           "end_time": 2e-4, "solver": "rk4"}
     ProjectStore(tmp_path).create("", "diode", diagram)
     folder = tmp_path / "diode"
     path = folder / "sympy_physical_simulator.py"

@@ -25,7 +25,8 @@ def test_body_rotations_compose_in_world_axes_and_commit_as_one_edit(page):
         expect(page.locator(f"[data-initial=q{k}]")).not_to_be_editable()
     page.click("#edit-attitude")
     mode = page.locator("#attitude-mode")
-    expect(mode.locator("option")).to_have_text(["オイラー角", "回転ベクトルと回転角", "クオータニオン"])
+    expect(mode.locator("option")).to_have_text(
+        ["オイラー角", "回転ベクトルと回転角", "クオータニオン"])
     preview = page.locator("#attitude-preview")
     original = preview.screenshot()
     mode.select_option("euler")
@@ -70,7 +71,8 @@ def test_reset_view_preserves_body_orientation_and_pending_input(page):
     page.fill("[data-rotation=yaw]", "25")
     canvas = page.locator("#attitude-preview")
     original = canvas.screenshot()
-    canvas.drag_to(canvas, source_position={"x": 90, "y": 90}, target_position={"x": 200, "y": 160})
+    canvas.drag_to(canvas, source_position={
+                   "x": 90, "y": 90}, target_position={"x": 200, "y": 160})
     assert canvas.screenshot() != original
     page.get_by_role("button", name="視点を戻す").click()
     assert canvas.screenshot() == original

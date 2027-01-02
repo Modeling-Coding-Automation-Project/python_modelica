@@ -11,7 +11,8 @@ from tests.support.models import load_model, solve
 
 
 def simulate(tmp_path, data, **steps):
-    data["settings"].update(time_step=.001, end_time=.010, domain_time_steps=steps)
+    data["settings"].update(
+        time_step=.001, end_time=.010, domain_time_steps=steps)
     model = load_model(tmp_path, data)
     simulator = runner._load_simulator(tmp_path / "project")
     actual = runner.record(simulator)
@@ -24,7 +25,8 @@ def simulate(tmp_path, data, **steps):
 
 @pytest.mark.parametrize("solver, capacitor", [("rk4", False), ("rk45", False), ("rk4", True)])
 def test_source_and_branch_observations_follow_the_domain_clock(tmp_path, solver, capacitor):
-    data = series("R1", "C1", source="Vac1") if capacitor else series("R1", source="Vac1")
+    data = series("R1", "C1", source="Vac1") if capacitor else series(
+        "R1", source="Vac1")
     data["settings"].update(solver=solver, output_interval=.0005)
     simulator, y = simulate(tmp_path, data, electrical=.003)
     # A half-millisecond logging tick must never trigger a fresh AC reading.
@@ -56,16 +58,19 @@ def test_heat_bridge_and_electrical_pwm(tmp_path, delay, tau):
     # three-tick period ends with only one tick left in the simulation.
     energy = np.cumsum(.001 * y["Rheat1_Q_flow"][:-1])
     ends = np.array([3, 6, 9, 10])
-    assert_allclose(y["Mass1_T"][ends] - y["Mass1_T"][0], energy[ends - 1], atol=1e-12)
+    assert_allclose(y["Mass1_T"][ends] - y["Mass1_T"]
+                    [0], energy[ends - 1], atol=1e-12)
     assert_allclose(np.diff(y["Mass1_T"])[[0, 1, 3, 4, 6, 7]], 0)
 
 
 @pytest.mark.parametrize("delay, tau", [(0, 0), (1, 0), (0, .002)])
 def test_dc_motor_only_splits_with_a_sampled_drive(tmp_path, delay, tau):
     data = circuit("V1", "Motor1", "RRef1", "GND1", wires=[
-        ("V1.p", "Motor1.p"), ("V1.n", "Motor1.n"), ("V1.n", "GND1.p"), ("Motor1.support", "RRef1.p"),
+        ("V1.p", "Motor1.p"), ("V1.n", "Motor1.n"), ("V1.n",
+                                                     "GND1.p"), ("Motor1.support", "RRef1.p"),
     ])
-    data["blocks"][1]["parameters"].update(R=0, L=1, delaySteps=delay, timeConstant=tau)
+    data["blocks"][1]["parameters"].update(
+        R=0, L=1, delaySteps=delay, timeConstant=tau)
     simulator, y = simulate(tmp_path, data, electrical=.002, rotational=.004)
     if not (delay or tau):
         assert not simulator.rate_strides
@@ -84,12 +89,14 @@ def test_three_phase_neutral_and_active_phase_bridge(tmp_path, split):
     if split:
         data = circuit("YLoad1", "PhaseSplitter1", "V1", "GND1", wires=[
             ("PhaseSplitter1.abc", "YLoad1.abc"), ("V1.p", "PhaseSplitter1.a"),
-            ("V1.n", "GND1.p"), ("PhaseSplitter1.b", "GND1.p"), ("PhaseSplitter1.c", "GND1.p"),
+            ("V1.n", "GND1.p"), ("PhaseSplitter1.b",
+                                 "GND1.p"), ("PhaseSplitter1.c", "GND1.p"),
             ("YLoad1.n", "GND1.p"),
         ])
     else:
         data = circuit("YLoad1", "Vac3ph1", "GND1", wires=[
-            ("Vac3ph1.abc", "YLoad1.abc"), ("Vac3ph1.n", "GND1.p"), ("YLoad1.n", "GND1.p"),
+            ("Vac3ph1.abc", "YLoad1.abc"), ("Vac3ph1.n",
+                                            "GND1.p"), ("YLoad1.n", "GND1.p"),
         ])
     data["blocks"][0]["parameters"].update(R=1, L=.01)
     simulator, y = simulate(tmp_path, data, threePhase=.003, electrical=.002)
@@ -105,12 +112,14 @@ def test_three_phase_neutral_and_active_phase_bridge(tmp_path, split):
 @pytest.mark.parametrize("delay", [0, 1])
 def test_interface_does_not_limit_an_unrelated_electrical_network(tmp_path, delay):
     data = circuit("Pulse1", "C1", "R1", "GND1", "TInterface1", "F1", "Body1", "Ref1", wires=[
-        ("Pulse1.p", "R1.p"), ("R1.n", "C1.p"), ("C1.n", "Pulse1.n"), ("Pulse1.n", "GND1.p"),
+        ("Pulse1.p", "R1.p"), ("R1.n", "C1.p"), ("C1.n",
+                                                 "Pulse1.n"), ("Pulse1.n", "GND1.p"),
         ("F1.p", "TInterface1.p"), ("F1.n", "TInterface1.n"), ("Ref1.p", "F1.n"),
         ("TInterface1.frame_b", "Body1.frame_a"),
     ])
     data["blocks"][4]["parameters"]["delaySteps"] = delay
-    simulator, y = simulate(tmp_path, data, electrical=.002, translational=.007, multibody=.005)
+    simulator, y = simulate(tmp_path, data, electrical=.002,
+                            translational=.007, multibody=.005)
     assert_allclose(y["C1_v"][:2], 0)
     assert y["C1_v"][2] > 0
     assert simulator.motion_stride == (5 if delay else 1)

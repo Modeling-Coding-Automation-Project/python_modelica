@@ -34,7 +34,8 @@ def test_plotly_compression_and_uncompressed_recovery_ranges(tmp_path):
     compressed = http.get(url, headers=headers)
     assert compressed.content_encoding == "gzip" and "Accept-Encoding" in compressed.vary
     etag = compressed.headers["ETag"]
-    assert http.get(url, headers={**headers, "If-None-Match": etag}).status_code == 304
+    assert http.get(
+        url, headers={**headers, "If-None-Match": etag}).status_code == 304
     with http.get(url, headers={"Accept-Encoding": "identity"}) as plain:
         assert not plain.content_encoding
         assert len(compressed.data) < len(plain.data)
@@ -56,7 +57,8 @@ def test_series_for_diagram_blocks_only(client, tmp_path):
     info, = client.get("/api/results").json["projects"]
     assert info["path"] == "lab/回路 A"
     assert isinstance(info["revision"], str)
-    response = client.get("/api/results/data", query_string={"path": info["path"]})
+    response = client.get("/api/results/data",
+                          query_string={"path": info["path"]})
     assert response.status_code == 200 and response.cache_control.no_store
     assert response.json == {
         **info, "samples": 2, "start": 0, "end": 0.5, "chunkSamples": 65_536,
@@ -86,7 +88,8 @@ def test_quaternion_signals_require_all_four_columns_per_block(client, tmp_path)
     folder = tmp_path / "work/rotation"
     folder.mkdir(parents=True)
     diagram = circuit()
-    child = circuit("Spherical1", "Body1", wires=[("Spherical1.frame_b", "Body1.frame_a")])
+    child = circuit("Spherical1", "Body1", wires=[
+                    ("Spherical1.frame_b", "Body1.frame_a")])
     del child["settings"]
     diagram["blocks"].append(dict(id="stage", type="Subsystem", name="Stage", parameters={},
                                   x=0, y=0, rotation=0, diagram=child))
@@ -96,19 +99,24 @@ def test_quaternion_signals_require_all_four_columns_per_block(client, tmp_path)
     columns = {"time": [0, 1]}
     for block, keys in [("Stage.Spherical1", "qw qx qy qz wx wy wz"),
                         ("Stage.Body1", "x y z qw qx qy qz vx vy vz wx wy wz")]:
-        columns.update({f"{block}_{k}": [1, 0] if k == "qw" else [0, int(k == "qz")] for k in keys.split()})
+        columns.update({f"{block}_{k}": [1, 0] if k == "qw" else [
+                       0, int(k == "qz")] for k in keys.split()})
     np.savez_compressed(archive, **columns)
     info = client.get(url).json
-    orientations = [s for s in info["signals"] if s["quantity"].startswith("q")]
+    orientations = [s for s in info["signals"]
+                    if s["quantity"].startswith("q")]
     assert len(orientations) == 2
-    assert {s["key"] for s in orientations} == {"Stage.Body1_q", "Stage.Spherical1_q"}
+    assert {s["key"] for s in orientations} == {
+        "Stage.Body1_q", "Stage.Spherical1_q"}
     for signal in orientations:
         key = signal["key"]
         assert signal["quantity"] == "q"
-        assert signal["components"] == {"q" + axis: key + axis for axis in "wxyz"}
+        assert signal["components"] == {
+            "q" + axis: key + axis for axis in "wxyz"}
         assert series(client, info, key).status_code == 400
         for column in signal["components"].values():
-            assert series(client, info, column).data == struct.pack("<dd", *columns[column])
+            assert series(client, info, column).data == struct.pack(
+                "<dd", *columns[column])
     del columns["Stage.Body1_qz"]
     np.savez_compressed(archive, **columns)
     assert client.get(url).status_code == 400
@@ -130,7 +138,8 @@ def test_subsystem_series_require_qualified_keys(client, tmp_path):
     np.savez_compressed(archive, **flat, **{"Load.R1_v": [3, 4]})
     assert client.get(url).status_code == 400
 
-    np.savez_compressed(archive, time=[0, 1], **{"Load.R1_v": [3, 4], "Load.R1_i": [0.03, 0.04]})
+    np.savez_compressed(
+        archive, time=[0, 1], **{"Load.R1_v": [3, 4], "Load.R1_i": [0.03, 0.04]})
     info = client.get(url).json
     assert [s["key"] for s in info["signals"]] == ["Load.R1_v", "Load.R1_i"]
     assert series(client, info, "Load.R1_v").data == struct.pack("<dd", 3, 4)
@@ -146,10 +155,13 @@ def test_physical_log_matches_waveform_catalog_for_every_block():
             # The same symbol P also measures pressure on fluid ports.
             if (kind.endswith("Sensor") or (kind == "GenericEngine" and signal["quantity"] == "P")
                     or signal["quantity"] in ("lossPower", "power", "heatRate", "Hfuel")):
-                assert block["measurements"][signal["quantity"]] == signal["unit"]
+                assert block["measurements"][signal["quantity"]
+                                             ] == signal["unit"]
             elif signal["unit"] == "W":
-                assert signal["quantity"] in {"Q_flow", "HA", "HB", "HAL", "HBL", "HAV", "HBV"}, kind
-            shown.extend(signal["components"].values() if "components" in signal else [signal["key"]])
+                assert signal["quantity"] in {
+                    "Q_flow", "HA", "HB", "HAL", "HBL", "HAV", "HBV"}, kind
+            shown.extend(signal["components"].values()
+                         if "components" in signal else [signal["key"]])
         assert len(shown) == len(set(shown)) == len(columns), kind
         assert set(shown) == set(columns), kind
 
@@ -166,7 +178,8 @@ def test_motor_states_are_logged_independently_of_controller_reads(client, tmp_p
     folder = tmp_path / "work/project"
     result = runner.run(folder)
     expected = {"IM1_" + key for key in "va vb vc ia ib ic phi w tau".split()}
-    internal = {"IM1_" + key for key in "iAlpha iBeta i0 psiAlpha psiBeta vAlpha vBeta v0 Te".split()}
+    internal = {
+        "IM1_" + key for key in "iAlpha iBeta i0 psiAlpha psiBeta vAlpha vBeta v0 Te".split()}
     expected.update(internal)
     expected.update(("V1_v", "V1_i", "V1_V", "GND1_v", "GND1_i"))
     assert set(result.variables) == expected
@@ -181,7 +194,8 @@ def test_motor_states_are_logged_independently_of_controller_reads(client, tmp_p
     for key in internal:
         data = series(client, info, key)
         assert data.status_code == 200
-        np.testing.assert_array_equal(np.frombuffer(data.data, dtype="<f8"), result.variables[key])
+        np.testing.assert_array_equal(np.frombuffer(
+            data.data, dtype="<f8"), result.variables[key])
     assert series(client, info, "IM1_Rs").status_code == 400
 
 
@@ -208,7 +222,8 @@ def test_only_write_parameters_follow_their_blocks_physical_signals(client, tmp_
         ("control", ""), ("phase", "rad"), ("f", "Hz"), ("R", "K/W"),
     ]
     assert series(client, info, "SW1_control").data == struct.pack("<dd", 0, 1)
-    assert series(client, info, "Vac1_phase", offset=1, count=1).data == struct.pack("<d", 1.5)
+    assert series(client, info, "Vac1_phase", offset=1,
+                  count=1).data == struct.pack("<d", 1.5)
     for key in ("SW1_Ron", "R1_R"):
         assert series(client, info, key).status_code == 400
 
@@ -251,13 +266,15 @@ def test_thermal_and_mixed_signals_follow_component_ports(client, tmp_path):
         ("Rth1_T", "T", "K"), ("Rth1_Q_flow", "Q_flow", "W"),
         ("Rheat1_v", "v", "V"), ("Rheat1_i", "i", "A"),
         ("Rheat1_T", "T", "K"), ("Rheat1_Q_flow", "Q_flow", "W"),
-        ("Motor1_v", "v", "V"), ("Motor1_i", "i", "A"), ("Motor1_phi", "phi", "rad"),
+        ("Motor1_v", "v", "V"), ("Motor1_i",
+                                 "i", "A"), ("Motor1_phi", "phi", "rad"),
         ("Motor1_w", "w", "rad/s"), ("Motor1_tau", "tau", "N·m"),
     ]
     assert [s["key"] for s in info["signals"] if s.get("difference")] == [
         "Rth1_T", "Motor1_phi", "Motor1_w",
     ]
-    assert series(client, info, "Rheat1_Q_flow").data == struct.pack("<dd", -4, -9)
+    assert series(client, info, "Rheat1_Q_flow").data == struct.pack(
+        "<dd", -4, -9)
     assert series(client, info, "Mass1_v").status_code == 400
 
 
@@ -272,14 +289,16 @@ def test_liquid_ports_report_individual_pressures_and_flows_with_relative_shaft_
         **{f"Pump1_{key}": unit for key, unit in ports.items()},
         "Pump1_phi": "rad", "Pump1_w": "rad/s", "Pump1_tau": "N·m",
     }
-    np.savez_compressed(folder / "result.npz", time=[0, 1], **dict.fromkeys(expected, [-1, 1]))
+    np.savez_compressed(folder / "result.npz",
+                        time=[0, 1], **dict.fromkeys(expected, [-1, 1]))
     info = client.get("/api/results/data?path=lift").json
     assert len(info["signals"]) == len(expected)
     assert {s["key"]: s["unit"] for s in info["signals"]} == expected
     assert {s["key"] for s in info["signals"] if s.get("difference")} == {
         "Cylinder1_s", "Cylinder1_v", "Pump1_phi", "Pump1_w",
     }
-    assert series(client, info, "Cylinder1_qB").data == struct.pack("<dd", -1, 1)
+    assert series(client, info, "Cylinder1_qB").data == struct.pack(
+        "<dd", -1, 1)
 
 
 @pytest.mark.parametrize("absolute,relative,quantities", [
@@ -293,13 +312,17 @@ def test_mechanical_signals_and_relative_motion(client, tmp_path, absolute, rela
     folder.mkdir(parents=True)
     names = (*absolute, *relative)
     (folder / "diagram.json").write_text(json.dumps(circuit(*names)))
-    expected = {f"{name}_{q}": unit for name in names for q, unit in quantities.items()}
-    np.savez_compressed(folder / "result.npz", time=[0, 1], **dict.fromkeys(expected, [-1, 1]))
+    expected = {f"{name}_{q}": unit for name in names for q,
+                unit in quantities.items()}
+    np.savez_compressed(folder / "result.npz",
+                        time=[0, 1], **dict.fromkeys(expected, [-1, 1]))
     info = client.get("/api/results/data?path=motion").json
     assert {s["key"]: s["unit"] for s in info["signals"]} == expected
     for s in info["signals"]:
-        assert bool(s.get("difference")) == (s["block"] in relative and s["quantity"] not in ("f", "tau"))
-    assert series(client, info, next(iter(expected))).data == struct.pack("<dd", -1, 1)
+        assert bool(s.get("difference")) == (
+            s["block"] in relative and s["quantity"] not in ("f", "tau"))
+    assert series(client, info, next(iter(expected))
+                  ).data == struct.pack("<dd", -1, 1)
 
 
 @pytest.fixture
@@ -324,7 +347,8 @@ def test_large_series_chunks_share_one_decompression(client, tmp_path, reads):
     info = client.get("/api/results/data?path=a").json
     size = info["chunkSamples"]
     assert series(client, info, "time").status_code == 400
-    assert series(client, info, "load_R_v", offset=0, count=size + 1).status_code == 400
+    assert series(client, info, "load_R_v", offset=0,
+                  count=size + 1).status_code == 400
     assert reads == ["time"]
 
     def chunk(offset):
@@ -336,8 +360,10 @@ def test_large_series_chunks_share_one_decompression(client, tmp_path, reads):
         return response.data
 
     with ThreadPoolExecutor(max_workers=2) as pool:
-        assert b"".join(pool.map(chunk, [0, size])) == volts.astype("<f8").tobytes()
-    assert series(client, info, "time", offset=size, count=17).data == time[size:].tobytes()
+        assert b"".join(pool.map(chunk, [0, size])) == volts.astype(
+            "<f8").tobytes()
+    assert series(client, info, "time", offset=size,
+                  count=17).data == time[size:].tobytes()
     assert reads == ["time", "load_R_v"]
 
 
@@ -350,13 +376,17 @@ def test_controller_log_discovery_and_chunked_read(client, tmp_path, reads):
     (folder / "controller.py").write_text("raise AssertionError('must not load controller code')")
     info = client.get("/api/results/data?path=a").json
     assert info["signals"][4:] == [
-        {"key": key, "type": "ControllerLog", "block": "controller_log", "quantity": "current.目標値", "unit": ""},
-        {"key": gain, "type": "ControllerLog", "block": "controller_log", "quantity": "gain", "unit": ""},
+        {"key": key, "type": "ControllerLog", "block": "controller_log",
+            "quantity": "current.目標値", "unit": ""},
+        {"key": gain, "type": "ControllerLog",
+            "block": "controller_log", "quantity": "gain", "unit": ""},
     ]
     assert reads == ["time"]
     assert series(client, info, key).status_code == 400
-    assert series(client, info, key, offset=0, count=2).data == struct.pack("<dd", 0, 1)
-    assert series(client, info, key, offset=len(time) - 2, count=2).data == time[-2:].astype("<f8").tobytes()
+    assert series(client, info, key, offset=0,
+                  count=2).data == struct.pack("<dd", 0, 1)
+    assert series(client, info, key, offset=len(time) - 2,
+                  count=2).data == time[-2:].astype("<f8").tobytes()
     assert reads == ["time", key]
 
     replacement = project(tmp_path / "new", **{gain: [3, 4]})
@@ -380,7 +410,8 @@ def test_invalid_controller_log_members_do_not_hide_waveforms(client, tmp_path):
     with ZipFile(folder / "result.npz", "a") as archive:
         archive.writestr("controller_log:broken.npy", b"invalid header")
     info = client.get("/api/results/data?path=a").json
-    assert [s["key"] for s in info["signals"]] == ["load_R_v", "load_R_i", "GND1_v", "GND1_i", valid]
+    assert [s["key"] for s in info["signals"]] == [
+        "load_R_v", "load_R_i", "GND1_v", "GND1_i", valid]
     assert info["signals"][-1]["quantity"] == "指令 [m/s]"
     assert series(client, info, "load_R_v").data == struct.pack("<dd", 2, -1)
     assert series(client, info, valid).data == struct.pack("<dd", 0, 10)
@@ -390,21 +421,24 @@ def test_invalid_controller_log_members_do_not_hide_waveforms(client, tmp_path):
 
 def test_controller_log_in_phasor_archive_is_a_sampled_waveform(client, tmp_path):
     key = "controller_log:output_power"
-    project(tmp_path / "work/a", time=[0, .005], frequency=50., load_R_v=2+1j, load_R_i=1+.5j,
+    project(tmp_path / "work/a", time=[0, .005], frequency=50., load_R_v=2 + 1j, load_R_i=1 + .5j,
             GND1_v=0j, GND1_i=0j, **{key: [3, 4]})
     info = client.get("/api/results/data?path=a").json
     assert info["frequency"] == 50
-    assert info["signals"][0]["phasor"] == results.polar(2+1j)
+    assert info["signals"][0]["phasor"] == results.polar(2 + 1j)
     assert info["signals"][-1] == {
         "key": key, "type": "ControllerLog", "block": "controller_log", "quantity": "output_power", "unit": "",
     }
-    np.testing.assert_allclose(np.frombuffer(series(client, info, "load_R_v").data, dtype="<f8"), [1, 2])
+    np.testing.assert_allclose(np.frombuffer(
+        series(client, info, "load_R_v").data, dtype="<f8"), [1, 2])
     assert series(client, info, key).data == struct.pack("<dd", 3, 4)
 
 
 @pytest.mark.parametrize("window", [
-    {"offset": 0}, {"count": 1}, {"offset": -1, "count": 1}, {"offset": 0, "count": 0},
-    {"offset": 1, "count": 2}, {"offset": 2, "count": 1}, {"offset": "x", "count": 1},
+    {"offset": 0}, {"count": 1}, {"offset": -1,
+                                  "count": 1}, {"offset": 0, "count": 0},
+    {"offset": 1, "count": 2}, {"offset": 2, "count": 1}, {
+        "offset": "x", "count": 1},
     {"offset": 0, "count": 0.5}, {"offset": "", "count": ""},
 ])
 def test_invalid_sample_range(client, tmp_path, window):
@@ -415,7 +449,8 @@ def test_invalid_sample_range(client, tmp_path, window):
 
 
 def test_cache_evicts_least_recently_used_waveform(client, tmp_path, monkeypatch, reads):
-    monkeypatch.setattr(results, "_CACHE_BYTES", 32)  # time and one two-sample waveform
+    # time and one two-sample waveform
+    monkeypatch.setattr(results, "_CACHE_BYTES", 32)
     project(tmp_path / "work/a")
     info = client.get("/api/results/data?path=a").json
     for key in ("load_R_v", "load_R_v", "load_R_i", "load_R_v"):
@@ -426,12 +461,15 @@ def test_cache_evicts_least_recently_used_waveform(client, tmp_path, monkeypatch
 def test_replaced_result_cannot_mix_cached_chunks(client, tmp_path):
     folder = project(tmp_path / "work/a")
     old = client.get("/api/results/data?path=a").json
-    assert series(client, old, "load_R_v", offset=0, count=1).data == struct.pack("<d", 2)
+    assert series(client, old, "load_R_v", offset=0,
+                  count=1).data == struct.pack("<d", 2)
     replacement = project(tmp_path / "next", load_R_v=[3, 4])
     (replacement / "result.npz").replace(folder / "result.npz")
-    assert series(client, old, "load_R_v", offset=1, count=1).status_code == 409
+    assert series(client, old, "load_R_v", offset=1,
+                  count=1).status_code == 409
     new = client.get("/api/results/data?path=a").json
-    assert series(client, new, "load_R_v", offset=1, count=1).data == struct.pack("<d", 4)
+    assert series(client, new, "load_R_v", offset=1,
+                  count=1).data == struct.pack("<d", 4)
 
 
 def test_series_requires_revision_and_valid_key(client, tmp_path):
@@ -477,7 +515,8 @@ def test_rejects_updates_during_read(client, tmp_path, monkeypatch, file):
             os.utime(folder / file, (10, 10))
         return values
 
-    monkeypatch.setattr(np.lib.npyio.NpzFile, "__getitem__", update_during_read)
+    monkeypatch.setattr(np.lib.npyio.NpzFile,
+                        "__getitem__", update_during_read)
     response = series(client, info, "load_R_v")
     assert response.status_code == 409 and response.json["error"]
 
@@ -506,7 +545,8 @@ def test_missing_files_and_symlinks(client, tmp_path, file):
         response = client.get("/api/results/data", query_string={"path": path})
         assert response.status_code == 404
         assert response.json["error"]
-        assert series(client, {"path": path, "revision": "x"}, "time").status_code == 404
+        assert series(
+            client, {"path": path, "revision": "x"}, "time").status_code == 404
 
 
 @pytest.mark.parametrize("file", ["diagram.json", "result.npz"])
@@ -529,7 +569,8 @@ def test_invalid_or_missing_samples(client, tmp_path, changes):
 
 
 @pytest.mark.parametrize("invalid", [
-    [1], [[1, 2]], [1, np.nan], [1j, 2j], ["1", "2"], np.array([1, 2], dtype=object),
+    [1], [[1, 2]], [1, np.nan], [1j, 2j], [
+        "1", "2"], np.array([1, 2], dtype=object),
 ])
 def test_validates_each_signal_only_when_requested(client, tmp_path, invalid):
     project(tmp_path / "work/a", load_R_v=invalid)
@@ -544,33 +585,43 @@ def test_waveform_settings_leave_model_and_logs_current(client, tmp_path):
     store = results.ProjectStore(tmp_path / "work")
     saved = store.create("", "views", circuit("R1"))
     folder = store.root / "views"
-    np.savez(folder / "result.npz", time=[0., 1.], R1_i=[1., 2.], R1_v=[2., 4.])
+    np.savez(folder / "result.npz",
+             time=[0., 1.], R1_i=[1., 2.], R1_v=[2., 4.])
     signature = runner.project_signature(folder)
     before = {file.name: file.stat().st_mtime_ns for file in folder.iterdir()}
     metadata = client.get("/api/results/data?path=views").json
     assert "waveforms" not in metadata and not metadata["stale"]
 
-    trace = dict(key="R1_i", label="電流", color="#cc2244", dash="dot", marker="circle")
+    trace = dict(key="R1_i", label="電流", color="#cc2244",
+                 dash="dot", marker="circle")
     selected = [dict(key="R1_i", traces=[trace])]
     settings = dict(phasors=False, active=3, sheets=[
         dict(index=1, x="time", layout="individual", selected=[]),
-        dict(index=3, name="負荷電流 [A]", x="time", layout="stack", selected=selected),
+        dict(index=3, name="負荷電流 [A]", x="time",
+             layout="stack", selected=selected),
     ])
-    response = client.put("/api/results/waveforms", json=dict(path="views", waveforms=settings))
+    response = client.put("/api/results/waveforms",
+                          json=dict(path="views", waveforms=settings))
     assert response.status_code == 204
-    assert store.load("views") == {**saved, "diagram": dict(saved["diagram"], waveforms=settings)}
-    assert before == {file.name: file.stat().st_mtime_ns for file in folder.iterdir()}
+    assert store.load("views") == {
+        **saved, "diagram": dict(saved["diagram"], waveforms=settings)}
+    assert before == {file.name: file.stat(
+    ).st_mtime_ns for file in folder.iterdir()}
     assert runner.project_signature(folder) == signature
-    assert client.get("/api/results/data?path=views").json == dict(metadata, waveforms=settings)
+    assert client.get(
+        "/api/results/data?path=views").json == dict(metadata, waveforms=settings)
     assert series(client, metadata, "R1_i").status_code == 200
 
     # An older editor can still save or copy the project without losing the viewer's changes.
     copied = store.create("", "copy", saved["diagram"], source_path="views")
-    assert copied["diagram"]["waveforms"] == settings and not (store.root / "copy/result.npz").exists()
-    updated = dict(settings, sheets=[dict(index=3, x="time", layout="side", selected=[])])
+    assert copied["diagram"]["waveforms"] == settings and not (
+        store.root / "copy/result.npz").exists()
+    updated = dict(settings, sheets=[dict(
+        index=3, x="time", layout="side", selected=[])])
     edited = store.save(**saved, waveforms=updated)
     assert edited["revision"] == saved["revision"]
-    assert client.get("/api/results/data?path=views").json == dict(metadata, waveforms=updated)
+    assert client.get(
+        "/api/results/data?path=views").json == dict(metadata, waveforms=updated)
     assert store.save(**saved)["diagram"]["waveforms"] == updated
     assert store.load("copy")["diagram"]["waveforms"] == settings
 
@@ -585,14 +636,17 @@ def test_invalid_waveform_settings_do_not_change_file(client, tmp_path):
     invalid = [None, [], dict(settings, active=2), dict(settings, phasors=1), dict(settings, sheets=[]),
                dict(settings, sheets=[sheet, sheet]), dict(settings, extra=[])]
     for change in (dict(index=True), dict(layout="unknown"), dict(x=None), dict(selected=[signal, signal]),
-                   dict(name=None), dict(name=1), dict(name=""), dict(name="　 "), dict(name="A\nB"),
+                   dict(name=None), dict(name=1), dict(
+                       name=""), dict(name="　 "), dict(name="A\nB"),
                    dict(name="A\r"), dict(name="A", unknown=True),
                    dict(selected=[dict(signal, traces=[])]), dict(selected=[dict(signal, traces=[trace, trace])])):
         invalid.append(dict(settings, sheets=[dict(sheet, **change)]))
     for change in (dict(key=[]), dict(color=True), dict(color=8), dict(color="red"), dict(dash="none"),
                    dict(marker={}), dict(label=1)):
         bad_signal = dict(signal, traces=[dict(trace, **change)])
-        invalid.append(dict(settings, sheets=[dict(sheet, selected=[bad_signal])]))
+        invalid.append(
+            dict(settings, sheets=[dict(sheet, selected=[bad_signal])]))
     for waveforms in invalid:
-        assert client.put("/api/results/waveforms", json=dict(path="waves", waveforms=waveforms)).status_code == 400
+        assert client.put("/api/results/waveforms",
+                          json=dict(path="waves", waveforms=waveforms)).status_code == 400
     assert file.read_bytes() == before

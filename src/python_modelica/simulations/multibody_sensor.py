@@ -44,7 +44,8 @@ def _cut_loads(system, poses, u, reactions, add):
 def _port_loads(system, sample, u, simulator):
     """Newton-Euler balance at each frame, positive into the attached part."""
     poses = sample.poses
-    inputs = system.last_inputs if simulator is None else {k: getattr(simulator, k) for k in simulator._loads}
+    inputs = system.last_inputs if simulator is None else {
+        k: getattr(simulator, k) for k in simulator._loads}
     coupling = simulator._coupling if simulator is not None else None
     if coupling is not None:
         # Preserve the actual actuator reaction, including delayed drives.
@@ -70,14 +71,17 @@ def _port_loads(system, sample, u, simulator):
             for body in frame.bodies:
                 name = body["name"]
                 inertia, force = system.sensor_coefficients[name]
-                local = inertia @ (jac @ acceleration + bias) - force(*omega, *gravity)
-                add(name, "frame_a", local.reshape(2, 3) @ _rotation(pose.quaternion).T)
+                local = inertia @ (jac @ acceleration + bias) - \
+                    force(*omega, *gravity)
+                add(name, "frame_a", local.reshape(2, 3)
+                    @ _rotation(pose.quaternion).T)
         for wing in frame.wings:
             angle = inputs.get(wing["name"] + "_incidence")
             force = wing_force(wing["parameters"], pose, u, angle)[4:]
             add(wing["name"], "frame_b", -np.array([force, np.zeros(3)]))
         for source in frame.sources:
-            add(source["name"], "frame_b", -np.asarray(frame.load(inputs, [source])))
+            add(source["name"], "frame_b", -
+                np.asarray(frame.load(inputs, [source])))
 
     for beam in system.beams:
         forces, torques, _, _ = sample.beams[beam]
@@ -125,7 +129,8 @@ def _port_loads(system, sample, u, simulator):
     # The unbalanced load of each child subtree must enter through its
     # parent joint. Traverse backwards so all branches are accounted for.
     for joint in reversed(system.order):
-        parent, child = ("frame_b", "frame_a") if joint.reverse else ("frame_a", "frame_b")
+        parent, child = ("frame_b", "frame_a") if joint.reverse else (
+            "frame_a", "frame_b")
         transmitted = balance[joint.child].copy()
         add(joint.name, child, -transmitted)
         origin = poses[joint.parent].position
@@ -155,6 +160,8 @@ def record_sensors(system, poses, u, simulator, record, sample):
         ref = poses.get(sensor["ref"])
         delta = pose.position if ref is None else pose.position - ref.position
         velocity = pose.linear @ u
-        force, torque = sum((ports.get(tuple(pin), 0.) for pin in sensor["downstream"]), np.zeros((2, 3)))
+        force, torque = sum((ports.get(tuple(pin), 0.)
+                            for pin in sensor["downstream"]), np.zeros((2, 3)))
         power = force @ velocity + torque @ pose.omega
-        record(name, _FIELDS, (*force, *torque, *velocity, *pose.omega, *delta, np.linalg.norm(delta), power))
+        record(name, _FIELDS, (*force, *torque, *velocity, *
+               pose.omega, *delta, np.linalg.norm(delta), power))

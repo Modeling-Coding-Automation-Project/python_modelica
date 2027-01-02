@@ -31,7 +31,8 @@ def test_rename_graph_tabs_and_restore_names(page, server):
     name.press("Enter")
     expect(tabs.first).to_have_text("電流 <A>")
     expect(tabs.first).to_be_focused()
-    expect(page.locator("#tabs button[title]").first).to_have_attribute("title", "電流 <A> を閉じる")
+    expect(page.locator("#tabs button[title]").first).to_have_attribute(
+        "title", "電流 <A> を閉じる")
 
     tabs.last.click()
     page.keyboard.press("F2")
@@ -111,12 +112,15 @@ def test_save_and_restore_sheets_with_grouped_trace_styles(page, server):
     state = json.loads(file.read_bytes())["waveforms"]
     assert state["active"] == 3 and state["phasors"] is False
     first, last = state["sheets"]
-    assert (first["index"], first["layout"], first["x"]) == (1, "overlay", "Body1_y")
+    assert (first["index"], first["layout"],
+            first["x"]) == (1, "overlay", "Body1_y")
     assert [s["key"] for s in first["selected"]] == ["Body1_z", "Body1_x"]
-    assert (last["index"], last["layout"], last["x"]) == (3, "stack", "Body1_qy")
+    assert (last["index"], last["layout"], last["x"]) == (
+        3, "stack", "Body1_qy")
     orientation, = last["selected"]
     assert orientation["key"] == "Body1_q"
-    assert [t["key"] for t in orientation["traces"]] == [f"Body1_q{k}" for k in "wxyz"]
+    assert [t["key"] for t in orientation["traces"]] == [
+        f"Body1_q{k}" for k in "wxyz"]
     assert orientation["traces"][1] == dict(key="Body1_qx", label="姿勢 X", color="#cc2244",
                                             dash="dashdot", marker="diamond")
     page.click("#clear")
@@ -124,7 +128,8 @@ def test_save_and_restore_sheets_with_grouped_trace_styles(page, server):
     expect(signal(page, "Body1_q")).to_be_checked()
     expect(page.locator("#stack")).to_have_attribute("aria-pressed", "true")
     expect(page.locator("#x-axis")).to_have_value("Body1_qy")
-    expect(page.locator(".legend button")).to_have_text(["Body1.qw", "姿勢 X", "Body1.qy", "Body1.qz"])
+    expect(page.locator(".legend button")).to_have_text(
+        ["Body1.qw", "姿勢 X", "Body1.qy", "Body1.qz"])
     plot = page.locator(PLOTS)
     expect(plot).to_have_count(1)
     assert plot.evaluate("""p => {
@@ -163,11 +168,13 @@ def test_restore_after_results_arrive_and_skip_missing_columns(page, server):
     expect(page.locator("#save-project")).to_be_disabled()
     store.run(path, created["revision"])
     # The open viewer notices a new result without a page reload or a button press.
-    expect(page.locator(".legend button")).to_have_text(["R2.i", "R1.i"], timeout=8000)
+    expect(page.locator(".legend button")).to_have_text(
+        ["R2.i", "R1.i"], timeout=8000)
     expect(page.locator("#x-axis")).to_have_value("R2_v")
     assert file.read_bytes() == before
     # Rerunning after removing R2 invalidates a selected signal and the X axis.
-    revised = store.save(path, {**series("R1"), "settings": diagram["settings"]}, created["revision"])
+    revised = store.save(
+        path, {**series("R1"), "settings": diagram["settings"]}, created["revision"])
     store.run(path, revised["revision"])
     before = file.read_bytes()
     page.click("#refresh")

@@ -25,7 +25,8 @@ def test_missing_cpp_libraries_report_only_incomplete_submodules(tmp_path, monke
         cpp._deploy()
     message = str(error.value)
     assert "base_utility_cpp" not in message
-    assert message.count("python_math_to_cpp") == message.count("python_numpy_to_cpp") == 1
+    assert message.count("python_math_to_cpp") == message.count(
+        "python_numpy_to_cpp") == 1
     monkeypatch.setattr(cpp_build, "EMBEDDED", True)
     bundled = cpp_build.library_warning()
     assert "Windows" in bundled and "git submodule" not in bundled
@@ -61,7 +62,8 @@ int read_coefficient() { return coefficient; }
     moved = tmp_path / "別のプロジェクト"
     shutil.copytree(project, moved)
     with patch("subprocess.run", side_effect=AssertionError("unexpected rebuild")):
-        assert cpp_build.build_module(project, dict(reversed(sources.items()))) is first
+        assert cpp_build.build_module(
+            project, dict(reversed(sources.items()))) is first
         assert times == {path: path.stat().st_mtime_ns for path in files}
         copied = cpp_build.build_module(moved, sources)
         assert copied.read() == 3

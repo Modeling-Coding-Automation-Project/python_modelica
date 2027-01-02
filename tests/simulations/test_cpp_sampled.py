@@ -14,17 +14,24 @@ from tests.support.circuits import circuit
 def _drives():
     data = circuit("RInterface1", "RInterface2", "Torque1", "Body1", "Body2", "RRef1", "J1",
                    "Vel1", "TInterface1", "Ref1", "Body3", wires=[
-        ("Torque1.p", "RInterface1.p"), ("Torque1.p", "RInterface2.p"), ("Torque1.p", "J1.p"),
-        ("Torque1.n", "RRef1.p"), ("RRef1.p", "RInterface1.n"), ("RRef1.p", "RInterface2.n"),
-        ("RInterface1.frame_b", "Body1.frame_a"), ("RInterface2.frame_b", "Body2.frame_a"),
-        ("Vel1.p", "TInterface1.p"), ("Vel1.n", "TInterface1.n"), ("Ref1.p", "TInterface1.n"),
-        ("TInterface1.frame_b", "Body3.frame_a"),
-    ])
-    data["settings"].update(time_step=.001, end_time=.0175, gravity=0., solver="euler")
+                       ("Torque1.p", "RInterface1.p"), ("Torque1.p",
+                                                        "RInterface2.p"), ("Torque1.p", "J1.p"),
+                       ("Torque1.n", "RRef1.p"), ("RRef1.p",
+                                                  "RInterface1.n"), ("RRef1.p", "RInterface2.n"),
+                       ("RInterface1.frame_b",
+                        "Body1.frame_a"), ("RInterface2.frame_b", "Body2.frame_a"),
+                       ("Vel1.p", "TInterface1.p"), ("Vel1.n",
+                                                     "TInterface1.n"), ("Ref1.p", "TInterface1.n"),
+                       ("TInterface1.frame_b", "Body3.frame_a"),
+                   ])
+    data["settings"].update(
+        time_step=.001, end_time=.0175, gravity=0., solver="euler")
     parts = {b["name"]: b for b in data["blocks"]}
     for i in (1, 2):
-        parts[f"RInterface{i}"]["parameters"].update(delaySteps=3, timeConstant=.002)
-        parts[f"Body{i}"]["parameters"].update(r_CM_x=0., r_CM_y=0., I_33=float(i))
+        parts[f"RInterface{i}"]["parameters"].update(
+            delaySteps=3, timeConstant=.002)
+        parts[f"Body{i}"]["parameters"].update(
+            r_CM_x=0., r_CM_y=0., I_33=float(i))
     parts["J1"]["parameters"]["J"] = 1.
     parts["J1"]["controller"] = {"write": ["J"]}
     parts["Torque1"]["controller"] = {"write": ["tau0"]}
@@ -50,7 +57,7 @@ def test_sampled_shaft_and_prescribed_motion_at_two_clock_rates(tmp_path):
         # Keep the scalar solver unchanged to reuse the extension. Exercise
         # both spatial integrators and end with a partial interval on both grids.
         project["diagram"]["settings"].update(simulation_mode="normal",
-                                              domain_time_steps={"multibody": .001*stride})
+                                              domain_time_steps={"multibody": .001 * stride})
         project = store.save(**project)
         normal = _load_simulator(folder)
         normal._motion_method = method
@@ -64,7 +71,8 @@ def test_sampled_shaft_and_prescribed_motion_at_two_clock_rates(tmp_path):
         initial_inertia = sim._coupling.inertia.copy()
         with patch.object(sim._coupling, "rates", side_effect=AssertionError("Python boundary rate")):
             actual = record(sim)
-        assert sim._mechanism._fixed_step.steps == (sim.step_count + stride - 1) // stride
+        assert sim._mechanism._fixed_step.steps == (
+            sim.step_count + stride - 1) // stride
         assert np.max(abs(sim._coupling.inertia - initial_inertia)) > .1
         np.testing.assert_array_equal(actual.time, reference.time)
         assert actual.variables["J1_w"][-1] > 0.
@@ -76,5 +84,7 @@ def test_sampled_shaft_and_prescribed_motion_at_two_clock_rates(tmp_path):
         fallback._mechanism._fixed_step = None
         replay = record(fallback)
         for key, values in reference.variables.items():
-            np.testing.assert_allclose(actual.variables[key], values, atol=1e-11, rtol=1e-10, err_msg=key)
-            np.testing.assert_allclose(replay.variables[key], values, atol=1e-11, rtol=1e-10, err_msg=key)
+            np.testing.assert_allclose(
+                actual.variables[key], values, atol=1e-11, rtol=1e-10, err_msg=key)
+            np.testing.assert_allclose(
+                replay.variables[key], values, atol=1e-11, rtol=1e-10, err_msg=key)

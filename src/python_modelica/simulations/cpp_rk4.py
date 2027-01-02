@@ -72,16 +72,19 @@ def _assign(lines, printer, temps):
 def stage_code(mask, states, temps, entries, group):
     """Use the exact CSE and column order of the single-stage matrix operation."""
     rows, cols = len(mask), len(states)
-    printer, inputs = _printer(group, rows, [*states, *entries, *(expr for _, expr in temps)])
+    printer, inputs = _printer(
+        group, rows, [*states, *entries, *(expr for _, expr in temps)])
     code = printer.doprint
     lines = []
     try:
         _assign(lines, printer, temps)
-        lines.extend(["Matrix a;", f"pm::Dense<{cols}, 1> x;", f"pm::Dense<{rows}, 1> b;"])
+        lines.extend(
+            ["Matrix a;", f"pm::Dense<{cols}, 1> x;", f"pm::Dense<{rows}, 1> b;"])
         for i, row in enumerate(mask):
             for j, present in enumerate(row):
                 if present:
-                    lines.append(f"a.set<{i}, {j}>({code(entries[i * cols + j])});")
+                    lines.append(
+                        f"a.set<{i}, {j}>({code(entries[i * cols + j])});")
             lines.append(f"b.set<{i}, 0>({code(entries[rows * cols + i])});")
         for j, state in enumerate(states):
             lines.append(f"x.set<{j}, 0>({code(state)});")
@@ -95,7 +98,8 @@ def stage_code(mask, states, temps, entries, group):
 def network_stage(group, network, temps, results):
     """Keep A and its factors on the simulator, evaluating b and rates at each stage."""
     setup, rhs_temps, rhs = network
-    terms = [*rhs, *results, *(expr for _, expr in rhs_temps), *(expr for _, expr in temps)]
+    terms = [*rhs, *results, *
+             (expr for _, expr in rhs_temps), *(expr for _, expr in temps)]
     printer, inputs = _printer(group, len(results), terms)
     lines = []
     try:

@@ -19,7 +19,8 @@ def drop_at(page, x, y):
 def test_insert_rotated_capacitor_in_bent_wire_is_one_saved_edit(page, server):
     # The return wire runs upwards past the drop target. Its lower end
     # must connect to C1.n, even though C1.p is the first pin in the catalog.
-    data = circuit("Vac1", "R1", "C1", wires=[("Vac1.p", "R1.p"), ("Vac1.n", "R1.n")])
+    data = circuit("Vac1", "R1", "C1", wires=[
+                   ("Vac1.p", "R1.p"), ("Vac1.n", "R1.n")])
     data["blocks"][0]["rotation"] = data["blocks"][2]["rotation"] = 270
     data["connections"][1]["points"] = [
         {"x": -240, "y": -120}, {"x": 110, "y": -120}, {"x": 110, "y": 120},
@@ -27,17 +28,21 @@ def test_insert_rotated_capacitor_in_bent_wire_is_one_saved_edit(page, server):
     open_diagram(page, data, [(-240, 0), (-60, 120), (280, 0)])
     capacitor = page.locator("#drawing [data-id=C1]")
     wires = page.locator("#drawing .wire .hit")
-    original = wires.evaluate_all("lines => lines.map(line => line.getAttribute('points'))")
+    original = wires.evaluate_all(
+        "lines => lines.map(line => line.getAttribute('points'))")
     page.mouse.move(*screen(page, 280, 0))
     drop_at(page, 110, 0)
     expect(wires).to_have_count(3)
     expect(capacitor).to_have_attribute("transform", "translate(110 0)")
-    vertices = wires.evaluate_all("lines => lines.flatMap(line => line.getAttribute('points').split(' '))")
-    assert {"-240,120", "110,120", "110,-120", "110,60", "110,-60"} <= set(vertices)
+    vertices = wires.evaluate_all(
+        "lines => lines.flatMap(line => line.getAttribute('points').split(' '))")
+    assert {"-240,120", "110,120", "110,-120",
+            "110,60", "110,-60"} <= set(vertices)
 
     page.keyboard.press("Control+z")
     expect(capacitor).to_have_attribute("transform", "translate(280 0)")
-    assert wires.evaluate_all("lines => lines.map(line => line.getAttribute('points'))") == original
+    assert wires.evaluate_all(
+        "lines => lines.map(line => line.getAttribute('points'))") == original
     page.keyboard.press("Control+y")
     expect(wires).to_have_count(3)
     page.keyboard.press("Control+s")
@@ -79,29 +84,38 @@ def test_drop_from_library_splits_horizontal_wire_and_undo_removes_block(page):
     drop_at(page, 0, 0)
     expect(page.locator("#drawing .wire")).to_have_count(2)
     expect(targets).to_have_count(0)
-    expect(page.locator("#inspector .target-link")).to_have_text(["R1.n", "R2.p"])
+    expect(page.locator("#inspector .target-link")
+           ).to_have_text(["R1.n", "R2.p"])
     page.keyboard.press("Control+z")
     expect(page.locator("#drawing .block")).to_have_count(2)
-    expect(page.locator("#drawing .wire .hit")).to_have_attribute("points", "170,0 -170,0")
+    expect(page.locator("#drawing .wire .hit")
+           ).to_have_attribute("points", "170,0 -170,0")
 
 
 def test_flipped_block_only_splits_the_aligned_wire_at_a_crossing(page):
-    data = circuit("R1", "R2", "R3", "R4", "C1", wires=[("R1.n", "R2.p"), ("R3.n", "R4.p")])
+    data = circuit("R1", "R2", "R3", "R4", "C1", wires=[
+                   ("R1.n", "R2.p"), ("R3.n", "R4.p")])
     data["blocks"][2]["rotation"] = data["blocks"][3]["rotation"] = 270
     data["blocks"][-1]["flipped"] = True
     data["connections"][0]["points"] = [{"x": 0, "y": 0}]
-    open_diagram(page, data, [(-230, 0), (230, 0), (0, 200), (0, -200), (180, 150)])
+    open_diagram(page, data, [(-230, 0), (230, 0),
+                 (0, 200), (0, -200), (180, 150)])
     page.mouse.move(*screen(page, 180, 150))
     drop_at(page, 0, 0)
     expect(page.locator("#drawing .wire")).to_have_count(3)
-    expect(page.locator("#drawing [data-id=wire1] .hit")).to_have_attribute("points", "0,-140 0,140")
-    expect(page.locator("#inspector .target-link")).to_have_text(["R2.p", "R1.n"])
+    expect(page.locator("#drawing [data-id=wire1] .hit")
+           ).to_have_attribute("points", "0,-140 0,140")
+    expect(page.locator("#inspector .target-link")
+           ).to_have_text(["R2.p", "R1.n"])
 
 
 def test_independent_overlapping_wires_are_not_joined(page):
-    data = circuit("R1", "R2", "R3", "R4", "C1", wires=[("R1.n", "R2.p"), ("R3.n", "R4.p")])
-    data["connections"][1]["points"] = [{"x": -120, "y": 0}, {"x": 120, "y": 0}]
-    open_diagram(page, data, [(-230, 0), (230, 0), (-230, 120), (230, 120), (0, -150)])
+    data = circuit("R1", "R2", "R3", "R4", "C1", wires=[
+                   ("R1.n", "R2.p"), ("R3.n", "R4.p")])
+    data["connections"][1]["points"] = [
+        {"x": -120, "y": 0}, {"x": 120, "y": 0}]
+    open_diagram(page, data, [(-230, 0), (230, 0),
+                 (-230, 120), (230, 120), (0, -150)])
     page.mouse.move(*screen(page, 0, -150))
     drop_at(page, 0, 0)
     expect(page.locator("#drawing .wire")).to_have_count(2)
@@ -117,8 +131,10 @@ def test_drop_without_two_matching_terminals_only_moves_block(page, name, x):
     open_diagram(page, data, [(-230, 0), (230, 0), (0, 160)])
     page.mouse.move(*screen(page, 0, 160))
     drop_at(page, x, 0)
-    expect(page.locator(f"#drawing [data-id={name}]")).to_have_attribute("transform", f"translate({x} 0)")
-    expect(page.locator("#drawing .wire .hit")).to_have_attribute("points", "-170,0 170,0")
+    expect(page.locator(
+        f"#drawing [data-id={name}]")).to_have_attribute("transform", f"translate({x} 0)")
+    expect(page.locator("#drawing .wire .hit")
+           ).to_have_attribute("points", "-170,0 170,0")
 
 
 def test_auto_bend_halfway_between_grid_lines_previews_cancels_and_snaps(page):
@@ -132,8 +148,10 @@ def test_auto_bend_halfway_between_grid_lines_previews_cancels_and_snaps(page):
     page.mouse.down()
     page.mouse.move(*screen(page, 5, 0), steps=5)
     expect(wires).to_have_count(2)
-    expect(page.locator("#drawing [data-id=C1] .insertion-target")).to_have_count(2)
-    expect(page.locator("#drawing [data-id=C1]")).to_have_attribute("transform", "translate(5 0)")
+    expect(page.locator(
+        "#drawing [data-id=C1] .insertion-target")).to_have_count(2)
+    expect(page.locator("#drawing [data-id=C1]")
+           ).to_have_attribute("transform", "translate(5 0)")
     page.keyboard.press("Escape")
     page.mouse.up()
     expect(wires).to_have_attribute("points", original)
@@ -143,12 +161,14 @@ def test_auto_bend_halfway_between_grid_lines_previews_cancels_and_snaps(page):
     drop_at(page, 5, 0)
     expect(wires.first).to_have_attribute("points", "-170,-100 5,-100 5,-60")
     expect(wires.last).to_have_attribute("points", "5,60 5,100 180,100")
-    expect(page.locator("#inspector .target-link")).to_have_text(["R2.p", "R1.n"])
+    expect(page.locator("#inspector .target-link")
+           ).to_have_text(["R2.p", "R1.n"])
 
 
 @pytest.mark.parametrize("x", [-110, 0, 110])
 def test_insert_on_either_side_of_a_branch_but_not_across_it(page, x):
-    data = circuit("R1", "R2", "GND1", "C1", wires=[("R1.n", "R2.p"), ("GND1.p", "R1.n")])
+    data = circuit("R1", "R2", "GND1", "C1", wires=[
+                   ("R1.n", "R2.p"), ("GND1.p", "R1.n")])
     for wire in data["connections"]:
         wire["points"] = [{"x": 0, "y": 60}]
     open_diagram(page, data, [(-260, 60), (260, 60), (0, -160), (200, -140)])
@@ -168,12 +188,15 @@ def test_insert_on_either_side_of_a_branch_but_not_across_it(page, x):
 
 
 def test_occupied_terminals_and_commented_blocks_are_not_inserted(page):
-    data = circuit("R1", "R2", "C1", "R3", "C2", wires=[("R1.n", "R2.p"), ("C1.n", "R3.p")])
+    data = circuit("R1", "R2", "C1", "R3", "C2", wires=[
+                   ("R1.n", "R2.p"), ("C1.n", "R3.p")])
     data["blocks"][-1]["commented"] = True
-    open_diagram(page, data, [(-230, 0), (230, 0), (-100, 160), (180, 160), (0, -160)])
+    open_diagram(page, data, [(-230, 0), (230, 0),
+                 (-100, 160), (180, 160), (0, -160)])
     for x, y in [(-100, 160), (0, -160)]:
         page.mouse.move(*screen(page, x, y))
         drop_at(page, 0, 0)
         expect(page.locator("#drawing .wire")).to_have_count(2)
-        expect(page.locator("#drawing [data-id=wire0] .hit")).to_have_attribute("points", "-170,0 170,0")
+        expect(page.locator("#drawing [data-id=wire0] .hit")
+               ).to_have_attribute("points", "-170,0 170,0")
         page.keyboard.press("Control+z")

@@ -19,8 +19,10 @@ def save_block(page, server, name):
 
 def probe(page, mode, fraction):
     chart = page.locator(f"#{mode}-chart rect").bounding_box()
-    page.mouse.click(chart["x"] + fraction * chart["width"], chart["y"] + chart["height"] / 2)
-    x, _, _, y, _ = page.locator(f"#{mode}-preview output").inner_text().split()
+    page.mouse.click(chart["x"] + fraction * chart["width"],
+                     chart["y"] + chart["height"] / 2)
+    x, _, _, y, _ = page.locator(
+        f"#{mode}-preview output").inner_text().split()
     return float(x), float(y)
 
 
@@ -34,29 +36,36 @@ def test_curve_editors_and_units(page, place, kind, input_unit, effort_unit):
     block = place(kind, 310, 240)
     spring = kind.endswith("Spring")
     expect(page.locator("[data-param=parameterization]")).to_have_value("0")
-    expect(page.locator("[data-param=interpolation], [data-param=extrapolation]")).to_have_count(0)
+    expect(page.locator(
+        "[data-param=interpolation], [data-param=extrapolation]")).to_have_count(0)
     expect(page.locator("[data-write]")).to_have_count(int(spring))
     if spring:
         expect(page.locator("[data-write=preload]")).to_have_count(1)
-        expect(page.locator("[data-param=preload] + span")).to_have_text("deg" if input_unit == "rad" else "m")
+        expect(page.locator("[data-param=preload] + span")
+               ).to_have_text("deg" if input_unit == "rad" else "m")
     page.click("#edit-polynomial-table")
     expect(page.locator("#polynomial-editor textarea")).to_have_count(1)
     page.fill("[data-param=coefficients]", "[1, 2, 0, 0, 0]")
-    expect(page.locator("#polynomial-preview output")).to_have_text(f"0.5 {input_unit} → 1 {effort_unit}")
+    expect(page.locator("#polynomial-preview output")
+           ).to_have_text(f"0.5 {input_unit} → 1 {effort_unit}")
     x, y = probe(page, "polynomial", .25)
     assert x < 0 and y == pytest.approx(x - 2 * x**2, rel=2e-5)
     page.fill("[data-param=coefficients]", "[0, 0, 0, 0, 0]")
     assert page.locator("#polynomial-apply").is_disabled() == spring
     page.click("#polynomial-cancel")
     page.select_option("[data-param=parameterization]", "1")
-    expect(page.locator("[data-param=symmetry], [data-read=interpolation], [data-write=extrapolation]")).to_have_count(0)
+    expect(page.locator(
+        "[data-param=symmetry], [data-read=interpolation], [data-write=extrapolation]")).to_have_count(0)
     expect(block.locator(".block-value")).to_contain_text("テーブル")
     switch_language(page, "en")
-    expect(page.locator("#edit-mechanical-table")).to_have_text("Edit lookup table")
+    expect(page.locator("#edit-mechanical-table")
+           ).to_have_text("Edit lookup table")
     page.click("#edit-mechanical-table")
     expect(page.locator("#mechanical-chart circle title")).to_have_count(9)
-    expect(page.locator("#mechanical-chart")).to_contain_text(f"[{input_unit}]")
-    expect(page.locator("#mechanical-preview h3")).to_contain_text(f"[{effort_unit}]")
+    expect(page.locator("#mechanical-chart")
+           ).to_contain_text(f"[{input_unit}]")
+    expect(page.locator("#mechanical-preview h3")
+           ).to_contain_text(f"[{effort_unit}]")
     page.click("#mechanical-cancel")
 
 
@@ -70,7 +79,8 @@ def test_asymmetric_polynomial_and_lookup_data_survive_mode_change(page, place, 
     page.fill("[data-param=coefficients]", "[1, 0, 3, 0, 0]")
     page.fill("[data-param=negativeCoefficients]", "[4, -1, 2, 0, 0]")
     page.fill("#polynomial-range", "2")
-    expect(page.locator("#polynomial-preview output")).to_have_text("1 rad → 4 N·m")
+    expect(page.locator("#polynomial-preview output")
+           ).to_have_text("1 rad → 4 N·m")
     x, y = probe(page, "polynomial", .25)
     assert x < 0 and y == pytest.approx(4 * x + x**2 + 2 * x**3, rel=2e-5)
     page.click("#polynomial-apply")
@@ -107,8 +117,10 @@ def test_asymmetric_polynomial_and_lookup_data_survive_mode_change(page, place, 
     saved = save_block(page, server, "nonlinear-curves")["parameters"]
     assert saved["symmetry"] == saved["parameterization"] == saved["interpolation"] == 1
     assert saved["extrapolation"] == 2
-    assert saved["coefficients"] == [1, 0, 3, 0, 0] and saved["negativeCoefficients"] == [4, -1, 2, 0, 0]
-    assert saved["inputTable"] == [-1, 1, 2] and saved["effortTable"] == [-1, 3, 9]
+    assert saved["coefficients"] == [1, 0, 3, 0,
+                                     0] and saved["negativeCoefficients"] == [4, -1, 2, 0, 0]
+    assert saved["inputTable"] == [-1, 1,
+                                   2] and saved["effortTable"] == [-1, 3, 9]
 
 
 def test_linear_table_needs_a_third_point_before_switching_to_smooth(page, place):
@@ -126,16 +138,19 @@ def test_linear_table_needs_a_third_point_before_switching_to_smooth(page, place
 
 def test_variable_ratio_transmission_controls(page, place, server):
     block = place("VariableRatioTransmission", 310, 240)
-    expect(page.locator("[data-param=efficiency], [data-param=powerThreshold]")).to_have_count(0)
+    expect(page.locator(
+        "[data-param=efficiency], [data-param=powerThreshold]")).to_have_count(0)
     expect(page.locator("[data-param=muB], [data-param=muF]")).to_have_count(2)
-    expect(page.locator("[data-write=losses], [data-write=reverse]")).to_have_count(0)
+    expect(page.locator(
+        "[data-write=losses], [data-write=reverse]")).to_have_count(0)
     for name in ("wB", "wF", "tauF", "twist", "lossPower", "reverse", "losses"):
         expect(page.locator(f"[data-read={name}]")).to_have_count(1)
     expect(page.locator("[data-initial=tau] + span")).to_have_text("N·m")
     expect(page.locator("#inspector")).to_contain_text("−tau / kp")
     page.select_option("[data-param=reverse]", "1")
     page.select_option("[data-param=losses]", "1")
-    expect(page.locator("[data-param=powerThreshold] + span")).to_have_text("W")
+    expect(page.locator(
+        "[data-param=powerThreshold] + span")).to_have_text("W")
     page.fill("[data-param=efficiency]", "0.92")
     page.press("[data-param=efficiency]", "Enter")
     page.fill("[data-param=ratio]", "-2")

@@ -59,13 +59,15 @@ def test_speed_recovers_when_damper_load_quadruples(tmp_path):
     rpm = result.variables["PMSM1_w"] * 30 / np.pi
     assert 590 < rpm[result.time > 0.065].min() < 598
     assert_allclose(rpm[-1], 600, atol=0.1)
-    assert_allclose(result.variables["PMSM1_Te"][-1], 0.08 * 20 * np.pi, atol=0.02)
+    assert_allclose(result.variables["PMSM1_Te"]
+                    [-1], 0.08 * 20 * np.pi, atol=0.02)
 
 
 def test_controller_compensates_measured_phase_voltage_error(tmp_path):
     data = json.loads(EXAMPLE.read_bytes())
     ProjectStore(tmp_path).create("", "motor", data)
-    controller = run_path(str(tmp_path / "motor/controller.py"))["Controller"]()
+    controller = run_path(
+        str(tmp_path / "motor/controller.py"))["Controller"]()
     spec = controller_spec(data)
     assert set(spec.reads) == {
         "Vac1_v", "Vac1_i", "Vac2_v", "Vac2_i", "Vac3_v", "Vac3_i",
@@ -78,5 +80,6 @@ def test_controller_compensates_measured_phase_voltage_error(tmp_path):
         inputs[f"Vac{n}_v"] = value
     _, *output = controller.step(0.0, **inputs)
     command = dict(zip(spec.writes, output, strict=True))
-    voltage = [command[f"Vac{n}_V"] * np.sin(command[f"Vac{n}_phase"]) for n in (1, 2, 3)]
+    voltage = [command[f"Vac{n}_V"] *
+               np.sin(command[f"Vac{n}_phase"]) for n in (1, 2, 3)]
     assert_allclose(voltage, -0.25 * error)

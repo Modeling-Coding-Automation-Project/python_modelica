@@ -20,9 +20,11 @@ def simulate(tmp_path, data):
         assert generated.frequency == direct.frequency
         assert generated.phasors.keys() == direct.phasors.keys() == direct.variables.keys()
         for key, value in direct.phasors.items():
-            assert_allclose(generated.phasors[key], value, atol=1e-10, err_msg=key)
+            assert_allclose(
+                generated.phasors[key], value, atol=1e-10, err_msg=key)
     for key, values in direct.variables.items():
-        assert_allclose(generated.variables[key], values, atol=1e-10, err_msg=key)
+        assert_allclose(
+            generated.variables[key], values, atol=1e-10, err_msg=key)
     return generated
 
 
@@ -59,7 +61,8 @@ def test_line_rms_and_load_connection(tmp_path, load):
     result = simulate(tmp_path, data)
     y = result.variables
     source = phases(y, "Vac3ph1_v")
-    assert_allclose(source, 400 * np.sqrt(2 / 3) * np.sin(angles(result.time)), atol=1e-10)
+    assert_allclose(source, 400 * np.sqrt(2 / 3) *
+                    np.sin(angles(result.time)), atol=1e-10)
     line = source - np.roll(source, -1, axis=0)
     assert_allclose(np.sqrt(np.mean(line[:, :-1] ** 2, axis=1)), 400)
     # The delta branch voltages are AB, BC and CA. Incoming currents
@@ -97,7 +100,9 @@ def test_wye_inductive_load_with_open_neutral(tmp_path):
     data["settings"].update(time_step=5e-5, end_time=0.02)
     result = simulate(tmp_path, data)
     theta = angles(result.time)
-    expected = 100 * np.sqrt(2 / 3) * (np.cos(theta[:, :1]) - np.cos(theta)) / (2 * np.pi * 50 * 0.01)
+    expected = 100 * \
+        np.sqrt(2 / 3) * (np.cos(theta[:, :1]) -
+                          np.cos(theta)) / (2 * np.pi * 50 * 0.01)
     currents = phases(result.variables, "YLoad1_i")
     assert_allclose(currents, expected, atol=1e-8)
     assert_allclose(currents.sum(axis=0), 0, atol=1e-10)
@@ -125,7 +130,8 @@ def test_series_rlc_step_from_charged_capacitor(tmp_path):
 
 def test_parallel_rlc_sums_resistor_inductor_and_capacitor_currents(tmp_path):
     data = circuit("Vac3ph1", "RLC1", "GroundedNeutral1", "GND1", wires=[
-        ("Vac3ph1.abc", "RLC1.abc"), ("RLC1.out", "GroundedNeutral1.abc"), ("Vac3ph1.n", "GND1.p"),
+        ("Vac3ph1.abc", "RLC1.abc"), ("RLC1.out",
+                                      "GroundedNeutral1.abc"), ("Vac3ph1.n", "GND1.p"),
     ])
     data["blocks"][0]["parameters"].update(V=100, f=50, phase=np.pi / 8)
     data["blocks"][1]["parameters"].update(mode=1, R=20, L=0.01, C=1e-4)
@@ -134,7 +140,7 @@ def test_parallel_rlc_sums_resistor_inductor_and_capacitor_currents(tmp_path):
     theta = angles(result.time)
     w = 2 * np.pi * 50
     expected = 100 * np.sqrt(2 / 3) * (np.sin(theta) / 20 + w * 1e-4 * np.cos(theta)
-                                        + (np.cos(theta[:, :1]) - np.cos(theta)) / (w * 0.01))
+                                       + (np.cos(theta[:, :1]) - np.cos(theta)) / (w * 0.01))
     assert_allclose(phases(result.variables, "RLC1_i"), expected, atol=1e-8)
 
 
@@ -144,7 +150,8 @@ def test_transmission_line_dc_limit_and_return_currents(tmp_path, model):
         ("V1.p", "TL1.p1"), ("V1.n", "TL1.n1"), ("TL1.n1", "GND1.p"),
         ("TL1.p2", "R1.p"), ("TL1.n2", "R1.n"),
     ])
-    data["blocks"][0]["parameters"].update(model=model, sections=1, length=2, R=2, L=0.001, C=5e-5, G=0.01)
+    data["blocks"][0]["parameters"].update(
+        model=model, sections=1, length=2, R=2, L=0.001, C=5e-5, G=0.01)
     data["blocks"][2]["parameters"]["R"] = 10
     data["settings"].update(time_step=2e-5, end_time=0.03)
     y = simulate(tmp_path, data).variables
@@ -180,7 +187,8 @@ def test_transient_line_logs_each_section_with_its_own_units(tmp_path):
             assert_allclose(y[key], current, atol=1e-10)
         key = f"TL3ph1_vLine{phase}_1"
         assert recorded[key] == "V"
-        assert_allclose(y[key], y["YLoad1_v" + phase] + 2.5 * current, atol=1e-10)
+        assert_allclose(y[key], y["YLoad1_v" + phase] +
+                        2.5 * current, atol=1e-10)
 
 
 @pytest.mark.parametrize("tap", [1, 2])
@@ -197,7 +205,8 @@ def test_three_phase_line_startup_with_floating_wye(tmp_path, tap):
     expected = steady - steady[:, :1] * np.exp(-15 * result.time / 0.05)
     current = phases(result.variables, "YLoad1_i")
     assert_allclose(current, expected, atol=0.002)
-    assert_allclose(phases(result.variables, "TL3ph1_i"), current / tap, atol=1e-10)
+    assert_allclose(phases(result.variables, "TL3ph1_i"),
+                    current / tap, atol=1e-10)
 
 
 def test_three_phase_pi_line_charging_without_external_ground(tmp_path):
@@ -217,7 +226,8 @@ def test_three_phase_pi_line_charging_without_external_ground(tmp_path):
 @pytest.mark.parametrize("load, q", [("YLoad1", -500), ("DeltaLoad1", 500)])
 def test_two_pi_sections_with_tap_and_rated_load(tmp_path, load, q):
     data = line_drive(load)
-    data["blocks"][0]["parameters"].update(V=400, f=50, phase=np.pi / 8, steadyState=1)
+    data["blocks"][0]["parameters"].update(
+        V=400, f=50, phase=np.pi / 8, steadyState=1)
     data["blocks"][1]["parameters"].update(
         model=0, sections=2, length=10, R=0.1, L=5e-4, C=5e-7, G=1e-4, tap=2)
     data["blocks"][2]["parameters"].update(mode=2, V=200, f=50, P=1000, Q=q)
@@ -256,8 +266,10 @@ def test_two_pi_sections_with_tap_and_rated_load(tmp_path, load, q):
     assert_allclose(phases(y, "TL3ph1_i"), (i * receiver / 2).imag, atol=1e-9)
     for j, phase in enumerate("abc"):
         assert_allclose(y[f"TL3ph1_v{phase}2"], receiver[j].imag, atol=1e-9)
-        assert_allclose(y[f"TL3ph1_i{phase}2"], -y[f"{load}_i{phase}"], atol=1e-9)
-    assert_allclose(phases(y, load + "_i"), (receiver * admittance).imag, atol=1e-9)
+        assert_allclose(y[f"TL3ph1_i{phase}2"], -
+                        y[f"{load}_i{phase}"], atol=1e-9)
+    assert_allclose(phases(y, load + "_i"),
+                    (receiver * admittance).imag, atol=1e-9)
 
 
 @pytest.mark.parametrize("other", [{"steadyState": 0}, {"f": 50}])
@@ -284,7 +296,8 @@ def test_controller_updates_three_phase_source_and_viewer_lists_phases(tmp_path)
     load_model(tmp_path, data)
     result = run(tmp_path / "project")
     assert_allclose(result.variables["Vac3ph1_V"], [110, 120, 130, 140])
-    expected = result.variables["Vac3ph1_V"] * np.sqrt(2 / 3) * np.sin(angles(result.time))
+    expected = result.variables["Vac3ph1_V"] * \
+        np.sqrt(2 / 3) * np.sin(angles(result.time))
     assert_allclose(phases(result.variables, "YLoad1_v"), expected, atol=1e-10)
     viewer = create_viewer_app(tmp_path, build=False).test_client()
     info = viewer.get("/api/results/data?path=project").json
@@ -307,7 +320,8 @@ def test_phasors_are_independent_of_waveform_sampling(tmp_path, end, grid):
     data = circuit("Vac3ph1", "YLoad1", wires=[("Vac3ph1.abc", "YLoad1.abc")])
     data["blocks"][0]["parameters"].update(V=400, f=50, phase=0, steadyState=1)
     data["blocks"][1]["parameters"].update(R=10, L=0, C=0)
-    data["settings"].update(solver="rk45", time_step=0.001, end_time=end, output_interval=0.1)
+    data["settings"].update(solver="rk45", time_step=0.001,
+                            end_time=end, output_interval=0.1)
     result = simulate(tmp_path, data)
     # Every observation coincides with a zero crossing of the phase A voltage.
     assert_allclose(result.time, grid)
@@ -318,7 +332,8 @@ def test_phasors_are_independent_of_waveform_sampling(tmp_path, end, grid):
 
 def test_phasor_controller_archive_and_viewer(tmp_path, capsys):
     data = circuit("Vac3ph1", "YLoad1", wires=[("Vac3ph1.abc", "YLoad1.abc")])
-    data["blocks"][0]["parameters"].update(V=400, f=50, phase=np.pi / 8, steadyState=1)
+    data["blocks"][0]["parameters"].update(
+        V=400, f=50, phase=np.pi / 8, steadyState=1)
     data["blocks"][1]["parameters"].update(mode=2, V=400, f=50, P=3000, Q=4000)
     data["blocks"][1]["controller"] = {"read": ["va", "ia"]}
     data["controller_code"] = """
@@ -329,13 +344,15 @@ def test_phasor_controller_archive_and_viewer(tmp_path, capsys):
     data["settings"].update(time_step=0.001, end_time=0.007)
     result = simulate(tmp_path, data)
     lines = capsys.readouterr().out.splitlines()
-    readings = [complex(line.removeprefix("power ")) for line in lines if line.startswith("power ")]
+    readings = [complex(line.removeprefix("power "))
+                for line in lines if line.startswith("power ")]
     assert_allclose(readings, np.full(len(result.time), 3000 + 4000j))
     with np.load(tmp_path / "project/result.npz", allow_pickle=False) as archive:
         assert_allclose(archive["time"], result.time)
         assert archive["frequency"].shape == () and archive["frequency"] == 50
         for key, value in result.phasors.items():
-            assert archive[key].shape == () and archive[key].dtype == np.complex128
+            assert archive[key].shape == (
+            ) and archive[key].dtype == np.complex128
             assert_allclose(archive[key], value)
 
     viewer = create_viewer_app(tmp_path, build=False).test_client()
@@ -345,25 +362,30 @@ def test_phasor_controller_archive_and_viewer(tmp_path, capsys):
     peak = 400 * np.sqrt(2 / 3)
     assert ph["YLoad1_va"] == pytest.approx(
         dict(amplitude=peak, phase=np.pi / 8, rms=400 / np.sqrt(3)))
-    assert ph["YLoad1_ia"]["phase"] == pytest.approx(np.pi / 8 - np.arctan2(4, 3))
+    assert ph["YLoad1_ia"]["phase"] == pytest.approx(
+        np.pi / 8 - np.arctan2(4, 3))
     assert ph["YLoad1_vCa"] == dict(amplitude=0, phase=0, rms=0)
     response = viewer.get("/api/results/series", query_string={
         "path": "project", "revision": info["revision"], "key": "YLoad1_va", "offset": 2, "count": 4,
     })
     assert response.status_code == 200
-    assert_allclose(np.frombuffer(response.data, dtype="<f8"), peak * np.sin(angles(result.time)[0, 2:6]))
+    assert_allclose(np.frombuffer(response.data, dtype="<f8"),
+                    peak * np.sin(angles(result.time)[0, 2:6]))
 
 
 @pytest.mark.parametrize("key, invalid", [
-    ("frequency", 0), ("frequency", -50), ("frequency", np.inf), ("frequency", [50]),
-    ("Vac3ph1_va", 12.0), ("Vac3ph1_va", [12 + 0j]), ("YLoad1_ia", complex(1, np.nan)),
+    ("frequency", 0), ("frequency", -
+                       50), ("frequency", np.inf), ("frequency", [50]),
+    ("Vac3ph1_va", 12.0), ("Vac3ph1_va", [
+        12 + 0j]), ("YLoad1_ia", complex(1, np.nan)),
 ])
 def test_viewer_rejects_invalid_phasor_archive(tmp_path, key, invalid):
     data = circuit("Vac3ph1", "YLoad1", wires=[("Vac3ph1.abc", "YLoad1.abc")])
     data["blocks"][0]["parameters"]["steadyState"] = 1
     load_model(tmp_path, data)
     result = run(tmp_path / "project")
-    fields = dict(time=result.time, frequency=result.frequency, **result.phasors)
+    fields = dict(time=result.time,
+                  frequency=result.frequency, **result.phasors)
     fields[key] = invalid
     np.savez(tmp_path / "project/result.npz", **fields)
     viewer = create_viewer_app(tmp_path, build=False).test_client()
@@ -373,18 +395,21 @@ def test_viewer_rejects_invalid_phasor_archive(tmp_path, key, invalid):
 
 def test_phasor_three_phase_rlc_with_grounded_return(tmp_path):
     data = circuit("Vac3ph1", "RLC1", "GroundedNeutral1", "GND1", wires=[
-        ("Vac3ph1.abc", "RLC1.abc"), ("RLC1.out", "GroundedNeutral1.abc"), ("Vac3ph1.n", "GND1.p"),
+        ("Vac3ph1.abc", "RLC1.abc"), ("RLC1.out",
+                                      "GroundedNeutral1.abc"), ("Vac3ph1.n", "GND1.p"),
     ])
-    data["blocks"][0]["parameters"].update(V=400, f=50, phase=np.pi/8, steadyState=1)
+    data["blocks"][0]["parameters"].update(
+        V=400, f=50, phase=np.pi / 8, steadyState=1)
     data["blocks"][1]["parameters"].update(R=10, L=0.02, C=1e-4)
     data["settings"].update(end_time=0.02, time_step=0.0002)
     result = simulate(tmp_path, data)
     jw = 2j * np.pi * 50
     v = 400 * np.sqrt(2 / 3) * np.exp(1j * angles(result.time))
-    i = v / (10 + jw*0.02 + 1/(jw*1e-4))
+    i = v / (10 + jw * 0.02 + 1 / (jw * 1e-4))
     assert_allclose(phases(result.phasors, "RLC1_iL"), i[:, 0])
-    assert_allclose(phases(result.phasors, "RLC1_vC"), i[:, 0] / (jw*1e-4))
+    assert_allclose(phases(result.phasors, "RLC1_vC"), i[:, 0] / (jw * 1e-4))
     assert result.phasors["GND1_i"] == 0j
     assert_allclose(phases(result.variables, "RLC1_i"), i.imag, atol=1e-10)
-    assert_allclose(phases(result.variables, "RLC1_vC"), (i / (jw*1e-4)).imag, atol=1e-10)
+    assert_allclose(phases(result.variables, "RLC1_vC"),
+                    (i / (jw * 1e-4)).imag, atol=1e-10)
     assert_allclose(result.variables["GND1_i"], 0)

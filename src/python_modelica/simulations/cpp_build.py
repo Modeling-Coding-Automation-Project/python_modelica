@@ -32,7 +32,8 @@ _REQUIRED_FILES = (
     Path("python_numpy_to_cpp/python_numpy/python_numpy_singular_value_decomposition.hpp"),
     NUMPY_DEPLOY,
 )
-_TOOLCHAIN = _SIMULATIONS.parents[2] / "llvm-mingw" if EMBEDDED and os.name == "nt" else None
+_TOOLCHAIN = _SIMULATIONS.parents[2] / \
+    "llvm-mingw" if EMBEDDED and os.name == "nt" else None
 # The portable application uses its own Clang and LLD. Link libc++ and
 # libunwind statically so loading a cached .pyd never needs the tools on PATH.
 _WINDOWS_FLAGS = (
@@ -43,7 +44,8 @@ _WINDOWS_FLAGS = (
 )
 _INCLUDES = (
     _SIMULATIONS,
-    *dict.fromkeys(EXTERNAL_LIBRARIES / file.parent for file in _REQUIRED_FILES if file.suffix == ".hpp"),
+    *dict.fromkeys(EXTERNAL_LIBRARIES /
+                   file.parent for file in _REQUIRED_FILES if file.suffix == ".hpp"),
 )
 
 
@@ -60,8 +62,10 @@ def library_warning() -> str | None:
 def _cmake(sources: dict[str, str]) -> str:
     # Name each translation unit explicitly. Old generated files and user files
     # left in the project must not become part of a different model.
-    units = "\n".join(f'    "{name}"' for name in sorted(sources) if name.endswith(".cpp"))
-    includes = "\n".join(f"    [=[{directory.as_posix()}]=]" for directory in _INCLUDES)
+    units = "\n".join(f'    "{name}"' for name in sorted(
+        sources) if name.endswith(".cpp"))
+    includes = "\n".join(
+        f"    [=[{directory.as_posix()}]=]" for directory in _INCLUDES)
     return f"""cmake_minimum_required(VERSION 3.18)
 project(modelica LANGUAGES CXX)
 find_package(Python REQUIRED COMPONENTS Interpreter Development.Module)
@@ -99,7 +103,8 @@ def _module_name(sources: dict[str, str], pybind11) -> str:
         version = _TOOLCHAIN / "version.txt"
         if not version.is_file():
             raise ValueError(tr("server.cppMissing", dependency=version))
-        flags = {"llvm-mingw": version.read_text(encoding="ascii"), "options": _WINDOWS_FLAGS}
+        flags = {
+            "llvm-mingw": version.read_text(encoding="ascii"), "options": _WINDOWS_FLAGS}
     else:
         flags = {key: os.environ.get(key) for key in (
             "CXX", "CXXFLAGS", "LDFLAGS", "CL", "_CL_", "CMAKE_GENERATOR",
@@ -111,7 +116,8 @@ def _module_name(sources: dict[str, str], pybind11) -> str:
     for directory in (*_INCLUDES, Path(pybind11.get_include())):
         for path in sorted(directory.rglob("*")):
             if path.suffix in (".h", ".hpp", ".inl", ".tpp"):
-                digest.update(path.relative_to(directory).as_posix().encode() + b"\0")
+                digest.update(path.relative_to(
+                    directory).as_posix().encode() + b"\0")
                 digest.update(sha256(path.read_bytes()).digest())
     return "_pm_" + digest.hexdigest()[:32]
 
@@ -131,17 +137,22 @@ def _write_sources(directory: Path, sources: dict[str, str]) -> None:
 
 
 def _commands(sources: dict[str, str], name: str, target: Path, pybind11):
-    lib = Path(sys.base_prefix) / "libs" / f"python{sys.version_info.major}{sys.version_info.minor}.lib"
+    lib = Path(sys.base_prefix) / "libs" / \
+        f"python{sys.version_info.major}{sys.version_info.minor}.lib"
     if _TOOLCHAIN is not None:
         compiler = _TOOLCHAIN / "bin/clang++.exe"
         for dependency in (compiler, _TOOLCHAIN / "bin/ld.lld.exe", lib):
             if not dependency.is_file():
-                raise ValueError(tr("server.cppMissing", dependency=dependency))
-        includes = ("gen_code", *_INCLUDES, pybind11.get_include(), sysconfig.get_path("include"))
-        units = [f"gen_code/{file}" for file in sorted(sources) if file.endswith(".cpp")]
+                raise ValueError(
+                    tr("server.cppMissing", dependency=dependency))
+        includes = ("gen_code", *_INCLUDES, pybind11.get_include(),
+                    sysconfig.get_path("include"))
+        units = [
+            f"gen_code/{file}" for file in sorted(sources) if file.endswith(".cpp")]
         return ([
             compiler, *_WINDOWS_FLAGS, f"-DPM_MODULE_NAME={name}",
-            *(f"-I{directory}" for directory in includes), *units, lib, "-o", f"build/{target.name}",
+            *(f"-I{directory}" for directory in includes), *
+            units, lib, "-o", f"build/{target.name}",
         ],)
 
     cmake = shutil.which("cmake")
@@ -171,7 +182,8 @@ def _compile(sources: dict[str, str], name: str, target: Path, pybind11) -> None
                                     stderr=subprocess.STDOUT, encoding="utf-8", errors="replace",
                                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0)
             if result.returncode:
-                raise ValueError(tr("server.cppBuildFailed", error=result.stdout.strip()))
+                raise ValueError(tr("server.cppBuildFailed",
+                                 error=result.stdout.strip()))
         with TemporaryDirectory(dir=target.parent) as pending:
             binary = Path(pending) / target.name
             shutil.copyfile(stage / "build" / target.name, binary)
@@ -195,7 +207,8 @@ def build_module(project: Path, sources: dict[str, str]) -> ModuleType:
     try:
         import pybind11
     except ImportError as error:
-        raise ValueError(tr("server.cppMissing", dependency="pybind11")) from error
+        raise ValueError(
+            tr("server.cppMissing", dependency="pybind11")) from error
     for directory in _INCLUDES:
         if not directory.is_dir():
             raise ValueError(tr("server.cppMissing", dependency=directory))
@@ -208,7 +221,8 @@ def build_module(project: Path, sources: dict[str, str]) -> ModuleType:
     sources = {**sources, "CMakeLists.txt": _cmake(sources)}
     _write_sources(project / "gen_code", sources)
     name = _module_name(sources, pybind11)
-    target = project / "build" / (name + sysconfig.get_config_var("EXT_SUFFIX"))
+    target = project / "build" / \
+        (name + sysconfig.get_config_var("EXT_SUFFIX"))
     if target.resolve() != target or (target.exists() and not target.is_file()):
         raise ValueError(tr("server.targetNotFile", name=target.name))
     if not target.is_file():

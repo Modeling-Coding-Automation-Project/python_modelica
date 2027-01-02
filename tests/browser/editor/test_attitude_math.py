@@ -24,11 +24,12 @@ def test_attitude_modes_match_absolute_and_world_axis_rotations(page):
     cr, cp, cy = np.cos([r, p, y])
     sr, sp, sy = np.sin([r, p, y])
     euler = np.array([
-        [cy*cp, sy*cp, -sp],
-        [cy*sp*sr - sy*cr, sy*sp*sr + cy*cr, cp*sr],
-        [cy*sp*cr + sy*sr, sy*sp*cr - cy*sr, cp*cr],
+        [cy * cp, sy * cp, -sp],
+        [cy * sp * sr - sy * cr, sy * sp * sr + cy * cr, cp * sr],
+        [cy * sp * cr + sy * sr, sy * sp * cr - cy * sr, cp * cr],
     ]).T
-    axis = Rotation.from_rotvec(np.deg2rad(-75) * np.array([2, -3, 6]) / 7).as_matrix()
+    axis = Rotation.from_rotvec(
+        np.deg2rad(-75) * np.array([2, -3, 6]) / 7).as_matrix()
     quaternion = Rotation.from_quat([.8, .6, 0, 0]).as_matrix()
     current = Rotation.from_euler("Y", 90, degrees=True).as_matrix()
     for values, delta in zip(result, [euler, axis, quaternion], strict=True):

@@ -12,10 +12,11 @@ from tests.support.circuits import circuit
 
 def test_select_and_scrub_flexible_beam(page, server):
     data = circuit("Fixed1", "FlexibleBeam1", "WorldForce1", wires=[
-        ("Fixed1.frame_b", "FlexibleBeam1.frame_a"), ("FlexibleBeam1.frame_b", "WorldForce1.frame_b"),
+        ("Fixed1.frame_b", "FlexibleBeam1.frame_a"), ("FlexibleBeam1.frame_b",
+                                                      "WorldForce1.frame_b"),
     ])
     data["settings"].update(end_time=.08, gravity=0)
-    data["camera"] = dict(target=[0, 0, .5], distance=2, yaw=pi/2, pitch=0)
+    data["camera"] = dict(target=[0, 0, .5], distance=2, yaw=pi / 2, pitch=0)
     data["blocks"][2]["parameters"]["fx"] = 8
     ProjectStore(server[0]).create("", "beam-view", data)
     runner.run(server[0] / "beam-view")
@@ -46,9 +47,10 @@ def test_select_and_scrub_flexible_beam(page, server):
 
 
 def test_rectangular_section_follows_the_local_twist(page, server):
-    data = circuit("Fixed1", "FlexibleBeam1", wires=[("Fixed1.frame_b", "FlexibleBeam1.frame_a")])
+    data = circuit("Fixed1", "FlexibleBeam1", wires=[
+                   ("Fixed1.frame_b", "FlexibleBeam1.frame_a")])
     data["blocks"][1]["parameters"].update(
-        elements=2, displayWidth=.2, displayThickness=.04, initialRotations=[[0, 0, pi/2], [0, 0, -pi/2]])
+        elements=2, displayWidth=.2, displayThickness=.04, initialRotations=[[0, 0, pi / 2], [0, 0, -pi / 2]])
     ProjectStore(server[0]).create("", "plate-view", data)
     page.goto(server[3] + "?path=plate-view")
     result = page.evaluate("""async () => {

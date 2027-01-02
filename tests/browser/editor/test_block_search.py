@@ -31,7 +31,8 @@ def test_find_by_name_or_parameter_and_follow_edits(page):
     expect(rows).to_have_attribute("data-block-id", "R1")
     rows.click()
     expect(page.locator("#block-name")).to_have_value("R1")
-    expect(page.locator("#canvas .block:has(.body.selected) .block-name")).to_have_text("R1")
+    expect(page.locator("#canvas .block:has(.body.selected) .block-name")
+           ).to_have_text("R1")
     page.wait_for_function("""() => {
         const rect = document.querySelector('#canvas').getBoundingClientRect()
         const block = document.querySelector('#canvas [data-id="R1"]').getScreenCTM()
@@ -58,7 +59,8 @@ def test_find_secondary_parameter_in_inspector_units(page):
     page.click("#menu [data-action=find]")
     # Phase is stored in radians but entered in degrees.
     page.fill("#block-query", "-30")
-    expect(page.locator("#block-results [data-block-id]")).to_contain_text("Vac1")
+    expect(page.locator(
+        "#block-results [data-block-id]")).to_contain_text("Vac1")
 
 
 def test_select_result_while_committing_an_inspector_edit(page):
@@ -74,7 +76,8 @@ def test_select_result_while_committing_an_inspector_edit(page):
     name.fill("Load")
     page.click('#block-results [data-block-id="C1"]')
     expect(name).to_have_value("C1")
-    expect(page.locator('#block-results [data-block-id="R1"]')).to_contain_text("Load")
+    expect(page.locator(
+        '#block-results [data-block-id="R1"]')).to_contain_text("Load")
 
 
 def test_sort_search_results_by_type_without_reordering_diagram(page):
@@ -82,14 +85,17 @@ def test_sort_search_results_by_type_without_reordering_diagram(page):
     choose_example(page, "heatsink")
     page.keyboard.press("f")
     rows = page.locator("#block-results [data-block-id]")
-    original = ["V1", "Rheat1", "GND1", "Rth1", "Mass1", "Rth2", "Tsrc1", "Tref1"]
+    original = ["V1", "Rheat1", "GND1", "Rth1",
+                "Mass1", "Rth2", "Tsrc1", "Tref1"]
     expect(rows).to_have_count(len(original))
     expect(rows).to_contain_text(original)
     # The two thermal resistances stay together in both directions.
     page.click("#block-sort")
-    expect(rows).to_contain_text(["V1", "GND1", "Rheat1", "Tsrc1", "Mass1", "Tref1", "Rth1", "Rth2"])
+    expect(rows).to_contain_text(
+        ["V1", "GND1", "Rheat1", "Tsrc1", "Mass1", "Tref1", "Rth1", "Rth2"])
     page.click("#block-sort")
-    expect(rows).to_contain_text(["Rth1", "Rth2", "Tref1", "Mass1", "Tsrc1", "Rheat1", "GND1", "V1"])
+    expect(rows).to_contain_text(
+        ["Rth1", "Rth2", "Tref1", "Mass1", "Tsrc1", "Rheat1", "GND1", "V1"])
     page.fill("#block-query", "r")
     expect(rows).to_have_count(5)
     expect(rows).to_contain_text(["Rth1", "Rth2", "Tref1", "Tsrc1", "Rheat1"])

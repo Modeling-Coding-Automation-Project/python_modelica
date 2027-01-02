@@ -31,7 +31,8 @@ def check_ideal(x, name, **shafts):
 ])
 def test_output_inertia_reflected_to_input(tmp_path, name, base, follower, case, settings, ratio):
     data = circuit(name, "Torque1", "J1", "J2", "RRef1", wires=[
-        (name + "." + base, "J1.p"), ("J1.n", "Torque1.p"), ("Torque1.n", "RRef1.p"),
+        (name + "." + base, "J1.p"), ("J1.n",
+                                      "Torque1.p"), ("Torque1.n", "RRef1.p"),
         (name + "." + follower, "J2.p"),
     ])
     gear, source, _, load, _ = data["blocks"]
@@ -43,9 +44,11 @@ def test_output_inertia_reflected_to_input(tmp_path, name, base, follower, case,
     # The input inertia is 1 kg·m² and the output rotates at 1/ratio.
     acceleration = 2 / (1 + 3 / ratio**2)
     assert_allclose(x[name + "_phi" + base], .5 * acceleration * t**2)
-    assert_allclose(x[name + "_phi" + follower], .5 * acceleration * t**2 / ratio)
+    assert_allclose(x[name + "_phi" + follower], .5 *
+                    acceleration * t**2 / ratio)
     input_torque, output_torque = 2 - acceleration, -3 * acceleration / ratio
-    ports = {base: (acceleration * t, input_torque), follower: (acceleration * t / ratio, output_torque)}
+    ports = {base: (acceleration * t, input_torque),
+             follower: (acceleration * t / ratio, output_torque)}
     if case:
         # The unconnected ring or circular spline is fixed and takes the net torque.
         ports[case] = (0, -input_torque - output_torque)
@@ -55,7 +58,8 @@ def test_output_inertia_reflected_to_input(tmp_path, name, base, follower, case,
 @pytest.mark.parametrize("name,case", [("Cycloidal1", "R"), ("Harmonic1", "C")])
 def test_reducer_motion_relative_to_rotating_case(tmp_path, name, case):
     data = circuit(name, "Omega1", "Omega2", "RDamp1", "RRef1", wires=[
-        (name + ".B", "Omega1.p"), (name + "." + case, "Omega2.p"), (name + ".F", "RDamp1.p"),
+        (name + ".B", "Omega1.p"), (name + "." +
+                                    case, "Omega2.p"), (name + ".F", "RDamp1.p"),
         ("Omega1.n", "RRef1.p"), ("Omega2.n", "RRef1.p"), ("RDamp1.n", "RRef1.p"),
     ])
     gear, base, housing, _, _ = data["blocks"]
@@ -75,7 +79,8 @@ def test_reducer_motion_relative_to_rotating_case(tmp_path, name, case):
 ])
 def test_two_moving_inputs_drive_loaded_carrier(tmp_path, name, settings, leverage):
     data = circuit(name, "Omega1", "Omega2", "RDamp1", "RRef1", wires=[
-        (name + ".S", "Omega1.p"), (name + ".R", "Omega2.p"), (name + ".C", "RDamp1.p"),
+        (name + ".S", "Omega1.p"), (name + ".R",
+                                    "Omega2.p"), (name + ".C", "RDamp1.p"),
         ("Omega1.n", "RRef1.p"), ("Omega2.n", "RRef1.p"), ("RDamp1.n", "RRef1.p"),
     ])
     gear, sun, ring, _, _ = data["blocks"]
@@ -87,14 +92,16 @@ def test_two_moving_inputs_drive_loaded_carrier(tmp_path, name, settings, levera
     carrier = (11 + leverage * 3) / (1 + leverage)
     torque = carrier / (1 + leverage)
     assert_allclose(x[name + "_phiC"], carrier * t)
-    check_ideal(x, name, S=(11, torque), R=(3, leverage * torque), C=(carrier, -carrier))
+    check_ideal(x, name, S=(11, torque), R=(
+        3, leverage * torque), C=(carrier, -carrier))
 
 
 def test_ravigneaux_suns_rotate_in_opposite_directions_relative_to_carrier(tmp_path):
     data = circuit("Ravigneaux1", "Omega1", "Omega2", "RDamp1", "RDamp2", "RRef1", wires=[
         ("Ravigneaux1.C", "Omega1.p"), ("Ravigneaux1.R", "Omega2.p"),
         ("Ravigneaux1.SL", "RDamp1.p"), ("Ravigneaux1.SS", "RDamp2.p"),
-        *[(part + ".n", "RRef1.p") for part in ("Omega1", "Omega2", "RDamp1", "RDamp2")],
+        *[(part + ".n", "RRef1.p")
+          for part in ("Omega1", "Omega2", "RDamp1", "RDamp2")],
     ])
     _, carrier, ring, _, small_load, _ = data["blocks"]
     carrier["parameters"]["w0"] = 8
@@ -105,7 +112,8 @@ def test_ravigneaux_suns_rotate_in_opposite_directions_relative_to_carrier(tmp_p
     # Ring speed relative to C is −10, so the two suns have relative speeds +20, −30.
     assert_allclose(x["Ravigneaux1_phiSL"], 28 * t)
     assert_allclose(x["Ravigneaux1_phiSS"], -22 * t)
-    check_ideal(x, "Ravigneaux1", C=(8, 172), R=(-2, -188), SL=(28, -28), SS=(-22, 44))
+    check_ideal(x, "Ravigneaux1", C=(8, 172),
+                R=(-2, -188), SL=(28, -28), SS=(-22, 44))
 
 
 @pytest.mark.parametrize("name,reverse", [("Diff1", 0), ("Diff1", 1), ("LSD1", 0)])
@@ -124,12 +132,14 @@ def test_differential_splits_torque_equally_between_unequal_wheels(tmp_path, nam
     t, x = simulate(tmp_path, data)
     # With the clutch unloaded a 4:1 final drive splits 12 N·m equally.
     torque = -6 if reverse else 6
-    check_ideal(x, name, D=(16*t, 3), S1=(torque*t, -torque), S2=(torque*t/3, -torque))
+    check_ideal(x, name, D=(16 * t, 3), S1=(torque * t, -torque),
+                S2=(torque * t / 3, -torque))
 
 
 def test_two_simple_stages_and_a_fixed_ring_planetary_stage(tmp_path):
     data = circuit("Gear1", "Gear2", "Planetary1", "Omega1", "RDamp1", "RRef1", wires=[
-        ("Omega1.p", "Gear1.B"), ("Gear1.F", "Gear2.B"), ("Gear2.F", "Planetary1.S"),
+        ("Omega1.p", "Gear1.B"), ("Gear1.F",
+                                  "Gear2.B"), ("Gear2.F", "Planetary1.S"),
         ("Planetary1.C", "RDamp1.p"), ("Planetary1.R", "RRef1.p"),
         ("Omega1.n", "RRef1.p"), ("RDamp1.n", "RRef1.p"),
     ])
@@ -164,15 +174,16 @@ def test_backdriven_gear_preserves_independent_output_initial_state(tmp_path):
     data["settings"]["end_time"] = .1
     t, x = simulate(tmp_path, data)
     # The connected inertia supplies the initial state, including in reverse drive.
-    assert_allclose(x["Gear1_phiF"], 1.2 - 3*t)
-    assert_allclose(x["Gear1_phiB"], -2.4 + 6*t)
+    assert_allclose(x["Gear1_phiF"], 1.2 - 3 * t)
+    assert_allclose(x["Gear1_phiB"], -2.4 + 6 * t)
     check_ideal(x, "Gear1", B=(6, 0), F=(-3, 0))
 
 
 @pytest.mark.parametrize("planet_ratio,spin", [(1, -4), (2, -6)])
 def test_internal_shaft_and_pinion_inertias_store_input_work(tmp_path, planet_ratio, spin):
     data = circuit("DoublePinion1", "Torque1", "RRef1", wires=[
-        ("DoublePinion1.S", "Torque1.p"), ("DoublePinion1.C", "RRef1.p"), ("Torque1.n", "RRef1.p"),
+        ("DoublePinion1.S", "Torque1.p"), ("DoublePinion1.C",
+                                           "RRef1.p"), ("Torque1.n", "RRef1.p"),
     ])
     gear, source, _ = data["blocks"]
     gear["parameters"].update(planetRatio=planet_ratio, JS=1, JR=4, JPlanet=.5)
@@ -183,7 +194,7 @@ def test_internal_shaft_and_pinion_inertias_store_input_work(tmp_path, planet_ra
     # Changing the relative pinion diameters changes the reflected inertia only.
     equivalent = 1 + 4 / 2**2 + .5 * spin**2
     sun, ring = x["DoublePinion1_wS"], x["DoublePinion1_wR"]
-    assert_allclose(sun, 10*t / equivalent)
+    assert_allclose(sun, 10 * t / equivalent)
     assert_allclose(ring, sun / 2)
     assert_allclose(x["DoublePinion1_tauR"], 0)
     assert_allclose(x["DoublePinion1_tauS"], 10)

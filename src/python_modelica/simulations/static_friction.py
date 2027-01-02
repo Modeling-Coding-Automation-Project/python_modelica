@@ -11,7 +11,8 @@ def _point_motion(pose, point):
     """Velocity Jacobian and acceleration at zero generalized acceleration."""
     arm = point - pose.position
     skew = _skew(arm)
-    bias = pose.acceleration - skew @ pose.alpha - _skew(pose.omega) @ (skew @ pose.omega)
+    bias = pose.acceleration - skew @ pose.alpha - \
+        _skew(pose.omega) @ (skew @ pose.omega)
     return pose.linear - skew @ pose.angular, bias
 
 
@@ -122,7 +123,8 @@ class NativeFriction(_FrictionOutput):
     def __init__(self, system, output, on_pair):
         super().__init__(output, on_pair)
         self.contacts = system.contacts
-        self.native = system.cpp.Sticking(system.n, system.friction_step, output is not None)
+        self.native = system.cpp.Sticking(
+            system.n, system.friction_step, output is not None)
 
     @property
     def active(self):
@@ -130,8 +132,10 @@ class NativeFriction(_FrictionOutput):
 
     def add(self, contact, pair, a, b, point, normal, fn, slip):
         # Python-only surfaces participate in the same solve as native solids.
-        i = next(i for i, block in enumerate(self.contacts) if block is contact)
-        j = next(j for j, (first, second, _) in enumerate(contact.pairs) if first is pair[0] and second is pair[1])
+        i = next(i for i, block in enumerate(
+            self.contacts) if block is contact)
+        j = next(j for j, (first, second, _) in enumerate(
+            contact.pairs) if first is pair[0] and second is pair[1])
         ja, ba = _point_motion(a, point)
         jb, bb = _point_motion(b, point)
         self.native.add_surface(i, j, pair[2], point, normal, contact.parameters.get("mu_static", .5) * fn,
@@ -141,12 +145,14 @@ class NativeFriction(_FrictionOutput):
         contact = self.contacts[i]
         a, b, sign = contact.pairs[j]
         shapes = (a, b) if sign > 0 else (b, a)
-        self.on_pair(contact.name, np.asarray(point), np.asarray(world), *shapes)
+        self.on_pair(contact.name, np.asarray(
+            point), np.asarray(world), *shapes)
 
     def solve(self, matrix, rhs, solver):
         response = solver(matrix, self.native.loads(rhs))
         solution, totals = self.native.resolve(response, self.output is not None,
                                                self._report if self.on_pair is not None else None)
         if self.output is not None:
-            self._totals({self.contacts[i].name: total for i, total in totals.items()})
+            self._totals(
+                {self.contacts[i].name: total for i, total in totals.items()})
         return solution

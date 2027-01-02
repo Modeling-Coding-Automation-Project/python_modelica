@@ -14,7 +14,8 @@ from ..validation import check_number
 from . import thermal_liquid_properties
 
 
-_WATER = dict(density=998.21, bulk_modulus=2.1791e9, kinematic_viscosity=1.0034e-6)
+_WATER = dict(density=998.21, bulk_modulus=2.1791e9,
+              kinematic_viscosity=1.0034e-6)
 _COMMON = dict(bulk_model="constant", bulk_gain=6, atmospheric_pressure=101325,
                minimum_pressure=1, pressure_check="error", air_fraction=.005,
                polytropic_index=1, air_density=1.225, dissolution=False, critical_pressure=3e6)
@@ -31,7 +32,8 @@ def _options():
             info["id"] = "WaterTemperature"
         defaults = dict(_COMMON, temperature=293.15)
         if "defaultFraction" in info:
-            defaults.update(concentration=info["defaultFraction"], basis="mass")
+            defaults.update(
+                concentration=info["defaultFraction"], basis="mass")
         yield dict(info, temperature=True, defaults=defaults)
     yield dict(id="Custom", source="", temperature=False, defaults=_COMMON | _WATER)
 
@@ -56,13 +58,13 @@ def _reference(name, values):
             raise ValueError(tr("server.thermalLiquidTemperature", fluid=name, temperature=t,
                                 low=low, high=high))
         p = values["atmospheric_pressure"]
-        k = 8.4e9 * math.exp(-.0058*t)
-        factor = 1 - math.log1p(11.9*p/k)/11.9
+        k = 8.4e9 * math.exp(-.0058 * t)
+        factor = 1 - math.log1p(11.9 * p / k) / 11.9
         if factor <= 0:
             raise ValueError(tr("server.isothermalLiquidSettings"))
-        rho = 870 / ((1 + .00077*(t - 273.15)) * factor)
-        bulk = (k + 11.9*p) * factor  # rho / (d rho / dp)
-        nu = (10**(10**(9.32 - 3.65*math.log10(t))) - .7) * 1e-6
+        rho = 870 / ((1 + .00077 * (t - 273.15)) * factor)
+        bulk = (k + 11.9 * p) * factor  # rho / (d rho / dp)
+        nu = (10**(10**(9.32 - 3.65 * math.log10(t))) - .7) * 1e-6
         return rho, bulk, nu, low, high
     fluid = thermal_liquid_properties.get_fluid(
         "Water" if name == "WaterTemperature" else name,
@@ -83,10 +85,12 @@ def get_fluid(config):
     values = defaults | config
     for key, default in defaults.items():
         if type(default) in (int, float):
-            check_number(values[key], tr("server.isothermalLiquidFraction") if key == "concentration" else key)
+            check_number(values[key], tr(
+                "server.isothermalLiquidFraction") if key == "concentration" else key)
             values[key] = float(values[key])
             if key not in ("air_fraction", "concentration") and values[key] <= 0:
-                raise ValueError(tr("server.isothermalLiquidPositive", key=key))
+                raise ValueError(
+                    tr("server.isothermalLiquidPositive", key=key))
     if (values["bulk_model"] not in ("constant", "linear")
             or values["pressure_check"] not in ("error", "warning", "none")
             or type(values["dissolution"]) is not bool):
@@ -96,10 +100,10 @@ def get_fluid(config):
     if not 0 <= fraction <= 1 or (values["dissolution"] and (fraction == 1 or values["critical_pressure"] <= p0)):
         raise ValueError(tr("server.isothermalLiquidAir"))
     rho, bulk, nu, low, high = _reference(name, values)
-    if not all(math.isfinite(x) and x > 0 for x in (rho, bulk, nu, rho*nu)):
+    if not all(math.isfinite(x) and x > 0 for x in (rho, bulk, nu, rho * nu)):
         raise ValueError(invalid)
     gain = values["bulk_gain"] if values["bulk_model"] == "linear" else 0
-    if p_min > p0 or bulk + gain*(p_min - p0) <= 0:
+    if p_min > p0 or bulk + gain * (p_min - p0) <= 0:
         raise ValueError(tr("server.isothermalLiquidMinimum"))
     return IsothermalLiquid(rho, bulk, nu, low, high, p0, p_min, values["pressure_check"], gain,
                             fraction, values["polytropic_index"], values["air_density"],
@@ -127,12 +131,14 @@ class IsothermalLiquid:
         # range. Only check actual pressures, not each trial evaluation.
         if self.pressure_check == "none":
             return
-        low = gauge_pressure if np.isscalar(gauge_pressure) else np.min(gauge_pressure)
+        low = gauge_pressure if np.isscalar(
+            gauge_pressure) else np.min(gauge_pressure)
         if low < self.minimum_pressure - self.atmospheric_pressure:
             if self.pressure_check == "error":
                 raise ValueError(tr("server.isothermalLiquidPressure", pressure=self.atmospheric_pressure + low,
                                     low=self.minimum_pressure))
-            message = tr("server.isothermalLiquidWarning", low=self.minimum_pressure)
+            message = tr("server.isothermalLiquidWarning",
+                         low=self.minimum_pressure)
             warnings.warn(message, RuntimeWarning, stacklevel=2)
             return message
 
@@ -150,29 +156,30 @@ class IsothermalLiquid:
         dp = p - p0
         k0, gain = self.reference_bulk_modulus, self.bulk_gain
         # Integrate d(log rho_L)/dp = 1 / (k0 + gain * dp).
-        log_ratio = lib.log1p(gain*dp/k0)/gain if gain else dp/k0
-        liquid_bulk = k0 + gain*dp
+        log_ratio = lib.log1p(gain * dp / k0) / gain if gain else dp / k0
+        liquid_bulk = k0 + gain * dp
         a = self.air_fraction
         if not a:
             return self.reference_density * lib.exp(log_ratio), liquid_bulk
 
         # Start with one cubic metre of mixture at p0. Dissolved air
         # contributes mass but no separate gas volume.
-        liquid = (1-a) * lib.exp(-log_ratio)
-        air = a * (p0/p)**(1/self.polytropic_index)
+        liquid = (1 - a) * lib.exp(-log_ratio)
+        air = a * (p0 / p)**(1 / self.polytropic_index)
         theta, slope = 1, 0
         if self.critical_pressure is not None:
             # Smoothly decrease the free gas fraction from 1 to 0, with
             # zero derivative at both endpoints.
             span = self.critical_pressure - p0
-            s = lower(1, upper(0, dp/span))
-            theta = (1-s)**2 * (1+2*s)
-            slope = -6*s*(1-s)/span
-        volume = liquid + air*theta
-        mass = (1-a)*self.reference_density + a*self.air_density
+            s = lower(1, upper(0, dp / span))
+            theta = (1 - s)**2 * (1 + 2 * s)
+            slope = -6 * s * (1 - s) / span
+        volume = liquid + air * theta
+        mass = (1 - a) * self.reference_density + a * self.air_density
         # Effective modulus = -V / (dV/dp), including gas dissolution.
-        compliance = liquid/liquid_bulk + air*(theta/(self.polytropic_index*p) - slope)
-        return mass/volume, volume/compliance
+        compliance = liquid / liquid_bulk + air * \
+            (theta / (self.polytropic_index * p) - slope)
+        return mass / volume, volume / compliance
 
     def density(self, gauge_pressure):
         return self._properties(gauge_pressure)[0]

@@ -17,7 +17,8 @@ def simulate(tmp_path, data):
     generated = run(tmp_path / "project")
     assert_allclose(generated.time, direct.time)
     for key, values in direct.variables.items():
-        assert_allclose(generated.variables[key], values, atol=1e-11, err_msg=key)
+        assert_allclose(
+            generated.variables[key], values, atol=1e-11, err_msg=key)
     return model, generated
 
 
@@ -29,7 +30,8 @@ def test_voltage_sweep_crosses_breakdown_leakage_and_forward_knee(tmp_path):
     device = model.components.ZD1
     assert device.p.i == device.i == -device.n.i
     assert device.potential == (device.v, device.p.v - device.n.v)
-    curve = device.law()[1].xreplace(model.parameter_values).rewrite(sp.Piecewise)
+    curve = device.law()[1].xreplace(
+        model.parameter_values).rewrite(sp.Piecewise)
     v = result.variables
     sweep = np.linspace(-15.1, 0.9, 161)
     assert_allclose(v["ZD1_v"], sweep, atol=1e-12)
@@ -41,7 +43,8 @@ def test_voltage_sweep_crosses_breakdown_leakage_and_forward_knee(tmp_path):
         (0.7, 0.7 * 3e-9), (0.9, 0.2 + 0.7 * 3e-9),
     ]:
         point = sp.Rational(str(voltage))
-        assert_allclose(float(curve.subs(device.v, point)), current, atol=1e-13)
+        assert_allclose(float(curve.subs(device.v, point)),
+                        current, atol=1e-13)
         index = np.argmin(np.abs(sweep - voltage))
         assert_allclose(v["ZD1_i"][index], current, atol=1e-13)
 
@@ -78,7 +81,8 @@ def test_opposed_zeners_clip_both_ac_polarities(tmp_path):
     v = result.variables
     assert_allclose(v["R1_i"], v["ZD1_i"], atol=1e-11)
     assert_allclose(v["ZD1_i"], -v["ZD2_i"], atol=1e-11)
-    assert_allclose(v["R1_v"] + v["ZD1_v"] - v["ZD2_v"], v["Vac1_v"], atol=1e-11)
+    assert_allclose(v["R1_v"] + v["ZD1_v"] -
+                    v["ZD2_v"], v["Vac1_v"], atol=1e-11)
     # One forward junction and one reverse breakdown at each crest.
     peak = (20 - 0.7 * (1 - 3e-9) - (15 - 10 * 0.005)) / (100 + 1 + 10)
     assert_allclose(v["R1_i"][[5, 15]], [peak, -peak])
@@ -97,7 +101,8 @@ def test_current_charges_capacitor_until_zener_clamps_voltage(tmp_path):
     v, t = result.variables, result.time
     # The 10 mA source reaches 5 V at 50 ms. The 20 Ω breakdown slope
     # then gives a 2 ms time constant and a final voltage of 5.2 V.
-    expected = np.where(t <= 0.05, 100 * t, 5.2 - 0.2 * np.exp(-(t - 0.05) / 0.002))
+    expected = np.where(t <= 0.05, 100 * t, 5.2 - 0.2 *
+                        np.exp(-(t - 0.05) / 0.002))
     assert_allclose(v["C1_v"], expected, atol=1e-8, rtol=0)
     assert_allclose(v["ZD1_v"], -v["C1_v"])
     assert_allclose(v["C1_i"] - v["ZD1_i"], 0.01)
@@ -111,7 +116,8 @@ def test_hot_zener_at_test_current_heats_thermal_mass(tmp_path, tau, delay, leak
     ])
     source, diode, mass, _ = data["blocks"]
     source["parameters"]["I"] = 0.005
-    diode["parameters"].update(VZ=15.75, Tj=328.15, Goff=leakage, tau=tau, delaySteps=delay)
+    diode["parameters"].update(
+        VZ=15.75, Tj=328.15, Goff=leakage, tau=tau, delaySteps=delay)
     mass.update(initial={"T": 300}, parameters={"m": 0.01, "c": 1})
     data["settings"].update(time_step=1e-5, end_time=0.005)
     _, result = simulate(tmp_path, data)
@@ -134,8 +140,10 @@ def test_hot_zener_at_test_current_heats_thermal_mass(tmp_path, tau, delay, leak
 def test_controller_changes_zener_voltage_and_temperature(tmp_path):
     data = series("ZD1", source="I1")
     data["blocks"][0]["parameters"]["I"] = 0.005
-    data["blocks"][-1]["controller"] = {"read": ["v", "i", "IZ"], "write": ["VZ", "Tj"]}
-    data["settings"].update(time_step=0.001, controller_time_step=0.002, end_time=0.004)
+    data["blocks"][-1]["controller"] = {"read": ["v",
+                                                 "i", "IZ"], "write": ["VZ", "Tj"]}
+    data["settings"].update(
+        time_step=0.001, controller_time_step=0.002, end_time=0.004)
     data["controller_code"] = """
 assert abs(ZD1_i + ZD1_IZ) < 1e-10
 assert ZD1_v < 0

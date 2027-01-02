@@ -10,7 +10,8 @@ from tests import ROOT
 
 
 def test_llc_resonant_converter(tmp_path):
-    diagram = json.loads((ROOT / "src/python_modelica/examples/llc.json").read_bytes())
+    diagram = json.loads(
+        (ROOT / "src/python_modelica/examples/llc.json").read_bytes())
     store = ProjectStore(tmp_path)
     project = store.create("", "llc", diagram)
     store.run(project["path"], project["revision"])

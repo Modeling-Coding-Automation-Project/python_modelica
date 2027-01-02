@@ -30,7 +30,8 @@ _VARIABLE = "SimpleGearWithVariableEfficiency"
 _DIFFERENTIALS = ("Differential", "LimitedSlipDifferential")
 _REDUCERS = ("CycloidalDrive", "HarmonicDrive")
 _LOAD_TABLE = ("SimpleGear", "HarmonicDrive")
-WRITABLE = {kind: {"efficiency"} if kind == _VARIABLE else set() for kind in MODELS}
+WRITABLE = {kind: {"efficiency"} if kind == _VARIABLE else set()
+            for kind in MODELS}
 VECTORS = ("speedTable", "frictionTable", "torqueTable", "efficiencyTable")
 
 
@@ -174,7 +175,8 @@ def validate(kind, name, params):
     # The variable-efficiency command is saturated by the gear, including on controller writes.
     for key in ("efficiency", "minEfficiency", "backEfficiency", "smallEfficiency"):
         if key in params and params[key] <= 0 and not (kind == _VARIABLE and key == "efficiency"):
-            raise ValueError(tr("server.positiveParameter", name=name, field=key))
+            raise ValueError(
+                tr("server.positiveParameter", name=name, field=key))
     if kind not in _LOAD_TABLE and kind != "LimitedSlipDifferential":
         return
     clutch = kind == "LimitedSlipDifferential"
@@ -183,7 +185,8 @@ def validate(kind, name, params):
     for key in (axis, values):
         row = params[key]
         if not isinstance(row, (tuple, list)) or len(row) < minimum:
-            raise ValueError(tr("server.gearTable", name=name, minimum=minimum))
+            raise ValueError(
+                tr("server.gearTable", name=name, minimum=minimum))
         label = tr("server.parameter", name=name, field=key)
         for value in row:
             check_number(value, label)
@@ -204,8 +207,10 @@ def make_lookup(configurations):
     curves = []
     for name, params in configurations:
         axis, values = _table_fields(params)
-        table = table_curve(name, params[axis], params[values], params["interpolation"], params["extrapolation"])
-        limits = (0., params["staticFriction"]) if axis == "speedTable" else (min(1e-6, min(params[values])), 1.)
+        table = table_curve(
+            name, params[axis], params[values], params["interpolation"], params["extrapolation"])
+        limits = (0., params["staticFriction"]) if axis == "speedTable" else (
+            min(1e-6, min(params[values])), 1.)
         curves.append((table, *limits))
 
     def evaluate(index, value):

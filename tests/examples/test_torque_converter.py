@@ -11,7 +11,8 @@ from tests import ROOT
 
 
 def test_torque_converter_oil_circuit_and_freewheel(tmp_path):
-    diagram = json.loads((ROOT / "src/python_modelica/examples/torque_converter.json").read_bytes())
+    diagram = json.loads(
+        (ROOT / "src/python_modelica/examples/torque_converter.json").read_bytes())
     ProjectStore(tmp_path).create("", "demo", diagram)
     result = run(tmp_path / "demo")
     t, v = result.time, result.variables
@@ -29,7 +30,8 @@ def test_torque_converter_oil_circuit_and_freewheel(tmp_path):
     # the loop equals the pressure loss in the passage and the blade rows.
     drive, output, reaction = v["Pump_tau"], -v["Turbine_tau"], v["Stator_tau"]
     assert_allclose(drive + reaction, output, atol=1e-9)
-    power = drive * v["Pump_w"] - output * v["Turbine_w"] + reaction * v["Stator_w"]
+    power = drive * v["Pump_w"] - output * \
+        v["Turbine_w"] + reaction * v["Stator_w"]
     losses = (v["Passage_pA"] - v["Passage_pB"]) * q + 3 * 2e5 * q**2
     assert losses.min() > 0
     assert_allclose(power, losses, atol=1e-7)

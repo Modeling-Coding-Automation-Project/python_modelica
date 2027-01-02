@@ -25,7 +25,8 @@ def test_thyristor_heat_combines_gate_thermal_and_write_signals(page, server):
         ("V1.n", "GND1.p"), ("V2.n", "GND1.p"), ("Thheat1.heatPort", "Mass1.p"),
     ])
     device, supply, gate = data["blocks"][:3]
-    device.update(initial={"vControl": 5}, controller={"write": ["IGT", "tau"]})
+    device.update(initial={"vControl": 5}, controller={
+                  "write": ["IGT", "tau"]})
     supply["parameters"]["V"] = 0.2
     gate["parameters"]["V"] = 0.7
     data["controller_code"] = "Thheat1_IGT = 0.005\nThheat1_tau = 0.00001"
@@ -42,11 +43,13 @@ def test_thyristor_heat_combines_gate_thermal_and_write_signals(page, server):
     ])
     page.click("#lang-toggle")
     page.click('[data-lang="en"]')
-    expect(page.locator("#list summary:visible span")).to_have_text("ThyristorwithHeat")
+    expect(page.locator("#list summary:visible span")
+           ).to_have_text("ThyristorwithHeat")
     signal(page, "Thheat1_Q_flow").check()
     expect(page.locator(".plot-heading h3")).to_have_text("Heat flow rate [W]")
     filter_quantity(page, "write")
-    expect(small).to_have_text(["Gate trigger current [A]", "Time constant [s]"])
+    expect(small).to_have_text(
+        ["Gate trigger current [A]", "Time constant [s]"])
 
 
 def test_thermal_only_simulation_and_csv(page, server):
@@ -54,12 +57,14 @@ def test_thermal_only_simulation_and_csv(page, server):
     diagram = circuit("Tsrc1", "Tref1", "Rth1", wires=[
         ("Tsrc1.n", "Tref1.p"), ("Tsrc1.p", "Rth1.p"), ("Rth1.n", "Tref1.p"),
     ])
-    diagram["settings"] = {"time_step": 0.001, "end_time": 0.002, "solver": "euler"}
+    diagram["settings"] = {"time_step": 0.001,
+                           "end_time": 0.002, "solver": "euler"}
     project = store.create("", "thermal-only", diagram)
     store.run(project["path"], project["revision"])
     page.goto(base + "?path=thermal-only")
     page.click("#quantity-toggle")
-    expect(page.locator("#quantity label:visible")).to_have_text(["すべて", "温度", "熱流量"])
+    expect(page.locator("#quantity label:visible")
+           ).to_have_text(["すべて", "温度", "熱流量"])
     page.keyboard.press("Escape")
     page.fill("#filter", "Rth1")
     page.click("#check-all")
@@ -85,7 +90,8 @@ def test_quantity_dropdown_combines_types_with_search_and_resets(page, thermal_p
     expect(toggle).to_contain_text("すべて")
     expect(menu).to_be_hidden()
     toggle.click()
-    expect(menu.locator("label:visible")).to_have_text(["すべて", "電圧", "電流", "温度", "熱流量"])
+    expect(menu.locator("label:visible")).to_have_text(
+        ["すべて", "電圧", "電流", "温度", "熱流量"])
     expect(all_types).to_be_checked()
     voltage.check()
     expect(all_types).not_to_be_checked()
@@ -117,24 +123,29 @@ def test_thermal_filters_and_mixed_layouts(page, thermal_project):
     page.click("#quantity-toggle")
     expect(page.locator('#quantity [data-kind="T"]')).not_to_be_visible()
     page.goto(thermal_project)
-    expect(page.locator("#list summary span")).to_have_text(["熱出力抵抗", "熱質量", "熱抵抗"])
+    expect(page.locator("#list summary span")
+           ).to_have_text(["熱出力抵抗", "熱質量", "熱抵抗"])
     page.fill("#filter", "temperature difference")
-    expect(page.locator("#list .signal:visible small")).to_have_text(["温度差 [K]"])
+    expect(page.locator("#list .signal:visible small")
+           ).to_have_text(["温度差 [K]"])
     signal(page, "Rth1_T").check()
     expect(page.locator(".plot-heading h3")).to_have_text("温度差 [K]")
     page.fill("#filter", "")
     filter_quantity(page, "Q_flow")
-    expect(page.locator("#list .signal:visible small")).to_have_text(["熱流量 [W]"] * 3)
+    expect(page.locator("#list .signal:visible small")
+           ).to_have_text(["熱流量 [W]"] * 3)
     page.click("#check-all")
     expect(page.locator(PLOTS)).to_have_count(4)
     filter_quantity(page, "T")
-    expect(page.locator("#list .signal:visible small")).to_have_text(["温度 [K]", "温度 [K]", "温度差 [K]"])
+    expect(page.locator("#list .signal:visible small")
+           ).to_have_text(["温度 [K]", "温度 [K]", "温度差 [K]"])
     filter_quantity(page)
     page.click("#check-all")
     expect(page.locator(PLOTS)).to_have_count(8)
     for layout in ("stack", "side"):
         page.click("#" + layout)
-        expect(page.locator(".plot-heading h3")).to_have_text(["電圧 [V]", "電流 [A]", "温度・温度差 [K]", "熱流量 [W]"])
+        expect(page.locator(".plot-heading h3")
+               ).to_have_text(["電圧 [V]", "電流 [A]", "温度・温度差 [K]", "熱流量 [W]"])
     page.click("#overlay")
     page.select_option("#x-axis", "Mass1_T")
     expect(page.locator(PLOTS)).to_have_count(2)
@@ -147,8 +158,10 @@ def test_thermal_filters_and_mixed_layouts(page, thermal_project):
     ]
     page.click("#lang-toggle")
     page.click('[data-lang="en"]')
-    expect(signal(page, "Rth1_T")).to_have_accessible_name("Rth1.T Temperature difference")
-    expect(page.locator(".plot-heading h3")).to_have_text(["Voltage and current", "Temperature and heat flow rate"])
+    expect(signal(page, "Rth1_T")).to_have_accessible_name(
+        "Rth1.T Temperature difference")
+    expect(page.locator(".plot-heading h3")
+           ).to_have_text(["Voltage and current", "Temperature and heat flow rate"])
     page.click("#measure")
     expect(page.locator("#values tbody")).to_contain_text("Rheat1.Q_flow [W]")
 

@@ -33,7 +33,8 @@ def test_domain_periods_use_exact_decimal_ratios():
         "electrical": .0001, "thermal": .0003, "multibody": .002,
     })) == {"electrical": 1, "thermal": 3, "multibody": 20}
     with pytest.raises(ValueError):
-        SimulationSettings(time_step=.0001, domain_time_steps={"thermal": .00030000000000001})
+        SimulationSettings(time_step=.0001, domain_time_steps={
+                           "thermal": .00030000000000001})
 
 
 def check_parallel(tmp_path, monkeypatch, serial, expected):
@@ -56,10 +57,12 @@ def check_parallel(tmp_path, monkeypatch, serial, expected):
     monkeypatch.setattr(pool, "submit", track_submit)
     monkeypatch.setattr(simulator, "wait", track_wait)
     actual = runner.record(sim)
-    assert submitted == [tick for tick, count in expected for _ in range(count)]
+    assert submitted == [tick for tick,
+                         count in expected for _ in range(count)]
     assert waited == expected
     for key, values in serial.items():
-        np.testing.assert_array_equal(actual.variables[key], values, err_msg=key)
+        np.testing.assert_array_equal(
+            actual.variables[key], values, err_msg=key)
 
 
 @pytest.mark.parametrize("method", ["rk4", "rk45", "radau"])
@@ -72,10 +75,10 @@ def test_decoupled_domains_have_independent_clocks_and_partial_last_step(tmp_pat
     t, y = simulate(tmp_path, data)
     # The two clocks coincide only at the last partial interval.
     check_parallel(tmp_path, monkeypatch, y, [(8, 1)])
-    assert_allclose(t, np.r_[np.arange(8)*.001, .0075])
+    assert_allclose(t, np.r_[np.arange(8) * .001, .0075])
     electrical = np.array([0, 0, 0, 3, 3, 3, 6, 6, 7.5]) * .001
     spatial = np.array([0, 0, 0, 0, 4, 4, 4, 4, 7.5]) * .001
-    assert_allclose(y["C1_v"], -12*np.expm1(-electrical/.01), atol=.0005)
+    assert_allclose(y["C1_v"], -12 * np.expm1(-electrical / .01), atol=.0005)
     assert_allclose(y["Body1_z"], -5 * spatial**2, atol=1e-13)
     assert_allclose(y["Body1_vz"], -10 * spatial, atol=1e-13)
 
@@ -105,7 +108,8 @@ def test_workers_only_synchronize_on_coincident_solves(tmp_path, monkeypatch, st
     serial = runner.record(runner._load_simulator(tmp_path / "project"))
     check_parallel(tmp_path, monkeypatch, serial.variables, expected)
     # Integrate the delayed torque every 200 µs and for 100 µs on the last step.
-    assert_allclose(serial.variables["Body1_wz"], [0]*10 + [.009]*10 + [.038]*3 + [.0484])
+    assert_allclose(serial.variables["Body1_wz"], [
+                    0] * 10 + [.009] * 10 + [.038] * 3 + [.0484])
 
 
 @pytest.mark.parametrize("steps", [0, 1])
@@ -124,9 +128,11 @@ def test_direct_coupling_uses_base_clock_and_delayed_drive_keeps_every_impulse(t
     y = runner.record(sim).variables
     if steps:
         # Torque [0,1,2,3] then [4,5,6,7] then 8 for 10 ms and 9 for 5 ms.
-        assert_allclose(y["Body1_wz"], [0]*4 + [.06]*4 + [.28]*2 + [.405])
+        assert_allclose(y["Body1_wz"], [0] * 4 + [.06]
+                        * 4 + [.28] * 2 + [.405])
     else:
-        assert_allclose(np.diff(y["Body1_wz"]), np.r_[np.arange(1, 10)*.01, .05])
+        assert_allclose(np.diff(y["Body1_wz"]), np.r_[
+                        np.arange(1, 10) * .01, .05])
     assert_allclose(y["Torque1_tau0"], np.r_[np.arange(1, 11), 10])
 
 
@@ -141,7 +147,7 @@ def test_shorted_motor_uses_current_shaft_reaction_between_body_samples(tmp_path
     data["settings"].update(time_step=.001, end_time=.3, gravity=0)
     motor, port, body = data["blocks"][:3]
     motor["initial"] = dict(i=1)
-    motor["parameters"].update(R=.25, L=.00025, k=12/7, J=.012)
+    motor["parameters"].update(R=.25, L=.00025, k=12 / 7, J=.012)
     port["parameters"]["delaySteps"] = 1
     body["parameters"].update(I_33=.004, r_CM_x=0, r_CM_y=0)
     _, reference = simulate(tmp_path / "base", data)
@@ -150,7 +156,7 @@ def test_shorted_motor_uses_current_shaft_reaction_between_body_samples(tmp_path
     _, y = simulate(tmp_path / "slow", data)
     # For this constant inertia, the reaction estimate is exact. Keep the
     # commanded delay even though the body only advances on the slow clock.
-    assert_allclose(y["Motor1_w"][:3], [0, 0, .001*(12/7)/.016])
+    assert_allclose(y["Motor1_w"][:3], [0, 0, .001 * (12 / 7) / .016])
     samples = np.arange(len(y["Body1_wz"])) // stride * stride
     assert_allclose(y["Body1_wz"], reference["Body1_wz"][samples])
     assert_allclose(y["Motor1_i"], reference["Motor1_i"])
@@ -160,7 +166,7 @@ def test_shorted_motor_uses_current_shaft_reaction_between_body_samples(tmp_path
     # Check the integration intervals directly. Held output alone cannot
     # distinguish the requested step from a series of shorter steps.
     sim = runner._load_simulator(tmp_path / "slow" / "project")
-    sim.end_time = 2*period + .0015
+    sim.end_time = 2 * period + .0015
     system = sim._mechanism
     with patch.object(system, "step", wraps=system.step) as advance:
         previous = system.state.y.copy()
@@ -169,7 +175,8 @@ def test_shorted_motor_uses_current_shaft_reaction_between_body_samples(tmp_path
                 np.testing.assert_array_equal(system.state.y, previous)
             else:
                 previous = system.state.y.copy()
-    assert_allclose([call.args[0] for call in advance.call_args_list], [period, period, .0015])
+    assert_allclose([call.args[0] for call in advance.call_args_list], [
+                    period, period, .0015])
 
 
 def test_prescribed_speed_integrates_delayed_filtered_input_and_logging_is_passive(tmp_path):
@@ -182,15 +189,17 @@ def test_prescribed_speed_integrates_delayed_filtered_input_and_logging_is_passi
     data["blocks"][0]["parameters"]["v0"] = 1.5
     data["blocks"][1]["parameters"].update(delaySteps=1, timeConstant=.02)
     t, y = simulate(tmp_path, data)
-    elapsed = np.maximum(np.r_[np.zeros(4), np.full(4, .04), .08, .08, .095] - .01, 0)
-    speed = -1.5*np.expm1(-elapsed/.02)
+    elapsed = np.maximum(
+        np.r_[np.zeros(4), np.full(4, .04), .08, .08, .095] - .01, 0)
+    speed = -1.5 * np.expm1(-elapsed / .02)
     assert_allclose(y["Body1_vx"], speed, atol=1e-12)
-    assert_allclose(y["Body1_x"], 1.5*elapsed - .02*speed, atol=1e-12)
+    assert_allclose(y["Body1_x"], 1.5 * elapsed - .02 * speed, atol=1e-12)
     sim = runner._load_simulator(tmp_path / "project")
     sim.output_interval = .0025
     result = runner.record(sim)
     for key, values in y.items():
-        assert_allclose(result.variables[key][np.rint(t/.0025).astype(int)], values)
+        assert_allclose(
+            result.variables[key][np.rint(t / .0025).astype(int)], values)
 
 
 def test_fast_controller_writes_do_not_change_the_start_of_a_slow_step(tmp_path):

@@ -32,7 +32,8 @@ def measure(name, mode, folder):
     from src.python_modelica.simulations.runner import _load_simulator, record
 
     diagram = _load_example(name)
-    diagram["settings"]["simulation_mode"] = "cpp" if mode.startswith("cpp") else mode
+    diagram["settings"]["simulation_mode"] = "cpp" if mode.startswith(
+        "cpp") else mode
     ProjectStore(folder.parent).create("", folder.name, diagram)
     warm = _load_simulator(folder)
     for _ in range(min(warm.step_count, 32)):
@@ -52,12 +53,16 @@ def measure(name, mode, folder):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--before", type=Path, required=True, help="baseline source checkout")
-    parser.add_argument("--cpp-only", action="store_true", help="skip normal and Numba runs")
-    parser.add_argument("examples", nargs="*", help="Example identifiers such as box_drop")
+    parser.add_argument("--before", type=Path, required=True,
+                        help="baseline source checkout")
+    parser.add_argument("--cpp-only", action="store_true",
+                        help="skip normal and Numba runs")
+    parser.add_argument("examples", nargs="*",
+                        help="Example identifiers such as box_drop")
     args = parser.parse_args()
     examples = ROOT / "src/python_modelica/examples"
-    names = {p.stem for p in examples.glob("*.json")} | {p.parent.name for p in examples.glob("*/diagram.json")}
+    names = {p.stem for p in examples.glob(
+        "*.json")} | {p.parent.name for p in examples.glob("*/diagram.json")}
     if unknown := set(args.examples) - names:
         parser.error("Unknown Examples: " + ", ".join(sorted(unknown)))
     if not (args.before / "src/python_modelica").is_dir():
@@ -66,7 +71,8 @@ def main():
                MKL_NUM_THREADS="1", BLIS_NUM_THREADS="1", PYTHON_MODELICA_PARALLEL="0")
     output = csv.writer(sys.stdout, lineterminator="\n")
     modes = ("cpp_before", "cpp_after") if args.cpp_only else MODES
-    output.writerow(["sample", *modes, "cpp_speedup", *(f"{m}_{i}" for m in modes for i in (1, 2, 3))])
+    output.writerow(["sample", *modes, "cpp_speedup", *
+                    (f"{m}_{i}" for m in modes for i in (1, 2, 3))])
     for name in args.examples or sorted(names):
         trials = {}
         for mode in modes:
@@ -77,10 +83,12 @@ def main():
                 subprocess.run([sys.executable, str(Path(__file__).resolve()), "--measure", name, mode, str(folder)],
                                cwd=ROOT if mode == "cpp_after" else args.before, env=env,
                                stdout=sys.stderr, check=True)
-                trials[mode] = json.loads((folder / "timings.json").read_bytes())
+                trials[mode] = json.loads(
+                    (folder / "timings.json").read_bytes())
         middle = {m: median(trials[m]) for m in modes}
         speedup = middle["cpp_before"] / middle["cpp_after"]
-        output.writerow([name, *middle.values(), speedup, *(t for m in modes for t in trials[m])])
+        output.writerow([name, *middle.values(), speedup, *
+                        (t for m in modes for t in trials[m])])
         sys.stdout.flush()
 
 

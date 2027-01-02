@@ -33,10 +33,12 @@ def anode_line(voltage, control, ron, roff, breakdown, width):
 def thyristor_current(voltage, control, ron, roff, breakdown, width):
     """Anode current for a directly imposed voltage or a reconstructed node."""
     if np.isscalar(voltage) and np.isscalar(control):
-        slope, offset = anode_line(voltage, control, ron, roff, breakdown, width)
+        slope, offset = anode_line(
+            voltage, control, ron, roff, breakdown, width)
         return slope * voltage + offset
     z = -(voltage + breakdown) / width
-    reverse = -breakdown / roff * np.exp(np.minimum(z, 30)) * (1 + np.maximum(z - 30, 0))
+    reverse = -breakdown / roff * \
+        np.exp(np.minimum(z, 30)) * (1 + np.maximum(z - 30, 0))
     return np.where(z > 0, reverse, conductance(control, ron, roff) * voltage)
 
 

@@ -32,10 +32,12 @@ def _acceleration_rows(system, coupling, active, rows):
     # one side receives an external load. Include every possible active pair.
     for contact in system.contacts:
         if contact.stick_speed:
-            masks.extend(active[a.node] | active[b.node] for a, b, _ in contact.pairs)
+            masks.extend(active[a.node] | active[b.node]
+                         for a, b, _ in contact.pairs)
     if system.cuts:
         # The SVD can combine rows from multiple cuts into one constraint.
-        masks.append(np.logical_or.reduce([active[j.a] | active[j.b] for j in system.cuts]))
+        masks.append(np.logical_or.reduce(
+            [active[j.a] | active[j.b] for j in system.cuts]))
     if coupling is not None and coupling.u:
         # Includes constraints on shared shafts and sampled drive inertia.
         shared = np.zeros(system.n, dtype=bool)
@@ -80,7 +82,8 @@ def _fixed_pivots(system, active):
                     continue
                 pivot = pivots[shape.node]
                 pose = poses[shape.node]
-                center = pose.position + _rotation(pose.quaternion) @ shape.center
+                center = pose.position + \
+                    _rotation(pose.quaternion) @ shape.center
                 # The bounding sphere covers every angle, including when the
                 # 1D solver owns the angle and it is absent from the state.
                 half = shape.half
@@ -107,7 +110,8 @@ def motion_dependencies(system, coupling=None, scalar_count=0, *, gates=None):
     scalar = set(range(scalar_count)) if coupled else set()
     if not system.n:
         return [scalar] * len(scalar)
-    keep = np.flatnonzero(coupling.keep).tolist() if coupled else range(len(state.y))
+    keep = np.flatnonzero(coupling.keep).tolist(
+    ) if coupled else range(len(state.y))
     # An eliminated interface position or velocity comes from the scalar table.
     columns = [scalar] * len(state.y)
     for i, j in enumerate(keep, start=len(scalar)):
@@ -137,10 +141,12 @@ def motion_dependencies(system, coupling=None, scalar_count=0, *, gates=None):
         writes[mount["pins"]["frame_b"]].update(scalar)
 
     # The scalar rates can read any transfer from the coupled solve.
-    transfer = rows[state.split + coupling.u[0]] if coupled and coupling.u else scalar
+    transfer = rows[state.split + coupling.u[0]
+                    ] if coupled and coupling.u else scalar
     result = [transfer] * len(scalar) + [rows[i] for i in keep]
 
-    bounds = _fixed_pivots(system, active) if gates is not None and system.beams and system.contacts else {}
+    bounds = _fixed_pivots(
+        system, active) if gates is not None and system.beams and system.contacts else {}
     pending = []
     for contact in system.contacts:
         for a, b, _ in contact.pairs:
@@ -151,7 +157,8 @@ def motion_dependencies(system, coupling=None, scalar_count=0, *, gates=None):
                     q, _ = state.bases[source.node]
                     x, = columns[q.start]
                     center, radius = bounds[id(target)]
-                    pending.append((x, center, radius + float(source.half[0]), output, inputs))
+                    pending.append(
+                        (x, center, radius + float(source.half[0]), output, inputs))
                 else:
                     output.update(inputs)
 

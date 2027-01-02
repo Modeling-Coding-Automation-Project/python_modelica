@@ -41,7 +41,8 @@ def test_nested_electrothermal_controller_round_trip_and_result_signals(tmp_path
     diagram = circuit("V1", "Mass1", wires=[
         ("V1.p", "Heater.plus"), ("V1.n", "Heater.minus"), ("Heater.sink", "Mass1.p"),
     ])
-    diagram["blocks"][1].update(parameters={"m": 2, "c": 3}, initial={"T": 300})
+    diagram["blocks"][1].update(
+        parameters={"m": 2, "c": 3}, initial={"T": 300})
     diagram["blocks"].append(subsystem("Heater", heater))
     diagram["settings"] = dict(time_step=0.1, end_time=1, solver="rk4")
     diagram["controller_code"] = "heat = components.Heater.Cell.Rheat1\nheat.R = heat.v / 2"
@@ -79,18 +80,21 @@ def test_nested_electrothermal_controller_round_trip_and_result_signals(tmp_path
     resistance = viewer.get("/api/results/series", query_string={
         "path": "project", "revision": info["revision"], "key": "Load.Cell.Rheat1_R",
     })
-    assert_allclose(np.frombuffer(resistance.data, dtype="<f8"), np.full(11, 6))
+    assert_allclose(np.frombuffer(
+        resistance.data, dtype="<f8"), np.full(11, 6))
     series = viewer.get("/api/results/series", query_string={
         "path": "project", "revision": info["revision"], "key": "Load.Cell.Rheat1_T",
     })
-    assert_allclose(np.frombuffer(series.data, dtype="<f8"), np.linspace(300, 304, 11))
+    assert_allclose(np.frombuffer(series.data, dtype="<f8"),
+                    np.linspace(300, 304, 11))
 
 
 def test_ports_only_route_and_add_no_physical_blocks(tmp_path):
     route = circuit(wires=[("left.p", "right.p")])
     route["blocks"].extend([port("left"), port("right"), port("spare")])
     del route["blocks"][-1]["domain"]  # An unconnected Port can be unassigned.
-    diagram = circuit("R1", "R2", wires=[("R1.n", "Bridge.left"), ("R2.p", "Bridge.right")])
+    diagram = circuit("R1", "R2", wires=[
+                      ("R1.n", "Bridge.left"), ("R2.p", "Bridge.right")])
     diagram["blocks"].append(subsystem("Bridge", route))
     model = load_model(tmp_path, diagram)
     assert list(model.blocks) == ["R1", "R2"]
@@ -105,9 +109,11 @@ def test_commented_block_disconnects_all_wires_at_its_pins(tmp_path, disabled):
     terminal = port("terminal")
     inside["blocks"].append(terminal)
     group = subsystem("Load", inside)
-    data = circuit("R1", "R2", wires=[("R1.p", "Load.terminal"), ("R2.p", "Load.terminal")])
+    data = circuit("R1", "R2", wires=[
+                   ("R1.p", "Load.terminal"), ("R2.p", "Load.terminal")])
     data["blocks"].append(group)
-    targets = {"subsystem": group, "port": terminal, "component": inside["blocks"][0]}
+    targets = {"subsystem": group, "port": terminal,
+               "component": inside["blocks"][0]}
     targets[disabled]["commented"] = True
     model = load_model(tmp_path, data)
     left, right = model.blocks["R1"].p.node, model.blocks["R2"].p.node
@@ -160,16 +166,22 @@ def test_wiring_either_side_requires_a_port_domain(boundary, inner):
 @pytest.mark.parametrize("target, change", [
     ("port", {"domain": "mechanical"}), ("port", {"domain": None}),
     ("port", {"parameters": {"R": 2}}), ("port", {"initial": {}}),
-    ("port", {"width": 200, "height": 100}), ("component", {"width": 200, "height": 100}),
+    ("port", {"width": 200, "height": 100}
+     ), ("component", {"width": 200, "height": 100}),
     ("group", {"width": 200}), ("group", {"height": 100}),
-    ("group", {"width": 0, "height": 100}), ("group", {"width": 200, "height": -1}),
-    ("group", {"width": float("inf"), "height": 100}), ("group", {"width": 200, "height": float("nan")}),
-    ("group", {"width": True, "height": 100}), ("group", {"width": 200, "height": "100"}),
+    ("group", {"width": 0, "height": 100}
+     ), ("group", {"width": 200, "height": -1}),
+    ("group", {"width": float("inf"), "height": 100}
+     ), ("group", {"width": 200, "height": float("nan")}),
+    ("group", {"width": True, "height": 100}
+     ), ("group", {"width": 200, "height": "100"}),
     ("group", {"parameters": {"R": 2}}), ("group", {"controller": {}}),
     ("group", {"diagram": None}), ("diagram", {"settings": {}}),
-    ("diagram", {"controller_code": "pass"}), ("component", {"name": "Port_terminal"}),
+    ("diagram", {"controller_code": "pass"}
+     ), ("component", {"name": "Port_terminal"}),
     ("component", {"id": "wire0"}), ("component", {"parameters": {"R": True}}),
-    ("outside", {"block": "R1", "pin": "p"}), ("outside", {"pin": "Port_terminal"}),
+    ("outside", {"block": "R1", "pin": "p"}
+     ), ("outside", {"pin": "Port_terminal"}),
     ("outside", {"pin": "R1"}), ("inside", {"block": "V1"}),
     ("inside", {"pin": "n"}),
 ])

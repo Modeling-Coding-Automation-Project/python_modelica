@@ -63,7 +63,8 @@ def serve(store, token, *, debug=False):
         if debug:
             app.config["DESKTOP_DIAGNOSTICS"] = True
             desktop_debug.trace_requests(app, name)
-        server = stack.enter_context(make_server("127.0.0.1", 0, app, threaded=True))
+        server = stack.enter_context(make_server(
+            "127.0.0.1", 0, app, threaded=True))
         thread = Thread(target=server.serve_forever, args=(0.1,), daemon=True)
         thread.start()
         stack.callback(thread.join)
@@ -71,10 +72,14 @@ def serve(store, token, *, debug=False):
         return server.server_port
 
     with ExitStack() as stack:
-        viewer_port = start(stack, "viewer", create_viewer_app(store, build=False, bridge=bridge))
-        mechanism_port = start(stack, "mechanism", create_mechanism_app(store, build=False, bridge=bridge))
-        editor_port = start(stack, "editor", create_app(store, viewer_port, mechanism_port=mechanism_port, bridge=bridge))
-        bridge.ports.update(editor=editor_port, viewer=viewer_port, mechanism=mechanism_port)
+        viewer_port = start(stack, "viewer", create_viewer_app(
+            store, build=False, bridge=bridge))
+        mechanism_port = start(stack, "mechanism", create_mechanism_app(
+            store, build=False, bridge=bridge))
+        editor_port = start(stack, "editor", create_app(
+            store, viewer_port, mechanism_port=mechanism_port, bridge=bridge))
+        bridge.ports.update(editor=editor_port,
+                            viewer=viewer_port, mechanism=mechanism_port)
         yield editor_port, viewer_port, mechanism_port
 
 
@@ -133,14 +138,18 @@ class Desktop(QMainWindow):
         self.editor.titleChanged.connect(self.setWindowTitle)
         self.folder_requested.connect(self.select_folder)
         self._closing = False
-        self.settings = None if "--smoke-test" in sys.argv else QSettings("Python Modelica", "Python Modelica")
-        self.locale = self.settings.value("language", DEFAULT) if self.settings else DEFAULT
+        self.settings = None if "--smoke-test" in sys.argv else QSettings(
+            "Python Modelica", "Python Modelica")
+        self.locale = self.settings.value(
+            "language", DEFAULT) if self.settings else DEFAULT
 
     def start(self, editor_port, viewer_port, mechanism_port, token):
         self.editor_port = editor_port
-        self.viewers = {viewer_port: self.viewer, mechanism_port: self.mechanism}
+        self.viewers = {viewer_port: self.viewer,
+                        mechanism_port: self.mechanism}
         profile = QWebEngineProfile.defaultProfile()
-        self._requests = LocalRequests((editor_port, *self.viewers), token, self)
+        self._requests = LocalRequests(
+            (editor_port, *self.viewers), token, self)
         profile.setUrlRequestInterceptor(self._requests)
         profile.downloadRequested.connect(self.download)
         url = QUrl(f"http://127.0.0.1:{editor_port}/")
@@ -157,7 +166,8 @@ class Desktop(QMainWindow):
             restore(COOKIE, self.locale)
         if self.settings and self.settings.value("theme") == "dark":
             restore(THEME_COOKIE, "dark")
-        self.editor.loadFinished.connect(self.show_editor, Qt.ConnectionType.SingleShotConnection)
+        self.editor.loadFinished.connect(
+            self.show_editor, Qt.ConnectionType.SingleShotConnection)
         self.editor.load(url)
 
     @Slot(bool)
@@ -205,12 +215,14 @@ class Desktop(QMainWindow):
         window.activateWindow()
 
     def download(self, item):
-        parent = next((view for view in self.viewers.values() if view.isActiveWindow()), self)
+        parent = next((view for view in self.viewers.values()
+                      if view.isActiveWindow()), self)
         extensions = {"video/mp4": ".mp4", "video/x-msvideo": ".avi"}
         suffix = extensions.get(item.mimeType())
         with use_language(self.locale):
             destination, _ = QFileDialog.getSaveFileName(
-                parent, tr("app.saveFile"), str(self.directory / item.downloadFileName()),
+                parent, tr("app.saveFile"), str(
+                    self.directory / item.downloadFileName()),
                 f"{suffix[1:].upper()} (*{suffix})" if suffix else "")
             if destination and suffix and not destination.lower().endswith(suffix):
                 # The file is already encoded. Correct the other video extension
@@ -221,7 +233,8 @@ class Desktop(QMainWindow):
                     destination += suffix
                 # The dialog's overwrite check covered the original name only.
                 if Path(destination).exists():
-                    replace = tr("mechanism.videoReplace", name=Path(destination).name)
+                    replace = tr("mechanism.videoReplace",
+                                 name=Path(destination).name)
                     if QMessageBox.question(parent, tr("app.saveFile"), replace) != QMessageBox.Yes:
                         return
         if destination:
@@ -239,9 +252,11 @@ class Desktop(QMainWindow):
 
     @Slot(str, str, object)
     def select_folder(self, mode, title, reply):
-        selected = QFileDialog.getExistingDirectory(self, title, str(self.directory))
+        selected = QFileDialog.getExistingDirectory(
+            self, title, str(self.directory))
         if selected:
-            self.directory = Path(selected).parent if mode == "open" else Path(selected)
+            self.directory = Path(
+                selected).parent if mode == "open" else Path(selected)
         reply.put(Path(selected) if selected else None)
 
     def closeEvent(self, event):
@@ -261,15 +276,20 @@ class Desktop(QMainWindow):
     def confirm_close(self, status):
         with use_language(self.locale):
             if status == "compiling":
-                QMessageBox.information(self, tr("app.compiling"), tr("app.waitCompile"))
+                QMessageBox.information(
+                    self, tr("app.compiling"), tr("app.waitCompile"))
                 return
             if status == "running":
-                QMessageBox.information(self, tr("app.running"), tr("app.wait"))
+                QMessageBox.information(
+                    self, tr("app.running"), tr("app.wait"))
                 return
             if status == "dirty":
-                question = QMessageBox(QMessageBox.Question, tr("app.unsaved"), tr("app.discard"), parent=self)
-                discard = question.addButton(tr("app.quit"), QMessageBox.DestructiveRole)
-                cancel = question.addButton(tr("app.cancel"), QMessageBox.RejectRole)
+                question = QMessageBox(QMessageBox.Question, tr(
+                    "app.unsaved"), tr("app.discard"), parent=self)
+                discard = question.addButton(
+                    tr("app.quit"), QMessageBox.DestructiveRole)
+                cancel = question.addButton(
+                    tr("app.cancel"), QMessageBox.RejectRole)
                 question.setDefaultButton(cancel)
                 question.exec()
                 if question.clickedButton() != discard:
@@ -294,7 +314,8 @@ def main():
             check = stack.enter_context(SmokeTest(window))
             pick_folder = check.pick_folder
         token = token_hex(32)
-        store = DesktopProjectStore(pick_folder, move_to_trash=_move_to_trash, debug=debug)
+        store = DesktopProjectStore(
+            pick_folder, move_to_trash=_move_to_trash, debug=debug)
         ports = stack.enter_context(serve(store, token, debug=debug))
         window.start(*ports, token)
         return app.exec()

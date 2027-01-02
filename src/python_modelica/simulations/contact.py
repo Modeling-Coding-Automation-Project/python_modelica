@@ -87,7 +87,8 @@ def contact_shapes(parts, *, beams=()):
             component.add(node)
             pending.extend(links[node] & remaining)
             remaining.difference_update(links[node])
-        solids = [shape for node in sorted(component) for shape in bodies.get(node, ())]
+        solids = [shape for node in sorted(component)
+                  for shape in bodies.get(node, ())]
         for node in component:
             if solids:
                 result[node] = bodies.get(node, solids)
@@ -101,7 +102,8 @@ def contact_pairs(parts, *, beams=()):
     if not blocks:
         return []
     shapes = contact_shapes(parts, beams=beams)
-    imported = {p["name"]: p for p in parts if p["type"] == "Body" and p["parameters"].get("contactShape")}
+    imported = {p["name"]: p for p in parts if p["type"]
+                == "Body" and p["parameters"].get("contactShape")}
     surfaces = {}
 
     def bind_surface(shape):
@@ -131,7 +133,8 @@ def contact_pairs(parts, *, beams=()):
                 continue
             bind_surface(first)
             bind_surface(second)
-            pairs.append((first, second, 1) if first.order < second.order else (second, first, -1))
+            pairs.append((first, second, 1) if first.order <
+                         second.order else (second, first, -1))
         if not pairs:
             raise ValueError(tr("server.contactGeometry", name=name))
         contacts.append(Contact(name, part["parameters"], pairs))
@@ -165,7 +168,9 @@ def _point_force(contact, normal, gap, relative):
         v = hypot(*slip)
         if contact.stick_speed and v <= contact.stick_speed:
             return fn, np.zeros(3), fn * normal, slip
-        tangential = -_sliding_factor(v, fn, p["mu"], p["v_small"], contact.stribeck, contact.viscous) * slip
+        tangential = - \
+            _sliding_factor(v, fn, p["mu"], p["v_small"],
+                            contact.stribeck, contact.viscous) * slip
     else:
         tangential = -(p["mu"] * fn / hypot(*slip, p["v_small"])) * slip
     return fn, tangential, fn * normal + tangential, None
@@ -195,9 +200,12 @@ def _cylinder_contact(half, pa, qa, la, wa, box, pb, qb, lb, wb,
         slip = relative - speed * normal
         if stribeck or viscous:
             v = _length(slip[0], slip[1], slip[2], 0.)
-            tangent = -_sliding_factor(v, fn, mu, regularization, stribeck, viscous) * slip
+            tangent = -_sliding_factor(v, fn, mu,
+                                       regularization, stribeck, viscous) * slip
         else:
-            tangent = -(mu * fn / _length(slip[0], slip[1], slip[2], regularization)) * slip
+            tangent = - \
+                (mu * fn / _length(slip[0], slip[1],
+                 slip[2], regularization)) * slip
         force = fn * normal + tangent
         if rhs.size:
             rhs += ja.T @ force - jb.T @ force
@@ -224,9 +232,11 @@ def pack_contacts(contacts, cpp):
         p = contact.parameters
         parameters = (p["k"], p["c"], p["mu"], p["v_small"], contact.stick_speed,
                       contact.stribeck, contact.viscous, p.get("mu_static", .5))
-        pairs = [(shape(a, b), shape(b, a), sign) for a, b, sign in contact.pairs]
+        pairs = [(shape(a, b), shape(b, a), sign)
+                 for a, b, sign in contact.pairs]
         blocks.append((parameters, pairs))
-        columns.append(tuple(contact.name + "_" + key for key in ("gap", "fn", "ft", "fx", "fy", "fz")))
+        columns.append(tuple(contact.name + "_" +
+                       key for key in ("gap", "fn", "ft", "fx", "fy", "fz")))
     evaluate = cpp.prepare_contacts(blocks)
     return (tuple(indices), columns, evaluate) if evaluate is not None else None
 
@@ -257,14 +267,16 @@ def evaluate_contacts(contacts, poses, velocities, rhs, output=None, *, cpp=None
         # Called before the next block so that neither projected forces nor
         # observations change order on a Python-only surface.
         row = {} if output is not None else None
-        _evaluate_contacts((contacts[i],), poses, velocities, rhs, row, cpp, on_pair, sticking)
+        _evaluate_contacts(
+            (contacts[i],), poses, velocities, rhs, row, cpp, on_pair, sticking)
         if row is not None:
             return tuple(row[key] for key in columns[i])
 
     def report(i, j, point, force):
         first, second, sign = contacts[i].pairs[j]
         shapes = (first, second) if sign > 0 else (second, first)
-        on_pair(contacts[i].name, np.asarray(point), np.asarray(force), *shapes)
+        on_pair(contacts[i].name, np.asarray(
+            point), np.asarray(force), *shapes)
 
     rows = evaluate(frames, velocities, rhs, output is not None, fallback,
                     report if on_pair is not None else None, native)
@@ -291,7 +303,8 @@ def _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_pair, s
                     first.half, a.position, a.quaternion, a.linear, a.angular,
                     second.half, b.position, b.quaternion, b.linear, b.angular,
                     velocities, velocities[:0] if rhs is None else rhs,
-                    float(p["k"]), float(p["c"]), float(p["mu"]), float(p["v_small"]),
+                    float(p["k"]), float(p["c"]), float(
+                        p["mu"]), float(p["v_small"]),
                     float(contact.stribeck), float(contact.viscous))
                 if patch is not None:
                     gap, load, tangent, force = patch
@@ -308,15 +321,18 @@ def _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_pair, s
                 if gap >= 0:
                     continue
                 if cpp is None:
-                    ja, jb = _point_jacobian(a, point), _point_jacobian(b, point)
+                    ja, jb = _point_jacobian(
+                        a, point), _point_jacobian(b, point)
                     relative = (ja - jb) @ velocities
                 else:
                     ja, jb, relative = cpp.contact_speed(
                         a.linear, a.angular, _skew(point - a.position),
                         b.linear, b.angular, _skew(point - b.position), velocities)
-                fn, tangent, force, slip = _point_force(contact, normal, gap, relative)
+                fn, tangent, force, slip = _point_force(
+                    contact, normal, gap, relative)
                 if slip is not None and fn > 0 and sticking is not None:
-                    sticking.add(contact, (first, second, sign), a, b, point, normal, fn, slip)
+                    sticking.add(contact, (first, second, sign),
+                                 a, b, point, normal, fn, slip)
                 if on_pair is not None:
                     shapes = (first, second) if sign > 0 else (second, first)
                     on_pair(contact.name, point, sign * force, *shapes)
@@ -353,11 +369,13 @@ def step_limit(contacts, poses, velocities, h):
             if second.kind == "plane":
                 continue
             speed = (hypot(*((a.linear - b.linear) @ velocities))
-                     + hypot(*a.omega) * (hypot(*first.center) + hypot(*first.half))
+                     + hypot(*a.omega) *
+                     (hypot(*first.center) + hypot(*first.half))
                      + hypot(*b.omega) * (hypot(*second.center) + hypot(*second.half)))
             # A flat import's artificial convex skin has no role in a surface
             # contact. Limit the step by the size of the moving solid instead.
-            solids = [min(s.half) for s in (first, second) if s.surface is None]
+            solids = [min(s.half)
+                      for s in (first, second) if s.surface is None]
             margin = min(solids or [min(first.half), min(second.half)]) / 2
             if speed * h > margin:
                 points = contact_points(first, a, second, b, contact.name)

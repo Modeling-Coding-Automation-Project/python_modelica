@@ -33,7 +33,8 @@ def test_linked_tabs_reuse_windows_and_follow_saved_project(page, server, siblin
     for tab, keys in ((page, "RT"), (viewer, "ET"), (mechanism, "ER")):
         links = tab.locator("header .actions a")
         for index, key in enumerate(keys):
-            expect(links.nth(index)).to_have_attribute("aria-keyshortcuts", f"Control+{key} Control+Alt+{key}")
+            expect(links.nth(index)).to_have_attribute(
+                "aria-keyshortcuts", f"Control+{key} Control+Alt+{key}")
             assert f"Ctrl+{key}" in links.nth(index).get_attribute("title")
         tab.evaluate("""() => {
             window.intact = true;

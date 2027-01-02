@@ -37,7 +37,8 @@ def trace_requests(app, name):
     def end(response):
         if "trace" in g:
             started, route = g.trace
-            log.info("End %s status=%d %.1f ms", route, response.status_code, (perf_counter() - started) * 1000)
+            log.info("End %s status=%d %.1f ms", route,
+                     response.status_code, (perf_counter() - started) * 1000)
         return response
 
 
@@ -47,7 +48,7 @@ def trace_view(view, name):
     page = view.page()
     view.loadStarted.connect(lambda: log.info("%s load started", name))
     view.loadFinished.connect(lambda ok: log.info("%s load finished ok=%s renderer pid=%d",
-                                                   name, ok, page.renderProcessPid()))
+                                                  name, ok, page.renderProcessPid()))
     page.renderProcessTerminated.connect(
         lambda status, code: log.error("%s renderer terminated: %s code=%d (0x%08X)",
                                        name, status, code, code & 0xFFFFFFFF))

@@ -43,7 +43,8 @@ def test_exports_use_metres_z_up_and_local_mount_origins(ext):
             # The shaft passes through the local origin. The bounding box
             # extends from -4 to +7.5 mm along it. OBJ rounds vertices to µm.
             assert_allclose(mesh.center, [0, 0, .00175], atol=1e-6)
-            assert_allclose(np.linalg.norm(mesh.positions[:, :2], axis=1).max(), .0735, atol=1e-6)
+            assert_allclose(np.linalg.norm(
+                mesh.positions[:, :2], axis=1).max(), .0735, atol=1e-6)
 
 
 def imported(name):
@@ -80,17 +81,20 @@ def test_import_update_and_save_as(tmp_path):
     assert body["centerOffset"] == [1, 0, .5]
     response = client.get(body["mesh"])
     assert response.mimetype == "application/octet-stream"
-    assert_allclose(np.frombuffer(response.data, dtype="<f4").reshape(-1, 9)[:, 6:], [[0, 0, 1]] * 3)
+    assert_allclose(np.frombuffer(
+        response.data, dtype="<f4").reshape(-1, 9)[:, 6:], [[0, 0, 1]] * 3)
     signature = project_signature(folder)
     obj.write_text(tri.replace("v 2 0 0", "v 3.5 0 0"), encoding="utf-8")
-    after = client.get("/api/mechanism", query_string={"revision": before["revision"]}).json
+    after = client.get(
+        "/api/mechanism", query_string={"revision": before["revision"]}).json
     assert after["bodies"][0]["size"][0] == 3.5
     assert after["bodies"][0]["mesh"] != body["mesh"]
     assert project_signature(folder) != signature
     copy = store.create("", "copy", saved["diagram"], source_path="model")
     assert copy["diagram"]["blocks"][0]["parameters"]["lengthX"] == 3.5
     for file in obj.parent.iterdir():
-        assert (tmp_path / "copy/形状" / file.name).read_bytes() == file.read_bytes()
+        assert (tmp_path / "copy/形状" /
+                file.name).read_bytes() == file.read_bytes()
 
 
 def test_hand_carries_unused_finger_files_through_save_and_save_as(tmp_path):
@@ -108,7 +112,8 @@ def test_hand_carries_unused_finger_files_through_save_and_save_as(tmp_path):
     store.create("", "copy", saved["diagram"], source_path="arm")
     assert (local / "leftfinger.fbx").read_bytes() == b"local replacement"
     for finger in ("leftfinger.fbx", "rightfinger.fbx"):
-        assert (tmp_path / "copy" / directory / finger).read_bytes() == (local / finger).read_bytes()
+        assert (tmp_path / "copy" / directory /
+                finger).read_bytes() == (local / finger).read_bytes()
 
 
 def test_editor_prepares_compressed_geometry_for_saved_projects(tmp_path, monkeypatch):
@@ -124,7 +129,8 @@ def test_editor_prepares_compressed_geometry_for_saved_projects(tmp_path, monkey
 
     monkeypatch.setattr(projects, "viewer_vertices", record)
     name = "./Quadcopter_3D_model/Exports/Prop_FL_CW.fbx"
-    created = editor.post("/api/projects", json=dict(parent="", name="rotor", diagram=imported(name)))
+    created = editor.post(
+        "/api/projects", json=dict(parent="", name="rotor", diagram=imported(name)))
     assert created.status_code == 201
     file = tmp_path / "rotor" / name
     path, payload = ready.get(timeout=10)
@@ -140,10 +146,12 @@ def test_editor_prepares_compressed_geometry_for_saved_projects(tmp_path, monkey
 
     # Saving a new reference prepares the new geometry, including its material.
     obj = tmp_path / "rotor" / "panel.obj"
-    obj.write_text("mtllib panel.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl paint\nf 1 2 3\n")
+    obj.write_text(
+        "mtllib panel.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nusemtl paint\nf 1 2 3\n")
     paint = obj.with_suffix(".mtl")
     paint.write_text("newmtl paint\nKd 0 1 0\n")
-    saved = editor.put("/api/projects", json={**created.json, "diagram": imported("./panel.obj")})
+    saved = editor.put(
+        "/api/projects", json={**created.json, "diagram": imported("./panel.obj")})
     assert saved.status_code == 200
     path, green = ready.get(timeout=10)
     assert path == obj
@@ -164,7 +172,8 @@ def test_mesh_tail_is_versioned_and_offsets_use_decoded_bytes(tmp_path):
     prefix = 113  # An interrupted transfer need not end at a vertex boundary.
     tail = bytearray()
     while prefix + len(tail) < len(vertices):
-        part = viewer.get(f"{url}&offset={prefix + len(tail)}", headers={"Accept-Encoding": "gzip"})
+        part = viewer.get(f"{url}&offset={prefix + len(tail)}",
+                          headers={"Accept-Encoding": "gzip"})
         assert part.status_code == 200 and part.content_encoding == "gzip"
         assert int(part.headers["X-Mesh-Bytes"]) == len(vertices)
         piece = gzip.decompress(part.data)
@@ -173,7 +182,8 @@ def test_mesh_tail_is_versioned_and_offsets_use_decoded_bytes(tmp_path):
     assert tail == vertices[prefix:]
     for offset in ("", -1, len(vertices), "bad"):
         assert viewer.get(f"{url}&offset={offset}").status_code == 400
-    assert viewer.get(url.replace("&v=", "&v=outdated-") + "&offset=113").status_code == 409
+    assert viewer.get(url.replace("&v=", "&v=outdated-") +
+                      "&offset=113").status_code == 409
 
 
 def test_open_does_not_wait_for_import_and_viewer_joins_inflight_work(tmp_path, monkeypatch):
@@ -205,7 +215,8 @@ def test_open_does_not_wait_for_import_and_viewer_joins_inflight_work(tmp_path, 
     monkeypatch.setattr(meshes, "load_mesh", observe_load)
     with ThreadPoolExecutor(max_workers=2) as pool:
         try:
-            opening = pool.submit(app.test_client().get, "/api/projects?path=model")
+            opening = pool.submit(app.test_client().get,
+                                  "/api/projects?path=model")
             assert opening.result(timeout=5).status_code == 200
             assert started.wait(5)
             viewing = pool.submit(viewer.get, "/api/mechanism?path=model")

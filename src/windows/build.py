@@ -52,9 +52,11 @@ def library_manifest():
 
 def wheel_download(pin: str):
     """Look up only the URL of the wheel whose digest is pinned in Git."""
-    match = re.fullmatch(r"([\w.-]+)==([\w.]+)\s+--hash=sha256:([0-9a-f]{64})", pin)
+    match = re.fullmatch(
+        r"([\w.-]+)==([\w.]+)\s+--hash=sha256:([0-9a-f]{64})", pin)
     if not match:
-        raise ValueError(f"Expected a pinned, hashed Windows requirement: {pin}")
+        raise ValueError(
+            f"Expected a pinned, hashed Windows requirement: {pin}")
     name, version, digest = match.groups()
     with urlopen(f"https://pypi.org/pypi/{name}/{version}/json", timeout=60) as response:
         files = json.load(response)["urls"]
@@ -66,7 +68,8 @@ def wheel_download(pin: str):
                 and re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_.+-]*\.whl", filename)):
             raise ValueError(f"Invalid PyPI wheel URL or filename for {name}")
         return {"name": f"{name} {version}", "url": url, "file": f"wheels/{filename}", "sha256": digest}
-    raise ValueError(f"No matching PyPI wheel for {name} {version} with SHA-256 {digest}")
+    raise ValueError(
+        f"No matching PyPI wheel for {name} {version} with SHA-256 {digest}")
 
 
 def downloads(requirements: str):
@@ -86,7 +89,8 @@ def downloads(requirements: str):
             "prefix": f"llvm-mingw-{LLVM_MINGW}-ucrt-x86_64/",
             "sha256": LLVM_SHA256,
         },
-        *(wheel_download(line) for line in requirements.splitlines() if line.strip()),
+        *(wheel_download(line)
+          for line in requirements.splitlines() if line.strip()),
     ]
 
 
@@ -99,9 +103,11 @@ def application_files():
         if not name or name == "src/python_modelica/tsconfig.json":
             continue
         if name.startswith("src/python_modelica/frontend/"):
-            name = name.replace("/frontend/", "/static/build/", 1).removesuffix(".ts") + ".js"
+            name = name.replace("/frontend/", "/static/build/",
+                                1).removesuffix(".ts") + ".js"
             if not (ROOT / name).is_file():
-                raise FileNotFoundError("Run tsc --project src/python_modelica before packaging.")
+                raise FileNotFoundError(
+                    "Run tsc --project src/python_modelica before packaging.")
         yield name, ROOT / name
 
 
@@ -109,7 +115,8 @@ def make_archive(archive: Path) -> str:
     # Stable timestamps keep the runtime cache reusable across identical builds.
     with ZipFile(archive, "w") as payload:
         def add(name, data):
-            payload.writestr(ZipInfo(name), data, compress_type=ZIP_DEFLATED, compresslevel=6)
+            payload.writestr(ZipInfo(name), data,
+                             compress_type=ZIP_DEFLATED, compresslevel=6)
 
         for name, file in application_files():
             add(name, file.read_bytes())
@@ -124,7 +131,8 @@ def make_archive(archive: Path) -> str:
 def main():
     if sysconfig.get_platform() != "win-amd64" or sys.version.split()[0] != PYTHON:
         raise SystemExit(f"Build with CPython {PYTHON} for Windows x64.")
-    compiler = Path(os.environ["WINDIR"]) / "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
+    compiler = Path(os.environ["WINDIR"]) / \
+        "Microsoft.NET/Framework64/v4.0.30319/csc.exe"
     output = ROOT / "bin/python_modelica.exe"
     output.parent.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=output.parent) as temporary:

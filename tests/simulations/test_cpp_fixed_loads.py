@@ -17,7 +17,8 @@ def test_fixed_steps_project_beam_and_tire_loads(tmp_path):
 
     # Both models have three free frames. Reuse the binary even though the
     # tire model has extra first-order states between positions and speeds.
-    beam = [part("Fixed", 0), part("FlexibleBeam", 1, elements=3), part("WorldForce", 1, fx=4.)]
+    beam = [part("Fixed", 0), part("FlexibleBeam", 1, elements=3),
+            part("WorldForce", 1, fx=4.)]
     tires = [part("Fixed", 0), part("MagicFormulaTire3D", 1),
              part("FialaTire3D", 2, relaxationX=.25),
              part("BrushTire3D", 3, relaxationX=.4, relaxationY=.2)]
@@ -32,7 +33,8 @@ def test_fixed_steps_project_beam_and_tire_loads(tmp_path):
             for _ in range(10):
                 reference.step(.00025, method, {})
                 system.step(.00025, method, {})
-                np.testing.assert_allclose(system.state.y, reference.state.y, atol=1e-11, rtol=1e-10)
+                np.testing.assert_allclose(
+                    system.state.y, reference.state.y, atol=1e-11, rtol=1e-10)
             assert system._fixed_step.steps == 10
             signals = system.sample()
             if system.beams:
@@ -69,4 +71,5 @@ def test_live_wing_setting_and_intake_flow_in_coupled_stages(tmp_path):
     actual = record(sim)
     assert sim._mechanism._fixed_step.stages == sim.step_count * 4
     for name, values in expected.variables.items():
-        np.testing.assert_allclose(actual.variables[name], values, atol=1e-11, rtol=1e-10, err_msg=name)
+        np.testing.assert_allclose(
+            actual.variables[name], values, atol=1e-11, rtol=1e-10, err_msg=name)

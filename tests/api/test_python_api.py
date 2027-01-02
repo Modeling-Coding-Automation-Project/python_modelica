@@ -51,7 +51,8 @@ def test_compile_and_run_saved_project(tmp_path, monkeypatch, capsys):
 def test_controller_stop_is_a_successful_run_and_keeps_the_configured_end_time(tmp_path):
     diagram = series("R1")
     diagram["blocks"][-1]["controller"] = {"read": ["i"]}
-    diagram["settings"].update(end_time=.01, time_step=.001, controller_time_step=.002)
+    diagram["settings"].update(
+        end_time=.01, time_step=.001, controller_time_step=.002)
     store = ProjectStore(tmp_path)
     store.create("", "stop", diagram)
     folder = tmp_path / "stop"
@@ -66,7 +67,8 @@ def test_controller_stop_is_a_successful_run_and_keeps_the_configured_end_time(t
     assert "warning" not in report
     with np.load(folder / report["result"]) as archive:
         np.testing.assert_allclose(archive["time"], np.arange(5) * .001)
-        np.testing.assert_allclose(archive["controller_log:current"], [.12] * 5)
+        np.testing.assert_allclose(
+            archive["controller_log:current"], [.12] * 5)
     assert store.load("stop")["diagram"]["settings"]["end_time"] == .01
 
 
@@ -94,7 +96,8 @@ Path(os.environ[{RESULT_ENV!r}]).write_bytes(b"new")
     log = terminal.read_text(encoding="utf-8")
     assert b"\r" not in terminal.read_bytes().replace(b"\r\n", b"\n")
     assert "[#" in log and "-]" in log
-    assert log.index("Running") < log.index("33.3%") < log.index("Saving results") < log.index("Run complete")
+    assert log.index("Running") < log.index("33.3%") < log.index(
+        "Saving results") < log.index("Run complete")
     assert report["warning"] == "test warning" and report["warning"] in log
     assert (folder / "result.npz").read_bytes() == b"new"
 

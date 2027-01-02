@@ -26,7 +26,8 @@ from src.python_modelica.simulations.solver import (
 def test_state_matrix_distinguishes_structural_zeros_from_live_coefficients():
     angle, current, speed = sp.symbols("y[0] y[1] y[2]")
     gain = sp.Symbol("self.Motor_k")
-    rates = [speed, -current + gain * sp.sin(angle) * speed, current * sp.cos(angle)]
+    rates = [speed, -current + gain *
+             sp.sin(angle) * speed, current * sp.cos(angle)]
     matrix, states, offset = _rate_matrix(rates)
     assert states == [current, speed]
     assert _pattern(matrix) == [[False, True], [True, True], [True, False]]
@@ -50,7 +51,7 @@ def test_native_rk4_groups_recompute_each_stage_and_share_immutable_factors(tmp_
     t, gain, tau = sp.symbols("t self.gain self.tau")
     affine, steps = {}, {}
     matrix = sp.ImmutableMatrix([[gain, 1], [0, 1]])
-    rhs = (x*t, y)
+    rhs = (x * t, y)
     rates = [_GapAt(_NETWORK, 0), _GapAt(_NETWORK, 1)]
     _numpy_code(rates, {}, (tuple(matrix), rhs), cpp=affine, cpp_steps=steps,
                 name="_rates_0", group=(0, 1))
@@ -58,14 +59,15 @@ def test_native_rk4_groups_recompute_each_stage_and_share_immutable_factors(tmp_
     _numpy_code(rates, {}, (tuple(matrix.subs(gain, x)), rhs), cpp=affine, cpp_steps=steps,
                 name="_unsafe", group=(0, 1))
     assert "_unsafe" not in steps
-    inverse = _StepCoefficient(sp.Piecewise((1/tau, tau > 0), (0, True)))
+    inverse = _StepCoefficient(sp.Piecewise((1 / tau, tau > 0), (0, True)))
     # Non-contiguous group with a held state and a negative angle (reverse drive).
     _numpy_code([speed, speed * sp.Mod(angle, 4) + x + inverse], {}, cpp=affine,
                 cpp_steps=steps, name="_rates_1", group=(2, 4))
     assert steps["_rates_1"].inputs == ("self.tau", "full[0]")
     bindings = {name: dict(n=s.size, count=len(s.inputs), varying=False, code=s.code, network=bool(s.setup))
                 for name, s in steps.items()}
-    program = MatrixProgram(tmp_path, _pattern(matrix), {}, affine, rk4=bindings)
+    program = MatrixProgram(tmp_path, _pattern(matrix),
+                            {}, affine, rk4=bindings)
     program.compile(None, None)
     module = program.module
     state = np.array([-1., .4])
@@ -74,15 +76,18 @@ def test_native_rk4_groups_recompute_each_stage_and_share_immutable_factors(tmp_
         for a in (2., 2., 3.):
             lu = program.network_factor((a, 1., 1.))
             result = module.rk4_rates_0(0., state, end, (), lu)
-            expected = rk4(lambda t, z: np.array([(t*z[0] - z[1])/a, z[1]]), 0., state, end)
+            expected = rk4(lambda t, z: np.array(
+                [(t * z[0] - z[1]) / a, z[1]]), 0., state, end)
             np.testing.assert_allclose(result, expected, rtol=1e-14)
             # Output evaluation reuses the factor used by the four native solves.
-            np.testing.assert_allclose(program.network((a, 1., 1.), [2., 1.]), [1/a, 1.])
+            np.testing.assert_allclose(program.network(
+                (a, 1., 1.), [2., 1.]), [1 / a, 1.])
         assert factor.call_count == 2
     for lag in (0., .2):
         result = module.rk4_rates_1(0., state, end, (lag, .7))
-        bias = .7 + (1/lag if lag else 0.)
-        expected = rk4(lambda t, z: np.array([z[1], z[1]*(z[0] % 4) + bias]), 0., state, end)
+        bias = .7 + (1 / lag if lag else 0.)
+        expected = rk4(lambda t, z: np.array(
+            [z[1], z[1] * (z[0] % 4) + bias]), 0., state, end)
         np.testing.assert_allclose(result, expected, rtol=1e-14)
 
 
@@ -93,10 +98,12 @@ def test_generated_network_refactors_only_when_live_entries_change(tmp_path):
     matrix = sp.ImmutableMatrix([[gain, gate], [0, 2]])
     network = tuple(matrix), (source, sp.Integer(4))
     temps, _ = _numpy_code([_NETWORK], {}, network, name="_rates", cpp={})
-    evaluate = compile("\n".join(f"{target} = {expr}" for target, expr in temps), "<network>", "exec")
+    evaluate = compile(
+        "\n".join(f"{target} = {expr}" for target, expr in temps), "<network>", "exec")
 
     def program():
-        instance = MatrixProgram(tmp_path, _pattern(matrix), {2: _pattern(matrix)}, {})
+        instance = MatrixProgram(tmp_path, _pattern(matrix), {
+                                 2: _pattern(matrix)}, {})
         instance.compile(None, None)
         return instance
 
@@ -106,7 +113,8 @@ def test_generated_network_refactors_only_when_live_entries_change(tmp_path):
     assert first.module.balance_2 is not second.module.balance_2
 
     def solve(instance, gate, gain, source):
-        scope = dict(self=SimpleNamespace(_cpp=instance), gate=gate, gain=gain, source=source)
+        scope = dict(self=SimpleNamespace(_cpp=instance),
+                     gate=gate, gain=gain, source=source)
         exec(evaluate, scope)
         return scope["network"]
 
@@ -137,22 +145,28 @@ def check_matrices(operator, function, parameter, values):
     arguments = sp.lambdify(parameter, operator.args, "numpy")
     for value in (values[0], np.asarray(values)):
         args = arguments(value)
-        np.testing.assert_allclose(function(*args, solve=solve), function(*args))
+        np.testing.assert_allclose(
+            function(*args, solve=solve), function(*args))
     assert calls == masks.keys()
     return masks
 
 
 def test_switches_liquid_and_radiation_share_a_solver_by_size():
     x = sp.Symbol("x")
-    switches = _SwitchingGaps(2, 0, 0, 0, 2, x, .001, x, .001, 0, .1, -.2, 0, 0, -.1)
+    switches = _SwitchingGaps(2, 0, 0, 0, 2, x, .001,
+                              x, .001, 0, .1, -.2, 0, 0, -.1)
     liquid = _LiquidBalance(2, 0, 2, 0, 6, x, 1, 4)
     radiation = _RadiationTemperatures(2, 1, 0, 0, 1e-9, x, 0, 1, 0, 0, 300)
     upper = [[True, True], [False, True]]
-    assert check_matrices(switches, semiconductor_gaps, x, [-1, 1]) == {2: upper}
-    assert check_matrices(liquid, liquid_balance, x, [0, 1]) == {2: [[True, False], [True, True]]}
-    assert check_matrices(radiation, radiation_temperatures, x, [330, 350]) == {2: upper}
+    assert check_matrices(switches, semiconductor_gaps,
+                          x, [-1, 1]) == {2: upper}
+    assert check_matrices(liquid, liquid_balance, x, [0, 1]) == {
+        2: [[True, False], [True, True]]}
+    assert check_matrices(radiation, radiation_temperatures, x, [
+                          330, 350]) == {2: upper}
     nested = sp.Function("_LiquidAt")(liquid, 0)
-    assert network_masks([switches, nested, radiation]) == {2: [[True, True], [True, True]]}
+    assert network_masks([switches, nested, radiation]) == {
+        2: [[True, True], [True, True]]}
 
 
 def test_gate_feedback_adds_a_channel_coupling_to_the_cpp_solve():
@@ -160,8 +174,10 @@ def test_gate_feedback_adds_a_channel_coupling_to_the_cpp_solve():
     # The only off-diagonal entry comes from Vgs of the second FET.
     channels = _FetGaps(0, 0, 0, 0, 0, 2, 2, 1, -2, .001, 0, 1, -2, .001, 0,
                         0, 0, x, .1, 0, 0, .1, 0, -1, 0, .1, -1)
-    assert network_products([channels])["gates_2_2"] == [[False, False], [True, False]]
-    assert check_matrices(channels, fet_gaps, x, [-3., 1.]) == {2: [[True, False], [True, True]]}
+    assert network_products([channels])["gates_2_2"] == [
+        [False, False], [True, False]]
+    assert check_matrices(channels, fet_gaps, x,
+                          [-3., 1.]) == {2: [[True, False], [True, True]]}
 
 
 def test_thermal_liquid_flow_reversal_and_storage():
@@ -171,7 +187,8 @@ def test_thermal_liquid_flow_reversal_and_storage():
         1, 2, flow, 1, 330, 0, 0, 2, -1, flow, 1, 310, 0, 0)
     liquid = ThermalLiquidNetwork("ConstantWater", None, "mass")
     masks = check_matrices(streams, liquid.streams, flow, [.001, 0, -.001])
-    assert masks[3] == [[True, True, False], [True, True, False], [False, False, True]]
+    assert masks[3] == [[True, True, False], [
+        True, True, False], [False, False, True]]
 
 
 def test_two_phase_chamber_adds_a_flow_unknown_only_to_pressure_solve():
@@ -181,7 +198,8 @@ def test_two_phase_chamber_adds_a_flow_unknown_only_to_pressure_solve():
         1, 2, 1e-7, 0, 0, 0, 0, 2, -1, 0, 0, 151325, 1, 300000)
     evaluate, _ = two_phase_functions("Water")
     masks = check_matrices(network, evaluate, pressure, [201325, 101325])
-    assert masks[3] == [[True, False, False], [False, True, True], [False, True, True]]
+    assert masks[3] == [[True, False, False], [
+        False, True, True], [False, True, True]]
     assert masks[4][3] == [True, True, False, False]
 
 
@@ -189,18 +207,21 @@ def test_two_phase_chamber_adds_a_flow_unknown_only_to_pressure_solve():
 def test_compiled_network_products_preserve_device_iterations(tmp_path):
     pytest.importorskip("pybind11")
     x = sp.Symbol("x")
-    switches = _SwitchingGaps(2, 0, 0, 0, 2, x, .001, x, .001, 0, .1, -.2, 0, 0, -.1)
-    radiation = _RadiationTemperatures(2, 1, 0, 1e-9, -1e-9, x, 0, 1, -1e-9, 1e-9, 300)
+    switches = _SwitchingGaps(2, 0, 0, 0, 2, x, .001,
+                              x, .001, 0, .1, -.2, 0, 0, -.1)
+    radiation = _RadiationTemperatures(
+        2, 1, 0, 1e-9, -1e-9, x, 0, 1, -1e-9, 1e-9, 300)
     # A closed branch leaves an undetermined pressure. Check the residual
     # after the least-squares fallback, as well as two reversible orifices.
     closed = _LiquidBalance(2, 0, 2, 0, x, 0, 0, 0)
     orifices = _LiquidBalance(1, 2, 0, -1, 1, 0,
-                             -1, x, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0)
+                              -1, x, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0)
     expressions = [switches, radiation, closed, orifices]
     products = network_products(expressions)
     assert products["drops_1_2"] == [[True], [False], [True], [False]]
     assert products["residual_1_2"] == [[False, True, True]]
-    program = MatrixProgram(tmp_path, [], network_masks(expressions), {}, products=products)
+    program = MatrixProgram(tmp_path, [], network_masks(
+        expressions), {}, products=products)
     program.compile(None, None)
     for op, function, values, kernel in (
         (switches, semiconductor_gaps, [-1, 1], "switch_2"),

@@ -50,7 +50,8 @@ def test_box_on_four_points_balances_gravity_without_spurious_rotation():
         model.step(.001, "rk4", {})
     y = model.sample()
     assert_allclose(y["ContactForce1_fn"], 9.80665)
-    assert_allclose([y["Body1_" + k] for k in ("vz", "wx", "wy", "wz")], 0, atol=1e-12)
+    assert_allclose([y["Body1_" + k]
+                    for k in ("vz", "wx", "wy", "wz")], 0, atol=1e-12)
 
 
 @pytest.mark.parametrize("offset", [-1e-5, 0., 1e-5])
@@ -64,7 +65,8 @@ def test_box_balanced_on_an_edge_tips_toward_a_small_lean(offset):
     # At 45 degrees the center of mass is directly above that edge.
     g = 9.80665
     angle = math.pi / 4 + offset
-    box["initial"] = dict(z=-g / (2 * 1e4), qw=math.cos(angle / 2), qx=math.sin(angle / 2))
+    box["initial"] = dict(
+        z=-g / (2 * 1e4), qw=math.cos(angle / 2), qx=math.sin(angle / 2))
     model = mechanism(diagram, gravity=g)
     assert_allclose(model.sample()["ContactForce1_fn"], g)
     for _ in range(100):
@@ -107,7 +109,8 @@ def test_tilted_box_is_supported_only_by_the_two_lowest_corners():
     diagram = pair(shape=0)
     box = diagram["blocks"][0]
     angle = math.pi / 6
-    box["initial"] = dict(z=-.01, qw=math.cos(angle / 2), qx=math.sin(angle / 2))
+    box["initial"] = dict(z=-.01, qw=math.cos(angle / 2),
+                          qx=math.sin(angle / 2))
     model = mechanism(diagram)
     assert_allclose(model.sample()["ContactForce1_gap"], -.01)
     assert_allclose(model.sample()["ContactForce1_fn"], 2 * 100)
@@ -141,7 +144,8 @@ def test_box_normal_rotates_with_second_body_and_uses_its_velocity():
     diagram = pair(other="Body2")
     sphere, plane, _ = diagram["blocks"]
     sphere["initial"] = dict(x=-.01)
-    plane["initial"] = dict(x=-1, z=1, qy=1, vx=.25)  # unit-normalized (1,0,1,0) turns +Z into +X
+    # unit-normalized (1,0,1,0) turns +Z into +X
+    plane["initial"] = dict(x=-1, z=1, qy=1, vx=.25)
     y = mechanism(diagram).sample()
     assert_allclose(y["ContactForce1_gap"], -.01)
     assert_allclose(y["ContactForce1_fn"], 100 + .25 * 100)
@@ -152,7 +156,8 @@ def center_state(y, prefix, half=.5):
 
     q = [y[prefix + "q" + key] for key in "xyzw"]
     offset = Rotation.from_quat(q).apply([half] * 3)
-    x, v, w = (np.array([y[prefix + key + axis] for axis in "xyz"]) for key in ("", "v", "w"))
+    x, v, w = (np.array([y[prefix + key + axis]
+               for axis in "xyz"]) for key in ("", "v", "w"))
     return x + offset, v + np.cross(w, offset)
 
 
@@ -167,10 +172,12 @@ def test_tilted_drop_transfers_contact_impulse_to_the_center_of_mass(mu):
     floor["parameters"].update(lengthX=10, lengthY=10, lengthZ=.01)
     floor["initial"] = dict(x=-5, y=-5)
     contact["parameters"].update(c=40, mu=mu)
-    box["parameters"].update(lengthX=.5, lengthY=.5, lengthZ=.5, r_CM_x=.25, r_CM_y=.25, r_CM_z=.25)
+    box["parameters"].update(lengthX=.5, lengthY=.5,
+                             lengthZ=.5, r_CM_x=.25, r_CM_y=.25, r_CM_z=.25)
     # Start 0.75 s into a 3 m drop, shortly before the first corner hits.
     g = 9.80665
-    box["initial"] = dict(qw=.9, qx=.1, qy=.1, z=3 - g * .75**2 / 2, vz=-g * .75)
+    box["initial"] = dict(qw=.9, qx=.1, qy=.1, z=3 -
+                          g * .75**2 / 2, vz=-g * .75)
     model = mechanism(diagram, g)
     x0, v0 = center_state(model.sample(), "Body2_", .25)
     dt = .0001
@@ -184,11 +191,13 @@ def test_tilted_drop_transfers_contact_impulse_to_the_center_of_mass(mu):
     assert v[2] > 0 and abs(y["Body2_wx"]) > 1
     # Over the impact, the impulse of the recorded world force plus
     # gravity equals the change in momentum of the 1 kg body.
-    assert_allclose(v - v0, dt * forces.sum(axis=0) - [0, 0, g * len(forces) * dt], atol=.025)
+    assert_allclose(v - v0, dt * forces.sum(axis=0) -
+                    [0, 0, g * len(forces) * dt], atol=.025)
     if mu:
         assert (x - x0)[0] < -.05 and (x - x0)[1] > .05
         assert forces[:, 0].min() < -50 and forces[:, 1].max() > 50
-        assert np.all(np.linalg.norm(forces[:, :2], axis=1) <= mu * forces[:, 2] + 1e-10)
+        assert np.all(np.linalg.norm(
+            forces[:, :2], axis=1) <= mu * forces[:, 2] + 1e-10)
     else:
         assert_allclose(x[:2], x0[:2], atol=1e-8)
         assert_allclose(forces[:, :2], 0)
@@ -210,7 +219,8 @@ def test_impulse_between_independent_bodies_preserves_linear_and_angular_momentu
     xb, vb = center_state(y, "Body2_")
     assert va[0] < 0 and vb[1] > 0
     assert_allclose(va + vb, [0, 1, 0], atol=1e-11)
-    moment = (np.cross(xa, va) + np.cross(xb, vb))[2] + y["Body1_wz"] + y["Body2_wz"]
+    moment = (np.cross(xa, va) + np.cross(xb, vb)
+              )[2] + y["Body1_wz"] + y["Body2_wz"]
     assert_allclose(moment, -.49, atol=1e-9)
 
 
@@ -234,7 +244,8 @@ def test_stiff_sphere_rebound_in_generated_and_direct_rk45(tmp_path):
     diagram = pair()
     # Total mechanical energy corresponds to a 100 mm drop. First contact
     # occurs between output samples, with less than 1 ms in compression.
-    diagram["blocks"][0]["initial"] = dict(z=.0005, vz=-math.sqrt(2 * 9.80665 * .0995))
+    diagram["blocks"][0]["initial"] = dict(
+        z=.0005, vz=-math.sqrt(2 * 9.80665 * .0995))
     diagram["blocks"][2]["parameters"].update(k=1e7, c=1e3)
     diagram["settings"].update(time_step=.00075, end_time=.003, solver="rk45",
                                max_step=.001, rtol=1e-9, atol=1e-12)
@@ -329,12 +340,12 @@ def test_tilted_unequal_dimensions_are_projected_onto_plane(shape, radius):
 def test_rigid_transforms_move_the_plane_but_keep_a_body_at_its_own_frame():
     diagram = circuit("Fixed1", "FixedTranslation1", "FixedRotation1", "ContactForce1",
                       "FixedTranslation2", "Body1", wires=[
-        ("Fixed1.frame_b", "FixedTranslation1.frame_a"),
-        ("FixedTranslation1.frame_b", "FixedRotation1.frame_a"),
-        ("FixedRotation1.frame_b", "ContactForce1.frame_a"),
-        ("Body1.frame_a", "FixedTranslation2.frame_a"),
-        ("FixedTranslation2.frame_b", "ContactForce1.frame_b"),
-    ])
+                          ("Fixed1.frame_b", "FixedTranslation1.frame_a"),
+                          ("FixedTranslation1.frame_b", "FixedRotation1.frame_a"),
+                          ("FixedRotation1.frame_b", "ContactForce1.frame_a"),
+                          ("Body1.frame_a", "FixedTranslation2.frame_a"),
+                          ("FixedTranslation2.frame_b", "ContactForce1.frame_b"),
+                      ])
     _, shift, turn, _, attachment, body = diagram["blocks"]
     shift["parameters"].update(offset_x=2)
     turn["parameters"].update(ny=1, nz=0, angle=math.pi / 2)
@@ -410,7 +421,8 @@ def test_roller_face_matches_generic_contact(monkeypatch, reverse, angle, x, z, 
                              wx=2, wy=.7, vz=-.1)
     floor["parameters"].update(lengthX=6, lengthY=6, lengthZ=.1)
     floor["initial"] = dict(x=-3, y=-3, vx=.2, wz=-.1)
-    block["parameters"].update(k=12000, c=300, mu=.4, v_small=1 if reverse else .01, **options)
+    block["parameters"].update(
+        k=12000, c=300, mu=.4, v_small=1 if reverse else .01, **options)
     if reverse:
         for wire in diagram["connections"]:
             wire["to"]["pin"] = "frame_b" if wire["to"]["pin"] == "frame_a" else "frame_a"

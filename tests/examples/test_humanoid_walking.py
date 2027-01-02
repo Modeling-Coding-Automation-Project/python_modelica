@@ -43,16 +43,17 @@ def test_humanoid_walks_six_steps_and_stops(humanoid):
     assert abs(y["Pelvis_vx"][-1]) < .04
 
     # The head, pelvis and limbs stay clear of the floor throughout the walk.
-    soles = {side + "Leg." + pad + "Contact" for side in ("Left", "Right") for pad in ("Heel", "Toe")}
+    soles = {side + "Leg." + pad +
+             "Contact" for side in ("Left", "Right") for pad in ("Heel", "Toe")}
     for contact in contacts - soles:
         assert_allclose(y[contact + "_fn"], 0.)
 
     # Halfway through each swing the other foot should carry the robot.
-    midpoints = np.searchsorted(t, .81 + .56*np.arange(6))
+    midpoints = np.searchsorted(t, .81 + .56 * np.arange(6))
     loads = []
     for i, side in enumerate(("Left", "Right")):
         leg = side + "Leg."
-        swing, stance = midpoints[i::2], midpoints[1-i::2]
+        swing, stance = midpoints[i::2], midpoints[1 - i::2]
         load = y[leg + "HeelContact_fn"] + y[leg + "ToeContact_fn"]
         loads.append(load)
         assert_allclose(y["controller_log:" + side + "Load"], load)
@@ -72,15 +73,17 @@ def test_humanoid_walks_six_steps_and_stops(humanoid):
         angle = y[knee + "Axis_phi"]
         assert np.ptp(angle) > .45
         assert_allclose(y[knee + "Motor_phi"], angle, atol=1e-8)
-        assert_allclose(y[knee + "Rack_sR"], .02*angle)
-        assert_allclose(y[knee + "Spring_f"], 7500*.02*angle)
+        assert_allclose(y[knee + "Rack_sR"], .02 * angle)
+        assert_allclose(y[knee + "Spring_f"], 7500 * .02 * angle)
 
-    assert_allclose(np.mean(sum(loads)), 21*diagram["settings"]["gravity"], rtol=.01)
+    assert_allclose(np.mean(sum(loads)), 21 *
+                    diagram["settings"]["gravity"], rtol=.01)
 
 
 def test_humanoid_completes_fall_with_all_drives_at_zero_volts(humanoid, tmp_path):
     folder, diagram = humanoid
-    project = shutil.copytree(folder, tmp_path / "fall", ignore=shutil.ignore_patterns("result.npz"))
+    project = shutil.copytree(
+        folder, tmp_path / "fall", ignore=shutil.ignore_patterns("result.npz"))
     (project / "controller.py").write_text(
         "class Controller:\n    def step(self, time, *inputs):\n        return (0.,) * 18\n", encoding="utf-8")
     result = runner.run(project)
@@ -97,4 +100,5 @@ def test_humanoid_completes_fall_with_all_drives_at_zero_volts(humanoid, tmp_pat
     for side in ("Left", "Right"):
         assert np.max(np.abs(y[side + "Arm.Elbow.Axis_w"][t < 1.])) < .5
     support = sum(values for name, values in y.items() if name.endswith("_fn"))
-    assert_allclose(np.mean(support[t >= 5.]), 21*diagram["settings"]["gravity"], rtol=.02)
+    assert_allclose(np.mean(support[t >= 5.]),
+                    21 * diagram["settings"]["gravity"], rtol=.02)

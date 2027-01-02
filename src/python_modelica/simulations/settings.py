@@ -11,7 +11,8 @@ from ..blocks.refrigerants import validate_fluid
 from ..i18n import tr
 from ..validation import check_fields, check_number
 
-DEFAULT_SETTINGS = {"time_step": 0.001, "end_time": 1.0, "solver": "rk4", "simulation_mode": "normal"}
+DEFAULT_SETTINGS = {"time_step": 0.001, "end_time": 1.0,
+                    "solver": "rk4", "simulation_mode": "normal"}
 ADAPTIVE_SOLVERS = {"rk45": "RK45", "radau": "Radau"}
 DEFAULT_GRAVITY = 9.80665
 DOMAINS = {"electrical", "threePhase", "thermal", "translational", "rotational", "multibody",
@@ -56,7 +57,8 @@ def validate_settings(settings):
     if "isothermal_liquid" in settings:
         isothermal_liquid_properties.get_fluid(settings["isothermal_liquid"])
     if "thermal_liquid_concentration" in settings:
-        check_number(settings["thermal_liquid_concentration"], tr("server.thermalLiquidFraction"))
+        check_number(settings["thermal_liquid_concentration"], tr(
+            "server.thermalLiquidFraction"))
     thermal_liquid_properties.validate_fluid(
         settings.get("thermal_liquid_fluid", "ConstantWater"),
         settings.get("thermal_liquid_concentration"), settings.get("thermal_liquid_basis", "mass"))
@@ -82,7 +84,8 @@ def validate_settings(settings):
             if settings[key] <= 0:
                 raise ValueError(tr("server.positiveSolverOption", key=key))
     if "controller_time_step" in settings:
-        controller_stride(settings["time_step"], settings["controller_time_step"])
+        controller_stride(settings["time_step"],
+                          settings["controller_time_step"])
     if "domain_time_steps" in settings:
         _domain_strides(settings["time_step"], settings["domain_time_steps"])
 

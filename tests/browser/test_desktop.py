@@ -16,7 +16,8 @@ from tests.browser.helpers import choose_example, expect, file_command
 
 @pytest.fixture(scope="module")
 def desktop_server():
-    build_frontend()  # The desktop package normally contains prebuilt JavaScript.
+    # The desktop package normally contains prebuilt JavaScript.
+    build_frontend()
     picker = Mock()
 
     def move_to_trash(folder):
@@ -25,7 +26,8 @@ def desktop_server():
         folder.rename(trash / folder.name)
         return True
 
-    app = create_app(DesktopProjectStore(pick_folder=picker, move_to_trash=move_to_trash))
+    app = create_app(DesktopProjectStore(
+        pick_folder=picker, move_to_trash=move_to_trash))
     with make_server("127.0.0.1", 0, app, threaded=True) as server:
         worker = Thread(target=server.serve_forever, args=(0.05,))
         worker.start()
@@ -43,7 +45,8 @@ def desktop(desktop_server, chromium):
     page = chromium.new_page()
     requests = []
     errors = []
-    page.on("request", lambda request: requests.append(urlsplit(request.url).path))
+    page.on("request", lambda request: requests.append(
+        urlsplit(request.url).path))
     page.on("pageerror", lambda error: errors.append(str(error)))
     page.goto(url)
     yield page, picker
@@ -68,7 +71,8 @@ def test_native_create_save_as_and_reopen(desktop, tmp_path):
     expect(page.locator("#status")).to_contain_text("保存済み")
     picker.assert_called_once_with("parent")
     original = parent / "回路 1"
-    assert json.loads((original / "diagram.json").read_bytes())["blocks"][0]["name"] == "R1"
+    assert json.loads((original / "diagram.json").read_bytes()
+                      )["blocks"][0]["name"] == "R1"
 
     picker.return_value = tmp_path
     page.keyboard.press("Control+Shift+s")
@@ -96,7 +100,8 @@ def test_desktop_open_can_trash_the_picked_project(desktop, tmp_path):
     page, picker = desktop
     project = tmp_path / "整理する回路"
     project.mkdir()
-    empty = dict(version=1, blocks=[], connections=[], settings=DEFAULT_SETTINGS)
+    empty = dict(version=1, blocks=[], connections=[],
+                 settings=DEFAULT_SETTINGS)
     (project / "diagram.json").write_text(json.dumps(empty))
     picker.return_value = project
     file_command(page, "open")
@@ -120,7 +125,8 @@ def test_desktop_destination_moves_existing_project_to_trash(desktop, tmp_path, 
     picker.return_value = tmp_path
     project = tmp_path / "古い回路"
     project.mkdir()
-    (project / "diagram.json").write_text('{"version":1,"blocks":[],"connections":[],"settings":{}}')
+    (project / "diagram.json").write_text(
+        '{"version":1,"blocks":[],"connections":[],"settings":{}}')
     (tmp_path / "通常フォルダ").mkdir()
     file_command(page, action)
     expect(page.locator("#folders")).to_contain_text(project.name)

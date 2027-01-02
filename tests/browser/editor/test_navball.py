@@ -12,7 +12,8 @@ from tests.support.circuits import circuit
 def test_navball_flight_example_replaces_existing_project(page, server, name):
     store = ProjectStore(server[0])
     path = "nav-example-" + name
-    camera = dict(target=[1, 2, 3], distance=4, yaw=.5, pitch=0, navball=False) if name == "multicopter" else None
+    camera = dict(target=[1, 2, 3], distance=4, yaw=.5, pitch=0,
+                  navball=False) if name == "multicopter" else None
     store.create("", path, circuit("Body1"), camera=camera)
     file_command(page, "open")
     page.locator("#folders button", has_text=path).dblclick()
@@ -35,7 +36,8 @@ def test_navball_flight_example_replaces_existing_project(page, server, name):
     else:
         assert saved["followPosition"]["name"] == "Airframe"
         viewer.goto(url)
-    expect(viewer.locator("#toggle-navball")).to_have_attribute("aria-pressed", "true", timeout=15000)
+    expect(viewer.locator("#toggle-navball")
+           ).to_have_attribute("aria-pressed", "true", timeout=15000)
     expect(viewer.locator("#navball")).to_be_visible()
     expect(viewer.locator("#nav-part")).to_have_text("Airframe")
 
@@ -44,12 +46,14 @@ def test_navball_resets_for_legacy_camera_on_project_switch(page, server):
     store = ProjectStore(server[0])
     view = dict(target=[0, 0, 0], distance=5, yaw=0, pitch=0)
     store.create("", "nav-legacy", circuit("Body1"), camera=view)
-    store.create("", "nav-enabled", circuit("Body1"), camera=dict(view, navball=True))
+    store.create("", "nav-enabled", circuit("Body1"),
+                 camera=dict(view, navball=True))
     page.goto(server[3] + "?path=nav-enabled")
     expect(page.locator("#navball")).to_be_visible()
     page.select_option("#project", "nav-legacy")
     expect(page.locator("#save-camera")).to_be_enabled()
-    expect(page.locator("#toggle-navball")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#toggle-navball")
+           ).to_have_attribute("aria-pressed", "false")
     expect(page.locator("#navball")).to_be_hidden()
     page.select_option("#project", "nav-enabled")
     expect(page.locator("#navball")).to_be_visible()
@@ -70,7 +74,8 @@ def test_navball_selection_camera_and_language(page, server):
     expect(panel.locator("canvas")).to_have_count(2)
     expect(page.locator("#nav-part")).to_have_text("Body1")
     expect(page.locator("#nav-speed")).to_have_text("5.00")
-    expect(page.locator(".nav-components > span span")).to_have_text(["3.00", "4.00", "0.00"])
+    expect(page.locator(".nav-components > span span")
+           ).to_have_text(["3.00", "4.00", "0.00"])
     expect(page.locator("#nav-attitude-azimuth")).to_have_text("90.0°")
     expect(page.locator("#nav-direction-azimuth")).to_have_text("53.1°")
     expect(page.locator("#nav-direction-separation")).to_have_text("36.9°")
@@ -85,7 +90,8 @@ def test_navball_selection_camera_and_language(page, server):
     expect(page.locator("#nav-direction-separation")).to_have_text("90.0°")
     page.click("#lang-toggle")
     page.click('[data-lang="en"]')
-    expect(panel.locator(".nav-title")).to_have_text(["Attitude", "Velocity direction"])
+    expect(panel.locator(".nav-title")
+           ).to_have_text(["Attitude", "Velocity direction"])
     page.locator('#body-list input[value="Body1"]').uncheck()
     page.locator('#body-list input[value="Body2"]').uncheck()
     expect(panel).to_be_hidden()
@@ -127,13 +133,15 @@ def test_navball_seeks_interpolates_and_handles_poles_and_stops(page, server):
     expect(page.locator("#nav-speed")).to_have_text("0.00")
     expect(page.locator("#nav-attitude-elevation")).to_have_text("-90.0°")
     assert page.locator("#nav-attitude").evaluate(sample) < sky
-    expect(page.locator("#nav-direction ~ .nav-angle b")).to_have_text(["—", "—", "—"])
+    expect(page.locator("#nav-direction ~ .nav-angle b")
+           ).to_have_text(["—", "—", "—"])
     page.click("#stop")
     expect(page.locator("#nav-speed")).to_have_text("6.00")
 
 
 def test_navball_source_shows_motion_not_applied_force(page, server):
-    diagram = circuit("Body1", "WorldForce1", wires=[("Body1.frame_a", "WorldForce1.frame_b")])
+    diagram = circuit("Body1", "WorldForce1", wires=[
+                      ("Body1.frame_a", "WorldForce1.frame_b")])
     ProjectStore(server[0]).create("", "nav-source", diagram)
     np.savez(server[0] / "nav-source" / "result.npz", time=[0., 1.],
              Body1_x=[0., .001], Body1_y=[0., -1e-7], Body1_z=[0., 0.],

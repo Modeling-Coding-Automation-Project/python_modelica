@@ -84,7 +84,7 @@ def fiala(slip, tangent, load, cx, cy, static, sliding, camber_thrust=0.):
     y = -cy * tangent
     h = max(0., 1 - abs(y) / (3 * limit))
     # Factor 1 - h³ to preserve the linear slope at small slip.
-    fy = copysign(min(abs(y) / 3, limit) * (1 + h + h*h), y) + camber_thrust
+    fy = copysign(min(abs(y) / 3, limit) * (1 + h + h * h), y) + camber_thrust
     demand = hypot(fx, fy)
     if demand > limit:
         fx *= limit / demand
@@ -105,7 +105,7 @@ def brush(slip, tangent, load, cx, cy, static, sliding):
     # stick/slip boundary is shared by both components of the bristle force.
     q = min(1., demand / (3 * limit))
     h = 1 - q
-    scale = h*h + sliding * load * q*q * (3 - 2*q) / demand
+    scale = h * h + sliding * load * q * q * (3 - 2 * q) / demand
     return x * scale, y * scale, h
 
 
@@ -119,8 +119,10 @@ def elastic_load(v, w, radius, load, cx, static, sliding, v_low, slip_min, slip_
     """Evaluate the same tread as a spatial wheel with zero lateral slip."""
     speed = radius * w
     slip = longitudinal_slip(v, speed, v_low, slip_min, slip_max)
-    rate = relaxation_rate(state, slip, v, v_low, length, load) if length else 0.
+    rate = relaxation_rate(state, slip, v, v_low,
+                           length, load) if length else 0.
     law = brush if use_brush else fiala
-    force, _, _ = law(state if length else slip, 0., load, cx, 0., static, sliding)
+    force, _, _ = law(state if length else slip, 0.,
+                      load, cx, 0., static, sliding)
     rolling = resistance * radius * load * tanh(speed / v_low)
     return slip, force, rolling, rate

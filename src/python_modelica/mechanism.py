@@ -31,7 +31,8 @@ from .simulations.wing import wing_force
 
 # These sources report the resulting world force even without a controller.
 _COMPUTED_FORCES = {"FixedWingForce", *gas.FRAME_INPUTS}
-_SOURCE_FIELDS = LOAD_FIELDS | dict.fromkeys(_COMPUTED_FORCES, LOAD_FIELDS["WorldForce"])
+_SOURCE_FIELDS = LOAD_FIELDS | dict.fromkeys(
+    _COMPUTED_FORCES, LOAD_FIELDS["WorldForce"])
 _VELOCITY = ("vx", "vy", "vz")
 _CHUNK_BYTES = 512 * 1024
 
@@ -58,7 +59,8 @@ def _proxies(spatial, bodies, poses, beams):
     for part in spatial:
         if "mesh_points" in part:
             mode = part["parameters"].get("contactShape", 0)
-            geometry[part["name"]] = dict(contactShape=mode) if mode else dict(points=part["mesh_points"])
+            geometry[part["name"]] = dict(contactShape=mode) if mode else dict(
+                points=part["mesh_points"])
     for beam in beams:
         if any(name in names for name in beam.names):
             names.add(beam.name)
@@ -86,25 +88,30 @@ def _preview(data, diagram, meshes):
                     field = source["speed"]
                     speed = (source["parameters"][field + "0"] if source["type"].endswith("VelocitySource")
                              else source["initial"][field])
-                    positions[node] += sign * float(gain) * source["initial"][source["position"]]
+                    positions[node] += sign * \
+                        float(gain) * source["initial"][source["position"]]
                     speeds[node] += sign * float(gain) * speed
         for part in mechanical:
             if part["type"] in INTERFACES:
                 pins = part["pins"]
-                part["initial"][part["position"]] = positions[pins["p"]] - positions[pins["n"]]
-                part["initial"][part["speed"]] = speeds[pins["p"]] - speeds[pins["n"]]
+                part["initial"][part["position"]
+                                ] = positions[pins["p"]] - positions[pins["n"]]
+                part["initial"][part["speed"]] = speeds[pins["p"]] - \
+                    speeds[pins["n"]]
     spatial = []
     for part in parts:
         if part["type"] in INTERFACES:
             spatial.append(interface_joint(part))
         elif part["type"] in gas.FRAME_INPUTS:
-            spatial.append(gas_frame_part(part["name"], part["type"], part["parameters"], part["pins"]))
+            spatial.append(gas_frame_part(
+                part["name"], part["type"], part["parameters"], part["pins"]))
         elif part["domain"] == "multibody":
             spatial.append(part)
     if not spatial:
         return None, spatial
     # Keep hidden bodies in the same order as their pose tracks and contact proxies.
-    hidden = {b["name"] for b in physical_blocks(diagram) if not b.get("visible", True)}
+    hidden = {b["name"] for b in physical_blocks(
+        diagram) if not b.get("visible", True)}
     try:
         gravity = diagram["settings"].get("gravity", DEFAULT_GRAVITY)
         system = MultibodySystem(spatial, gravity, preview=True)
@@ -151,8 +158,10 @@ def _preview(data, diagram, meshes):
         })
         if "mesh" in part:
             model = meshes[part["mesh"]]
-            query = urlencode({"path": data["path"], "file": part["mesh"], "v": model.version})
-            data["bodies"][-1].update(centerOffset=model.center, mesh="/api/mechanism/mesh?" + query)
+            query = urlencode(
+                {"path": data["path"], "file": part["mesh"], "v": model.version})
+            data["bodies"][-1].update(centerOffset=model.center,
+                                      mesh="/api/mechanism/mesh?" + query)
     beams = system.beams if system is not None else ()
     for beam in beams:
         # One selectable part. The position, attitude and velocity shown in
@@ -161,7 +170,8 @@ def _preview(data, diagram, meshes):
         sections = [dict(position=poses[node].position.tolist(), quaternion=poses[node].quaternion.tolist())
                     for node in beam.nodes]
         tip = sections.pop()
-        width, thickness = p.get("displayWidth", 0), p.get("displayThickness", 0)
+        width, thickness = p.get("displayWidth", 0), p.get(
+            "displayThickness", 0)
         rectangular = width > 0 and thickness > 0
         if not rectangular:
             width = thickness = 2 * p["radius"]
@@ -180,7 +190,8 @@ def _preview(data, diagram, meshes):
 def _frame_tracks(system, parts, tracks, columns, count, velocity):
     """Locate joint and load frames even when traversing in reverse or closing a loop."""
     by_name = {j.name: j.b for j in system.order + system.cuts}
-    by_name.update((p["name"], node) for node, frame in system.frames.items() for p in frame.sources)
+    by_name.update((p["name"], node)
+                   for node, frame in system.frames.items() for p in frame.sources)
     by_name.update((p["name"], p["pins"]["frame_b"]) for p in system.wings)
     missing = {}
     for part in parts:
@@ -216,7 +227,8 @@ def _frame_tracks(system, parts, tracks, columns, count, velocity):
                 break
             u[:, speeds] = values
     for name in missing:
-        tracks[name] = (np.empty((count, len(POSE))), np.empty((count, 3)) if velocity else None)
+        tracks[name] = (np.empty((count, len(POSE))),
+                        np.empty((count, 3)) if velocity else None)
     for i, y in enumerate(samples):
         poses = system.motions(y)
         for name, node in missing.items():
@@ -243,7 +255,8 @@ def _source_loads(sources, recorded, columns, count):
         fields = recorded.get(source["name"])
         if fields:
             vectors = vectors.astype(float)
-            axes = [_SOURCE_FIELDS[source["type"]].index(key) for key in fields]
+            axes = [_SOURCE_FIELDS[source["type"]].index(
+                key) for key in fields]
             vectors[:, axes] = columns(source["name"], fields)
         yield vectors
 
@@ -264,7 +277,8 @@ def _playback(data, system, diagram, file, result, cache, *, binary=False, veloc
     sections = [name for beam in beams for name in beam.names[:-1]]
     body_names = [tips.get(b["name"], b["name"]) for b in bodies]
     keys = {f"{name}_{k}" for name in body_names + sections for k in POSE}
-    keys.update(f"{name}_{k}" for name, fields in recorded.items() for k in fields)
+    keys.update(f"{name}_{k}" for name, fields in recorded.items()
+                for k in fields)
     if joints or sources:
         keys.update(f"{j.name}_{k}" for j in system.order for k in j.qkeys)
     time = cache.get(file, result, keys, "time")
@@ -283,14 +297,17 @@ def _playback(data, system, diagram, file, result, cache, *, binary=False, veloc
 
     tracks = {}
     # Only exposed frames need a velocity for the navigation display.
-    moving = set(body_names) | {beam.names[0] for beam in beams} if velocity else set()
+    moving = set(body_names) | {beam.names[0]
+                                for beam in beams} if velocity else set()
     for name in body_names + sections:
-        speed = columns(name, _VELOCITY, optional=True) if name in moving else None
+        speed = columns(name, _VELOCITY,
+                        optional=True) if name in moving else None
         tracks[name] = columns(name, POSE), speed
     for beam, tip in tips.items():
         tracks[beam] = tracks[tip]
     if joints or sources:
-        _frame_tracks(system, joints + sources, tracks, columns, len(indices), velocity)
+        _frame_tracks(system, joints + sources, tracks,
+                      columns, len(indices), velocity)
     times = time[indices]
     poses, velocities = [], []
     for part in bodies + joints + sources:
@@ -320,7 +337,8 @@ def _playback(data, system, diagram, file, result, cache, *, binary=False, veloc
     data["jointFrames"] = frames[len(bodies):split]
     data["sourceFrames"] = frames[split:]
     if sections:
-        data["sectionFrames"] = [track.ravel().tolist() for track in section_poses]
+        data["sectionFrames"] = [track.ravel().tolist()
+                                 for track in section_poses]
     if velocity:
         data["velocities"] = [speed.ravel().tolist() for speed in velocities]
     data["sourceVectors"] = [v.ravel().tolist() if recorded[s["name"]] else []
@@ -347,26 +365,32 @@ def _vector_tracks(data, system, spatial, diagram, archive=None):
     def measure(kind, values):
         # Include all parts, including hidden ones. Hiding a part or seeking
         # must not rescale the others. A long idle period must not set zero scale.
-        sizes = np.abs(values) if values.ndim == 1 else np.linalg.norm(values, axis=1)
+        sizes = np.abs(values) if values.ndim == 1 else np.linalg.norm(
+            values, axis=1)
         positive = sizes[(sizes > 0) & np.isfinite(sizes)]
         if positive.size:
             magnitudes[kind].append(positive)
 
-    recorded = _recorded_sources(diagram, sources) if archive is not None else {}
+    recorded = _recorded_sources(
+        diagram, sources) if archive is not None else {}
     for source, vectors in zip(sources, _source_loads(sources, recorded, columns, count), strict=True):
-        measure("torque" if source["type"] == "WorldTorque" else "force", vectors)
+        measure("torque" if source["type"] ==
+                "WorldTorque" else "force", vectors)
     for name, kind, axis, values in interface_vectors(system, columns if archive is not None else None):
         measure(kind, values)
-        interfaces.append(dict(name=name, kind=kind, axis=axis, values=values[indices].tolist()))
+        interfaces.append(dict(name=name, kind=kind, axis=axis,
+                          values=values[indices].tolist()))
     if archive is not None and system is not None:
         poses = system.motions(system.state.y)
-        sections = {name: (beam.name, i) for beam in system.beams for i, name in enumerate(beam.names)}
+        sections = {name: (beam.name, i)
+                    for beam in system.beams for i, name in enumerate(beam.names)}
         for body, point, force, center, torque in contact_vectors(spatial, poses, columns, beams=system.beams):
             measure("force", force)
             measure("torque", torque)
             # Most pairs are separated most of the time. Send only active rows,
             # with local application points so they follow interpolated poses.
-            rows = np.column_stack((point[indices], force[indices], torque[indices]))
+            rows = np.column_stack(
+                (point[indices], force[indices], torque[indices]))
             active = np.flatnonzero(np.any(rows[:, 3:], axis=1))
             if active.size:
                 owner = dict(body=body)
@@ -390,9 +414,11 @@ def _playback_status(path, folder):
 
 def _binary_response(payload, *, compressed=None):
     """Use a precompressed mesh if available, otherwise compress just this chunk."""
-    use_gzip = request.accept_encodings.best_match(["gzip", "identity"]) == "gzip"
+    use_gzip = request.accept_encodings.best_match(
+        ["gzip", "identity"]) == "gzip"
     if use_gzip:
-        payload = compressed() if compressed else gzip.compress(payload, compresslevel=1, mtime=0)
+        payload = compressed() if compressed else gzip.compress(
+            payload, compresslevel=1, mtime=0)
     response = Response(payload, mimetype="application/octet-stream")
     if use_gzip:
         response.content_encoding = "gzip"
@@ -417,7 +443,8 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
                 version = _diagram_version(folder)
                 if has_body(path, version):
                     result, _ = _playback_status(path, folder)
-                    updated = (folder / "result.npz").lstat().st_mtime_ns if result else max(version)[0]
+                    updated = (
+                        folder / "result.npz").lstat().st_mtime_ns if result else max(version)[0]
                     entries.append((updated, path))
             except (OSError, ValueError):
                 continue
@@ -448,7 +475,8 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
         if (not isinstance(body, dict) or body.keys() != {"path", "camera"}
                 or not isinstance(body["path"], str)):
             raise ValueError(tr("mechanism.invalidCamera"))
-        save_view(store, bridge, body["path"], camera=validate_camera(body["camera"]))
+        save_view(store, bridge, body["path"],
+                  camera=validate_camera(body["camera"]))
         return "", 204
 
     @api.get("/mesh")
@@ -466,7 +494,8 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
             offset = request.args.get("offset", type=int)
             if offset is None or not 0 <= offset < total:
                 return {"error": tr("mechanism.meshError")}, 400
-            response = _binary_response(mesh.vertices[offset:offset + _CHUNK_BYTES])
+            response = _binary_response(
+                mesh.vertices[offset:offset + _CHUNK_BYTES])
         else:
             response = _binary_response(mesh.vertices, compressed=lambda: viewer_vertices(
                 file, compress=True, mesh=mesh))
@@ -477,11 +506,14 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
         snapshot = store.load(path)
         result, stale = _playback_status(path, folder)
         names = sorted({b["mesh"] for b in mesh_blocks(snapshot["diagram"])})
-        versions = tuple(mesh_version(mesh_file(folder, name))[1] for name in names)
+        versions = tuple(mesh_version(mesh_file(folder, name))
+                         [1] for name in names)
         # A valid result already identifies the simulation inputs. Keep the
         # current playback position and cached tracks on editor layout saves.
-        hidden = tuple(b["name"] for b in physical_blocks(snapshot["diagram"]) if not b.get("visible", True))
-        signature = (path, result or snapshot["revision"], stale, versions, hidden)
+        hidden = tuple(b["name"] for b in physical_blocks(
+            snapshot["diagram"]) if not b.get("visible", True))
+        signature = (
+            path, result or snapshot["revision"], stale, versions, hidden)
         token = hashlib.sha256(repr(signature).encode()).hexdigest()
         return snapshot["diagram"], result, stale, token
 
@@ -505,7 +537,8 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
         offset = request.args.get("offset", type=int)
         if not revision or offset is None or offset < 0:
             return "", 400
-        result, rows = playback_rows(path, folder, revision, request.args.get("velocity") == "1")
+        result, rows = playback_rows(
+            path, folder, revision, request.args.get("velocity") == "1")
         if rows is None or (result, False) != _playback_status(path, folder):
             return "", 409  # A save or another run invalidated this playback.
         count = max(1, CHUNK_SAMPLES // rows.shape[1])
@@ -524,7 +557,8 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
         if not result or token != revision:
             return None, None
         data = _scene(path, token)
-        system, spatial = _preview(data, diagram, project_meshes(diagram, folder))
+        system, spatial = _preview(
+            data, diagram, project_meshes(diagram, folder))
         if not data["bodies"]:
             return None, None
         with np.load(folder / "result.npz", allow_pickle=False) as archive:
@@ -538,7 +572,8 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
         offset = request.args.get("offset", type=int)
         if "offset" in request.args and (offset is None or offset < 0):
             return "", 400
-        result, payload = vector_bytes(path, folder, request.args.get("revision"))
+        result, payload = vector_bytes(
+            path, folder, request.args.get("revision"))
         if payload is None or (result, False) != _playback_status(path, folder):
             return "", 409
         if offset is None:
@@ -569,7 +604,8 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
         data["camera"] = diagram.get("camera")
         if stale:
             data["stale"] = True
-        system, spatial = _preview(data, diagram, project_meshes(diagram, folder))
+        system, spatial = _preview(
+            data, diagram, project_meshes(diagram, folder))
         if data["bodies"] and not result:
             data["vectors"] = _vector_tracks(data, system, spatial, diagram)
         if result and data["bodies"]:
@@ -579,7 +615,8 @@ def create_mechanism_blueprint(root, bridge: EditorBridge | None = None):
             _playback(data, system, diagram, folder / "result.npz", result, cache,
                       velocity=request.args.get("velocity") == "1")
             if (result, False) != _playback_status(path, folder):
-                return "", 204  # A save or run raced this read. Retry at the next poll.
+                # A save or run raced this read. Retry at the next poll.
+                return "", 204
         return data
 
     @api.errorhandler(ValueError)

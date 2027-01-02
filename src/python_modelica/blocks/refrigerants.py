@@ -53,7 +53,7 @@ class _Water:
 
 
 def _lerp(a, b, w):
-    return a + w * (b-a)
+    return a + w * (b - a)
 
 
 def _interpolate(grid, values, x):
@@ -116,14 +116,15 @@ class _Refrigerant:
         bubble, hf, vf = liquid[0].tolist()
         dew, hg, vg = vapor[0].tolist()
         if hf <= h <= hg:
-            x = float((h-hf)/(hg-hf))
+            x = float((h - hf) / (hg - hf))
             return _lerp(bubble, dew, x), x, _lerp(vf, vg, x)
         # Both single-phase branches must be ordered by increasing h.
         branch = vapor if h > hg else liquid[::-1]
         if not branch[0, 1] <= h <= branch[-1, 1]:
             bound = branch[-1 if h > hg else 0, 1]
             if not trial:
-                raise ValueError(tr("server.refrigerantEnthalpy", fluid=self.name, h=h, limit=bound))
+                raise ValueError(
+                    tr("server.refrigerantEnthalpy", fluid=self.name, h=h, limit=bound))
             # Use the closest volume only for bracketing, never as a result.
             h = bound
         t, _, v = _interpolate(branch[:, 1], branch, h).tolist()
@@ -133,19 +134,19 @@ class _Refrigerant:
         """Recover tank pressure from v(p, u + pv) = V/M within the table."""
         if mass <= 0 or energy < 0 or volume <= 0:
             raise ValueError(tr("server.waterState"))
-        v, u = volume/mass, energy/mass
+        v, u = volume / mass, energy / mass
         low, high = self.low, self.high
         for _ in range(70):
-            p = (low+high)/2
-            h = u+p*v
+            p = (low + high) / 2
+            h = u + p * v
             _, _, current = self.properties(p, h, trial=True)
-            if abs(current-v) <= 1e-12*v:
+            if abs(current - v) <= 1e-12 * v:
                 t, x, _ = self.properties(p, h)
-                if 1e-11 < x < 1-1e-11:
+                if 1e-11 < x < 1 - 1e-11:
                     _, hf, hg, vf, _ = self.saturation(p)
-                    return p, h, t, x, (1-x)*vf/v, hf, hg
+                    return p, h, t, x, (1 - x) * vf / v, hf, hg
                 x = round(x)
-                return p, h, t, x, 1-x, h, h
+                return p, h, t, x, 1 - x, h, h
             if current > v:
                 low = p
             else:

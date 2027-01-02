@@ -16,14 +16,16 @@ def test_editor_startup_compresses_the_same_page_when_gzip_is_accepted(tmp_path,
     monkeypatch.setattr(app, "build_frontend", lambda: None)
     client = app.create_app(tmp_path, initial_project="実験/回路 A").test_client()
     plain = client.get("/")
-    compressed = client.get("/", headers={"Accept-Encoding": "gzip, deflate, br"})
+    compressed = client.get(
+        "/", headers={"Accept-Encoding": "gzip, deflate, br"})
     assert plain.status_code == compressed.status_code == 200
     assert not plain.content_encoding and compressed.content_encoding == "gzip"
     assert "Accept-Encoding" in plain.vary and "Accept-Encoding" in compressed.vary
     assert "Cookie" in compressed.vary
     assert compressed.content_length == len(compressed.data) < len(plain.data)
     assert gzip.decompress(compressed.data) == plain.data
-    declined = client.get("/", headers={"Accept-Encoding": "gzip;q=0, identity"})
+    declined = client.get(
+        "/", headers={"Accept-Encoding": "gzip;q=0, identity"})
     assert not declined.content_encoding and declined.data == plain.data
 
 
@@ -48,7 +50,8 @@ def test_external_project_limits_all_three_screens_to_its_folder(tmp_path):
         (tmp_path / name / "result.npz").touch()
     store, path = app._startup_project(None, tmp_path / "回路")
     assert store.folders()["path"] == path == "回路"
-    assert list(store.diagram_folders()) == list(store.result_folders()) == [(path, tmp_path / path)]
+    assert list(store.diagram_folders()) == list(
+        store.result_folders()) == [(path, tmp_path / path)]
     with pytest.raises(PermissionError):
         store.load("other")
     with pytest.raises(PermissionError):
@@ -62,7 +65,8 @@ def test_external_project_limits_all_three_screens_to_its_folder(tmp_path):
 
 
 @pytest.mark.parametrize("contents, message", [
-    (None, "server.folderMissing"), ("{", "server.diagramRead"), ("{}", "server.diagramArrays"),
+    (None, "server.folderMissing"), ("{",
+                                     "server.diagramRead"), ("{}", "server.diagramArrays"),
 ])
 def test_cli_rejects_missing_or_invalid_diagram_before_serving(tmp_path, monkeypatch, capsys, contents, message):
     if contents is not None:
@@ -79,7 +83,8 @@ def test_cli_respects_explicit_root(tmp_path, monkeypatch, capsys):
     ProjectStore(tmp_path).create("", "outside", circuit())
     root = tmp_path / "work"
     monkeypatch.setattr(sys, "argv", [
-        "run_python_modelica.py", "--root", str(root), str(tmp_path / "outside"),
+        "run_python_modelica.py", "--root", str(
+            root), str(tmp_path / "outside"),
     ])
     with pytest.raises(SystemExit) as error:
         app.main()

@@ -83,7 +83,8 @@ def convex_triangle(triangle, vertices, faces, road):
         return [(origin + lowest - .5 * gap * normal, normal, max(0., gap))]
 
     incident = vertices[faces]
-    normals = np.cross(incident[:, 1] - incident[:, 0], incident[:, 2] - incident[:, 0])
+    normals = np.cross(incident[:, 1] - incident[:, 0],
+                       incident[:, 2] - incident[:, 0])
     normals /= np.linalg.norm(normals, axis=1)[:, None]
     # A segment from the interior to a low vertex crossing strictly inside
     # the triangle proves overlap without the quadratic cost of the remaining projections.
@@ -94,7 +95,8 @@ def convex_triangle(triangle, vertices, faces, road):
         crossing = center + t * (vertices[below] - center)
         overlap = np.any(np.all(crossing @ inward.T > limits + tol, axis=1))
     if not overlap:
-        axis, separation, i, j = _separation(triangle, edges, inward, vertices, faces, normals)
+        axis, separation, i, j = _separation(
+            triangle, edges, inward, vertices, faces, normals)
         if separation > gap and separation >= -tol:
             return [(origin + .5 * (vertices[i] + triangle[j]), axis, max(0., separation))]
         if gap >= -tol:
@@ -105,7 +107,8 @@ def convex_triangle(triangle, vertices, faces, road):
     # Clip all faces visible from below. Even a small triangle completely
     # inside the projection of a large box face must support the box.
     hits = []
-    visible = (normals @ normal < -1e-12) & (distances[faces].min(axis=1) < -tol)
+    visible = (normals @ normal < -
+               1e-12) & (distances[faces].min(axis=1) < -tol)
     # A triangle represented by its two sides must be clipped once even
     # when it strikes the surface perpendicularly (both dot products zero).
     polygons = incident[:1] if len(vertices) == 3 else incident[visible]
@@ -117,5 +120,6 @@ def convex_triangle(triangle, vertices, faces, road):
         for point in polygon:
             distance = point @ normal
             if distance < -tol:
-                hits.append((origin + point - .5 * distance * normal, normal, distance))
+                hits.append((origin + point - .5 * distance *
+                            normal, normal, distance))
     return hits or [(origin + lowest, normal, 0.)]

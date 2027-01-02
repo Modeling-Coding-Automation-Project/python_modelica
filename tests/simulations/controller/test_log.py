@@ -18,7 +18,8 @@ def test_generated_controller_records_numeric_leaves_alongside_writes(tmp_path, 
     data = series("R1")
     data["blocks"][0]["controller"] = {"write": ["V"]}
     data["blocks"][-1]["controller"] = {"read": ["i"], "write": ["R"]}
-    data["settings"].update(time_step=.01, end_time=.055, controller_time_step=.02, simulation_mode=mode)
+    data["settings"].update(time_step=.01, end_time=.055,
+                            controller_time_step=.02, simulation_mode=mode)
     data["controller_code"] = """
         import numpy as np
         assert controller == {"log": {}, "simulation": {"end_flag": False}}
@@ -35,16 +36,18 @@ def test_generated_controller_records_numeric_leaves_alongside_writes(tmp_path, 
     t = result.time
     assert_allclose(t, [0, .01, .02, .03, .04, .05, .055])
     tick = np.array([1, 1, 2, 2, 3, 3, 3])
-    assert_array_equal(result.variables["V1_V"], 2*tick)
-    assert_allclose(result.variables["R1_i"], .2*tick)
+    assert_array_equal(result.variables["V1_V"], 2 * tick)
+    assert_allclose(result.variables["R1_i"], .2 * tick)
     observed = logged(result.variables)
-    assert set(observed) == {"controller_log:" + k for k in ("tick", "time", "V1_V", "feedback.電流", "feedback.index")}
+    assert set(observed) == {"controller_log:" + k for k in ("tick",
+                                                             "time", "V1_V", "feedback.電流", "feedback.index")}
     assert_array_equal(observed["controller_log:tick"], tick)
     assert_array_equal(observed["controller_log:V1_V"], -tick)
     assert_array_equal(observed["controller_log:feedback.index"], tick)
-    assert_allclose(observed["controller_log:time"], (tick-1)*.02)
+    assert_allclose(observed["controller_log:time"], (tick - 1) * .02)
     # The controller reads the previous command's response before changing it.
-    assert_allclose(observed["controller_log:feedback.電流"], [.12, .12, .2, .2, .4, .4, .4])
+    assert_allclose(observed["controller_log:feedback.電流"],
+                    [.12, .12, .2, .2, .4, .4, .4])
     with np.load(tmp_path / "project/result.npz", allow_pickle=False) as archive:
         assert set(archive.files) == {"time", *result.variables}
         for key, values in observed.items():
@@ -52,7 +55,7 @@ def test_generated_controller_records_numeric_leaves_alongside_writes(tmp_path, 
             assert_array_equal(archive[key], values)
 
 
-@pytest.mark.parametrize("interval", [.003, .01/3, .02, .13])
+@pytest.mark.parametrize("interval", [.003, .01 / 3, .02, .13])
 def test_dense_and_sparse_output_hold_last_command(tmp_path, interval):
     data = series("L1")
     data["settings"].update(time_step=.01, end_time=.056, controller_time_step=.02,
@@ -66,14 +69,16 @@ def test_dense_and_sparse_output_hold_last_command(tmp_path, interval):
     """
     _, run = create_project(tmp_path, data)
     result = run()
-    expected = np.floor(result.time/.02 + 1e-12) + 1
-    assert_array_equal(result.variables["controller_log:loop.command"], expected)
+    expected = np.floor(result.time / .02 + 1e-12) + 1
+    assert_array_equal(
+        result.variables["controller_log:loop.command"], expected)
     assert_array_equal(result.variables["V1_V"], expected)
 
 
 def test_skip_invalid_channels_individually_even_on_unsampled_ticks(tmp_path):
     data = series("R1")
-    data["settings"].update(time_step=.01, end_time=.04, solver="rk45", output_interval=.02)
+    data["settings"].update(time_step=.01, end_time=.04,
+                            solver="rk45", output_interval=.02)
     data["blocks"][-1]["controller"] = {"read": ["v"]}
     data["controller_code"] = """
         import numpy as np
@@ -95,10 +100,12 @@ def test_skip_invalid_channels_individually_even_on_unsampled_ticks(tmp_path):
     _, run = create_project(tmp_path, data)
     result = run()
     channels = logged(result.variables)
-    assert list(channels) == ["controller_log:valid", "controller_log:changing", "controller_log:nested.good"]
+    assert list(channels) == ["controller_log:valid",
+                              "controller_log:changing", "controller_log:nested.good"]
     assert_allclose(channels["controller_log:changing"], [1, 2.5, 2.5])
     assert_allclose(channels["controller_log:nested.good"], 4)
-    assert_array_equal(channels["controller_log:valid"], result.variables["R1_v"])
+    assert_array_equal(
+        channels["controller_log:valid"], result.variables["R1_v"])
     with np.load(tmp_path / "project/result.npz", allow_pickle=False) as archive:
         assert set(archive.files) == {"time", *result.variables}
 
@@ -119,7 +126,8 @@ def test_special_names_and_shared_dictionary_roundtrip(tmp_path):
         for key, v in values.items():
             assert controller_log.valid_key(key)
             assert_array_equal(archive[key], v)
-        names = {int(v[0]): controller_log.quantity(k) for k, v in values.items()}
+        names = {int(v[0]): controller_log.quantity(k)
+                 for k, v in values.items()}
         assert names[8] == "速度 [m/s]" and names[9] == "rate%2F" and names[10] == "a\\b"
         assert_array_equal(archive["controller_log:a.gain"], [5])
 
@@ -138,11 +146,13 @@ def test_read_only_phasor_measurements_keep_peaks_and_sample_numeric_logs(tmp_pa
     _, run = create_project(tmp_path, data)
     result = run()
     assert result.time[-1] == (.004 if stop else .0055)
-    tick = np.floor(result.time/.002 + 1e-12) * .002
+    tick = np.floor(result.time / .002 + 1e-12) * .002
     assert_allclose(result.variables["controller_log:t"], tick)
     assert "controller_log:complex" not in result.variables
-    assert_allclose(result.variables["controller_log:peak"], abs(result.phasors["YLoad1_va"]))
-    assert_allclose(result.variables["YLoad1_va"], 400 * np.sqrt(2/3) * np.sin(100*np.pi*result.time), atol=1e-10)
+    assert_allclose(result.variables["controller_log:peak"], abs(
+        result.phasors["YLoad1_va"]))
+    assert_allclose(result.variables["YLoad1_va"], 400 * np.sqrt(
+        2 / 3) * np.sin(100 * np.pi * result.time), atol=1e-10)
     with np.load(tmp_path / "project/result.npz", allow_pickle=False) as archive:
         assert archive["frequency"] == 50 and archive["YLoad1_va"].shape == ()
         assert_allclose(archive["controller_log:t"], tick)
@@ -154,7 +164,8 @@ def test_old_handwritten_controller_and_updated_controller_use_same_simulator(tm
     data["blocks"][0]["controller"] = {"write": ["V"]}
     script, run = create_project(tmp_path, data)
     generated = script.read_text(encoding="utf-8")
-    script.write_text("class Controller:\n    def step(self, time):\n        return 3\n", encoding="utf-8")
+    script.write_text(
+        "class Controller:\n    def step(self, time):\n        return 3\n", encoding="utf-8")
     assert_allclose(run().variables["V1_v"], 3)
     simulator = script.with_name("sympy_physical_simulator.py")
     timestamp = simulator.stat().st_mtime_ns
@@ -170,9 +181,11 @@ def test_early_stop_records_the_final_control_tick_and_trims_channels(tmp_path):
     data["blocks"][0].update(initial={"soc": .2}, controller={"read": ["soc"]})
     data["blocks"][0]["parameters"].update(capacity=.01, socMin=.11)
     data["blocks"][-1]["parameters"]["I"] = 3.6
-    data["settings"].update(solver="rk45", time_step=.25, end_time=2, output_interval=.4)
+    data["settings"].update(solver="rk45", time_step=.25,
+                            end_time=2, output_interval=.4)
     data["controller_code"] = 'controller["log"]["charge"] = Cell1_soc'
     _, run = create_project(tmp_path, data)
     result = run()
     assert_allclose(result.time, [0, .4, .8, 1])
-    assert_allclose(result.variables["controller_log:charge"], [.2, .175, .125, .1])
+    assert_allclose(
+        result.variables["controller_log:charge"], [.2, .175, .125, .1])

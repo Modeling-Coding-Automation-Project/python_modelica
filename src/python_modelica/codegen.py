@@ -20,7 +20,8 @@ _TEMPLATES = Environment(
 def diagram_bytes(diagram: dict, *, include_views: bool = True) -> bytes:
     """Only model changes affect edit conflicts and generated simulator reuse."""
     if not include_views:
-        diagram = {key: value for key, value in diagram.items() if key not in ("camera", "waveforms")}
+        diagram = {key: value for key, value in diagram.items(
+        ) if key not in ("camera", "waveforms")}
     return (json.dumps(diagram, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode()
 
 
@@ -31,7 +32,8 @@ def render_module(filename: str, *, folder: Path | None = None, **context) -> st
         if EMBEDDED:
             context["root"] = None
         else:
-            root = os.path.relpath(_ROOT, folder) if folder.is_relative_to(_ROOT) else str(_ROOT)
+            root = os.path.relpath(_ROOT, folder) if folder.is_relative_to(
+                _ROOT) else str(_ROOT)
             context["root"] = repr(root)
     source = _TEMPLATES.get_template(filename + ".jinja").render(**context)
     compile(source, filename, "exec")
@@ -51,7 +53,8 @@ def load_script(path: Path) -> dict:
     if not cache.is_symlink() and not cache.parent.is_symlink() and cache.is_file():
         try:
             with cache.open("rb") as stream:
-                checked = stream.read(8) == MAGIC_NUMBER + (3).to_bytes(4, "little")
+                checked = stream.read(8) == MAGIC_NUMBER + \
+                    (3).to_bytes(4, "little")
         except OSError:
             pass
     if not checked:

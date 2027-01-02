@@ -29,7 +29,8 @@ CHUNK_SAMPLES = 65_536  # 512 KiB of Float64 data
 _CACHE_BYTES = 256 * 1024 * 1024
 _CACHE_ENTRIES = 256
 _POWER_SUFFIXES = tuple("_" + name for name in ("power", *THREE_PHASE_POWER))
-_FORMAT_ERRORS = (ValueError, TypeError, EOFError, BadZipFile, CompressionError, OverflowError, RuntimeError)
+_FORMAT_ERRORS = (ValueError, TypeError, EOFError, BadZipFile,
+                  CompressionError, OverflowError, RuntimeError)
 
 
 def _diagram_version(folder):
@@ -107,10 +108,12 @@ def _controller_keys(archive, length):
             with archive.zip.open(member) as stream:
                 version = np.lib.format.read_magic(stream)
                 if version == (1, 0):
-                    shape, _, dtype = np.lib.format.read_array_header_1_0(stream)
+                    shape, _, dtype = np.lib.format.read_array_header_1_0(
+                        stream)
                 elif version in ((2, 0), (3, 0)):
                     # Numeric arrays have the same ASCII header in both versions.
-                    shape, _, dtype = np.lib.format.read_array_header_2_0(stream)
+                    shape, _, dtype = np.lib.format.read_array_header_2_0(
+                        stream)
                 else:
                     continue
                 if (shape == (length,) and dtype.kind in "iuf"
@@ -135,12 +138,14 @@ def _read_archive(file, keys, key, length):
                 return _Member(values)
             if np.any(values[1:] <= values[:-1]):
                 raise ValueError
-            grid = _Member(values, controller_keys=tuple(_controller_keys(archive, len(values))))
+            grid = _Member(values, controller_keys=tuple(
+                _controller_keys(archive, len(values))))
             # Cache the small complex scalars with the observation grid. A wave
             # request then needs only the samples in the requested time slice.
             if "frequency" in archive.files:
                 frequency = float(_scalar(archive, "frequency", "iuf"))
-                peaks = {k: _scalar(archive, k, "f" if k.endswith(_POWER_SUFFIXES) else "c") for k in keys}
+                peaks = {k: _scalar(archive, k, "f" if k.endswith(
+                    _POWER_SUFFIXES) else "c") for k in keys}
                 if (not math.isfinite(frequency) or frequency <= 0
                         or not all(math.isfinite(abs(z)) for z in peaks.values())):
                     raise ValueError
@@ -224,7 +229,8 @@ def _payload(cache, folder, revision, blocks, key):
     if grid.phasors is not None and key in grid.phasors:
         values = instantaneous(time[region], grid.frequency, grid.phasors[key])
         return values.astype("<f8", copy=False).tobytes()
-    values = time if key == "time" else cache.get(file, revision, keys, key, len(time))
+    values = time if key == "time" else cache.get(
+        file, revision, keys, key, len(time))
     return values[region].tobytes()
 
 
@@ -236,7 +242,8 @@ def create_results_blueprint(root: Path | ProjectStore, bridge: EditorBridge | N
     @api.get("/results/events")
     def events():
         if bridge is None:
-            return "", 204  # A standalone viewer has no editor to subscribe to.
+            # A standalone viewer has no editor to subscribe to.
+            return "", 204
         return event_response(bridge.waveforms.stream(request.headers.get("Last-Event-ID")))
 
     @api.post("/results/waveforms/reply")
@@ -262,7 +269,8 @@ def create_results_blueprint(root: Path | ProjectStore, bridge: EditorBridge | N
         if (not isinstance(body, dict) or body.keys() != {"path", "waveforms"}
                 or not isinstance(body["path"], str)):
             raise ValueError(tr("server.invalidWaveforms"))
-        save_view(store, bridge, body["path"], waveforms=validate_waveforms(body["waveforms"]))
+        save_view(store, bridge, body["path"], waveforms=validate_waveforms(
+            body["waveforms"]))
         return "", 204
 
     @api.get("/results/editor")

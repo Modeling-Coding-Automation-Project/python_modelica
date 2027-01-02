@@ -53,7 +53,8 @@ def test_round_trip_and_stale_revision(client, tmp_path):
         "path": "lab", "root": str(tmp_path / "work"), "project": False,
         "folders": [{"name": "回路 A", "project": True}],
     }
-    listing = client.get("/api/folders", query_string={"path": created.json["path"]})
+    listing = client.get(
+        "/api/folders", query_string={"path": created.json["path"]})
     assert listing.json["project"] is True
     assert listing.cache_control.no_store
 
@@ -90,7 +91,8 @@ def test_delete_project_removes_its_files_and_releases_the_name(client, tmp_path
     target = {"parent": "lab", "name": "回路 A"}
     body = {**target, "diagram": EMPTY}
     assert client.post("/api/projects", json=body).status_code == 201
-    assert client.post("/api/projects", json={**body, "name": "keep"}).status_code == 201
+    assert client.post(
+        "/api/projects", json={**body, "name": "keep"}).status_code == 201
     folder = parent / target["name"]
     (folder / "build").mkdir()
     (folder / "build/model.so").touch()
@@ -100,7 +102,8 @@ def test_delete_project_removes_its_files_and_releases_the_name(client, tmp_path
     assert response.status_code == 200 and response.json == {"deleted": True}
     assert not folder.exists()
     assert_project_files(parent / "keep", EMPTY)
-    assert client.get("/api/folders?path=lab").json["folders"] == [{"name": "keep", "project": True}]
+    assert client.get(
+        "/api/folders?path=lab").json["folders"] == [{"name": "keep", "project": True}]
     assert client.post("/api/projects", json=body).status_code == 201
 
 
@@ -116,12 +119,14 @@ def test_delete_checks_project_and_parent_before_removing_anything(client, tmp_p
     (root / "notes/diagram.json").write_text('{"unrelated": true}')
     (root / "empty").mkdir()
     (root / "library").mkdir()
-    (root / "library/diagram.json").write_text(json.dumps({k: v for k, v in EMPTY.items() if k != "settings"}))
+    (root / "library/diagram.json").write_text(json.dumps(
+        {k: v for k, v in EMPTY.items() if k != "settings"}))
     for body in ([], {}, {"path": str(outside)}, {"parent": "..", "name": "outside"}, {"parent": "", "name": "../outside"},
                  {"parent": "", "name": "."}, {"parent": "", "name": ""}):
         assert client.delete("/api/projects", json=body).status_code == 400
     for name in ("alias", "linked", "empty", "notes", "library"):
-        response = client.delete("/api/projects", json={"parent": "", "name": name})
+        response = client.delete(
+            "/api/projects", json={"parent": "", "name": name})
         assert 400 <= response.status_code < 500 and response.json["error"]
         assert (root / name).is_dir()
     assert (outside / "diagram.json").is_file()
@@ -131,16 +136,20 @@ def test_delete_checks_project_and_parent_before_removing_anything(client, tmp_p
 def test_delete_rejects_active_project_and_its_parent(client, monkeypatch, action):
     outer = {"parent": "", "name": "outer"}
     inner = {"parent": "outer", "name": "inner"}
-    assert client.post("/api/projects", json={**outer, "diagram": EMPTY}).status_code == 201
-    project = client.post("/api/projects", json={**inner, "diagram": EMPTY}).json
+    assert client.post(
+        "/api/projects", json={**outer, "diagram": EMPTY}).status_code == 201
+    project = client.post(
+        "/api/projects", json={**inner, "diagram": EMPTY}).json
 
     def execute(store, folder, active):
         for target in (inner, outer):
-            assert client.delete("/api/projects", json=target).status_code == 409
+            assert client.delete(
+                "/api/projects", json=target).status_code == 409
         return {"cancelled": True}
 
     monkeypatch.setattr(projects.ProjectStore, "_execute", execute)
-    assert client.post("/api/projects/" + action, json=project).json == {"cancelled": True}
+    assert client.post("/api/projects/" + action,
+                       json=project).json == {"cancelled": True}
     assert client.delete("/api/projects", json=inner).status_code == 200
 
 
@@ -209,7 +218,8 @@ def test_failed_replace_preserves_project(tmp_path, monkeypatch, failed_target):
 
     monkeypatch.setattr(projects.os, "replace", fail_replace)
     with pytest.raises(OSError, match="disk failure"):
-        store.save("demo", CIRCUIT, created["revision"], camera={**camera, "yaw": 0})
+        store.save("demo", CIRCUIT, created["revision"], camera={
+                   **camera, "yaw": 0})
     assert store.load("demo") == created
     assert contents(folder) == before
     with pytest.raises(OSError, match="disk failure"):

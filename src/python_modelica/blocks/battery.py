@@ -87,7 +87,8 @@ def validate_tables(name, parameters):
             for value in row:
                 check_number(value, label)
                 if key != "EmTable" and value <= 0:
-                    raise ValueError(tr("server.positiveParameter", name=name, field=key))
+                    raise ValueError(
+                        tr("server.positiveParameter", name=name, field=key))
 
 
 def table_pool(cells):
@@ -136,4 +137,5 @@ def make_lookup(tables, indices):
 
 
 # Standalone lookup for the catalog's reference cell.
-coefficient = make_lookup(*table_pool([{k: value for k, (_, value) in TABLES.items()}]))
+coefficient = make_lookup(
+    *table_pool([{k: value for k, (_, value) in TABLES.items()}]))

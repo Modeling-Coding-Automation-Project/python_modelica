@@ -29,7 +29,8 @@ def igbt_current(voltage, gate, threshold, leakage):
             return leakage * voltage
         index = _segment(voltage) - 1
         return _SLOPE[index] * voltage + _OFFSET[index]
-    segment = np.clip(np.searchsorted(VCE, voltage, side="right") - 1, 0, len(_SLOPE) - 1)
+    segment = np.clip(np.searchsorted(
+        VCE, voltage, side="right") - 1, 0, len(_SLOPE) - 1)
     return np.where((gate > threshold) & (voltage > 0),
                     _SLOPE[segment] * voltage + _OFFSET[segment], leakage * voltage)
 
@@ -54,7 +55,8 @@ def _solve(count, anodes, gates, zeners, size, data, solve, module, junctions, c
         start += 4 * channels
         width = channels * (size + 1)
         vgs = data[start:start + width].reshape(channels, size + 1)
-        drive_voltage = getattr(module, f"gates_{size}_{channels}") if module is not None else None
+        drive_voltage = getattr(
+            module, f"gates_{size}_{channels}") if module is not None else None
         start += width
     rows = data[start:].reshape(size, size + 1)
     first_zener = count + anodes + gates
@@ -62,7 +64,8 @@ def _solve(count, anodes, gates, zeners, size, data, solve, module, junctions, c
     first_channel = first_junction + junctions
     first_diode = first_channel + channels
     a, b = rows[:, :-1], rows[:, -1]
-    base = np.eye(size) - a if module is None else getattr(module, f"complement_{size}")(a)
+    base = np.eye(size) - a if module is None else getattr(module,
+                                                           f"complement_{size}")(a)
     switch = getattr(module, f"switch_{size}") if module is not None else None
     x, y = b, -b
     clamps = x[first_diode:] < y[first_diode:]
@@ -77,11 +80,15 @@ def _solve(count, anodes, gates, zeners, size, data, solve, module, junctions, c
                       for j, (gate, _) in enumerate(switches))
         # The SCR's control voltage is a state. Only reverse breakdown
         # and the gate knee can require a new tangent within this stage.
-        lines = [anode_line(-x[j], *params) for j, params in enumerate(main, count)]
-        lines.extend(gate_line(-x[j], *params) for j, params in enumerate(gate_data, count + anodes))
-        lines.extend(zener_line(-x[j], *params) for j, params in enumerate(zener_data, first_zener))
+        lines = [anode_line(-x[j], *params)
+                 for j, params in enumerate(main, count)]
+        lines.extend(gate_line(-x[j], *params)
+                     for j, params in enumerate(gate_data, count + anodes))
+        lines.extend(zener_line(-x[j], *params)
+                     for j, params in enumerate(zener_data, first_zener))
         if junctions:
-            lines.extend(junction_line(-x[j], *p) for j, p in enumerate(diodes, first_junction))
+            lines.extend(junction_line(-x[j], *p)
+                         for j, p in enumerate(diodes, first_junction))
         tangents = []
         if channels:
             # Start at Vds = 0 so an initially saturated channel (zero
@@ -147,7 +154,8 @@ def _solve(count, anodes, gates, zeners, size, data, solve, module, junctions, c
                         break
                 else:
                     if not len(clamps) or max(error[first_diode:]) <= tol:
-                        raise ValueError(tr("server.undeterminedVariables")) from exc
+                        raise ValueError(
+                            tr("server.undeterminedVariables")) from exc
                     k = np.argmax(error[first_diode:])
                     clamps[k] = not clamps[k]
                 d = None

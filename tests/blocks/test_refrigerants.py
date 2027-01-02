@@ -34,9 +34,9 @@ def test_refrigerant_saturation_and_wet_mixture(name):
     bubble, hf, hg, vf, vg = sat
     dew = 287.59527 if name == "R410A" else bubble
     for x in (0, .3, 1):
-        t, quality, v = fluid.properties(p, (1-x)*hf + x*hg)
-        assert_allclose(t, (1-x)*bubble + x*dew, atol=1e-4)
-        assert_allclose([quality, v], [x, (1-x)*vf + x*vg], atol=1e-12)
+        t, quality, v = fluid.properties(p, (1 - x) * hf + x * hg)
+        assert_allclose(t, (1 - x) * bubble + x * dew, atol=1e-4)
+        assert_allclose([quality, v], [x, (1 - x) * vf + x * vg], atol=1e-12)
 
 
 @pytest.mark.parametrize("h,temperature,quality,volume", [
@@ -67,9 +67,9 @@ def test_two_phase_defaults_bounds_and_rigid_tank_round_trip(option):
     # Low-pressure liquids are especially sensitive to interpolation noise.
     for p in (low * 1.1345, fluid.pressure, high * .98):
         _, hf, hg, _, _ = fluid.saturation(p)
-        for h in (hf - 1000, hf, (hf + hg)/2, hg, hg + 10000):
+        for h in (hf - 1000, hf, (hf + hg) / 2, hg, hg + 10000):
             t, x, v = fluid.properties(p, h)
-            state = fluid.receiver_state(1, h-p*v, v)
+            state = fluid.receiver_state(1, h - p * v, v)
             assert_allclose(state[:4], [p, h, t, x], rtol=1e-6, atol=1e-8)
 
 

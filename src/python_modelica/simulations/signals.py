@@ -58,7 +58,8 @@ def _internal_units(kind, steady, sections):
     derived solely for observation do not define additional physical traces.
     """
     if kind in AC_MOTOR_STATES:
-        terminals = _port_units(kind, "electrical" if kind == "StepperMotor" else "threePhase")
+        terminals = _port_units(
+            kind, "electrical" if kind == "StepperMotor" else "threePhase")
         motor = AC_MOTOR_STATES[kind] | AC_MOTOR_MEASUREMENTS[kind]
         return {key: unit for key, unit in motor.items() if key not in terminals}
     if kind == "Comparator":
@@ -70,7 +71,8 @@ def _internal_units(kind, steady, sections):
     if electrical_model(kind) == "Thyristor":
         return {"vControl": THYRISTOR_SIGNALS["vControl"]}
     if kind in power.RLC:
-        units = {key: "A" if key.startswith("i") else "V" for key in power.INITIAL}
+        units = {key: "A" if key.startswith(
+            "i") else "V" for key in power.INITIAL}
         if kind == "DeltaConnectedLoad" and not steady:
             units.update(iab="A", ibc="A", ica="A")
         return units
@@ -110,7 +112,8 @@ def _signal_groups(kind, steady, sections):
         yield domains[0], COMPONENTS[kind]["measurements"], False
         return
     for domain in dict.fromkeys(domains):
-        relative = domains.count(domain) == 2 and kind not in ("Mass", "Inertia")
+        relative = domains.count(
+            domain) == 2 and kind not in ("Mass", "Inertia")
         yield domain, _port_units(kind, domain), relative
     internal = _internal_units(kind, steady, sections)
     if internal:
@@ -136,22 +139,26 @@ def physical_names(parameters):
 def signals(blocks):
     """Group the four quaternion columns into one waveform selection."""
     blocks = tuple(blocks)
-    steady = any(b["type"] == power.SOURCE and b.get("parameters", {}).get("steadyState") for b in blocks)
+    steady = any(b["type"] == power.SOURCE and b.get(
+        "parameters", {}).get("steadyState") for b in blocks)
     for block in blocks:
         name, kind = block["name"], block["type"]
         if kind == "FlexibleBeam" and "elements" in block.get("parameters", {}):
             # The viewer groups these under the beam, using the same pose
             # and velocity columns for waveforms and for 3D playback.
-            nodes = multibody.beam_node_names(name, block["parameters"]["elements"])
+            nodes = multibody.beam_node_names(
+                name, block["parameters"]["elements"])
             yield from signals({"name": node, "type": "Body"} for node in nodes)
         sections = block.get("parameters", {}).get("sections", 0)
         for domain, units, relative in _signal_groups(kind, steady, sections):
             for quantity in multibody.signal_keys(units):
-                signal = {"key": f"{name}_{quantity}", "block": name, "type": kind, "quantity": quantity}
+                signal = {"key": f"{name}_{quantity}", "block": name,
+                          "type": kind, "quantity": quantity}
                 if domain == "internal":
                     signal["internal"] = True
                 if domain == "multibody" and quantity == "q":
-                    signal.update(unit="", components={k: f"{name}_{k}" for k in multibody.QUATERNION})
+                    signal.update(unit="", components={
+                                  k: f"{name}_{k}" for k in multibody.QUATERNION})
                 else:
                     signal["unit"] = units[quantity]
                     if relative and (quantity in ("s", "phi", "w") or
@@ -162,6 +169,7 @@ def signals(blocks):
                 yield signal
         for key in block.get("controller", {}).get("write", []):
             quantity = write_parameter(kind, key)
-            unit = next(p["unit"] for p in COMPONENTS[kind]["parameters"] if p["name"] == quantity)
+            unit = next(p["unit"] for p in COMPONENTS[kind]
+                        ["parameters"] if p["name"] == quantity)
             yield {"key": f"{name}_{quantity}", "block": name, "type": kind,
                    "quantity": quantity, "unit": unit, "parameter": True}

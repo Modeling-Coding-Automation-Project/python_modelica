@@ -19,7 +19,8 @@ def simulate(tmp_path, data):
     generated = run(tmp_path / "project")
     assert_allclose(generated.time, direct.time)
     for key, values in direct.variables.items():
-        assert_allclose(generated.variables[key], values, atol=1e-10, err_msg=key)
+        assert_allclose(
+            generated.variables[key], values, atol=1e-10, err_msg=key)
     return model, generated
 
 
@@ -56,7 +57,8 @@ def test_gate_pulse_latches_until_ac_current_reverses(tmp_path):
     # pulse and the next forward interval before the gate fires again.
     blocked = (us == 0) | (us >= 275)
     roff = 100**2 / (1.7 * 6e-3)
-    assert_allclose(values["Th1_i"][blocked], source[blocked] / (100 + roff), atol=1e-12)
+    assert_allclose(values["Th1_i"][blocked],
+                    source[blocked] / (100 + roff), atol=1e-12)
 
     viewer = create_viewer_app(tmp_path, build=False).test_client()
     info = viewer.get("/api/results/data?path=project").json
@@ -89,7 +91,8 @@ def test_subthreshold_gate_current_and_breakover(tmp_path):
         ("I1.p", "Th1.K"), ("I1.n", "Th1.G"),
     ])
     # Start one Nbv*Vt beyond reverse breakdown, then sweep through forward breakover.
-    data["blocks"][0]["parameters"].update(Vmin=-10 - 0.74 * 0.04, Vmax=20, f=5000)
+    data["blocks"][0]["parameters"].update(
+        Vmin=-10 - 0.74 * 0.04, Vmax=20, f=5000)
     data["blocks"][1]["parameters"]["I"] = 4e-3
     data["blocks"][2]["parameters"].update(VDRM=10, VRRM=10, ITM=1)
     data["settings"].update(time_step=1e-6, end_time=150e-6)
@@ -129,7 +132,8 @@ def test_symbolic_characteristics_match_numerical_stages(tmp_path):
             {scr.v: voltage, scr.vControl: control}
             for voltage in (-101, -100.01, -5, 12) for control in (0, 1.5, 2, 3.25, 5)
         ]),
-        (gate, thyristor_gate, [{scr.vGK: v} for v in (-0.1, 0.64, 0.65, 0.7)]),
+        (gate, thyristor_gate, [{scr.vGK: v}
+         for v in (-0.1, 0.64, 0.65, 0.7)]),
         (rate, thyristor_rate, [
             {scr.v: 12, scr.vControl: 2, scr.i: i, scr.iGK: ig}
             for i in (0, 0.01) for ig in (0, 0.005, 0.01)
@@ -139,7 +143,8 @@ def test_symbolic_characteristics_match_numerical_stages(tmp_path):
         curve = law.rewrite(sp.Piecewise)
         for point in points:
             args = [float(arg.xreplace(point)) for arg in law.args]
-            assert_allclose(float(curve.subs(point)), evaluate(*args), rtol=1e-10)
+            assert_allclose(float(curve.subs(point)),
+                            evaluate(*args), rtol=1e-10)
 
 
 def test_forward_current_below_holding_current_releases_latch(tmp_path):
@@ -149,7 +154,8 @@ def test_forward_current_below_holding_current_releases_latch(tmp_path):
     data["settings"].update(time_step=0.25e-6, end_time=30e-6)
     _, result = simulate(tmp_path, data)
     values = result.variables
-    assert_allclose(values["Th1_vControl"], 5 * np.exp(-result.time / (0.638 * 15e-6)))
+    assert_allclose(values["Th1_vControl"], 5 *
+                    np.exp(-result.time / (0.638 * 15e-6)))
     assert_allclose(values["Th1_i"][0], 0.3 / (100 + 0.04))
     assert_allclose(values["Th1_i"][-1], 0.3 / (100 + 100**2 / (1.7 * 6e-3)))
 
@@ -170,7 +176,8 @@ def test_reverse_breakdown_with_series_load(tmp_path):
 @pytest.mark.parametrize("name", ["Th1", "Thheat1"])
 def test_controller_validates_gate_voltages_together(tmp_path, name):
     wires = [
-        (f"{name}.A", "GND1.p"), (f"{name}.K", "GND1.p"), ("I1.p", f"{name}.K"), ("I1.n", f"{name}.G"),
+        (f"{name}.A", "GND1.p"), (f"{name}.K",
+                                  "GND1.p"), ("I1.p", f"{name}.K"), ("I1.n", f"{name}.G"),
     ]
     blocks = [name, "I1", "GND1"]
     if name == "Thheat1":

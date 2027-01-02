@@ -11,7 +11,8 @@ from .i18n import tr
 MAX_DIAGRAM_BYTES = 8 * 1024 * 1024
 
 
-_DEVICE = re.compile(r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]", re.IGNORECASE)
+_DEVICE = re.compile(
+    r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|(?:COM|LPT)[1-9¹²³]", re.IGNORECASE)
 
 
 def check_library_name(name) -> str:
@@ -144,7 +145,8 @@ def read_diagram_file(file: Path) -> tuple[dict, dict, bytes]:
         raise ValueError(tr("server.diagramRead")) from error
     data = root
     if external:
-        data, _, _ = _expand_diagrams(file.parent.resolve(), root, MAX_DIAGRAM_BYTES - len(raw), None)
+        data, _, _ = _expand_diagrams(
+            file.parent.resolve(), root, MAX_DIAGRAM_BYTES - len(raw), None)
     return data, root, raw
 
 
@@ -209,7 +211,8 @@ def _expand_diagrams(folder, root, remaining, library):
         return ids
 
     try:
-        data = deepcopy(root) if any("library" in item for item in _items(root)) else root
+        data = deepcopy(root) if any(
+            "library" in item for item in _items(root)) else root
         expand_file(data, () if library is None else (library,))
     except (KeyError, TypeError, RecursionError) as error:
         raise ValueError(tr("server.diagramRead")) from error
@@ -246,15 +249,18 @@ def split_diagram(diagram: dict) -> tuple[dict, dict[str, dict]]:
                 continue
             # Copies have different editor IDs but must describe the same ordered graph.
             definition = definitions[name]
-            ids = {a["id"]: b["id"] for a, b in zip(_items(child), _items(definition))}
+            ids = {a["id"]: b["id"]
+                   for a, b in zip(_items(child), _items(definition))}
             try:
                 _apply_ids(child, ids)
             except KeyError as error:
-                raise ValueError(tr("server.libraryConflict", name=name)) from error
+                raise ValueError(
+                    tr("server.libraryConflict", name=name)) from error
             if child != definition:
                 raise ValueError(tr("server.libraryConflict", name=name))
             maps[block["id"]] = ids
-        connections = [{**w, "from": w["from"].copy(), "to": w["to"].copy()} for w in level["connections"]]
+        connections = [{**w, "from": w["from"].copy(), "to": w["to"].copy()}
+                       for w in level["connections"]]
         packed = {**level, "blocks": blocks, "connections": connections}
         _map_pins(packed, maps)
         return packed

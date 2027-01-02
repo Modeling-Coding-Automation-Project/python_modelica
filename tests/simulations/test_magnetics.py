@@ -28,7 +28,8 @@ def test_saturation_knee_and_parallel_conductance(tmp_path, voltage):
         y = result.variables
         flux = voltage * result.time / 10
         assert_allclose(y["NL1_flux"], flux, atol=1e-15)
-        winding = 10 * (flux / .0002 + np.sign(flux) * np.maximum(abs(flux) - 13e-6, 0) / .0002)
+        winding = 10 * (flux / .0002 + np.sign(flux) *
+                        np.maximum(abs(flux) - 13e-6, 0) / .0002)
         assert_allclose(y["NL1_iMag"], winding, atol=1e-12)
         assert_allclose(y["NL1_i"], winding + 1e-4 * voltage)
         assert_allclose(y["V1_i"], -y["NL1_i"])
@@ -54,9 +55,11 @@ def test_asymmetric_curve_preserves_negative_samples(tmp_path):
     data["settings"].update(time_step=1e-6, end_time=2e-5)
     coil = data["blocks"][-1]
     coil["initial"] = {"flux": -12e-6}
-    coil["parameters"].update(coreMode=1, currentTable=[-3, 0, 1], fluxTable=[-12e-6, 0, 12e-6])
+    coil["parameters"].update(
+        coreMode=1, currentTable=[-3, 0, 1], fluxTable=[-12e-6, 0, 12e-6])
     for result in results(tmp_path, data):
-        assert_allclose(result.variables["NL1_iMag"][::5], [-3, -1.5, 0, .5, 1], atol=1e-12)
+        assert_allclose(
+            result.variables["NL1_iMag"][::5], [-3, -1.5, 0, .5, 1], atol=1e-12)
 
 
 @pytest.mark.parametrize("leakage", [0, .02])
@@ -100,9 +103,12 @@ def test_transformer_loaded_secondary(tmp_path, leakage):
 
 @pytest.mark.parametrize("parameters", [
     dict(coreMode=3), dict(N=0), dict(N=1.2), dict(Lsat=.0003), dict(L=0),
-    dict(currentTable=[0, 1]), dict(fluxTable=[0]), dict(fieldTable=[0, 200, 200, 400, 600, 800]),
-    dict(fieldTable=[0, 1], densityTable=[.1, .2]), dict(currentTable=[0, 1], fluxTable=[0, np.nan]),
-    dict(currentTable=[0, 1], fluxTable=[0, 0]), dict(currentTable=[0, 1], fluxTable=[0, [1]]),
+    dict(currentTable=[0, 1]), dict(fluxTable=[0]), dict(
+        fieldTable=[0, 200, 200, 400, 600, 800]),
+    dict(fieldTable=[0, 1], densityTable=[.1, .2]), dict(
+        currentTable=[0, 1], fluxTable=[0, np.nan]),
+    dict(currentTable=[0, 1], fluxTable=[0, 0]), dict(
+        currentTable=[0, 1], fluxTable=[0, [1]]),
 ])
 def test_invalid_core_parameters(parameters):
     data = series("NL1")

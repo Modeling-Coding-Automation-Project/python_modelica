@@ -18,7 +18,8 @@ from tests.support.circuits import circuit
     ("EthyleneGlycol", .3, "mass", (1038.04551, 3718.25101, .0021664495, .46489722)),
     ("EthyleneGlycol", .3, "volume", (1045.25258, 3645.33671, .0021564351, .45350635)),
     ("PropyleneGlycol", .3, "mass", (1023.78497, 3857.00401, .0029649755, .44442883)),
-    ("PropyleneGlycol", .3, "volume", (1028.35074, 3847.92019, .0030694186, .44477665)),
+    ("PropyleneGlycol", .3, "volume",
+     (1028.35074, 3847.92019, .0030694186, .44477665)),
     ("Glycerol", .3, "mass", (1072.41315, 3652.95865, .0024607355, .48544851)),
 ])
 def test_water_and_mixture_properties(name, fraction, basis, reference):
@@ -26,8 +27,10 @@ def test_water_and_mixture_properties(name, fraction, basis, reference):
     props = fluid.properties(293.15)
     assert_allclose([props[k] for k in ("density", "specific_heat", "viscosity", "conductivity")],
                     reference, rtol=1e-6)
-    assert_allclose(props["kinematic_viscosity"], reference[2]/reference[0], rtol=1e-6)
-    assert_allclose(fluid.capacity(293.15), reference[0]*reference[1], rtol=1e-6)
+    assert_allclose(props["kinematic_viscosity"],
+                    reference[2] / reference[0], rtol=1e-6)
+    assert_allclose(fluid.capacity(293.15),
+                    reference[0] * reference[1], rtol=1e-6)
 
 
 @pytest.mark.parametrize("name, density_t, density, viscosity", [
@@ -38,9 +41,11 @@ def test_water_and_mixture_properties(name, fraction, basis, reference):
 def test_substitute_calibration(name, density_t, density, viscosity):
     fluid = get_fluid(name)
     assert_allclose(fluid.properties(density_t)["density"], density)
-    assert_allclose(fluid.properties(313.15)["kinematic_viscosity"], viscosity*1e-6)
+    assert_allclose(fluid.properties(313.15)[
+                    "kinematic_viscosity"], viscosity * 1e-6)
     if name == "SAE5W30":
-        assert_allclose(fluid.properties(373.15)["kinematic_viscosity"], 10.7e-6)
+        assert_allclose(fluid.properties(373.15)[
+                        "kinematic_viscosity"], 10.7e-6)
 
 
 @pytest.mark.parametrize("name", [d["id"] for d in fluid_options() if d["id"] != "ConstantWater"])
@@ -50,10 +55,10 @@ def test_temperature_bounds_and_energy_inversion(name):
     e = fluid.energy(t)
     assert (np.diff(e) > 0).all()
     assert_allclose(fluid.temperature(e), t, rtol=0, atol=1e-10)
-    assert_allclose((fluid.energy(t[1:-1]+.0001) - fluid.energy(t[1:-1]-.0001))/.0002,
+    assert_allclose((fluid.energy(t[1:-1] + .0001) - fluid.energy(t[1:-1] - .0001)) / .0002,
                     fluid.capacity(t[1:-1]), rtol=1e-6)
     assert (fluid.viscosity(t) > 0).all()
-    for invalid in (t[0]-.001, t[-1]+.001, float("nan")):
+    for invalid in (t[0] - .001, t[-1] + .001, float("nan")):
         with pytest.raises(ValueError, match=name):
             fluid.viscosity(invalid)
 
@@ -90,8 +95,10 @@ def test_concentration_dependent_freezing_and_water_saturation():
 
 
 @pytest.mark.parametrize("name, fraction, basis", [
-    ("Unknown", None, "mass"), (["Water"], None, "mass"), ("Water", .1, "mass"),
-    ("Seawater", -.01, "mass"), ("Seawater", .121, "mass"), ("Glycerol", .2, "volume"),
+    ("Unknown", None, "mass"), (["Water"],
+                                None, "mass"), ("Water", .1, "mass"),
+    ("Seawater", -.01, "mass"), ("Seawater", .121,
+                                 "mass"), ("Glycerol", .2, "volume"),
     ("EthyleneGlycol", .61, "mass"), ("EthyleneGlycol", .05, "volume"),
     ("PropyleneGlycol", True, "mass"), ("PropyleneGlycol", float("nan"), "mass"),
     ("PropyleneGlycol", .3, "foo"),

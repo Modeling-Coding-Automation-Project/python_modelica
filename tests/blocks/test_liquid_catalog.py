@@ -13,7 +13,8 @@ from tests.support.liquid_catalog import LIQUID_GROUPS
 
 
 def test_liquid_controller_can_read_every_pin_and_write_physical_parameters():
-    names = [prefix + "1" for group in LIQUID_GROUPS.values() for _, prefix in group]
+    names = [prefix + "1" for group in LIQUID_GROUPS.values()
+             for _, prefix in group]
     diagram = circuit(*names)
     for block in diagram["blocks"]:
         kind = block["type"]
@@ -23,9 +24,12 @@ def test_liquid_controller_can_read_every_pin_and_write_physical_parameters():
             if domain == "isothermalLiquid":
                 assert signals["p" + pin] == "Pa"
                 assert signals["q" + pin] == "m³/s"
-        assert set(signals) == entry["initial"].keys() | entry.get("measurements", {}).keys()
-        fixed = {"timeConstant", "delaySteps"} if "delaySteps" in block["parameters"] else set()
-        block["controller"] = {"read": list(signals), "write": list(block["parameters"].keys() - fixed)}
+        assert set(signals) == entry["initial"].keys(
+        ) | entry.get("measurements", {}).keys()
+        fixed = {"timeConstant",
+                 "delaySteps"} if "delaySteps" in block["parameters"] else set()
+        block["controller"] = {"read": list(signals), "write": list(
+            block["parameters"].keys() - fixed)}
     assert validate_diagram(diagram) is diagram
 
 
@@ -35,7 +39,8 @@ def test_disc_brake_and_controller_share_legacy_friction_default(overrides):
     brake = diagram["blocks"][0]
     del brake["parameters"]["staticFrictionRatio"]
     brake["parameters"].update(overrides)
-    brake["controller"] = {"read": ["staticFrictionRatio"], "write": ["staticFrictionRatio"]}
+    brake["controller"] = {
+        "read": ["staticFrictionRatio"], "write": ["staticFrictionRatio"]}
     parts, _ = physical_parts(validate_diagram(diagram))
     expected = overrides.get("staticFrictionRatio", 1.0)
     assert parts[0]["parameters"]["staticFrictionRatio"] == expected
@@ -53,13 +58,19 @@ def test_fluid_and_shaft_connections_are_distinct():
 
 
 @pytest.mark.parametrize("name,key,value", [
-    ("Expansion1", "D_a", .02), ("Relief1", "dp_crack", 10.5e6), ("Check1", "dp_open", 0),
-    ("LSPump1", "Dmin", .001), ("HydMotor1", "Dconst", 0), ("HydMotor1", "Dconst", -1e-5),
-    ("Brake1", "A_piston", 0), ("Brake1", "mu", -.1), ("Brake1", "effectiveRadius", 0),
-    ("Brake1", "staticFrictionRatio", .99), ("Brake1", "wSmall", 0), ("Brake1", "V", 0),
-    ("Cylinder1", "rodDiameter", .05), ("Cushion1", "minOpening", -.1), ("Pipe1", "wallCompliance", -1e-9),
+    ("Expansion1", "D_a", .02), ("Relief1",
+                                 "dp_crack", 10.5e6), ("Check1", "dp_open", 0),
+    ("LSPump1", "Dmin", .001), ("HydMotor1",
+                                "Dconst", 0), ("HydMotor1", "Dconst", -1e-5),
+    ("Brake1", "A_piston", 0), ("Brake1",
+                                "mu", -.1), ("Brake1", "effectiveRadius", 0),
+    ("Brake1", "staticFrictionRatio", .99), ("Brake1",
+                                             "wSmall", 0), ("Brake1", "V", 0),
+    ("Cylinder1", "rodDiameter", .05), ("Cushion1",
+                                        "minOpening", -.1), ("Pipe1", "wallCompliance", -1e-9),
     ("Lam1", "opening", -.1), ("Lam1", "opening", 1.1), ("Orifice1", "opening", -.1),
-    ("Orifice1", "opening", 1.1), ("Orifice1", "reverseRatio", -.1), ("Orifice1", "reverseRatio", 1.1),
+    ("Orifice1", "opening", 1.1), ("Orifice1",
+                                   "reverseRatio", -.1), ("Orifice1", "reverseRatio", 1.1),
     ("V4_3CC1", "timeConstant", 0), ("V6_3OC1", "control", 1.01),
 ])
 def test_invalid_liquid_parameters(name, key, value):
@@ -96,19 +107,23 @@ def test_default_volume_must_fit_tank():
 
 @pytest.mark.parametrize("update_open", [True, False])
 def test_liquid_writes_validate_new_limits_together_before_applying(tmp_path, update_open):
-    targets = [("V4_3CC", "Valve", "control"), ("CheckValve", "Check", "dp_crack")]
+    targets = [("V4_3CC", "Valve", "control"),
+               ("CheckValve", "Check", "dp_crack")]
     if update_open:
         targets.append(("CheckValve", "Check", "dp_open"))
     (tmp_path / "controller.py").write_text(
         "class Controller:\n"
         "    def step(self, time):\n"
         f"        return (-.5 + time, 8000 + 1000*time, 9000)[:{len(targets)}]\n", encoding="utf-8")
-    controller = ControllerRuntime(tmp_path, reads=(), targets=targets, period=None)
+    controller = ControllerRuntime(
+        tmp_path, reads=(), targets=targets, period=None)
     controller.set_grid(0, 1, 2)
-    sim = SimpleNamespace(time=0, fixed_zeros=(), Valve_control=0, Check_dp_crack=0, Check_dp_open=6000)
+    sim = SimpleNamespace(time=0, fixed_zeros=(
+    ), Valve_control=0, Check_dp_crack=0, Check_dp_open=6000)
     if update_open:
         assert controller.apply(sim, 0)
-        assert (sim.Valve_control, sim.Check_dp_crack, sim.Check_dp_open) == (-.5, 8000, 9000)
+        assert (sim.Valve_control, sim.Check_dp_crack,
+                sim.Check_dp_open) == (-.5, 8000, 9000)
         sim.time = 1
     previous = vars(sim).copy()
     with pytest.raises(ValueError, match="dp_crack.*dp_open"):

@@ -10,7 +10,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 # Use Git Bash on Windows, where bash.exe on PATH may launch WSL.
-BASH = Path(os.environ["ProgramFiles"]) / "Git/bin/bash.exe" if os.name == "nt" else "bash"
+BASH = Path(os.environ["ProgramFiles"]) / \
+    "Git/bin/bash.exe" if os.name == "nt" else "bash"
 
 # Find Git Bash's Unix utilities even when launched from PowerShell. Keep Docker
 # local to this shell so an installed docker.exe cannot run the probe.
@@ -44,7 +45,8 @@ class DevContainerGpuTests(unittest.TestCase):
     def run_selector(self, **env):
         # Supply the script as $0 so its relative paths resolve as in a direct invocation.
         return subprocess.run(
-            [BASH, "-c", MOCK_DOCKER + 'source "$0"', ".devcontainer/select-gpu.sh"],
+            [BASH, "-c", MOCK_DOCKER + 'source "$0"',
+                ".devcontainer/select-gpu.sh"],
             cwd=self.config.parent, env={**os.environ, **env}, text=True, capture_output=True,
         )
 
@@ -59,7 +61,8 @@ class DevContainerGpuTests(unittest.TestCase):
         result = self.run_selector(GPU_STATUS="1")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("GPU probe result", result.stderr)
-        self.assertEqual(self.override.read_text(), "services:\n  python_modelica_env: {}\n")
+        self.assertEqual(self.override.read_text(),
+                         "services:\n  python_modelica_env: {}\n")
 
     def test_docker_or_image_failure_stops_without_selecting_cpu(self):
         for env in ({"INFO_STATUS": "1"}, {"IMAGE_STATUS": "1", "PULL_STATUS": "1"}):

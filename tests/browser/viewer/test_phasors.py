@@ -26,16 +26,20 @@ def test_transient_line_and_delta_branch_waveforms(page, server):
         expect(row).to_have_attribute("title", key + "  内部物理変数")
         row.locator("input").check()
     headings = page.locator(".plot-heading h3")
-    expect(headings).to_have_text(["区間 1 の a 相電流 [A]", "節点 1 の c 相電圧 [V]", "a–b 間の枝電流 [A]"])
+    expect(headings).to_have_text(
+        ["区間 1 の a 相電流 [A]", "節点 1 の c 相電圧 [V]", "a–b 間の枝電流 [A]"])
     page.click("#lang-toggle")
     page.click('[data-lang="en"]')
-    expect(headings).to_have_text(["Section 1 phase a current [A]", "Node 1 phase c voltage [V]", "a–b branch current [A]"])
+    expect(headings).to_have_text(
+        ["Section 1 phase a current [A]", "Node 1 phase c voltage [V]", "a–b branch current [A]"])
 
 
 def run_phasor_project(server, name, voltage):
     url, store = server
-    diagram = circuit("Vac3ph1", "YLoad1", wires=[("Vac3ph1.abc", "YLoad1.abc")])
-    diagram["blocks"][0]["parameters"].update(V=voltage, f=50, phase=pi / 8, steadyState=1)
+    diagram = circuit("Vac3ph1", "YLoad1", wires=[
+                      ("Vac3ph1.abc", "YLoad1.abc")])
+    diagram["blocks"][0]["parameters"].update(
+        V=voltage, f=50, phase=pi / 8, steadyState=1)
     diagram["blocks"][1]["parameters"].update(mode=0, R=10, L=0, C=0)
     diagram["settings"].update(time_step=0.001, end_time=0.007)
     project = store.create("", name, diagram)
@@ -58,8 +62,10 @@ def test_saved_display_mode_survives_reopening_a_steady_state_result(page, serve
         assert saved.value.status == 204
         page.reload()
         expect(signal(page, "YLoad1_va")).to_be_checked()
-        expect(page.locator("#show-" + mode)).to_have_attribute("aria-pressed", "true")
-    expect(page.locator("#phasor-table tbody tr")).to_have_attribute("data-signal", "YLoad1_va")
+        expect(page.locator("#show-" + mode)
+               ).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#phasor-table tbody tr")
+           ).to_have_attribute("data-signal", "YLoad1_va")
 
 
 def test_polar_table_filters_and_csv(page, phasor_project):
@@ -67,14 +73,20 @@ def test_polar_table_filters_and_csv(page, phasor_project):
     page.on("request", lambda request: requests.append(request.url))
     expect(page.locator("#result-mode")).to_be_hidden()
     page.goto(phasor_project)
-    expect(page.locator("#show-phasors")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#show-phasors")
+           ).to_have_attribute("aria-pressed", "true")
     expect(page.locator("#phasor-frequency")).to_have_text("50 Hz")
     table = page.locator("#phasor-table")
-    expect(table.locator("thead th")).to_have_text(["ブロック", "変数", "振幅（波高値）∠ 位相", "実効値"])
-    expect(table.locator(".phasor-block strong")).to_have_text(["Vac3ph1", "YLoad1"])
-    expect(table.locator('[data-signal=Vac3ph1_vb] td')).to_have_text(["326.5986 V ∠ -97.5°", "230.9401 V"])
-    expect(table.locator('[data-signal=YLoad1_ia] td')).to_have_text(["32.65986 A ∠ 22.5°", "23.09401 A"])
-    expect(table.locator('[data-signal=YLoad1_vCa] .polar')).to_have_text("0 V ∠ —")
+    expect(table.locator("thead th")).to_have_text(
+        ["ブロック", "変数", "振幅（波高値）∠ 位相", "実効値"])
+    expect(table.locator(".phasor-block strong")
+           ).to_have_text(["Vac3ph1", "YLoad1"])
+    expect(table.locator('[data-signal=Vac3ph1_vb] td')
+           ).to_have_text(["326.5986 V ∠ -97.5°", "230.9401 V"])
+    expect(table.locator('[data-signal=YLoad1_ia] td')
+           ).to_have_text(["32.65986 A ∠ 22.5°", "23.09401 A"])
+    expect(table.locator('[data-signal=YLoad1_vCa] .polar')
+           ).to_have_text("0 V ∠ —")
 
     page.fill("#filter", "YLoad1")
     filter_quantity(page, "v")
@@ -87,7 +99,8 @@ def test_polar_table_filters_and_csv(page, phasor_project):
     assert download.value.suggested_filename == "phasors.csv"
     with download.value.path().open() as source:
         rows = {row["signal"]: row for row in csv.DictReader(source)}
-    assert set(rows) == set(table.locator("tbody tr").evaluate_all("rows => rows.map(r => r.dataset.signal)"))
+    assert set(rows) == set(table.locator("tbody tr").evaluate_all(
+        "rows => rows.map(r => r.dataset.signal)"))
     assert rows["YLoad1_vCa"]["phase_deg"] == ""
     row = rows["YLoad1_va"]
     assert row["unit"] == "V"
@@ -101,7 +114,8 @@ def test_polar_table_filters_and_csv(page, phasor_project):
 
 def test_zero_voltage_has_no_phase(page, server):
     page.goto(run_phasor_project(server, "zero_voltage", 0))
-    expect(page.locator('#phasor-table [data-signal=YLoad1_va] .polar')).to_have_text("0 V ∠ —")
+    expect(page.locator(
+        '#phasor-table [data-signal=YLoad1_va] .polar')).to_have_text("0 V ∠ —")
     page.click("#export")
     with page.expect_download() as download:
         page.click("#csv")
@@ -117,7 +131,8 @@ def test_three_phase_probe_exports_signed_power_without_phase(page, server):
     ])
     diagram["blocks"][0]["parameters"].update(V=400, f=50, steadyState=1)
     # Reversed probe and 8 + j6 Ω per phase. Only apparent power stays positive.
-    diagram["blocks"][1]["parameters"].update(mode=0, R=8, L=6 / (2*pi*50), C=0)
+    diagram["blocks"][1]["parameters"].update(
+        mode=0, R=8, L=6 / (2 * pi * 50), C=0)
     project = store.create("", "reverse-power", diagram)
     store.run(project["path"], project["revision"])
     page.goto(url + "?path=reverse-power")
@@ -143,9 +158,11 @@ def test_three_phase_probe_exports_signed_power_without_phase(page, server):
         signal(page, "TPS1_" + key).check()
     page.click("#show-waveforms")
     page.click("#overlay")
-    expect(page.locator(".plot-heading h3")).to_have_text([f"{label} [{unit}]" for _, label, _, unit in values])
+    expect(page.locator(".plot-heading h3")
+           ).to_have_text([f"{label} [{unit}]" for _, label, _, unit in values])
     for plot, (_, _, value, _) in zip(page.locator(PLOTS).all(), values, strict=True):
-        np.testing.assert_allclose(plot.evaluate("p => Array.from(p.data[0].y)"), value)
+        np.testing.assert_allclose(plot.evaluate(
+            "p => Array.from(p.data[0].y)"), value)
 
 
 def test_switch_to_instantaneous_plot_and_back(page, phasor_project):
@@ -155,7 +172,8 @@ def test_switch_to_instantaneous_plot_and_back(page, phasor_project):
     page.click('[data-lang="en"]')
     expect(page.locator("#phasor-table thead th")).to_have_text(
         ["Block", "Variable", "Amplitude (peak) ∠ Phase", "RMS"])
-    expect(page.locator("#phasor-table tbody tr")).to_have_attribute("data-signal", "YLoad1_va")
+    expect(page.locator("#phasor-table tbody tr")
+           ).to_have_attribute("data-signal", "YLoad1_va")
     page.click("#show-waveforms")
     expect(page.locator("#phasors")).to_be_hidden()
     plot = page.locator(PLOTS)
@@ -166,7 +184,8 @@ def test_switch_to_instantaneous_plot_and_back(page, phasor_project):
     page.click("#measure")
     page.click("#show-phasors")
     expect(page.locator("#readout")).to_be_hidden()
-    expect(page.locator("#phasor-table tbody tr")).to_have_attribute("data-signal", "YLoad1_va")
+    expect(page.locator("#phasor-table tbody tr")
+           ).to_have_attribute("data-signal", "YLoad1_va")
     page.click("#clear")
     expect(page.locator("#phasor-table .phasor-block")).to_have_count(2)
     page.select_option("#project", PROJECT)

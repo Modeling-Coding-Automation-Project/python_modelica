@@ -36,11 +36,13 @@ def plan_motions(parts):
         return True
 
     edges = []
-    terminals = Counter(node for part in parts for node in part["pins"].values())
+    terminals = Counter(
+        node for part in parts for node in part["pins"].values())
     for part in parts:
         kind, pins = part["type"], part["pins"]
         domain = FLUID_FLANGES.get(kind, part["domain"])
-        fields = ("s", "v", "f") if domain == "translational" else ("phi", "w", "tau")
+        fields = ("s", "v", "f") if domain == "translational" else (
+            "phi", "w", "tau")
         part["position"], part["speed"], part["effort"] = fields
         part["rigid"] = kind in ("Mass", "Inertia")
         if kind in DRIVELINE_PINS:
@@ -57,12 +59,14 @@ def plan_motions(parts):
             for pin, node in pins.items():
                 # Absolute coordinates for otherwise unreferenced shafts. A
                 # gear inertia takes priority just after external Inertia.
-                q, v = ("s", "v") if pin == linear_drives.LINEAR_PIN.get(kind) else ("phi", "w")
+                q, v = ("s", "v") if pin == linear_drives.LINEAR_PIN.get(
+                    kind) else ("phi", "w")
                 coordinate = dict(type=kind, name=part["name"], position=q + pin, speed=v + pin,
                                   initial={q + pin: 0., v + pin: 0.})
                 priority = 1.5 if part["parameters"].get("J" + pin) else 5
                 if kind in tire.ROTATIONAL and pin == "A" and part["parameters"]["J"]:
-                    priority = 1.5  # External Inertia and prescribed motion take precedence.
+                    # External Inertia and prescribed motion take precedence.
+                    priority = 1.5
                     coordinate["initial"]["wA"] = part["parameters"]["initialSpeed"]
                 if kind == "GenericEngine" and pin == "F" and part["parameters"]["inertiaEnabled"]:
                     # A prescribed shaft speed still takes precedence over the cranking speed.
@@ -72,7 +76,8 @@ def plan_motions(parts):
             continue
         if kind == "DCMotor" or kind in AC_MOTOR_STATES:
             # An unconnected mount is fixed, including behind a dangling routing port.
-            shaft, support = (pins["flange"], pins["support"]) if kind == "DCMotor" else (pins["R"], pins["C"])
+            shaft, support = (pins["flange"], pins["support"]) if kind == "DCMotor" else (
+                pins["R"], pins["C"])
             if terminals[support] == 1:
                 connect(support, origin)
                 part["implicit_reference"] = support

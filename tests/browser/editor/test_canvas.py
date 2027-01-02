@@ -15,18 +15,21 @@ def test_mouse_button_drag_pans_without_changing_selection(page, button):
     block.click()
     before_block = block.get_attribute("transform")
     drawing = page.locator("#drawing")
-    before = drawing.evaluate("node => [node.getScreenCTM().e, node.getScreenCTM().f]")
+    before = drawing.evaluate(
+        "node => [node.getScreenCTM().e, node.getScreenCTM().f]")
     box = block.bounding_box()
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
     page.mouse.move(x, y)
     page.mouse.down(button=button)
     page.mouse.move(x + 80, y + 40, steps=4)
     page.mouse.up(button=button)
-    after = drawing.evaluate("node => [node.getScreenCTM().e, node.getScreenCTM().f]")
+    after = drawing.evaluate(
+        "node => [node.getScreenCTM().e, node.getScreenCTM().f]")
     assert after == pytest.approx([before[0] + 80, before[1] + 40])
     expect(block).to_have_attribute("transform", before_block)
     expect(block.locator(".body.selected")).to_have_count(1)
-    assert not page.locator("#workspace").evaluate("node => node.classList.contains('panning')")
+    assert not page.locator("#workspace").evaluate(
+        "node => node.classList.contains('panning')")
 
 
 def test_right_drag_preserves_wire_draft_but_right_click_cancels(page):
@@ -62,7 +65,8 @@ def test_shift_selection_toggle_and_group_arrow_keys(page):
     expect(selected.locator(".block-name")).to_have_text(["L1", "R1"])
     expect(page.locator("#inspector")).to_contain_text("2 個のブロックを選択中")
     for action in ("rotate", "duplicate"):
-        expect(page.locator(f"#toolbar [data-action={action}]")).to_be_disabled()
+        expect(page.locator(
+            f"#toolbar [data-action={action}]")).to_be_disabled()
     expect(page.locator("#toolbar [data-action=delete]")).to_be_enabled()
     page.keyboard.press("ArrowRight")
     page.keyboard.press("s")  # disable snapping
@@ -79,7 +83,8 @@ def test_shift_selection_toggle_and_group_arrow_keys(page):
     expect(selected.locator(".block-name")).to_have_text(["C1"])
     expect(page.locator("#block-name")).to_have_value("C1")
     for action in ("rotate", "duplicate"):
-        expect(page.locator(f"#toolbar [data-action={action}]")).to_be_enabled()
+        expect(page.locator(
+            f"#toolbar [data-action={action}]")).to_be_enabled()
     resistor.click(modifiers=["Shift"])
     page.keyboard.press("Escape")
     expect(selected).to_have_count(0)
@@ -95,7 +100,8 @@ def test_delete_selected_blocks_and_incident_wires_as_one_edit(page):
     expect(blocks.locator(".block-name")).to_have_text(
         ["V1", "GND1", "Mass1", "Rth2", "Tsrc1", "Tref1"])
     # Keep only the wires with both ends outside the selection.
-    assert set(wires.evaluate_all("nodes => nodes.map(n => n.dataset.id)")) == {"w3", "w7", "w8"}
+    assert set(wires.evaluate_all("nodes => nodes.map(n => n.dataset.id)")) == {
+        "w3", "w7", "w8"}
     expect(page.locator("#toolbar [data-action=delete]")).to_be_disabled()
     page.keyboard.press("Control+z")
     expect(blocks).to_have_count(8)
@@ -161,7 +167,8 @@ def test_box_selection_drag_undo_and_waypoint_round_trip(page, server):
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
     data = json.loads((server[0] / "group-move/diagram.json").read_bytes())
-    assert [(b["x"], b["y"]) for b in data["blocks"][:3]] == [(-310, -30), (-110, -30), (-360, -260)]
+    assert [(b["x"], b["y"]) for b in data["blocks"][:3]] == [
+        (-310, -30), (-110, -30), (-360, -260)]
     assert len(data["connections"]) == 8
     # Only w1 connects two selected blocks. The bend on w2 stays with the ground.
     assert {w["id"]: w["points"] for w in data["connections"] if w.get("points")} == {
@@ -206,7 +213,8 @@ def test_ground_rotation_and_round_trip(page, server):
     expect(ground.locator(".block-value")).to_have_text("0 V")
     expect(page.locator("#inspector")).to_contain_text("0 V")
     expect(page.locator("#inspector .connection")).to_have_count(1)
-    expect(page.locator("#inspector [data-initial], #inspector [data-param]")).to_have_count(0)
+    expect(page.locator(
+        "#inspector [data-initial], #inspector [data-param]")).to_have_count(0)
 
     canvas.locator("[data-pin=n]").drag_to(ground.locator("[data-pin=p]"))
     wire = canvas.locator(".wire .hit")

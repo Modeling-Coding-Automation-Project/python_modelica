@@ -13,9 +13,11 @@ from tests import ROOT
 
 @pytest.mark.parametrize("mode", ["position", "speed"])
 def test_stepper_full_steps_and_hold(tmp_path, mode):
-    data = json.loads((ROOT / "src/python_modelica/examples/stepper_motor_control.json").read_bytes())
+    data = json.loads(
+        (ROOT / "src/python_modelica/examples/stepper_motor_control.json").read_bytes())
     if mode == "speed":
-        data["controller_code"] = data["controller_code"].replace('mode = "position"', 'mode = "speed"')
+        data["controller_code"] = data["controller_code"].replace(
+            'mode = "position"', 'mode = "speed"')
     ProjectStore(tmp_path).create("", "motor", data)
     result = run(tmp_path / "motor")
     t, y = result.time, result.variables
@@ -39,5 +41,6 @@ def test_stepper_full_steps_and_hold(tmp_path, mode):
         assert_allclose(t[edges + 1], 0.05 + np.arange(10) * 0.1)
         assert_allclose(np.diff(steps)[edges], 1)
         end_angle = 18
-    assert_allclose(np.rad2deg(y["Stepper1_phi"][t >= 1.8]), end_angle, atol=1e-5)
+    assert_allclose(np.rad2deg(y["Stepper1_phi"]
+                    [t >= 1.8]), end_angle, atol=1e-5)
     assert_allclose(y["Stepper1_w"][t >= 1.8], 0, atol=1e-5)

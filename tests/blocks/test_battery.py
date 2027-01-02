@@ -32,7 +32,8 @@ def test_vectorized_cell_properties_clamp_each_axis_independently():
     assert all(column.shape == (3, 4) for column in result)
     for i, soc in enumerate((0., .78, 1.)):
         for j, kelvin in enumerate((278.15, 288.15, 310., 323.15)):
-            assert_allclose([column[i, j] for column in result], properties(soc, kelvin))
+            assert_allclose([column[i, j]
+                            for column in result], properties(soc, kelvin))
     assert_allclose(coefficient(3, charge, temperature), result[3])
 
 
@@ -46,9 +47,12 @@ def test_custom_calibrations_interpolate_and_share_only_equal_data():
     tables, indices = table_pool([params, other, dict(params)])
     assert len(tables) == 2 and indices == (0, 1, 0)
     lookup = make_lookup(tables, indices)
-    assert_allclose([lookup(i, .7, 290, 0) for i in range(4)], [3.75, 2.75, 5.5, 27.5])
-    assert_allclose([lookup(0, .7, 290, c) for c in range(3)], [3.75, 4.75, 3.75])
-    assert_allclose(lookup(0, np.array([-.1, .7, 1.1]), [260, 290, 480], 1), [3, 4.75, 6])
+    assert_allclose([lookup(i, .7, 290, 0)
+                    for i in range(4)], [3.75, 2.75, 5.5, 27.5])
+    assert_allclose([lookup(0, .7, 290, c)
+                    for c in range(3)], [3.75, 4.75, 3.75])
+    assert_allclose(
+        lookup(0, np.array([-.1, .7, 1.1]), [260, 290, 480], 1), [3, 4.75, 6])
 
 
 @pytest.mark.parametrize("name,value", [

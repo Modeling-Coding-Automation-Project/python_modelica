@@ -33,13 +33,13 @@ def test_each_free_coordinate_gets_its_own_restoring_force(kind, params, initial
 @pytest.mark.parametrize("sign", [-1, 1])
 def test_spherical_spring_uses_short_rotation_independent_of_quaternion_sign(sign):
     # Both inputs represent +90 degrees around (3/5, -4/5, 0).
-    initial = dict(qw=5*sign, qx=3*sign, qy=-4*sign, wx=-1, wy=.5, wz=2)
+    initial = dict(qw=5 * sign, qx=3 * sign, qy=-4 * sign, wx=-1, wy=.5, wz=2)
     joint = part("Spherical", 1, initial=initial, k=2, d=3)
     model = MultibodySystem([joint, part("Body", 1)], 0)
     model.step(.1, "euler", {})
     y = model.sample()
     w = np.array([-1, .5, 2])
-    torque = -pi * np.array([.6, -.8, 0]) - 3*w
+    torque = -pi * np.array([.6, -.8, 0]) - 3 * w
     assert_allclose([y["Body_w" + axis] for axis in "xyz"], w + .1 * torque)
 
 
@@ -56,8 +56,10 @@ def test_joint_forces_are_internal_to_a_free_pair():
 def test_reversed_cut_hinge_supplies_the_spring_and_damping_in_a_loop():
     # Start beyond pi to check that the return spring retains its winding.
     hinge = part("Revolute", 1, name="Hinge", initial=dict(phi=4))
-    cut = part("Revolute", 0, name="Return", parent=1, k=4, d=4, initial=dict(phi=-4))
-    y = run(MultibodySystem([part("Fixed", 0), hinge, cut, part("Body", 1)], 0))
+    cut = part("Revolute", 0, name="Return", parent=1,
+               k=4, d=4, initial=dict(phi=-4))
+    y = run(MultibodySystem(
+        [part("Fixed", 0), hinge, cut, part("Body", 1)], 0))
     # Critically damped free motion: phi(t) = 4 (1 + 2t) exp(-2t).
     assert_allclose([y["Hinge_phi"], y["Hinge_w"], y["Return_phi"], y["Return_w"]],
                     4 * exp(-2) * np.array([3, -4, -3, 4]), rtol=0, atol=1e-8)

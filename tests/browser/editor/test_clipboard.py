@@ -26,7 +26,8 @@ def test_copy_uses_original_parameters_and_increments_custom_names(page):
         expect(page.locator("[data-initial=v]")).to_have_value("7.5")
         expect(page.locator("[data-read=v]")).to_be_checked()
         expect(page.locator(".rotation")).to_contain_text("270°")
-    expect(page.locator("#canvas .block-name")).to_have_text(["Buffer9", "Buffer10", "Buffer11"])
+    expect(page.locator("#canvas .block-name")
+           ).to_have_text(["Buffer9", "Buffer10", "Buffer11"])
     name.fill("Filter")
     name.press("Enter")
     page.keyboard.press("Control+c")
@@ -49,7 +50,8 @@ def test_cut_keeps_name_and_settings_until_a_paste_would_duplicate_the_name(page
     expect(page.locator("[data-initial=v]")).to_have_value("7.5")
     expect(page.locator("[data-read=v]")).to_be_checked()
     page.keyboard.press("Control+v")
-    expect(page.locator("#canvas .block-name")).to_have_text(["Buffer9", "Buffer10"])
+    expect(page.locator("#canvas .block-name")
+           ).to_have_text(["Buffer9", "Buffer10"])
 
 
 def test_cut_pair_removes_attached_wires_and_pastes_only_the_internal_wire(page):
@@ -76,7 +78,8 @@ def test_cut_pair_removes_attached_wires_and_pastes_only_the_internal_wire(page)
     page.keyboard.press("Control+v")
     expect(blocks).to_have_count(8)
     expect(wires).to_have_count(5)
-    expect(page.locator("#canvas .block:has(.body.selected) .block-name")).to_have_text(["V1", "Rheat1"])
+    expect(page.locator("#canvas .block:has(.body.selected) .block-name")
+           ).to_have_text(["V1", "Rheat1"])
     page.locator("#canvas .block-name", has_text="Rheat1").click()
     expect(page.locator("#inspector .target-link")).to_have_text(["V1.p"])
 
@@ -108,7 +111,8 @@ def test_paste_remaps_only_internal_connections_and_translates_bends(page, serve
     page.click('#canvas [data-id="r"]', modifiers=["Shift"])
     page.keyboard.press("Control+c")
     page.keyboard.press("Control+v")
-    expect(page.locator("#canvas .block:has(.body.selected) .block-name")).to_have_text(["V2", "Rheat2"])
+    expect(page.locator("#canvas .block:has(.body.selected) .block-name")
+           ).to_have_text(["V2", "Rheat2"])
     page.keyboard.press("Control+s")
     page.fill("#dirname", "pasted-pair")
     page.click("#submit")
@@ -118,7 +122,8 @@ def test_paste_remaps_only_internal_connections_and_translates_bends(page, serve
     source_copy, heater_copy = data["blocks"][-2:]
     dx, dy = source_copy["x"] - original["x"], source_copy["y"] - original["y"]
     assert (dx, dy) != (0, 0)
-    assert (heater_copy["x"], heater_copy["y"]) == (heater["x"] + dx, heater["y"] + dy)
+    assert (heater_copy["x"], heater_copy["y"]) == (
+        heater["x"] + dx, heater["y"] + dy)
     assert len(data["connections"]) == 9
     wire = data["connections"][-1]
     assert wire["from"] == {"block": source_copy["id"], "pin": "p"}

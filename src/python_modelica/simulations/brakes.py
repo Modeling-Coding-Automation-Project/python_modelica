@@ -26,7 +26,8 @@ def contact_speed(first, *others):
 def clutch_capacity(demand, kinetic, upper, lower, one_way):
     """Static capacity in the direction of the required F to B torque."""
     if one_way and demand < 0:
-        return -demand  # The one-way constraint acts even with the plates open.
+        # The one-way constraint acts even with the plates open.
+        return -demand
     if not kinetic:
         return 0.
     return upper if demand >= 0 else -lower
@@ -77,7 +78,8 @@ def brake_torque(direction, speed, demand, limit, ratio, scale, capacity, total=
         orientation, response, *coefficients = feedback
         return orientation * load_torque(orientation * direction, limit, response, *coefficients)
     # Stribeck transition from breakaway to sliding friction.
-    magnitude = limit if ratio == 1 else limit * (1 + (ratio - 1) * math.exp(-(speed / scale)**2))
+    magnitude = limit if ratio == 1 else limit * \
+        (1 + (ratio - 1) * math.exp(-(speed / scale)**2))
     return math.copysign(magnitude, direction)
 
 
@@ -90,8 +92,10 @@ def advance_braked(integrate, rate, start, state, end, pulses, simulator, indice
     coordinates = []
     for terms, prescribed, offset in simulator.brake_coordinates:
         if indices is not None:
-            terms = [(indices.index(i), sign) for i, sign in terms if i in indices]
-        offset += sum(sign * getattr(simulator, name) for name, sign in prescribed)
+            terms = [(indices.index(i), sign)
+                     for i, sign in terms if i in indices]
+        offset += sum(sign * getattr(simulator, name)
+                      for name, sign in prescribed)
         coordinates.append((terms, offset))
 
     def relative(y, terms, offset=0.):
@@ -157,6 +161,7 @@ def advance_braked(integrate, rate, start, state, end, pulses, simulator, indice
             for j in stops:
                 terms, offset = coordinates[j]
                 (i, sign), *others = terms
-                state[i] = -(offset + sum(s * state[k] for k, s in others)) / sign
+                state[i] = -(offset + sum(s * state[k]
+                             for k, s in others)) / sign
             left = stop
     return state

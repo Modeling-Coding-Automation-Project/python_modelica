@@ -55,7 +55,8 @@ def test_chunked_waveform_retries_only_truncated_part_and_exports_every_sample(p
     page.click("#export")
     with page.expect_download() as download:
         page.click("#csv")
-    exported = np.loadtxt(download.value.path(), delimiter=",", skiprows=1, unpack=True)
+    exported = np.loadtxt(download.value.path(),
+                          delimiter=",", skiprows=1, unpack=True)
     np.testing.assert_array_equal(exported, [time, voltage])
 
 
@@ -150,9 +151,12 @@ def test_large_plot_keeps_spikes_and_restores_samples_when_zoomed(page, server):
     }""")
     assert overview[0] < len(time)
     assert overview[1:] == [0, time[-1], 9, -8, False]
-    plot.evaluate("el => Plotly.relayout(el, {'xaxis.range': [95, 110]}).then(() => null)")
-    page.wait_for_function("() => document.querySelector('#graphs .plot').data[0].x.includes(103)")
+    plot.evaluate(
+        "el => Plotly.relayout(el, {'xaxis.range': [95, 110]}).then(() => null)")
+    page.wait_for_function(
+        "() => document.querySelector('#graphs .plot').data[0].x.includes(103)")
     assert plot.evaluate("el => el._fullLayout.xaxis.range") == [95, 110]
     page.click("#fit")
-    page.wait_for_function("() => !document.querySelector('#graphs .plot').data[0].x.includes(103)")
+    page.wait_for_function(
+        "() => !document.querySelector('#graphs .plot').data[0].x.includes(103)")
     assert plot.evaluate("el => el._fullLayout.xaxis.range") == [0, time[-1]]

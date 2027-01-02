@@ -19,7 +19,8 @@ def test_ev_thermal_management(tmp_path):
     assert_allclose(speed[(t > 75) & (t < 180)], 130, atol=.5)
     assert_allclose(speed[t >= 245], 0, atol=.1)
     soc = v["Powertrain.Pack_soc"]
-    cruise, braking, stopped, charging = np.searchsorted(t, [100, 185, 230, 250])
+    cruise, braking, stopped, charging = np.searchsorted(
+        t, [100, 185, 230, 250])
     assert soc[0] > soc[cruise] > soc[braking]
     assert soc[braking] < soc[stopped] and soc[charging] < soc[-1]
     assert_allclose(v["Powertrain.Charger_i"][t < 250], 0)
@@ -33,8 +34,10 @@ def test_ev_thermal_management(tmp_path):
     switching = v["Powertrain.Motor.Chopper_Q_flow"]
     assert motor.max() > 0 > motor.min()
     assert (switching[motor < -1000] > 0).all()
-    assert_allclose(motor, v["Powertrain.Motor.Drive_v"] * v["Powertrain.Motor.Drive_i"] + copper + switching, atol=1e-8)
-    assert_allclose(copper + switching, v["Cooling.MotorHX_Q_flow"] + v["Powertrain.Motor.Stator_Q_flow"], atol=1e-8)
+    assert_allclose(motor, v["Powertrain.Motor.Drive_v"] *
+                    v["Powertrain.Motor.Drive_i"] + copper + switching, atol=1e-8)
+    assert_allclose(copper + switching, v["Cooling.MotorHX_Q_flow"] +
+                    v["Powertrain.Motor.Stator_Q_flow"], atol=1e-8)
 
     # The converter feeds actual 12 V loads. Its losses heat the casing and coolant.
     power = bus * v["Powertrain.DCDC_i1"]
@@ -46,10 +49,12 @@ def test_ev_thermal_management(tmp_path):
     assert_allclose(loads, -12 * v["Powertrain.DCDC_i2"])
     assert_allclose(loss, 1 + 749 * (loads / 3000)**2)
     assert_allclose(power, loads + loss)
-    assert_allclose(loss, v["Cooling.ElectronicsHX_Q_flow"] + v["Powertrain.Housing_Q_flow"])
+    assert_allclose(
+        loss, v["Cooling.ElectronicsHX_Q_flow"] + v["Powertrain.Housing_Q_flow"])
     assert_allclose(v["Powertrain.Charger_i"], v["Powertrain.Pack_i"] + v["Powertrain.DCDC_i1"] +
                     v["Powertrain.Motor.Chopper_i1"] + v["Refrigerant.CompressorWork_i"], atol=1e-10)
-    assert_allclose(v["Powertrain.Pack_Q_flow"], -v["Cooling.BatteryHX_Q_flow"])
+    assert_allclose(v["Powertrain.Pack_Q_flow"], -
+                    v["Cooling.BatteryHX_Q_flow"])
 
     # The pressure datum supplies no refrigerant. Both the cabin and the
     # battery chiller feed the evaporator, and the front airflow takes the heat.
@@ -62,9 +67,11 @@ def test_ev_thermal_management(tmp_path):
     rejected = -v["Refrigerant.CondenserTank_Q_flow"]
     work = v["Refrigerant.CompressorWork_Q_flow"]
     assert_allclose(work, v["Refrigerant.Discharge_Q_flow"])
-    assert_allclose(absorbed, v["Cooling.ChillerHX_Q_flow"] - v["Cabin.Supply_Q_flow"])
+    assert_allclose(
+        absorbed, v["Cooling.ChillerHX_Q_flow"] - v["Cabin.Supply_Q_flow"])
     assert_allclose(v["FrontAir_Q_flow"], rejected + v["Cooling.Core_Q_flow"])
-    assert_allclose(np.trapezoid(rejected, t), np.trapezoid(absorbed + work, t), rtol=.001)
+    assert_allclose(np.trapezoid(rejected, t),
+                    np.trapezoid(absorbed + work, t), rtol=.001)
 
     assert_allclose(v["Cabin.Air_T"][0], 313.15)
     assert_allclose(v["Cabin.Air_T"][t >= 180], 295.15, atol=.5)

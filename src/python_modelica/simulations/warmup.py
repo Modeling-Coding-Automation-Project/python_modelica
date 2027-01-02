@@ -40,9 +40,12 @@ def warmup_numba(simulator):
         # Some waveforms produce zero-dimensional arrays.
         # Use the same input types even for a project with a zero end time.
         time = simulator.time
-        _, _, levels_at = next(pulse_intervals(time, time + simulator.time_step, simulator._pulse_values()))
-        strided = radau and not simulator.rate_groups and len(simulator.state_names) > 1
-        simulator._warmup_numba(partial(_prepare, strided=strided), time, levels_at(time))
+        _, _, levels_at = next(pulse_intervals(
+            time, time + simulator.time_step, simulator._pulse_values()))
+        strided = radau and not simulator.rate_groups and len(
+            simulator.state_names) > 1
+        simulator._warmup_numba(
+            partial(_prepare, strided=strided), time, levels_at(time))
 
     system = simulator._mechanism
     if system is None or not system.n:

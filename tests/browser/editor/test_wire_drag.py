@@ -25,7 +25,8 @@ def test_drag_auto_bend_previews_and_saves_one_undoable_edit(page, server):
     moved = "-170,-100 80,-100 80,60 170,60"
     expect(wire).to_have_attribute("points", moved)
     page.mouse.up()
-    expect(page.locator("#drawing .selected .hit")).to_have_attribute("points", moved)
+    expect(page.locator("#drawing .selected .hit")
+           ).to_have_attribute("points", moved)
     page.keyboard.press("Control+z")
     expect(wire).to_have_attribute("points", original)
     page.keyboard.press("Control+y")
@@ -36,7 +37,8 @@ def test_drag_auto_bend_previews_and_saves_one_undoable_edit(page, server):
     expect(page.locator("#status")).to_contain_text("保存済み")
     saved = json.loads((server[0] / "wire-drag/diagram.json").read_bytes())
     assert saved["blocks"] == data["blocks"]
-    assert saved["connections"] == [dict(data["connections"][0], points=[{"x": 80, "y": 100}, {"x": 80, "y": -60}])]
+    assert saved["connections"] == [dict(data["connections"][0], points=[
+                                         {"x": 80, "y": 100}, {"x": 80, "y": -60}])]
     file_command(page, "close")
     file_command(page, "open")
     page.locator("#folders button", has_text="wire-drag").click()
@@ -47,7 +49,8 @@ def test_drag_auto_bend_previews_and_saves_one_undoable_edit(page, server):
 def test_drag_manual_horizontal_segment_preserves_other_corners_and_cancel(page):
     data = circuit("R1", "R2", wires=[("R1.n", "R2.p")])
     data["connections"][0]["points"] = [
-        {"x": -110, "y": 0}, {"x": -110, "y": 100}, {"x": 100, "y": 100}, {"x": 100, "y": 0},
+        {"x": -110, "y": 0}, {"x": -110, "y": 100}, {"x": 100,
+                                                     "y": 100}, {"x": 100, "y": 0},
     ]
     open_diagram(page, data, [(-250, 0), (250, 0)])
     wire = page.locator("#drawing .wire .hit")
@@ -56,7 +59,8 @@ def test_drag_manual_horizontal_segment_preserves_other_corners_and_cancel(page)
     expect(page.locator("#drawing .wire.selected")).to_have_count(1)
     expect(page.locator("#toolbar [data-action=undo]")).to_be_disabled()
     drag(page, (0, 100), (32, 134))
-    expect(wire).to_have_attribute("points", "-190,0 -110,0 -110,-130 100,-130 100,0 190,0")
+    expect(wire).to_have_attribute(
+        "points", "-190,0 -110,0 -110,-130 100,-130 100,0 190,0")
     page.keyboard.press("Escape")
     page.mouse.up()
     expect(wire).to_have_attribute("points", original)
@@ -64,11 +68,13 @@ def test_drag_manual_horizontal_segment_preserves_other_corners_and_cancel(page)
     page.keyboard.press("s")
     drag(page, (0, 100), (32, 134))
     page.mouse.up()
-    expect(wire).to_have_attribute("points", "-190,0 -110,0 -110,-134 100,-134 100,0 190,0")
+    expect(wire).to_have_attribute(
+        "points", "-190,0 -110,0 -110,-134 100,-134 100,0 190,0")
 
 
 def test_drag_straight_wire_keeps_both_pins_and_leaves_crossing_alone(page):
-    data = circuit("R1", "R2", "R3", "R4", wires=[("R1.n", "R2.p"), ("R3.n", "R4.p")])
+    data = circuit("R1", "R2", "R3", "R4", wires=[
+                   ("R1.n", "R2.p"), ("R3.n", "R4.p")])
     for block in data["blocks"][2:]:
         block["rotation"] = 270
     open_diagram(page, data, [(-210, 0), (210, 0), (0, 200), (0, -200)])
@@ -76,7 +82,8 @@ def test_drag_straight_wire_keeps_both_pins_and_leaves_crossing_alone(page):
     vertical = wires.last.get_attribute("points")
     drag(page, (-80, 0), (-80, 60))
     page.mouse.up()
-    expect(wires.first).to_have_attribute("points", "-150,0 -150,-60 150,-60 150,0")
+    expect(wires.first).to_have_attribute(
+        "points", "-150,0 -150,-60 150,-60 150,0")
     expect(wires.last).to_have_attribute("points", vertical)
     expect(page.locator("#drawing .junction")).to_have_count(0)
     drag(page, (70, 60), (70, 0))
@@ -98,7 +105,8 @@ def test_drag_branched_wire_moves_shared_waypoints_together(page):
     drag(page, (-100, 90), (-100, 150))
     expect(dot).to_have_attribute("cy", "-150")
     page.mouse.up()
-    expect(wires.first).to_have_attribute("points", "-180,-90 -180,-150 -50,-150 180,-150 180,-90")
+    expect(wires.first).to_have_attribute(
+        "points", "-180,-90 -180,-150 -50,-150 180,-150 180,-90")
     assert "-50,-150" in wires.last.get_attribute("points").split()
     page.keyboard.press("Control+z")
     expect(dot).to_have_attribute("cy", "-90")

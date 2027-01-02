@@ -35,10 +35,10 @@ def test_isothermal_sensor_measures_total_branch_flow_without_loading(tmp_path):
 def test_thermal_liquid_sensor_reads_mixed_stream_and_separate_reference(tmp_path):
     data = circuit("TLRes1", "TLFlow1", "TLRes2", "TLR1", "TLTank1", "TLRes3",
                    "TLRes4", "TLS1", wires=[
-        ("TLRes1.A", "TLFlow1.A"), ("TLRes2.A", "TLR1.A"),
-        ("TLFlow1.B", "TLS1.p"), ("TLR1.B", "TLS1.p"),
-        ("TLS1.n", "TLTank1.A"), ("TLTank1.B", "TLRes3.A"),
-        ("TLS1.ref", "TLRes4.A")])
+                       ("TLRes1.A", "TLFlow1.A"), ("TLRes2.A", "TLR1.A"),
+                       ("TLFlow1.B", "TLS1.p"), ("TLR1.B", "TLS1.p"),
+                       ("TLS1.n", "TLTank1.A"), ("TLTank1.B", "TLRes3.A"),
+                       ("TLS1.ref", "TLRes4.A")])
     hot, source, cold, _, _, drain, datum, _ = data["blocks"]
     hot["parameters"]["temperature"] = 340
     source["parameters"]["flowRate"] = .0003

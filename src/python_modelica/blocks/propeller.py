@@ -35,7 +35,8 @@ def _span(body, hub, axis, meshes):
     radius_squared = 0.
     for start in range(0, len(xyz), 65536):
         xy = (xyz[start:start + 65536] - hub) @ plane.T
-        radius_squared = max(radius_squared, np.einsum("ij,ij->i", xy, xy).max())
+        radius_squared = max(
+            radius_squared, np.einsum("ij,ij->i", xy, xy).max())
     # Discard digits beyond the precision of the float32 mesh coordinates.
     return float(f"{2 * np.sqrt(radius_squared):.7g}")
 
@@ -75,6 +76,7 @@ def diameter(part, parts, meshes):
                 shift = np.array([params["offset_" + a] for a in "xyz"])
                 pending.append((target, hub - sign * shift, axis))
             else:
-                rotation = _rotation(_axis_angle(_axis(link), -sign * params["angle"]))
+                rotation = _rotation(_axis_angle(
+                    _axis(link), -sign * params["angle"]))
                 pending.append((target, rotation @ hub, rotation @ axis))
     return result

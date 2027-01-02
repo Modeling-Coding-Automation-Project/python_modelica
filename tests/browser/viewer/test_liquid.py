@@ -18,10 +18,13 @@ def test_liquid_filters_and_pressure_flow_overlay(page, server):
         "Reservoir1": "pA qA volume",
         "Spherical1": "qw qx qy qz wx wy wz",
     }
-    columns = {f"{block}_{key}": [0, 1] for block, fields in keys.items() for key in fields.split()}
-    np.savez_compressed(store.root / "liquid/result.npz", time=[0, 1], **columns)
+    columns = {f"{block}_{key}": [0, 1] for block,
+               fields in keys.items() for key in fields.split()}
+    np.savez_compressed(store.root / "liquid/result.npz",
+                        time=[0, 1], **columns)
     page.goto(base + "?path=liquid")
-    expect(page.locator('#list [data-block="V4_3CC1"]')).to_have_attribute("data-domain", "isothermalLiquid")
+    expect(page.locator('#list [data-block="V4_3CC1"]')
+           ).to_have_attribute("data-domain", "isothermalLiquid")
     rows = page.locator("#list .signal:visible input")
     filter_quantity(page, "pressure")
     expect(rows).to_have_count(5)
@@ -44,20 +47,25 @@ def test_liquid_filters_and_pressure_flow_overlay(page, server):
         expect(rows).to_have_value(key)
     page.click("#lang-toggle")
     page.click('[data-lang="en"]')
-    expect(page.locator(".plot-heading h3")).to_have_text("Pressure and volumetric flow rate")
+    expect(page.locator(".plot-heading h3")
+           ).to_have_text("Pressure and volumetric flow rate")
 
 
 def test_thermal_liquid_mechanical_ports_and_valve_opening(page, server):
     base, store = server
     store.create("", "throttle", circuit("TLThrottle1", "TLMotor1"))
     liquid = "pA qA HA pB qB HB"
-    keys = {"TLThrottle1": liquid + " liftFraction s v f", "TLMotor1": liquid + " phi w tau"}
-    columns = {f"{block}_{key}": [0, 1] for block, fields in keys.items() for key in fields.split()}
-    np.savez_compressed(store.root / "throttle/result.npz", time=[0, 1], **columns)
+    keys = {"TLThrottle1": liquid + " liftFraction s v f",
+            "TLMotor1": liquid + " phi w tau"}
+    columns = {f"{block}_{key}": [0, 1] for block,
+               fields in keys.items() for key in fields.split()}
+    np.savez_compressed(store.root / "throttle/result.npz",
+                        time=[0, 1], **columns)
     page.goto(base + "?path=throttle")
     descriptions = page.locator("#list .signal:visible small")
     for kind, label in [("s", "相対変位 [m]"), ("velocity", "相対速度 [m/s]"), ("f", "力 [N]"),
-                        ("phi", "相対角度 [rad]"), ("w", "相対角速度 [rad/s]"), ("tau", "トルク [N·m]"),
+                        ("phi", "相対角度 [rad]"), ("w",
+                                                "相対角速度 [rad/s]"), ("tau", "トルク [N·m]"),
                         ("liftFraction", "開度")]:
         filter_quantity(page, kind)
         expect(descriptions).to_have_text([label])
@@ -71,17 +79,22 @@ def test_thermal_liquid_mechanical_ports_and_valve_opening(page, server):
 def test_turbine_and_grid_exclude_power_signals(page, server):
     base, store = server
     store.create("", "steam", circuit("Turbine1", "Vac3ph1"))
-    keys = {"Turbine1": "pA uA mA HA pB uB mB HB phi w tau TA xA TB xB", "Vac3ph1": "va vb vc ia ib ic"}
-    columns = {f"{block}_{key}": [0, 1] for block, fields in keys.items() for key in fields.split()}
-    np.savez_compressed(store.root / "steam/result.npz", time=[0, 1], **columns)
+    keys = {"Turbine1": "pA uA mA HA pB uB mB HB phi w tau TA xA TB xB",
+            "Vac3ph1": "va vb vc ia ib ic"}
+    columns = {f"{block}_{key}": [0, 1] for block,
+               fields in keys.items() for key in fields.split()}
+    np.savez_compressed(store.root / "steam/result.npz",
+                        time=[0, 1], **columns)
     page.goto(base + "?path=steam")
     for kind, label in [("phi", "相対角度 [rad]"), ("w", "相対角速度 [rad/s]"),
                         ("tau", "トルク [N·m]")]:
         filter_quantity(page, kind)
-        expect(page.locator("#list .signal:visible small")).to_have_text([label])
+        expect(page.locator("#list .signal:visible small")
+               ).to_have_text([label])
     for key in ("Turbine1_shaftPower", "Vac3ph1_P"):
         expect(signal(page, key)).to_have_count(0)
-    expect(page.locator("#quantity [data-kind=P], #quantity [data-kind=shaftPower]")).to_have_count(0)
+    expect(page.locator(
+        "#quantity [data-kind=P], #quantity [data-kind=shaftPower]")).to_have_count(0)
     filter_quantity(page, "enthalpyFlow")
     expect(page.locator("#list .signal:visible input")).to_have_count(2)
     signal(page, "Turbine1_HA").check()
@@ -103,7 +116,8 @@ def test_thermal_liquid_example_temperature_and_distinct_energy_flows(page, serv
     expect(rows).to_have_count(1)
     signal(page, "Tank1_T").check()
     expect(page.locator(PLOTS)).to_have_count(1)
-    start, end = page.locator(PLOTS).evaluate("p => [p.data[0].y[0], p.data[0].y.at(-1)]")
+    start, end = page.locator(PLOTS).evaluate(
+        "p => [p.data[0].y[0], p.data[0].y.at(-1)]")
     assert start == 293.15 and 333 < end < 333.15
 
     # Both enthalpy flow through a liquid port and heat transfer use watts.
@@ -127,7 +141,8 @@ def test_small_constant_flow_is_distinct_from_zero_on_both_axes(page, server):
     plots = page.locator(PLOTS)
     expect(plots).to_have_count(2)
     for plot, flow in zip(plots.all(), (1e-4, -1e-4)):
-        value, (low, high) = plot.evaluate("p => [p.data[0].y[0], p._fullLayout.yaxis.range]")
+        value, (low, high) = plot.evaluate(
+            "p => [p.data[0].y[0], p._fullLayout.yaxis.range]")
         assert value == flow
         assert low < flow < high and low <= 0 <= high
         assert high - low < 2 * abs(flow)
@@ -135,12 +150,15 @@ def test_small_constant_flow_is_distinct_from_zero_on_both_axes(page, server):
     # A pressure trace on the left must not set the scale of the flow on the right.
     signal(page, "Restriction1_qB").uncheck()
     signal(page, "Restriction1_pA").check()
-    expect(page.locator(".legend button")).to_have_text(["Restriction1.qA", "Restriction1.pA"])
+    expect(page.locator(".legend button")).to_have_text(
+        ["Restriction1.qA", "Restriction1.pA"])
     page.click("#overlay")
     expect(plots).to_have_count(1)
-    plots.evaluate("p => Plotly.relayout(p, {'yaxis2.range': [-1, 1]}).then(() => null)")
+    plots.evaluate(
+        "p => Plotly.relayout(p, {'yaxis2.range': [-1, 1]}).then(() => null)")
     page.click("#fit")
-    pressure, flow = plots.evaluate("p => [p._fullLayout.yaxis.range, p._fullLayout.yaxis2.range]")
+    pressure, flow = plots.evaluate(
+        "p => [p._fullLayout.yaxis.range, p._fullLayout.yaxis2.range]")
     assert pressure[0] < 100000 < pressure[1]
     assert flow[0] <= 0 < 1e-4 < flow[1] < 2e-4
 
@@ -164,7 +182,8 @@ def test_water_boiling_example_has_temperature_and_internal_energy_traces(page, 
     signal(page, "Boiler_x").check()
     filter_quantity(page, "T")
     signal(page, "Boiler_T").check()
-    expect(page.locator(".plot-heading h3")).to_have_text(["A の比内部エネルギー [J/kg]", "乾き度", "温度 [K]"])
+    expect(page.locator(".plot-heading h3")
+           ).to_have_text(["A の比内部エネルギー [J/kg]", "乾き度", "温度 [K]"])
     energy, quality, temperature = page.locator(PLOTS).evaluate_all("""plots => plots.map(plot => {
         const {x, y} = plot.data[0]
         return [y[0], y[x.indexOf(120)], y.at(-1)]
@@ -174,7 +193,8 @@ def test_water_boiling_example_has_temperature_and_internal_energy_traces(page, 
     assert 292 < temperature[0] < 294 and 373 < temperature[1] < 374 < temperature[2]
     page.click("#lang-toggle")
     page.click('[data-lang="en"]')
-    expect(page.locator(".plot-heading h3")).to_have_text(["Specific internal energy at A [J/kg]", "Vapor quality", "Temperature [K]"])
+    expect(page.locator(".plot-heading h3")).to_have_text(
+        ["Specific internal energy at A [J/kg]", "Vapor quality", "Temperature [K]"])
 
 
 def test_receiver_port_filters_and_mass_flow_overlay(page, server):

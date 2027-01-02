@@ -9,20 +9,21 @@ from src.python_modelica.projects import ProjectStore
 from tests.support.circuits import circuit
 
 pytest.importorskip("pybind11")
-pytestmark = pytest.mark.skipif(not shutil.which("cmake"), reason="CMake is optional")
+pytestmark = pytest.mark.skipif(
+    not shutil.which("cmake"), reason="CMake is optional")
 
 
 def test_cpp_beam_bends_and_lifts_off_plane(tmp_path):
     # Point local +Z downwards. The tip initially compresses the floor by 1 mm.
     data = circuit("Fixed1", "FixedTranslation1", "FixedRotation1", "FlexibleBeam1",
                    "WorldForce1", "ContactForce1", "Fixed2", wires=[
-        ("Fixed1.frame_b", "FixedTranslation1.frame_a"),
-        ("FixedTranslation1.frame_b", "FixedRotation1.frame_a"),
-        ("FixedRotation1.frame_b", "FlexibleBeam1.frame_a"),
-        ("FlexibleBeam1.frame_b", "WorldForce1.frame_b"),
-        ("FlexibleBeam1.frame_b", "ContactForce1.frame_a"),
-        ("ContactForce1.frame_b", "Fixed2.frame_b"),
-    ])
+                       ("Fixed1.frame_b", "FixedTranslation1.frame_a"),
+                       ("FixedTranslation1.frame_b", "FixedRotation1.frame_a"),
+                       ("FixedRotation1.frame_b", "FlexibleBeam1.frame_a"),
+                       ("FlexibleBeam1.frame_b", "WorldForce1.frame_b"),
+                       ("FlexibleBeam1.frame_b", "ContactForce1.frame_a"),
+                       ("ContactForce1.frame_b", "Fixed2.frame_b"),
+                   ])
     data["blocks"][1]["parameters"]["offset_z"] = 1.029
     data["blocks"][2]["parameters"].update(ny=1, nz=0, angle=np.pi)
     data["blocks"][3]["parameters"].update(elements=3, length=1., radius=.03)
@@ -47,4 +48,5 @@ def test_cpp_beam_bends_and_lifts_off_plane(tmp_path):
     assert actual["FlexibleBeam1_energy"][-1] > 0.
     assert actual.keys() == expected.keys()
     for key, values in expected.items():
-        np.testing.assert_allclose(actual[key], values, rtol=1e-9, atol=1e-10, err_msg=key)
+        np.testing.assert_allclose(
+            actual[key], values, rtol=1e-9, atol=1e-10, err_msg=key)

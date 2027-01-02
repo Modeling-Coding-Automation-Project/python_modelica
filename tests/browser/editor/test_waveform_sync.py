@@ -63,7 +63,8 @@ def test_editor_mechanism_and_waveform_saves_share_view_settings(page, server):
     assert data["waveforms"]["sheets"][0]["name"] == "高さ"
     with page.expect_download() as download:
         file_command(page, "export")
-    assert json.loads(download.value.path().read_bytes())["waveforms"] == data["waveforms"]
+    assert json.loads(download.value.path().read_bytes())[
+        "waveforms"] == data["waveforms"]
     expect(page.locator("#status")).to_contain_text("保存済み")
 
     # Even when the camera hasn't moved, the shortcut must save waveform edits.

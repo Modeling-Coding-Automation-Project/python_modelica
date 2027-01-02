@@ -50,7 +50,8 @@ def _inverse_exp(b, k, limit):
         x = b / k
         w = wrightomega(x - np.log(k))
         # Avoid subtracting two nearly equal large numbers for positive x.
-        lower = np.where(x > 0, np.log(k) + np.log(np.where(x > 0, w, 1)), x - w)
+        lower = np.where(x > 0, np.log(
+            k) + np.log(np.where(x > 0, w, 1)), x - w)
     upper = _linear_inverse(b, k, limit, np.exp(-limit))
     return np.where(lower > limit, upper, lower)
 

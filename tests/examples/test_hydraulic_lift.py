@@ -12,7 +12,8 @@ from tests import ROOT
 
 
 def test_hydraulic_lift_raises_holds_and_lowers_one_tonne(tmp_path):
-    diagram = json.loads((ROOT / "src/python_modelica/examples/hydraulic_lift.json").read_bytes())
+    diagram = json.loads(
+        (ROOT / "src/python_modelica/examples/hydraulic_lift.json").read_bytes())
     oil = diagram["settings"]["isothermal_liquid"]
     assert oil["fluid"] == "HydraulicOil"
     bulk = get_fluid(oil).bulk_modulus(0)
@@ -23,19 +24,24 @@ def test_hydraulic_lift_raises_holds_and_lowers_one_tonne(tmp_path):
     result = run(tmp_path / "lift")
     time, v = result.time, result.variables
     assert_allclose(time[[0, -1]], [0, 20])
-    assert_allclose(v["Pump_w"], 60*np.pi)
+    assert_allclose(v["Pump_w"], 60 * np.pi)
     assert_allclose(v["Valve_control"], np.select(
         [(time >= .5) & (time < 6), (time >= 8.5) & (time < 16)], [1, -1]))
-    assert_allclose(v["Orifice_opening"], np.where(v["Valve_control"] < 0, 0, 1))
+    assert_allclose(v["Orifice_opening"], np.where(
+        v["Valve_control"] < 0, 0, 1))
     assert_allclose(v["Cylinder_s"], v["Load_s"])
     assert_allclose(v["Cylinder_f"][0], -9810)
     assert_allclose(v["Cylinder_pB"], v["Balance_pLS"])
-    assert_allclose(v["Cylinder_qA"] + v["CheckA_qB"] + v["Balance_qA"], 0, atol=1e-15)
-    assert_allclose(v["Cylinder_qB"] + v["CheckB_qB"] + v["Orifice_qB"], 0, atol=1e-15)
-    assert_allclose(v["Pump_qA"] + v["Supply_qA"] + v["Relief_qA"] + v["Valve_qP"], 0, atol=1e-15)
+    assert_allclose(v["Cylinder_qA"] + v["CheckA_qB"] +
+                    v["Balance_qA"], 0, atol=1e-15)
+    assert_allclose(v["Cylinder_qB"] + v["CheckB_qB"] +
+                    v["Orifice_qB"], 0, atol=1e-15)
+    assert_allclose(v["Pump_qA"] + v["Supply_qA"] +
+                    v["Relief_qA"] + v["Valve_qP"], 0, atol=1e-15)
     assert 18e6 < v["Supply_pA"].max() < 19e6
     for port in ("Cylinder_pA", "Cylinder_pB", "HoseA_pA", "HoseB_pA"):
-        assert v[port].min() > -101325, port  # Absolute pressure must remain positive.
+        # Absolute pressure must remain positive.
+        assert v[port].min() > -101325, port
 
     up = (time >= 1) & (time < 6)
     hold = (time >= 7) & (time < 8.5)

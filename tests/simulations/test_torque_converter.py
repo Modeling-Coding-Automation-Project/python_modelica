@@ -22,7 +22,8 @@ def prescribed(impeller, turbine):
 
 
 @pytest.mark.parametrize("rpm_i,rpm_t,ratio,ti", [
-    (1000, 500, 1.5462, 66.322), (500, 1000, 1., -46.43), (-1000, -500, 1.5462, -66.322),
+    (1000, 500, 1.5462, 66.322), (500, 1000,
+                                  1., -46.43), (-1000, -500, 1.5462, -66.322),
 ])
 def test_prescribed_speeds_report_inward_torque_at_each_shaft(tmp_path, rpm_i, rpm_t, ratio, ti):
     wi, wt = rpm_i * np.pi / 30, rpm_t * np.pi / 30
@@ -42,7 +43,8 @@ def test_prescribed_speeds_report_inward_torque_at_each_shaft(tmp_path, rpm_i, r
 
 @pytest.mark.parametrize("wi,wt", [(180, 45), (45, 180)])
 def test_two_inertias_lose_energy_at_the_rate_absorbed_by_the_converter(tmp_path, wi, wt):
-    data = circuit("Converter1", "J1", "J2", wires=[("Converter1.p", "J1.p"), ("Converter1.n", "J2.p")])
+    data = circuit("Converter1", "J1", "J2", wires=[
+                   ("Converter1.p", "J1.p"), ("Converter1.n", "J2.p")])
     _, impeller, turbine = data["blocks"]
     impeller.update(parameters={"J": .8}, initial={"w": wi})
     turbine.update(parameters={"J": .4}, initial={"w": wt})

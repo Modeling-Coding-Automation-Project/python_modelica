@@ -34,7 +34,8 @@ def interface_vectors(system, columns=None):
         elif columns is not None:
             # The positive effort always acts on B, including when the solver
             # traverses this edge in reverse. Pose-only logs omit this channel.
-            kind, field = ("force", "f") if joint.kind == "Prismatic" else ("torque", "tau")
+            kind, field = ("force", "f") if joint.kind == "Prismatic" else (
+                "torque", "tau")
             effort = columns(name, (field,), optional=True)
             if effort is not None:
                 yield name, kind, axis, effort[:, 0]

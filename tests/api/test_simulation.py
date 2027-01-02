@@ -22,7 +22,8 @@ def project(tmp_path):
     data = circuit("V1", "R1", "GND1", "GND2", wires=[
         ("V1.p", "R1.p"), ("V1.n", "GND1.p"), ("GND2.p", "R1.n"),
     ])
-    data["settings"] = {"time_step": 0.001, "end_time": 0.002, "solver": "euler"}
+    data["settings"] = {"time_step": 0.001,
+                        "end_time": 0.002, "solver": "euler"}
     saved = store.create("", "接地 回路", data)
     app = Flask(__name__)
     app.testing = True
@@ -36,7 +37,8 @@ def test_compile_prepares_scripts_and_keeps_last_result(project):
     result = folder / "result.npz"
     result.write_bytes(b"last result")
     endpoint = "/api/projects/compile"
-    assert client.post(endpoint, json={**body, "revision": "old"}).status_code == 409
+    assert client.post(
+        endpoint, json={**body, "revision": "old"}).status_code == 409
     response = client.post(endpoint, json={**body, "runId": "compile"})
     assert response.status_code == 200 and response.json["compiled"]
     assert response.json["elapsedSeconds"] > 0
@@ -121,7 +123,8 @@ def test_progress_is_scoped_to_running_project_and_removed_on_failure(project, m
     snapshot = None
 
     def read(path=body["path"]):
-        response = client.get("/api/projects/progress", query_string={"path": path})
+        response = client.get("/api/projects/progress",
+                              query_string={"path": path})
         assert response.status_code == 200 and response.cache_control.no_store
         return response.json["progress"]
 
@@ -159,30 +162,35 @@ def test_cancel_stops_only_the_matching_run_and_keeps_previous_result(project):
     )
     with ThreadPoolExecutor(max_workers=1) as pool:
         worker = client.application.test_client()
-        pending = pool.submit(worker.post, "/api/projects/run", json={**body, **target})
+        pending = pool.submit(
+            worker.post, "/api/projects/run", json={**body, **target})
         deadline = monotonic() + 5
         while not (folder / "running").exists():
             assert not pending.done() and monotonic() < deadline
             sleep(.01)
-        assert client.get("/api/folders", query_string={"path": body["path"]}).json["folders"] == []
+        assert client.get(
+            "/api/folders", query_string={"path": body["path"]}).json["folders"] == []
         for other in ({**target, "path": "other"}, {**target, "runId": "previous"}):
             assert client.post(cancel, json=other).json == {"cancelled": False}
         response = client.post(cancel, json=target)
-        assert response.status_code == 200 and response.json == {"cancelled": True}
+        assert response.status_code == 200 and response.json == {
+            "cancelled": True}
         result = pending.result(timeout=3)
         assert result.status_code == 200 and result.json == {"cancelled": True}
 
     assert archive.read_bytes() == b"previous"
     assert not list(folder.glob(".pm-run-*"))
     assert client.post(cancel, json=target).json == {"cancelled": False}
-    current = client.get("/api/projects", query_string={"path": body["path"]}).json
+    current = client.get(
+        "/api/projects", query_string={"path": body["path"]}).json
     assert client.put("/api/projects", json=current).status_code == 200
 
 
 def test_cancel_requires_project_and_run_id(project):
     client, _, body = project
     for invalid in ({"runId": "current"}, body, {**body, "runId": ""}, {**body, "runId": 1}):
-        assert client.post("/api/projects/cancel", json=invalid).status_code == 400
+        assert client.post("/api/projects/cancel",
+                           json=invalid).status_code == 400
 
 
 def test_progress_throttles_updates_and_always_reports_the_last_step(tmp_path, monkeypatch):
@@ -208,10 +216,12 @@ def test_run_rejects_stale_revisions_and_invalid_paths(project, monkeypatch):
 
     monkeypatch.setattr(projects.subprocess, "Popen", unexpected_run)
     url = "/api/projects/run"
-    assert client.post(url, json={**body, "revision": "old"}).status_code == 409
+    assert client.post(
+        url, json={**body, "revision": "old"}).status_code == 409
     (folder.parent / "alias").symlink_to(folder, target_is_directory=True)
     for path in ["", "..", "alias", str(folder), "name/../other"]:
-        assert client.post(url, json={**body, "path": path}).status_code in (400, 404)
+        assert client.post(
+            url, json={**body, "path": path}).status_code in (400, 404)
     for name in ("run.py", "diagram_to_sympy_physical.py"):
         script = folder / name
         backup = script.rename(script.with_suffix(".old"))
@@ -225,20 +235,23 @@ def test_run_reports_stderr_and_releases_project(project, monkeypatch):
     client, folder, body = project
     url = "/api/projects/run"
     message = "Traceback ...\nValueError: 電圧を確認してください"
-    (folder / "run.py").write_text(f"raise SystemExit({message!r})", encoding="utf-8")
+    (folder /
+     "run.py").write_text(f"raise SystemExit({message!r})", encoding="utf-8")
     spawn = projects.subprocess.Popen
 
     def fail_run(args, *, cwd, **kwargs):
         assert args[-1] == "run.py" and cwd == folder
         assert client.post(url, json=body).status_code == 409
-        current = client.get("/api/projects", query_string={"path": body["path"]}).json
+        current = client.get(
+            "/api/projects", query_string={"path": body["path"]}).json
         assert client.put("/api/projects", json=current).status_code == 409
         return spawn(args, cwd=cwd, **kwargs)
 
     monkeypatch.setattr(projects.subprocess, "Popen", fail_run)
     response = client.post(url, json=body)
     assert response.status_code == 422 and response.json == {"error": message}
-    current = client.get("/api/projects", query_string={"path": body["path"]}).json
+    current = client.get(
+        "/api/projects", query_string={"path": body["path"]}).json
     assert client.put("/api/projects", json=current).status_code == 200
 
 
@@ -254,7 +267,8 @@ def test_previous_output_does_not_count_as_a_successful_run(project):
 def test_isothermal_pressure_warning_reaches_editor_with_saved_results(tmp_path):
     data = circuit("Tank1")
     data["blocks"][0]["parameters"]["pressure"] = -101325
-    data["settings"].update(end_time=0, isothermal_liquid={"fluid": "Water", "pressure_check": "warning"})
+    data["settings"].update(end_time=0, isothermal_liquid={
+                            "fluid": "Water", "pressure_check": "warning"})
     store = projects.ProjectStore(tmp_path)
     saved = store.create("", "water", data)
     result = store.run(saved["path"], saved["revision"])

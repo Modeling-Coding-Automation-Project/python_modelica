@@ -41,15 +41,21 @@ def test_liquid_library_and_terminal_layout(page):
     assert library.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
         "Sources", "Basic", "Lines", "Volumes", "MotorsPumps", "Brakes", "Cylinders", "Valves",
         "DirectionalValves", "Sensors"]
-    expect(library.locator("[data-type=HydrodynamicRotor]")).to_have_text("流体羽根車")
-    expect(library.locator("[data-type=HydraulicDiscBrake]")).to_have_text("油圧ディスクブレーキ")
+    expect(library.locator(
+        "[data-type=HydrodynamicRotor]")).to_have_text("流体羽根車")
+    expect(library.locator(
+        "[data-type=HydraulicDiscBrake]")).to_have_text("油圧ディスクブレーキ")
     check_liquid_terminals(library)
     switch_language(page, "en")
-    expect(page.locator("#isothermal-liquid")).to_contain_text("Isothermal Liquid")
+    expect(page.locator("#isothermal-liquid")
+           ).to_contain_text("Isothermal Liquid")
     expect(library).not_to_contain_text("Variable")
-    expect(library.locator("[data-type=DoubleActingCylinder]")).to_have_text("Double-Acting Cylinder")
-    expect(library.locator("[data-type=HydrodynamicRotor]")).to_have_text("Hydrodynamic Rotor")
-    expect(library.locator("[data-type=HydraulicDiscBrake]")).to_have_text("Hydraulic Disc Brake")
+    expect(library.locator("[data-type=DoubleActingCylinder]")
+           ).to_have_text("Double-Acting Cylinder")
+    expect(library.locator("[data-type=HydrodynamicRotor]")
+           ).to_have_text("Hydrodynamic Rotor")
+    expect(library.locator("[data-type=HydraulicDiscBrake]")
+           ).to_have_text("Hydraulic Disc Brake")
 
 
 def test_thermal_liquid_library_and_terminal_layout(page):
@@ -59,14 +65,19 @@ def test_thermal_liquid_library_and_terminal_layout(page):
     assert library.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == [
         "Sources", "Basic", "Lines", "Volumes", "Sensors"]
     expect(library.locator("[data-type=TLChamber]")).to_have_text("混合タンク")
-    expect(library.locator("[data-type=TLMechanicalValve]")).to_have_text("機械式絞り弁")
-    expect(library.locator("[data-type=TLHydraulicMotor]")).to_have_text("液圧モーター")
+    expect(library.locator(
+        "[data-type=TLMechanicalValve]")).to_have_text("機械式絞り弁")
+    expect(library.locator(
+        "[data-type=TLHydraulicMotor]")).to_have_text("液圧モーター")
     check_liquid_terminals(library)
     switch_language(page, "en")
     expect(page.locator("#thermal-liquid")).to_contain_text("Thermal Liquid")
-    expect(library.locator("[data-type=TLChamber]")).to_have_text("Mixing Tank")
-    expect(library.locator("[data-type=TLMechanicalValve]")).to_have_text("Mechanically Operated Valve")
-    expect(library.locator("[data-type=TLHydraulicMotor]")).to_have_text("Hydraulic Motor")
+    expect(library.locator("[data-type=TLChamber]")
+           ).to_have_text("Mixing Tank")
+    expect(library.locator("[data-type=TLMechanicalValve]")
+           ).to_have_text("Mechanically Operated Valve")
+    expect(library.locator("[data-type=TLHydraulicMotor]")
+           ).to_have_text("Hydraulic Motor")
 
 
 def test_thermal_liquid_presets_and_preview(page, place, server):
@@ -90,7 +101,8 @@ def test_thermal_liquid_presets_and_preview(page, place, server):
     liquid.select_option("Glycerol")
     expect(fraction).to_have_value("0.1")
     expect(basis).to_have_count(0)
-    expect(page.locator(".liquid-preview:has(#liquid-properties)")).to_contain_text("外挿値")
+    expect(page.locator(".liquid-preview:has(#liquid-properties)")
+           ).to_contain_text("外挿値")
     liquid.select_option("PropyleneGlycol")
     expect(basis).to_have_value("mass")
     basis.select_option("volume")
@@ -100,15 +112,18 @@ def test_thermal_liquid_presets_and_preview(page, place, server):
     density = preview.locator("[data-property=density]")
     expect(density).to_contain_text("998")
     place("TLPipe", 300, 200)
-    expect(page.locator("[data-param=viscosity], [data-read=viscosity], [data-write=viscosity]")).to_have_count(0)
+    expect(page.locator(
+        "[data-param=viscosity], [data-read=viscosity], [data-write=viscosity]")).to_have_count(0)
     expect(page.locator("#inspector")).to_contain_text("水（温度依存）")
     page.click("#canvas", position={"x": 100, "y": 150})
     page.keyboard.press("Control+s")
     page.fill("#dirname", "water-properties")
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
-    settings = json.loads((server[0] / "water-properties/diagram.json").read_bytes())["settings"]
-    assert {k: v for k, v in settings.items() if k.startswith("thermal_liquid")} == {"thermal_liquid_fluid": "Water"}
+    settings = json.loads(
+        (server[0] / "water-properties/diagram.json").read_bytes())["settings"]
+    assert {k: v for k, v in settings.items() if k.startswith("thermal_liquid")} == {
+        "thermal_liquid_fluid": "Water"}
     temperature = page.locator("#liquid-temperature")
     temperature.fill("333.15")
     temperature.press("Enter")
@@ -122,14 +137,17 @@ def test_thermal_liquid_presets_and_preview(page, place, server):
 
 def test_jet_a_preview_at_lowest_measured_temperature(page):
     page.get_by_label("液体の種類").select_option("JetA")
-    expect(page.locator(".liquid-preview:has(#liquid-properties)")).to_contain_text("FuelLib POSF10325")
+    expect(page.locator(".liquid-preview:has(#liquid-properties)")
+           ).to_contain_text("FuelLib POSF10325")
     temperature = page.locator("#liquid-temperature")
     temperature.fill("233.15")
     temperature.press("Enter")
     preview = page.locator("#liquid-properties")
     expect(preview).to_contain_text("233.15 – 473.15 K")
-    expect(preview.locator("[data-property=density]")).to_contain_text("843.87")
-    expect(preview.locator("[data-property=kinematic_viscosity]")).to_contain_text("9.2000e-6")
+    expect(preview.locator("[data-property=density]")
+           ).to_contain_text("843.87")
+    expect(preview.locator(
+        "[data-property=kinematic_viscosity]")).to_contain_text("9.2000e-6")
 
 
 def test_thermal_liquid_fraction_and_two_phase_choice_round_trip(page, place, server):
@@ -138,7 +156,8 @@ def test_thermal_liquid_fraction_and_two_phase_choice_round_trip(page, place, se
     basis = page.locator("[data-setting=thermal_liquid_basis]")
     page.get_by_label("作動流体").select_option("R134a")
     liquid.select_option("EthyleneGlycol")
-    expect(page.locator(".liquid-preview:has(#liquid-properties)")).to_contain_text("MEG")
+    expect(page.locator(".liquid-preview:has(#liquid-properties)")
+           ).to_contain_text("MEG")
     fraction.fill("0.05")
     fraction.press("Enter")
     basis.select_option("volume")
@@ -147,12 +166,14 @@ def test_thermal_liquid_fraction_and_two_phase_choice_round_trip(page, place, se
     fraction.fill("0.3")
     fraction.press("Enter")
     basis.select_option("volume")
-    expect(page.locator(".liquid-preview:has(#liquid-properties)")).to_contain_text("AEG")
+    expect(page.locator(".liquid-preview:has(#liquid-properties)")
+           ).to_contain_text("AEG")
     expect(fraction).to_have_value("0.3")
     for value in ("0.09", "0.61"):
         fraction.fill(value)
         fraction.press("Enter")
-        expect(fraction).to_have_attribute("data-error", "editor.invalid.concentration")
+        expect(fraction).to_have_attribute(
+            "data-error", "editor.invalid.concentration")
         fraction.press("Escape")
     page.keyboard.press("Control+z")
     expect(basis).to_have_value("mass")
@@ -175,9 +196,11 @@ def test_thermal_liquid_fraction_and_two_phase_choice_round_trip(page, place, se
     expect(basis).to_have_value("volume")
     expect(fraction).to_have_value("0.3")
     switch_language(page, "en")
-    expect(page.get_by_label("Liquid type").locator("option:checked")).to_have_text("Ethylene glycol in water")
+    expect(page.get_by_label("Liquid type").locator(
+        "option:checked")).to_have_text("Ethylene glycol in water")
     expect(page.get_by_label("Working fluid")).to_have_value("R134a")
-    expect(page.locator("#liquid-properties")).to_contain_text("Dynamic viscosity")
+    expect(page.locator("#liquid-properties")
+           ).to_contain_text("Dynamic viscosity")
 
 
 def test_thermal_liquid_change_preserves_viscosity_bindings(page, place):
@@ -227,14 +250,19 @@ def test_two_phase_fluid_library_and_terminal_layout(page):
         liquid = receiver.locator(f"[data-pin={side}L]")
         vapor = receiver.locator(f"[data-pin={side}V]")
         assert vapor.bounding_box()["y"] < liquid.bounding_box()["y"]
-    expect(receiver.locator("[data-pin=heatPort]")).to_have_attribute("data-domain", "thermal")
+    expect(receiver.locator("[data-pin=heatPort]")
+           ).to_have_attribute("data-domain", "thermal")
     library.locator("[data-type=TPTurbine]").click()
-    expect(page.locator("[data-param=nominalSpeed] + span")).to_have_text("deg/s")
-    expect(page.locator("#drawing .block:last-child .block-value")).to_have_text("η = 80%")
+    expect(page.locator("[data-param=nominalSpeed] + span")
+           ).to_have_text("deg/s")
+    expect(page.locator("#drawing .block:last-child .block-value")
+           ).to_have_text("η = 80%")
     switch_language(page, "en")
     expect(page.locator("#two-phase-fluid")).to_contain_text("Two-Phase Fluid")
-    expect(library.locator("[data-type=TPReceiverAccumulator]")).to_have_text("Receiver Accumulator")
-    expect(library.locator("[data-type=TPTurbine]")).to_have_text("Steam Turbine")
+    expect(library.locator("[data-type=TPReceiverAccumulator]")
+           ).to_have_text("Receiver Accumulator")
+    expect(library.locator("[data-type=TPTurbine]")
+           ).to_have_text("Steam Turbine")
 
 
 def test_two_phase_fluid_defaults_and_round_trip(page, place, server):
@@ -250,7 +278,8 @@ def test_two_phase_fluid_defaults_and_round_trip(page, place, server):
     expect(page.locator("#drawing .subsystem")).to_have_count(1)
     page.click("#canvas", position={"x": 100, "y": 150})
     fluid.select_option("R744")
-    expect(page.locator("#inspector")).to_contain_text("520,000 – 7,000,000 Pa")
+    expect(page.locator("#inspector")).to_contain_text(
+        "520,000 – 7,000,000 Pa")
     page.keyboard.press("Control+z")
     expect(fluid).to_have_value("Water")
     page.keyboard.press("Control+y")
@@ -264,7 +293,8 @@ def test_two_phase_fluid_defaults_and_round_trip(page, place, server):
     data = json.loads((server[0] / "refrigerant/diagram.json").read_bytes())
     assert data["settings"]["two_phase_fluid"] == "R744"
     components = {b["type"]: b for b in data["blocks"][0]["diagram"]["blocks"]}
-    assert components["TPReservoir"]["parameters"] == {"pressure": 1_000_000, "specificEnthalpy": defaults["h"]}
+    assert components["TPReservoir"]["parameters"] == {
+        "pressure": 1_000_000, "specificEnthalpy": defaults["h"]}
     assert components["TPChamber"]["initial"] == {"h": defaults["h"]}
     assert data["blocks"][1]["initial"] == {"M": 1, "U": defaults["U"]}
     file_command(page, "close")
@@ -273,7 +303,8 @@ def test_two_phase_fluid_defaults_and_round_trip(page, place, server):
     page.click("#submit")
     expect(fluid).to_have_value("R744")
     switch_language(page, "en")
-    expect(page.get_by_label("Working fluid").locator("option:checked")).to_have_text("R744 (carbon dioxide)")
+    expect(page.get_by_label("Working fluid").locator(
+        "option:checked")).to_have_text("R744 (carbon dioxide)")
 
 
 def test_two_phase_fluid_preserves_custom_values_and_validates_pressure(page, place):
@@ -295,7 +326,8 @@ def test_two_phase_fluid_preserves_custom_values_and_validates_pressure(page, pl
     expect(enthalpy).to_have_value("170000")
     pressure.fill("3900001")
     pressure.press("Enter")
-    expect(pressure).to_have_attribute("data-error", "editor.invalid.twoPhasePressure")
+    expect(pressure).to_have_attribute(
+        "data-error", "editor.invalid.twoPhasePressure")
     expect(page.locator("#toast")).to_contain_text("3900000 Pa")
     # An inactive reservoir does not constrain the rest of the network.
     page.focus("#canvas")
@@ -316,18 +348,23 @@ def test_two_phase_fluid_rejects_thermal_liquid_port_but_connects_heat_port(page
     expect(page.locator("#drawing .wire")).to_have_count(0)
     supply = place("TPMassFlowSource", 120, 170)
     supply.locator("[data-pin=B]").drag_to(boiler.locator("[data-pin=A]"))
-    expect(page.locator("#drawing .wire[data-domain=twoPhaseFluid]")).to_have_count(1)
+    expect(page.locator(
+        "#drawing .wire[data-domain=twoPhaseFluid]")).to_have_count(1)
     insulator = place("PerfectInsulator", 350, 400)
-    boiler.locator("[data-pin=heatPort]").drag_to(insulator.locator("[data-pin=p]"))
-    expect(page.locator("#drawing .wire[data-domain=thermal]")).to_have_count(1)
+    boiler.locator(
+        "[data-pin=heatPort]").drag_to(insulator.locator("[data-pin=p]"))
+    expect(page.locator(
+        "#drawing .wire[data-domain=thermal]")).to_have_count(1)
 
 
 def test_thermal_liquid_connections_and_heat_port(page, place, server):
     supply = place("TLReservoir", 115, 170)
     page.check("[data-write=temperature]")
     chamber = place("TLChamber", 350, 170)
-    expect(chamber.locator("[data-pin][data-domain=thermalLiquid]")).to_have_count(2)
-    expect(chamber.locator("[data-pin=heatPort]")).to_have_attribute("data-domain", "thermal")
+    expect(chamber.locator(
+        "[data-pin][data-domain=thermalLiquid]")).to_have_count(2)
+    expect(chamber.locator("[data-pin=heatPort]")
+           ).to_have_attribute("data-domain", "thermal")
     expect(page.locator("[data-initial=T] + span")).to_have_text("K")
     for key in ("TA", "HB", "T", "Q_flow"):
         page.check(f"[data-read={key}]")
@@ -337,14 +374,18 @@ def test_thermal_liquid_connections_and_heat_port(page, place, server):
     expect(page.locator("#toast")).to_contain_text("直接接続できません")
     expect(page.locator("#drawing .wire")).to_have_count(0)
     supply.locator("[data-pin=A]").drag_to(chamber.locator("[data-pin=A]"))
-    chamber.locator("[data-pin=heatPort]").drag_to(insulator.locator("[data-pin=p]"))
-    expect(page.locator("#drawing .wire[data-domain=thermalLiquid]")).to_have_count(1)
-    expect(page.locator("#drawing .wire[data-domain=thermal]")).to_have_count(1)
+    chamber.locator(
+        "[data-pin=heatPort]").drag_to(insulator.locator("[data-pin=p]"))
+    expect(page.locator(
+        "#drawing .wire[data-domain=thermalLiquid]")).to_have_count(1)
+    expect(page.locator(
+        "#drawing .wire[data-domain=thermal]")).to_have_count(1)
     page.keyboard.press("Control+s")
     page.fill("#dirname", "thermal-liquid-controls")
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
-    blocks = json.loads((server[0] / "thermal-liquid-controls/diagram.json").read_bytes())["blocks"]
+    blocks = json.loads(
+        (server[0] / "thermal-liquid-controls/diagram.json").read_bytes())["blocks"]
     assert blocks[0]["controller"]["write"] == ["temperature"]
     assert blocks[1]["controller"]["read"] == ["TA", "HB", "T", "Q_flow"]
 
@@ -363,7 +404,8 @@ def test_liquid_flow_source_and_controlled_orifice(page, place):
         page.check(f"[data-write={name}]")
     expect(orifice.locator(".block-value")).to_have_text("25%")
     source.locator("[data-pin=B]").drag_to(orifice.locator("[data-pin=A]"))
-    expect(page.locator("#drawing .wire[data-domain=isothermalLiquid]")).to_have_count(1)
+    expect(page.locator(
+        "#drawing .wire[data-domain=isothermalLiquid]")).to_have_count(1)
 
 
 def test_liquid_limits_are_checked_before_saving(page):
@@ -403,7 +445,8 @@ def test_liquid_limits_are_checked_before_saving(page):
         quantity = page.locator(f"[data-{field}]")
         quantity.fill(value)
         quantity.press("Enter")
-        expect(quantity).to_have_attribute("data-error", "editor.invalid." + error)
+        expect(quantity).to_have_attribute(
+            "data-error", "editor.invalid." + error)
         quantity.press("Escape")
 
 
@@ -429,7 +472,8 @@ def test_fluid_transfer_parameters(page, place, server):
             field.press("Enter")
             page.check(f"[data-read={key}]")
     switch_language(page, "en")
-    expect(page.locator("#inspector")).to_contain_text("First-order time constant")
+    expect(page.locator("#inspector")).to_contain_text(
+        "First-order time constant")
     expect(page.locator("#inspector")).to_contain_text("Delay (steps)")
     page.keyboard.press("Control+s")
     page.fill("#dirname", "fluid-transfer")
@@ -446,7 +490,8 @@ def test_hydrodynamic_rotor_liquid_and_shaft_connections(page, place):
     pump = place("HydrodynamicRotor", 320, 180)
     expect(page.locator("#block-name")).to_have_value("Impeller1")
     for pin, location in [("A", "0 -60"), ("B", "0 60"), ("p", "-60 0"), ("n", "60 0")]:
-        expect(pump.locator(f"[data-pin={pin}]")).to_have_attribute("transform", f"translate({location})")
+        expect(pump.locator(
+            f"[data-pin={pin}]")).to_have_attribute("transform", f"translate({location})")
     turbine = place("HydrodynamicRotor", 320, 400)
     momentum = page.locator("[data-param=deltaL]")
     momentum.fill("-2")
@@ -458,25 +503,30 @@ def test_hydrodynamic_rotor_liquid_and_shaft_connections(page, place):
     pump.locator("[data-pin=B]").drag_to(turbine.locator("[data-pin=A]"))
     pump.locator("[data-pin=p]").drag_to(shaft.locator("[data-pin=n]"))
     pump.locator("[data-pin=n]").drag_to(case.locator("[data-pin=p]"))
-    expect(page.locator("#drawing .wire[data-domain=isothermalLiquid]")).to_have_count(1)
-    expect(page.locator("#drawing .wire[data-domain=rotational]")).to_have_count(2)
+    expect(page.locator(
+        "#drawing .wire[data-domain=isothermalLiquid]")).to_have_count(1)
+    expect(page.locator(
+        "#drawing .wire[data-domain=rotational]")).to_have_count(2)
 
 
 def test_liquid_motion_ports_and_valve_control(page, place, server):
     pump = place("ConstantDisplacementPump", 150, 420)
-    expect(pump.locator("[data-pin=p]")).to_have_attribute("data-domain", "rotational")
+    expect(pump.locator("[data-pin=p]")
+           ).to_have_attribute("data-domain", "rotational")
     expect(page.locator("[data-initial=w] + span")).to_have_text("deg/s")
     displacement = page.locator("[data-param=Dconst]")
     displacement.fill("-0.00001")
     displacement.press("Enter")
     page.check("[data-write=Dconst]")
     cylinder = place("DoubleActingCylinder", 390, 140)
-    expect(cylinder.locator("[data-pin=p]")).to_have_attribute("data-domain", "translational")
+    expect(cylinder.locator("[data-pin=p]")
+           ).to_have_attribute("data-domain", "translational")
     expect(page.locator("[data-initial=pA] + span")).to_have_text("Pa")
     position = page.locator("[data-initial=s]")
     position.fill("0.2")
     position.press("Enter")
-    expect(position).to_have_attribute("data-error", "editor.invalid.liquidStroke")
+    expect(position).to_have_attribute(
+        "data-error", "editor.invalid.liquidStroke")
     position.fill("0.05")
     position.press("Enter")
 
@@ -484,7 +534,8 @@ def test_liquid_motion_ports_and_valve_control(page, place, server):
     control = page.locator("input[data-param=control]")
     control.fill("-1.1")
     control.press("Enter")
-    expect(control).to_have_attribute("data-error", "editor.invalid.signedFraction")
+    expect(control).to_have_attribute(
+        "data-error", "editor.invalid.signedFraction")
     control.fill("-0.4")
     control.press("Enter")
     expect(valve.locator(".block-value")).to_have_text("u = -0.4")
@@ -497,15 +548,19 @@ def test_liquid_motion_ports_and_valve_control(page, place, server):
     expect(page.locator("#drawing .wire")).to_have_count(0)
     pump.locator("[data-pin=A]").drag_to(valve.locator("[data-pin=P]"))
     for key in ("A", "B"):
-        valve.locator(f"[data-pin={key}]").drag_to(cylinder.locator(f"[data-pin={key}]"))
-    expect(page.locator("#drawing .wire[data-domain=isothermalLiquid]")).to_have_count(3)
+        valve.locator(
+            f"[data-pin={key}]").drag_to(cylinder.locator(f"[data-pin={key}]"))
+    expect(page.locator(
+        "#drawing .wire[data-domain=isothermalLiquid]")).to_have_count(3)
     page.keyboard.press("Control+s")
     page.fill("#dirname", "liquid-controls")
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
-    pump, cylinder, valve = json.loads((server[0] / "liquid-controls/diagram.json").read_bytes())["blocks"]
+    pump, cylinder, valve = json.loads(
+        (server[0] / "liquid-controls/diagram.json").read_bytes())["blocks"]
     assert pump["parameters"]["Dconst"] == -1e-5
     assert pump["controller"]["write"] == ["Dconst"]
     assert cylinder["initial"]["s"] == .05
     assert valve["parameters"]["control"] == -.4
-    assert valve["controller"] == {"write": ["control", "timeConstant"], "read": ["pP", "qA", "spool"]}
+    assert valve["controller"] == {
+        "write": ["control", "timeConstant"], "read": ["pP", "qA", "spool"]}

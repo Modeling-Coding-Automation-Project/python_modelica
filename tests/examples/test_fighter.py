@@ -34,7 +34,8 @@ def check_control_surfaces(diagram, t, y, vector, attitude):
             axis = np.array([params["n" + k] for k in "xyz"])
             body = Rotation.from_quat(vector(name + "_q", "xyzw"))
             relative = (attitude.inv() * body).as_rotvec()
-            assert_allclose(relative, phi[:, None] * axis / np.linalg.norm(axis), atol=1e-10)
+            assert_allclose(
+                relative, phi[:, None] * axis / np.linalg.norm(axis), atol=1e-10)
 
             # Reconstruct the air velocity at the moving centre of pressure
             # independently from recorded rigid-body velocities and poses.
@@ -53,8 +54,10 @@ def check_control_surfaces(diagram, t, y, vector, attitude):
             # Resolve the world force along the section flow and its normal.
             fx, fy, fz = body.inv().apply(vector(aero + "f")).T
             assert_allclose(fy, 0, atol=1e-9)
-            assert_allclose((u*fz - w*fx)/speed, y[aero + "lift"], atol=1e-8)
-            assert_allclose((u*fx + w*fz)/speed, -y[aero + "drag"], atol=1e-8)
+            assert_allclose((u * fz - w * fx) / speed,
+                            y[aero + "lift"], atol=1e-8)
+            assert_allclose((u * fx + w * fz) / speed, -
+                            y[aero + "drag"], atol=1e-8)
 
     # Both leading edges droop in the climb. The flaperons move together
     # for lift and differentially when entering and leaving the steep turn.
@@ -62,12 +65,15 @@ def check_control_surfaces(diagram, t, y, vector, attitude):
         leading = angles["LE_Flap", side]
         flap = angles["Flaperon", side]
         assert leading.min() >= 0
-        assert leading[t == 6].item() > np.deg2rad(3) and flap[t == 6].item() < 0
+        assert leading[t == 6].item() > np.deg2rad(
+            3) and flap[t == 6].item() < 0
     left, right = angles["Flaperon", "L"], angles["Flaperon", "R"]
     assert left[t == 80.5].item() > 0 > right[t == 80.5].item()
     assert right[t == 105.5].item() > 0 > left[t == 105.5].item()
-    lift_difference = y["Geometry.Flaperon_L_Aero_lift"] - y["Geometry.Flaperon_R_Aero_lift"]
-    assert lift_difference[t == 80.5].item() < 0 < lift_difference[t == 105.5].item()
+    lift_difference = y["Geometry.Flaperon_L_Aero_lift"] - \
+        y["Geometry.Flaperon_R_Aero_lift"]
+    assert lift_difference[t == 80.5].item(
+    ) < 0 < lift_difference[t == 105.5].item()
 
     # During the descending roll, the nozzle takes over pitch control so
     # the stabilators can work differentially alongside the flaperons.
@@ -132,7 +138,8 @@ def check_display_sequence(t, y, vector, attitude):
     assert np.rad2deg((heading - course)[t == 124.5]).item() > 70
     assert_allclose(bank[-1], 0, atol=.5)
     assert_allclose(elevation[-1], elevation[0], atol=.1)
-    assert_allclose(velocity[-1], 125 * np.array([-1, 1, 0]) / np.sqrt(2), atol=.5)
+    assert_allclose(velocity[-1], 125 *
+                    np.array([-1, 1, 0]) / np.sqrt(2), atol=.5)
 
 
 def check_vectored_thrust(blocks, t, y, vector, attitude):
@@ -141,21 +148,23 @@ def check_vectored_thrust(blocks, t, y, vector, attitude):
     for joint in ("NozzleYaw", "NozzlePitch"):
         rate = y[joint + "Drive_w0"]
         assert np.abs(rate).max() <= np.deg2rad(120) + 1e-10
-        assert_allclose(np.diff(y[joint + "_phi"]), rate[:-1]*np.diff(t), atol=1e-12)
+        assert_allclose(np.diff(y[joint + "_phi"]),
+                        rate[:-1] * np.diff(t), atol=1e-12)
     yaw, pitch = y["NozzleYaw_phi"], y["NozzlePitch_phi"]
     gimbal = Rotation.from_euler("ZY", np.column_stack([yaw, pitch]))
     nozzle = Rotation.from_quat(vector("NozzleBody_q", "xyzw"))
-    assert_allclose(((attitude*gimbal).inv()*nozzle).magnitude(), 0, atol=1e-10)
+    assert_allclose(((attitude * gimbal).inv() *
+                    nozzle).magnitude(), 0, atol=1e-10)
     offset = attitude.inv().apply(vector("NozzleBody_") - vector("Airframe_"))
     assert_allclose(offset - [-6.22, 0, 0], 0, atol=1e-9)
     direction = gimbal.apply([1, 0, 0])
     assert np.all(direction[:, 0] >= np.cos(np.deg2rad(30)) - 1e-10)
     local = attitude.inv().apply(vector("Jet_f"))
-    assert_allclose(local, direction*y["Jet_f"][:, None], atol=1e-8)
+    assert_allclose(local, direction * y["Jet_f"][:, None], atol=1e-8)
 
     # The force follows the moving FBX body, including when the aircraft
     # is inverted. A centreline nozzle cannot directly produce roll.
-    world = nozzle.apply([1, 0, 0])*y["Jet_f"][:, None]
+    world = nozzle.apply([1, 0, 0]) * y["Jet_f"][:, None]
     assert_allclose(vector("Jet_f"), world, atol=1e-8)
     moments = np.cross(offset, local)
     assert_allclose(moments[:, 0], 0, atol=1e-6)
@@ -167,10 +176,12 @@ def check_vectored_thrust(blocks, t, y, vector, attitude):
     # The entire plenum outflow goes through this fixed-area nozzle.
     for quantity in ("m", "H"):
         flow = y["Jet_" + quantity + "A"]
-        assert_allclose(flow, -y["Turbine_" + quantity + "B"] - y["ExhaustVolume_" + quantity + "A"])
+        assert_allclose(
+            flow, -y["Turbine_" + quantity + "B"] - y["ExhaustVolume_" + quantity + "A"])
         assert_allclose(flow, y["Ambient_" + quantity + "A"])
     area = blocks["Jet"]["parameters"]["area"]
-    thrust = y["Jet_mA"]*y["Jet_exitVelocity"] + area*(y["Jet_exitPressure"] - y["Ambient_pA"])
+    thrust = y["Jet_mA"] * y["Jet_exitVelocity"] + \
+        area * (y["Jet_exitPressure"] - y["Ambient_pA"])
     assert_allclose(y["Jet_thrust"], thrust)
     assert_allclose(y["Jet_f"], thrust)
 
@@ -179,7 +190,8 @@ def test_fighter_flies_loop_roll_banked_turn_and_j_turn_with_one_nozzle(tmp_path
     diagram = _load_example("fighter")
     assert diagram["settings"]["simulation_mode"] == "cpp"
     blocks = {b["name"]: b for b in diagram["blocks"]}
-    assert [b["name"] for b in physical_blocks(diagram) if b["type"] == "JetForce"] == ["Jet"]
+    assert [b["name"] for b in physical_blocks(
+        diagram) if b["type"] == "JetForce"] == ["Jet"]
     assert blocks["Jet"]["parameters"]["intakeDrag"] == 0
     assert not blocks["Jet"]["controller"].get("write")
     assert blocks["Ram"]["type"] == "IntakeDrag"
@@ -208,26 +220,27 @@ def test_fighter_flies_loop_roll_banked_turn_and_j_turn_with_one_nozzle(tmp_path
 
     # Resolve main thrust along the airframe axis for the fuel feedback.
     thrust = vector("Jet_f")
-    axial = y["Jet_f"]*np.cos(y["NozzleYaw_phi"])*np.cos(y["NozzlePitch_phi"])
+    axial = y["Jet_f"] * np.cos(y["NozzleYaw_phi"]) * \
+        np.cos(y["NozzlePitch_phi"])
     assert np.all((axial >= 0) & (axial <= 190000))
     assert axial[t == 4].item() > axial[0] > axial.min()
     # The metered Jet A supplies heat and mass. Propulsion comes from the
     # nozzle momentum and pressure thrust less the intake momentum.
     fuel = y["Burner_fuelRate"]
-    assert_allclose(fuel, 801.7*y["MeteringPump_flowRate"])
-    assert np.all(fuel > 0) and fuel.max() > 5*fuel.min()
-    assert_allclose(y["Burner_heatRate"], .98*43e6*fuel)
+    assert_allclose(fuel, 801.7 * y["MeteringPump_flowRate"])
+    assert np.all(fuel > 0) and fuel.max() > 5 * fuel.min()
+    assert_allclose(y["Burner_heatRate"], .98 * 43e6 * fuel)
     assert_allclose(y["Shaft_w"], y["Turbine_w"])
     assert_allclose(y["Shaft_w"], y["Compressor_w"])
-    assert_allclose(y["Turbine_power"], -y["Shaft_w"]*y["Turbine_tau"])
-    assert_allclose(y["Compressor_power"], y["Shaft_w"]*y["Compressor_tau"])
+    assert_allclose(y["Turbine_power"], -y["Shaft_w"] * y["Turbine_tau"])
+    assert_allclose(y["Compressor_power"], y["Shaft_w"] * y["Compressor_tau"])
     # The intake is ahead of the origin, so pitch and yaw contribute to
     # airspeed there. Check its separate world load and the axial feedback.
     assert_allclose(y["Ram_mA"], y["Compressor_mA"])
     arm = attitude.apply([2.5, 0, 0])
     velocity = vector("Airframe_v") + np.cross(vector("Airframe_w"), arm)
     ram = vector("Ram_f")
-    assert_allclose(ram, -velocity*y["Ram_mA"][:, None], atol=1e-9)
+    assert_allclose(ram, -velocity * y["Ram_mA"][:, None], atol=1e-9)
     assert_allclose(y["Ram_speed"], np.linalg.norm(velocity, axis=1))
     assert_allclose(y["Ram_drag"], np.linalg.norm(ram, axis=1))
     assert_allclose(y["Ram_axialDrag"], -attitude.inv().apply(ram)[:, 0])
@@ -235,11 +248,13 @@ def test_fighter_flies_loop_roll_banked_turn_and_j_turn_with_one_nozzle(tmp_path
                     axial - y["Ram_axialDrag"], atol=1e-8)
     assert y["Burner_T"].max() > 1000
     assert y["Jet_exitPressure"].max() > y["Ambient_pA"].max()
-    wings = [b for b in physical_blocks(diagram) if b["type"] == "FixedWingForce"]
+    wings = [b for b in physical_blocks(
+        diagram) if b["type"] == "FixedWingForce"]
     assert len(wings) == 10
     for wing in wings:
         assert wing["parameters"]["incidence"] == 0
         assert not wing.get("controller", {}).get("write")
     air = sum(vector(wing["name"] + "_f") for wing in wings)
-    assert_allclose(air[0] + thrust[0] + ram[0], [0, 0, 16000*9.80665], atol=100)
+    assert_allclose(air[0] + thrust[0] + ram[0],
+                    [0, 0, 16000 * 9.80665], atol=100)
     check_control_surfaces(diagram, t, y, vector, attitude)

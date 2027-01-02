@@ -12,7 +12,8 @@ from tests.support.circuits import circuit
 def recording(root, path, samples):
     """Move one body along X at 1 m/s without running a long simulation."""
     diagram = circuit("Body1")
-    diagram["settings"].update(time_step=2 / (samples - 1), end_time=2, gravity=0)
+    diagram["settings"].update(
+        time_step=2 / (samples - 1), end_time=2, gravity=0)
     ProjectStore(root).create("", path, diagram)
     time = np.linspace(0, 2, samples)
     zeros = np.zeros_like(time)
@@ -45,7 +46,8 @@ def test_space_toggles_playback_after_pointer_commands(page, server):
     paused = page.locator("#seek").input_value()
     assert 0 < float(paused) < 2
     page.keyboard.press("Space")
-    page.wait_for_function("t => Number(document.querySelector('#seek').value) > t", arg=float(paused))
+    page.wait_for_function(
+        "t => Number(document.querySelector('#seek').value) > t", arg=float(paused))
     page.click("#stop")
     expect(page.locator("#time")).to_have_text("0.000 s")
     page.keyboard.press("Space")
@@ -75,7 +77,8 @@ def test_b_stops_and_rewinds_without_interfering_with_camera_or_save(page, serve
     page.keyboard.press("b")
     expect(play).to_have_attribute("aria-label", "再生")
     expect(page.locator("#time")).to_have_text("0.000 s")
-    expect(page.locator("#pose .position")).to_have_text("0.0000, 0.0000, 0.0000 m")
+    expect(page.locator("#pose .position")).to_have_text(
+        "0.0000, 0.0000, 0.0000 m")
 
     page.locator("#seek").fill("1")
     page.locator("#viewport").hover()
@@ -137,7 +140,8 @@ def test_preview_while_loading_and_retry_only_failed_playback_chunk(page, server
     expect(page.locator("#warning")).to_be_hidden()
     page.locator("#seek").fill("2")
     expect(page.locator("#time")).to_have_text("2.000 s")
-    expect(page.locator("#pose .position")).to_have_text("2.0000, 0.0000, 0.0000 m")
+    expect(page.locator("#pose .position")).to_have_text(
+        "2.0000, 0.0000, 0.0000 m")
     attempts = Counter(page.evaluate("offsets"))
     assert attempts.pop(page.evaluate("failedOffset")) == 3
     assert attempts[0] == 1 and all(count == 1 for count in attempts.values())
@@ -183,7 +187,8 @@ def test_vector_toggle_recovers_partial_response_and_keeps_playback_position(pag
 
     monkeypatch.setattr(mechanism, "_CHUNK_BYTES", 512)
     data = circuit("Body1", "ContactForce1", "Fixed1", wires=[
-        ("Body1.frame_a", "ContactForce1.frame_a"), ("Fixed1.frame_b", "ContactForce1.frame_b"),
+        ("Body1.frame_a", "ContactForce1.frame_a"), ("Fixed1.frame_b",
+                                                     "ContactForce1.frame_b"),
     ])
     data["blocks"][0]["parameters"]["shape"] = 2
     ProjectStore(server[0]).create("", "vector-retry", data)
@@ -220,7 +225,8 @@ def test_vector_toggle_recovers_partial_response_and_keeps_playback_position(pag
     blank = markers.evaluate("c => c.toDataURL()")
     page.click("#force-vectors")
     expect(page.locator("#status span")).to_have_text("シミュレーション結果")
-    expect(page.locator("#force-vectors")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#force-vectors")
+           ).to_have_attribute("aria-pressed", "true")
     expect(page.locator("#toast")).to_be_hidden()
     expect(page.locator("#time")).to_have_text("1.916 s")
     assert markers.evaluate("c => c.toDataURL()") == blank
@@ -228,7 +234,8 @@ def test_vector_toggle_recovers_partial_response_and_keeps_playback_position(pag
     assert markers.evaluate("c => c.toDataURL()") != blank
     attempts = Counter(page.evaluate("offsets"))
     assert attempts.pop(512) == 3
-    assert len(attempts) >= 2 and all(count == 1 for count in attempts.values())
+    assert len(attempts) >= 2 and all(
+        count == 1 for count in attempts.values())
 
 
 def test_new_result_replaces_partial_tracks(page, server):
@@ -253,9 +260,11 @@ def test_new_result_replaces_partial_tracks(page, server):
     np.savez(result, **tracks)
     page.evaluate("resumePlayback()")
     expect(page.locator("#play")).to_be_enabled()
-    expect(page.locator("#pose .position")).to_have_text("3.0000, 0.0000, 0.0000 m")
+    expect(page.locator("#pose .position")).to_have_text(
+        "3.0000, 0.0000, 0.0000 m")
     page.locator("#seek").fill("2")
-    expect(page.locator("#pose .position")).to_have_text("5.0000, 0.0000, 0.0000 m")
+    expect(page.locator("#pose .position")).to_have_text(
+        "5.0000, 0.0000, 0.0000 m")
     expect(page.locator("#warning")).to_be_hidden()
 
 

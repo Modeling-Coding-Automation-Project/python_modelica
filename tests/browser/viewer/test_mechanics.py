@@ -11,9 +11,12 @@ from tests.support.circuits import circuit
 def test_driveline_state_ratios_and_mechanical_losses(page, server):
     base, store = server
     store.create("", "driveline", circuit("Clutch1", "Converter1"))
-    fields = {"Clutch1": "phi w tau S M lossPower", "Converter1": "phi w tau wI wT tauT speedRatio torqueRatio lossPower"}
-    columns = {f"{name}_{key}": [0, 1] for name, keys in fields.items() for key in keys.split()}
-    np.savez_compressed(store.root / "driveline/result.npz", time=[0, 1], **columns)
+    fields = {"Clutch1": "phi w tau S M lossPower",
+              "Converter1": "phi w tau wI wT tauT speedRatio torqueRatio lossPower"}
+    columns = {f"{name}_{key}": [0, 1] for name,
+               keys in fields.items() for key in keys.split()}
+    np.savez_compressed(store.root / "driveline/result.npz",
+                        time=[0, 1], **columns)
     page.goto(base + "?path=driveline")
     descriptions = page.locator("#list .signal:visible small")
     for kind, label in [("speedRatio", "速度比"), ("torqueRatio", "トルク比"), ("clutchState", "クラッチ状態")]:
@@ -24,22 +27,27 @@ def test_driveline_state_ratios_and_mechanical_losses(page, server):
     expect(descriptions).to_have_text(["損失動力 [W]"] * 2)
     signal(page, "Converter1_lossPower").check()
     page.click("#overlay")
-    expect(page.locator(".plot-heading h3")).to_have_text(["クラッチ状態", "損失動力 [W]"])
+    expect(page.locator(".plot-heading h3")
+           ).to_have_text(["クラッチ状態", "損失動力 [W]"])
     expect(page.locator(PLOTS)).to_have_count(2)
-    assert page.locator(PLOTS).first.evaluate("p => p.data[0].line.shape") == "hv"
+    assert page.locator(PLOTS).first.evaluate(
+        "p => p.data[0].line.shape") == "hv"
     page.click("#lang-toggle")
     page.click('[data-lang="en"]')
-    expect(page.locator(".plot-heading h3")).to_have_text(["Clutch state", "Power loss [W]"])
+    expect(page.locator(".plot-heading h3")
+           ).to_have_text(["Clutch state", "Power loss [W]"])
 
 
 @pytest.fixture(scope="module")
 def motion(server):
     base, store = server
     diagram = circuit("M1", "F1", "Ref1", "J1", "Torque1", "RRef1", "V1", "GND1", "Mass1", wires=[
-        ("F1.n", "Ref1.p"), ("F1.p", "M1.p"), ("Torque1.n", "RRef1.p"), ("Torque1.p", "J1.p"),
+        ("F1.n", "Ref1.p"), ("F1.p", "M1.p"), ("Torque1.n",
+                                               "RRef1.p"), ("Torque1.p", "J1.p"),
         ("V1.n", "GND1.p"),
     ])
-    diagram["settings"] = {"time_step": 0.001, "end_time": 0.2, "solver": "rk4"}
+    diagram["settings"] = {"time_step": 0.001,
+                           "end_time": 0.2, "solver": "rk4"}
     diagram["blocks"][1]["controller"] = {"write": ["F"]}
     diagram["blocks"][4]["controller"] = {"write": ["tau0"]}
     diagram["controller_code"] = "F1_F = 2 if time < 0.1 else -2\nTorque1_tau0 = 1 if time < 0.05 else -0.5"
@@ -58,7 +66,8 @@ def test_mechanical_filters_separate_velocity_voltage_and_write_parameters(page,
     expect(options).to_have_text([
         "すべて", "電圧", "電流", "温度", "熱流量", "位置", "速度", "力", "角度", "角速度", "トルク", "Write",
     ])
-    assert options.evaluate_all("items => items.every(item => item.scrollWidth <= item.clientWidth)")
+    assert options.evaluate_all(
+        "items => items.every(item => item.scrollWidth <= item.clientWidth)")
     assert page.locator("#list").bounding_box()["y"] == top
     page.keyboard.press("Escape")
     descriptions = page.locator("#list .signal:visible small")
@@ -83,7 +92,8 @@ def test_mechanical_filters_separate_velocity_voltage_and_write_parameters(page,
     expect(descriptions).to_have_text(["Relative angular velocity [rad/s]"])
     toggle.click()
     expect(options).to_have_count(12)
-    assert options.evaluate_all("items => items.every(item => item.scrollWidth <= item.clientWidth)")
+    assert options.evaluate_all(
+        "items => items.every(item => item.scrollWidth <= item.clientWidth)")
 
 
 def test_quantity_dropdown_scrolls_on_short_screens_and_translates_selection(page, motion):
@@ -91,14 +101,16 @@ def test_quantity_dropdown_scrolls_on_short_screens_and_translates_selection(pag
     page.goto(motion)
     menu = page.locator("#quantity")
     page.click("#quantity-toggle")
-    assert menu.evaluate("m => m.scrollHeight > m.clientHeight && m.getBoundingClientRect().bottom <= innerHeight")
+    assert menu.evaluate(
+        "m => m.scrollHeight > m.clientHeight && m.getBoundingClientRect().bottom <= innerHeight")
     for kind in ("v", "velocity", "write"):
         menu.locator(f'[data-kind="{kind}"]').check()
     expect(page.locator("#quantity-summary")).to_have_text("3 種類を選択中")
     page.click("#lang-toggle")
     page.click('[data-lang="en"]')
     expect(page.locator("#quantity-summary")).to_have_text("3 selected")
-    expect(page.locator("#quantity-toggle")).to_have_attribute("title", "Voltage, Velocity, Write")
+    expect(page.locator("#quantity-toggle")
+           ).to_have_attribute("title", "Voltage, Velocity, Write")
     page.click("#quantity-toggle")
     menu.locator('[data-kind=""]').check()
     expect(page.locator("#quantity-summary")).to_have_text("All")
@@ -131,7 +143,8 @@ def test_motion_overlay_and_csv(page, motion, server):
     page.click("#stack")
     expect(page.locator(PLOTS)).to_have_count(7)
     page.select_option("#x-axis", "J1_phi")
-    expect(page.locator(PLOTS).first.locator(".xtitle")).to_have_text("J1.phi [rad]")
+    expect(page.locator(PLOTS).first.locator(
+        ".xtitle")).to_have_text("J1.phi [rad]")
 
 
 def test_rotational_units_fit_svg_overlay(page, motion):

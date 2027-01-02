@@ -33,12 +33,14 @@ def test_contact_point_is_body_local_and_reaction_is_world_resolved(reverse):
                 initial=dict(x=2., y=-1., z=-.01, qw=1., qz=1.))
     floor = part("Body", 2, name="Floor", lengthX=4., lengthY=4., lengthZ=.1,
                  initial=dict(y=-2., z=-.1), r_CM_x=1., r_CM_y=1., r_CM_z=.05)
-    contact = part("ContactForce", 2 if reverse else 1, parent=1 if reverse else 2)
+    contact = part("ContactForce", 2 if reverse else 1,
+                   parent=1 if reverse else 2)
     parts = [ball, floor, contact, part("Fixed", 2)]
     sample = MultibodySystem(parts, 0.).sample()
     free = dict(sample, Ball_z=1., ContactForce_fn=0., ContactForce_fz=0.)
     assert not _vectors(parts, free)
-    assert not _vectors(parts, {k: v for k, v in sample.items() if not k.startswith("ContactForce_")})
+    assert not _vectors(
+        parts, {k: v for k, v in sample.items() if not k.startswith("ContactForce_")})
     result = _vectors(parts, free, sample)
     assert set(result) == {"Ball", "Floor"}
     point, force, center, torque = result["Ball"]
@@ -61,11 +63,13 @@ def test_symmetric_patch_retains_spin_friction_and_omits_a_bare_plane():
     # The four corner forces have no net slip force but a nonzero couple.
     assert_allclose(point, [[.5, .5, .005]])
     assert_allclose(force, [[0., 0., 400.]], atol=1e-12)
-    assert_allclose(torque, [[0., 0., -400 * .4 * .5 / sqrt(.5 + .01**2)]], atol=1e-12)
+    assert_allclose(
+        torque, [[0., 0., -400 * .4 * .5 / sqrt(.5 + .01**2)]], atol=1e-12)
 
 
 def test_held_contact_uses_logged_friction_even_without_velocities():
-    ball = part("Body", 1, shape=2, r_CM_x=.5, r_CM_y=.5, r_CM_z=.5, initial=dict(z=-.01, vx=1.))
+    ball = part("Body", 1, shape=2, r_CM_x=.5, r_CM_y=.5,
+                r_CM_z=.5, initial=dict(z=-.01, vx=1.))
     parts = [ball, part("Fixed", 0), part("ContactForce", 0, parent=1)]
     sample = MultibodySystem(parts, 0.).sample()
     for field in ("vx", "vy", "vz", "wx", "wy", "wz"):
@@ -76,17 +80,18 @@ def test_held_contact_uses_logged_friction_even_without_velocities():
     assert fx < 0.
     assert_allclose(point, [[.5, .5, .005]] * 2)
     assert_allclose(force, [[fx, 0, 100]] * 2)
-    assert_allclose(torque, [[0., -.495*fx, 0.]] * 2, atol=1e-12)
+    assert_allclose(torque, [[0., -.495 * fx, 0.]] * 2, atol=1e-12)
 
 
 def test_shared_frame_keeps_each_shape_load_separate():
     boxes = [part("Body", 1, name=name, initial=dict(z=-.01, wy=1.), r_CM_x=.5, r_CM_y=.5)
              for name in ("First", "Second")]
-    result = _vectors([*boxes, part("Fixed", 0), part("ContactForce", 1, mu=0.)])
+    result = _vectors(
+        [*boxes, part("Fixed", 0), part("ContactForce", 1, mu=0.)])
     assert set(result) == {"First", "Second"}
     for point, force, _, torque in result.values():
         # Each shape bears 100 N at the left corners and 200 N on the right.
-        assert_allclose(point, [[2/3, .5, .005]])
+        assert_allclose(point, [[2 / 3, .5, .005]])
         assert_allclose(force, [[0., 0., 600.]])
         assert_allclose(torque, [[0., -100., 0.]], atol=1e-12)
 
@@ -95,13 +100,16 @@ def test_shared_frame_keeps_each_shape_load_separate():
 def test_tire_on_banked_road_uses_rolling_axes_and_translates_hub_moment(model):
     angle = .35
     c, s = cos(angle), sin(angle)
-    rotation = dict(qw=cos(angle/2), qx=sin(angle/2))
-    road = part("Body", 2, name="Road", lengthX=4., lengthY=3., lengthZ=.2, initial=rotation)
-    wheel = part("Body", 1, name="Wheel", initial=dict(x=2., y=c-.48*s, z=s+.48*c, vx=2., **rotation))
+    rotation = dict(qw=cos(angle / 2), qx=sin(angle / 2))
+    road = part("Body", 2, name="Road", lengthX=4.,
+                lengthY=3., lengthZ=.2, initial=rotation)
+    wheel = part("Body", 1, name="Wheel", initial=dict(
+        x=2., y=c - .48 * s, z=s + .48 * c, vx=2., **rotation))
     parts = [wheel, part(model, 1, parent=2), road, part("Fixed", 2)]
     system = MultibodySystem(parts, 0.)
     poses = system.motions(system.state.y)
-    f, m, _ = system.tires[0].load(poses, system.state.y[system.state.split:], system.state.y)
+    f, m, _ = system.tires[0].load(
+        poses, system.state.y[system.state.split:], system.state.y)
     result = _vectors(parts)
     point, force, _, torque = result["Wheel"]
     assert_allclose(point, [[0., 0., -.28]], atol=1e-12)
@@ -114,13 +122,15 @@ def test_tire_on_banked_road_uses_rolling_axes_and_translates_hub_moment(model):
 
 
 def test_tire_follows_mesh_tangent_with_offset_hub(tmp_path):
-    parts = imported_road(tmp_path, "v 0 0 0\nv 4 1 0\nv 4 1 -3\nv 0 0 -3\nf 1 2 3\nf 1 3 4\n")
+    parts = imported_road(
+        tmp_path, "v 0 0 0\nv 4 1 0\nv 4 1 -3\nv 0 0 -3\nf 1 2 3\nf 1 3 4\n")
     wheel, tire = parts[:2]
     c, s = 4 / sqrt(17), 1 / sqrt(17)
-    wheel["initial"].update(x=2., y=1., z=.5+.28/c+.1)
+    wheel["initial"].update(x=2., y=1., z=.5 + .28 / c + .1)
     # The hub is 10 cm below the wheel Body's reference frame.
-    parts.append(part("FixedTranslation", 99, parent=tire["pins"]["frame_b"], offset_z=-.1))
+    parts.append(part("FixedTranslation", 99,
+                 parent=tire["pins"]["frame_b"], offset_z=-.1))
     tire["pins"]["frame_b"] = 99
     point, force, _, _ = _vectors(parts)["Body1"]
-    assert_allclose(point, [[.28*s, 0., -.28*c-.1]], atol=1e-12)
-    assert_allclose(force, [[-4000*s, 0., 4000*c]], atol=1e-12)
+    assert_allclose(point, [[.28 * s, 0., -.28 * c - .1]], atol=1e-12)
+    assert_allclose(force, [[-4000 * s, 0., 4000 * c]], atol=1e-12)

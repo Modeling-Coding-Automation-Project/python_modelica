@@ -22,7 +22,8 @@ def _spatial(name):
 def _check_rates(system, rows, y):
     baseline = system.rates(y, {})
     for j, delta in enumerate(1e-6 * np.eye(len(y))):
-        affected = np.flatnonzero(~np.isclose(system.rates(y + delta, {}), baseline, atol=1e-10, rtol=1e-12))
+        affected = np.flatnonzero(~np.isclose(system.rates(
+            y + delta, {}), baseline, atol=1e-10, rtol=1e-12))
         for i in affected:
             assert j in rows[i], (i, j)
 
@@ -35,17 +36,21 @@ def test_beam_transfers_loads_only_one_element_per_evaluation():
     nodes = system.beams[0].nodes
     q, u = state.bases[nodes[2]]
     assert rows[q.start] == {state.split + u.start}
-    assert len(rows[q.start + 3]) == 7  # Four quaternion components and three angular speeds.
+    # Four quaternion components and three angular speeds.
+    assert len(rows[q.start + 3]) == 7
     assert len(rows[state.split + u.start]) == 3 * 13
     assert state.bases[nodes[4]][0].start not in rows[state.split + u.start]
-    _check_rates(system, rows, state.y + np.random.default_rng(1).normal(0., .03, state.y.size))
+    _check_rates(system, rows, state.y +
+                 np.random.default_rng(1).normal(0., .03, state.y.size))
 
 
 def test_constraints_couple_tree_branches_but_leave_floating_body_independent():
-    system = MultibodySystem([*_spatial("four_bar"), part("Body", 1000, name="Independent")], 9.81)
+    system = MultibodySystem(
+        [*_spatial("four_bar"), part("Body", 1000, name="Independent")], 9.81)
     rows = motion_dependencies(system)
     coordinates = {j.coordinates.start for j in system.order if j.qkeys}
-    rates = {system.state.split + j.speeds.start for j in system.order if j.ukeys}
+    rates = {system.state.split +
+             j.speeds.start for j in system.order if j.ukeys}
     assert system.cuts and len(rates) == 3
     for i in rates:
         assert rows[i] == coordinates | rates
@@ -65,8 +70,10 @@ def test_gas_only_coupling_applies_flow_to_its_moving_mount():
 def test_shared_shaft_transfers_loads_between_two_independent_beam_bases():
     system = MultibodySystem([
         part("Fixed", 0),
-        part("Revolute", 1, name="A") | {"interface": "RotationalMultibodyInterface"},
-        part("Revolute", 2, name="B") | {"interface": "RotationalMultibodyInterface"},
+        part("Revolute", 1, name="A") | {
+            "interface": "RotationalMultibodyInterface"},
+        part("Revolute", 2, name="B") | {
+            "interface": "RotationalMultibodyInterface"},
         part("FlexibleBeam", 3, parent=1, name="Left", elements=2),
         part("FlexibleBeam", 4, parent=2, name="Right", elements=2),
     ], 0.)
@@ -93,7 +100,8 @@ def test_elevator_contact_columns_follow_the_reduced_and_separate_state_orders()
         assert rows == motion_dependencies(system, coupling, 2)
         assert len(rows) == len(system.state.y)
         assert sum(map(len, rows)) < .1 * len(rows)**2
-        y = system.state.y if separate else np.r_[0., 0., system.state.y[coupling.keep]]
+        y = system.state.y if separate else np.r_[
+            0., 0., system.state.y[coupling.keep]]
         axle = (system.state.split + coupling.u[0],) if separate else (0, 1)
         assert len(gates) == 2 * (len(system.beams[0].nodes) - 2)
         near = set()
@@ -101,7 +109,7 @@ def test_elevator_contact_columns_follow_the_reduced_and_separate_state_orders()
             assert x in cols
             for i in indices:
                 assert set(cols) <= rows[i]
-            if np.linalg.norm(y[x:x+3] - center) <= radius:
+            if np.linalg.norm(y[x:x + 3] - center) <= radius:
                 near.add(indices)
         assert axle in near and len(near) == 2
 
@@ -110,10 +118,13 @@ def test_elevator_contact_columns_follow_the_reduced_and_separate_state_orders()
 def test_pivot_bound_keeps_direct_beam_loads_and_moving_contact(reverse):
     # The first free section always loads the shaft through the beam. Other
     # sections can only affect the shaft rate directly through rim contacts.
-    pivot = part("Revolute", 0 if reverse else 1, parent=1 if reverse else 0, offset_x=.4)
+    pivot = part("Revolute", 0 if reverse else 1,
+                 parent=1 if reverse else 0, offset_x=.4)
     system = MultibodySystem([
-        part("Fixed", 0), pivot, part("FlexibleBeam", 2, parent=1, elements=4, radius=.03),
-        part("FixedTranslation", 3, parent=1, offset_x=-.17, offset_y=-.2, offset_z=-.1),
+        part("Fixed", 0), pivot, part("FlexibleBeam",
+                                      2, parent=1, elements=4, radius=.03),
+        part("FixedTranslation", 3, parent=1,
+             offset_x=-.17, offset_y=-.2, offset_z=-.1),
         part("Body", 3, shape=1, lengthX=.4, lengthY=.4, lengthZ=.2),
         part("ContactForce", 3, parent=2),
     ], 0.)
@@ -130,10 +141,10 @@ def test_pivot_bound_keeps_direct_beam_loads_and_moving_contact(reverse):
     y[joint.coordinates] = 2.5
     y[shaft] = .03
     pose = system.motions(y)[3]
-    y[q2:q2+3] = pose.position + _rotation(pose.quaternion) @ [-.029, .2, .1]
+    y[q2:q2 + 3] = pose.position + _rotation(pose.quaternion) @ [-.029, .2, .1]
     active = [row.copy() for row in rows]
     for x, center, radius, indices, cols in gates:
-        if np.linalg.norm(y[x:x+3] - center) > radius + 1e-5:
+        if np.linalg.norm(y[x:x + 3] - center) > radius + 1e-5:
             for i in indices:
                 active[i].difference_update(cols)
     assert q2 in active[shaft] and len(active[shaft]) < len(rows[shaft])

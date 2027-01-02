@@ -1,6 +1,7 @@
 """Passive three-terminal probes. Only the through path joins physical nodes."""
 
-THREE_PHASE_POWER = {"activePower": "W", "reactivePower": "var", "apparentPower": "VA"}
+THREE_PHASE_POWER = {"activePower": "W",
+                     "reactivePower": "var", "apparentPower": "VA"}
 
 SPECS = {
     "ElectricalSensor": ("Electrical", "ES", {"v": "V", "i": "A", "power": "W"}),
@@ -35,7 +36,8 @@ SPECS = {
 
 def component(make, kind):
     package, prefix, measurements = SPECS[kind]
-    parameters = (("movingAverageTime", "s", 0, "nonnegative"),) if kind == "ThreePhaseSensor" else ()
+    parameters = (("movingAverageTime", "s", 0, "nonnegative"),
+                  ) if kind == "ThreePhaseSensor" else ()
     return make(package + ".Sensors", kind, prefix, *parameters,
                 pins=("p", "n", "ref"), measurements=measurements)
 

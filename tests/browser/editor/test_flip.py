@@ -25,7 +25,8 @@ def test_flip_wired_block_keep_terminal_identity_and_copy(page, server):
     read = block.locator(".controller-port.read rect").bounding_box()
     write = block.locator(".controller-port.write rect").bounding_box()
     assert read["x"] < write["x"]
-    assert block.locator("text").evaluate_all("labels => labels.every(el => el.getCTM().a > 0)")
+    assert block.locator("text").evaluate_all(
+        "labels => labels.every(el => el.getCTM().a > 0)")
 
     page.keyboard.press("r")  # The right pin rotates clockwise to the bottom.
     assert wire.get_attribute("points").split()[-1] == "0,-80"
@@ -39,7 +40,8 @@ def test_flip_wired_block_keep_terminal_identity_and_copy(page, server):
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
     saved = json.loads((server[0] / "flipped/diagram.json").read_bytes())
-    assert [b["name"] for b in saved["blocks"] if b.get("flipped")] == ["R1", "R2"]
+    assert [b["name"] for b in saved["blocks"] if b.get("flipped")] == [
+        "R1", "R2"]
     assert saved["connections"][0]["to"] == {"block": "R1", "pin": "p"}
     file_command(page, "close")
     file_command(page, "open")

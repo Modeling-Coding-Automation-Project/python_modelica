@@ -17,7 +17,8 @@ from tests.simulations.test_contact import pair
 from tests.simulations.test_sampled_interfaces import shared_shaft
 
 pytest.importorskip("pybind11")
-pytestmark = pytest.mark.skipif(not shutil.which("cmake"), reason="CMake is optional")
+pytestmark = pytest.mark.skipif(
+    not shutil.which("cmake"), reason="CMake is optional")
 
 
 @pytest.mark.parametrize("example, end, signal, kernel", [
@@ -29,7 +30,8 @@ pytestmark = pytest.mark.skipif(not shutil.which("cmake"), reason="CMake is opti
 def test_cpp_preserves_samples_and_reuses_extension(tmp_path, monkeypatch, example, end, signal, kernel):
     monkeypatch.chdir(tmp_path)
     store = ProjectStore(tmp_path)
-    diagram = json.loads((ROOT / f"src/python_modelica/examples/{example}.json").read_bytes())
+    diagram = json.loads(
+        (ROOT / f"src/python_modelica/examples/{example}.json").read_bytes())
     diagram["settings"].update(end_time=end, simulation_mode="normal")
     project = store.create("", example, diagram)
     folder = tmp_path / example
@@ -49,7 +51,8 @@ def test_cpp_preserves_samples_and_reuses_extension(tmp_path, monkeypatch, examp
     store.run(example, project["revision"], compile_only=True)
     assert (folder / "result.npz").read_bytes() == previous
     assert (folder / "gen_code/main.cpp").is_file()
-    extension, = (folder / "build").glob("*" + sysconfig.get_config_var("EXT_SUFFIX"))
+    extension, = (folder / "build").glob("*" +
+                                         sysconfig.get_config_var("EXT_SUFFIX"))
     stamp = extension.stat().st_mtime_ns
 
     # Both the first run after Compile and subsequent runs must work without CMake.
@@ -105,7 +108,8 @@ def test_cpp_rk4_follows_ramps_and_partial_last_step(tmp_path):
     result = record(sim)
     np.testing.assert_array_equal(result.time, reference.time)
     for name, values in reference.variables.items():
-        np.testing.assert_allclose(result.variables[name], values, rtol=1e-11, atol=1e-12, err_msg=name)
+        np.testing.assert_allclose(
+            result.variables[name], values, rtol=1e-11, atol=1e-12, err_msg=name)
 
 
 def test_sampled_shared_shaft_uses_augmented_lu_with_rk45(tmp_path):
@@ -123,13 +127,15 @@ def test_sampled_shared_shaft_uses_augmented_lu_with_rk45(tmp_path):
         operation.assert_called()
         integrate.assert_called()
     for body in ("Body1", "Body2"):
-        np.testing.assert_allclose(result.variables[body + "_wz"], 2 * np.maximum(result.time - .02, 0), atol=1e-11)
+        np.testing.assert_allclose(
+            result.variables[body + "_wz"], 2 * np.maximum(result.time - .02, 0), atol=1e-11)
 
 
 def test_slider_hits_plane_with_native_kinematics_and_contact(tmp_path):
     data = circuit("Prismatic1", "Body1", "Fixed1", "ContactForce1", wires=[
         ("Fixed1.frame_b", "Prismatic1.frame_a"), ("Prismatic1.frame_b", "Body1.frame_a"),
-        ("Body1.frame_a", "ContactForce1.frame_a"), ("ContactForce1.frame_b", "Fixed1.frame_b"),
+        ("Body1.frame_a", "ContactForce1.frame_a"), ("ContactForce1.frame_b",
+                                                     "Fixed1.frame_b"),
     ])
     slide, body = data["blocks"][:2]
     slide["parameters"].update(nx=0, nz=1)
@@ -150,7 +156,8 @@ def test_slider_hits_plane_with_native_kinematics_and_contact(tmp_path):
     assert load[0] == 0 and load.max() > 0
     np.testing.assert_array_equal(result.time, expected.time)
     for name, reference in expected.variables.items():
-        np.testing.assert_allclose(result.variables[name], reference, rtol=1e-9, atol=1e-10, err_msg=name)
+        np.testing.assert_allclose(
+            result.variables[name], reference, rtol=1e-9, atol=1e-10, err_msg=name)
 
 
 def test_two_ellipsoids_transfer_momentum_at_a_moving_contact(tmp_path):
@@ -174,7 +181,8 @@ def test_two_ellipsoids_transfer_momentum_at_a_moving_contact(tmp_path):
                side_effect=AssertionError("unexpected ellipsoid fallback")):
         result = record(simulator)
     for name, reference in expected.variables.items():
-        np.testing.assert_allclose(result.variables[name], reference, rtol=1e-9, atol=1e-10, err_msg=name)
+        np.testing.assert_allclose(
+            result.variables[name], reference, rtol=1e-9, atol=1e-10, err_msg=name)
 
 
 def test_native_signal_plan_follows_live_components_and_checks_hidden_values(tmp_path):
@@ -184,7 +192,8 @@ def test_native_signal_plan_follows_live_components_and_checks_hidden_values(tmp
 
     diagram = circuit()
     diagram["blocks"].append(branch("__drive", series("R1", "C1"), "drive"))
-    diagram["settings"].update(simulation_mode="cpp", time_step=.001, end_time=.002)
+    diagram["settings"].update(
+        simulation_mode="cpp", time_step=.001, end_time=.002)
     ProjectStore(tmp_path).create("", "nested", diagram)
     sim = _load_simulator(tmp_path / "nested")
     module = sim._cpp.module
@@ -223,7 +232,8 @@ def test_nozzle_accelerates_a_spinning_free_body_along_its_local_axis(tmp_path):
     data = circuit("GRes1", "JetForce1", "GRes2", "Body1", wires=[
         ("GRes1.A", "JetForce1.A"), ("JetForce1.B", "GRes2.A"),
         ("JetForce1.frame_a", "Body1.frame_a")])
-    data["settings"].update(simulation_mode="cpp", time_step=.005, end_time=.5, gravity=0)
+    data["settings"].update(simulation_mode="cpp",
+                            time_step=.005, end_time=.5, gravity=0)
     data["blocks"][0]["parameters"]["pressure"] = 250000
     body = data["blocks"][-1]
     body["parameters"].update(m=10, r_CM_x=0, r_CM_y=0, r_CM_z=0)
@@ -234,8 +244,10 @@ def test_nozzle_accelerates_a_spinning_free_body_along_its_local_axis(tmp_path):
     thrust = y["JetForce1_thrust"]
     assert np.all(thrust > 0)
     # Integrate a constant magnitude thrust that rotates with the body.
-    angle = 2*result.time
+    angle = 2 * result.time
     np.testing.assert_allclose(y["Body1_wz"], 2)
-    np.testing.assert_allclose(y["Body1_vx"], 2 + thrust*np.sin(angle)/20)
-    np.testing.assert_allclose(y["Body1_vy"], thrust*(1 - np.cos(angle))/20, atol=1e-10)
-    np.testing.assert_allclose(y["JetForce1_fy"], thrust*np.sin(angle), atol=1e-10)
+    np.testing.assert_allclose(y["Body1_vx"], 2 + thrust * np.sin(angle) / 20)
+    np.testing.assert_allclose(
+        y["Body1_vy"], thrust * (1 - np.cos(angle)) / 20, atol=1e-10)
+    np.testing.assert_allclose(
+        y["JetForce1_fy"], thrust * np.sin(angle), atol=1e-10)

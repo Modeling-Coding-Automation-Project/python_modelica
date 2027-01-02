@@ -29,25 +29,31 @@ def test_arm_grips_transfers_and_releases_workpiece(tmp_path):
     meshes = {b["mesh"] for b in parts if "mesh" in b}
     assert len(meshes) == 10
     assert all((folder / mesh).is_file() for mesh in meshes)
-    fingers = {b["name"]: b["parameters"] for b in parts if b["type"] == "FlexibleBeam"}
+    fingers = {b["name"]: b["parameters"]
+               for b in parts if b["type"] == "FlexibleBeam"}
     assert set(fingers) == {"Gripper.Left.Finger", "Gripper.Right.Finger"}
 
     result = runner.run(folder)
     t, y = result.time, result.variables
     assert_allclose(t[-1], 5.2)
     assert all(np.isfinite(values).all() for values in y.values())
-    assert_allclose(y["Arm.Joint1.Axis_phi"], y["controller_log:TargetQ1"], atol=.01)
-    assert_allclose(y["controller_log:ToolZ"], y["controller_log:TargetZ"], atol=.005)
+    assert_allclose(y["Arm.Joint1.Axis_phi"],
+                    y["controller_log:TargetQ1"], atol=.01)
+    assert_allclose(y["controller_log:ToolZ"],
+                    y["controller_log:TargetZ"], atol=.005)
     for index in range(1, 8):
         joint = f"Arm.Joint{index}."
-        assert np.max(np.abs(y[joint + "Drive_tau0"])) <= (87 if index <= 4 else 12)
-        assert np.max(np.abs(y[joint + "Axis_w"])) <= (2.175 if index <= 4 else 2.61)
+        assert np.max(np.abs(y[joint + "Drive_tau0"])
+                      ) <= (87 if index <= 4 else 12)
+        assert np.max(np.abs(y[joint + "Axis_w"])
+                      ) <= (2.175 if index <= 4 else 2.61)
 
     # The bench carries the weight before pickup and after release.
     resting = (t < .75) | (t > 4.6)
     carrying = (t > 1.9) & (t < 3.1)
     support = y["Support_fn"]
-    assert_allclose(support[resting], .15 * diagram["settings"]["gravity"], atol=.02)
+    assert_allclose(support[resting], .15 *
+                    diagram["settings"]["gravity"], atol=.02)
     assert_allclose(support[carrying], 0.)
     assert np.max(support) < 8
     landed = np.flatnonzero((t > 3.1) & (support > .6))[0]

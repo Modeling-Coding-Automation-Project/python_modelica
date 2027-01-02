@@ -10,7 +10,8 @@ def _midpoints(quaternions):
     # conj(a) * b = (cos(theta/2), axis * sin(theta/2)). Pick the same
     # representative under q -> -q, including a deterministic tie at pi.
     c = np.einsum("ij,ij->i", a, b)[:, None]
-    v = a[:, :1] * b[:, 1:] - b[:, :1] * a[:, 1:] - np.cross(a[:, 1:], b[:, 1:])
+    v = a[:, :1] * b[:, 1:] - b[:, :1] * \
+        a[:, 1:] - np.cross(a[:, 1:], b[:, 1:])
     sign = np.where(c < 0, -1., 1.)
     for i in np.flatnonzero(c == 0):
         sign[i] = np.sign(v[i, np.argmax(abs(v[i]))])
@@ -25,11 +26,11 @@ def _midpoints(quaternions):
     shift = v / (2 * (1 + c))
 
     # The normalized quaternion sum is exactly halfway along the shortest arc.
-    w, x, y, z = ((a + sign*b) / np.sqrt(2 * (1 + c))).T
+    w, x, y, z = ((a + sign * b) / np.sqrt(2 * (1 + c))).T
     frames = np.array((
-        (1 - 2*(y*y + z*z), 2*(x*y - w*z), 2*(x*z + w*y)),
-        (2*(x*y + w*z), 1 - 2*(x*x + z*z), 2*(y*z - w*x)),
-        (2*(x*z - w*y), 2*(y*z + w*x), 1 - 2*(x*x + y*y)),
+        (1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)),
+        (2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)),
+        (2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)),
     )).transpose(2, 0, 1)
     return frames, 2 * half_angle * axis, axis, stretch, shift
 
@@ -72,16 +73,19 @@ class BeamElement:
             strain[slack, 2] = 0.
         force = self.linear * strain
         moment = self.angular * curvature
-        energy = .5 * self.h * (np.sum(strain * force) + np.sum(curvature * moment))
+        energy = .5 * self.h * (np.sum(strain * force) +
+                                np.sum(curvature * moment))
 
         if self.damping:
             # Differentiate the midpoint frame, including its motion relative
             # to the mean angular velocity for a finitely bent element.
             jump = local(omegas[1:] - omegas[:-1])
             spin = .5 * local(omegas[1:] + omegas[:-1]) - np.cross(shift, jump)
-            speed = local(velocities[1:] - velocities[:-1]) - np.cross(spin, chord)
+            speed = local(velocities[1:] -
+                          velocities[:-1]) - np.cross(spin, chord)
             force += self.linear * (self.damping / self.h) * speed
-            moment += self.angular * (self.damping / self.h) * _dlog(jump, axis, stretch)
+            moment += self.angular * \
+                (self.damping / self.h) * _dlog(jump, axis, stretch)
             if self.tension_only:
                 force[:, 2] = np.where(slack, 0., np.maximum(force[:, 2], 0.))
 

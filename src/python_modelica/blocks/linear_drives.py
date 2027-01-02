@@ -31,23 +31,28 @@ for kind in ("FialaTire", "BrushTire"):
     WRITABLE[kind] = {"normalLoad", "Cx", "muStatic", "muSliding"}
 WRITABLE["HelicalGear"] = set()
 WRITABLE["ForceActuatedFrictionClutch"] = set()
-_CONE_TABLES = ("frictionTemperatureTable", "staticFrictionTable", "maxTorqueTable")
-VECTORS = ("temperatureTable", "efficiencyTable", "backEfficiencyTable", "speedTable", "frictionTable", *_CONE_TABLES)
+_CONE_TABLES = ("frictionTemperatureTable",
+                "staticFrictionTable", "maxTorqueTable")
+VECTORS = ("temperatureTable", "efficiencyTable",
+           "backEfficiencyTable", "speedTable", "frictionTable", *_CONE_TABLES)
 
 
 def components(component):
     for kind, (prefix, pins) in _SPECS.items():
         measurements = {key + pin: unit for pin in pins[:-1]
                         for key, unit in (("phi", "rad"), ("w", "rad/s"), ("tau", "N·m"))}
-        measurements.update({key + pins[-1]: unit for key, unit in (("s", "m"), ("v", "m/s"), ("f", "N"))})
+        measurements.update(
+            {key + pins[-1]: unit for key, unit in (("s", "m"), ("v", "m/s"), ("f", "N"))})
         if kind == "Synchronizer":
-            measurements.update(X1="m", X2="m", slip="rad/s", coneTorque="N·m", dogTorque="N·m")
+            measurements.update(X1="m", X2="m", slip="rad/s",
+                                coneTorque="N·m", dogTorque="N·m")
         elif kind in tire.ROTATIONAL:
             measurements.update(slip="", fx="N")
         elif kind == "HelicalGear":
             measurements.update(thrust="N")
         elif kind == "ForceActuatedFrictionClutch":
-            measurements.update(normalForce="N", slip="rad/s", clutchTorque="N·m", M="")
+            measurements.update(normalForce="N", slip="rad/s",
+                                clutchTorque="N·m", M="")
         measurements["lossPower"] = "W"
         yield component("Mechanics.Rotational.Driveline", kind, prefix, *parameters(kind),
                         pins=pins, measurements=measurements)
@@ -168,7 +173,8 @@ def validate(kind, name, params):
     clutch = kind == "Synchronizer"
     for key in ("parameterization", "frictionModel", "losses", "dogModel", "rearStop", "interpolation", "extrapolation",
                 "initialLocked"):
-        three = key in ("losses", "extrapolation") or (key == "frictionModel" and clutch)
+        three = key in ("losses", "extrapolation") or (
+            key == "frictionModel" and clutch)
         choices = (0, 1, 2) if three else (0, 1)
         if key in params and params[key] not in choices:
             raise ValueError(tr("server.mechanicalOption", name=name, field=key,
@@ -189,7 +195,8 @@ def validate(kind, name, params):
             raise ValueError(tr("server.screwEfficiency", name=name))
     for key in ("efficiency", "backEfficiency"):
         if key in params and params[key] <= 0:
-            raise ValueError(tr("server.positiveParameter", name=name, field=key))
+            raise ValueError(
+                tr("server.positiveParameter", name=name, field=key))
     if clutch:
         if params["innerDiameter"] >= params["outerDiameter"] or params["coneAngle"] >= math.pi / 2:
             raise ValueError(tr("server.syncCone", name=name))
@@ -198,12 +205,15 @@ def validate(kind, name, params):
         if params["backlash"] >= math.tau / params["teeth"]:
             raise ValueError(tr("server.syncBacklash", name=name))
         mode = params["frictionModel"]
-        _validate_table(name, params, "speedTable", ("frictionTable",), active=mode == 1)
-        _validate_table(name, params, "temperatureTable", _CONE_TABLES, active=mode == 2)
+        _validate_table(name, params, "speedTable",
+                        ("frictionTable",), active=mode == 1)
+        _validate_table(name, params, "temperatureTable",
+                        _CONE_TABLES, active=mode == 2)
         if any(k >= s for k, s in zip(params["frictionTemperatureTable"], params["staticFrictionTable"])):
             raise ValueError(tr("server.syncTemperatureFriction", name=name))
         if mode != 2:
-            kinetic = max(params["frictionTable"]) if mode == 1 else params["friction"]
+            kinetic = max(params["frictionTable"]
+                          ) if mode == 1 else params["friction"]
             if params["staticFriction"] <= kinetic:
                 raise ValueError(tr("server.gearFriction", name=name))
     else:
@@ -223,17 +233,21 @@ def _validate_table(name, params, axis, outputs, active=True):
     for key in (axis, *outputs):
         row = params[key]
         if not isinstance(row, (tuple, list)) or len(row) < minimum or len(row) != len(params[axis]):
-            raise ValueError(tr("server.gearTable", name=name, minimum=minimum))
+            raise ValueError(
+                tr("server.gearTable", name=name, minimum=minimum))
         label = tr("server.parameter", name=name, field=key)
         for value in row:
             check_number(value, label)
         if key == axis:
             if key == "temperatureTable" and row[0] <= 0:
-                raise ValueError(tr("server.positiveParameter", name=name, field=key))
+                raise ValueError(
+                    tr("server.positiveParameter", name=name, field=key))
             if any(a >= b for a, b in zip(row, row[1:])) or row[0] < 0:
-                raise ValueError(tr("server.gearTable", name=name, minimum=minimum))
+                raise ValueError(
+                    tr("server.gearTable", name=name, minimum=minimum))
         elif min(row) <= 0 or key in ("efficiencyTable", "backEfficiencyTable") and max(row) > 1:
-            raise ValueError(tr("server.gearTable", name=name, minimum=minimum))
+            raise ValueError(
+                tr("server.gearTable", name=name, minimum=minimum))
 
 
 def make_lookup(configurations):
@@ -245,8 +259,10 @@ def make_lookup(configurations):
         tables = []
         for key in outputs:
             row = params[key]
-            table = table_curve(name, params[axis], row, params["interpolation"], params["extrapolation"])
-            limits = (0., params["staticFriction"]) if clutch else (min(1e-6, min(row)), 1.)
+            table = table_curve(
+                name, params[axis], row, params["interpolation"], params["extrapolation"])
+            limits = (0., params["staticFriction"]) if clutch else (
+                min(1e-6, min(row)), 1.)
             tables.append((table, *limits))
         curves.append((clutch, tables))
 
@@ -271,7 +287,8 @@ def make_cone_lookup(configurations):
     tiny = float(np.finfo(float).tiny)
 
     def evaluate(index, temperature):
-        kinetic, static, torque = (curve(temperature) for curve in curves[index])
+        kinetic, static, torque = (curve(temperature)
+                                   for curve in curves[index])
         # Extrapolation can cross zero and independently fitted curves can intersect.
         if isinstance(temperature, np.ndarray):
             static = np.maximum(tiny, static)

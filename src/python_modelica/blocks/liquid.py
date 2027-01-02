@@ -42,7 +42,8 @@ def _specs():
 
     pipe = (("D", "m", .01, "positive"), ("L", "m", 1, "positive"))
     friction = (*pipe, ("roughness", "m", 2.5e-5, "nonnegative"))
-    diameter_change = (("D_a", "m", .01, "positive"), ("D_b", "m", .02, "positive"))
+    diameter_change = (("D_a", "m", .01, "positive"),
+                       ("D_b", "m", .02, "positive"))
     q_nom = ("q_nom", "m³/s", .001, "positive")
     rated = (q_nom, ("dp_nom", "Pa", 1e6, "positive"))
     opening = ("opening", "", 1, "fraction")
@@ -91,7 +92,8 @@ def _specs():
 
     area = ("A_piston", "m²", .002, "positive")
     yield "Brakes", "HydraulicDiscBrake", "Brake", a, (
-        area, ("mu", "", .4, "nonnegative"), ("staticFrictionRatio", "", 1.0, "atLeastOne"),
+        area, ("mu", "", .4, "nonnegative"), ("staticFrictionRatio",
+                                              "", 1.0, "atLeastOne"),
         ("effectiveRadius", "m", .125, "positive"), ("wSmall", "rad/s", .5, "positive"),
         ("V", "m³", 2e-5, "positive"), wall)
 
@@ -107,7 +109,8 @@ def _specs():
     yield "Cylinders", "CylinderCushion", "Cushion", ab, (
         *rated, ("cushionLength", "m", .01, "positive"), ("minOpening", "", .01, "fraction"))
 
-    spring = (("dp_open", "Pa", 1.05e7, "positive"), ("dp_crack", "Pa", 1e7, "positive"))
+    spring = (("dp_open", "Pa", 1.05e7, "positive"),
+              ("dp_crack", "Pa", 1e7, "positive"))
     response = ("timeConstant", "s", .01, "positive")
     yield "Valves", "CheckValve", "Check", ab, (
         q_nom, ("dp_open", "Pa", 6000, "positive"), ("dp_crack", "Pa", 0, "nonnegative"))
@@ -143,7 +146,8 @@ _INITIAL = {
 _FLANGE_UNITS = {"translational": {"s": "m", "v": "m/s", "f": "N"},
                  "rotational": {"phi": "rad", "w": "rad/s", "tau": "N·m"}}
 INITIAL = {
-    kind: {**_INITIAL.get(kind, {}), **dict.fromkeys(_FLANGE_UNITS.get(FLANGES.get(kind), {}), 0)}
+    kind: {**_INITIAL.get(kind, {}), **
+           dict.fromkeys(_FLANGE_UNITS.get(FLANGES.get(kind), {}), 0)}
     for kind in PORTS
 }
 SIGNALS = {
@@ -157,7 +161,8 @@ SIGNALS = {
 
 def components(component):
     for group, kind, prefix, ports, params in _SPECS:
-        measurements = {k: unit for k, unit in SIGNALS[kind].items() if k not in INITIAL[kind]}
+        measurements = {k: unit for k,
+                        unit in SIGNALS[kind].items() if k not in INITIAL[kind]}
         yield component(f"IsothermalLiquid.{group}", kind, prefix, *params, pins=ports, measurements=measurements)
 
 
@@ -174,13 +179,15 @@ BOUNDS = {
 def validate_bounds(kind, name, lower, upper):
     if lower >= upper:
         lo, hi = BOUNDS[kind]
-        raise ValueError(tr("server.liquidBounds", name=name, lower=lo, upper=hi))
+        raise ValueError(
+            tr("server.liquidBounds", name=name, lower=lo, upper=hi))
 
 
 def validate_fraction(name, key, value, *, signed):
     lower = -1 if signed else 0
     if not lower <= value <= 1:
-        raise ValueError(tr("server.liquidFraction", name=name, field=key, lower=lower))
+        raise ValueError(tr("server.liquidFraction",
+                         name=name, field=key, lower=lower))
 
 
 def validate_initial(kind, name, params, fields):
@@ -189,4 +196,5 @@ def validate_initial(kind, name, params, fields):
     if kind == "DoubleActingCylinder" and not 0 <= fields["s"] <= params["strokeLength"]:
         raise ValueError(tr("server.liquidStroke", name=name))
     if "spool" in fields:
-        validate_fraction(name, "spool", fields["spool"], signed=kind in DIRECTIONAL)
+        validate_fraction(
+            name, "spool", fields["spool"], signed=kind in DIRECTIONAL)

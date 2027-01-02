@@ -12,7 +12,8 @@ from src.python_modelica.projects import ProjectStore
 from tests import ROOT
 from tests.support.circuits import circuit, series
 
-pytestmark = pytest.mark.skipif(find_spec("numba") is None, reason="Numba is optional")
+pytestmark = pytest.mark.skipif(
+    find_spec("numba") is None, reason="Numba is optional")
 EXAMPLES = ROOT / "src/python_modelica/examples"
 
 
@@ -89,11 +90,12 @@ def test_compiled_rk4_samples_lagged_torque_in_both_half_steps(tmp_path, monkeyp
     motor = diagram["blocks"][0]
     motor["initial"] = {"i": 1}
     motor["parameters"].update(R=0, L=1, k=1, J=1, timeConstant=.02)
-    y = compare_runs(tmp_path, monkeypatch, diagram, kernels=("_jit_rates_0", "_jit_rates_1"))
+    y = compare_runs(tmp_path, monkeypatch, diagram,
+                     kernels=("_jit_rates_0", "_jit_rates_1"))
     # Shaft inertia is 2 kg m². The held drive command is 1 N m for the
     # first tick, but the applied torque varies as 1 - exp(-t / 0.02).
     middle, last = -np.expm1([-.25, -.5])
-    np.testing.assert_allclose(y["J2_w"][1], .01 * (4*middle + last) / 12)
+    np.testing.assert_allclose(y["J2_w"][1], .01 * (4 * middle + last) / 12)
 
 
 def test_compiled_rk4_samples_lagged_hydraulic_force_at_stage_times(tmp_path, monkeypatch):
@@ -105,7 +107,7 @@ def test_compiled_rk4_samples_lagged_hydraulic_force_at_stage_times(tmp_path, mo
     y = compare_runs(tmp_path, monkeypatch, diagram, kernels=("_jit_rates",))
     # 1 MPa on a .002 m² piston gives 1000 m/s² once the lag settles.
     middle, last = -np.expm1([-.25, -.5])
-    np.testing.assert_allclose(y["M1_v"][1], (4*middle + last) / 6)
+    np.testing.assert_allclose(y["M1_v"][1], (4 * middle + last) / 6)
 
 
 def test_non_compilable_rates_use_python_rk4(tmp_path, monkeypatch):
@@ -120,7 +122,8 @@ def test_parallel_delayed_heat_transfer_with_different_clocks(tmp_path, monkeypa
         ("V1.p", "Rheat1.p"), ("Rheat1.n", "C1.p"), ("C1.n", "V1.n"),
         ("V1.n", "GND1.p"), ("Rheat1.heatPort", "Mass1.p"),
     ])
-    diagram["settings"].update(time_step=.0002, end_time=.0045, domain_time_steps={"thermal": .001})
+    diagram["settings"].update(
+        time_step=.0002, end_time=.0045, domain_time_steps={"thermal": .001})
     diagram["blocks"][1]["parameters"].update(R=100, delaySteps=1)
     monkeypatch.setenv("PYTHON_MODELICA_PARALLEL", "1")
     compare_runs(tmp_path, monkeypatch, diagram, kernels=(
@@ -129,11 +132,13 @@ def test_parallel_delayed_heat_transfer_with_different_clocks(tmp_path, monkeypa
 
 def test_cached_drive_follows_controller_writes(tmp_path, monkeypatch):
     # One multicopter drive exercises three-phase equations and a sampled shaft.
-    drive = json.loads((EXAMPLES / "multicopter/Drive_CW/diagram.json").read_bytes())
+    drive = json.loads(
+        (EXAMPLES / "multicopter/Drive_CW/diagram.json").read_bytes())
     diagram = circuit()
     diagram["blocks"].append(dict(name="Drive", id="Drive", type="Subsystem", diagram=drive,
                                   parameters={}, x=0, y=0, rotation=0))
-    diagram["settings"].update(time_step=.0002, end_time=.01, domain_time_steps={"multibody": .002})
+    diagram["settings"].update(
+        time_step=.0002, end_time=.01, domain_time_steps={"multibody": .002})
     diagram["controller_code"] = """
         from math import pi
         drive = components.Drive
@@ -145,7 +150,8 @@ def test_cached_drive_follows_controller_writes(tmp_path, monkeypatch):
     assert y["Drive.BLDC_w"].max() > 0
     voltage = np.where(y["time"] < .005, 3, 1)
     angle = 2 * np.pi * 7 * y["time"] + np.pi + y["Drive.BLDC_phi"]
-    np.testing.assert_allclose(y["Drive.AC_va"], np.sqrt(2 / 3) * voltage * np.sin(angle), atol=1e-12)
+    np.testing.assert_allclose(y["Drive.AC_va"], np.sqrt(
+        2 / 3) * voltage * np.sin(angle), atol=1e-12)
 
     # Reload the whole-step dispatcher, then exercise the single-stage
     # entry point separately. A cached RK4 step never calls it from Python.

@@ -62,7 +62,8 @@ class AdaptiveIntegrator:
                 state, values = self.native.integrate(self.method, rate, t, y, next_time,
                                                       self.max_step, self.rtol, self.atol, times, self.plan)
             except self.native.IntegrationError as error:
-                raise ValueError(tr("server.integrationFailed", method=self.method, error=str(error))) from error
+                raise ValueError(
+                    tr("server.integrationFailed", method=self.method, error=str(error))) from error
             if observe is not None:
                 observe(values)
             return state
@@ -74,7 +75,8 @@ class AdaptiveIntegrator:
                            dense_output=observe is not None,
                            max_step=self.max_step, rtol=self.rtol, atol=self.atol)
         if not result.success:
-            raise ValueError(tr("server.integrationFailed", method=self.method, error=result.message))
+            raise ValueError(tr("server.integrationFailed",
+                             method=self.method, error=result.message))
         if observe is not None:
             observe(result.sol(times).T)
         return result.y[:, -1]
@@ -139,7 +141,8 @@ class _RateWindow:
         if simulator._controller and hasattr(simulator, "components"):
             self.view.components = deepcopy(simulator.components)
         self.initial = state
-        self.state_sum = np.zeros_like(state) if simulator.rate_groups else None
+        self.state_sum = np.zeros_like(
+            state) if simulator.rate_groups else None
         self.delayed = np.zeros(len(simulator._delays))
         self.impulse = np.zeros(len(simulator._motor_drives))
         self.speed = np.zeros_like(self.impulse)
@@ -186,9 +189,11 @@ class PhysicalSimulator:
     # (frequency,) for triangles, (frequency, duty) for pulses,
     # (frequency, amplitude, reference) for comparators.
     # The slope of a triangle has a fixed duty of 0.5.
-    pulse_names: tuple[tuple[str] | tuple[str, str | float] | tuple[str, str, str], ...] = ()
+    pulse_names: tuple[tuple[str] | tuple[str, str | float]
+                       | tuple[str, str, str], ...] = ()
     fixed_zeros: tuple[str, ...] = ()
-    delays: tuple[tuple[int, float], ...] = ()  # (base steps, time constant in seconds)
+    # (base steps, time constant in seconds)
+    delays: tuple[tuple[int, float], ...] = ()
     brake_coordinates = ()
     clutch_states = ()
     motor_specs: tuple[tuple[str, int, float, float], ...] = ()
@@ -196,7 +201,8 @@ class PhysicalSimulator:
     rate_groups: tuple[tuple[int, ...], ...] = ()
     _rate_dependencies = ()
     _group_integrators = None
-    _rk4_steps = ()  # Generated whole-step functions, or None per unsupported group.
+    # Generated whole-step functions, or None per unsupported group.
+    _rk4_steps = ()
     rate_strides: tuple[int, ...] = ()
     pulse_groups: tuple[bool, ...] = ()
     motion_stride: int = 1
@@ -237,9 +243,11 @@ class PhysicalSimulator:
                 steps, tau = p.get("delaySteps", 0), p.get("timeConstant", 0.)
                 if steps or tau:
                     drives[part["name"]] = SampledDrive(steps, tau)
-                    if row[3 + i] == 1:  # Prescribed drive, zero input history.
+                    # Prescribed drive, zero input history.
+                    if row[3 + i] == 1:
                         speed = 0.
-                part["initial"] = dict(zip(part["initial"], (row[0], speed), strict=True))
+                part["initial"] = dict(
+                    zip(part["initial"], (row[0], speed), strict=True))
         self._mechanism = MultibodySystem(parts, gravity, coefficients)
         self._mechanism.friction_step = self.time_step * self.motion_stride
         self._motion_method = method
@@ -299,19 +307,23 @@ class PhysicalSimulator:
         self._controller = controller
         self._power_averages = [(key, stride, MovingAverage(duration, self.time_step * stride))
                                 for key, duration, stride in self.power_windows]
-        self._motor_drives = [SampledDrive(steps, tau) for _, steps, tau, _ in self.motor_specs]
+        self._motor_drives = [SampledDrive(steps, tau)
+                              for _, steps, tau, _ in self.motor_specs]
         self._motor_speed = [0.] * len(self.motor_specs)
         self._delays = [SampledDrive(steps, tau) for steps, tau in self.delays]
         if multibody is not None:
             self._init_multibody(**multibody)
         if self._cpp is not None:
-            adaptive = isinstance(getattr(self, "_integrate", None), AdaptiveIntegrator)
-            self._cpp.compile(self._mechanism, self._coupling, adaptive=adaptive)
+            adaptive = isinstance(
+                getattr(self, "_integrate", None), AdaptiveIntegrator)
+            self._cpp.compile(
+                self._mechanism, self._coupling, adaptive=adaptive)
             if not adaptive and self._coupling and not self._coupling.separate and self._mechanism.cpp:
                 self._coupling.bind_integrator(self)
             if adaptive:
                 # The generated class shares settings, never a project's native module.
-                self._integrate = replace(self._integrate, native=self._cpp.module)
+                self._integrate = replace(
+                    self._integrate, native=self._cpp.module)
                 if self._mechanism is not None:
                     self._motion_method = self._integrate
         self._groups = tuple(self._independent_groups())
@@ -320,7 +332,8 @@ class PhysicalSimulator:
             self._prepare_radau(method)
         # Run one solve on the caller thread. Additional groups can use workers.
         jobs = len(self._groups) + int(self._mechanism is not None)
-        self._parallel = jobs > 1 and os.environ.get("PYTHON_MODELICA_PARALLEL") == "1"
+        self._parallel = jobs > 1 and os.environ.get(
+            "PYTHON_MODELICA_PARALLEL") == "1"
         # Internal states and Read-only measurements remain live for the
         # controller and numerical checks without allocating log columns.
         writes = controller.write_names if controller is not None else ()
@@ -331,7 +344,8 @@ class PhysicalSimulator:
         else:
             # Direct DAE solves may omit reconstructed port variables.
             available = set(self.state_names + self.output_names)
-            self.variable_names = tuple(key for key in self.physical_names if key in available) + writes
+            self.variable_names = tuple(
+                key for key in self.physical_names if key in available) + writes
         self._set_grid()
         self._sample()
 
@@ -354,7 +368,8 @@ class PhysicalSimulator:
         self._motion_time = self.time
         self._load_integrals = {}
         if self._controller is not None:
-            self._controller.set_grid(self._start, self.time_step, self.end_time)
+            self._controller.set_grid(
+                self._start, self.time_step, self.end_time)
 
     def _update_outputs(self, *, repeat=False):
         """Generated models with dependent variables override this method."""
@@ -362,7 +377,8 @@ class PhysicalSimulator:
     def _average_powers(self, *, commit):
         for key, stride, average in self._power_averages:
             if self._output_due(stride):
-                setattr(self, key, average.sample(self.time, getattr(self, key), commit=commit))
+                setattr(self, key, average.sample(
+                    self.time, getattr(self, key), commit=commit))
 
     def _pulse_values(self):
         return [tuple(getattr(self, key) if isinstance(key, str) else key for key in names)
@@ -383,10 +399,12 @@ class PhysicalSimulator:
             # A projection can alter joint velocities even with identical inputs.
             # A new coupling solution can change any transfer-dependent output.
             if ports.isdisjoint(changed):
-                motion = motion and bool(self._coupling and self._coupling.projected)
+                motion = motion and bool(
+                    self._coupling and self._coupling.projected)
                 predict = False
             if not (motion or predict) and outputs.isdisjoint(changed):
-                return  # Controller writes were validated before being committed.
+                # Controller writes were validated before being committed.
+                return
             repeat = not (motion or predict)
         sample = None
         if motion:
@@ -410,7 +428,8 @@ class PhysicalSimulator:
             lowest = min(getattr(self, key) for key in self._liquid_pressures)
             self._simulation_warning = self._liquid.check_pressure(lowest)
         if self.motor_specs:
-            speeds = [getattr(self, name + "_w") for name, *_ in self.motor_specs]
+            speeds = [getattr(self, name + "_w")
+                      for name, *_ in self.motor_specs]
             if speeds != self._motor_speed:
                 self._motor_speed = speeds
                 self._update_outputs()
@@ -450,7 +469,8 @@ class PhysicalSimulator:
         if self._coupling and self._motion_time != self.time and not self._predict_shaft_reaction:
             self._coupling.sample_inputs(self)
         for (name, _, _, k), drive in zip(self.motor_specs, self._motor_drives, strict=True):
-            drive.set_input(getattr(self, name + "_k", k) * getattr(self, name + "_i"))
+            drive.set_input(getattr(self, name + "_k", k)
+                            * getattr(self, name + "_i"))
 
     @property
     def next_time(self):
@@ -494,9 +514,11 @@ class PhysicalSimulator:
             # coordinates together. Sampled drives advance motion separately.
             count = 0
             if self._coupling and not self._coupling.separate:
-                count = len(self.rate_groups[0] if self.rate_groups else self.state_names)
+                count = len(
+                    self.rate_groups[0] if self.rate_groups else self.state_names)
             gates = []
-            rows = motion_dependencies(self._mechanism, self._coupling, count, gates=gates)
+            rows = motion_dependencies(
+                self._mechanism, self._coupling, count, gates=gates)
             self._motion_method = method.with_dependencies(rows, gates)
 
     def _independent_groups(self):
@@ -512,12 +534,14 @@ class PhysicalSimulator:
             speeds = []
             if coupling and coupling.separate and (
                     stride == self.motion_stride or (stride == 1 and self._predict_shaft_reaction)):
-                speeds = [k for k, j in enumerate(indices) if j in coupling.returned_speeds]
+                speeds = [k for k, j in enumerate(
+                    indices) if j in coupling.returned_speeds]
             yield (keys, list(indices) if self.rate_groups else None, i, speeds)
 
     def _scalar_step(self, y, end, group, samples):
         _, indices, i, speeds = group
-        pulses = self._pulse_values() if not self.pulse_groups or self.pulse_groups[i] else ()
+        pulses = self._pulse_values(
+        ) if not self.pulse_groups or self.pulse_groups[i] else ()
         # Each group owns its trial state. Never write into another job's snapshot.
         full = None
         if indices is not None:
@@ -532,7 +556,8 @@ class PhysicalSimulator:
         if indices is None and not speeds:
             rate = self._rates
         else:
-            evaluate = self._rates if indices is None else getattr(self, f"_rates_{i}")
+            evaluate = self._rates if indices is None else getattr(
+                self, f"_rates_{i}")
             acceleration = None
 
             def rate(t, stage, levels=()):
@@ -572,7 +597,8 @@ class PhysicalSimulator:
     def _scalar_jobs(self, end, samples):
         if not self._groups:
             return []
-        state = np.array([getattr(self, key) for key in self.state_names], dtype=float)
+        state = np.array([getattr(self, key)
+                         for key in self.state_names], dtype=float)
         jobs = []
         for group in self._groups:
             _, indices, i, _ = group
@@ -596,16 +622,20 @@ class PhysicalSimulator:
                 self._coupling.step(self, end, samples)
             else:
                 loads = {key: getattr(self, key) for key in self._loads}
-                method = self._motion_method if samples is None else samples.spatial(self._motion_method)
+                method = self._motion_method if samples is None else samples.spatial(
+                    self._motion_method)
                 self._mechanism.step(end - self.time, method, loads)
         else:
             dt = end - self.time
             for key in self._loads:
-                self._load_integrals[key] = self._load_integrals.get(key, 0.) + getattr(self, key) * dt
+                self._load_integrals[key] = self._load_integrals.get(
+                    key, 0.) + getattr(self, key) * dt
             duration = end - self._motion_time if due else None
-            loads = {key: value / duration for key, value in self._load_integrals.items()} if duration else {}
+            loads = {key: value / duration for key,
+                     value in self._load_integrals.items()} if duration else {}
             if self._coupling:
-                self._coupling.accumulate(dt, duration, self._motion_method, loads)
+                self._coupling.accumulate(
+                    dt, duration, self._motion_method, loads)
             elif duration:
                 self._mechanism.step(duration, self._motion_method, loads)
             if duration is None:
@@ -617,7 +647,8 @@ class PhysicalSimulator:
         # Each job reads the same start-of-step state. No controller writes
         # or delay updates may race with a trial stage, even on solver failure.
         active = self._scalar_jobs(end, samples)
-        motion_due = self._mechanism is not None and self._due(self.motion_stride)
+        motion_due = self._mechanism is not None and self._due(
+            self.motion_stride)
         jobs = []
         try:
             if self._parallel:
@@ -625,10 +656,12 @@ class PhysicalSimulator:
                 # and advances delays, so keep one scalar solve here as well.
                 background = active if motion_due else active[:-1]
                 for view, y, group, log in background:
-                    jobs.append(_workers().submit(view._scalar_step, y, end, group, log))
+                    jobs.append(_workers().submit(
+                        view._scalar_step, y, end, group, log))
             if self._mechanism is not None:
                 self._advance_motion(end, samples, motion_due)
-            results = [view._scalar_step(y, end, group, log) for view, y, group, log in active[len(jobs):]]
+            results = [view._scalar_step(y, end, group, log)
+                       for view, y, group, log in active[len(jobs):]]
         finally:
             if jobs:
                 wait(jobs)
@@ -648,5 +681,6 @@ def show_final(simulator: PhysicalSimulator) -> None:
     print(f"time = {simulator.time:g} s")
     for name in simulator.variable_names:
         value = getattr(simulator, name)
-        text = format_phasor(value) if simulator.phasor_frequency is not None else f"{value:.12g}"
+        text = format_phasor(
+            value) if simulator.phasor_frequency is not None else f"{value:.12g}"
         print(f"{name} = {text}")

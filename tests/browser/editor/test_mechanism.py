@@ -45,7 +45,8 @@ def test_mechanism_icon_buttons_have_localized_tooltips(page, server):
     expect(focus).to_have_attribute("title", "Focus selection (F)")
     expect(expand).to_have_accessible_name("Expand all")
     expect(collapse).to_have_accessible_name("Collapse all")
-    assert all(en and en != ja for en, ja in zip(tooltips(), japanese, strict=True))
+    assert all(en and en != ja for en, ja in zip(
+        tooltips(), japanese, strict=True))
 
 
 def test_all_mechanism_draws_bind_the_same_vertex_layout(page):
@@ -87,7 +88,8 @@ def test_all_mechanism_draws_bind_the_same_vertex_layout(page):
     assert result["error"] == 0
     assert result["imported"] and result["zeroPadding"]
     layout = [[True, 3, True, 36, offset] for offset in (0, 12, 24)]
-    assert result["layouts"] == [layout] * 10  # Grid, axes, selection mask, 4 bodies and 3 proxies.
+    # Grid, axes, selection mask, 4 bodies and 3 proxies.
+    assert result["layouts"] == [layout] * 10
 
 
 def test_contact_mesh_edges_share_vertices_filter_faces_and_release_buffers(page):
@@ -139,7 +141,8 @@ def test_outline_follows_only_the_active_body_and_preserves_visibility(page, ser
     data = circuit("Body1", "Body2")
     data["camera"] = dict(target=[0, 0, 0], distance=5, yaw=0, pitch=0)
     data["blocks"][0]["initial"] = {"y": .5, "z": -.5}
-    (server[0] / path / "plate.obj").write_text("v 0 -0.5 -0.5\nv 0 -0.5 0.5\nv 0 0.5 0\nf 1 2 3\n")
+    (server[0] / path / "plate.obj").write_text(
+        "v 0 -0.5 -0.5\nv 0 -0.5 0.5\nv 0 0.5 0\nf 1 2 3\n")
     data["blocks"][1]["initial"] = {"y": -1}
     data["blocks"][1]["mesh"] = "./plate.obj"
     data["blocks"][1]["parameters"]["shape"] = 3
@@ -172,7 +175,8 @@ def test_outline_follows_only_the_active_body_and_preserves_visibility(page, ser
 
 @pytest.mark.parametrize("shape", [0, 1, 2, None], ids=["box", "cylinder", "ellipsoid", "plane"])
 def test_switch_contact_geometry_on_and_off(page, server, shape):
-    other, pin = ("Body2", "frame_a") if shape is not None else ("Fixed1", "frame_b")
+    other, pin = ("Body2", "frame_a") if shape is not None else (
+        "Fixed1", "frame_b")
     diagram = circuit("Body1", other, "ContactForce1", wires=[
         ("Body1.frame_a", "ContactForce1.frame_a"),
         (f"{other}.{pin}", "ContactForce1.frame_b"),
@@ -198,7 +202,8 @@ def test_switch_contact_geometry_on_and_off(page, server, shape):
 
 def test_body_checkboxes_hide_solids_and_contact_outlines_and_skip_picking(page, server):
     data = circuit("Body1", "Body2", "ContactForce1", wires=[
-        ("Body1.frame_a", "ContactForce1.frame_a"), ("Body2.frame_a", "ContactForce1.frame_b"),
+        ("Body1.frame_a", "ContactForce1.frame_a"), ("Body2.frame_a",
+                                                     "ContactForce1.frame_b"),
     ])
     data["blocks"][1]["initial"] = {"y": 2}
     data["blocks"][1]["parameters"].update(red=240, blue=40)
@@ -325,7 +330,8 @@ def test_imported_body_uses_file_origin_and_triangle_picking(page):
     center, target, inside, outside = result
     assert center == pytest.approx([-4, 4, 7])
     assert target == pytest.approx(center)
-    assert inside == "Vane" and outside == ""  # Inside the bounds but outside the triangle.
+    # Inside the bounds but outside the triangle.
+    assert inside == "Vane" and outside == ""
 
 
 def test_imported_body_geometry_and_contact_points_follow_visibility(page, server):
@@ -333,7 +339,8 @@ def test_imported_body_geometry_and_contact_points_follow_visibility(page, serve
     path = "mesh-view"
     saved = store.create("", path, circuit("Body1"))
     data = circuit("Body1", "Fixed1", "ContactForce1", wires=[
-        ("Body1.frame_a", "ContactForce1.frame_a"), ("Fixed1.frame_b", "ContactForce1.frame_b"),
+        ("Body1.frame_a", "ContactForce1.frame_a"), ("Fixed1.frame_b",
+                                                     "ContactForce1.frame_b"),
     ])
     data["camera"] = dict(target=[0, 0, 0], distance=5, yaw=0, pitch=0)
     # Off-centre tetrahedron with a large triangular face looking towards the camera.
@@ -387,7 +394,8 @@ def test_refresh_reuses_meshes_when_one_download_fails(page, server):
     page.goto(server[3] + "?path=" + path)
     page.wait_for_function("downloads.length >= 2")
     page.click("#refresh")
-    page.evaluate("document.dispatchEvent(new Event('visibilitychange')); resumeMesh()")
+    page.evaluate(
+        "document.dispatchEvent(new Event('visibilitychange')); resumeMesh()")
     expect(page.locator("#body-list input")).to_have_count(3)
     expect(page.locator("#warning")).to_be_hidden()
     assert page.evaluate("downloads") == ["./a.obj", "./b.obj", "./b.obj"]
@@ -438,7 +446,8 @@ def test_world_axis_views_preserve_eye_and_zoom(page):
             return {forward, right, up, shift, distance: camera.distance};
         }));
     }""")
-    directions = ([1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1])
+    directions = ([1, 0, 0], [-1, 0, 0], [0, 1, 0],
+                  [0, -1, 0], [0, 0, 1], [0, 0, -1])
     for view, axis in zip(views, directions, strict=True):
         assert view["forward"] == axis
         assert view["shift"] == pytest.approx([0, 0, 0])
@@ -463,7 +472,8 @@ def test_world_axis_buttons_turn_off_follow_and_redraw_compass(page, server):
         expect(button).to_be_in_viewport(ratio=1)
         button.click()
         expect(follow).to_have_attribute("aria-pressed", "false")
-        views.add(page.locator("#compass").evaluate("canvas => canvas.toDataURL()"))
+        views.add(page.locator("#compass").evaluate(
+            "canvas => canvas.toDataURL()"))
     assert len(views) == 6
 
 
@@ -477,7 +487,8 @@ def _camera_view(page):
 def _eye(view):
     # The saved target can move during a turn. Check the actual eye in world coordinates.
     yaw, pitch = view["yaw"], view["pitch"]
-    forward = (math.cos(pitch) * math.cos(yaw), math.cos(pitch) * math.sin(yaw), math.sin(pitch))
+    forward = (math.cos(pitch) * math.cos(yaw), math.cos(pitch)
+               * math.sin(yaw), math.sin(pitch))
     return [p - view["distance"] * v for p, v in zip(view["target"], forward, strict=True)]
 
 
@@ -487,9 +498,10 @@ def test_follow_rotation_orbits_with_world_up_and_keeps_manual_edits(page, serve
     data["camera"] = dict(target=[1, 1, 2], distance=5, yaw=0, pitch=0)
     ProjectStore(server[0]).create("", "rotate", data)
     # Roll about the line of sight, translate, then rotate about different world axes.
-    centers = np.array([[.5, .5, .5], [.5, .5, .5], [2, 3, 1], [3, 4, 1], [2, 4, 3]])
+    centers = np.array([[.5, .5, .5], [.5, .5, .5], [
+                       2, 3, 1], [3, 4, 1], [2, 4, 3]])
     rotations = Rotation.from_euler("xyz", [[0, 0, 0], [90, 0, 0], [90, 0, 0],
-                                             [90, 30, 60], [-60, 40, 90]], degrees=True)
+                                            [90, 30, 60], [-60, 40, 90]], degrees=True)
     x, y, z = (centers - rotations.apply([.5, .5, .5])).T
     qx, qy, qz, qw = rotations.as_quat().T
     np.savez(server[0] / "rotate/result.npz", time=np.linspace(0, 1, 5),
@@ -497,7 +509,8 @@ def test_follow_rotation_orbits_with_world_up_and_keeps_manual_edits(page, serve
     page.goto(server[3] + "?path=rotate")
     seek = page.locator("#seek")
     expect(seek).to_be_enabled()
-    position, rotation = page.locator("#follow-position"), page.locator("#follow-rotation")
+    position, rotation = page.locator(
+        "#follow-position"), page.locator("#follow-rotation")
     compass = page.locator("#compass")
     original = compass.evaluate("canvas => canvas.toDataURL()")
     rotation.click()
@@ -536,7 +549,8 @@ def test_follow_rotation_orbits_with_world_up_and_keeps_manual_edits(page, serve
         viewport.hover()
         box = viewport.bounding_box()
         page.mouse.down(button=button)
-        page.mouse.move(box["x"] + box["width"] / 2 + 30, box["y"] + box["height"] / 2 + 20)
+        page.mouse.move(box["x"] + box["width"] / 2 + 30,
+                        box["y"] + box["height"] / 2 + 20)
         page.mouse.up(button=button)
     edited = _camera_view(page)
     assert _eye(edited) != pytest.approx(_eye(rolled))
@@ -546,7 +560,8 @@ def test_follow_rotation_orbits_with_world_up_and_keeps_manual_edits(page, serve
     moved = _camera_view(page)
     delta = rotations[4] * rotations[2].inv()
     for before, after in [(_eye(edited), _eye(moved)), (edited["target"], moved["target"])]:
-        assert after == pytest.approx(centers[4] + delta.apply(before - centers[2]))
+        assert after == pytest.approx(
+            centers[4] + delta.apply(before - centers[2]))
     assert moved["followPosition"]["name"] == moved["followRotation"]["name"] == "Body1"
     page.reload()
     expect(seek).to_be_enabled()
@@ -560,7 +575,8 @@ def test_follow_rotation_orbits_with_world_up_and_keeps_manual_edits(page, serve
     seek.fill("1")
     translated = _camera_view(page)
     assert "followRotation" not in translated
-    assert _eye(translated) == pytest.approx(_eye(edited) + centers[4] - centers[2])
+    assert _eye(translated) == pytest.approx(
+        _eye(edited) + centers[4] - centers[2])
 
 
 def test_follow_position_adds_part_motion_to_manual_camera_movement(page, server):
@@ -580,7 +596,8 @@ def test_follow_position_adds_part_motion_to_manual_camera_movement(page, server
         rect = viewport.bounding_box()
         viewport.hover()
         page.mouse.down(button=button)
-        page.mouse.move(rect["x"] + rect["width"] / 2 + 30, rect["y"] + rect["height"] / 2 + 20)
+        page.mouse.move(rect["x"] + rect["width"] / 2 + 30,
+                        rect["y"] + rect["height"] / 2 + 20)
         page.mouse.up(button=button)
         return _camera_view(page)
 
@@ -620,7 +637,8 @@ def test_follow_position_adds_part_motion_to_manual_camera_movement(page, server
     page.mouse.wheel(0, -100)
     expect(page.locator("#camera-speed")).to_have_value("5")
     page.keyboard.down("w")
-    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    page.evaluate(
+        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
     page.keyboard.up("w")
     page.mouse.up(button="right")
     # Seek before saving. The part moved by (+.5, -1, +1.5) in addition to
@@ -631,14 +649,16 @@ def test_follow_position_adds_part_motion_to_manual_camera_movement(page, server
     before_x, before_y, before_z = _eye(turn)
     assert (x, z) == pytest.approx((before_x + .5, before_z + 1.5))
     assert y > before_y - 1
-    assert moved["followPosition"]["offset"] == pytest.approx([x - 1.25, y + 1, z - 2.75])
+    assert moved["followPosition"]["offset"] == pytest.approx(
+        [x - 1.25, y + 1, z - 2.75])
 
     # At t=0 restore the edited offset from the reselected Body1.
     page.reload()
     expect(seek).to_be_enabled()
     expect(mode).to_have_attribute("aria-pressed", "true")
     expect(page.locator("#following strong")).to_have_text("Body1")
-    assert _eye(_camera_view(page)) == pytest.approx([x - .75, y + 1.5, z - 2.25])
+    assert _eye(_camera_view(page)) == pytest.approx(
+        [x - .75, y + 1.5, z - 2.25])
     seek.fill("0.75")
     assert _eye(_camera_view(page)) == pytest.approx([x, y, z])
     mode.click()
@@ -661,9 +681,11 @@ def test_follow_position_switches_on_viewport_pick_and_checkbox(page, server):
     seek.fill("0.25")
     page.click("#follow-position")
     expect(page.locator("#following strong")).to_have_text("Body1")
-    page.click("#viewport")  # Body2 is under the centre of the camera at t=0.25.
+    # Body2 is under the centre of the camera at t=0.25.
+    page.click("#viewport")
     expect(page.locator("#following strong")).to_have_text("Body2")
-    assert _camera_view(page) == {**data["camera"], "followPosition": dict(name="Body2", offset=[-6, 0, 0])}
+    assert _camera_view(page) == {
+        **data["camera"], "followPosition": dict(name="Body2", offset=[-6, 0, 0])}
     seek.fill("0.75")
     assert _eye(_camera_view(page)) == pytest.approx([-3.5, -.5, 2])
 
@@ -713,7 +735,8 @@ def test_follow_position_keeps_focus_and_mode_controls_available(page, server):
 
 def test_editor_restores_followed_joint_and_viewer_can_clear_it(page, server):
     root, _, _, url = server
-    data = json.loads((ROOT / "src/python_modelica/examples/double_pendulum.json").read_bytes())
+    data = json.loads(
+        (ROOT / "src/python_modelica/examples/double_pendulum.json").read_bytes())
     path = "follow-joint"
     ProjectStore(root).create("", path, data)
     file_command(page, "open")
@@ -758,7 +781,8 @@ def test_editor_restores_followed_joint_and_viewer_can_clear_it(page, server):
     assert cleared["navball"] is False
     viewer.reload()
     expect(viewer.locator("#save-camera")).to_be_enabled()
-    expect(viewer.locator("#toggle-navball")).to_have_attribute("aria-pressed", "false")
+    expect(viewer.locator("#toggle-navball")
+           ).to_have_attribute("aria-pressed", "false")
     expect(viewer.locator("#navball")).to_be_hidden()
     expect(mode).to_have_attribute("aria-pressed", "false")
     expect(viewer.locator("#fit")).to_be_enabled()
@@ -767,11 +791,13 @@ def test_editor_restores_followed_joint_and_viewer_can_clear_it(page, server):
 def test_missing_follow_target_keeps_saved_view_without_locking_controls(page, server):
     data = circuit("Body1")
     view = dict(target=[1, 2, 3], distance=5, yaw=1, pitch=.2)
-    data["camera"] = dict(view, followPosition=dict(name="Arm.OldBody", offset=[1, 2, 3]))
+    data["camera"] = dict(view, followPosition=dict(
+        name="Arm.OldBody", offset=[1, 2, 3]))
     ProjectStore(server[0]).create("", "missing-target", data)
     page.goto(server[3] + "?path=missing-target")
     expect(page.locator("#save-camera")).to_be_enabled()
-    expect(page.locator("#follow-position")).to_have_attribute("aria-pressed", "false")
+    expect(page.locator("#follow-position")
+           ).to_have_attribute("aria-pressed", "false")
     expect(page.locator("#fit")).to_be_enabled()
     assert _camera_view(page) == view
 
@@ -825,7 +851,8 @@ def test_parts_tree_buttons_preserve_selection_and_leave_two_poses_in_view(page,
     expect(link).to_be_visible()
     expect(link).to_have_attribute("aria-current", "true")
     expect(page.locator(".part-row input:checked")).to_have_count(3)
-    expect(page.locator('input[value="Arm.Axis.Revolute1"]')).not_to_be_checked()
+    expect(page.locator(
+        'input[value="Arm.Axis.Revolute1"]')).not_to_be_checked()
 
 
 def test_nested_subsystem_checkboxes_control_only_their_descendants(page, server):
@@ -901,7 +928,8 @@ def test_nested_subsystem_checkboxes_control_only_their_descendants(page, server
 
 
 def test_joint_selection_and_world_poses_follow_playback(page, server):
-    data = json.loads((ROOT / "src/python_modelica/examples/double_pendulum.json").read_bytes())
+    data = json.loads(
+        (ROOT / "src/python_modelica/examples/double_pendulum.json").read_bytes())
     data["settings"]["end_time"] = 0.5
     ProjectStore(server[0]).create("", "joint-preview", data)
     page.goto(server[3] + "?path=joint-preview")
@@ -962,7 +990,8 @@ def test_joint_selection_and_world_poses_follow_playback(page, server):
     # The projection must stay aligned when the parts pane changes the aspect ratio.
     for expanded in (False, True):
         page.click("#toggle-parts")
-        expect(page.locator("#toggle-parts")).to_have_attribute("aria-expanded", str(expanded).lower())
+        expect(page.locator("#toggle-parts")
+               ).to_have_attribute("aria-expanded", str(expanded).lower())
         page.wait_for_function("""() => {
             const canvas = document.querySelector('#joint-markers');
             const viewport = document.querySelector('#viewport');
@@ -1039,7 +1068,8 @@ def test_force_and_torque_application_points_follow_playback(page, server):
 
 
 def test_source_marker_at_zero_load_and_held_controller_values(page, server):
-    data = circuit("Body1", "WorldForce1", wires=[("Body1.frame_a", "WorldForce1.frame_b")])
+    data = circuit("Body1", "WorldForce1", wires=[
+                   ("Body1.frame_a", "WorldForce1.frame_b")])
     data["blocks"][1]["controller"] = {"write": ["fx"]}
     data["controller_code"] = "WorldForce1_fx = time * 100"
     data["settings"].update(time_step=.01, end_time=.02, gravity=0)
@@ -1061,7 +1091,8 @@ def test_source_marker_at_zero_load_and_held_controller_values(page, server):
 
 def test_vector_toggles_follow_visible_contact_bodies_during_playback(page, server):
     data = circuit("Body1", "Fixed1", "ContactForce1", wires=[
-        ("Body1.frame_a", "ContactForce1.frame_a"), ("Fixed1.frame_b", "ContactForce1.frame_b"),
+        ("Body1.frame_a", "ContactForce1.frame_a"), ("Fixed1.frame_b",
+                                                     "ContactForce1.frame_b"),
     ])
     data["blocks"][0]["parameters"].update(shape=2, r_CM_x=.25)
     data["blocks"][0]["initial"] = {"z": -.01, "vz": 1}
@@ -1069,7 +1100,8 @@ def test_vector_toggles_follow_visible_contact_bodies_during_playback(page, serv
     ProjectStore(server[0]).create("", "contact-arrows", data)
     runner.run(server[0] / "contact-arrows")
     requests = []
-    page.on("request", lambda r: requests.append(r.url) if "/api/mechanism/vectors?" in r.url else None)
+    page.on("request", lambda r: requests.append(r.url)
+            if "/api/mechanism/vectors?" in r.url else None)
     page.goto(server[3] + "?path=contact-arrows")
     expect(page.locator("#play")).to_be_enabled()
     empty = markers(page)
@@ -1116,7 +1148,8 @@ def test_vector_axes_origins_and_logarithmic_lengths(page):
         drawVectors(ctx, projectVectors(camera, arrows, 500, 500));
         return {vector, hidden, lengths, windings};
     }""")
-    assert result["vector"] == [dict(kind="force", position=[2, 1, 0], vector=[0, -5, 0], reference=10)]
+    assert result["vector"] == [
+        dict(kind="force", position=[2, 1, 0], vector=[0, -5, 0], reference=10)]
     assert result["hidden"] == []
     small, medium, large = result["lengths"]
     assert 0 < small < medium < large
@@ -1169,7 +1202,8 @@ def test_save_and_restore_camera_from_viewer_and_editor(page, server):
         page.keyboard.press("Control+s")
     assert saved.value.ok
     expect(page.locator("#status")).to_contain_text("保存済み")
-    assert saved_camera(path) == {**camera, "pitch": 0, "yaw": 0, "target": [0, 0, 0]}
+    assert saved_camera(path) == {
+        **camera, "pitch": 0, "yaw": 0, "target": [0, 0, 0]}
     viewer.reload()
     expect(viewer.locator("#save-camera")).to_be_enabled()
     assert viewport.screenshot() == second
@@ -1247,7 +1281,8 @@ def test_live_mechanism_and_camera(page, server):
     page.mouse.wheel(0, -100)
     expect(speed).to_have_value("5")
     page.keyboard.down("w")
-    page.evaluate("() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    page.evaluate(
+        "() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
     page.keyboard.up("w")
     page.mouse.up(button="right")
     moved = viewport.screenshot()
@@ -1267,7 +1302,8 @@ def test_live_mechanism_and_camera(page, server):
     saved = store.save("motion-preview", data, saved["revision"])
     expect(active.locator(".dimensions")).to_contain_text("1.6")
     expect(parts.locator('input[value="Body1"]')).not_to_be_checked()
-    expect(active.locator(".swatch")).to_have_css("background-color", "rgb(100, 124, 40)")
+    expect(active.locator(".swatch")).to_have_css(
+        "background-color", "rgb(100, 124, 40)")
     assert grid_view() == before_save
     quaternion = active.locator(".quaternion")
     initial = quaternion.text_content()

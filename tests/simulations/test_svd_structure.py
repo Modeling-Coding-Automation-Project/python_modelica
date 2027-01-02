@@ -33,7 +33,8 @@ def test_loop_structures(name, nnz, shapes, ranks, projection):
     if system.driven:
         g = projection_mask(system, split, ranks)
         assert [part.shape for _, _, part in blocks(g)] == projection
-        np.testing.assert_array_equal(g[system.rank:], system.identity[system.driven])
+        np.testing.assert_array_equal(
+            g[system.rank:], system.identity[system.driven])
         if system.rank == len(mask):
             np.testing.assert_array_equal(g[:system.rank], mask)
         else:
@@ -46,7 +47,8 @@ def test_loop_structures(name, nnz, shapes, ranks, projection):
         return system._constraints(system.motions(y), y[system.state.split:])[1]
 
     trial = system.state.y.copy()
-    system.state.displace(trial, np.random.default_rng(123).normal(size=system.n))
+    system.state.displace(
+        trial, np.random.default_rng(123).normal(size=system.n))
     jac = jacobian(trial)
     np.testing.assert_allclose(jac[~mask], 0., atol=1e-12)
     if name == "hybrid_car":
@@ -67,7 +69,8 @@ def test_interleaved_components_and_empty_rows_and_columns():
 
 
 def test_initial_rank_uses_the_assembled_projector():
-    system = SimpleNamespace(rank=2, initial_row_weights=np.array([1., 0., 1.]))
+    system = SimpleNamespace(
+        rank=2, initial_row_weights=np.array([1., 0., 1.]))
     split = blocks(np.eye(3, dtype=bool))
     assert initial_ranks(system, split) == (1, 0, 1)
     system.initial_row_weights[:] = [.5, .5, 1.]

@@ -19,13 +19,16 @@ def box_on_floor(*, load=(0., 0.), velocity=(0., 0., 0.), spin=0., gravity=10., 
         ("FixedTranslation1.frame_b", "WorldForce1.frame_b"),
     ])
     box, _, contact, offset, force = diagram["blocks"]
-    contact["parameters"].update(k=10000., mu=.3, v_small=.01, mu_static=.5, v_static=.001)
+    contact["parameters"].update(
+        k=10000., mu=.3, v_small=.01, mu_static=.5, v_static=.001)
     contact["parameters"].update(parameters)
     # The four corners support the 1 kg box. Apply the load at the centre
     # of the common contact patch so equilibrium needs no tipping moment.
     penetration = gravity / (4 * contact["parameters"]["k"])
-    box["initial"] = dict(z=-penetration, vx=velocity[0], vy=velocity[1], vz=velocity[2], wz=spin)
-    offset["parameters"].update(offset_x=.5, offset_y=.5, offset_z=penetration/2)
+    box["initial"] = dict(z=-penetration, vx=velocity[0],
+                          vy=velocity[1], vz=velocity[2], wz=spin)
+    offset["parameters"].update(
+        offset_x=.5, offset_y=.5, offset_z=penetration / 2)
     force["parameters"].update(fx=load[0], fy=load[1])
     parts, _ = physical_parts(diagram)
     return MultibodySystem(parts, gravity=gravity)
@@ -38,9 +41,11 @@ def test_four_contacts_support_diagonal_load_without_creep(reverse):
         model.step(.001, "rk4", {})
     y = model.sample()
     sign = -1 if reverse else 1
-    assert_allclose([y["ContactForce1_f" + a] for a in "xyz"], [-1.2*sign, 1.6*sign, 10*sign], atol=1e-8)
+    assert_allclose([y["ContactForce1_f" + a] for a in "xyz"],
+                    [-1.2 * sign, 1.6 * sign, 10 * sign], atol=1e-8)
     assert_allclose(y["ContactForce1_ft"], 2., atol=1e-8)
-    assert_allclose([y["Body1_" + k] for k in ("x", "y", "vx", "vy", "wx", "wy", "wz")], 0., atol=1e-9)
+    assert_allclose([y["Body1_" + k] for k in ("x", "y", "vx",
+                    "vy", "wx", "wy", "wz")], 0., atol=1e-9)
 
 
 @pytest.mark.parametrize("mu_static,normal", [(.5, 10.), (.8, 10.), (.5, 16.), (.2, 6.)])
@@ -49,11 +54,12 @@ def test_static_friction_limit_applies_to_resultant_not_each_axis(mu_static, nor
     # Even at 120% demand each component alone is below the friction limit.
     limit = mu_static * normal
     demand = ratio * limit
-    model = box_on_floor(load=(.6*demand, -.8*demand), gravity=normal, mu_static=mu_static)
+    model = box_on_floor(load=(.6 * demand, -.8 * demand),
+                         gravity=normal, mu_static=mu_static)
     y = model.sample()
     reaction = min(demand, limit)
     assert_allclose([y["ContactForce1_" + k] for k in ("fn", "ft", "fx", "fy")],
-                    [normal, reaction, -.6*reaction, .8*reaction], atol=1e-8)
+                    [normal, reaction, -.6 * reaction, .8 * reaction], atol=1e-8)
     model.step(.001, "euler", {})
     y = model.sample()
     if ratio > 1.:
@@ -82,7 +88,8 @@ def test_disabled_mode_keeps_regularized_friction(options, speed):
     assert not system.static_friction
     y = system.sample()
     factor = -.3 * 10 / hypot(vx, vy, .01)
-    assert_allclose([y["ContactForce1_f" + c] for c in "xyt"], [factor*vx, factor*vy, -factor*speed])
+    assert_allclose([y["ContactForce1_f" + c] for c in "xyt"],
+                    [factor * vx, factor * vy, -factor * speed])
 
 
 @pytest.mark.parametrize("speed", [0., .0005, .001, .01, .1, 1.])
@@ -99,9 +106,11 @@ def test_zero_static_coefficient_keeps_independent_sliding_terms(speed, stribeck
     assert not system.static_friction
     y = system.sample()
     ratio = speed / .1
-    dry = 10 * (stribeck * ratio * exp((1 - ratio**2)/2) + .3 * tanh(10*ratio))
+    dry = 10 * (stribeck * ratio *
+                exp((1 - ratio**2) / 2) + .3 * tanh(10 * ratio))
     total = dry + 4 * viscous * speed
-    assert_allclose([y["ContactForce1_fx"], y["ContactForce1_ft"]], [-total, total])
+    assert_allclose(
+        [y["ContactForce1_fx"], y["ContactForce1_ft"]], [-total, total])
     system.step(.0001, "euler", {})
     if speed == 0.:
         assert system.sample()["Body1_vx"] > 0
@@ -109,19 +118,22 @@ def test_zero_static_coefficient_keeps_independent_sliding_terms(speed, stribeck
 
 def test_static_limit_is_independent_of_sliding_peak():
     options = dict(mu_static=.6, mu_stribeck=.1)
-    assert_allclose(box_on_floor(load=(9., 0.), **options).sample()["ContactForce1_ft"], 6.)
+    assert_allclose(box_on_floor(load=(9., 0.), **
+                    options).sample()["ContactForce1_ft"], 6.)
     y = box_on_floor(velocity=(.1, 0., 0.), **options).sample()
-    assert_allclose(y["ContactForce1_ft"], 10 * (.1 + .3*tanh(10)))
+    assert_allclose(y["ContactForce1_ft"], 10 * (.1 + .3 * tanh(10)))
 
 
 @pytest.mark.parametrize("speed", [.001, .1, 1.])
 def test_sliding_combines_stribeck_coulomb_and_viscous_friction(speed):
     # At 1 mm/s each component is below the threshold, but their norm exceeds it.
-    y = box_on_floor(velocity=(.6*speed, -.8*speed, 0.), v_static=.0009, viscous=.2).sample()
+    y = box_on_floor(velocity=(.6 * speed, -.8 * speed, 0.),
+                     v_static=.0009, viscous=.2).sample()
     ratio = speed / .1  # v_brk = 10 v_small
-    dry = 10 * (.2 * ratio * exp((1 - ratio**2)/2) + .3 * tanh(10*ratio))
+    dry = 10 * (.2 * ratio * exp((1 - ratio**2) / 2) + .3 * tanh(10 * ratio))
     total = dry + 4 * .2 * speed  # Viscosity acts at each of the four corners.
-    assert_allclose([y["ContactForce1_f" + c] for c in "xyt"], [-.6*total, .8*total, total])
+    assert_allclose([y["ContactForce1_f" + c]
+                    for c in "xyt"], [-.6 * total, .8 * total, total])
 
 
 def test_box_slides_under_overload_then_stops_and_holds():

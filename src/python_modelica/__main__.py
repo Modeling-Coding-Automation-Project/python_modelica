@@ -9,10 +9,13 @@ from .projects import RevisionConflict, create_project_from_json, export_control
 def main():
     parser = argparse.ArgumentParser()
     commands = parser.add_subparsers(dest="command", required=True)
-    export = commands.add_parser("export-controller", help=tr("server.exportController"))
+    export = commands.add_parser(
+        "export-controller", help=tr("server.exportController"))
     export.add_argument("project", help=tr("server.controllerSource"))
-    export.add_argument("json_file", nargs="?", help=tr("server.controllerTarget"))
-    create = commands.add_parser("create-project", help=tr("server.createFromJson"))
+    export.add_argument("json_file", nargs="?",
+                        help=tr("server.controllerTarget"))
+    create = commands.add_parser(
+        "create-project", help=tr("server.createFromJson"))
     create.add_argument("json_file")
     create.add_argument("project")
     args = parser.parse_args()

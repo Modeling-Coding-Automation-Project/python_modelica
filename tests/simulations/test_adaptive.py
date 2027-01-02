@@ -28,7 +28,8 @@ def test_adaptive_options_require_positive_finite_numbers(key, value):
 def test_adaptive_rc_with_partial_interval_in_direct_and_generated_solvers(tmp_path, method):
     diagram = series("R1", "C1")
     options = dict(max_step=.003, rtol=2e-9, atol=3e-12)
-    diagram["settings"].update(time_step=.02, end_time=.055, solver=method.lower(), **options)
+    diagram["settings"].update(
+        time_step=.02, end_time=.055, solver=method.lower(), **options)
     model = load_model(tmp_path, diagram)
     settings = SimulationSettings.from_json(tmp_path / "project/diagram.json")
     with patch("scipy.integrate.solve_ivp", wraps=solve_ivp) as integrate:
@@ -42,7 +43,8 @@ def test_adaptive_rc_with_partial_interval_in_direct_and_generated_solvers(tmp_p
         assert_allclose(result.time, [0, .02, .04, .055])
         expected = 12 * (1 - np.exp(-result.time / .01))
         assert_allclose(result.variables["C1_v"], expected, rtol=1e-8)
-        assert_allclose(result.variables["R1_i"], (12 - expected) / 100, atol=1e-9)
+        assert_allclose(result.variables["R1_i"],
+                        (12 - expected) / 100, atol=1e-9)
 
 
 @pytest.mark.parametrize("method", ["rk45", "radau"])
@@ -69,9 +71,12 @@ def test_body_falls_on_same_output_grid_as_circuit(tmp_path, method):
     settings = SimulationSettings(**diagram["settings"])
     for result in solve(model, settings), run(tmp_path / "project"):
         assert_allclose(result.time, [0, .01, .02, .025])
-        assert_allclose(result.variables["Body1_z"], -.5 * settings.gravity * result.time**2)
-        assert_allclose(result.variables["Body1_vz"], -settings.gravity * result.time)
-        assert_allclose(result.variables["C1_v"], 12 * (1 - np.exp(-result.time / .01)), rtol=1e-6)
+        assert_allclose(
+            result.variables["Body1_z"], -.5 * settings.gravity * result.time**2)
+        assert_allclose(
+            result.variables["Body1_vz"], -settings.gravity * result.time)
+        assert_allclose(
+            result.variables["C1_v"], 12 * (1 - np.exp(-result.time / .01)), rtol=1e-6)
 
 
 def test_adaptive_failure_does_not_publish_incomplete_archive(tmp_path):

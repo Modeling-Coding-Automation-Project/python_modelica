@@ -17,12 +17,13 @@ def test_cutoff_includes_final_tick_between_log_times(tmp_path, interval):
     data["blocks"][0]["parameters"].update(capacity=.01, socMin=.11)
     data["blocks"][0]["initial"] = {"soc": .2}
     data["blocks"][-1]["parameters"]["I"] = 3.6
-    data["settings"].update(solver="rk45", time_step=.25, end_time=2, output_interval=interval)
+    data["settings"].update(solver="rk45", time_step=.25,
+                            end_time=2, output_interval=interval)
     model = load_model(tmp_path, data)
     for result in (solve(model, SimulationSettings(**data["settings"])), run(tmp_path / "project")):
         t, y = result.time, result.variables
         assert_allclose(t, np.r_[np.arange(0, 1, interval), 1])
-        assert_allclose(y["Cell1_soc"], .2 - .1*t)
+        assert_allclose(y["Cell1_soc"], .2 - .1 * t)
         assert_allclose(y["Cell1_Q_flow"], 0)
         assert np.all(np.diff(y["Cell1_T"]) > 0)
         assert y["Cell1_vRC"][-1] < 0
@@ -36,7 +37,8 @@ def test_low_charge_does_not_stop_charging(tmp_path):
     load_model(tmp_path, data)
     result = run(tmp_path / "project")
     assert result.time[-1] == 1
-    assert_allclose(result.variables["Cell1_soc"], 3.6 * result.time / (3600 * 31))
+    assert_allclose(result.variables["Cell1_soc"],
+                    3.6 * result.time / (3600 * 31))
 
 
 def test_parallel_cells_share_load_by_internal_resistance(tmp_path):
@@ -52,8 +54,9 @@ def test_parallel_cells_share_load_by_internal_resistance(tmp_path):
         assert_allclose(y["Cell1_i"] + y["Cell2_i"] + y["R1_i"], 0, atol=1e-10)
         assert y["Cell1_i"][0] < 0 < y["Cell2_i"][0]
         for name in ("Cell1", "Cell2"):
-            em, r0, *_ = properties(y[name+"_soc"], y[name+"_T"])
-            assert_allclose(y["R1_v"], em + r0*y[name+"_i"] + y[name+"_vRC"])
+            em, r0, *_ = properties(y[name + "_soc"], y[name + "_T"])
+            assert_allclose(y["R1_v"], em + r0 *
+                            y[name + "_i"] + y[name + "_vRC"])
 
 
 def test_temperature_source_removes_cell_losses(tmp_path):
@@ -67,7 +70,7 @@ def test_temperature_source_removes_cell_losses(tmp_path):
     y = run(tmp_path / "project").variables
     assert_allclose(y["Cell1_T"], 293.15)
     _, r0, r1, _ = properties(y["Cell1_soc"], y["Cell1_T"])
-    losses = r0*y["Cell1_i"]**2 + y["Cell1_vRC"]**2/r1
+    losses = r0 * y["Cell1_i"]**2 + y["Cell1_vRC"]**2 / r1
     assert_allclose(y["Cell1_Q_flow"], -losses)
     assert_allclose(y["Tsrc1_Q_flow"], losses)
 
@@ -84,8 +87,8 @@ def test_each_cell_uses_its_own_tables_in_direct_and_generated_equations(tmp_pat
         block["initial"] = {"soc": .25, "T": 290}
         block["parameters"].update(
             socTable=[0, .5, 1], temperatureTable=[280, 320],
-            EmTable=[[3+i, 3.2+i, 4+i], [3.4+i, 3.6+i, 4.4+i]],
-            R0Table=[[.1+i]*3]*2, R1Table=[[.2+i]*3]*2, tauTable=[[2+i]*3]*2,
+            EmTable=[[3 + i, 3.2 + i, 4 + i], [3.4 + i, 3.6 + i, 4.4 + i]],
+            R0Table=[[.1 + i] * 3] * 2, R1Table=[[.2 + i] * 3] * 2, tauTable=[[2 + i] * 3] * 2,
         )
     model = load_model(tmp_path, data)
     direct = solve(model, SimulationSettings(**data["settings"]))
@@ -93,11 +96,11 @@ def test_each_cell_uses_its_own_tables_in_direct_and_generated_equations(tmp_pat
     for i, name in enumerate(("Cell2", "Cell1")):
         for result in direct, generated:
             y = result.variables
-            rc = -(.2+i) * (1 - np.exp(-result.time / (2+i)))
-            assert_allclose(y[name+"_vRC"], rc, atol=1e-11)
-            em = 3 + i + .4*y[name+"_soc"] + .01*(y[name+"_T"] - 280)
-            assert_allclose(y[name+"_v"], em - (.1+i) + rc, atol=1e-11)
-            assert_allclose(y[name+"_T"], direct.variables[name+"_T"])
+            rc = -(.2 + i) * (1 - np.exp(-result.time / (2 + i)))
+            assert_allclose(y[name + "_vRC"], rc, atol=1e-11)
+            em = 3 + i + .4 * y[name + "_soc"] + .01 * (y[name + "_T"] - 280)
+            assert_allclose(y[name + "_v"], em - (.1 + i) + rc, atol=1e-11)
+            assert_allclose(y[name + "_T"], direct.variables[name + "_T"])
     assert generated.variables["Cell1_T"][-1] > generated.variables["Cell2_T"][-1]
 
 

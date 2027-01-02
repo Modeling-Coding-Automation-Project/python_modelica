@@ -85,9 +85,11 @@ def test_lu_pivoting_and_singular_matrix(matrices, name):
 def test_lu_multiple_right_hand_sides(matrices):
     a = np.array([[0., 2., 3.], [4., 0., 0.], [1., 0., 2.]])
     b = np.arange(6.).reshape(2, 3).T
-    np.testing.assert_allclose(matrices.solve_matrix(a, b), np.linalg.solve(a, b), atol=1e-14)
+    np.testing.assert_allclose(matrices.solve_matrix(
+        a, b), np.linalg.solve(a, b), atol=1e-14)
     diagonal = np.diag([1e-16, -2., 3.])
-    np.testing.assert_allclose(matrices.solve_diag(diagonal, a), np.linalg.solve(diagonal, a))
+    np.testing.assert_allclose(matrices.solve_diag(
+        diagonal, a), np.linalg.solve(diagonal, a))
 
 
 @pytest.mark.parametrize("suffix", ["", "_sparse"])
@@ -143,7 +145,8 @@ def test_fixed_step_lu_partition_uses_both_triangles_and_structural_zeros():
     assert [len(block) for block in _lu_blocks(mask)] == [24, 24, 24]
     for i, j in [(0, 71), (71, 0)]:
         linked = mask.copy()
-        linked[i, j] = True  # A possible link, even if its initial value is zero.
+        # A possible link, even if its initial value is zero.
+        linked[i, j] = True
         full, = _lu_blocks(linked)
         np.testing.assert_array_equal(full, linked)
 
@@ -169,7 +172,8 @@ def test_fixed_step_pruning_and_independent_solve_cache(tmp_path):
         # narrow bands and switch to Loop for more densely coupled systems.
         wide = np.tril(np.ones((65, 65), dtype=bool))
         dense_name = source.matrix(wide)
-        band_name = source.matrix(np.eye(65, dtype=bool) | np.eye(65, k=1, dtype=bool))
+        band_name = source.matrix(
+            np.eye(65, dtype=bool) | np.eye(65, k=1, dtype=bool))
         if not adaptive:
             source.functions.append(
                 f"static_assert(sizeof(std::size_t) < 8 || pm::detail::lu_mode<{name}::type>() "
@@ -191,15 +195,18 @@ def test_fixed_step_pruning_and_independent_solve_cache(tmp_path):
     a[[-1, -2]] = a[[-2, -1]]
     rhs = rng.normal(size=n)
     for b in (rhs, rhs[::-1], rng.normal(size=(n, 9)), rng.normal(size=(3, n)).T):
-        np.testing.assert_allclose(cached(a, b), np.linalg.solve(a, b), rtol=1e-12, atol=1e-14)
+        np.testing.assert_allclose(
+            cached(a, b), np.linalg.solve(a, b), rtol=1e-12, atol=1e-14)
     # A changed later block must invalidate the entire cached factorization.
     a[25, 25] += 1.
-    np.testing.assert_allclose(cached(a, rhs), np.linalg.solve(a, rhs), atol=1e-14)
+    np.testing.assert_allclose(
+        cached(a, rhs), np.linalg.solve(a, rhs), atol=1e-14)
     singular = a.copy()
     singular[-1] = 0.
     for _ in range(2):
         with pytest.raises(np.linalg.LinAlgError, match="Singular matrix"):
             cached(singular, rhs)
-    np.testing.assert_allclose(cached(a, rhs), np.linalg.solve(a, rhs), atol=1e-14)
+    np.testing.assert_allclose(
+        cached(a, rhs), np.linalg.solve(a, rhs), atol=1e-14)
     with pytest.raises(ValueError, match="shape"):
         cached(a, rhs[:-1])

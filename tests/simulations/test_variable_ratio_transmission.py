@@ -70,7 +70,8 @@ def test_bidirectional_power_transfer_and_viscous_drag(tmp_path, preload, drive_
 
 def test_ratio_command_disengages_then_reverses_without_a_twist_jump(tmp_path):
     data = prescribed(1, .5, ratio=2)
-    data["blocks"][0].update(initial={"tau": 3}, controller={"write": ["ratio", "kp", "kv"]})
+    data["blocks"][0].update(initial={"tau": 3}, controller={
+                             "write": ["ratio", "kp", "kv"]})
     data["controller_code"] = """
 Transmission1_ratio = 2 if time < .005 else 0 if time < .015 else -1
 Transmission1_kp = 100 if time < .005 else 200 if time < .015 else 50
@@ -79,11 +80,14 @@ Transmission1_kv = 10 if time < .015 else 4
     load_model(tmp_path, data)
     result = run(tmp_path / "project")
     t, x = result.time, result.variables
-    twist = -.03 * np.exp(-20 * np.clip(t - .005, 0, .01)) - 1.5 * np.maximum(t - .015, 0)
+    twist = -.03 * np.exp(-20 * np.clip(t - .005, 0, .01)
+                          ) - 1.5 * np.maximum(t - .015, 0)
     reverse_torque = -50 * twist + 4 * 1.5
     assert_allclose(x["Transmission1_twist"], twist)
-    assert_allclose(x["Transmission1_tau"], np.where(t < .005, 3, np.where(t < .015, 0, reverse_torque)))
-    assert_allclose(x["Transmission1_tauF"], np.where(t < .005, -6, np.where(t < .015, 0, reverse_torque)))
+    assert_allclose(x["Transmission1_tau"], np.where(
+        t < .005, 3, np.where(t < .015, 0, reverse_torque)))
+    assert_allclose(x["Transmission1_tauF"], np.where(
+        t < .005, -6, np.where(t < .015, 0, reverse_torque)))
 
 
 def test_lossless_transmission_drives_massless_damper(tmp_path):
@@ -118,7 +122,7 @@ def test_two_inertias_approach_synchronism_and_conserve_energy_including_losses(
         ("Transmission1.p", "J1.p"), ("Transmission1.n", "J2.p"),
     ])
     data["blocks"][0]["parameters"].update(ratio=2, kp=100, kv=10, losses=1, efficiency=.9,
-                                            powerThreshold=10)
+                                           powerThreshold=10)
     data["blocks"][1]["initial"] = {"w": 10}
     data["settings"].update(end_time=.8, time_step=.0001)
     t, x = simulate(tmp_path, data)

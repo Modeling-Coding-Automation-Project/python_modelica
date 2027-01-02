@@ -17,7 +17,8 @@ from tests.support.models import generate, load_model, solve
 def simulate(path, data):
     """Compare all outputs of the standalone equations and generated simulator."""
     model = load_model(path, data)
-    generate(model)  # Includes checks on reconstruction of eliminated variables.
+    # Includes checks on reconstruction of eliminated variables.
+    generate(model)
     direct = solve(model, SimulationSettings(**data["settings"]))
     numeric = runner.run(path / "project")
     assert_allclose(numeric.time, direct.time)
@@ -39,7 +40,8 @@ def test_dc_motor_unit_step_with_free_shaft(tmp_path):
     assert_allclose(x["Motor1_i"], current, atol=3e-9)
     assert_allclose(x["V1_i"], -x["Motor1_i"], atol=1e-12)
     assert_allclose(x["Motor1_w"], speed, atol=1e-10)
-    assert_allclose(x["Motor1_phi"], t - 10 * speed - 0.2 * current, atol=1e-10)
+    assert_allclose(x["Motor1_phi"], t - 10 *
+                    speed - 0.2 * current, atol=1e-10)
     assert_allclose(x["Motor1_tau"], 0)
     assert_allclose(x["RRef1_tau"], -current, atol=3e-9)
 
@@ -51,7 +53,8 @@ def test_dc_motor_counter_rotation_and_relative_back_emf(tmp_path):
         ("Motor1.p", "GND1.p"), ("Motor1.n", "GND1.p"),
         ("Motor1.support", "J1.p"), ("Motor1.flange", "J2.p"),
     ])
-    data["blocks"][0].update(parameters=dict(R=0, L=1, k=1, J=1), initial=dict(i=1))
+    data["blocks"][0].update(parameters=dict(
+        R=0, L=1, k=1, J=1), initial=dict(i=1))
     data["blocks"][1]["parameters"]["J"] = 2
     t, x = simulate(tmp_path, data)
     assert_allclose(x["Motor1_i"], np.cos(t), atol=1e-10)
@@ -69,10 +72,12 @@ def test_dc_motor_massless_damped_mount(tmp_path):
         ("Motor1.p", "GND1.p"), ("Motor1.n", "GND1.p"),
         ("Motor1.support", "RDamp1.p"), ("RDamp1.n", "RRef1.p"),
     ])
-    data["blocks"][0].update(parameters=dict(R=0, L=1, k=1, J=1), initial=dict(i=1))
+    data["blocks"][0].update(parameters=dict(
+        R=0, L=1, k=1, J=1), initial=dict(i=1))
     t, x = simulate(tmp_path, data)
     frequency = np.sqrt(3) / 2
-    assert_allclose(x["Motor1_w"], np.exp(-t / 2) * np.sin(frequency * t) / frequency, atol=1e-10)
+    assert_allclose(x["Motor1_w"], np.exp(-t / 2) *
+                    np.sin(frequency * t) / frequency, atol=1e-10)
     assert_allclose(x["RDamp1_w"], -x["Motor1_i"])
     assert_allclose(x["Motor1_tau"], 0)
 
@@ -92,8 +97,10 @@ def test_dc_motor_and_interface_share_one_reference(tmp_path):
             connections.append(("Motor1.support", "RRef1.p"))
         data = circuit(*blocks, wires=connections)
         data["settings"].update(time_step=0.01, end_time=0.2, gravity=0)
-        data["blocks"][1].update(parameters=dict(R=0, L=1, k=1, J=1), initial=dict(i=1))
-        data["blocks"][2]["parameters"].update(r_CM_x=0, r_CM_y=0, r_CM_z=0, I_11=1, I_22=1, I_33=1)
+        data["blocks"][1].update(parameters=dict(
+            R=0, L=1, k=1, J=1), initial=dict(i=1))
+        data["blocks"][2]["parameters"].update(
+            r_CM_x=0, r_CM_y=0, r_CM_z=0, I_11=1, I_22=1, I_33=1)
         (tmp_path / mode).mkdir()
         t, x = simulate(tmp_path / mode, data)
         if mode == "implicit":
@@ -102,7 +109,8 @@ def test_dc_motor_and_interface_share_one_reference(tmp_path):
             for name, values in implicit.items():
                 assert_allclose(values, x[name], atol=1e-10, err_msg=name)
     assert_allclose(x["Motor1_i"], np.cos(t / np.sqrt(2)), atol=1e-10)
-    assert_allclose(x["Body1_wz"], np.sin(t / np.sqrt(2)) / np.sqrt(2), atol=1e-10)
+    assert_allclose(x["Body1_wz"], np.sin(
+        t / np.sqrt(2)) / np.sqrt(2), atol=1e-10)
     assert_allclose(x["RRef1_tau"], -0.5 * x["Motor1_i"])
 
 
@@ -111,7 +119,8 @@ def test_dc_motor_exchanges_energy_with_external_inertia(tmp_path):
     data = circuit("Motor1", "J1", "GND1", wires=[
         ("Motor1.p", "GND1.p"), ("Motor1.n", "GND1.p"), ("Motor1.flange", "J1.p"),
     ])
-    data["blocks"][0].update(parameters=dict(R=0, L=0.25, k=2, J=3), initial=dict(i=4))
+    data["blocks"][0].update(parameters=dict(
+        R=0, L=0.25, k=2, J=3), initial=dict(i=4))
     t, x = simulate(tmp_path, data)
     assert_allclose(x["Motor1_i"], 4 * np.cos(2 * t), atol=1e-10)
     assert_allclose(x["Motor1_w"], np.sin(2 * t), atol=1e-10)
@@ -127,11 +136,13 @@ def test_dc_motor_exchanges_energy_with_external_inertia(tmp_path):
 ])
 def test_acceleration_and_terminal_loads(tmp_path, source, body, end, base, q, v, f):
     data = circuit(source, body, end, base, wires=[
-        (source + ".p", body + ".p"), (end + ".p", body + ".n"), (source + ".n", base + ".p"),
+        (source + ".p", body + ".p"), (end + ".p",
+                                       body + ".n"), (source + ".n", base + ".p"),
     ])
     drive, mass = data["blocks"][:2]
     drive["parameters"] = {"F" if f == "f" else "tau0": 6}
-    mass.update(parameters={"m" if q == "s" else "J": 3}, initial={q: 1, v: -1})
+    mass.update(parameters={"m" if q == "s" else "J": 3},
+                initial={q: 1, v: -1})
     t, x = simulate(tmp_path, data)
     for name in (source, body, end):
         assert_allclose(x[f"{name}_{q}"], 1 - t + t**2)
@@ -164,7 +175,8 @@ def test_critically_damped_motion(tmp_path, body, spring, damper, inerter, base,
     assert_allclose(x[f"{spring}_{f}"], 8 * expected)
     assert_allclose(x[f"{damper}_{f}"], 8 * speed, atol=1e-10)
     assert_allclose(x[f"{inerter}_{f}"], x[f"{body}_{f}"], atol=1e-10)
-    assert_allclose(sum(x[f"{part}_{f}"] for part in (body, *parts)), 0, atol=1e-10)
+    assert_allclose(sum(x[f"{part}_{f}"]
+                    for part in (body, *parts)), 0, atol=1e-10)
 
 
 @pytest.mark.parametrize("source,friction,stop,base,q,v,f", [
@@ -175,11 +187,13 @@ def test_critically_damped_motion(tmp_path, body, spring, damper, inerter, base,
 def test_prescribed_speed_friction_and_contact(tmp_path, source, friction, stop, base, q, v, f, direction):
     data = circuit(source, friction, stop, base, wires=[
         (source + ".n", base + ".p"), (source + ".p", friction + ".p"),
-        (source + ".p", stop + ".p"), (stop + ".n", base + ".p"), (friction + ".n", base + ".p"),
+        (source + ".p", stop + ".p"), (stop + ".n",
+                                       base + ".p"), (friction + ".n", base + ".p"),
     ])
     data["blocks"][0]["parameters"][v + "0"] = 2 * direction
     data["blocks"][1]["parameters"][v + "Small"] = 1
-    data["blocks"][2]["parameters"].update(lower=-0.505, upper=0.505, k=100, d=3)
+    data["blocks"][2]["parameters"].update(
+        lower=-0.505, upper=0.505, k=100, d=3)
     data["settings"].update(time_step=0.01, solver="euler")
     t, x = simulate(tmp_path, data)
     distance = 2 * t
@@ -187,17 +201,20 @@ def test_prescribed_speed_friction_and_contact(tmp_path, source, friction, stop,
     assert_allclose(x[f"{friction}_{f}"], np.tanh(direction * 2))
     contact = np.where(distance > 0.505, 100 * (distance - 0.505) + 6, 0)
     assert_allclose(x[f"{stop}_{f}"], direction * contact)
-    assert_allclose(x[f"{source}_{f}"] + x[f"{friction}_{f}"] + x[f"{stop}_{f}"], 0, atol=1e-10)
+    assert_allclose(x[f"{source}_{f}"] +
+                    x[f"{friction}_{f}"] + x[f"{stop}_{f}"], 0, atol=1e-10)
 
 
 def test_hard_stop_returns_body_and_does_not_pull_on_release(tmp_path):
-    data = circuit("M1", "Stop1", "Ref1", wires=[("M1.p", "Stop1.p"), ("Stop1.n", "Ref1.p")])
+    data = circuit("M1", "Stop1", "Ref1", wires=[
+                   ("M1.p", "Stop1.p"), ("Stop1.n", "Ref1.p")])
     data["blocks"][0]["initial"] = dict(s=0.95, v=1)
     data["settings"]["end_time"] = 0.25
     _, x = simulate(tmp_path, data)
     s, v = x["M1_s"], x["M1_v"]
     assert 1 < s.max() < 1.04 and -1 < v[-1] < 0
-    assert_allclose(x["Stop1_f"], np.where(s >= 1, 1000 * (s - 1) + 10 * np.maximum(v, 0), 0))
+    assert_allclose(x["Stop1_f"], np.where(
+        s >= 1, 1000 * (s - 1) + 10 * np.maximum(v, 0), 0))
     assert_allclose(x["M1_f"], -x["Stop1_f"])
 
 
@@ -232,7 +249,8 @@ def test_scoped_motion_and_controller_with_electrical_and_thermal_signals(tmp_pa
         ("F1.p", "drive.input"), ("F1.n", "Ref1.p"),
         ("V1.p", "R1.p"), ("V1.n", "R1.n"), ("R1.n", "GND1.p"),
     ])
-    data["settings"].update(time_step=0.01, end_time=0.1, controller_time_step=0.02)
+    data["settings"].update(time_step=0.01, end_time=0.1,
+                            controller_time_step=0.02)
     data["blocks"][0]["controller"] = {"write": ["F"]}
     data["blocks"][3]["controller"] = {"read": ["v"]}
     child = circuit("M1", wires=[("M1.p", "input.p")])
@@ -256,7 +274,8 @@ def test_scoped_motion_and_controller_with_electrical_and_thermal_signals(tmp_pa
 
 
 def test_missing_mechanical_reference_is_diagnosed(tmp_path):
-    data = circuit("Torque1", "RDamp1", wires=[("Torque1.p", "RDamp1.p"), ("Torque1.n", "RDamp1.n")])
+    data = circuit("Torque1", "RDamp1", wires=[
+                   ("Torque1.p", "RDamp1.p"), ("Torque1.n", "RDamp1.n")])
     model = load_model(tmp_path, data)
     with pytest.raises(NonExplicitSystemError, match="機械系の基準"):
         solve(model, SimulationSettings())

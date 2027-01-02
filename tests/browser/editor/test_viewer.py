@@ -37,12 +37,15 @@ def test_viewer_opens_in_new_tab_with_current_project(page, server):
     expect(tab.locator("#no-plot")).to_contain_text("結果がありません")
     page.fill("[data-setting=end_time]", "0.0001")
     page.keyboard.press("Control+Enter")
-    expect(page.locator("footer #status")).to_contain_text("実行完了", timeout=15000)
+    expect(page.locator("footer #status")).to_contain_text(
+        "実行完了", timeout=15000)
     expect(tab.locator("#samples")).to_have_text("3 点", timeout=8000)
-    expect(tab.locator("#tabs button[aria-pressed=true]")).to_have_text("入出力電圧とデューティ比")
+    expect(tab.locator(
+        "#tabs button[aria-pressed=true]")).to_have_text("入出力電圧とデューティ比")
     expect(tab.locator("#list input:checked")).to_have_count(3)
     expect(tab.locator("#no-plot")).to_be_hidden()
-    expect(tab.locator(".legend button")).to_have_text(["V1.v", "R1.v", "Pulse1.duty"])
+    expect(tab.locator(".legend button")).to_have_text(
+        ["V1.v", "R1.v", "Pulse1.duty"])
     tab.click("#clear")
     expect(tab.locator("#no-plot")).to_be_visible()
     tab.locator('#list input[value="C1_v"]').check()
@@ -100,9 +103,11 @@ def test_run_notifies_viewer_and_updates_waveform_without_polling(page, server):
         expect(voltage_box).to_be_checked()
         expect(tab.locator("#list input:checked")).to_have_count(1)
     # Reruns preserve live edits without committing them to either project.
-    assert "waveforms" not in json.loads((server[0] / "event-first/diagram.json").read_bytes())
+    assert "waveforms" not in json.loads(
+        (server[0] / "event-first/diagram.json").read_bytes())
     copy = json.loads((server[0] / "自動更新 A/diagram.json").read_bytes())
-    assert [s["key"] for s in copy["waveforms"]["sheets"][0]["selected"]] == ["R1_i"]
+    assert [s["key"] for s in copy["waveforms"]
+            ["sheets"][0]["selected"]] == ["R1_i"]
     tab.close()
 
 
@@ -135,7 +140,8 @@ def test_refresh_follows_editor_project_and_clears_old_plots(page, server):
     expect(tab.locator("#samples")).to_have_text("3 点")
     assert parse_qs(urlsplit(tab.url).query) == {"path": ["再読込 A"]}
     tab.locator('#list input[value="C1_v"]').check()
-    voltage = tab.locator("#graphs .js-plotly-plot").evaluate("plot => Array.from(plot.data[0].y)")
+    voltage = tab.locator(
+        "#graphs .js-plotly-plot").evaluate("plot => Array.from(plot.data[0].y)")
     with np.load(root / "再読込 A/result.npz", allow_pickle=False) as result:
         np.testing.assert_allclose(voltage, result["C1_v"])
 

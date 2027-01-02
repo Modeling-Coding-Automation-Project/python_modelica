@@ -14,7 +14,8 @@ def test_controller_can_measure_thermal_liquid_ports_and_set_parameters():
         kind = block["type"]
         entry = COMPONENTS[kind]
         pins = ("A",) if kind == "TLReservoir" else ("A", "B")
-        signals = {key + pin: unit for pin in pins for key, unit in units.items()}
+        signals = {key + pin: unit for pin in pins for key,
+                   unit in units.items()}
         if kind == "TLChamber":
             signals["Q_flow"] = "W"
         if kind == "TLMechanicalValve":
@@ -29,7 +30,8 @@ def test_controller_can_measure_thermal_liquid_ports_and_set_parameters():
 
 def test_thermal_liquid_valve_and_motor_use_distinct_mechanical_domains():
     diagram = circuit("TLThrottle1", "TLMotor1", "Ref1", "RRef1", wires=[
-        ("TLThrottle1.B", "TLMotor1.A"), ("TLThrottle1.n", "Ref1.p"), ("TLMotor1.n", "RRef1.p"),
+        ("TLThrottle1.B", "TLMotor1.A"), ("TLThrottle1.n",
+                                          "Ref1.p"), ("TLMotor1.n", "RRef1.p"),
     ])
     assert validate_diagram(diagram) is diagram
     diagram["connections"][0]["from"]["pin"] = "p"

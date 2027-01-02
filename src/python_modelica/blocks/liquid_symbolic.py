@@ -30,7 +30,7 @@ def isolate_liquid(rows, symbols):
             if op.func.__name__ == "_LiquidFlow" and op.has(*symbols)}
     # Stamp the laminar conductance directly into the matrix. Solving for
     # pressure symbolically here would divide by a possibly zero opening.
-    linear = {op: op.args[0]*op.args[3] for op in laws if op.args[2] == 6}
+    linear = {op: op.args[0] * op.args[3] for op in laws if op.args[2] == 6}
     curves = sorted(laws - linear.keys(), key=sp.default_sort_key)
     if len(rows) != len(symbols):
         raise ValueError(tr("server.liquidBalance"))
@@ -38,7 +38,7 @@ def isolate_liquid(rows, symbols):
     try:
         substitutions = linear | replaced
         matrix, load = sp.linear_eq_to_matrix([r.xreplace(substitutions) for r in rows],
-                                             [*symbols, *replaced.values()])
+                                              [*symbols, *replaced.values()])
         data = list(matrix.row_join(load))
         for op in curves:
             # Only the drop and pilot pressure may depend on the unknowns.

@@ -63,8 +63,10 @@ class SimulationResult:
                 np.savez_compressed(archive, time=self.time, **self.variables)
             else:
                 # Only controller channels are time series in a phasor archive.
-                sampled = {k: self.variables[k] for k in self.variables if k not in self.phasors}
-                np.savez_compressed(archive, time=self.time, frequency=self.frequency, **self.phasors, **sampled)
+                sampled = {k: self.variables[k]
+                           for k in self.variables if k not in self.phasors}
+                np.savez_compressed(
+                    archive, time=self.time, frequency=self.frequency, **self.phasors, **sampled)
             archive.chmod(0o600)
             # A rerun in the same clock tick must catch up with a model save
             # whose timestamp was advanced to invalidate the previous run.
@@ -82,7 +84,8 @@ def _simulator_path(folder: Path) -> Path:
     current = path.is_file()
     if current and (folder / "diagram.json").is_file():
         with path.open(encoding="utf-8") as source:
-            current = source.readline().strip() == f"# Model SHA-256: {project_signature(folder)}"
+            current = source.readline().strip(
+            ) == f"# Model SHA-256: {project_signature(folder)}"
     if not current:
         # Up-to-date generated models do not need to import SymPy.
         from .solver import generate_simulator
@@ -105,7 +108,8 @@ def compile_project(folder: Path) -> None:
             raise ValueError(tr("server.regularFile", name=path.name))
         # A project can change twice in one second without changing file size.
         try:
-            py_compile.compile(str(path), doraise=True, invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)
+            py_compile.compile(str(
+                path), doraise=True, invalidation_mode=py_compile.PycInvalidationMode.CHECKED_HASH)
         except py_compile.PyCompileError as error:
             raise ValueError(str(error)) from error
 
@@ -150,7 +154,8 @@ def record(simulator, progress: RunProgress | None = None) -> SimulationResult:
 def _sample(simulator, names, progress=None):
     # A controller can already have stopped the run during initialization.
     end_time = simulator.end_time if simulator.step_count else simulator.time
-    time = sample_times(simulator.time, end_time, simulator.time_step, simulator.output_interval)
+    time = sample_times(simulator.time, end_time,
+                        simulator.time_step, simulator.output_interval)
     controller = getattr(simulator, "_controller", None)
     frequency = getattr(simulator, "phasor_frequency", None)
     if frequency is not None:
@@ -167,7 +172,8 @@ def _sample(simulator, names, progress=None):
     logged = {name: np.empty_like(time) for name in held}
     every_step = simulator.output_interval in (None, simulator.time_step)
     variables = {name: np.empty_like(time) for name in names}
-    collect = simulator._prepare_outputs(variables, variables) if variables and getattr(simulator, "_cpp", None) else None
+    collect = simulator._prepare_outputs(
+        variables, variables) if variables and getattr(simulator, "_cpp", None) else None
     cursor = 0
     for index in range(simulator.step_count + 1):
         if index:
@@ -201,7 +207,8 @@ def _sample(simulator, names, progress=None):
             cursor += 1
         if progress is not None:
             if final and simulator._simulation_warning:
-                progress.report(index, simulator.step_count, warning=simulator._simulation_warning)
+                progress.report(index, simulator.step_count,
+                                warning=simulator._simulation_warning)
             else:
                 progress.report(index, simulator.step_count)
         if final:
@@ -224,7 +231,8 @@ def run(project: str | Path, *, progress: RunProgress | None = None,
     diagram = folder / "diagram.json"
     model_mtime_ns = diagram.stat().st_mtime_ns if diagram.is_file() else 0
     result = record(_load_simulator(folder), progress)
-    result.save_npz(output or folder / "result.npz", model_mtime_ns=model_mtime_ns)
+    result.save_npz(output or folder / "result.npz",
+                    model_mtime_ns=model_mtime_ns)
     return result
 
 
@@ -237,11 +245,14 @@ def main(project: str | Path, *, compile_only=False) -> None:
         if compile_only:
             compile_project(folder)
             return
-        result = run(folder, progress=RunProgress(Path(path)) if path else None, output=output)
+        result = run(folder, progress=RunProgress(
+            Path(path)) if path else None, output=output)
     except (ValueError, ArithmeticError, OSError) as error:
-        raise SystemExit(tr("server.compileFailed" if compile_only else "server.simulationFailed", error=error)) from error
+        raise SystemExit(
+            tr("server.compileFailed" if compile_only else "server.simulationFailed", error=error)) from error
     print(tr("server.simulationComplete", name=folder.name))
-    print(tr("server.simulationStats", end=format(result.time[-1], "g"), samples=len(result.time)))
+    print(tr("server.simulationStats", end=format(
+        result.time[-1], "g"), samples=len(result.time)))
     print(tr("server.resultLocation", path=folder / "result.npz"))
     if result.phasors is None:
         for name, values in result.variables.items():

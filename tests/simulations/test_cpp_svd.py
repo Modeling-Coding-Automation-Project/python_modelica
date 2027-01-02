@@ -9,7 +9,8 @@ from src.python_modelica.simulations import cpp, cpp_build, svd_structure
 from src.python_modelica.simulations.multibody import MultibodySystem
 
 pytest.importorskip("pybind11")
-pytestmark = pytest.mark.skipif(not shutil.which("cmake"), reason="CMake is optional")
+pytestmark = pytest.mark.skipif(
+    not shutil.which("cmake"), reason="CMake is optional")
 
 
 @pytest.fixture(scope="module")
@@ -22,9 +23,11 @@ def module(tmp_path_factory):
                      [0, 0, 1, 0, 1],
                      [0, 0, 0, 0, 0]], dtype=bool)
     for name, rank, jacobian in (("svd_j", 2, True), ("svd_g", 2, False)):
-        source.svd(name, mask.shape, svd_structure.blocks(mask), rank, jacobian=jacobian)
+        source.svd(name, mask.shape, svd_structure.blocks(
+            mask), rank, jacobian=jacobian)
     full = mask[:3]
-    source.svd("full", full.shape, svd_structure.blocks(full), 3, jacobian=True)
+    source.svd("full", full.shape, svd_structure.blocks(
+        full), 3, jacobian=True)
     return cpp_build.build_module(tmp_path_factory.mktemp("svd"), source.generate())
 
 
@@ -43,7 +46,8 @@ def test_global_threshold_and_trial_rank(module):
     # all blocks even when both happen to come from the same component.
     a[2, 4] = 2.
     trial = j(a)
-    np.testing.assert_allclose(trial.T @ trial, np.diag([1., 0., 1., 0.]), atol=1e-13)
+    np.testing.assert_allclose(
+        trial.T @ trial, np.diag([1., 0., 1., 0.]), atol=1e-13)
     assert j(a, assembled=True) is None
     assert j.fallbacks == 1
     a[:] = 0.

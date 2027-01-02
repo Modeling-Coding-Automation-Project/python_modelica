@@ -30,7 +30,8 @@ def driven(name="Gear1", *, back=False, **params):
 @pytest.mark.parametrize("name,params,forward,backward", [
     ("Gear1", {"efficiency": .9}, .9, .9),
     ("WormGear1", {"frictionModel": 1}, .74, .65),
-    ("WormGear1", {"leadAngle": math.pi/4, "pressureAngle": math.pi/3, "friction": .1}, 2/3, 2/3),
+    ("WormGear1", {"leadAngle": math.pi / 4,
+     "pressureAngle": math.pi / 3, "friction": .1}, 2 / 3, 2 / 3),
     ("Cycloidal1", {}, .9, .05),
     ("Harmonic1", {}, .95, .95),
 ])
@@ -45,11 +46,13 @@ def test_forward_and_back_drive(tmp_path, name, params, forward, backward, back)
 
 def test_controller_changes_efficiency_and_saturates_command(tmp_path):
     data = driven("VariableEffGear1", minEfficiency=.2)
-    data["blocks"][0]["controller"] = {"write": ["efficiency"], "read": ["wF", "tauB", "lossPower"]}
+    data["blocks"][0]["controller"] = {
+        "write": ["efficiency"], "read": ["wF", "tauB", "lossPower"]}
     data["controller_code"] = "VariableEffGear1_efficiency = 1.2 if time < .003 else .8 if time < .006 else 0"
     load_model(tmp_path, data)
     result = run(tmp_path / "project")
-    expected = np.where(result.time < .003, 1., np.where(result.time < .006, .8, .2))
+    expected = np.where(result.time < .003, 1.,
+                        np.where(result.time < .006, .8, .2))
     x = result.variables
     assert_allclose(x["VariableEffGear1_wF"], -5)
     assert_allclose(x["VariableEffGear1_tauB"], 2.5 / expected)
@@ -58,7 +61,8 @@ def test_controller_changes_efficiency_and_saturates_command(tmp_path):
 
 @pytest.mark.parametrize("name", ["Gear1", "Harmonic1"])
 def test_load_table_uses_input_torque_not_output_torque(tmp_path, name):
-    data = driven(name, losses=2, torqueTable=[0, 5, 10], efficiencyTable=[.4, .5, .6])
+    data = driven(name, losses=2, torqueTable=[
+                  0, 5, 10], efficiencyTable=[.4, .5, .6])
     # Choose the same reflected load on either reducer.
     if name == "Harmonic1":
         data["blocks"][2]["parameters"]["d"] = 625
@@ -99,7 +103,7 @@ def test_differential_clutch_synchronizes_without_reversing_slip(tmp_path, locke
     t, x = simulate(tmp_path, data)
     # 4 surfaces * 300 N * .13 m * .3 on each wheel. The two wheel
     # speeds sum to 5 rad/s, irrespective of the differential torque.
-    slip = np.zeros_like(t) if locked else np.minimum(0, -5 + 2*46.8*t)
+    slip = np.zeros_like(t) if locked else np.minimum(0, -5 + 2 * 46.8 * t)
     assert_allclose(x["LSD1_slip"], slip, atol=1e-11)
     assert_allclose(x["LSD1_wS1"], (5 + slip) / 2, atol=1e-11)
     assert_allclose(x["LSD1_wS2"], (5 - slip) / 2)
@@ -119,7 +123,8 @@ def test_differential_holds_against_unequal_load_below_breakaway(tmp_path):
 
 
 def test_clutch_table_varies_with_absolute_slip(tmp_path):
-    data = differential(frictionModel=1, speedTable=[0, 2.5, 5], frictionTable=[.3, .2, .1])
+    data = differential(frictionModel=1, speedTable=[
+                        0, 2.5, 5], frictionTable=[.3, .2, .1])
     _, x = simulate(tmp_path, data)
     torque = x["LSD1_clutchTorque"]
     expected = 4 * .13 * 300 * (.3 - .04 * abs(x["LSD1_slip"]))
@@ -129,14 +134,16 @@ def test_clutch_table_varies_with_absolute_slip(tmp_path):
 
 @pytest.mark.parametrize("losses,direction", [(0, 1), (1, -1), (2, 1)])
 def test_backlash_free_travel_then_tooth_contact(tmp_path, losses, direction):
-    data = circuit("Gear1", "J1", "J2", wires=[("Gear1.B", "J1.p"), ("Gear1.F", "J2.p")])
+    data = circuit("Gear1", "J1", "J2", wires=[
+                   ("Gear1.B", "J1.p"), ("Gear1.F", "J2.p")])
     data["blocks"][0]["parameters"].update(losses=losses, backlash=1, gap=.002)
     data["blocks"][1]["initial"] = {"w": direction}
     data["settings"].update(time_step=.0001, end_time=.025)
     t, x = simulate(tmp_path, data)
     # With r = .1 m the initial free travel takes 10 ms to the first flank.
     free = t < .01
-    assert_allclose(x["Gear1_backlashPosition"][free], direction * .1*t[free])
+    assert_allclose(x["Gear1_backlashPosition"]
+                    [free], direction * .1 * t[free])
     assert_allclose(x["Gear1_tauF"][free], 0)
     assert_allclose(x["Gear1_lossPower"][free], 0)
     assert np.all(x["Gear1_lossPower"] >= 0)
@@ -170,4 +177,5 @@ def test_dissipated_power_can_drive_a_thermal_mass(tmp_path):
     load_model(tmp_path, data)
     result = run(tmp_path / "project")
     assert_allclose(result.variables["Gear1_lossPower"], 6.25)
-    assert_allclose(result.variables["Mass1_T"], 293.15 + 6.25 * result.time / 50)
+    assert_allclose(result.variables["Mass1_T"],
+                    293.15 + 6.25 * result.time / 50)

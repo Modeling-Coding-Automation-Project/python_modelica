@@ -19,10 +19,12 @@ def save_model(page, server, name):
 
 
 def test_empty_subsystem_from_library_can_be_edited_and_reopened(page, server):
-    expect(page.locator("#library-tree > [data-category=Blocks]")).to_contain_text("ブロック")
+    expect(page.locator(
+        "#library-tree > [data-category=Blocks]")).to_contain_text("ブロック")
     category = page.locator("#routing-blocks > [data-category=Subsystems]")
     expect(category).to_contain_text("サブシステム")
-    tile = page.locator("#" + category.get_attribute("aria-controls") + " > [data-type=Subsystem]")
+    tile = page.locator(
+        "#" + category.get_attribute("aria-controls") + " > [data-type=Subsystem]")
     expect(tile).to_have_text("サブシステム")
     expect(tile).to_be_enabled()
     expect(page.locator("#library [data-type=Port]")).to_be_disabled()
@@ -68,7 +70,8 @@ def test_group_button_exposes_each_unused_terminal_and_its_domain(page):
     expect(group).to_contain_text("サブシステム化")
     group.click()
     expect(page.locator("#block-name")).to_have_value("Subsystem1")
-    expect(page.locator("#inspector [data-param], #inspector [data-initial]")).to_have_count(0)
+    expect(page.locator(
+        "#inspector [data-param], #inspector [data-initial]")).to_have_count(0)
     expect(page.locator("#drawing .block")).to_have_count(1)
     expect(page.locator("#drawing .wire")).to_have_count(0)
     electric = page.locator("#drawing [data-pin][data-domain=electrical]")
@@ -81,8 +84,10 @@ def test_group_button_exposes_each_unused_terminal_and_its_domain(page):
 
     page.locator("#drawing .block").dblclick()
     expect(page.locator("#drawing .block")).to_have_count(6)
-    expect(page.locator("#drawing .wire[data-domain=electrical]")).to_have_count(2)
-    expect(page.locator("#drawing .wire[data-domain=thermal]")).to_have_count(2)
+    expect(page.locator(
+        "#drawing .wire[data-domain=electrical]")).to_have_count(2)
+    expect(page.locator(
+        "#drawing .wire[data-domain=thermal]")).to_have_count(2)
     with page.expect_download() as download:
         file_command(page, "export")
     # Exporting while inside the subsystem must include its parent diagram.
@@ -90,7 +95,8 @@ def test_group_button_exposes_each_unused_terminal_and_its_domain(page):
     assert subsystem["type"] == "Subsystem" and subsystem["parameters"] == {}
     child = subsystem["diagram"]
     blocks = {b["id"]: b for b in child["blocks"]}
-    ports = {b["id"]: b["domain"] for b in blocks.values() if b["type"] == "Port"}
+    ports = {b["id"]: b["domain"]
+             for b in blocks.values() if b["type"] == "Port"}
     assert len(ports) == 4
     connected = {}
     for wire in child["connections"]:
@@ -98,7 +104,8 @@ def test_group_button_exposes_each_unused_terminal_and_its_domain(page):
         if pin["block"] in ports:
             pin, port = port, pin
         assert port["pin"] == "p"
-        connected[blocks[pin["block"]]["name"], pin["pin"]] = ports.pop(port["block"])
+        connected[blocks[pin["block"]]["name"],
+                  pin["pin"]] = ports.pop(port["block"])
     assert connected == {
         ("Rheat1", "p"): "electrical", ("Rheat1", "n"): "electrical",
         ("Rheat1", "heatPort"): "thermal", ("Mass1", "p"): "thermal",
@@ -137,7 +144,8 @@ def test_drag_empty_subsystem_and_link_existing_library_json(page, place, server
     expect(page.locator("#drawing .library-mark")).to_be_visible()
     path.fill("./parts/Missing/diagram.json")
     path.press("Enter")
-    expect(page.locator("#toast")).to_contain_text("Missing/diagram.json が見つかりません")
+    expect(page.locator("#toast")).to_contain_text(
+        "Missing/diagram.json が見つかりません")
     expect(path).to_have_value("./parts/Filter")
     expect(pins).to_have_count(2)
     page.keyboard.press("Control+s")
@@ -154,7 +162,8 @@ def test_drag_empty_subsystem_and_link_existing_library_json(page, place, server
     expect(pins).to_have_count(2)
     page.locator("#drawing .subsystem").dblclick()
     expect(page.locator("#drawing .wire")).to_have_count(3)
-    expect(page.locator("#drawing .block-name")).to_have_text(["R1", "C1", "Port1", "Port2"])
+    expect(page.locator("#drawing .block-name")
+           ).to_have_text(["R1", "C1", "Port1", "Port2"])
 
 
 def test_subsystem_library_saves_separately_reopens_and_detaches(page, server):
@@ -219,7 +228,8 @@ def test_subsystem_library_saves_separately_reopens_and_detaches(page, server):
     page.keyboard.press("Control+s")
     expect(page.locator("#status")).to_contain_text("保存済み")
     diagram = json.loads((root / "diagram.json").read_bytes())
-    assert next(b for b in diagram["blocks"] if b["name"] == "Other")["library"] == "Sub_T"
+    assert next(b for b in diagram["blocks"] if b["name"] == "Other")[
+        "library"] == "Sub_T"
 
 
 def test_shared_library_preserves_wiring_and_propagates_edits(page, server):
@@ -248,13 +258,15 @@ def test_shared_library_preserves_wiring_and_propagates_edits(page, server):
         assert parts[f"V{i}"].n.node == parts[f"Subsystem{i}.C1"].n.node
     assert parts["V1"].p.node != parts["V2"].p.node
     root = server[0] / "shared-rc"
-    assert (root / "Subsystem1/diagram.json").is_file() and not (root / "Subsystem2").exists()
+    assert (root / "Subsystem1/diagram.json").is_file() and not (root /
+                                                                 "Subsystem2").exists()
 
 
 def test_replacing_a_project_with_an_example_preserves_all_library_wires(page):
     choose_example(page, "multicopter")
     wires = page.locator("#drawing .wire")
-    original = wires.evaluate_all("links => links.map(link => link.dataset.id)")
+    original = wires.evaluate_all(
+        "links => links.map(link => link.dataset.id)")
     # Saving extra blocks changes the IDs allocated to repeated library
     # instances when the project is opened again.
     for _ in range(4):
@@ -272,7 +284,8 @@ def test_replacing_a_project_with_an_example_preserves_all_library_wires(page):
     choose_example(page, "multicopter")
     page.click("#replace-diagram")
     expect(resistor).to_have_count(0)
-    assert wires.evaluate_all("links => links.map(link => link.dataset.id)") == original
+    assert wires.evaluate_all(
+        "links => links.map(link => link.dataset.id)") == original
     page.keyboard.press("Control+z")
     expect(resistor).to_have_count(1)
     page.keyboard.press("Control+y")
@@ -329,9 +342,11 @@ def test_cut_from_subsystem_reserves_names_before_resolving_collisions(page):
     page.keyboard.press("Escape")
     page.keyboard.press("Control+v")
     # R1 conflicts in the parent. Keep R2 for the second cut resistor.
-    expect(page.locator("#drawing .block-name")).to_have_text(["R1", "Subsystem1", "R3", "R2"])
+    expect(page.locator("#drawing .block-name")
+           ).to_have_text(["R1", "Subsystem1", "R3", "R2"])
     page.keyboard.press("Control+z")
-    expect(page.locator("#drawing .block-name")).to_have_text(["R1", "Subsystem1"])
+    expect(page.locator("#drawing .block-name")
+           ).to_have_text(["R1", "Subsystem1"])
     page.keyboard.press("Control+z")
     page.locator("#drawing .subsystem").dblclick()
     expect(page.locator("#drawing .block-name")).to_have_text(["R1", "R2"])
@@ -384,7 +399,8 @@ def test_block_names_repeat_across_scopes_but_not_within_a_subsystem(page, serve
     rows = page.locator("#block-results [data-block-id]")
     query.fill("R1")
     expect(rows).to_have_count(3)
-    expect(rows.locator("small")).to_have_text(["Subsystem1.R1", "Subsystem2.R1"])
+    expect(rows.locator("small")).to_have_text(
+        ["Subsystem1.R1", "Subsystem2.R1"])
     query.fill("subsystem2.r1")
     rows.click()
     page.keyboard.press("Escape")  # Close search.
@@ -394,7 +410,8 @@ def test_block_names_repeat_across_scopes_but_not_within_a_subsystem(page, serve
     expect(name).to_have_attribute("data-error", "editor.invalid.duplicate")
     name.fill("V1")  # This name belongs to a block at the root.
     name.press("Enter")
-    expect(page.locator("#drawing .block:has(.body.selected) .block-name")).to_have_text("V1")
+    expect(page.locator("#drawing .block:has(.body.selected) .block-name")
+           ).to_have_text("V1")
 
     editor = Editor(server[1])
     assert editor.select("Subsystem1.R1") >= 1
@@ -484,7 +501,8 @@ def test_group_undo_find_edit_and_reopen_across_levels(page, server):
     assert parts["V1"].p.node == parts["Filter.R1"].p.node
     assert parts["Filter.R1"].n.node == parts["Filter.C1"].p.node
     assert parts["Filter.C1"].n.node == parts["V1"].n.node == parts["GND1"].p.node
-    assert len({parts["Filter.R1"].p.node, parts["Filter.C1"].p.node, parts["GND1"].p.node}) == 3
+    assert len({parts["Filter.R1"].p.node,
+               parts["Filter.C1"].p.node, parts["GND1"].p.node}) == 3
 
     file_command(page, "close")
     file_command(page, "open")
@@ -518,14 +536,17 @@ def test_port_library_placement_and_domain_inference(page):
     port.click()
     manual = page.locator("#drawing .block:has(.body.selected)")
     pin = manual.get_attribute("data-id")
-    manual.locator("[data-pin=p]").drag_to(page.locator('#drawing [data-id="R1"] [data-pin=p]'))
+    manual.locator(
+        "[data-pin=p]").drag_to(page.locator('#drawing [data-id="R1"] [data-pin=p]'))
     expect(page.locator("#drawing .wire")).to_have_count(5)
     page.locator(f'#drawing [data-id="{pin}"] .block-name').click()
-    expect(page.locator("select[data-port-domain]")).to_have_value("electrical")
+    expect(page.locator("select[data-port-domain]")
+           ).to_have_value("electrical")
     page.keyboard.press("Control+c")
     page.click("#subsystem-up")
     expect(port).to_be_disabled()
-    expect(page.locator(f'#drawing [data-pin="{pin}"]')).to_have_attribute("data-domain", "electrical")
+    expect(page.locator(
+        f'#drawing [data-pin="{pin}"]')).to_have_attribute("data-domain", "electrical")
     page.keyboard.press("Control+v")
     expect(page.locator("#drawing .block")).to_have_count(1)
 
@@ -538,16 +559,19 @@ def test_crossing_fanout_uses_one_thermal_port(page):
     # Rheat1.heatPort and Rth1.p are internal. Both wires from Rth1.n
     # must share a single external pin on the new subsystem.
     group = page.locator("#drawing .block:has(.body.selected)")
-    expect(group.locator("[data-pin][data-domain=electrical]")).to_have_count(2)
+    expect(group.locator(
+        "[data-pin][data-domain=electrical]")).to_have_count(2)
     expect(group.locator("[data-pin][data-domain=thermal]")).to_have_count(1)
-    links = page.locator("#inspector .connection[data-domain=thermal] .target-link")
+    links = page.locator(
+        "#inspector .connection[data-domain=thermal] .target-link")
     expect(links).to_have_count(2)
     assert set(links.all_text_contents()) == {"Mass1.p", "Rth2.p"}
 
 
 def test_deleting_connected_port_and_undo_update_both_levels(page):
     group_rc(page)
-    port_id = page.locator("#drawing .subsystem [data-pin]").first.get_attribute("data-pin")
+    port_id = page.locator(
+        "#drawing .subsystem [data-pin]").first.get_attribute("data-pin")
     wires = page.locator("#drawing .wire")
     page.click("#inspector [data-action=enter-subsystem]")
     page.click(f'#drawing [data-id="{port_id}"] .block-name')
@@ -566,13 +590,15 @@ def test_deleting_connected_port_and_undo_update_both_levels(page):
 def check_port1(page, side):
     # V1.p → R1.p now terminates at the parent pin for Port1.
     wire = page.locator('#drawing [data-id="wire0"] .hit')
-    target = page.locator("#drawing .subsystem [data-pin]", has_text=".Port1").bounding_box()
+    target = page.locator(
+        "#drawing .subsystem [data-pin]", has_text=".Port1").bounding_box()
     box = page.locator("#drawing .subsystem-box").bounding_box()
     (ax, ay), (x, y) = wire.evaluate("""line => Array.from(line.points).slice(-2).map(point => {
         const p = point.matrixTransform(line.getScreenCTM());
         return [p.x, p.y];
     })""")
-    assert (x, y) == pytest.approx((target["x"] + target["width"] / 2, target["y"] + target["height"] / 2))
+    assert (x, y) == pytest.approx(
+        (target["x"] + target["width"] / 2, target["y"] + target["height"] / 2))
     # Check both the pin placement and the direction of its incoming segment.
     sides = {
         "top": ax == x and ay < y < box["y"],
@@ -617,7 +643,8 @@ def test_flip_subsystem_and_inner_port_preserves_parent_connection(page):
 
 def drag_corner(page, corner, dx, dy):
     handle = page.locator(f'#drawing [data-resize="{corner}"]').bounding_box()
-    x, y = handle["x"] + handle["width"] / 2, handle["y"] + handle["height"] / 2
+    x, y = handle["x"] + handle["width"] / \
+        2, handle["y"] + handle["height"] / 2
     page.mouse.move(x, y)
     page.mouse.down()
     page.mouse.move(x + dx, y + dy, steps=4)
@@ -631,7 +658,8 @@ def test_resize_subsystem_from_every_corner_and_reopen(page, server):
 
     for corner in ("nw", "ne", "sw", "se"):
         if corner == "se":
-            page.keyboard.press("r")  # Resize and save with the parent rotated.
+            # Resize and save with the parent rotated.
+            page.keyboard.press("r")
         before = box.bounding_box()
         dx, dy = (-40 if "w" in corner else 40), (-20 if "n" in corner else 20)
         drag_corner(page, corner, dx, dy)
@@ -665,7 +693,8 @@ def test_resize_subsystem_from_every_corner_and_reopen(page, server):
     page.click("#submit")
     for key, value in size.items():
         expect(box).to_have_attribute(key, value)
-    expect(page.locator("#drawing .subsystem")).to_have_attribute("transform", position)
+    expect(page.locator("#drawing .subsystem")
+           ).to_have_attribute("transform", position)
     check_port1(page, "top")
 
 
@@ -759,7 +788,8 @@ def test_unassigned_port_chain_inherits_domain_from_parent_and_blocks_mismatch(p
     page.keyboard.press("g")
     page.click("#inspector [data-action=enter-subsystem]")
     page.click("#library [data-type=Port]")
-    port_id = page.locator("#drawing .port:has(.body.selected)").get_attribute("data-id")
+    port_id = page.locator(
+        "#drawing .port:has(.body.selected)").get_attribute("data-id")
     page.keyboard.press("Control+a")
     page.keyboard.press("g")
     page.click("#subsystem-up")
@@ -775,8 +805,12 @@ def test_unassigned_port_chain_inherits_domain_from_parent_and_blocks_mismatch(p
     expect(wires).to_have_count(count)
 
     page.locator("#drawing .subsystem").dblclick()
-    expect(page.locator('#drawing .subsystem [data-pin][data-domain="thermal"]')).to_have_count(2)
-    expect(page.locator(f'#drawing .port[data-id="{port_id}"]')).to_have_attribute("data-domain", "thermal")
+    expect(page.locator(
+        '#drawing .subsystem [data-pin][data-domain="thermal"]')).to_have_count(2)
+    expect(page.locator(
+        f'#drawing .port[data-id="{port_id}"]')).to_have_attribute("data-domain", "thermal")
     page.keyboard.press("Control+z")
-    expect(page.locator('#drawing .subsystem [data-pin][data-domain=""]')).to_have_count(1)
-    expect(page.locator(f'#drawing .port[data-id="{port_id}"]')).to_have_attribute("data-domain", "")
+    expect(page.locator(
+        '#drawing .subsystem [data-pin][data-domain=""]')).to_have_count(1)
+    expect(page.locator(
+        f'#drawing .port[data-id="{port_id}"]')).to_have_attribute("data-domain", "")

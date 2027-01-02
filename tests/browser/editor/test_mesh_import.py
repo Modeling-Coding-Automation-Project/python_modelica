@@ -18,9 +18,11 @@ def test_imported_body_preview_and_first_save(page, server):
     expect(contact).to_have_count(0)
     page.select_option("[data-param=shape]", label="インポート")
     expect(contact).to_have_value("0")
-    expect(contact.locator("option")).to_have_text(["凸包近似", "路面メッシュ", "三角形メッシュ"])
+    expect(contact.locator("option")).to_have_text(
+        ["凸包近似", "路面メッシュ", "三角形メッシュ"])
     contact.select_option(label="路面メッシュ")
-    expect(page.locator("[data-i18n='editor.mb.roadSurfaceHint']")).to_contain_text("60°")
+    expect(page.locator(
+        "[data-i18n='editor.mb.roadSurfaceHint']")).to_contain_text("60°")
     path = page.locator("#mesh-path")
     for invalid in ["../model.obj", "/model.stl", "model.gltf"]:
         path.fill(invalid)
@@ -36,12 +38,15 @@ def test_imported_body_preview_and_first_save(page, server):
     block, = json.loads((folder / "diagram.json").read_bytes())["blocks"]
     assert block["mesh"] == "./Quadcopter_3D_model/Exports/Prop_FL_CW.fbx"
     assert block["parameters"]["contactShape"] == 1
-    assert (folder / block["mesh"]).read_bytes() == (EXPORTS / "Prop_FL_CW.fbx").read_bytes()
+    assert (folder / block["mesh"]).read_bytes() == (EXPORTS /
+                                                     "Prop_FL_CW.fbx").read_bytes()
     for axis in "XYZ":
         field = page.locator(f"[data-param=length{axis}]")
         expect(field).not_to_be_editable()
-        assert float(field.input_value()) == pytest.approx(block["parameters"]["length" + axis])
-        expect(page.locator(f"[data-param=r_CM_{axis.lower()}]")).to_have_value("0")
+        assert float(field.input_value()) == pytest.approx(
+            block["parameters"]["length" + axis])
+        expect(page.locator(
+            f"[data-param=r_CM_{axis.lower()}]")).to_have_value("0")
 
     page.click("#edit-attitude")
     expect(page.locator("#attitude-status")).to_be_hidden()
@@ -52,8 +57,10 @@ def test_imported_body_preview_and_first_save(page, server):
     assert canvas.screenshot() != original
     page.click("#attitude-cancel")
     switch_language(page, "en")
-    expect(page.locator("[data-param=shape] option:checked")).to_have_text("Import")
-    expect(contact.locator("option")).to_have_text(["Convex Hull", "Road Surface", "Triangle Mesh"])
+    expect(page.locator("[data-param=shape] option:checked")
+           ).to_have_text("Import")
+    expect(contact.locator("option")).to_have_text(
+        ["Convex Hull", "Road Surface", "Triangle Mesh"])
     expect(contact).to_have_value("1")
     page.select_option("[data-param=shape]", "0")
     expect(contact).to_have_count(0)
@@ -84,7 +91,8 @@ def test_imported_body_file_change_preserves_center_and_reopens(page, server):
         path.press("Enter")
         expect(path).to_have_attribute("title", f"./models/prop.{ext}")
         expect(page.locator("[data-param=r_CM_z]")).to_have_value("0.025")
-        assert float(page.input_value("[data-param=lengthZ]")) == pytest.approx(0.0115, abs=1e-6)
+        assert float(page.input_value(
+            "[data-param=lengthZ]")) == pytest.approx(0.0115, abs=1e-6)
     path.fill("./models/missing.fbx")
     path.press("Enter")
     expect(page.locator("#toast")).to_contain_text("missing.fbx が見つかりません")

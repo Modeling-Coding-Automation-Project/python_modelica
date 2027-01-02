@@ -18,7 +18,7 @@ _DEFAULTS = {
     "NonlinearTranslationalDamper": ([10, 0, 1, 0, .1], [100, -1, 10, 0, 0], [5, 20, 40, 100]),
     "NonlinearRotationalSpring": ([1, 0, .1, 0, .01], [10, -.1, 1, 0, 0], [.5, 2, 4, 10]),
     "NonlinearRotationalDamper": ([.0001, 0, 1e-5, 0, 1e-6], [.001, -1e-5, .0001, 0, 0],
-                                 [5e-6, 2e-5, 4e-5, .0001]),
+                                  [5e-6, 2e-5, 4e-5, .0001]),
 }
 MODELS = frozenset(_DEFAULTS)
 
@@ -49,19 +49,23 @@ def validate(kind, name, params):
         polynomial = key in ("coefficients", "negativeCoefficients")
         if polynomial:
             if not vector or len(values) != 5:
-                raise ValueError(tr("server.mechanicalCoefficients", name=name, field=key))
+                raise ValueError(
+                    tr("server.mechanicalCoefficients", name=name, field=key))
         elif not vector or len(values) < minimum:
-            raise ValueError(tr("server.mechanicalTable", name=name, minimum=minimum))
+            raise ValueError(tr("server.mechanicalTable",
+                             name=name, minimum=minimum))
         label = tr("server.parameter", name=name, field=key)
         for value in values:
             check_number(value, label)
         if polynomial and kind.endswith("Spring"):
             if next((c for c in reversed(values) if c), 0) <= 0:
-                raise ValueError(tr("server.springCoefficients", name=name, field=key))
+                raise ValueError(
+                    tr("server.springCoefficients", name=name, field=key))
     x, y = params["inputTable"], params["effortTable"]
     if (len(x) != len(y) or any(a >= b for a, b in zip(x, x[1:]))
             or (0 in x and y[x.index(0)] != 0)):
-        raise ValueError(tr("server.mechanicalTable", name=name, minimum=minimum))
+        raise ValueError(tr("server.mechanicalTable",
+                         name=name, minimum=minimum))
 
 
 def _polynomial(value, coefficients):
@@ -104,7 +108,8 @@ def table_curve(name, x, y, smooth, outside):
         coefficients = cubic.c.T.tolist()
         slopes = cubic([x[0], x[-1]], nu=1).tolist()
     else:
-        coefficients = [(0., 0., (v - u) / (b - a), u) for a, b, u, v in zip(x, x[1:], y, y[1:])]
+        coefficients = [(0., 0., (v - u) / (b - a), u)
+                        for a, b, u, v in zip(x, x[1:], y, y[1:])]
         slopes = (coefficients[0][2], coefficients[-1][2])
 
     def lookup(value):
@@ -112,7 +117,8 @@ def table_curve(name, x, y, smooth, outside):
             raise FloatingPointError(tr("server.nonfiniteResult"))
         if value < x[0] or value > x[-1]:
             if outside == 2:
-                raise ValueError(tr("server.mechanicalRange", name=name, value=value, low=x[0], high=x[-1]))
+                raise ValueError(tr("server.mechanicalRange",
+                                 name=name, value=value, low=x[0], high=x[-1]))
             i = 0 if value < x[0] else -1
             return y[i] if outside == 1 else y[i] + slopes[i] * (value - x[i])
         if value == x[-1]:

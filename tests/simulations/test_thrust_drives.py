@@ -44,7 +44,8 @@ def test_helical_gear_moving_flange_transfers_axial_power(tmp_path):
     assert_allclose(x["Helical1_thrust"], 100)
     assert_allclose(x["Helical1_vP"], 20 * t)
     assert_allclose(x["Helical1_phiB"], 12.5 * x["M1_s"])
-    assert_allclose(x["Helical1_wB"] * x["Helical1_tauB"], -x["Helical1_vP"] * x["Helical1_fP"])
+    assert_allclose(x["Helical1_wB"] * x["Helical1_tauB"], -
+                    x["Helical1_vP"] * x["Helical1_fP"])
 
 
 @pytest.mark.parametrize("force,torque", [(-100, 0), (0, 0), (100, 3), (150, 4)])
@@ -71,7 +72,8 @@ def test_axial_force_controls_breakaway(tmp_path, force, torque):
 def test_clutch_reaction_changes_mesh_thrust(tmp_path, static, torque):
     data = circuit("Helical1", "ForceClutch1", "J1", "J2", "Torque1", "RRef1", wires=[
         ("Helical1.B", "J1.p"), ("J1.n", "Torque1.p"), ("Torque1.n", "RRef1.p"),
-        ("Helical1.F", "J2.p"), ("J2.n", "ForceClutch1.B"), ("ForceClutch1.F", "RRef1.p"),
+        ("Helical1.F", "J2.p"), ("J2.n",
+                                 "ForceClutch1.B"), ("ForceClutch1.F", "RRef1.p"),
         ("Helical1.P", "ForceClutch1.P"),
     ])
     gear, clutch, _, _, drive, _ = data["blocks"]
@@ -94,7 +96,8 @@ def test_clutch_thrust_at_imposed_speed(tmp_path, external, clamping):
         ("Helical1.B", "Omega1.p"), ("Omega1.n", "RRef1.p"),
         ("Helical1.F", "RDamp1.p"), ("RDamp1.n", "RRef1.p"),
         ("Helical1.F", "ForceClutch1.B"), ("ForceClutch1.F", "RRef1.p"),
-        ("Helical1.P", "ForceClutch1.P"), ("F1.p", "Helical1.P"), ("F1.n", "Ref1.p"),
+        ("Helical1.P", "ForceClutch1.P"), ("F1.p",
+                                           "Helical1.P"), ("F1.n", "Ref1.p"),
     ])
     gear, _, drive, damper, _, force, _ = data["blocks"]
     gear["parameters"].update(reverse=0, ratio=1, helixAngle=math.atan(.5))
@@ -105,7 +108,8 @@ def test_clutch_thrust_at_imposed_speed(tmp_path, external, clamping):
     _, x = simulate(tmp_path, data)
     # An ordinary translational force source shares the thrust node.
     # N = max(0, 12.5 * (8 + .03*N) + external) includes shaft feedback.
-    assert_allclose(x["Helical1_fP"] + x["ForceClutch1_fP"] + x["F1_f"], 0, atol=1e-10)
+    assert_allclose(x["Helical1_fP"] + x["ForceClutch1_fP"] +
+                    x["F1_f"], 0, atol=1e-10)
     assert_allclose(x["ForceClutch1_fP"], x["Helical1_thrust"] + external)
     assert_allclose(x["ForceClutch1_normalForce"], clamping)
     assert_allclose(x["ForceClutch1_clutchTorque"], .03 * clamping)

@@ -42,7 +42,8 @@ def validate_camera(camera: object) -> dict:
         if mode not in camera:
             continue
         follow = camera[mode]
-        fields = {"name", vector} if mode == "followPosition" else {"name", vector, "quaternion"}
+        fields = {"name", vector} if mode == "followPosition" else {
+            "name", vector, "quaternion"}
         if (not isinstance(follow, dict) or follow.keys() != fields
                 or not isinstance(follow["name"], str) or not follow["name"].strip()
                 or not _vector3(follow[vector])):
@@ -97,7 +98,7 @@ def validate_waveforms(settings: object) -> dict:
                                 or isinstance(color, str) and re.fullmatch(r"#[\da-fA-F]{6}", color, re.ASCII))
                         or trace["dash"] not in ("solid", "dash", "dot", "dashdot")
                         or trace["marker"] not in ("", "circle", "square", "triangle-up", "triangle-down",
-                                                  "diamond", "cross", "x", "star", "pentagon", "hexagon")):
+                                                   "diamond", "cross", "x", "star", "pentagon", "hexagon")):
                     raise ValueError(tr("server.invalidWaveforms"))
     if settings["active"] not in indices:
         raise ValueError(tr("server.invalidWaveforms"))

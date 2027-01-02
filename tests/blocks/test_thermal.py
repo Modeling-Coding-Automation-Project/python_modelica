@@ -16,7 +16,8 @@ from tests.support.models import generate, load_model
 
 
 def simulate(tmp_path, diagram, *, method="rk4", step=0.01, end=0.1):
-    diagram["settings"] = {"time_step": step, "end_time": end, "solver": method}
+    diagram["settings"] = {"time_step": step,
+                           "end_time": end, "solver": method}
     model = load_model(tmp_path, diagram)
     equations = model.generate()
     expected = SympyPhiscalSolver().solve(
@@ -25,7 +26,8 @@ def simulate(tmp_path, diagram, *, method="rk4", step=0.01, end=0.1):
     assert_allclose(result.time, expected.time)
     assert result.variables.keys() == expected.variables.keys()
     for key, values in result.variables.items():
-        assert_allclose(values, expected.variables[key], rtol=1e-10, atol=1e-9, err_msg=key)
+        assert_allclose(
+            values, expected.variables[key], rtol=1e-10, atol=1e-9, err_msg=key)
     return model, result
 
 
@@ -77,7 +79,8 @@ def test_heat_flow_source_thermal_mass_and_resistance(tmp_path):
     data["blocks"][2]["parameters"]["R"] = 0.5
     _, result = simulate(tmp_path, data, end=2)
     v = result.variables
-    assert_allclose(v["Mass1_T"], 293.15 + 6 * (1 - np.exp(-result.time / 3)), atol=1e-9)
+    assert_allclose(v["Mass1_T"], 293.15 + 6 *
+                    (1 - np.exp(-result.time / 3)), atol=1e-9)
     assert_allclose(v["Mass1_Q_flow"] + v["Rth1_Q_flow"], 12)
     assert_allclose(v["Qsrc1_T"], -v["Mass1_T"])
 
@@ -93,7 +96,8 @@ def test_joule_power_filter_and_sample_delay(tmp_path, method, tau, delay):
     assert source.n.v == ground.p.v == 0
     dae, aux = generate(model)
     expressions = [*dae, *aux.values()]
-    assert any(eq.has(sp.diff(resistor.filtered, model.t)) for eq in expressions)
+    assert any(eq.has(sp.diff(resistor.filtered, model.t))
+               for eq in expressions)
     assert any(eq.has(resistor.delaySteps) for eq in expressions)
     v, t = result.variables, result.time
     assert_allclose(v["Rheat1_i"], 2)
@@ -132,12 +136,14 @@ def test_resistor_heats_from_current_solved_with_a_capacitor(tmp_path):
     _, result = simulate(tmp_path, d)
     v = result.variables
     assert_allclose(v["Rheat1_Q_flow"], 6 * v["Rheat1_i"]**2)
-    assert_allclose(v["Mass1_T"], 293.15 + 7.2 * (1 - np.exp(-result.time / 0.3)), atol=1e-7)
+    assert_allclose(v["Mass1_T"], 293.15 + 7.2 *
+                    (1 - np.exp(-result.time / 0.3)), atol=1e-7)
 
 
 def test_controller_reads_thermal_signals_and_changes_filter_before_sampling(tmp_path):
     d = heater(delay=1)
-    d["settings"] = dict(time_step=0.1, end_time=0.5, solver="euler", controller_time_step=0.2)
+    d["settings"] = dict(time_step=0.1, end_time=0.5,
+                         solver="euler", controller_time_step=0.2)
     d["blocks"][1].update(initial={"Q_flow": 4}, controller={
         "read": ["delaySteps", "T", "Q_flow"], "write": ["tau", "R"],
     })
@@ -157,7 +163,8 @@ class Controller:
     result = runpy.run_path(str(folder / "run.py"))["run"]()
     assert_allclose(result.variables["Rheat1_Q_flow"], [0, 4, 14, 12, 12, 12])
     with np.load(folder / "result.npz", allow_pickle=False) as archive:
-        assert_allclose(archive["Mass1_Q_flow"], result.variables["Rheat1_Q_flow"])
+        assert_allclose(archive["Mass1_Q_flow"],
+                        result.variables["Rheat1_Q_flow"])
         assert_allclose(archive["Rheat1_tau"], [0.2, 0.2, 0, 0, 0, 0])
         assert_allclose(archive["Rheat1_R"], [6, 6, 12, 12, 12, 12])
         assert "Rheat1_delaySteps" not in archive
@@ -166,7 +173,8 @@ class Controller:
 def test_independent_heaters_inject_into_one_thermal_node(tmp_path):
     d = circuit("V1", "Rheat1", "Rheat2", "GND1", "Mass1", wires=[
         ("V1.p", "Rheat1.p"), ("Rheat1.n", "Rheat2.p"), ("Rheat2.n", "V1.n"),
-        ("V1.n", "GND1.p"), ("Rheat1.heatPort", "Mass1.p"), ("Rheat2.heatPort", "Mass1.p"),
+        ("V1.n", "GND1.p"), ("Rheat1.heatPort",
+                             "Mass1.p"), ("Rheat2.heatPort", "Mass1.p"),
     ])
     d["blocks"][1]["parameters"].update(R=2, delaySteps=1)
     d["blocks"][2]["parameters"].update(R=4, delaySteps=3)
@@ -176,9 +184,10 @@ def test_independent_heaters_inject_into_one_thermal_node(tmp_path):
 
 @pytest.mark.parametrize("branches", [1, 2, 3])
 def test_nonnegative_radiation_junction_temperatures(tmp_path, branches):
-    names = [f"Rad{i+1}" for i in range(branches)]
+    names = [f"Rad{i + 1}" for i in range(branches)]
     data = circuit("Mass1", "Tsrc1", "Tref1", *names, wires=[
-        ("Tsrc1.n", "Tref1.p"), ("Mass1.p", "Rad1.p"), (names[-1] + ".n", "Tsrc1.p"),
+        ("Tsrc1.n", "Tref1.p"), ("Mass1.p",
+                                 "Rad1.p"), (names[-1] + ".n", "Tsrc1.p"),
         *((a + ".n", b + ".p") for a, b in zip(names, names[1:])),
     ])
     data["blocks"][0]["initial"] = {"T": 400}
@@ -208,9 +217,11 @@ def test_symbolic_delay_piecewise_and_live_step_inputs(tmp_path):
     delayed = delay.rewrite(sp.Piecewise).subs(part.delaySteps, 2)
     assert delayed.subs(k, 1) == 0
     assert delayed.subs(k, 2).has(sp.IndexedBase("t_grid")[0])
-    assert delay.subs(part.delaySteps, 0).subs(part.tau, 0) == part.R * part.i**2
+    assert delay.subs(part.delaySteps, 0).subs(
+        part.tau, 0) == part.R * part.i**2
 
-    cls = runpy.run_path(str(generate_simulator(tmp_path / "project")))["SympyPhysicalSimulator"]
+    cls = runpy.run_path(str(generate_simulator(
+        tmp_path / "project")))["SympyPhysicalSimulator"]
     a, b = cls(), cls()
     a.V1_V = 6
     for simulator in (a, b):

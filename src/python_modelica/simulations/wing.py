@@ -14,7 +14,7 @@ def wing_force(p, pose, u, incidence=None):
     if not speed:
         return (0.,) * 7
     setting = p["incidence"] if incidence is None else incidence
-    alpha = remainder(atan2(-z, x) + setting, 2*pi)
+    alpha = remainder(atan2(-z, x) + setting, 2 * pi)
     # Limit the small-angle law and taper lift to zero at broadside.
     # Reverse flow is outside this model's lift envelope. Drag remains passive.
     cl = max(-p["CLmax"], min(p["CLmax"], p["CL0"] + p["CLalpha"] * alpha))
@@ -23,5 +23,6 @@ def wing_force(p, pose, u, incidence=None):
     lift = scale * cl
     drag = scale * (p["CD0"] + p["k"] * cl**2)
     # Lift is perpendicular to the actual flow, including at nonzero incidence.
-    force = rotation @ ((-z*lift - x*drag)/speed, 0., (x*lift - z*drag)/speed)
+    force = rotation @ ((-z * lift - x * drag) / speed,
+                        0., (x * lift - z * drag) / speed)
     return speed, alpha, lift, drag, *force

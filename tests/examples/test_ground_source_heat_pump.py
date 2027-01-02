@@ -29,7 +29,8 @@ def test_ground_source_heat_pump(tmp_path):
     assert_allclose(rooms.mean(axis=0)[hours >= 3], 23, atol=.1)
     assert (rooms[0, hours >= 3] < rooms[3, hours >= 3]).all()
     for i in range(1, 5):
-        assert_allclose(v[f"House.Radiator{i}_qA"], v["Distribution_flowRate"] / 4)
+        assert_allclose(
+            v[f"House.Radiator{i}_qA"], v["Distribution_flowRate"] / 4)
 
     # The suction datum sets pressure without supplying refrigerant.
     flow = v["Compressor.Flow_mA"]

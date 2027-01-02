@@ -19,29 +19,37 @@ def test_mechanical_library_and_localized_properties(page):
     for group, label in zip(groups.all(), ["並進運動", "回転運動"], strict=True):
         expect(group).to_contain_text(label)
         branch = page.locator("#" + group.get_attribute("aria-controls"))
-        categories = ["Components", "Constraints", "Sources", "Interfaces", "Sensors"]
+        categories = ["Components", "Constraints",
+                      "Sources", "Interfaces", "Sensors"]
         if label == "回転運動":
             categories.insert(1, "Driveline")
-        assert branch.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == categories
-        expect(branch.locator(".tile")).to_have_count(37 if label == "回転運動" else 14)
+        assert branch.locator(
+            "[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == categories
+        expect(branch.locator(".tile")).to_have_count(
+            37 if label == "回転運動" else 14)
 
     groups.first.click()
     expect(root.locator(".tile:visible")).to_have_count(37)
     page.fill("#search", "Multibody Interface")
-    expect(root.locator(".tile")).to_have_text(["並進運動インターフェース", "回転運動インターフェース"])
+    expect(root.locator(".tile")).to_have_text(
+        ["並進運動インターフェース", "回転運動インターフェース"])
     switch_language(page, "en")
-    expect(root.locator(".tile")).to_have_text(["Translational Multibody Interface", "Rotational Multibody Interface"])
+    expect(root.locator(".tile")).to_have_text(
+        ["Translational Multibody Interface", "Rotational Multibody Interface"])
     switch_language(page, "ja")
     page.fill("#search", "回転慣性")
-    expect(root.locator(".tile .alternate-name")).to_have_text(["Inertia", "Rotational Inerter"])
+    expect(root.locator(".tile .alternate-name")
+           ).to_have_text(["Inertia", "Rotational Inerter"])
     page.click("[data-type=RotationalInerter]")
     expect(page.locator("[data-initial=phi] + span")).to_have_text("deg")
     expect(page.locator("[data-initial=w] + span")).to_have_text("deg/s")
     expect(page.locator("[data-initial=tau] + span")).to_have_text("N·m")
     expect(page.locator(".controller-io")).to_contain_text("相対角速度")
     switch_language(page, "en")
-    expect(root.locator(".tile")).to_have_text(["Inertia", "Rotational Inerter"], use_inner_text=True)
-    expect(page.locator(".controller-io")).to_contain_text("Relative angular velocity")
+    expect(root.locator(".tile")).to_have_text(
+        ["Inertia", "Rotational Inerter"], use_inner_text=True)
+    expect(page.locator(".controller-io")
+           ).to_contain_text("Relative angular velocity")
     page.fill("#search", "Rotational Hard Stop")
     root.locator(".tile").click()
     lower = page.locator("[data-param=lower]")
@@ -62,13 +70,16 @@ def test_mechanical_library_and_localized_properties(page):
 
 def test_magic_formula_tire_ports_signals_and_slip_limits(page, place):
     page.fill("#search", "マジックフォーミュラ")
-    expect(page.locator("#library-tree .tile")).to_have_text(["Magic Formulaタイヤ"] * 2)
+    expect(page.locator("#library-tree .tile")
+           ).to_have_text(["Magic Formulaタイヤ"] * 2)
     tire = place("MagicFormulaTire", 180, 210)
     expect(tire.locator(".pin-label")).to_have_text(["A", "H"])
-    expect(page.locator("[data-param=initialSpeed] + span")).to_have_text("deg/s")
+    expect(page.locator("[data-param=initialSpeed] + span")
+           ).to_have_text("deg/s")
     force = page.locator("#tire-x + output")
     expected = 3000 * np.sin(1.9 * np.arctan(1 - .97 * (1 - np.arctan(1))))
-    assert float(force.text_content().split()[2]) == pytest.approx(expected, rel=2e-5)
+    assert float(force.text_content().split()[
+                 2]) == pytest.approx(expected, rel=2e-5)
     page.fill("[data-param=normalLoad]", "0")
     page.press("[data-param=normalLoad]", "Enter")
     expect(force).to_have_text("0.1 → 0 N")
@@ -77,7 +88,8 @@ def test_magic_formula_tire_ports_signals_and_slip_limits(page, place):
         expect(page.locator(f"[data-write={name}]")).to_have_count(1)
     expect(page.locator(".controller-io")).to_contain_text("縦スリップ率")
     wheel = place("MagicFormulaTire3D", 410, 210)
-    expect(wheel.locator("[data-domain=multibody][data-pin=frame_b]")).to_have_count(1)
+    expect(wheel.locator(
+        "[data-domain=multibody][data-pin=frame_b]")).to_have_count(1)
     expect(page.locator("[data-write], [data-initial]")).to_have_count(0)
     expect(page.locator("[data-param=trail] + span")).to_have_text("m")
     expect(page.locator("#tire-x polyline, #tire-y polyline")).to_have_count(2)
@@ -91,21 +103,25 @@ def test_magic_formula_tire_ports_signals_and_slip_limits(page, place):
         field = page.locator(f"[data-param={key}]")
         field.fill("0")
         field.press("Enter")
-        expect(field).to_have_attribute("data-error", "editor.invalid.tireSlipRange")
+        expect(field).to_have_attribute(
+            "data-error", "editor.invalid.tireSlipRange")
         field.press("Escape")
     switch_language(page, "en")
-    expect(page.locator(".controller-io")).to_contain_text("Self-aligning torque")
+    expect(page.locator(".controller-io")
+           ).to_contain_text("Self-aligning torque")
 
 
 @pytest.mark.parametrize("model, law", [("Fiala", fiala), ("Brush", brush)])
 def test_tire_stiffness_and_friction_previews(page, place, model, law):
     page.fill("#search", model)
-    expect(page.locator("#library-tree .tile")).to_have_text([model + "タイヤ"] * 2)
+    expect(page.locator("#library-tree .tile")
+           ).to_have_text([model + "タイヤ"] * 2)
     tire = place(model + "Tire", 180, 210)
     expect(tire.locator(".pin-label")).to_have_text(["A", "H"])
     expect(page.locator("[data-param=Cx] + span")).to_have_text("N")
     expect(page.locator("[data-param=relaxationX] + span")).to_have_text("m")
-    expect(page.locator("[data-param=Cy], [data-param=relaxationY], #tire-y")).to_have_count(0)
+    expect(page.locator(
+        "[data-param=Cy], [data-param=relaxationY], #tire-y")).to_have_count(0)
     expect(page.locator(".controller-io")).to_contain_text("縦スリップ率")
     for key, value in [("Cx", 30000), ("normalLoad", 3000), ("muSliding", .8), ("muStatic", 1)]:
         expect(page.locator(f"[data-write={key}]")).to_have_count(1)
@@ -114,11 +130,13 @@ def test_tire_stiffness_and_friction_previews(page, place, model, law):
         field.press("Enter")
     expected, _, _ = law(.1, 0., 3000, 30000, 0., 1., .8)
     force = page.locator("#tire-x + output")
-    assert float(force.text_content().split()[2]) == pytest.approx(expected, rel=3e-5)
+    assert float(force.text_content().split()[
+                 2]) == pytest.approx(expected, rel=3e-5)
     friction = page.locator("[data-param=muSliding]")
     friction.fill("1.1")
     friction.press("Enter")
-    expect(friction).to_have_attribute("data-error", "editor.invalid.tireFriction")
+    expect(friction).to_have_attribute(
+        "data-error", "editor.invalid.tireFriction")
     friction.press("Escape")
     page.fill("[data-param=normalLoad]", "0")
     page.press("[data-param=normalLoad]", "Enter")
@@ -134,11 +152,13 @@ def test_tire_stiffness_and_friction_previews(page, place, model, law):
         page.press("[data-param=nominalLoad]", "Enter")
         expect(page.locator("#tire-load")).to_have_text("4500 N")
     else:
-        expect(page.locator("[data-param=camberStiffness] + span")).to_have_text("N/rad")
+        expect(page.locator(
+            "[data-param=camberStiffness] + span")).to_have_text("N/rad")
     load = 4500 if model == "Brush" else 3000
     _, fy, _ = law(0., np.tan(np.deg2rad(5)), load, 60000, 45000, 1., .85)
     side = page.locator("#tire-y + output")
-    assert float(side.text_content().split()[2]) == pytest.approx(fy / load, rel=3e-5)
+    assert float(side.text_content().split()[
+                 2]) == pytest.approx(fy / load, rel=3e-5)
     expect(page.locator("[data-read=mz]")).to_have_count(1)
     switch_language(page, "en")
     expect(page.locator("#inspector")).to_contain_text("Cornering stiffness")
@@ -147,8 +167,10 @@ def test_tire_stiffness_and_friction_previews(page, place, model, law):
 def test_nonlinear_mechanical_symbols_and_pin_names(page, place):
     paths = set()
     for kind, x, y in [
-        ("NonlinearTranslationalSpring", 150, 160), ("NonlinearTranslationalDamper", 350, 160),
-        ("NonlinearRotationalSpring", 150, 320), ("NonlinearRotationalDamper", 350, 320),
+        ("NonlinearTranslationalSpring", 150,
+         160), ("NonlinearTranslationalDamper", 350, 160),
+        ("NonlinearRotationalSpring", 150,
+         320), ("NonlinearRotationalDamper", 350, 320),
         ("VariableRatioTransmission", 550, 320),
     ]:
         block = place(kind, x, y)
@@ -157,7 +179,8 @@ def test_nonlinear_mechanical_symbols_and_pin_names(page, place):
         paths.add(path)
         if kind.startswith("Nonlinear"):
             linear = kind.removeprefix("Nonlinear")
-            assert path != page.locator(f"[data-type={linear}] .preview path").first.get_attribute("d")
+            assert path != page.locator(
+                f"[data-type={linear}] .preview path").first.get_attribute("d")
             expect(block.locator(".pin-label")).to_have_text(["R", "C"])
         else:
             expect(block.locator(".pin-label")).to_have_text(["B", "F"])
@@ -184,12 +207,14 @@ def test_friction_clutch_direction_and_limits(page, place):
         expect(page.locator(f"[data-write={name}]")).to_have_count(0)
     expect(page.locator("[data-write]")).to_have_count(4)
     for name, value, error in [("tK", "16", "clutchLimits"), ("tP", "8", "clutchLimits"),
-                               ("tM", "-8", "clutchLimits"), ("tM", "1", "nonpositive"),
+                               ("tM", "-8", "clutchLimits"), ("tM",
+                                                              "1", "nonpositive"),
                                ("wTol", "0", "positive")]:
         field = page.locator(f"[data-param={name}]")
         field.fill(value)
         field.press("Enter")
-        expect(field).to_have_attribute("data-error", "editor.invalid." + error)
+        expect(field).to_have_attribute(
+            "data-error", "editor.invalid." + error)
         field.press("Escape")
     direction = page.locator("[data-param=unidirectional]")
     direction.select_option("1")
@@ -228,7 +253,8 @@ def test_clutch_initial_lock_state_and_controller_read(page, place, server):
     page.fill("#dirname", "clutch-initial-lock")
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
-    diagram = json.loads((server[0] / "clutch-initial-lock/diagram.json").read_bytes())
+    diagram = json.loads(
+        (server[0] / "clutch-initial-lock/diagram.json").read_bytes())
     assert diagram["blocks"][0]["parameters"]["initialLocked"] == 1
     assert diagram["blocks"][0]["controller"]["read"] == ["initialLocked"]
     switch_language(page, "en")
@@ -246,7 +272,8 @@ def test_torque_converter_curves_and_saved_parameters(page, place, server):
     for key in ("wI", "wT", "tauT", "speedRatio", "torqueRatio", "lossPower"):
         expect(page.locator(f"[data-read={key}]")).to_have_count(1)
     expect(page.locator("[data-read$=Table]")).to_have_count(0)
-    expect(page.locator("[data-write]")).to_have_attribute("data-write", "capacityScale")
+    expect(page.locator("[data-write]")
+           ).to_have_attribute("data-write", "capacityScale")
     page.fill("[data-param=capacityScale]", "0.75")
     page.press("[data-param=capacityScale]", "Enter")
     expect(converter.locator(".block-value")).to_have_text("× 0.75")
@@ -256,10 +283,13 @@ def test_torque_converter_curves_and_saved_parameters(page, place, server):
               "driveCapacityTable": [8e-5, 6e-5, 0], "coastCapacityTable": [6e-5, 4e-5, 0]}
     for name, knots in values.items():
         page.fill(f"[data-param={name}]", str(knots))
-    expect(page.locator("#converter-preview output")).to_have_text("0.5 → 0.00004 N·m/rpm²")
+    expect(page.locator("#converter-preview output")
+           ).to_have_text("0.5 → 0.00004 N·m/rpm²")
     for name, invalid in [("speedRatioTable", "[0, 0, 1]"), ("speedRatioTable", "[.1, .5, 1]"),
-                          ("torqueRatioTable", "[2, .5, 1]"), ("torqueRatioTable", "[2, 1.2, 1.1]"),
-                          ("driveCapacityTable", "[1, 0]"), ("driveCapacityTable", "[2, 1, .1]"),
+                          ("torqueRatioTable",
+                           "[2, .5, 1]"), ("torqueRatioTable", "[2, 1.2, 1.1]"),
+                          ("driveCapacityTable",
+                           "[1, 0]"), ("driveCapacityTable", "[2, 1, .1]"),
                           ("coastCapacityTable", "[2, -1, 0]"), ("coastCapacityTable", "[1e400, 1, 0]")]:
         page.fill(f"[data-param={name}]", invalid)
         expect(page.locator("#converter-error")).to_be_visible()
@@ -277,8 +307,10 @@ def test_torque_converter_curves_and_saved_parameters(page, place, server):
     page.fill("#dirname", "torque-converter")
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
-    diagram = json.loads((server[0] / "torque-converter/diagram.json").read_bytes())
-    assert diagram["blocks"][0]["parameters"] == {**values, "capacityScale": .75}
+    diagram = json.loads(
+        (server[0] / "torque-converter/diagram.json").read_bytes())
+    assert diagram["blocks"][0]["parameters"] == {
+        **values, "capacityScale": .75}
 
 
 @pytest.mark.parametrize("motion,drive,axis,fields", [
@@ -295,7 +327,8 @@ def test_multibody_interface_terminals(page, place, server, motion, drive, axis,
     expect(page.locator("#inspector .preview .pin")).to_have_count(4)
     expect(page.locator("[data-write]")).to_have_count(0)
     for dim in "xyz":
-        expect(page.locator(f"[data-param=n{dim}]")).to_have_value("1" if dim == axis else "0")
+        expect(page.locator(f"[data-param=n{dim}]")
+               ).to_have_value("1" if dim == axis else "0")
     for field in fields:
         expect(page.locator(f"[data-initial={field}]")).to_have_value("0")
         page.check(f"[data-read={field}]")
@@ -308,7 +341,8 @@ def test_multibody_interface_terminals(page, place, server, motion, drive, axis,
         ("frame_b", "multibody", "30 -70"), ("frame_a", "multibody", "30 70"),
     ]:
         expect(pin(key)).to_have_attribute("data-domain", domain)
-        expect(pin(key)).to_have_attribute("transform", f"translate({location})")
+        expect(pin(key)).to_have_attribute(
+            "transform", f"translate({location})")
     pin("p").drag_to(body.locator("[data-pin=frame_a]"))
     expect(page.locator("#toast")).to_contain_text("直接接続できません")
     expect(page.locator("#drawing .wire")).to_have_count(0)
@@ -321,10 +355,13 @@ def test_multibody_interface_terminals(page, place, server, motion, drive, axis,
         start, bend = page.locator("#drawing .wire .hit").last.evaluate(
             "line => Array.from(line.points).slice(0, 2).map(p => [p.x, p.y])")
         assert bend[0] == start[0]
-        assert bend[1] < start[1] if key in ("p", "frame_b") else bend[1] > start[1]
+        assert bend[1] < start[1] if key in (
+            "p", "frame_b") else bend[1] > start[1]
     source.locator("[data-pin=n]").drag_to(reference.locator("[data-pin=p]"))
-    expect(page.locator("#drawing .wire[data-domain=multibody]")).to_have_count(2)
-    expect(page.locator(f"#drawing .wire[data-domain={motion.lower()}]")).to_have_count(3)
+    expect(page.locator(
+        "#drawing .wire[data-domain=multibody]")).to_have_count(2)
+    expect(page.locator(
+        f"#drawing .wire[data-domain={motion.lower()}]")).to_have_count(3)
     page.keyboard.press("Control+s")
     project = motion + "-interface"
     page.fill("#dirname", project)
@@ -345,7 +382,8 @@ def test_rotational_spring_displays_degrees_and_saves_radians(page, server):
     page.fill("#dirname", "spring-angles")
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
-    spring, = json.loads((server[0] / "spring-angles/diagram.json").read_bytes())["blocks"]
+    spring, = json.loads(
+        (server[0] / "spring-angles/diagram.json").read_bytes())["blocks"]
     assert spring["parameters"]["phi0"] == pytest.approx(-np.pi / 8)
     assert spring["initial"]["phi"] == pytest.approx(5 * np.pi / 2)
 
@@ -358,13 +396,15 @@ def test_rotational_spring_displays_degrees_and_saves_radians(page, server):
     expect(page.locator("[data-initial=phi]")).to_have_value("450")
     page.keyboard.press("f")
     page.fill("#block-query", "-22.5")
-    expect(page.locator("#block-results .find-params")).to_contain_text("phi0 = -22.5 deg")
+    expect(page.locator("#block-results .find-params")
+           ).to_contain_text("phi0 = -22.5 deg")
 
 
 def test_angular_speed_parameters_use_degrees_per_second(page, server):
     page.click("[data-type=AngularVelocitySource]")
     expect(page.locator("[data-param=w0] + span")).to_have_text("deg/s")
-    assert float(page.input_value("[data-param=w0]")) == pytest.approx(np.rad2deg(1))
+    assert float(page.input_value("[data-param=w0]")
+                 ) == pytest.approx(np.rad2deg(1))
     page.fill("[data-param=w0]", "-120")
     page.press("[data-param=w0]", "Enter")
     expect(page.locator("#drawing .block-value")).to_have_text("-120 deg/s")
@@ -376,15 +416,18 @@ def test_angular_speed_parameters_use_degrees_per_second(page, server):
     page.fill("#dirname", "angular-speed")
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
-    source, friction = json.loads((server[0] / "angular-speed/diagram.json").read_bytes())["blocks"]
+    source, friction = json.loads(
+        (server[0] / "angular-speed/diagram.json").read_bytes())["blocks"]
     assert source["parameters"]["w0"] == pytest.approx(np.deg2rad(-120))
     assert friction["parameters"]["wSmall"] == pytest.approx(np.deg2rad(0.5))
     page.keyboard.press("f")
     page.fill("#block-query", "-120")
-    expect(page.locator("#block-results .find-params")).to_contain_text("w0 = -120 deg/s")
+    expect(page.locator("#block-results .find-params")
+           ).to_contain_text("w0 = -120 deg/s")
     page.click("#block-results [data-block-id]")
     expect(page.locator("[data-param=w0]")).to_have_value("-120")
-    expect(page.locator("#inspector")).to_contain_text("Controller と計算結果では rad/s")
+    expect(page.locator("#inspector")).to_contain_text(
+        "Controller と計算結果では rad/s")
 
 
 def test_mechanical_subsystem_domains_stay_distinct(page):
@@ -402,7 +445,8 @@ def test_mechanical_subsystem_domains_stay_distinct(page):
     expect(drawing.locator(".wire")).to_have_count(0)
 
     drawing.locator(".subsystem").dblclick()
-    expect(drawing.locator(".wire[data-domain=translational]")).to_have_count(2)
+    expect(drawing.locator(
+        ".wire[data-domain=translational]")).to_have_count(2)
     expect(drawing.locator(".wire[data-domain=rotational]")).to_have_count(2)
     page.click("[data-type=Port]")
     domain = page.locator("[data-port-domain]")
@@ -413,9 +457,11 @@ def test_mechanical_subsystem_domains_stay_distinct(page):
     pin = manual.get_attribute("data-id")
     expect(manual).to_have_attribute("data-domain", "rotational")
     page.click("#subsystem-up")
-    expect(drawing.locator(f'[data-pin="{pin}"]')).to_have_attribute("data-domain", "rotational")
+    expect(drawing.locator(f'[data-pin="{pin}"]')
+           ).to_have_attribute("data-domain", "rotational")
     page.click("[data-type=Resistor]")
-    drawing.locator("[data-pin][data-domain=electrical]").first.drag_to(rotary.first)
+    drawing.locator(
+        "[data-pin][data-domain=electrical]").first.drag_to(rotary.first)
     expect(page.locator("#toast")).to_contain_text("電気端子と回転端子は直接接続できません")
     expect(drawing.locator(".wire")).to_have_count(0)
 
@@ -432,7 +478,8 @@ def test_drive_rigid_body(page, server, place, motion, body, inertia, source, dr
     if position == "phi":
         page.fill("[data-initial=phi]", "90")
     page.fill(f"[data-initial={speed}]", "1" if speed == "v" else "90")
-    expect(page.locator(f"[data-initial={speed}] + span")).to_have_text("m/s" if speed == "v" else "deg/s")
+    expect(page.locator(f"[data-initial={speed}] + span")
+           ).to_have_text("m/s" if speed == "v" else "deg/s")
     page.check(f"[data-read={speed}]")
     drive_block = place(source, 430, 230)
     drive_name = page.input_value("#block-name")
@@ -444,8 +491,10 @@ def test_drive_rigid_body(page, server, place, motion, body, inertia, source, dr
         expect(fixed.locator(".block-value")).to_have_text("0 deg")
     free = place(motion + "FreeEnd", 220, 420)
     for a, source_pin, b in [(moving, "n", drive_block), (drive_block, "n", fixed), (moving, "p", free)]:
-        a.locator(f"[data-pin={source_pin}]").drag_to(b.locator("[data-pin=p]"))
-    expect(page.locator(f"#drawing .wire[data-domain={motion.lower()}]")).to_have_count(3)
+        a.locator(
+            f"[data-pin={source_pin}]").drag_to(b.locator("[data-pin=p]"))
+    expect(page.locator(
+        f"#drawing .wire[data-domain={motion.lower()}]")).to_have_count(3)
     page.click("#run")
     page.fill("#dirname", motion)
     page.click("#submit")
@@ -453,8 +502,10 @@ def test_drive_rigid_body(page, server, place, motion, body, inertia, source, dr
     with np.load(server[0] / motion / "result.npz", allow_pickle=False) as result:
         t = result["time"]
         initial_speed = 1 if speed == "v" else np.pi / 2
-        np.testing.assert_allclose(result[f"{name}_{speed}"], initial_speed + 3 * t)
+        np.testing.assert_allclose(
+            result[f"{name}_{speed}"], initial_speed + 3 * t)
         start = np.pi / 2 if position == "phi" else 0
-        np.testing.assert_allclose(result[f"{name}_{position}"], start + initial_speed * t + 1.5 * t**2)
+        np.testing.assert_allclose(
+            result[f"{name}_{position}"], start + initial_speed * t + 1.5 * t**2)
         np.testing.assert_allclose(result[f"{name}_{effort}"], 6)
         np.testing.assert_allclose(result[f"{drive_name}_{drive}"], 6)

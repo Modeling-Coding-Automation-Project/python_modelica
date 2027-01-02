@@ -75,10 +75,11 @@ def compare(system, values, baseline):
         # All body origins in world coordinates, along with the 1D interface
         # reactions. The four-bar has no driven joint.
         groups = {"position_m": [body["name"] + "_" + k for frame in system.frames.values()
-                                  for body in frame.bodies for k in "xyz"]}
+                                 for body in frame.bodies for k in "xyz"]}
         for joint in system.order:
             if joint.interface:
-                field, unit = ("f", "force_N") if joint.kind == "Prismatic" else ("tau", "torque_Nm")
+                field, unit = ("f", "force_N") if joint.kind == "Prismatic" else (
+                    "tau", "torque_Nm")
                 groups.setdefault(unit, []).append(joint.name + "_" + field)
         for label, keys in groups.items():
             summary["max_abs_" + label] = max(peaks[k] for k in keys)
@@ -108,7 +109,8 @@ def measure(output, name, runs, fresh, steps):
             else:
                 sim = runner._load_simulator(folder)
             system = sim._mechanism
-            solvers = {k: v for k, v in (("J", system._svd_j), ("G", system._svd_g)) if v is not None}
+            solvers = {k: v for k, v in (
+                ("J", system._svd_j), ("G", system._svd_g)) if v is not None}
             if method != "numpy" and ("J" not in solvers or (system.driven and "G" not in solvers)):
                 raise RuntimeError("Missing native SVD")
             if method == "fresh":
@@ -127,10 +129,12 @@ def measure(output, name, runs, fresh, steps):
             if not all(np.isfinite(x).all() for x in result.variables.values()):
                 raise ValueError("Nonfinite simulation output")
             if not i:
-                np.savez(folder / f"{method}.npz", time=result.time, **result.variables)
+                np.savez(folder / f"{method}.npz",
+                         time=result.time, **result.variables)
                 if method != "numpy":
                     counts[method] = {
-                        k: {field: v - before[k][field] for field, v in counters(plan).items()}
+                        k: {field: v - before[k][field]
+                            for field, v in counters(plan).items()}
                         for k, plan in solvers.items()
                     }
             del result, sim
@@ -144,7 +148,8 @@ def measure(output, name, runs, fresh, steps):
         stats[method] = residuals(system, values)
         if method != "numpy":
             stats[method].update(compare(system, values, folder / "numpy.npz"))
-            stats[method]["saved_percent"] = 100 * (1 - med[method] / med["numpy"])
+            stats[method]["saved_percent"] = 100 * \
+                (1 - med[method] / med["numpy"])
     stats.update(samples=len(values["time"]), variables=len(values) - 1)
     (folder / "summary.json").write_text(json.dumps(stats, indent=2) + "\n")
     print(json.dumps(stats), flush=True)
@@ -155,11 +160,15 @@ def counters(solver):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("output", type=Path)
-    parser.add_argument("--examples", nargs="+", choices=EXAMPLES, default=EXAMPLES)
-    parser.add_argument("--fresh", action="store_true", help="Also force decomposition at every call")
-    parser.add_argument("--steps", type=int, help="Limit the simulation to this many steps")
+    parser.add_argument("--examples", nargs="+",
+                        choices=EXAMPLES, default=EXAMPLES)
+    parser.add_argument("--fresh", action="store_true",
+                        help="Also force decomposition at every call")
+    parser.add_argument("--steps", type=int,
+                        help="Limit the simulation to this many steps")
     parser.add_argument("--runs", type=int, default=2, help="Runs per method")
     args = parser.parse_args()
     if args.runs < 1 or (args.steps is not None and args.steps < 1):

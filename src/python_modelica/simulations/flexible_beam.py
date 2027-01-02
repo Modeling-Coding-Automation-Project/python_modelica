@@ -19,7 +19,7 @@ def _section(name, node, mass, radius):
     # inputs so a stranded cable need not behave like a homogeneous cylinder.
     inertia = mass * radius**2 / 4
     params = dict(m=mass, r_CM_x=0., r_CM_y=0., r_CM_z=0., I_11=inertia, I_22=inertia,
-                  I_33=2*inertia, I_21=0., I_31=0., I_32=0.)
+                  I_33=2 * inertia, I_21=0., I_31=0., I_32=0.)
     return dict(name=name, type="Body", pins={"frame_a": node}, parameters=params,
                 initial=dict.fromkeys(BODY_UNITS, 0.) | {"qw": 1.}, section=True)
 
@@ -50,10 +50,11 @@ class FlexibleBeam:
         self.parameters = p = part["parameters"]
         self.material = BeamElement(p)
         count = int(p["elements"])
-        self.nodes = (part["pins"]["frame_a"], *range(start, start + count - 1), part["pins"]["frame_b"])
+        self.nodes = (part["pins"]["frame_a"], *range(start,
+                      start + count - 1), part["pins"]["frame_b"])
         self.names = beam_node_names(self.name, count)
         mass = p["massPerLength"] * self.material.h
-        self.bodies = [_section(name, node, mass/2 if i in (0, count) else mass, p["radius"])
+        self.bodies = [_section(name, node, mass / 2 if i in (0, count) else mass, p["radius"])
                        for i, (name, node) in enumerate(zip(self.names, self.nodes, strict=True))]
 
     def attachment_curve(self, pose, reverse=False):
@@ -64,7 +65,8 @@ class FlexibleBeam:
         if rotations:
             increments = np.asarray(rotations)
         else:
-            increments = np.tile(h * self.material.natural, (len(self.nodes) - 1, 1))
+            increments = np.tile(h * self.material.natural,
+                                 (len(self.nodes) - 1, 1))
         if reverse:
             # The negative step reverses the chord, not the local strain.
             return self._curve(pose, -h, -increments[::-1], strains[::-1])
@@ -101,7 +103,8 @@ class FlexibleBeam:
         distance = np.linalg.norm(b.position - a.position)
         if min(span, distance) > 1e-9 * self.parameters["length"]:
             scale = distance / span
-            curve = [(a.position + scale * (p - a.position), q) for p, q in curve]
+            curve = [(a.position + scale * (p - a.position), q)
+                     for p, q in curve]
         return curve
 
     @staticmethod
@@ -114,7 +117,8 @@ class FlexibleBeam:
             mid = _product(q, half)
             # Invert BeamElement's midpoint strain r' = R (e3 + epsilon).
             frame = _rotation(mid)
-            tangent = frame[:, 2] + frame @ strains[i] if strains else frame[:, 2]
+            tangent = frame[:, 2] + \
+                frame @ strains[i] if strains else frame[:, 2]
             position = position + h * tangent
             q = _product(mid, half)
             points.append((position, q))
@@ -124,7 +128,8 @@ class FlexibleBeam:
         material = self.material
         self._rows = rows
         self._native = module.prepare_beam(
-            len(rows), [rows[node] for node in self.nodes], material.h, material.linear,
+            len(rows), [rows[node]
+                        for node in self.nodes], material.h, material.linear,
             material.angular, material.natural, material.damping, material.tension_only)
 
     def evaluate(self, poses, u, rhs=None):
@@ -146,7 +151,8 @@ class FlexibleBeam:
         if names_only:
             record(self.name, fields, (0.,) * len(fields))
             return
-        forces, torques, energy, positions = self.evaluate(poses, u) if evaluated is None else evaluated
+        forces, torques, energy, positions = self.evaluate(
+            poses, u) if evaluated is None else evaluated
         length = np.linalg.norm(np.diff(positions, axis=0), axis=1).sum()
         record(self.name, fields, (length, energy, *forces[0], *torques[0]))
 
@@ -167,8 +173,10 @@ def _place_tree(system, root, end, reference, target):
         # Transport the base twist so a moving support starts the undeformed
         # beam in rigid motion, even across an offset at the other end.
         spin = reference.omega - rotation @ end.omega
-        velocity = reference.linear @ u + np.cross(reference.omega, position - reference.position)
-        u[v] = np.r_[velocity - rotation @ (end.linear @ u) + np.cross(spin, offset), spin]
+        velocity = reference.linear @ u + \
+            np.cross(reference.omega, position - reference.position)
+        u[v] = np.r_[velocity - rotation @
+                     (end.linear @ u) + np.cross(spin, offset), spin]
 
 
 def initialize_beams(system):
@@ -188,12 +196,14 @@ def initialize_beams(system):
             placed.add(root)
     pending = list(system.beams)
     while pending:
-        beam = next((b for b in pending if roots[b.nodes[0]] in placed or roots[b.nodes[-1]] in placed), None)
+        beam = next(
+            (b for b in pending if roots[b.nodes[0]] in placed or roots[b.nodes[-1]] in placed), None)
         if beam is None:
             # A floating chain starts at its upstream frame, independent of
             # block ordering. A closed chain has no preferred starting frame.
             tips = {roots[b.nodes[-1]] for b in pending}
-            beam = next((b for b in pending if roots[b.nodes[0]] not in tips), pending[0])
+            beam = next(
+                (b for b in pending if roots[b.nodes[0]] not in tips), pending[0])
             placed.add(roots[beam.nodes[0]])
         pending.remove(beam)
         a, b = beam.nodes[0], beam.nodes[-1]
@@ -210,13 +220,16 @@ def initialize_beams(system):
         a, b = poses[beam.nodes[0]], poses[beam.nodes[-1]]
         curve = beam.initial_curve(a, b)
         delta = b.position - curve[-1][0]
-        twist = _rotation_vector(_product(b.quaternion, _conjugate(curve[-1][1])))
+        twist = _rotation_vector(
+            _product(b.quaternion, _conjugate(curve[-1][1])))
         for i, node in enumerate(beam.nodes[1:-1], 1):
             fraction = i / (len(beam.nodes) - 1)
             q, v = state.bases[node]
             position = curve[i][0] + fraction * delta
-            state.y[q] = np.r_[position, _product(_exp(fraction * twist), curve[i][1])]
+            state.y[q] = np.r_[position, _product(
+                _exp(fraction * twist), curve[i][1])]
             va = a.linear @ u + np.cross(a.omega, position - a.position)
             vb = b.linear @ u + np.cross(b.omega, position - b.position)
-            u[v] = (1 - fraction)*np.r_[va, a.omega] + fraction*np.r_[vb, b.omega]
+            u[v] = (1 - fraction) * np.r_[va, a.omega] + \
+                fraction * np.r_[vb, b.omega]
     state.normalize(state.y)

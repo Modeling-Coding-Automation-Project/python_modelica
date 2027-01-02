@@ -12,7 +12,8 @@ from tests.support.circuits import circuit, series
 
 
 def _simulator(tmp_path, data):
-    data["settings"].update(simulation_mode="cpp", solver="euler", time_step=.001, end_time=.002, gravity=0.)
+    data["settings"].update(simulation_mode="cpp", solver="euler",
+                            time_step=.001, end_time=.002, gravity=0.)
     ProjectStore(tmp_path).create("", "model", data)
     # Exercise the generated dependency information and the real controller.
     # These sample evaluations do not require a native integration kernel.
@@ -36,7 +37,8 @@ def test_rate_only_change_skips_refresh_but_voltage_alias_updates_immediately(tm
         update.reset_mock()
         assert sim.step()
         assert update.call_count == 2
-        assert_allclose([sim.L1_L, sim.L1_i, sim.L1_v, sim.V1_V], [3, .018, 6, 6])
+        assert_allclose([sim.L1_L, sim.L1_i, sim.L1_v,
+                        sim.V1_V], [3, .018, 6, 6])
 
 
 def test_only_changes_affecting_the_interface_repeat_the_spatial_solve(tmp_path):
@@ -66,17 +68,22 @@ def test_only_changes_affecting_the_interface_repeat_the_spatial_solve(tmp_path)
         observe.reset_mock()
         sim._sample()
         assert solve.call_count == observe.call_count == 2
-        assert_allclose([sim.MBS1_fx, sim.TInterface1_f, sim.R1_i], [5, 5, .06])
+        assert_allclose(
+            [sim.MBS1_fx, sim.TInterface1_f, sim.R1_i], [5, 5, .06])
 
 
 def test_new_drive_effort_reuses_section_loads_and_contact_points_at_the_same_state(tmp_path):
     data = circuit("TInterface1", "F1", "FlexibleBeam1", "Fixed1", "Ref1", "MBS1",
                    "ContactForce1", "Fixed2", wires=[
-        ("F1.p", "TInterface1.p"), ("F1.n", "Ref1.p"), ("Ref1.p", "TInterface1.n"),
-        ("Fixed1.frame_b", "TInterface1.frame_a"), ("TInterface1.frame_b", "MBS1.p"),
-        ("MBS1.n", "FlexibleBeam1.frame_a"), ("MBS1.ref", "Fixed1.frame_b"),
-        ("FlexibleBeam1.frame_b", "ContactForce1.frame_a"), ("ContactForce1.frame_b", "Fixed2.frame_b"),
-    ])
+                       ("F1.p", "TInterface1.p"), ("F1.n",
+                                                   "Ref1.p"), ("Ref1.p", "TInterface1.n"),
+                       ("Fixed1.frame_b",
+                        "TInterface1.frame_a"), ("TInterface1.frame_b", "MBS1.p"),
+                       ("MBS1.n", "FlexibleBeam1.frame_a"), ("MBS1.ref",
+                                                             "Fixed1.frame_b"),
+                       ("FlexibleBeam1.frame_b", "ContactForce1.frame_a"), (
+                           "ContactForce1.frame_b", "Fixed2.frame_b"),
+                   ])
     data["blocks"][0]["controller"] = {"read": ["f"]}
     data["blocks"][1]["controller"] = {"write": ["F"]}
     data["controller_code"] = "F1_F = 5 + TInterface1_f"
@@ -125,7 +132,7 @@ def test_power_window_replaces_the_current_sample_after_a_write(tmp_path):
         Vac3ph1_V = 20 + 10 * tick
     """
     y = record(_simulator(tmp_path, data)).variables
-    assert_allclose(y["TPS1_activePower"], [40, 65, 290/3])
+    assert_allclose(y["TPS1_activePower"], [40, 65, 290 / 3])
 
 
 def test_shared_expressions_are_available_on_both_passes(tmp_path):
@@ -159,8 +166,10 @@ def test_switch_network_coefficients_are_live_output_dependencies():
     from src.python_modelica.simulations.solver import _NETWORK, _control_dependencies
 
     left, right = sp.symbols("Switch_control Source_V")
-    controller = SimpleNamespace(targets=(("Switch", "Switch", "control"), ("Source", "Source", "V")))
+    controller = SimpleNamespace(
+        targets=(("Switch", "Switch", "control"), ("Source", "Source", "V")))
     network = ((1 + left,), (right,))
-    spatial, scalar = _control_dependencies(controller, (), [_NETWORK], network)
+    spatial, scalar = _control_dependencies(
+        controller, (), [_NETWORK], network)
     assert spatial == ()
     assert set(scalar) == {"Switch_control", "Source_V"}

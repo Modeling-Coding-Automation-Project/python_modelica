@@ -9,12 +9,14 @@ def test_thrust_drive_properties_and_connection(page, place):
         field = page.locator(f"[data-param={key}]")
         field.fill(value)
         field.press("Enter")
-        expect(field).to_have_attribute("data-error", "editor.invalid." + error)
+        expect(field).to_have_attribute(
+            "data-error", "editor.invalid." + error)
         field.press("Escape")
 
     gear = place("HelicalGear", 180, 190)
     expect(page.locator("[data-param=helixAngle] + span")).to_have_text("deg")
-    expect(page.locator("[data-param=reverse] option:checked")).to_have_text("逆方向")
+    expect(page.locator(
+        "[data-param=reverse] option:checked")).to_have_text("逆方向")
     expect(page.locator("[data-read=thrust]")).to_have_count(1)
     expect(page.locator("[data-write]")).to_have_count(0)
     invalid("pitchRadius", "0", "positive")
@@ -31,7 +33,8 @@ def test_thrust_drive_properties_and_connection(page, place):
     invalid("friction", "0.18", "gearFriction")
     invalid("staticFriction", "0.15", "gearFriction")
     page.select_option("[data-param=initialLocked]", "1")
-    expect(page.locator("[data-param=initialLocked] option:checked")).to_have_text("締結")
+    expect(page.locator(
+        "[data-param=initialLocked] option:checked")).to_have_text("締結")
     for key in ("slip", "clutchTorque", "normalForce", "M", "fP"):
         expect(page.locator(f"[data-read={key}]")).to_have_count(1)
     expect(page.locator("[data-write]")).to_have_count(0)
@@ -39,7 +42,10 @@ def test_thrust_drive_properties_and_connection(page, place):
     switch_language(page, "en")
     expect(page.locator(".controller-io")).to_contain_text("Clamping force")
     for block in (gear, clutch):
-        expect(block.locator("[data-pin=P]")).to_have_attribute("data-domain", "translational")
-        expect(block.locator(".symbol[data-domain=translational]")).to_have_count(1)
+        expect(block.locator("[data-pin=P]")
+               ).to_have_attribute("data-domain", "translational")
+        expect(block.locator(
+            ".symbol[data-domain=translational]")).to_have_count(1)
     gear.locator("[data-pin=P]").drag_to(clutch.locator("[data-pin=P]"))
-    expect(page.locator("#drawing .wire[data-domain=translational]")).to_have_count(1)
+    expect(page.locator(
+        "#drawing .wire[data-domain=translational]")).to_have_count(1)

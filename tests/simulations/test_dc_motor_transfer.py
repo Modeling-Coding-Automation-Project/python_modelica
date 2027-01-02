@@ -17,7 +17,8 @@ def locked_motor(steps, tau):
     ])
     motor = data["blocks"][0]
     motor["initial"] = dict(i=2)
-    motor["parameters"].update(R=0, L=1, k=3, delaySteps=steps, timeConstant=tau)
+    motor["parameters"].update(
+        R=0, L=1, k=3, delaySteps=steps, timeConstant=tau)
     data["settings"].update(time_step=.01, end_time=.053)
     return data
 
@@ -33,7 +34,8 @@ def test_torque_lag_and_opposite_housing_reaction(tmp_path, method, steps, tau):
     for result in (solve(model, SimulationSettings(**data["settings"])), runner.run(tmp_path / "project")):
         # A short-circuited lossless winding at rest retains its initial current.
         age = result.time - .01 * steps
-        torque = -6 * np.expm1(-np.maximum(age, 0) / tau) if tau else 6 * (age >= 0)
+        torque = -6 * np.expm1(-np.maximum(age, 0) /
+                               tau) if tau else 6 * (age >= 0)
         assert_allclose(result.variables["Motor1_i"], 2)
         assert_allclose(result.variables["Motor1_tau"], -torque)
         assert_allclose(result.variables["RRef1_tau"], torque)
@@ -65,14 +67,17 @@ def test_moving_housing_feedback_and_parallel_rate_groups(tmp_path, monkeypatch)
         # throughout the interval. Only the forward torque has a two-tick delay.
         assert_allclose(y["J1_w"], -y["J2_w"], atol=1e-12)
         assert_allclose(y["Motor1_w"], 2 * y["J2_w"], atol=1e-12)
-        assert_allclose(np.diff(y["Motor1_i"]), -.01 * y["Motor1_w"][:-1], atol=1e-12)
+        assert_allclose(np.diff(y["Motor1_i"]), -.01 *
+                        y["Motor1_w"][:-1], atol=1e-12)
         assert_allclose(-y["J1_tau"], np.r_[0., 0., y["Motor1_i"][:-2]])
-        assert_allclose(np.diff(y["Motor1_w"]), -.01 * y["J1_tau"][:-1], atol=1e-12)
+        assert_allclose(np.diff(y["Motor1_w"]), -.01 *
+                        y["J1_tau"][:-1], atol=1e-12)
 
 
 def test_delayed_drive_samples_controller_write_once_per_step(tmp_path):
     data = locked_motor(1, 0)
-    data["blocks"][0]["controller"] = {"read": ["delaySteps", "timeConstant"], "write": ["k"]}
+    data["blocks"][0]["controller"] = {
+        "read": ["delaySteps", "timeConstant"], "write": ["k"]}
     data["controller_code"] = """
         assert Motor1_delaySteps == 1 and Motor1_timeConstant == 0
         Motor1_k = 1 + 100 * time
@@ -89,18 +94,21 @@ def test_massless_damped_mount_cannot_jump_the_rotor_speed(tmp_path, steps, tau)
         ("Motor1.p", "GND1.p"), ("Motor1.n", "GND1.p"),
         ("Motor1.support", "RDamp1.p"), ("RDamp1.n", "RRef1.p"),
     ])
-    data["settings"].update(time_step=.01, end_time=.02, solver="rk45", rtol=1e-10, atol=1e-12)
+    data["settings"].update(time_step=.01, end_time=.02,
+                            solver="rk45", rtol=1e-10, atol=1e-12)
     motor = data["blocks"][0]
     motor["initial"] = dict(i=1)
-    motor["parameters"].update(R=0, L=1, k=1, J=1, delaySteps=steps, timeConstant=tau)
+    motor["parameters"].update(
+        R=0, L=1, k=1, J=1, delaySteps=steps, timeConstant=tau)
     model = load_model(tmp_path, data)
     for result in (solve(model, SimulationSettings(**data["settings"])), runner.run(tmp_path / "project")):
         y = result.variables
-        elapsed = np.maximum(0, result.time - .01*steps)
+        elapsed = np.maximum(0, result.time - .01 * steps)
         # Support speed = -torque/d. Rotor speed integrates torque/J.
-        assert_allclose(y["RDamp1_w"], np.expm1(-elapsed/tau) if tau else [0, -1, -1])
+        assert_allclose(y["RDamp1_w"], np.expm1(-elapsed / tau)
+                        if tau else [0, -1, -1])
         shaft = y["Motor1_w"] + y["RDamp1_w"]
-        assert_allclose(shaft, elapsed + tau*y["RDamp1_w"], atol=1e-11)
+        assert_allclose(shaft, elapsed + tau * y["RDamp1_w"], atol=1e-11)
 
 
 def test_motor_lag_with_direct_multibody_interface(tmp_path, monkeypatch):

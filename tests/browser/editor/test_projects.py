@@ -26,7 +26,8 @@ def test_open_refreshes_current_folder_and_clears_missing_project(page, server):
     folder = server[0] / "作業/外部追加"
     folder.mkdir()
     diagram = folder / "diagram.json"
-    diagram.write_text(json.dumps(dict(version=1, blocks=[], connections=[], settings=DEFAULT_SETTINGS)))
+    diagram.write_text(json.dumps(
+        dict(version=1, blocks=[], connections=[], settings=DEFAULT_SETTINGS)))
     entry = page.locator("#folders button", has_text=folder.name)
     expect(entry).to_have_count(0)
     page.click("#refresh-folders")
@@ -77,7 +78,8 @@ def test_refresh_destination_keeps_folder_and_project_name(page, server, action)
 
 def test_open_deletes_only_confirmed_project_and_updates_selection(page, server):
     parent = server[0] / "開く画面"
-    empty = json.dumps(dict(version=1, blocks=[], connections=[], settings=DEFAULT_SETTINGS))
+    empty = json.dumps(
+        dict(version=1, blocks=[], connections=[], settings=DEFAULT_SETTINGS))
     for name in (LONG_PROJECT_NAME, "選択中", "別の回路"):
         folder = parent / name
         folder.mkdir(parents=True)
@@ -106,7 +108,8 @@ def test_open_deletes_only_confirmed_project_and_updates_selection(page, server)
     expect(page.locator("#folders .delete-project")).to_have_count(1)
     expect(page.locator("#submit")).to_be_disabled()
     expect(page.locator("#path")).to_contain_text(parent.name)
-    page.locator("#folders .folder-entry", has_text=LONG_PROJECT_NAME).dblclick()
+    page.locator("#folders .folder-entry",
+                 has_text=LONG_PROJECT_NAME).dblclick()
     expect(page.locator("#project-name")).to_have_text(LONG_PROJECT_NAME)
     file_command(page, "open")
     expect(page.locator("#folders .delete-project")).to_be_disabled()
@@ -119,7 +122,8 @@ def test_destination_deletes_only_confirmed_project_and_keeps_name(page, server,
     project.mkdir(parents=True)
     (parent / "通常フォルダ").mkdir()
     diagram = project / "diagram.json"
-    diagram.write_text(json.dumps(dict(version=1, blocks=[], connections=[], settings=DEFAULT_SETTINGS)))
+    diagram.write_text(json.dumps(
+        dict(version=1, blocks=[], connections=[], settings=DEFAULT_SETTINGS)))
     (project / "result.npz").touch()
 
     file_command(page, action)
@@ -210,9 +214,11 @@ def test_import_previews_controller_code_as_text_before_loading(page, server):
     data = json.loads(download.value.path().read_bytes())
     data["controller_code"] += "\n# <em>Example</em>"
     page.keyboard.press("Control+z")
-    file = {"name": "PI.json", "mimeType": "application/json", "buffer": json.dumps(data).encode()}
+    file = {"name": "PI.json", "mimeType": "application/json",
+            "buffer": json.dumps(data).encode()}
     page.set_input_files("#import-input", file)
-    expect(page.locator("#controller-code")).to_contain_text("# <em>Example</em>")
+    expect(page.locator("#controller-code")
+           ).to_contain_text("# <em>Example</em>")
     expect(page.locator("#cancel")).to_be_focused()
     page.click("#cancel")
     expect(page.locator("#canvas .block")).to_have_count(0)
@@ -223,7 +229,8 @@ def test_import_previews_controller_code_as_text_before_loading(page, server):
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
     assert json.loads((server[0] / "PI/diagram.json").read_bytes()) == data
-    assert "# <em>Example</em>" in (server[0] / "PI/controller.py").read_text(encoding="utf-8")
+    assert "# <em>Example</em>" in (server[0] /
+                                    "PI/controller.py").read_text(encoding="utf-8")
 
 
 def test_simulation_settings_and_initial_values(page, server):
@@ -232,7 +239,8 @@ def test_simulation_settings_and_initial_values(page, server):
     solver = page.locator("[data-setting=solver]")
     expect(step).to_have_value("0.001")
     expect(end).to_have_value("1")
-    expect(page.locator("[data-setting=controller_time_step]")).to_have_value("0.001")
+    expect(page.locator(
+        "[data-setting=controller_time_step]")).to_have_value("0.001")
     expect(solver).to_have_value("rk4")
     for field, value, message in [(step, "0", "0 より大きく"), (end, "-1", "0 以上")]:
         field.fill(value)
@@ -264,7 +272,8 @@ def test_simulation_settings_and_initial_values(page, server):
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
     data = json.loads((server[0] / "計算条件/diagram.json").read_bytes())
-    assert data["settings"] == {"time_step": 0.002, "end_time": 2, "solver": "euler"}
+    assert data["settings"] == {
+        "time_step": 0.002, "end_time": 2, "solver": "euler"}
     capacitor = next(b for b in data["blocks"] if b["name"] == "C1")
     assert capacitor["initial"] == {"v": -1.5, "i": 0.2}
 

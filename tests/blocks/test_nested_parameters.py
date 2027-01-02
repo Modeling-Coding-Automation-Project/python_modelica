@@ -48,11 +48,13 @@ def test_qualified_paths_do_not_collide_with_class_or_field_names(tmp_path):
         group("a", "A", resistor("bc", "B_C")),
         group("ab", "A_B", resistor("c", "C")),
         group("safe", "_Block_def", resistor("regular", "_Block___dict__")),
-        group("unsafe", "def", resistor("private", "__dict__"), resistor("keyword", "_field")),
+        group("unsafe", "def", resistor("private", "__dict__"),
+              resistor("keyword", "_field")),
         group("empty", "Empty"),
     ])
     model = load_model(tmp_path, data, "A_B_C")
-    assert not fields(model.components.Empty) and not fields(model.parameters.Empty)
+    assert not fields(model.components.Empty) and not fields(
+        model.parameters.Empty)
     assert set(model.blocks) == {
         "A_B_C", "A.B_C", "A_B.C", "_Block_def._Block___dict__", "def.__dict__", "def._field",
     }

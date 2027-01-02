@@ -38,11 +38,14 @@ def test_preview_and_versioned_playback_chunks(tmp_path):
     rows = []
     offset = 0
     while offset < len(time):
-        response = client.get(f"{url}&offset={offset}", headers={"Accept-Encoding": "gzip"})
+        response = client.get(f"{url}&offset={offset}", headers={
+                              "Accept-Encoding": "gzip"})
         assert response.status_code == 200 and response.content_encoding == "gzip"
         assert int(response.headers["X-Playback-Samples"]) == len(time)
-        chunk = np.frombuffer(gzip.decompress(response.data), dtype="<f8").reshape(-1, 8)
-        assert len(chunk) == min(len(time) - offset, int(response.headers["X-Chunk-Samples"]))
+        chunk = np.frombuffer(gzip.decompress(
+            response.data), dtype="<f8").reshape(-1, 8)
+        assert len(chunk) == min(len(time) - offset,
+                                 int(response.headers["X-Chunk-Samples"]))
         rows.append(chunk)
         offset += len(chunk)
     assert len(rows) > 1
@@ -58,14 +61,16 @@ def test_preview_and_versioned_playback_chunks(tmp_path):
 
 @pytest.mark.parametrize("samples", [1, 2, 4])
 def test_velocity_playback_prefers_world_signals_and_handles_pose_only_logs(tmp_path, samples):
-    data = circuit("Body1", "WorldForce1", wires=[("Body1.frame_a", "WorldForce1.frame_b")])
+    data = circuit("Body1", "WorldForce1", wires=[
+                   ("Body1.frame_a", "WorldForce1.frame_b")])
     data["blocks"][0]["initial"] = dict(vx=4, vy=-3, vz=2)
     store = ProjectStore(tmp_path)
     store.create("", "motion", data)
     client = create_mechanism_app(store, build=False).test_client()
     api = "/api/mechanism?path=motion&velocity=1"
     preview = client.get(api).json
-    assert preview["bodies"][0]["velocity"] == preview["sources"][0]["velocity"] == [4, -3, 2]
+    assert preview["bodies"][0]["velocity"] == preview["sources"][0]["velocity"] == [
+        4, -3, 2]
     time = np.array([0., .25, .7, 1.])[:samples]
     zeros = np.zeros_like(time)
     file = tmp_path / "motion/result.npz"
@@ -83,9 +88,10 @@ def test_velocity_playback_prefers_world_signals_and_handles_pose_only_logs(tmp_
     assert_allclose(scene["velocities"], [expected.ravel()] * 2, atol=1e-14)
 
     # Logged velocities are independent of the displayed trajectory's slope.
-    np.savez(file, **poses, Body1_vx=4+time, Body1_vy=-3-time, Body1_vz=2-time)
+    np.savez(file, **poses, Body1_vx=4 + time,
+             Body1_vy=-3 - time, Body1_vz=2 - time)
     scene = client.get(api).json
-    expected = np.column_stack([4+time, -3-time, 2-time])
+    expected = np.column_stack([4 + time, -3 - time, 2 - time])
     assert_allclose(scene["velocities"], [expected.ravel()] * 2)
     raw = client.get("/api/mechanism/playback", query_string=dict(
         path="motion", revision=scene["revision"], offset=0, velocity=1))
@@ -106,7 +112,8 @@ def test_camera_is_independent_of_model_revision_and_results(tmp_path):
     camera = dict(target=[3, 2, -1], yaw=0.7, pitch=-np.pi / 2, distance=5, navball=True,
                   followPosition=dict(name="Body1", offset=[3, 2, 4]),
                   followRotation=dict(name="Body1", anchor=[0, 0, 0], quaternion=[.5, .5, .5, .5]))
-    response = client.put("/api/mechanism/camera", json=dict(path="view", camera=camera))
+    response = client.put("/api/mechanism/camera",
+                          json=dict(path="view", camera=camera))
     assert response.status_code == 204
     assert not (folder / "camera.json").exists()
     diagram = {**saved["diagram"], "camera": camera}
@@ -148,10 +155,12 @@ def test_camera_save_retries_when_windows_preview_holds_diagram_open(tmp_path, m
         replace(source, target)
 
     monkeypatch.setattr(os, "replace", busy)
-    response = client.put("/api/mechanism/camera", json=dict(path="view", camera=camera))
+    response = client.put("/api/mechanism/camera",
+                          json=dict(path="view", camera=camera))
     assert response.status_code == 204
     assert not conflicts
-    assert store.load("view") == {**saved, "diagram": {**saved["diagram"], "camera": camera}}
+    assert store.load("view") == {
+        **saved, "diagram": {**saved["diagram"], "camera": camera}}
     assert file.stat().st_mtime_ns == stamp
 
 
@@ -169,7 +178,8 @@ def test_camera_save_reports_persistent_file_errors(tmp_path, monkeypatch, error
         raise error
 
     monkeypatch.setattr(os, "replace", fail_replace)
-    response = client.put("/api/mechanism/camera", json=dict(path="view", camera=camera))
+    response = client.put("/api/mechanism/camera",
+                          json=dict(path="view", camera=camera))
     assert response.status_code == status
     assert store.load("view") == saved
 
@@ -186,18 +196,23 @@ def test_invalid_camera_cannot_overwrite_view_or_break_preview(tmp_path):
     for bad in [dict(target=[0]), dict(target=[0, True, 4]), dict(distance=0),
                 dict(pitch=2), dict(yaw=float("nan")), dict(aspect=2),
                 dict(navball=1), dict(navball="false"), dict(navball=None),
-                dict(followPosition=True), dict(followPosition={"name": "Body1"}),
+                dict(followPosition=True), dict(
+                    followPosition={"name": "Body1"}),
                 dict(followPosition={"name": "", "offset": [0, 1, 2]}),
-                dict(followPosition={"name": "Body1", "offset": [0, 1, float("inf")]}),
+                dict(followPosition={"name": "Body1",
+                     "offset": [0, 1, float("inf")]}),
                 dict(followPosition={"name": "Body1", "offset": [1, 2]}),
-                dict(followRotation=True), dict(followRotation={"name": "Body1"}),
+                dict(followRotation=True), dict(
+                    followRotation={"name": "Body1"}),
                 dict(followRotation=dict(rotation, anchor=[1, 2])),
                 dict(followRotation=dict(rotation, quaternion=[0, 0, 0, 0])),
                 dict(followRotation=dict(rotation, quaternion=[1, 2, 3])),
-                dict(followRotation=dict(rotation, quaternion=[1, 0, 0, float("nan")])),
+                dict(followRotation=dict(
+                    rotation, quaternion=[1, 0, 0, float("nan")])),
                 dict(followRotation=rotation, followPosition=dict(name="Other", offset=[0, 0, 0]))]:
         body = dict(path="view", camera={**camera, **bad})
-        assert client.put("/api/mechanism/camera", json=body).status_code == 400
+        assert client.put("/api/mechanism/camera",
+                          json=body).status_code == 400
         with pytest.raises(ValueError):
             validate_diagram({**circuit("Body1"), "camera": body["camera"]})
     assert file.read_bytes() == original
@@ -207,14 +222,16 @@ def test_invalid_camera_cannot_overwrite_view_or_break_preview(tmp_path):
     other.write_text("unchanged")
     file.symlink_to(other)
     for path, status in [("view", 404), ("../view", 400), ("", 400)]:
-        assert client.put("/api/mechanism/camera", json=dict(path=path, camera=camera)).status_code == status
+        assert client.put("/api/mechanism/camera",
+                          json=dict(path=path, camera=camera)).status_code == status
     assert file.is_symlink() and other.read_text() == "unchanged"
 
 
 @pytest.mark.parametrize("field,value", [
     ("m", 0), ("I_33", 0), ("I_21", 1), ("I_31", 1), ("shape", 3), ("shape", 1.5),
     ("shape", -1), ("lengthX", 0), ("lengthY", 0),
-    ("lengthZ", -1), ("red", 256), ("green", -1), ("blue", 0.5), ("r_CM_z", float("inf")),
+    ("lengthZ", -1), ("red", 256), ("green", -
+                                    1), ("blue", 0.5), ("r_CM_z", float("inf")),
 ])
 def test_body_parameters(field, value):
     data = circuit("Body1")
@@ -247,12 +264,12 @@ def test_commented_bodies_are_absent_from_preview_and_discovery(tmp_path):
 def test_contact_shapes_follow_body_and_transformed_fixed_plane(tmp_path):
     data = circuit("Body1", "Fixed1", "FixedTranslation1", "FixedRotation1",
                    "FixedTranslation2", "ContactForce1", wires=[
-        ("Body1.frame_a", "FixedTranslation1.frame_b"),
-        ("FixedTranslation1.frame_a", "ContactForce1.frame_b"),
-        ("Fixed1.frame_b", "FixedRotation1.frame_a"),
-        ("FixedRotation1.frame_b", "FixedTranslation2.frame_a"),
-        ("FixedTranslation2.frame_b", "ContactForce1.frame_a"),
-    ])
+                       ("Body1.frame_a", "FixedTranslation1.frame_b"),
+                       ("FixedTranslation1.frame_a", "ContactForce1.frame_b"),
+                       ("Fixed1.frame_b", "FixedRotation1.frame_a"),
+                       ("FixedRotation1.frame_b", "FixedTranslation2.frame_a"),
+                       ("FixedTranslation2.frame_b", "ContactForce1.frame_a"),
+                   ])
     body, _, shift, rotation, plane_shift, _ = data["blocks"]
     body["parameters"].update(shape=1, lengthX=2, lengthY=1.5, lengthZ=.8)
     shift["parameters"]["offset_y"] = .25
@@ -260,7 +277,8 @@ def test_contact_shapes_follow_body_and_transformed_fixed_plane(tmp_path):
     plane_shift["parameters"]["offset_z"] = -2
     store = ProjectStore(tmp_path)
     store.create("", "proxy", data)
-    scene = create_mechanism_app(store, build=False).test_client().get("/api/mechanism").json
+    scene = create_mechanism_app(
+        store, build=False).test_client().get("/api/mechanism").json
     # A rigidly connected body keeps its own geometry even at an offset contact pin.
     solid, plane = scene["proxies"]
     assert solid == {"body": 0}
@@ -284,10 +302,12 @@ def test_contact_uses_rotated_body_geometry_even_when_fixed_is_last(tmp_path):
     floor["initial"] = dict(x=1, qy=1, vx=5)
     store = ProjectStore(tmp_path)
     store.create("", "floor", data)
-    scene = create_mechanism_app(store, build=False).test_client().get("/api/mechanism").json
+    scene = create_mechanism_app(
+        store, build=False).test_client().get("/api/mechanism").json
     assert scene["proxies"] == [{"body": 0}, {"body": 1}]
     assert_allclose(scene["bodies"][1]["position"], [1, 0, 0])
-    assert_allclose(scene["bodies"][1]["quaternion"], np.array([1, 0, 1, 0]) / np.sqrt(2))
+    assert_allclose(scene["bodies"][1]["quaternion"],
+                    np.array([1, 0, 1, 0]) / np.sqrt(2))
     # The box turns local +Z into world +X, putting its top at x=2.
     # The sphere extends to x=1.99 and the fixed box has zero velocity.
     y = runner.run(tmp_path / "floor").variables
@@ -297,7 +317,8 @@ def test_contact_uses_rotated_body_geometry_even_when_fixed_is_last(tmp_path):
 
 def test_vectors_use_the_full_recording_even_when_playback_is_decimated(tmp_path):
     data = circuit("Body1", "WorldForce1", "WorldTorque1", "RInterface1", wires=[
-        ("Body1.frame_a", "WorldForce1.frame_b"), ("Body1.frame_a", "WorldTorque1.frame_b"),
+        ("Body1.frame_a", "WorldForce1.frame_b"), ("Body1.frame_a",
+                                                   "WorldTorque1.frame_b"),
         ("Body1.frame_a", "RInterface1.frame_b"),
     ])
     data["blocks"][1]["controller"] = {"write": ["fx"]}
@@ -334,7 +355,8 @@ def test_vectors_use_the_full_recording_even_when_playback_is_decimated(tmp_path
 
 def test_contact_vector_endpoint_keeps_only_touching_rows_and_supports_pose_only_results(tmp_path):
     data = circuit("Body1", "Fixed1", "ContactForce1", wires=[
-        ("Body1.frame_a", "ContactForce1.frame_a"), ("Fixed1.frame_b", "ContactForce1.frame_b"),
+        ("Body1.frame_a", "ContactForce1.frame_a"), ("Fixed1.frame_b",
+                                                     "ContactForce1.frame_b"),
     ])
     data["blocks"][0]["parameters"].update(shape=2, r_CM_x=.25)
     store = ProjectStore(tmp_path)
@@ -344,31 +366,36 @@ def test_contact_vector_endpoint_keeps_only_touching_rows_and_supports_pose_only
                      Body1_qw=[1., 1.], Body1_qx=[0., 0.], Body1_qy=[0., 0.], Body1_qz=[0., 0.])
 
     def tracks(**signals):
-        np.savez(tmp_path / "ball/result.npz", time=[0., .1], **positions, **signals)
+        np.savez(tmp_path / "ball/result.npz",
+                 time=[0., .1], **positions, **signals)
         scene = client.get("/api/mechanism?path=ball&preview=1").json
         return client.get("/api/mechanism/vectors", query_string={
             "path": "ball", "revision": scene["revision"],
         }).json
 
     assert tracks()["contacts"] == []
-    result = tracks(ContactForce1_fx=[0., 0.], ContactForce1_fy=[0., 0.], ContactForce1_fz=[0., 100.])
+    result = tracks(ContactForce1_fx=[0., 0.], ContactForce1_fy=[
+                    0., 0.], ContactForce1_fz=[0., 100.])
     body, = result["contacts"]
     assert body["body"] == "Body1" and body["center"] == [.25, .5, .5]
     assert list(body["samples"]) == ["1"]
-    assert_allclose(body["samples"]["1"], [.5, .5, .005, 0, 0, 100, 0, -25, 0], atol=1e-12)
+    assert_allclose(body["samples"]["1"], [.5, .5, .005,
+                    0, 0, 100, 0, -25, 0], atol=1e-12)
     assert result["reference"] == {"force": 100, "torque": 25}
 
 
 def test_vector_chunks_match_full_json_and_expire_on_new_result(tmp_path, monkeypatch):
     from src.python_modelica import mechanism
 
-    data = circuit("Body1", "RInterface1", wires=[("Body1.frame_a", "RInterface1.frame_b")])
+    data = circuit("Body1", "RInterface1", wires=[
+                   ("Body1.frame_a", "RInterface1.frame_b")])
     ProjectStore(tmp_path).create("", "loads", data)
     client = create_mechanism_app(tmp_path, build=False).test_client()
     file = tmp_path / "loads/result.npz"
     time = np.linspace(0., 2., 40_001)
     np.savez(file, time=time, RInterface1_tau=np.sin(time))
-    revision = client.get("/api/mechanism?path=loads&preview=1").json["revision"]
+    revision = client.get(
+        "/api/mechanism?path=loads&preview=1").json["revision"]
     url = f"/api/mechanism/vectors?path=loads&revision={revision}"
     whole = client.get(url).data
     assert len(whole) > 512 * 1024
@@ -379,7 +406,8 @@ def test_vector_chunks_match_full_json_and_expire_on_new_result(tmp_path, monkey
     monkeypatch.setattr(mechanism, "_vector_tracks", unexpected_rebuild)
     received = bytearray()
     while len(received) < len(whole):
-        response = client.get(f"{url}&offset={len(received)}", headers={"Accept-Encoding": "gzip"})
+        response = client.get(f"{url}&offset={len(received)}", headers={
+                              "Accept-Encoding": "gzip"})
         assert response.status_code == 200
         assert int(response.headers["X-Vector-Bytes"]) == len(whole)
         size = int(response.headers["X-Chunk-Bytes"])
@@ -401,11 +429,13 @@ def test_contact_preview_skips_unwired_pins_and_repeated_bodies(tmp_path):
     ])
     store = ProjectStore(tmp_path)
     store.create("", "unfinished", data)
-    scene = create_mechanism_app(store, build=False).test_client().get("/api/mechanism").json
+    scene = create_mechanism_app(
+        store, build=False).test_client().get("/api/mechanism").json
     assert len(scene["bodies"]) == 2
     solid, plane = scene["proxies"]
     assert solid == {"body": 1}
-    assert plane == {"body": None, "center": [0, 0, 0], "axes": np.eye(3).tolist()}
+    assert plane == {"body": None, "center": [
+        0, 0, 0], "axes": np.eye(3).tolist()}
 
 
 def test_preview_sends_only_hull_points_or_contact_mode_for_imports(tmp_path):
@@ -413,7 +443,8 @@ def test_preview_sends_only_hull_points_or_contact_mode_for_imports(tmp_path):
     saved = store.create("", "surface", circuit("Body1"))
     (tmp_path / "surface" / "floor.obj").write_text("v 0 0 0\nv 1 0 0\nv 0 0 1\nf 1 2 3\n")
     data = circuit("Body1", "Body2", "ContactForce1", wires=[
-        ("Body1.frame_a", "ContactForce1.frame_a"), ("Body2.frame_a", "ContactForce1.frame_b"),
+        ("Body1.frame_a", "ContactForce1.frame_a"), ("Body2.frame_a",
+                                                     "ContactForce1.frame_b"),
     ])
     first, second = data["blocks"][:2]
     for body in (first, second):
@@ -428,12 +459,14 @@ def test_preview_sends_only_hull_points_or_contact_mode_for_imports(tmp_path):
     assert road == {"body": 1, "contactShape": 1}
     first["parameters"]["contactShape"] = 2
     store.save("surface", data, saved["revision"])
-    assert client.get("/api/mechanism?path=surface").json["proxies"] == [{"body": 0, "contactShape": 2}, road]
+    assert client.get(
+        "/api/mechanism?path=surface").json["proxies"] == [{"body": 0, "contactShape": 2}, road]
 
 
 def test_interface_preview_uses_drive_coordinate_and_matches_playback(tmp_path):
     data = circuit("TInterface1", "Vel1", "Fixed1", "Body1", "Ref1", wires=[
-        ("TInterface1.p", "Vel1.p"), ("TInterface1.n", "Vel1.n"), ("Vel1.n", "Ref1.p"),
+        ("TInterface1.p", "Vel1.p"), ("TInterface1.n",
+                                      "Vel1.n"), ("Vel1.n", "Ref1.p"),
         ("TInterface1.frame_b", "Body1.frame_a"), ("TInterface1.frame_a", "Fixed1.frame_b"),
     ])
     data["settings"].update(end_time=.02, time_step=.01)
@@ -445,7 +478,8 @@ def test_interface_preview_uses_drive_coordinate_and_matches_playback(tmp_path):
     assert preview["joints"][0]["type"] == "TranslationalMultibodyInterface"
     assert_allclose(preview["joints"][0]["position"], [.4, 0, 0])
     assert_allclose(preview["bodies"][0]["position"], [.4, 0, 0])
-    assert preview["joints"][0]["velocity"] == preview["bodies"][0]["velocity"] == [1, 0, 0]
+    assert preview["joints"][0]["velocity"] == preview["bodies"][0]["velocity"] == [
+        1, 0, 0]
     runner.run(tmp_path / "guided")
     scene = client.get("/api/mechanism").json
     track = np.array(scene["jointFrames"][0]).reshape((-1, 7))
@@ -454,7 +488,8 @@ def test_interface_preview_uses_drive_coordinate_and_matches_playback(tmp_path):
 
 
 def test_shared_body_and_joint_frames_for_all_joint_types(tmp_path):
-    kinds = ["Prismatic", "Revolute", "Cylindrical", "Universal", "Planar", "Spherical"]
+    kinds = ["Prismatic", "Revolute", "Cylindrical",
+             "Universal", "Planar", "Spherical"]
     names = [kind + "1" for kind in kinds]
     bodies = [f"Body{i}" for i in range(len(names))]
     data = circuit(*names, *reversed(bodies), wires=[
@@ -466,15 +501,18 @@ def test_shared_body_and_joint_frames_for_all_joint_types(tmp_path):
     store = ProjectStore(tmp_path)
     store.create("", "joints", data)
     runner.run(tmp_path / "joints")
-    scene = create_mechanism_app(store, build=False).test_client().get("/api/mechanism").json
+    scene = create_mechanism_app(
+        store, build=False).test_client().get("/api/mechanism").json
     assert [j["type"] for j in scene["joints"]] == kinds
     assert [j["name"] for j in scene["joints"]] == names
-    assert [j["position"] for j in scene["joints"]] == [[0, i, 0] for i in range(len(names))]
+    assert [j["position"] for j in scene["joints"]] == [[0, i, 0]
+                                                        for i in range(len(names))]
     assert scene["jointFrames"] == scene["frames"][::-1]
 
 
 def test_double_pendulum_pivots_use_world_pose_before_and_after_run(tmp_path):
-    data = json.loads((ROOT / "src/python_modelica/examples/double_pendulum.json").read_bytes())
+    data = json.loads(
+        (ROOT / "src/python_modelica/examples/double_pendulum.json").read_bytes())
     data["settings"].update(end_time=.1)
     store = ProjectStore(tmp_path)
     store.create("", "pendulum", data)
@@ -485,7 +523,8 @@ def test_double_pendulum_pivots_use_world_pose_before_and_after_run(tmp_path):
     y = runner.run(tmp_path / "pendulum").variables
     scene = client.get("/api/mechanism").json
     assert scene["joints"] == preview["joints"]
-    first, second = np.reshape(scene["jointFrames"], (2, len(scene["time"]), 7))
+    first, second = np.reshape(
+        scene["jointFrames"], (2, len(scene["time"]), 7))
     for joint, track in zip(scene["joints"], (first, second), strict=True):
         assert_allclose(joint["position"] + joint["quaternion"], track[0])
     a, b = y["Revolute1_phi"], y["Revolute2_phi"]
@@ -493,20 +532,23 @@ def test_double_pendulum_pivots_use_world_pose_before_and_after_run(tmp_path):
     assert_allclose(first[:, 2], 1.5)
     assert_allclose(second[:, 0], -.6 * np.sin(a))
     assert_allclose(second[:, 2], 1.5 - .6 * np.cos(a))
-    assert_allclose(second[:, 3], np.cos((a+b) / 2))
-    assert_allclose(second[:, 5], np.sin((a+b) / 2))
+    assert_allclose(second[:, 3], np.cos((a + b) / 2))
+    assert_allclose(second[:, 5], np.sin((a + b) / 2))
 
 
 def test_closed_chain_cut_joint_keeps_world_support_pose(tmp_path):
-    data = json.loads((ROOT / "src/python_modelica/examples/four_bar.json").read_bytes())
+    data = json.loads(
+        (ROOT / "src/python_modelica/examples/four_bar.json").read_bytes())
     data["settings"].update(end_time=.02)
     store = ProjectStore(tmp_path)
     store.create("", "loop", data)
     runner.run(tmp_path / "loop")
-    scene = create_mechanism_app(store, build=False).test_client().get("/api/mechanism").json
+    scene = create_mechanism_app(
+        store, build=False).test_client().get("/api/mechanism").json
     assert scene["joints"][-1]["name"] == "Revolute4"
     assert_allclose(scene["jointFrames"][:3], scene["frames"], atol=1e-12)
-    assert_allclose(scene["jointFrames"][-1], [1, 0, 1, 1, 0, 0, 0] * len(scene["time"]))
+    assert_allclose(scene["jointFrames"][-1],
+                    [1, 0, 1, 1, 0, 0, 0] * len(scene["time"]))
 
 
 def test_force_and_torque_share_a_rotating_offset_without_rotating_the_loads(tmp_path):
@@ -528,12 +570,15 @@ def test_force_and_torque_share_a_rotating_offset_without_rotating_the_loads(tmp
     client = create_mechanism_app(store, build=False).test_client()
     preview = client.get("/api/mechanism").json
     assert preview["sourceFrames"] == preview["sourceVectors"] == []
-    assert [s["name"] for s in preview["sources"]] == ["WorldForce1", "WorldTorque1"]
-    assert [s["type"] for s in preview["sources"]] == ["WorldForce", "WorldTorque"]
+    assert [s["name"] for s in preview["sources"]] == [
+        "WorldForce1", "WorldTorque1"]
+    assert [s["type"]
+            for s in preview["sources"]] == ["WorldForce", "WorldTorque"]
     assert [s["vector"] for s in preview["sources"]] == [[2, 0, 0], [0, -1, 0]]
     for source in preview["sources"]:
         assert_allclose(source["position"], [3, .5, 4])
-        assert_allclose(source["quaternion"], np.array([1, 0, 0, 1]) / np.sqrt(2))
+        assert_allclose(source["quaternion"],
+                        np.array([1, 0, 0, 1]) / np.sqrt(2))
         assert_allclose(source["velocity"], [-1, 0, 0], atol=1e-14)
     variables = runner.run(tmp_path / "loads").variables
     angles = variables["Revolute1_phi"]
@@ -542,36 +587,44 @@ def test_force_and_torque_share_a_rotating_offset_without_rotating_the_loads(tmp
     assert scene["sourceVectors"] == [[], []]
     assert scene["sourceFrames"][0] == scene["sourceFrames"][1]
     track = np.reshape(scene["sourceFrames"][0], (-1, 7))
-    assert_allclose(track[:, 0], 3 + .5*np.cos(angles))
-    assert_allclose(track[:, 1], .5*np.sin(angles))
+    assert_allclose(track[:, 0], 3 + .5 * np.cos(angles))
+    assert_allclose(track[:, 1], .5 * np.sin(angles))
     assert_allclose(track[:, 2], 4)
-    assert_allclose(track[:, 3:], np.reshape(scene["jointFrames"][0], (-1, 7))[:, 3:])
+    assert_allclose(track[:, 3:], np.reshape(
+        scene["jointFrames"][0], (-1, 7))[:, 3:])
     raw = client.get("/api/mechanism/playback", query_string=dict(
         path="loads", revision=scene["revision"], offset=0))
     poses = scene["frames"] + scene["jointFrames"] + scene["sourceFrames"]
     vectors = np.tile([2, 0, 0, 0, -1, 0], (len(angles), 1))
-    expected = np.column_stack([scene["time"], *(np.reshape(p, (-1, 7)) for p in poses), vectors])
-    np.testing.assert_array_equal(np.frombuffer(raw.data, dtype="<f8"), expected.ravel())
+    expected = np.column_stack(
+        [scene["time"], *(np.reshape(p, (-1, 7)) for p in poses), vectors])
+    np.testing.assert_array_equal(np.frombuffer(
+        raw.data, dtype="<f8"), expected.ravel())
     raw = client.get("/api/mechanism/playback", query_string=dict(
         path="loads", revision=scene["revision"], offset=0, velocity=1))
     rows = np.frombuffer(raw.data, dtype="<f8").reshape(len(angles), -1)
     np.testing.assert_array_equal(rows[:, :-12], expected)
-    assert_allclose(rows[:, -12:-6], 0)  # The body and joint share a fixed pivot.
+    # The body and joint share a fixed pivot.
+    assert_allclose(rows[:, -12:-6], 0)
     speed = .5 * variables["Revolute1_w"]
-    velocity = np.column_stack([-speed*np.sin(angles), speed*np.cos(angles), np.zeros_like(speed)])
-    assert_allclose(rows[:, -6:], np.column_stack([velocity, velocity]), atol=1e-14)
+    velocity = np.column_stack(
+        [-speed * np.sin(angles), speed * np.cos(angles), np.zeros_like(speed)])
+    assert_allclose(
+        rows[:, -6:], np.column_stack([velocity, velocity]), atol=1e-14)
 
 
 @pytest.mark.parametrize("controlled", [False, True])
 def test_fixed_wing_marker_tracks_air_load_at_the_mount(tmp_path, controlled):
     data = circuit("Body1", "FixedTranslation1", "FixedWingForce1", wires=[
-        ("Body1.frame_a", "FixedTranslation1.frame_a"), ("FixedTranslation1.frame_b", "FixedWingForce1.frame_b"),
+        ("Body1.frame_a", "FixedTranslation1.frame_a"), ("FixedTranslation1.frame_b",
+                                                         "FixedWingForce1.frame_b"),
     ])
     data["settings"].update(time_step=.001, end_time=.004)
     body, mount, wing = data["blocks"]
     body["initial"] = dict(vx=10)
     mount["parameters"]["offset_x"] = 1
-    wing["parameters"].update(S=2, rho=1, CL0=0, CLalpha=4, CLmax=1, CD0=.02, k=0, incidence=.1)
+    wing["parameters"].update(
+        S=2, rho=1, CL0=0, CLalpha=4, CLmax=1, CD0=.02, k=0, incidence=.1)
     if controlled:
         wing["controller"] = {"write": ["incidence"]}
         data["controller_code"] = "FixedWingForce1_incidence = 0.1 - 5 * time"
@@ -584,19 +637,23 @@ def test_fixed_wing_marker_tracks_air_load_at_the_mount(tmp_path, controlled):
     assert_allclose(source["vector"], [-2, 0, 40])
     result = runner.run(tmp_path / "wing")
     scene = client.get("/api/mechanism").json
-    forces = np.column_stack([result.variables["FixedWingForce1_f" + a] for a in "xyz"])
+    forces = np.column_stack(
+        [result.variables["FixedWingForce1_f" + a] for a in "xyz"])
     assert np.ptp(forces[:, 2]) > 1
     assert_allclose(scene["sourceVectors"][0], forces.ravel())
     raw = client.get("/api/mechanism/playback", query_string=dict(
         path="wing", revision=scene["revision"], offset=0))
-    samples = np.frombuffer(raw.data, dtype="<f8").reshape(len(result.time), -1)
+    samples = np.frombuffer(raw.data, dtype="<f8").reshape(
+        len(result.time), -1)
     assert_allclose(samples[:, -3:], forces)
-    assert_allclose(samples[:, -10:-3], np.reshape(scene["sourceFrames"][0], (-1, 7)))
+    assert_allclose(samples[:, -10:-3],
+                    np.reshape(scene["sourceFrames"][0], (-1, 7)))
 
 
 def test_body_mounted_sources_use_recorded_writes_and_keep_constant_components(tmp_path):
     data = circuit("Body1", "WorldTorque1", "WorldForce1", wires=[
-        ("Body1.frame_a", "WorldForce1.frame_b"), ("Body1.frame_a", "WorldTorque1.frame_b"),
+        ("Body1.frame_a", "WorldForce1.frame_b"), ("Body1.frame_a",
+                                                   "WorldTorque1.frame_b"),
     ])
     data["settings"].update(time_step=.01, end_time=.03)
     body, torque, force = data["blocks"]
@@ -611,7 +668,8 @@ def test_body_mounted_sources_use_recorded_writes_and_keep_constant_components(t
     store = ProjectStore(tmp_path)
     store.create("", "driven", data)
     time = runner.run(tmp_path / "driven").time
-    scene = create_mechanism_app(store, build=False).test_client().get("/api/mechanism").json
+    scene = create_mechanism_app(
+        store, build=False).test_client().get("/api/mechanism").json
     assert scene["sourceFrames"] == scene["frames"] * 2
     torque, force = np.reshape(scene["sourceVectors"], (2, len(time), 3))
     assert_allclose(torque[:, 0], -2)
@@ -619,7 +677,7 @@ def test_body_mounted_sources_use_recorded_writes_and_keep_constant_components(t
     assert_allclose(torque[:, 2], 0)
     assert_allclose(force[:, 0], 1.5 - time)
     assert_allclose(force[:, 1], 3)
-    assert_allclose(force[:, 2], 2*time)
+    assert_allclose(force[:, 2], 2 * time)
 
 
 def test_reversed_joint_on_a_floating_subsystem_tracks_its_frame_b(tmp_path):
@@ -642,7 +700,8 @@ def test_reversed_joint_on_a_floating_subsystem_tracks_its_frame_b(tmp_path):
     store = ProjectStore(tmp_path)
     store.create("", "floating", data)
     runner.run(tmp_path / "floating")
-    scene = create_mechanism_app(store, build=False).test_client().get("/api/mechanism?velocity=1").json
+    scene = create_mechanism_app(store, build=False).test_client().get(
+        "/api/mechanism?velocity=1").json
     assert scene["joints"][0]["name"] == "Stage.Revolute1"
     assert scene["joints"][0]["velocity"] == [1, 0, 0]
     assert_allclose(scene["velocities"][2], scene["velocities"][0])
@@ -651,14 +710,17 @@ def test_reversed_joint_on_a_floating_subsystem_tracks_its_frame_b(tmp_path):
     assert_allclose(track[:, :3], base[:, :3])
     # frame_b stays rotated 90 degrees around the floating base's local Z.
     w, x, y, z = base[:, 3:].T
-    assert_allclose(track[:, 3:], np.column_stack([w-z, x+y, y-x, w+z]) / np.sqrt(2))
+    assert_allclose(track[:, 3:], np.column_stack(
+        [w - z, x + y, y - x, w + z]) / np.sqrt(2))
 
 
 def test_frame_validation():
     for other in ("M1", "J1", "R1", "Mass1"):
         with pytest.raises(ValueError, match="マルチボディ"):
-            validate_diagram(circuit("Body1", other, wires=[("Body1.frame_a", other + ".p")]))
-    data = circuit("Revolute1", "Body1", wires=[("Revolute1.frame_b", "Body1.frame_a")])
+            validate_diagram(circuit("Body1", other, wires=[
+                             ("Body1.frame_a", other + ".p")]))
+    data = circuit("Revolute1", "Body1", wires=[
+                   ("Revolute1.frame_b", "Body1.frame_a")])
     data["settings"]["gravity"] = -1
     with pytest.raises(ValueError, match="重力"):
         validate_diagram(data)
@@ -720,7 +782,8 @@ def test_preview_without_results_and_invalidation_after_save(tmp_path, shape, na
     data["settings"].update(time_step=0.01, end_time=0.5, gravity=2)
     body, = data["blocks"]
     body["initial"] = dict(x=1, y=-2, z=5, qw=2, qz=2)
-    body["parameters"].update(shape=shape, lengthX=1.2, lengthY=0.8, lengthZ=2, red=190, green=70, blue=0)
+    body["parameters"].update(shape=shape, lengthX=1.2,
+                              lengthY=0.8, lengthZ=2, red=190, green=70, blue=0)
     project = store.create("", name, data)
     assert client.get(api + "/projects").json == {"projects": [name]}
     preview = client.get(api).json
@@ -747,4 +810,5 @@ def test_preview_without_results_and_invalidation_after_save(tmp_path, shape, na
     assert updated["bodies"][0]["size"] == [3, 0.8, 2]
     assert client.get(api + "?path=../outside").status_code == 400
     assert client.post("/api/projects/run").status_code == 404
-    assert client.get(api, headers={"Origin": "https://other.invalid"}).status_code == 403
+    assert client.get(
+        api, headers={"Origin": "https://other.invalid"}).status_code == 403

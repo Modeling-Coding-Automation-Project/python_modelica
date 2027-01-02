@@ -23,7 +23,8 @@ def simulate(tmp_path, data):
     for block in data["blocks"]:
         if block["type"] in SPECS:
             probe = model.blocks[block["name"]]
-            assert all(getattr(probe, key) in definitions for key in SPECS[block["type"]][2])
+            assert all(getattr(probe, key)
+                       in definitions for key in SPECS[block["type"]][2])
     direct = solve(model, SimulationSettings(**data["settings"]))
     result = run(tmp_path / "project")
     for key, values in direct.variables.items():
@@ -86,7 +87,8 @@ def test_sensor_across_subsystem_ports(tmp_path):
         ("V1.p", "Meter.high"), ("Meter.low", "R1.p"), ("R1.n", "V1.n"), ("GND1.p", "V1.n")])
     data["blocks"].append(subsystem("Meter", inside))
     data["controller_code"] = "assert abs(components.Meter.ES1.power - 1.44) < 1e-10"
-    assert_allclose(simulate(tmp_path, data).variables["Meter.ES1_power"], 1.44)
+    assert_allclose(
+        simulate(tmp_path, data).variables["Meter.ES1_power"], 1.44)
 
 
 def test_bypassed_sensor_does_not_invent_a_branch_current(tmp_path):
@@ -108,8 +110,10 @@ def test_three_phase_sensor_uses_bus_potential_and_line_current(tmp_path, steady
     data["controller_code"] = "assert abs(TPS1_activePower - 8000) < 1e-6"
     y = simulate(tmp_path, data).variables
     for phase in "abc":
-        assert_allclose(y["TPS1_v" + phase], y["Vac3ph1_v" + phase], atol=1e-10)
-        assert_allclose(y["TPS1_i" + phase], y["DeltaLoad1_i" + phase], atol=1e-10)
+        assert_allclose(y["TPS1_v" + phase],
+                        y["Vac3ph1_v" + phase], atol=1e-10)
+        assert_allclose(y["TPS1_i" + phase],
+                        y["DeltaLoad1_i" + phase], atol=1e-10)
     assert_allclose(y["TPS1_activePower"], 8000)
     assert "TPS1_power" not in y
     assert_allclose(y["TPS1_reactivePower"], 0, atol=1e-10)
@@ -123,7 +127,8 @@ def test_three_phase_power_triangle_and_direction(tmp_path, steady, q, reverse):
     data = circuit("Vac3ph1", "TPS1", "YLoad1", wires=[
         ("Vac3ph1.abc", "TPS1." + source), ("TPS1." + load, "YLoad1.abc")])
     data["settings"].update(time_step=5e-5)
-    data["blocks"][0]["parameters"].update(V=400, f=50, phase=np.pi / 8, steadyState=steady)
+    data["blocks"][0]["parameters"].update(
+        V=400, f=50, phase=np.pi / 8, steadyState=steady)
     if steady:
         data["blocks"][1]["parameters"]["movingAverageTime"] = .02
     data["blocks"][2]["parameters"].update(mode=2, V=400, f=50, P=3000, Q=q)
@@ -133,7 +138,8 @@ def test_three_phase_power_triangle_and_direction(tmp_path, steady, q, reverse):
             "iL" + phase: -math.sqrt(2 / 3) * q / 400 * math.cos(math.pi / 8 + shift * 2 * math.pi / 3)
             for phase, shift in zip("abc", (0, -1, 1))}
     sign = -1 if reverse else 1
-    expected = {"activePower": sign * 3000, "reactivePower": sign * q, "apparentPower": 5000}
+    expected = {"activePower": sign * 3000,
+                "reactivePower": sign * q, "apparentPower": 5000}
     data["blocks"][1]["controller"] = {"read": list(expected)}
     data["controller_code"] = "\n".join(
         f"assert abs(TPS1_{key} - ({value})) < 1e-5" for key, value in expected.items())
@@ -156,7 +162,8 @@ def test_three_phase_power_triangle_and_direction(tmp_path, steady, q, reverse):
             response = viewer.get("/api/results/series", query_string={
                 "path": "project", "revision": info["revision"], "key": power["key"], "offset": 1, "count": 3,
             })
-            assert_allclose(np.frombuffer(response.data, dtype="<f8"), [value]*3)
+            assert_allclose(np.frombuffer(
+                response.data, dtype="<f8"), [value] * 3)
 
 
 @pytest.mark.parametrize("stride", [1, 2])
@@ -165,7 +172,8 @@ def test_three_phase_power_window_uses_sensor_clock_and_partial_ticks(tmp_path, 
         ("Vac3ph1.abc", "TPS1.p"), ("TPS1.n", "TPS2.p"), ("TPS2.n", "YLoad1.abc")])
     data["blocks"][2]["parameters"]["movingAverageTime"] = .0025
     data["blocks"][3]["parameters"].update(R=10, L=.03)
-    data["settings"].update(time_step=.001, domain_time_steps={"threePhase": .001 * stride})
+    data["settings"].update(time_step=.001, domain_time_steps={
+                            "threePhase": .001 * stride})
     y = simulate(tmp_path, data).variables
     for key in ("va", "vb", "vc", "ia", "ib", "ic"):
         np.testing.assert_array_equal(y["TPS1_" + key], y["TPS2_" + key])
@@ -173,12 +181,12 @@ def test_three_phase_power_window_uses_sensor_clock_and_partial_ticks(tmp_path, 
         raw = y["TPS1_" + key]
         if stride == 1:
             expected = [raw[0], raw[:2].mean(), *(
-                (.5*raw[i-2] + raw[i-1] + raw[i]) / 2.5 for i in range(2, 6))]
+                (.5 * raw[i - 2] + raw[i - 1] + raw[i]) / 2.5 for i in range(2, 6))]
         else:
             # 2 ms sensor clock. Hold between ticks and finish with a 1 ms step.
-            second = (.5*raw[0] + 2*raw[2]) / 2.5
-            expected = [raw[0], raw[0], second, second, (.5*raw[2] + 2*raw[4]) / 2.5,
-                        (1.5*raw[4] + raw[5]) / 2.5]
+            second = (.5 * raw[0] + 2 * raw[2]) / 2.5
+            expected = [raw[0], raw[0], second, second, (.5 * raw[2] + 2 * raw[4]) / 2.5,
+                        (1.5 * raw[4] + raw[5]) / 2.5]
         assert_allclose(y["TPS2_" + key], expected, atol=1e-10)
 
 
@@ -188,7 +196,8 @@ def test_power_average_controller_writes_replace_current_sample_and_logging_is_p
     data["blocks"][0]["parameters"]["V"] = 10
     data["blocks"][0]["controller"] = {"write": ["V"]}
     data["blocks"][1]["parameters"]["movingAverageTime"] = .003
-    data["blocks"][1]["controller"] = {"read": ["activePower", "movingAverageTime"]}
+    data["blocks"][1]["controller"] = {
+        "read": ["activePower", "movingAverageTime"]}
     data["blocks"][2]["parameters"]["R"] = 10
     data["controller_code"] = """
         assert TPS1_movingAverageTime == .003
@@ -199,12 +208,13 @@ def test_power_average_controller_writes_replace_current_sample_and_logging_is_p
     data["settings"].update(solver="rk45", time_step=.001, end_time=.003)
     load_model(tmp_path, data)
     base = run(tmp_path / "project").variables["TPS1_activePower"]
-    assert_allclose(base, [40, 65, 290/3, 500/3])
+    assert_allclose(base, [40, 65, 290 / 3, 500 / 3])
     data["settings"]["output_interval"] = .0005
     load_model(tmp_path, data, "dense")
     dense = run(tmp_path / "dense").variables["TPS1_activePower"]
     np.testing.assert_array_equal(dense[::2], base)
-    assert_allclose(dense[1::2], [40, (40 + 1.5*90)/2.5, (.5*40 + 90 + 1.5*160)/3])
+    assert_allclose(dense[1::2], [40, (40 + 1.5 * 90) /
+                    2.5, (.5 * 40 + 90 + 1.5 * 160) / 3])
 
 
 def test_thermal_entropy_flow_and_temperature_difference(tmp_path):

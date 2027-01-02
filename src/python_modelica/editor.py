@@ -105,7 +105,8 @@ class TabChannel:
             for events in self._clients:
                 token = secrets.token_hex(16)
                 try:
-                    events.put_nowait(f'event: {event}\ndata: ' + json.dumps({"id": token}) + '\n\n')
+                    events.put_nowait(
+                        f'event: {event}\ndata: ' + json.dumps({"id": token}) + '\n\n')
                 except Full:
                     continue
                 self._pending[token] = replies
@@ -116,7 +117,8 @@ class TabChannel:
         try:
             for _ in ids:
                 try:
-                    reply = replies.get(timeout=max(0, deadline - time.monotonic()))
+                    reply = replies.get(timeout=max(
+                        0, deadline - time.monotonic()))
                 except Empty:
                     break
                 if path is not None and reply["path"] != path:

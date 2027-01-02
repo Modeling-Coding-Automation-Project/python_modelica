@@ -50,7 +50,8 @@ class CoupledMotion:
         self._rate = np.empty(size)
 
     def _table(self, simulator, time, state):
-        table, self.system.gas_inputs = simulator._spatial_inputs(time, state, len(self.names))
+        table, self.system.gas_inputs = simulator._spatial_inputs(
+            time, state, len(self.names))
         return table
 
     @staticmethod
@@ -80,7 +81,8 @@ class CoupledMotion:
         if system.cpp is None:
             upper, lower, forces = B.T @ response, identity - response, rhs + B.T @ effort
         else:
-            upper, lower, forces = system.cpp.interface(B, response, identity, effort, rhs)
+            upper, lower, forces = system.cpp.interface(
+                B, response, identity, effort, rhs)
         matrix = np.block([[mass, -upper], [B, lower]])
         vector = np.concatenate((forces, effort))
         if jac is not None and len(jac):
@@ -90,9 +92,11 @@ class CoupledMotion:
             vector = np.concatenate((vector, target))
         try:
             solve = system.cpp.coupled if system.cpp is not None else np.linalg.solve
-            solution = sticking[0].solve(matrix, vector, solve) if sticking else solve(matrix, vector)
+            solution = sticking[0].solve(
+                matrix, vector, solve) if sticking else solve(matrix, vector)
         except np.linalg.LinAlgError as error:
-            raise ValueError(tr("server.interfaceLoop", name=", ".join(self.names))) from error
+            raise ValueError(
+                tr("server.interfaceLoop", name=", ".join(self.names))) from error
         if measure:
             self.reactions = solution[system.n + len(effort):]
         return solution[:system.n], solution[system.n:system.n + len(effort)]
@@ -109,11 +113,12 @@ class CoupledMotion:
         old_speeds = speeds[self.u]
         terms = self._assemble(simulator, time, state, motion)
         self.projected = bool(self.system.cuts) and not np.allclose(old_speeds, speeds[self.u],
-                                                                   rtol=1e-12, atol=1e-13)
+                                                                    rtol=1e-12, atol=1e-13)
         if self.projected:
             self.system._project(motion)
             self.system._observe_cuts(motion, 0.)
-        sample = self.system.sample_dynamics(self._commands(simulator), dt, previous)
+        sample = self.system.sample_dynamics(
+            self._commands(simulator), dt, previous)
         self.acceleration, simulator._transfer = self._solve(
             sample.equations, dt, *terms, measure=bool(self.system.sensors))
         return sample
@@ -130,7 +135,8 @@ class CoupledMotion:
             for i, key in enumerate(simulator.state_names):
                 scalar[i] = getattr(simulator, key)
         else:
-            scalar = np.array([getattr(simulator, key) for key in simulator.state_names], dtype=float)
+            scalar = np.array([getattr(simulator, key)
+                              for key in simulator.state_names], dtype=float)
         if simulator.rate_groups:
             indices = list(simulator.rate_groups[0])
             evaluate = simulator._rates_0
@@ -154,7 +160,8 @@ class CoupledMotion:
             state = np.concatenate((scalar[indices], motion[self.keep]))
         if samples is not None:
             integrate = samples.coupled(integrate, indices, n, self.keep)
-        pulses = simulator._pulse_values() if not simulator.pulse_groups or simulator.pulse_groups[0] else ()
+        pulses = simulator._pulse_values(
+        ) if not simulator.pulse_groups or simulator.pulse_groups[0] else ()
 
         def rate(t, stage, levels=()):
             motion[self.keep] = stage[n:]
@@ -166,19 +173,22 @@ class CoupledMotion:
                 try:
                     solved = system._fixed_rates(motion, t - time, table)
                 except np.linalg.LinAlgError as exc:
-                    raise ValueError(tr("server.interfaceLoop", name=", ".join(self.names))) from exc
+                    raise ValueError(
+                        tr("server.interfaceLoop", name=", ".join(self.names))) from exc
                 if solved:
                     simulator._transfer = system._transfer
                     if n:
                         self._rate[:n] = evaluate(t, scalar, levels)
-                    np.take(system._dy, self._kept, out=self._rate[n:], mode="clip")
+                    np.take(system._dy, self._kept,
+                            out=self._rate[n:], mode="clip")
                     return self._rate
                 terms = table[:, 2], table[:, 3:]
             else:
                 terms = self._assemble(simulator, t, scalar, motion)
             dy = system.state.derivative(motion, motion[system.state.split:])
             dynamics = system.dynamics(motion, loads, t - time, rates=dy)
-            acceleration, simulator._transfer = self._solve(dynamics, t - time, *terms)
+            acceleration, simulator._transfer = self._solve(
+                dynamics, t - time, *terms)
             dy[system.state.split:] = acceleration
             rates = evaluate(t, scalar, levels) if n else ()
             return np.concatenate((rates, dy[self.keep]))
@@ -195,7 +205,8 @@ class CoupledMotion:
                         raise ValueError(tr("server.nonfiniteResult"))
                 if simulator.brake_coordinates:
                     group = indices if simulator.rate_groups else None
-                    state = advance_braked(integrate, rate, t, state, stop, pulses, simulator, group)
+                    state = advance_braked(
+                        integrate, rate, t, state, stop, pulses, simulator, group)
                 else:
                     state = (advance_pulsed(integrate, rate, t, state, stop, pulses) if pulses
                              else integrate(rate, t, state, stop))
@@ -214,7 +225,8 @@ class CoupledMotion:
         if native:
             self._motion = system.state.y
         system.state.y = motion
-        keys = (simulator.state_names[i] for i in indices) if simulator.rate_groups else simulator.state_names
+        keys = (simulator.state_names[i]
+                for i in indices) if simulator.rate_groups else simulator.state_names
         for name, value in zip(keys, state[:n], strict=True):
             setattr(simulator, name, float(value))
 
@@ -227,7 +239,8 @@ class SampledMotion(CoupledMotion):
     def __init__(self, system, names, drives, simulator, table):
         super().__init__(system, names)
         self.separate = not system.gas_mounts and len(drives) == len(names)
-        self.drives = {i: drives[name] for i, name in enumerate(names) if name in drives}
+        self.drives = {i: drives[name]
+                       for i, name in enumerate(names) if name in drives}
         # A row with unit response prescribes velocity; applying an independent
         # force to it as well would overconstrain the joint.
         self.velocity = {i for i in self.drives if table[i, 3 + i] == 1}
@@ -240,12 +253,14 @@ class SampledMotion(CoupledMotion):
             self._condense(table[:, 3:])
         if self.separate:
             self._stride = simulator.motion_stride
-            self._ticks = count_steps(0., simulator.end_time, simulator.time_step)
+            self._ticks = count_steps(
+                0., simulator.end_time, simulator.time_step)
             # The mechanical spanning tree may store a flange coordinate on
             # a mass, a motor or the interface itself. Only restore free motion.
-            coordinates = np.asarray(simulator.interface_coordinates, dtype=float)
+            coordinates = np.asarray(
+                simulator.interface_coordinates, dtype=float)
             self.free = [i for i in self.drives if i not in self.velocity]
-            rows = [j for i in self.free for j in (2*i, 2*i + 1)]
+            rows = [j for i in self.free for j in (2 * i, 2 * i + 1)]
             self.feedback = np.linalg.pinv(coordinates)[:, rows]
             # A state reconstructed entirely from spatial motion needs no
             # duplicate 1D integration when its whole group can be omitted.
@@ -253,7 +268,8 @@ class SampledMotion(CoupledMotion):
                 np.einsum("ij,ji->i", self.feedback, coordinates[rows]), 1., rtol=0, atol=1e-13)))
             # Only velocity coordinates need acceleration from the spatial
             # solve. Keep integrating displacement from the predicted speed.
-            self.returned_speeds = {i for i in self.returned if np.any(coordinates[rows[1::2], i])}
+            self.returned_speeds = {
+                i for i in self.returned if np.any(coordinates[rows[1::2], i])}
             self.impulse = np.zeros(len(self.names))
             self.trajectories = {i: _PrescribedMotion() for i in self.velocity}
 
@@ -283,13 +299,15 @@ class SampledMotion(CoupledMotion):
             return
         self.response = response.copy()
         values, axes = np.linalg.eigh(np.eye(len(response)) - response)
-        free = values > np.finfo(float).eps * len(values) * max(1., max(values))
+        free = values > np.finfo(float).eps * \
+            len(values) * max(1., max(values))
         basis = axes[:, free]
         self.inverse = (basis / values[free]) @ basis.T
         self.projector = basis @ basis.T
         self.constraint = axes[:, ~free].T
         self.rows = self.constraint @ self.mapping
-        self.inertia = self.mapping.T @ (self.inverse - self.projector) @ self.mapping
+        self.inertia = self.mapping.T @ (self.inverse -
+                                         self.projector) @ self.mapping
         if self.native is not None:
             self._configure_native()
 
@@ -325,11 +343,13 @@ class SampledMotion(CoupledMotion):
         if self.predict_reaction:
             # The delay lines already advanced to this tick. Reuse the last
             # spatial equations with the new torques for the winding solve.
-            _, simulator._transfer = self._apply_drives(self._held_dynamics, 0., drive)
+            _, simulator._transfer = self._apply_drives(
+                self._held_dynamics, 0., drive)
 
     def _assemble(self, simulator, time, state, motion):
         table = self._table(simulator, time, state)
-        drive = self._sample_drives(table) if time == simulator.time else self._drive(self.inverse, table[:, 2])
+        drive = self._sample_drives(table) if time == simulator.time else self._drive(
+            self.inverse, table[:, 2])
         motion[self.q] = table[:, 0]
         motion[self.system.state.split:][self.u] = table[:, 1]
         self.prescribe(motion, time - simulator.time)
@@ -347,9 +367,11 @@ class SampledMotion(CoupledMotion):
         mass, rhs, jac, target, *sticking = dynamics
         if self.native is not None:
             self.native.assemble(mass, rhs, dt, drive, self._matrix, self._rhs)
-            solution = system._solve(self._matrix, self._rhs, None, None, *sticking, reactions=True)
+            solution = system._solve(
+                self._matrix, self._rhs, None, None, *sticking, reactions=True)
         else:
-            solution = self._solve_drives(mass, rhs, jac, target, sticking, dt, drive)
+            solution = self._solve_drives(
+                mass, rhs, jac, target, sticking, dt, drive)
         if measure:
             self.reactions = solution[system.n + len(self.rows):]
         if drive is None:
@@ -357,13 +379,15 @@ class SampledMotion(CoupledMotion):
         # The scalar equations report effort on the input side of the delay.
         transfer = drive - self._drive(self.inverse, solution[self.u])
         if len(self.rows):
-            transfer += self.constraint.T @ solution[system.n:system.n + len(self.rows)]
+            transfer += self.constraint.T @ solution[system.n:system.n + len(
+                self.rows)]
         return solution[:system.n], transfer
 
     def _solve_drives(self, mass, rhs, jac, target, sticking, dt, drive):
         system = self.system
         if drive is not None:
-            rhs = rhs.copy()  # The accepted spatial equations may serve multiple drive estimates.
+            # The accepted spatial equations may serve multiple drive estimates.
+            rhs = rhs.copy()
         applied = np.zeros(len(self.names)) if drive is None else drive.copy()
         for i, line in self.drives.items():
             if i not in self.velocity:
@@ -379,7 +403,9 @@ class SampledMotion(CoupledMotion):
             else:
                 jac = np.vstack((self.rows, jac))
                 target = np.concatenate((acceleration, target))
-        mass = mass + self.inertia if system.cpp is None else system.cpp.add_inertia(mass, self.inertia)
+        mass = mass + \
+            self.inertia if system.cpp is None else system.cpp.add_inertia(
+                mass, self.inertia)
         return system._solve(mass, rhs, jac, target, *sticking, reactions=True)
 
     def rates(self, motion, loads, dt):
@@ -388,14 +414,16 @@ class SampledMotion(CoupledMotion):
             self.prescribe(motion, dt)
         split = self.system.state.split
         rates = self.system.state.derivative(motion, motion[split:])
-        rates[split:], _ = self._solve(self.system.dynamics(motion, loads, dt, rates=rates), dt)
+        rates[split:], _ = self._solve(
+            self.system.dynamics(motion, loads, dt, rates=rates), dt)
         return rates
 
     def step(self, simulator, end, samples=None):
         dt = end - simulator.time
         if self.separate:
             loads = self._commands(simulator)
-            method = simulator._motion_method if samples is None else samples.spatial(simulator._motion_method)
+            method = simulator._motion_method if samples is None else samples.spatial(
+                simulator._motion_method)
             self.system.step(dt, method, loads, boundary=self)
         else:
             # A remaining direct path needs live stage values on both sides.
@@ -442,10 +470,12 @@ class SampledMotion(CoupledMotion):
         """Synchronize the flange coordinates once after both solves finish."""
         if not self.free:
             return
-        state = np.array([getattr(simulator, key) for key in simulator.state_names])
+        state = np.array([getattr(simulator, key)
+                         for key in simulator.state_names])
         table = self._table(simulator, end, state)
         motion = self.system.state.y
-        actual = np.column_stack((motion[self.q], motion[self.system.state.split:][self.u]))
+        actual = np.column_stack(
+            (motion[self.q], motion[self.system.state.split:][self.u]))
         state += self.feedback @ (actual - table[:, :2])[self.free].ravel()
         for key, value in zip(simulator.state_names, state, strict=True):
             setattr(simulator, key, float(value))

@@ -9,7 +9,8 @@ import pytest
 from src.python_modelica.projects import ProjectStore
 from tests.support.circuits import circuit, series
 
-pytestmark = pytest.mark.skipif(find_spec("numba") is None, reason="Numba is optional")
+pytestmark = pytest.mark.skipif(
+    find_spec("numba") is None, reason="Numba is optional")
 
 
 def _compile_and_check(tmp_path, monkeypatch, diagram, check):
@@ -33,7 +34,8 @@ def cached(*kernels):
     for kernel in kernels:
         assert kernel.stats.cache_hits and not kernel.stats.cache_misses, kernel
 """
-    subprocess.run([sys.executable, "-I", "-B", "-c", probe + check], cwd=folder, check=True, timeout=30)
+    subprocess.run([sys.executable, "-I", "-B", "-c", probe +
+                   check], cwd=folder, check=True, timeout=30)
 
 
 def test_compile_prepares_delayed_multirate_rk4(tmp_path, monkeypatch):
@@ -41,7 +43,8 @@ def test_compile_prepares_delayed_multirate_rk4(tmp_path, monkeypatch):
         ("V1.p", "Rheat1.p"), ("Rheat1.n", "C1.p"), ("C1.n", "V1.n"),
         ("V1.n", "GND1.p"), ("Rheat1.heatPort", "Mass1.p"),
     ])
-    diagram["settings"].update(time_step=.0002, end_time=.001, domain_time_steps={"thermal": .001})
+    diagram["settings"].update(
+        time_step=.0002, end_time=.001, domain_time_steps={"thermal": .001})
     diagram["blocks"][1]["parameters"].update(R=100, delaySteps=1)
     _compile_and_check(tmp_path, monkeypatch, diagram, """
 for _ in range(5):

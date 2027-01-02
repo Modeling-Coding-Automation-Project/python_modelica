@@ -10,7 +10,8 @@ from zipfile import ZipFile
 
 
 def install_compiler(runtime: Path):
-    packages = json.loads((runtime / "downloads.json").read_text(encoding="utf-8"))
+    packages = json.loads(
+        (runtime / "downloads.json").read_text(encoding="utf-8"))
     compiler = next(item for item in packages if item["file"] == "llvm.zip")
     target = runtime / "llvm-mingw"
     with ZipFile(runtime.parent / compiler["file"]) as archive:
@@ -31,14 +32,16 @@ def extract_compiler(archive: ZipFile, prefix: str, target: Path):
         "libmingw32.a", "libmingwex.a", "libmoldname.a", "libmsvcrt.a",
         "libadvapi32.a", "libshell32.a", "libuser32.a", "libkernel32.a",
     ))
-    directories = ("include/", "lib/clang/23/include/", "x86_64-w64-mingw32/share/mingw32/")
+    directories = ("include/", "lib/clang/23/include/",
+                   "x86_64-w64-mingw32/share/mingw32/")
     for entry in archive.infolist():
         if not entry.filename.startswith(prefix):
             continue
         name = entry.filename[len(prefix):]
         if entry.is_dir() or not (name in files or name.startswith(directories)):
             continue
-        path = target / ("bin/clang++.exe" if name == "bin/clang-23.exe" else name)
+        path = target / ("bin/clang++.exe" if name ==
+                         "bin/clang-23.exe" else name)
         path.parent.mkdir(parents=True, exist_ok=True)
         with archive.open(entry) as source, path.open("wb") as output:
             shutil.copyfileobj(source, output)
@@ -71,7 +74,8 @@ def install_msvc(runtime: Path):
     # Make the other C++ runtime DLLs available before PySide6 is imported.
     for name in ("msvcp140", "msvcp140_1", "msvcp140_2", "msvcp140_codecvt_ids", "concrt140"):
         filename = name + ".dll"
-        shutil.copyfile(runtime / "packages/PySide6" / filename, runtime / filename)
+        shutil.copyfile(runtime / "packages/PySide6" /
+                        filename, runtime / filename)
 
 
 def main():

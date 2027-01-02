@@ -11,7 +11,8 @@ from tests import ROOT
 
 
 def test_six_step_bridge_tracks_two_bldc_speed_commands(tmp_path):
-    data = json.loads((ROOT / "src/python_modelica/examples/bldc_speed_control.json").read_bytes())
+    data = json.loads(
+        (ROOT / "src/python_modelica/examples/bldc_speed_control.json").read_bytes())
     ProjectStore(tmp_path).create("", "motor", data)
     result = run(tmp_path / "motor")
     t, y = result.time, result.variables
@@ -29,12 +30,14 @@ def test_six_step_bridge_tracks_two_bldc_speed_commands(tmp_path):
     emf = np.array([y[f"BLDC1_e{p}"] for p in "abc"])
     peak = 0.05 * y["BLDC1_w"]
     for side, sign in [(high, 1), (low, -1)]:
-        assert_allclose((side * emf).sum(axis=0)[::10], sign * peak[::10], atol=1e-10)
+        assert_allclose((side * emf).sum(axis=0)
+                        [::10], sign * peak[::10], atol=1e-10)
     for phase, j in zip("abc", (1, 3, 5), strict=True):
         incoming = y[f"SW{j}_i"] - y[f"Did{j}_i"]
-        outgoing = y[f"SW{j+1}_i"] - y[f"Did{j+1}_i"]
+        outgoing = y[f"SW{j + 1}_i"] - y[f"Did{j + 1}_i"]
         assert_allclose(y[f"BLDC1_i{phase}"], incoming - outgoing, atol=1e-10)
-    assert_allclose(y["BLDC1_ia"] + y["BLDC1_ib"] + y["BLDC1_ic"], 0, atol=1e-11)
+    assert_allclose(y["BLDC1_ia"] + y["BLDC1_ib"] +
+                    y["BLDC1_ic"], 0, atol=1e-11)
 
     rpm = y["BLDC1_w"] * 30 / np.pi
     for start, target in [(0.2, 600), (0.5, 1200)]:

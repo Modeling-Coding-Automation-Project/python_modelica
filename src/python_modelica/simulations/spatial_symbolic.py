@@ -51,7 +51,8 @@ def _joint(joint):
     elif joint.kind == "Spherical":
         orientation = sp.zeros(0, 1)
     else:
-        target = sp.Matrix(_rotation(joint.fixed)) if joint.kind == "FixedRotation" else sp.eye(3)
+        target = sp.Matrix(_rotation(joint.fixed)
+                           ) if joint.kind == "FixedRotation" else sp.eye(3)
         # The full rotation residual also distinguishes a 180-degree turn.
         # Its velocity Jacobian has three independent rows.
         orientation = (rot - target).reshape(9, 1)
@@ -65,8 +66,10 @@ def equations(parts):
     for part in parts:
         kind, name = part["type"], part["name"]
         if kind == "Body":
-            fields = ("m", "r_CM_x", "r_CM_y", "r_CM_z", "I_11", "I_22", "I_33", "I_21", "I_31", "I_32")
-            result[name] = _body(tuple(part["parameters"][key] for key in fields))
+            fields = ("m", "r_CM_x", "r_CM_y", "r_CM_z", "I_11",
+                      "I_22", "I_33", "I_21", "I_31", "I_32")
+            result[name] = _body(tuple(part["parameters"][key]
+                                 for key in fields))
         elif kind in FIELDS:
             result[name] = _joint(Joint(part))
     return result
@@ -99,9 +102,11 @@ def source(parts, laws):
         matrix, rhs = laws[name]
         rows = np.array(matrix, dtype=float).tolist()
         if part["type"] == "Body":
-            temps, vector = sp.cse(list(rhs), symbols=sp.numbered_symbols("tmp"))
+            temps, vector = sp.cse(
+                list(rhs), symbols=sp.numbered_symbols("tmp"))
             lines = [f"def _load_{i}(wx, wy, wz, gx, gy, gz):"]
-            lines.extend(f"    {key} = {sp.pycode(expr)}" for key, expr in temps)
+            lines.extend(
+                f"    {key} = {sp.pycode(expr)}" for key, expr in temps)
             lines.append("    return np.array([")
             lines.extend(f"        {sp.pycode(expr)}," for expr in vector)
             lines.append("    ])")

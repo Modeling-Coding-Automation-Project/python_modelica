@@ -69,11 +69,11 @@ def saturation(p):
     if not 1000 <= p <= 1e7:
         raise ValueError(tr("server.waterPressure", pressure=p))
     lp = log(p)
-    i = min(bisect_right(_LOG_P, lp), len(_LOG_P)-1)
-    left, right = _SATURATION[i-1], _SATURATION[i]
-    w = (lp - _LOG_P[i-1]) / (_LOG_P[i] - _LOG_P[i-1])
-    T, hf, hg, vf = (a + w*(b-a) for a, b in zip(left[1:5], right[1:5]))
-    return T, hf, hg, vf, left[5] * (right[5]/left[5])**w
+    i = min(bisect_right(_LOG_P, lp), len(_LOG_P) - 1)
+    left, right = _SATURATION[i - 1], _SATURATION[i]
+    w = (lp - _LOG_P[i - 1]) / (_LOG_P[i] - _LOG_P[i - 1])
+    T, hf, hg, vf = (a + w * (b - a) for a, b in zip(left[1:5], right[1:5]))
+    return T, hf, hg, vf, left[5] * (right[5] / left[5])**w
 
 
 def _properties(p, h, sat):
@@ -88,22 +88,22 @@ def _properties(p, h, sat):
         liquid_h = h
         for _ in range(10):
             i = max(1, bisect_right(_HF, liquid_h))
-            a, b = _SATURATION[i-1], _SATURATION[i]
-            w = (liquid_h-a[2]) / (b[2]-a[2])
-            ps = exp(_LOG_P[i-1] + w*(_LOG_P[i]-_LOG_P[i-1]))
-            vf = a[4] + w*(b[4]-a[4])
-            corrected = h - (p-ps)*vf
-            if abs(corrected-liquid_h) < 1e-7:
+            a, b = _SATURATION[i - 1], _SATURATION[i]
+            w = (liquid_h - a[2]) / (b[2] - a[2])
+            ps = exp(_LOG_P[i - 1] + w * (_LOG_P[i] - _LOG_P[i - 1]))
+            vf = a[4] + w * (b[4] - a[4])
+            corrected = h - (p - ps) * vf
+            if abs(corrected - liquid_h) < 1e-7:
                 break
             liquid_h = corrected
-        v = vf * (1 - (p-ps)/2.2e9)
-        return a[1] + w*(b[1]-a[1]), 0., v
+        v = vf * (1 - (p - ps) / 2.2e9)
+        return a[1] + w * (b[1] - a[1]), 0., v
     if h > hg:
         # Constant heat capacity and thermal expansion at fixed pressure.
-        temperature = T + (h-hg)/2010
-        return temperature, 1., vg * temperature/T
-    x = (h-hf)/(hg-hf)
-    return T, x, vf + x*(vg-vf)
+        temperature = T + (h - hg) / 2010
+        return temperature, 1., vg * temperature / T
+    x = (h - hf) / (hg - hf)
+    return T, x, vf + x * (vg - vf)
 
 
 def properties(p, h):
@@ -114,19 +114,19 @@ def receiver_state(mass, energy, volume):
     """Equilibrium flash at fixed volume: solve v(p, U/M+pV/M) = V/M."""
     if mass <= 0 or energy < 0 or volume <= 0:
         raise ValueError(tr("server.waterState"))
-    v = volume/mass
+    v = volume / mass
     low, high = 1e3, 1e7
     for _ in range(70):
-        p = (low+high)/2
+        p = (low + high) / 2
         sat = saturation(p)
-        h = energy/mass + p*v
+        h = energy / mass + p * v
         T, x, trial = _properties(p, h, sat)
-        if abs(trial-v) <= 1e-12*v:
+        if abs(trial - v) <= 1e-12 * v:
             # When one phase disappears, both outlets draw the remaining phase.
-            if 1e-11 < x < 1-1e-11:
-                return p, h, T, x, (1-x)*sat[3]/v, sat[1], sat[2]
+            if 1e-11 < x < 1 - 1e-11:
+                return p, h, T, x, (1 - x) * sat[3] / v, sat[1], sat[2]
             x = round(x)
-            return p, h, T, x, 1-x, h, h
+            return p, h, T, x, 1 - x, h, h
         if trial > v:
             low = p
         else:

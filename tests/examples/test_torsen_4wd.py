@@ -43,7 +43,8 @@ def test_torsen_4wd_bias_and_wheel_slip(tmp_path):
     assert_allclose(slip, sun - ring, atol=1e-10)
     assert_allclose(front, .4 * drive - bias)
     assert_allclose(rear, .6 * drive + bias)
-    assert_allclose(drive * carrier - front * sun - rear * ring, loss, atol=1e-8)
+    assert_allclose(drive * carrier - front * sun -
+                    rear * ring, loss, atol=1e-8)
     assert_allclose(loss, bias * slip, atol=1e-10)
     sliding = slip != 0
     assert_allclose(bias[sliding], np.sign(slip[sliding]) * kinetic[sliding])
@@ -58,7 +59,8 @@ def test_torsen_4wd_bias_and_wheel_slip(tmp_path):
     assert_allclose(force - v["Drag_f"], v["Vehicle_f"], atol=1e-8)
     for wheel in wheels:
         assert_allclose(v[wheel + "_vH"], v["Vehicle_v"])
-        assert_allclose(v[wheel + "_tauA"], 2 * (front if wheel.startswith("Front") else rear))
+        assert_allclose(v[wheel + "_tauA"], 2 *
+                        (front if wheel.startswith("Front") else rear))
 
     # The same physical strip reaches the rear wheels 2.8 m later. Check
     # both directions of bias at two input torques, away from the edges.

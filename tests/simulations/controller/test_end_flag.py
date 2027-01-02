@@ -39,7 +39,8 @@ def test_stop_saves_final_tick_with_writes_and_logs(tmp_path, mode, solver, inte
     assert_array_equal(result.variables["V1_V"], tick + 1)
     assert_allclose(result.variables["L1_v"], tick + 1)
     # The last command is visible at .04, but no further integration uses it.
-    assert result.variables["L1_i"][-1] == pytest.approx(.06 / data["blocks"][-1]["parameters"]["L"])
+    assert result.variables["L1_i"][-1] == pytest.approx(.06 /
+                                                         data["blocks"][-1]["parameters"]["L"])
     with np.load(script.with_name("result.npz")) as archive:
         assert_array_equal(archive["time"], result.time)
         for name, values in result.variables.items():
@@ -51,7 +52,8 @@ def test_stop_saves_final_tick_with_writes_and_logs(tmp_path, mode, solver, inte
 def test_read_only_stop_includes_time_zero_and_does_not_step_again(tmp_path, stop):
     data = series("R1")
     data["blocks"][-1]["controller"] = {"read": ["i"]}
-    data["settings"].update(time_step=.01, end_time=1, controller_time_step=.02)
+    data["settings"].update(time_step=.01, end_time=1,
+                            controller_time_step=.02)
     data["controller_code"] = f"""
         controller["log"]["current"] = R1_i
         controller["simulation"]["end_flag"] = time >= {stop}
@@ -64,7 +66,8 @@ def test_read_only_stop_includes_time_zero_and_does_not_step_again(tmp_path, sto
     assert sim.time == stop
     assert_allclose(result.time, np.arange(1 + round(stop / .01)) * .01)
     assert_allclose(result.variables["controller_log:current"], .12)
-    assert list(k for k in result.variables if k.startswith("controller_log:")) == ["controller_log:current"]
+    assert list(k for k in result.variables if k.startswith(
+        "controller_log:")) == ["controller_log:current"]
 
 
 def test_legacy_log_dictionary_still_returns_channels(tmp_path):
@@ -96,7 +99,8 @@ def test_bad_control_settings_do_not_replace_results(tmp_path, invalid, message)
     archive = script.with_name("result.npz")
     previous = archive.read_bytes()
     source = script.read_text(encoding="utf-8")
-    script.write_text(source.replace("        return ", f"        {invalid}\n        return "), encoding="utf-8")
+    script.write_text(source.replace("        return ",
+                      f"        {invalid}\n        return "), encoding="utf-8")
     with pytest.raises(ValueError, match=message):
         run()
     assert archive.read_bytes() == previous

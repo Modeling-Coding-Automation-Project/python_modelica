@@ -17,7 +17,8 @@ def test_simulation_mode_round_trip(page, server, accelerator, label):
     load_rc(page)
     mode = page.get_by_label("シミュレーションモード")
     expect(mode).to_have_value("normal")
-    expect(mode.locator("option")).to_have_text(["ノーマル", "アクセラレータ（Numba）", "アクセラレータ（C++）"])
+    expect(mode.locator("option")).to_have_text(
+        ["ノーマル", "アクセラレータ（Numba）", "アクセラレータ（C++）"])
     mode.select_option(label=label)
     page.keyboard.press("Control+z")
     expect(mode).to_have_value("normal")
@@ -44,12 +45,14 @@ def test_simulation_mode_round_trip(page, server, accelerator, label):
     expect(mode).to_have_value(accelerator)
     switch_language(page, "en")
     mode = page.get_by_label("Simulation mode")
-    expect(mode.locator("option")).to_have_text(["Normal", "Accelerator (Numba)", "Accelerator (C++)"])
+    expect(mode.locator("option")).to_have_text(
+        ["Normal", "Accelerator (Numba)", "Accelerator (C++)"])
     expect(mode).to_have_value(accelerator)
     mode.select_option(label="Normal")
     page.keyboard.press("Control+s")
     expect(page.locator("#status")).to_contain_text("Saved")
-    assert json.loads(path.read_bytes())["settings"] == dict(settings, simulation_mode="normal")
+    assert json.loads(path.read_bytes())["settings"] == dict(
+        settings, simulation_mode="normal")
 
 
 @pytest.mark.parametrize("embedded", [False, True], ids=["checkout", "packaged"])
@@ -63,7 +66,8 @@ def test_cpp_library_warning_rechecks_without_reloading(page, tmp_path, monkeypa
     warning = page.locator("#cpp-warning")
     expect(warning).to_be_hidden()
     mode.select_option("cpp")
-    expect(warning).to_contain_text("Windows 版の配布ファイルをもう一度展開" if embedded else "git submodule update --init")
+    expect(warning).to_contain_text(
+        "Windows 版の配布ファイルをもう一度展開" if embedded else "git submodule update --init")
     for name in names:
         expect(warning).to_contain_text(name)
     mode.select_option("numba")
@@ -72,7 +76,8 @@ def test_cpp_library_warning_rechecks_without_reloading(page, tmp_path, monkeypa
     expect(mode).to_have_value("cpp")
     expect(warning).to_contain_text("ライブラリ" if embedded else "サブモジュール")
     switch_language(page, "en")
-    expect(warning).to_contain_text("Extract the Windows distribution again." if embedded else "submodules")
+    expect(warning).to_contain_text(
+        "Extract the Windows distribution again." if embedded else "submodules")
 
     for file in cpp_build._REQUIRED_FILES:
         (tmp_path / file).parent.mkdir(parents=True, exist_ok=True)
@@ -96,7 +101,8 @@ def test_domain_sample_times_validate_and_round_trip(page, server):
                "isothermalLiquid", "thermalLiquid", "twoPhaseFluid", "gas"]
     expect(fields).to_have_count(len(domains))
     for domain in domains:
-        expect(page.locator(f"[data-domain-step={domain}]")).to_have_value("0.001")
+        expect(page.locator(
+            f"[data-domain-step={domain}]")).to_have_value("0.001")
 
     for value in ("0", "-0.001", "0.0015"):
         motion.fill(value)
@@ -110,7 +116,8 @@ def test_domain_sample_times_validate_and_round_trip(page, server):
     expect(base).to_have_attribute("data-error", "editor.invalid.domainStep")
     base.fill("0.0005")
     base.press("Enter")
-    expect(page.locator("[data-domain-step=electrical]")).to_have_value("0.0005")
+    expect(page.locator("[data-domain-step=electrical]")
+           ).to_have_value("0.0005")
     expect(motion).to_have_value("0.003")
     liquid.fill("0.002")
     liquid.press("Enter")
@@ -122,7 +129,8 @@ def test_domain_sample_times_validate_and_round_trip(page, server):
     expect(page.locator("#status")).to_contain_text("保存済み")
     path = server[0] / "domain-steps/diagram.json"
     settings = json.loads(path.read_bytes())["settings"]
-    assert settings["domain_time_steps"] == dict.fromkeys(domains, .0005) | {"multibody": .003, "thermalLiquid": .002}
+    assert settings["domain_time_steps"] == dict.fromkeys(
+        domains, .0005) | {"multibody": .003, "thermalLiquid": .002}
 
     file_command(page, "close")
     file_command(page, "open")
@@ -159,7 +167,9 @@ def test_variable_solver_controls_round_trip_and_run(page, server):
     expect(solver.locator("option")).to_have_text(["RK45", "Radau"])
     expect(maximum).to_have_value("0.001")
     expect(interval).to_have_value("0.001")
-    expect(page.locator("#inspector section").first.locator("input")).to_have_count(4)  # End time + 3 options.
+    # End time + 3 options.
+    expect(page.locator("#inspector section").first.locator(
+        "input")).to_have_count(4)
     solver.select_option("radau")
     page.fill("[data-setting=end_time]", ".025")
     interval.fill(".01")
@@ -188,7 +198,8 @@ def test_variable_solver_controls_round_trip_and_run(page, server):
     expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
     with np.load(folder / "result.npz", allow_pickle=False) as result:
         np.testing.assert_allclose(result["time"], [0, .01, .02, .025])
-        np.testing.assert_allclose(result["C1_v"], 12 * (1 - np.exp(-result["time"] / .01)))
+        np.testing.assert_allclose(
+            result["C1_v"], 12 * (1 - np.exp(-result["time"] / .01)))
     switch_language(page, "en")
     expect(page.get_by_label("Maximum step size")).to_have_value("0.002")
     expect(page.get_by_label("Base period")).to_have_value("0.001")
@@ -211,7 +222,8 @@ def test_variable_log_interval_is_independent_of_base_and_control_periods(page, 
     expect(interval).to_have_value("0.0025")
     interval.fill("0")
     interval.press("Enter")
-    expect(interval).to_have_attribute("data-error", "editor.invalid.outputInterval")
+    expect(interval).to_have_attribute(
+        "data-error", "editor.invalid.outputInterval")
     interval.fill("0.0017")
     interval.press("Enter")
     expect(base).to_have_value("0.001")
@@ -289,7 +301,8 @@ def test_run_waits_for_manual_save(page, server, monkeypatch, case):
                 if case == "edited-after-run":
                     page.fill("[data-param=V]", "9")
                     page.press("[data-param=V]", "Enter")
-                page.keyboard.press("Control+Enter")  # Repeated requests must coalesce.
+                # Repeated requests must coalesce.
+                page.keyboard.press("Control+Enter")
                 assert events == []
             finally:
                 release.set()
@@ -320,13 +333,15 @@ def test_run_waits_for_manual_save(page, server, monkeypatch, case):
     voltage = 9 if case == "edited" else 7
     source = next(b for b in latest["diagram"]["blocks"] if b["name"] == "V1")
     assert source["parameters"]["V"] == voltage
-    assert saved.value.json()["revision"] != saved.value.request.post_data_json["revision"]
+    assert saved.value.json(
+    )["revision"] != saved.value.request.post_data_json["revision"]
     if case == "edited":
         assert latest["revision"] != saved.value.json()["revision"]
     saves = [("save", 200)] * (2 if case == "edited" else 1)
     run_id = events[-1][1]["runId"]
     assert isinstance(run_id, str) and run_id
-    assert events == saves + [("run", {"path": name, "revision": latest["revision"], "runId": run_id})]
+    assert events == saves + \
+        [("run", {"path": name, "revision": latest["revision"], "runId": run_id})]
     with np.load(archive, allow_pickle=False) as result:
         np.testing.assert_allclose(result["V1_v"], voltage)
 
@@ -434,7 +449,8 @@ def test_run_saves_then_executes_and_reports_python_errors(page, server, monkeyp
     expect(status).to_contain_text("実行完了", timeout=15000)
     expect(duration).to_have_text("前回処理時間: 1秒以下")
     expect(duration).to_be_visible()
-    assert status.bounding_box()["x"] < duration.bounding_box()["x"] < page.locator("#block-count").bounding_box()["x"]
+    assert status.bounding_box()["x"] < duration.bounding_box(
+    )["x"] < page.locator("#block-count").bounding_box()["x"]
     folder = server[0] / "実行テスト"
     scripts = [folder / MODULE, folder / "run.py"]
     assert all(script.is_file() for script in scripts)
@@ -459,7 +475,8 @@ def test_run_saves_then_executes_and_reports_python_errors(page, server, monkeyp
     expect(duration).to_have_text("Last run: 3.25 s")
     switch_language(page, "ja")
     assert all(script.is_file() for script in scripts)
-    assert json.loads((folder / "diagram.json").read_bytes())["settings"]["end_time"] == 0.001
+    assert json.loads((folder / "diagram.json").read_bytes()
+                      )["settings"]["end_time"] == 0.001
     assert "150" in generated_parameters(folder / MODULE)
     with np.load(archive, allow_pickle=False) as result:
         np.testing.assert_allclose(result["time"], [0, 0.001])

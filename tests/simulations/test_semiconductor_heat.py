@@ -23,7 +23,8 @@ from tests.support.models import load_model, solve
 def test_semiconductor_losses_heat_mass(tmp_path, name, high, low, voltage, current, tau, delay):
     # Pick the source voltage for a known operating point behind a 1 Ω load.
     wires = [
-        ("V1.p", "R1.p"), ("R1.n", f"{name}.{high}"), (f"{name}.{low}", "V1.n"),
+        ("V1.p", "R1.p"), ("R1.n",
+                           f"{name}.{high}"), (f"{name}.{low}", "V1.n"),
         ("V1.n", "GND1.p"), (f"{name}.heatPort", "Mass1.p"),
     ]
     gate = [] if name == "Dheat1" else ["V2"]
@@ -82,11 +83,13 @@ def test_controller_reads_heat_and_changes_filter_before_delay(tmp_path):
         ("V1.p", "Qheat1.D"), ("Qheat1.S", "V1.n"), ("V1.n", "GND1.p"),
         ("V2.p", "Qheat1.G"), ("V2.n", "GND1.p"), ("Qheat1.heatPort", "Mass1.p"),
     ])
-    data["settings"].update(time_step=0.1, end_time=0.5, solver="euler", controller_time_step=0.2)
+    data["settings"].update(time_step=0.1, end_time=0.5,
+                            solver="euler", controller_time_step=0.2)
     data["blocks"][0]["parameters"]["V"] = 1
     device = data["blocks"][1]
     device["parameters"].update(Ron=0.1, Goff=0, delaySteps=1)
-    device.update(initial={"Q_flow": 2}, controller={"read": ["T", "Q_flow", "delaySteps"], "write": ["tau"]})
+    device.update(initial={"Q_flow": 2}, controller={
+                  "read": ["T", "Q_flow", "delaySteps"], "write": ["tau"]})
     data["blocks"][3]["controller"] = {"read": ["T", "Q_flow"]}
     data["blocks"][4]["controller"] = {"write": ["V"]}
     data["controller_code"] = """
@@ -105,7 +108,8 @@ V2_V = 12 if time < 0.4 else 0
 def test_reverse_currents_heat_shared_mass_across_pwm_edges(tmp_path):
     data = circuit("Pulse1", "V1", "Qheat1", "Dheat1", "Mass1", "GND1", wires=[
         ("Pulse1.p", "Qheat1.G"), ("Pulse1.n", "Qheat1.S"), ("Qheat1.S", "GND1.p"),
-        ("V1.p", "Qheat1.D"), ("V1.n", "GND1.p"), ("V1.p", "Dheat1.p"), ("Dheat1.n", "GND1.p"),
+        ("V1.p", "Qheat1.D"), ("V1.n", "GND1.p"), ("V1.p",
+                                                   "Dheat1.p"), ("Dheat1.n", "GND1.p"),
         ("Qheat1.heatPort", "Mass1.p"), ("Dheat1.heatPort", "Mass1.p"),
     ])
     pulse, source, mosfet, diode, mass, _ = data["blocks"]
@@ -121,6 +125,8 @@ def test_reverse_currents_heat_shared_mass_across_pwm_edges(tmp_path):
     # ending its pulse between two of the 2 ms samples.
     leakage = -0.2 * (0.01 * expm1(-5) - 0.2 / 1e8)
     assert_allclose(v["Dheat1_Q_flow"], leakage)
-    assert_allclose(v["Qheat1_Q_flow"], np.where(v["Pulse1_v"] > 0, 4, 0), atol=1e-12)
+    assert_allclose(v["Qheat1_Q_flow"], np.where(
+        v["Pulse1_v"] > 0, 4, 0), atol=1e-12)
     assert_allclose(v["Mass1_Q_flow"], leakage + v["Qheat1_Q_flow"])
-    assert_allclose(v["Mass1_T"][-1], 293.15 + leakage * 0.02 + 4 * 0.005, rtol=0, atol=1e-10)
+    assert_allclose(v["Mass1_T"][-1], 293.15 + leakage *
+                    0.02 + 4 * 0.005, rtol=0, atol=1e-10)

@@ -14,7 +14,8 @@ from tests.support.models import load_model, solve
 
 
 def test_box_drop_reaches_the_floor_and_rebounds(tmp_path):
-    diagram = json.loads((ROOT / "src/python_modelica/examples/box_drop.json").read_bytes())
+    diagram = json.loads(
+        (ROOT / "src/python_modelica/examples/box_drop.json").read_bytes())
     load_model(tmp_path, diagram)
     result = runner.run(tmp_path / "project")
     y = result.variables
@@ -30,7 +31,8 @@ def test_box_drop_reaches_the_floor_and_rebounds(tmp_path):
 
 
 def test_double_pendulum_loses_energy_to_both_joint_dampers(tmp_path):
-    diagram = json.loads((ROOT / "src/python_modelica/examples/double_pendulum.json").read_bytes())
+    diagram = json.loads(
+        (ROOT / "src/python_modelica/examples/double_pendulum.json").read_bytes())
     load_model(tmp_path, diagram)
     result = runner.run(tmp_path / "project")
     y = result.variables
@@ -39,24 +41,27 @@ def test_double_pendulum_loses_energy_to_both_joint_dampers(tmp_path):
     assert_allclose(np.rad2deg([a[0], b[0]]), [-60, 90])
     for angle in (a, b):
         assert np.count_nonzero(np.diff(np.signbit(angle))) >= 6
-        assert np.max(np.abs(angle[result.time >= result.time[-1] - 2])) < np.deg2rad(1)
+        assert np.max(
+            np.abs(angle[result.time >= result.time[-1] - 2])) < np.deg2rad(1)
 
     # Both uniform links have their pivots at the ends. The lower link rotates
     # at u+v in world space, while its damper sees only relative speed v.
     m, length, inertia = .5, .6, .01515
     pivot_inertia = inertia + m * (length / 2)**2
-    kinetic = .5 * (pivot_inertia * (u**2 + (u+v)**2)
-                    + m * length**2 * (u**2 + u*(u+v)*np.cos(b)))
-    potential = m * 9.80665 * length / 2 * (3*(1-np.cos(a)) + 1-np.cos(a+b))
+    kinetic = .5 * (pivot_inertia * (u**2 + (u + v)**2)
+                    + m * length**2 * (u**2 + u * (u + v) * np.cos(b)))
+    potential = m * 9.80665 * length / 2 * \
+        (3 * (1 - np.cos(a)) + 1 - np.cos(a + b))
     energy = kinetic + potential
     assert np.all(np.diff(energy) <= 1e-9)
-    power = .3*u**2 + .04*v**2
+    power = .3 * u**2 + .04 * v**2
     loss = np.sum((power[1:] + power[:-1]) / 2 * np.diff(result.time))
     assert_allclose(energy[0] - energy[-1], loss, rtol=1e-5)
 
 
 def test_rotary_inverted_pendulum_drives_the_arm_to_balance_the_link(tmp_path):
-    diagram = json.loads((ROOT / "src/python_modelica/examples/rotary_inverted_pendulum.json").read_bytes())
+    diagram = json.loads(
+        (ROOT / "src/python_modelica/examples/rotary_inverted_pendulum.json").read_bytes())
     # The initial correction crosses upright without the bumper hitting the stopper.
     diagram["settings"].update(end_time=0.1, simulation_mode="numba")
     load_model(tmp_path, diagram)
@@ -68,7 +73,8 @@ def test_rotary_inverted_pendulum_drives_the_arm_to_balance_the_link(tmp_path):
     assert np.max(np.abs(voltage)) <= 12
     assert np.max(voltage) > 0
     assert_allclose(y["DCMotorModel.Motor_phi"], y["PendulumModel.Arm_phi"])
-    assert_allclose(np.rad2deg(y["PendulumModel.Pivot_phi"][[0, -1]]), [10, -1.906], atol=.01)
+    assert_allclose(np.rad2deg(
+        y["PendulumModel.Pivot_phi"][[0, -1]]), [10, -1.906], atol=.01)
     assert np.all(y["PendulumModel.ContactForce1_gap"] > 0)
     assert_allclose(y["PendulumModel.ContactForce1_fn"], 0)
 
@@ -98,7 +104,8 @@ def test_fixed_body_keeps_initial_pose_under_gravity_force_and_torque(tmp_path):
     direct = solve(model, SimulationSettings(**diagram["settings"]))
     generated = runner.run(tmp_path / "project")
     for result in (direct, generated):
-        keys = ("x", "y", "z", "qw", "qx", "qy", "qz", "vx", "vy", "vz", "wx", "wy", "wz")
+        keys = ("x", "y", "z", "qw", "qx", "qy", "qz",
+                "vx", "vy", "vz", "wx", "wy", "wz")
         for key, value in zip(keys, pose + [0] * 6, strict=True):
             assert_allclose(result.variables["Body1_" + key], value)
     for axis, value in zip("xyz", pose[:3], strict=True):
@@ -125,7 +132,8 @@ def test_ball_falls_onto_fixed_plane_and_settles(tmp_path):
 
 
 def test_sliding_pendulum(tmp_path):
-    diagram = json.loads((ROOT / "documents/guides/multibody.json").read_bytes())
+    diagram = json.loads(
+        (ROOT / "documents/guides/multibody.json").read_bytes())
     model = load_model(tmp_path, diagram)
     client = create_mechanism_app(tmp_path, build=False).test_client()
     preview = client.get("/api/mechanism").json
@@ -171,9 +179,11 @@ def test_nested_frame_controller_and_circuit_share_the_time_grid(tmp_path):
     load_model(tmp_path, diagram)
     result = runner.run(tmp_path / "project")
     x = result.variables
-    assert_allclose(x["WorldForce1_fx"], 12 * 0.99**np.arange(len(result.time)))
+    assert_allclose(x["WorldForce1_fx"], 12 * 0.99 **
+                    np.arange(len(result.time)))
     assert_allclose(x["Stage.Body1_vx"] + x["WorldForce1_fx"], x["R1_v"])
     assert_allclose(x["Stage.Body1_z"], 0)
-    scene = create_mechanism_app(tmp_path, build=False).test_client().get("/api/mechanism").json
+    scene = create_mechanism_app(
+        tmp_path, build=False).test_client().get("/api/mechanism").json
     assert scene["bodies"][0]["name"] == "Stage.Body1"
     assert_allclose(scene["frames"][0][::7], x["Stage.Body1_x"])

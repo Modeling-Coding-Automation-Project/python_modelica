@@ -21,7 +21,8 @@ def test_empty_shaft_ignores_base_and_other_joints():
 
 @pytest.mark.parametrize("shape", [0, 1, 2])
 def test_primitive_span_excludes_axial_dimension(shape):
-    data = circuit("PropellerForce1", "Body1", wires=[("PropellerForce1.frame_b", "Body1.frame_a")])
+    data = circuit("PropellerForce1", "Body1", wires=[
+                   ("PropellerForce1.frame_b", "Body1.frame_a")])
     prop, body = data["blocks"]
     prop["parameters"].update(nz=-2)
     body["parameters"].update(shape=shape, lengthX=.25, lengthY=.2, lengthZ=.5)
@@ -31,10 +32,12 @@ def test_primitive_span_excludes_axial_dimension(shape):
 
 @pytest.mark.parametrize("shape", [1, 2])
 def test_circular_span_stays_constant_about_an_oblique_axis(shape):
-    data = circuit("PropellerForce1", "Body1", wires=[("PropellerForce1.frame_b", "Body1.frame_a")])
+    data = circuit("PropellerForce1", "Body1", wires=[
+                   ("PropellerForce1.frame_b", "Body1.frame_a")])
     prop, body = data["blocks"]
     prop["parameters"].update(nx=1, ny=2, nz=3)
-    body["parameters"].update(shape=shape, lengthX=.4, lengthY=.4, lengthZ=.01 if shape == 1 else .4)
+    body["parameters"].update(shape=shape, lengthX=.4,
+                              lengthY=.4, lengthZ=.01 if shape == 1 else .4)
     parts, _ = physical_parts(data)
     assert parts[0]["diameter"] == pytest.approx(.4)
 
@@ -47,7 +50,8 @@ def test_offset_import_measured_about_hub_after_rigid_transforms(tmp_path, a, b,
         (f"FixedRotation1.frame_{b}", "Body1.frame_a"),
     ])
     _, translation, rotation, body = data["blocks"]
-    translation["parameters"].update(offset_x=sign, offset_y=2 * sign, offset_z=3 * sign)
+    translation["parameters"].update(
+        offset_x=sign, offset_y=2 * sign, offset_z=3 * sign)
     rotation["parameters"].update(ny=1, nz=0, angle=sign * math.pi / 2)
     body["parameters"]["shape"] = 3
     body["mesh"] = "./blade.obj"

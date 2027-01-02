@@ -89,7 +89,8 @@ def _replace_processing(lines, start, stop, indent, cr, processing):
     """Replace only an intact generated block between defaults and return."""
     if stop is None:
         raise ValueError(tr("server.controllerConflict"))
-    block = [line.removesuffix(cr).removeprefix(indent) for line in lines[start:stop]]
+    block = [line.removesuffix(cr).removeprefix(indent)
+             for line in lines[start:stop]]
     if len(block) < 2 or not _start_marker(block[0]) or block[-1] != _END:
         raise ValueError(tr("server.controllerConflict"))
     if block[1:] == processing[1:]:
@@ -102,7 +103,8 @@ def _replace_processing(lines, start, stop, indent, cr, processing):
     expected = _START + _TAG + _digest("\n".join(block[1:-1]))
     if not matches and block != _processing(None) and block[0] != expected:
         raise ValueError(tr("server.controllerConflict"))
-    lines[start:stop] = [(indent + line if line else "") + cr for line in processing]
+    lines[start:stop] = [(indent + line if line else "") +
+                         cr for line in processing]
 
 
 def _step(tree):
@@ -124,7 +126,8 @@ def _legacy_log(source, output):
     if "controller_log" not in source:
         return source
     step = _step(ast.parse(source, "controller.py"))
-    uses = [node for node in ast.walk(step) if isinstance(node, ast.Name) and node.id == "controller_log"]
+    uses = [node for node in ast.walk(step) if isinstance(
+        node, ast.Name) and node.id == "controller_log"]
     if not uses:
         return source
     lines = source.split("\n")
@@ -218,8 +221,10 @@ def _interface(spec):
                     if name not in spec.reads]
         return spec.reads, defaults, spec.writes
 
-    arguments = [f"_read_{i}" if "." in name else name for i, name in enumerate(spec.reads)]
-    lines = ["from types import SimpleNamespace as _Group", "components = _Group()"]
+    arguments = [f"_read_{i}" if "." in name else name for i,
+                 name in enumerate(spec.reads)]
+    lines = ["from types import SimpleNamespace as _Group",
+             "components = _Group()"]
     groups = set()
     for name in dict.fromkeys((*spec.reads, *spec.writes)):
         parent = "components"
@@ -235,7 +240,8 @@ def _interface(spec):
         field = "components." + spec.paths[name]
         root = "." not in name
         if name not in spec.reads:
-            lines.append(f"{field} = " + (f"{name} = " if root else "") + repr(default))
+            lines.append(f"{field} = " +
+                         (f"{name} = " if root else "") + repr(default))
         if root:
             # Root signals can also be assigned by their component field.
             lines.append(f"_initial_{i} = {field}")
@@ -259,7 +265,8 @@ def render_controller(spec, previous: str | None = None) -> str:
         bom = "\ufeff" if previous.startswith("\ufeff") else ""
         source = previous.removeprefix(bom)
         compile(source, "controller.py", "exec")
-        updated = _legacy_log(_update(source, arguments, defaults, output, processing), output)
+        updated = _legacy_log(
+            _update(source, arguments, defaults, output, processing), output)
         compile(updated, "controller.py", "exec")
     except (SyntaxError, RecursionError, OverflowError) as error:
         raise ValueError(tr("server.controllerSyntax")) from error

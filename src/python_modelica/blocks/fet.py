@@ -18,7 +18,8 @@ def _channel(v, gate, sign, threshold, beta, modulation):
         delta = sign * v if source and drain else source - drain
     else:
         source, drain = np.maximum(u, 0.), np.maximum(w, 0.)
-        delta = np.where((source > 0.) & (drain > 0.), sign * v, source - drain)
+        delta = np.where((source > 0.) & (drain > 0.),
+                         sign * v, source - drain)
     # Factor the difference of squares for small drain-source voltages.
     base = sign * beta * delta * (source + drain)
     gain = 1 + modulation * abs(v)

@@ -9,7 +9,8 @@ from tests.browser.viewer.helpers import PLOTS, signal
 
 def test_view_theme_order_and_persistence(page, server, chromium):
     expect(page.locator("html")).to_have_attribute("data-theme", "light")
-    expect(page.locator("#workspace")).to_have_css("background-color", "rgb(248, 250, 253)")
+    expect(page.locator("#workspace")).to_have_css(
+        "background-color", "rgb(248, 250, 253)")
     page.click("[data-type=Resistor]")
     page.fill("[data-param=R]", "123")
     page.click("[data-menu=View]")
@@ -18,7 +19,8 @@ def test_view_theme_order_and_persistence(page, server, chromium):
     expect(options.nth(1)).to_have_text("ダークモード")
     expect(options.first).to_have_attribute("aria-pressed", "true")
     options.nth(1).click()
-    expect(page.locator("#workspace")).to_have_css("background-color", "rgb(16, 23, 37)")
+    expect(page.locator("#workspace")).to_have_css(
+        "background-color", "rgb(16, 23, 37)")
     expect(page.locator("[data-param=R]")).to_have_value("123")
     expect(page.locator("#status")).to_contain_text("未保存の変更")
 
@@ -31,11 +33,13 @@ def test_view_theme_order_and_persistence(page, server, chromium):
         for url in server[1:]:
             response = tab.goto(url)
             assert 'data-theme="dark"' in response.text()
-            expect(tab.locator("header")).to_have_css("background-color", "rgb(23, 31, 46)")
+            expect(tab.locator("header")).to_have_css(
+                "background-color", "rgb(23, 31, 46)")
         tab.goto(server[1])
         switch_language(tab, "en")
         tab.click("[data-menu=View]")
-        expect(tab.locator("#menu button[aria-pressed=true]")).to_have_text("Dark mode")
+        expect(tab.locator(
+            "#menu button[aria-pressed=true]")).to_have_text("Dark mode")
         tab.get_by_role("button", name="Light mode").click()
         tab.reload()
         expect(tab.locator("html")).to_have_attribute("data-theme", "light")
@@ -54,12 +58,14 @@ def test_theme_switch_updates_open_viewers_and_keeps_state(page, server):
     signal(plot, "Tank1_T").check()
     graph = plot.locator(PLOTS)
     expect(graph).to_be_visible()
-    graph.evaluate("el => Plotly.relayout(el, {'xaxis.range': [10, 20]}).then(() => null)")
+    graph.evaluate(
+        "el => Plotly.relayout(el, {'xaxis.range': [10, 20]}).then(() => null)")
     original = graph.evaluate("el => el.data[0].line.color")
     motion.goto(mechanism_url + "?path=theme-motion")
     joint = motion.locator("#joint-list input").first
     joint.check()
-    background = motion.locator("#stage").evaluate("el => getComputedStyle(el).backgroundImage")
+    background = motion.locator("#stage").evaluate(
+        "el => getComputedStyle(el).backgroundImage")
 
     page.bring_to_front()
     for mode in ("dark", "light"):
@@ -71,7 +77,9 @@ def test_theme_switch_updates_open_viewers_and_keeps_state(page, server):
         plot.wait_for_function("""dark => document.querySelector('.js-plotly-plot')
             ._fullLayout.plot_bgcolor === (dark ? '#171f2e' : '#ffffff')""", arg=dark)
         assert graph.evaluate("el => el._fullLayout.xaxis.range") == [10, 20]
-        assert (graph.evaluate("el => el.data[0].line.color") != original) == dark
+        assert (graph.evaluate(
+            "el => el.data[0].line.color") != original) == dark
         expect(signal(plot, "Tank1_T")).to_be_checked()
         expect(joint).to_be_checked()
-        assert (motion.locator("#stage").evaluate("el => getComputedStyle(el).backgroundImage") != background) == dark
+        assert (motion.locator("#stage").evaluate(
+            "el => getComputedStyle(el).backgroundImage") != background) == dark

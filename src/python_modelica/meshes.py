@@ -36,7 +36,8 @@ _COMPANIONS = {
     _EXPORTS["pick_and_place"][0] / "hand.fbx": ("leftfinger.fbx", "rightfinger.fbx"),
 }
 _MAX_BYTES = 64 * 1024 * 1024
-_CACHE_ENTRIES = 96  # Keep a complete 90-part vehicle assembly across metadata and vertex requests.
+# Keep a complete 90-part vehicle assembly across metadata and vertex requests.
+_CACHE_ENTRIES = 96
 _CACHE_BYTES = 128 * 1024 * 1024
 _EXTENSIONS = {".obj", ".stl", ".fbx", ".glb"}
 
@@ -69,9 +70,11 @@ def example_mesh_paths(folder: Path | None, example: str) -> dict[str, str]:
     exports, allowed = _EXPORTS[example]
     assets = [path for path in (_EXAMPLES / exports).iterdir()
               if path.name in allowed or path.suffix.lower() in allowed]
-    files = assets + [material for asset in assets if (material := material_file(asset))]
+    files = assets + \
+        [material for asset in assets if (material := material_file(asset))]
     for index in count(1):
-        directory = exports if index == 1 else exports.with_name(f"{exports.name}_{index}")
+        directory = exports if index == 1 else exports.with_name(
+            f"{exports.name}_{index}")
         for asset in files:
             if folder is None:
                 continue
@@ -132,7 +135,8 @@ def project_meshes(diagram, folder, *, source=None, copies=None):
     for block in mesh_blocks(diagram):
         name = block["mesh"]
         if name not in models:
-            path = mesh_file(folder, name, source=source, bundled=copies is not None)
+            path = mesh_file(folder, name, source=source,
+                             bundled=copies is not None)
             models[name] = load_mesh(path)
             if copies is not None:
                 key = mesh_key(name)
@@ -143,7 +147,8 @@ def project_meshes(diagram, folder, *, source=None, copies=None):
                         copies[key.with_suffix(".mtl")] = material
                 for filename in _COMPANIONS.get(_bundled_key(key), ()):
                     sibling = key.with_name(filename)
-                    asset = mesh_file(folder, sibling.as_posix(), source=source, bundled=True)
+                    asset = mesh_file(folder, sibling.as_posix(),
+                                      source=source, bundled=True)
                     if asset != folder / sibling:
                         copies[sibling] = asset
         if copies is not None:
@@ -290,7 +295,8 @@ def _import(path, material):
             model = Path(directory) / "model.obj"
             data = path.read_bytes()
             replacement = b"mtllib model.mtl" if material else b""
-            data = re.sub(rb"(?im)^[ \t]*mtllib[ \t]+[^\r\n]*", replacement, data)
+            data = re.sub(
+                rb"(?im)^[ \t]*mtllib[ \t]+[^\r\n]*", replacement, data)
             model.write_bytes(data)
             if material:
                 model.with_suffix(".mtl").write_bytes(material.read_bytes())
@@ -302,7 +308,8 @@ def _import(path, material):
             if (header[:8] != b"glTF\x02\x00\x00\x00" or header[16:] != b"JSON"
                     or int.from_bytes(header[8:12], "little") != path.stat().st_size):
                 raise ValueError
-            data = json.loads(stream.read(int.from_bytes(header[12:16], "little")))
+            data = json.loads(stream.read(
+                int.from_bytes(header[12:16], "little")))
             if not isinstance(data, dict) or not isinstance(data.get("asset"), dict) or data["asset"].get("version") != "2.0":
                 raise ValueError
             for key in ("buffers", "images"):
@@ -335,7 +342,8 @@ def _read_mesh(path, material, stamps):
         color = mat.get("COLOR_DIFFUSE")
         if color and mat.get("NAME") != "DefaultMaterial" and path.suffix.lower() != ".stl":
             rgb = np.clip(color[:3], 0., 1.)
-            rows[:, 6:] = np.where(rgb < .0031308, 12.92 * rgb, 1.055 * rgb ** (1 / 2.4) - .055)
+            rows[:, 6:] = np.where(
+                rgb < .0031308, 12.92 * rgb, 1.055 * rgb ** (1 / 2.4) - .055)
         else:
             rows[:, 6:] = -1  # Fall back to the Body RGB property.
         start = end
@@ -353,11 +361,14 @@ def _read_mesh(path, material, stamps):
     lengths = np.linalg.norm(normals, axis=1)
     if not lengths.any():
         raise ValueError
-    missing = ~np.isfinite(buffer[:, 3:6]).all(axis=1) | ~buffer[:, 3:6].any(axis=1)
+    missing = ~np.isfinite(buffer[:, 3:6]).all(
+        axis=1) | ~buffer[:, 3:6].any(axis=1)
     if missing.any():
         faces = np.flatnonzero(missing) // 3
-        buffer[missing, 3:6] = normals[faces] / np.maximum(lengths[faces, None], 1e-30)
-    lower, upper = vertices.min(axis=0).astype(float), vertices.max(axis=0).astype(float)
+        buffer[missing, 3:6] = normals[faces] / \
+            np.maximum(lengths[faces, None], 1e-30)
+    lower, upper = vertices.min(axis=0).astype(
+        float), vertices.max(axis=0).astype(float)
     span = upper - lower
     # Remove single-precision transform noise (notably after a 90 degree FBX
     # axis conversion) so coplanar feet remain coplanar in the contact solver.

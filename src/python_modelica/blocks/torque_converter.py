@@ -9,13 +9,15 @@ import numpy as np
 from ..i18n import tr
 
 
-VECTORS = ("speedRatioTable", "torqueRatioTable", "driveCapacityTable", "coastCapacityTable")
+VECTORS = ("speedRatioTable", "torqueRatioTable",
+           "driveCapacityTable", "coastCapacityTable")
 _RPM = 30 / math.pi
 
 
 def parameters():
     return (
-        ("speedRatioTable", "", [0, .5, .6, .7, .8, .87, .92, .94, .96, .97, 1], "converterTable"),
+        ("speedRatioTable", "", [
+         0, .5, .6, .7, .8, .87, .92, .94, .96, .97, 1], "converterTable"),
         ("torqueRatioTable", "", [2.232, 1.5462, 1.4058, 1.2746, 1.1528, 1.0732, 1.0192, 1, 1, 1, 1],
          "converterTable"),
         ("driveCapacityTable", "N·m/rpm²", [
@@ -75,7 +77,8 @@ def torque_converter(wi, wt, scale, speed, torque, drive, coast):
     if sr * ratio > 1:
         # Leave room for rounding in the two shaft power products.
         ratio = max(1., (1 - 2 * sys.float_info.epsilon) / sr)
-    magnitude = scale * lookup(drive if driving else coast) * (source * _RPM)**2
+    magnitude = scale * \
+        lookup(drive if driving else coast) * (source * _RPM)**2
     tau = math.copysign(magnitude, wi if driving else -wt)
     return tau, -tau * ratio, sr, ratio
 

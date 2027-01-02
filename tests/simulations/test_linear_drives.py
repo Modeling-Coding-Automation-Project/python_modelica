@@ -38,7 +38,8 @@ def driven(name, *, back=False, **params):
     ("Screw1", "S", "N", {}, .015),
     ("Screw1", "S", "N", dict(reverse=1, lead=.04), -.04),
     ("Rack1", "P", "R", dict(radius=.05), math.tau * .05),
-    ("Rack1", "P", "R", dict(parameterization=1, teeth=30, pitch=.004, reverse=1), -.12),
+    ("Rack1", "P", "R", dict(parameterization=1,
+     teeth=30, pitch=.004, reverse=1), -.12),
 ])
 def test_travel_per_revolution_and_effort_balance(tmp_path, name, shaft, slider, params, travel):
     t, x = simulate(tmp_path, driven(name, **params))
@@ -73,7 +74,8 @@ def test_motor_inertia_and_mass_reflected_through_gear_and_screw(tmp_path):
 
 def test_linear_force_backdrives_pinion_and_inertia(tmp_path):
     data = circuit("Rack1", "M1", "J1", "F1", "Ref1", wires=[
-        ("F1.n", "Ref1.p"), ("F1.p", "M1.p"), ("M1.p", "Rack1.R"), ("Rack1.P", "J1.p"),
+        ("F1.n", "Ref1.p"), ("F1.p", "M1.p"), ("M1.p",
+                                               "Rack1.R"), ("Rack1.P", "J1.p"),
     ])
     data["blocks"][0]["parameters"].update(radius=.2, reverse=1)
     data["blocks"][3]["parameters"]["F"] = 52
@@ -87,12 +89,14 @@ def test_linear_force_backdrives_pinion_and_inertia(tmp_path):
 
 
 # A square thread is self-locking when tan(lead angle) < friction.
-LOCKING_THREAD = dict(losses=1, leadAngle=math.atan(.05), halfAngle=0, friction=.08)
+LOCKING_THREAD = dict(losses=1, leadAngle=math.atan(.05),
+                      halfAngle=0, friction=.08)
 
 
 def self_locking_screw(force, torque):
     data = circuit("Screw1", "M1", "J1", "F1", "Ref1", "Torque1", "RRef1", wires=[
-        ("F1.n", "Ref1.p"), ("F1.p", "M1.p"), ("M1.p", "Screw1.N"), ("Screw1.S", "J1.p"),
+        ("F1.n", "Ref1.p"), ("F1.p", "M1.p"), ("M1.p",
+                                               "Screw1.N"), ("Screw1.S", "J1.p"),
         ("Torque1.p", "J1.p"), ("Torque1.n", "RRef1.p"),
     ])
     data["blocks"][0]["parameters"].update(LOCKING_THREAD)
@@ -199,7 +203,8 @@ def test_mesh_loss_fades_at_low_power(tmp_path):
 def test_viscous_losses_without_mesh_friction(tmp_path, name, params, drag):
     _, x = simulate(tmp_path, driven(name, **params))
     assert_allclose(x[name + "_lossPower"], drag * math.tau**2)
-    assert_allclose(-math.tau * x["Omega1_tau"], 1000 * x["Damp1_v"]**2 + drag * math.tau**2)
+    assert_allclose(-math.tau * x["Omega1_tau"],
+                    1000 * x["Damp1_v"]**2 + drag * math.tau**2)
 
 
 def test_gear_then_screw_efficiencies_multiply(tmp_path):
@@ -217,16 +222,19 @@ def test_gear_then_screw_efficiencies_multiply(tmp_path):
     output_power = 1000 * .015**2
     input_power = output_power / (.75 * .85)
     assert_allclose(2 * math.tau * x["Omega1_tau"], input_power)
-    assert_allclose(x["Gear1_lossPower"] + x["Screw1_lossPower"], input_power - output_power)
+    assert_allclose(x["Gear1_lossPower"] +
+                    x["Screw1_lossPower"], input_power - output_power)
 
 
 def test_controller_updates_temperature_during_backdrive(tmp_path):
     data = driven("Screw1", back=True, losses=2, temperatureTable=[280, 320],
                   efficiencyTable=[.9, .8], backEfficiencyTable=[.6, .2])
-    data["blocks"][0]["controller"] = {"write": ["temperature"], "read": ["vN", "tauS", "lossPower"]}
+    data["blocks"][0]["controller"] = {
+        "write": ["temperature"], "read": ["vN", "tauS", "lossPower"]}
     data["controller_code"] = "Screw1_temperature = 280 if time < .003 else 300 if time < .006 else 320"
     load_model(tmp_path, data)
     result = run(tmp_path / "project")
     x = result.variables
-    expected = np.where(result.time < .003, .6, np.where(result.time < .006, .4, .2))
+    expected = np.where(result.time < .003, .6,
+                        np.where(result.time < .006, .4, .2))
     assert_allclose(x["RDamp1_w"]**2 / (.1 * x["Vel1_f"]), expected)

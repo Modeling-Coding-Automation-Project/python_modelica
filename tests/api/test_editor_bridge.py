@@ -23,14 +23,17 @@ def clients(tmp_path):
     editor, viewer = Flask("editor"), Flask("viewer")
     editor.testing = viewer.testing = True
     editor.register_blueprint(create_editor_blueprint(bridge=bridge))
-    editor.register_blueprint(create_projects_blueprint(tmp_path, bridge=bridge))
-    viewer.register_blueprint(create_results_blueprint(tmp_path, bridge=bridge))
+    editor.register_blueprint(
+        create_projects_blueprint(tmp_path, bridge=bridge))
+    viewer.register_blueprint(
+        create_results_blueprint(tmp_path, bridge=bridge))
     project(tmp_path / PROJECT)
     return editor.test_client(), viewer.test_client()
 
 
 def read_event(stream):
-    fields = dict(line.split(": ", 1) for line in next(stream.response).decode().strip().splitlines())
+    fields = dict(line.split(": ", 1) for line in next(
+        stream.response).decode().strip().splitlines())
     return fields["id"], fields["event"], json.loads(fields["data"])
 
 
@@ -39,9 +42,11 @@ def test_simulation_notifies_all_viewers_and_replays_missed_result(clients):
     diagram = circuit("V1", "R1", "GND1", wires=[
         ("V1.p", "R1.p"), ("V1.n", "R1.n"), ("V1.n", "GND1.p"),
     ])
-    diagram["settings"] = {"time_step": 0.001, "end_time": 0.002, "solver": "euler"}
+    diagram["settings"] = {"time_step": 0.001,
+                           "end_time": 0.002, "solver": "euler"}
     project = editor.get("/api/projects", query_string={"path": PROJECT}).json
-    saved = editor.put("/api/projects", json={**project, "diagram": diagram}).json
+    saved = editor.put(
+        "/api/projects", json={**project, "diagram": diagram}).json
     url = "/api/results/events"
     with viewer.get(url) as first, viewer.get(url) as second:
         assert first.mimetype == "text/event-stream"
@@ -49,7 +54,8 @@ def test_simulation_notifies_all_viewers_and_replays_missed_result(clients):
         assert event == "ready" and read_event(second)[0] == initial
         assert editor.post("/api/projects/run", json=saved).status_code == 200
         current, event, data = read_event(first)
-        assert current != initial and event == "simulation-complete" and data == {"path": PROJECT}
+        assert current != initial and event == "simulation-complete" and data == {
+            "path": PROJECT}
         assert read_event(second) == (current, event, data)
 
     with viewer.get(url, headers={"Last-Event-ID": initial}) as reconnect:
@@ -83,12 +89,15 @@ def test_no_result_does_not_notify_viewer(clients, monkeypatch, action, output):
     url = "/api/results/events"
     with viewer.get(url) as stream:
         before = read_event(stream)
+
     def execute(*args, compile_only):
         assert compile_only == (action == "compile")
         return output
 
-    monkeypatch.setattr("src.python_modelica.projects.ProjectStore.run", execute)
-    response = editor.post(f"/api/projects/{action}", json={"path": PROJECT, "runId": "test"})
+    monkeypatch.setattr(
+        "src.python_modelica.projects.ProjectStore.run", execute)
+    response = editor.post(
+        f"/api/projects/{action}", json={"path": PROJECT, "runId": "test"})
     assert response.json == output
     with viewer.get(url, headers={"Last-Event-ID": before[0]}) as reconnect:
         assert read_event(reconnect) == before
@@ -97,7 +106,8 @@ def test_no_result_does_not_notify_viewer(clients, monkeypatch, action, output):
 def query(clients, *answers):
     editor, viewer = clients
     with ExitStack() as stack, ThreadPoolExecutor(max_workers=1) as pool:
-        tabs = [stack.enter_context(editor.get("/api/events")) for _ in answers]
+        tabs = [stack.enter_context(editor.get("/api/events"))
+                for _ in answers]
         for tab in tabs:
             assert next(tab.response).startswith(b":")
         pending = pool.submit(viewer.get, "/api/results/editor")
@@ -106,7 +116,8 @@ def query(clients, *answers):
             assert event.startswith(b"event: result-request\ndata: ")
             request_id = json.loads(event.split(b"data: ", 1)[1])["id"]
             assert isinstance(request_id, str) and request_id
-            response = editor.post("/api/editor/result", json={"id": request_id, **answer})
+            response = editor.post("/api/editor/result",
+                                   json={"id": request_id, **answer})
             assert response.status_code == 204
         response = pending.result(timeout=3)
         assert response.status_code == 200
@@ -171,27 +182,35 @@ def test_unknown_request_is_ignored_but_malformed_replies_are_rejected(clients):
     reply = dict(ANSWER, id="0" * 32)
     assert editor.post("/api/editor/result", json=reply).status_code == 204
     for invalid in (ANSWER, dict(reply, active=True), dict(reply, dirty=1), dict(reply, path=[])):
-        assert editor.post("/api/editor/result", json=invalid).status_code == 400
+        assert editor.post("/api/editor/result",
+                           json=invalid).status_code == 400
 
 
 def test_save_uses_latest_loaded_waveform_view_for_this_project(clients):
     editor, viewer = clients
     saved = editor.get("/api/projects", query_string={"path": PROJECT}).json
-    settings = dict(active=1, phasors=False, sheets=[dict(index=1, x="time", layout="side", selected=[])])
+    settings = dict(active=1, phasors=False, sheets=[
+                    dict(index=1, x="time", layout="side", selected=[])])
     other = dict(settings, phasors=True)
-    views = [(PROJECT, settings), (PROJECT, other), ("other", other), (PROJECT, None)]
+    views = [(PROJECT, settings), (PROJECT, other),
+             ("other", other), (PROJECT, None)]
     with ExitStack() as stack, ThreadPoolExecutor(max_workers=1) as pool:
-        tabs = [stack.enter_context(viewer.get("/api/results/events")) for _ in views]
+        tabs = [stack.enter_context(viewer.get(
+            "/api/results/events")) for _ in views]
         for tab in tabs:
             assert read_event(tab)[1] == "ready"
         # A save made automatically to run an edited model leaves viewer edits alone.
-        auto = editor.put("/api/projects", json={**saved, "beforeRun": True}).json
+        auto = editor.put(
+            "/api/projects", json={**saved, "beforeRun": True}).json
         assert "waveforms" not in auto["diagram"]
         pending = pool.submit(editor.put, "/api/projects", json=auto)
         for tab, (path, waveforms), active in zip(tabs, views, [20, 10, 30, 40], strict=True):
             event, data = next(tab.response).decode().strip().splitlines()
             assert event == "event: waveform-request"
             token = json.loads(data.removeprefix("data: "))["id"]
-            reply = dict(id=token, path=path, active=active, waveforms=waveforms)
-            assert viewer.post("/api/results/waveforms/reply", json=reply).status_code == 204
-        assert pending.result(timeout=2).json["diagram"]["waveforms"] == settings
+            reply = dict(id=token, path=path,
+                         active=active, waveforms=waveforms)
+            assert viewer.post("/api/results/waveforms/reply",
+                               json=reply).status_code == 204
+        assert pending.result(
+            timeout=2).json["diagram"]["waveforms"] == settings

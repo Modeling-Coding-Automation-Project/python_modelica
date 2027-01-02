@@ -58,7 +58,8 @@ def test_gas_properties_preview_and_round_trip(page, server):
     page.fill("#dirname", "mixture")
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
-    settings = json.loads((server[0] / "mixture/diagram.json").read_bytes())["settings"]
+    settings = json.loads(
+        (server[0] / "mixture/diagram.json").read_bytes())["settings"]
     assert set(settings["gas"]) == {"components"}
     components = settings["gas"]["components"]
     assert components[0]["R"] == 300
@@ -82,14 +83,17 @@ def test_gas_library_and_coupling_ports(page, place):
     place("GasReservoir", 90, 145)
     for kind, x in [("GasCompressor", 260), ("GasTurbine", 450)]:
         machine = place(kind, x, 145)
-        expect(machine.locator("[data-pin=A]")).to_have_attribute("data-domain", "gas")
-        expect(machine.locator("[data-pin=p]")).to_have_attribute("data-domain", "rotational")
+        expect(machine.locator("[data-pin=A]")
+               ).to_have_attribute("data-domain", "gas")
+        expect(machine.locator("[data-pin=p]")
+               ).to_have_attribute("data-domain", "rotational")
         expect(page.locator("[data-read=power]")).to_have_count(1)
         if kind == "GasCompressor":
             efficiency = page.locator("[data-param=efficiency]")
             efficiency.fill("0")
             efficiency.press("Enter")
-            expect(efficiency).to_have_attribute("data-error", "editor.invalid.positive")
+            expect(efficiency).to_have_attribute(
+                "data-error", "editor.invalid.positive")
             efficiency.fill(".84")
             efficiency.press("Enter")
     place("GasMassFlowSource", 610, 145)
@@ -100,7 +104,8 @@ def test_gas_library_and_coupling_ports(page, place):
     expect(port).to_have_attribute("transform", "translate(0 60)")
     expect(page.locator("[data-read=Q_flow]")).to_have_count(1)
     burner = place("GasCombustor", 450, 405)
-    expect(burner.locator("[data-pin=fuel]")).to_have_attribute("data-domain", "thermalLiquid")
+    expect(burner.locator("[data-pin=fuel]")
+           ).to_have_attribute("data-domain", "thermalLiquid")
     expect(page.locator("[data-initial=P]")).to_have_value("101325")
     expect(page.locator("[data-read=fuelRate]")).to_have_count(1)
     nozzle = place("GasNozzle", 610, 405)
@@ -153,11 +158,14 @@ def test_jet_force_connects_gas_and_two_rigidly_joined_frames(page, place, serve
     with np.load(server[0] / "jet-thrust/result.npz", allow_pickle=False) as result:
         assert result["Body1_vx"][-1] > 0
         for key in ("x", "y", "z", "vx", "vy", "vz"):
-            np.testing.assert_allclose(result["Body1_" + key], result["Body2_" + key])
+            np.testing.assert_allclose(
+                result["Body1_" + key], result["Body2_" + key])
         # The default body origin is offset from its centre of mass. Thrust follows the rotating frames.
         force_xyz = np.array([result["JetForce1_f" + axis] for axis in "xyz"])
-        np.testing.assert_allclose(result["JetForce1_f"], result["JetForce1_thrust"] - 8)
-        np.testing.assert_allclose(np.linalg.norm(force_xyz, axis=0), result["JetForce1_f"])
+        np.testing.assert_allclose(
+            result["JetForce1_f"], result["JetForce1_thrust"] - 8)
+        np.testing.assert_allclose(np.linalg.norm(
+            force_xyz, axis=0), result["JetForce1_f"])
         assert force_xyz[0, 0] > 0 and force_xyz[1, -1] > 0
     with page.context.expect_page() as opened:
         page.click("#viewer-link")
@@ -169,7 +177,8 @@ def test_jet_force_connects_gas_and_two_rigidly_joined_frames(page, place, serve
     page.goto(server[3] + "?path=jet-thrust")
     expect(page.locator("#play")).to_be_enabled()
     page.check('#source-list input[value="JetForce1"]')
-    expect(page.locator("#pose .vector")).to_have_text(f"{force_xyz[0, 0]:.4f}, 0.0000, 0.0000 N")
+    expect(page.locator("#pose .vector")).to_have_text(
+        f"{force_xyz[0, 0]:.4f}, 0.0000, 0.0000 N")
 
 
 def test_intake_drag_uses_gas_flow_and_frame_airspeed(page, place, server):
@@ -194,7 +203,8 @@ def test_intake_drag_uses_gas_flow_and_frame_airspeed(page, place, server):
         ("A", inlet, "A"), ("B", flow, "A"),
         ("frame_a", mount, "frame_a"), ("frame_b", intake, "frame_a"),
     ]:
-        ram.locator(f"[data-pin={key}]").drag_to(target.locator(f"[data-pin={other}]"))
+        ram.locator(
+            f"[data-pin={key}]").drag_to(target.locator(f"[data-pin={other}]"))
     flow.locator("[data-pin=B]").drag_to(outlet.locator("[data-pin=A]"))
     page.click("#run")
     page.fill("#dirname", "intake")

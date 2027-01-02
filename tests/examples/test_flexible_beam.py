@@ -32,7 +32,8 @@ def test_wrecking_ball_rebounds_and_slackens_rope(tmp_path):
 
     def center(name):
         # Body frames are at the corner of the bounding box.
-        rotation = Rotation.from_quat(np.column_stack([y[f"{name}_q{axis}"] for axis in "xyzw"]))
+        rotation = Rotation.from_quat(np.column_stack(
+            [y[f"{name}_q{axis}"] for axis in "xyzw"]))
         return position(name) + rotation.apply([params[name][f"r_CM_{axis}"] for axis in "xyz"])
 
     # The boom slews at fixed elevation, then holds still while the ball keeps moving.
@@ -59,4 +60,5 @@ def test_wrecking_ball_rebounds_and_slackens_rope(tmp_path):
     z = center("Wall")[:, 2]
     assert_allclose(z[:impact[0]], wall["lengthZ"] / 2, atol=.002)
     assert_allclose(z[t > 3.9], wall["lengthX"] / 2, atol=.002)
-    assert_allclose(y["WallFloor_fn"][[0, -1]], wall["m"] * data["settings"]["gravity"], rtol=.01)
+    assert_allclose(y["WallFloor_fn"][[0, -1]], wall["m"]
+                    * data["settings"]["gravity"], rtol=.01)

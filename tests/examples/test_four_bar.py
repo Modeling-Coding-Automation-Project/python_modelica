@@ -22,7 +22,8 @@ def four_bar():
 def test_drive_four_bar_from_a_rotational_interface(tmp_path):
     diagram = four_bar()
     pivot = next(b for b in diagram["blocks"] if b["id"] == "a")
-    pivot.update(type="RotationalMultibodyInterface", parameters=dict(nx=0, ny=-1, nz=0), initial={})
+    pivot.update(type="RotationalMultibodyInterface",
+                 parameters=dict(nx=0, ny=-1, nz=0), initial={})
     drive = circuit("Omega1", "RRef1", wires=[
         ("a.p", "Omega1.p"), ("a.n", "Omega1.n"), ("a.n", "RRef1.p"),
     ])
@@ -41,8 +42,10 @@ def test_drive_four_bar_from_a_rotational_interface(tmp_path):
     assert_allclose(y["Revolute4_w"], -1, atol=1e-11)
     assert_allclose(y["Body2_wy"], 0, atol=1e-11)
     # Uniform motion requires the gravitational torque of the three links.
-    assert_allclose(y["Revolute1_tau"], 2 * .6 * 9.80665 * np.cos(angle), atol=1e-10)
-    assert_allclose(y["Revolute1_tau"], direct.variables["Revolute1_tau"], atol=1e-10)
+    assert_allclose(y["Revolute1_tau"], 2 * .6 *
+                    9.80665 * np.cos(angle), atol=1e-10)
+    assert_allclose(y["Revolute1_tau"],
+                    direct.variables["Revolute1_tau"], atol=1e-10)
 
 
 def test_four_bar_projection_codegen_and_reference(tmp_path):
@@ -51,11 +54,13 @@ def test_four_bar_projection_codegen_and_reference(tmp_path):
     laws = model.generate_multibody()
     inertia, force = laws["Body1"]
     assert inertia.shape == (6, 6) and inertia == inertia.T
-    assert {s.name for s in force.free_symbols} == {"wx", "wy", "wz", "gx", "gy", "gz"}
+    assert {s.name for s in force.free_symbols} == {
+        "wx", "wy", "wz", "gx", "gy", "gz"}
     assert laws["Revolute4"][0].shape == (5, 12)
     direct = solve(model, SimulationSettings(**diagram["settings"]))
     result = runner.run(tmp_path / "project")
-    generated = (tmp_path / "project/sympy_physical_simulator.py").read_text(encoding="utf-8")
+    generated = (
+        tmp_path / "project/sympy_physical_simulator.py").read_text(encoding="utf-8")
     assert "def _load_" in generated and "import sympy" not in generated
     y = result.variables
     assert y.keys() == direct.variables.keys()
@@ -71,8 +76,10 @@ def test_four_bar_projection_codegen_and_reference(tmp_path):
     angle = y["Revolute4_phi"]
     assert_allclose(y["Body3_x"] + .6 * np.cos(angle), 1, atol=2e-11, rtol=0)
     assert_allclose(y["Body3_z"] - .6 * np.sin(angle), 1, atol=2e-11, rtol=0)
-    assert_allclose(y["Body3_vx"] - .6 * np.sin(angle) * y["Revolute4_w"], 0, atol=1e-11)
-    assert_allclose(y["Body3_vz"] - .6 * np.cos(angle) * y["Revolute4_w"], 0, atol=1e-11)
+    assert_allclose(y["Body3_vx"] - .6 * np.sin(angle)
+                    * y["Revolute4_w"], 0, atol=1e-11)
+    assert_allclose(y["Body3_vz"] - .6 * np.cos(angle)
+                    * y["Revolute4_w"], 0, atol=1e-11)
 
 
 def test_assemble_positions_before_preview_and_zero_time_record(tmp_path):
@@ -85,8 +92,10 @@ def test_assemble_positions_before_preview_and_zero_time_record(tmp_path):
     preview = client.get("/api/mechanism").json["bodies"]
     y = runner.run(tmp_path / "project").variables
     for body in preview:
-        pose = [y[body["name"] + "_" + key][0] for key in ("x", "y", "z", "qw", "qx", "qy", "qz")]
-        assert_allclose(body["position"] + body["quaternion"], pose, atol=1e-11)
+        pose = [y[body["name"] + "_" + key][0]
+                for key in ("x", "y", "z", "qw", "qx", "qy", "qz")]
+        assert_allclose(body["position"] +
+                        body["quaternion"], pose, atol=1e-11)
     assert_allclose(y["Body3_x"] - y["Body2_x"], 1)
     assert_allclose(y["Body3_z"], y["Body2_z"], atol=1e-11)
     assert_allclose(y["Body2_wy"], 0, atol=1e-11)
@@ -135,5 +144,7 @@ def test_unassembled_straight_chain_can_bend_to_close(tmp_path):
     diagram["settings"].update(end_time=.01)
     load_model(tmp_path, diagram)
     y = runner.run(tmp_path / "project").variables
-    assert_allclose(y["Body3_x"] + .6 * np.cos(y["Revolute4_phi"]), 1, atol=1e-10, rtol=0)
-    assert_allclose(y["Body3_z"] - .6 * np.sin(y["Revolute4_phi"]), 1, atol=1e-10, rtol=0)
+    assert_allclose(y["Body3_x"] + .6 *
+                    np.cos(y["Revolute4_phi"]), 1, atol=1e-10, rtol=0)
+    assert_allclose(y["Body3_z"] - .6 *
+                    np.sin(y["Revolute4_phi"]), 1, atol=1e-10, rtol=0)

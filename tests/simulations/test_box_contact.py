@@ -42,9 +42,11 @@ def test_accelerated_sphere_box_culling_keeps_reported_gap_and_ellipsoid_contact
     monkeypatch.setattr(contact_geometry, "NUMBA_ENABLED", True)
     floor = box(2, [5, 5, .005], np.array([0, 0, .005]), Rotation.identity())
     # Rotate the long Y semiaxis onto world Z.
-    shape, pose = box(1, [.1, .4, .2], np.array([0, 0, .55]), Rotation.from_rotvec([np.pi/2, 0, 0]))
+    shape, pose = box(1, [.1, .4, .2], np.array(
+        [0, 0, .55]), Rotation.from_rotvec([np.pi / 2, 0, 0]))
     shape.kind = "sphere"
-    assert not list(contact_points(shape, pose, *floor, "pair", forces_only=True))
+    assert not list(contact_points(
+        shape, pose, *floor, "pair", forces_only=True))
     (_, _, gap), = contact_points(shape, pose, *floor, "pair")
     assert_allclose(gap, .14)
     pose.position[2] -= .15
@@ -61,19 +63,22 @@ def test_accelerated_sphere_box_culling_keeps_reported_gap_and_ellipsoid_contact
 def test_overhanging_box_shares_load_and_moment_on_a_rotated_floor(x, y, yaw):
     rotation = Rotation.from_rotvec([.3, -.5, .8])
     center = rotation.apply([x, y, .259])
-    body = box(1, [.25] * 3, center, rotation * Rotation.from_rotvec([0, 0, yaw]))
+    body = box(1, [.25] * 3, center, rotation *
+               Rotation.from_rotvec([0, 0, yaw]))
     floor = box(2, [5, 5, .005], rotation.apply([0, 0, .005]), rotation)
     patch = [(point, normal, gap) for point, normal, gap in contact_points(*body, *floor, "pair")
              if gap < 0]
     assert len(patch) == 4
     points, normals, gaps = map(np.asarray, zip(*patch))
     forces = -1e4 * gaps[:, None] * normals
-    assert_allclose(rotation.inv().apply(forces.sum(axis=0)), [0, 0, 40], atol=1e-10)
+    assert_allclose(rotation.inv().apply(
+        forces.sum(axis=0)), [0, 0, 40], atol=1e-10)
     # Each face is compressed by 1 mm. The resultant goes through the
     # center of the supported rectangle, offset from the body's center.
     arm = -.5 * np.maximum([x - 4.75, y - 4.75, 0], 0)
     torque = np.cross(points - center, forces).sum(axis=0)
-    assert_allclose(rotation.inv().apply(torque), np.cross(arm, [0, 0, 40]), atol=2e-6)
+    assert_allclose(rotation.inv().apply(torque),
+                    np.cross(arm, [0, 0, 40]), atol=2e-6)
     assert np.max(rotation.inv().apply(points)[:, :2]) <= 5 + 1e-12
 
 
@@ -87,7 +92,8 @@ def test_skew_edges_determine_separation_when_all_face_projections_overlap(gap):
     normal = np.array([0., 1., -1.]) / np.sqrt(2)
     edge = np.array([0., .05, -.05])
     center = edge + gap * normal - .05 * (v - w)
-    a = box(1, [1., .05, .05], center, Rotation.from_matrix(np.column_stack((u, v, w))))
+    a = box(1, [1., .05, .05], center,
+            Rotation.from_matrix(np.column_stack((u, v, w))))
     b = box(2, [1., .05, .05], np.zeros(3), Rotation.identity())
     (point, direction, actual), = contact_points(*a, *b, "pair")
     assert_allclose(actual, gap, atol=1e-10)

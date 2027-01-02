@@ -21,6 +21,7 @@ def test_heatsink_example_warms_up_to_steady_state(tmp_path):
     assert_allclose(v["Rheat1_Q_flow"], 20)
     assert_allclose(v["Rth1_Q_flow"], 20)
     assert_allclose(v["Rheat1_T"] - v["Mass1_T"], 10)
-    assert_allclose(v["Mass1_T"], 298.15 + 20 * (1 - np.exp(-t / 8)), rtol=1e-12)
+    assert_allclose(v["Mass1_T"], 298.15 + 20 *
+                    (1 - np.exp(-t / 8)), rtol=1e-12)
     assert_allclose(v["Mass1_Q_flow"] + v["Rth2_Q_flow"], 20)
     assert abs(v["Mass1_Q_flow"][-1]) < 1e-4

@@ -30,7 +30,8 @@ def test_force_accelerates_both_masses_and_gravity_loads_the_flange(tmp_path, me
         ("Ref1.p", "TInterface1.n"), ("Fixed1.frame_b", "TInterface1.frame_a"),
         ("TInterface1.frame_b", "Body1.frame_a"),
     ])
-    data["settings"].update(solver=method, time_step=.01, end_time=.1, gravity=10)
+    data["settings"].update(solver=method, time_step=.01,
+                            end_time=.1, gravity=10)
     port, mass, force, body = data["blocks"][:4]
     port.update(parameters=dict(nx=0, ny=0, nz=2), initial=dict(s=.2, v=.5))
     mass["parameters"]["m"] = 1
@@ -40,8 +41,9 @@ def test_force_accelerates_both_masses_and_gravity_loads_the_flange(tmp_path, me
     # a = (26 - 2*10)/(1+2) = 2 m/s²; 24 N is transmitted to Body1.
     assert_allclose(y["TInterface1_f"], 24)
     assert_allclose(y["M1_f"], 2)
-    assert_allclose(y["Body1_vz"], .5 + 2*t)
-    assert_allclose(y["Body1_z"], .2 + .5*t + t*(t - (.01 if method == "euler" else 0)))
+    assert_allclose(y["Body1_vz"], .5 + 2 * t)
+    assert_allclose(y["Body1_z"], .2 + .5 * t + t *
+                    (t - (.01 if method == "euler" else 0)))
     assert_allclose(y["TInterface1_v"], y["Body1_vz"])
     assert_allclose(y["M1_s"], y["Body1_z"])
     assert_allclose(y["Body1_x"], 0, atol=1e-12)
@@ -51,13 +53,18 @@ def test_force_accelerates_both_masses_and_gravity_loads_the_flange(tmp_path, me
 def test_static_friction_balances_transmitted_drive_force(tmp_path, solver, delay):
     data = circuit("TInterface1", "M1", "F1", "Body1", "Fixed1", "Ref1",
                    "ContactForce1", "Fixed2", "FixedTranslation1", "MBS1", wires=[
-        ("M1.p", "TInterface1.p"), ("F1.p", "M1.n"), ("F1.n", "Ref1.p"),
-        ("Ref1.p", "TInterface1.n"), ("Fixed1.frame_b", "TInterface1.frame_a"),
-        ("TInterface1.frame_b", "FixedTranslation1.frame_a"), ("FixedTranslation1.frame_b", "Body1.frame_a"),
-        ("Body1.frame_a", "MBS1.p"), ("MBS1.n", "ContactForce1.frame_a"),
-        ("Fixed2.frame_b", "ContactForce1.frame_b"),
-    ])
-    data["settings"].update(solver=solver, time_step=.001, end_time=.01, gravity=10)
+                       ("M1.p", "TInterface1.p"), ("F1.p",
+                                                   "M1.n"), ("F1.n", "Ref1.p"),
+                       ("Ref1.p", "TInterface1.n"), ("Fixed1.frame_b",
+                                                     "TInterface1.frame_a"),
+                       ("TInterface1.frame_b", "FixedTranslation1.frame_a"), (
+                           "FixedTranslation1.frame_b", "Body1.frame_a"),
+                       ("Body1.frame_a", "MBS1.p"), ("MBS1.n",
+                                                     "ContactForce1.frame_a"),
+                       ("Fixed2.frame_b", "ContactForce1.frame_b"),
+                   ])
+    data["settings"].update(
+        solver=solver, time_step=.001, end_time=.01, gravity=10)
     port, _, force, _, _, _, contact, _, offset, _ = data["blocks"]
     port["parameters"].update(nx=1, ny=0, nz=0, delaySteps=delay)
     force["parameters"]["F"] = 3
@@ -75,10 +82,13 @@ def test_static_friction_balances_transmitted_drive_force(tmp_path, solver, dela
 def test_prescribed_slow_motion_requires_the_limiting_friction_force(tmp_path):
     data = circuit("TInterface1", "Vel1", "Ref1", "Body1", "ContactForce1", "Fixed1", "FixedTranslation1",
                    wires=[
-        ("Vel1.p", "TInterface1.p"), ("Vel1.n", "TInterface1.n"), ("Vel1.n", "Ref1.p"),
-        ("TInterface1.frame_b", "FixedTranslation1.frame_a"), ("FixedTranslation1.frame_b", "Body1.frame_a"),
-        ("Body1.frame_a", "ContactForce1.frame_a"), ("Fixed1.frame_b", "ContactForce1.frame_b"),
-    ])
+                       ("Vel1.p", "TInterface1.p"), ("Vel1.n",
+                                                     "TInterface1.n"), ("Vel1.n", "Ref1.p"),
+                       ("TInterface1.frame_b", "FixedTranslation1.frame_a"), (
+                           "FixedTranslation1.frame_b", "Body1.frame_a"),
+                       ("Body1.frame_a", "ContactForce1.frame_a"), ("Fixed1.frame_b",
+                                                                    "ContactForce1.frame_b"),
+                   ])
     data["settings"].update(time_step=.001, end_time=.005)
     port, drive, _, _, contact, _, offset = data["blocks"]
     port["parameters"].update(nx=1, ny=0, nz=0)
@@ -94,7 +104,8 @@ def test_prescribed_slow_motion_requires_the_limiting_friction_force(tmp_path):
 def test_prescribed_speed_reflects_external_load_and_supports_subsystems(tmp_path):
     data = circuit()
     child = circuit("Vel1", "TInterface1", "WorldForce1", "Body1", "Ref1", wires=[
-        ("Vel1.p", "TInterface1.p"), ("Vel1.n", "TInterface1.n"), ("Vel1.n", "Ref1.p"),
+        ("Vel1.p", "TInterface1.p"), ("Vel1.n",
+                                      "TInterface1.n"), ("Vel1.n", "Ref1.p"),
         ("Body1.frame_a", "TInterface1.frame_b"), ("WorldForce1.frame_b", "Body1.frame_a"),
     ])
     del child["settings"]
@@ -106,13 +117,14 @@ def test_prescribed_speed_reflects_external_load_and_supports_subsystems(tmp_pat
     t, y = simulate(tmp_path, data)
     assert_allclose(y["Stage.TInterface1_f"], 7)
     assert_allclose(y["Stage.Vel1_f"], -7)
-    assert_allclose(y["Stage.Body1_x"], 1.5*t)
+    assert_allclose(y["Stage.Body1_x"], 1.5 * t)
     assert_allclose(y["Stage.Body1_vx"], 1.5)
 
 
 def test_short_circuited_dc_motor_and_rotating_body_conserve_energy(tmp_path):
     data = circuit("Motor1", "RInterface1", "Body1", "GND1", "RRef1", wires=[
-        ("Motor1.p", "GND1.p"), ("Motor1.n", "GND1.p"), ("Motor1.support", "RRef1.p"),
+        ("Motor1.p", "GND1.p"), ("Motor1.n",
+                                 "GND1.p"), ("Motor1.support", "RRef1.p"),
         ("RInterface1.p", "Motor1.flange"), ("RInterface1.n", "RRef1.p"),
         ("RInterface1.frame_b", "Body1.frame_a"),
     ])
@@ -123,19 +135,22 @@ def test_short_circuited_dc_motor_and_rotating_body_conserve_energy(tmp_path):
     body["parameters"].update(I_33=1, r_CM_x=0, r_CM_y=0)
     t, y = simulate(tmp_path, data)
     # J_total = 4, so w' = i/2, i' = -8w.
-    assert_allclose(y["Motor1_i"], 4*np.cos(2*t), atol=1e-9)
-    assert_allclose(y["RInterface1_w"], np.sin(2*t), atol=1e-9)
+    assert_allclose(y["Motor1_i"], 4 * np.cos(2 * t), atol=1e-9)
+    assert_allclose(y["RInterface1_w"], np.sin(2 * t), atol=1e-9)
     assert_allclose(y["Motor1_w"], y["Body1_wz"])
-    assert_allclose(y["RInterface1_tau"], 2*np.cos(2*t), atol=1e-9)
+    assert_allclose(y["RInterface1_tau"], 2 * np.cos(2 * t), atol=1e-9)
     assert_allclose(y["RInterface1_tau"], -y["Motor1_tau"])
-    assert_allclose(y["RInterface1_phi"], 2*np.arctan2(y["Body1_qz"], y["Body1_qw"]), atol=1e-12)
-    assert_allclose(.125*y["Motor1_i"]**2 + 2*y["Body1_wz"]**2, 2, atol=1e-9, rtol=0)
+    assert_allclose(y["RInterface1_phi"], 2 *
+                    np.arctan2(y["Body1_qz"], y["Body1_qw"]), atol=1e-12)
+    assert_allclose(.125 * y["Motor1_i"]**2 + 2 *
+                    y["Body1_wz"]**2, 2, atol=1e-9, rtol=0)
 
 
 def test_two_interfaces_on_a_shared_shaft_distribute_torque(tmp_path):
     data = circuit("RInterface1", "RInterface2", "Torque1", "Body1", "Body2", "RRef1", wires=[
         ("Torque1.p", "RInterface1.p"), ("Torque1.p", "RInterface2.p"),
-        ("Torque1.n", "RRef1.p"), ("RRef1.p", "RInterface1.n"), ("RRef1.p", "RInterface2.n"),
+        ("Torque1.n", "RRef1.p"), ("RRef1.p",
+                                   "RInterface1.n"), ("RRef1.p", "RInterface2.n"),
         ("RInterface1.frame_b", "Body1.frame_a"), ("RInterface2.frame_b", "Body2.frame_a"),
     ])
     data["settings"].update(time_step=.01, end_time=.1)
@@ -143,8 +158,8 @@ def test_two_interfaces_on_a_shared_shaft_distribute_torque(tmp_path):
     for body, inertia in zip(data["blocks"][3:5], (1, 3)):
         body["parameters"].update(r_CM_x=0, r_CM_y=0, I_33=inertia)
     t, y = simulate(tmp_path, data)
-    assert_allclose(y["Body1_wz"], 2*t)
-    assert_allclose(y["Body2_wz"], 2*t)
+    assert_allclose(y["Body1_wz"], 2 * t)
+    assert_allclose(y["Body2_wz"], 2 * t)
     assert_allclose(y["RInterface1_tau"], 2)
     assert_allclose(y["RInterface2_tau"], 6)
 
@@ -168,9 +183,9 @@ def test_controller_changes_torque_at_the_current_sample(tmp_path):
     y = runner.run(tmp_path / "project").variables
     speed = y["RInterface1_w"]
     assert_allclose(speed, -y["Body1_wy"])
-    assert_allclose(y["RInterface1_tau"], 4-speed)
-    assert_allclose(y["Torque1_tau0"], 4-speed)
-    assert_allclose(np.diff(speed), .005*(4-speed[:-1]))
+    assert_allclose(y["RInterface1_tau"], 4 - speed)
+    assert_allclose(y["Torque1_tau0"], 4 - speed)
+    assert_allclose(np.diff(speed), .005 * (4 - speed[:-1]))
 
 
 @pytest.mark.parametrize("port", ["TInterface1", "RInterface1"])

@@ -8,7 +8,8 @@ from ..validation import check_number
 from .nonlinear_mechanics import table_curve
 
 
-WRITABLE = {"throttle", "torqueCommand", "torqueLoss", "idleSpeed", "redlineSpeed"}
+WRITABLE = {"throttle", "torqueCommand",
+            "torqueLoss", "idleSpeed", "redlineSpeed"}
 VECTORS = ("speedTable", "torqueTable", "powerTable", "fuelSpeedTable", "fuelTorqueTable",
            "pressureTable", "fuelTable", "bsfcTable", "pressureBsfcTable")
 MEASUREMENTS = {
@@ -59,7 +60,8 @@ def parameters():
     yield "fuelTorqueTable", "N·m", torque, "engineTable"
     yield "pressureTable", "kPa", pressure, "engineTable"
     # Illustrative maps with the lowest specific consumption near mid-speed and high load.
-    bsfc = [[round(255 + 4*((n-3500)/1000)**2 + 175*((t-300)/300)**2) for t in torque] for n in speed]
+    bsfc = [[round(255 + 4 * ((n - 3500) / 1000)**2 + 175 *
+                   ((t - 300) / 300)**2) for t in torque] for n in speed]
     flow = [[round(.3 + t * n / _RPM * c / 3.6e6, 3) for t, c in zip(torque, row)]
             for n, row in zip(speed, bsfc)]
     yield "fuelTable", "g/s", flow, "engineTable"
@@ -81,7 +83,8 @@ def _series(name, key, values, size=None):
     for value in values:
         check_number(value, label)
         if value < 0:
-            raise ValueError(tr("server.nonnegativeParameter", name=name, field=key))
+            raise ValueError(
+                tr("server.nonnegativeParameter", name=name, field=key))
 
 
 def validate_control(name, idle, redline):
@@ -91,12 +94,14 @@ def validate_control(name, idle, redline):
 
 def validate(name, params):
     """Check speed limits, controller options and calibration axes."""
-    options = {"model": (0, 1, 2), "engineType": (0, 1, 2), "fuelModel": (0, 1, 2, 3, 4), "revolutions": (1, 2)}
+    options = {"model": (0, 1, 2), "engineType": (
+        0, 1, 2), "fuelModel": (0, 1, 2, 3, 4), "revolutions": (1, 2)}
     for key in (*options, "inputMode", "interpolation", "fuelInterpolation",
                 "inertiaEnabled", "lagEnabled", "idleEnabled", "redlineEnabled"):
         choices = options.get(key, (0, 1))
         if params[key] not in choices:
-            raise ValueError(tr("server.mechanicalOption", name=name, field=key, options=", ".join(map(str, choices))))
+            raise ValueError(tr("server.mechanicalOption", name=name,
+                             field=key, options=", ".join(map(str, choices))))
     if not params["stallThreshold"] < params["stallSpeed"] < params["maxSpeed"]:
         raise ValueError(tr("server.engineLimits", name=name))
     if (params["model"] == 0 and params["engineType"] == 2
@@ -108,20 +113,23 @@ def validate(name, params):
     fuel = params["fuelModel"]
     smooth = fuel >= 2 and params["fuelInterpolation"]
     for key, active in (("speedTable", params["model"] and params["interpolation"]),
-                        ("fuelSpeedTable", smooth), ("fuelTorqueTable", smooth and fuel != 4),
+                        ("fuelSpeedTable", smooth), ("fuelTorqueTable",
+                                                     smooth and fuel != 4),
                         ("pressureTable", smooth and fuel == 4)):
         axis = params[key]
         _series(name, key, axis)
         minimum = 3 if active else 2
         if len(axis) < minimum or any(a >= b for a, b in zip(axis, axis[1:])):
-            raise ValueError(tr("server.engineAxis", name=name, field=key, minimum=minimum))
+            raise ValueError(
+                tr("server.engineAxis", name=name, field=key, minimum=minimum))
     for key in ("torqueTable", "powerTable"):
         _series(name, key, params[key], len(params["speedTable"]))
     for key in ("fuelTable", "bsfcTable", "pressureBsfcTable"):
         data = params[key]
         if not isinstance(data, (list, tuple)) or len(data) != len(params["fuelSpeedTable"]):
             raise ValueError(tr("server.engineTable", name=name, field=key))
-        width = len(params["pressureTable" if key == "pressureBsfcTable" else "fuelTorqueTable"])
+        width = len(params["pressureTable" if key ==
+                    "pressureBsfcTable" else "fuelTorqueTable"])
         for row in data:
             _series(name, key, row, width)
 
@@ -131,7 +139,8 @@ def _wide_open(name, p):
     if p["model"]:
         power = p["model"] == 2
         values = p["powerTable" if power else "torqueTable"]
-        curve = table_curve(name, p["speedTable"], values, p["interpolation"], 1)
+        curve = table_curve(name, p["speedTable"],
+                            values, p["interpolation"], 1)
         return (lambda rpm: curve(rpm) * _RPM / rpm) if power else curve
 
     peak = p["powerSpeed"]
@@ -139,9 +148,11 @@ def _wide_open(name, p):
         # Fit the power cubic to both maxima. The larger root puts the
         # torque maximum strictly below the speed at maximum power.
         power, torque = p["maxPower"], p["maxTorque"]
-        peak = power / torque * _RPM * (3 + math.sqrt(9 - 8 * torque * p["torqueSpeed"] / _RPM / power)) / 4
+        peak = power / torque * _RPM * \
+            (3 + math.sqrt(9 - 8 * torque *
+             p["torqueSpeed"] / _RPM / power)) / 4
         r = p["torqueSpeed"] / peak
-        a, b, c = (3 - 4*r) / (2*(1 - r)), r / (1 - r), -.5 / (1 - r)
+        a, b, c = (3 - 4 * r) / (2 * (1 - r)), r / (1 - r), -.5 / (1 - r)
     elif p["engineType"] == 1:
         a, b, c = .6526, 1.6948, -1.3474
     else:
@@ -150,7 +161,7 @@ def _wide_open(name, p):
 
     def torque_curve(rpm):
         x = rpm / peak
-        return max(0., scale * (a + x * (b + c*x)))
+        return max(0., scale * (a + x * (b + c * x)))
 
     return torque_curve
 
@@ -159,10 +170,10 @@ def _slope(h, m, adjacent_h, adjacent_m, endpoint):
     """One shape-preserving Hermite slope across speed rows of a fuel map."""
     if endpoint:
         slope = m + h * (m - adjacent_m) / (h + adjacent_h)
-        return 0. if slope*m <= 0 else math.copysign(min(abs(slope), 3*abs(m)), m)
+        return 0. if slope * m <= 0 else math.copysign(min(abs(slope), 3 * abs(m)), m)
     if m * adjacent_m <= 0:
         return 0.
-    a, b = 2*adjacent_h + h, adjacent_h + 2*h
+    a, b = 2 * adjacent_h + h, adjacent_h + 2 * h
     return (a + b) / (a / m + b / adjacent_m)
 
 
@@ -177,7 +188,8 @@ def _fuel_map(name, p):
     smooth = p["fuelInterpolation"]
     rows = [table_curve(name, load, row, smooth, 1) for row in data]
     # Work per cycle / swept volume gives brake mean effective pressure.
-    load_scale = math.tau * p["revolutions"] * 1000 / p["displacement"] if mode == 4 else 1.
+    load_scale = math.tau * p["revolutions"] * 1000 / \
+        p["displacement"] if mode == 4 else 1.
 
     def lookup(rpm, torque):
         x = torque * load_scale
@@ -186,9 +198,9 @@ def _fuel_map(name, p):
         if rpm >= speed[-1]:
             return rows[-1](x)
         i = bisect_right(speed, rpm) - 1
-        h = speed[i+1] - speed[i]
+        h = speed[i + 1] - speed[i]
         t = (rpm - speed[i]) / h
-        y0, y1 = rows[i](x), rows[i+1](x)
+        y0, y1 = rows[i](x), rows[i + 1](x)
         if not smooth:
             return y0 + t * (y1 - y0)
 
@@ -196,16 +208,16 @@ def _fuel_map(name, p):
         # a new spline at every ODE stage as the engine load changes.
         left = right = None
         if i > 0:
-            width = speed[i] - speed[i-1]
-            left = width, (y0 - rows[i-1](x)) / width
+            width = speed[i] - speed[i - 1]
+            left = width, (y0 - rows[i - 1](x)) / width
         if i + 2 < len(speed):
-            width = speed[i+2] - speed[i+1]
-            right = width, (rows[i+2](x) - y1) / width
+            width = speed[i + 2] - speed[i + 1]
+            right = width, (rows[i + 2](x) - y1) / width
         slope = (y1 - y0) / h
         m0 = _slope(h, slope, *(left or right), left is None)
         m1 = _slope(h, slope, *(right or left), right is None)
         u = 1 - t
-        return u*u*((1 + 2*t)*y0 + t*h*m0) + t*t*((1 + 2*u)*y1 - u*h*m1)
+        return u * u * ((1 + 2 * t) * y0 + t * h * m0) + t * t * ((1 + 2 * u) * y1 - u * h * m1)
 
     return lookup
 
@@ -214,7 +226,7 @@ def _running(rpm, p):
     """Cubic shoulders leave the full speed range and both endpoints unchanged."""
     margin = min(rpm - p["stallSpeed"], p["maxSpeed"] - rpm)
     x = min(1., max(0., 1 + margin / p["stallThreshold"]))
-    return x*x*(3 - 2*x)
+    return x * x * (3 - 2 * x)
 
 
 def _governor(rpm, target, state, threshold, time):
@@ -223,7 +235,8 @@ def _governor(rpm, target, state, threshold, time):
 
 def make_lookup(configurations):
     """Return torque, power, fuel flow and throttle state rates at one solver stage."""
-    engines = [(p, _wide_open(name, p), _fuel_map(name, p)) for name, p in configurations]
+    engines = [(p, _wide_open(name, p), _fuel_map(name, p))
+               for name, p in configurations]
 
     def evaluate(index, w, throttle, torque_command, torque_loss, idle_speed, redline_speed,
                  lag_state, idle_state, redline_state):
@@ -236,10 +249,12 @@ def make_lookup(configurations):
 
         lag_rate = idle_rate = redline_rate = 0.
         if p["idleEnabled"]:
-            idle_rate = _governor(rpm, idle_speed, idle_state, p["idleThreshold"], p["idleTime"])
+            idle_rate = _governor(
+                rpm, idle_speed, idle_state, p["idleThreshold"], p["idleTime"])
             throttle = max(throttle, idle_state)
         if p["redlineEnabled"]:
-            redline_rate = _governor(rpm, redline_speed, redline_state, p["redlineThreshold"], p["redlineTime"])
+            redline_rate = _governor(
+                rpm, redline_speed, redline_state, p["redlineThreshold"], p["redlineTime"])
             throttle = min(throttle, redline_state)
         actual = min(1., max(0., throttle))
         if p["lagEnabled"]:

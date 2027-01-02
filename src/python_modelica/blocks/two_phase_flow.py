@@ -88,7 +88,7 @@ def _flows(nodes, rows, default_pressure, solve):
             m = solution[index]
             index += 1
         else:
-            m = k*(solution[a]-solution[b]) + source
+            m = k * (solution[a] - solution[b]) + source
         net[a] += m
         net[b] -= m
         flows.append(m)
@@ -119,11 +119,12 @@ def _mix(nodes, rows, flows, default_enthalpy, solve, work):
         matrix[end, end] += abs(m)
         if h is not None:
             supplied.add(end)
-            rhs[end] += abs(m)*h
+            rhs[end] += abs(m) * h
         else:
             downstream[start].append(end)
             matrix[end, start] -= abs(m)
-            rhs[end] -= work.get(i, 0.)  # Shaft work leaves the stream before mixing.
+            # Shaft work leaves the stream before mixing.
+            rhs[end] -= work.get(i, 0.)
     for a, b, _, _, _, h in rows:
         if b >= 0 and h is not None:
             idle_h[a] = idle_h[b] = h
@@ -146,40 +147,43 @@ def _mix(nodes, rows, flows, default_enthalpy, solve, work):
 
 def _turbine_torque(fluid, inlet, outlet, h, flow, speed, rated, efficiency):
     """Expand the vapor fraction isentropically, then apply a wheel speed curve."""
-    if flow <= 0 or inlet <= outlet or speed >= 2*rated or not efficiency:
+    if flow <= 0 or inlet <= outlet or speed >= 2 * rated or not efficiency:
         return 0.
     _, hf, hg, _, _ = fluid.saturation(inlet)
     if h <= hf:
         return 0.
-    fluid.saturation(outlet)  # Check the pressure range before taking its logarithm.
-    quality = min(1., (h - hf)/(hg - hf))
+    # Check the pressure range before taking its logarithm.
+    fluid.saturation(outlet)
+    quality = min(1., (h - hf) / (hg - hf))
     vapor = max(h, hg)
     # Along an isentrope dh = v dp. Midpoint integration in log(p)
     # resolves the large change of specific volume near the exhaust.
-    span = log(outlet/inlet)
+    span = log(outlet / inlet)
     steps = max(1, ceil(-span * 6))
-    step = span/steps
+    step = span / steps
     p, hs = inlet, vapor
     for i in range(steps):
-        mid = inlet * exp((i + .5)*step)
-        h_mid = hs + .5*step*p*fluid.properties(p, hs)[2]
-        hs += step*mid*fluid.properties(mid, h_mid)[2]
-        p = inlet * exp((i + 1)*step)
+        mid = inlet * exp((i + .5) * step)
+        h_mid = hs + .5 * step * p * fluid.properties(p, hs)[2]
+        hs += step * mid * fluid.properties(mid, h_mid)[2]
+        p = inlet * exp((i + 1) * step)
     # Peak efficiency at rated speed, finite torque at standstill.
-    return flow * quality * efficiency * (vapor - hs) * (2 - speed/rated) / rated
+    return flow * quality * efficiency * (vapor - hs) * (2 - speed / rated) / rated
 
 
 def _network(fluid, nodes, *fields, solve=np.linalg.solve):
     nodes = int(nodes)
     rows, turbines = [], {}
     for i in range(0, len(fields), 7):
-        a, b, k, source, pressure, branch, h = fields[i:i+7]
+        a, b, k, source, pressure, branch, h = fields[i:i + 7]
         if branch == 2:  # Turbine: solve its mass flow as a passive resistance.
-            turbines[len(rows)] = (source, pressure, h)  # speed, rated speed, efficiency
+            # speed, rated speed, efficiency
+            turbines[len(rows)] = (source, pressure, h)
             source = pressure = 0
         if branch == 1 and h < 0:
             raise ValueError(tr("server.waterState"))
-        rows.append((int(a), int(b), k, source, pressure, h if branch == 1 else None))
+        rows.append((int(a), int(b), k, source, pressure,
+                    h if branch == 1 else None))
     pressures, flows = _flows(nodes, rows, fluid.pressure, solve)
     work, torques = {}, {}
     mixed = _mix(nodes, rows, flows, fluid.h, solve, work)
@@ -193,7 +197,8 @@ def _network(fluid, nodes, *fields, solve=np.linalg.solve):
                                              flows[i], speed, rated, efficiency)
                 work[i] = speed * torques[i]
             updated = _mix(nodes, rows, flows, fluid.h, solve, work)
-            converged = all(abs(updated[rows[i][0]] - mixed[rows[i][0]]) < 1e-7 for i in turbines)
+            converged = all(
+                abs(updated[rows[i][0]] - mixed[rows[i][0]]) < 1e-7 for i in turbines)
             mixed = updated
             if converged:
                 break
@@ -213,7 +218,7 @@ def _network(fluid, nodes, *fields, solve=np.linalg.solve):
             H = flow * (mixed[node] if flow > 0 else upstream)
             if flow < 0 and i in work:
                 H += work[i]
-            result.extend((p, mixed[node]-p*v, flow, H, T, x))
+            result.extend((p, mixed[node] - p * v, flow, H, T, x))
         if b >= 0 and h is not None:
             result.extend(fluid.properties(pressures[a], h)[:2])
         if i in torques:

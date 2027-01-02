@@ -20,14 +20,16 @@ def test_isothermal_presets_pressure_preview_and_custom_properties(page):
     assert headings[headings.index("熱液体") - 1] == "等温液体"
     fluid = page.get_by_label("使用する液体")
     preview = page.locator("#isothermal-properties")
-    source = page.locator(".liquid-preview:has(#isothermal-properties) .initial-note")
+    source = page.locator(
+        ".liquid-preview:has(#isothermal-properties) .initial-note")
     expect(fluid).to_have_value("Water")
     expect(source).to_have_count(0)
     expect(fluid.locator('option[value=""]')).to_have_count(0)
     expect(setting(page, "air_fraction")).to_have_value("0.005")
     density = preview.locator("[data-property=density]")
     bulk = preview.locator("[data-property=bulk_modulus]")
-    expect(preview.locator("[data-property=reference_density]")).to_contain_text("998.21")
+    expect(preview.locator(
+        "[data-property=reference_density]")).to_contain_text("998.21")
     expect(density).to_contain_text("993.23")
     expect(setting(page, "temperature")).to_have_count(0)
     enter(setting(page, "air_fraction"), 0)
@@ -46,17 +48,22 @@ def test_isothermal_presets_pressure_preview_and_custom_properties(page):
     enter(setting(page, "density"), 850)
     enter(setting(page, "bulk_modulus"), 1.4e9)
     enter(setting(page, "kinematic_viscosity"), 0.00004)
-    expect(preview.locator("[data-property=reference_density]")).to_contain_text("850")
-    expect(preview.locator("[data-property=reference_bulk_modulus]")).to_contain_text("1.4000e+9")
-    expect(preview.locator("[data-property=kinematic_viscosity]")).to_contain_text("4.0000e-5")
+    expect(preview.locator(
+        "[data-property=reference_density]")).to_contain_text("850")
+    expect(preview.locator(
+        "[data-property=reference_bulk_modulus]")).to_contain_text("1.4000e+9")
+    expect(preview.locator(
+        "[data-property=kinematic_viscosity]")).to_contain_text("4.0000e-5")
     for name in ["JetA", "Glycerol", "Seawater", "SAE5W30", "Diesel", "WaterTemperature", "PropyleneGlycol"]:
         fluid.select_option(name)
-        expect(source).to_contain_text("FuelLib" if name == "JetA" else "CoolProp")
+        expect(source).to_contain_text(
+            "FuelLib" if name == "JetA" else "CoolProp")
         expect(preview.locator("dd")).to_have_count(6)
         expect(setting(page, "density")).to_have_count(0)
     expect(page.get_by_label("液体の種類")).to_have_value("ConstantWater")
     switch_language(page, "en")
-    expect(page.get_by_label("Liquid selection")).to_have_value("PropyleneGlycol")
+    expect(page.get_by_label("Liquid selection")
+           ).to_have_value("PropyleneGlycol")
     expect(preview).to_contain_text("Kinematic viscosity")
 
 
@@ -118,7 +125,8 @@ def test_default_water_edits_and_wall_compliance_are_independent(page, place, se
     expect(page.locator("#inspector")).to_contain_text("壁の体積変化率")
     expect(page.locator("#inspector")).to_contain_text("水（20 ℃）")
     for key in ("density", "viscosity", "bulkModulus"):
-        expect(page.locator(f"[data-param={key}], [data-read={key}], [data-write={key}]")).to_have_count(0)
+        expect(page.locator(
+            f"[data-param={key}], [data-read={key}], [data-write={key}]")).to_have_count(0)
     enter(wall, -1)
     expect(wall).to_have_attribute("data-error", "editor.invalid.nonnegative")
     wall.press("Escape")
@@ -128,8 +136,10 @@ def test_default_water_edits_and_wall_compliance_are_independent(page, place, se
     page.fill("#dirname", "wall-compliance")
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("保存済み")
-    data = json.loads((server[0] / "wall-compliance/diagram.json").read_bytes())
-    assert data["settings"]["isothermal_liquid"] == {"fluid": "Water", "air_fraction": 0}
+    data = json.loads(
+        (server[0] / "wall-compliance/diagram.json").read_bytes())
+    assert data["settings"]["isothermal_liquid"] == {
+        "fluid": "Water", "air_fraction": 0}
     params = data["blocks"][0]["parameters"]
     assert params["wallCompliance"] == 2e-8
     assert not {"density", "viscosity", "bulkModulus"}.intersection(params)
@@ -143,5 +153,6 @@ def test_default_water_edits_and_wall_compliance_are_independent(page, place, se
         expect(page.locator("[data-write=wallCompliance]")).to_be_checked()
         expect(page.locator("[data-read=wallCompliance]")).to_be_enabled()
     switch_language(page, "en")
-    expect(page.locator("#inspector")).to_contain_text("Relative wall compliance")
+    expect(page.locator("#inspector")).to_contain_text(
+        "Relative wall compliance")
     expect(page.locator("#inspector")).to_contain_text("Water (20 °C)")

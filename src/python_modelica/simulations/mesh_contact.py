@@ -24,7 +24,8 @@ def _ellipsoid(triangle, center, axes, half, road):
     side = -normal @ scaled[0]
     point = -side * normal
     if np.any(np.cross(edges, point - scaled) @ normal < 0):
-        fractions = -np.sum(edges * scaled, axis=1) / np.sum(edges * edges, axis=1)
+        fractions = -np.sum(edges * scaled, axis=1) / \
+            np.sum(edges * edges, axis=1)
         closest = scaled + fractions.clip(0, 1)[:, None] * edges
         point = closest[np.argmin(np.sum(closest * closest, axis=1))]
     distance = np.linalg.norm(point)
@@ -68,12 +69,14 @@ class Surface:
     def cylinder_contact(self, center, axis, radius, half, forces_only):
         if self.native is not None:
             return self.native.cylinder_contact(center, axis, radius, half, forces_only)
-        extent = np.abs(axis) * half + radius * np.sqrt(np.maximum(0., 1. - axis * axis))
+        extent = np.abs(axis) * half + radius * \
+            np.sqrt(np.maximum(0., 1. - axis * axis))
         best = (None, None, 0. if forces_only else inf)
 
         def visit(i):
             nonlocal best
-            hit = cylinder_triangle(self.triangles[i], center, axis, radius, half)
+            hit = cylinder_triangle(
+                self.triangles[i], center, axis, radius, half)
             if hit[2] < best[2]:
                 best = hit
             return best[2] * 2**.5
@@ -106,7 +109,8 @@ class Surface:
 
         def solid(points, facets):
             def visit(i):
-                candidates = convex_triangle(self.triangles[i], points, facets, self.road)
+                candidates = convex_triangle(
+                    self.triangles[i], points, facets, self.road)
                 hits.extend(hit for hit in candidates if hit[2] < 0)
                 return min((hit[2] for hit in candidates), default=inf)
 
@@ -125,19 +129,22 @@ class Surface:
                 limit = solid(points, _TRIANGLE_FACES)
                 return limit
 
-            gap = other.tree.query(local - extent, local + extent, visit, limit)
+            gap = other.tree.query(
+                local - extent, local + extent, visit, limit)
         elif len(vertices):
             gap = solid(center + vertices @ axes.T, faces)
         else:
             extent = np.linalg.norm(axes * half, axis=1)
 
             def visit(i):
-                hit = _ellipsoid(self.triangles[i], center, axes, half, self.road)
+                hit = _ellipsoid(
+                    self.triangles[i], center, axes, half, self.road)
                 if hit[2] < 0:
                     hits.append(hit)
                 return hit[2]
 
-            gap = self.tree.query(center - extent, center + extent, visit, limit)
+            gap = self.tree.query(
+                center - extent, center + extent, visit, limit)
         return gap, hits
 
 
@@ -175,13 +182,15 @@ def _patch(hits, center, axes, radii):
             for previous in chosen:
                 edge = previous - points[i]
                 t = np.clip((d @ edge) / (edge @ edge), 0., 1.)
-                nearest = np.minimum(nearest, np.sum((d - t[:, None] * edge)**2, axis=1))
+                nearest = np.minimum(nearest, np.sum(
+                    (d - t[:, None] * edge)**2, axis=1))
         chosen.append(points[i])
         eligible = nearest > 1e-20
         if radii is not None:
             # One smooth support per side. An adjacent triangle's edge can
             # also intersect the sphere, but lies behind this tangent plane.
-            eligible &= ((surface - surface[i]) @ normals[i] > 1e-10) & (normals @ normals[i] < .999999)
+            eligible &= (
+                (surface - surface[i]) @ normals[i] > 1e-10) & (normals @ normals[i] < .999999)
             nearest[~eligible] = 0.
             if eligible.any():
                 eligible &= gaps <= gaps[eligible].min() + 1e-12
@@ -210,9 +219,11 @@ def surface_points(first, pa, ra, second, pb, rb, forces_only):
             vertices, faces = partner.polyhedron
     radii = partner.half if partner.kind == "sphere" else None
     if surface.native is not None and surface.road and radii is not None and radii[0] == radii[1] == radii[2]:
-        gap, patch = surface.native.sphere_contacts(center, axes.T, radii[0], forces_only)
+        gap, patch = surface.native.sphere_contacts(
+            center, axes.T, radii[0], forces_only)
     else:
-        gap, hits = surface.query(center, axes, partner.half, vertices, faces, partner.surface, forces_only)
+        gap, hits = surface.query(
+            center, axes, partner.half, vertices, faces, partner.surface, forces_only)
         patch = _patch(hits, center, axes, radii) if hits else ()
     if patch:
         for point, normal, depth in patch:

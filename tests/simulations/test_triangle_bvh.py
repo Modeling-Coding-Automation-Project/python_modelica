@@ -6,7 +6,8 @@ from src.python_modelica.simulations.triangle_bvh import Bvh
 
 
 def planes(x):
-    triangles = np.tile([[0., 0., 0.], [0., 1., 0.], [0., 0., 1.]], (len(x), 1, 1))
+    triangles = np.tile([[0., 0., 0.], [0., 1., 0.], [
+                        0., 0., 1.]], (len(x), 1, 1))
     triangles[:, :, 0] = x[:, None]
     return Bvh(triangles)
 

@@ -19,7 +19,8 @@ def _paths(part):
             # Positive axial travel advances B relative to the geared F.
             # The transpose of this same row supplies the signed thrust.
             ratio = (1 - 2 * params["reverse"]) * params["ratio"]
-            slope = sp.Rational(str(math.tan(params["helixAngle"]))) / params["pitchRadius"]
+            slope = sp.Rational(
+                str(math.tan(params["helixAngle"]))) / params["pitchRadius"]
             return [((sp.S.One, -ratio, -slope), (), "B", None)]
         # A signed travel in metres per radian converts both the motion
         # and its dual force. Keep the same rational full turn in cascades.
@@ -53,7 +54,8 @@ def _paths(part):
         # Dissipation opposes motion on both sides. If b is the input
         # relative to its support and A the constraint, the output is b-A.
         b = tuple(int(p == shaft) - int(p == case) for p in pins)
-        paths.append((tuple(map(sp.Rational, row)), tuple(sp.Rational(2*x - y) for x, y in zip(b, row)), shaft, case))
+        paths.append((tuple(map(sp.Rational, row)), tuple(
+            sp.Rational(2 * x - y) for x, y in zip(b, row)), shaft, case))
     return paths
 
 
@@ -91,5 +93,6 @@ def plan_gears(trains, motions, selected):
         trains[0]["overconstrained"] = True
         return
     for i, col in enumerate(pivots):
-        terms = [(order[j], -a) for (_, j), a in matrix.row(i).todok().items() if j != col]
+        terms = [(order[j], -a)
+                 for (_, j), a in matrix.row(i).todok().items() if j != col]
         order[col]["gear_relation"] = terms

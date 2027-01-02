@@ -19,13 +19,15 @@ def simulate(tmp_path, diagram):
     generated = runner.run(tmp_path / "project")
     assert_allclose(generated.time, direct.time)
     for key, values in direct.variables.items():
-        assert_allclose(generated.variables[key], values, atol=1e-12, err_msg=key)
+        assert_allclose(
+            generated.variables[key], values, atol=1e-12, err_msg=key)
     return model, generated.variables
 
 
 def dc_supply(*, heated=False):
     wires = [
-        ("V1.p", "R1.p"), ("R1.n", "DCDC1.p1"), ("V1.n", "DCDC1.n1"), ("V1.n", "GND1.p"),
+        ("V1.p", "R1.p"), ("R1.n", "DCDC1.p1"), ("V1.n",
+                                                 "DCDC1.n1"), ("V1.n", "GND1.p"),
         ("DCDC1.p2", "I1.p"), ("DCDC1.n2", "I1.n"), ("I1.n", "GND2.p"),
     ]
     names = ["DCDC1", "V1", "R1", "I1", "GND1", "GND2"]
@@ -80,7 +82,8 @@ def test_dc_converter_rejects_insufficient_supply(tmp_path, voltage, resistance)
 
 def test_dc_converter_controller_updates_ratings_together(tmp_path):
     data = dc_supply()
-    data["blocks"][0]["controller"] = {"read": ["v2", "i2", "Q_flow"], "write": ["Vout", "efficiency", "fixedLoss"]}
+    data["blocks"][0]["controller"] = {
+        "read": ["v2", "i2", "Q_flow"], "write": ["Vout", "efficiency", "fixedLoss"]}
     data["controller_code"] = "DCDC1_Vout = 24\nDCDC1_efficiency = 1\nDCDC1_fixedLoss = 0"
     load_model(tmp_path, data)
     v = runner.run(tmp_path / "project").variables
@@ -112,7 +115,8 @@ def test_transformer_steps_up_ac_with_open_center_tap(tmp_path):
     assert_allclose(values["Tr1_v2"], 2 * values["Vac1_v"])
     node = f"u{tr.ct.node}"
     assert node not in values
-    assert_allclose(inspect_steps(tmp_path / "project").variables[node], -values["Tr1_v2"] / 2)
+    assert_allclose(inspect_steps(
+        tmp_path / "project").variables[node], -values["Tr1_v2"] / 2)
     assert_allclose(values["R1_v"], values["Tr1_v2"])
     assert_allclose(values["Tr1_iCT"], 0)
     assert_allclose(values["Tr1_i2"], -values["R1_i"])
@@ -165,7 +169,8 @@ def test_transformer_unbalanced_half_windings_conserve_power(tmp_path, center_ta
 
 def test_transformer_controller_reads_windings_and_updates_ratio(tmp_path, center_tapped_transformer):
     data = center_tapped_transformer
-    data["blocks"][0]["controller"] = {"read": ["n", "v1", "i1", "v2", "i2", "iCT"], "write": ["n"]}
+    data["blocks"][0]["controller"] = {
+        "read": ["n", "v1", "i1", "v2", "i2", "iCT"], "write": ["n"]}
     data["settings"]["end_time"] = 0.001
     data["controller_code"] = """
         assert abs(Tr1_v1 - Tr1_n * Tr1_v2) < 1e-12
@@ -210,8 +215,10 @@ def test_standalone_comparator_waveform_and_threshold_crossings(tmp_path, refere
     assert list(model.blocks) == ["Cmp1"]
     cmp = model.components.Cmp1
     assert cmp.p.i == 0 and cmp.out.i == cmp.i
-    assert cmp.law()[1] == sp.Piecewise((cmp.Vps, cmp.p.v > cmp.Vref), (cmp.Vns, True))
-    assert cmp.k.xreplace(model.parameter_values) == sp.Rational(reference + 15, 30)
+    assert cmp.law()[1] == sp.Piecewise(
+        (cmp.Vps, cmp.p.v > cmp.Vref), (cmp.Vns, True))
+    assert cmp.k.xreplace(model.parameter_values) == sp.Rational(
+        reference + 15, 30)
     assert sp.simplify(cmp.R1 + cmp.R2) == cmp.R
     # One 100 ms period, with a 20 ms ramp on either side of the low plateau.
     ms = np.arange(1001) % 100
@@ -225,24 +232,28 @@ def test_standalone_comparator_waveform_and_threshold_crossings(tmp_path, refere
 @pytest.mark.parametrize("method", ["euler", "rk4", "rk45", "radau"])
 @pytest.mark.parametrize("reference", [0, 1, -5, 5])
 def test_internal_switching_splits_steps_at_both_crossings(tmp_path, method, reference):
-    data = circuit("Cmp1", "L1", "GND1", wires=[("Cmp1.out", "L1.p"), ("L1.n", "GND1.p")])
+    data = circuit("Cmp1", "L1", "GND1", wires=[
+                   ("Cmp1.out", "L1.p"), ("L1.n", "GND1.p")])
     data["blocks"][0]["parameters"]["Vref"] = reference
     data["settings"].update(solver=method, time_step=0.04, end_time=0.3)
     _, values = simulate(tmp_path, data)
     # Integrate the two constant levels over three periods, crossing step boundaries.
     high_fraction = 0 if reference == 5 else (0.5 - 0.2 * reference / 5)
-    assert_allclose(values["L1_i"][-1], 0.3 * 15 * (2 * high_fraction - 1) / 0.01, atol=1e-10)
+    assert_allclose(values["L1_i"][-1], 0.3 * 15 *
+                    (2 * high_fraction - 1) / 0.01, atol=1e-10)
 
 
 def test_comparator_senses_divider_without_loading_it(tmp_path):
     data = circuit("Pulse1", "R1", "R2", "Cmp1", "R3", "GND1", wires=[
         ("Pulse1.n", "GND1.p"), ("Pulse1.p", "R1.p"), ("R1.n", "R2.p"),
-        ("R2.n", "GND1.p"), ("R2.p", "Cmp1.p"), ("Cmp1.out", "R3.p"), ("R3.n", "GND1.p"),
+        ("R2.n", "GND1.p"), ("R2.p", "Cmp1.p"), ("Cmp1.out",
+                                                 "R3.p"), ("R3.n", "GND1.p"),
     ])
     data["blocks"][3]["parameters"].update(Vps=3.3, Vns=-2, Vref=2, R=530)
     data["settings"]["end_time"] = 0.01
     model, values = simulate(tmp_path, data)
-    assert model.components.Cmp1.k.xreplace(model.parameter_values) == sp.Rational(40, 53)
+    assert model.components.Cmp1.k.xreplace(
+        model.parameter_values) == sp.Rational(40, 53)
     high = np.arange(11) % 10 < 5
     assert_allclose(values["Cmp1_vIn"], 2.5 * high)
     assert_allclose(values["R1_i"], values["R2_i"])
@@ -272,7 +283,8 @@ def test_comparator_input_and_output_share_the_reference_pin(tmp_path, external)
 
 
 def test_comparator_does_not_guess_an_algebraic_feedback_state(tmp_path):
-    model = load_model(tmp_path, circuit("Cmp1", wires=[("Cmp1.out", "Cmp1.p")]))
+    model = load_model(tmp_path, circuit(
+        "Cmp1", wires=[("Cmp1.out", "Cmp1.p")]))
     with pytest.raises(NonExplicitSystemError):
         solve(model, SimulationSettings(end_time=0))
 
@@ -283,7 +295,8 @@ def test_nested_comparator_uses_external_pin_and_reports_measurements(tmp_path):
     child["connections"][0]["id"] = "internal"
     child["blocks"].append(dict(type="Port", id="input", name="Input", parameters={},
                                 x=0, y=0, rotation=0, domain="electrical"))
-    data = circuit("V1", "GND1", wires=[("V1.p", "Stage.input"), ("V1.n", "GND1.p")])
+    data = circuit("V1", "GND1", wires=[
+                   ("V1.p", "Stage.input"), ("V1.n", "GND1.p")])
     data["blocks"].append(dict(type="Subsystem", id="Stage", name="Stage", parameters={},
                                x=0, y=0, rotation=0, diagram=child))
     data["settings"]["end_time"] = 0

@@ -43,7 +43,8 @@ def test_fixed_step_grows_only_when_sticking_points_exceed_capacity(build_dir):
         model.state.y[2] = .01  # clear the active set, retain the work buffers
         model.step(.001, "euler", {})
         assert model.state.y[model.state.split + 2] < 0.
-        assert (plan.capacity, plan.growths) == ((64, 0) if not step else (128, 1))
+        assert (plan.capacity, plan.growths) == (
+            (64, 0) if not step else (128, 1))
         model.state.y[:] = initial
         model.step(.001, "rk4", {})
         assert_allclose(model.state.y, initial, atol=1.e-10)
@@ -74,11 +75,13 @@ def test_sticking_uses_one_native_motion_solve(native, monkeypatch, load, spin, 
     assert solve.call_args.args[1].shape == (6, columns)
     assert actual.keys() == reference.keys()
     for name in reference:
-        assert_allclose(actual[name], reference[name], atol=1.e-10, err_msg=name)
+        assert_allclose(actual[name], reference[name],
+                        atol=1.e-10, err_msg=name)
 
 
 @pytest.mark.parametrize("case,count", [
-    ("prescribed", 1), ("cutoff", 2), ("redundant", 4), ("saturated", 7), ("nonsymmetric", 3),
+    ("prescribed", 1), ("cutoff", 2), ("redundant",
+                                       4), ("saturated", 7), ("nonsymmetric", 3),
 ])
 def test_variable_svd_and_constraint_reactions(native, case, count):
     # Use independent X/Y rows so the response of the top block equals
@@ -104,9 +107,9 @@ def test_variable_svd_and_constraint_reactions(native, case, count):
     assert not collector.active
     for i, limit in enumerate(limits):
         rows = np.zeros((3, n))
-        rows[:2, 2*i:2*i+2] = np.eye(2)
+        rows[:2, 2 * i:2 * i + 2] = np.eye(2)
         collector.add_surface(i, 0, -1., [i, 0., 0.], [0., 0., 1.], limit, np.zeros(3),
-                              [*demand[2*i:2*i+2], 0.], rows)
+                              [*demand[2 * i:2 * i + 2], 0.], rows)
     assert collector.active
     rhs = rng.normal(size=n + 2)
     loads = collector.loads(rhs)
@@ -117,12 +120,15 @@ def test_variable_svd_and_constraint_reactions(native, case, count):
     response[:n, 1:] = mobility
     force = static_friction._reactions(mobility, demand, limits)
     calls = []
-    actual, totals = collector.resolve(response, True, lambda *args: calls.append(args))
-    assert_allclose(actual, response[:, 0] + response[:, 1:] @ force, atol=1e-10)
+    actual, totals = collector.resolve(
+        response, True, lambda *args: calls.append(args))
+    assert_allclose(actual, response[:, 0] +
+                    response[:, 1:] @ force, atol=1e-10)
     assert len(calls) == count
     for i, (block, pair, point, world) in enumerate(calls):
         assert (block, pair, point) == (i, 0, [i, 0., 0.])
-        assert_allclose(world, [-force[2*i], -force[2*i+1], 0.], atol=1e-10)
+        assert_allclose(
+            world, [-force[2 * i], -force[2 * i + 1], 0.], atol=1e-10)
         assert_allclose(totals[i], world)
         assert np.linalg.norm(world) <= limits[i] + 1e-10
     again, totals = collector.resolve(response, False, None)
@@ -140,12 +146,17 @@ def test_drive_and_sensor_share_sticking_reactions(tmp_path):
         pytest.skip("CMake is required to compile the C++ kernels")
     data = circuit("TInterface1", "F1", "Body1", "Fixed1", "Ref1", "ContactForce1", "Fixed2",
                    "FixedTranslation1", "MBS1", wires=[
-        ("F1.p", "TInterface1.p"), ("F1.n", "Ref1.p"), ("Ref1.p", "TInterface1.n"),
-        ("Fixed1.frame_b", "TInterface1.frame_a"), ("TInterface1.frame_b", "FixedTranslation1.frame_a"),
-        ("FixedTranslation1.frame_b", "Body1.frame_a"), ("Body1.frame_a", "MBS1.p"),
-        ("MBS1.n", "ContactForce1.frame_a"), ("Fixed2.frame_b", "ContactForce1.frame_b"),
-    ])
-    data["settings"].update(time_step=.001, end_time=.003, gravity=10., simulation_mode="cpp")
+                       ("F1.p", "TInterface1.p"), ("F1.n",
+                                                   "Ref1.p"), ("Ref1.p", "TInterface1.n"),
+                       ("Fixed1.frame_b", "TInterface1.frame_a"), ("TInterface1.frame_b",
+                                                                   "FixedTranslation1.frame_a"),
+                       ("FixedTranslation1.frame_b",
+                        "Body1.frame_a"), ("Body1.frame_a", "MBS1.p"),
+                       ("MBS1.n", "ContactForce1.frame_a"), ("Fixed2.frame_b",
+                                                             "ContactForce1.frame_b"),
+                   ])
+    data["settings"].update(time_step=.001, end_time=.003,
+                            gravity=10., simulation_mode="cpp")
     port, force, _, _, _, contact, _, offset, _ = data["blocks"]
     port["parameters"].update(nx=1., ny=0., nz=0., delaySteps=0)
     force["parameters"]["F"] = 3.
@@ -156,7 +167,8 @@ def test_drive_and_sensor_share_sticking_reactions(tmp_path):
     module = simulator._cpp.module
     module.coupled = Mock(wraps=module.coupled)
     y = record(simulator).variables
-    assert any(call.args[1].shape == (2, 9) for call in module.coupled.call_args_list)
+    assert any(call.args[1].shape == (2, 9)
+               for call in module.coupled.call_args_list)
     assert_allclose(y["ContactForce1_fx"], -3., atol=1.e-10)
     assert_allclose(y["MBS1_fx"], 3., atol=1.e-10)
     assert_allclose(y["Body1_vx"], 0., atol=1.e-12)

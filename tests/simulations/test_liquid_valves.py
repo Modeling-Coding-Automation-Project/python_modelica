@@ -15,7 +15,8 @@ from tests.support.models import load_model, solve
 def bench(tmp_path, valve, pressures, *, spool=None, end=0, **parameters):
     """Clamp the given ports in MPa and return inward flows in L/s."""
     sources = [f"Psrc{i}" for i in range(len(pressures))]
-    wires = [(f"{valve}.{pin}", f"{source}.A") for pin, source in zip(pressures, sources, strict=True)]
+    wires = [(f"{valve}.{pin}", f"{source}.A")
+             for pin, source in zip(pressures, sources, strict=True)]
     data = circuit(valve, *sources, wires=wires)
     data["settings"].update(end_time=end, time_step=0.0005)
     device, *boundaries = data["blocks"]
@@ -31,7 +32,8 @@ def bench(tmp_path, valve, pressures, *, spool=None, end=0, **parameters):
     if end:
         generated = run(tmp_path / "project")
         for key, series in values.items():
-            assert_allclose(generated.variables[key], series, atol=1e-12, err_msg=key)
+            assert_allclose(
+                generated.variables[key], series, atol=1e-12, err_msg=key)
 
     q = {}
     for pin, source in zip(pressures, sources, strict=True):
@@ -41,7 +43,8 @@ def bench(tmp_path, valve, pressures, *, spool=None, end=0, **parameters):
         q[pin] = flow * 1000
     assert_allclose(sum(q.values()), 0, atol=1e-11)
     # No storage or source of hydraulic power inside these valves.
-    assert np.all(sum(pressures[pin] * flow for pin, flow in q.items()) >= -1e-11)
+    assert np.all(sum(pressures[pin] * flow for pin,
+                  flow in q.items()) >= -1e-11)
     return q, result
 
 
@@ -64,11 +67,13 @@ def test_valve_thresholds_and_reverse_flow(tmp_path, valve, drop, expected):
 
 @pytest.mark.parametrize("drop,ratio,scale", [(1, 0, 1), (-1, 0, 0), (-1, .3, -.3), (-1, 1, -1)])
 def test_orifice_reverse_ratio_only_limits_backflow(tmp_path, drop, ratio, scale):
-    q, _ = bench(tmp_path, "Orifice1", dict(A=1 + drop, B=1), reverseRatio=ratio)
+    q, _ = bench(tmp_path, "Orifice1", dict(
+        A=1 + drop, B=1), reverseRatio=ratio)
     # Default water with 0.5% entrained air at the orifice's mean pressure.
-    p = (1 + drop/2)*1e6
-    rho = (.995*998.21 + .005*1.225) / (.995*np.exp(-p/2.1791e9) + .005*101325/(101325+p))
-    full_flow = 1000 * .62 * pi*.005**2/4 * sqrt(2e6/rho)
+    p = (1 + drop / 2) * 1e6
+    rho = (.995 * 998.21 + .005 * 1.225) / \
+        (.995 * np.exp(-p / 2.1791e9) + .005 * 101325 / (101325 + p))
+    full_flow = 1000 * .62 * pi * .005**2 / 4 * sqrt(2e6 / rho)
     assert_allclose(q["A"], scale * full_flow, atol=1e-12)
 
 
@@ -107,11 +112,13 @@ def test_counterbalance_pilot_opens_against_spring_with_lag(tmp_path, ls, openin
 ])
 def test_four_way_center_and_positive_spool_paths(tmp_path, valve, neutral, full):
     # At the nominal 1 L/s per sqrt(MPa), P→A and B→T pass 1 L/s each.
-    q, result = bench(tmp_path, valve, dict(P=5, A=4, B=1, T=0), control=1, end=0.03)
+    q, result = bench(tmp_path, valve, dict(
+        P=5, A=4, B=1, T=0), control=1, end=0.03)
     spool = 1 - np.exp(-result.time / 0.01)
     assert_allclose(result.variables[f"{valve}_spool"], spool, atol=1e-7)
     for pin, start, stop in zip("PABT", neutral, full, strict=True):
-        assert_allclose(q[pin], start + (stop - start) * spool, atol=3e-7, err_msg=pin)
+        assert_allclose(q[pin], start + (stop - start)
+                        * spool, atol=3e-7, err_msg=pin)
 
 
 def test_negative_spool_exchanges_work_ports(tmp_path):
@@ -131,19 +138,23 @@ def test_controller_changes_spool_time_constant_while_valve_opens(tmp_path):
     load_model(tmp_path, data)
     result = run(tmp_path / "project")
     t = result.time
-    spool = 1 - np.exp(-np.minimum(t, .01)/.01 - np.maximum(t-.01, 0)/.02)
+    spool = 1 - np.exp(-np.minimum(t, .01) / .01 -
+                       np.maximum(t - .01, 0) / .02)
     assert_allclose(result.variables["V4_3CC1_spool"], spool, atol=1e-7)
     assert_allclose(result.variables["V4_3CC1_qP"], .001 * spool, atol=1e-10)
 
 
 def test_load_sensing_spool_limits_supply_and_drains_other_port(tmp_path):
-    q, _ = bench(tmp_path, "V4_3CCLS1", dict(P=5, A=4, B=1, T=0, LS=4), spool=1, p_margin=2e6)
-    assert_allclose([q[p][0] for p in ("P", "A", "B", "T", "LS")], [0.5, -0.5, 1, -1, 0])
+    q, _ = bench(tmp_path, "V4_3CCLS1", dict(
+        P=5, A=4, B=1, T=0, LS=4), spool=1, p_margin=2e6)
+    assert_allclose([q[p][0] for p in ("P", "A", "B", "T", "LS")], [
+                    0.5, -0.5, 1, -1, 0])
 
 
 @pytest.mark.parametrize("spool,sensed", [(-1, 1), (0, 0.5), (1, 4)])
 def test_unloaded_sensing_port_tracks_selected_work_port_or_tank(tmp_path, spool, sensed):
-    _, result = bench(tmp_path, "V4_3CCLS1", dict(P=5, A=4, B=1, T=0.5), spool=spool)
+    _, result = bench(tmp_path, "V4_3CCLS1", dict(
+        P=5, A=4, B=1, T=0.5), spool=spool)
     assert_allclose(result.variables["V4_3CCLS1_qLS"], 0, atol=1e-14)
     assert_allclose(result.variables["V4_3CCLS1_pLS"], sensed * 1e6)
 
@@ -157,14 +168,16 @@ def test_centered_load_sensing_valve_protects_both_work_ports(tmp_path):
 
 @pytest.mark.parametrize("valve,ports,neutral,full", [
     ("V6_3OC1", {}, (0, 0, sqrt(5), -sqrt(5), 0, 0), (2, 2, 0, 0, -2, -2)),
-    ("V6_3CCLS1", {"LS": 4}, (0, 0, sqrt(5), 0, 0, -sqrt(5) - 2), (sqrt(5), -1, 1, -sqrt(5), 1, -1)),
+    ("V6_3CCLS1", {"LS": 4}, (0, 0, sqrt(5), 0, 0, -
+     sqrt(5) - 2), (sqrt(5), -1, 1, -sqrt(5), 1, -1)),
 ])
 def test_six_way_bypass_and_work_paths(tmp_path, valve, ports, neutral, full):
     pins = dict(P1=5, A=4, P2=5, T1=0, B=1, T2=0)
     q, result = bench(tmp_path, valve, pins | ports, control=1, end=0.03)
     spool = result.variables[f"{valve}_spool"]
     for pin, start, stop in zip(pins, neutral, full, strict=True):
-        assert_allclose(q[pin], start + (stop - start) * spool, atol=1e-12, err_msg=pin)
+        assert_allclose(q[pin], start + (stop - start)
+                        * spool, atol=1e-12, err_msg=pin)
 
 
 @pytest.mark.parametrize("valve,parallel,series", [
@@ -174,7 +187,8 @@ def test_six_way_bypass_and_work_paths(tmp_path, valve, ports, neutral, full):
 ])
 def test_sectional_galleries_and_exhaust_destination(tmp_path, valve, parallel, series):
     # A parallel section feeds P1out from P1in. Others connect it to P2out.
-    pressures = dict(P1in=5, P1out=1, P2in=5, P2out=0, T2in=0, T2out=0, A=4, B=1)
+    pressures = dict(P1in=5, P1out=1, P2in=5, P2out=0,
+                     T2in=0, T2out=0, A=4, B=1)
     q, result = bench(tmp_path, valve, pressures, control=1, end=0.03)
     spool = result.variables[f"{valve}_spool"]
     expected_sign = -1 if parallel else 1

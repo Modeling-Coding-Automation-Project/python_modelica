@@ -45,7 +45,8 @@ def decode(path):
 def highlight_center(frame, compass_left):
     # Body2 stays between the midpoint and the compass. MJPEG can turn
     # individual pixels around the blue Z label cyan.
-    red, green, blue = frame[:, frame.shape[1] // 2:compass_left].transpose(2, 0, 1)
+    red, green, blue = frame[:, frame.shape[1] //
+                             2:compass_left].transpose(2, 0, 1)
     y, x = np.nonzero((red < 100) & (green > 150) & (blue > 190))
     assert len(y) > 100
     # Compression can change the number of cyan pixels on each edge.
@@ -55,7 +56,8 @@ def highlight_center(frame, compass_left):
 def other_body_height(frame):
     # Body1 moves just left of centre, between the instruments and Body2.
     width = frame.shape[1]
-    red, green, blue = frame[:, width * 35 // 100:width // 2].transpose(2, 0, 1)
+    red, green, blue = frame[:, width * 35 //
+                             100:width // 2].transpose(2, 0, 1)
     y, _ = np.nonzero((red > 140) & (green < 90) & (blue < 90))
     assert len(y) > 100
     return y.mean()
@@ -83,7 +85,8 @@ def test_video_matches_live_selection_and_restores_follow_camera(page, server, c
     stills = []
     for time in ("0.125", "0.375"):
         seek.fill(time)
-        stills.append(np.asarray(Image.open(BytesIO(stage.screenshot())).convert("RGB")))
+        stills.append(np.asarray(Image.open(
+            BytesIO(stage.screenshot())).convert("RGB")))
     seek.fill("0.75")
     before = stage.screenshot()
     video_dialog(page)
@@ -113,20 +116,26 @@ def test_video_matches_live_selection_and_restores_follow_camera(page, server, c
     assert len(frames) == 4  # ceil(0.25 seconds at 30 fps / 2)
     assert info["size"] == pytest.approx(stills[0].shape[1::-1], abs=1)
     bounds = stage.bounding_box()
-    compass_left = round(page.locator("#compass").bounding_box()["x"] - bounds["x"])
+    compass_left = round(page.locator(
+        "#compass").bounding_box()["x"] - bounds["x"])
     first = highlight_center(stills[0], compass_left)
-    assert highlight_center(stills[-1], compass_left) == pytest.approx(first, abs=1)
+    assert highlight_center(
+        stills[-1], compass_left) == pytest.approx(first, abs=1)
     assert other_body_height(stills[-1]) > other_body_height(stills[0]) + 20
     for actual, expected in zip((frames[0], frames[-1]), stills, strict=True):
         center = highlight_center(expected, compass_left)
-        assert highlight_center(actual, compass_left) == pytest.approx(center, abs=4)
-        assert other_body_height(actual) == pytest.approx(other_body_height(expected), abs=4)
+        assert highlight_center(
+            actual, compass_left) == pytest.approx(center, abs=4)
+        assert other_body_height(actual) == pytest.approx(
+            other_body_height(expected), abs=4)
         for selector in ("#nav-attitude", "#nav-direction"):
             dial = page.locator(selector).bounding_box()
             x = round(dial["x"] - bounds["x"])
             y = round(dial["y"] - bounds["y"])
-            crop = np.s_[y:y + round(dial["height"]), x:x + round(dial["width"])]
-            assert np.abs(expected[crop].astype(float) - actual[crop]).mean() < 25
+            crop = np.s_[y:y + round(dial["height"]),
+                         x:x + round(dial["width"])]
+            assert np.abs(expected[crop].astype(
+                float) - actual[crop]).mean() < 25
 
 
 def test_video_requires_results_and_valid_inputs_then_writes_chosen_directory(page, server):
@@ -155,7 +164,8 @@ def test_video_requires_results_and_valid_inputs_then_writes_chosen_directory(pa
     expect(page.locator("#video-start")).to_have_value("0")
     expect(page.locator("#video-end")).to_have_value("1")
     requests = []
-    page.on("request", lambda r: requests.append(r) if r.url.endswith("/api/mechanism/videos") else None)
+    page.on("request", lambda r: requests.append(r)
+            if r.url.endswith("/api/mechanism/videos") else None)
     for field, invalid, valid, error in [
         ("start", "-1", "0", "終了時刻"),
         ("end", "2", "1", "終了時刻"),
@@ -215,7 +225,8 @@ def test_cancel_and_failed_video_upload_release_job_and_restore_time(page, serve
     def gpu(route):
         # Keep a real job to cancel, but report GPU selection even on a CPU-only host.
         started = route.fetch()
-        route.fulfill(response=started, json={**started.json(), "encoder": "h264_nvenc"})
+        route.fulfill(response=started, json={
+                      **started.json(), "encoder": "h264_nvenc"})
 
     def upload(route):
         if route.request.method != "PUT":

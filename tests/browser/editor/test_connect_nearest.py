@@ -22,7 +22,8 @@ def test_nearest_uses_plain_l_and_leaves_browser_shortcuts_alone(page):
     expect(button).to_have_attribute("aria-keyshortcuts", "L")
     expect(button).to_have_attribute("title", "近くのポートを接続 (L)")
     page.click("[data-menu=Edit]")
-    expect(page.locator("#menu [data-action=connect-nearest] kbd")).to_have_text("L")
+    expect(page.locator(
+        "#menu [data-action=connect-nearest] kbd")).to_have_text("L")
     page.keyboard.press("Escape")
     page.focus("#canvas")
     for modifier in ("ctrlKey", "metaKey", "altKey", "shiftKey"):
@@ -37,7 +38,8 @@ def test_nearest_uses_plain_l_and_leaves_browser_shortcuts_alone(page):
 def test_shortcut_limits_scope_and_toolbar_minimizes_the_total_distance(page):
     # Only the inner terminals are free. R1 is closer to R2 than to R4, but
     # that choice would force R3 to reach all the way up to R4.
-    data = circuit("R1", "R2", "R3", "R4", wires=[("R1.p", "R3.p"), ("R2.n", "R4.n")])
+    data = circuit("R1", "R2", "R3", "R4", wires=[
+                   ("R1.p", "R3.p"), ("R2.n", "R4.n")])
     open_diagram(page, data, [(-200, 0), (200, -80), (-200, -200), (200, 100)])
     wires = page.locator("#drawing .wire")
     original = pairs(page)
@@ -55,7 +57,8 @@ def test_shortcut_limits_scope_and_toolbar_minimizes_the_total_distance(page):
     page.click("#drawing [data-id=R1] .block-name")
     page.click("#toolbar [data-action=connect-nearest]")
     expect(wires).to_have_count(4)
-    expected = original | {frozenset(("R1.n", "R4.p")), frozenset(("R3.n", "R2.p"))}
+    expected = original | {
+        frozenset(("R1.n", "R4.p")), frozenset(("R3.n", "R2.p"))}
     assert pairs(page) == expected
     page.keyboard.press("Control+z")
     assert pairs(page) == original
@@ -68,11 +71,13 @@ def test_nearest_skips_commented_blocks_and_keeps_domains_separate(page):
     data = circuit("R1", "R2", "Rth1", "Rth2", "R3",
                    wires=[("R1.p", "R2.n"), ("Rth1.p", "Rth2.n")])
     data["blocks"][-1]["commented"] = True
-    open_diagram(page, data, [(-200, 90), (200, -90), (-200, -90), (200, 90), (0, 90)])
+    open_diagram(page, data, [(-200, 90), (200, -90),
+                 (-200, -90), (200, 90), (0, 90)])
     original = pairs(page)
     page.keyboard.press("l")
     expect(page.locator("#drawing .wire")).to_have_count(4)
-    assert pairs(page) == original | {frozenset(("R1.n", "R2.p")), frozenset(("Rth1.n", "Rth2.p"))}
+    assert pairs(page) == original | {frozenset(
+        ("R1.n", "R2.p")), frozenset(("Rth1.n", "Rth2.p"))}
 
 
 def test_nearest_connects_more_than_eight_pairs_without_reusing_ports(page):
@@ -81,22 +86,26 @@ def test_nearest_connects_more_than_eight_pairs_without_reusing_ports(page):
     wired = [(f"{a}.{pin}", f"{b}.{pin}") for column, pin in [(left, "p"), (right, "n")]
              for a, b in zip(column[::2], column[1::2])]
     data = circuit(*names, wires=wired)
-    open_diagram(page, data, [(x, 100 * row) for row in range(10) for x in (-180, 180)])
+    open_diagram(page, data, [(x, 100 * row)
+                 for row in range(10) for x in (-180, 180)])
     original = pairs(page)
     page.keyboard.press("l")
     expect(page.locator("#drawing .wire")).to_have_count(20)
-    assert pairs(page) == original | {frozenset((f"{a}.n", f"{b}.p")) for a, b in zip(left, right)}
+    assert pairs(page) == original | {frozenset(
+        (f"{a}.n", f"{b}.p")) for a, b in zip(left, right)}
 
 
 def test_nearest_uses_displayed_leads_and_bottom_row_for_return_wires(page):
     # The top outlet prefers the farther right inlet over a short backwards
     # connection. The bottom outlet is free to return left. Model Y points up.
-    data = circuit("R1", "R2", "R3", "R4", wires=[("R1.p", "R2.n"), ("R3.n", "R4.n")])
+    data = circuit("R1", "R2", "R3", "R4", wires=[
+                   ("R1.p", "R2.n"), ("R3.n", "R4.n")])
     data["blocks"][1]["flipped"] = True
     open_diagram(page, data, [(0, 100), (0, -100), (-120, 30), (580, -30)])
     original = pairs(page)
     page.keyboard.press("l")
-    assert pairs(page) == original | {frozenset(("R1.n", "R4.p")), frozenset(("R2.p", "R3.p"))}
+    assert pairs(page) == original | {frozenset(
+        ("R1.n", "R4.p")), frozenset(("R2.p", "R3.p"))}
     page.keyboard.press("l")
     expect(page.locator("#toast")).to_contain_text("組み合わせがありません")
     page.keyboard.press("Control+z")
@@ -133,7 +142,8 @@ def test_nearest_never_shorts_a_block_or_partially_applies_oversized_requests(pa
     # Even the small thermal group must be left untouched if the other
     # domain would exceed the work budget.
     names = ["Rth1", "Rth2", *(f"R{i}" for i in range(400))]
-    open_diagram(page, circuit(*names), [(i % 20 * 180, i // 20 * 140) for i in range(len(names))])
+    open_diagram(page, circuit(*names),
+                 [(i % 20 * 180, i // 20 * 140) for i in range(len(names))])
     page.keyboard.press("l")
     expect(page.locator("#toast")).to_contain_text("未接続ポートの数が多すぎる")
     assert not pairs(page)
@@ -147,7 +157,8 @@ def test_nearest_uses_the_top_run_and_bottom_return_of_a_physical_circuit(page):
     open_diagram(page, data, [(-200, 0), (0, 120), (200, 0)])
     page.keyboard.press("l")
     assert pairs(page) == {
-        frozenset(("V1.p", "R1.p")), frozenset(("R1.n", "C1.p")), frozenset(("C1.n", "V1.n"))
+        frozenset(("V1.p", "R1.p")), frozenset(
+            ("R1.n", "C1.p")), frozenset(("C1.n", "V1.n"))
     }
 
 
@@ -164,7 +175,8 @@ def test_nearest_weighs_horizontal_and_vertical_distances_equally(page, offset, 
 def test_nearest_rejects_conflicting_bindings_across_a_subsystem_without_partial_edits(page):
     ports = [dict(id=name, name=name, type="Port", x=0, y=y, rotation=0, parameters={})
              for name, y in [("A", 100), ("B", -100)]]
-    link = {"id": "inner", "from": {"block": "A", "pin": "p"}, "to": {"block": "B", "pin": "p"}}
+    link = {"id": "inner", "from": {"block": "A", "pin": "p"},
+            "to": {"block": "B", "pin": "p"}}
     data = circuit("R1", "Rth1")
     data["blocks"].append(dict(id="sub", name="Subsystem1", type="Subsystem", rotation=0,
                                parameters={}, diagram=dict(version=1, blocks=ports, connections=[link])))
@@ -172,5 +184,6 @@ def test_nearest_rejects_conflicting_bindings_across_a_subsystem_without_partial
     page.keyboard.press("l")
     expect(page.locator("#toast")).to_contain_text("直接接続できません")
     assert not pairs(page)
-    expect(page.locator('#drawing .subsystem [data-pin][data-domain=""]')).to_have_count(2)
+    expect(page.locator(
+        '#drawing .subsystem [data-pin][data-domain=""]')).to_have_count(2)
     expect(page.locator("#toolbar [data-action=undo]")).to_be_disabled()

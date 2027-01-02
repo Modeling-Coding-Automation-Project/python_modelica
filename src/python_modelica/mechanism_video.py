@@ -58,7 +58,8 @@ def _nvenc_available(executable, resolution):
         result = subprocess.run([
             executable, "-nostdin", "-xerror", "-f", "lavfi",
             "-i", f"color=size={resolution}:rate={FPS}", "-frames:v", "1",
-            "-c:v", "h264_nvenc", *_H264_OPTIONS["h264_nvenc"], "-pix_fmt", "yuv420p", "-f", "null", "-",
+            "-c:v", "h264_nvenc", *
+            _H264_OPTIONS["h264_nvenc"], "-pix_fmt", "yuv420p", "-f", "null", "-",
         ], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             timeout=5, creationflags=_NO_WINDOW)
         return result.returncode == 0
@@ -177,7 +178,8 @@ class _Video:
 
 
 def create_video_blueprint():
-    api = Blueprint("mechanism_video", __name__, url_prefix="/api/mechanism/videos")
+    api = Blueprint("mechanism_video", __name__,
+                    url_prefix="/api/mechanism/videos")
     videos: dict[str, _Video] = {}
     lock = Lock()
     slots = BoundedSemaphore(MAX_VIDEOS)
@@ -230,7 +232,8 @@ def create_video_blueprint():
         if not slots.acquire(blocking=False):
             raise _VideoError("server.videoBusy", 429)
         try:
-            video = _Video(body["width"], body["height"], body["frames"], body.get("format", "mp4"))
+            video = _Video(body["width"], body["height"],
+                           body["frames"], body.get("format", "mp4"))
         except Exception:
             slots.release()
             raise
@@ -258,7 +261,8 @@ def create_video_blueprint():
         # Hand ownership to WSGI. Close the file before removing the directory,
         # including on Windows and when the client disconnects mid-download.
         try:
-            response = send_file(video.output, mimetype=video.mimetype, conditional=False, etag=False)
+            response = send_file(
+                video.output, mimetype=video.mimetype, conditional=False, etag=False)
             response.direct_passthrough = False
             response.call_on_close(video.close)
             return response

@@ -5,22 +5,26 @@ import numpy as np
 
 DOMAIN = "thermalLiquid"
 STORAGE = {"TLChamber", "TLPipe"}
-FLANGES = {"TLMechanicalValve": "translational", "TLHydraulicMotor": "rotational"}
+FLANGES = {"TLMechanicalValve": "translational",
+           "TLHydraulicMotor": "rotational"}
 _RESISTANCE = ("R", "Pa·s/m³", 1e9, "positive")
 _SPECS = (
-    ("Sources", "TLReservoir", "TLRes", ("pressure", "Pa", 100000), ("temperature", "K", 293.15, "nonnegative")),
+    ("Sources", "TLReservoir", "TLRes", ("pressure", "Pa", 100000),
+     ("temperature", "K", 293.15, "nonnegative")),
     ("Sources", "TLFlowSource", "TLFlow", ("flowRate", "m³/s", .0001)),
     ("Sources", "TLPump", "TLPump", ("pressureRise", "Pa", 100000)),
     ("Basic", "TLResistance", "TLR", _RESISTANCE),
     ("Basic", "TLValve", "TLValve", _RESISTANCE, ("opening", "", 1, "fraction")),
-    ("Basic", "TLMechanicalValve", "TLThrottle", _RESISTANCE, ("stroke", "m", .1, "positive")),
+    ("Basic", "TLMechanicalValve", "TLThrottle",
+     _RESISTANCE, ("stroke", "m", .1, "positive")),
     ("Basic", "TLHydraulicMotor", "TLMotor", ("Dconst", "m³/rev", 2e-5, "positive"),
      ("leakage", "m³/(s·Pa)", 1e-12, "nonnegative")),
     ("Lines", "TLPipe", "TLPipe", ("D", "m", .01, "positive"), ("L", "m", 1, "positive"),
      ("viscosity", "Pa·s", .001, "positive")),
     ("Volumes", "TLChamber", "TLTank", ("V", "m³", .001, "positive")),
 )
-PORTS = {kind: ("A",) if kind == "TLReservoir" else ("A", "B") for _, kind, *_ in _SPECS}
+PORTS = {kind: ("A",) if kind == "TLReservoir" else ("A", "B")
+         for _, kind, *_ in _SPECS}
 SIGNALS = {
     kind: {**{key + pin: unit for pin in ports for key, unit in
               (("p", "Pa"), ("q", "m³/s"), ("T", "K"), ("H", "W"))},
@@ -33,7 +37,8 @@ SIGNALS = {
 
 def components(component):
     for group, kind, prefix, *parameters in _SPECS:
-        measurements = {k: unit for k, unit in SIGNALS[kind].items() if k != "T"}
+        measurements = {k: unit for k,
+                        unit in SIGNALS[kind].items() if k != "T"}
         yield component(f"ThermalLiquid.{group}", kind, prefix, *parameters,
                         pins=PORTS[kind], measurements=measurements)
 
@@ -82,7 +87,7 @@ class ThermalLiquidNetwork:
         # the caloric curve for new mixtures, once per distinct energy.
         temperatures = {self.idle_energy: 293.15}
         for i in range(0, len(fields), 7):
-            a, b, flow, stores, temperature, pa, pb = fields[i:i+7]
+            a, b, flow, stores, temperature, pa, pb = fields[i:i + 7]
             energy = None
             if stores:
                 energy = self.fluid.energy(temperature)

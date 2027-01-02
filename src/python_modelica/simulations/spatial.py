@@ -28,17 +28,17 @@ def _skew(v):
 def _product(a, b):
     w, x, y, z = a
     s, i, j, k = b
-    return np.array([w*s - x*i - y*j - z*k, w*i + x*s + y*k - z*j,
-                     w*j - x*k + y*s + z*i, w*k + x*j - y*i + z*s])
+    return np.array([w * s - x * i - y * j - z * k, w * i + x * s + y * k - z * j,
+                     w * j - x * k + y * s + z * i, w * k + x * j - y * i + z * s])
 
 
 @_kernel
 def _rotation(q):
     w, x, y, z = q
     return np.array((
-        (1 - 2*(y*y + z*z), 2*(x*y - w*z), 2*(x*z + w*y)),
-        (2*(x*y + w*z), 1 - 2*(x*x + z*z), 2*(y*z - w*x)),
-        (2*(x*z - w*y), 2*(y*z + w*x), 1 - 2*(x*x + y*y)),
+        (1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)),
+        (2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)),
+        (2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)),
     ))
 
 
@@ -129,7 +129,7 @@ class Motion:
         # Transform the velocity Jacobian and bias to the local frame of the
         # Newton-Euler equations. The accelerations are inertial derivatives.
         jac, bias, w, g = _body_frame(self.quaternion, self.linear, self.angular, self.omega,
-                                     self.acceleration, self.alpha, gravity)
+                                      self.acceleration, self.alpha, gravity)
         for inertia, force in bodies:
             load = force(w[0], w[1], w[2], g[0], g[1], g[2])
             _project_inertia(matrix, rhs, inertia, jac, bias, np.asarray(load))

@@ -11,13 +11,15 @@ from tests import ROOT
 
 
 def test_eps_assist_and_road_feedback(tmp_path):
-    diagram = json.loads((ROOT / "src/python_modelica/examples/eps.json").read_bytes())
+    diagram = json.loads(
+        (ROOT / "src/python_modelica/examples/eps.json").read_bytes())
     ProjectStore(tmp_path).create("", "eps", diagram)
     result = run(tmp_path / "eps")
     t, v = result.time, result.variables
     assert_allclose(t[[0, -1]], [0, 7.5])
     assert all(np.isfinite(values).all() for values in v.values())
-    assert {"Driver_tau0", "Torsion_tau", "Wheel_phi", "Drive_V", "Motor_i", "Rack_s", "Road_F", "Guide_F"} <= v.keys()
+    assert {"Driver_tau0", "Torsion_tau", "Wheel_phi", "Drive_V",
+            "Motor_i", "Rack_s", "Road_F", "Guide_F"} <= v.keys()
 
     # The same steering effort drives both cycles. Only the second has assist.
     manual = t < 2
@@ -46,8 +48,10 @@ def test_eps_assist_and_road_feedback(tmp_path):
 
     # The rack disturbance reaches the held wheel and dies out after release.
     kick = (t >= 6) & (t < 7)
-    assert_allclose(v["Road_F"], np.where(kick, 250 * np.sin(10 * np.pi * t), 0), atol=1e-10)
-    assert_allclose(torque[kick], -40 * v["Wheel_phi"][kick] - 1.5 * v["Wheel_w"][kick])
+    assert_allclose(v["Road_F"], np.where(
+        kick, 250 * np.sin(10 * np.pi * t), 0), atol=1e-10)
+    assert_allclose(torque[kick], -40 * v["Wheel_phi"]
+                    [kick] - 1.5 * v["Wheel_w"][kick])
     assert np.ptp(torque[kick]) > .5
     assert np.ptp(v["Torsion_tau"][kick]) > .5
     assert abs(v["Wheel_w"][-1]) < .01

@@ -66,7 +66,8 @@ LINEAR_DRIVES = {
 
 def drive_defaults():
     common = dict(reverse=0, interpolation=0, extrapolation=0)
-    efficiency = dict(common, losses=0, powerThreshold=.001, temperature=300, temperatureTable=[280, 300, 320])
+    efficiency = dict(common, losses=0, powerThreshold=.001,
+                      temperature=300, temperatureTable=[280, 300, 320])
     return {
         "Leadscrew": dict(efficiency, lead=.015, frictionModel=0, leadAngle=radians(15), halfAngle=radians(14.5),
                           friction=.08, efficiency=.75, backEfficiency=.45, muS=0,
@@ -89,5 +90,5 @@ def drive_defaults():
            for kind in ("FialaTire", "BrushTire")},
         "HelicalGear": dict(ratio=2, reverse=1, pitchRadius=.04, helixAngle=radians(30)),
         "ForceActuatedFrictionClutch": dict(surfaces=4, radius=.05, friction=.15, staticFriction=.18,
-                                           wTol=.001, initialLocked=0),
+                                            wTol=.001, initialLocked=0),
     }

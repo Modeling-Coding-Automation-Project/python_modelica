@@ -32,8 +32,10 @@ def test_python_commands_reach_live_tabs_only(app):
                         assert editor.select(name) == 2
                         for stream in (first, second):
                             event = next(stream.response)
-                            assert event.startswith(b"data: ") and event.endswith(b"\n\n")
-                            assert json.loads(event[6:]) == {"action": "select", "name": name}
+                            assert event.startswith(
+                                b"data: ") and event.endswith(b"\n\n")
+                            assert json.loads(event[6:]) == {
+                                "action": "select", "name": name}
                 assert editor.set_tool("wire") == 1
                 assert json.loads(next(first.response)[6:]) == {
                     "action": "tool", "tool": "wire"}
@@ -48,8 +50,10 @@ def test_python_commands_reach_live_tabs_only(app):
 
 @pytest.mark.parametrize("command", [
     [], {"action": "save"}, {"action": "fit", "code": "x"},
-    {"action": "select", "name": "invalid\nname"}, {"action": "tool", "tool": "delete"},
-    {"action": "select", "name": "Load..R1"}, {"action": "select", "name": "Load.1R"},
+    {"action": "select", "name": "invalid\nname"}, {
+        "action": "tool", "tool": "delete"},
+    {"action": "select", "name": "Load..R1"}, {
+        "action": "select", "name": "Load.1R"},
     {"action": "select", "name": ".R1"}, {"action": "select", "name": "Load."},
 ])
 def test_disallowed_commands(app, command):

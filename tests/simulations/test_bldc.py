@@ -50,8 +50,10 @@ def test_open_winding_trapezoids_over_one_mechanical_turn(tmp_path, pairs, direc
 def drive(voltages, *blocks, wires):
     connections = [("PhaseSplitter1.abc", "BLDC1.abc"), *wires]
     for n, phase in enumerate("abc", 1):
-        connections.extend([(f"V{n}.p", f"PhaseSplitter1.{phase}"), (f"V{n}.n", "GND1.p")])
-    data = circuit("BLDC1", "V1", "V2", "V3", "GND1", "PhaseSplitter1", *blocks, wires=connections)
+        connections.extend(
+            [(f"V{n}.p", f"PhaseSplitter1.{phase}"), (f"V{n}.n", "GND1.p")])
+    data = circuit("BLDC1", "V1", "V2", "V3", "GND1",
+                   "PhaseSplitter1", *blocks, wires=connections)
     for source, voltage in zip(data["blocks"][1:4], voltages, strict=True):
         source["parameters"]["V"] = voltage
     return data
@@ -66,9 +68,11 @@ def test_locked_rotor_current_and_starting_torque(tmp_path, connection):
         wires.append(("BLDC1.n", "GND1.p"))
     elif connection == "delta":
         blocks.append("PhasePermute1")
-        wires.extend([("BLDC1.abc", "PhasePermute1.abc"), ("PhasePermute1.out", "BLDC1.abc2")])
+        wires.extend([("BLDC1.abc", "PhasePermute1.abc"),
+                     ("PhasePermute1.out", "BLDC1.abc2")])
     data = drive([1, 2, 0], *blocks, wires=wires)
-    result = solve(load_model(tmp_path, data), SimulationSettings(time_step=1e-5, end_time=0.01))
+    result = solve(load_model(tmp_path, data),
+                   SimulationSettings(time_step=1e-5, end_time=0.01))
     y = result.variables
     voltage = np.array([1., 2., 0.])
     if connection == "floating":
@@ -77,7 +81,8 @@ def test_locked_rotor_current_and_starting_torque(tmp_path, connection):
         voltage -= np.roll(voltage, -1)
     # Each winding is a 0.5 Ω, 1 mH RL circuit when the rotor is locked.
     currents = voltage[:, None] / 0.5 * (1 - np.exp(-result.time / 0.002))
-    lines = currents - np.roll(currents, 1, axis=0) if connection == "delta" else currents
+    lines = currents - \
+        np.roll(currents, 1, axis=0) if connection == "delta" else currents
     for j, phase in enumerate("abc"):
         assert_allclose(y["BLDC1_v" + phase], voltage[j], atol=1e-12)
         assert_allclose(y["BLDC1_i" + phase], currents[j], atol=1e-12)
@@ -89,7 +94,8 @@ def test_locked_rotor_current_and_starting_torque(tmp_path, connection):
 
 @pytest.mark.parametrize("grounded", [False, True])
 def test_loaded_shaft_neutral_and_energy_balance(tmp_path, grounded):
-    wires = [("BLDC1.R", "RDamp1.p"), ("RDamp1.n", "RRef1.p"), ("BLDC1.C", "RRef1.p")]
+    wires = [("BLDC1.R", "RDamp1.p"), ("RDamp1.n",
+                                       "RRef1.p"), ("BLDC1.C", "RRef1.p")]
     if grounded:
         wires.append(("BLDC1.n", "GND1.p"))
     data = drive([0, 2, -2], "RDamp1", "RRef1", wires=wires)
@@ -103,7 +109,8 @@ def test_loaded_shaft_neutral_and_energy_balance(tmp_path, grounded):
     w = y["BLDC1_w"]
     assert w.max() > 20
     assert_allclose(y["BLDC1_tau"], -0.002 * w)
-    assert_allclose(y["BLDC1_Te"] * w, np.sum(emfs * currents, axis=0), atol=1e-11)
+    assert_allclose(y["BLDC1_Te"] * w, np.sum(emfs *
+                    currents, axis=0), atol=1e-11)
     # The trapezoids contain a zero-sequence component. An isolated
     # neutral shifts in voltage, while a grounded one conducts current.
     assert_allclose(y["BLDC1_i0"], currents.mean(axis=0), atol=1e-12)
@@ -119,4 +126,5 @@ def test_loaded_shaft_neutral_and_energy_balance(tmp_path, grounded):
     source = -sum(y[f"V{n}_v"] * y[f"V{n}_i"] for n in range(1, 4))
     power = source - 0.5 * i2 - (0.0002 + 0.002) * w**2
     energy = 0.5 * (0.001 * i2 + 0.0002 * w**2)
-    assert_allclose(np.trapezoid(power, result.time), energy[-1] - energy[0], atol=5e-7)
+    assert_allclose(np.trapezoid(power, result.time),
+                    energy[-1] - energy[0], atol=5e-7)

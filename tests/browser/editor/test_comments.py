@@ -17,7 +17,8 @@ def test_comment_excludes_one_parallel_branch_and_restores_it_after_reopen(page,
     diagram["settings"]["end_time"] = .01
     for block, x in zip(diagram["blocks"], [-220, -220, 0, 220], strict=True):
         ground = block["type"] == "Ground"
-        block.update(x=x, y=-200 if ground else 0, rotation=0 if ground else 270)
+        block.update(x=x, y=-200 if ground else 0,
+                     rotation=0 if ground else 270)
     page.set_input_files("#import-input", {
         "name": "parallel.json", "mimeType": "application/json", "buffer": json.dumps(diagram).encode(),
     })
@@ -28,7 +29,8 @@ def test_comment_excludes_one_parallel_branch_and_restores_it_after_reopen(page,
     expect(page.locator("#drawing .wire.commented")).to_have_count(2)
     expect(page.locator("#inspector .comment-note")).to_contain_text("コメント化")
     page.click("#drawing [data-id=R1] .block-name")
-    expect(page.locator("#inspector .target-link", has_text="R2.")).to_have_count(0)
+    expect(page.locator("#inspector .target-link",
+           has_text="R2.")).to_have_count(0)
     page.click("#run")
     page.fill("#dirname", "commented-branch")
     page.click("#submit")
@@ -91,7 +93,8 @@ def test_comment_selection_is_one_edit_and_ignores_fields_and_auto_repeat(page):
 def test_comments_on_subsystems_and_ports_affect_both_levels(page, place):
     fixed = place("Fixed", 150, 250)
     body = place("Body", 470, 250)
-    fixed.locator("[data-pin=frame_b]").drag_to(body.locator("[data-pin=frame_a]"))
+    fixed.locator(
+        "[data-pin=frame_b]").drag_to(body.locator("[data-pin=frame_a]"))
     force = place("WorldForce", 470, 420)
     force.locator(".block-name").click()
     body.locator(".block-name").click(modifiers=["Shift"])
@@ -115,7 +118,8 @@ def test_comments_on_subsystems_and_ports_affect_both_levels(page, place):
     page.locator("#drawing .port .block-name", has_text=port).click()
     page.keyboard.press("Control+Shift+x")
     switch_language(page, "en")
-    expect(page.locator("#inspector .comment-note")).to_contain_text("commented out")
+    expect(page.locator("#inspector .comment-note")
+           ).to_contain_text("commented out")
     page.keyboard.press("Escape")
     expect(page.locator("#drawing .wire.commented")).to_have_count(1)
     fixed.locator(".block-name").click()

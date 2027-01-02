@@ -35,10 +35,12 @@ def _edges(diagram, grounded):
             # Each external pin aliases the conductors of its inner Port.
             for port in active_blocks(block["diagram"]):
                 if port["type"] == "Port":
-                    terminals[key, port["id"]] = _conductors(port["id"], "p", port.get("domain"))
+                    terminals[key, port["id"]] = _conductors(
+                        port["id"], "p", port.get("domain"))
             yield from _edges(block["diagram"], grounded)
             continue
-        domains = {"p": block.get("domain")} if kind == "Port" else COMPONENTS[kind]["pinDomains"]
+        domains = {"p": block.get(
+            "domain")} if kind == "Port" else COMPONENTS[kind]["pinDomains"]
         for pin, domain in domains.items():
             terminals[key, pin] = _conductors(key, pin, domain)
         if kind in sensors.SPECS:
@@ -52,11 +54,13 @@ def _edges(diagram, grounded):
         elif kind == "PhasePermute":
             # 231 connects output a,b,c to input b,c,a, in either flow direction.
             order = str(int(block["parameters"]["order"]))
-            terminals[key, "out"] = tuple(terminals[key, "abc"][int(i) - 1] for i in order)
+            terminals[key, "out"] = tuple(
+                terminals[key, "abc"][int(i) - 1] for i in order)
         elif kind == "GroundedNeutral":
             grounded.update(terminals[key, "abc"])
     for wire in diagram["connections"]:
-        a, b = ((wire[key]["block"], wire[key]["pin"]) for key in ("from", "to"))
+        a, b = ((wire[key]["block"], wire[key]["pin"])
+                for key in ("from", "to"))
         if a in terminals and b in terminals:
             yield from zip(terminals[a], terminals[b], strict=True)
 
@@ -80,7 +84,8 @@ def _topology(blocks, diagram):
         neighbors[b].append(a)
     labels = {}
     index = 0
-    pins = (conductor for block in blocks for conductor, _, _ in _physical_pins(block))
+    pins = (conductor for block in blocks for conductor,
+            _, _ in _physical_pins(block))
     for start in pins:
         if start in labels:
             continue
@@ -99,7 +104,8 @@ def _probe(block, labels, neighbors, grounded, pins, nodes):
     name, kind = block["name"], block["type"]
     spec = COMPONENTS[kind]
     domain = spec["pinDomains"]["p"]
-    ports = (_conductors(block["id"], key, domain) for key in ("p", "n", "ref"))
+    ports = (_conductors(block["id"], key, domain)
+             for key in ("p", "n", "ref"))
     branches = [sensors.branch(neighbors, grounded, labels, pins, *wire)
                 for wire in zip(*ports, strict=True)]
     result = dict(name=name, type=kind, domain=domain, modelica_class=spec["modelicaClass"],
@@ -113,7 +119,8 @@ def _probe(block, labels, neighbors, grounded, pins, nodes):
              for b in branches):
         result["error"] = repr(tr("server.sensorUnconnected", name=name))
     if kind == "MultiBodySensor":
-        result["descriptor"] = {k: result[k] for k in ("name", "type", "node", "ref", "downstream")}
+        result["descriptor"] = {k: result[k] for k in (
+            "name", "type", "node", "ref", "downstream")}
     return result
 
 
@@ -159,20 +166,24 @@ def _structures(diagram, parts, project_name):
             if kind == "Port" or kind in THREE_PHASE_ROUTING:
                 continue
             name = prefix + block["name"]
-            item = {"name": name, "type": kind} if kind == "Subsystem" else by_name[name]
+            item = {"name": name,
+                    "type": kind} if kind == "Subsystem" else by_name[name]
             # Full dotted names identify blocks. Only Python class names need
             # flattening and disambiguation (e.g. A_B.C versus A.B_C).
             stem = name.replace(".", "_")
             cls = _class_name(stem)
-            item["class_name"] = cls if cls == name else _available_name(cls, used)
-            item["parameter_class"] = _available_name(stem + "_parameters", used)
+            item["class_name"] = cls if cls == name else _available_name(
+                cls, used)
+            item["parameter_class"] = _available_name(
+                stem + "_parameters", used)
             item["path"] = paths[name]
             item["field_name"] = paths[name].rsplit(".", 1)[-1]
             children.append(item)
             if kind == "Subsystem":
                 visit(block["diagram"], item, name + ".")
         group["children"] = children
-        groups.append(group)  # Emit children before their parents' default factories.
+        # Emit children before their parents' default factories.
+        groups.append(group)
 
     visit(diagram, root, "")
     return groups
@@ -186,7 +197,8 @@ def physical_parts(diagram, *, meshes=None):
 
 def _physical_parts(diagram, meshes, probes=None):
     components = list(physical_blocks(diagram))
-    blocks = [b for b in components if b["type"] not in THREE_PHASE_ROUTING and b["type"] not in sensors.SPECS]
+    blocks = [b for b in components if b["type"]
+              not in THREE_PHASE_ROUTING and b["type"] not in sensors.SPECS]
     node, neighbors, earth = _topology(blocks, diagram)
     grounded = sorted({node[pin] for pin in earth if pin in node})
     nodes = {}
@@ -201,7 +213,8 @@ def _physical_parts(diagram, meshes, probes=None):
         params = block_parameters(block)
         initial = spec["initial"].copy()
         if block["type"] in two_phase.STORAGE:
-            fluid = get_fluid(diagram["settings"].get("two_phase_fluid", "Water"))
+            fluid = get_fluid(diagram["settings"].get(
+                "two_phase_fluid", "Water"))
             if block["type"] == "TPChamber":
                 initial["h"] = fluid.h
             else:
@@ -227,13 +240,17 @@ def _physical_parts(diagram, meshes, probes=None):
             parts[-1].update(mesh=name, mesh_points=mesh.points)
             for axis, length in zip("XYZ", mesh.size):
                 params["length" + axis] = length
-    road_nodes = {part["pins"]["frame_a"] for part in parts if part["type"] in tire.SPATIAL}
-    contact_nodes = {n for part in parts if part["type"] == "ContactForce" for n in part["pins"].values()}
+    road_nodes = {part["pins"]["frame_a"]
+                  for part in parts if part["type"] in tire.SPATIAL}
+    contact_nodes = {
+        n for part in parts if part["type"] == "ContactForce" for n in part["pins"].values()}
     if models and (road_nodes or contact_nodes):
         from ..simulations.contact import contact_shapes
         shapes = contact_shapes(parts)
-        roads = {s.body for node in road_nodes for s in shapes.get(node, ()) if s.kind == "import"}
-        contacts = {s.body for node in contact_nodes for s in shapes.get(node, ()) if s.kind == "import"}
+        roads = {s.body for node in road_nodes for s in shapes.get(
+            node, ()) if s.kind == "import"}
+        contacts = {s.body for node in contact_nodes for s in shapes.get(
+            node, ()) if s.kind == "import"}
         surfaces = {}
         for part in parts:
             if part["name"] in roads:
@@ -241,12 +258,15 @@ def _physical_parts(diagram, meshes, probes=None):
             if part["name"] in contacts and (mode := part["parameters"].get("contactShape")):
                 key = part["mesh"], mode
                 if key not in surfaces:
-                    surfaces[key] = models[part["mesh"]].contact_surface(road=mode == 1)
+                    surfaces[key] = models[part["mesh"]
+                                           ].contact_surface(road=mode == 1)
                 if surfaces[key] is None:
-                    raise ValueError(tr("server.noContactSurface", name=part["name"]))
+                    raise ValueError(
+                        tr("server.noContactSurface", name=part["name"]))
                 part["contact_surface"] = surfaces[key]
     # A dangling Port or unused splitter does not terminate a circuit.
-    terminals = Counter(index for part in parts for index in part["pins"].values())
+    terminals = Counter(
+        index for part in parts for index in part["pins"].values())
     terminals.update(grounded)
     for part in parts:
         pins = part["pins"]
@@ -265,7 +285,8 @@ def _physical_parts(diagram, meshes, probes=None):
                 if terminals[p] == 1 or terminals[n] == 1:
                     part["open_phases"].append(phase)
                 if terminals[p] == terminals[n] == 1:
-                    grounded.append(n)  # Local voltage datum for an isolated winding.
+                    # Local voltage datum for an isolated winding.
+                    grounded.append(n)
         elif part["type"] in AC_MOTOR_MEASUREMENTS:
             # An exposed second end replaces the internal star connection.
             ends = ("a2", "b2", "c2")
@@ -273,7 +294,8 @@ def _physical_parts(diagram, meshes, probes=None):
             if exposed and terminals[pins["n"]] > 1:
                 raise ValueError(tr("server.motorNeutral", name=part["name"]))
             part["floating_neutral"] = not exposed and terminals[pins["n"]] == 1
-            part["open_circuit"] = not exposed and all(terminals[pins[p]] == 1 for p in "abc")
+            part["open_circuit"] = not exposed and all(
+                terminals[pins[p]] == 1 for p in "abc")
             for pin in (("n",) if exposed else ends):
                 del nodes[pins.pop(pin)]
         elif part["type"] == "Comparator":
@@ -281,7 +303,8 @@ def _physical_parts(diagram, meshes, probes=None):
             if terminals[pins["ref"]] == 1:
                 del nodes[pins.pop("ref")]
     if probes is not None and any(b["type"] in sensors.SPECS for b in components):
-        pins = {wire: (b["name"], pin) for b in blocks for wire, pin, _ in _physical_pins(b)}
+        pins = {wire: (b["name"], pin)
+                for b in blocks for wire, pin, _ in _physical_pins(b)}
         probes.extend(_probe(b, node, neighbors, earth, pins, nodes)
                       for b in components if b["type"] in sensors.SPECS)
     return parts, nodes, grounded
@@ -328,11 +351,13 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
     converters = [p for p in parts if p["type"] == "TorqueConverter"]
     for i, part in enumerate(converters):
         part["converter_index"] = i
-        part["parameter_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in torque_converter.VECTORS}
+        part["parameter_vectors"] = {key: tuple(
+            part["parameters"].pop(key)) for key in torque_converter.VECTORS}
     curves = [p for p in parts if p["type"] in nonlinear_mechanics.MODELS]
     for i, part in enumerate(curves):
         part["curve_index"] = i
-        part["parameter_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in nonlinear_mechanics.VECTORS}
+        part["parameter_vectors"] = {key: tuple(
+            part["parameters"].pop(key)) for key in nonlinear_mechanics.VECTORS}
     trains = [p for p in parts if p["type"] in DRIVELINE_PINS]
     # Engines and gears share shaft equations but use independent lookup tables.
     engines = [p for p in trains if p["type"] == "GenericEngine"]
@@ -349,17 +374,20 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
         part["drive_index"] = index
         part["linear_pin"] = linear_drives.LINEAR_PIN.get(part["type"])
         vectors = linear_drives.VECTORS if part["linear_pin"] else gears.VECTORS
-        part["parameter_vectors"] = {key: tuple(params.pop(key)) for key in vectors if key in params}
+        part["parameter_vectors"] = {key: tuple(
+            params.pop(key)) for key in vectors if key in params}
         part["driveline"] = COMPONENTS[part["type"]]["measurements"]
         if part["type"] in tire.ROTATIONAL and params.get("relaxationX"):
             part["driveline"] = part["driveline"] | {"treadSlip": ""}
-    fluids = {fluid.DOMAIN: fluid for fluid in (gas, thermal_liquid, two_phase)}
+    fluids = {fluid.DOMAIN: fluid for fluid in (
+        gas, thermal_liquid, two_phase)}
     for part in parts:
         part["model"] = electrical_model(part["type"])
         if part["type"] in ("FrictionClutch", "TorqueConverter", "VariableRatioTransmission"):
             part["driveline"] = COMPONENTS[part["type"]]["measurements"]
         if part["type"] in magnetics.MODELS:
-            part["parameter_vectors"] = {key: tuple(part["parameters"].pop(key)) for key in magnetics.VECTORS}
+            part["parameter_vectors"] = {key: tuple(
+                part["parameters"].pop(key)) for key in magnetics.VECTORS}
         if part["type"] == "FlexibleBeam":
             part["parameter_vectors"] = {key: tuple(map(tuple, part["parameters"].pop(key)))
                                          for key in ("initialRotations", "initialStrains")}
@@ -378,25 +406,32 @@ def render_physical_module(diagram: dict, project_name: str = "project", *, mesh
     # The heat-port temperature of a two-phase storage is a nonlinear
     # function of its energy. Directly tying two storage temperatures
     # together would require differentiating this algebraic constraint.
-    heat_stores = Counter(p["pins"]["heatPort"] for p in parts if "heat_connected" in p)
-    heat_stores.update(p["pins"]["p"] for p in parts if p["type"] == "ThermalMass")
+    heat_stores = Counter(p["pins"]["heatPort"]
+                          for p in parts if "heat_connected" in p)
+    heat_stores.update(p["pins"]["p"]
+                       for p in parts if p["type"] == "ThermalMass")
     heat_conflict = next((p for p in parts if p["type"] in two_phase.STORAGE
                           and heat_stores[p["pins"]["heatPort"]] > 1), None)
     if heat_stores:
         fixed = _fixed_temperatures(parts)
         for part in parts:
             if "heat_connected" in part and part["pins"]["heatPort"] in fixed:
-                part["heat_clamp"] = repr(tr("server.delayedHeatClamp", name=part["name"]))
+                part["heat_clamp"] = repr(
+                    tr("server.delayedHeatClamp", name=part["name"]))
     return render_module("diagram_to_sympy_physical.py", parts=parts, nodes=nodes, groups=groups, sensors=probes,
-                         battery_tables=tables, battery_keys=tuple(battery.TABLES),
-                         heat_conflict=heat_conflict and repr(tr("server.waterThermalLink", name=heat_conflict["name"])),
+                         battery_tables=tables, battery_keys=tuple(
+                             battery.TABLES),
+                         heat_conflict=heat_conflict and repr(
+                             tr("server.waterThermalLink", name=heat_conflict["name"])),
                          mechanical=mechanical, motions=motions, tire_types=tire.ROTATIONAL, gears=trains, engines=engines, grounded_phases=grounded,
                          power_measurements=power.MEASUREMENTS, steady=steady,
-                         isothermal_liquid=diagram["settings"].get("isothermal_liquid", {"fluid": "Water"}),
+                         isothermal_liquid=diagram["settings"].get(
+                             "isothermal_liquid", {"fluid": "Water"}),
                          gear_error=repr(tr("server.gearConstraint")),
                          gas_node_error=repr(tr("server.gasNode")),
                          gas_conflict=repr(tr("server.gasConflict")),
                          gas_intake_loop=repr(tr("server.gasIntakeLoop")),
-                         pressure_conflict=repr(tr("server.liquidPressureConflict")),
+                         pressure_conflict=repr(
+                             tr("server.liquidPressureConflict")),
                          singular_grid=repr(tr("server.singularGrid")), invalid_grid=repr(tr("server.steadyGrid")),
                          motor_measurements=AC_MOTOR_MEASUREMENTS, igbt_curve=tuple(zip(VCE, IC)))

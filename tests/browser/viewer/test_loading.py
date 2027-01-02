@@ -38,7 +38,8 @@ def test_fetches_only_selected_binary_series_and_reuses_time(page):
         assert query["path"] == [PROJECT]
         assert query["revision"] == [metadata["revision"]]
         values = unpack("<3d", request.response().body())
-        expected = [0, 0.001, 0.002] if query["key"] == ["time"] else [0.12] * 3
+        expected = [0, 0.001, 0.002] if query["key"] == [
+            "time"] else [0.12] * 3
         assert values == pytest.approx(expected)
 
     signal(page, "R1_v").check()
@@ -53,7 +54,8 @@ def test_fetches_only_selected_binary_series_and_reuses_time(page):
     expect(page.locator("#list input:checked")).to_have_count(2)
     expect(page.locator("#x-axis")).to_have_value("V1_v")
     expect(page.locator(PLOTS)).to_have_count(2)
-    assert sorted(query["key"][0] for query, _ in requests) == ["R1_i", "R1_v", "V1_v", "time"]
+    assert sorted(query["key"][0] for query, _ in requests) == [
+        "R1_i", "R1_v", "V1_v", "time"]
 
 
 @pytest.mark.parametrize("failure", ["truncated", "network"])

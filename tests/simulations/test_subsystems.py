@@ -27,7 +27,8 @@ def branch(name, diagram, prefix):
 
 
 def test_nested_spherical_and_body_quaternion_reads_keep_scalar_result_channels(tmp_path):
-    child = circuit("Spherical1", "Body1", wires=[("Spherical1.frame_b", "Body1.frame_a")])
+    child = circuit("Spherical1", "Body1", wires=[
+                    ("Spherical1.frame_b", "Body1.frame_a")])
     joint, body = child["blocks"]
     joint["initial"] = dict(qw=3, qy=4, wz=1)
     joint["controller"] = {"read": ["q", "wz"]}
@@ -49,7 +50,8 @@ def test_nested_spherical_and_body_quaternion_reads_keep_scalar_result_channels(
     model = load_model(tmp_path, data)
     expected = solve(model, SimulationSettings(**data["settings"]))
     runner.run(tmp_path / "project")
-    simulator = runpy.run_path(str(tmp_path / "project/sympy_physical_simulator.py"))["SympyPhysicalSimulator"]()
+    simulator = runpy.run_path(
+        str(tmp_path / "project/sympy_physical_simulator.py"))["SympyPhysicalSimulator"]()
     stage = simulator.components.Stage
     initial = stage.Body1.q
     assert initial is getattr(simulator, "Stage.Body1_q")
@@ -60,12 +62,14 @@ def test_nested_spherical_and_body_quaternion_reads_keep_scalar_result_channels(
         for name in ("Stage.Spherical1_q", "Stage.Body1_q"):
             assert name not in result
             for axis in "wxyz":
-                assert_allclose(result[name + axis], expected.variables[name + axis], atol=1e-12)
+                assert_allclose(
+                    result[name + axis], expected.variables[name + axis], atol=1e-12)
 
 
 def test_nested_pmsm_controller_reads_winding_signals_and_sets_drag(tmp_path):
     motor = circuit("PMSM1")
-    motor["blocks"][0].update(initial={"w": 10}, controller={"read": ["vq", "ia", "Te"], "write": ["B"]})
+    motor["blocks"][0].update(initial={"w": 10}, controller={
+                              "read": ["vq", "ia", "Te"], "write": ["B"]})
     data = circuit()
     data["blocks"].append(branch("Drive", motor, "drive"))
     data["settings"].update(time_step=0.001, end_time=0.002)
@@ -93,12 +97,15 @@ def test_scoped_state_and_live_parameter_access_in_both_solvers(tmp_path):
     result = runner.run(tmp_path / "project")
     assert result.variables.keys() == expected.variables.keys()
     for key, values in result.variables.items():
-        assert_allclose(values, expected.variables[key], atol=1e-12, err_msg=key)
+        assert_allclose(
+            values, expected.variables[key], atol=1e-12, err_msg=key)
     for prefix, voltage, resistance in [("", 0, 100), ("A.", 1, 200), ("numpy.", 2, 300)]:
         assert result.variables[prefix + "C1_v"][0] == voltage
-        assert_allclose(result.variables[prefix + "R1_i"][0], (12 - voltage) / resistance)
+        assert_allclose(
+            result.variables[prefix + "R1_i"][0], (12 - voltage) / resistance)
 
-    simulator = runpy.run_path(str(tmp_path / "project/sympy_physical_simulator.py"))["SympyPhysicalSimulator"]
+    simulator = runpy.run_path(
+        str(tmp_path / "project/sympy_physical_simulator.py"))["SympyPhysicalSimulator"]
     sim = simulator()
     sim.components.A.R1.R = 550
     assert getattr(sim, "A.R1_R") == 550
@@ -106,7 +113,8 @@ def test_scoped_state_and_live_parameter_access_in_both_solvers(tmp_path):
     assert sim.step()
     assert_allclose(sim.components.A.C1.v, 1.2)
     assert_allclose(sim.C1_v, result.variables["C1_v"][1])
-    assert_allclose(sim.components.numpy.C1.v, result.variables["numpy.C1_v"][1])
+    assert_allclose(sim.components.numpy.C1.v,
+                    result.variables["numpy.C1_v"][1])
     assert simulator().components.A.R1.R == 200
 
 
@@ -135,8 +143,10 @@ def test_controller_separates_identical_nested_signal_names_and_survives_save(tm
     assert_allclose(result.variables["Left.Cell.R1_R"], [120, 140, 160])
     assert_allclose(result.variables["Right.Cell.R1_R"], [110, 120, 130])
     assert "R1_R" not in result.variables
-    assert_allclose(result.variables["Left.Cell.R1_i"], 10 / np.array([120, 140, 160]))
-    assert_allclose(result.variables["Right.Cell.R1_i"], 20 / np.array([110, 120, 130]))
+    assert_allclose(
+        result.variables["Left.Cell.R1_i"], 10 / np.array([120, 140, 160]))
+    assert_allclose(
+        result.variables["Right.Cell.R1_i"], 20 / np.array([110, 120, 130]))
 
     # Changing only the controller body regenerates the assignments once.
     data["controller_code"] = "components.Left.Cell.R1.R = 25"
@@ -167,7 +177,8 @@ def test_nested_controller_names_do_not_alias_private_root_arguments(tmp_path):
         data["blocks"].append(branch(name, child, prefix))
     child = series("R1")
     child["blocks"][0]["parameters"]["V"] = 9
-    child["blocks"][-1].update(name="_Controller__signal", controller={"read": ["v"]})
+    child["blocks"][-1].update(name="_Controller__signal",
+                               controller={"read": ["v"]})
     data["blocks"].append(branch("Load", child, "c"))
     data["controller_code"] = (
         "components._Block___unit.R1.R = __signal_v\n"

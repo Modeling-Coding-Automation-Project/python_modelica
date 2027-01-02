@@ -30,7 +30,8 @@ def model(library="Cell"):
         ("V1.p", "Left.LeftHigh"), ("Left.LeftLow", "Right.RightHigh"),
         ("Right.RightLow", "V1.n"), ("V1.n", "GND1.p"),
     ])
-    data["blocks"].extend([load_block("Left", library), load_block("Right", library)])
+    data["blocks"].extend([load_block("Left", library),
+                          load_block("Right", library)])
     return data
 
 
@@ -59,7 +60,8 @@ def test_shared_library_preserves_each_instances_connections_and_detaches(tmp_pa
     left["diagram"]["blocks"][0]["parameters"]["R"] = 55
     saved = store.save("model", data, loaded["revision"])
     assert store.load("model")["revision"] == saved["revision"]
-    assert json.loads(library.read_bytes())["blocks"][0]["parameters"]["R"] == 55
+    assert json.loads(library.read_bytes())[
+        "blocks"][0]["parameters"]["R"] == 55
     inline = json.loads(root.read_bytes())["blocks"][-1]
     assert "library" not in inline and inline["diagram"]["blocks"][0]["parameters"]["R"] == 100
 
@@ -72,9 +74,11 @@ def test_relative_paths_share_one_definition_across_instance_renames(tmp_path, p
     created = store.create("", "model", data)
     folder = tmp_path / "model"
     definition = folder / path / "diagram.json"
-    assert set(folder.rglob("diagram.json")) == {folder / "diagram.json", definition}
+    assert set(folder.rglob("diagram.json")) == {
+        folder / "diagram.json", definition}
     assert store.library_names("model") == [path]
-    assert store.load_library("model", "./" + path) == json.loads(definition.read_bytes())
+    assert store.load_library(
+        "model", "./" + path) == json.loads(definition.read_bytes())
 
     loaded = store.load("model")
     assert loaded["revision"] == created["revision"]
@@ -84,9 +88,11 @@ def test_relative_paths_share_one_definition_across_instance_renames(tmp_path, p
         block["diagram"]["blocks"][0]["parameters"]["R"] = 75
     saved = store.save("model", loaded["diagram"], loaded["revision"])
     refs = json.loads((folder / "diagram.json").read_bytes())["blocks"][-2:]
-    assert [(b["name"], b["library"]) for b in refs] == [("Renamed", "./" + path), ("Right", path)]
+    assert [(b["name"], b["library"]) for b in refs] == [
+        ("Renamed", "./" + path), ("Right", path)]
     assert all("diagram" not in b for b in refs)
-    assert json.loads(definition.read_bytes())["blocks"][0]["parameters"]["R"] == 75
+    assert json.loads(definition.read_bytes())[
+        "blocks"][0]["parameters"]["R"] == 75
     assert store.load("model")["revision"] == saved["revision"]
 
 
@@ -111,11 +117,13 @@ def test_nested_library_save_as_and_camera_update(tmp_path):
     data["blocks"].append(dict(id="rack", name="Rack", type="Subsystem", parameters={},
                                x=0, y=0, rotation=0, library="./Units/Rack", diagram=child))
     original = store.create("", "original", data)
-    store.create("", "copy", store.load("original")["diagram"], source_path="original")
+    store.create("", "copy", store.load("original")[
+                 "diagram"], source_path="original")
     root = tmp_path / "copy"
     assert (root / "Parts/Cell/diagram.json").is_file()
     assert not (root / "Units/Rack/Parts").exists()
-    inner = json.loads((root / "Units/Rack/diagram.json").read_bytes())["blocks"][-1]
+    inner = json.loads(
+        (root / "Units/Rack/diagram.json").read_bytes())["blocks"][-1]
     assert inner["library"] == "./Parts/Cell" and "diagram" not in inner
     saved = store.load("copy")
     camera = dict(target=[0, 0, 0], distance=5, yaw=1, pitch=0)
@@ -183,7 +191,8 @@ def test_detached_definitions_remain_available_but_are_not_projects(tmp_path):
     assert store.library_names("model") == ["Cell"]
     assert store.load_library("model", "Cell") == data["blocks"][-2]["diagram"]
     assert not store.folders("model/Cell")["project"]
-    assert {path for path, _ in store.diagram_folders()} == {"model", "model/Child"}
+    assert {path for path, _ in store.diagram_folders()} == {
+        "model", "model/Child"}
     with pytest.raises(ValueError):
         store.load_library("model", "Child")
 
@@ -214,9 +223,11 @@ def test_broken_library_is_not_silently_replaced(tmp_path, problem):
     elif problem == "malformed":
         library.write_text("{")
     elif problem == "cycle":
-        reference = json.loads((tmp_path / "model/diagram.json").read_bytes())["blocks"][-1]
+        reference = json.loads(
+            (tmp_path / "model/diagram.json").read_bytes())["blocks"][-1]
         reference["library"] = "Parts/Cell"
-        library.write_text(json.dumps(dict(version=1, blocks=[reference], connections=[])))
+        library.write_text(json.dumps(
+            dict(version=1, blocks=[reference], connections=[])))
     else:
         target = {"linked_file": library, "linked_folder": library.parent,
                   "linked_parent": library.parent.parent}[problem]
@@ -242,7 +253,8 @@ def test_failed_parent_save_rolls_back_library_changes(tmp_path, monkeypatch):
     store = ProjectStore(tmp_path)
     saved = store.create("", "model", model("./Parts/Cell"))
     folder = tmp_path / "model"
-    previous = {file: file.read_bytes() for file in folder.rglob("*") if file.is_file()}
+    previous = {file: file.read_bytes()
+                for file in folder.rglob("*") if file.is_file()}
     data = store.load("model")["diagram"]
     for block in data["blocks"][-2:]:
         block["diagram"]["blocks"][0]["parameters"]["R"] = 50
@@ -257,7 +269,8 @@ def test_failed_parent_save_rolls_back_library_changes(tmp_path, monkeypatch):
     monkeypatch.setattr(projects.os, "replace", fail_parent)
     with pytest.raises(OSError, match="disk failure"):
         store.save("model", data, saved["revision"])
-    assert {file: file.read_bytes() for file in folder.rglob("*") if file.is_file()} == previous
+    assert {file: file.read_bytes() for file in folder.rglob("*")
+            if file.is_file()} == previous
     assert not (folder / "New").exists()
 
 
@@ -267,7 +280,8 @@ def test_waveform_save_respects_expanded_diagram_size(tmp_path, monkeypatch):
     original = store.load("model")
     size = len(projects.diagram_bytes(original["diagram"]))
     monkeypatch.setattr(projects, "MAX_DIAGRAM_BYTES", size + 10)
-    settings = dict(active=1, phasors=False, sheets=[dict(index=1, x="time", layout="stack", selected=[])])
+    settings = dict(active=1, phasors=False, sheets=[
+                    dict(index=1, x="time", layout="stack", selected=[])])
     with pytest.raises(ValueError):
         store.save_views("model", waveforms=settings)
     assert store.load("model") == original

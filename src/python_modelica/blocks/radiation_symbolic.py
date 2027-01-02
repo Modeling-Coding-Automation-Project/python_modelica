@@ -19,7 +19,8 @@ class _TemperatureAt(sp.Function):
 
 def isolate_radiation(rows, symbols):
     """Temporarily lift unknown fourth powers to independent linear variables."""
-    powers = {x**4: sp.Dummy(real=True) for x in symbols if any(row.has(x**4) for row in rows)}
+    powers = {x**4: sp.Dummy(real=True)
+              for x in symbols if any(row.has(x**4) for row in rows)}
     if not powers:
         raise NonlinearError
     temperatures = [power.base for power in powers]
@@ -37,8 +38,10 @@ def isolate_radiation(rows, symbols):
         raise ValueError(tr("server.radiationConstraint"))
     matrix, load = sp.linear_eq_to_matrix(constraints, lifted)
     roots = _RadiationTemperatures(len(temperatures), *matrix.row_join(load))
-    resolved = {x: _TemperatureAt(roots, j) for j, x in enumerate(temperatures)}
-    resolved.update({dummy: power.xreplace(resolved) for power, dummy in powers.items()})
+    resolved = {x: _TemperatureAt(roots, j)
+                for j, x in enumerate(temperatures)}
+    resolved.update({dummy: power.xreplace(resolved)
+                    for power, dummy in powers.items()})
     return {x: solution[x].xreplace(resolved) for x in others} | {
         x: resolved[x] for x in temperatures
     }

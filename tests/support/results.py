@@ -21,5 +21,6 @@ def project(folder, **changes):
     (folder / "diagram.json").write_text(json.dumps(diagram))
     arrays = dict(time=[0, 0.5], load_R_v=[2, -1], load_R_i=np.array([1, -0.5], dtype=">f4"),
                   GND1_v=[0, 0], GND1_i=[0, 0], u0=[2, -1], other_v=[1, 1]) | changes
-    np.savez_compressed(folder / "result.npz", **{k: v for k, v in arrays.items() if v is not None})
+    np.savez_compressed(folder / "result.npz", **
+                        {k: v for k, v in arrays.items() if v is not None})
     return folder

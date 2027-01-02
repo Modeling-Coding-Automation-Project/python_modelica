@@ -81,7 +81,8 @@ class _Source:
         args = ", ".join(f"const pm::Array &in_{key}" for key in inputs)
         lines = [f'    m.def("{name}", []({args}) {{']
         for key, shape in inputs.items():
-            lines.append(f"        const auto {key} = pm::from_numpy<{self.matrix(shape)}::type>(in_{key});")
+            lines.append(
+                f"        const auto {key} = pm::from_numpy<{self.matrix(shape)}::type>(in_{key});")
         lines.extend([f"        return {result};", "    });"])
         self.functions.append("\n".join(lines))
 
@@ -107,9 +108,12 @@ class _Source:
                  f'        auto plan = std::make_unique<pm::svd::Basis>({m}, {n}, {rank}, {str(jacobian).lower()});']
         for rows, cols, mask in blocks:
             matrix = self.matrix(mask)
-            indices = ", ".join("{" + ", ".join(map(str, axis)) + "}" for axis in (rows, cols))
-            lines.append(f'        plan->add<{matrix}::type, {str(rank < m).lower()}>({indices});')
-        self.functions.append("\n".join([*lines, '        plan->prepare();', '        return plan;', '    });']))
+            indices = ", ".join(
+                "{" + ", ".join(map(str, axis)) + "}" for axis in (rows, cols))
+            lines.append(
+                f'        plan->add<{matrix}::type, {str(rank < m).lower()}>({indices});')
+        self.functions.append("\n".join(
+            [*lines, '        plan->prepare();', '        return plan;', '    });']))
 
     def rk4(self, name, mask, *, n, count, varying, code, network):
         matrix = self.matrix(mask)
@@ -125,7 +129,8 @@ class _Source:
 
     def generate(self, *, multibody=False, adaptive=False):
         deploy = _deploy()
-        solves = [self._linear_solver(*spec, adaptive) for spec in self.linear_solves]
+        solves = [self._linear_solver(*spec, adaptive)
+                  for spec in self.linear_solves]
         sources = {}
         with TemporaryDirectory() as folder:
             for name, mask in self.patterns.values():
@@ -192,7 +197,8 @@ def _constraint_svd(source, system):
         ranks = svd_structure.initial_ranks(system, blocks)
         if ranks is not None:
             g = svd_structure.projection_mask(system, blocks, ranks)
-            source.svd("svd_g", g.shape, svd_structure.blocks(g), system.projection_rank, jacobian=False)
+            source.svd("svd_g", g.shape, svd_structure.blocks(
+                g), system.projection_rank, jacobian=False)
 
 
 def _augmented(mask, rows):
@@ -247,7 +253,8 @@ def _motion(source, system, coupling, response):
             solves[len(mask)] = mask | solves.get(len(mask), False)
             source.function("add_inertia", dict(m=mass, i=np.outer(driven, driven)),
                             "pm::to_numpy(m + i)")
-            source.function("drive", dict(a=(k, k), v=(k, 1)), "pm::to_numpy(a * v, true)")
+            source.function("drive", dict(a=(k, k), v=(k, 1)),
+                            "pm::to_numpy(a * v, true)")
         else:
             response = np.asarray(response, dtype=bool)
             identity = np.eye(k, dtype=bool)
@@ -255,11 +262,12 @@ def _motion(source, system, coupling, response):
                                               f=(k, 1), rhs=(n, 1)),
                             "pybind11::make_tuple(pm::to_numpy(b.transpose() * r), "
                             "pm::to_numpy(eye - r), pm::to_numpy(rhs + b.transpose() * f, true))")
-            coupled = np.block([[mass, mapping.T @ response], [mapping, identity | response]])
+            coupled = np.block(
+                [[mass, mapping.T @ response], [mapping, identity | response]])
             mask = _augmented(coupled, rank)
             if rank:
-                mask[n:n+k, n+k:] = False
-                mask[n+k:, n:n+k] = False
+                mask[n:n + k, n + k:] = False
+                mask[n + k:, n:n + k] = False
             source.solve("coupled", mask)
     for size, mask in solves.items():
         source.solve(f"motion_{size}", mask)
@@ -277,11 +285,13 @@ class MatrixProgram:
             self._network_mask = np.asarray(network, dtype=bool)
             self._last_network = (None, None)
             matrix = self.source.matrix(network)
-            self.source.functions.append(f'    pm::bind_network<{matrix}::type>(m);')
+            self.source.functions.append(
+                f'    pm::bind_network<{matrix}::type>(m);')
         for n, mask in sorted(balances.items()):
             # Small pressure, flow and switching iterations often alternate
             # among several active sets. Bound storage for larger systems.
-            self.source.solve(f"balance_{n}", mask, capacity=8 if n <= 16 else 1)
+            self.source.solve(f"balance_{n}", mask,
+                              capacity=8 if n <= 16 else 1)
         if products:
             from .cpp_networks import add_products
             add_products(self.source, products)
@@ -293,11 +303,13 @@ class MatrixProgram:
             self.source.rk4(name, mask, **step)
 
     def compile(self, system, coupling, *, adaptive=False):
-        multibody = system is not None and (system.n > 0 or bool(system.tires or system.contact_surfaces))
+        multibody = system is not None and (
+            system.n > 0 or bool(system.tires or system.contact_surfaces))
         if multibody and system.n:
             _motion(self.source, system, coupling, self.response)
         if self.source.functions or self.source.linear_solves or multibody or adaptive:
-            sources = self.source.generate(multibody=multibody, adaptive=adaptive)
+            sources = self.source.generate(
+                multibody=multibody, adaptive=adaptive)
             native = cpp_build.build_module(self.project, sources)
             # The binary is shared across runs, the numerical factors are not.
             self.module = SimpleNamespace(**vars(native))
@@ -325,5 +337,6 @@ class MatrixProgram:
     def solve(self, matrix, rhs):
         # Some device laws can also run before the initial loop rank is
         # established. Never send an unexpected dimension to a fixed kernel.
-        operation = getattr(self.module, f"balance_{len(matrix)}", np.linalg.solve)
+        operation = getattr(
+            self.module, f"balance_{len(matrix)}", np.linalg.solve)
         return operation(matrix, rhs)

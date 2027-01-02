@@ -7,14 +7,16 @@ LINES = ("TransmissionLine", "ThreePhaseTransmissionLine")
 LOADS = ("DeltaConnectedLoad", "WyeConnectedLoad")
 RLC = (*LOADS, "ThreePhaseRLC")
 SOURCE = "ThreePhaseVoltageSource"
-PHASE_SIGNALS = {key + phase: unit for key, unit in (("v", "V"), ("i", "A")) for phase in "abc"}
+PHASE_SIGNALS = {key + phase: unit for key,
+                 unit in (("v", "V"), ("i", "A")) for phase in "abc"}
 MEASUREMENTS = {
     **dict.fromkeys((*RLC, SOURCE), PHASE_SIGNALS),
     "TransmissionLine": {"v1": "V", "i1": "A", "v2": "V", "i2": "A"},
     "ThreePhaseTransmissionLine": {**PHASE_SIGNALS, **{k + "2": v for k, v in PHASE_SIGNALS.items()}},
 }
 INITIAL = {key + phase: 0 for key in ("iL", "vC") for phase in "abc"}
-OPTIONS = {"loadMode": (0, 1, 2), "rlcMode": (0, 1), "steadyState": (0, 1), "lineModel": (0, 1)}
+OPTIONS = {"loadMode": (0, 1, 2), "rlcMode": (
+    0, 1), "steadyState": (0, 1), "lineModel": (0, 1)}
 
 
 def line(component, three_phase):
@@ -52,7 +54,8 @@ def validate(kind, name, params):
     if kind in RLC:
         keys = "PQ" if params["mode"] == 2 else "RLC"
         if not any(params[k] for k in keys):
-            raise ValueError(tr("server.emptyImpedance", name=name, keys=", ".join(keys)))
+            raise ValueError(tr("server.emptyImpedance",
+                             name=name, keys=", ".join(keys)))
     if kind in LINES and not (params["R"] or params["L"]):
         raise ValueError(tr("server.emptyImpedance", name=name, keys="R, L"))
 
@@ -108,10 +111,12 @@ def reference_nodes(parts, nodes, grounded):
         # Neither a shared mechanical shaft nor an isolated transformer
         # winding provides an electrical reference to another circuit.
         if part["type"] in ("Transformer", "NonlinearTransformer", "DCDCConverter"):
-            secondary = tuple(pins[key] for key in ("p2", "n2", "ct") if key in pins)
+            secondary = tuple(pins[key]
+                              for key in ("p2", "n2", "ct") if key in pins)
             groups = [(pins["p1"], pins["n1"]), secondary]
         else:
-            groups = [tuple(node for node in pins.values() if nodes[node] == "electrical")]
+            groups = [tuple(node for node in pins.values()
+                            if nodes[node] == "electrical")]
         for terminals in groups:
             for node in terminals:
                 neighbors.setdefault(node, set()).update(terminals)

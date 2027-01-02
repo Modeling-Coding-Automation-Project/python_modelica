@@ -86,7 +86,8 @@ class IntervalSamples:
         if view.delays:
             view._delay_value = simulator._delay_value
         initial = [getattr(view, name) for name in view.state_names]
-        self.states = np.tile(np.asarray(initial, dtype=float), (len(times), 1))
+        self.states = np.tile(np.asarray(
+            initial, dtype=float), (len(times), 1))
         if view._mechanism is not None:
             system = view._mechanism = copy(simulator._mechanism)
             system.state = copy(system.state)
@@ -97,7 +98,8 @@ class IntervalSamples:
             boundary.system = view._mechanism
             if hasattr(boundary, "drives"):
                 boundary.origin = boundary.origin.copy()
-                boundary.drives = {i: copy(line) for i, line in boundary.drives.items()}
+                boundary.drives = {i: copy(line)
+                                   for i, line in boundary.drives.items()}
 
     @staticmethod
     def _collect(method, times, store):
@@ -115,7 +117,8 @@ class IntervalSamples:
 
     def scalar(self, method, indices):
         def store(rows, values):
-            self.states[rows, slice(None) if indices is None else indices] = values
+            self.states[rows, slice(
+                None) if indices is None else indices] = values
 
         return self._collect(method, self.times, store)
 
@@ -145,7 +148,8 @@ class IntervalSamples:
                 system.state.y = self.motions[i]
                 system.state.normalize(system.state.y)
                 system.cuts = [copy(joint) for joint in self.cuts]
-                sample = view._coupling.sample(view, at=time) if view._coupling is not None else None
+                sample = view._coupling.sample(
+                    view, at=time) if view._coupling is not None else None
                 if system.cuts:
                     system._observe_cuts(system.state.y, time - self.start)
                 for key, value in system.observations(view, sample=sample).items():

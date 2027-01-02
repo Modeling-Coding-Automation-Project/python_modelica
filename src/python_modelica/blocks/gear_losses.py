@@ -42,10 +42,11 @@ def reactions(meshes, bind, solved, at, contacts):
 
 
 def thread_efficiency(params):
-    c = math.cos(params["pressureAngle"] if "pressureAngle" in params else params["halfAngle"])
+    c = math.cos(params["pressureAngle"]
+                 if "pressureAngle" in params else params["halfAngle"])
     t = math.tan(params["leadAngle"])
     f = params["friction"]
-    return (c - f*t) / (c + f/t), (c - f/t) / (c + f*t)
+    return (c - f * t) / (c + f / t), (c - f / t) / (c + f * t)
 
 
 def make_functions(configurations):
@@ -73,15 +74,18 @@ def make_functions(configurations):
         params, forward, back = settings[index]
         power = torque * speed
         if index in temperature_indices:
-            efficiency = efficiency_at(temperature_indices[index], command, back=power < 0)
+            efficiency = efficiency_at(
+                temperature_indices[index], command, back=power < 0)
             blend = math.tanh(4 * power / params["powerThreshold"])
         elif params.get("losses") == 2:
             efficiency = table(index, torque + drag)
-            blend = math.copysign(1., torque) * math.tanh(4 * speed / params["velocityThreshold"])
+            blend = math.copysign(
+                1., torque) * math.tanh(4 * speed / params["velocityThreshold"])
         else:
             efficiency = back if power < 0 and back is not None else forward
             if efficiency is None:
-                efficiency = min(1., max(params.get("minEfficiency", 0.), command))
+                efficiency = min(
+                    1., max(params.get("minEfficiency", 0.), command))
             blend = math.tanh(4 * power / params["powerThreshold"])
         return blend * (1 - efficiency) / (1 + efficiency)
 
@@ -92,10 +96,10 @@ def make_functions(configurations):
             index, _, command, t, a, w, b = inputs
             d = 0.
             for _ in range(16):
-                k = coefficient(index, command, t + a*d, w + b*d, d)
-                if abs(1 - k*a) < 1e-13:
+                k = coefficient(index, command, t + a * d, w + b * d, d)
+                if abs(1 - k * a) < 1e-13:
                     break
-                updated = k * t / (1 - k*a)
+                updated = k * t / (1 - k * a)
                 if math.isclose(updated, d, rel_tol=1e-12, abs_tol=1e-13):
                     return (updated,)
                 d = updated
@@ -105,8 +109,8 @@ def make_functions(configurations):
             from scipy.optimize import brentq
 
             def error(x):
-                load = t + a*x
-                return x - coefficient(index, command, load, w + b*x, x) * load
+                load = t + a * x
+                return x - coefficient(index, command, load, w + b * x, x) * load
 
             bound = math.copysign(abs(t), w)
             for _ in range(24):
@@ -117,9 +121,9 @@ def make_functions(configurations):
 
         # For cascades the reactions change the torques at neighbouring
         # meshes. Solve simultaneously, including the two paths of a Ravigneaux.
-        rows = np.asarray(inputs, dtype=float).reshape(count, 5 + 2*count)
-        t0, a = rows[:, 3], rows[:, 4:4+count]
-        w0, b = rows[:, 4+count], rows[:, 5+count:]
+        rows = np.asarray(inputs, dtype=float).reshape(count, 5 + 2 * count)
+        t0, a = rows[:, 3], rows[:, 4:4 + count]
+        w0, b = rows[:, 4 + count], rows[:, 5 + count:]
 
         def factors(d):
             torque, speed = t0 + a @ d, w0 + b @ d
@@ -130,7 +134,8 @@ def make_functions(configurations):
         for _ in range(16):
             k = factors(d)
             try:
-                updated = np.linalg.solve(np.eye(count) - k[:, None] * a, k * t0)
+                updated = np.linalg.solve(
+                    np.eye(count) - k[:, None] * a, k * t0)
             except np.linalg.LinAlgError:
                 break
             if np.allclose(updated, d, rtol=1e-12, atol=1e-13):

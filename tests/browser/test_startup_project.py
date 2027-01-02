@@ -38,7 +38,8 @@ def test_open_saved_project_on_startup(chromium, tmp_path):
             page.press("#block-name", "Enter")
             page.keyboard.press("Control+s")
             expect(page.locator("#status")).to_contain_text("保存済み")
-            assert json.loads(file.read_bytes())["blocks"][0]["name"] == "R_load"
+            assert json.loads(file.read_bytes())[
+                "blocks"][0]["name"] == "R_load"
             page.reload()
             expect(page.locator("#canvas .block-name")).to_have_text("R_load")
             file_command(page, "saveAs")

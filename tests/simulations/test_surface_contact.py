@@ -63,10 +63,13 @@ def test_slot_is_open_only_when_actual_faces_are_used(tmp_path, mode):
 @pytest.mark.parametrize("shape,count", [(0, 4), (1, 4), (2, 1)])
 def test_no_extra_spring_or_side_load_at_a_diagonal(tmp_path, shape, count, mode):
     for x in (-.4, -.5, -.6):
-        model = surface_model(tmp_path, mode=mode, shape=shape, initial=dict(x=x, y=-.5, z=-.1))
-        assert_allclose(result(model), [-.1, 1000*count, 0, 0, 1000*count], atol=1e-10)
+        model = surface_model(tmp_path, mode=mode,
+                              shape=shape, initial=dict(x=x, y=-.5, z=-.1))
+        assert_allclose(
+            result(model), [-.1, 1000 * count, 0, 0, 1000 * count], atol=1e-10)
         model.step(.0001, "euler", {})
-        assert_allclose([model.sample()["Body1_w" + k] for k in "xyz"], 0., atol=1e-12)
+        assert_allclose([model.sample()["Body1_w" + k]
+                        for k in "xyz"], 0., atol=1e-12)
 
 
 def test_only_triangle_mesh_has_back_faces_and_walls(tmp_path):
@@ -77,13 +80,16 @@ def test_only_triangle_mesh_has_back_faces_and_walls(tmp_path):
     with pytest.raises(ValueError, match="Body2"):
         surface_model(tmp_path, obj=WALL)
     for side in (-1, 1):
-        wall = surface_model(tmp_path, obj=WALL, mode=2, initial=dict(x=.4*side-.5, y=-.5, z=-.5))
-        assert_allclose(result(wall), [-.1, 1000, 1000*side, 0, 0], atol=1e-10)
+        wall = surface_model(tmp_path, obj=WALL, mode=2,
+                             initial=dict(x=.4 * side - .5, y=-.5, z=-.5))
+        assert_allclose(
+            result(wall), [-.1, 1000, 1000 * side, 0, 0], atol=1e-10)
 
 
 def test_sphere_can_touch_two_perpendicular_faces_at_once(tmp_path):
     corner = DECK + WALL.split("f ")[0] + "f 5 6 7\nf 5 8 7\n"
-    model = surface_model(tmp_path, obj=corner, mode=2, initial=dict(x=-.1, y=-.5, z=-.1))
+    model = surface_model(tmp_path, obj=corner, mode=2,
+                          initial=dict(x=-.1, y=-.5, z=-.1))
     assert_allclose(result(model), [-.1, 2000, 1000, 0, 1000], atol=1e-10)
 
 
@@ -92,12 +98,15 @@ def test_banked_road_uses_upward_face_normal_and_preserves_winding_independence(
     normal = np.array([-1., 0., 2.]) / math.sqrt(5.)
     for y in (-1., 1.):
         x, _, z = .4 * normal - .5
-        model = surface_model(tmp_path, obj=ramp, initial=dict(x=x, y=y-.5, z=z))
-        assert_allclose(result(model), [-.1, 1000., *(1000 * normal)], atol=1e-10)
+        model = surface_model(tmp_path, obj=ramp,
+                              initial=dict(x=x, y=y - .5, z=z))
+        assert_allclose(
+            result(model), [-.1, 1000., *(1000 * normal)], atol=1e-10)
 
 
 def test_convex_import_keeps_its_file_offset_against_a_mesh(tmp_path):
-    model = surface_model(tmp_path, partner=TETRAHEDRON, other_mode=0, initial=dict(x=-3., z=-1.1))
+    model = surface_model(tmp_path, partner=TETRAHEDRON,
+                          other_mode=0, initial=dict(x=-3., z=-1.1))
     assert_allclose(result(model), [-.1, 1000., 0, 0, 1000], atol=1e-10)
 
 
@@ -112,7 +121,8 @@ def test_tiny_triangle_supports_box_without_any_corner_inside(tmp_path):
 def test_crossing_triangle_meshes_use_actual_faces(tmp_path):
     fin = "v 0 0 -0.1\nv 0 0 0.1\nv 0 1 0\nf 1 2 3\n"
     params = dict(partner=fin, initial=dict(z=-.1))
-    assert_allclose(result(surface_model(tmp_path, **params)), [-.1, 2000, 0, 0, 2000], atol=1e-10)
+    assert_allclose(result(surface_model(tmp_path, **params)),
+                    [-.1, 2000, 0, 0, 2000], atol=1e-10)
     assert result(surface_model(tmp_path, obj=SLOT, **params))[1] == 0
 
 
@@ -121,7 +131,8 @@ def test_generated_model_rotated_moving_road_reacts_on_both_frames(tmp_path):
     saved = store.create("", "drop", pair())
     (tmp_path / "drop/deck.obj").write_text(DECK)
     data = pair(2, "Body2")
-    data["settings"].update(gravity=0., time_step=.001, end_time=.001, solver="euler")
+    data["settings"].update(gravity=0., time_step=.001,
+                            end_time=.001, solver="euler")
     ball, floor, _ = data["blocks"]
     angle = .42
     normal = np.array([0., -math.sin(angle), math.cos(angle)])
@@ -129,8 +140,10 @@ def test_generated_model_rotated_moving_road_reacts_on_both_frames(tmp_path):
     x, y, z = (offset + .4 * normal - .5).tolist()
     ball["initial"] = dict(x=x, y=y, z=z, vx=.25)
     floor["mesh"] = "./deck.obj"
-    floor["parameters"].update(shape=3, contactShape=1, r_CM_x=0., r_CM_y=0., r_CM_z=0.)
-    floor["initial"] = dict(x=2., y=-1., z=3., qw=math.cos(angle/2), qx=math.sin(angle/2), vx=.25)
+    floor["parameters"].update(
+        shape=3, contactShape=1, r_CM_x=0., r_CM_y=0., r_CM_z=0.)
+    floor["initial"] = dict(
+        x=2., y=-1., z=3., qw=math.cos(angle / 2), qx=math.sin(angle / 2), vx=.25)
     store.save("drop", data, saved["revision"])
     values = runner.run(tmp_path / "drop").variables
     assert_allclose(values["ContactForce1_gap"][0], -.1)

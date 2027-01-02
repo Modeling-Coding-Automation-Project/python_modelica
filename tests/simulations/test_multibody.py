@@ -13,10 +13,12 @@ from src.python_modelica.simulations.multibody import MultibodySystem
 
 def part(kind, node, *, parent=0, name=None, initial=None, **params):
     component = COMPONENTS[kind]
-    parameters = {entry["name"]: entry["default"] for entry in component["parameters"]}
+    parameters = {entry["name"]: entry["default"]
+                  for entry in component["parameters"]}
     if kind == "Body":
         parameters.update(r_CM_x=0, r_CM_y=0, r_CM_z=0, I_11=1, I_22=1, I_33=1)
-    pins = {pin: node if kind == "Body" or pin == "frame_b" else parent for pin in component["pins"]}
+    pins = {pin: node if kind == "Body" or pin ==
+            "frame_b" else parent for pin in component["pins"]}
     return dict(type=kind, name=name or kind, pins=pins, parameters=parameters | params,
                 initial=component["initial"] | (initial or {}))
 
@@ -29,14 +31,16 @@ def run(model, steps=100, h=0.01, inputs=None):
 
 @pytest.mark.parametrize("method", ["rk4", "euler"])
 def test_free_fall_and_quaternion_normalization(method):
-    body = part("Body", 1, initial=dict(x=1, z=7, vx=-1, qw=2, qz=2), r_CM_x=1, r_CM_z=-2)
+    body = part("Body", 1, initial=dict(
+        x=1, z=7, vx=-1, qw=2, qz=2), r_CM_x=1, r_CM_z=-2)
     model = MultibodySystem([body], 9.80665)
     assert_allclose(model.sample()["Body_qw"], math.sqrt(0.5))
     model.step(0.5, method, {})
     y = model.sample()
     assert_allclose(y["Body_x"], 0.5)
     assert_allclose(y["Body_vz"], -9.80665 * 0.5)
-    assert_allclose(y["Body_z"], 7 - (9.80665 * 0.125 if method == "rk4" else 0))
+    assert_allclose(y["Body_z"], 7 - (9.80665 *
+                    0.125 if method == "rk4" else 0))
     assert_allclose([y["Body_w" + k] for k in "xyz"], 0, atol=1e-14)
 
 
@@ -65,7 +69,8 @@ def test_fixed_without_a_shared_body_anchors_the_world_origin():
 def test_fixed_base_supports_moving_children_with_relative_offsets():
     anchor = part("Fixed", 1)
     # The base rotates local +X into world +Y and local +Y into world -X.
-    base = part("Body", 1, name="Base", initial=dict(x=2, y=-3, z=5, qz=1, vz=10, wx=2))
+    base = part("Body", 1, name="Base", initial=dict(
+        x=2, y=-3, z=5, qz=1, vz=10, wx=2))
     slider = part("Prismatic", 2, parent=1, offset_y=0.5)
     drive = part("WorldForce", 2, fy=4)
     pivot = part("Revolute", 3, parent=1, offset_z=1, initial=dict(w=0.5))
@@ -117,11 +122,13 @@ def test_momentum_of_a_tumbling_free_body_with_full_inertia():
     rotation = (np.eye(3) + 2 * (q[0] * cross + np.cross(q[1:], cross))).T
     inertia = np.array([[2, 0.2, -0.3], [0.2, 3, 0.1], [-0.3, 0.1, 4]])
     omega = np.array([y["Body_w" + k] for k in "xyz"])
-    assert_allclose(rotation @ inertia @ rotation.T @ omega, inertia @ [1, -2, 0.5], atol=1e-9)
+    assert_allclose(rotation @ inertia @ rotation.T @ omega,
+                    inertia @ [1, -2, 0.5], atol=1e-9)
 
 
 def test_anchored_slider_projects_loads_onto_unit_axis_and_uses_live_inputs():
-    slider = part("Prismatic", 1, nx=0, nz=3, offset_x=2, offset_z=1, initial=dict(s=3, v=1))
+    slider = part("Prismatic", 1, nx=0, nz=3, offset_x=2,
+                  offset_z=1, initial=dict(s=3, v=1))
     body = part("Body", 1, m=2, initial=dict(x=42, vz=12))
     force = part("WorldForce", 1, name="Drive.Load", fx=100, fz=20)
     model = MultibodySystem([slider, body, force], 4)
@@ -141,7 +148,8 @@ def test_pendulum_inertia_at_pivot_and_energy():
     y = run(MultibodySystem([body, pivot], 9), steps=200, h=0.005)
     angle, speed = y["Revolute_phi"], y["Revolute_w"]
     assert_allclose(1.5 * speed**2, 18 * math.sin(angle), atol=1e-8)
-    assert_allclose([y["Body_z"], y["Body_wy"], y["Body_qy"]], [3, speed, math.sin(angle / 2)])
+    assert_allclose([y["Body_z"], y["Body_wy"], y["Body_qy"]],
+                    [3, speed, math.sin(angle / 2)])
 
 
 def test_free_parent_and_child_share_transverse_acceleration():
@@ -159,8 +167,10 @@ def test_rotating_slider_conserves_axial_momentum_and_energy():
     joint = part("Revolute", 1, initial=dict(w=2))
     slider = part("Prismatic", 2, parent=1, offset_x=0.5, initial=dict(s=0.5))
     body = part("Body", 2)
-    y = run(MultibodySystem([body, slider, rotor, joint], 0), steps=200, h=0.005)
-    radius, speed, spin = y["Prismatic_s"] + 0.5, y["Prismatic_v"], y["Revolute_w"]
+    y = run(MultibodySystem(
+        [body, slider, rotor, joint], 0), steps=200, h=0.005)
+    radius, speed, spin = y["Prismatic_s"] + \
+        0.5, y["Prismatic_v"], y["Revolute_w"]
     assert radius > 1
     assert_allclose([y["Body_wz"], y["Rotor_wz"]], spin)
     assert_allclose(math.hypot(y["Body_x"], y["Body_y"]), radius)
@@ -176,9 +186,11 @@ def test_nested_revolute_axes_compose_in_parent_frame():
     torque = part("WorldTorque", 2, ty=1)
     body = part("Body", 2)
     y = run(MultibodySystem([body, yaw, roll, torque], 0))
-    assert_allclose([y["Body_x"], y["Body_y"], y["Roll_phi"], y["Body_wy"]], [0, 2, 0.5, 1], atol=1e-12)
+    assert_allclose([y["Body_x"], y["Body_y"], y["Roll_phi"],
+                    y["Body_wy"]], [0, 2, 0.5, 1], atol=1e-12)
     c, s = math.cos(0.25), math.sin(0.25)
-    assert_allclose([y["Body_q" + axis] for axis in "wxyz"], np.array([c, s, s, c]) / math.sqrt(2))
+    assert_allclose([y["Body_q" + axis] for axis in "wxyz"],
+                    np.array([c, s, s, c]) / math.sqrt(2))
 
 
 @pytest.mark.parametrize("parts,reason", [

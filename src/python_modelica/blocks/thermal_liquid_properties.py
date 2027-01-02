@@ -20,9 +20,11 @@ _REFERENCE = 273.15
 
 def _solution(source, max_pressure=50e6, *, default=.1, volume=None):
     fit = _MIXTURES[source]
-    data = dict(source=source, maxP=max_pressure, maxFraction=fit["xmax"], defaultFraction=default)
+    data = dict(source=source, maxP=max_pressure,
+                maxFraction=fit["xmax"], defaultFraction=default)
     if volume:
-        data.update(volume=True, minVolumeFraction=_MIXTURES[volume]["xmin"], volumeSource=volume)
+        data.update(
+            volume=True, minVolumeFraction=_MIXTURES[volume]["xmin"], volumeSource=volume)
     return data
 
 
@@ -55,7 +57,8 @@ def validate_fluid(name, concentration=None, basis="mass"):
         check_number(concentration, tr("server.thermalLiquidFraction"))
         low = info["minVolumeFraction"] if basis == "volume" else 0
         if not low <= concentration <= info["maxFraction"]:
-            raise ValueError(tr("server.thermalLiquidRange", fluid=name, low=low, high=info["maxFraction"]))
+            raise ValueError(tr("server.thermalLiquidRange",
+                             fluid=name, low=low, high=info["maxFraction"]))
 
 
 def get_fluid(name="ConstantWater", concentration=None, basis="mass"):
@@ -133,16 +136,19 @@ def _mixture_table(source, fraction):
             # MGL ends at 40 °C. Continue density quadratically, cp and
             # conductivity linearly and dynamic viscosity in log space.
             d = t[t > limit] - limit
-            end = limit if isinstance(curve, Chebyshev) else limit - fit["Tbase"]
+            end = limit if isinstance(
+                curve, Chebyshev) else limit - fit["Tbase"]
             extension = curve(end) + d * curve.deriv()(end)
             if order == 2:
                 extension += .5 * d**2 * curve.deriv(2)(end)
             values[t > limit] = extension
         return values
 
-    p_min = np.exp(evaluate("saturation_pressure")) if "saturation_pressure" in fit else np.full_like(t, 10000.)
+    p_min = np.exp(evaluate("saturation_pressure")
+                   ) if "saturation_pressure" in fit else np.full_like(t, 10000.)
     return np.column_stack((t, evaluate("density", 2), evaluate("specific_heat"),
-                            np.exp(evaluate("viscosity")), evaluate("conductivity"),
+                            np.exp(evaluate("viscosity")), evaluate(
+                                "conductivity"),
                             np.full_like(t, 2.1791e9), p_min))
 
 
@@ -168,7 +174,8 @@ class _Liquid:
         else:
             # Incompressible fits omit pressure work.
             self.u = _integral(self.t, self.cp)
-            self.alpha = -np.gradient(self.rho, self.t, edge_order=2) / self.rho
+            self.alpha = -np.gradient(self.rho, self.t,
+                                      edge_order=2) / self.rho
 
     def _check(self, t):
         if np.ndim(t) == 0:
@@ -216,7 +223,7 @@ class _Liquid:
         if not np.all((de >= -1e-4) & (energy <= self.e[-1] + 1e-4)):
             raise ValueError(tr("server.thermalLiquidEnergy", fluid=self.name))
         c = self.cv[i]
-        t = self.t[i] + 2 * de / (c + np.sqrt(c*c + 2 * self.slope[i] * de))
+        t = self.t[i] + 2 * de / (c + np.sqrt(c * c + 2 * self.slope[i] * de))
         return np.clip(t, self.minT, self.maxT)
 
     def properties(self, t):
@@ -228,7 +235,7 @@ class _Liquid:
             return float(np.interp(t, self.t, values))
 
         rho, mu = at(self.rho), float(self.viscosity(t))
-        return dict(density=rho, specific_heat=at(self.cp), viscosity=mu, kinematic_viscosity=mu/rho,
+        return dict(density=rho, specific_heat=at(self.cp), viscosity=mu, kinematic_viscosity=mu / rho,
                     conductivity=at(self.k), expansion=at(self.alpha), bulk_modulus=at(self.bulk),
                     internal_energy=at(self.u), minT=self.minT, maxT=self.maxT,
                     minPressure=at(self.minimum_p), maxPressure=_OPTIONS[self.name]["maxP"])

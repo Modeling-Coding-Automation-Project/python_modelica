@@ -6,7 +6,8 @@ from ..i18n import tr
 
 DOMAIN = "twoPhaseFluid"
 FLANGES = {"TPTurbine": "rotational"}
-STORAGE = {"TPChamber": {"h": 83600}, "TPReceiverAccumulator": {"M": 1, "U": 430000}}
+STORAGE = {"TPChamber": {"h": 83600},
+           "TPReceiverAccumulator": {"M": 1, "U": 430000}}
 _R = ("R", "Pa·s/kg", 1e7, "positive")
 _SPECS = (
     ("Sources", "TPReservoir", "TPRes", ("pressure", "Pa", 101325, "twoPhasePressure"),
@@ -15,7 +16,7 @@ _SPECS = (
     ("Basic", "TPResistance", "TPR", _R),
     ("Basic", "TPValve", "TPValve", _R, ("opening", "", 1, "fraction")),
     ("Basic", "TPTurbine", "Turbine", _R, ("efficiency", "", .8, "fraction"),
-     ("nominalSpeed", "rad/s", 100*pi, "positive")),
+     ("nominalSpeed", "rad/s", 100 * pi, "positive")),
     ("Volumes", "TPChamber", "TPTank", ("mass", "kg", .1, "positive")),
     ("Volumes", "TPReceiverAccumulator", "TPRec", ("V", "m³", .01, "positive")),
 )
@@ -32,7 +33,8 @@ SIGNALS["TPReceiverAccumulator"].update(M="kg", U="J", level="")
 
 def components(component):
     for group, kind, prefix, *parameters in _SPECS:
-        measurements = {k: unit for k, unit in SIGNALS[kind].items() if k not in STORAGE.get(kind, {})}
+        measurements = {k: unit for k, unit in SIGNALS[kind].items(
+        ) if k not in STORAGE.get(kind, {})}
         yield component(f"TwoPhaseFluid.{group}", kind, prefix, *parameters,
                         pins=PORTS[kind], measurements=measurements)
 

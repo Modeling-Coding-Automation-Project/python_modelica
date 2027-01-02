@@ -171,19 +171,22 @@ def ports(block):
     if "thermalLiquid" in groups:
         result.append("接続点ごとに圧力を共有し、流入を正として体積流量とエンタルピー流量の各総和を 0 とします。"
                       "温度は流れの向きで決まります。合流時は単位体積あたりの顕熱を体積流量で加重平均し、混合温度に換算します。")
-        result.append("[液体の種類と濃度](../../../../guides/thermal-liquid.md#液体の選択)はプロジェクト全体で共通です。")
+        result.append(
+            "[液体の種類と濃度](../../../../guides/thermal-liquid.md#液体の選択)はプロジェクト全体で共通です。")
     if "twoPhaseFluid" in groups:
         result.append("接続点で圧力と混合後の比内部エネルギーを共有します。"
                       "ブロックへの流入を正として、質量流量とエンタルピー流量はそれぞれ合計が 0 になります。")
         result.append("[作動流体](../../../../guides/two-phase-fluid.md#作動流体の選択)はプロジェクト全体で共通です。"
                       "以下の表には水の既定値を示します。")
     if "threePhase" in groups:
-        result.append("三相端子は a、b、c の3本を束ねます。各相で接続点の電位を共有し、端子から流入する電流の和を 0 とします。")
+        result.append(
+            "三相端子は a、b、c の3本を束ねます。各相で接続点の電位を共有し、端子から流入する電流の和を 0 とします。")
     if kind in AC_MOTOR_STATES and kind != "StepperMotor":
         result.append("`abc` が各巻線の始端です。終端 `abc2` を開放すると各相の終端を中性点 `n` にまとめます。"
                       "`abc2` と `n` は同時に接続できません。巻線電圧は始端から終端を引いた値、巻線電流は始端への流入が正です。")
     if pins.get("p") == "electrical" and pins.get("n") == "electrical" and kind != "IdealOpAmp":
-        result.append("`v = p.v − n.v`、`i = p.i = −n.i` です。電流は `p` から部品に流入する向きが正です。")
+        result.append(
+            "`v = p.v − n.v`、`i = p.i = −n.i` です。電流は `p` から部品に流入する向きが正です。")
     if list(groups) == ["thermal"]:
         result.append("`T = p.T − n.T` は温度差、`Q_flow` は `p` から `n` へ流れる向きが正です。" if "n" in pins
                       else "`T` は `p` の絶対温度、`Q_flow` は `p` から部品に流入する向きが正です。")
@@ -191,7 +194,8 @@ def ports(block):
         if domain not in groups:
             continue
         if kind in ("Mass", "Inertia"):
-            result.append(f"両端は一体で動きます。`{pos}` と `{speed}` は両端に共通、`{force} = p.{force} + n.{force}` です。")
+            result.append(
+                f"両端は一体で動きます。`{pos}` と `{speed}` は両端に共通、`{force} = p.{force} + n.{force}` です。")
         elif kind in nonlinear_mechanics.MODELS:
             result.append(f"左の R が `p`、右の C が `n` です。`{pos}` と `{speed}` は R から C の値を引いた相対量です。"
                           f"`{force} = p.{force} = −n.{force}` で、R からブロックに加わる向きを正とします。")
@@ -212,9 +216,11 @@ def ports(block):
                           "`tau = p.tau`、`tauT = n.tau` は各軸から部品に加わる向きを正とします。"
                           "ステータが反力を受けるため、両トルクの和は 0 とは限りません。")
         elif pins.get("n") == domain:
-            result.append(f"`{pos}` と `{speed}` は `p` から `n` の値を引いた相対量です。`{force} = p.{force} = −n.{force}` です。")
+            result.append(
+                f"`{pos}` と `{speed}` は `p` から `n` の値を引いた相対量です。`{force} = p.{force} = −n.{force}` です。")
         elif kind in AC_MOTOR_STATES or kind == "DCMotor":
-            rotor, case = ("flange", "support") if kind == "DCMotor" else ("R", "C")
+            rotor, case = (
+                "flange", "support") if kind == "DCMotor" else ("R", "C")
             result.append(f"`phi` と `w` はケース `{case}` に対する回転軸 `{rotor}` の角度と角速度です。"
                           "`tau` は軸を通して外部からモータに作用するトルクです。")
     return "\n\n".join(result)
@@ -272,7 +278,8 @@ def parameters(block):
         if kind in gears.MODELS or kind in linear_drives.MODELS:
             default = p["default"]
             return [f"`{p['name']}`", p["label"], unit,
-                    f"{default:.12g}" if isinstance(default, float) else str(default),
+                    f"{default:.12g}" if isinstance(
+                        default, float) else str(default),
                     gear_rule(kind, p["name"], p.get("validation"))]
         if kind in ("GasCompressor", "DCDCConverter", "VariableRatioTransmission") and p["name"] == "efficiency":
             return ["`efficiency`", p["label"], unit, str(p["default"]), "0 より大きく 1 以下"]
@@ -295,7 +302,8 @@ def parameters(block):
                 rule = "0 以上、行は回転速度、列は負荷"
             else:
                 size = f"{len(data)} 点"
-                rule = "0 以上、回転速度と同じ点数" if key in ("torqueTable", "powerTable") else "0 以上、重複のない昇順"
+                rule = "0 以上、回転速度と同じ点数" if key in (
+                    "torqueTable", "powerTable") else "0 以上、重複のない昇順"
             return [f"`{key}`", p["label"], unit, size, rule]
         if p.get("validation") == "batteryTable":
             key, data = p["name"], p["default"]
@@ -309,13 +317,15 @@ def parameters(block):
             return [f"`{key}`", p["label"], unit, size, rule]
         return [f"`{p['name']}`", p["label"], unit, str(p["default"]), RULES[p.get("validation")]]
 
-    result = [table(["キー", "意味", "内部単位", "既定値", "設定範囲"], map(row, block["parameters"]))]
+    result = [table(["キー", "意味", "内部単位", "既定値", "設定範囲"],
+                    map(row, block["parameters"]))]
     if limits := BOUNDS.get(electrical_model(kind)):
         result.append("組み合わせの条件は " + limits + " です。")
     if any(p.get("validation") == "gearTable" for p in block["parameters"]):
         outside = ("範囲外では端点の接線に沿って延長するか、端点の値を保つか、エラーで計算を停止します。"
                    if kind in linear_drives.MODELS else "範囲外では端点の接線に沿って延長するか、端点の値を保ちます。")
-        result.append("テーブルの入力と出力は同じ点数で指定します。線形補間には 2 点以上、滑らかな補間には 3 点以上必要です。" + outside)
+        result.append(
+            "テーブルの入力と出力は同じ点数で指定します。線形補間には 2 点以上、滑らかな補間には 3 点以上必要です。" + outside)
     if kind == "Synchronizer":
         result.append("**温度に応じた摩擦係数** を選び、**温度別の摩擦・トルク表を編集** で特性を指定します。"
                       "動作温度 `temperature` から動摩擦係数と静止摩擦係数を求めます。"
@@ -326,10 +336,12 @@ def parameters(block):
                       "動作温度 `temperature` から効率を求め、外挿時も 0 より大きく 1 以下に制限します。"
                       "温度は Controller の Write で更新できます。ブロック内部の熱収支は計算しません。")
     if kind == "TorqueConverter":
-        curves = [p for p in block["parameters"] if p.get("validation") == "converterTable"]
+        curves = [p for p in block["parameters"]
+                  if p.get("validation") == "converterTable"]
         defaults = zip(*(p["default"] for p in curves), strict=True)
         result.append("4 つの配列は同じ長さで、それぞれ 2 点以上を指定します。既定の特性は次のとおりです。")
-        result.append(table([f"`{p['name']}`" for p in curves], (map(str, values) for values in defaults)))
+        result.append(table([f"`{p['name']}`" for p in curves],
+                      (map(str, values) for values in defaults)))
     if kind in nonlinear_mechanics.MODELS:
         result.append("プロパティの **特性の指定方法** で多項式かルックアップテーブルを選ぶと、対応する編集ボタンが表示されます。"
                       "編集画面のグラフをクリックまたはドラッグすると、入力に対応する出力を確認できます。")
@@ -360,7 +372,8 @@ def parameters(block):
         result.append("直列・並列では `R`、`L`、`C` のうち少なくとも1つを正にし、0 の素子を省きます。"
                       + ("定格電力指定では `P` と `Q` の両方を 0 にはできません。" if kind in power.LOADS else ""))
     if any(p["name"] == "nx" for p in block["parameters"]):
-        result.append("軸ベクトルはゼロ以外を指定します。" + ("2軸を平行にすることはできません。" if kind == "Universal" else ""))
+        result.append("軸ベクトルはゼロ以外を指定します。" +
+                      ("2軸を平行にすることはできません。" if kind == "Universal" else ""))
     if kind == "Body":
         result.append("慣性テンソルは重心まわりの対称正定値行列です。直方体は各辺の長さ、円筒は底面の2直径と高さ、球は3軸の直径を指定します。"
                       "インポート時は `mesh` にプロジェクトからの相対パス（OBJ、mm 単位の STL、FBX、GLB）を指定します。")
@@ -422,7 +435,7 @@ def signal_label(kind, key, unit):
         return "位置" + key.lstrip("s").upper()
     if key == "T" and unit == "K":
         return "温度差" if kind in ("TemperatureSource", "HeatFlowRateSource", "ThermalResistance",
-                                    "ConductiveHeatTransfer", "ConvectiveHeatTransfer", "RadiativeHeatTransfer") else "温度"
+                                 "ConductiveHeatTransfer", "ConvectiveHeatTransfer", "RadiativeHeatTransfer") else "温度"
     special = {"i": "電流", "v": "電圧", "f": "力", "tau": "トルク", "q": "姿勢クオータニオン",
                "vIn": "入力電圧", "Q_flow": "熱流量"}
     if key in special:
@@ -442,7 +455,8 @@ def signals(block):
     kind = block["type"]
     if kind in ("Port", "Subsystem"):
         return ""
-    initial = {} if kind in ("ContactForce", "FixedWingForce", *tire.SPATIAL) else block["initial"]
+    initial = {} if kind in (
+        "ContactForce", "FixedWingForce", *tire.SPATIAL) else block["initial"]
     rows, intermediate, logged = [], [], set()
     for signal in recorded_signals([{"name": kind, "type": kind}]):
         key = signal["quantity"]
@@ -485,7 +499,8 @@ def signals(block):
     if kind in INITIAL_LIMITS:
         result.append(INITIAL_LIMITS[kind])
     if "qw" in initial:
-        result.append("姿勢 `q` はスカラー成分を先頭とする4成分の組です。長さが 0 の値は指定できません。計算時に単位長さに正規化します。")
+        result.append(
+            "姿勢 `q` はスカラー成分を先頭とする4成分の組です。長さが 0 の値は指定できません。計算時に単位長さに正規化します。")
     read_only = [[f"`{key}`", signal_label(kind, key, unit), unit or "—", str(initial.get(key, "—"))]
                  for key, unit in block.get("measurements", {}).items() if key not in logged]
     if read_only:
@@ -514,7 +529,8 @@ def references():
         family, *names = category_names(parts)
         path = BASE.joinpath("blocks", *parts, kind + ".md")
         label = messages()["editor.block." + kind]
-        title = label["ja"] + ("（" + label["en"] + "）" if label["ja"] != label["en"] else "")
+        title = label["ja"] + ("（" + label["en"] +
+                               "）" if label["ja"] != label["en"] else "")
         if current != parts:
             if links:
                 sections.append("\n".join(links))
@@ -534,7 +550,8 @@ def references():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--check", action="store_true", help="check coverage and tables without writing")
+    parser.add_argument("--check", action="store_true",
+                        help="check coverage and tables without writing")
     args = parser.parse_args()
     obsolete = set((BASE / "blocks").rglob("*.md"))
     failures = []

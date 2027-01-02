@@ -54,11 +54,13 @@ def test_shared_library_has_independent_controllers_and_rebuilds_after_edit(tmp_
 
 
 def test_saving_editor_layout_preserves_nested_playback_until_physical_edit(tmp_path):
-    suspension = circuit("Body1", "WorldForce1", wires=[("Body1.frame_a", "WorldForce1.frame_b")])
+    suspension = circuit("Body1", "WorldForce1", wires=[
+                         ("Body1.frame_a", "WorldForce1.frame_b")])
     wheel = circuit()
     wheel["blocks"].append(branch("Suspension", suspension, "spring"))
     data = circuit()
-    data["blocks"].append(dict(branch("Wheel", wheel, "wheel"), library="Wheel"))
+    data["blocks"].append(
+        dict(branch("Wheel", wheel, "wheel"), library="Wheel"))
     data["settings"].update(end_time=.002)
     store = ProjectStore(tmp_path)
     saved = store.create("", "car", data)
@@ -82,7 +84,8 @@ def test_saving_editor_layout_preserves_nested_playback_until_physical_edit(tmp_
     assert moved["revision"] != saved["revision"]
     assert store.load("car") == moved
     assert not viewer.get("/api/results/data?path=car").json["stale"]
-    assert mechanism.get(url + "&revision=" + before["revision"]).status_code == 204
+    assert mechanism.get(url + "&revision=" +
+                         before["revision"]).status_code == 204
     preview = mechanism.get(url).json
     assert preview["playback"]
     chunk = f"/api/mechanism/playback?path=car&revision={preview['revision']}&offset=0"
@@ -102,7 +105,8 @@ def test_saving_editor_layout_preserves_nested_playback_until_physical_edit(tmp_
 
 def test_nested_library_changes_refresh_preview_and_discovery(tmp_path):
     rack = circuit()
-    rack["blocks"].append(dict(branch("Frame", circuit("Body1"), "frame"), library="Frame"))
+    rack["blocks"].append(
+        dict(branch("Frame", circuit("Body1"), "frame"), library="Frame"))
     data = circuit()
     data["blocks"].append(dict(branch("Rack", rack, "rack"), library="Rack"))
     data["settings"].update(end_time=0.002)
@@ -112,7 +116,8 @@ def test_nested_library_changes_refresh_preview_and_discovery(tmp_path):
     runner.run(folder)
     stage_timestamps(folder)
     client = create_mechanism_app(store, build=False).test_client()
-    assert client.get("/api/mechanism/projects").json["projects"] == ["project"]
+    assert client.get(
+        "/api/mechanism/projects").json["projects"] == ["project"]
     assert client.get("/api/mechanism?path=project").json["time"]
     definition = folder / "Frame/diagram.json"
     frame = json.loads(definition.read_bytes())

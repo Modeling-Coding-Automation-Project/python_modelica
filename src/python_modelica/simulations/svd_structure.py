@@ -17,7 +17,8 @@ def paths(system):
 def constraint_mask(system):
     """A cut measures relative motion, so any shared rigid motion cancels."""
     active = paths(system)
-    mask = np.empty((sum(len(j.constraint) for j in system.cuts), system.n), dtype=bool)
+    mask = np.empty((sum(len(j.constraint)
+                    for j in system.cuts), system.n), dtype=bool)
     start = 0
     for joint in system.cuts:
         end = start + len(joint.constraint)
@@ -59,7 +60,8 @@ def initial_ranks(system, j_blocks):
 
     # The trace of each diagonal block of U_r U_r.T is its rank. This
     # remains true if equal singular values mix vectors from several blocks.
-    traces = [system.initial_row_weights[list(rows)].sum() for rows, _, _ in j_blocks]
+    traces = [system.initial_row_weights[list(
+        rows)].sum() for rows, _, _ in j_blocks]
     ranks = tuple(round(trace) for trace in traces)
     if any(abs(trace - rank) > 1e-7 for trace, rank in zip(traces, ranks)):
         return None

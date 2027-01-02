@@ -16,7 +16,7 @@ def test_gas_preview():
     assert result.status_code == 200
     gas = get_fluid(config)
     assert result.json["cp"] == gas.cp(300)
-    assert result.json["density"] == 110000/(gas.R*300)
+    assert result.json["density"] == 110000 / (gas.R * 300)
     assert [300, gas.cp(300)] in result.json["cp_table"]
     assert result.json["reference_temperature"] == 293.15
 

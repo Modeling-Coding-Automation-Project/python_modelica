@@ -39,7 +39,8 @@ def solve(model, settings):
 
 def inspect_solution(model, settings):
     """Inspect internal equation results in physics tests without publishing them."""
-    result = SympyPhiscalSolver()._solve(model.generate(), settings, model.parameters, logged=None)
+    result = SympyPhiscalSolver()._solve(
+        model.generate(), settings, model.parameters, logged=None)
     return _check_solution(result)
 
 
@@ -52,6 +53,7 @@ def inspect_steps(folder):
 def _check_solution(result):
     assert isinstance(result.time, np.ndarray)
     for values in result.variables.values():
-        assert isinstance(values, np.ndarray) and values.shape == result.time.shape
+        assert isinstance(
+            values, np.ndarray) and values.shape == result.time.shape
         assert np.isfinite(values).all()
     return result

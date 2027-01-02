@@ -80,7 +80,8 @@ class ControllerRuntime:
         self.write_names = tuple(f"{name}_{key}" for _, name, key in targets)
         self._stop_bounds = {name for kind, name, key in targets
                              if kind in HARD_STOPS and key in ("lower", "upper")}
-        self._clutches = {name for kind, name, _ in targets if kind == "FrictionClutch"}
+        self._clutches = {name for kind, name,
+                          _ in targets if kind == "FrictionClutch"}
         self._tire_friction = {name for kind, name, key in targets
                                if kind in tire.ROTATIONAL and key in ("muStatic", "muSliding")}
         self._engines = {name for kind, name, key in targets
@@ -91,7 +92,8 @@ class ControllerRuntime:
                            if kind == "TriangleGenerator" and key in ("Vmin", "Vmax")}
         self._comparators = {name for kind, name, key in targets
                              if kind == "Comparator" and key in ("Vns", "Vref", "Vps")}
-        self._dc_converters = {name for kind, name, key in targets if kind == "DCDCConverter" and key != "Vout"}
+        self._dc_converters = {
+            name for kind, name, key in targets if kind == "DCDCConverter" and key != "Vout"}
         self._thyristors = {name for kind, name, key in targets
                             if electrical_model(kind) == "Thyristor" and key in ("vRef", "VGT")}
         self._zeners = {name for kind, name, key in targets
@@ -118,7 +120,8 @@ class ControllerRuntime:
                 return False
             writes = self._patterns
         else:
-            result = self._step(simulator.time, *(getattr(simulator, key) for key in self._reads))
+            result = self._step(
+                simulator.time, *(getattr(simulator, key) for key in self._reads))
             # Older and handwritten controllers may still return just the writes.
             values = result if isinstance(result, (tuple, list)) else (result,)
             if values and isinstance(values[0], dict):
@@ -141,9 +144,12 @@ class ControllerRuntime:
                 if not self._targets and result is None:
                     return False
             if len(values) != len(self._targets):
-                raise ValueError(tr("server.controllerOutputs", count=len(self._targets)))
-            writes = tuple(zip(self._targets, self.write_names, values, strict=True))
-            self._patterns = tuple(write for write in writes if isinstance(write[2], PulsePattern))
+                raise ValueError(
+                    tr("server.controllerOutputs", count=len(self._targets)))
+            writes = tuple(
+                zip(self._targets, self.write_names, values, strict=True))
+            self._patterns = tuple(
+                write for write in writes if isinstance(write[2], PulsePattern))
         updates = {}
         for (kind, name, key), member, value in writes:
             if isinstance(value, PulsePattern):
@@ -151,11 +157,14 @@ class ControllerRuntime:
             if key == "control" and isinstance(value, (bool, np.bool_)):
                 value = int(value)
             if isinstance(value, bool) or not isinstance(value, Real):
-                raise ValueError(tr("server.controllerValue", name=name, field=key))
+                raise ValueError(
+                    tr("server.controllerValue", name=name, field=key))
             value = float(value)
-            validate_parameter(kind, name, key, value, two_phase_fluid=self._two_phase_fluid)
+            validate_parameter(kind, name, key, value,
+                               two_phase_fluid=self._two_phase_fluid)
             if value != 0 and member in simulator.fixed_zeros:
-                raise ValueError(tr("server.controllerFixedZero", name=name, field=key))
+                raise ValueError(
+                    tr("server.controllerFixedZero", name=name, field=key))
             if getattr(simulator, member) != value:
                 updates[member] = value
         # Validate the simultaneous command, including the switch's new
@@ -165,37 +174,49 @@ class ControllerRuntime:
             validate_stop_bounds(name, updates.get(lower, getattr(simulator, lower)),
                                  updates.get(upper, getattr(simulator, upper)))
         for name in self._clutches:
-            members = (f"{name}_{key}" for key in ("tK", "tP", "tM", "unidirectional"))
-            validate_clutch(name, *(updates.get(k, getattr(simulator, k)) for k in members))
+            members = (f"{name}_{key}" for key in (
+                "tK", "tP", "tM", "unidirectional"))
+            validate_clutch(
+                name, *(updates.get(k, getattr(simulator, k)) for k in members))
         for name in self._tire_friction:
             members = (f"{name}_{key}" for key in ("muStatic", "muSliding"))
-            tire.validate_friction(name, *(updates.get(k, getattr(simulator, k)) for k in members))
+            tire.validate_friction(
+                name, *(updates.get(k, getattr(simulator, k)) for k in members))
         for name in self._engines:
             if getattr(simulator, f"{name}_idleEnabled") and getattr(simulator, f"{name}_redlineEnabled"):
-                members = (f"{name}_{key}" for key in ("idleSpeed", "redlineSpeed"))
-                generic_engine.validate_control(name, *(updates.get(k, getattr(simulator, k)) for k in members))
+                members = (f"{name}_{key}" for key in (
+                    "idleSpeed", "redlineSpeed"))
+                generic_engine.validate_control(
+                    name, *(updates.get(k, getattr(simulator, k)) for k in members))
         for kind, name in self._liquid_bounds:
             keys = (f"{name}_{key}" for key in liquid.BOUNDS[kind])
-            liquid.validate_bounds(kind, name, *(updates.get(k, getattr(simulator, k)) for k in keys))
+            liquid.validate_bounds(
+                kind, name, *(updates.get(k, getattr(simulator, k)) for k in keys))
         for name in self._triangles:
             lower, upper = f"{name}_Vmin", f"{name}_Vmax"
             validate_voltage_limits(name, updates.get(lower, getattr(simulator, lower)),
                                     updates.get(upper, getattr(simulator, upper)))
         for name in self._comparators:
             voltages = (f"{name}_{key}" for key in ("Vns", "Vref", "Vps"))
-            validate_comparator_voltages(name, *(updates.get(k, getattr(simulator, k)) for k in voltages))
+            validate_comparator_voltages(
+                name, *(updates.get(k, getattr(simulator, k)) for k in voltages))
         for name in self._dc_converters:
-            keys = (f"{name}_{key}" for key in ("ratedPower", "efficiency", "fixedLoss"))
-            validate_dc_losses(name, *(updates.get(k, getattr(simulator, k)) for k in keys))
+            keys = (f"{name}_{key}" for key in (
+                "ratedPower", "efficiency", "fixedLoss"))
+            validate_dc_losses(
+                name, *(updates.get(k, getattr(simulator, k)) for k in keys))
         for name in self._zeners:
             members = (f"{name}_{key}" for key in ZENER_LIMIT_KEYS)
-            validate_zener(name, *(updates.get(k, getattr(simulator, k)) for k in members))
+            validate_zener(name, *(updates.get(k, getattr(simulator, k))
+                           for k in members))
         for name in self._thyristors:
             voltages = (f"{name}_{key}" for key in ("vRef", "VGT"))
-            validate_gate_voltages(name, *(updates.get(k, getattr(simulator, k)) for k in voltages))
+            validate_gate_voltages(
+                name, *(updates.get(k, getattr(simulator, k)) for k in voltages))
         for name in self._cores:
             fields = (f"{name}_{key}" for key in ("L", "Lsat"))
-            magnetics.check_inductances(name, *(updates.get(k, getattr(simulator, k)) for k in fields))
+            magnetics.check_inductances(
+                name, *(updates.get(k, getattr(simulator, k)) for k in fields))
         for member in self._required_nonzero:
             if updates.get(member, getattr(simulator, member)) != 0:
                 continue
@@ -205,7 +226,8 @@ class ControllerRuntime:
                 closed = updates.get(control, getattr(simulator, control)) == 1
                 if closed != (key == "Ron"):
                     continue
-            raise ValueError(tr("server.controllerSingular", name=name, field=key))
+            raise ValueError(
+                tr("server.controllerSingular", name=name, field=key))
         for member, value in updates.items():
             setattr(simulator, member, value)
         self.changed = tuple(updates)

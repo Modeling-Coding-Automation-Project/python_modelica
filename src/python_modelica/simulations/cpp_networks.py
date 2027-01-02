@@ -49,7 +49,7 @@ def _switch_masks(name, args):
     gates = None
     if name == "_FetGaps" and args[5]:
         first, count = sum(map(int, args[:5])), int(args[5])
-        gates = _coefficients(count, args[-width - count*(n + 1):-width])
+        gates = _coefficients(count, args[-width - count * (n + 1):-width])
         mask[first:first + count] |= gates
     return n, a, mask, gates
 
@@ -88,7 +88,8 @@ def _operator_products(name, args):
         if count:
             # Each nonlinear branch has two [C | d] rows and four law parameters.
             width = 2 * (n + 1) + 4
-            pressure = [x for i in range(split, len(args), width) for x in args[i:i + width - 4]]
+            pressure = [x for i in range(split, len(args), width)
+                        for x in args[i:i + width - 4]]
             yield f"drops_{n}_{count}", _coefficients(2 * count, pressure)
             yield f"residual_{n}_{count}", _coefficients(n, args[2:split])
         elif n > 1:
@@ -142,7 +143,8 @@ def add_products(source, products):
                             "pm::to_numpy(x, true), pm::to_numpy(d - x, true)); }()")
         elif kind in ("drops", "gates", "error"):
             sign = "-" if kind == "error" else "+"
-            source.function(name, dict(a=mask, x=(m, 1), b=vector), f"pm::to_numpy(a * x {sign} b, true)")
+            source.function(name, dict(a=mask, x=(m, 1), b=vector),
+                            f"pm::to_numpy(a * x {sign} b, true)")
         else:
             # [A | B] represents A*x + B*y in pressure and radiation balances.
             a, b = mask[:, :n], mask[:, n:]

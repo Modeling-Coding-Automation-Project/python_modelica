@@ -44,7 +44,8 @@ def test_coasting_rotor_generates_quadrature_back_emf_in_open_windings(tmp_path)
     motor = data["blocks"][0]
     motor["initial"] = {"phi": pi / 400, "w": 10}
     motor["parameters"].update(J=0.0002, B=0.01)
-    result = solve(load_model(tmp_path, data), SimulationSettings(time_step=5e-5, end_time=0.04))
+    result = solve(load_model(tmp_path, data),
+                   SimulationSettings(time_step=5e-5, end_time=0.04))
     y = result.variables
     w = 10 * np.exp(-50 * result.time)
     phi = pi / 400 + (10 - w) / 50
@@ -59,11 +60,13 @@ def test_coasting_rotor_generates_quadrature_back_emf_in_open_windings(tmp_path)
 
 def test_driven_shaft_has_one_shorted_and_one_open_winding(tmp_path):
     data = circuit("Stepper1", "GND1", "Omega1", "RRef1", wires=[
-        ("Stepper1.ap", "GND1.p"), ("Stepper1.an", "GND1.p"), ("Stepper1.bn", "GND1.p"),
+        ("Stepper1.ap", "GND1.p"), ("Stepper1.an",
+                                    "GND1.p"), ("Stepper1.bn", "GND1.p"),
         ("Stepper1.R", "Omega1.p"), ("Omega1.n", "RRef1.p"),
     ])
     data["blocks"][2]["parameters"]["w0"] = 20
-    result = solve(load_model(tmp_path, data), SimulationSettings(time_step=1e-5, end_time=0.01))
+    result = solve(load_model(tmp_path, data),
+                   SimulationSettings(time_step=1e-5, end_time=0.01))
     y = result.variables
     # At 20 rad/s both the electrical angular frequency and Rs/L equal 1000.
     # The shorted winding obeys 0.005 dia/dt + 5 ia = sin(1000 t).
@@ -83,7 +86,8 @@ def test_b_phase_moves_loaded_rotor_one_step_and_conserves_energy(tmp_path, dire
     data = circuit("Stepper1", "V1", "GND1", "RDamp1", "RRef1", wires=[
         ("Stepper1.ap", "GND1.p"), ("Stepper1.an", "GND1.p"),
         ("V1.p", "Stepper1.bp"), ("Stepper1.bn", "V1.n"), ("V1.n", "GND1.p"),
-        ("Stepper1.R", "RDamp1.p"), ("RDamp1.n", "RRef1.p"), ("Stepper1.C", "RRef1.p"),
+        ("Stepper1.R", "RDamp1.p"), ("RDamp1.n",
+                                     "RRef1.p"), ("Stepper1.C", "RRef1.p"),
     ])
     data["blocks"][0]["parameters"]["stepAngle"] = step
     data["blocks"][1]["parameters"]["V"] = 5 * direction
@@ -104,16 +108,20 @@ def test_b_phase_moves_loaded_rotor_one_step_and_conserves_energy(tmp_path, dire
     assert_allclose(y["Stepper1_tau"], -0.0015 * w)
     assert_allclose(y["RDamp1_w"], w)
     theta = pi * phi / (2 * step)
-    assert_allclose(y["Stepper1_Te"], 0.05 * (ib * np.cos(theta) - ia * np.sin(theta)), atol=1e-12)
+    assert_allclose(y["Stepper1_Te"], 0.05 *
+                    (ib * np.cos(theta) - ia * np.sin(theta)), atol=1e-12)
     # Source power supplies magnetic and kinetic energy, copper losses,
     # internal viscous drag and the external shaft damper.
-    power = -y["V1_v"] * y["V1_i"] - 5 * (ia**2 + ib**2) - (0.001 + 0.0015) * w**2
+    power = -y["V1_v"] * y["V1_i"] - 5 * \
+        (ia**2 + ib**2) - (0.001 + 0.0015) * w**2
     energy = 0.5 * (0.005 * (ia**2 + ib**2) + 1e-5 * w**2)
-    assert_allclose(np.trapezoid(power, result.time), energy[-1] - energy[0], atol=2e-6)
+    assert_allclose(np.trapezoid(power, result.time),
+                    energy[-1] - energy[0], atol=2e-6)
 
     viewer = create_viewer_app(tmp_path, build=False).test_client()
     info = viewer.get("/api/results/data?path=project").json
-    signals = {s["quantity"]: s["unit"] for s in info["signals"] if s["block"] == "Stepper1"}
+    signals = {s["quantity"]: s["unit"]
+               for s in info["signals"] if s["block"] == "Stepper1"}
     assert signals == {
         "ia": "A", "ib": "A", "va": "V", "vb": "V",
         "phi": "rad", "w": "rad/s", "tau": "N·m", "Te": "N·m",

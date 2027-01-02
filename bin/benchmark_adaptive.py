@@ -46,7 +46,8 @@ def measure(name, folder):
 def compare(result, timing, baseline):
     import numpy as np
 
-    before = json.loads((baseline / "timings.json").read_text(encoding="utf-8"))
+    before = json.loads(
+        (baseline / "timings.json").read_text(encoding="utf-8"))
     timing["speedup"] = before["median"] / timing["median"]
     with np.load(baseline / "result.npz") as ref:
         np.testing.assert_array_equal(result.time, ref["time"])
@@ -66,8 +67,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--baseline", type=Path)
-    parser.add_argument("--cases", nargs="+", choices=CASES, default=list(CASES))
-    parser.add_argument("--tolerances", type=float, nargs=2, metavar=("RTOL", "ATOL"))
+    parser.add_argument("--cases", nargs="+",
+                        choices=CASES, default=list(CASES))
+    parser.add_argument("--tolerances", type=float,
+                        nargs=2, metavar=("RTOL", "ATOL"))
     args = parser.parse_args()
     for key in ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "OMP_NUM_THREADS", "NUMEXPR_NUM_THREADS"):
         os.environ[key] = "1"
@@ -78,10 +81,12 @@ def main():
     store = ProjectStore(args.output.resolve())
     for name in args.cases:
         directory = args.output / name
-        diagram = json.loads((Path("src/python_modelica/examples") / f"{name}.json").read_bytes())
+        diagram = json.loads(
+            (Path("src/python_modelica/examples") / f"{name}.json").read_bytes())
         diagram["settings"].update(CASES[name], simulation_mode="cpp")
         if args.tolerances:
-            diagram["settings"].update(rtol=args.tolerances[0], atol=args.tolerances[1])
+            diagram["settings"].update(
+                rtol=args.tolerances[0], atol=args.tolerances[1])
         if args.baseline and json.loads((args.baseline / name / "diagram.json").read_bytes()) != diagram:
             raise ValueError(f"{name} changed between runs")
         store.create("", name, diagram)
@@ -89,7 +94,8 @@ def main():
         result.save_npz(directory / "result.npz")
         if args.baseline:
             errors = compare(result, timing, args.baseline / name)
-            (directory / "errors.json").write_text(json.dumps(errors, indent=2), encoding="utf-8")
+            (directory / "errors.json").write_text(json.dumps(errors,
+                                                              indent=2), encoding="utf-8")
         (directory / "timings.json").write_text(json.dumps(timing, indent=2), encoding="utf-8")
         print(name, timing, flush=True)
 

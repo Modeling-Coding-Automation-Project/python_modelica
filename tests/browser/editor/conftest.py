@@ -21,8 +21,10 @@ def server(tmp_path_factory):
         app = create_app(root, viewer_port=viewer.server_port,
                          mechanism_port=mechanism.server_port, bridge=bridge)
         with make_server("127.0.0.1", 0, app, threaded=True) as http:
-            bridge.ports.update(editor=http.server_port, viewer=viewer.server_port, mechanism=mechanism.server_port)
-            threads = [Thread(target=s.serve_forever, args=(0.05,)) for s in (http, viewer, mechanism)]
+            bridge.ports.update(
+                editor=http.server_port, viewer=viewer.server_port, mechanism=mechanism.server_port)
+            threads = [Thread(target=s.serve_forever, args=(0.05,))
+                       for s in (http, viewer, mechanism)]
             for thread in threads:
                 thread.start()
             try:
@@ -55,7 +57,8 @@ def place(page):
     blocks = canvas.locator(".block")
 
     def add_block(kind, x, y, rotate=False):
-        page.locator(f"[data-type={kind}]").drag_to(canvas, target_position={"x": x, "y": y})
+        page.locator(f"[data-type={kind}]").drag_to(canvas,
+                                                    target_position={"x": x, "y": y})
         if rotate:
             canvas.focus()
             page.keyboard.press("r")

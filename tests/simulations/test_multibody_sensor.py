@@ -29,10 +29,11 @@ def test_series_probes_do_not_change_motion_and_measure_opposite_power(tmp_path)
     assert_allclose(y["MBS1_tz"], 5)
     assert_allclose(y["MBS1_vx"], y["Body1_vx"])
     assert_allclose(y["MBS1_wz"], y["Body1_wz"])
-    assert_allclose(y["MBS1_power"], 4*y["Body1_vx"] + 5*y["Body1_wz"])
+    assert_allclose(y["MBS1_power"], 4 * y["Body1_vx"] + 5 * y["Body1_wz"])
     assert_allclose(y["MBS2_power"], -y["MBS1_power"])
     for axis in "xyz":
-        assert_allclose(y["MBS1_d" + axis], y["Body1_" + axis] - y["Body2_" + axis])
+        assert_allclose(y["MBS1_d" + axis],
+                        y["Body1_" + axis] - y["Body2_" + axis])
         assert_allclose(y["MBS2_d" + axis], y["Body1_" + axis])
     assert_allclose(y["MBS1_distance"][0], 5)
 
@@ -80,7 +81,7 @@ def test_controller_reads_power_and_measures_current_source_command(tmp_path):
     y = runner.run(tmp_path / "project").variables
     assert_allclose(y["MBS1_fx"], 4 - y["Body1_x"])
     assert_allclose(y["MBS1_fx"], y["WorldForce1_fx"])
-    assert_allclose(y["MBS1_power"], y["MBS1_fx"]*y["Body1_vx"])
+    assert_allclose(y["MBS1_power"], y["MBS1_fx"] * y["Body1_vx"])
 
 
 @pytest.mark.parametrize("steps", [0, 1])
@@ -91,13 +92,14 @@ def test_probe_reuses_coupled_acceleration_with_and_without_delay(tmp_path, step
         ("Fixed1.frame_b", "TInterface1.frame_a"), ("TInterface1.frame_b", "MBS1.p"),
         ("MBS1.n", "Body1.frame_a"), ("MBS1.ref", "Fixed1.frame_b"),
     ])
-    data["settings"].update(time_step=.01, end_time=.05, gravity=0, solver=solver, output_interval=.0025)
+    data["settings"].update(time_step=.01, end_time=.05,
+                            gravity=0, solver=solver, output_interval=.0025)
     port, force, body = data["blocks"][:3]
     port["parameters"]["delaySteps"] = steps
     body["parameters"]["m"] = 2
     force["parameters"]["F"] = 26
     t, y = simulate(tmp_path, data)
-    assert_allclose(y["MBS1_fx"], np.where(t < steps*.01, 0., 26.))
+    assert_allclose(y["MBS1_fx"], np.where(t < steps * .01, 0., 26.))
     assert_allclose(y["MBS1_power"], y["MBS1_fx"] * y["Body1_vx"])
     assert_allclose(y["MBS1_dx"], y["Body1_x"])
 

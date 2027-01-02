@@ -30,7 +30,8 @@ class Bvh:
             mid = len(indices) // 2
             children = (self._build(indices[:mid], low, high, centers),
                         self._build(indices[mid:], low, high, centers))
-        self._bounds.append(low[indices].min(axis=0).tolist() + high[indices].max(axis=0).tolist())
+        self._bounds.append(low[indices].min(
+            axis=0).tolist() + high[indices].max(axis=0).tolist())
         self._children.append(children)
         return len(self._bounds) - 1
 

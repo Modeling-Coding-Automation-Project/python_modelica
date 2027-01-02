@@ -33,9 +33,11 @@ def test_import_json_uses_session_directory(tmp_path, monkeypatch):
     selected = tmp_path / "試作" / "diagram.json"
     picker = Mock(side_effect=[(str(selected), ""), ("", "")])
     monkeypatch.setattr(desktop.QFileDialog, "getOpenFileName", picker)
-    args = (page, desktop.QWebEnginePage.FileSelectionMode.FileSelectOpen, [], ["application/json", ".json"])
+    args = (page, desktop.QWebEnginePage.FileSelectionMode.FileSelectOpen, [], [
+            "application/json", ".json"])
     assert desktop.EditorPage.chooseFiles(*args) == [str(selected)]
-    picker.assert_called_once_with(window, "Import JSON", str(tmp_path), "JSON (*.json)")
+    picker.assert_called_once_with(
+        window, "Import JSON", str(tmp_path), "JSON (*.json)")
     assert desktop.EditorPage.chooseFiles(*args) == []
     assert picker.call_args.args[2] == str(selected.parent)
     assert window.directory == selected.parent
@@ -55,7 +57,8 @@ def test_download_format(tmp_path, monkeypatch, mime, dialog_filter, name, expec
     item = Mock()
     item.mimeType.return_value = mime
     item.downloadFileName.return_value = expected
-    window = SimpleNamespace(viewers={}, locale="ja", directory=tmp_path / "bin")
+    window = SimpleNamespace(viewers={}, locale="ja",
+                             directory=tmp_path / "bin")
     desktop.Desktop.download(window, item)
     assert save.call_args.args[2] == str(tmp_path / "bin" / expected)
     assert save.call_args.args[-1] == dialog_filter
@@ -68,13 +71,15 @@ def test_download_format(tmp_path, monkeypatch, mime, dialog_filter, name, expec
 def test_avi_overwrite_can_be_declined_after_extension_is_added(tmp_path, monkeypatch):
     existing = tmp_path / "flight.avi"
     existing.touch()
-    monkeypatch.setattr(desktop.QFileDialog, "getSaveFileName", lambda *_: (str(tmp_path / "flight"), ""))
+    monkeypatch.setattr(desktop.QFileDialog, "getSaveFileName",
+                        lambda *_: (str(tmp_path / "flight"), ""))
     confirm = Mock(return_value=desktop.QMessageBox.No)
     monkeypatch.setattr(desktop.QMessageBox, "question", confirm)
     item = Mock()
     item.mimeType.return_value = "video/x-msvideo"
     item.downloadFileName.return_value = existing.name
-    window = SimpleNamespace(viewers={}, locale="en", directory=tmp_path / "bin")
+    window = SimpleNamespace(viewers={}, locale="en",
+                             directory=tmp_path / "bin")
     desktop.Desktop.download(window, item)
     assert existing.name in confirm.call_args.args[-1]
     assert window.directory == tmp_path / "bin"

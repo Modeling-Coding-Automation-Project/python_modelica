@@ -11,7 +11,8 @@ from src.python_modelica import ProjectStore
 from src.python_modelica.simulations.runner import run
 
 
-EXAMPLE = Path(__file__).parents[2] / "src/python_modelica/examples/ieee_39_bus.json"
+EXAMPLE = Path(__file__).parents[2] / \
+    "src/python_modelica/examples/ieee_39_bus.json"
 # Expected line-to-line RMS voltages in bus number order, in volts.
 VOLTAGES = [
     361332.3, 361794.6, 355363.8, 346238.55, 346700.85, 347504.7, 343833.9, 343499.25,
@@ -52,7 +53,8 @@ def test_grid_voltage_power_and_kirchhoff_balance(tmp_path):
                 reference = voltage
                 # Three complete cycles, omitting the duplicate endpoint.
                 line = (voltage[0] - voltage[1])[:-1]
-                assert_allclose(np.sqrt(np.mean(line**2)), VOLTAGES[number - 1], atol=2)
+                assert_allclose(np.sqrt(np.mean(line**2)),
+                                VOLTAGES[number - 1], atol=2)
             assert_allclose(voltage, reference, atol=1e-8)
             current += amps
             power[name] += (voltage * amps).sum(axis=0) / 1e6
@@ -60,15 +62,19 @@ def test_grid_voltage_power_and_kirchhoff_balance(tmp_path):
     # Generator records in MW and Mvar. Positive current enters a block,
     # so generation has the opposite sign. Phasors are peak values.
     generators = [
-        (250, 146.456), (521.222, 195.458), (650, 206.331), (632, 110.112), (508, 165.859),
+        (250, 146.456), (521.222, 195.458), (650,
+                                             206.331), (632, 110.112), (508, 165.859),
         (650, 212.642), (560, 101.306), (540, 0.622), (830, 22.96), (1000, 88.985),
     ]
     for bus, (mw, mvar) in enumerate(generators, 30):
         assert_allclose(-power[f"Gen{bus}"], mw, atol=0.003)
         ph = result.phasors
-        generation = -sum(ph[f"Gen{bus}_v{k}"] * ph[f"Gen{bus}_i{k}"].conjugate() for k in "abc") / 2e6
+        generation = - \
+            sum(ph[f"Gen{bus}_v{k}"] * ph[f"Gen{bus}_i{k}"].conjugate()
+                for k in "abc") / 2e6
         assert_allclose(generation, mw + 1j * mvar, atol=0.003)
-    losses = [p for name, p in power.items() if name.startswith(("Line", "Tr"))]
+    losses = [p for name, p in power.items(
+    ) if name.startswith(("Line", "Tr"))]
     assert len(losses) == 46 and np.min(losses) > -1e-7
     assert_allclose(sum(losses), 43.722, atol=0.001)
     assert_allclose(sum(power.values()), 0, atol=1e-7)

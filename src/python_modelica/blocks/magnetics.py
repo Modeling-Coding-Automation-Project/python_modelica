@@ -40,7 +40,8 @@ def validate(name, params):
             if not isinstance(vector, (tuple, list)) or len(vector) < 2:
                 raise ValueError(error)
             for value in vector:
-                check_number(value, tr("server.parameter", name=name, field=key))
+                check_number(
+                    value, tr("server.parameter", name=name, field=key))
             # Both columns must be strictly monotone to invert the curve at each stage.
             if any(a >= b for a, b in zip(vector, vector[1:])):
                 raise ValueError(error)

@@ -39,8 +39,10 @@ class _Track:
         torque = moment + np.cross(arm, force)
         # A central force or a symmetric patch can leave round-off after
         # cancellation. It must not become a visible logarithmic arrow.
-        reach = np.linalg.norm(arm, axis=1) + np.linalg.norm(point - origin, axis=1)
-        scale = np.linalg.norm(moment, axis=1) + reach * np.linalg.norm(force, axis=1)
+        reach = np.linalg.norm(arm, axis=1) + \
+            np.linalg.norm(point - origin, axis=1)
+        scale = np.linalg.norm(moment, axis=1) + reach * \
+            np.linalg.norm(force, axis=1)
         torque[np.linalg.norm(torque, axis=1) <= 1e-12 * scale] = 0.
         local = self.rotation.apply(point - self.position, inverse=True)
         return self.name, local, force, self.center, torque
@@ -57,8 +59,9 @@ def _patch(contact, pair, a, b, active, recorded, velocity):
         held &= np.all(values[1:] == values[:-1], axis=1)
     point, force, moment = (np.zeros_like(recorded) for _ in range(3))
     for i in active:
-        if i and held[i-1]:
-            point[i], force[i], moment[i] = point[i-1], force[i-1], moment[i-1]
+        if i and held[i - 1]:
+            point[i], force[i], moment[i] = point[i -
+                                                  1], force[i - 1], moment[i - 1]
             continue
         pa = _Pose(a.position[i], a.quaternion[i])
         pb = _Pose(b.position[i], b.quaternion[i])
@@ -68,7 +71,8 @@ def _patch(contact, pair, a, b, active, recorded, velocity):
                 continue
             # At a common point the relative speed includes both bodies' spin.
             arm = _skew(p - pa.position)
-            relative = va[i, :3] - vb[i, :3] - arm @ va[i, 3:] + _skew(p - pb.position) @ vb[i, 3:]
+            relative = va[i, :3] - vb[i, :3] - \
+                arm @ va[i, 3:] + _skew(p - pb.position) @ vb[i, 3:]
             load, _, f, _ = _point_force(contact, normal, gap, relative)
             normal_load += load
             point[i] += load * p
@@ -80,7 +84,8 @@ def _patch(contact, pair, a, b, active, recorded, velocity):
             # With a single pair the log is authoritative, even for older
             # results without angular velocities.
             if len(contact.pairs) == 1:
-                moment[i] += _skew(point[i] - pa.position) @ (sign * recorded[i] - force[i])
+                moment[i] += _skew(point[i] -
+                                   pa.position) @ (sign * recorded[i] - force[i])
                 force[i] = sign * recorded[i]
     if np.any(force) or np.any(moment):
         yield a.load(point, force, a.position, moment)
@@ -96,8 +101,10 @@ def _wheel(tire, wheel, road, poses, signals):
         # A rigid transform can place the wheel mesh away from the hub.
         base, mount = poses[wheel.node], poses[tire.hub]
         inverse = _rotation(base.quaternion).T
-        hub = hub + wheel.rotation.apply(inverse @ (mount.position - base.position))
-        axle = wheel.rotation.apply(inverse @ _rotation(mount.quaternion)[:, 1])
+        hub = hub + \
+            wheel.rotation.apply(inverse @ (mount.position - base.position))
+        axle = wheel.rotation.apply(
+            inverse @ _rotation(mount.quaternion)[:, 1])
     radius = tire.parameters["radius"]
     if road is None:
         axes = np.broadcast_to(np.eye(3), (len(hub), 3, 3))
@@ -106,21 +113,24 @@ def _wheel(tire, wheel, road, poses, signals):
         if tire.mesh is not None:
             for i in np.flatnonzero(signals[:, 3]):
                 local = axes[i].T
-                _, tangent, _ = tire.mesh.contact(local @ (hub[i] - road.position[i]), local @ axle[i], radius)
+                _, tangent, _ = tire.mesh.contact(
+                    local @ (hub[i] - road.position[i]), local @ axle[i], radius)
                 axes[i] = axes[i] @ tangent
 
     normal = axes[:, :, 2]
     forward = np.cross(axle, normal)
     horizontal = np.linalg.norm(forward, axis=1, keepdims=True)
     upright = horizontal > 1e-12
-    forward = np.divide(forward, horizontal, out=axes[:, :, 0].copy(), where=upright)
+    forward = np.divide(forward, horizontal,
+                        out=axes[:, :, 0].copy(), where=upright)
     side = np.cross(normal, forward)
     rolling = np.stack((forward, side, normal), axis=2)
     force = np.einsum("ijk,ik->ij", rolling, signals[:, 1:4])
     moment = np.einsum("ijk,ik->ij", rolling, signals[:, 4:7])
     # Match the solver's compressed radius and lateral camber offset.
     height = signals[:, :1] + radius * horizontal
-    loaded = np.divide(height, horizontal, out=np.zeros_like(height), where=upright).clip(0., radius)
+    loaded = np.divide(height, horizontal, out=np.zeros_like(
+        height), where=upright).clip(0., radius)
     tilt = np.sum(axle * normal, axis=1, keepdims=True)
     point = hub + loaded * (tilt * side - horizontal * normal)
     yield wheel.load(point, force, hub, moment)
@@ -130,14 +140,17 @@ def _wheel(tire, wheel, road, poses, signals):
 
 def contact_vectors(spatial, poses, columns, *, beams=()):
     """Yield owner, local point, world force, local center of mass and world torque."""
-    bodies = {p["name"]: p["parameters"] for p in spatial if p["type"] == "Body"}
-    bodies.update((b["name"], b["parameters"]) for beam in beams for b in beam.bodies)
+    bodies = {p["name"]: p["parameters"]
+              for p in spatial if p["type"] == "Body"}
+    bodies.update((b["name"], b["parameters"])
+                  for beam in beams for b in beam.bodies)
 
     @cache
     def track(name, node, count):
         if name is None:  # A fixed plane without a Body has no recorded pose.
             pose = poses[node]
-            values = np.broadcast_to([*pose.position, *pose.quaternion], (count, 7))
+            values = np.broadcast_to(
+                [*pose.position, *pose.quaternion], (count, 7))
             center = None
         else:
             values = columns(name, POSE)
@@ -147,7 +160,8 @@ def contact_vectors(spatial, poses, columns, *, beams=()):
     @cache
     def velocity(name, count):
         if name is not None:
-            values = columns(name, ("vx", "vy", "vz", "wx", "wy", "wz"), optional=True)
+            values = columns(name, ("vx", "vy", "vz", "wx",
+                             "wy", "wz"), optional=True)
             if values is not None:
                 return values
         return np.zeros((count, 6))
@@ -157,7 +171,8 @@ def contact_vectors(spatial, poses, columns, *, beams=()):
         if recorded is None:
             continue
         normal = columns(contact.name, ("fn",), optional=True)
-        active = np.flatnonzero(normal[:, 0] if normal is not None else np.any(recorded, axis=1))
+        active = np.flatnonzero(
+            normal[:, 0] if normal is not None else np.any(recorded, axis=1))
         if not len(active):
             continue
         for pair in contact.pairs:
@@ -170,14 +185,17 @@ def contact_vectors(spatial, poses, columns, *, beams=()):
         return
     shapes = contact_shapes(spatial)
     for tire in tires:
-        signals = columns(tire.name, ("gap", "fx", "fy", "fz", "mx", "my", "mz"), optional=True)
+        signals = columns(tire.name, ("gap", "fx", "fy", "fz",
+                          "mx", "my", "mz"), optional=True)
         if signals is None or not np.any(signals[:, 1:]):
             continue
         # A shared hub (tire, rim, brake disc) carries just one load.
-        wheel = next((s for s in shapes.get(tire.hub, ()) if s.body is not None), None)
+        wheel = next((s for s in shapes.get(tire.hub, ())
+                     if s.body is not None), None)
         if wheel is None:
             continue
         road = None
         if tire.surface is not None:
-            road = track(shapes[tire.surface][0].body, tire.surface, len(signals))
+            road = track(shapes[tire.surface][0].body,
+                         tire.surface, len(signals))
         yield from _wheel(tire, track(wheel.body, wheel.node, len(signals)), road, poses, signals)

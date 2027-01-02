@@ -35,8 +35,10 @@ def test_clutch_controller_validates_limits_together_before_applying_changes(tmp
         "class Controller:\n"
         "    def step(self, time):\n"
         "        return 20 + time, 20, -20\n", encoding="utf-8")
-    targets = [("FrictionClutch", "Clutch1", key) for key in ("tK", "tP", "tM")]
-    controller = ControllerRuntime(tmp_path, reads=(), targets=targets, period=None)
+    targets = [("FrictionClutch", "Clutch1", key)
+               for key in ("tK", "tP", "tM")]
+    controller = ControllerRuntime(
+        tmp_path, reads=(), targets=targets, period=None)
     controller.set_grid(0, 1, 2)
     sim = SimpleNamespace(time=0, fixed_zeros=(), Clutch1_tK=10, Clutch1_tP=15, Clutch1_tM=-15,
                           Clutch1_unidirectional=0)
@@ -89,7 +91,8 @@ def test_mechanical_port_connects_only_matching_flanges(domain, inside, outside)
     child["connections"][0]["id"] = "inner"
     child["blocks"].append(dict(id="inlet", type="Port", name="P1", x=0, y=0,
                                 rotation=0, parameters={}, domain=domain))
-    diagram = circuit(outside, "Mass1", wires=[(outside + ".p", "plant.inlet")])
+    diagram = circuit(outside, "Mass1", wires=[
+                      (outside + ".p", "plant.inlet")])
     diagram["blocks"].append(dict(id="plant", type="Subsystem", name="Plant", x=0, y=0,
                                   rotation=0, parameters={}, diagram=child))
     assert validate_diagram(diagram) is diagram
@@ -107,13 +110,17 @@ def test_controller_checks_both_stop_limits_before_committing_any_command(tmp_pa
         "    def step(self, time):\n"
         f"        return (10 + time, 2 + time, 3)[:{1 + len(bounds)}]\n", encoding="utf-8")
     targets = [("ForceSource", "F1", "F")]
-    targets.extend(("TranslationalHardStop", "Plant.Stop1", key) for key in bounds)
-    controller = ControllerRuntime(tmp_path, reads=(), targets=targets, period=None)
+    targets.extend(("TranslationalHardStop", "Plant.Stop1", key)
+                   for key in bounds)
+    controller = ControllerRuntime(
+        tmp_path, reads=(), targets=targets, period=None)
     controller.set_grid(0, 1, 2)
-    sim = SimpleNamespace(time=0, fixed_zeros=(), F1_F=1, **{"Plant.Stop1_lower": -1, "Plant.Stop1_upper": 1})
+    sim = SimpleNamespace(time=0, fixed_zeros=(), F1_F=1,
+                          **{"Plant.Stop1_lower": -1, "Plant.Stop1_upper": 1})
     if len(bounds) == 2:
         assert controller.apply(sim, 0)
-        assert [getattr(sim, key) for key in controller.write_names] == [10, 2, 3]
+        assert [getattr(sim, key)
+                for key in controller.write_names] == [10, 2, 3]
         sim.time = 1
     previous = vars(sim).copy()
     with pytest.raises(ValueError, match="Plant.Stop1.*lower.*upper"):

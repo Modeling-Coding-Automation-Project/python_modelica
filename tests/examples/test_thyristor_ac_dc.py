@@ -10,7 +10,8 @@ from tests import ROOT
 
 
 def test_thyristor_bridge_firing_angle_and_filtered_voltage(tmp_path):
-    diagram = json.loads((ROOT / "src/python_modelica/examples/thyristor_ac_dc.json").read_bytes())
+    diagram = json.loads(
+        (ROOT / "src/python_modelica/examples/thyristor_ac_dc.json").read_bytes())
     store = ProjectStore(tmp_path)
     project = store.create("", "bridge", diagram)
     store.run(project["path"], project["revision"])
@@ -30,7 +31,8 @@ def test_thyristor_bridge_firing_angle_and_filtered_voltage(tmp_path):
             assert np.all(v[f"Th{j}_i"][ticks % 2000 == offset + 750] > 1)
 
     assert_allclose(v["Rdc_v"], v["L1_v"] + v["R1_v"], atol=1e-10)
-    assert_allclose(v["Th1_i"] + v["Th2_i"] + v["Df_i"], v["Rdc_i"] + v["L1_i"], atol=1e-10)
+    assert_allclose(v["Th1_i"] + v["Th2_i"] + v["Df_i"],
+                    v["Rdc_i"] + v["L1_i"], atol=1e-10)
     assert_allclose(v["L1_i"], v["C1_i"] + v["R1_i"], atol=1e-10)
     assert_allclose(np.minimum(v["Df_i"], v["Rdc_v"]), 0, atol=1e-10)
 

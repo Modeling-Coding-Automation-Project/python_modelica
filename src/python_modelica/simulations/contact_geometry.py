@@ -18,10 +18,13 @@ class Shape:
     body: str | None
     kind: str
     half: np.ndarray
-    points: np.ndarray | None = None  # mesh vertices relative to the bounding-box center
-    offset: np.ndarray | None = None  # local center when the origin is not a bounding-box corner
+    # mesh vertices relative to the bounding-box center
+    points: np.ndarray | None = None
+    # local center when the origin is not a bounding-box corner
+    offset: np.ndarray | None = None
     surface: Surface | None = None
-    beam_port: tuple[str, str] | None = None  # connector exposing a deforming section
+    # connector exposing a deforming section
+    beam_port: tuple[str, str] | None = None
 
     @classmethod
     def imported(cls, node, body, vertices):
@@ -48,14 +51,16 @@ class Shape:
             vertices = _CORNERS * self.half
         elif self.kind == "cylinder":
             angles = np.arange(32) * (np.pi / 16)
-            ring = np.column_stack((np.cos(angles), np.sin(angles), np.ones_like(angles)))
+            ring = np.column_stack(
+                (np.cos(angles), np.sin(angles), np.ones_like(angles)))
             vertices = np.vstack((ring, ring * [1, 1, -1])) * self.half
         else:
             vertices = self.points
         hull = ConvexHull(vertices)
         faces = hull.simplices.copy()
         a, b, c = vertices[faces].transpose(1, 0, 2)
-        flip = np.sum(np.cross(b - a, c - a) * hull.equations[:, :3], axis=1) < 0
+        flip = np.sum(np.cross(b - a, c - a) *
+                      hull.equations[:, :3], axis=1) < 0
         faces[flip] = faces[flip, ::-1]
         return vertices, faces
 
@@ -67,7 +72,8 @@ _RIM = np.array([[1., 0.], [0., 1.], [-1., 0.], [0., -1.]])
 def _missing_axis(points):
     """Find a direction normal to a set of collinear or coplanar extrema."""
     edges = np.diff(points, axis=0)
-    _, lengths, axes = np.linalg.svd(edges, full_matrices=len(edges) < edges.shape[1])
+    _, lengths, axes = np.linalg.svd(
+        edges, full_matrices=len(edges) < edges.shape[1])
     if len(lengths) < len(axes) or lengths[-1] <= 1e-12 * lengths[0]:
         return axes[-1]
     return None
@@ -81,7 +87,8 @@ def _sample_extrema(hull, directions):
         if axis is None:
             break
         projection = hull @ axis
-        indices = np.union1d(indices, [projection.argmin(), projection.argmax()])
+        indices = np.union1d(
+            indices, [projection.argmin(), projection.argmax()])
     return indices
 
 
@@ -110,7 +117,8 @@ def mesh_support_points(vertices: np.ndarray) -> np.ndarray:
 
     # Sample 98 directions on a cube and four more close to each axis.
     # Slightly tilted directions retain the corner supports of flat feet.
-    directions = [d for d in product(range(-2, 3), repeat=3) if max(map(abs, d)) == 2]
+    directions = [d for d in product(
+        range(-2, 3), repeat=3) if max(map(abs, d)) == 2]
     for axis in range(3):
         near = 1e-3 * _CORNERS
         near[:, axis] = _CORNERS[:, axis]
@@ -183,7 +191,8 @@ def _on_plane(shape, center, rotation, surface, normal):
             x, y = scaled / hypot(*scaled)
             rim = np.array([[x, y], [-y, x], [-x, -y], [y, -x]])
         rim = rim * shape.half[:2]
-        offsets = np.array([[x, y, z] for x, y in rim for z in (-shape.half[2], shape.half[2])])
+        offsets = np.array(
+            [[x, y, z] for x, y in rim for z in (-shape.half[2], shape.half[2])])
     else:
         offsets = _support(shape, local)[None, :]
     for point in center + offsets @ rotation.T:
@@ -228,7 +237,8 @@ def _length(x, y, z=0., w=0.):
         correction += ((total - s) + sq) + _square_error(v)
         total = s
     length = sqrt((total - 1.) + correction)
-    residual = ((total - 1.) - length * length) + (correction - _square_error(length))
+    residual = ((total - 1.) - length * length) + \
+        (correction - _square_error(length))
     return ldexp(length + residual / (2. * length), exponent)
 
 
@@ -260,9 +270,9 @@ def _cylinder_face(half, pa, qa, box, pb, qb):
     offsets = np.empty((8, 3))
     for i in range(4):
         for j in range(2):
-            offsets[2*i+j, 0] = x * half[0]
-            offsets[2*i+j, 1] = y * half[1]
-            offsets[2*i+j, 2] = (2*j - 1) * half[2]
+            offsets[2 * i + j, 0] = x * half[0]
+            offsets[2 * i + j, 1] = y * half[1]
+            offsets[2 * i + j, 2] = (2 * j - 1) * half[2]
         x, y = -y, x
     return center + offsets @ ra.T, surface, normal
 
@@ -293,7 +303,8 @@ def _box_patch(half, center, rotation, box_half, origin, axes, forces_only):
 
 def _box_face(first, center, rotation, box, origin, axes, forces_only):
     if NUMBA_ENABLED and first.kind == "box":
-        patch = _box_patch(first.half, center, rotation, box.half, origin, axes, forces_only)
+        patch = _box_patch(first.half, center, rotation,
+                           box.half, origin, axes, forces_only)
         if patch is None:
             return None
         points, normal, gaps = patch
@@ -358,7 +369,8 @@ def _partial_box_face(first, ca, ra, second, cb, rb, forces_only):
         return () if forces_only else None
     edges = np.cross(ra.T[:, None], rb.T).reshape(-1, 3)
     if np.any(gaps(edges) > gap * np.linalg.norm(edges, axis=1) + tol):
-        return None  # An edge pair determines the normal; use the convex solver.
+        # An edge pair determines the normal; use the convex solver.
+        return None
 
     normal = faces[axis] * np.copysign(1., faces[axis] @ delta)
     outward = normal
@@ -390,7 +402,8 @@ def _partial_box_face(first, ca, ra, second, cb, rb, forces_only):
         # four-point support containing a deepest point, so trimming a
         # corner does not add another spring to the face.
         quads = np.array(list(combinations(indices, 4)))
-        quads = quads[separations[quads].min(axis=1) <= separations.min() + tol]
+        quads = quads[separations[quads].min(
+            axis=1) <= separations.min() + tol]
         a, b, c, d = points[quads.T]
         indices = quads[np.argmax(abs(np.cross(c - a, d - b) @ outward))]
     return [(cb + points[i] - .5 * separations[i] * outward, normal, separations[i])
@@ -415,7 +428,8 @@ def contact_points(first, a, second, b, name, *, forces_only=False, solve=np.lin
     if second.kind == "box":
         face = _box_face(first, ca, ra, second, cb, rb, forces_only)
         if face is None and first.kind == "box":
-            face = _partial_box_face(first, ca, ra, second, cb, rb, forces_only)
+            face = _partial_box_face(
+                first, ca, ra, second, cb, rb, forces_only)
         if face is not None:
             yield from face
             return
@@ -526,7 +540,8 @@ def _ellipsoids(first, ca, ra, second, cb, rb, solve):
         if hypot(*tangent) < 1e-12 * (da + db):
             return (ca + cb - a + b) / 2, normal, gap
         curvature = (qa - np.outer(a, a)) / da + (qb - np.outer(b, b)) / db
-        jac = curvature + gap * np.eye(3) + (da + db) * np.outer(normal, normal)
+        jac = curvature + gap * \
+            np.eye(3) + (da + db) * np.outer(normal, normal)
         normal += solve(jac, tangent)
         normal /= hypot(*normal)
     return None
@@ -549,7 +564,8 @@ def _nearest_facet(points, query):
         indices = hull.simplices[i]
         a, b, c = points[indices]
         target = query - gaps[i] * normals[i]
-        u, v = np.linalg.lstsq(np.column_stack((b - a, c - a)), target - a, rcond=None)[0]
+        u, v = np.linalg.lstsq(np.column_stack(
+            (b - a, c - a)), target - a, rcond=None)[0]
         if min(u, v, 1 - u - v) >= -1e-10:
             return gaps[i], normals[i], indices, [1 - u - v, u, v]
 
@@ -558,7 +574,8 @@ def _nearest_facet(points, query):
     end = np.roll(faces, -1, axis=1).ravel()
     a = points[start]
     d = points[end] - a
-    t = np.clip(np.sum((query - a) * d, axis=1) / np.sum(d * d, axis=1), 0., 1.)
+    t = np.clip(np.sum((query - a) * d, axis=1) /
+                np.sum(d * d, axis=1), 0., 1.)
     closest = a + t[:, None] * d - query
     i = np.argmin(np.sum(closest * closest, axis=1))
     distance = hypot(*closest[i])
@@ -601,7 +618,8 @@ def _convex_contact(first, ca, ra, second, cb, rb):
                 points.append(point)
                 midpoints.append(midpoint)
     for _ in range(64):
-        gap, direction, indices, weights = _nearest_facet(np.array(points), query)
+        gap, direction, indices, weights = _nearest_facet(
+            np.array(points), query)
         point, midpoint = support(direction)
         bound = (query - point) @ direction
         # The inner hull and its parallel supporting plane bracket the gap.

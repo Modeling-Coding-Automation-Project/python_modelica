@@ -19,12 +19,14 @@ def test_train_powertrain_and_contacts():
     for station in ("Departure", "Arrival"):
         assert parts[station]["type"] == "Body"
         assert parts[station]["parameters"]["shape"] == 0
-        assert parts[station]["pins"]["frame_a"] == parts[station + "Base"]["pins"]["frame_b"]
+        assert parts[station]["pins"]["frame_a"] == parts[station +
+                                                          "Base"]["pins"]["frame_b"]
     blocks = {b["name"]: b for b in physical_blocks(diagram)}
     drive = {k: b for k, b in blocks.items() if k.startswith("Drive.")}
     assert {k: b["controller"]["read"] for k, b in drive.items() if b.get("controller", {}).get("read")} == {
         "Drive.Motor": ["w", "iAlpha", "iBeta"]}
-    assert not {"ConstantVoltage", "ConstantCurrent", "Resistor"} & {b["type"] for b in drive.values()}
+    assert not {"ConstantVoltage", "ConstantCurrent",
+                "Resistor"} & {b["type"] for b in drive.values()}
     assert drive["Drive.Phases"]["type"] == "PhaseSplitter"
     assert drive["Drive.Neutral"]["type"] == "GroundedNeutral"
     motor, gear = parts["Drive.Motor"], parts["Drive.Gear"]
@@ -39,7 +41,8 @@ def test_train_powertrain_and_contacts():
     assert gear["parameters"]["ratio"] == 97 / 16
     assert not blocks["Rails"]["visible"]
     assert parts["Rails"]["parameters"]["contactShape"] == 2
-    assert {k for k, p in parts.items() if p["type"] in ("WorldForce", "WorldTorque")} == {"Resistance"}
+    assert {k for k, p in parts.items() if p["type"] in (
+        "WorldForce", "WorldTorque")} == {"Resistance"}
     for i in range(1, 5):
         assert parts[f"Powered.Axle{i}"]["pins"]["p"] == gear["pins"]["F"]
         assert parts[f"Coasting.Axle{i}"]["type"] == "Revolute"
@@ -57,7 +60,8 @@ def test_train_powertrain_and_contacts():
                     if suffix:
                         assert params["mu"] == 0
                         assert params.get("v_static", 0.) == 0
-                        assert body["parameters"]["lengthX"] > parts[wheel + "Tread"]["parameters"]["lengthX"]
+                        assert body["parameters"]["lengthX"] > parts[wheel +
+                                                                     "Tread"]["parameters"]["lengthX"]
                     else:
                         assert params["mu_static"] > params["mu"] > 0
                         assert params["v_static"] > 0
@@ -73,30 +77,39 @@ def test_train_station_to_station(tmp_path):
     loads = [f"{car}.Set{i}.{side}_fn" for car in ("Powered", "Coasting")
              for i in range(1, 5) for side in ("Left", "Right")]
     friction = [f"{car}.Set1.Left_ft" for car in ("Powered", "Coasting")]
-    flanges = [f"Powered.Set1.{side}{face}_fn" for side in ("Left", "Right") for face in ("Inner", "Outer")]
-    positions = [f"{car}_{axis}" for car in ("Trailer", "MotorCar") for axis in "xyz"]
-    axles = [f"{car}.Axle{i}_w" for car in ("Powered", "Coasting") for i in range(1, 5)]
+    flanges = [f"Powered.Set1.{side}{face}_fn" for side in (
+        "Left", "Right") for face in ("Inner", "Outer")]
+    positions = [f"{car}_{axis}" for car in (
+        "Trailer", "MotorCar") for axis in "xyz"]
+    axles = [f"{car}.Axle{i}_w" for car in (
+        "Powered", "Coasting") for i in range(1, 5)]
     drive = ["Drive.Motor_Te", "Drive.Motor_w"]
-    drive += [f"Drive.Phase{phase}_{key}" for phase in "UVW" for key in ("v", "i")]
-    result = runner._sample(runner._load_simulator(folder), loads + friction + flanges + positions + axles + drive)
+    drive += [
+        f"Drive.Phase{phase}_{key}" for phase in "UVW" for key in ("v", "i")]
+    result = runner._sample(runner._load_simulator(
+        folder), loads + friction + flanges + positions + axles + drive)
     t, y = result.time, result.variables
     assert_allclose(t[-1], 336)
     assert all(np.isfinite(v).all() for v in y.values())
 
     # Independently check both vehicle centres against the mesh in world coordinates.
     with (folder / "Train_3D_model/Exports/Rails.obj").open(encoding="ascii") as obj:
-        vertices = np.array([row.split()[1:4] for row in obj if row.startswith("v ")], dtype=float)
+        vertices = np.array([row.split()[1:4]
+                            for row in obj if row.startswith("v ")], dtype=float)
     sections = vertices.reshape(-1, 8, 3)
-    assert_allclose(np.linalg.norm(sections[:, 0] - sections[:, 1], axis=1), .065, atol=2e-6)
+    assert_allclose(np.linalg.norm(
+        sections[:, 0] - sections[:, 1], axis=1), .065, atol=2e-6)
     track = sections[:, :4].mean(axis=1)[:, (0, 2, 1)] * (1, -1, 1)
-    distance = np.r_[0., np.cumsum(np.linalg.norm(np.diff(track, axis=0), axis=1))]
+    distance = np.r_[0., np.cumsum(
+        np.linalg.norm(np.diff(track, axis=0), axis=1))]
     assert 7629 < distance[-1] < 7630
     tree = cKDTree(track)
     for car, offset in (("Trailer", 10), ("MotorCar", -10)):
         pos = np.column_stack([y[f"{car}_{axis}"][::10] for axis in "xyz"])
         assert tree.query(pos)[0].max() < .6
         for p, s in ((pos[0], 31 + offset), (pos[-1], distance[-1] - 31 + offset)):
-            assert_allclose(p, [np.interp(s, distance, col) for col in track.T], atol=.1)
+            assert_allclose(p, [np.interp(s, distance, col)
+                            for col in track.T], atol=.1)
     speed = y["controller_log:Trip.speed"]
     target = y["controller_log:Trip.target"]
     motor_target = y["controller_log:MotorTarget"]
@@ -112,7 +125,8 @@ def test_train_station_to_station(tmp_path):
     # Check tracking before the climb and recovery afterwards.
     tracking = cruise & ((t < 175) | (t > 205))
     assert_allclose(speed[tracking], target[tracking], atol=.5)
-    assert_allclose(y["Drive.Motor_w"][tracking], motor_target[tracking], atol=5)
+    assert_allclose(y["Drive.Motor_w"][tracking],
+                    motor_target[tracking], atol=5)
     assert speed.max() <= 110.2
     assert speed[cruise].min() > 109
     # The motor counters the uphill grade as the train approaches the stop.
@@ -122,7 +136,8 @@ def test_train_station_to_station(tmp_path):
     assert y["Drive.Motor_Te"][-1] > 0
     for axle in axles:
         assert_allclose(y[axle][arrival], 0, atol=.02)
-    assert_allclose(np.mean(sum(y[k] for k in loads)), 62900 * 9.80665, rtol=.01)
+    assert_allclose(np.mean(sum(y[k]
+                    for k in loads)), 62900 * 9.80665, rtol=.01)
     assert all(y[k].min() > 0 for k in loads)
     assert all(y[k][0] == 0 and y[k].max() > 100 for k in flanges)
     assert_allclose(y["Powered.Axle1_w"][t == 200] * .43, 110 / 3.6, atol=1)

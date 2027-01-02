@@ -48,7 +48,8 @@ def _solve(linear, fourth, load, solve, module):
             if np.all(abs(residual) <= 1e-12 * scale):
                 return t
             try:
-                matrix = linear + fourth * (4 * t**3) if module is None else jacobian(linear, fourth, 4 * t**3)
+                matrix = linear + fourth * \
+                    (4 * t**3) if module is None else jacobian(linear, fourth, 4 * t**3)
                 step = solve(matrix, residual)
             except np.linalg.LinAlgError as exc:
                 raise ValueError(tr("server.radiationConstraint")) from exc

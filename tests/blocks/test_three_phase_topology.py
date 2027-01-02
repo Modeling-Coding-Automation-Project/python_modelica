@@ -21,7 +21,8 @@ def test_permutation_between_splitters_across_subsystem_ports(tmp_path, order):
                                     parameters={}, x=0, y=0, rotation=0))
     for wire in route["connections"]:
         wire["id"] = "route_" + wire["id"]
-    wires = [("PhaseSplitter1.abc", "Route.left"), ("Route.right", "PhaseSplitter2.abc")]
+    wires = [("PhaseSplitter1.abc", "Route.left"),
+             ("Route.right", "PhaseSplitter2.abc")]
     for i, phase in enumerate("abc", 1):
         wires.extend([(f"V{i}.p", f"PhaseSplitter1.{phase}"), (f"V{i}.n", "GND1.p"),
                       (f"R{i}.p", f"PhaseSplitter2.{phase}"), (f"R{i}.n", "GND1.p")])
@@ -50,7 +51,8 @@ def test_grounded_neutral_grounds_only_used_conductors(tmp_path):
     assert model.components.R1.n.v == model.components.Cmp1.p.v == 0
     values = solve(model, SimulationSettings(end_time=0)).variables
     assert values["R1_i"][0] == 0.12
-    assert values["Cmp1_vIn"][0] == 0  # A grounded input bypasses the internal source.
+    # A grounded input bypasses the internal source.
+    assert values["Cmp1_vIn"][0] == 0
 
 
 def test_unused_splitters_leave_motor_open_and_neutral_floating():
@@ -84,7 +86,8 @@ def test_permuted_winding_ends_form_delta_without_neutral():
 
 
 def test_phase_ground_is_a_connection_even_without_another_physical_pin():
-    data = circuit("PMSM1", "GroundedNeutral1", wires=[("PMSM1.abc2", "GroundedNeutral1.abc")])
+    data = circuit("PMSM1", "GroundedNeutral1", wires=[
+                   ("PMSM1.abc2", "GroundedNeutral1.abc")])
     (motor,), nodes = physical_parts(validate_diagram(data))
     assert set(motor["pins"]) == {"a", "b", "c", "a2", "b2", "c2", "R", "C"}
     assert len(nodes) == 8 and not motor["open_circuit"]

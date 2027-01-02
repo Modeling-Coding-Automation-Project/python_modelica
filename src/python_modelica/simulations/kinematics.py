@@ -30,7 +30,7 @@ def frame_data(poses, nodes, n):
     """Share the tree buffer, or pack frames from the general joint traversal."""
     if isinstance(poses, _FrameMotions):
         return poses.data
-    data = np.empty((len(nodes), 16 + 6*n))
+    data = np.empty((len(nodes), 16 + 6 * n))
     for node, values in zip(nodes, data, strict=True):
         p = poses[node]
         values[:3], values[3:7], values[7:10] = p.position, p.quaternion, p.omega
@@ -63,7 +63,8 @@ def joint_tree(frames, roots, order, bases, identity, *, cpp=None, split=0):
     links = np.empty((len(order), 5), dtype=np.int64)
     offsets = np.empty((len(order), 3))
     rotations = np.zeros((len(order), 4))
-    axes = np.zeros((len(order), 6 if any(j.kind == "Universal" for j in order) else 3))
+    axes = np.zeros((len(order), 6 if any(
+        j.kind == "Universal" for j in order) else 3))
     for i, joint in enumerate(order):
         sign = -1 if joint.reverse else 1
         kind = kinds[joint.kind]
@@ -72,7 +73,8 @@ def joint_tree(frames, roots, order, bases, identity, *, cpp=None, split=0):
         elif kind == _UNIVERSAL:
             axes[i] = sign * joint.axes.ravel()
         elif kind == _ROTATION:
-            rotations[i] = _conjugate(joint.fixed) if joint.reverse else joint.fixed
+            rotations[i] = _conjugate(
+                joint.fixed) if joint.reverse else joint.fixed
         # A reversed link undoes the rotation before undoing the translation.
         offsets[i] = sign * joint.offset
         # Multi-axis rotations also need the traversal direction at zero offset.
@@ -81,7 +83,8 @@ def joint_tree(frames, roots, order, bases, identity, *, cpp=None, split=0):
             shift = sign
         links[i] = rows[joint.parent], kind, joint.coordinates.start, joint.speeds.start, shift
 
-    tree = cpp.JointTree(root_rates, links, offsets, rotations, axes, split) if cpp is not None else None
+    tree = cpp.JointTree(root_rates, links, offsets, rotations,
+                         axes, split) if cpp is not None else None
 
     def motions(y):
         positions, quaternions = origins, initial
@@ -115,9 +118,11 @@ def _traverse(y, origins, initial, root_rates, identity, links, offsets, rotatio
     for i in range(len(origins)):
         k = root_rates[i]
         if k < 0:
-            poses.append((origins[i], initial[i], zero, zero, rest, rest, rest))
+            poses.append(
+                (origins[i], initial[i], zero, zero, rest, rest, rest))
         else:
-            poses.append((origins[i], initial[i], identity[k:k+3], identity[k+3:k+6], u[k+3:k+6], rest, rest))
+            poses.append((origins[i], initial[i], identity[k:k + 3],
+                         identity[k + 3:k + 6], u[k + 3:k + 6], rest, rest))
     for i in range(len(links)):
         parent, kind, coord, index, shift = links[i]
         pos, quat, linear, angular, omega, bias, alpha = poses[parent]
@@ -127,7 +132,7 @@ def _traverse(y, origins, initial, root_rates, identity, links, offsets, rotatio
         if kind == _PRISMATIC:
             offset = offsets[i] + y[coord] * axes[i]
             pos, linear, bias = _translate(pos, quat, linear, angular, omega, bias, alpha,
-                                           offset, slice(index, index+1), axes[i:i+1], u[index:index+1])
+                                           offset, slice(index, index + 1), axes[i:i + 1], u[index:index + 1])
         elif kind == _REVOLUTE:
             direction = _rotation(quat) @ axes[i]
             angular = angular.copy()

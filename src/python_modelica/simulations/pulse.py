@@ -40,7 +40,8 @@ def comparator_input(time, frequency, amplitude, reference):
     # A few ulps in the sampled phase become a voltage error on a ramp.
     # Preserve the exact tie at a crossing without changing external inputs.
     tolerance = 10 * amplitude * (4 * np.spacing(cycles) + np.finfo(float).eps)
-    crossing = (np.abs(ramp) < 1) & (abs(reference) <= amplitude) & (np.abs(voltage - reference) <= tolerance)
+    crossing = (np.abs(ramp) < 1) & (abs(reference) <= amplitude) & (
+        np.abs(voltage - reference) <= tolerance)
     return np.where(crossing, reference, voltage)
 
 
@@ -82,7 +83,8 @@ def _switching_phases(pulse):
 def pulse_intervals(start, stop, pulses):
     """Yield each continuous interval and the input levels at its stage times."""
     levels = [None] * len(pulses)
-    triangles = [(i, pulse[0]) for i, pulse in enumerate(pulses) if len(pulse) == 1]
+    triangles = [(i, pulse[0])
+                 for i, pulse in enumerate(pulses) if len(pulse) == 1]
 
     def levels_at(t):
         # Unlike a switch, a ramp varies within the integration interval.
@@ -120,5 +122,6 @@ def pulse_intervals(start, stop, pulses):
 def advance_pulsed(advance, rate, start, state, stop, pulses):
     """Split at waveform boundaries without adding controller ticks or samples."""
     for begin, end, levels_at in pulse_intervals(start, stop, pulses):
-        state = advance(lambda t, y: rate(t, y, levels_at(t)), begin, state, end)
+        state = advance(lambda t, y: rate(
+            t, y, levels_at(t)), begin, state, end)
     return state

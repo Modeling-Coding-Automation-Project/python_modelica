@@ -56,7 +56,8 @@ class Joint:
         self.stiffness = np.array([p["k" + suffix] for suffix in suffixes])
         self.damping = np.array([p["d" + suffix] for suffix in suffixes])
         self.has_spring_damper = self.stiffness.any() or self.damping.any()
-        self.offset = np.array([p.get("offset_" + a, 0.) for a in "xyz"], dtype=float)
+        self.offset = np.array([p.get("offset_" + a, 0.)
+                               for a in "xyz"], dtype=float)
         self.slides = self.axes = np.empty((0, 3))
         if self.kind in ("FixedTranslation", "Spherical"):
             return
@@ -94,14 +95,15 @@ class Joint:
             delta = _conjugate(rotation) if self.reverse else rotation
             motion = motion.rotate(delta, self.speeds, axes, u[self.speeds])
         elif self.kind == "FixedRotation":
-            motion = motion.rotate(_conjugate(self.fixed) if self.reverse else self.fixed)
+            motion = motion.rotate(_conjugate(
+                self.fixed) if self.reverse else self.fixed)
         else:
             for i in (reversed(range(len(self.axes))) if self.reverse else range(len(self.axes))):
                 axis = self.axes[i]
                 angle = sign * q[self.coordinates.start + count + i]
                 j = self.speeds.start + count + i
-                motion = motion.rotate(_axis_angle(axis, angle), slice(j, j+1),
-                                       sign * axis[None, :], u[j:j+1])
+                motion = motion.rotate(_axis_angle(axis, angle), slice(j, j + 1),
+                                       sign * axis[None, :], u[j:j + 1])
         if self.reverse:
             motion = self._translate(motion, q, u, count, sign)
         return motion
@@ -109,8 +111,8 @@ class Joint:
     def _translate(self, motion, q, u, count, sign):
         if count:
             j, k = self.coordinates.start, self.speeds.start
-            offset = self.offset + q[j:j+count] @ self.slides
-            return motion.translate(sign * offset, slice(k, k+count), sign * self.slides, u[k:k+count])
+            offset = self.offset + q[j:j + count] @ self.slides
+            return motion.translate(sign * offset, slice(k, k + count), sign * self.slides, u[k:k + count])
         if self.offset.any():
             return motion.translate(sign * self.offset)
         return motion
@@ -135,8 +137,10 @@ class Joint:
         jac = self.slides @ relative.linear
         if self.kind == "Universal":
             a, b = self.axes
-            q.extend((_signed_angle(a, b, rotation @ b), -_signed_angle(b, a, rotation.T @ a)))
-            jac = np.linalg.lstsq(np.column_stack((a, rotation @ b)), relative.angular, rcond=None)[0]
+            q.extend((_signed_angle(a, b, rotation @ b), -
+                     _signed_angle(b, a, rotation.T @ a)))
+            jac = np.linalg.lstsq(np.column_stack(
+                (a, rotation @ b)), relative.angular, rcond=None)[0]
         elif len(self.axes):
             x, y = self.basis
             q.append(atan2(y @ rotation @ x, x @ rotation @ x))

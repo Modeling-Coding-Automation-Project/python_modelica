@@ -27,14 +27,17 @@ def simulate(tmp_path, diagram, **settings):
 @pytest.mark.parametrize("pressure", [1e3, 2000, 101325, 342000, 5e6, 1e7])
 def test_receiver_reconstructs_liquid_wet_and_vapor_states(pressure):
     ts, hf, hg, vf, vg = saturation(pressure)
-    for h in [hf*.9, hf, (hf+hg)/2, hg, hg+1e5]:
+    for h in [hf * .9, hf, (hf + hg) / 2, hg, hg + 1e5]:
         t, x, v = properties(pressure, h)
-        p, enthalpy, temp, quality, level, liquid, vapor = receiver_state(1, h-pressure*v, v)
-        assert_allclose([p, enthalpy, temp, quality], [pressure, h, t, x], atol=.01, rtol=1e-7)
+        p, enthalpy, temp, quality, level, liquid, vapor = receiver_state(
+            1, h - pressure * v, v)
+        assert_allclose([p, enthalpy, temp, quality], [
+                        pressure, h, t, x], atol=.01, rtol=1e-7)
         if 0 < x < 1:
-            assert_allclose([t, level, liquid, vapor], [ts, vf/(vf+vg), hf, hg])
+            assert_allclose([t, level, liquid, vapor], [
+                            ts, vf / (vf + vg), hf, hg])
         else:
-            assert_allclose([level, liquid, vapor], [1-x, h, h])
+            assert_allclose([level, liquid, vapor], [1 - x, h, h])
 
 
 def test_throttling_and_mixing_conserve_energy_and_mass(tmp_path):
@@ -54,18 +57,20 @@ def test_throttling_and_mixing_conserve_energy_and_mass(tmp_path):
     assert_allclose(y["TPFlow1_HA"], 5250)
     assert_allclose(y["TPFlow1_pA"], 101325)
     for key in ["p", "u", "x", "T"]:
-        assert_allclose(y["TPR1_"+key+"B"], y["TPFlow1_"+key+"A"])
+        assert_allclose(y["TPR1_" + key + "B"], y["TPFlow1_" + key + "A"])
     for key in ["m", "H"]:
-        assert_allclose(y["TPR1_"+key+"B"] + y["TPValve1_"+key+"B"], -y["TPFlow1_"+key+"A"])
+        assert_allclose(y["TPR1_" + key + "B"] +
+                        y["TPValve1_" + key + "B"], -y["TPFlow1_" + key + "A"])
 
 
 def test_pressure_drop_flashes_water(tmp_path):
     diagram = circuit("TPRes1", "TPR1", "TPRes2", wires=[
         ("TPRes1.A", "TPR1.A"), ("TPR1.B", "TPRes2.A")])
-    diagram["blocks"][0]["parameters"].update(pressure=2e5, specificEnthalpy=450000)
+    diagram["blocks"][0]["parameters"].update(
+        pressure=2e5, specificEnthalpy=450000)
     _, y = simulate(tmp_path, diagram)
     assert_allclose(y["TPR1_xA"], 0)
-    assert_allclose(y["TPR1_xB"], (450000-418990.72)/2256540.75)
+    assert_allclose(y["TPR1_xB"], (450000 - 418990.72) / 2256540.75)
     assert_allclose(y["TPR1_HB"], -y["TPR1_HA"])
 
 
@@ -93,7 +98,7 @@ def test_turbine_converts_only_forward_steam_expansion_to_work(tmp_path, speed, 
     assert_allclose(y["Omega1_tau"], torque)
     assert_allclose(power, speed * torque)
     assert_allclose(y["Turbine1_HA"] + y["Turbine1_HB"], power, atol=1e-9)
-    assert_allclose(y[outlet["name"] + "_HA"], .01*h - power)
+    assert_allclose(y[outlet["name"] + "_HA"], .01 * h - power)
     if vapor and not reverse and speed < 300:
         assert np.all(torque > 0)
         if speed == 150:
@@ -108,16 +113,19 @@ def test_turbine_converts_only_forward_steam_expansion_to_work(tmp_path, speed, 
 @pytest.mark.parametrize("delay, lag", [(0, 0), (1, .025)])
 def test_turbines_in_series_start_a_common_shaft_from_rest(tmp_path, delay, lag):
     data = circuit("TPRes1", "Turbine1", "Turbine2", "TPRes2", "J1", "RRef1", wires=[
-        ("TPRes1.A", "Turbine1.A"), ("Turbine1.B", "Turbine2.A"), ("Turbine2.B", "TPRes2.A"),
+        ("TPRes1.A", "Turbine1.A"), ("Turbine1.B",
+                                     "Turbine2.A"), ("Turbine2.B", "TPRes2.A"),
         ("Turbine1.p", "J1.p"), ("Turbine2.p", "J1.p"),
         ("Turbine1.n", "RRef1.p"), ("Turbine2.n", "RRef1.p")])
     inlet, first, second, outlet, _, _ = data["blocks"]
-    inlet["parameters"].update(pressure=1e6, specificEnthalpy=saturation(1e6)[2])
+    inlet["parameters"].update(
+        pressure=1e6, specificEnthalpy=saturation(1e6)[2])
     outlet["parameters"]["pressure"] = 1e5
     for stage in (first, second):
-        stage["parameters"].update(R=4.5e7, nominalSpeed=150, delaySteps=delay, timeConstant=lag)
+        stage["parameters"].update(
+            R=4.5e7, nominalSpeed=150, delaySteps=delay, timeConstant=lag)
     _, y = simulate(tmp_path, data, time_step=.01, end_time=.1)
-    assert_allclose(y["J1_w"][:delay+1], 0)
+    assert_allclose(y["J1_w"][:delay + 1], 0)
     assert np.all(np.diff(y["J1_w"][delay:]) > 0)
     assert_allclose(y["Turbine1_HB"], -y["Turbine2_HA"])
     assert_allclose(y["Turbine1_uB"], y["Turbine2_uA"])
@@ -139,7 +147,8 @@ def test_constant_mass_chamber_reverse_flow_and_cooling(tmp_path):
                     domain_time_steps={"twoPhaseFluid": .1, "thermal": .05})
     assert_allclose(y["TPTank1_mA"], -.01)
     assert_allclose(y["TPTank1_Q_flow"], -500)
-    assert_allclose(y["TPTank1_h"], 50000 + 2650000*np.exp(-.1*t), rtol=2e-6)
+    assert_allclose(y["TPTank1_h"], 50000 + 2650000 *
+                    np.exp(-.1 * t), rtol=2e-6)
     assert y["TPTank1_x"][0] == 1 and y["TPTank1_x"][-1] < .92
 
 
@@ -150,14 +159,15 @@ def test_rigid_receiver_separates_outlets_and_balances_mass_and_energy(tmp_path)
         ("TPRec1.heatPort", "Qsrc1.n"), ("Qsrc1.p", "Tref1.p")])
     data["blocks"][-1]["parameters"]["Q0"] = 5000
     t, y = simulate(tmp_path, data, solver="euler")
-    assert_allclose(y["TPRec1_M"], 1 - .002*t)
+    assert_allclose(y["TPRec1_M"], 1 - .002 * t)
     assert_allclose(y["TPRec1_mAL"], 0)
     assert_allclose(y["TPRec1_xBL"], 0)
     assert_allclose(y["TPRec1_xAV"], 1)
     assert_allclose(y["TPRec1_HAV"], -y["TPFlow2_HA"])
-    assert_allclose(np.diff(y["TPRec1_U"])/np.diff(t),
+    assert_allclose(np.diff(y["TPRec1_U"]) / np.diff(t),
                     (5000 + y["TPRec1_HAV"] + y["TPRec1_HBL"])[:-1])
-    assert_allclose(y["TPRec1_h"]*y["TPRec1_M"], y["TPRec1_U"] + .01*y["TPRec1_pAL"])
+    assert_allclose(y["TPRec1_h"] * y["TPRec1_M"],
+                    y["TPRec1_U"] + .01 * y["TPRec1_pAL"])
     assert np.all(np.diff(y["TPRec1_T"]) > 0)
     assert "TPRec1_level" not in y
     level = inspect_steps(tmp_path / "project").variables["TPRec1_level"]
@@ -171,7 +181,8 @@ def test_controller_shuts_valve_and_reverses_flow(tmp_path):
     a, valve, b = diagram["blocks"]
     a["controller"] = {"write": ["pressure"]}
     b["parameters"]["specificEnthalpy"] = 2700000
-    valve["controller"] = {"read": ["pA", "uB", "mA", "HA", "TA", "xB"], "write": ["opening"]}
+    valve["controller"] = {"read": ["pA", "uB", "mA",
+                                    "HA", "TA", "xB"], "write": ["opening"]}
     diagram["controller_code"] = """
         TPRes1_pressure = 201325 if time < .002 else 91325
         TPValve1_opening = 0 if .001 <= time < .002 else 1
@@ -193,18 +204,19 @@ def test_cannot_force_nonzero_mass_flow_into_closed_branch(tmp_path):
 @pytest.mark.parametrize("name", ["TPTank1", "TPRec1"])
 def test_heat_transfer_through_thermal_resistance_conserves_energy(tmp_path, name):
     diagram = circuit(name, "Rth1", "Mass1", wires=[
-        (name+".heatPort", "Rth1.n"), ("Rth1.p", "Mass1.p")])
+        (name + ".heatPort", "Rth1.n"), ("Rth1.p", "Mass1.p")])
     source = diagram["blocks"][-1]
     source["initial"] = {"T": 400}
     source["parameters"].update(m=1, c=100)
     _, y = simulate(tmp_path, diagram)
-    energy = .1*y["TPTank1_h"] if name == "TPTank1" else y["TPRec1_U"]
-    assert np.all(y[name+"_Q_flow"] > 0)
-    assert_allclose(energy-energy[0], 100*(400-y["Mass1_T"]), atol=1e-8)
+    energy = .1 * y["TPTank1_h"] if name == "TPTank1" else y["TPRec1_U"]
+    assert np.all(y[name + "_Q_flow"] > 0)
+    assert_allclose(energy - energy[0], 100 * (400 - y["Mass1_T"]), atol=1e-8)
 
 
 def test_heat_stores_require_a_thermal_resistance(tmp_path):
-    diagram = circuit("TPTank1", "Mass1", wires=[("TPTank1.heatPort", "Mass1.p")])
+    diagram = circuit("TPTank1", "Mass1", wires=[
+                      ("TPTank1.heatPort", "Mass1.p")])
     model = load_model(tmp_path, diagram)
     with pytest.raises(ValueError, match="熱抵抗"):
         model.generate()
@@ -216,7 +228,7 @@ def test_loop_without_storage_or_pressure_source(tmp_path):
     _, y = simulate(tmp_path, diagram)
     assert_allclose(y["TPR1_mA"], .001)
     assert_allclose(y["TPR1_HA"], 83.6)
-    assert_allclose(y["TPR1_pA"]-y["TPR1_pB"], 1e4)
+    assert_allclose(y["TPR1_pA"] - y["TPR1_pB"], 1e4)
 
 
 def test_r134a_chamber_evaporates_at_atmospheric_pressure(tmp_path):
@@ -225,11 +237,12 @@ def test_r134a_chamber_evaporates_at_atmospheric_pressure(tmp_path):
     diagram["blocks"][1]["parameters"]["Q0"] = 23000
     t, y = simulate(tmp_path, diagram, two_phase_fluid="R134a")
     # The 0.1 kg charge starts subcooled and finishes superheated.
-    h = 159432 + 23000*t/.1
+    h = 159432 + 23000 * t / .1
     assert_allclose(y["TPTank1_h"], h)
     assert_allclose(y["TPTank1_pA"], 101325)
     ts, hf, hg = 247.076, 165810.21, 382778.81
-    assert_allclose(y["TPTank1_x"], np.clip((h-hf)/(hg-hf), 0, 1), atol=1e-7)
+    assert_allclose(y["TPTank1_x"], np.clip(
+        (h - hf) / (hg - hf), 0, 1), atol=1e-7)
     temperature = y["TPTank1_T"]
     assert temperature[0] < ts < temperature[-1]
     assert_allclose(temperature[(hf < h) & (h < hg)], ts, atol=.001)
@@ -239,9 +252,10 @@ def test_r744_receiver_heating_preserves_mass_and_separates_phases(tmp_path):
     diagram = circuit("TPRec1", "Qsrc1", "Tref1", wires=[
         ("TPRec1.heatPort", "Qsrc1.n"), ("Qsrc1.p", "Tref1.p")])
     diagram["blocks"][1]["parameters"]["Q0"] = 1000
-    t, y = simulate(tmp_path, diagram, two_phase_fluid="R744", solver="rk45", end_time=.1)
+    t, y = simulate(tmp_path, diagram, two_phase_fluid="R744",
+                    solver="rk45", end_time=.1)
     assert_allclose(y["TPRec1_M"], 1)
-    assert_allclose(y["TPRec1_U"], 180870 + 1000*t)
+    assert_allclose(y["TPRec1_U"], 180870 + 1000 * t)
     assert_allclose(y["TPRec1_pAL"][0], 1e6, atol=5)
     assert np.all(np.diff(y["TPRec1_pAL"]) > 0)
     assert_allclose(y["TPRec1_T"][0], 233.028, atol=.001)

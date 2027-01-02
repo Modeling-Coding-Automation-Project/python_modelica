@@ -12,13 +12,15 @@ def make_synchronizer(configurations):
     speed_tables, temperature_tables = [], []
     for i, (name, kind, p) in enumerate(configurations):
         if kind == "Synchronizer":
-            radius = (p["outerDiameter"] + p["innerDiameter"]) / (4 * math.sin(p["coneAngle"]))
+            radius = (p["outerDiameter"] + p["innerDiameter"]) / \
+                (4 * math.sin(p["coneAngle"]))
             tables = temperature_tables if p["frictionModel"] == 2 else speed_tables
             settings[i] = (p, radius, len(tables))
             if p["frictionModel"]:
                 tables.append((name, p))
     by_speed = linear_drives.make_lookup(speed_tables)
-    by_temperature = linear_drives.make_cone_lookup(temperature_tables) if temperature_tables else None
+    by_temperature = linear_drives.make_cone_lookup(
+        temperature_tables) if temperature_tables else None
 
     def evaluate(index, position, velocity, angle, slip, temperature=None, response=None):
         p, radius, curve = settings[index]
@@ -43,7 +45,8 @@ def make_synchronizer(configurations):
                     stop = gap
             elif penetration > 0:
                 approach = max(0., math.copysign(1., phase) * slip)
-                dog = math.copysign(p["dogStiffness"] * penetration + p["dogDamping"] * approach, phase)
+                dog = math.copysign(
+                    p["dogStiffness"] * penetration + p["dogDamping"] * approach, phase)
                 heat += p["dogDamping"] * approach**2
         else:
             dog = capacity * min(1., max(0., (x - start) / (full - start)))
@@ -79,10 +82,12 @@ def make_synchronizer(configurations):
                 from scipy.optimize import brentq
 
                 def residual(u):
-                    return slope*u + response*friction*math.tanh(u / p["frictionSpeed"]) - rhs
+                    return slope * u + response * friction * math.tanh(u / p["frictionSpeed"]) - rhs
 
-                speed = brentq(residual, min(0., 2*speed), max(0., 2*speed))
-            force = elastic + damping * speed + friction * math.tanh(speed / p["frictionSpeed"])
+                speed = brentq(residual, min(
+                    0., 2 * speed), max(0., 2 * speed))
+            force = elastic + damping * speed + friction * \
+                math.tanh(speed / p["frictionSpeed"])
             return sign * (force - speed)
         if v * side > 0:
             damping += p["stopDamping"]

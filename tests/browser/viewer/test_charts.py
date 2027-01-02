@@ -72,7 +72,8 @@ def test_thyristor_gate_and_control_signals_group_by_unit(page, server):
     page.click("#lang-toggle")
     page.click('[data-lang="en"]')
     signal(page, "Th1_vControl").check()
-    expect(page.locator(".plot-heading h3")).to_have_text("Internal control voltage [V]")
+    expect(page.locator(".plot-heading h3")
+           ).to_have_text("Internal control voltage [V]")
     expect(page.locator('.signal:has(input[value="Th1_vControl"])')).to_have_attribute(
         "title", "Th1_vControl  Internal physical variable")
     signal(page, "Th1_vGK").check()
@@ -93,14 +94,20 @@ def test_same_local_name_in_subsystems_has_distinct_signals(page, server):
         arrays[group + ".R1_v"] = [0, voltage]
         arrays[group + ".R1_i"] = [0, voltage / 100]
     store.create("", "subsystems", diagram)
-    np.savez_compressed(store.root / "subsystems/result.npz", time=[0, 1], **arrays)
+    np.savez_compressed(store.root / "subsystems/result.npz",
+                        time=[0, 1], **arrays)
     page.goto(base + "?path=subsystems")
-    expect(page.locator("#list > details > summary strong")).to_have_text(["R1", "Subsystem1", "Subsystem2"])
-    expect(page.locator("#list details[data-block] > summary strong")).to_have_text(["R1"] * 3)
+    expect(page.locator("#list > details > summary strong")
+           ).to_have_text(["R1", "Subsystem1", "Subsystem2"])
+    expect(page.locator(
+        "#list details[data-block] > summary strong")).to_have_text(["R1"] * 3)
     page.fill("#filter", "Subsystem2.R1.v")
-    expect(page.locator("#list summary:visible strong")).to_have_text(["Subsystem2", "R1"])
-    expect(page.locator("#list .signal:visible .description span")).to_have_text("R1.v")
-    expect(page.locator("#list .signal:visible input")).to_have_value("Subsystem2.R1_v")
+    expect(page.locator("#list summary:visible strong")
+           ).to_have_text(["Subsystem2", "R1"])
+    expect(page.locator("#list .signal:visible .description span")
+           ).to_have_text("R1.v")
+    expect(page.locator("#list .signal:visible input")
+           ).to_have_value("Subsystem2.R1_v")
     signal(page, "Subsystem2.R1_v").check()
     page.fill("#filter", "r1.v")
     expect(page.locator("#list .signal:visible")).to_have_count(3)
@@ -108,7 +115,8 @@ def test_same_local_name_in_subsystems_has_distinct_signals(page, server):
     page.click("#overlay")
     plot = page.locator(PLOTS)
     expect(plot).to_have_count(1)
-    expect(page.locator(".legend button")).to_have_text(["R1.v", "Subsystem1.R1.v", "Subsystem2.R1.v"])
+    expect(page.locator(".legend button")).to_have_text(
+        ["R1.v", "Subsystem1.R1.v", "Subsystem2.R1.v"])
     assert plot.evaluate("p => p.data.map(s => s.y[1])") == [10, 20, 30]
 
 
@@ -127,7 +135,7 @@ def test_plots_fill_available_width_when_toggling_variable_list(page):
         assert plots.bounding_box()["width"] == initial_width + extra
         page.wait_for_function("""([selector, width]) =>
             document.querySelector(selector)?._fullLayout?.width === width""",
-            arg=[PLOTS, chart_width + extra])
+                               arg=[PLOTS, chart_width + extra])
 
 
 def test_individual_charts_fill_three_by_three_in_check_order(page, server):
@@ -142,7 +150,8 @@ def test_individual_charts_fill_three_by_three_in_check_order(page, server):
     page.goto(base + "?path=individual-layout")
     expect(signal(page, keys[0])).to_be_visible()
     expect(page.locator("#layout button").first).to_have_id("individual")
-    expect(page.locator("#individual")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#individual")).to_have_attribute(
+        "aria-pressed", "true")
     cards = page.locator("#graphs .plot-card")
 
     def check_positions(selected):
@@ -153,22 +162,26 @@ def test_individual_charts_fill_three_by_three_in_check_order(page, server):
         })""")
         xs = sorted({x for _, x, _ in positions})
         ys = sorted({y for _, _, y in positions})
-        cells = {label: (ys.index(y) + 1, xs.index(x) + 1) for label, x, y in positions}
+        cells = {label: (ys.index(y) + 1, xs.index(x) + 1)
+                 for label, x, y in positions}
         expected = [
             (1, 1), (2, 1), (3, 1), (1, 2), (2, 2), (3, 2), (1, 3), (2, 3), (3, 3),
             (4, 1), (5, 1), (6, 1), (4, 2), (5, 2), (6, 2), (4, 3), (5, 3), (6, 3),
             (7, 1), (8, 1),
         ]
-        assert [cells[key.replace("_", ".")] for key in selected] == expected[:len(selected)]
+        assert [cells[key.replace("_", ".")]
+                for key in selected] == expected[:len(selected)]
 
     for n, key in enumerate(keys, 1):
         signal(page, key).check()
         check_positions(keys[:n])
         if n == 9:
             expect(cards.last).to_be_in_viewport(ratio=0.99)
-            frame = cards.first.evaluate("card => [card.offsetWidth, card.offsetHeight]")
+            frame = cards.first.evaluate(
+                "card => [card.offsetWidth, card.offsetHeight]")
         if n in (10, 19):
-            sizes = cards.evaluate_all("cards => cards.map(card => [card.offsetWidth, card.offsetHeight])")
+            sizes = cards.evaluate_all(
+                "cards => cards.map(card => [card.offsetWidth, card.offsetHeight])")
             for size in sizes:
                 assert size == pytest.approx(frame, abs=1)
 
@@ -189,7 +202,8 @@ def test_new_sheet_starts_without_selected_signals(page):
     expect(page.locator("#graphs .legend button")).to_have_count(2)
     expect(page.locator("#no-plot")).not_to_be_visible()
     page.click("#new-sheet")
-    expect(page.locator("#individual")).to_have_attribute("aria-pressed", "true")
+    expect(page.locator("#individual")).to_have_attribute(
+        "aria-pressed", "true")
     expect(page.locator("#no-plot")).to_be_visible()
     expect(page.locator("#list input:checked")).to_have_count(0)
     expect(page.locator("#export")).to_be_disabled()
@@ -235,14 +249,17 @@ def test_dual_cursors_zoom_and_reset(page):
     page.click("#fit")
     page.click("#measure")
     expect(page.locator("#readout")).to_be_visible()
-    page.wait_for_function("""() => document.querySelector('#graphs .plot')._fullLayout.height < 190""")
+    page.wait_for_function(
+        """() => document.querySelector('#graphs .plot')._fullLayout.height < 190""")
     bounds = area.bounding_box()
     for i, (button, x) in enumerate([("left", 0.04), ("right", 0.96)], 1):
         page.mouse.click(bounds["x"] + bounds["width"] * x, bounds["y"] + bounds["height"] * .5,
                          button=button)
         expect(graph.locator(".shapelayer path")).to_have_count(i)
-    expect(page.locator("#values tbody tr").first.locator("td").last).to_have_text("0.002")
-    expect(page.locator("#values tbody tr").last.locator("td").last).to_have_text("0")
+    expect(page.locator("#values tbody tr").first.locator(
+        "td").last).to_have_text("0.002")
+    expect(page.locator("#values tbody tr").last.locator(
+        "td").last).to_have_text("0")
     page.click("#reset-points")
     expect(graph.locator(".shapelayer path")).to_have_count(0)
     page.click("#exit-measure")
@@ -263,7 +280,8 @@ def test_cursor_buttons_move_only_their_own_line_on_all_panels(page, renderer):
     cursors = ".native-plot svg path:not(.series)" if native else ".shapelayer path"
     expect(page.locator(area)).to_have_count(2)
     page.click("#measure")
-    expect(page.locator(".cursor-bar [data-cursor]")).to_have_text(["C1 左クリック", "C2 右クリック"])
+    expect(page.locator(".cursor-bar [data-cursor]")
+           ).to_have_text(["C1 左クリック", "C2 右クリック"])
     values = page.locator("#values tbody tr").first.locator("td")
 
     def position(panel, fraction):
@@ -278,7 +296,8 @@ def test_cursor_buttons_move_only_their_own_line_on_all_panels(page, renderer):
     expect(values).to_have_text(["—", "0.001", "—"])
     assert page.evaluate("window.plotMenu.defaultPrevented")
     for panel in panels.all():
-        expect(panel.locator(cursors)).to_have_css("stroke", "rgb(36, 103, 231)")
+        expect(panel.locator(cursors)).to_have_css(
+            "stroke", "rgb(36, 103, 231)")
     page.mouse.click(*position(0, .96), button="right")
     expect(values).to_have_text(["—", "0.002", "—"])
     page.mouse.click(*position(0, .5))
@@ -295,7 +314,8 @@ def test_cursor_buttons_move_only_their_own_line_on_all_panels(page, renderer):
     page.mouse.move(*position(0, .25))
     page.mouse.down()
     page.mouse.move(*position(0, .75), steps=5)
-    expect(panels.first.locator(".native-zoom" if native else ".zoombox")).to_be_visible()
+    expect(panels.first.locator(
+        ".native-zoom" if native else ".zoombox")).to_be_visible()
     page.mouse.up()
     expect(values).to_have_text(["0", "0.002", "0.002"])
 

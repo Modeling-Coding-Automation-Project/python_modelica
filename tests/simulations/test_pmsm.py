@@ -21,7 +21,8 @@ def test_locked_salient_rotor_winding_currents_and_torque(tmp_path, connection):
     blocks = ["PMSM1", "V1", "V2", "V3", "GND1", "RRef1", "PhaseSplitter1"]
     wires = [("PhaseSplitter1.abc", "PMSM1.abc"), ("PMSM1.R", "RRef1.p")]
     for n, phase in enumerate("abc", 1):
-        wires.extend([(f"V{n}.p", f"PhaseSplitter1.{phase}"), (f"V{n}.n", "GND1.p")])
+        wires.extend(
+            [(f"V{n}.p", f"PhaseSplitter1.{phase}"), (f"V{n}.n", "GND1.p")])
     voltage = np.array([1., 4., -1.])
     if connection == "grounded":
         wires.append(("PMSM1.n", "GND1.p"))
@@ -30,7 +31,8 @@ def test_locked_salient_rotor_winding_currents_and_torque(tmp_path, connection):
         wires.append(("PMSM1.abc2", "GroundedNeutral1.abc"))
     elif connection == "delta":
         blocks.append("PhasePermute1")
-        wires.extend([("PMSM1.abc", "PhasePermute1.abc"), ("PhasePermute1.out", "PMSM1.abc2")])
+        wires.extend([("PMSM1.abc", "PhasePermute1.abc"),
+                     ("PhasePermute1.out", "PMSM1.abc2")])
     data = circuit(*blocks, wires=wires)
     data["blocks"][0]["parameters"]["Lq"] = 0.00044
     for source, v in zip(data["blocks"][1:4], voltage, strict=True):
@@ -83,13 +85,15 @@ def test_damped_case_reacts_to_rotor_torque(tmp_path):
     ])
     data["blocks"][0]["initial"] = {"iq": 1}
     data["blocks"][2]["parameters"]["d"] = 2
-    result = solve(load_model(tmp_path, data), SimulationSettings(time_step=1e-5, end_time=0.001))
+    result = solve(load_model(tmp_path, data),
+                   SimulationSettings(time_step=1e-5, end_time=0.001))
     y = result.variables
     assert_allclose(y["PMSM1_Te"][0], 0.27)
     assert_allclose(2 * y["RDamp1_w"], -y["PMSM1_Te"])
     shaft_speed = y["PMSM1_w"] + y["RDamp1_w"]
     impulse = np.trapezoid(y["PMSM1_Te"], result.time)
-    assert_allclose(0.01 * (shaft_speed[-1] - shaft_speed[0]), impulse, atol=1e-10)
+    assert_allclose(
+        0.01 * (shaft_speed[-1] - shaft_speed[0]), impulse, atol=1e-10)
 
 
 def test_three_phase_supply_and_mechanical_load(tmp_path):
@@ -97,7 +101,8 @@ def test_three_phase_supply_and_mechanical_load(tmp_path):
     ProjectStore(tmp_path).create("", "pmsm", data)
     result = runner.run(tmp_path / "pmsm")
     y = result.variables
-    assert_allclose(y["PMSM1_ia"] + y["PMSM1_ib"] + y["PMSM1_ic"], 0, atol=1e-11)
+    assert_allclose(y["PMSM1_ia"] + y["PMSM1_ib"] +
+                    y["PMSM1_ic"], 0, atol=1e-11)
     assert_allclose(y["PMSM1_tau"], -0.01 * y["PMSM1_w"])
     assert_allclose(y["PMSM1_Te"], 0.27 * y["PMSM1_iq"])
     assert np.ptp(y["PMSM1_w"]) > 1
@@ -107,12 +112,15 @@ def test_three_phase_supply_and_mechanical_load(tmp_path):
     for phase in "abc":
         current = y["PMSM1_i" + phase]
         power += current * (y["PMSM1_v" + phase] - 0.013 * current)
-    energy = 0.5 * 0.01 * y["PMSM1_w"]**2 + 0.75 * 0.00022 * (y["PMSM1_id"]**2 + y["PMSM1_iq"]**2)
-    assert_allclose(np.trapezoid(power, result.time), energy[-1] - energy[0], atol=2e-6)
+    energy = 0.5 * 0.01 * y["PMSM1_w"]**2 + 0.75 * \
+        0.00022 * (y["PMSM1_id"]**2 + y["PMSM1_iq"]**2)
+    assert_allclose(np.trapezoid(power, result.time),
+                    energy[-1] - energy[0], atol=2e-6)
 
     viewer = create_viewer_app(tmp_path, build=False).test_client()
     info = viewer.get("/api/results/data?path=pmsm").json
-    signals = {s["quantity"]: s["unit"] for s in info["signals"] if s["block"] == "PMSM1"}
+    signals = {s["quantity"]: s["unit"]
+               for s in info["signals"] if s["block"] == "PMSM1"}
     assert signals == {
         **dict.fromkeys(("ia", "ib", "ic", "id", "iq", "i0"), "A"),
         **dict.fromkeys(("va", "vb", "vc", "vd", "vq", "v0"), "V"),

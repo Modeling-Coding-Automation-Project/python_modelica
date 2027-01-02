@@ -13,7 +13,8 @@ from src.python_modelica.simulations.settings import SimulationSettings
 from tests import ROOT
 from tests.support.circuits import circuit
 
-pytestmark = pytest.mark.skipif(find_spec("numba") is None, reason="Numba is optional")
+pytestmark = pytest.mark.skipif(
+    find_spec("numba") is None, reason="Numba is optional")
 
 
 @pytest.fixture(scope="module")
@@ -24,7 +25,8 @@ def cache(tmp_path_factory):
 def _sliding_roller():
     diagram = circuit("Body1", "Body2", "Body3", "Prismatic1", "Fixed1", "ContactForce1", wires=[
         ("Body1.frame_a", "Prismatic1.frame_a"), ("Prismatic1.frame_b", "Body2.frame_a"),
-        ("Body2.frame_a", "ContactForce1.frame_a"), ("Body3.frame_a", "ContactForce1.frame_b"),
+        ("Body2.frame_a", "ContactForce1.frame_a"), ("Body3.frame_a",
+                                                     "ContactForce1.frame_b"),
         ("Body3.frame_a", "Fixed1.frame_b"),
     ])
     base, roller, floor, slide, _, contact = diagram["blocks"]
@@ -56,7 +58,8 @@ def test_numba_preserves_multibody_samples(tmp_path, monkeypatch, cache, demo, m
     else:
         example = ROOT / "src/python_modelica/examples" / (demo + ".json")
         diagram = json.loads(example.read_bytes())
-    diagram["settings"].update(solver=method, time_step=step, end_time=end, simulation_mode="normal")
+    diagram["settings"].update(
+        solver=method, time_step=step, end_time=end, simulation_mode="normal")
     project = store.create("", method, diagram)
 
     def simulate():
@@ -97,7 +100,8 @@ def test_generated_loads_reload_and_follow_changed_body_parameters(tmp_path, mon
     diagram = circuit("Body1", "Body2", "WorldForce1", wires=[
         ("Body1.frame_a", "Body2.frame_a"), ("Body1.frame_a", "WorldForce1.frame_b"),
     ])
-    diagram["settings"].update(solver="rk4", time_step=.01, end_time=.1, simulation_mode="numba")
+    diagram["settings"].update(
+        solver="rk4", time_step=.01, end_time=.1, simulation_mode="numba")
     first, second, force = diagram["blocks"]
     for body in (first, second):
         body["parameters"].update(m=1, r_CM_x=0, r_CM_y=0, r_CM_z=0)
@@ -112,7 +116,8 @@ def test_generated_loads_reload_and_follow_changed_body_parameters(tmp_path, mon
             np.testing.assert_allclose(y["Body2_vz"], -9.80665 * y["time"])
 
     check(2)
-    check(2)  # A fresh run.py process must be able to read the generated functions' cache.
+    # A fresh run.py process must be able to read the generated functions' cache.
+    check(2)
     second["parameters"]["m"] = 3
     project = store.save(**project)
     check(4)

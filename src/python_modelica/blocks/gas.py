@@ -4,7 +4,8 @@ from ..i18n import tr
 from . import gas_properties, thermal_liquid_properties
 
 DOMAIN = "gas"
-FLANGES = {"GasCompressor": "rotational", "GasTurbine": "rotational", "GasNozzle": "translational"}
+FLANGES = {"GasCompressor": "rotational",
+           "GasTurbine": "rotational", "GasNozzle": "translational"}
 STORAGE = {"GasChamber", "GasCombustor"}
 _AREA = ("area", "m²", .001, "positive")
 _SPEED = ("nominalSpeed", "rad/s", 1000, "positive")
@@ -17,12 +18,14 @@ _SPECS = (
     ("Volumes", "GasChamber", "GTank", _VOLUME),
     ("Turbomachinery", "GasCompressor", "GComp", ("massFlowRate", "kg/s", .1, "positive"),
      _SPEED, ("efficiency", "", .84, "fraction")),
-    ("Turbomachinery", "GasTurbine", "GTurb", _AREA, _SPEED, ("efficiency", "", .9, "fraction")),
+    ("Turbomachinery", "GasTurbine", "GTurb", _AREA,
+     _SPEED, ("efficiency", "", .9, "fraction")),
     ("Combustion", "GasCombustor", "Burner", _VOLUME, ("fuelFlow", "kg/s", 0, "nonnegative"),
      ("heatingValue", "J/kg", 43e6, "positive"), ("efficiency", "", .98, "fraction")),
     ("Nozzles", "GasNozzle", "GNozzle", _AREA),
 )
-PORTS = {kind: ("A",) if kind == "GasReservoir" else ("A", "B") for _, kind, *_ in _SPECS}
+PORTS = {kind: ("A",) if kind == "GasReservoir" else ("A", "B")
+         for _, kind, *_ in _SPECS}
 # The spatial solver consumes one live scalar per gas device at each stage.
 FRAME_INPUTS = {"JetForce": "f", "IntakeDrag": "mA"}
 FRAME_MEASUREMENTS = {
@@ -62,7 +65,8 @@ def intake_drag(component):
 
 def components(component):
     for group, kind, prefix, *params in _SPECS:
-        measurements = {k: unit for k, unit in SIGNALS[kind].items() if k not in ("P", "T")}
+        measurements = {k: unit for k,
+                        unit in SIGNALS[kind].items() if k not in ("P", "T")}
         yield component(f"Gas.{group}", kind, prefix, *params, pins=PORTS[kind], measurements=measurements)
 
 
@@ -85,10 +89,10 @@ class GasNetwork:
             raise ValueError(tr("server.gasPositivePressure"))
         gas = self.gas
         u, cv = gas.u(t), gas.cv(t)
-        mass = p*volume/(gas.R*t)
-        capacity = mass*cv
-        dt = (energy - u*dm)/capacity
-        return gas.R*(dm*t + mass*dt)/volume, dt, capacity
+        mass = p * volume / (gas.R * t)
+        capacity = mass * cv
+        dt = (energy - u * dm) / capacity
+        return gas.R * (dm * t + mass * dt) / volume, dt, capacity
 
     def fuel(self, flow, temp):
         """Map the liquid volume flow to fuel mass and sensible heat above the gas datum."""
@@ -97,7 +101,7 @@ class GasNetwork:
         liquid = self.liquid
         rho = liquid.density(temp)
         q = max(flow, 0.)
-        return q*rho, q*(liquid.energy(temp) - liquid.energy(self.gas.reference_temperature))
+        return q * rho, q * (liquid.energy(temp) - liquid.energy(self.gas.reference_temperature))
 
     def branch(self, kind, pa, ta, pb, tb, size, speed=0., nominal=1., efficiency=1.):
         """Return m, stream temperatures, inward H at A/B, then device-specific outputs."""
@@ -108,35 +112,38 @@ class GasNetwork:
             m = size
         elif kind == 2:  # Adiabatic restriction, kinetic energy recovered downstream
             if pa < pb:
-                m = -size*gas.nozzle(pb, tb, pa)[0]
+                m = -size * gas.nozzle(pb, tb, pa)[0]
             else:
-                m = size*gas.nozzle(pa, ta, pb)[0]
-        elif kind == 3:  # Ideal converging exhaust, station A is a low-speed plenum.
+                m = size * gas.nozzle(pa, ta, pb)[0]
+        # Ideal converging exhaust, station A is a low-speed plenum.
+        elif kind == 3:
             if size == 0:
                 # Closed outlet. Use the same exit state as for zero pressure drop.
                 return 0., ta, ta, 0., 0., 0., 0., pb, ta
             flux, v, pe, te = gas.nozzle(pa, ta, pb)
-            m = size*flux
-            flow = m*gas.h(ta)
+            m = size * flux
+            flow = m * gas.h(ta)
             # H is a total enthalpy rate (including jet kinetic energy at exit).
-            return m, ta, ta, flow, -flow, m*v + (pe-pb)*size, v, pe, te
+            return m, ta, ta, flow, -flow, m * v + (pe - pb) * size, v, pe, te
         elif kind == 4:  # Positive-displacement compressor, one-way
-            m = size*max(0., speed)/nominal
+            m = size * max(0., speed) / nominal
             ha = gas.h(ta)
-            rise = (gas.h(gas.isentropic(ta, max(1., pb/pa))) - ha)/efficiency if m else 0.
-            torque = rise*size/nominal
-            return m, ta, gas.temperature(ha+rise), m*ha, -m*(ha+rise), m*rise, torque
+            rise = (gas.h(gas.isentropic(ta, max(1., pb / pa))) - ha) / \
+                efficiency if m else 0.
+            torque = rise * size / nominal
+            return m, ta, gas.temperature(ha + rise), m * ha, -m * (ha + rise), m * rise, torque
         elif kind == 5:  # Turbine throat and expansion to the exhaust plenum
-            m = size*gas.nozzle(pa, ta, pb)[0]
+            m = size * gas.nozzle(pa, ta, pb)[0]
             ha = gas.h(ta)
-            drop = efficiency*(ha - gas.h(gas.isentropic(ta, pb/pa))) if m else 0.
+            drop = efficiency * (ha - gas.h(gas.isentropic(ta, pb / pa))
+                                 ) if m else 0.
             # Finite starting torque. At low speed the unused work leaves as heat.
-            torque = m*drop/max(.5*nominal, speed)
-            power = torque*speed
-            hb = ha - power/m if m else ha
-            return m, ta, gas.temperature(hb), m*ha, -m*hb, power, -torque
+            torque = m * drop / max(.5 * nominal, speed)
+            power = torque * speed
+            hb = ha - power / m if m else ha
+            return m, ta, gas.temperature(hb), m * ha, -m * hb, power, -torque
         else:
             raise ValueError(kind)
         upstream = ta if m >= 0 else tb
-        energy = m*gas.h(upstream)
+        energy = m * gas.h(upstream)
         return m, upstream, upstream, energy, -energy

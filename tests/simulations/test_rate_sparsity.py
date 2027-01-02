@@ -25,7 +25,8 @@ def test_network_inputs_and_inactive_branches_are_included():
         ((0, 1), (0, 1, 2), (3,), (0, 1, 2)),
     )
     # A common branch influenced by every state has a dense inverse response.
-    assert solver._rate_dependencies(states, [a] * 4, (), ((sp.S.One,), (sum(states),))) == (None,)
+    assert solver._rate_dependencies(
+        states, [a] * 4, (), ((sp.S.One,), (sum(states),))) == (None,)
 
 
 def test_direct_and_generated_multirate_use_group_local_indices(tmp_path):
@@ -37,7 +38,8 @@ def test_direct_and_generated_multirate_use_group_local_indices(tmp_path):
     data["settings"].update(solver="radau", simulation_mode="cpp",
                             domain_time_steps={"electrical": .002, "thermal": .003})
     model = load_model(tmp_path, data)
-    generated = load_script(solver.generate_simulator(tmp_path / "project"))["SympyPhysicalSimulator"]
+    generated = load_script(solver.generate_simulator(
+        tmp_path / "project"))["SympyPhysicalSimulator"]
     # Inspect the in-memory simulator before stepping or compiling native code.
     with patch("src.python_modelica.simulations.cpp.standalone_integrator", return_value=None), \
             patch.object(solver, "record", lambda simulator: simulator):
@@ -57,7 +59,8 @@ def test_ungrouped_dependencies_only_generated_for_native_radau(tmp_path, method
     data = series("L1", "R1", "C1")
     data["settings"].update(solver=method, simulation_mode=mode)
     load_model(tmp_path, data)
-    sim = load_script(solver.generate_simulator(tmp_path / "project"))["SympyPhysicalSimulator"]
+    sim = load_script(solver.generate_simulator(
+        tmp_path / "project"))["SympyPhysicalSimulator"]
     if (method, mode) == ("radau", "cpp"):
         assert sim._rate_dependencies == (((1,), (0, 1)),)
     else:

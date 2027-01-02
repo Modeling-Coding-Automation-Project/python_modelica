@@ -22,18 +22,21 @@ def test_voltage_driven_igbt_curve_and_reverse_blocking(tmp_path):
     assert device.G.i == 0
     assert device.i == device.C.i == -device.E.i
     assert device.potential == (device.v, device.C.v - device.E.v)
-    current = device.law()[1].xreplace(model.parameter_values).subs(device.G.v, 12)
+    current = device.law()[1].xreplace(
+        model.parameter_values).subs(device.G.v, 12)
     curve = current.rewrite(sp.Piecewise)
     for voltage, amps in [(0, 0), (1.1, 10), (1.2, 30), (1.3, 50), (1.45, 100),
                           (1.75, 200), (2.25, 400), (2.7, 600), (3.15, 800)]:
         point = sp.Rational(str(voltage))
-        assert current.subs(device.v, point) == curve.subs(device.v, point) == amps
+        assert current.subs(device.v, point) == curve.subs(
+            device.v, point) == amps
 
     for result in (solve(model, SimulationSettings(**data["settings"])), run(tmp_path / "project")):
         voltage = result.variables["Triangle1_v"]
         expected = np.interp(voltage, [0, 1.1, 1.3, 1.45, 1.75, 2.25, 2.7, 3.6],
                              [0, 10, 50, 100, 200, 400, 600, 1000])
-        assert_allclose(result.variables["IGBT1_i"], np.where(voltage < 0, 1e-5 * voltage, expected))
+        assert_allclose(result.variables["IGBT1_i"], np.where(
+            voltage < 0, 1e-5 * voltage, expected))
         assert_allclose(result.variables["V1_i"], 0)
 
 
@@ -58,7 +61,8 @@ def test_loaded_igbt_uses_emitter_reference_and_interpolates_on_voltage(tmp_path
     for result in (solve(model, settings), run(tmp_path / "on")):
         on = np.arange(11) % 10 < 5
         assert_allclose(result.variables["IGBT1_v"], np.where(on, 1.2, 31.2))
-        assert_allclose(result.variables["IGBT1_i"], np.where(on, 30, 0), atol=1e-10)
+        assert_allclose(result.variables["IGBT1_i"], np.where(
+            on, 30, 0), atol=1e-10)
         assert_allclose(result.variables["R1_i"], result.variables["IGBT1_i"])
 
 
@@ -83,7 +87,8 @@ def test_half_bridge_with_antiparallel_diodes(tmp_path):
     # With both gates off, the lower diode carries the remaining load current.
     off = result.time >= 0.002
     # The first segment of the on-state curve is equivalent to 0.11 Ω.
-    current = -12 / 0.11 * np.expm1(-0.11 * np.minimum(result.time, 0.002) / 0.01)
+    current = -12 / 0.11 * \
+        np.expm1(-0.11 * np.minimum(result.time, 0.002) / 0.01)
     assert_allclose(values["L1_i"], current)
     assert_allclose(values["IGBT1_i"], np.where(off, 0, current), atol=1e-10)
     assert_allclose(values["Did2_i"], np.where(off, current, 0), atol=1e-10)
@@ -91,5 +96,7 @@ def test_half_bridge_with_antiparallel_diodes(tmp_path):
     assert_allclose(values["L1_i"], values["IGBT1_i"] - values["IGBT2_i"]
                     + values["Did2_i"] - values["Did1_i"], atol=1e-10)
     for diode, switch in (("Did1", "IGBT1"), ("Did2", "IGBT2")):
-        assert_allclose(values[diode + "_v"], -values[switch + "_v"], atol=1e-12)
-        assert_allclose(np.minimum(values[diode + "_i"], -values[diode + "_v"]), 0, atol=1e-10)
+        assert_allclose(values[diode + "_v"], -
+                        values[switch + "_v"], atol=1e-12)
+        assert_allclose(np.minimum(
+            values[diode + "_i"], -values[diode + "_v"]), 0, atol=1e-10)

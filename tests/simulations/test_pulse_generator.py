@@ -20,7 +20,8 @@ def compare_solvers(tmp_path, data):
     assert_allclose(generated.time, direct.time)
     assert generated.variables.keys() == direct.variables.keys()
     for key in generated.variables:
-        assert_allclose(generated.variables[key], direct.variables[key], atol=1e-10, err_msg=key)
+        assert_allclose(
+            generated.variables[key], direct.variables[key], atol=1e-10, err_msg=key)
     return model, generated
 
 
@@ -66,11 +67,13 @@ def test_triangle_voltage_and_capacitor_current_at_turns(tmp_path):
     assert_allclose(result.variables["Triangle1_v"], voltage, atol=1e-12)
     assert_allclose(result.variables["C1_v"], voltage, atol=1e-12)
     # C * dV/dt, taking the right-hand slope at each turn.
-    assert_allclose(result.variables["Triangle1_i"], np.where(ticks < 4, -0.16, 0.16))
+    assert_allclose(result.variables["Triangle1_i"],
+                    np.where(ticks < 4, -0.16, 0.16))
     law = model.components.Triangle1.law()[1].xreplace(model.parameter_values)
     for tick in range(9):
         time = sp.Rational(tick, 800)
-        assert law.subs(model.t, time) == law.rewrite(sp.Piecewise).subs(model.t, time) == voltage[tick]
+        assert law.subs(model.t, time) == law.rewrite(
+            sp.Piecewise).subs(model.t, time) == voltage[tick]
 
 
 @pytest.mark.parametrize("method", ["rk4", "rk45", "radau"])
@@ -105,8 +108,10 @@ def test_triangle_drives_comparator_through_both_crossings(tmp_path):
     data["settings"].update(time_step=0.0005, end_time=0.02)
     _, result = compare_solvers(tmp_path, data)
     ticks = np.arange(41) % 20
-    assert_allclose(result.variables["Cmp1_vIn"], np.minimum(ticks, 20 - ticks) / 2)
-    assert_allclose(result.variables["Cmp1_v"], np.where((ticks > 5) & (ticks < 15), 15, -15))
+    assert_allclose(result.variables["Cmp1_vIn"],
+                    np.minimum(ticks, 20 - ticks) / 2)
+    assert_allclose(result.variables["Cmp1_v"], np.where(
+        (ticks > 5) & (ticks < 15), 15, -15))
 
 
 def test_triangle_simultaneous_voltage_limits_and_frequency_updates(tmp_path):
@@ -163,7 +168,8 @@ def test_two_carriers_and_live_parameter_updates(tmp_path):
     data["settings"] = dict(time_step=0.01, solver="rk4", end_time=0.02)
     _, result = compare_solvers(tmp_path, data)
     assert_allclose(result.variables["L1_i"], [0, 2.75, 5.5])
-    sim = runpy.run_path(str(tmp_path / "project/sympy_physical_simulator.py"))["SympyPhysicalSimulator"]()
+    sim = runpy.run_path(
+        str(tmp_path / "project/sympy_physical_simulator.py"))["SympyPhysicalSimulator"]()
     sim.Pulse1_duty = 0
     sim.Pulse2_f = 50
     assert sim.step()

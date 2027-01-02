@@ -19,9 +19,11 @@ def server(tmp_path_factory):
     store = ProjectStore(root)
     for parent, name, resistor in [("実験", "回路 A", "R1"), ("", "別回路", "R2")]:
         diagram = circuit("V1", resistor, "GND1", wires=[
-            ("V1.p", f"{resistor}.p"), ("V1.n", f"{resistor}.n"), ("V1.n", "GND1.p"),
+            ("V1.p", f"{resistor}.p"), ("V1.n",
+                                        f"{resistor}.n"), ("V1.n", "GND1.p"),
         ])
-        diagram["settings"] = {"time_step": 0.001, "end_time": 0.002, "solver": "euler"}
+        diagram["settings"] = {"time_step": 0.001,
+                               "end_time": 0.002, "solver": "euler"}
         project = store.create(parent, name, diagram)
         store.run(project["path"], project["revision"])
 

@@ -47,7 +47,7 @@ def sample(state, pressure, quality, limit, count=32):
     # More resolution next to the saturated state where cp changes rapidly.
     state.specify_phase(CP.iphase_gas if quality else CP.iphase_liquid)
     for i in range(1, count + 1):
-        state.update(CP.PT_INPUTS, pressure, t + (limit-t) * (i/count)**2)
+        state.update(CP.PT_INPUTS, pressure, t + (limit - t) * (i / count)**2)
         h, v = state.hmass(), 1 / state.rhomass()
         assert isfinite(h) and isfinite(v) and v > 0
         assert (h > points[-1][0]) == bool(quality)
@@ -59,7 +59,8 @@ def sample(state, pressure, quality, limit, count=32):
 def generate(key, source, low, high):
     # Register the checkout's actual fluid definitions, overriding the
     # version bundled in the wheel used to evaluate the equation of state.
-    fluid = json.loads((SOURCE / "dev/fluids" / (source + ".json")).read_bytes())
+    fluid = json.loads(
+        (SOURCE / "dev/fluids" / (source + ".json")).read_bytes())
     if not CoolProp.add_fluids_as_JSON("HEOS", json.dumps([fluid])):
         raise ValueError(source)
     state = CP.AbstractState("HEOS", fluid["INFO"]["NAME"])
@@ -77,22 +78,25 @@ def generate(key, source, low, high):
     hf, vf = liquid[1]
     hg, vg = vapor[1]
     # Initial wet charge of 1 kg in 0.01 m³ at the same reference pressure.
-    quality = (.01-vf)/(vg-vf)
+    quality = (.01 - vf) / (vg - vf)
     assert 0 < quality < 1
-    energy = hf + quality*(hg-hf) - pressure*.01
+    energy = hf + quality * (hg - hf) - pressure * .01
     data = dict(source=source, minPressure=low, maxPressure=high, minT=cold, maxT=hot,
                 criticalT=state.T_critical(), criticalP=state.p_critical(),
                 molarMass=state.molar_mass(), pressure=pressure, h=round(state.hmass()), U=round(energy))
     with (DEST / (key + ".json")).open("w", encoding="utf-8", newline="\n") as f:
-        f.write("[\n" + ",\n".join(json.dumps(r, separators=(",", ":")) for r in rows) + "\n]\n")
+        f.write("[\n" + ",\n".join(json.dumps(r, separators=(",", ":"))
+                for r in rows) + "\n]\n")
     return data
 
 
 def main():
     DEST.mkdir(exist_ok=True)
     CoolProp.set_config_bool(CoolProp.OVERWRITE_FLUIDS, True)
-    catalog = {key: generate(key, source, low*1000, high*1000) for key, source, low, high in FLUIDS}
-    (DEST / "catalog.json").write_text(json.dumps(catalog, indent=2) + "\n", encoding="utf-8")
+    catalog = {key: generate(key, source, low * 1000, high * 1000)
+               for key, source, low, high in FLUIDS}
+    (DEST / "catalog.json").write_text(json.dumps(catalog,
+                                                  indent=2) + "\n", encoding="utf-8")
     copyfile(SOURCE / "LICENSE", DEST / "LICENSE.txt")
 
 

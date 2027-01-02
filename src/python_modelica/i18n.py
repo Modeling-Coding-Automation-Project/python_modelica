@@ -10,7 +10,8 @@ from pathlib import Path
 DEFAULT = "ja"
 LANGUAGES = ("ja", "en")
 COOKIE = "pm_language"
-current_language = ContextVar("current_language", default=os.environ.get("PYTHON_MODELICA_LANG", DEFAULT))
+current_language = ContextVar(
+    "current_language", default=os.environ.get("PYTHON_MODELICA_LANG", DEFAULT))
 
 
 def language() -> str:

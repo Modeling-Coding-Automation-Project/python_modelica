@@ -33,7 +33,8 @@ def test_off_grid_tap_is_straight_in_preview_and_saved_on_both_wires(page, serve
     expect(page.locator("#drawing .draft")).to_have_attribute("points", lead)
     page.mouse.up()
     expect(page.locator("#drawing .wire")).to_have_count(2)
-    assert page.locator("#drawing .wire .hit").last.get_attribute("points").startswith(lead + " ")
+    assert page.locator("#drawing .wire .hit").last.get_attribute(
+        "points").startswith(lead + " ")
     page.keyboard.press("Control+s")
     folder = "straight-horizontal" if horizontal else "straight-vertical"
     page.fill("#dirname", folder)
@@ -48,7 +49,8 @@ def test_saved_branch_aligns_with_subsystem_pin_between_grid_lines(page, snapped
     data = circuit("R1", "R2", wires=[("R1.n", "R2.p"), ("Arm.Port1", "R1.n")])
     for block in data["blocks"]:
         block["rotation"] = 270
-    port = dict(id="Port1", name="Port1", type="Port", parameters={}, domain="electrical", x=0, y=0, rotation=180)
+    port = dict(id="Port1", name="Port1", type="Port", parameters={},
+                domain="electrical", x=0, y=0, rotation=180)
     data["blocks"].append(dict(id="Arm", name="Arm", type="Subsystem", parameters={}, rotation=0,
                                width=180, height=120, diagram=dict(version=1, blocks=[port], connections=[])))
     data["connections"][0]["points"] = [{"x": 0, "y": 40}, {"x": 0, "y": 30}]
@@ -68,7 +70,8 @@ def test_off_grid_tap_respects_a_manual_bend(page):
     page.mouse.click(*screen(page, 80, 41))
     page.mouse.click(*screen(page, 0, 41))
     expect(page.locator("#drawing .junction")).to_have_attribute("cy", "-40")
-    assert "80,-40" in page.locator("#drawing .wire .hit").last.get_attribute("points").split()
+    assert "80,-40" in page.locator(
+        "#drawing .wire .hit").last.get_attribute("points").split()
 
 
 def test_ground_branch_undo_reject_same_node_and_reload(page, server):
@@ -106,8 +109,10 @@ def test_ground_branch_undo_reject_same_node_and_reload(page, server):
     base, branch = data["connections"]
     assert branch["from"] == {"block": "GND1", "pin": "p"}
     assert branch["to"] == base["from"]
-    assert {"x": -50, "y": 90} in base["points"] and {"x": -50, "y": 90} in branch["points"]
-    model = run_path(str(folder / "diagram_to_sympy_physical.py"))["DiagramToSympyPhysical"]()
+    assert {
+        "x": -50, "y": 90} in base["points"] and {"x": -50, "y": 90} in branch["points"]
+    model = run_path(str(folder / "diagram_to_sympy_physical.py")
+                     )["DiagramToSympyPhysical"]()
     parts = model.blocks
     assert parts["GND1"].p.node == parts["V1"].n.node == parts["R1"].p.node
     assert parts["R1"].p.node != parts["R1"].n.node
@@ -117,14 +122,16 @@ def test_ground_branch_undo_reject_same_node_and_reload(page, server):
     page.click("#submit")
     expect(junction).to_have_count(1)
     page.click('#drawing [data-id="R1"]')
-    expect(page.locator("#inspector .target-link")).to_have_text(["V1.n", "GND1.p"])
+    expect(page.locator("#inspector .target-link")
+           ).to_have_text(["V1.n", "GND1.p"])
 
 
 def test_vertical_thermal_branch_keeps_bends_and_crossings_separate(page):
     data = circuit("Rth1", "Rth2", "Mass1", "V1", "R1", wires=[
         ("Rth1.n", "Rth2.p"), ("V1.n", "R1.p"),
     ])
-    open_diagram(page, data, [(-140, 160), (140, -160), (230, 90), (-240, 0), (240, 0)])
+    open_diagram(page, data, [(-140, 160), (140, -160),
+                 (230, 90), (-240, 0), (240, 0)])
     wires = page.locator("#drawing .wire")
     junction = page.locator("#drawing .junction")
     expect(junction).to_have_count(0)
@@ -145,7 +152,8 @@ def test_vertical_thermal_branch_keeps_bends_and_crossings_separate(page):
     points = wires.last.locator(".hit").get_attribute("points").split()
     assert "80,-70" in points and "0,-70" in points and "0,-160" in points
     page.click('#drawing [data-id="Mass1"] .block-name')
-    expect(page.locator("#inspector .target-link")).to_have_text(["Rth1.n", "Rth2.p"])
+    expect(page.locator("#inspector .target-link")
+           ).to_have_text(["Rth1.n", "Rth2.p"])
     page.click('#drawing [data-id="V1"] .block-name')
     expect(page.locator("#inspector .target-link")).to_have_text("R1.p")
 
@@ -167,7 +175,8 @@ def test_branch_leaves_outward_facing_pin_and_can_be_copied(page):
     page.keyboard.press("Control+v")
     expect(page.locator("#drawing .junction")).to_have_count(2)
     page.click("#drawing .block:has-text('R6') .block-name")
-    expect(page.locator("#inspector .target-link")).to_have_text(["R4.n", "R5.p"])
+    expect(page.locator("#inspector .target-link")
+           ).to_have_text(["R4.n", "R5.p"])
 
 
 def test_moving_diode_onto_junction_row_removes_old_elbow(page, server):
@@ -183,7 +192,8 @@ def test_moving_diode_onto_junction_row_removes_old_elbow(page, server):
     original = branch.get_attribute("points")
 
     def check_aligned():
-        points = [tuple(map(float, p.split(","))) for p in branch.get_attribute("points").split()]
+        points = [tuple(map(float, p.split(",")))
+                  for p in branch.get_attribute("points").split()]
         assert points[0] == (60, -80)
         assert {y for _, y in points} == {-80}
         assert all(a[0] >= b[0] for a, b in zip(points, points[1:]))
@@ -214,7 +224,8 @@ def test_moving_diode_onto_junction_row_removes_old_elbow(page, server):
     expect(page.locator("#drawing .wire")).to_have_count(2)
     check_aligned()
     page.click('#drawing [data-id="Did1"] .block-name')
-    expect(page.locator("#inspector .target-link")).to_have_text(["L1.n", "SW1.p"])
+    expect(page.locator("#inspector .target-link")
+           ).to_have_text(["L1.n", "SW1.p"])
     # Moving below the corner shifts the visible split along the vertical run.
     for _ in range(4):
         page.keyboard.press("ArrowDown")
@@ -223,13 +234,15 @@ def test_moving_diode_onto_junction_row_removes_old_elbow(page, server):
 
 
 def test_saved_vertical_branch_with_a_retraced_bend_has_no_stub(page):
-    data = circuit("L1", "SW1", "Did1", wires=[("L1.n", "SW1.p"), ("Did1.p", "SW1.p")])
+    data = circuit("L1", "SW1", "Did1", wires=[
+                   ("L1.n", "SW1.p"), ("Did1.p", "SW1.p")])
     data["blocks"][1]["rotation"] = 270
     data["blocks"][2]["rotation"] = 90
     # Earlier diagrams could store the old elbow at x=90 even after alignment.
     data["connections"][0]["points"] = [{"x": 0, "y": 80}]
     data["connections"][1]["points"] = [{"x": 90, "y": 80}, {"x": 0, "y": 80}]
     open_diagram(page, data, [(-180, 80), (0, -70), (0, 200)])
-    points = page.locator('#drawing [data-id="wire1"] .hit').get_attribute("points")
+    points = page.locator(
+        '#drawing [data-id="wire1"] .hit').get_attribute("points")
     assert {float(p.split(",")[0]) for p in points.split()} == {0}
     expect(page.locator("#drawing .junction")).to_have_count(1)

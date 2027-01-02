@@ -50,7 +50,8 @@ def test_editor_and_viewer_errors_follow_the_request_cookie(editor, tmp_path):
         viewer.set_cookie(COOKIE, code)
         invalid = circuit("R1")
         invalid["blocks"][0]["name"] = "1R"
-        assert block in editor.post("/api/validate", json=invalid).json["error"]
+        assert block in editor.post(
+            "/api/validate", json=invalid).json["error"]
         assert command in editor.post("/api/commands", json={}).json["error"]
         assert result in viewer.get("/api/results/data").json["error"]
 
@@ -70,7 +71,8 @@ def test_duty_error_identifies_the_generator_and_range(editor):
         editor.set_cookie(COOKIE, code)
         response = editor.post("/api/validate", json=diagram)
         assert response.status_code == 400
-        assert all(term in response.json["error"] for term in ("Pulse1", "duty", message))
+        assert all(term in response.json["error"]
+                   for term in ("Pulse1", "duty", message))
 
 
 def test_ground_error_uses_run_language_even_after_saving_in_another_language(editor):
@@ -91,7 +93,8 @@ def test_user_controller_error_is_preserved_verbatim(editor, tmp_path):
     diagram = circuit("V1", "R1", "GND1", wires=[
         ("V1.p", "R1.p"), ("V1.n", "R1.n"), ("V1.n", "GND1.p")])
     diagram["blocks"][1]["controller"] = {"read": ["R"]}
-    saved = editor.post("/api/projects", json={"parent": "", "name": "demo", "diagram": diagram}).json
+    saved = editor.post(
+        "/api/projects", json={"parent": "", "name": "demo", "diagram": diagram}).json
     message = "利用者のメッセージ {R1_R}"
     (tmp_path / "demo/controller.py").write_text(
         f"class Controller:\n    def step(self, time, R1_R):\n        raise ValueError({message!r})\n",
@@ -107,20 +110,24 @@ def test_thermal_liquid_preview_reports_invalid_temperature_and_fraction(editor)
     for lang, temperature, concentration in [("ja", "温度", "濃度"), ("en", "temperature", "concentration")]:
         editor.set_cookie(COOKIE, lang)
         for inputs, message in [
-            ({"temperature": 100}, temperature), ({"concentration": .65}, concentration),
+            ({"temperature": 100}, temperature), ({
+                "concentration": .65}, concentration),
             ({"concentration": None}, concentration),
         ]:
-            result = editor.post(url, json={"fluid": "Glycerol", "temperature": 293.15} | inputs)
+            result = editor.post(
+                url, json={"fluid": "Glycerol", "temperature": 293.15} | inputs)
             assert result.status_code == 400
             assert message in result.json["error"]
-    warm = editor.post(url, json={"fluid": "Water", "temperature": 383.15}).json
+    warm = editor.post(
+        url, json={"fluid": "Water", "temperature": 383.15}).json
     assert warm["minPressure"] > 101325
     assert warm["density"] == pytest.approx(950.95, rel=.001)
 
 
 def test_isothermal_preview_uses_absolute_pressure_and_validates_settings(editor):
     url = "/api/isothermal-liquid/properties"
-    config = {"fluid": "Water", "atmospheric_pressure": 95000, "air_fraction": 0}
+    config = {"fluid": "Water",
+              "atmospheric_pressure": 95000, "air_fraction": 0}
     preview = editor.post(url, json={"config": config, "pressure": 95000})
     assert preview.status_code == 200
     assert preview.json["density"] == 998.21
@@ -130,7 +137,8 @@ def test_isothermal_preview_uses_absolute_pressure_and_validates_settings(editor
         assert failure.status_code == 400
         assert message in failure.json["error"]
     for invalid in [None, {"fluid": "Water", "air_fraction": 2}, {"fluid": "Missing"}]:
-        assert editor.post(url, json={"config": invalid, "pressure": 95000}).status_code == 400
+        assert editor.post(
+            url, json={"config": invalid, "pressure": 95000}).status_code == 400
         data = circuit("Chamber1")
         data["settings"]["isothermal_liquid"] = invalid
         assert editor.post("/api/validate", json=data).status_code == 400

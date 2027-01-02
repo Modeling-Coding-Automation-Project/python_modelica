@@ -28,7 +28,7 @@ def test_channel_regions_and_source_drain_reversal(tmp_path, name, sign):
     block = model.blocks[name]
     assert block.D.i + block.G.i + block.S.i == 0
     assert block.potential == (block.v, block.D.v - block.S.v)
-    gain = parameters["K"]/2 if name == "PMOS1" else parameters["beta"]
+    gain = parameters["K"] / 2 if name == "PMOS1" else parameters["beta"]
     law = block.law()[1].rewrite(sp.Piecewise).xreplace(model.parameter_values)
     gate = model.parameter_values[model.components.V1.V]
     for result in solve(model, SimulationSettings(**data["settings"])), run(tmp_path / "project"):
@@ -36,7 +36,8 @@ def test_channel_regions_and_source_drain_reversal(tmp_path, name, sign):
         drop = sign * y["Triangle1_v"]
         # Forward overdrive is 2 V. Inverse mode uses the gate-drain
         # overdrive 2 - drop, so the inverse branch stays in its linear region.
-        expected = sign * gain * (1 + .02*abs(drop)) * np.where(drop < 2, drop*(4 - drop), 4)
+        expected = sign * gain * (1 + .02 * abs(drop)) * \
+            np.where(drop < 2, drop * (4 - drop), 4)
         assert_allclose(y[name + "_i"], expected, atol=1e-12)
         assert_allclose(y[name + "_vGS"], float(gate))
         assert_allclose(y["Triangle1_i"], -expected, atol=1e-12)
@@ -70,7 +71,8 @@ def test_gate_junctions_and_resistive_feedback(tmp_path, name, sign):
         drop = sign * (drain - source)
         u = sign * (gate - source - params["Vth"])
         assert np.all((0 < u) & (u < drop))
-        channel = sign * params["beta"] * u**2 * (1 + params["lambdaCh"]*drop)
+        channel = sign * params["beta"] * \
+            u**2 * (1 + params["lambdaCh"] * drop)
         assert_allclose(y[name + "_i"], channel - igd)
         assert_allclose(y[name + "_vGS"], gate - source)
         assert_allclose(y[name + "_iG"], igs + igd)
@@ -95,7 +97,8 @@ def test_high_side_pmos_switches_with_gate_below_supply(tmp_path):
         assert_allclose(y["Pulse1_i"], 0)
         assert_allclose(y["PMOS1_vGS"], y["Pulse1_v"] - 5)
         goff = data["blocks"][0]["parameters"]["Goff"]
-        assert_allclose(y["R1_v"][~on], 5 * 100 * goff / (1 + 100 * goff), atol=1e-12)
+        assert_allclose(y["R1_v"][~on], 5 * 100 * goff /
+                        (1 + 100 * goff), atol=1e-12)
         drop = 5 - y["R1_v"][on]
         assert np.all((drop > 0) & (drop < .01))
         assert_allclose(y["R1_i"][on], drop * (2 * (5 - 1.4) - drop + goff))

@@ -22,7 +22,8 @@ def test_saved_runner_uses_its_own_project_and_latest_settings(tmp_path):
     store = ProjectStore(tmp_path)
     (tmp_path / "lab").mkdir()
     diagram = series("R1", "C1")
-    diagram["settings"] = {"time_step": 0.001, "end_time": 0.002, "solver": "euler"}
+    diagram["settings"] = {"time_step": 0.001,
+                           "end_time": 0.002, "solver": "euler"}
     project = store.create("lab", "回路 A", diagram)
     runner = tmp_path / "lab/回路 A/run.py"
     # Run in isolation, outside both the project and repository directories.
@@ -71,7 +72,8 @@ def test_failed_archive_write_preserves_previous_result(tmp_path, monkeypatch):
 @pytest.mark.parametrize("solver", ["rk4", "euler"])
 def test_rc_with_changed_resistance_and_partial_last_step(tmp_path, solver):
     diagram = series("R1", "C1")
-    diagram["settings"] = {"time_step": 0.0002, "end_time": 0.0021, "solver": solver}
+    diagram["settings"] = {"time_step": 0.0002,
+                           "end_time": 0.0021, "solver": solver}
     diagram["blocks"][-1]["initial"] = {"v": 1.5, "i": 0}
     model = load_model(tmp_path, diagram)
     model.parameters.R1.R = 80
@@ -97,7 +99,8 @@ def test_rc_with_changed_resistance_and_partial_last_step(tmp_path, solver):
 def test_rl_initial_current_and_decay(tmp_path, duration, samples):
     model = load_model(tmp_path, series("R1", "L1"))
     model.parameters.L1.i = 0.02
-    settings = SimulationSettings(time_step=2.5e-6, end_time=duration, solver="rk4")
+    settings = SimulationSettings(
+        time_step=2.5e-6, end_time=duration, solver="rk4")
     result = solve(model, settings)
     assert_allclose(result.time, np.linspace(0, duration, samples))
     current = 0.12 + (0.02 - 0.12) * np.exp(-result.time * 100 / 0.01)
@@ -110,15 +113,18 @@ def test_lc_coupled_states(tmp_path):
     settings = SimulationSettings(time_step=2e-5, end_time=0.005, solver="rk4")
     result = solve(model, settings)
     phase = result.time / np.sqrt(0.01 * 0.0001)
-    assert_allclose(result.variables["C1_v"], 12 * (1 - np.cos(phase)), atol=1e-7)
+    assert_allclose(result.variables["C1_v"],
+                    12 * (1 - np.cos(phase)), atol=1e-7)
     assert_allclose(result.variables["L1_i"], 1.2 * np.sin(phase), atol=1e-8)
 
 
 def test_diode_rc_current_voltage_and_both_diode_branches(tmp_path):
     model = load_model(tmp_path, series("D1", "R1", "C1"))
     diode = model.parameters.D1
-    diode.Maxexp = 11  # Charging takes the diode across the linearization boundary.
-    settings = SimulationSettings(time_step=0.0005, end_time=0.012, solver="rk4")
+    # Charging takes the diode across the linearization boundary.
+    diode.Maxexp = 11
+    settings = SimulationSettings(
+        time_step=0.0005, end_time=0.012, solver="rk4")
     v = solve(model, settings).variables
     assert np.all(np.diff(v["C1_v"]) > 0)
     assert_allclose(v["D1_i"], -v["V1_i"])
@@ -136,7 +142,8 @@ def test_diode_rc_current_voltage_and_both_diode_branches(tmp_path):
 
 def test_ideal_diode_half_wave_rectification(tmp_path):
     diagram = series("Did1", "R1", source="Vac1")
-    diagram["settings"] = {"time_step": 0.001, "end_time": 0.02, "solver": "rk4"}
+    diagram["settings"] = {"time_step": 0.001,
+                           "end_time": 0.02, "solver": "rk4"}
     diagram["blocks"][0]["parameters"].update(f=50, V=12)
     model = load_model(tmp_path, diagram)
     for result in (solve(model, SimulationSettings(**diagram["settings"])), run(tmp_path / "project")):
@@ -167,10 +174,12 @@ def test_series_ideal_diodes_with_indeterminate_reverse_voltage_are_not_integrat
 def test_opposed_ideal_diodes_clamp_both_polarities_and_release_between_rails(tmp_path):
     diagram = circuit("Vac1", "V1", "R1", "Did1", "Did2", "GND1", wires=[
         ("Vac1.n", "GND1.p"), ("V1.n", "GND1.p"), ("Vac1.p", "R1.p"),
-        ("R1.n", "Did1.p"), ("Did1.n", "V1.p"), ("Did2.p", "GND1.p"), ("Did2.n", "R1.n"),
+        ("R1.n", "Did1.p"), ("Did1.n", "V1.p"), ("Did2.p",
+                                                 "GND1.p"), ("Did2.n", "R1.n"),
     ])
     diagram["blocks"][0]["parameters"].update(V=20, f=50)
-    diagram["settings"] = {"time_step": 0.001, "end_time": 0.02, "solver": "rk4"}
+    diagram["settings"] = {"time_step": 0.001,
+                           "end_time": 0.02, "solver": "rk4"}
     model = load_model(tmp_path, diagram)
     for result in (solve(model, SimulationSettings(**diagram["settings"])), run(tmp_path / "project")):
         source = 20 * np.sin(2 * np.pi * 50 * result.time)
@@ -178,7 +187,8 @@ def test_opposed_ideal_diodes_clamp_both_polarities_and_release_between_rails(tm
         v = result.variables
         assert_allclose(v["Did1_v"], node - 12, atol=1e-12)
         assert_allclose(v["Did2_v"], -node, atol=1e-12)
-        assert_allclose(v["Did1_i"], np.maximum(source - 12, 0) / 100, atol=1e-12)
+        assert_allclose(v["Did1_i"], np.maximum(
+            source - 12, 0) / 100, atol=1e-12)
         assert_allclose(v["Did2_i"], np.maximum(-source, 0) / 100, atol=1e-12)
 
 
@@ -194,7 +204,8 @@ def test_independent_ideal_diodes_on_opposite_branches(tmp_path):
 
 
 def test_static_dc(tmp_path):
-    settings = SimulationSettings(time_step=0.001, end_time=0.002, solver="euler")
+    settings = SimulationSettings(
+        time_step=0.001, end_time=0.002, solver="euler")
     dc = solve(load_model(tmp_path, series("R1")), settings)
     assert_allclose(dc.time, [0, 0.001, 0.002])
     assert_allclose(dc.variables["R1_i"], 0.12)
@@ -204,14 +215,16 @@ def test_static_dc(tmp_path):
 @pytest.mark.parametrize("source", ["I1", "Vac1", "Iac1"])
 def test_source_and_resistor_share_voltage_and_balance_current(tmp_path, source):
     diagram = series("R1", source=source)
-    settings = diagram["settings"] = {"time_step": 0.001, "end_time": 0.021, "solver": "rk4"}
+    settings = diagram["settings"] = {
+        "time_step": 0.001, "end_time": 0.021, "solver": "rk4"}
     parameters = diagram["blocks"][0]["parameters"]
     parameters[source[0]] = 2.5
     if "ac" in source:
         parameters.update(f=50, phase=-0.3)
     model = load_model(tmp_path, diagram)
     for result in (solve(model, SimulationSettings(**settings)), run(tmp_path / "project")):
-        signal = 2.5 * np.sin(2 * np.pi * 50 * result.time - 0.3) if "ac" in source else 2.5
+        signal = 2.5 * np.sin(2 * np.pi * 50 * result.time -
+                              0.3) if "ac" in source else 2.5
         voltage = signal if source == "Vac1" else -100 * signal
         v = result.variables
         assert_allclose(v[f"{source}_v"], voltage)
@@ -223,7 +236,8 @@ def test_source_and_resistor_share_voltage_and_balance_current(tmp_path, source)
 @pytest.mark.parametrize("source, load", [("Vac1", "L1"), ("Iac1", "C1")])
 def test_rk4_evaluates_the_sine_at_each_stage(tmp_path, source, load):
     diagram = series(load, source=source)
-    diagram["settings"] = {"time_step": 1e-4, "end_time": 0.02105, "solver": "rk4"}
+    diagram["settings"] = {"time_step": 1e-4,
+                           "end_time": 0.02105, "solver": "rk4"}
     diagram["blocks"][0]["parameters"].update(f=50, phase=0.4)
     load_model(tmp_path, diagram)
     result = run(tmp_path / "project")
@@ -252,7 +266,8 @@ def test_switch_uses_on_resistance_and_off_conductance(tmp_path, closed):
 
 def test_switch_can_clamp_diode_voltage_without_dividing_by_zero(tmp_path):
     diagram = series("SW1", "D1")
-    diagram["settings"] = {"time_step": 0.01, "end_time": 0.02, "solver": "rk4"}
+    diagram["settings"] = {"time_step": 0.01,
+                           "end_time": 0.02, "solver": "rk4"}
     diagram["blocks"][0]["parameters"]["V"] = 0.4
     diagram["blocks"][2]["parameters"].update(Ron=0, Goff=0, control=1)
     diagram["blocks"][2]["controller"] = {"write": ["control"]}
@@ -263,7 +278,8 @@ def test_switch_can_clamp_diode_voltage_without_dividing_by_zero(tmp_path):
     result = run(path)
     current = 1e-6 * np.expm1(10) + 0.4 / 1e8
     assert_allclose(result.variables["D1_v"], [0.4, 0, 0.4], atol=1e-12)
-    assert_allclose(result.variables["SW1_i"], [current, 0, current], atol=1e-12)
+    assert_allclose(result.variables["SW1_i"], [
+                    current, 0, current], atol=1e-12)
 
 
 @pytest.mark.parametrize("grounded_elsewhere", [False, True])
@@ -288,7 +304,8 @@ def test_shorted_resistor_still_has_a_free_node_potential(tmp_path):
 
 
 def test_one_reference_equation_fixes_only_the_common_voltage_offset(tmp_path):
-    circuit_data = circuit("V1", "R1", wires=[("V1.p", "R1.p"), ("V1.n", "R1.n")])
+    circuit_data = circuit(
+        "V1", "R1", wires=[("V1.p", "R1.p"), ("V1.n", "R1.n")])
     model = load_model(tmp_path, circuit_data)
     dae, auxiliary = model.generate()
     source = model.blocks["V1"]
@@ -300,7 +317,8 @@ def test_one_reference_equation_fixes_only_the_common_voltage_offset(tmp_path):
     # Fixing a single potential in the equations is sufficient for uniqueness.
     for reference in (0, 5):
         constrained = [*dae, sp.Eq(source.n.v, reference)]
-        result = solver._solve((constrained, auxiliary), settings, model.parameters, logged=None)
+        result = solver._solve((constrained, auxiliary),
+                               settings, model.parameters, logged=None)
         assert_allclose(result.variables["u0"], reference + 12)
         assert_allclose(result.variables["u1"], reference)
         assert_allclose(result.variables["R1_v"], 12)
@@ -324,7 +342,8 @@ def test_parallel_loads_preserve_capacitor_state(tmp_path):
     ])
     model = load_model(tmp_path, diagram)
     model.parameters.C1.v = 3
-    model.parameters.R2.i = 5  # Algebraic currents must obey the circuit at t=0.
+    # Algebraic currents must obey the circuit at t=0.
+    model.parameters.R2.i = 5
     result = solve(model, SimulationSettings(time_step=1e-5, end_time=0.001))
     expected = 3 * np.exp(-result.time / 0.005)
     assert_allclose(result.variables["C1_v"], expected)
@@ -353,7 +372,8 @@ def test_series_rlc_with_diode_and_saved_default_settings(tmp_path):
     result = solve(model, settings)
     assert_allclose(result.time, np.linspace(0, 1, 1001))
     v = result.variables
-    assert set(v) == {f"{block}_{key}" for block in model.blocks for key in ("v", "i")}
+    assert set(v) == {
+        f"{block}_{key}" for block in model.blocks for key in ("v", "i")}
     assert_allclose(v["GND1_v"], 0)
     assert_allclose(v["GND1_i"], 0)
     assert_allclose(v["L1_i"], v["D1_i"])
@@ -366,10 +386,12 @@ def test_series_rlc_with_diode_and_saved_default_settings(tmp_path):
 def test_diode_voltage_fixed_by_zero_series_resistance(tmp_path):
     model = load_model(tmp_path, series("D1", "R1", "C1"))
     model.parameters.R1.R = 0
-    model.parameters.V1.V = 100  # exp(100 / 0.04) would overflow on the inactive branch.
+    # exp(100 / 0.04) would overflow on the inactive branch.
+    model.parameters.V1.V = 100
     result = solve(model, SimulationSettings(end_time=0))
     assert_allclose(result.variables["D1_v"], 100)
-    assert_allclose(result.variables["D1_i"], 1e-6 * np.exp(15) * (1 + 2500 - 15))
+    assert_allclose(result.variables["D1_i"],
+                    1e-6 * np.exp(15) * (1 + 2500 - 15))
 
 
 @pytest.mark.parametrize("voltage", [0, 12])

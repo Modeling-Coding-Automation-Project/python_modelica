@@ -28,7 +28,8 @@ def test_write_filter_and_step_plot_match_saved_duty_cycle(page, boost, server):
     page.goto(boost)
     page.click("#new-sheet")
     filter_quantity(page, "write")
-    expect(page.locator("#list .signal:visible small")).to_have_text(["デューティー比"])
+    expect(page.locator("#list .signal:visible small")
+           ).to_have_text(["デューティー比"])
     expect(signal(page, "Pulse1_duty")).to_be_visible()
     expect(signal(page, "Pulse1_f")).to_have_count(0)
     page.click("#check-all")
@@ -44,13 +45,15 @@ def test_write_filter_and_step_plot_match_saved_duty_cycle(page, boost, server):
     csv = download.value.path()
     assert csv.read_text().splitlines()[0] == "time,Pulse1_duty"
     with np.load(server[1].root / "controlled-boost/result.npz", allow_pickle=False) as archive:
-        np.testing.assert_array_equal(plot.evaluate("p => Array.from(p.data[0].y)"), archive["Pulse1_duty"])
+        np.testing.assert_array_equal(plot.evaluate(
+            "p => Array.from(p.data[0].y)"), archive["Pulse1_duty"])
         np.testing.assert_array_equal(np.loadtxt(csv, delimiter=",", skiprows=1, unpack=True),
                                       [archive["time"], archive["Pulse1_duty"]])
 
     filter_quantity(page)
     page.fill("#filter", "duty cycle")
-    expect(page.locator("#list .signal:visible input")).to_have_value("Pulse1_duty")
+    expect(page.locator("#list .signal:visible input")
+           ).to_have_value("Pulse1_duty")
     page.click("#lang-toggle")
     page.click('[data-lang="en"]')
     expect(page.locator(".plot-heading h3")).to_have_text("Duty cycle")
@@ -68,11 +71,13 @@ def test_duty_and_drain_voltage_in_svg_fallback(page, boost):
     page.click("#overlay")
     curves = page.locator(".native-plot path.series")
     expect(curves).to_have_count(2)
-    assert curves.evaluate_all("paths => paths.map(p => p.getAttribute('d').includes('H'))") == [False, True]
+    assert curves.evaluate_all(
+        "paths => paths.map(p => p.getAttribute('d').includes('H'))") == [False, True]
     page.select_option("#x-axis", "Pulse1_duty")
     expect(page.locator("#x-axis option:checked")).to_have_text("Pulse1.duty")
     expect(curves).to_have_count(2)
-    assert not curves.evaluate_all("paths => paths.some(p => p.getAttribute('d').includes('H'))")
+    assert not curves.evaluate_all(
+        "paths => paths.some(p => p.getAttribute('d').includes('H'))")
 
 
 def test_pulse_voltage_is_stepped_on_the_time_axis(page, boost):
@@ -97,7 +102,8 @@ def test_comparator_shows_trapezoid_and_stepped_output(page, server):
     page.goto(url + "?path=comparator")
     signal(page, "Cmp1_v").check()
     signal(page, "Cmp1_vIn").check()
-    expect(page.locator('.signal:has(input[value="Cmp1_iDivider"]) small')).to_have_text("分圧電流 [A]")
+    expect(page.locator(
+        '.signal:has(input[value="Cmp1_iDivider"]) small')).to_have_text("分圧電流 [A]")
     plots = page.locator(PLOTS)
     expect(plots).to_have_count(2)
     assert plots.evaluate_all("plots => plots.map(p => [p.data[0].name, p.data[0].line.shape])") == [
@@ -122,7 +128,8 @@ def test_write_groups_separate_electrical_and_thermal_resistance(page, server):
     expect(page.locator(PLOTS)).to_have_count(3)
     for layout in ("stack", "side", "overlay"):
         page.click("#" + layout)
-        expect(page.locator(".plot-heading h3")).to_have_text(["抵抗値 [Ω]", "熱抵抗 [K/W]"])
+        expect(page.locator(".plot-heading h3")
+               ).to_have_text(["抵抗値 [Ω]", "熱抵抗 [K/W]"])
         expect(page.locator(PLOTS)).to_have_count(2)
         assert page.locator(PLOTS).evaluate_all("plots => plots.map(p => p.data.map(t => t.name))") == [
             ["Rheat1.R"], ["Rth1.R", "Rth2.R"]]

@@ -7,18 +7,21 @@ DIRECTIONAL_VALVES = (
 LIQUID_GROUPS = {
     "Sources": [("ConstPressureSource", "Psrc"), ("ConstVolumeSource", "Qvol")],
     "Basic": [
-        ("GenericPressureLoss", "Loss"), ("LaminarRestriction", "Lam"), ("SharpEdgedOrifice", "Orifice"),
+        ("GenericPressureLoss", "Loss"), ("LaminarRestriction",
+                                          "Lam"), ("SharpEdgedOrifice", "Orifice"),
         ("SuddenExpansion", "Expansion"), ("WallFriction", "Wall"),
     ],
     "Lines": [("Line", "Pipe"), ("LineNoVolume", "PipeNV"), ("NJunction", "Junction")],
     "Volumes": [
         ("OpenTank", "OpenTank"), ("Tank", "Tank"), ("VolumeClosed", "Chamber"),
-        ("VolumeOpen", "Reservoir"), ("CircuitTank", "CircuitTank"), ("Accumulator", "Acc"),
+        ("VolumeOpen", "Reservoir"), ("CircuitTank",
+                                      "CircuitTank"), ("Accumulator", "Acc"),
     ],
     "MotorsPumps": [
         ("FluidPower2MechRotConst", "RotPort"), ("ConstantDisplacementPump", "Pump"),
         ("PCLSPump", "LSPump"), ("PCLSPumpSignalControlled", "LSSignalPump"),
-        ("HydraulicMotor", "HydMotor"), ("HydrodynamicRotor", "Impeller"), ("MechanicalPumpLosses", "PumpLoss"),
+        ("HydraulicMotor", "HydMotor"), ("HydrodynamicRotor",
+                                         "Impeller"), ("MechanicalPumpLosses", "PumpLoss"),
     ],
     "Brakes": [("HydraulicDiscBrake", "Brake")],
     "Cylinders": [
@@ -26,7 +29,8 @@ LIQUID_GROUPS = {
         ("DoubleActingCylinder", "Cylinder"), ("CylinderCushion", "Cushion"),
     ],
     "Valves": [
-        ("CheckValve", "Check"), ("ReliefValve", "Relief"), ("OpenCircuit", "Blocked"),
+        ("CheckValve", "Check"), ("ReliefValve",
+                                  "Relief"), ("OpenCircuit", "Blocked"),
         ("ShuttleValve", "Shuttle"), ("Anticavitation_ReliefValve", "AntiCav"),
         ("PostPCValve", "PostPC"), ("CounterbalanceValve", "CBV"),
     ],
@@ -93,7 +97,8 @@ def liquid_pins_and_initial(entry):
     elif prefix in ("Junction", "Shuttle"):
         ports = ("A", "B", "C")
     elif prefix.startswith(("V4_", "V6_")):
-        ports = ("P", "T", "A", "B") if prefix.startswith("V4_") else ("P1", "T1", "P2", "T2", "A", "B")
+        ports = ("P", "T", "A", "B") if prefix.startswith(
+            "V4_") else ("P1", "T1", "P2", "T2", "A", "B")
         if prefix.endswith("LS"):
             ports += ("LS",)
     elif prefix.startswith("SV6_"):

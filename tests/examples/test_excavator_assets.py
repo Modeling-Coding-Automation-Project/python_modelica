@@ -12,19 +12,22 @@ from tests import ROOT
 
 
 def test_bucket_rod_stays_inside_barrel_at_full_extension():
-    blocks = {b["name"]: b for b in physical_blocks(_load_example("excavator"))}
+    blocks = {b["name"]: b for b in physical_blocks(
+        _load_example("excavator"))}
     slide = blocks["Bucket.Drive.Slide"]["parameters"]
     axis = np.array([slide["n" + a] for a in "xyz"])
     closed = blocks["Bucket.Drive.ClosedLength"]["parameters"]
     stroke = blocks["Bucket.Drive.Cylinder"]["parameters"]["strokeLength"]
-    separation = np.linalg.norm([closed["offset_" + a] for a in "xyz"]) + stroke
+    separation = np.linalg.norm([closed["offset_" + a]
+                                for a in "xyz"]) + stroke
 
     # Both meshes are expressed relative to their respective mounting pins.
     def extent(part):
         path = ROOT / "src/python_modelica/examples" / blocks[part]["mesh"]
         return meshes.load_mesh(path).positions @ axis
 
-    assert extent("Bucket.Bucket_Cylinder").max() - extent("Bucket.Bucket_Rod").min() > separation
+    assert extent("Bucket.Bucket_Cylinder").max() - \
+        extent("Bucket.Bucket_Rod").min() > separation
 
 
 def test_excavator_copies_all_parts_and_reuses_decoded_geometry(tmp_path, monkeypatch):
@@ -33,12 +36,14 @@ def test_excavator_copies_all_parts_and_reuses_decoded_geometry(tmp_path, monkey
     exports = ROOT / "src/python_modelica/examples" / directory
     parts = {directory / f.name for f in exports.glob("*.fbx")}
     assert len(parts) == 20
-    assert {b["mesh"] for b in meshes.mesh_blocks(example)} == {f"./{p.as_posix()}" for p in parts}
+    assert {b["mesh"] for b in meshes.mesh_blocks(example)} == {
+        f"./{p.as_posix()}" for p in parts}
 
     store = ProjectStore(tmp_path)
     store.create("", "dig", example)
     folder = tmp_path / "dig"
-    assert {p.relative_to(folder) for p in (folder / directory.parent).rglob("*") if p.is_file()} == parts
+    assert {p.relative_to(folder) for p in (
+        folder / directory.parent).rglob("*") if p.is_file()} == parts
     for part in parts:
         assert (folder / part).read_bytes() == (exports / part.name).read_bytes()
 
@@ -57,10 +62,13 @@ def test_excavator_copies_all_parts_and_reuses_decoded_geometry(tmp_path, monkey
     monkeypatch.setattr(meshes, "_import", record)
     viewer = create_mechanism_app(store, build=False).test_client()
     scene = viewer.get("/api/mechanism?path=dig").get_json()
-    rollers = {f"Chassis.Rollers_{side}.Roller{i}" for side in "LR" for i in range(1, 6)}
+    rollers = {
+        f"Chassis.Rollers_{side}.Roller{i}" for side in "LR" for i in range(1, 6)}
     assert {b["name"] for b in scene["bodies"] if not b["visible"]} == rollers
-    assert {b["name"] for b in scene["bodies"] if b["shape"] == "cylinder"} == rollers
-    contacts = {scene["bodies"][proxy["body"]]["name"] for proxy in scene["proxies"]}
+    assert {b["name"]
+            for b in scene["bodies"] if b["shape"] == "cylinder"} == rollers
+    contacts = {scene["bodies"][proxy["body"]]["name"]
+                for proxy in scene["proxies"]}
     # Roller loads come from hub tires. Only the bucket uses solid contact proxies.
     assert contacts == {"Bucket.Bucket", "Ground.Floor"}
     urls = [b["mesh"] for b in scene["bodies"] if b["shape"] == "import"]

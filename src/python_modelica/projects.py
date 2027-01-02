@@ -77,7 +77,8 @@ def _encode(diagram: dict) -> bytes:
 
 def _snapshot(path: str, diagram: dict, packed=None) -> dict:
     # Hash the stored graph. Per-instance IDs in the editor can differ after reopening.
-    root, definitions = packed if packed is not None else split_diagram(diagram)
+    root, definitions = packed if packed is not None else split_diagram(
+        diagram)
     digest = hashlib.sha256(diagram_bytes(root, include_views=False))
     if definitions:
         digest.update(diagram_bytes(dict(sorted(definitions.items()))))
@@ -103,7 +104,8 @@ def _view_settings(camera, waveforms, previous=None, example_navball=None):
 
 
 def _load(folder: Path, path: str) -> dict:
-    data, root, definitions = read_diagrams(folder, max_bytes=MAX_DIAGRAM_BYTES)
+    data, root, definitions = read_diagrams(
+        folder, max_bytes=MAX_DIAGRAM_BYTES)
     return _snapshot(path, validate_diagram(data), (root, definitions))
 
 
@@ -122,7 +124,8 @@ def _read_controller(folder: Path) -> str | None:
 
 def _simulation_inputs(diagram: dict) -> dict:
     """Exclude editor geometry without dropping physical coordinates in parameters or initial values."""
-    inputs = {k: v for k, v in diagram.items() if k not in ("camera", "waveforms")}
+    inputs = {k: v for k, v in diagram.items(
+    ) if k not in ("camera", "waveforms")}
     blocks = []
     for block in diagram["blocks"]:
         part = {k: v for k, v in block.items()
@@ -153,7 +156,8 @@ def _publish_diagram(staged: Path, target: Path) -> None:
             os.replace(staged, target)
             return
         except PermissionError as error:
-            if getattr(error, "winerror", None) not in (5, 32):  # Access denied or sharing violation.
+            # Access denied or sharing violation.
+            if getattr(error, "winerror", None) not in (5, 32):
                 raise
             sleep(delay)
     os.replace(staged, target)
@@ -166,7 +170,8 @@ def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
         if path.is_symlink() or (path.exists() and not path.is_file()):
             raise ValueError(tr("server.targetNotFile", name=name))
     copies = {}
-    meshes = project_meshes(diagram, folder, source=asset_source, copies=copies)
+    meshes = project_meshes(
+        diagram, folder, source=asset_source, copies=copies)
     # Generate from the same bounded JSON representation that will be persisted.
     diagram = json.loads(_encode(diagram))
     root, definitions = split_diagram(diagram)
@@ -180,7 +185,8 @@ def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
             _RUNNER: render_runner(folder),
         }
         if spec is not None:
-            previous = _read_controller(source_folder) if source_folder else original
+            previous = _read_controller(
+                source_folder) if source_folder else original
             updated = render_controller(spec, previous)
             if updated != original:
                 generated[_CONTROLLER] = updated
@@ -194,16 +200,20 @@ def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
         previous.mkdir()
         staged_diagram = stage / _FILENAME
         # Preserve the supplied file verbatim unless packing libraries or updating mesh dimensions changed it.
-        raw = source_json if source_json is not None and json.loads(source_json) == root else _encode(root)
-        _stage_file(staged_diagram, raw, folder / _FILENAME if view_only else None)
+        raw = source_json if source_json is not None and json.loads(
+            source_json) == root else _encode(root)
+        _stage_file(staged_diagram, raw, folder /
+                    _FILENAME if view_only else None)
         if not view_only and (folder / _RESULT).is_file():
             # Windows can give consecutive writes the same timestamp. A model
             # edit must follow the old result by at least one NTFS tick (100 ns).
             result_time = (folder / _RESULT).lstat().st_mtime_ns
             info = staged_diagram.stat()
             if info.st_mtime_ns <= result_time:
-                os.utime(staged_diagram, ns=(info.st_atime_ns, result_time + 100))
-        files = {Path(name): source.encode("utf-8") for name, source in generated.items()}
+                os.utime(staged_diagram, ns=(
+                    info.st_atime_ns, result_time + 100))
+        files = {Path(name): source.encode("utf-8")
+                 for name, source in generated.items()}
         for name, definition in definitions.items():
             target = library_path(folder, name)
             content = _encode(definition)
@@ -226,10 +236,12 @@ def _write(folder: Path, diagram: dict, source_folder: Path | None = None, *,
             temporary.parent.mkdir(parents=True, exist_ok=True)
             # Result freshness includes every referenced library, not just the root.
             preserve = view_only and relative.name == _FILENAME
-            _stage_file(temporary, content, folder / relative if preserve else None)
+            _stage_file(temporary, content, folder /
+                        relative if preserve else None)
             if (folder / relative).exists():
                 (previous / relative).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(folder / relative, previous / relative, follow_symlinks=False)
+                shutil.copy2(folder / relative, previous /
+                             relative, follow_symlinks=False)
         replaced, created = [], []
         try:
             for relative in (*files, *copies):
@@ -311,7 +323,8 @@ class ProjectStore:
         self._init_session()
 
     def _init_session(self, *, debug: bool = False):
-        self._runner_log = logging.getLogger("python_modelica.desktop") if debug else None
+        self._runner_log = logging.getLogger(
+            "python_modelica.desktop") if debug else None
         self._lock = threading.RLock()
         self._running: dict[Path, _ActiveRun] = {}
 
@@ -340,7 +353,8 @@ class ProjectStore:
         for folder in sorted(current.iterdir()):
             if folder == staging or not _is_folder(folder):
                 continue
-            folders.append({"name": folder.name, "project": is_project(folder)})
+            folders.append(
+                {"name": folder.name, "project": is_project(folder)})
         return {"path": path, "root": str(self.root), "project": bool(path) and is_project(current),
                 "folders": folders}
 
@@ -396,10 +410,12 @@ class ProjectStore:
                 # leaves any conflicting local edits in the original project.
                 if source.get("controller_code") == diagram.get("controller_code"):
                     source_folder = asset_source
-            diagram = {**diagram, **_view_settings(camera, waveforms, source, example_navball)}
+            diagram = {
+                **diagram, **_view_settings(camera, waveforms, source, example_navball)}
             folder.mkdir()
             try:
-                _write(folder, diagram, source_folder, asset_source=asset_source)
+                _write(folder, diagram, source_folder,
+                       asset_source=asset_source)
             except Exception:
                 folder.rmdir()
                 raise
@@ -431,10 +447,12 @@ class ProjectStore:
         # the latest saved view unless the open viewer supplied a live one.
         with self._lock:
             previous = self._check_revision(folder, revision)
-            diagram = {**diagram, **_view_settings(camera, waveforms, previous, example_navball)}
+            diagram = {
+                **diagram, **_view_settings(camera, waveforms, previous, example_navball)}
             # Keep layout edits in the editor revision for conflict detection.
             # Compare packed graphs so repeated library instances use file-local IDs.
-            view_only = split_diagram(_simulation_inputs(previous)) == split_diagram(_simulation_inputs(diagram))
+            view_only = split_diagram(_simulation_inputs(
+                previous)) == split_diagram(_simulation_inputs(diagram))
             _write(folder, diagram, view_only=view_only)
             return _snapshot(path, diagram)
 
@@ -503,7 +521,8 @@ class ProjectStore:
         folder = self._directory(path)
         # Stage on the project's filesystem so publication is a single rename.
         with TemporaryDirectory(dir=folder, prefix=".pm-run-") as directory:
-            active = _ActiveRun(run_id, RunProgress(Path(directory) / "progress.json"), compile_only, on_progress)
+            active = _ActiveRun(run_id, RunProgress(
+                Path(directory) / "progress.json"), compile_only, on_progress)
             with self._lock:
                 self._check_revision(folder, revision)
                 for name in (_RUNNER, _MODULE):
@@ -535,7 +554,8 @@ class ProjectStore:
                 return {"cancelled": True}
             if log:
                 args.extend(["-u", "-X", "faulthandler"])
-                log.info("Starting %s for %s", _RUNNER, "compilation" if active.compile_only else "simulation")
+                log.info("Starting %s for %s", _RUNNER,
+                         "compilation" if active.compile_only else "simulation")
             args.append(_RUNNER)
             if active.compile_only:
                 args.append("--compile")
@@ -561,9 +581,11 @@ class ProjectStore:
                 return {"cancelled": True}
             if process.returncode:
                 if log and stderr:
-                    log.error("%s pid=%d stderr:\n%s", _RUNNER, process.pid, stderr.rstrip())
+                    log.error("%s pid=%d stderr:\n%s", _RUNNER,
+                              process.pid, stderr.rstrip())
                 message = stderr.strip() or stdout.strip()
-                raise SimulationError(message or tr("server.exitCode", code=process.returncode))
+                raise SimulationError(message or tr(
+                    "server.exitCode", code=process.returncode))
             if active.compile_only:
                 return {"compiled": True}
             if staged.is_symlink() or not staged.is_file():
@@ -595,14 +617,16 @@ def export_controller(project: str | Path, json_file: str | Path | None = None) 
     if controller is None:
         raise FileNotFoundError(folder / _CONTROLLER)
     code = extract_controller_code(controller)
-    target = Path(json_file).expanduser() if json_file is not None else folder / _FILENAME
+    target = Path(json_file).expanduser(
+    ) if json_file is not None else folder / _FILENAME
     target = target.parent.resolve() / target.name
     if target.suffix.lower() != ".json" or target.is_symlink():
         raise ValueError(tr("server.diagramTarget"))
     # Keep file-local IDs when updating a project. A new export carries all the
     # subsystem definitions, just like a JSON download from the editor.
     existing = target.exists()
-    diagram, root, original = read_diagram_file(target if existing else folder / _FILENAME)
+    diagram, root, original = read_diagram_file(
+        target if existing else folder / _FILENAME)
     diagram["controller_code"] = root["controller_code"] = code
     validate_diagram(diagram)
     raw = _encode(root if existing else diagram)
@@ -677,7 +701,8 @@ class _ProgressBar:
         prefix = "\r" if self.pending else ""
         suffix = " " + tr("editor.savingResults") if done else ""
         self.pending = self.interactive and not done
-        print(f"{prefix}[{bar}] {percent:5g}%{suffix}", end="" if self.pending else "\n", flush=True)
+        print(f"{prefix}[{bar}] {percent:5g}%{suffix}",
+              end="" if self.pending else "\n", flush=True)
 
     def finish(self) -> None:
         if self.pending:
@@ -690,11 +715,13 @@ def run_simulation(project: str | Path) -> dict:
     store, saved = _open_project(project)
     progress = _ProgressBar()
     try:
-        output = store.run(saved["path"], saved["revision"], on_progress=progress)
+        output = store.run(
+            saved["path"], saved["revision"], on_progress=progress)
     finally:
         progress.finish()
     seconds = output["elapsedSeconds"]
-    duration = tr("editor.lastRunShort") if seconds <= 1 else tr("editor.lastRun", seconds=f"{seconds:.2f}")
+    duration = tr("editor.lastRunShort") if seconds <= 1 else tr(
+        "editor.lastRun", seconds=f"{seconds:.2f}")
     print(tr("editor.completed"), duration, flush=True)
     message = tr("editor.file.results", path=output["result"])
     if output.get("warning"):
@@ -808,7 +835,8 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
     api = Blueprint("projects", __name__, url_prefix="/api")
     # The editor and mechanism viewer share the process-local mesh cache.
     # Never start a worker for projects without imported geometry.
-    worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="mesh-preview")
+    worker = ThreadPoolExecutor(
+        max_workers=1, thread_name_prefix="mesh-preview")
     pending = None
     preload_lock = threading.Lock()
 
@@ -837,7 +865,8 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
                 pending = worker.submit(prepare, path, unique, bundled)
 
     def opened(snapshot):
-        preload(snapshot["path"], (b["mesh"] for b in mesh_blocks(snapshot["diagram"])))
+        preload(snapshot["path"], (b["mesh"]
+                for b in mesh_blocks(snapshot["diagram"])))
         return snapshot
 
     if isinstance(store, DesktopProjectStore):
@@ -858,13 +887,15 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
 
     @api.get("/projects/library")
     def library():
-        diagram = store.load_library(request.args.get("path"), request.args.get("name", ""))
+        diagram = store.load_library(request.args.get(
+            "path"), request.args.get("name", ""))
         return {"diagram": diagram}, 200, {"Cache-Control": "no-store"}
 
     @api.get("/projects/example-meshes")
     def example_meshes():
         path = request.args.get("path")
-        paths = example_mesh_paths(None if path == "" else store._directory(path), request.args.get("example"))
+        paths = example_mesh_paths(None if path == "" else store._directory(
+            path), request.args.get("example"))
         preload(path, paths.values(), bundled=True)
         return paths, 200, {"Cache-Control": "no-store"}
 
@@ -901,7 +932,8 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
         if not isinstance(body, dict):
             raise ValueError(tr("server.projectBody"))
         path = body.get("sourcePath" if request.method == "POST" else "path")
-        views = bridge.views(path, include_waveforms=not body.get("beforeRun")) if bridge else {}
+        views = bridge.views(path, include_waveforms=not body.get(
+            "beforeRun")) if bridge else {}
         views["example_navball"] = body.get("exampleNavball")
         if request.method == "POST":
             created = store.create(body.get("parent"), body.get("name"), body.get("diagram"),
@@ -928,7 +960,8 @@ def create_projects_blueprint(root: Path | ProjectStore, *,
         if not isinstance(body, dict):
             raise ValueError(tr("server.runBody"))
         path = body.get("path")
-        output = store.run(path, body.get("revision"), body.get("runId"), compile_only=compile_only)
+        output = store.run(path, body.get("revision"), body.get(
+            "runId"), compile_only=compile_only)
         if bridge is not None and "result" in output:
             bridge.waveforms.simulation_complete(path)
         return output

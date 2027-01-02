@@ -26,7 +26,8 @@ def test_desktop_can_move_project_and_replace_source_checkout_paths(tmp_path, mo
     # Start with a checkout-generated project even when testing the packaged runtime.
     monkeypatch.setattr(codegen, "EMBEDDED", False)
     diagram = series("R1")
-    diagram["settings"] = {"time_step": 1e-5, "end_time": 5e-5, "solver": "rk4"}
+    diagram["settings"] = {"time_step": 1e-5,
+                           "end_time": 5e-5, "solver": "rk4"}
     diagram["blocks"][0]["controller"] = {"write": ["v"]}
     folder = tmp_path / "回路 1"
     ProjectStore(tmp_path).create("", folder.name, diagram)
@@ -42,7 +43,8 @@ def test_desktop_can_move_project_and_replace_source_checkout_paths(tmp_path, mo
     script = moved / "controller.py"
     marker = "        # <<< 制御処理"
     logic = "        from user_logic import voltage\n        V1_v = voltage()\n"
-    script.write_text(script.read_text(encoding="utf-8").replace(marker, logic + marker), encoding="utf-8")
+    script.write_text(script.read_text(
+        encoding="utf-8").replace(marker, logic + marker), encoding="utf-8")
     # The embedded Python already has the application on sys.path via its ._pth.
     bootstrap = """
 import runpy, sys
@@ -75,7 +77,8 @@ def pick(editor, mode):
 
 def test_desktop_request_log_uses_route_templates_only(caplog):
     app = Flask(__name__)
-    app.add_url_rule("/api/<name>", "example", lambda name: ("", 204), methods=["POST"])
+    app.add_url_rule("/api/<name>", "example",
+                     lambda name: ("", 204), methods=["POST"])
     trace_requests(app, "mechanism")
     with caplog.at_level("INFO", logger="python_modelica.desktop"):
         response = app.test_client().post(
@@ -124,12 +127,14 @@ def test_open_save_run_progress_and_view_only_registered_projects(tmp_path, monk
     store = DesktopProjectStore(lambda mode: folder)
     bridge = EditorBridge()
     editor, viewer = clients(store, bridge)
-    monkeypatch.setattr(Path, "rglob", lambda *_: pytest.fail("unexpected drive scan"))
+    monkeypatch.setattr(
+        Path, "rglob", lambda *_: pytest.fail("unexpected drive scan"))
     assert viewer.get("/api/results").json == {"projects": []}
     path = pick(editor, "open")
     assert path == folder.as_posix()
     project = editor.get("/api/projects", query_string={"path": path}).json
-    project["diagram"]["settings"] = {"time_step": 0.1, "end_time": 1, "solver": "euler"}
+    project["diagram"]["settings"] = {
+        "time_step": 0.1, "end_time": 1, "solver": "euler"}
     saved = editor.put("/api/projects", json=project)
     assert saved.status_code == 200 and saved.json["revision"] != project["revision"]
     assert editor.put("/api/projects", json=project).status_code == 409
@@ -137,7 +142,8 @@ def test_open_save_run_progress_and_view_only_registered_projects(tmp_path, monk
     def execute(directory, active):
         assert directory == folder
         active.progress.report(1, 2)
-        response = editor.get("/api/projects/progress", query_string={"path": path})
+        response = editor.get("/api/projects/progress",
+                              query_string={"path": path})
         assert response.json["progress"] == {"completed": 1, "total": 2}
         np.savez(directory / "result.npz", time=[0, 1])
         return {"result": "result.npz"}
@@ -154,7 +160,8 @@ def test_open_save_run_progress_and_view_only_registered_projects(tmp_path, monk
     assert np.frombuffer(series.data, dtype="<f8").tolist() == [0, 1]
     reply = {"path": path, "running": False, "dirty": False}
     monkeypatch.setattr(bridge, "current_project", lambda: reply)
-    assert viewer.get("/api/results/editor").json["result"] == f"{path}/result.npz"
+    assert viewer.get(
+        "/api/results/editor").json["result"] == f"{path}/result.npz"
     reply["path"] = (tmp_path / "other").as_posix()
     assert viewer.get("/api/results/editor").json["path"] is None
 
@@ -168,11 +175,13 @@ def test_parent_and_project_permissions_are_separate_for_create_and_save_as(tmp_
     disk.create("", "original", diagram)
     disk.create("", "parent", EMPTY)
     script = tmp_path / "original/controller.py"
-    script.write_text(script.read_text(encoding="utf-8") + "# user code\n", encoding="utf-8")
+    script.write_text(script.read_text(encoding="utf-8") +
+                      "# user code\n", encoding="utf-8")
     choices = {"open": script.parent, "parent": tmp_path / "parent"}
     editor, viewer = clients(DesktopProjectStore(choices.get))
     parent = pick(editor, "parent")
-    assert editor.get("/api/projects", query_string={"path": parent}).status_code == 403
+    assert editor.get(
+        "/api/projects", query_string={"path": parent}).status_code == 403
     body = {"parent": parent, "name": "回路", "diagram": diagram}
     first = editor.post("/api/projects", json=body)
     assert first.status_code == 201 and first.json["path"] == f"{parent}/回路"
@@ -181,10 +190,12 @@ def test_parent_and_project_permissions_are_separate_for_create_and_save_as(tmp_
     assert editor.post("/api/projects", json=body).status_code == 403
     original = pick(editor, "open")
     assert original == body["sourcePath"]
-    assert editor.post("/api/projects", json={**body, "parent": original}).status_code == 403
+    assert editor.post(
+        "/api/projects", json={**body, "parent": original}).status_code == 403
     copied = editor.post("/api/projects", json=body)
     assert copied.status_code == 201
-    assert editor.get("/api/projects", query_string={"path": copied.json["path"]}).json == copied.json
+    assert editor.get(
+        "/api/projects", query_string={"path": copied.json["path"]}).json == copied.json
     assert (tmp_path / "parent/copy/controller.py").read_bytes() == script.read_bytes()
     np.savez(tmp_path / "parent/copy/result.npz", time=[0])
     info, = viewer.get("/api/results").json["projects"]
@@ -211,26 +222,34 @@ def test_desktop_delete_only_lists_and_trashes_projects_in_selected_parent(tmp_p
         return True
 
     choices = {"parent": parent, "open": folder}
-    editor, _ = clients(DesktopProjectStore(choices.get, move_to_trash=move_to_trash))
+    editor, _ = clients(DesktopProjectStore(
+        choices.get, move_to_trash=move_to_trash))
     listing = "/api/desktop/projects"
     query = {"parent": parent.as_posix()}
     target = {**query, "name": folder.name}
     assert editor.get(listing, query_string=query).status_code == 403
     assert editor.delete("/api/projects", json=target).status_code == 403
     assert pick(editor, "parent") == query["parent"]
-    assert editor.get(listing, query_string=query).json == {"projects": ["keep", "回路 A"]}
-    assert editor.get("/api/projects", query_string={"path": folder.as_posix()}).status_code == 403
-    assert editor.get(listing, query_string={"parent": (parent / "notes").as_posix()}).status_code == 403
+    assert editor.get(listing, query_string=query).json == {
+        "projects": ["keep", "回路 A"]}
+    assert editor.get(
+        "/api/projects", query_string={"path": folder.as_posix()}).status_code == 403
+    assert editor.get(listing, query_string={"parent": (
+        parent / "notes").as_posix()}).status_code == 403
     for name in ("alias", "notes", "notes/nested", "../outside"):
-        assert 400 <= editor.delete("/api/projects", json={**query, "name": name}).status_code < 500
+        assert 400 <= editor.delete(
+            "/api/projects", json={**query, "name": name}).status_code < 500
 
     path = pick(editor, "open")
-    assert editor.delete("/api/projects", json=target).json == {"deleted": True}
+    assert editor.delete(
+        "/api/projects", json=target).json == {"deleted": True}
     assert (trash / "result.npz").read_bytes() == b"results"
-    assert editor.get(listing, query_string=query).json == {"projects": ["keep"]}
+    assert editor.get(listing, query_string=query).json == {
+        "projects": ["keep"]}
     # Another project at the same path must not inherit the previous open grant.
     disk.create("parent", folder.name, EMPTY)
-    assert editor.get("/api/projects", query_string={"path": path}).status_code == 403
+    assert editor.get(
+        "/api/projects", query_string={"path": path}).status_code == 403
 
 
 def test_desktop_open_grants_delete_only_for_picked_project(tmp_path):
@@ -244,18 +263,24 @@ def test_desktop_open_grants_delete_only_for_picked_project(tmp_path):
         folder.rename(trash)
         return True
 
-    editor, _ = clients(DesktopProjectStore(lambda mode: chosen, move_to_trash=move_to_trash))
+    editor, _ = clients(DesktopProjectStore(
+        lambda mode: chosen, move_to_trash=move_to_trash))
     path = pick(editor, "open")
     parent = {"parent": tmp_path.as_posix()}
-    assert editor.get("/api/desktop/projects", query_string=parent).status_code == 403
-    assert editor.delete("/api/projects", json={**parent, "name": "other"}).status_code == 403
+    assert editor.get("/api/desktop/projects",
+                      query_string=parent).status_code == 403
+    assert editor.delete(
+        "/api/projects", json={**parent, "name": "other"}).status_code == 403
     for other in ((tmp_path / "other").as_posix(), path + "/../other", parent["parent"]):
-        assert editor.delete("/api/projects", json={"path": other}).status_code == 403
-    assert editor.delete("/api/projects", json={"path": path}).json == {"deleted": True}
+        assert editor.delete(
+            "/api/projects", json={"path": other}).status_code == 403
+    assert editor.delete(
+        "/api/projects", json={"path": path}).json == {"deleted": True}
     assert (trash / "diagram.json").is_file()
     assert (tmp_path / "other/diagram.json").is_file()
     disk.create("", "picked", EMPTY)
-    assert editor.delete("/api/projects", json={"path": path}).status_code == 403
+    assert editor.delete(
+        "/api/projects", json={"path": path}).status_code == 403
 
 
 def test_desktop_trash_failure_keeps_project_and_access(tmp_path):
@@ -270,22 +295,27 @@ def test_desktop_trash_failure_keeps_project_and_access(tmp_path):
     response = editor.delete("/api/projects", json=target)
     assert response.status_code >= 400 and response.json["error"]
     trash.assert_called_once_with(folder)
-    assert editor.get("/api/projects", query_string={"path": path}).status_code == 200
+    assert editor.get(
+        "/api/projects", query_string={"path": path}).status_code == 200
 
 
 def test_unregistered_paths_never_reach_project_or_viewer_operations(tmp_path):
     ProjectStore(tmp_path).create("", "selected", EMPTY)
-    editor, viewer = clients(DesktopProjectStore(lambda mode: tmp_path / "selected"))
+    editor, viewer = clients(DesktopProjectStore(
+        lambda mode: tmp_path / "selected"))
     path = pick(editor, "open")
-    assert editor.get("/api/folders", query_string={"path": path}).status_code == 403
+    assert editor.get(
+        "/api/folders", query_string={"path": path}).status_code == 403
     for other in ("selected", ".", path + "/.", path + "/../selected", path.upper(),
                   path + "/child", tmp_path.as_posix(), "C:/other", "//server/share"):
         query = {"path": other}
         for endpoint in ("/api/projects", "/api/projects/progress"):
             assert editor.get(endpoint, query_string=query).status_code == 403
-        assert editor.put("/api/projects", json={**query, "diagram": EMPTY}).status_code == 403
+        assert editor.put(
+            "/api/projects", json={**query, "diagram": EMPTY}).status_code == 403
         assert editor.post("/api/projects/run", json=query).status_code == 403
-        assert viewer.get("/api/results/data", query_string=query).status_code == 403
+        assert viewer.get("/api/results/data",
+                          query_string=query).status_code == 403
         assert viewer.get("/api/results/series", query_string={
             **query, "key": "time", "revision": "fake"}).status_code == 403
 
@@ -301,7 +331,8 @@ def test_replaced_directory_does_not_redirect_registered_access(tmp_path):
     assert pick(editor, "parent") == path
     folder.rename(tmp_path / "old")
     folder.symlink_to(tmp_path / "other", target_is_directory=True)
-    assert editor.get("/api/projects", query_string={"path": path}).status_code == 404
+    assert editor.get(
+        "/api/projects", query_string={"path": path}).status_code == 404
     body = {"parent": path, "name": "child", "diagram": EMPTY}
     assert editor.post("/api/projects", json=body).status_code == 404
     assert not (tmp_path / "other/child").exists()
@@ -319,10 +350,13 @@ def test_picker_cancel_invalid_mode_and_failed_open(tmp_path):
     for body in ({}, {"mode": "delete"}, {"mode": "open", "path": "C:/"}):
         assert editor.post("/api/desktop/pick", json=body).status_code == 400
     assert pick(editor, "parent") is None
-    assert editor.post("/api/desktop/pick", json={"mode": "open"}).status_code == 404
+    assert editor.post("/api/desktop/pick",
+                       json={"mode": "open"}).status_code == 404
     assert calls == ["parent", "open"]
-    assert editor.get("/api/projects", query_string={"path": tmp_path.as_posix()}).status_code == 403
-    assert viewer.post("/api/desktop/pick", json={"mode": "open"}).status_code == 404
+    assert editor.get(
+        "/api/projects", query_string={"path": tmp_path.as_posix()}).status_code == 403
+    assert viewer.post("/api/desktop/pick",
+                       json={"mode": "open"}).status_code == 404
 
 
 @pytest.mark.parametrize("name", [
@@ -342,11 +376,15 @@ def test_shared_browser_store_keeps_relative_paths_and_no_native_picker(tmp_path
     saved = store.create("", "demo", EMPTY)
     np.savez(tmp_path / "demo/result.npz", time=[0])
     editor, viewer = clients(store)
-    assert editor.post("/api/desktop/pick", json={"mode": "parent"}).status_code == 404
+    assert editor.post("/api/desktop/pick",
+                       json={"mode": "parent"}).status_code == 404
     assert editor.get("/api/projects?path=demo").json == saved
-    assert editor.get("/api/folders").json["folders"] == [{"name": "demo", "project": True}]
+    assert editor.get(
+        "/api/folders").json["folders"] == [{"name": "demo", "project": True}]
     info, = viewer.get("/api/results").json["projects"]
     assert info["path"] == "demo"
     absolute = {"path": (tmp_path / "demo").as_posix()}
-    assert editor.get("/api/projects", query_string=absolute).status_code == 400
-    assert viewer.get("/api/results/data", query_string=absolute).status_code == 400
+    assert editor.get(
+        "/api/projects", query_string=absolute).status_code == 400
+    assert viewer.get("/api/results/data",
+                      query_string=absolute).status_code == 400

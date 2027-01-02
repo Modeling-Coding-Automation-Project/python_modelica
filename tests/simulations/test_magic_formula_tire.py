@@ -63,7 +63,8 @@ def test_driving_torque_accelerates_both_masses(tmp_path):
 
 def test_live_normal_load_and_road_condition(tmp_path):
     data = rolling(10, 40, J=0)
-    data["blocks"][0]["controller"] = {"read": ["slip", "fx"], "write": ["normalLoad", "D"]}
+    data["blocks"][0]["controller"] = {
+        "read": ["slip", "fx"], "write": ["normalLoad", "D"]}
     data["controller_code"] = ("Tire1_normalLoad = 3000 if time < .006 else 0\n"
                                "Tire1_D = 1 if time < .003 else .5")
     load_model(tmp_path, data)
@@ -76,7 +77,8 @@ def test_live_normal_load_and_road_condition(tmp_path):
 
 
 @pytest.mark.parametrize("params", [
-    dict(radius=0), dict(normalLoad=-1), dict(B=0), dict(C=0), dict(D=-1), dict(vLow=0),
+    dict(radius=0), dict(normalLoad=-
+                         1), dict(B=0), dict(C=0), dict(D=-1), dict(vLow=0),
     dict(slipMin=0), dict(slipMax=-1), dict(rollingResistance=-.001), dict(J=-1),
 ])
 def test_invalid_tire_parameters(params):
@@ -94,6 +96,7 @@ def test_slip_transitions_are_bounded_and_differentiable():
     h = 1e-7
     for f, limit in [(locked, 1.), (spinning, 1.5)]:
         for v in (-limit - .05, -limit + .05, 0., limit - .05, limit + .05):
-            assert (f(v) - f(v-h)) / h == pytest.approx((f(v+h) - f(v)) / h, abs=1e-5)
+            assert (f(v) - f(v - h)) / \
+                h == pytest.approx((f(v + h) - f(v)) / h, abs=1e-5)
     assert longitudinal_slip(0, 100, 1, -1, .1) == .1
     assert longitudinal_slip(0, -100, 1, -.2, 1) == -.2

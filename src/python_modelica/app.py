@@ -58,7 +58,8 @@ def _local_app(screen, root, bridge) -> Flask:
     @app.context_processor
     def translations():
         # Render the saved palette before the first paint, even while loading Plotly.
-        theme = "dark" if request.cookies.get(THEME_COOKIE) == "dark" else "light"
+        theme = "dark" if request.cookies.get(
+            THEME_COOKIE) == "dark" else "light"
         return {"lang": language(), "theme": theme, "messages": {
             key: pair for key, pair in messages().items()
             if key.startswith(("ui.", "editor.", "viewer.", "mechanism."))
@@ -66,7 +67,8 @@ def _local_app(screen, root, bridge) -> Flask:
 
     @app.before_request
     def set_language():
-        g.language_token = current_language.set(request.cookies.get(COOKIE, DEFAULT))
+        g.language_token = current_language.set(
+            request.cookies.get(COOKIE, DEFAULT))
 
     @app.before_request
     def check_origin():
@@ -92,7 +94,8 @@ def _local_app(screen, root, bridge) -> Flask:
 def _load_example(name: str) -> dict:
     """Resolve a bundled project's libraries before inserting it into the editor."""
     path = HERE / "examples" / name
-    diagram = load_diagram(path) if path.is_dir() else json.loads(path.with_suffix(".json").read_bytes())
+    diagram = load_diagram(path) if path.is_dir() else json.loads(
+        path.with_suffix(".json").read_bytes())
     return validate_diagram(diagram)
 
 
@@ -103,7 +106,8 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
     if not desktop:
         build_frontend()
     app = _local_app("editor", root, bridge)
-    app.jinja_env.globals["ports"].update(viewer=viewer_port, mechanism=mechanism_port)
+    app.jinja_env.globals["ports"].update(
+        viewer=viewer_port, mechanism=mechanism_port)
     app.register_blueprint(create_projects_blueprint(root, bridge=bridge))
     app.register_blueprint(create_editor_blueprint(bridge))
     # The gallery uses the registration order within each domain.
@@ -115,7 +119,8 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             "diagram": _load_example(name),
         }
         for name, domain in (
-            ("rlc", "electrical"), ("boost", "electrical"), ("three_phase_inverter", "electrical"),
+            ("rlc", "electrical"), ("boost",
+                                    "electrical"), ("three_phase_inverter", "electrical"),
             ("llc", "electrical"), ("thyristor_ac_dc", "electrical"),
             ("stepper_motor_control", "electrical"), ("battery_pack", "electrical"),
             ("pmsm_speed_control", "threePhase"),
@@ -128,11 +133,14 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             ("mass_spring", "translational"), ("torsional_spring", "rotational"),
             ("eps", "rotational"), ("torque_converter", "rotational"),
             ("torsen_4wd", "rotational"),
-            ("box_drop", "multibody"), ("double_pendulum", "multibody"), ("four_bar", "multibody"),
+            ("box_drop", "multibody"), ("double_pendulum",
+                                        "multibody"), ("four_bar", "multibody"),
             ("multicopter", "multibody"), ("fighter", "multibody"),
             ("hybrid_car", "multibody"), ("nurburgring", "multibody"),
-            ("rotary_inverted_pendulum", "multibody"), ("humanoid_walking", "multibody"),
-            ("pick_and_place", "multibody"), ("flexible_beam", "multibody"), ("elevator", "multibody"),
+            ("rotary_inverted_pendulum",
+             "multibody"), ("humanoid_walking", "multibody"),
+            ("pick_and_place", "multibody"), ("flexible_beam",
+                                              "multibody"), ("elevator", "multibody"),
             ("hydraulic_lift", "isothermalLiquid"), ("hydraulic_brake", "isothermalLiquid"),
             ("excavator", "isothermalLiquid"),
             ("liquid_warming", "thermalLiquid"), ("centrifugal_governor", "thermalLiquid"),
@@ -158,7 +166,8 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
         # Keep this first transfer small on forwarded development ports.
         response = app.make_response(page)
         if request.accept_encodings.best_match(["gzip", "identity"]) == "gzip":
-            response.set_data(gzip.compress(response.get_data(), compresslevel=1, mtime=0))
+            response.set_data(gzip.compress(
+                response.get_data(), compresslevel=1, mtime=0))
             response.content_encoding = "gzip"
         response.vary.add("Accept-Encoding")
         response.vary.add("Cookie")
@@ -171,7 +180,8 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
     @app.post("/api/isothermal-liquid/properties")
     def isothermal_liquid_preview():
         try:
-            data = check_fields(request.get_json(silent=True), {"config", "pressure"}, tr("server.settings"))
+            data = check_fields(request.get_json(silent=True), {
+                                "config", "pressure"}, tr("server.settings"))
             fluid = isothermal_liquid_properties.get_fluid(data["config"])
             return fluid.preview(data["pressure"])
         except ValueError as error:
@@ -183,7 +193,8 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             data = check_fields(request.get_json(silent=True), {"fluid", "temperature"},
                                 tr("server.settings"), optional={"concentration", "basis"})
             if "concentration" in data:
-                check_number(data["concentration"], tr("server.thermalLiquidFraction"))
+                check_number(data["concentration"], tr(
+                    "server.thermalLiquidFraction"))
             if data["fluid"] == "ConstantWater":
                 raise ValueError(tr("server.thermalLiquidFluid"))
             fluid = thermal_liquid_properties.get_fluid(
@@ -236,7 +247,8 @@ def create_viewer_app(root: Path | ProjectStore = DEFAULT_ROOT, *, build: bool =
         # Compress the ordinary script transfer once per server. Recovery ranges
         # address the original JS bytes and use the original file's validator.
         if "Range" not in request.headers and request.accept_encodings.best_match(["gzip", "identity"]) == "gzip":
-            response = app.response_class(compressed_bundle(), mimetype="text/javascript")
+            response = app.response_class(
+                compressed_bundle(), mimetype="text/javascript")
             response.content_encoding = "gzip"
             response.add_etag()
             response.cache_control.no_cache = True
@@ -288,7 +300,8 @@ def _startup_project(root: Path | None, project: Path | None) -> tuple[ProjectSt
 
 def main():
     parser = argparse.ArgumentParser(description="Python Modelica")
-    parser.add_argument("project", type=Path, nargs="?", help=tr("app.openFolder"))
+    parser.add_argument("project", type=Path, nargs="?",
+                        help=tr("app.openFolder"))
     parser.add_argument("--root", type=Path, help=tr("app.root"))
     parser.add_argument(
         "--host", default=os.getenv("PYTHON_MODELICA_HOST", "127.0.0.1"))
@@ -316,11 +329,15 @@ def main():
         bridge.ports.update(editor=main_server.server_port, viewer=plot_server.server_port,
                             mechanism=motion_server.server_port)
         host = "127.0.0.1" if args.host == "0.0.0.0" else args.host
-        print(f"{tr('app.editor')}   http://{host}:{main_server.server_port}/", flush=True)
-        print(f"{tr('app.viewer')}   http://{host}:{plot_server.server_port}/", flush=True)
-        print(f"{tr('mechanism.title')}   http://{host}:{motion_server.server_port}/", flush=True)
+        print(
+            f"{tr('app.editor')}   http://{host}:{main_server.server_port}/", flush=True)
+        print(
+            f"{tr('app.viewer')}   http://{host}:{plot_server.server_port}/", flush=True)
+        print(
+            f"{tr('mechanism.title')}   http://{host}:{motion_server.server_port}/", flush=True)
         servers = [plot_server, motion_server]
-        workers = [Thread(target=server.serve_forever, daemon=True) for server in servers]
+        workers = [Thread(target=server.serve_forever, daemon=True)
+                   for server in servers]
         for worker in workers:
             worker.start()
         try:

@@ -20,8 +20,10 @@ def test_moving_one_mount_only_moves_its_hub_and_blade(tmp_path):
     blocks["Mount_FL"]["parameters"]["offset_z"] += .02
     store = ProjectStore(tmp_path)
     store.create("", "aircraft", data)
-    scene = create_mechanism_app(store, build=False).test_client().get("/api/mechanism").json
-    points = {b["name"]: b["position"] for b in scene["bodies"] + scene["joints"]}
+    scene = create_mechanism_app(
+        store, build=False).test_client().get("/api/mechanism").json
+    points = {b["name"]: b["position"]
+              for b in scene["bodies"] + scene["joints"]}
     assert_allclose(points["Drive_FL.Rotor"], [.0813173, .0813173, .0905])
     assert_allclose(points["Prop_FL_CW"], points["Drive_FL.Rotor"])
     assert_allclose(points["Drive_RR.Rotor"], [-.0813173, -.0813173, .0705])
@@ -38,7 +40,8 @@ def test_multicopter_position_and_attitude_commands(tmp_path):
     assert controller_spec(data).reads[:10] == tuple(
         "Airframe_" + field for field in ("x", "y", "z", "vx", "vy", "vz", "q", "wx", "wy", "wz"))
     ProjectStore(tmp_path).create("", "flight", data)
-    controller = run_path(str(tmp_path / "flight/controller.py"))["Controller"]()
+    controller = run_path(
+        str(tmp_path / "flight/controller.py"))["Controller"]()
 
     # Exercise every controller call. Use an ideal speed servo and the rigid
     # body equations at 100 Hz here. The BLDCs and feet are tested below.
@@ -49,15 +52,17 @@ def test_multicopter_position_and_attitude_commands(tmp_path):
     poses = []
     for tick in range(2631):
         q = np.roll(rotation.as_quat(), 1)
-        feedback = (*position, *velocity, q, *rotation.apply(omega), *([0., 0.] * 4))
+        feedback = (*position, *velocity, q, *
+                    rotation.apply(omega), *([0., 0.] * 4))
         poses.append([*position, *velocity, *rotation.as_euler("xyz")])
-        controller.step(tick*dt, *feedback)
+        controller.step(tick * dt, *feedback)
         previous, speed = speed, controller.target_w.copy()
         for inner in range(1, 50):
-            controller.step(tick*dt + inner*.0002, *feedback)
+            controller.step(tick * dt + inner * .0002, *feedback)
         assert_allclose(controller.target_w, speed, atol=0, rtol=0)
-        force = .1 * 1.225 * (speed / (2*np.pi))**2 * .147**4
-        velocity += dt * (rotation.apply([0, 0, force.sum()]) / .5 - [0, 0, 9.80665])
+        force = .1 * 1.225 * (speed / (2 * np.pi))**2 * .147**4
+        velocity += dt * \
+            (rotation.apply([0, 0, force.sum()]) / .5 - [0, 0, 9.80665])
         position += dt * velocity
         # FL, FR, RL, RR. Yaw includes the reaction to accelerating the blades.
         torque = [.0813173 * (force @ [1, -1, 1, -1]), .0813173 * (force @ [-1, -1, 1, 1]),
@@ -115,8 +120,10 @@ def test_multicopter_takes_off_with_four_counter_rotating_drives(tmp_path):
         y = .0813173 if arm[1] == "L" else -.0813173
         assert_allclose(rotor["position"], [x, y, .0705])
         blade = "CW" if arm in ("FL", "RR") else "CCW"
-        assert_allclose(bodies[f"Prop_{arm}_{blade}"]["position"], rotor["position"])
-    points = np.asarray(next(p["points"] for p in scene["proxies"] if "points" in p))
+        assert_allclose(bodies[f"Prop_{arm}_{blade}"]
+                        ["position"], rotor["position"])
+    points = np.asarray(next(p["points"]
+                        for p in scene["proxies"] if "points" in p))
     feet = points[points[:, 2] == 0]
     assert_allclose(abs(feet), [[.04973, .03908, 0]] * 4)
 
@@ -126,10 +133,12 @@ def test_multicopter_takes_off_with_four_counter_rotating_drives(tmp_path):
     # here, while the BLDC still integrates its electrical angle every tick.
     sync = slice(None, None, 10)
     assert_allclose(np.diff(time[sync]), .002)
-    assert_allclose(result["Airframe_z"][:-1], np.repeat(result["Airframe_z"][sync][:-1], 10))
+    assert_allclose(result["Airframe_z"][:-1],
+                    np.repeat(result["Airframe_z"][sync][:-1], 10))
     airborne = time[sync] >= .12
     assert_allclose(result["GroundContact_fn"][0], .5 * 9.80665)
-    assert_allclose(result["GroundContact_gap"][0], -.5 * 9.80665 / (4 * 25_000))
+    assert_allclose(result["GroundContact_gap"]
+                    [0], -.5 * 9.80665 / (4 * 25_000))
     assert_allclose(result["GroundContact_fn"][time >= .12], 0)
     for key in ("x", "y", "vx", "vy", "wx", "wy", "wz", "qx", "qy", "qz"):
         assert_allclose(result["Airframe_" + key], 0., atol=1e-10)
@@ -141,21 +150,26 @@ def test_multicopter_takes_off_with_four_counter_rotating_drives(tmp_path):
         assert w[-1] > 1000
         assert_allclose(result[rotor + "w"], w)
         blade = "CW" if sign < 0 else "CCW"
-        assert_allclose(result[f"Prop_{arm}_{blade}_wz"][sync], sign*w[sync], atol=1e-10)
+        assert_allclose(
+            result[f"Prop_{arm}_{blade}_wz"][sync], sign * w[sync], atol=1e-10)
         assert np.all(np.diff(result[motor + "phi"][time >= .12]) > 0)
         # The blade frame follows the hub throughout rotation and ascent.
-        assert_allclose(result[f"Prop_{arm}_{blade}_z"], result["Airframe_z"] + .0705, atol=1e-10)
+        assert_allclose(result[f"Prop_{arm}_{blade}_z"],
+                        result["Airframe_z"] + .0705, atol=1e-10)
         for axis in ("x", "y"):
             position = result[f"Prop_{arm}_{blade}_" + axis]
             assert_allclose(position, position[0], atol=1e-10)
         assert_allclose(result[rotor + "D"], .147)
-        scale = 1.225 * (w[sync] / (2*np.pi))**2 * .147**4
+        scale = 1.225 * (w[sync] / (2 * np.pi))**2 * .147**4
         assert_allclose(result[rotor + "T"][sync], sign * .1 * scale)
         assert_allclose(result[rotor + "Q"][sync], .01 * scale * .147)
-        assert_allclose(result[rotor + "tau"], -result[motor + "tau"], atol=1e-10)
+        assert_allclose(result[rotor + "tau"], -
+                        result[motor + "tau"], atol=1e-10)
     assert .02 < result["Airframe_z"][-1] < .03
-    acceleration = np.diff(result["Airframe_vz"][sync][airborne]) / np.diff(time[sync][airborne])
-    thrust = sum(abs(result[f"Drive_{arm}.Rotor_T"][sync][airborne]) for arm in ("FL", "FR", "RL", "RR"))
+    acceleration = np.diff(
+        result["Airframe_vz"][sync][airborne]) / np.diff(time[sync][airborne])
+    thrust = sum(abs(result[f"Drive_{arm}.Rotor_T"][sync][airborne]) for arm in (
+        "FL", "FR", "RL", "RR"))
     mean_force = (thrust[:-1] + thrust[1:]) / 2
     assert_allclose(acceleration, mean_force / .5 - 9.80665, atol=.001)
     playback = viewer.get("/api/mechanism").json
