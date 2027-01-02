@@ -1,7 +1,7 @@
 {
   "version": 1,
   "settings": {"time_step": 0.0005, "controller_time_step": 0.0005, "end_time": 2.0, "solver": "rk4"},
-  "controller_code": "# 前輪の初期位置を距離の原点とし、前後輪が同じ低摩擦区間を順番に通る。\ndef grip(x):\n    # 幅 2 m の区間の両端で、接地面が路面境界をまたぐ変化を近似する。\n    distance = min(abs(x - 4.0), abs(x - 15.0))\n    return 0.25 + 0.75 * min(1.0, max(0.0, (distance - 0.85) / 0.15))\n\nwheelbase = 2.8\nFrontLeft_D = FrontRight_D = grip(Vehicle_s)\nRearLeft_D = RearRight_D = grip(Vehicle_s - wheelbase)\n\n# 二つの区間の間で入力トルクを 240 N·m から 360 N·m に増やす。\nDrive_tau0 = 240.0 + 120.0 * min(1.0, max(0.0, (Vehicle_s - 8.5) / 3.0))",
+  "controller_code": "# 前輪の初期位置を距離の原点とし、前後輪が同じ低摩擦区間を順番に通る。\n\ndef grip(x):\n    # 幅 2 m の区間の両端で、接地面が路面境界をまたぐ変化を近似する。\n    distance = min(abs(x - 4.0), abs(x - 15.0))\n    return 0.25 + 0.75 * min(1.0, max(0.0, (distance - 0.85) / 0.15))\n\nwheelbase = 2.8\nFrontLeft_D = FrontRight_D = grip(Vehicle_s)\nRearLeft_D = RearRight_D = grip(Vehicle_s - wheelbase)\n\n# 二つの区間の間で入力トルクを 240 N·m から 360 N·m に増やす。\nDrive_tau0 = 240.0 + 120.0 * \\\n    min(1.0, max(0.0, (Vehicle_s - 8.5) / 3.0))",
   "blocks": [
     {"type": "RotationalReference", "name": "Housing", "id": "Housing", "x": -920, "y": -100, "rotation": 270, "parameters": {}},
     {"type": "TorqueSource", "name": "Drive", "id": "Drive", "x": -750, "y": -100, "rotation": 180, "parameters": {"tau0": 240}, "controller": {"write": ["tau0"]}},
