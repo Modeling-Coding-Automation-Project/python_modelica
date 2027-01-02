@@ -16,6 +16,10 @@ runs:
       shell: pwsh
       run: npx --yes --package typescript@5.9.3 tsc --project src/python_modelica
 
+    - name: Install the offline documentation builder
+      shell: pwsh
+      run: python -m pip install -r tools/requirements-help.txt
+
     - name: Build the application launcher without external runtimes
       shell: pwsh
       run: python src/windows/build.py
@@ -33,7 +37,7 @@ runs:
         $zip = [IO.Compression.ZipArchive]::new($stream)
         try {
           $files = $zip.Entries.FullName
-          foreach ($name in 'LICENSE.txt', 'downloads.json', 'requirements.txt', 'bootstrap.py', 'src/python_modelica/desktop.py', 'src/python_modelica/static/build/app.js') {
+          foreach ($name in 'LICENSE.txt', 'downloads.json', 'requirements.txt', 'bootstrap.py', 'src/python_modelica/desktop.py', 'src/python_modelica/static/build/app.js', 'src/help/documents/README.html', 'src/help/documents/guides/editor.html', 'src/help/help.css') {
             if ($files -notcontains $name) { throw "Missing application file: $name" }
           }
           foreach ($name in $files) {

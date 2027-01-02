@@ -11,7 +11,7 @@ from urllib.parse import parse_qsl
 
 from flask import request
 from PySide6.QtCore import QFile, QSettings, Qt, QUrl, Signal, Slot
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QIcon, QShortcut
 from PySide6.QtNetwork import QNetworkCookie
 from PySide6.QtWidgets import QApplication, QFileDialog, QMainWindow, QMessageBox
 from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineUrlRequestInterceptor
@@ -23,6 +23,8 @@ from .app import HERE, THEME_COOKIE, create_app, create_mechanism_app, create_vi
 from .editor import EditorBridge
 from .i18n import COOKIE, DEFAULT, LANGUAGES, tr, use_language
 from .projects import DesktopProjectStore
+
+HELP_PATH = "/help/documents/README.html"
 
 
 class LocalRequests(QWebEngineUrlRequestInterceptor):
@@ -113,6 +115,29 @@ class EditorPage(QWebEnginePage):
         return [selected]
 
 
+class HelpWindow(QWebEngineView):
+    """Keep the manual on the editor's authenticated local server."""
+
+    def __init__(self, port):
+        super().__init__()
+        self.base = QUrl(f"http://127.0.0.1:{port}/help/")
+        self.resize(1100, 820)
+        self.titleChanged.connect(self.setWindowTitle)
+        self.page().navigationRequested.connect(self.check_navigation)
+        QShortcut("Alt+Left", self, self.back)
+        QShortcut("Alt+Right", self, self.forward)
+        QShortcut("Alt+Home", self, self.go_home)
+
+    def go_home(self):
+        self.load(self.base.resolved(QUrl(HELP_PATH)))
+
+    def check_navigation(self, request):
+        url = request.url()
+        if (not self.base.isParentOf(url) or ".." in url.path().split("/")
+                or "\\" in url.path()):
+            request.reject()
+
+
 class Desktop(QMainWindow):
     folder_requested = Signal(str, str, object)
 
@@ -130,6 +155,7 @@ class Desktop(QMainWindow):
         self.mechanism = QWebEngineView()
         self.mechanism.resize(1280, 800)
         self.mechanism.titleChanged.connect(self.mechanism.setWindowTitle)
+        self.help_window = None
         for name in ("editor", "viewer", "mechanism"):
             view = getattr(self, name)
             view.page().newWindowRequested.connect(self.open_window)
@@ -193,9 +219,16 @@ class Desktop(QMainWindow):
     def open_window(self, event):
         url = event.requestedUrl()
         if (url.scheme() != "http" or url.host() != "127.0.0.1" or url.userInfo()
-                or url.path() != "/" or url.hasFragment()):
+                or url.port() not in (self.editor_port, *self.viewers) or url.hasFragment()):
             return
-        if url.port() == self.editor_port and not url.hasQuery():
+        if url.path() == HELP_PATH and not url.hasQuery():
+            if self.help_window is None:
+                self.help_window = HelpWindow(self.editor_port)
+            window = self.help_window
+            window.go_home()
+        elif url.path() != "/":
+            return
+        elif url.port() == self.editor_port and not url.hasQuery():
             # The editor owns unsaved changes. Returning to it must never navigate.
             window = self
         elif url.port() in self.viewers:
@@ -263,6 +296,8 @@ class Desktop(QMainWindow):
         if self._closing:
             self.viewer.close()
             self.mechanism.close()
+            if self.help_window is not None:
+                self.help_window.close()
             return
         event.ignore()
         self.editor.page().runJavaScript("""(() => {

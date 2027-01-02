@@ -260,6 +260,7 @@ document.addEventListener('pointerdown', e => {
 });
 document.addEventListener('click', e => {
   const target = e.target as Element;
+  if (target.closest('#help')) closeMenu();
   const button = target.closest<HTMLElement>('[data-menu]');
   if (button) return showMenu(button);
   const action = target.closest<HTMLElement>('[data-action]')?.dataset.action;

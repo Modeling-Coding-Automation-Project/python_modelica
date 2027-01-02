@@ -1,4 +1,5 @@
 {
+  "app.helpPackages": {"ja": "ヘルプの生成に必要なパッケージをインストールしてください。python -m pip install -r tools/requirements-help.txt", "en": "Install the Help generator dependencies with python -m pip install -r tools/requirements-help.txt"},
   "app.typescript": {"ja": "TypeScript が必要です。npm install -g typescript@5.9.3 を実行してください。", "en": "TypeScript is required. Run npm install -g typescript@5.9.3."},
   "app.root": {"ja": "プロジェクトの保存先", "en": "Project directory"},
   "app.outsideRoot": {"ja": "プロジェクトは --root で指定した {root} 内から選んでください。", "en": "Choose a project inside the specified --root directory ({root})."},

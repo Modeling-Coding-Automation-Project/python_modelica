@@ -3,6 +3,7 @@
   "ui.required": {"ja": "この項目を入力してください。", "en": "Please fill in this field."},
   "ui.close": {"ja": "閉じる", "en": "Close"},
   "ui.menu": {"ja": "メニュー", "en": "Menu"},
+  "ui.documentation": {"ja": "Python Modelica のドキュメントを開く", "en": "Open Python Modelica documentation"},
   "ui.help": {"ja": "操作ガイドとショートカット (?)", "en": "Editor guide and keyboard shortcuts (?)"},
   "ui.editorLink": {"ja": "エディターに移動 (Ctrl+E)", "en": "Go to editor (Ctrl+E)"},
   "ui.popupBlocked": {"ja": "画面を開けませんでした。このサイトのポップアップを許可してください。", "en": "Unable to open the window. Allow pop-ups for this site."},

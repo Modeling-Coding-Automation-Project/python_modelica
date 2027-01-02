@@ -1,4 +1,4 @@
-{% from "language.html" import attr, label, picker, tip %}
+{% from "language.html" import attr, help_link, label, picker, tip %}
 {% macro action(id, icon, title, text='') -%}
 <button type="button" data-action="{{ id }}" {{ tip(title) }}><i data-icon="{{ icon }}"></i>{% if text %}{{ label(text) }}{% endif %}</button>
 {%- endmacro %}
@@ -33,6 +33,7 @@
         {% endfor %}
         <button type="button" data-action="examples" aria-haspopup="dialog" aria-controls="dialog" {{ attr('title', 'editor.example.title') }}>Example</button>
         <div id="menu" class="floating" hidden></div>
+        {{ help_link() }}
       </nav>
     </div>
     <div class="project"><i data-icon="folder"></i><strong id="project-name"></strong><span id="project-badge"></span></div>

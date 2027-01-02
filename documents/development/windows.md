@@ -37,6 +37,7 @@ Windows x64、Git、CPython 3.13.17 x64、Node.js 24 と npm、.NET Framework 4.
 
 ```powershell
 git submodule update --init
+python -m pip install -r tools/requirements-help.txt
 npx --yes --package typescript@5.9.3 tsc --project src/python_modelica
 python src/windows/build.py
 $test = Start-Process -FilePath .\bin\python_modelica.exe -ArgumentList '--smoke-test' -Wait -PassThru
@@ -44,6 +45,8 @@ $test.ExitCode
 ```
 
 [`desktop_smoke.py`](../../src/python_modelica/desktop_smoke.py) は、フォルダ選択の応答に一時ディレクトリを使います。Qt 版のエディター内で **Example** を開いて昇圧コンバータを挿入し、日本語と空白を含むプロジェクトを保存して実行します。`result.npz` の生成と、別ウィンドウで選んだ `R1.v` の Plotly データを確認すると、終了コード 0 を返します。失敗時は `bin/python_modelica.log` を確認してください。通常起動では Windows のフォルダ選択、キャンセル、既存プロジェクトの再オープンも確認してください。
+
+ビルド時に [ヘルプの HTML](workflow.md#ヘルプの生成) を生成し、アプリ内の `src/help` に格納します。ヘルプの変換用パッケージはビルド環境でのみ使用します。起動テストではシミュレーション結果画面から **Help** を開き、目次が表示されることも確認します。
 
 ## 配布と起動の仕組み
 

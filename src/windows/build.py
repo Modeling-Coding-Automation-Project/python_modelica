@@ -120,6 +120,15 @@ def make_archive(archive: Path) -> str:
 
         for name, file in application_files():
             add(name, file.read_bytes())
+        # Build in an empty directory so old pages and local files never ship.
+        with TemporaryDirectory() as directory:
+            site = Path(directory)
+            subprocess.run([sys.executable, ROOT / "tools/build_help.py", "--output", site],
+                           cwd=ROOT, check=True)
+            for file in sorted(site.rglob("*")):
+                if file.is_file():
+                    add("src/help/" + file.relative_to(site).as_posix(),
+                        file.read_bytes())
         add("bootstrap.py", (HERE / "bootstrap.py").read_bytes())
         requirements = (HERE / "requirements.txt").read_text(encoding="ascii")
         add("requirements.txt", requirements)

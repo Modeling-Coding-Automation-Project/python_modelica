@@ -84,6 +84,8 @@ $PYTHON_PKG -m venv /opt/venv_python
     pytest \
     pandas \
     jupyter \
+    mistune==3.4.0 \
+    latex2mathml==3.81.1 \
     openpyxl \
     sympy \
     astor \

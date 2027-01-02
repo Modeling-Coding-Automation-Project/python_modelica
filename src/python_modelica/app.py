@@ -8,10 +8,10 @@ import shutil
 import subprocess
 from functools import cache
 from pathlib import Path
-from threading import Thread
+from threading import Lock, Thread
 from urllib.parse import urlsplit
 
-from flask import Flask, g, render_template, request, send_file
+from flask import Flask, abort, g, render_template, request, send_file, send_from_directory
 from werkzeug.serving import make_server
 
 from . import codegen
@@ -32,6 +32,28 @@ from .validation import check_fields, check_number
 HERE = Path(__file__).resolve().parent
 DEFAULT_ROOT = HERE.parents[1] / "work"
 THEME_COOKIE = "pm_theme"
+_HELP_LOCK = Lock()
+# Avoid relying on the Windows registry's file associations for the offline site.
+_HELP_TYPES = {
+    ".html": "text/html", ".css": "text/css", ".txt": "text/plain",
+    ".json": "application/json", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+}
+
+
+@cache
+def _help_root():
+    """Build once on first use across the three servers. The EXE includes the site."""
+    if codegen.EMBEDDED:
+        return HERE.parent / "help"
+    directory = HERE.parents[1] / "build/help"
+    try:
+        from tools.build_help import build
+    except ModuleNotFoundError:
+        if not (directory / "documents/README.html").is_file():
+            abort(503, description=tr("app.helpPackages"))
+    else:
+        build(directory)
+    return directory
 
 
 def build_frontend():
@@ -54,6 +76,19 @@ def _local_app(screen, root, bridge) -> Flask:
     app.json.sort_keys = False
     app.jinja_env.globals.update(tr=tr, screen=screen, desktop=isinstance(root, DesktopProjectStore),
                                  ports=bridge.ports if bridge else EditorBridge.DEFAULT_PORTS.copy())
+
+    @app.get("/help/<path:filename>")
+    def help_page(filename):
+        with _HELP_LOCK:
+            directory = _help_root()
+        target = directory / filename
+        if target.suffix not in _HELP_TYPES or not target.resolve().is_relative_to(directory):
+            abort(404)
+        response = send_from_directory(
+            directory, filename, mimetype=_HELP_TYPES[target.suffix])
+        response.headers["Content-Security-Policy"] = "default-src 'none'; img-src 'self'; style-src 'self'"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
 
     @app.context_processor
     def translations():

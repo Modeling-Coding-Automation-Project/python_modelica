@@ -10,6 +10,10 @@
 {{ attr('title', key) }} {{ attr('aria-label', key) }}
 {%- endmacro %}
 
+{% macro help_link() -%}
+<a id="help" href="/help/documents/README.html" target="_blank" rel="noopener" {{ attr('title', 'ui.documentation') }}>Help</a>
+{%- endmacro %}
+
 {% macro picker(lang, prefix='') -%}
 <div class="language">
   <button type="button" id="{{ prefix }}lang-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="{{ prefix }}lang-menu" {{ attr('title', 'ui.language') }}>Lang<i data-icon="down"></i></button>

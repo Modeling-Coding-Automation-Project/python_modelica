@@ -85,10 +85,26 @@ class SmokeTest:
         })()""", self.viewer_status)
 
     def viewer_status(self, plotted):
-        if plotted:
+        if not plotted:
+            QTimer.singleShot(200, self.poll_viewer)
+            return
+        self.window.viewer.page().runJavaScript(
+            """document.querySelector('a[href="/help/documents/README.html"]').click()""")
+        self.poll_help()
+
+    def poll_help(self):
+        view = self.window.help_window
+        if view is None or not view.isVisible():
+            QTimer.singleShot(200, self.poll_help)
+            return
+        view.page().runJavaScript(
+            """Boolean(document.querySelector('a[href$="guides/editor.html"]'))""", self.help_status)
+
+    def help_status(self, ready):
+        if ready:
             self.finish()
         else:
-            QTimer.singleShot(200, self.poll_viewer)
+            QTimer.singleShot(200, self.poll_help)
 
     def finish(self, error=None):
         self.timer.stop()

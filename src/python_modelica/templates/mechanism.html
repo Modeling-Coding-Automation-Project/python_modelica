@@ -1,4 +1,4 @@
-{% from "language.html" import attr, label, picker, tip %}
+{% from "language.html" import attr, help_link, label, picker, tip %}
 <!doctype html>
 <html lang="{{ lang }}" data-theme="{{ theme }}">
 <head>
@@ -17,7 +17,7 @@
       <div class="brand"><img src="/static/logo.jpeg" alt="" width="42" height="42"><span>Python Modelica</span></div>
       <div class="divider"></div>
       <h1>{{ label('mechanism.title') }}</h1>
-      <nav id="file-menu">
+      <nav id="file-menu" {{ attr('aria-label', 'ui.menu') }}>
         <button id="file-menu-button" data-menu="File" aria-haspopup="menu" aria-controls="file-actions" aria-expanded="false">
           File <i data-icon="down"></i>
         </button>
@@ -29,6 +29,7 @@
             {{ label('mechanism.exportVideo') }}
           </button>
         </div>
+        {{ help_link() }}
       </nav>
     </div>
     <div class="project">

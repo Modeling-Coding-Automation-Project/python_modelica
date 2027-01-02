@@ -1,4 +1,4 @@
-{% from "language.html" import attr, label, picker, tip %}
+{% from "language.html" import attr, help_link, label, picker, tip %}
 {% macro tool(id, icon, title) -%}
 <button type="button" id="{{ id }}" {{ tip(title) }}><i data-icon="{{ icon }}"></i></button>
 {%- endmacro %}
@@ -21,6 +21,7 @@
       <div class="brand"><img src="/static/logo.jpeg" alt="" width="42" height="42"><span>Python Modelica</span></div>
       <div class="divider"></div>
       <h1>{{ label('ui.results') }}</h1>
+      <nav {{ attr('aria-label', 'ui.menu') }}>{{ help_link() }}</nav>
     </div>
     <div class="project">
       <label class="picker"><i data-icon="folder"></i>

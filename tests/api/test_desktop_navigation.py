@@ -7,13 +7,14 @@ import pytest
 pytest.importorskip("PySide6.QtWebEngineWidgets")
 from PySide6.QtCore import Qt, QUrl
 
-from src.python_modelica.desktop import Desktop
+from src.python_modelica.desktop import Desktop, HelpWindow
 
 
 @pytest.fixture
 def desktop():
     window = Mock(editor_port=5000)
     window.viewers = {5001: window.viewer, 5002: window.mechanism}
+    window.help_window = None
     for view in window.viewers.values():
         view.isMinimized.return_value = False
         view.url.return_value = QUrl()
@@ -70,6 +71,39 @@ def test_reuse_viewer_for_same_project(desktop, port):
     view.load.assert_called_once_with(QUrl(root + "?path=other"))
 
 
+def test_help_reuses_its_own_window_from_all_screens(desktop, monkeypatch):
+    factory = Mock()
+    monkeypatch.setattr("src.python_modelica.desktop.HelpWindow", factory)
+    help_view = factory.return_value
+    help_view.isMinimized.return_value = False
+    for port in (5000, 5001, 5002):
+        follow(desktop, f"http://127.0.0.1:{port}/help/documents/README.html")
+    factory.assert_called_once_with(5000)
+    assert help_view.go_home.call_count == help_view.activateWindow.call_count == 3
+    for view in (desktop.editor, desktop.viewer, desktop.mechanism):
+        view.load.assert_not_called()
+    desktop._closing = True
+    Desktop.closeEvent(desktop, Mock())
+    help_view.close.assert_called_once()
+
+
+@pytest.mark.parametrize("address,allowed", [
+    ("http://127.0.0.1:5000/help/documents/guides/editor.html#操作", True),
+    ("http://127.0.0.1:5000/help/documents/guides/contact.json", True),
+    ("http://127.0.0.1:5000/api/projects", False),
+    ("http://127.0.0.1:5000/help/%2e%2e/api/projects", False),
+    ("http://127.0.0.1:5001/help/documents/README.html", False),
+    ("https://example.com/help/documents/README.html", False),
+    ("file:///help/documents/README.html", False),
+])
+def test_help_only_navigates_inside_manual(address, allowed):
+    window = Mock(base=QUrl("http://127.0.0.1:5000/help/"))
+    request = Mock()
+    request.url.return_value = QUrl(address)
+    HelpWindow.check_navigation(window, request)
+    assert request.reject.called == (not allowed)
+
+
 @pytest.mark.parametrize("address", [
     "https://127.0.0.1:5001/",
     "http://localhost:5001/",
@@ -78,6 +112,10 @@ def test_reuse_viewer_for_same_project(desktop, port):
     "http://127.0.0.1:5001/api/results",
     "http://127.0.0.1:5002/?path=one&path=two",
     "http://127.0.0.1:5002/?unexpected=1",
+    "http://127.0.0.1:5003/help/documents/README.html",
+    "http://127.0.0.1:5000/help/documents/README.html?path=x",
+    "http://127.0.0.1:5001/help/documents/README.html#fragment",
+    "http://127.0.0.1:5002/help/documents/guides/editor.html",
 ])
 def test_ignore_unexpected_navigation(desktop, address):
     follow(desktop, address)

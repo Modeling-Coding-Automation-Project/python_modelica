@@ -168,7 +168,7 @@ function setupMenu() {
     toggle.setAttribute('aria-expanded', String(open));
   }
   toggle.onclick = () => show(menu.hidden);
-  $('#file-menu').onkeydown = event => {
+  toggle.onkeydown = menu.onkeydown = event => {
     if (event.key === 'Escape') {
       show(false);
       toggle.focus();
@@ -180,7 +180,7 @@ function setupMenu() {
   };
   for (const type of ['pointerdown', 'focusin']) {
     document.addEventListener(type, e => {
-      if (!$('#file-menu').contains(e.target as Node)) show(false);
+      if (!toggle.contains(e.target as Node) && !menu.contains(e.target as Node)) show(false);
     });
   }
   return () => show(false);

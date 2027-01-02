@@ -1,10 +1,31 @@
 """Exercise keyboard and button navigation across the three HTTP origins."""
 
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 import pytest
 
 from tests.browser.helpers import choose_example, expect, file_command
+
+
+def test_help_opens_local_documentation_from_each_screen(page, server):
+    for source in (page.url, *server[2:]):
+        if page.url != source:
+            page.goto(source)
+        link = page.locator(".menubar nav").get_by_role(
+            "link", name="Help", exact=True)
+        page.evaluate("window.intact = true")
+        page.set_viewport_size({"width": 390, "height": 740})
+        expect(link).to_be_in_viewport(ratio=1)
+        with page.context.expect_page() as opened:
+            link.click()
+        manual = opened.value
+        expect(manual).to_have_url(
+            urljoin(source, "/help/documents/README.html"))
+        expect(manual.locator("h1")).to_have_text("Python Modelica ドキュメント")
+        assert manual.evaluate("window.opener === null")
+        manual.close()
+        expect(page).to_have_url(source)
+        assert page.evaluate("window.intact")
 
 
 @pytest.mark.parametrize("siblings", [False, True])
