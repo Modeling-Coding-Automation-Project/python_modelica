@@ -16,6 +16,8 @@ _SPECS = {
     "RackAndPinion": ("Rack", ("P", "R")),
     "Synchronizer": ("Sync", ("R", "H", "S")),
     "MagicFormulaTire": ("Tire", ("A", "H")),
+    "FialaTire": ("FialaTire", ("A", "H")),
+    "BrushTire": ("BrushTire", ("A", "H")),
     "HelicalGear": ("Helical", ("B", "F", "P")),
     "ForceActuatedFrictionClutch": ("ForceClutch", ("B", "F", "P")),
 }
@@ -25,6 +27,8 @@ LINEAR_PIN = {kind: pins[-1] for kind, pins in PINS.items()}
 PREFIXES = {key: prefix for key, (prefix, _) in _SPECS.items()}
 WRITABLE = {kind: {"temperature"} for kind in MODELS}
 WRITABLE["MagicFormulaTire"] = {"normalLoad", "B", "C", "D", "E"}
+for kind in ("FialaTire", "BrushTire"):
+    WRITABLE[kind] = {"normalLoad", "Cx", "muStatic", "muSliding"}
 WRITABLE["HelicalGear"] = set()
 WRITABLE["ForceActuatedFrictionClutch"] = set()
 _CONE_TABLES = ("frictionTemperatureTable", "staticFrictionTable", "maxTorqueTable")
@@ -38,7 +42,7 @@ def components(component):
         measurements.update({key + pins[-1]: unit for key, unit in (("s", "m"), ("v", "m/s"), ("f", "N"))})
         if kind == "Synchronizer":
             measurements.update(X1="m", X2="m", slip="rad/s", coneTorque="N·m", dogTorque="N·m")
-        elif kind == "MagicFormulaTire":
+        elif kind in tire.ROTATIONAL:
             measurements.update(slip="", fx="N")
         elif kind == "HelicalGear":
             measurements.update(thrust="N")
@@ -64,13 +68,16 @@ def parameters(kind):
         yield "wTol", "rad/s", .001, "positive"
         yield "initialLocked", "", 0, "initialLock"
         return
-    if kind == "MagicFormulaTire":
+    if kind in tire.ROTATIONAL:
         yield "radius", "m", .3, "positive"
         yield "normalLoad", "N", 3000, "nonnegative"
-        yield "B", "", 10, "positive"
-        yield "C", "", 1.9, "positive"
-        yield "D", "", 1, "nonnegative"
-        yield "E", "", .97
+        if kind == "MagicFormulaTire":
+            yield "B", "", 10, "positive"
+            yield "C", "", 1.9, "positive"
+            yield "D", "", 1, "nonnegative"
+            yield "E", "", .97
+        else:
+            yield from tire.parameters(kind)
         yield "vLow", "m/s", 1, "positive"
         yield "slipMin", "", -1.5
         yield "slipMax", "", 1.5
@@ -155,7 +162,7 @@ def _synchronizer_parameters():
 
 def validate(kind, name, params):
     """Check geometric relationships and the active kinetic friction limit."""
-    if kind == "MagicFormulaTire":
+    if kind in tire.ROTATIONAL:
         tire.validate(name, params)
         return
     clutch = kind == "Synchronizer"

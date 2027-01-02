@@ -7,6 +7,7 @@ from math import copysign
 import numpy as np
 
 from ..blocks.gas import FRAME_INPUTS
+from ..blocks.tire import SPATIAL as SPATIAL_TIRES
 from ..blocks.multibody import POSE, QUATERNION, VARIABLES, Quaternion, quaternion
 from ..i18n import tr
 from .contact import contact_pairs, evaluate_contacts, pack_contacts, step_limit
@@ -36,6 +37,7 @@ class _MotionSample:
     key: tuple
     poses: dict
     beams: dict = field(default_factory=dict)
+    tires: dict = field(default_factory=dict)
     contacts: dict = field(default_factory=dict)
     points: list = field(default_factory=list)
     equations: tuple = ()
@@ -94,7 +96,7 @@ def _topology(parts, degree):
             anchors.add(node)
         elif kind == "FixedWingForce":
             frame.wings.append(part)
-        elif kind == "MagicFormulaTire3D":
+        elif kind in SPATIAL_TIRES:
             frame.tires.append(part)
         elif kind in FIELDS:
             if kind in FRAME_INPUTS:
@@ -189,7 +191,7 @@ def _forest(frames, joints):
 class _State:
     """Track coordinate and speed slices, including 4-to-3 quaternion mappings."""
 
-    def __init__(self, frames, roots, order):
+    def __init__(self, frames, roots, order, tires):
         positions, speeds = [], []
         self.quaternions = []
         self.scalars = []
@@ -213,6 +215,8 @@ class _State:
                 self.bases[node] = append(body["name"], body["initial"], POSE, _SPEED_FIELDS)
         for joint in order:
             joint.coordinates, joint.speeds = append(joint.name, joint.initial, joint.qkeys, joint.ukeys)
+        for tire in tires:
+            tire.add_states(positions)
         self.split = len(positions)
         self.y = np.array(positions + speeds, dtype=float)
         self.normalize(self.y)
@@ -270,7 +274,7 @@ class MultibodySystem:
         self.roots, self.order, self.cuts = _forest(self.frames, joints)
         self.loaded_joints = [joint for joint in self.order if joint.has_spring_damper]
         self.propellers = [joint for joint in self.order if joint.interface == "PropellerForce"]
-        self.state = _State(self.frames, self.roots, self.order)
+        self.state = _State(self.frames, self.roots, self.order, self.tires)
         self.n = len(self.state.y) - self.state.split
         self.identity = np.eye(self.n)
         self._tree_motions = (joint_tree(self.frames, self.roots, self.order, self.state.bases, self.identity)
@@ -322,7 +326,7 @@ class MultibodySystem:
             return  # Static frames still report gaps and contact loads.
         self.cpp = module
         self._tree_motions = joint_tree(self.frames, self.roots, self.order, self.state.bases,
-                                        self.identity, cpp=module)
+                                        self.identity, cpp=module, split=self.state.split)
         # JointTree emits its rows in traversal order. Keep a separate row
         # for massless frames, which can still carry external loads.
         nodes = [*self.roots, *(joint.child for joint in self.order)]
@@ -600,7 +604,7 @@ class MultibodySystem:
         sample.equations = self.dynamics(y, self.loads(inputs), dt, sample)
         return sample
 
-    def dynamics(self, y, loads, dt=0., sample=None):
+    def dynamics(self, y, loads, dt=0., sample=None, *, rates=None):
         """Assemble M a = rhs and any independent loop acceleration constraints."""
         poses = self.motions(y) if sample is None else sample.poses
         u = y[self.state.split:]
@@ -614,7 +618,10 @@ class MultibodySystem:
                 sample.beams[beam] = result
         for tire in self.tires:
             pose = poses[tire.hub]
-            force, torque, _ = tire.load(poses, u)
+            result = tire.load(poses, u, y, rates)
+            if sample is not None:
+                sample.tires[tire.name] = result
+            force, torque, _ = result
             rhs += pose.linear.T @ force + pose.angular.T @ torque
             if tire.ground is not None and self.frames[tire.ground].fixed is None:
                 road = poses[tire.ground]
@@ -652,7 +659,7 @@ class MultibodySystem:
 
     def rates(self, y, loads, dt=0.):
         result = self.state.derivative(y, y[self.state.split:])
-        result[self.state.split:] = self._solve(*self.dynamics(y, loads, dt))
+        result[self.state.split:] = self._solve(*self.dynamics(y, loads, dt, rates=result))
         return result
 
     def _observe_cuts(self, y, dt):
@@ -716,7 +723,8 @@ class MultibodySystem:
                 axial = -_rotation(pose.quaternion)[:, 0] @ force
                 record(name, ("speed", "drag", "axialDrag"), (speed, np.linalg.norm(force), axial))
         for tire in self.tires:
-            record(tire.name, VARIABLES["MagicFormulaTire3D"], tire.load(poses, u)[2])
+            result = tire.load(poses, u, y) if sample is None else sample.tires[tire.name]
+            record(tire.name, VARIABLES[tire.kind], result[2])
         for wing in self.wings:
             name = wing["name"]
             pose = poses[wing["pins"]["frame_b"]]

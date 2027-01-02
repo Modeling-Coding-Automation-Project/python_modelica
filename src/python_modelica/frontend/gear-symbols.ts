@@ -5,8 +5,31 @@ function circle(x: number, y: number, r: number) {
 }
 
 const shaft = 'M-60 0H-28';
-export const tire = circle(0, 0, 23) + circle(0, 0, 16) + circle(0, 0, 5)
+const tire = circle(0, 0, 23) + circle(0, 0, 16) + circle(0, 0, 5)
   + 'M0 -16V-5M0 5V16M-16 0H-5M5 0H16M23 0H60M-32 25H32M-22 25l-6 6M-8 25l-6 6M6 25l-6 6M20 25l-6 6';
+const axleTire = 'M-60 0H-23' + tire;
+const hubTire = 'M-60 0H-38V25H-32' + tire + 'M-31 10A33 33 0 0 1 -3 -33M-13 -24L-3 -33L-16 -34';
+const fialaMark = 'M24 -14V-30H35M24 -22H32';
+const brushMark = 'M24 -14V-30H30a4 4 0 0 1 0 8H24M30 -22a4 4 0 0 1 0 8H24';
+const rotationalTires = {
+  MagicFormulaTire: axleTire,
+  FialaTire: axleTire + fialaMark,
+  BrushTire: axleTire + brushMark,
+};
+export const spatialTires = {
+  MagicFormulaTire3D: hubTire,
+  FialaTire3D: hubTire + fialaMark,
+  BrushTire3D: hubTire + brushMark,
+};
+
+export function isSpatialTire(type: string) {
+  return Object.hasOwn(spatialTires, type);
+}
+
+export function isTire(type: string) {
+  return Object.hasOwn(rotationalTires, type) || isSpatialTire(type);
+}
+
 const pair = shaft + circle(-16, 0, 12) + circle(-16, 0, 4) + circle(15, 0, 17) + circle(15, 0, 6)
   + 'M32 0H60M-16 -12V-17M-16 12V17M-24 -9l-4 -4M-8 9l4 4M-24 9l-4 4M-8 -9l4 -4'
   + 'M15 -17V-22M15 17V22M3 -12l-4 -4M27 12l4 4M3 12l-4 4M27 -12l4 -4M-4 0H-2';
@@ -19,7 +42,7 @@ const differential = shaft + 'M-28 0L0 -28L28 0L0 28ZM-12 -8V8L-4 0ZM12 -8V8L4 0
   + 'M15 -13L32 -30H60M15 13L32 30H60';
 
 export const gearSymbols = {
-  MagicFormulaTire: 'M-60 0H-23' + tire,
+  ...rotationalTires,
   GenericEngine: 'M-60 0H-23V-24H23V22L14 29H-14L-23 22V0M23 0H60'
     + 'M-10 -30V-24M10 -30V-24M-14 -30H14M-16 -24V-2H16V-24M-16 -15H16M-16 -10H16'
     + 'M-4 -2L4 13M3 -2L9 10' + circle(0, 17, 9) + circle(7, 13, 3),
@@ -67,7 +90,7 @@ export function gearPin(type: Gear, pin: string) {
     if (pin === 'P') return { x: 0, y: -60 };
     return { x: pin === 'B' ? -60 : 60, y: 0 };
   }
-  if (type === 'MagicFormulaTire') return { x: pin === 'A' ? -60 : 60, y: 0 };
+  if (isTire(type)) return { x: pin === 'A' ? -60 : 60, y: 0 };
   if (type === 'Synchronizer') {
     if (pin === 'S') return { x: 0, y: 60 };
     return { x: pin === 'R' ? -60 : 60, y: 0 };
@@ -84,7 +107,7 @@ export function gearPin(type: Gear, pin: string) {
 export function gearValue(type: Gear, p: Record<string, number>) {
   if (type === 'HelicalGear') return `β = ${+(p.helixAngle * 180 / Math.PI).toPrecision(5)}°`;
   if (type === 'ForceActuatedFrictionClutch') return `μ = ${p.friction} · μₛ = ${p.staticFriction}`;
-  if (type === 'MagicFormulaTire') return `r = ${p.radius} m`;
+  if (isTire(type)) return `r = ${p.radius} m`;
   if (type === 'GenericEngine') {
     const command = p.inputMode ? p.torqueCommand + ' N·m' : +(100 * p.throttle).toPrecision(5) + '%';
     return p.model ? command : +(p.maxPower / 1000).toPrecision(5) + ' kW · ' + command;

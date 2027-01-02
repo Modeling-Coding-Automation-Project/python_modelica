@@ -221,6 +221,7 @@ def test_library_order_types_and_units():
             ("Transforms", "FixedTranslation"), ("Transforms", "FixedRotation"),
             ("Body", "Body"), ("Body", "FlexibleBeam"), ("Body", "Fixed"),
             ("ContactForces", "ContactForce"), ("ContactForces", "MagicFormulaTire3D"),
+            ("ContactForces", "FialaTire3D"), ("ContactForces", "BrushTire3D"),
         ]
     ] + [
         ("Modelica.MultiBody.Sensors.MultiBodySensor", "MBS"),
@@ -293,6 +294,10 @@ def test_library_order_types_and_units():
                                      + ["1/m"] * 3 + ["s"] + [""] * 3 + ["rad"] + [""] * 4)
     assert units["ContactForce"] == ["N/m", "N·s/m", "", "m/s"]
     assert units["MagicFormulaTire3D"] == ["m", "m", "N/m", "N·s/m"] + [""] * 8 + ["m/s", "", "", "", "m"]
+    tread = ["m", "m", "N/m", "N·s/m", "N", "N/rad", "", "", "m", "m"]
+    assert units["FialaTire3D"] == tread + ["N/rad", "m/s", "", "", "", "m"]
+    assert units["BrushTire3D"] == tread + ["N", "m/s", "", "", "", "m"]
+    assert units["FialaTire"] == units["BrushTire"] == ["m", "N", "N", "", "", "m", "m/s", "", "", "", "kg·m²", "rad/s"]
     linear, rotational = ["N/m", "N·s/m"], ["N·m/rad", "N·m·s/rad"]
     assert units["Prismatic"][-2:] == linear
     assert units["Revolute"][-2:] == units["Spherical"][-2:] == rotational
@@ -367,6 +372,7 @@ def test_library_order_types_and_units():
         ("Synchronizer", "coneAngle", "deg"), ("Synchronizer", "wTol", "deg/s"),
         ("Synchronizer", "backlash", "deg"), ("Synchronizer", "engagementSpeed", "deg/s"),
         ("MagicFormulaTire", "initialSpeed", "deg/s"),
+        ("FialaTire", "initialSpeed", "deg/s"), ("BrushTire", "initialSpeed", "deg/s"),
         ("HelicalGear", "helixAngle", "deg"),
         ("ForceActuatedFrictionClutch", "wTol", "deg/s"),
         ("RotationalHardStop", "lower", "deg"), ("RotationalHardStop", "upper", "deg"),
@@ -542,6 +548,10 @@ def test_one_port_branch_and_bends(diagram):
         "MagicFormulaTire3D": dict(radius=.3, groundZ=0, k=200000, c=1500, B=10, C=1.9, D=1, E=.97,
                                    By=8, Cy=1.3, Dy=1, Ey=-.5, vLow=1, slipMin=-1.5, slipMax=1.5,
                                    rollingResistance=.012, trail=.045),
+        **{kind: dict(radius=.3, groundZ=0, k=200000, c=1500, Cx=60000, Cy=45000, muStatic=1,
+                      muSliding=.85, relaxationX=0, relaxationY=0, vLow=1, slipMin=-1.5, slipMax=1.5,
+                      rollingResistance=.012, trail=.045, **{extra: 0})
+           for kind, extra in (("FialaTire3D", "camberStiffness"), ("BrushTire3D", "nominalLoad"))},
         "Body": {"m": 1, "r_CM_x": 0.5, "r_CM_y": 0.5, "r_CM_z": 0.5,
                  "I_11": 1/6, "I_22": 1/6, "I_33": 1/6, "I_21": 0, "I_31": 0, "I_32": 0,
                  "shape": 0, "contactShape": 0, "lengthX": 1, "lengthY": 1, "lengthZ": 1,
@@ -699,7 +709,7 @@ def test_pin_domains_and_initial_defaults():
             initial = {}
             assert entry["measurements"] == dict(arcLength="m", energy="J", fx="N", fy="N", fz="N",
                                                   tx="N·m", ty="N·m", tz="N·m")
-        elif prefix == "MagicFormulaTire3D":
+        elif prefix in ("MagicFormulaTire3D", "FialaTire3D", "BrushTire3D"):
             pins = {"frame_a": "multibody", "frame_b": "multibody"}
             initial = dict(gap=0, slip=0, alpha=0, camber=0, fx=0, fy=0, fz=0, mx=0, my=0, mz=0, v=0, w=0)
         elif prefix in ("WorldForce", "WorldTorque", "Fixed"):
@@ -736,7 +746,7 @@ def test_pin_domains_and_initial_defaults():
             measurements.update({k + linear: unit for k, unit in (("s", "m"), ("v", "m/s"), ("f", "N"))})
             if prefix == "Sync":
                 measurements.update(X1="m", X2="m", slip="rad/s", coneTorque="N·m", dogTorque="N·m")
-            elif prefix == "Tire":
+            elif prefix in ("Tire", "FialaTire", "BrushTire"):
                 measurements.update(slip="", fx="N")
             elif prefix == "Helical":
                 measurements.update(thrust="N")
@@ -1097,6 +1107,8 @@ def test_controller_signals_and_decimal_period(diagram):
             block["controller"]["write"] = ["efficiency"] if block["id"] == "VariableEffGear" else []
         if block["type"] in LINEAR_DRIVES:
             block["controller"]["write"] = {
+                "FialaTire": ["normalLoad", "Cx", "muStatic", "muSliding"],
+                "BrushTire": ["normalLoad", "Cx", "muStatic", "muSliding"],
                 "Tire": ["normalLoad", "B", "C", "D", "E"], "Helical": [], "ForceClutch": [],
             }.get(block["id"], ["temperature"])
         if block["id"] == "Engine":

@@ -1,9 +1,9 @@
 """Road contact of a rolling wheel. The hub frame's local +Y is the axle."""
 
 from dataclasses import dataclass
-from math import atan2, hypot, tanh
+from math import atan2, hypot, tan, tanh
 
-from ..blocks.tire import longitudinal_load, magic_formula
+from ..blocks.tire import SPATIAL, brush, fiala, longitudinal_load, longitudinal_slip, magic_formula, relaxation_rate
 from ..i18n import tr
 from .contact import contact_shapes
 from .road import RoadMesh
@@ -13,6 +13,7 @@ from .spatial import _rotation, _skew
 @dataclass
 class Tire:
     name: str
+    kind: str
     parameters: dict
     hub: int
     ground: int | None  # connector A, where the reaction is applied
@@ -22,13 +23,25 @@ class Tire:
     radii: tuple[float, float] | None = None
     mesh: RoadMesh | None = None
 
-    def load(self, poses, u):
+    # Optional first-order states precede the mechanical speeds.
+    slip_state: int | None = None
+    angle_state: int | None = None
+
+    def add_states(self, positions):
+        if self.parameters.get("relaxationX"):
+            self.slip_state = len(positions)
+            positions.append(0.)
+        if self.parameters.get("relaxationY"):
+            self.angle_state = len(positions)
+            positions.append(0.)
+
+    def load(self, poses, u, state, rates=None):
         """Resolve the hub twist relative to the road, at the hub origin."""
         hub = poses[self.hub]
         axle = _rotation(hub.quaternion)[:, 1]
         velocity = hub.linear @ u
         if self.surface is None:
-            return _tire_load(self, hub.position, axle, velocity, hub.omega)
+            return _tire_load(self, state, rates, hub.position, axle, velocity, hub.omega)
         road = poses[self.surface]
         axes = _rotation(road.quaternion)
         arm = hub.position - road.position
@@ -38,7 +51,7 @@ class Tire:
         if self.mesh is not None:
             position[2], tangent, edge = self.mesh.contact(position, axes.T @ axle, self.parameters["radius"])
             axes = axes @ tangent
-        force, torque, signals = _tire_load(self, position, axes.T @ axle, axes.T @ velocity,
+        force, torque, signals = _tire_load(self, state, rates, position, axes.T @ axle, axes.T @ velocity,
                                            axes.T @ (hub.omega - road.omega), edge)
         return axes @ force, axes @ torque, signals
 
@@ -53,7 +66,7 @@ class Tire:
 
 def tire_contacts(parts, degree):
     """Bind each force element to a hub and an optional road, without a joint."""
-    wheels = [part for part in parts if part["type"] == "MagicFormulaTire3D"]
+    wheels = [part for part in parts if part["type"] in SPATIAL]
     if not wheels:
         return []
     shapes = contact_shapes(parts)
@@ -65,7 +78,7 @@ def tire_contacts(parts, degree):
         a, b = pins.get("frame_a"), pins["frame_b"]
         if a is None or degree[a] == 1:
             # Old diagrams have a single hub port and a world-height parameter.
-            tires.append(Tire(name, p, b, None, None, p["groundZ"]))
+            tires.append(Tire(name, part["type"], p, b, None, None, p["groundZ"]))
             continue
         if a == b:
             raise ValueError(tr("server.contactFrames", name=name))
@@ -74,11 +87,11 @@ def tire_contacts(parts, degree):
             raise ValueError(tr("server.tireGround", name=name))
         shape = surfaces[0]
         if shape.kind == "plane":
-            tires.append(Tire(name, p, b, a, shape.node, 0.))
+            tires.append(Tire(name, part["type"], p, b, a, shape.node, 0.))
             continue
         if shape.kind == "cylinder":
             x, y, z = shape.half
-            tires.append(Tire(name, p, b, a, shape.node, 2*z, radii=(x, y)))
+            tires.append(Tire(name, part["type"], p, b, a, shape.node, 2*z, radii=(x, y)))
             continue
         if shape.kind == "box":
             x, y, height = 2 * shape.half
@@ -88,16 +101,16 @@ def tire_contacts(parts, degree):
             if isinstance(surface, dict):
                 if shape.body not in meshes:
                     meshes[shape.body] = RoadMesh(surface)
-                tires.append(Tire(name, p, b, a, shape.node, 0., mesh=meshes[shape.body]))
+                tires.append(Tire(name, part["type"], p, b, a, shape.node, 0., mesh=meshes[shape.body]))
                 continue
             height, edges = surface
         else:
             raise ValueError(tr("server.tireGround", name=name))
-        tires.append(Tire(name, p, b, a, shape.node, height, tuple(edges)))
+        tires.append(Tire(name, part["type"], p, b, a, shape.node, height, tuple(edges)))
     return tires
 
 
-def _tire_load(tire, position, axle, velocity, omega, edge=None):
+def _tire_load(tire, state, rates, position, axle, velocity, omega, edge=None):
     """Return the hub wrench in road axes and signals in rolling wheel axes."""
     p = tire.parameters
     ax, ay, az = axle
@@ -131,14 +144,40 @@ def _tire_load(tire, position, axle, velocity, omega, edge=None):
     trail = p["trail"] * tanh(v / low)
     side = -sin_yaw * vx + cos_yaw * vy + depth * roll - trail * wz
     alpha = atan2(side, max(abs(v), low))
-    slip, fx, resistance = longitudinal_load(v, w, loaded, fz, p["B"], p["C"], p["D"], p["E"],
-                                             low, p["slipMin"], p["slipMax"], p["rollingResistance"])
-    fy = -fz * magic_formula(alpha, p["By"], p["Cy"], p["Dy"], p["Ey"])
-    # Share one friction ellipse instead of independently saturating each axis.
-    demand = hypot(fx / p["D"], fy / p["Dy"])
-    if demand > fz:
-        fx *= fz / demand
-        fy *= fz / demand
+    if tire.kind == "MagicFormulaTire3D":
+        slip, fx, resistance = longitudinal_load(v, w, loaded, fz, p["B"], p["C"], p["D"], p["E"],
+                                                 low, p["slipMin"], p["slipMax"], p["rollingResistance"])
+        fy = -fz * magic_formula(alpha, p["By"], p["Cy"], p["Dy"], p["Ey"])
+        # Share one friction ellipse instead of independently saturating each axis.
+        demand = hypot(fx / p["D"], fy / p["Dy"])
+        if demand > fz:
+            fx *= fz / demand
+            fy *= fz / demand
+    else:
+        speed = loaded * w
+        slip = longitudinal_slip(v, speed, low, p["slipMin"], p["slipMax"])
+        resistance = p["rollingResistance"] * loaded * fz * tanh(speed / low)
+        tangent = side / max(abs(v), low)
+        effective = slip
+        if tire.slip_state is not None:
+            effective = state[tire.slip_state]
+            if rates is not None:
+                rates[tire.slip_state] = relaxation_rate(effective, slip, v, low, p["relaxationX"], fz)
+        if tire.angle_state is not None:
+            angle = state[tire.angle_state]
+            tangent = tan(angle)
+            if rates is not None:
+                rates[tire.angle_state] = relaxation_rate(angle, alpha, v, low, p["relaxationY"], fz)
+        if tire.kind == "FialaTire3D":
+            fx, fy, h = fiala(effective, tangent, fz, p["Cx"], p["Cy"], p["muStatic"], p["muSliding"],
+                              -p["camberStiffness"] * camber)
+        else:
+            scale = fz / p["nominalLoad"] if p["nominalLoad"] else 1.
+            fx, fy, h = brush(effective, tangent, fz, p["Cx"] * scale, p["Cy"] * scale,
+                              p["muStatic"], p["muSliding"])
+        # trail is the small-slip value. The aligning couple vanishes at
+        # full sliding, with the ratio (1-h)h³ / (1-h³) normalised at h=1.
+        trail *= 3 * h**3 / (1 + h + h*h)
 
     # Shift the patch forces to the hub and apply rolling resistance along
     # the tilted axle. Projecting this wrench also loads the spin joint.

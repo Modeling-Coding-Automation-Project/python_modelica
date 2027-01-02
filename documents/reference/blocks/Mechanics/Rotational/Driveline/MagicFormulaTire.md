@@ -1,4 +1,4 @@
-# タイヤ（マジックフォーミュラ）（Tire (Magic Formula)）
+# Magic Formulaタイヤ（Tire (Magic Formula)）
 
 [ブロック一覧](../../../../blocks.md) → 機械 → 回転運動 → 動力伝達
 

@@ -171,7 +171,9 @@
 - [送りねじ（Leadscrew）](blocks/Mechanics/Rotational/Driveline/Leadscrew.md)
 - [ラック＆ピニオン（Rack & Pinion）](blocks/Mechanics/Rotational/Driveline/RackAndPinion.md)
 - [シンクロナイザー（Synchronizer）](blocks/Mechanics/Rotational/Driveline/Synchronizer.md)
-- [タイヤ（マジックフォーミュラ）（Tire (Magic Formula)）](blocks/Mechanics/Rotational/Driveline/MagicFormulaTire.md)
+- [Magic Formulaタイヤ（Tire (Magic Formula)）](blocks/Mechanics/Rotational/Driveline/MagicFormulaTire.md)
+- [Fialaタイヤ（Tire (Fiala)）](blocks/Mechanics/Rotational/Driveline/FialaTire.md)
+- [Brushタイヤ（Tire (Brush)）](blocks/Mechanics/Rotational/Driveline/BrushTire.md)
 - [はすば歯車（Helical Gear）](blocks/Mechanics/Rotational/Driveline/HelicalGear.md)
 - [押付力式摩擦クラッチ（Force-Actuated Friction Clutch）](blocks/Mechanics/Rotational/Driveline/ForceActuatedFrictionClutch.md)
 - [汎用エンジン（Generic Engine）](blocks/Mechanics/Rotational/Driveline/GenericEngine.md)
@@ -230,7 +232,9 @@
 ### 接触力
 
 - [接触力（Contact Force）](blocks/MultiBody/ContactForces/ContactForce.md)
-- [3Dタイヤ（マジックフォーミュラ）（3D Tire (Magic Formula)）](blocks/MultiBody/ContactForces/MagicFormulaTire3D.md)
+- [Magic Formulaタイヤ（3D Tire (Magic Formula)）](blocks/MultiBody/ContactForces/MagicFormulaTire3D.md)
+- [Fialaタイヤ（3D Tire (Fiala)）](blocks/MultiBody/ContactForces/FialaTire3D.md)
+- [Brushタイヤ（3D Tire (Brush)）](blocks/MultiBody/ContactForces/BrushTire3D.md)
 
 ### センサ
 

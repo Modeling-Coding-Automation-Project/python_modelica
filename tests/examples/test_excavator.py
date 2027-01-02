@@ -21,6 +21,10 @@ def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
     axes = [b for b in blocks if b["type"] == "RotationalMultibodyInterface"]
     slides = [b for b in blocks if b["type"] == "TranslationalMultibodyInterface"]
     assert len(axes) == 11
+    assert {b["name"] for b in blocks if b["type"] == "FialaTire3D"} == {
+        f"Chassis.Rollers_{side}.Tire{i}" for side in "LR" for i in range(1, 6)
+    }
+    assert [b["name"] for b in blocks if b["type"] == "ContactForce"] == ["Ground.Contact"]
     assert {b["name"] for b in slides} == {"Boom.Drive.Slide", "Stick.Drive.Slide", "Bucket.Drive.Slide"}
     assert all(b["parameters"]["delaySteps"] == b["parameters"]["timeConstant"] == 0
                for b in axes + slides)
@@ -71,6 +75,7 @@ def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
     target_yaw = (np.pi / 2) * (phase - np.sin(2 * np.pi * phase) / (2 * np.pi))
     to_chassis = rotation("Chassis.Carbody").inv()
     chassis_spin = vector("Chassis.Carbody", "w")
+    pitch_rate = to_chassis.apply(chassis_spin)[:, 1]
     # The two banks share a design, but support the vehicle on ten separate contacts.
     mass = sum(b["parameters"]["m"] for b in blocks
                if b["type"] == "Body" and b["name"] != "Ground.Floor")
@@ -79,14 +84,15 @@ def test_excavator_digs_lifts_travels_slews_and_dumps(tmp_path):
     for side in "LR":
         bank = f"Chassis.Rollers_{side}"
         assert np.all(np.abs(y[bank + ".Drive_w0"]) <= 3.)
-        loads[side] = sum(y[f"{bank}.Contact{i}_fn"] for i in range(1, 6))
+        loads[side] = sum(y[f"{bank}.Tire{i}_fz"] for i in range(1, 6))
         for i in range(1, 6):
-            contact = f"{bank}.Contact{i}"
-            assert np.all(y[contact + "_fn"] > 0)
-            assert np.all(y[contact + "_gap"] > -.005)
-            assert np.hypot(y[contact + "_fx"][midpoint], y[contact + "_fy"][midpoint]) > 1000
-            # Each roller follows its shaft at the same instant, about the
-            # local Y axis of the moving chassis.
+            tire = f"{bank}.Tire{i}"
+            assert np.all(y[tire + "_fz"] > 0)
+            assert np.all(y[tire + "_gap"] > -.005)
+            assert np.hypot(y[tire + "_fx"][midpoint], y[tire + "_fy"][midpoint]) > 1000
+            # The tire reports absolute wheel speed relative to the floor,
+            # while the shaft speed is relative to the moving chassis.
+            assert_allclose(y[tire + "_w"], y[bank + ".Drive_w0"] + pitch_rate, atol=1e-10)
             assert_allclose(y[f"{bank}.Axle{i}_w"], y[bank + ".Drive_w0"])
             spin = vector(f"{bank}.Roller{i}", "w") - chassis_spin
             assert_allclose(to_chassis.apply(spin)[:, 1], y[bank + ".Drive_w0"], atol=1e-10)

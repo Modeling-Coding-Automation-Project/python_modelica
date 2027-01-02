@@ -11,7 +11,7 @@ from ..meshes import mesh_key
 from ..simulations.settings import validate_settings
 from ..validation import check_fields, check_number, validate_camera, validate_waveforms
 from . import (battery, gas, gears, generic_engine, linear_drives, liquid, magnetics, multibody, nonlinear_mechanics, power, sensors,
-               thermal_liquid, torque_converter, two_phase)
+               thermal_liquid, tire, torque_converter, two_phase)
 from .refrigerants import check_pressure
 
 
@@ -74,6 +74,11 @@ def electrical_model(kind):
 
 
 def _parameter(kind, name, unit, default, validation=None):
+    if kind in ("FialaTire", "BrushTire", "FialaTire3D", "BrushTire3D"):
+        if name in ("Cx", "Cy", "muStatic", "muSliding", "nominalLoad", "camberStiffness", "relaxationX", "relaxationY"):
+            kind = "Tire"
+        else:
+            kind = "MagicFormulaTire3D" if kind in tire.SPATIAL else "MagicFormulaTire"
     parameter = {
         "name": name, "label": tr(f"editor.parameter.{kind}.{name}"),
         "unit": unit, "displayUnit": unit if validation in _TABLE_RULES else DISPLAY_UNITS.get(unit, unit),
@@ -466,6 +471,8 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
         optional = {"contactShape"}
     elif kind == "FlexibleBeam":
         optional = {"initialStraightA", "initialStraightB", "initialRotations", "initialStrains"}
+    elif kind in tire.SPATIAL or kind in tire.ROTATIONAL:
+        optional = {"relaxationX", "relaxationY", "camberStiffness"} & _PARAMETERS[kind].keys()
     elif kind == "HydraulicDiscBrake":
         optional = optional | {"staticFrictionRatio"}
     check_fields(params, _PARAMETERS[kind].keys() - optional, tr("server.parameters", name=name),

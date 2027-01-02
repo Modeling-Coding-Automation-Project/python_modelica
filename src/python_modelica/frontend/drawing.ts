@@ -8,7 +8,7 @@ import {
 } from './model.js';
 import {
   baseDevice, hasCornerPins, hasHeatPort, hasSplitFrame, heatDevices, isReference, isRLC, isThreePhaseMotor, largeSymbolCaption,
-  isNonlinearMechanics, isSensor, isTransformer, isTransistor, multibodyKinds, shape, symbolRotation, symbolViewBox,
+  isNonlinearMechanics, isSensor, isSpatialTire, isTransformer, isTransistor, multibodyKinds, shape, symbolRotation, symbolViewBox,
 } from './symbols.js';
 import { escape } from './ui.js';
 
@@ -134,7 +134,7 @@ function valueLabel(b: { type: Kind; parameters: Record<string, number> }) {
   }
   if (b.type === 'FixedWingForce') return 'S = ' + b.parameters.S + ' m²';
   if (b.type === 'ContactForce') return 'k = ' + b.parameters.k + ' N/m';
-  if (b.type === 'MagicFormulaTire3D') return 'r = ' + b.parameters.radius + ' m';
+  if (isSpatialTire(b.type)) return 'r = ' + b.parameters.radius + ' m';
   if (b.type === 'FixedRotation') return degrees(b.parameters.angle) + ' deg';
   if (b.type === 'FixedTranslation' || b.type === 'Spherical') {
     const { offset_x, offset_y, offset_z } = b.parameters;
@@ -350,7 +350,7 @@ function pinShape(b: Block, pin: string, { x, y } = pinOffset(b.type, pin), name
       ? { p: '+', n: '−', flange: 'F', support: 'S' }
       : { p: 'p', n: 'n', A: 'A', B: 'B', frame_b: 'B', frame_a: 'A' };
     designation = pinLabel(`${-Math.sign(x) * 13} ${Math.sign(y) * 13}`, names[pin]);
-  } else if (b.type === 'FlexibleBeam' || b.type === 'ContactForce' || b.type === 'MagicFormulaTire3D') {
+  } else if (b.type === 'FlexibleBeam' || b.type === 'ContactForce' || isSpatialTire(b.type)) {
     designation = pin === 'frame_a' ? pinLabel('15 10', 'A') : pinLabel('-15 -10', 'B');
   } else if (b.type === 'Comparator' && pin === 'ref') {
     designation = pinLabel('16 -18', pin);

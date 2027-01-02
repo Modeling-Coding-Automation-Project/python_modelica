@@ -614,7 +614,7 @@ DCモータの回転・左右反転前の上辺には左から電気端子 `p` �
 **接触力ブロックの項目** は[球の落下と反発](../guides/contact.json)も参照してください。
 
 - `FlexibleBeam` のいずれかの端子を `ContactForce` に接続すると、梁の各節点で半径 `radius` の球を使って接触を判定します。節点間に隙間があると小さな物体が通過することがあるため、必要に応じて要素数を増やしてください。
-- `ContactForce` の両端に異なるボディをつなぎます。`frame_a` と `frame_b` は交換できます。[接触形状と寸法](../guides/multibody.md#接触形状と力の指定)には各 `Body` の基本形状と寸法、またはインポートした `mesh` と `parameters.contactShape` を使います。片側にボディを持たない `Fixed` をつなぐと、そのフレームの XY 平面が接触面になります。`contactShape` は `MagicFormulaTire3D` の路面判定には影響しません。
+- `ContactForce` の両端に異なるボディをつなぎます。`frame_a` と `frame_b` は交換できます。[接触形状と寸法](../guides/multibody.md#接触形状と力の指定)には各 `Body` の基本形状と寸法、またはインポートした `mesh` と `parameters.contactShape` を使います。片側にボディを持たない `Fixed` をつなぐと、そのフレームの XY 平面が接触面になります。`contactShape` は `MagicFormulaTire3D`、`FialaTire3D`、`BrushTire3D` の路面判定には影響しません。
 - `parameters` には接触剛性 `k`、減衰係数 `c`、摩擦係数 `mu`、摩擦の遷移速度 `v_small` を指定します。剛性と遷移速度には正の値、減衰係数と摩擦係数には 0 以上を指定します。
 - 出力は最小隙間 `gap` [m]、法線力の合計 `fn` [N]、接線力の合力の大きさ `ft` [N]、端子 A に作用する合力のワールド座標成分 `fx, fy, fz` [N] です。初期値の指定は不要です。
 

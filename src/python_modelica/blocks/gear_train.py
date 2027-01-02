@@ -4,13 +4,13 @@ import math
 
 import sympy as sp
 
-from . import gears, linear_drives
+from . import gears, linear_drives, tire
 from .gear_losses import thread_efficiency
 
 
 def _paths(part):
     kind = part["type"]
-    if kind in ("Synchronizer", "GenericEngine", "MagicFormulaTire", "ForceActuatedFrictionClutch"):
+    if kind in tire.ROTATIONAL or kind in ("Synchronizer", "GenericEngine", "ForceActuatedFrictionClutch"):
         return []  # These flanges exchange loads without a fixed speed ratio.
     params = {key: sp.Rational(str(value)) for key, value in part["parameters"].items()
               if not isinstance(value, (list, tuple))}

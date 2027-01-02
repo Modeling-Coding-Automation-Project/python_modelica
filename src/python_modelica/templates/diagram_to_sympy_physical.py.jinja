@@ -22,7 +22,7 @@ t = sp.Symbol("t", real=True)
 {% set interfaces = mechanical | selectattr("pins.frame_b", "defined") | list %}
 {% set clutches = mechanical | selectattr("type", "equalto", "FrictionClutch") | list %}
 {% set converters = mechanical | selectattr("type", "equalto", "TorqueConverter") | list %}
-{% set tires = mechanical | selectattr("type", "equalto", "MagicFormulaTire") | list %}
+{% set tires = mechanical | selectattr("type", "in", tire_types) | list %}
 {% set mechanical_curves = mechanical | selectattr("curve_index", "defined") | list %}
 {% set transmissions = mechanical | selectattr("type", "equalto", "VariableRatioTransmission") | list %}
 {% set cells = electrical | selectattr("type", "equalto", "BatteryCell") | list %}
@@ -68,6 +68,10 @@ class _EngineAt(sp.Function):
 
 class _TireLoad(sp.Function):
     """Longitudinal slip, road traction and rolling resistance torque."""
+
+
+class _ElasticTireLoad(sp.Function):
+    """Fiala or brush tread with a common translational flange."""
 
 
 class _TireAt(sp.Function):

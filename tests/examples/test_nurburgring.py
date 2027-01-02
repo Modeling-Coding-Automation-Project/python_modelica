@@ -52,7 +52,7 @@ def test_nurburgring_vehicle():
     assert gearbox["pins"]["p"] != gearbox["pins"]["n"]
     for name in ("FL", "FR", "RL", "RR"):
         tire = parts[name + ".Road"]
-        assert tire["type"] == "MagicFormulaTire3D"
+        assert tire["type"] == "BrushTire3D"
         assert tire["pins"]["frame_a"] == road["pins"]["frame_a"]
         assert tire["pins"]["frame_b"] == parts[name + ".Tire"]["pins"]["frame_a"]
         assert parts[name + ".Strut"]["type"] == "Prismatic"
@@ -94,8 +94,7 @@ def check_lap(folder):
             distance = np.minimum(distance, np.linalg.norm(residual, axis=1))
         assert distance.max() < 1.25
         for wheel in ("FL", "FR", "RL", "RR"):
-            # This tire develops force at nonzero slip. Keep all four wheels
-            # below the combined force limit (D = Dy = 1), even during shifts.
+            # Keep all four brushes below full sliding (μ = 1), even during shifts.
             fx, fy, fz, slip = (signals[wheel + ".Road_" + key] for key in ("fx", "fy", "fz", "slip"))
             assert fz.min() > 0
             assert np.max(np.hypot(fx, fy) / fz) < 1 - 1e-6

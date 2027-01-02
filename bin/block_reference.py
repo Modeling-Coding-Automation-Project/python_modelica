@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 os.environ["PYTHON_MODELICA_LANG"] = "ja"
 
-from src.python_modelica.blocks import gas, gears, linear_drives, liquid, multibody, nonlinear_mechanics, power, sensors
+from src.python_modelica.blocks import gas, gears, linear_drives, liquid, multibody, nonlinear_mechanics, power, sensors, tire
 from src.python_modelica.blocks.electrical import (
     AC_MOTOR_STATES, CATALOG, FLUID_TRANSFERS, PORT, SUBSYSTEM, electrical_model,
 )
@@ -95,6 +95,8 @@ BOUNDS = {
     "ForceActuatedFrictionClutch": "`静止摩擦係数 > 動摩擦係数`",
     "MagicFormulaTire": "`slipMin < 0 < slipMax`",
     "MagicFormulaTire3D": "`slipMin < 0 < slipMax`",
+    **{kind: "`slipMin < 0 < slipMax`、`0 ≤ muSliding ≤ muStatic`"
+       for kind in ("FialaTire", "BrushTire", "FialaTire3D", "BrushTire3D")},
     "FlexibleBeam": ("`√(kappa1² + kappa2² + kappa3²) × length / elements < π`、"
                      "自動配置の場合は `initialStraightA + initialStraightB < elements`"),
     "GenericEngine": ("`stallThreshold < stallSpeed < maxSpeed`、両回転速度制御を使う場合は `idleSpeed < redlineSpeed`、"
@@ -146,13 +148,14 @@ def ports(block):
                       "計測値はすべて自動で記録され、Controller の Read に指定できます。")
         return "\n\n".join(result)
     if kind in linear_drives.MODELS:
-        result.append(messages()["editor.hint." + kind]["ja"])
+        hint = "MagicFormulaTire" if kind in tire.ROTATIONAL else kind
+        result.append(messages()["editor.hint." + hint]["ja"])
         result.append("力とトルクは各端子からブロックに加わる向きを正とします。")
         return "\n\n".join(result)
     if "multibody" in groups:
         result.append("直接つないだフレームの位置と姿勢は一致し、同じ座標系に換算した力とトルクは接続点で釣り合います。")
-        if kind == "MagicFormulaTire3D":
-            result.append(messages()["editor.hint." + kind]["ja"])
+        if kind in tire.SPATIAL:
+            result.append(messages()["editor.hint.MagicFormulaTire3D"]["ja"])
     if "isothermalLiquid" in groups:
         result.append("接続点で圧力は等しく、体積流量の和は 0 です。各端子で部品へ流れ込む向きを正とします。")
     if "gas" in groups:
@@ -365,7 +368,7 @@ def parameters(block):
 
 
 def signal_label(kind, key, unit):
-    if kind in ("MagicFormulaTire", "MagicFormulaTire3D"):
+    if kind in tire.ROTATIONAL or kind in tire.SPATIAL:
         label = key if key == "lossPower" else "tire." + key
         return messages()["editor.controller." + label]["ja"]
     if kind == "GenericEngine":
@@ -439,7 +442,7 @@ def signals(block):
     kind = block["type"]
     if kind in ("Port", "Subsystem"):
         return ""
-    initial = {} if kind in ("ContactForce", "FixedWingForce", "MagicFormulaTire3D") else block["initial"]
+    initial = {} if kind in ("ContactForce", "FixedWingForce", *tire.SPATIAL) else block["initial"]
     rows, intermediate, logged = [], [], set()
     for signal in recorded_signals([{"name": kind, "type": kind}]):
         key = signal["quantity"]

@@ -55,7 +55,7 @@
 
 `Helical.P` と `Friction.P` は **機械 → 並進運動** の共通の接続点です。両端子の位置と速度は等しく、接続点に加わる力の和はゼロになります。この例ではクラッチの押付面を固定しているため、軸方向に移動せずに力を伝えます。三角形は並進端子を表します。
 
-前後の差動装置は減速比 4 で、左右の車輪に等しいトルクを伝えます。[マジックフォーミュラのタイヤ](../reference/blocks/Mechanics/Rotational/Driveline/MagicFormulaTire.md) 4 本の前後力で車体 `Vehicle`（1,600 kg）を加速します。左右の路面条件と荷重は同じなので、波形には左右を代表して左輪の値を表示します。
+前後の差動装置は減速比 4 で、左右の車輪に等しいトルクを伝えます。[Magic Formulaタイヤ](../reference/blocks/Mechanics/Rotational/Driveline/MagicFormulaTire.md) 4 本の前後力で車体 `Vehicle`（1,600 kg）を加速します。左右の路面条件と荷重は同じなので、波形には左右を代表して左輪の値を表示します。
 
 | 前輪の移動距離 | 路面条件 | 前輪側 / 後輪側の入力トルク | 前後配分の目安 |
 | --- | --- | --- | --- |
@@ -233,11 +233,19 @@ Qsrc1_Q0 = Gear1_lossPower
 
 ### タイヤの縦滑りと駆動力
 
-**回転運動 → 動力伝達 → タイヤ（マジックフォーミュラ）** の A を車軸、H を車体に相当する並進質量につなぎます。垂直荷重 `normalLoad` と係数 `B, C, D, E` を設定し、プロパティでスリップ率と前後力の関係を確認できます。走行中に荷重や路面状態を変えるときは Controller の Write を使います。
+**回転運動 → 動力伝達** にある 3 種類のタイヤは、A を車軸、H を車体に相当する並進質量につなぎます。垂直荷重 `normalLoad` を設定し、プロパティでスリップ率と前後力の関係を確認できます。走行中に荷重や路面状態を変えるときは Controller の Write を使います。
+
+| ブロック | 特性の設定 |
+| --- | --- |
+| [Magic Formulaタイヤ](../reference/blocks/Mechanics/Rotational/Driveline/MagicFormulaTire.md) | 係数 `B, C, D, E` で曲線の傾きやピークを調整します。 |
+| [Fialaタイヤ](../reference/blocks/Mechanics/Rotational/Driveline/FialaTire.md) | 小さな滑りでは `Cx` に比例して駆動力が増え、限界を超えると摩擦力に近づきます。 |
+| [Brushタイヤ](../reference/blocks/Mechanics/Rotational/Driveline/BrushTire.md) | トレッドの粘着域と滑り域を分け、滑りの増加とともに動摩擦へ移行します。 |
+
+FialaタイヤとBrushタイヤでは、静止摩擦係数 `muStatic` と動摩擦係数 `muSliding` を使います。`relaxationX` を正にすると、縦滑りが変化してから前後力が立ち上がるまでの遅れを表せます。
 
 車輪の周速度がハブ速度より大きいと駆動力が発生し、前進中に車軸をロックすると制動力が発生します。低速では分母の下限速度 `vLow` が小さいほど駆動力の変化が急になります。既定値のタイヤを 400 kg の並進質量につないで発進させる場合、固定刻みの RK4 では 0.0001 秒を目安にします。
 
-[回転運動のタイヤ](../reference/blocks/Mechanics/Rotational/Driveline/MagicFormulaTire.md)は一定半径で前後方向を扱います。操舵や左右の荷重移動を含む例は[四輪ハイブリッド車 スキッドパッド](multibody.md#四輪ハイブリッド車-スキッドパッド)をご覧ください。
+回転運動のタイヤは一定半径で前後方向を扱います。操舵や左右の荷重移動を含む例は[四輪ハイブリッド車 スキッドパッド](multibody.md#四輪ハイブリッド車-スキッドパッド)をご覧ください。
 
 ## マルチボディと接続する
 

@@ -126,11 +126,20 @@
                              sp.Eq(self.X1, x1, evaluate=False), sp.Eq(self.X2, x2, evaluate=False),
                              sp.Eq(self.coneTorque, cone, evaluate=False), sp.Eq(self.dogTorque, dog, evaluate=False)))
 {% endif %}
-{% if part.type == "MagicFormulaTire" %}
+{% if part.type in tire_types %}
         # Relative motion is free. The rolling radius maps traction back
         # to a resisting axle torque, while the hub delivers force to the load.
+{% if part.type == "MagicFormulaTire" %}
         contact = _TireLoad(self.H.v, self.A.w, self.radius, self.normalLoad, self.B, self.C, self.D, self.E,
                             self.vLow, self.slipMin, self.slipMax, self.rollingResistance)
+{% else %}
+        contact = _ElasticTireLoad(self.H.v, self.A.w, self.radius, self.normalLoad, self.Cx, self.muStatic,
+                                   self.muSliding, self.vLow, self.slipMin, self.slipMax, self.rollingResistance,
+                                   {{ 1 if part.type == "BrushTire" else 0 }}{% if part.parameters.relaxationX %}, self.relaxationX, self.treadSlip{% endif %})
+{% if part.parameters.relaxationX %}
+        laws.append((sp.diff(self.treadSlip, t), _TireAt(contact, 3)))
+{% endif %}
+{% endif %}
         slip, fx, rolling = (_TireAt(contact, i) for i in range(3))
         loads = (self.radius * fx + rolling{% if part.parameters.J %} + self.J * sp.diff(self.A.w, t){% endif %}, -fx)
         dissipation = fx * (self.radius * self.A.w - self.H.v) + rolling * self.A.w

@@ -111,7 +111,7 @@ public:
     using Indices = pybind11::array_t<std::int64_t, pybind11::array::c_style>;
 
     JointTree(const Indices &root_rates, const Indices &links, const Array &offsets,
-              const Array &rotations, const Array &axes) {
+              const Array &rotations, const Array &axes, int split = 0) {
         if (root_rates.ndim() != 1 || root_rates.size() == 0 || links.ndim() != 2 || links.shape(1) != 5)
             throw pybind11::value_error("Invalid joint tree shape");
         const auto count = links.shape(0);
@@ -146,6 +146,13 @@ public:
             const auto speeds = p[1] == Spherical ? 3 : p[1] == Universal ? 2 : p[1] >= Revolute ? 1 : 0;
             coordinates_ += p[1] == Spherical ? 4 : speeds;
             n_ += speeds;
+        }
+        // First-order internal states (e.g. tread slip) follow the joint
+        // coordinates. Only the velocity offset changes, never the Jacobians.
+        if (split) {
+            if (split < coordinates_)
+                throw pybind11::value_error("Invalid speed offset");
+            coordinates_ = split;
         }
     }
 
@@ -194,6 +201,7 @@ inline void bind_kinematics(pybind11::module_ &m) {
     using Indices = Tree::Indices;
     pybind11::class_<Tree>(m, "JointTree", pybind11::module_local())
         .def(pybind11::init<const Indices &, const Indices &, const Array &, const Array &, const Array &>())
+        .def(pybind11::init<const Indices &, const Indices &, const Array &, const Array &, const Array &, int>())
         .def("__call__", &Tree::compute);
 }
 

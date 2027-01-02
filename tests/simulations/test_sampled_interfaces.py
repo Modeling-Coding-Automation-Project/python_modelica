@@ -171,9 +171,9 @@ def test_motor_and_interface_exchange_once_per_tick_in_series(tmp_path, method, 
     dynamics = sim._mechanism.dynamics
     electrical = sim._rates_1
 
-    def spatial_rates(*args):
+    def spatial_rates(*args, **kwargs):
         spatial.add(get_ident())
-        return dynamics(*args)
+        return dynamics(*args, **kwargs)
 
     def winding_rates(*args):
         winding.add(get_ident())

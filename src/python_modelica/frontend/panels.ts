@@ -17,7 +17,7 @@ import { previewTire, tireFields } from './tire-fields.js';
 import {
   baseDevice, blockNames, bodyShapes, fluidTransferHint, hasHeatPort, isLiquid, isMultibodyInterface, isRLC,
   isNonlinearMechanics, isSensor, isThreePhaseMotor, isThreePhasePower, isTransformer, isTransistor,
-  isGas, isGear, isThermalLiquid, isTire, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
+  isGas, isGear, isSpatialTire, isThermalLiquid, isTire, isTwoPhaseFluid, multibodyKinds, parameterKey, signalLabel,
 } from './symbols.js';
 import {
   Block, catalog, config, displayQuantity, domain, Domain, domainCategories, Kind, labels, model, pinDomain, pins,
@@ -380,7 +380,7 @@ function signals(type: Kind) {
     [key, key, key === 'flux' ? 'Wb' : key.startsWith('v') ? 'V' : 'A']);
   if (type === 'ContactForce') return ['gap', 'fn', 'ft', 'fx', 'fy', 'fz']
     .map(key => [key, key, key === 'gap' ? 'm' : 'N']);
-  if (type === 'MagicFormulaTire3D') {
+  if (isSpatialTire(type)) {
     const units: Record<string, string> = { gap: 'm', slip: '', alpha: 'rad', camber: 'rad', v: 'm/s', w: 'rad/s' };
     return Object.keys(initial).map(key => [key, signalLabel(type, key), units[key] ?? (key.startsWith('m') ? 'N·m' : 'N')]);
   }
@@ -1369,6 +1369,9 @@ function edited(block: Block, input: HTMLInputElement): Block {
   }
   if (isTire(block.type) && ((param === 'slipMin' && value >= 0) || (param === 'slipMax' && value <= 0))) {
     throw new InputError('editor.invalid.tireSlipRange');
+  }
+  if (isTire(block.type) && parameters.muSliding > parameters.muStatic) {
+    throw new InputError('editor.invalid.tireFriction');
   }
   if (block.type === 'GenericEngine') validateEngine(parameters);
   else if (isGear(block.type)) validateGear(block.type, param!, parameters);

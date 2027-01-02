@@ -90,11 +90,25 @@
       "flipped": true
     },
     {
+      "id": "Roller_Hub1",
+      "name": "Hub1",
+      "type": "FixedRotation",
+      "x": -710,
+      "y": -220,
+      "rotation": 270,
+      "parameters": {
+        "nx": 1,
+        "ny": 0,
+        "nz": 0,
+        "angle": 1.5707963267948966
+      }
+    },
+    {
       "id": "Roller_Center1",
       "name": "Center1",
       "type": "FixedTranslation",
-      "x": -710,
-      "y": -180,
+      "x": -550,
+      "y": -280,
       "rotation": 270,
       "parameters": {
         "offset_x": -0.62,
@@ -106,8 +120,8 @@
       "id": "Roller_Roller1",
       "name": "Roller1",
       "type": "Body",
-      "x": -530,
-      "y": -310,
+      "x": -460,
+      "y": -440,
       "rotation": 0,
       "parameters": {
         "m": 2000,
@@ -131,17 +145,29 @@
       "visible": false
     },
     {
-      "id": "Roller_Contact1",
-      "name": "Contact1",
-      "type": "ContactForce",
+      "id": "Roller_Tire1",
+      "name": "Tire1",
+      "type": "FialaTire3D",
       "x": -710,
-      "y": -440,
-      "rotation": 270,
+      "y": -460,
+      "rotation": 90,
       "parameters": {
-        "k": 40000000,
+        "radius": 0.62,
+        "groundZ": 0,
+        "k": 80000000,
         "c": 400000,
-        "mu": 0.6,
-        "v_small": 0.1
+        "Cx": 1200000,
+        "Cy": 1120000,
+        "muStatic": 0.9,
+        "muSliding": 0.9,
+        "relaxationX": 0,
+        "relaxationY": 0,
+        "camberStiffness": 0,
+        "vLow": 1.5,
+        "slipMin": -1.5,
+        "slipMax": 1.5,
+        "rollingResistance": 0,
+        "trail": 0
       }
     },
     {
@@ -174,11 +200,25 @@
       "flipped": true
     },
     {
+      "id": "Roller_Hub2",
+      "name": "Hub2",
+      "type": "FixedRotation",
+      "x": -340,
+      "y": -220,
+      "rotation": 270,
+      "parameters": {
+        "nx": 1,
+        "ny": 0,
+        "nz": 0,
+        "angle": 1.5707963267948966
+      }
+    },
+    {
       "id": "Roller_Center2",
       "name": "Center2",
       "type": "FixedTranslation",
-      "x": -340,
-      "y": -180,
+      "x": -180,
+      "y": -280,
       "rotation": 270,
       "parameters": {
         "offset_x": -0.62,
@@ -190,8 +230,8 @@
       "id": "Roller_Roller2",
       "name": "Roller2",
       "type": "Body",
-      "x": -160,
-      "y": -310,
+      "x": -90,
+      "y": -440,
       "rotation": 0,
       "parameters": {
         "m": 2000,
@@ -215,17 +255,29 @@
       "visible": false
     },
     {
-      "id": "Roller_Contact2",
-      "name": "Contact2",
-      "type": "ContactForce",
+      "id": "Roller_Tire2",
+      "name": "Tire2",
+      "type": "FialaTire3D",
       "x": -340,
-      "y": -440,
-      "rotation": 270,
+      "y": -460,
+      "rotation": 90,
       "parameters": {
-        "k": 40000000,
+        "radius": 0.62,
+        "groundZ": 0,
+        "k": 80000000,
         "c": 400000,
-        "mu": 0.6,
-        "v_small": 0.1
+        "Cx": 1200000,
+        "Cy": 1120000,
+        "muStatic": 0.9,
+        "muSliding": 0.9,
+        "relaxationX": 0,
+        "relaxationY": 0,
+        "camberStiffness": 0,
+        "vLow": 1.5,
+        "slipMin": -1.5,
+        "slipMax": 1.5,
+        "rollingResistance": 0,
+        "trail": 0
       }
     },
     {
@@ -258,11 +310,25 @@
       "flipped": true
     },
     {
+      "id": "Roller_Hub3",
+      "name": "Hub3",
+      "type": "FixedRotation",
+      "x": 30,
+      "y": -220,
+      "rotation": 270,
+      "parameters": {
+        "nx": 1,
+        "ny": 0,
+        "nz": 0,
+        "angle": 1.5707963267948966
+      }
+    },
+    {
       "id": "Roller_Center3",
       "name": "Center3",
       "type": "FixedTranslation",
-      "x": 30,
-      "y": -180,
+      "x": 190,
+      "y": -280,
       "rotation": 270,
       "parameters": {
         "offset_x": -0.62,
@@ -274,8 +340,8 @@
       "id": "Roller_Roller3",
       "name": "Roller3",
       "type": "Body",
-      "x": 210,
-      "y": -310,
+      "x": 280,
+      "y": -440,
       "rotation": 0,
       "parameters": {
         "m": 2000,
@@ -299,17 +365,29 @@
       "visible": false
     },
     {
-      "id": "Roller_Contact3",
-      "name": "Contact3",
-      "type": "ContactForce",
+      "id": "Roller_Tire3",
+      "name": "Tire3",
+      "type": "FialaTire3D",
       "x": 30,
-      "y": -440,
-      "rotation": 270,
+      "y": -460,
+      "rotation": 90,
       "parameters": {
-        "k": 40000000,
+        "radius": 0.62,
+        "groundZ": 0,
+        "k": 80000000,
         "c": 400000,
-        "mu": 0.6,
-        "v_small": 0.1
+        "Cx": 1200000,
+        "Cy": 1120000,
+        "muStatic": 0.9,
+        "muSliding": 0.9,
+        "relaxationX": 0,
+        "relaxationY": 0,
+        "camberStiffness": 0,
+        "vLow": 1.5,
+        "slipMin": -1.5,
+        "slipMax": 1.5,
+        "rollingResistance": 0,
+        "trail": 0
       }
     },
     {
@@ -342,11 +420,25 @@
       "flipped": true
     },
     {
+      "id": "Roller_Hub4",
+      "name": "Hub4",
+      "type": "FixedRotation",
+      "x": 400,
+      "y": -220,
+      "rotation": 270,
+      "parameters": {
+        "nx": 1,
+        "ny": 0,
+        "nz": 0,
+        "angle": 1.5707963267948966
+      }
+    },
+    {
       "id": "Roller_Center4",
       "name": "Center4",
       "type": "FixedTranslation",
-      "x": 400,
-      "y": -180,
+      "x": 560,
+      "y": -280,
       "rotation": 270,
       "parameters": {
         "offset_x": -0.62,
@@ -358,8 +450,8 @@
       "id": "Roller_Roller4",
       "name": "Roller4",
       "type": "Body",
-      "x": 580,
-      "y": -310,
+      "x": 650,
+      "y": -440,
       "rotation": 0,
       "parameters": {
         "m": 2000,
@@ -383,17 +475,29 @@
       "visible": false
     },
     {
-      "id": "Roller_Contact4",
-      "name": "Contact4",
-      "type": "ContactForce",
+      "id": "Roller_Tire4",
+      "name": "Tire4",
+      "type": "FialaTire3D",
       "x": 400,
-      "y": -440,
-      "rotation": 270,
+      "y": -460,
+      "rotation": 90,
       "parameters": {
-        "k": 40000000,
+        "radius": 0.62,
+        "groundZ": 0,
+        "k": 80000000,
         "c": 400000,
-        "mu": 0.6,
-        "v_small": 0.1
+        "Cx": 1200000,
+        "Cy": 1120000,
+        "muStatic": 0.9,
+        "muSliding": 0.9,
+        "relaxationX": 0,
+        "relaxationY": 0,
+        "camberStiffness": 0,
+        "vLow": 1.5,
+        "slipMin": -1.5,
+        "slipMax": 1.5,
+        "rollingResistance": 0,
+        "trail": 0
       }
     },
     {
@@ -426,11 +530,25 @@
       "flipped": true
     },
     {
+      "id": "Roller_Hub5",
+      "name": "Hub5",
+      "type": "FixedRotation",
+      "x": 770,
+      "y": -220,
+      "rotation": 270,
+      "parameters": {
+        "nx": 1,
+        "ny": 0,
+        "nz": 0,
+        "angle": 1.5707963267948966
+      }
+    },
+    {
       "id": "Roller_Center5",
       "name": "Center5",
       "type": "FixedTranslation",
-      "x": 770,
-      "y": -180,
+      "x": 930,
+      "y": -280,
       "rotation": 270,
       "parameters": {
         "offset_x": -0.62,
@@ -442,8 +560,8 @@
       "id": "Roller_Roller5",
       "name": "Roller5",
       "type": "Body",
-      "x": 950,
-      "y": -310,
+      "x": 1020,
+      "y": -440,
       "rotation": 0,
       "parameters": {
         "m": 2000,
@@ -467,17 +585,29 @@
       "visible": false
     },
     {
-      "id": "Roller_Contact5",
-      "name": "Contact5",
-      "type": "ContactForce",
+      "id": "Roller_Tire5",
+      "name": "Tire5",
+      "type": "FialaTire3D",
       "x": 770,
-      "y": -440,
-      "rotation": 270,
+      "y": -460,
+      "rotation": 90,
       "parameters": {
-        "k": 40000000,
+        "radius": 0.62,
+        "groundZ": 0,
+        "k": 80000000,
         "c": 400000,
-        "mu": 0.6,
-        "v_small": 0.1
+        "Cx": 1200000,
+        "Cy": 1120000,
+        "muStatic": 0.9,
+        "muSliding": 0.9,
+        "relaxationX": 0,
+        "relaxationY": 0,
+        "camberStiffness": 0,
+        "vLow": 1.5,
+        "slipMin": -1.5,
+        "slipMax": 1.5,
+        "rollingResistance": 0,
+        "trail": 0
       }
     }
   ],
@@ -543,6 +673,23 @@
       }
     },
     {
+      "id": "Roller_wire43",
+      "from": {
+        "block": "Roller_Axle1",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Roller_Hub1",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -710,
+          "y": -140
+        }
+      ]
+    },
+    {
       "id": "Roller_wire5",
       "from": {
         "block": "Roller_Axle1",
@@ -551,7 +698,17 @@
       "to": {
         "block": "Roller_Center1",
         "pin": "frame_a"
-      }
+      },
+      "points": [
+        {
+          "x": -710,
+          "y": -140
+        },
+        {
+          "x": -550,
+          "y": -140
+        }
+      ]
     },
     {
       "id": "Roller_wire6",
@@ -565,33 +722,27 @@
       },
       "points": [
         {
-          "x": -710,
-          "y": -310
+          "x": -550,
+          "y": -440
         }
       ]
     },
     {
       "id": "Roller_wire7",
       "from": {
-        "block": "Roller_Roller1",
-        "pin": "frame_a"
+        "block": "Roller_Hub1",
+        "pin": "frame_b"
       },
       "to": {
-        "block": "Roller_Contact1",
-        "pin": "frame_a"
-      },
-      "points": [
-        {
-          "x": -710,
-          "y": -310
-        }
-      ]
+        "block": "Roller_Tire1",
+        "pin": "frame_b"
+      }
     },
     {
       "id": "Roller_wire8",
       "from": {
-        "block": "Roller_Contact1",
-        "pin": "frame_b"
+        "block": "Roller_Tire1",
+        "pin": "frame_a"
       },
       "to": {
         "block": "Roller_Surface",
@@ -683,6 +834,23 @@
       }
     },
     {
+      "id": "Roller_wire44",
+      "from": {
+        "block": "Roller_Axle2",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Roller_Hub2",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": -340,
+          "y": -140
+        }
+      ]
+    },
+    {
       "id": "Roller_wire13",
       "from": {
         "block": "Roller_Axle2",
@@ -691,7 +859,17 @@
       "to": {
         "block": "Roller_Center2",
         "pin": "frame_a"
-      }
+      },
+      "points": [
+        {
+          "x": -340,
+          "y": -140
+        },
+        {
+          "x": -180,
+          "y": -140
+        }
+      ]
     },
     {
       "id": "Roller_wire14",
@@ -705,33 +883,27 @@
       },
       "points": [
         {
-          "x": -340,
-          "y": -310
+          "x": -180,
+          "y": -440
         }
       ]
     },
     {
       "id": "Roller_wire15",
       "from": {
-        "block": "Roller_Roller2",
-        "pin": "frame_a"
+        "block": "Roller_Hub2",
+        "pin": "frame_b"
       },
       "to": {
-        "block": "Roller_Contact2",
-        "pin": "frame_a"
-      },
-      "points": [
-        {
-          "x": -340,
-          "y": -310
-        }
-      ]
+        "block": "Roller_Tire2",
+        "pin": "frame_b"
+      }
     },
     {
       "id": "Roller_wire16",
       "from": {
-        "block": "Roller_Contact2",
-        "pin": "frame_b"
+        "block": "Roller_Tire2",
+        "pin": "frame_a"
       },
       "to": {
         "block": "Roller_Surface",
@@ -823,6 +995,23 @@
       }
     },
     {
+      "id": "Roller_wire45",
+      "from": {
+        "block": "Roller_Axle3",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Roller_Hub3",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 30,
+          "y": -140
+        }
+      ]
+    },
+    {
       "id": "Roller_wire21",
       "from": {
         "block": "Roller_Axle3",
@@ -831,7 +1020,17 @@
       "to": {
         "block": "Roller_Center3",
         "pin": "frame_a"
-      }
+      },
+      "points": [
+        {
+          "x": 30,
+          "y": -140
+        },
+        {
+          "x": 190,
+          "y": -140
+        }
+      ]
     },
     {
       "id": "Roller_wire22",
@@ -845,33 +1044,27 @@
       },
       "points": [
         {
-          "x": 30,
-          "y": -310
+          "x": 190,
+          "y": -440
         }
       ]
     },
     {
       "id": "Roller_wire23",
       "from": {
-        "block": "Roller_Roller3",
-        "pin": "frame_a"
+        "block": "Roller_Hub3",
+        "pin": "frame_b"
       },
       "to": {
-        "block": "Roller_Contact3",
-        "pin": "frame_a"
-      },
-      "points": [
-        {
-          "x": 30,
-          "y": -310
-        }
-      ]
+        "block": "Roller_Tire3",
+        "pin": "frame_b"
+      }
     },
     {
       "id": "Roller_wire24",
       "from": {
-        "block": "Roller_Contact3",
-        "pin": "frame_b"
+        "block": "Roller_Tire3",
+        "pin": "frame_a"
       },
       "to": {
         "block": "Roller_Surface",
@@ -963,6 +1156,23 @@
       }
     },
     {
+      "id": "Roller_wire46",
+      "from": {
+        "block": "Roller_Axle4",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Roller_Hub4",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 400,
+          "y": -140
+        }
+      ]
+    },
+    {
       "id": "Roller_wire29",
       "from": {
         "block": "Roller_Axle4",
@@ -971,7 +1181,17 @@
       "to": {
         "block": "Roller_Center4",
         "pin": "frame_a"
-      }
+      },
+      "points": [
+        {
+          "x": 400,
+          "y": -140
+        },
+        {
+          "x": 560,
+          "y": -140
+        }
+      ]
     },
     {
       "id": "Roller_wire30",
@@ -985,33 +1205,27 @@
       },
       "points": [
         {
-          "x": 400,
-          "y": -310
+          "x": 560,
+          "y": -440
         }
       ]
     },
     {
       "id": "Roller_wire31",
       "from": {
-        "block": "Roller_Roller4",
-        "pin": "frame_a"
+        "block": "Roller_Hub4",
+        "pin": "frame_b"
       },
       "to": {
-        "block": "Roller_Contact4",
-        "pin": "frame_a"
-      },
-      "points": [
-        {
-          "x": 400,
-          "y": -310
-        }
-      ]
+        "block": "Roller_Tire4",
+        "pin": "frame_b"
+      }
     },
     {
       "id": "Roller_wire32",
       "from": {
-        "block": "Roller_Contact4",
-        "pin": "frame_b"
+        "block": "Roller_Tire4",
+        "pin": "frame_a"
       },
       "to": {
         "block": "Roller_Surface",
@@ -1103,6 +1317,23 @@
       }
     },
     {
+      "id": "Roller_wire47",
+      "from": {
+        "block": "Roller_Axle5",
+        "pin": "frame_b"
+      },
+      "to": {
+        "block": "Roller_Hub5",
+        "pin": "frame_a"
+      },
+      "points": [
+        {
+          "x": 770,
+          "y": -140
+        }
+      ]
+    },
+    {
       "id": "Roller_wire37",
       "from": {
         "block": "Roller_Axle5",
@@ -1111,7 +1342,17 @@
       "to": {
         "block": "Roller_Center5",
         "pin": "frame_a"
-      }
+      },
+      "points": [
+        {
+          "x": 770,
+          "y": -140
+        },
+        {
+          "x": 930,
+          "y": -140
+        }
+      ]
     },
     {
       "id": "Roller_wire38",
@@ -1125,33 +1366,27 @@
       },
       "points": [
         {
-          "x": 770,
-          "y": -310
+          "x": 930,
+          "y": -440
         }
       ]
     },
     {
       "id": "Roller_wire39",
       "from": {
-        "block": "Roller_Roller5",
-        "pin": "frame_a"
+        "block": "Roller_Hub5",
+        "pin": "frame_b"
       },
       "to": {
-        "block": "Roller_Contact5",
-        "pin": "frame_a"
-      },
-      "points": [
-        {
-          "x": 770,
-          "y": -310
-        }
-      ]
+        "block": "Roller_Tire5",
+        "pin": "frame_b"
+      }
     },
     {
       "id": "Roller_wire40",
       "from": {
-        "block": "Roller_Contact5",
-        "pin": "frame_b"
+        "block": "Roller_Tire5",
+        "pin": "frame_a"
       },
       "to": {
         "block": "Roller_Surface",

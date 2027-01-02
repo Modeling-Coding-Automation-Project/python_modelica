@@ -5,6 +5,7 @@ import json
 import numpy as np
 import pytest
 
+from src.python_modelica.blocks.tire import brush, fiala
 from tests.browser.editor.helpers import switch_language
 from tests.browser.helpers import expect, file_command
 
@@ -12,7 +13,7 @@ from tests.browser.helpers import expect, file_command
 def test_mechanical_library_and_localized_properties(page):
     page.fill("#search", "機械")
     root = page.locator("#mechanics-blocks")
-    expect(page.locator("#mechanics .count")).to_have_text("49")
+    expect(page.locator("#mechanics .count")).to_have_text("51")
     groups = root.locator(":scope > [data-category]")
     expect(groups).to_have_count(2)
     for group, label in zip(groups.all(), ["並進運動", "回転運動"], strict=True):
@@ -22,10 +23,10 @@ def test_mechanical_library_and_localized_properties(page):
         if label == "回転運動":
             categories.insert(1, "Driveline")
         assert branch.locator("[data-category]").evaluate_all("els => els.map(e => e.dataset.category)") == categories
-        expect(branch.locator(".tile")).to_have_count(35 if label == "回転運動" else 14)
+        expect(branch.locator(".tile")).to_have_count(37 if label == "回転運動" else 14)
 
     groups.first.click()
-    expect(root.locator(".tile:visible")).to_have_count(35)
+    expect(root.locator(".tile:visible")).to_have_count(37)
     page.fill("#search", "Multibody Interface")
     expect(root.locator(".tile")).to_have_text(["並進運動インターフェース", "回転運動インターフェース"])
     switch_language(page, "en")
@@ -61,7 +62,7 @@ def test_mechanical_library_and_localized_properties(page):
 
 def test_magic_formula_tire_ports_signals_and_slip_limits(page, place):
     page.fill("#search", "マジックフォーミュラ")
-    expect(page.locator("#library-tree .tile")).to_have_count(2)
+    expect(page.locator("#library-tree .tile")).to_have_text(["Magic Formulaタイヤ"] * 2)
     tire = place("MagicFormulaTire", 180, 210)
     expect(tire.locator(".pin-label")).to_have_text(["A", "H"])
     expect(page.locator("[data-param=initialSpeed] + span")).to_have_text("deg/s")
@@ -96,6 +97,53 @@ def test_magic_formula_tire_ports_signals_and_slip_limits(page, place):
     expect(page.locator(".controller-io")).to_contain_text("Self-aligning torque")
 
 
+@pytest.mark.parametrize("model, law", [("Fiala", fiala), ("Brush", brush)])
+def test_tire_stiffness_and_friction_previews(page, place, model, law):
+    page.fill("#search", model)
+    expect(page.locator("#library-tree .tile")).to_have_text([model + "タイヤ"] * 2)
+    tire = place(model + "Tire", 180, 210)
+    expect(tire.locator(".pin-label")).to_have_text(["A", "H"])
+    expect(page.locator("[data-param=Cx] + span")).to_have_text("N")
+    expect(page.locator("[data-param=relaxationX] + span")).to_have_text("m")
+    expect(page.locator("[data-param=Cy], [data-param=relaxationY], #tire-y")).to_have_count(0)
+    expect(page.locator(".controller-io")).to_contain_text("縦スリップ率")
+    for key, value in [("Cx", 30000), ("normalLoad", 3000), ("muSliding", .8), ("muStatic", 1)]:
+        expect(page.locator(f"[data-write={key}]")).to_have_count(1)
+        field = page.locator(f"[data-param={key}]")
+        field.fill(str(value))
+        field.press("Enter")
+    expected, _, _ = law(.1, 0., 3000, 30000, 0., 1., .8)
+    force = page.locator("#tire-x + output")
+    assert float(force.text_content().split()[2]) == pytest.approx(expected, rel=3e-5)
+    friction = page.locator("[data-param=muSliding]")
+    friction.fill("1.1")
+    friction.press("Enter")
+    expect(friction).to_have_attribute("data-error", "editor.invalid.tireFriction")
+    friction.press("Escape")
+    page.fill("[data-param=normalLoad]", "0")
+    page.press("[data-param=normalLoad]", "Enter")
+    expect(force).to_have_text("0.1 → 0 N")
+
+    wheel = place(model + "Tire3D", 410, 210)
+    expect(wheel.locator(".pin-label")).to_have_text(["A", "B"])
+    expect(page.locator("[data-param=Cy] + span")).to_have_text("N/rad")
+    expect(page.locator("[data-param=relaxationY] + span")).to_have_text("m")
+    expect(page.locator("#tire-x polyline, #tire-y polyline")).to_have_count(2)
+    if model == "Brush":
+        page.fill("[data-param=nominalLoad]", "4500")
+        page.press("[data-param=nominalLoad]", "Enter")
+        expect(page.locator("#tire-load")).to_have_text("4500 N")
+    else:
+        expect(page.locator("[data-param=camberStiffness] + span")).to_have_text("N/rad")
+    load = 4500 if model == "Brush" else 3000
+    _, fy, _ = law(0., np.tan(np.deg2rad(5)), load, 60000, 45000, 1., .85)
+    side = page.locator("#tire-y + output")
+    assert float(side.text_content().split()[2]) == pytest.approx(fy / load, rel=3e-5)
+    expect(page.locator("[data-read=mz]")).to_have_count(1)
+    switch_language(page, "en")
+    expect(page.locator("#inspector")).to_contain_text("Cornering stiffness")
+
+
 def test_nonlinear_mechanical_symbols_and_pin_names(page, place):
     paths = set()
     for kind, x, y in [
@@ -122,7 +170,7 @@ def test_friction_clutch_direction_and_limits(page, place):
         "摩擦クラッチ", "トルクコンバーター", "可変速比変速機", "単純歯車", "可変効率単純歯車", "ウォームギヤ",
         "サイクロイド減速機", "波動歯車減速機", "遊星歯車", "複合遊星歯車", "ダブルピニオン遊星歯車",
         "ラビニヨ式遊星歯車", "差動装置", "差動制限装置（LSD）",
-        "送りねじ", "ラック＆ピニオン", "シンクロナイザー", "タイヤ（マジックフォーミュラ）",
+        "送りねじ", "ラック＆ピニオン", "シンクロナイザー", "Magic Formulaタイヤ", "Fialaタイヤ", "Brushタイヤ",
         "はすば歯車", "押付力式摩擦クラッチ", "汎用エンジン",
     ])
     clutch = place("FrictionClutch", 320, 220)
@@ -161,7 +209,7 @@ def test_friction_clutch_direction_and_limits(page, place):
         "Simple Gear with Variable Efficiency", "Worm Gear", "Cycloidal Drive", "Harmonic Drive",
         "Planetary Gear", "Compound Planetary Gear", "Double-Pinion Planetary Gear", "Ravigneaux Gear",
         "Differential", "Limited-Slip Differential", "Leadscrew", "Rack & Pinion", "Synchronizer",
-        "Tire (Magic Formula)", "Helical Gear", "Force-Actuated Friction Clutch", "Generic Engine",
+        "Tire (Magic Formula)", "Tire (Fiala)", "Tire (Brush)", "Helical Gear", "Force-Actuated Friction Clutch", "Generic Engine",
     ])
     expect(direction.locator("option:checked")).to_have_text("Bidirectional")
     expect(page.locator(".controller-io")).to_contain_text("Slip speed")

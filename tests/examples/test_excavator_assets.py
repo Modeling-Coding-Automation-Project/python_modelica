@@ -61,7 +61,8 @@ def test_excavator_copies_all_parts_and_reuses_decoded_geometry(tmp_path, monkey
     assert {b["name"] for b in scene["bodies"] if not b["visible"]} == rollers
     assert {b["name"] for b in scene["bodies"] if b["shape"] == "cylinder"} == rollers
     contacts = {scene["bodies"][proxy["body"]]["name"] for proxy in scene["proxies"]}
-    assert contacts == rollers | {"Bucket.Bucket", "Ground.Floor"}
+    # Roller loads come from hub tires. Only the bucket uses solid contact proxies.
+    assert contacts == {"Bucket.Bucket", "Ground.Floor"}
     urls = [b["mesh"] for b in scene["bodies"] if b["shape"] == "import"]
     assert len(set(urls)) == 20
     for url in urls:

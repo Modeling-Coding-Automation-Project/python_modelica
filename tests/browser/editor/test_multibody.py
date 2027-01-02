@@ -3,6 +3,7 @@
 import json
 
 import numpy as np
+import pytest
 
 from tests import ROOT
 from tests.browser.editor.helpers import switch_language
@@ -32,7 +33,8 @@ def test_multibody_categories_and_shape_properties(page, server):
         ["駆動源 Sources", "ジョイント Joints", "固定変換 Transforms", "ボディ Body", "接触力 Contact Forces", "センサ Sensors"])
     expect(root.locator(".tile")).to_have_text([
         "力源", "トルク源", "プロペラ力", "ジェット推力", "吸気抵抗", "固定翼力", "並進ジョイント", "回転ジョイント", "円筒ジョイント", "ユニバーサルジョイント",
-        "平面ジョイント", "球面ジョイント", "固定並進", "固定回転", "ボディ", "柔軟梁", "固定", "接触力", "3Dタイヤ（マジックフォーミュラ）", "マルチボディセンサ",
+        "平面ジョイント", "球面ジョイント", "固定並進", "固定回転", "ボディ", "柔軟梁", "固定", "接触力",
+        "Magic Formulaタイヤ", "Fialaタイヤ", "Brushタイヤ", "マルチボディセンサ",
     ])
     expect(page.locator("#mechanism-link")).to_have_attribute("href", server[3])
     gravity = page.locator("[data-setting=gravity]")
@@ -79,7 +81,8 @@ def test_multibody_categories_and_shape_properties(page, server):
     expect(root.locator(".tile")).to_have_text([
         "World Force", "World Torque", "Propeller Force", "Jet Force", "Intake Drag", "Fixed Wing Force", "Prismatic Joint", "Revolute Joint", "Cylindrical Joint",
         "Universal Joint", "Planar Joint", "Spherical Joint", "Fixed Translation", "Fixed Rotation",
-        "Body", "Flexible Beam", "Fixed", "Contact Force", "3D Tire (Magic Formula)", "MultiBody Sensor",
+        "Body", "Flexible Beam", "Fixed", "Contact Force", "3D Tire (Magic Formula)", "3D Tire (Fiala)", "3D Tire (Brush)",
+        "MultiBody Sensor",
     ])
     expect(page.locator("[data-param=shape] option:checked")).to_have_text("Cylinder")
     page.keyboard.press("Control+s")
@@ -255,7 +258,10 @@ def test_fixed_wing_controls_and_air_load_signals(page, place, server):
     expect(page.locator("#pose .vector")).to_have_text(force + " N")
 
 
-def test_tire_contact_wrench_in_waveform_viewer(page, place, server):
+@pytest.mark.parametrize("model", ["MagicFormulaTire3D", "FialaTire3D", "BrushTire3D"])
+def test_tire_contact_wrench_in_waveform_viewer(page, place, server, model):
+    # Resolve the initial build-up of tire force before the two free bodies separate.
+    page.fill("[data-setting=time_step]", "0.00001")
     page.fill("[data-setting=end_time]", "0.001")
     body = place("Body", 530, 230)
     page.fill("[data-initial=z]", "0.48")
@@ -264,25 +270,34 @@ def test_tire_contact_wrench_in_waveform_viewer(page, place, server):
     road = place("Body", 130, 390)
     page.fill("[data-param=lengthZ]", "0.2")
     page.press("[data-param=lengthZ]", "Enter")
-    tire = place("MagicFormulaTire3D", 270, 230)
+    tire = place(model, 270, 230)
+    if model != "MagicFormulaTire3D":
+        for key in ("relaxationX", "relaxationY"):
+            page.fill(f"[data-param={key}]", "0.1")
+            page.press(f"[data-param={key}]", "Enter")
     tire.locator("[data-pin=frame_a]").drag_to(road.locator("[data-pin=frame_a]"))
     tire.locator("[data-pin=frame_b]").drag_to(body.locator("[data-pin=frame_a]"))
     page.click("#run")
-    page.fill("#dirname", "tire-contact")
+    project = "tire-contact-" + model
+    page.fill("#dirname", project)
     page.click("#submit")
     expect(page.locator("#status")).to_contain_text("実行完了", timeout=15000)
-    with np.load(server[0] / "tire-contact/result.npz", allow_pickle=False) as result:
-        np.testing.assert_allclose(result["MagicFormulaTire3D1_fz"][0], 4000.)
+    with np.load(server[0] / project / "result.npz", allow_pickle=False) as result:
+        np.testing.assert_allclose(result[model + "1_fz"][0], 4000.)
+        if model != "MagicFormulaTire3D":
+            for axis in "xy":
+                force = result[model + "1_f" + axis]
+                assert force[0] == 0. and force[1] < 0.
     with page.context.expect_page() as opened:
         page.click("#viewer-link")
     viewer = opened.value
-    group = viewer.locator('#list [data-block="MagicFormulaTire3D1"]')
+    group = viewer.locator(f'#list [data-block="{model}1"]')
     for key, label in [
         ("fx", "前後力 [N]"), ("fy", "横力 [N]"), ("fz", "垂直力 [N]"),
         ("mx", "転倒モーメント [N·m]"), ("my", "車軸まわりのモーメント [N·m]"),
         ("mz", "セルフアライニングトルク [N·m]"), ("slip", "縦スリップ率"), ("alpha", "スリップ角 [rad]"),
     ]:
-        expect(group.locator(f'.signal:has(input[value="MagicFormulaTire3D1_{key}"]) small')).to_have_text(label)
+        expect(group.locator(f'.signal:has(input[value="{model}1_{key}"]) small')).to_have_text(label)
     viewer.close()
 
 

@@ -40,7 +40,7 @@ def frame_data(poses, nodes, n):
     return data
 
 
-def joint_tree(frames, roots, order, bases, identity, *, cpp=None):
+def joint_tree(frames, roots, order, bases, identity, *, cpp=None, split=0):
     """Pack the fixed topology once and leave base poses and joint states live."""
     kinds = _KINDS if cpp is None else _CPP_KINDS
     if not len(identity) or (not order and cpp is None) or any(j.kind not in kinds for j in order):
@@ -81,7 +81,7 @@ def joint_tree(frames, roots, order, bases, identity, *, cpp=None):
             shift = sign
         links[i] = rows[joint.parent], kind, joint.coordinates.start, joint.speeds.start, shift
 
-    tree = cpp.JointTree(root_rates, links, offsets, rotations, axes) if cpp is not None else None
+    tree = cpp.JointTree(root_rates, links, offsets, rotations, axes, split) if cpp is not None else None
 
     def motions(y):
         positions, quaternions = origins, initial

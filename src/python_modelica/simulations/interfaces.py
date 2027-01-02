@@ -127,9 +127,9 @@ class CoupledMotion:
             motion[self.keep] = stage[n:]
             scalar[indices] = stage[:n]
             terms = self._assemble(simulator, t, scalar, motion)
-            dynamics = system.dynamics(motion, loads, t - time)
-            acceleration, simulator._transfer = self._solve(dynamics, t - time, *terms)
             dy = system.state.derivative(motion, motion[system.state.split:])
+            dynamics = system.dynamics(motion, loads, t - time, rates=dy)
+            acceleration, simulator._transfer = self._solve(dynamics, t - time, *terms)
             dy[system.state.split:] = acceleration
             rates = evaluate(t, scalar, levels) if n else ()
             return np.concatenate((rates, dy[self.keep]))
@@ -300,7 +300,7 @@ class SampledMotion(CoupledMotion):
             self.prescribe(motion, dt)
         split = self.system.state.split
         rates = self.system.state.derivative(motion, motion[split:])
-        rates[split:], _ = self._solve(self.system.dynamics(motion, loads, dt), dt)
+        rates[split:], _ = self._solve(self.system.dynamics(motion, loads, dt, rates=rates), dt)
         return rates
 
     def step(self, simulator, end, samples=None):

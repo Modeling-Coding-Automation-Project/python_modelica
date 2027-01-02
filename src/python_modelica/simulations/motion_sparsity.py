@@ -118,9 +118,15 @@ def motion_dependencies(system, coupling=None, scalar_count=0, *, gates=None):
             writes[a].update(reads[b])
             writes[b].update(reads[a])
     for tire in system.tires:
+        inputs = reads[tire.hub].copy()
         if tire.ground is not None:
-            inputs = reads[tire.hub] | reads[tire.ground] | reads[tire.surface]
-            writes[tire.hub].update(inputs)
+            inputs.update(reads[tire.ground], reads[tire.surface])
+        for i in (tire.slip_state, tire.angle_state):
+            if i is not None:
+                rows[i] = inputs | columns[i]
+                inputs.update(columns[i])
+        writes[tire.hub].update(inputs)
+        if tire.ground is not None:
             writes[tire.ground].update(inputs)
     for mount in system.gas_mounts:
         writes[mount["pins"]["frame_b"]].update(scalar)

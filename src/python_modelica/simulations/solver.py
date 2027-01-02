@@ -38,7 +38,7 @@ from ..blocks.thyristor import thyristor_current, thyristor_gate, thyristor_rate
 from ..blocks.multibody import INTERFACES, LOAD_FIELDS, VARIABLES as FRAME_VARIABLES, gas_frame_part, interface_joint
 from ..blocks.physical import render_physical_module
 from ..blocks.synchronizer import make_synchronizer
-from ..blocks.tire import longitudinal_load
+from ..blocks.tire import ROTATIONAL as ROTATIONAL_TIRES, elastic_load, longitudinal_load
 from ..blocks.radiation import radiation_temperatures
 from ..blocks.radiation_symbolic import _RadiationTemperatures, isolate_radiation
 from ..codegen import render_module
@@ -264,8 +264,11 @@ def _parameter_values(parameters, settings):
             for pin in DRIVELINE_PINS[kind]:
                 q, v = ("s", "v") if pin == linear_drives.LINEAR_PIN.get(kind) else ("phi", "w")
                 initial[f"{name}_{q}{pin}"] = initial[f"{name}_{v}{pin}"] = 0.
-        if kind == "MagicFormulaTire" and data.J:
-            initial[f"{name}_wA"] = data.initialSpeed
+        if kind in ROTATIONAL_TIRES:
+            if data.J:
+                initial[f"{name}_wA"] = data.initialSpeed
+            if part.get("relaxationX"):
+                initial[f"{name}_treadSlip"] = 0.
         if kind == "GenericEngine":
             if data.inertiaEnabled:
                 initial[f"{name}_wF"] = data.initialSpeed * math.pi / 30
@@ -858,8 +861,9 @@ def _compile(equations, parameters, ports, motors, settings):
     if trains:
         table, balance = gear_losses.make_functions(trains)
         modules[0].update(_GearTable=table, _MeshBalance=vectorized(balance))
-        if any(kind == "MagicFormulaTire" for _, kind, _ in trains):
-            modules[0].update(_TireLoad=vectorized(longitudinal_load), _TireAt=getitem)
+        if any(kind in ROTATIONAL_TIRES for _, kind, _ in trains):
+            modules[0].update(_TireLoad=vectorized(longitudinal_load),
+                              _ElasticTireLoad=vectorized(elastic_load), _TireAt=getitem)
         if any(kind == "Synchronizer" for _, kind, _ in trains):
             modules[0].update(_Synchronizer=vectorized(make_synchronizer(trains)), _SyncAt=getitem)
     curves = _mechanical_curves(parameters)
@@ -1097,7 +1101,10 @@ def _component_keys(kind, data):
         keys.extend(generic_engine.state_initials(vars(data)))
     elif kind == "ForceActuatedFrictionClutch":
         keys.append("press")
-    elif kind in DRIVELINE_PINS and kind not in ("Synchronizer", "MagicFormulaTire"):
+    elif kind in ROTATIONAL_TIRES:
+        if getattr(data, "relaxationX", 0):
+            keys.append("treadSlip")
+    elif kind in DRIVELINE_PINS and kind != "Synchronizer":
         keys.append("mesh1")
         if kind == "RavigneauxGear":
             keys.append("mesh2")
@@ -1219,6 +1226,7 @@ def _numpy_code(expressions, substitutions, network=(), *, kernels=None, name=No
         "_ClutchCapacity": "clutch_capacity", "_ClutchSpeed": "clutch_speed",
         "_EnginePerformance": "engine_performance",
         "_TorqueConverter": "converter_lookup", "_Synchronizer": "synchronizer", "_TireLoad": "longitudinal_load",
+        "_ElasticTireLoad": "elastic_load",
         "_MechanicalCurve": "mechanical_lookup", "_MeshBalance": "mesh_balance", "_GearTable": "gear_table",
         "_BatteryProperty": "battery_coefficient",
         "_DCInput": "dc_input",
@@ -1784,7 +1792,7 @@ def _simulator_source(folder: Path, model, settings: SimulationSettings, signatu
         mechanical_curves=_mechanical_curves(model.parameters),
         gear_settings=_gears(model.parameters) if {"_MeshBalance", "_GearTable", "_Synchronizer"} & functions else (),
         synchronizer="_Synchronizer" in functions,
-        tire_load="_TireLoad" in functions,
+        tire_load={"_TireLoad", "_ElasticTireLoad"} & functions,
         thyristor="_ThyristorRate" in functions, igbt="_IGBTCurrent" in functions,
         fet=bool({"_FetCurrent", "_GateJunction"} & functions), fet_balance="_FetGaps" in functions,
         switching="_SwitchingGaps" in functions,

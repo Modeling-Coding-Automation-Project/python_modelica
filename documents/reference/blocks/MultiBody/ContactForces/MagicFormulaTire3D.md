@@ -1,4 +1,4 @@
-# 3Dタイヤ（マジックフォーミュラ）（3D Tire (Magic Formula)）
+# Magic Formulaタイヤ（3D Tire (Magic Formula)）
 
 [ブロック一覧](../../../blocks.md) → マルチボディ → 接触力
 

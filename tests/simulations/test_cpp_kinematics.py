@@ -56,7 +56,21 @@ def test_four_bar_and_second_project_keep_independent_traversals(compiled):
 
 def _tree(system, module):
     return joint_tree(system.frames, system.roots, system.order, system.state.bases,
-                      system.identity, cpp=module)
+                      system.identity, cpp=module, split=system.state.split)
+
+
+def test_wheel_relaxation_states_do_not_shift_native_joint_speeds(compiled):
+    system = MultibodySystem([
+        part("Fixed", 1), part("Revolute", 2, parent=1, ny=1, nz=0, offset_z=.28, initial={"w": 35.}),
+        part("Body", 2), part("BrushTire3D", 2, parent=1, relaxationX=.2, relaxationY=.4),
+    ], 0.)
+    native = _tree(system, compiled[1]._cpp.module)
+    state = system.state.y
+    state[system.tires[0].slip_state] = .1
+    state[system.tires[0].angle_state] = -.2
+    assert_allclose(native(state)[2].omega, [0., 35., 0.])
+    with pytest.raises(ValueError):
+        native(state[:-1])
 
 
 @pytest.mark.parametrize("free_body", [False, True])

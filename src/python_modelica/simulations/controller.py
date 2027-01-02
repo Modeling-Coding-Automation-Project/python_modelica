@@ -6,7 +6,7 @@ from numbers import Real
 
 import numpy as np
 
-from ..blocks import generic_engine, liquid, magnetics
+from ..blocks import generic_engine, liquid, magnetics, tire
 from ..blocks.electrical import (
     HARD_STOPS, ZENER_LIMIT_KEYS, block_parameters, controller_body, electrical_model, physical_blocks, python_paths,
     validate_clutch, validate_comparator_voltages, validate_dc_losses, validate_gate_voltages, validate_parameter,
@@ -80,6 +80,8 @@ class ControllerRuntime:
         self._stop_bounds = {name for kind, name, key in targets
                              if kind in HARD_STOPS and key in ("lower", "upper")}
         self._clutches = {name for kind, name, _ in targets if kind == "FrictionClutch"}
+        self._tire_friction = {name for kind, name, key in targets
+                               if kind in tire.ROTATIONAL and key in ("muStatic", "muSliding")}
         self._engines = {name for kind, name, key in targets
                          if kind == "GenericEngine" and key in ("idleSpeed", "redlineSpeed")}
         self._liquid_bounds = {(kind, name) for kind, name, key in targets
@@ -152,6 +154,9 @@ class ControllerRuntime:
         for name in self._clutches:
             members = (f"{name}_{key}" for key in ("tK", "tP", "tM", "unidirectional"))
             validate_clutch(name, *(updates.get(k, getattr(simulator, k)) for k in members))
+        for name in self._tire_friction:
+            members = (f"{name}_{key}" for key in ("muStatic", "muSliding"))
+            tire.validate_friction(name, *(updates.get(k, getattr(simulator, k)) for k in members))
         for name in self._engines:
             if getattr(simulator, f"{name}_idleEnabled") and getattr(simulator, f"{name}_redlineEnabled"):
                 members = (f"{name}_{key}" for key in ("idleSpeed", "redlineSpeed"))

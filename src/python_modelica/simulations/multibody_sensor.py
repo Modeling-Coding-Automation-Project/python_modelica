@@ -88,7 +88,7 @@ def _port_loads(system, sample, u, simulator):
             ports[beam.name, pin] += ports[beam.names[i], "frame_a"]
 
     for tire in system.tires:
-        force, torque, _ = tire.load(poses, u)
+        force, torque, _ = sample.tires[tire.name]
         wrench = np.array([force, torque])
         add(tire.name, "frame_b", -wrench)
         if tire.ground is not None:

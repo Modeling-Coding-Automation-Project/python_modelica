@@ -91,16 +91,17 @@ def test_shared_frame_keeps_each_shape_load_separate():
         assert_allclose(torque, [[0., -100., 0.]], atol=1e-12)
 
 
-def test_tire_on_banked_road_uses_rolling_axes_and_translates_hub_moment():
+@pytest.mark.parametrize("model", ["MagicFormulaTire3D", "FialaTire3D", "BrushTire3D"])
+def test_tire_on_banked_road_uses_rolling_axes_and_translates_hub_moment(model):
     angle = .35
     c, s = cos(angle), sin(angle)
     rotation = dict(qw=cos(angle/2), qx=sin(angle/2))
     road = part("Body", 2, name="Road", lengthX=4., lengthY=3., lengthZ=.2, initial=rotation)
     wheel = part("Body", 1, name="Wheel", initial=dict(x=2., y=c-.48*s, z=s+.48*c, vx=2., **rotation))
-    parts = [wheel, part("MagicFormulaTire3D", 1, parent=2), road, part("Fixed", 2)]
+    parts = [wheel, part(model, 1, parent=2), road, part("Fixed", 2)]
     system = MultibodySystem(parts, 0.)
     poses = system.motions(system.state.y)
-    f, m, _ = system.tires[0].load(poses, system.state.y[system.state.split:])
+    f, m, _ = system.tires[0].load(poses, system.state.y[system.state.split:], system.state.y)
     result = _vectors(parts)
     point, force, _, torque = result["Wheel"]
     assert_allclose(point, [[0., 0., -.28]], atol=1e-12)
