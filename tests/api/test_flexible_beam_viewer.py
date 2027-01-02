@@ -17,7 +17,7 @@ def test_beam_chain_preview_and_playback(tmp_path):
     ])
     data["settings"].update(end_time=.02, gravity=0)
     data["blocks"][1]["parameters"].update(length=.4, elements=2, kappa3=np.pi)
-    data["blocks"][2]["parameters"].update(length=.6, elements=3)
+    data["blocks"][2]["parameters"].update(length=.6, elements=3, displayWidth=.1)
     data["blocks"][2]["visible"] = False
     data["blocks"][3]["parameters"]["fx"] = 3
     store = ProjectStore(tmp_path)
@@ -28,6 +28,8 @@ def test_beam_chain_preview_and_playback(tmp_path):
     first, second = client.get(api + "?preview=1").json["bodies"]
     assert first["shape"] == "beam" and first["name"] == "FlexibleBeam1"
     assert second["name"] == "FlexibleBeam2" and not second["visible"]
+    assert not first["rectangular"] and not second["rectangular"]
+    assert_allclose(second["size"], [.06, .06, .6])
     assert_allclose(first["position"], [0, 0, .4])
     assert_allclose(first["quaternion"], [np.cos(.2 * np.pi), 0, 0, np.sin(.2 * np.pi)])
     assert_allclose([p["position"][2] for p in first["sections"] + second["sections"]], np.arange(5) * .2)
@@ -69,12 +71,14 @@ def test_beam_contact_maps_to_the_correct_section(tmp_path):
         ("Fixed1.frame_b", "ContactForce1.frame_a"), ("FlexibleBeam1.frame_b", "ContactForce1.frame_b"),
     ])
     data["settings"].update(end_time=.002)
-    data["blocks"][1]["parameters"].update(radius=.03, elements=2)
+    data["blocks"][1]["parameters"].update(radius=.03, elements=2, displayWidth=.12, displayThickness=.002)
     store = ProjectStore(tmp_path)
     store.create("", "contact", data)
     runner.run(tmp_path / "contact")
     client = create_mechanism_app(store, build=False).test_client()
     scene = client.get("/api/mechanism?path=contact").json
+    assert scene["bodies"][0]["rectangular"]
+    assert_allclose(scene["bodies"][0]["size"], [.12, .002, 1])
     assert {"body": 0, "radius": .03} in scene["proxies"]
     tracks = client.get("/api/mechanism/vectors", query_string=dict(path="contact", revision=scene["revision"])).json
     contact, = tracks["contacts"]

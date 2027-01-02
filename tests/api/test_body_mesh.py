@@ -93,6 +93,24 @@ def test_import_update_and_save_as(tmp_path):
         assert (tmp_path / "copy/形状" / file.name).read_bytes() == file.read_bytes()
 
 
+def test_hand_carries_unused_finger_files_through_save_and_save_as(tmp_path):
+    store = ProjectStore(tmp_path)
+    directory = "RobotArm_3D_model/Exports"
+    exports = ROOT / "src/python_modelica/examples" / directory
+    saved = store.create("", "arm", imported(f"./{directory}/hand.fbx"))
+    local = tmp_path / "arm" / directory
+    for finger in ("leftfinger.fbx", "rightfinger.fbx"):
+        assert (local / finger).read_bytes() == (exports / finger).read_bytes()
+
+    # A spare part can be edited locally without entering the mesh decoder.
+    (local / "leftfinger.fbx").write_bytes(b"local replacement")
+    saved = store.save("arm", saved["diagram"], saved["revision"])
+    store.create("", "copy", saved["diagram"], source_path="arm")
+    assert (local / "leftfinger.fbx").read_bytes() == b"local replacement"
+    for finger in ("leftfinger.fbx", "rightfinger.fbx"):
+        assert (tmp_path / "copy" / directory / finger).read_bytes() == (local / finger).read_bytes()
+
+
 def test_editor_prepares_compressed_geometry_for_saved_projects(tmp_path, monkeypatch):
     store = ProjectStore(tmp_path)
     app = Flask(__name__)

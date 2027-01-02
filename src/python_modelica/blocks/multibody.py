@@ -173,6 +173,7 @@ def components(component):
         ("initialStraightA", "", 0, "nonnegativeInteger"), ("initialStraightB", "", 0, "nonnegativeInteger"),
         ("initialRotations", "rad", [], "beamRotations"),
         ("initialStrains", "", [], "beamStrains"),
+        ("displayWidth", "m", 0, "nonnegative"), ("displayThickness", "m", 0, "nonnegative"),
         ("red", "", 53, "rgb"), ("green", "", 128, "rgb"), ("blue", "", 218, "rgb"),
         pins=frames, measurements=VARIABLES["FlexibleBeam"],
     )

@@ -756,7 +756,7 @@ def test_four_bar_example_loads_closed_linkage(page):
     ("hybrid_car", "Car_3D_model/Exports", "01_Body.fbx", 90),
     ("nurburgring", "Nurburgring_3D_model/Exports", "Nordschleife.mtl", 6),
     ("humanoid_walking", "HumanoidRobot_3D_model/Exports", "pelvis.fbx", 33),
-    ("pick_and_place", "RobotArm_3D_model/Exports", "link0.fbx", 12),
+    ("pick_and_place", "RobotArm_3D_model/Exports", "leftfinger.fbx", 12),
     ("excavator", "Excavator_3D_model/FBX", "12_Bucket.fbx", 20),
 ])
 def test_example_keeps_local_meshes_and_loads_the_bundled_set(page, server, name, directory, filename, count):
@@ -779,7 +779,12 @@ def test_example_keeps_local_meshes_and_loads_the_bundled_set(page, server, name
     page.keyboard.press("Control+s")
     expect(page.locator("#status")).to_contain_text("保存済み")
     saved = ProjectStore(server[0]).load(project)["diagram"]
-    assert {b["mesh"] for b in mesh_blocks(saved)} == set(paths.values())
+    active = set(paths.values())
+    if name == "pick_and_place":
+        # The original rigid fingers are still shipped with the hand.
+        for part in ("leftfinger.fbx", "rightfinger.fbx"):
+            active.remove(paths[f"./{directory}/{part}"])
+    assert {b["mesh"] for b in mesh_blocks(saved)} == active
     assert local.read_bytes() == b"original project file"
     exports = ROOT / "src/python_modelica/examples" / directory
     if name == "nurburgring":

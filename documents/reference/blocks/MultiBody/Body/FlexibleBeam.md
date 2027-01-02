@@ -35,11 +35,15 @@
 | `initialStraightB` | 端子 B 側の直線要素数 | — | 0 | 0 以上の整数 |
 | `initialRotations` | 要素ごとの初期回転ベクトル | rad | [] | 空配列または要素数 × 3 の配列、各行のベクトルの長さは π 未満 |
 | `initialStrains` | 要素ごとの初期ひずみ | — | [] | 空配列または初期回転と同じ行数の 3 列の配列、軸ひずみは −1 より大きい値 |
+| `displayWidth` | 表示幅（X） | m | 0 | 0 以上 |
+| `displayThickness` | 表示厚さ（Y） | m | 0 | 0 以上 |
 | `red` | 赤 | — | 53 | 0～255 の整数 |
 | `green` | 緑 | — | 128 | 0～255 の整数 |
 | `blue` | 青 | — | 218 | 0～255 の整数 |
 
 組み合わせの条件は `√(kappa1² + kappa2² + kappa3²) × length / elements < π`、自動配置の場合は `initialStraightA + initialStraightB < elements` です。
+
+機構ビューアで板として表示するには、**形状と外観** で断面のローカル X 方向の全幅 `displayWidth` と Y 方向の全厚 `displayThickness` をともに正の値にします。どちらかが 0 なら円形断面で表示します。表示寸法は計算に影響しません。慣性と接触球には引き続き `radius` を使います。板の厚さ方向に曲がりやすくするには、X 軸まわりの曲げ剛性 `EI1` を `EI2` より小さく設定します。
 
 ## 記録する物理量と初期値
 

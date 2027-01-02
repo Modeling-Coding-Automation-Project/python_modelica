@@ -16,6 +16,7 @@ export interface SectionPose extends Section { axes: Basis }
 export interface Body extends Part {
   shape: 'box' | 'cylinder' | 'sphere' | 'import' | 'beam';
   sections?: Section[]; // In material order from frame_a up to (but excluding) frame_b.
+  rectangular?: boolean; // Beam display section, with width and thickness in size[0:2].
   visible?: boolean;
   size: Vec;
   color: Vec;
@@ -555,9 +556,10 @@ export class Camera {
       const track = scene.frames[index] ?? [...body.position, ...body.quaternion];
       if (body.sections) {
         // Every interpolated section lies inside the endpoint bounds plus its radius.
-        includeOrigin(track, body.size[0] / 2);
+        const radius = (body.rectangular ? Math.hypot(body.size[0], body.size[1]) : body.size[0]) / 2;
+        includeOrigin(track, radius);
         for (const section of body.sections) {
-          includeOrigin(scene.sectionFrames?.[sectionIndex] ?? section.position, body.size[0] / 2);
+          includeOrigin(scene.sectionFrames?.[sectionIndex] ?? section.position, radius);
           sectionIndex++;
         }
         return;

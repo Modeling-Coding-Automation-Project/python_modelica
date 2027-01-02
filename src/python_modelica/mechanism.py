@@ -161,9 +161,13 @@ def _preview(data, diagram, meshes):
         sections = [dict(position=poses[node].position.tolist(), quaternion=poses[node].quaternion.tolist())
                     for node in beam.nodes]
         tip = sections.pop()
+        width, thickness = p.get("displayWidth", 0), p.get("displayThickness", 0)
+        rectangular = width > 0 and thickness > 0
+        if not rectangular:
+            width = thickness = 2 * p["radius"]
         data["bodies"].append(dict(
             name=beam.name, shape="beam", visible=beam.name not in hidden, sections=sections,
-            size=[2 * p["radius"], 2 * p["radius"], p["length"]],
+            size=[width, thickness, p["length"]], rectangular=rectangular,
             color=[int(p[key]) for key in ("red", "green", "blue")],
             velocity=(poses[beam.nodes[-1]].linear @ u).tolist(), **tip,
         ))

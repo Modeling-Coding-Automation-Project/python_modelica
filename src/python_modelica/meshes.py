@@ -30,6 +30,11 @@ _EXPORTS = {
     "pick_and_place": (Path("RobotArm_3D_model/Exports"), {".fbx"}),
     "excavator": (Path("Excavator_3D_model/FBX"), {".fbx"}),
 }
+# Keep the original rigid fingers with the hand even when the diagram uses
+# flexible fingers. These files are assets only, not bodies in the simulation.
+_COMPANIONS = {
+    _EXPORTS["pick_and_place"][0] / "hand.fbx": ("leftfinger.fbx", "rightfinger.fbx"),
+}
 _MAX_BYTES = 64 * 1024 * 1024
 _CACHE_ENTRIES = 96  # Keep a complete 90-part vehicle assembly across metadata and vertex requests.
 _CACHE_BYTES = 128 * 1024 * 1024
@@ -79,6 +84,11 @@ def example_mesh_paths(folder: Path | None, example: str) -> dict[str, str]:
                     for asset in assets}
 
 
+def _bundled_key(key: Path) -> Path:
+    # A local collision can have added a numeric suffix to the export folder.
+    return Path(re.sub(r"_[0-9]+$", "", key.parent.as_posix())) / key.name
+
+
 def mesh_file(folder: Path | None, name: str, *, source=None, bundled=False) -> Path | None:
     """A missing bundled asset can be copied on first save. Local files always win."""
     key = mesh_key(name)
@@ -88,10 +98,9 @@ def mesh_file(folder: Path | None, name: str, *, source=None, bundled=False) -> 
             if path.exists():
                 return path
     if bundled:
-        # A local collision can have added a numeric suffix to the export folder.
-        directory = Path(re.sub(r"_[0-9]+$", "", key.parent.as_posix()))
-        if any(directory == exports for exports, _ in _EXPORTS.values()):
-            path = _local(_EXAMPLES, directory / key.name)
+        bundled_key = _bundled_key(key)
+        if any(bundled_key.parent == exports for exports, _ in _EXPORTS.values()):
+            path = _local(_EXAMPLES, bundled_key)
             if path.exists():
                 return path
     if folder is None:
@@ -132,6 +141,11 @@ def project_meshes(diagram, folder, *, source=None, copies=None):
                     material = material_file(path)
                     if material and not _local(folder, key.with_suffix(".mtl")).exists():
                         copies[key.with_suffix(".mtl")] = material
+                for filename in _COMPANIONS.get(_bundled_key(key), ()):
+                    sibling = key.with_name(filename)
+                    asset = mesh_file(folder, sibling.as_posix(), source=source, bundled=True)
+                    if asset != folder / sibling:
+                        copies[sibling] = asset
         if copies is not None:
             for axis, length in zip("XYZ", models[name].size):
                 block["parameters"]["length" + axis] = length

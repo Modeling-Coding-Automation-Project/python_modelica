@@ -514,7 +514,8 @@ function multibodyFields(b: Block) {
       + section('editor.mb.beamElasticity', selector('tensionOnly', ['editor.mb.beamSolid', 'editor.mb.beamCable'])
         + ['EA', 'GA1', 'GA2', 'EI1', 'EI2', 'GJ', 'damping'].map(scalar).join('') + note('beamCableHint'))
       + section('editor.mb.beamRest', ['kappa1', 'kappa2', 'kappa3'].map(scalar).join(''))
-      + section('editor.mb.appearance', colorFields());
+      + section('editor.mb.appearance', scalar('displayWidth') + scalar('displayThickness')
+        + note('beamDisplayHint') + colorFields());
   }
   if (b.type === 'ContactForce') {
     return section('editor.mb.contactLaw', entry.parameters.map(param => scalar(param.name)).join('')

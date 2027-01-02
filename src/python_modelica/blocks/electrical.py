@@ -470,7 +470,8 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
     elif kind == "Body":
         optional = {"contactShape"}
     elif kind == "FlexibleBeam":
-        optional = {"initialStraightA", "initialStraightB", "initialRotations", "initialStrains"}
+        optional = {"initialStraightA", "initialStraightB", "initialRotations", "initialStrains",
+                    "displayWidth", "displayThickness"}
     elif kind in tire.SPATIAL or kind in tire.ROTATIONAL:
         optional = {"relaxationX", "relaxationY", "camberStiffness"} & _PARAMETERS[kind].keys()
     elif kind == "HydraulicDiscBrake":

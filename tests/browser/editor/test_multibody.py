@@ -135,6 +135,8 @@ def test_flexible_beam_properties_and_waveforms(page, place, server):
     expect(straight_b).to_have_attribute("data-error", "editor.invalid.beamStraightCount")
     straight_b.fill("0")
     page.select_option("[data-param=tensionOnly]", "1")
+    page.fill("[data-param=displayWidth]", "0.08")
+    page.fill("[data-param=displayThickness]", "0.01")
     page.fill("#body-color", "#337755")
     expect(page.locator("[data-param=green]")).to_have_value("119")
     page.check("[data-read=arcLength]")
@@ -156,6 +158,7 @@ def test_flexible_beam_properties_and_waveforms(page, place, server):
     params = block["parameters"]
     assert [params[k] for k in ("elements", "kappa1", "tensionOnly", "green")] == [2, 1.5, 1, 119]
     assert params["initialStraightA"] == 1 and params["initialStraightB"] == 0
+    assert [params["displayWidth"], params["displayThickness"]] == [.08, .01]
     with page.context.expect_page() as opened:
         page.click("#viewer-link")
     viewer = opened.value

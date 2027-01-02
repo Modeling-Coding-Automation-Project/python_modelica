@@ -1,15 +1,20 @@
 import type { Pose, SectionPose, Vec } from './mechanism-scene.js';
 
-const sides = 24;
-const circle = Array.from({ length: sides }, (_, i) => {
-  const angle = 2 * Math.PI * (i - .5) / sides;
-  return [Math.cos(angle), Math.sin(angle)];
+// Unit profile points and outward normals. At a corner the normal belongs
+// to the face running from that point to the next one.
+const circle = Array.from({ length: 24 }, (_, i) => {
+  const angle = 2 * Math.PI * (i - .5) / 24;
+  const x = Math.cos(angle), y = Math.sin(angle);
+  return [x, y, x, y];
 });
+const rectangle = [[1, -1, 1, 0], [1, 1, 0, 1], [-1, 1, -1, 0], [-1, -1, 0, -1]];
 
 // Join material rings, not cylinders aligned with the centreline. In a sheared
 // beam the section normal need not be tangent. The stripe follows director 1.
 export function beamSkin(tip: Omit<Pose, 'center' | 'sections'>, rings: SectionPose[]) {
-  const radius = tip.size[0] / 2;
+  const profile = tip.rectangular ? rectangle : circle;
+  const sides = profile.length;
+  const [width, thickness] = tip.size;
   const vertices = new Float32Array(rings.length * sides * 6 * 9);
   const color = tip.color.map(c => c / 255);
   const stripe = color.map(c => .65 + .35 * c);
@@ -30,9 +35,9 @@ export function beamSkin(tip: Omit<Pose, 'center' | 'sections'>, rings: SectionP
     const [x, y, z] = section.position;
     const center = local([x - tip.position[0], y - tip.position[1], z - tip.position[2]]);
     const [a, b, normal] = section.axes.map(local);
-    const ring = circle.map(([cos, sin]) => {
-      const radial = a.map((v, k) => v * cos + b[k] * sin);
-      const point = center.map((v, k) => v + radius * radial[k]);
+    const ring = profile.map(([u, v, nx, ny]) => {
+      const point = center.map((c, k) => c + (width * u * a[k] + thickness * v * b[k]) / 2);
+      const radial = a.map((x, k) => x * nx + b[k] * ny);
       for (let k = 0; k < 3; k++) {
         low[k] = Math.min(low[k], point[k]);
         high[k] = Math.max(high[k], point[k]);
@@ -42,13 +47,16 @@ export function beamSkin(tip: Omit<Pose, 'center' | 'sections'>, rings: SectionP
     for (let i = 0; i < sides; i++) {
       const j = (i + 1) % sides;
       if (previous) {
-        const tint = i === 0 ? stripe : color;
+        const tint = !tip.rectangular && i === 0 ? stripe : color;
+        // Keep sharp corners across the width while interpolating along the beam.
+        const from = tip.rectangular ? previous[i].slice(3) : undefined;
+        const to = tip.rectangular ? ring[i].slice(3) : undefined;
         vertex(previous[i], tint);
-        vertex(previous[j], tint);
+        vertex(previous[j], tint, from);
         vertex(ring[i], tint);
         vertex(ring[i], tint);
-        vertex(previous[j], tint);
-        vertex(ring[j], tint);
+        vertex(previous[j], tint, from);
+        vertex(ring[j], tint, to);
       }
       if (!previous || section === tip) {
         const outward = previous ? normal : normal.map(v => -v);
