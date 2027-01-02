@@ -86,10 +86,15 @@ class Hull {
 public:
     std::vector<Vertex> vertices;
 
-    Hull() {
-        vertices.reserve(24);
-        faces.reserve(44);
-        horizon.reserve(12);
+    // At most six axial supports, two extra per seed attempt, and one per
+    // refinement. A triangulated convex polyhedron has at most 2V-4 faces.
+    static constexpr int refinements = 64;
+    static constexpr int max_vertices = 6 + 3*2 + refinements;
+
+    void prepare() {
+        vertices.reserve(max_vertices);
+        faces.reserve(2 * max_vertices - 4);
+        horizon.reserve(3 * max_vertices - 6);
     }
 
     bool insert(int index) {
@@ -114,6 +119,9 @@ public:
 
     template<class Support>
     bool initialize(const Rotation &axes, const Support &sample) {
+        vertices.clear();
+        faces.clear();
+        horizon.clear();
         for (double sign : {1., -1.})
             for (Vec3 axis : axes)
                 vertices.push_back(sample(axis * sign));
@@ -224,14 +232,15 @@ public:
     // polygon. Using that vertex would place the reaction at a corner of
     // two centered cubes. Prefer the widest triangle spanning the target.
     Vec3 face_point(Vec3 point, Vec3 normal, Vec3 target) const {
-        std::vector<const Vertex *> flat;
+        std::array<const Vertex *, max_vertices> flat;
+        std::size_t count = 0;
         for (const Vertex &v : vertices)
             if (std::abs(dot(v.p - target, normal)) <= 1e-13)
-                flat.push_back(&v);
-        if (flat.size() < 4)
+                flat[count++] = &v;
+        if (count < 4)
             return point;
         double best = 0;
-        for (std::size_t i = 0; i < flat.size(); ++i)
+        for (std::size_t i = 0; i < count; ++i)
             for (std::size_t j = 0; j < i; ++j)
                 for (std::size_t k = 0; k < j; ++k) {
                     const auto &a = *flat[i], &b = *flat[j], &c = *flat[k];
@@ -247,7 +256,8 @@ public:
 
 namespace pm::contact {
 
-inline bool convex_contact(const Pair &pair, const Pose &a, const Pose &b, Vec3 ca, Vec3 cb, Patch &patch) {
+inline bool convex_contact(const Pair &pair, const Pose &a, const Pose &b, Vec3 ca, Vec3 cb,
+                           Patch &patch, convex::Hull &hull) {
     const double scale = std::max({pair.a.half[0], pair.a.half[1], pair.a.half[2],
                                    pair.b.half[0], pair.b.half[1], pair.b.half[2]});
     if (!(scale > 0))
@@ -260,10 +270,9 @@ inline bool convex_contact(const Pair &pair, const Pose &a, const Pose &b, Vec3 
         const Vec3 y = rotate(b.axes, support(pair.b, inverse_rotate(b.axes, direction * -1)));
         return {(x - y) * (1 / scale), (ca + cb + x + y) * .5};
     };
-    convex::Hull hull;
     if (!hull.initialize(a.axes, sample))
         return false;
-    for (int i = 0; i < 64; ++i) {
+    for (int i = 0; i < convex::Hull::refinements; ++i) {
         const auto [midpoint, direction, gap] = hull.nearest(query);
         if (!std::isfinite(gap))
             return false;

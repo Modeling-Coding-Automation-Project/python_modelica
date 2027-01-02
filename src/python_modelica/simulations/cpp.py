@@ -93,7 +93,10 @@ class _Source:
         blocks = (mask,) if adaptive else _lu_blocks(mask)
         types = ", ".join(self.matrix(block) + "::type" for block in blocks)
         layout = types if len(blocks) == 1 else f"pm::BlockDiagonal<{types}>"
-        return f'    m.def("{name}", &pm::make_solver<{layout}, {capacity}>);'
+        binding = f'    m.def("{name}", &pm::make_solver<{layout}, {capacity}>);'
+        if not adaptive and (name.startswith("motion_") or name == "coupled"):
+            binding += f'\n    m.def("fixed_{name}", &pm::make_motion_solver<{layout}>);'
+        return binding
 
     def svd(self, name, shape, blocks, rank, *, jacobian):
         """Specialize only the static matrix layouts, leaving values and rank tests live."""
@@ -152,8 +155,10 @@ class _Source:
             includes += '#include "cpp_constraints.hpp"\n'
             bindings += "    pm::bind_kinematics(m);\n    pm::bind_contact(m);\n"
             bindings += "    pm::mesh::bind(m);\n    pm::bind_dynamics(m);\n"
-            bindings += '    m.def("prepare_beam", &pm::beam::prepare);\n'
-            bindings += '    m.def("prepare_tires", &pm::tire::prepare);\n'
+            bindings += "    pm::beam::bind(m);\n    pm::tire::bind(m);\n"
+            if not adaptive:
+                includes += '#include "cpp_motion.hpp"\n'
+                bindings += "    pm::sampled::bind(m);\n    pm::fixed::bind(m);\n"
             bindings += '    m.def("prepare_constraints", &pm::constraints::prepare);\n'
         options = '' if adaptive else '#define PM_FIXED_STEP\n'
         sources["main.cpp"] = (
@@ -300,6 +305,8 @@ class MatrixProgram:
                 setattr(self.module, name, getattr(native, name)())
             if multibody:
                 system.bind_cpp(self.module)
+                if system.n and not adaptive:
+                    system.bind_fixed(coupling)
 
     def network(self, coefficients, rhs):
         return self.network_factor(coefficients)(rhs)

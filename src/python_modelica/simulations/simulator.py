@@ -307,6 +307,8 @@ class PhysicalSimulator:
         if self._cpp is not None:
             adaptive = isinstance(getattr(self, "_integrate", None), AdaptiveIntegrator)
             self._cpp.compile(self._mechanism, self._coupling, adaptive=adaptive)
+            if not adaptive and self._coupling and not self._coupling.separate and self._mechanism.cpp:
+                self._coupling.bind_integrator(self)
             if adaptive:
                 # The generated class shares settings, never a project's native module.
                 self._integrate = replace(self._integrate, native=self._cpp.module)

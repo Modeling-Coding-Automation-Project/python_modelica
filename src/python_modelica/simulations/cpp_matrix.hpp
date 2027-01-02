@@ -301,4 +301,35 @@ pybind11::cpp_function make_solver() {
     });
 }
 
+// The stage driver only needs this small interface. Keep the existing sparse
+// layout, pivoting and residual correction behind it, even for multiple RHS.
+struct MotionSolver {
+    virtual ~MotionSolver() = default;
+    virtual std::size_t size() const = 0;
+    virtual void factor(const double *matrix) = 0;
+    virtual void solve_columns(const double *in, double *out, std::size_t cols) = 0;
+};
+
+template <class A>
+std::shared_ptr<MotionSolver> make_motion_solver() {
+    struct Solver final : MotionSolver {
+        std::array<double, A::ROWS * A::COLS> previous;
+        Factorized<A> lu;
+        bool valid = false;
+        std::size_t size() const override { return A::ROWS; }
+        void factor(const double *matrix) override {
+            constexpr auto bytes = sizeof(double) * A::ROWS * A::COLS;
+            if (valid && std::memcmp(previous.data(), matrix, bytes) == 0) return;
+            valid = false;
+            std::memcpy(previous.data(), matrix, bytes);
+            lu.factor(matrix);
+            valid = true;
+        }
+        void solve_columns(const double *in, double *out, std::size_t cols) override {
+            lu.solve_columns(in, out, cols);
+        }
+    };
+    return std::make_shared<Solver>();
+}
+
 } // namespace pm

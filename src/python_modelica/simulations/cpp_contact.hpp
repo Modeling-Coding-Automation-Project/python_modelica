@@ -44,7 +44,8 @@ struct Contact {
 struct Pose {
     Vec3 position;
     Rotation axes;
-    Array linear, angular;
+    const double *linear, *angular;
+    py::ssize_t n;
     Vec3 omega{}, acceleration{}, alpha{};
 
     Vec3 bias(Vec3 arm) const {
@@ -52,13 +53,12 @@ struct Pose {
     }
 
     Vec3 column(py::ssize_t i, Vec3 arm) const {
-        const auto n = linear.shape(1);
-        const auto *v = linear.data() + i, *w = angular.data() + i;
+        const auto *v = linear + i, *w = angular + i;
         return Vec3{v[0], v[n], v[2 * n]} - cross(arm, {w[0], w[n], w[2 * n]});
     }
 };
 
-inline Pose pose(const py::tuple &frame, py::ssize_t n) {
+inline Pose pose(const py::tuple &frame, py::ssize_t n, std::vector<Array> &owners) {
     if (frame.size() != 4 && frame.size() != 7)
         throw py::value_error("Expected a contact frame");
     const auto p = frame[0].cast<Array>(), q = frame[1].cast<Array>();
@@ -67,7 +67,10 @@ inline Pose pose(const py::tuple &frame, py::ssize_t n) {
         v.shape(0) != 3 || v.shape(1) != n || w.ndim() != 2 || w.shape(0) != 3 || w.shape(1) != n) {
         throw py::value_error("Unexpected contact frame shape");
     }
-    Pose result{vec(p.data()), rotation(quat(q.data())), v, w};
+    // The forcecast may have produced temporary contiguous arrays.
+    owners.push_back(v);
+    owners.push_back(w);
+    Pose result{vec(p.data()), rotation(quat(q.data())), v.data(), w.data(), n};
     if (frame.size() == 7) {
         auto vector = [&](int index) {
             const auto a = frame[index].cast<Array>();
@@ -176,7 +179,12 @@ inline bool face(const Pair &pair, const Pose &a, const Pose &b, Vec3 center, Ve
     return true;
 }
 
-inline void samples(const Shape &shape, const Pose &a, Vec3 center, Patch &patch) {
+struct Supports {
+    std::vector<Vec3> active;
+    std::vector<double> nearest;
+};
+
+inline void samples(const Shape &shape, const Pose &a, Vec3 center, Patch &patch, Supports &scratch) {
     const auto &h = shape.half;
     const auto local = inverse_rotate(a.axes, patch.normal * -1.);
     patch.count = 0;
@@ -184,7 +192,8 @@ inline void samples(const Shape &shape, const Pose &a, Vec3 center, Patch &patch
         // Match _mesh_patch. A densely triangulated face still has at most
         // four supports, starting with the deepest penetrating vertex.
         const double distance = dot(center - patch.surface, patch.normal);
-        std::vector<Vec3> active;
+        auto &active = scratch.active;
+        active.clear();
         const Vec3 deepest = support(shape, local);
         auto add = [&](Vec3 p) { patch.add(center + rotate(a.axes, p)); };
         if (dot(deepest, local) <= distance) {
@@ -199,7 +208,8 @@ inline void samples(const Shape &shape, const Pose &a, Vec3 center, Patch &patch
                 add(p);
             return;
         }
-        std::vector<double> nearest(active.size(), std::numeric_limits<double>::infinity());
+        auto &nearest = scratch.nearest;
+        nearest.assign(active.size(), std::numeric_limits<double>::infinity());
         Vec3 last = deepest;
         add(last);
         while (patch.count < 4) {
@@ -276,7 +286,14 @@ inline void cylinder_sphere(const Pair &pair, const Rotation &axes, Vec3 center,
 
 namespace pm::contact {
 
-inline bool geometry(const Pair &pair, const Pose &a, const Pose &b, double limit, Patch &patch) {
+struct Geometry {
+    Supports supports;
+    convex::Hull hull;
+    mesh::SurfaceWork mesh;
+};
+
+inline bool geometry(const Pair &pair, const Pose &a, const Pose &b, double limit, Patch &patch,
+                     Geometry &scratch) {
     if (pair.a.surface) {
         // The imported surface uses its file origin. The other body's frame
         // can be offset from its centre and the surface may itself move.
@@ -286,12 +303,13 @@ inline bool geometry(const Pair &pair, const Pose &a, const Pose &b, double limi
         const auto center = inverse_rotate(a.axes, b.position - a.position) + rotate(axes, pair.b.center);
         if (pair.b.kind == Kind::Cylinder) {
             const auto hit = pair.a.surface->cylinder_contact(
-                center, axes[2], pair.b.half[0], pair.b.half[2], limit <= 0.);
+                center, axes[2], pair.b.half[0], pair.b.half[2], limit <= 0., &scratch.mesh.queue);
             patch.count = hit.gap < 0. || limit > 0.;
             patch.points[0] = {a.position + rotate(a.axes, hit.point), hit.gap, rotate(a.axes, hit.normal) * -1.};
             return true;
         }
-        const auto [gap, hits] = pair.a.surface->sphere_contacts(center, axes, pair.b.half[0], limit <= 0.);
+        const double gap = pair.a.surface->sphere_into(center, axes, pair.b.half[0], limit <= 0., scratch.mesh);
+        const auto &hits = scratch.mesh.hits;
         patch.count = 0;
         for (const auto &[p, n, depth] : hits)
             patch.points[patch.count++] = {a.position + rotate(a.axes, p), depth, rotate(a.axes, n) * -1.};
@@ -313,12 +331,12 @@ inline bool geometry(const Pair &pair, const Pose &a, const Pose &b, double limi
     if (second == Kind::Plane) {
         patch.surface = origin;
         patch.normal = b.axes[2];
-        samples(pair.a, a, center, patch);
+        samples(pair.a, a, center, patch, scratch.supports);
         return true;
     }
     if (second == Kind::Box) {
         if (face(pair, a, b, center, origin, patch)) {
-            samples(pair.a, a, center, patch);
+            samples(pair.a, a, center, patch, scratch.supports);
             return true;
         }
         if (first == Kind::Box && partial_box_face(pair, a, b, center, origin, limit <= 0., patch))
@@ -382,12 +400,12 @@ inline bool geometry(const Pair &pair, const Pose &a, const Pose &b, double limi
             }
         }
     }
-    return convex_contact(pair, a, b, center, origin, patch);
+    return convex_contact(pair, a, b, center, origin, patch, scratch.hull);
 }
 
 struct Result {
     std::size_t block;
-    const py::object &on_pair;
+    const py::object *on_pair;
     friction::Sticking *sticking;
     double gap = std::numeric_limits<double>::infinity();
     double load = 0.;
@@ -395,7 +413,7 @@ struct Result {
 };
 
 inline void apply(const Contact &contact, std::size_t index, const Patch &patch, const Pose &a, const Pose &b,
-                  const Array &u, double *rhs, std::vector<Vec3> &ja, std::vector<Vec3> &jb, Result &result) {
+                  const double *u, double *rhs, std::vector<Vec3> &ja, std::vector<Vec3> &jb, Result &result) {
     const auto &pair = contact.pairs[index];
     for (int i = 0; i < patch.count; ++i) {
         const auto &[common, gap, normal] = patch.points[i];
@@ -404,10 +422,10 @@ inline void apply(const Contact &contact, std::size_t index, const Patch &patch,
             continue;
         const auto ra = common - a.position, rb = common - b.position;
         Vec3 relative{};
-        for (py::ssize_t k = 0; k < u.size(); ++k) {
+        for (py::ssize_t k = 0; k < a.n; ++k) {
             ja[k] = a.column(k, ra);
             jb[k] = b.column(k, rb);
-            relative = relative + (ja[k] - jb[k]) * u.data()[k];
+            relative = relative + (ja[k] - jb[k]) * u[k];
         }
         const double speed = dot(relative, normal);
         const double fn = -contact.k * gap + contact.c * std::max(-speed, 0.);
@@ -429,20 +447,21 @@ inline void apply(const Contact &contact, std::size_t index, const Patch &patch,
         }
         const auto force = normal * fn + tangent;
         if (!std::isfinite(force[0]) || !std::isfinite(force[1]) || !std::isfinite(force[2])) {
+            py::gil_scoped_acquire acquire;
             PyErr_SetString(PyExc_FloatingPointError, "Non-finite contact force");
             throw py::error_already_set();
         }
         if (rhs) {
             // Project each force at its common point before adding the next
             // corner. Opposing friction forces can still produce a moment.
-            for (py::ssize_t k = 0; k < u.size(); ++k)
+            for (py::ssize_t k = 0; k < a.n; ++k)
                 rhs[k] += dot(ja[k], force) - dot(jb[k], force);
         }
         result.load += fn;
         result.friction = result.friction + tangent * pair.sign;
         result.resultant = result.resultant + force * pair.sign;
-        if (!result.on_pair.is_none())
-            result.on_pair(result.block, index, common, force * pair.sign);
+        if (result.on_pair)
+            (*result.on_pair)(result.block, index, common, force * pair.sign);
     }
 }
 
@@ -461,10 +480,13 @@ inline py::list evaluate(const std::vector<Contact> &contacts, const py::list &f
             throw py::value_error("Unexpected contact RHS shape");
         target = array.mutable_data();
     }
+    Geometry scratch;
+    std::vector<Array> owners;
+    owners.reserve(2*frames.size());
     std::vector<Pose> poses;
     poses.reserve(frames.size());
     for (auto item : frames)
-        poses.push_back(pose(item.cast<py::tuple>(), u.size()));
+        poses.push_back(pose(item.cast<py::tuple>(), u.size(), owners));
     std::vector<Vec3> ja(u.size()), jb(u.size());
     std::vector<Patch> patches;
     py::list values;
@@ -476,7 +498,7 @@ inline py::list evaluate(const std::vector<Contact> &contacts, const py::list &f
         std::size_t j = 0;
         double limit = observe ? std::numeric_limits<double>::infinity() : 0.;
         for (const auto &pair : c.pairs) {
-            if (!geometry(pair, poses.at(pair.a.node), poses.at(pair.b.node), limit, patches[j]))
+            if (!geometry(pair, poses.at(pair.a.node), poses.at(pair.b.node), limit, patches[j], scratch))
                 break;
             if (patches[j].count == 1)
                 limit = std::min(limit, std::max(patches[j].points[0].gap, 0.));
@@ -488,10 +510,10 @@ inline py::list evaluate(const std::vector<Contact> &contacts, const py::list &f
                 values.append(row);
             continue;
         }
-        Result result{i, on_pair, sticking};
+        Result result{i, on_pair.is_none() ? nullptr : &on_pair, sticking};
         for (std::size_t k = 0; k < j; ++k) {
             const auto &pair = c.pairs[k];
-            apply(c, k, patches[k], poses[pair.a.node], poses[pair.b.node], u, target, ja, jb, result);
+            apply(c, k, patches[k], poses[pair.a.node], poses[pair.b.node], u.data(), target, ja, jb, result);
         }
         if (observe) {
             const auto &f = result.resultant;
@@ -525,7 +547,17 @@ inline Shape shape(const ShapeInput &input) {
     return {index, kind, half, center, surface, points};
 }
 
-inline py::object prepare(const std::vector<ContactInput> &inputs) {
+struct Batch {
+    std::vector<Contact> contacts;
+
+    py::list operator()(const py::list &frames, const Array &u, const py::object &rhs, bool observe,
+                        const py::function &fallback, const py::object &on_pair,
+                        friction::Sticking *sticking) const {
+        return evaluate(contacts, frames, u, rhs, observe, fallback, on_pair, sticking);
+    }
+};
+
+inline std::shared_ptr<Batch> prepare(const std::vector<ContactInput> &inputs) {
     std::vector<Contact> contacts;
     for (const auto &[params, pairs] : inputs) {
         auto [k, c, mu, regularization, stick_speed, stribeck, viscous, mu_static] = params;
@@ -547,20 +579,95 @@ inline py::object prepare(const std::vector<ContactInput> &inputs) {
     }
     // Avoid a round trip when every pair requires the general solver.
     if (std::none_of(contacts.begin(), contacts.end(), [](const Contact &c) { return !c.pairs.empty(); }))
-        return py::none();
-    return py::cpp_function([contacts = std::move(contacts)](const py::list &frames, const Array &u,
-                                                             const py::object &rhs, bool observe,
-                                                             const py::function &fallback, const py::object &on_pair,
-                                                             friction::Sticking *sticking) {
-        return evaluate(contacts, frames, u, rhs, observe, fallback, on_pair, sticking);
-    });
+        return nullptr;
+    return std::make_shared<Batch>(Batch{std::move(contacts)});
 }
+
+// The batch is read-only and may also serve Python observations. Only the
+// interval integrator owns this scratch space. No Python objects are touched
+// on the native path unless an exception must be raised.
+class Workspace : private FrameLayout {
+    std::vector<std::size_t> rows;
+    std::vector<Pose> poses;
+    std::vector<Vec3> ja, jb;
+    Geometry scratch;
+    std::unique_ptr<friction::Sticking> sticking;
+
+public:
+    void prepare(const Batch &batch, const std::vector<std::size_t> &frame_rows, std::size_t n,
+                 std::size_t equations = 0) {
+        rows = frame_rows;
+        poses.resize(rows.size());
+        ja.resize(n);
+        jb.resize(n);
+        std::size_t maximum = 0, vertices = 0;
+        for (const auto &block : batch.contacts) {
+            for (const auto &pair : block.pairs) {
+                if (pair.a.node >= rows.size() || pair.b.node >= rows.size())
+                    throw std::invalid_argument("Invalid contact frame index");
+                vertices = std::max(vertices, pair.a.points.size());
+                if (pair.a.surface && pair.b.kind == Kind::Sphere) {
+                    scratch.mesh.hits.reserve(64);
+                    scratch.mesh.scores.reserve(64);
+                }
+                if (block.stick_speed > 0.)
+                    maximum += Patch{}.points.size();
+            }
+        }
+        scratch.supports.active.reserve(vertices);
+        scratch.supports.nearest.reserve(vertices);
+        scratch.hull.prepare();
+        sticking.reset();
+        if (maximum) {
+            sticking = std::make_unique<friction::Sticking>(n, 1., false);
+            sticking->prepare(equations ? equations : n, maximum);
+        }
+    }
+
+    bool apply(const Batch &batch, const double *frames, const double *u, double *rhs, double h) {
+        const auto n = static_cast<py::ssize_t>(ja.size());
+        if (sticking)
+            sticking->reset(h);
+        for (std::size_t i = 0; i < rows.size(); ++i) {
+            const auto row = frames + rows[i] * (Jacobians + 6*n);
+            poses[i] = {vec(row), rotation(quat(row + Q)), row + Jacobians, row + Jacobians + 3*n,
+                        n, vec(row + Omega), vec(row + Bias), vec(row + Alpha)};
+        }
+        // A failed stage is discarded in full, so one fixed patch suffices
+        // even for beams with many node pairs. No force has been committed.
+        Patch patch;
+        for (std::size_t i = 0; i < batch.contacts.size(); ++i) {
+            const auto &c = batch.contacts[i];
+            if (c.pairs.empty())
+                return false;
+            Result result{i, nullptr, sticking.get()};
+            for (std::size_t j = 0; j < c.pairs.size(); ++j) {
+                const auto &pair = c.pairs[j];
+                const auto &a = poses[pair.a.node], &b = poses[pair.b.node];
+                if (!geometry(pair, a, b, 0., patch, scratch))
+                    return false;
+                contact::apply(c, j, patch, a, b, u, rhs, ja, jb, result);
+            }
+        }
+        return true;
+    }
+
+    bool active() const { return sticking && sticking->active(); }
+    std::size_t capacity() const { return sticking ? sticking->capacity() : 0; }
+    std::size_t growths() const { return sticking ? sticking->growths() : 0; }
+
+    void solve(MotionSolver &solver, const double *matrix, const double *rhs, double *solution) {
+        sticking->solve(solver, matrix, rhs, solution);
+    }
+};
 
 } // namespace pm::contact
 
 namespace pm {
 inline void bind_contact(pybind11::module_ &m) {
     friction::bind(m);
+    pybind11::class_<contact::Batch, std::shared_ptr<contact::Batch>>(m, "ContactBatch", pybind11::module_local())
+        .def("__call__", &contact::Batch::operator());
     m.def("prepare_contacts", &contact::prepare);
 }
 } // namespace pm

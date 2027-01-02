@@ -60,6 +60,12 @@ inline Hit ellipsoid(const Tri &triangle, V center, const Rotation &axes, V half
 }
 
 using Hits = std::vector<std::tuple<V, V, double>>;
+struct SurfaceWork {
+    Bvh::Overflow queue;
+    Hits hits;
+    std::vector<double> scores;
+};
+
 using TriangleArray = py::array_t<double, py::array::c_style | py::array::forcecast>;
 
 class Surface {
@@ -96,7 +102,8 @@ public:
 
     // A disk meeting a solid edge may cut the two adjoining faces at
     // once. Use their deepest common support, without summing seam forces.
-    Hit cylinder_contact(V center, V axis, double radius, double half, bool forces_only) const {
+    Hit cylinder_contact(V center, V axis, double radius, double half, bool forces_only,
+                         Bvh::Overflow *queue = nullptr) const {
         V extent;
         for (int i = 0; i < 3; ++i)
             extent[i] = half * std::abs(axis[i]) + radius * std::sqrt(std::max(0., 1. - axis[i]*axis[i]));
@@ -107,18 +114,48 @@ public:
             if (hit.gap < best.gap)
                 best = hit;
             return best.gap * std::sqrt(2.);
-        }, best.gap);
+        }, best.gap, queue);
         return best;
+    }
+
+private:
+    double ellipsoid_contacts(V center, const Rotation &axes, V half, double limit, Hits &hits,
+                              Bvh::Overflow *queue = nullptr) const {
+        V extent{};
+        for (int i = 0; i < 3; ++i) {
+            for (int j = 0; j < 3; ++j) {
+                const double d = axes[j][i] * half[j];
+                extent[i] += d * d;
+            }
+            extent[i] = std::sqrt(extent[i]);
+        }
+        return tree.query(center - extent, center + extent, [&](int i) {
+            const auto hit = ellipsoid(triangles[i], center, axes, half, road);
+            if (hit.gap < 0.)
+                hits.emplace_back(hit.point, hit.normal, hit.gap);
+            return hit.gap;
+        }, limit, queue);
+    }
+
+public:
+    std::pair<double, Hits> sphere_contacts(V center, const Rotation &axes, double radius,
+                                            bool forces_only) const {
+        SurfaceWork work;
+        const double gap = sphere_into(center, axes, radius, forces_only, work);
+        return {gap, std::move(work.hits)};
     }
 
     // Match mesh_contact._patch for equal radii. After the deepest support,
     // only points above its tangent plane on a distinct face may contribute.
-    std::pair<double, Hits> sphere_contacts(V center, const Rotation &axes, double radius,
-                                             bool forces_only) const {
-        auto result = query(center, axes, {radius, radius, radius}, {}, {}, nullptr, forces_only);
-        auto &hits = result.second;
+    double sphere_into(V center, const Rotation &axes, double radius, bool forces_only,
+                       SurfaceWork &work) const {
+        auto &hits = work.hits;
+        hits.clear();
+        const double limit = forces_only ? 0. : std::numeric_limits<double>::infinity();
+        const double minimum = ellipsoid_contacts(center, axes, {radius, radius, radius},
+                                                  limit, hits, &work.queue);
         if (hits.size() < 2)
-            return result;
+            return minimum;
         V mean{};
         for (const auto &hit : hits)
             mean = mean + std::get<0>(hit);
@@ -126,14 +163,15 @@ public:
 
         // Score the deepest ties by distance from the mean, then by minimum
         // distance to any retained support. Rejected seams remain ineligible.
-        std::vector<double> scores;
-        scores.reserve(hits.size());
+        auto &scores = work.scores;
+        scores.clear();
+        scores.reserve(hits.capacity());
         for (const auto &hit : hits) {
             const V d = std::get<0>(hit) - mean;
             scores.push_back(dot(d, d));
         }
-        Hits patch;
-        patch.reserve(4);
+        std::array<Hits::value_type, 4> patch;
+        std::size_t count = 0;
         while (true) {
             double deepest = std::numeric_limits<double>::infinity();
             for (std::size_t j = 0; j < hits.size(); ++j)
@@ -146,9 +184,9 @@ public:
                     best = j;
             if (best == hits.size())
                 break;
-            patch.push_back(hits[best]);
+            patch[count++] = hits[best];
             const auto &[point, normal, gap] = hits[best];
-            if (patch.size() == 4)
+            if (count == patch.size())
                 break;
             for (std::size_t j = 0; j < hits.size(); ++j) {
                 const auto &[p, n, depth] = hits[j];
@@ -159,11 +197,11 @@ public:
                 if (dist <= 1e-20 || dot(edge, normal) <= 1e-10 || dot(n, normal) >= .999999)
                     scores[j] = -1.;
                 else if (scores[j] >= 0.)
-                    scores[j] = patch.size() == 1 ? dist : std::min(scores[j], dist);
+                    scores[j] = count == 1 ? dist : std::min(scores[j], dist);
             }
         }
-        hits = std::move(patch);
-        return result;
+        hits.assign(patch.begin(), patch.begin() + count);
+        return minimum;
     }
 
     // All three paths traverse the hierarchy and run the narrow phase here.
@@ -219,17 +257,7 @@ public:
                 v = center + rotate(axes, v);
             limit = solid(vertices, faces);
         } else {
-            V extent{};
-            for (int i = 0; i < 3; ++i) {
-                for (int j = 0; j < 3; ++j) {
-                    const double d = axes[j][i] * half[j];
-                    extent[i] += d * d;
-                }
-                extent[i] = std::sqrt(extent[i]);
-            }
-            limit = tree.query(center - extent, center + extent, [&](int i) {
-                return record(ellipsoid(triangles[i], center, axes, half, road));
-            }, limit);
+            limit = ellipsoid_contacts(center, axes, half, limit, hits);
         }
         return {limit, std::move(hits)};
     }

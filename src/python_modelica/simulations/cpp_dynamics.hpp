@@ -64,8 +64,14 @@ inline Vec3 rotation_vector(const double *q) {
     return v * (2. * std::atan2(length, std::abs(q[0])) / length);
 }
 
-// Per-simulator constants only. All scratch arrays belong to the evaluation
-// that created them, also when several stages use the same extension.
+struct Scratch {
+    std::vector<Six> jac;
+    std::vector<Index> active;
+    explicit Scratch(Index n) : jac(n) { active.reserve(n); }
+};
+
+// The fixed stepper owns its scratch. Independent Python calls use private
+// scratch so their results can outlive a step or be computed concurrently.
 struct Assembly : FrameLayout {
     Index n, split, frames;
     std::vector<Body> bodies;
@@ -81,12 +87,12 @@ struct Assembly : FrameLayout {
         return {j[i], j[n+i], j[2*n+i]};
     }
 
-    void contribute(const double *data, Vec3 gravity, double *mass, double *rhs) const {
+    void contribute(const double *data, Vec3 gravity, double *mass, double *rhs,
+                    Index stride, Scratch &scratch) const {
         // Keep only the columns that contribute to this frame at this stage.
         // No sampled sparsity decision is reused at a different pose.
-        std::vector<Six> jac(n);
-        std::vector<Index> active;
-        active.reserve(n);
+        auto &jac = scratch.jac;
+        auto &active = scratch.active;
         Index previous = -1;
         Vec3 omega{}, g{};
         Six bias{};
@@ -118,7 +124,7 @@ struct Assembly : FrameLayout {
                 for (int k = 0; k < 6; ++k)
                     left[k] = inner(jac[i], body.inertia[k]);
                 for (auto j : active)
-                    mass[i*n+j] += inner(left, jac[j]);
+                    mass[i*stride+j] += inner(left, jac[j]);
                 rhs[i] += inner(jac[i], load);
             }
         }
@@ -173,7 +179,8 @@ struct Assembly : FrameLayout {
             py::gil_scoped_release release;
             std::fill_n(m, n*n, 0.);
             std::fill_n(f, n, 0.);
-            contribute(data, g, m, f);
+            Scratch scratch(n);
+            contribute(data, g, m, f, n, scratch);
             apply(data, values, loads, f);
         }
         const auto finite = [](double x) { return std::isfinite(x); };
@@ -187,7 +194,7 @@ struct Assembly : FrameLayout {
 
 using BodyInput = std::tuple<Index, Array, Vec3, Six>;
 
-inline py::cpp_function prepare(Index n, Index split, Index frames, const std::vector<BodyInput> &bodies,
+inline Assembly prepare(Index n, Index split, Index frames, const std::vector<BodyInput> &bodies,
                                 std::vector<Spring> springs, std::vector<Propeller> propellers) {
     if (n <= 0 || split < n || frames <= 0 || n > std::numeric_limits<Index>::max() / n / sizeof(double)
         || split > std::numeric_limits<Index>::max() - n)
@@ -214,13 +221,16 @@ inline py::cpp_function prepare(Index n, Index split, Index frames, const std::v
         if (std::get<2>(propeller) < 0 || std::get<2>(propeller) >= n)
             throw py::value_error("Invalid propeller speed");
     }
-    return py::cpp_function(std::move(plan));
+    return plan;
 }
 
 } // namespace pm::dynamics
 
 namespace pm {
 inline void bind_dynamics(pybind11::module_ &m) {
+    using Plan = dynamics::Assembly;
+    pybind11::class_<Plan, std::shared_ptr<Plan>>(m, "Assembly", pybind11::module_local())
+        .def("__call__", &Plan::operator());
     m.def("prepare_assembly", &dynamics::prepare);
 }
 } // namespace pm

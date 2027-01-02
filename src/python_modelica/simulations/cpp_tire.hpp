@@ -7,6 +7,7 @@
 #include <pybind11/stl.h>
 #include <algorithm>
 #include <limits>
+#include <memory>
 #include <tuple>
 #include <vector>
 
@@ -25,10 +26,20 @@ struct Wheel {
 };
 
 // Read directly from the same frame rows as the rigid-body assembly.
-struct Batch : FrameLayout {
+struct Plan : FrameLayout {
     Index frames, split;
     std::vector<Road> meshes;
     std::vector<Wheel> wheels;
+    Index speed_count = -1;
+
+    void check(Index n, Index offset, Index frame_count) {
+        if (frames != frame_count || split != offset || n <= 0 || split < n ||
+            n > (std::numeric_limits<Index>::max() - Jacobians)/6 ||
+            (speed_count >= 0 && n != speed_count))
+            throw py::value_error("Invalid tire stepper dimensions");
+        if (speed_count < 0)
+            speed_count = n;
+    }
 
     static Vec3 velocity(const double *frame, const double *u, Index n) {
         Vec3 result{};
@@ -39,14 +50,15 @@ struct Batch : FrameLayout {
         return result;
     }
 
-    static void apply(const double *frame, Index n, Vec3 force, Vec3 torque, double sign, double *rhs) {
+    static void project(const double *frame, Index n, Vec3 force, Vec3 torque, double sign, double *rhs) {
         const auto v = frame + Jacobians, w = v + 3*n;
         for (Index j = 0; j < n; ++j)
             rhs[j] += sign * (dot({v[j], v[n+j], v[2*n+j]}, force) +
                               dot({w[j], w[n+j], w[2*n+j]}, torque));
     }
 
-    Load evaluate(const Wheel &wheel, const double *data, const double *y, Index n) const {
+    Load evaluate(const Wheel &wheel, const double *data, const double *y, Index n,
+                  mesh::Bvh::Overflow *queue) const {
         const auto width = Jacobians + 6*n;
         const auto hub = data + wheel.hub*width, u = y + split;
         const auto axle = rotation(quat(hub + Q))[1];
@@ -64,7 +76,7 @@ struct Batch : FrameLayout {
         std::optional<double> edge;
         if (wheel.mesh >= 0) {
             const auto [height, tangent, outside] = meshes[wheel.mesh].contact(
-                position, inverse_rotate(axes, axle), wheel.parameters.radius);
+                position, inverse_rotate(axes, axle), wheel.parameters.radius, queue);
             position[2] = height;
             edge = outside;
             axes = {rotate(axes, tangent[0]), rotate(axes, tangent[1]), rotate(axes, tangent[2])};
@@ -74,6 +86,36 @@ struct Batch : FrameLayout {
         result.force = rotate(axes, result.force);
         result.torque = rotate(axes, result.torque);
         return result;
+    }
+
+    void compute(const double *data, const double *y, Index n, double *dy, double *rhs, double *row,
+                 mesh::Bvh::Overflow *queue) const {
+        for (const auto &wheel : wheels) {
+            const auto f = evaluate(wheel, data, y, n, queue);
+            if (dy) {
+                if (wheel.slip >= 0) dy[wheel.slip] = f.slip_rate;
+                if (wheel.angle >= 0) dy[wheel.angle] = f.angle_rate;
+            }
+            if (rhs) {
+                const auto hub = data + wheel.hub*(Jacobians + 6*n);
+                project(hub, n, f.force, f.torque, 1., rhs);
+                if (wheel.ground >= 0) {
+                    const auto ground = data + wheel.ground*(Jacobians + 6*n);
+                    const auto moment = f.torque + cross(vec(hub) - vec(ground), f.force);
+                    project(ground, n, f.force, moment, -1., rhs);
+                }
+            }
+            if (row) {
+                row = std::copy(f.force.begin(), f.force.end(), row);
+                row = std::copy(f.torque.begin(), f.torque.end(), row);
+                row = std::copy(f.signals.begin(), f.signals.end(), row);
+            }
+        }
+    }
+
+    void apply(const double *data, const double *y, double *dy, double *rhs,
+               mesh::Bvh::Overflow *queue = nullptr) const {
+        compute(data, y, speed_count, dy, rhs, nullptr, queue);
     }
 
     static double *output(const py::object &value, Index size) {
@@ -104,27 +146,7 @@ struct Batch : FrameLayout {
         }
         {
             py::gil_scoped_release release;
-            for (const auto &wheel : wheels) {
-                const auto f = evaluate(wheel, data, y, n);
-                if (dy) {
-                    if (wheel.slip >= 0) dy[wheel.slip] = f.slip_rate;
-                    if (wheel.angle >= 0) dy[wheel.angle] = f.angle_rate;
-                }
-                if (rhs) {
-                    const auto hub = data + wheel.hub*(Jacobians + 6*n);
-                    apply(hub, n, f.force, f.torque, 1., rhs);
-                    if (wheel.ground >= 0) {
-                        const auto ground = data + wheel.ground*(Jacobians + 6*n);
-                        const auto moment = f.torque + cross(vec(hub) - vec(ground), f.force);
-                        apply(ground, n, f.force, moment, -1., rhs);
-                    }
-                }
-                if (row) {
-                    row = std::copy(f.force.begin(), f.force.end(), row);
-                    row = std::copy(f.torque.begin(), f.torque.end(), row);
-                    row = std::copy(f.signals.begin(), f.signals.end(), row);
-                }
-            }
+            compute(data, y, n, dy, rhs, row, nullptr);
         }
         return result;
     }
@@ -134,9 +156,9 @@ using WheelInput = std::tuple<std::string, py::dict, std::array<Index, 3>, std::
                               double, std::vector<Vec3>, std::array<double, 2>, Index>;
 using MeshInput = std::pair<Array, Road::Faces>;
 
-inline py::cpp_function prepare(Index frames, Index split, const std::vector<WheelInput> &inputs,
-                                const std::vector<MeshInput> &meshes) {
-    Batch batch{{}, frames, split, {}, {}};
+inline Plan prepare(Index frames, Index split, const std::vector<WheelInput> &inputs,
+                    const std::vector<MeshInput> &meshes) {
+    Plan batch{{}, frames, split, {}, {}};
     batch.meshes.reserve(meshes.size());
     for (const auto &[vertices, faces] : meshes)
         batch.meshes.emplace_back(vertices, faces);
@@ -152,7 +174,13 @@ inline py::cpp_function prepare(Index frames, Index split, const std::vector<Whe
             throw py::value_error("Invalid tire relaxation state");
         batch.wheels.push_back({p, {height, edges, radii}, hub, road, ground, mesh, slip, angle});
     }
-    return py::cpp_function(std::move(batch));
+    return batch;
+}
+
+inline void bind(py::module_ &m) {
+    py::class_<Plan, std::shared_ptr<Plan>>(m, "TireBatch", py::module_local())
+        .def("__call__", &Plan::operator());
+    m.def("prepare_tires", &prepare);
 }
 
 } // namespace pm::tire

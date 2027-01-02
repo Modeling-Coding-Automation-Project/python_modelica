@@ -49,7 +49,7 @@ class Road {
         return {v[0]/length, v[1]/length, v[2]/length};
     }
 
-    Vertex nearest(double x, double y) const {
+    Vertex nearest(double x, double y, mesh::Bvh::Overflow *queue) const {
         const Vec3 point{x, y, 0.};
         double best = std::numeric_limits<double>::infinity();
         Vertex result{};
@@ -66,15 +66,15 @@ class Road {
                 result = {hit, p.normal + (q.normal - p.normal)*t};
             }
             return best;
-        });
+        }, best, queue);
         result.normal = unit(result.normal);
         return result;
     }
 
-    Vertex sample(double x, double y, double z) const {
+    Vertex sample(double x, double y, double z, mesh::Bvh::Overflow *queue) const {
         const auto found = cells.find({cell(x), cell(y)});
         if (found == cells.end())
-            return nearest(x, y);
+            return nearest(x, y, queue);
         Vertex result{};
         bool have = false;
         for (const int i : found->second) {
@@ -91,7 +91,7 @@ class Road {
                 result = {{x, y, h}, unit(a.normal*w + b.normal*u + c.normal*v)};
             }
         }
-        return have ? result : nearest(x, y);
+        return have ? result : nearest(x, y, queue);
     }
 
 public:
@@ -160,9 +160,10 @@ public:
         boundary = mesh::Bvh(segments);
     }
 
-    std::tuple<double, Rotation, double> contact(Vec3 position, Vec3 axle, double radius) const {
+    std::tuple<double, Rotation, double> contact(Vec3 position, Vec3 axle, double radius,
+                                                 mesh::Bvh::Overflow *queue) const {
         const auto [x, y, z] = position;
-        auto patch = sample(x, y, z);
+        auto patch = sample(x, y, z, queue);
         double distance = dot(position - patch.p, patch.normal);
         double qx = x, qy = y;
         // Project the road normal into the wheel plane, then sample at the
@@ -173,7 +174,7 @@ public:
             const double length = std::min(radius/std::sqrt(horizontal), std::max(distance, 0.)/horizontal);
             qx -= length*(patch.normal[0] - tilt*axle[0]);
             qy -= length*(patch.normal[1] - tilt*axle[1]);
-            patch = sample(qx, qy, z);
+            patch = sample(qx, qy, z, queue);
             distance = dot(position - patch.p, patch.normal);
         }
         const double edge = std::hypot(patch.p[0]-qx, patch.p[1]-qy);

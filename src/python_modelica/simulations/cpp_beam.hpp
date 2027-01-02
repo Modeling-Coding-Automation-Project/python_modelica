@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -27,13 +28,25 @@ struct Wrenches {
 
 // Material and topology belong to one beam. Trial poses and forces always
 // belong to the current call, including when several beams share a frame.
-struct Beam : FrameLayout {
+struct Plan : FrameLayout {
     Index frames;
     std::vector<Index> rows;
     double h;
     Vec3 linear, angular, natural;
     double damping;
     bool tension_only;
+    Index speed_count = -1;
+
+    // The standalone Python kernel infers n from each input. A stepper
+    // binds the layout once and then supplies pointers to its own buffers.
+    void check(Index n, Index split, Index frame_count) {
+        if (frames != frame_count || n <= 0 || split < n ||
+            n > (std::numeric_limits<Index>::max() - Jacobians)/6 ||
+            (speed_count >= 0 && n != speed_count))
+            throw py::value_error("Invalid beam stepper dimensions");
+        if (speed_count < 0)
+            speed_count = n;
+    }
 
     Section section(const double *row, const double *u, Index n) const {
         auto q = quat(row + Q);
@@ -119,6 +132,54 @@ struct Beam : FrameLayout {
         return {rotate(frame, force), half + transfer, half - transfer};
     }
 
+    // Adjacent sections share their end wrench. A stage only projects it
+    // into the RHS. Accepted samples can also record each section's outputs.
+    double compute(const double *data, const double *u, Index n, double *rhs,
+                   double *f = nullptr, double *t = nullptr, double *p = nullptr) const {
+        const Index width = Jacobians + 6*n, count = rows.size();
+        double energy = 0.;
+        const auto finite = [](double x) { return std::isfinite(x); };
+        const auto fail = [] {
+            py::gil_scoped_acquire gil;
+            PyErr_SetString(PyExc_FloatingPointError, "Non-finite beam energy or load");
+            throw py::error_already_set();
+        };
+        const auto store = [&](Index i, Vec3 position, Vec3 force, Vec3 torque) {
+            if (!std::all_of(force.begin(), force.end(), finite) || !std::all_of(torque.begin(), torque.end(), finite))
+                fail();
+            if (p) {
+                std::copy_n(position.data(), 3, p + 3*i);
+                std::copy_n(force.data(), 3, f + 3*i);
+                std::copy_n(torque.data(), 3, t + 3*i);
+            }
+            if (rhs) {
+                const auto v = data + rows[i]*width + Jacobians, w = v + 3*n;
+                for (Index j = 0; j < n; ++j)
+                    rhs[j] += dot({v[j], v[n+j], v[2*n+j]}, force)
+                            + dot({w[j], w[n+j], w[2*n+j]}, torque);
+            }
+        };
+        auto a = section(data + rows.front()*width, u, n);
+        Vec3 force{}, torque{};
+        for (Index i = 0; i+1 < count; ++i) {
+            const auto b = section(data + rows[i+1]*width, u, n);
+            const auto pair = element(a, b, energy);
+            store(i, a.position, force + pair.force, torque + pair.torque_a);
+            force = pair.force * -1.;
+            torque = pair.torque_b;
+            a = b;
+        }
+        store(count-1, a.position, force, torque);
+        energy *= .5*h;
+        if (!finite(energy) || (rhs && !std::all_of(rhs, rhs+n, finite)))
+            fail();
+        return energy;
+    }
+
+    void apply(const double *data, const double *u, double *rhs) const {
+        compute(data, u, speed_count, rhs);
+    }
+
     py::tuple operator()(const Array &poses, const Array &speeds, const py::object &loads) const {
         const Index n = speeds.size(), count = rows.size();
         if (speeds.ndim() != 1 || n > (std::numeric_limits<Index>::max() - Jacobians)/6
@@ -136,52 +197,29 @@ struct Beam : FrameLayout {
         Array forces({count, Index(3)}), torques({count, Index(3)}), positions({count, Index(3)});
         auto f = forces.mutable_data(), t = torques.mutable_data(), p = positions.mutable_data();
         const auto data = poses.data(), u = speeds.data();
-        const Index width = poses.shape(1);
-        double energy = 0.;
+        double energy;
         {
             py::gil_scoped_release release;
-            const auto store = [&](Index i, Vec3 position, Vec3 force, Vec3 torque) {
-                std::copy_n(position.data(), 3, p + 3*i);
-                std::copy_n(force.data(), 3, f + 3*i);
-                std::copy_n(torque.data(), 3, t + 3*i);
-                if (rhs) {
-                    const auto v = data + rows[i]*width + Jacobians, w = v + 3*n;
-                    for (Index j = 0; j < n; ++j)
-                        rhs[j] += dot({v[j], v[n+j], v[2*n+j]}, force)
-                                + dot({w[j], w[n+j], w[2*n+j]}, torque);
-                }
-            };
-            auto a = section(data + rows.front()*width, u, n);
-            Vec3 force{}, torque{};
-            for (Index i = 0; i+1 < count; ++i) {
-                const auto b = section(data + rows[i+1]*width, u, n);
-                const auto pair = element(a, b, energy);
-                store(i, a.position, force + pair.force, torque + pair.torque_a);
-                force = pair.force * -1.;
-                torque = pair.torque_b;
-                a = b;
-            }
-            store(count-1, a.position, force, torque);
-        }
-        energy *= .5*h;
-        const auto finite = [](double x) { return std::isfinite(x); };
-        if (!finite(energy) || !std::all_of(f, f + 3*count, finite) || !std::all_of(t, t + 3*count, finite)
-            || (rhs && !std::all_of(rhs, rhs+n, finite))) {
-            PyErr_SetString(PyExc_FloatingPointError, "Non-finite beam energy or load");
-            throw py::error_already_set();
+            energy = compute(data, u, n, rhs, f, t, p);
         }
         return py::make_tuple(forces, torques, energy, positions);
     }
 };
 
-inline py::cpp_function prepare(Index frames, std::vector<Index> rows, double h, Vec3 linear, Vec3 angular,
-                                Vec3 natural, double damping, bool tension_only) {
+inline Plan prepare(Index frames, std::vector<Index> rows, double h, Vec3 linear, Vec3 angular,
+                    Vec3 natural, double damping, bool tension_only) {
     if (rows.size() < 2 || !(h > 0.) || !std::isfinite(h))
         throw py::value_error("Invalid beam dimensions");
     for (const auto row : rows)
         if (row < 0 || row >= frames)
             throw py::value_error("Invalid beam frame index");
-    return py::cpp_function(Beam{{}, frames, std::move(rows), h, linear, angular, natural, damping, tension_only});
+    return {{}, frames, std::move(rows), h, linear, angular, natural, damping, tension_only};
+}
+
+inline void bind(py::module_ &m) {
+    py::class_<Plan, std::shared_ptr<Plan>>(m, "Beam", py::module_local())
+        .def("__call__", &Plan::operator());
+    m.def("prepare_beam", &prepare);
 }
 
 } // namespace pm::beam

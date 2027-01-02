@@ -99,6 +99,8 @@ def joint_tree(frames, roots, order, bases, identity, *, cpp=None, split=0):
                           identity, links, offsets, rotations, axes)
         return {node: Motion(*pose) for node, pose in zip(nodes, poses, strict=True)}
 
+    if tree is not None:
+        motions.native = tree, origins, initial
     return motions
 
 

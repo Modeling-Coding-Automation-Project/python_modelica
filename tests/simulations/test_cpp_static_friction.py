@@ -14,13 +14,41 @@ from tests.simulations.test_static_friction import box_on_floor
 
 
 @pytest.fixture(scope="module")
-def native(tmp_path_factory):
+def build_dir(tmp_path_factory):
     pytest.importorskip("pybind11")
     if not shutil.which("cmake"):
         pytest.skip("CMake is required to compile the C++ kernels")
-    program = MatrixProgram(tmp_path_factory.mktemp("sticking"), [], {}, {})
+    return tmp_path_factory.mktemp("sticking")
+
+
+@pytest.fixture(scope="module")
+def native(build_dir):
+    program = MatrixProgram(build_dir, [], {}, {})
     program.compile(box_on_floor(), None)
     return program.module
+
+
+def test_fixed_step_grows_only_when_sticking_points_exceed_capacity(build_dir):
+    model = box_on_floor(load=(1.2, -1.6))
+    # Split the same floor stiffness among 17 overlapping pairs. All four
+    # corners per pair must survive collection for the box to stay at rest.
+    block, = model.contacts
+    block.pairs *= 17
+    block.parameters["k"] /= 17
+    MatrixProgram(build_dir, [], {}, {}).compile(model, None)
+    plan = model._fixed_step
+    initial = model.state.y.copy()
+    assert (plan.capacity, plan.growths) == (64, 0)
+    for step in range(2):
+        model.state.y[2] = .01  # clear the active set, retain the work buffers
+        model.step(.001, "euler", {})
+        assert model.state.y[model.state.split + 2] < 0.
+        assert (plan.capacity, plan.growths) == ((64, 0) if not step else (128, 1))
+        model.state.y[:] = initial
+        model.step(.001, "rk4", {})
+        assert_allclose(model.state.y, initial, atol=1.e-10)
+        assert (plan.capacity, plan.growths) == (128, 1)
+    assert (plan.steps, plan.stages, plan.fallbacks) == (4, 10, 0)
 
 
 @pytest.mark.parametrize("load,spin,columns", [

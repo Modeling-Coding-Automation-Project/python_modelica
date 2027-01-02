@@ -9,12 +9,26 @@
 
 namespace pm::friction {
 
+// A point supplies two tangent directions. Keep the largest Jacobi work
+// matrices live for the next stage even if very few points are sticking.
+struct ReactionBuffers {
+    std::vector<double> weights, target, matrix, force, trial, a, v, squared;
+
+    void reserve(std::size_t n) {
+        for (auto *values : {&weights, &target, &force, &trial, &squared})
+            values->reserve(n);
+        for (auto *values : {&matrix, &a, &v})
+            values->reserve(n*n);
+    }
+};
+
 namespace detail {
 
 // Active tangents change at every stage. A one-sided Jacobi SVD avoids
 // squaring the condition number and also supports nonsymmetric responses.
-inline double least_squares(const std::vector<double> &matrix, const std::vector<double> &target,
-                            std::vector<double> &solution) {
+inline double least_squares(ReactionBuffers &work) {
+    const auto &matrix = work.matrix, &target = work.target;
+    auto &solution = work.force;
     const std::size_t n = target.size();
     double scale = 0.;
     for (double x : matrix) {
@@ -26,7 +40,9 @@ inline double least_squares(const std::vector<double> &matrix, const std::vector
 
     // Store columns contiguously. Apply the same rotations to A and I to
     // obtain U times the singular values, and V, respectively.
-    std::vector<double> a(n*n), v(n*n);
+    auto &a = work.a, &v = work.v;
+    a.resize(n*n);
+    v.assign(n*n, 0.);
     for (std::size_t i = 0; i < n; ++i) {
         v[i*n+i] = 1.;
         for (std::size_t j = 0; j < n; ++j)
@@ -69,7 +85,8 @@ inline double least_squares(const std::vector<double> &matrix, const std::vector
         if (!changed) break;
     }
 
-    std::vector<double> squared(n);
+    auto &squared = work.squared;
+    squared.assign(n, 0.);
     for (std::size_t i = 0; i < n; ++i)
         for (std::size_t k = 0; k < n; ++k)
             squared[i] += a[i*n+k] * a[i*n+k];
@@ -92,13 +109,17 @@ inline double least_squares(const std::vector<double> &matrix, const std::vector
 
 // One two-dimensional Coulomb disk per point, in the same order as the
 // tangential Jacobian rows. The mobility matrix is stored in row-major order.
-inline std::vector<double> reactions(const std::vector<double> &mobility, const std::vector<double> &demand,
-                                     const std::vector<double> &limits) {
+inline void reactions(const std::vector<double> &mobility, const std::vector<double> &demand,
+                      const std::vector<double> &limits, ReactionBuffers &work) {
     const std::size_t n = demand.size();
     if (n % 2 || limits.size() != n/2 || (n && n > mobility.size()/n) || mobility.size() != n*n)
         throw std::invalid_argument("Invalid static friction dimensions");
-    if (!n) return {};
-    std::vector<double> weights(n), target(n), matrix(n*n), force(n);
+    auto &weights = work.weights, &target = work.target, &matrix = work.matrix, &force = work.force;
+    force.assign(n, 0.);
+    if (!n) return;
+    weights.resize(n);
+    target.resize(n);
+    matrix.resize(n*n);
     for (std::size_t i = 0; i < n; i += 2) {
         if (limits[i/2] < 0. || !std::isfinite(limits[i/2]))
             throw std::invalid_argument("Invalid static friction limit");
@@ -112,7 +133,7 @@ inline std::vector<double> reactions(const std::vector<double> &mobility, const 
             matrix[i*n+j] = weights[i] * mobility[i*n+j] * weights[j];
     }
 
-    const double largest = detail::least_squares(matrix, target, force);
+    const double largest = detail::least_squares(work);
     if (largest == 0.) {
         // Prescribed motion leaves no free acceleration to counteract.
         for (std::size_t i = 0; i < n; i += 2) {
@@ -121,7 +142,7 @@ inline std::vector<double> reactions(const std::vector<double> &mobility, const 
             force[i] = demand[i] * factor;
             force[i+1] = demand[i+1] * factor;
         }
-        return force;
+        return;
     }
 
     bool saturated = false;
@@ -131,7 +152,8 @@ inline std::vector<double> reactions(const std::vector<double> &mobility, const 
         // Project all points together so one saturated contact can transfer
         // part of its load to the other points. Keep the Python stopping rule.
         const double step = 1. / largest;
-        std::vector<double> trial(n);
+        auto &trial = work.trial;
+        trial.resize(n);
         for (int iteration = 0; iteration < 40; ++iteration) {
             for (std::size_t i = 0; i < n; ++i) {
                 double response = 0.;
@@ -154,7 +176,6 @@ inline std::vector<double> reactions(const std::vector<double> &mobility, const 
     }
     for (std::size_t i = 0; i < n; ++i)
         force[i] *= weights[i];
-    return force;
 }
 
 } // namespace pm::friction

@@ -73,7 +73,13 @@ def test_cpp_preserves_samples_and_reuses_extension(tmp_path, monkeypatch, examp
         module.affine_rates = None
     with patch.object(module, kernel, wraps=getattr(module, kernel)) as operation:
         assert simulator.step()
-        operation.assert_called()
+        if kernel == "assembly":
+            # A standalone tree keeps the four stages inside one native call.
+            operation.assert_not_called()
+            plan = simulator._mechanism._fixed_step
+            assert (plan.steps, plan.stages, plan.fallbacks) == (1, 4, 0)
+        else:
+            operation.assert_called()
         if kernel == "constraints":
             assert module.svd_j.calls > 0
             assert module.svd_j.fallbacks == 0

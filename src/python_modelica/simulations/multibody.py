@@ -13,7 +13,7 @@ from ..i18n import tr
 from .contact import contact_pairs, evaluate_contacts, pack_contacts, step_limit
 from .flexible_beam import expand_beams, initialize_beams
 from .joints import ANGULAR, FIELDS, Joint
-from .kinematics import frame_data, joint_tree
+from .kinematics import _FrameMotions, frame_data, joint_tree
 from .multibody_sensor import record_sensors
 from .settings import ADAPTIVE_SOLVERS, SimulationSettings
 from .simulator import INTEGRATORS, AdaptiveIntegrator
@@ -249,6 +249,7 @@ class MultibodySystem:
 
     cpp = None
     _tire_batch = None
+    _fixed_step = _fixed_integrator = None
     _svd_j = _svd_g = _raw_basis = None
 
     def __init__(self, parts, gravity, coefficients=None, *, preview=False):
@@ -374,6 +375,77 @@ class MultibodySystem:
             module.constraints = module.prepare_constraints(self.n, len(nodes), cuts)
         if self.contacts:
             module.contact_batch = pack_contacts(self.contacts, module)
+
+    def bind_fixed(self, coupling):
+        """Bind a workspace to this simulator, never to the shared binary."""
+        from .interfaces import SampledMotion
+
+        sampled = isinstance(coupling, SampledMotion)
+        direct = coupling is not None and not sampled
+        if coupling is None or coupling.separate:
+            self._fixed_integrator = self.cpp.FixedIntegrator(len(self.state.y))
+        if (self._tree_motions is None or (self.gas_mounts and not direct)
+                or (self.contacts and self.cpp.contact_batch is None)
+                or (self.tires and self._tire_batch is None)
+                or (sampled and (not coupling.separate or self.cuts))):
+            return
+        rows = self._frame_rows
+        self._load_nodes = tuple(node for node, frame in self.frames.items() if frame.sources)
+        self._wrenches = np.empty((len(self._load_nodes), 6))
+        size = self.n + (len(coupling.rows) if sampled else 0) + (self.rank if self.cuts else 0)
+        factory = (self.cpp.fixed_coupled if direct and coupling.names
+                   else getattr(self.cpp, f"fixed_motion_{size}"))
+        tree, positions, rotations = self._tree_motions.native
+        plan = self.cpp.MotionStep(tree, self.cpp.assembly, factory(), positions, rotations, self.gravity,
+                                   [rows[node] for node in self._load_nodes], coupling.u if direct else [])
+        nodes, _, contacts = self.cpp.contact_batch if self.contacts else ((), (), None)
+        plan.bind([beam._native for beam in self.beams], self._tire_batch, contacts, [rows[node] for node in nodes])
+        self._incidence = np.empty(len(self.wings))
+        if self.wings or self.gas_mounts:
+            coefficients = ("rho", "S", "CL0", "CLalpha", "CLmax", "CD0", "k")
+            wings = []
+            for part in self.wings:
+                p = part["parameters"]
+                wings.append((rows[part["pins"]["frame_b"]], [p["wind" + k] for k in "XYZ"],
+                              [p[k] for k in coefficients]))
+            directions = self.jet_axes | self.intake_winds
+            gas = [(rows[p["pins"]["frame_b"]], p["type"] == "IntakeDrag", directions[p["name"]])
+                   for p in self.gas_mounts]
+            plan.air(wings, gas)
+        self._fixed_step = plan
+        if sampled:
+            coupling.bind_cpp(self.cpp)
+        if direct or self.cuts:
+            self._dy = np.empty_like(self.state.y)
+            self._transfer = np.empty(len(coupling.names) if direct else 0)
+            self._empty_table = np.empty((0, 3))
+
+    def _set_loads(self, loads):
+        if self._load_nodes or self.wings:
+            if self.wings:
+                for i, wing in enumerate(self.wings):
+                    self._incidence[i] = loads.inputs.get(wing["name"] + "_incidence", wing["parameters"]["incidence"])
+                loads = loads.world
+            for row, node in zip(self._wrenches, self._load_nodes, strict=True):
+                row[:3], row[3:] = loads[node]
+            self._fixed_step.set_loads(self._wrenches, self._incidence)
+
+    def _loop_rows(self, data, u, rhs, dt):
+        if self._cut_loads:
+            poses = _FrameMotions(self._frame_rows, data, self.n)
+            _, jac, bias = self._constraints(poses, u, rhs=rhs[:self.n], dt=dt)
+        else:
+            _, jac, bias = self.cpp.constraints(data, u, rhs[:self.n])
+        return self._project_rows(self._independent(jac), jac, bias)
+
+    def _fixed_rates(self, y, dt, table):
+        try:
+            return self._fixed_step.rates(y, dt, self.friction_step, table, self.gas_inputs,
+                                          self._dy, self._transfer, self._loop_rows if self.cuts else None)
+        except np.linalg.LinAlgError as exc:
+            if len(table):
+                raise
+            raise ValueError(tr("server.multibodySingular")) from exc
 
     def motions(self, y):
         if self._tree_motions is not None:
@@ -828,6 +900,25 @@ class MultibodySystem:
         integrate = method if callable(method) else INTEGRATORS[method]
         rates = self.rates if boundary is None else boundary.rates
         y = self.state.y
+        if not callable(method) and self._fixed_integrator is not None:
+            rk4 = method == "rk4"
+            plan = self._fixed_step
+            native = getattr(boundary, "native", None)
+            if plan is not None and (boundary is None or native is not None) and h > 0:
+                self._set_loads(loads)
+                try:
+                    if not self.cuts and plan.step(rk4, h, y, native):
+                        return
+                except np.linalg.LinAlgError as exc:
+                    raise ValueError(tr("server.multibodySingular")) from exc
+                if self.cuts:
+                    def rates(stage, applied, dt):
+                        if self._fixed_rates(stage, dt, self._empty_table):
+                            return self._dy
+                        return self.rates(stage, applied, dt)
+
+            def integrate(rate, start, stage, stop):
+                return self._fixed_integrator.integrate(rk4, rate, start, stage, stop)
         with np.errstate(over="raise", invalid="raise", divide="raise"):
             t = 0.
             while t < h:

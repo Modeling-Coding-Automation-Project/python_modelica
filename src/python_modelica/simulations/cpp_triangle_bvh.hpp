@@ -5,7 +5,6 @@
 #include <cmath>
 #include <functional>
 #include <limits>
-#include <queue>
 #include <utility>
 #include <vector>
 
@@ -75,6 +74,9 @@ class Bvh {
     }
 
 public:
+    using Entry = std::pair<double, int>;
+    using Overflow = std::vector<Entry>;
+
     explicit Bvh(const std::vector<Tri> &triangles) {
         const int count = static_cast<int>(triangles.size());
         nodes.reserve(count + count / 2);
@@ -96,19 +98,38 @@ public:
 
     template <class Visit>
     double query(const V &low, const V &high, Visit &&visit,
-                 double limit = std::numeric_limits<double>::infinity()) const {
+                 double limit = std::numeric_limits<double>::infinity(),
+                 Overflow *workspace = nullptr) const {
         if (nodes.empty())
             return limit;
-        using Entry = std::pair<double, int>;
-        std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> queue;
-        queue.emplace(nodes.back().distance(low, high), static_cast<int>(nodes.size()) - 1);
-        while (!queue.empty()) {
+        // Heap order (distance, original index) resolves exact seam ties.
+        // Most searches fit inline. Retain a larger heap across native stages
+        // when many triangles overlap the same moving shape.
+        std::array<Entry, 64> local;
+        Overflow spill;
+        auto &extra = workspace ? *workspace : spill;
+        auto *heap = local.data();
+        std::size_t count = 0, capacity = local.size();
+        auto push = [&](double gap, int index) {
+            if (count == capacity) {
+                if (extra.size() < 2 * capacity)
+                    extra.resize(2 * capacity);
+                if (capacity == local.size())
+                    std::copy(local.begin(), local.end(), extra.begin());
+                heap = extra.data();
+                capacity = extra.size();
+            }
+            heap[count++] = {gap, index};
+            std::push_heap(heap, heap + count, std::greater<Entry>{});
+        };
+        push(nodes.back().distance(low, high), static_cast<int>(nodes.size()) - 1);
+        while (count) {
             // A deeper penetration can occur in any overlapping box.
             const double cutoff = std::max(0., limit) + 1e-12;
-            const auto [gap, index] = queue.top();
+            const auto [gap, index] = heap[0];
             if (gap > cutoff)
                 break;
-            queue.pop();
+            std::pop_heap(heap, heap + count--, std::greater<Entry>{});
             const auto &node = nodes[index];
             if (node.first == node.last) {
                 limit = std::min(limit, static_cast<double>(visit(index)));
@@ -118,7 +139,7 @@ public:
                 const int child = children[k];
                 const double distance = nodes[child].distance(low, high);
                 if (distance <= cutoff)
-                    queue.emplace(distance, child);
+                    push(distance, child);
             }
         }
         return limit;
