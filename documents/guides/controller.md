@@ -4,17 +4,43 @@
 
 プロジェクトの `controller.py` にある `Controller.step()` に制御処理を書きます。[回路図の JSON](../reference/diagram-format.md#制御コード) の `controller_code` に処理を記録しておくと、`controller.py` の初回生成時に `step()` の中に転記されます。手で編集した場合の更新条件は[編集したコードの保存](#編集したコードの保存)を参照してください。
 
+## ログと終了条件を設定する
+
+`Controller.step()` は最初の戻り値として辞書 `controller` を返します。自動生成される次の行で、制御処理を呼び出すたびに初期化します。
+
+```python
+controller = {"log": {}, "simulation": {"end_flag": False}}
+```
+
+プロジェクトで Read または Write を設定して保存し、`controller.py` の `# >>> 制御処理` と `# <<< 制御処理` の間に記録する値や終了条件を書きます。初期化と [`return` の行](#step-の引数と戻り値)は自動生成されるので、追加するのは制御処理だけです。
+
+### 条件を満たした時点で終了する
+
+例えば[昇圧コンバータ](#昇圧コンバータを-pi-制御する)で出力電圧が初めて 19 V 以上になった制御時刻までを調べるには、PI 制御の末尾に次の行を追加します。
+
+```python
+controller["log"]["voltage"] = R1_v
+if R1_v >= 19.0:
+    controller["simulation"]["end_flag"] = True
+```
+
+`end_flag` が `True` になると、その時刻の Write を反映し、ログを含むその時刻までの結果を `result.npz` に保存して正常終了します。例題の初期設定では 26.85 ms が最後の記録点になり、[可視化画面](viewer.md)の **Controller ログ** で `voltage` の最終値が約 19.025 V になることを確認できます。
+
+初回の呼び出しで条件を満たすと、時刻 0 の 1 点だけが残ります。最後まで `False` なら設定した終了時刻まで計算します。`end_flag` には真偽値（Python の `bool` または NumPy の `bool_`）を指定します。
+
+判定は[制御周期](#制御のタイミング)ごとに行います。例えば周期が 1 ms で 2.5 ms 以降に終了したい場合は、`controller["simulation"]["end_flag"] = time >= 0.0025` と書くと 3 ms で終了します。可変ステップで通常の[記録時刻](../reference/simulation.md#結果の記録)から外れていても、この時刻が最後の記録点になります。
+
 ## 内部変数を波形に表示する
 
-`controller.py` の `step` では、呼び出すたびに空の辞書 `controller_log` を用意します。制御処理で記録したい値をこの辞書に入れると、物理変数と同じ時刻で波形を比較できます。ログのために Write を増やす必要はありません。
+制御処理で記録したい値を `controller["log"]` に入れると、物理変数と同じ時刻で波形を比較できます。ログのために Write を増やす必要はありません。
 
 1. Read または Write のあるプロジェクトを保存します。以前の形式のプロジェクトも、再保存すると `step` の自動生成部分が更新されます。
 2. `controller.py` の `# >>> 制御処理` と `# <<< 制御処理` の間で、変数の計算後に記録用の行を追加します。例えば[コラム式電動パワーステアリング](mechanics.md#コラム式電動パワーステアリングeps)では、制御処理の末尾に次の行を入れます。
 
    ```python
-   controller_log["gain"] = gain
-   controller_log["current"] = {"target": target, "error": error}
-   controller_log["integral"] = self.integral
+   controller["log"]["gain"] = gain
+   controller["log"]["current"] = {"target": target, "error": error}
+   controller["log"]["integral"] = self.integral
    ```
 
 3. ファイルを保存してシミュレーションを実行します。[可視化画面](viewer.md)の **変数の種類 → Controller ログ** で `gain`、`current.target`、`current.error`、`integral` を選べます。フィルターを解除すると、目標電流 `current.target` と実電流 `Motor.i` を並べて確認できます。
@@ -162,7 +188,7 @@ PMSM のベクトル制御では、速度 PI の内側に d 軸・q 軸の電流
 
 ## step の引数と戻り値
 
-昇圧コンバータの例では、関数は `def step(self, time, R1_v):` で始まり、`return controller_log, Pulse1_duty` で終わります。`time` はシミュレーションの現在時刻（秒）です。最上位の信号の変数名は `ブロック名_信号名` で、大小文字を区別します。
+昇圧コンバータの例では、関数は `def step(self, time, R1_v):` で始まり、`return controller, Pulse1_duty` で終わります。`time` はシミュレーションの現在時刻（秒）です。最上位の信号の変数名は `ブロック名_信号名` で、大小文字を区別します。
 
 | 選択 | step の動作 |
 | --- | --- |
@@ -198,7 +224,9 @@ rotation_z = Body1_q.z    # Z 成分だけを参照
 
 プロパティでは角度と位相を deg（度）、角速度を deg/s で入力します。`Controller.step()` の Read・Write では、角度と位相は rad（ラジアン）、角速度は rad/s です。例えば回転ジョイントの角度を度に換算するには、`import math` の後に `math.degrees(Revolute1_phi)` を使います。
 
-Read の引数と Write の戻り値は [diagram.json](../reference/diagram-format.md) のブロック順、同じブロック内では各信号の配列順です。自動生成の戻り値は先頭が `controller_log` で、Write がなければ `return controller_log`、2 件なら `return controller_log, V1_v, R1_R` のようになります。従来の辞書を返さないコードも実行できます。手書きの `return` は保存時に保持されるので、ログを使う場合はその先頭に辞書を追加してください。
+Read の引数と Write の戻り値は [diagram.json](../reference/diagram-format.md) のブロック順、同じブロック内では各信号の配列順です。先頭の `controller` に続けて Write の値を返します。Write がなければ `return controller`、2 件なら `return controller, V1_v, R1_R` のようになります。
+
+従来のログ辞書を先頭に返すコードや、Write の値だけを返すコードも実行できます。手書きの `return` は再保存しても保持されます。[終了条件](#条件を満たした時点で終了する)を使う場合は、手書きの戻り値の先頭も `controller` に合わせ、ログへの代入先を `controller["log"]` に変更してください。
 
 書き込む数値には保存時と同じパラメータの制約が適用されます。数値式の導出で固定されたゼロ値など、方程式の形が変わる設定への切り替えには制約があります。
 

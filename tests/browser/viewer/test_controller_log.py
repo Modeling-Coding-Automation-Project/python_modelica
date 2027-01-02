@@ -13,18 +13,19 @@ from tests.support.circuits import circuit, series
 def logged(server):
     url, store = server
     diagram = series("R1")
-    diagram["settings"].update(time_step=.001, controller_time_step=.002, end_time=.004)
+    diagram["settings"].update(time_step=.001, controller_time_step=.002, end_time=.02)
     # A block with the same name must retain its own group and units.
     diagram["blocks"][2]["name"] = "controller_log"
     diagram["blocks"][0]["controller"] = {"read": ["v"]}
     diagram["controller_code"] = """
         import numpy as np
-        controller_log["gain"] = np.int64(round(time * 1000))
-        controller_log["current"] = {"target": np.float32(V1_v / 2)}
-        controller_log["power"] = 3
-        controller_log["flux"] = 4
-        controller_log['<b>信号, "A"'] = 5
-        controller_log["skipped"] = [0]
+        controller["log"]["gain"] = np.int64(round(time * 1000))
+        controller["log"]["current"] = {"target": np.float32(V1_v / 2)}
+        controller["log"]["power"] = 3
+        controller["log"]["flux"] = 4
+        controller["log"]['<b>信号, "A"'] = 5
+        controller["log"]["skipped"] = [0]
+        controller["simulation"]["end_flag"] = time >= .004
     """
     saved = store.create("", "controller-observations", diagram)
     store.run(saved["path"], saved["revision"])
@@ -99,7 +100,7 @@ def test_log_in_steady_state_project_only_appears_as_waveform(page, server):
     diagram["blocks"][0]["parameters"]["steadyState"] = 1
     diagram["blocks"][0]["controller"] = {"read": ["va"]}
     diagram["settings"].update(time_step=.001, end_time=.002)
-    diagram["controller_code"] = 'controller_log["counter"] = round(1000 * time)'
+    diagram["controller_code"] = 'controller["log"]["counter"] = round(1000 * time)'
     saved = store.create("", "controller-steady", diagram)
     store.run(saved["path"], saved["revision"])
     page.goto(url + "?path=" + saved["path"])

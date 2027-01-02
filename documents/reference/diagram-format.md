@@ -94,7 +94,9 @@
 
 ## 制御コード
 
-ルートの任意項目 `controller_code` に、`Controller.step()` の制御処理を Python のコード文字列で記録できます。改行は JSON で `\n` と表します。生成時に各行共通のインデントを `step()` 内の深さに合わせ、`if` などの内側の字下げは維持します。引数と戻り値は各ブロックの [Read・Write](#コントローラの信号) から生成されます。制御処理では、戻り値の先頭に追加される [`controller_log`](../guides/controller.md#内部変数を波形に表示する) に内部変数を記録できます。
+ルートの任意項目 `controller_code` に、`Controller.step()` の制御処理を Python のコード文字列で記録できます。改行は JSON で `\n` と表します。生成時に各行共通のインデントを `step()` 内の深さに合わせ、`if` などの内側の字下げは維持します。引数と Write の戻り値は各ブロックの [Read・Write](#コントローラの信号) から生成されます。
+
+`step()` は戻り値の先頭に辞書 `controller` を加えます。制御処理では [`controller["log"]`](../guides/controller.md#内部変数を波形に表示する) に記録する値を、[`controller["simulation"]["end_flag"]`](../guides/controller.md#条件を満たした時点で終了する) に終了条件を指定できます。辞書の初期化と `return` は自動生成されます。
 
 例えば直流電圧源 `V1` の `v` を Write に設定した図で、電圧を 0.05 秒後に 12 V から 6 V に切り替えるには、ルートに次の項目を追加します。
 

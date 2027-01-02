@@ -48,6 +48,28 @@ def test_compile_and_run_saved_project(tmp_path, monkeypatch, capsys):
     assert "実行完了" in log and "前回処理時間" in log and "result.npz" in log
 
 
+def test_controller_stop_is_a_successful_run_and_keeps_the_configured_end_time(tmp_path):
+    diagram = series("R1")
+    diagram["blocks"][-1]["controller"] = {"read": ["i"]}
+    diagram["settings"].update(end_time=.01, time_step=.001, controller_time_step=.002)
+    store = ProjectStore(tmp_path)
+    store.create("", "stop", diagram)
+    folder = tmp_path / "stop"
+    script = folder / "controller.py"
+    original = script.read_text(encoding="utf-8")
+    script.write_text(original.replace("        return controller", """
+        controller["log"]["current"] = R1_i
+        controller["simulation"]["end_flag"] = time >= .003
+        return controller"""), encoding="utf-8")
+    compile_project(folder)
+    report = run_simulation(folder)
+    assert "warning" not in report
+    with np.load(folder / report["result"]) as archive:
+        np.testing.assert_allclose(archive["time"], np.arange(5) * .001)
+        np.testing.assert_allclose(archive["controller_log:current"], [.12] * 5)
+    assert store.load("stop")["diagram"]["settings"]["end_time"] == .01
+
+
 def test_run_prints_live_progress_and_warning(tmp_path):
     ProjectStore(tmp_path).create("", "demo", series("R1"))
     folder = tmp_path / "demo"

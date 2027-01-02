@@ -21,12 +21,12 @@ def test_generated_controller_records_numeric_leaves_alongside_writes(tmp_path, 
     data["settings"].update(time_step=.01, end_time=.055, controller_time_step=.02, simulation_mode=mode)
     data["controller_code"] = """
         import numpy as np
-        assert controller_log == {}
+        assert controller == {"log": {}, "simulation": {"end_flag": False}}
         self.tick = getattr(self, "tick", 0) + 1
-        controller_log["tick"] = self.tick
-        controller_log["time"] = time
-        controller_log["V1_V"] = np.int32(-self.tick)
-        controller_log["feedback"] = {"電流": np.float32(R1_i), "index": np.uint64(self.tick)}
+        controller["log"]["tick"] = self.tick
+        controller["log"]["time"] = time
+        controller["log"]["V1_V"] = np.int32(-self.tick)
+        controller["log"]["feedback"] = {"電流": np.float32(R1_i), "index": np.uint64(self.tick)}
         V1_V = 2 * self.tick
         R1_R = 10
     """
@@ -62,7 +62,7 @@ def test_dense_and_sparse_output_hold_last_command(tmp_path, interval):
         self.tick = getattr(self, "tick", 0) + 1
         self.memory = getattr(self, "memory", {})
         self.memory["command"] = V1_V = self.tick
-        controller_log["loop"] = self.memory
+        controller["log"]["loop"] = self.memory
     """
     _, run = create_project(tmp_path, data)
     result = run()
@@ -77,7 +77,7 @@ def test_skip_invalid_channels_individually_even_on_unsampled_ticks(tmp_path):
     data["blocks"][-1]["controller"] = {"read": ["v"]}
     data["controller_code"] = """
         import numpy as np
-        controller_log.update({
+        controller["log"].update({
             "valid": R1_v, "changing": np.int8(1) if not time else 2.5,
             "bool": True, "bool_": np.bool_(False), "object": object(),
             "text": "123", "list": [1], "vector": np.array([42]), "zero_dim": np.array(42),
@@ -87,10 +87,10 @@ def test_skip_invalid_channels_individually_even_on_unsampled_ticks(tmp_path):
             "": 1, 5: 2, "bad\\nkey": 3,
         })
         if time != .01:
-            controller_log["missing"] = 1
+            controller["log"]["missing"] = 1
         if time:
-            controller_log["late"] = 1
-        controller_log["self"] = controller_log
+            controller["log"]["late"] = 1
+        controller["log"]["self"] = controller["log"]
     """
     _, run = create_project(tmp_path, data)
     result = run()
@@ -109,7 +109,7 @@ def test_special_names_and_shared_dictionary_roundtrip(tmp_path):
     data["blocks"][-1]["controller"] = {"read": ["i"]}
     data["controller_code"] = """
         shared = {"gain": 5, "npy": 6}
-        controller_log.update({"a": shared, "b": shared, "a.gain": 7,
+        controller["log"].update({"a": shared, "b": shared, "a.gain": 7,
                                "速度 [m/s]": 8, "rate%2F": 9, "a\\\\b": 10, "a.npy": 11})
     """
     _, run = create_project(tmp_path, data)
@@ -124,18 +124,20 @@ def test_special_names_and_shared_dictionary_roundtrip(tmp_path):
         assert_array_equal(archive["controller_log:a.gain"], [5])
 
 
-def test_read_only_phasor_measurements_keep_peaks_and_sample_numeric_logs(tmp_path):
+@pytest.mark.parametrize("stop", [False, True])
+def test_read_only_phasor_measurements_keep_peaks_and_sample_numeric_logs(tmp_path, stop):
     data = circuit("Vac3ph1", "YLoad1", wires=[("Vac3ph1.abc", "YLoad1.abc")])
     data["blocks"][0]["parameters"].update(V=400, f=50, phase=0, steadyState=1)
     data["blocks"][1]["parameters"].update(R=10, L=0, C=0)
     data["blocks"][1]["controller"] = {"read": ["va"]}
     data["settings"].update(solver="rk45", time_step=.001, controller_time_step=.002,
                             end_time=.0055, output_interval=.0005)
-    data["controller_code"] = """
-        controller_log.update({"t": time, "complex": YLoad1_va, "peak": abs(YLoad1_va)})
-    """
+    data["controller_code"] = 'controller["log"].update({"t": time, "complex": YLoad1_va, "peak": abs(YLoad1_va)})'
+    if stop:
+        data["controller_code"] += '\ncontroller["simulation"]["end_flag"] = time >= .004'
     _, run = create_project(tmp_path, data)
     result = run()
+    assert result.time[-1] == (.004 if stop else .0055)
     tick = np.floor(result.time/.002 + 1e-12) * .002
     assert_allclose(result.variables["controller_log:t"], tick)
     assert "controller_log:complex" not in result.variables
@@ -156,7 +158,7 @@ def test_old_handwritten_controller_and_updated_controller_use_same_simulator(tm
     assert_allclose(run().variables["V1_v"], 3)
     simulator = script.with_name("sympy_physical_simulator.py")
     timestamp = simulator.stat().st_mtime_ns
-    script.write_text(generated.replace("        return ", "        controller_log['t'] = time\n        return "),
+    script.write_text(generated.replace("        return ", "        controller['log']['t'] = time\n        return "),
                       encoding="utf-8")
     result = runner.run(script.parent)
     assert_array_equal(result.variables["controller_log:t"], result.time)
@@ -169,7 +171,7 @@ def test_early_stop_records_the_final_control_tick_and_trims_channels(tmp_path):
     data["blocks"][0]["parameters"].update(capacity=.01, socMin=.11)
     data["blocks"][-1]["parameters"]["I"] = 3.6
     data["settings"].update(solver="rk45", time_step=.25, end_time=2, output_interval=.4)
-    data["controller_code"] = 'controller_log["charge"] = Cell1_soc'
+    data["controller_code"] = 'controller["log"]["charge"] = Cell1_soc'
     _, run = create_project(tmp_path, data)
     result = run()
     assert_allclose(result.time, [0, .4, .8, 1])

@@ -73,6 +73,7 @@ class ControllerRuntime:
             raise ValueError(tr("server.controllerClass"))
         self._step = controller().step
         self.log = ControllerLog()
+        self.end_flag = False
         self._reads = reads
         self._targets = targets
         # Record the parameter actually written, including DC setpoints V and I.
@@ -121,7 +122,19 @@ class ControllerRuntime:
             # Older and handwritten controllers may still return just the writes.
             values = result if isinstance(result, (tuple, list)) else (result,)
             if values and isinstance(values[0], dict):
-                self.log.update(values[0])
+                controller = values[0]
+                # Older projects returned the log itself as the first value.
+                if "log" in controller and "simulation" in controller:
+                    log, simulation = controller["log"], controller["simulation"]
+                    if not isinstance(log, dict) or not isinstance(simulation, dict):
+                        raise ValueError(tr("server.controllerSections"))
+                    flag = simulation.get("end_flag", False)
+                    if not isinstance(flag, (bool, np.bool_)):
+                        raise ValueError(tr("server.controllerEndFlag"))
+                    self.end_flag = bool(flag)
+                    self.log.update(log)
+                else:
+                    self.log.update(controller)
                 values = values[1:]
             else:
                 self.log.update(None)

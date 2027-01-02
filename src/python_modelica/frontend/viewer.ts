@@ -188,7 +188,7 @@ function signalGroup(s: Signal, local: string) {
   group.dataset.block = s.block;
   if (s.type === 'ControllerLog') {
     group.dataset.domain = 'controllerLog';
-    group.innerHTML = `<summary title="controller_log">${icon('down')}${icon('wave')}
+    group.innerHTML = `<summary title='controller["log"]'>${icon('down')}${icon('wave')}
       <strong data-i18n="viewer.controllerLog">${t('viewer.controllerLog')}</strong><span>controller.py</span></summary>`;
     return group;
   }

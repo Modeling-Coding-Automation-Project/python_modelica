@@ -3,7 +3,9 @@
 
 class Controller:
     # 保存時に step の引数と自動生成行が更新されます。
-    # 波形に残す数値は step の呼び出しごとに controller_log["変数名"] に代入してください。
+{% for hint in hints %}
+    {{ hint }}
+{% endfor %}
     def step({{ arguments }}):
 {% for line in defaults %}
         {{ line }}

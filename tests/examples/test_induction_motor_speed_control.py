@@ -22,8 +22,8 @@ def test_controller_uses_only_measured_speed_and_stator_currents(tmp_path):
     source = tmp_path / "motor/controller.py"
     step = run_path(str(source))["Controller"]().step
     assert list(inspect.signature(step).parameters) == ["time", "IM1_w", "IM1_iAlpha", "IM1_iBeta"]
-    log, *writes = step(0.0, 0.0, 0.0, 0.0)
-    assert log == {}
+    controller, *writes = step(0.0, 0.0, 0.0, 0.0)
+    assert controller == {"log": {}, "simulation": {"end_flag": False}}
     assert np.isfinite(writes).all()
 
     # A fresh project with different motor constants must keep the same controller.

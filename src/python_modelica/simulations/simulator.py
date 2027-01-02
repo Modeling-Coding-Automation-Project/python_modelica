@@ -435,6 +435,9 @@ class PhysicalSimulator:
                 self._refresh()
         # Check only accepted simulation ticks. An RK stage or an interpolated
         # waveform sample must never terminate the simulation.
+        if self._controller is not None and self._controller.end_flag:
+            # Keep the final writes and log even when this tick is off the output grid.
+            self.step_count = self._index
         for name in self._battery_cells:
             if (getattr(self, name + "_soc") <= getattr(self, name + "_socMin")
                     and getattr(self, name + "_i", 0) < 0):

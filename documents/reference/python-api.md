@@ -21,6 +21,8 @@ print(project / report["result"])
 - `compile_project(project)` は図を保存し、`run.py` と `diagram_to_sympy_physical.py` を再生成してから、[設定したモードでコンパイル](../guides/editor.md#実行前にコンパイルする)します。`Controller.step()` は呼び出さず、前回の `result.npz` を残します。戻り値の `compiled` は `True` です。
 - `run_simulation(project)` は保存済みの `run.py` を別プロセスで実行し、成功時に `result.npz` を更新します。事前のコンパイルは省略できます。生成された Python ファイルがない場合や、フォルダを移動して共通コードの参照先が変わった場合は、一度 `compile_project(project)` を実行してください。
 
+コントローラで[終了条件](../guides/controller.md#条件を満たした時点で終了する)を指定し、設定した終了時刻より早く条件を満たした場合も正常終了します。実際の終了時刻は `result.npz` の `time` の末尾、または [`runner.run()`](#シミュレーションを実行する) の戻り値の `time[-1]` で確認できます。
+
 コンパイル中は「コンパイル中…」「準備中」と表示します。`run_simulation()` はエディター左下と同じ進捗率を使い、ターミナルの同じ行でバーを更新します。100% に達すると「結果を保存中」と表示し、保存後に実行完了と処理時間を表示します。短い計算では途中の進捗率を表示せずに完了することがあります。標準出力をファイルにリダイレクトした場合は、更新ごとに改行します。
 
 ```text

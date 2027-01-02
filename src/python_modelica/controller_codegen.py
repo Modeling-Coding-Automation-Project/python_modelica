@@ -11,6 +11,13 @@ _TAG = "  # 自動生成 "
 _START = "# >>> 制御処理"
 _END = "# <<< 制御処理"
 _HINT = "# 出力変数に値を代入してください。前回の状態は self に保存できます。"
+_OLD_HELP = '# 波形に残す数値は step の呼び出しごとに controller_log["変数名"] に代入してください。'
+_HELP = (
+    '# 波形に残す数値は controller["log"]["変数名"] に代入してください。',
+    '# controller["simulation"]["end_flag"] = True で現在時刻までの結果を保存して終了します。',
+)
+_RESULT = 'controller = {"log": {}, "simulation": {"end_flag": False}}'
+_SYNC_LOG = 'controller["log"] = controller_log'
 
 
 def _unsafe():
@@ -65,6 +72,29 @@ def _step(tree):
     return methods[0]
 
 
+def _legacy_log(source, output):
+    # Bind legacy references without changing user code or the JSON snippet's digest.
+    if "controller_log" not in source:
+        return source
+    step = _step(ast.parse(source, "controller.py"))
+    uses = [node for node in ast.walk(step) if isinstance(node, ast.Name) and node.id == "controller_log"]
+    if not uses:
+        return source
+    lines = source.split("\n")
+    # A legacy method can reassign the entire dictionary instead of adding keys.
+    last = step.body[-1].lineno - 1
+    if lines[last].strip() == output and any(isinstance(node.ctx, ast.Store) for node in uses):
+        lines.insert(last, lines[last].replace(output, _generated(_SYNC_LOG)))
+    init = _generated(_RESULT)
+    alias = _generated('controller_log = controller["log"]')
+    for node in step.body:
+        index = node.lineno - 1
+        if lines[index].strip() == init:
+            lines.insert(index + 1, lines[index].replace(init, alias))
+            break
+    return "\n".join(lines)
+
+
 def _update(source, arguments, defaults, output, processing):
     if "\r" in source.replace("\r\n", ""):
         raise _unsafe()
@@ -102,6 +132,12 @@ def _update(source, arguments, defaults, output, processing):
             lines[index] = indent + output + cr
         else:
             raise _unsafe()
+    # Remove the optional legacy assignment outside the editable block so
+    # replacing a JSON snippet still checks exactly its original contents.
+    if output_index is not None and lines[output_index - 1].strip() == _generated(_SYNC_LOG):
+        output_index -= 1
+        remove.discard(output_index)
+        del lines[output_index]
     # The marker records which JSON snippet seeded this method. A routine save
     # preserves the local edits. A different snippet can replace only an intact
     # generated body, never a user's custom code or return.
@@ -121,6 +157,9 @@ def _update(source, arguments, defaults, output, processing):
         start = step.body[0].end_lineno
     lines[start:start] = [indent + line + cr for line in defaults]
     lines[header:body_start] = [signature[1] + arguments + signature[2]]
+    if lines[header - 1].strip() == _OLD_HELP:
+        prefix = lines[header - 1].split("#")[0]
+        lines[header - 1:header] = [prefix + hint + cr for hint in _HELP]
     return "\n".join(lines)
 
 
@@ -162,17 +201,18 @@ def _interface(spec):
 def render_controller(spec, previous: str | None = None) -> str:
     reads, lines, writes = _interface(spec)
     arguments = ", ".join(("self", "time", *reads))
-    defaults = [_generated(line) for line in ("controller_log = {}", *lines)]
-    output = _generated("return " + ", ".join(("controller_log", *writes)))
+    defaults = [_generated(line) for line in (_RESULT, *lines)]
+    output = _generated("return " + ", ".join(("controller", *writes)))
     processing = _processing(spec.code)
     try:
         if previous is None:
-            return render_module("controller.py", arguments=arguments, defaults=defaults,
-                                 processing=processing, output=output)
+            source = render_module("controller.py", arguments=arguments, defaults=defaults,
+                                   processing=processing, output=output, hints=_HELP)
+            return _legacy_log(source, output)
         bom = "\ufeff" if previous.startswith("\ufeff") else ""
         source = previous.removeprefix(bom)
         compile(source, "controller.py", "exec")
-        updated = _update(source, arguments, defaults, output, processing)
+        updated = _legacy_log(_update(source, arguments, defaults, output, processing), output)
         compile(updated, "controller.py", "exec")
     except (SyntaxError, RecursionError, OverflowError) as error:
         raise ValueError(tr("server.controllerSyntax")) from error

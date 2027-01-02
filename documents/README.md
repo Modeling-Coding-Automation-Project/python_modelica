@@ -14,7 +14,7 @@
 - [気体と熱交換・ジェット推進](guides/gas.md) — 3 成分の混合物性、温度依存の比熱表、EV の熱管理、燃焼室とノズル、吸気抵抗と戦闘機の燃料制御
 - [並進運動と回転運動](guides/mechanics.md) — 質量と回転慣性を駆動するモデルの組み方、端子の向き、[摩擦クラッチとトルクコンバーター](guides/mechanics.md#動力伝達)、摩擦と接触
 - [マルチボディと機構ビューア](guides/multibody.md) — 剛体の配置、[柔軟梁・ケーブル・ロープ](guides/multibody.md#柔軟梁ケーブルロープ)、ジョイント、閉ループ、接触力、固定翼力、[ジェット推力](guides/multibody.md#ジェット推力を接続する)と[吸気抵抗](guides/multibody.md#吸気抵抗を接続する)、カメラ操作と再生
-- [Python でコントローラを実装する](guides/controller.md) — Read・Write、制御周期、`Controller.step()` の記述例と更新方法
+- [Python でコントローラを実装する](guides/controller.md) — ログと終了条件、Read・Write、制御周期、`Controller.step()` の記述例と更新方法
 - [計算結果の可視化](guides/viewer.md) — 各ドメインの波形、2点計測、HTML・CSV・PNG の書き出し
 
 ## エディターで開ける作例

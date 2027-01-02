@@ -148,7 +148,9 @@ def record(simulator, progress: RunProgress | None = None) -> SimulationResult:
 
 
 def _sample(simulator, names, progress=None):
-    time = sample_times(simulator.time, simulator.end_time, simulator.time_step, simulator.output_interval)
+    # A controller can already have stopped the run during initialization.
+    end_time = simulator.end_time if simulator.step_count else simulator.time
+    time = sample_times(simulator.time, end_time, simulator.time_step, simulator.output_interval)
     controller = getattr(simulator, "_controller", None)
     frequency = getattr(simulator, "phasor_frequency", None)
     if frequency is not None:

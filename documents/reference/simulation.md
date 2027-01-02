@@ -54,6 +54,8 @@
 
 例えば基準周期 1 ms、制御周期 5 ms、出力間隔 2.5 ms、終了時刻 8 ms に設定すると、記録時刻は 0、2.5、5、7.5、8 ms です。2.5 ms では時刻 0 の Write 値、5 ms 以降は 5 ms に書き込んだ値を記録します。
 
+コントローラで [`controller["simulation"]["end_flag"]` を `True` に設定](../guides/controller.md#条件を満たした時点で終了する)すると、その制御時刻が最後の記録点になります。例えば出力間隔が 2 ms でも、5 ms に終了すると、0、2、4、5 ms の 4 点を記録します。最後の点には 5 ms の Write とログを反映します。
+
 ## Numba で数値計算を高速化する
 
 キャンバスの空白をクリックし、**プロパティ → シミュレーション設定 → シミュレーションモード** で **アクセラレータ（Numba）** を選びます。通常の計算に戻すには **ノーマル** を選びます。モードはプロジェクトごとに保存され、ステップ方式やソルバーを切り替えても維持されます。
@@ -280,7 +282,7 @@ while sim.step():
 | `M1_s`、`M1_v`、`M1_f`、`J1_phi`、`J1_w`、`J1_tau` | 並進の位置・速度・力、回転の角度・角速度・トルク。 |
 | `R1_R`、`C1_C`、`V1_V` など | 物理パラメータ。例えば `sim.R1_R = 80.0` とすると次のステップから抵抗値を変更できます。交流電圧源 `Vac1` の振幅は `Vac1_V`、周波数は `Vac1_f`、位相は `Vac1_phase` [rad] です。 |
 | `variable_names` | 各時刻で記録する物理変数と Write 対象パラメータの名前の一覧。値は `getattr(sim, name)` で参照できます。 |
-| `step()` | `time_step` だけ進むと `True` を返します。可変ステップでは出力間隔にかかわらず、この間に複数回積分することがあります。最後の区間は終了時刻に合わせ、以後は値を変えずに `False` を返します。 |
+| `step()` | 時刻が進むと `True` を返します。通常は `time_step` だけ進み、最後の区間は終了時刻に合わせます。可変ステップでは出力間隔にかかわらず、この間に複数回積分することがあります。設定した終了時刻に達した後や、コントローラが終了を指示した後の呼び出しは、値を変えずに `False` を返します。 |
 
 `sim.Body1_q` と `sim.Spherical1_q` はそれぞれボディのワールド姿勢と球面ジョイントの相対姿勢を表す `Quaternion(w, x, y, z)` です。`variable_names` と `result.npz` では、例えば `Body1_q` を `Body1_qw`、`Body1_qx`、`Body1_qy`、`Body1_qz` の4列で記録します。
 
@@ -345,7 +347,7 @@ Python では時刻を `time`、各変数を `C1_v` のような変数名で取�
 
 ### Controller ログの読み込み
 
-`controller_log["current"] = {"target": target}` の場合、`result.variables` と `result.npz` のキーは `controller_log:current.target` です。物理変数との衝突を避けるため、先頭に `controller_log:` を付けます。キーに含まれる区切り文字などはエスケープされます。フェーザ解析でも制御ログは `time` と同じ長さの 1 次元 `float64` 配列です。大きな整数や高精度の浮動小数点数は変換時に丸められることがあります。
+`controller["log"]["current"] = {"target": target}` の場合、`result.variables` と `result.npz` のキーは `controller_log:current.target` です。物理変数との衝突を避けるため、先頭に `controller_log:` を付けます。キーに含まれる区切り文字などはエスケープされます。フェーザ解析でも制御ログは `time` と同じ長さの 1 次元 `float64` 配列です。大きな整数や高精度の浮動小数点数は変換時に丸められることがあります。
 
 ```python
 import numpy as np

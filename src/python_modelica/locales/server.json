@@ -267,6 +267,8 @@
   "server.controllerMissing": {"ja": "controller.py が見つからないか、通常のファイルではありません。", "en": "controller.py is missing or is not a regular file."},
   "server.controllerClass": {"ja": "controller.py に Controller クラスと step メソッドを定義してください。", "en": "Define a Controller class with a step method in controller.py."},
   "server.controllerOutputs": {"ja": "controller.py の step の戻り値は Write の数（{count}）に合わせてください。", "en": "The number of values returned by step in controller.py must match the number of Write signals ({count})."},
+  "server.controllerSections": {"ja": "controller の log と simulation は辞書で指定してください。", "en": "Both log and simulation in controller must be dictionaries."},
+  "server.controllerEndFlag": {"ja": "controller の simulation にある end_flag は True または False にしてください。", "en": "Set end_flag in controller's simulation dictionary to True or False."},
   "server.controllerValue": {"ja": "controller.py の {name}.{field} には数値を返してください。", "en": "Return a number for {name}.{field} in controller.py."},
   "server.pulsePattern": {"ja": "PulsePattern の周波数は正の数、高レベルは有限の数、オン区間は 0 ≦ 開始 ≦ 終了 ≦ 1 で指定してください。", "en": "PulsePattern requires a positive frequency, a finite high level and on intervals with 0 <= start <= end <= 1."},
   "server.controllerFixedZero": {"ja": "方程式の導出に使った {name}.{field} のゼロ値は変更できません。", "en": "The equations assume {name}.{field} is zero. The controller cannot change it."},
