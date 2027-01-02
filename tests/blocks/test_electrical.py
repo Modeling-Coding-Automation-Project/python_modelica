@@ -58,6 +58,22 @@ def test_block_flag_is_a_boolean(diagram, flag, bad):
         validate_diagram(diagram)
 
 
+def test_static_friction_is_opt_in_for_old_contact_blocks(diagram):
+    block = next(b for b in diagram["blocks"] if b["type"] == "ContactForce")
+    params = block["parameters"]
+    for key in ("v_static", "mu_static", "mu_stribeck", "viscous"):
+        del params[key]
+    validate_diagram(diagram)
+    assert block_parameters(block) == {**params, "v_static": 0, "mu_static": .5, "mu_stribeck": 0, "viscous": 0}
+    assert params.keys() == {"k", "c", "mu", "v_small"}
+    params["v_static"] = .002
+    validate_diagram(diagram)
+    assert block_parameters(block)["mu_static"] == .5
+    params.update(mu_static=0, mu_stribeck=.225, viscous=.1)
+    validate_diagram(diagram)
+    assert block_parameters(block) == params
+
+
 def test_flexible_beam_parameters_and_read_only_measurements(diagram):
     beam = next(b for b in diagram["blocks"] if b["type"] == "FlexibleBeam")
     beam.update(visible=False, controller={"read": ["arcLength", "energy", "fz", "tx", "EA"]})
@@ -293,7 +309,7 @@ def test_library_order_types_and_units():
     assert units["Fixed"] == []
     assert units["FlexibleBeam"] == (["m", "", "m", "kg/m"] + ["N"] * 3 + ["N·m²"] * 3
                                      + ["1/m"] * 3 + ["s"] + [""] * 3 + ["rad", "", "m", "m"] + [""] * 3)
-    assert units["ContactForce"] == ["N/m", "N·s/m", "", "m/s"]
+    assert units["ContactForce"] == ["N/m", "N·s/m", "", "m/s", "m/s", "", "", "N·s/m"]
     assert units["MagicFormulaTire3D"] == ["m", "m", "N/m", "N·s/m"] + [""] * 8 + ["m/s", "", "", "", "m"]
     tread = ["m", "m", "N/m", "N·s/m", "N", "N/rad", "", "", "m", "m"]
     assert units["FialaTire3D"] == tread + ["N/rad", "m/s", "", "", "", "m"]
@@ -545,7 +561,7 @@ def test_one_port_branch_and_bends(diagram):
                              EI1=.5, EI2=.5, GJ=.4, kappa1=0, kappa2=0, kappa3=0, damping=.0005,
                              tensionOnly=0, initialStraightA=0, initialStraightB=0, initialRotations=[],
                              initialStrains=[], displayWidth=0, displayThickness=0, red=53, green=128, blue=218),
-        "ContactForce": dict(k=1e4, c=100, mu=0.4, v_small=0.01),
+        "ContactForce": dict(k=1e4, c=100, mu=0.4, v_small=0.01, v_static=0, mu_static=0.5, mu_stribeck=0, viscous=0),
         "MagicFormulaTire3D": dict(radius=.3, groundZ=0, k=200000, c=1500, B=10, C=1.9, D=1, E=.97,
                                    By=8, Cy=1.3, Dy=1, Ey=-.5, vLow=1, slipMin=-1.5, slipMax=1.5,
                                    rollingResistance=.012, trail=.045),
@@ -833,6 +849,8 @@ def test_pin_domains_and_initial_defaults():
     ("FixedWingForce", {"k": -1}), ("FixedWingForce", {"CD0": -.01}),
     ("ContactForce", {"k": 0}), ("ContactForce", {"c": -1}),
     ("ContactForce", {"mu": -0.1}), ("ContactForce", {"v_small": 0}),
+    ("ContactForce", {"mu_static": -0.1}), ("ContactForce", {"v_static": -0.001}),
+    ("ContactForce", {"mu_stribeck": -0.1}), ("ContactForce", {"viscous": -1}),
     ("MagicFormulaTire3D", {"radius": 0}), ("MagicFormulaTire3D", {"k": -1}),
     ("MagicFormulaTire3D", {"c": -1}), ("MagicFormulaTire3D", {"Dy": 0}),
     ("MagicFormulaTire3D", {"vLow": 0}), ("MagicFormulaTire3D", {"slipMin": .1}),

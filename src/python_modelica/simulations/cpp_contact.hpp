@@ -34,7 +34,8 @@ struct Pair {
 };
 
 struct Contact {
-    double k, c, mu, regularization;
+    double k, c, mu, regularization, stick_speed, stribeck, viscous;
+    bool combined;
     std::vector<Pair> pairs;
 };
 
@@ -274,6 +275,7 @@ inline bool geometry(const Pair &pair, const Pose &a, const Pose &b, double limi
 struct Result {
     std::size_t block;
     const py::object &on_pair;
+    const py::object &on_stick;
     double gap = std::numeric_limits<double>::infinity();
     double load = 0.;
     Vec3 friction{}, resultant{};
@@ -297,7 +299,20 @@ inline void apply(const Contact &contact, std::size_t index, const Patch &patch,
         const double speed = dot(relative, normal);
         const double fn = -contact.k * gap + contact.c * std::max(-speed, 0.);
         const auto slip = relative - normal * speed;
-        const auto tangent = slip * (-contact.mu * fn / std::hypot(length(slip), contact.regularization));
+        const auto speed_t = length(slip);
+        Vec3 tangent{};
+        if (!contact.combined) {
+            tangent = slip * (-contact.mu * fn / std::hypot(speed_t, contact.regularization));
+        } else if (speed_t > contact.stick_speed) {
+            const double u = speed_t / contact.regularization;
+            const double x = u / (10. * std::sqrt(2.));
+            const double mu = std::sqrt(2. * std::exp(1.)) * contact.stribeck * x * std::exp(-x * x)
+                              + contact.mu * std::tanh(u);
+            tangent = slip * (-(mu * fn / speed_t + contact.viscous));
+        } else if (contact.stick_speed > 0. && fn > 0. && !result.on_stick.is_none()) {
+            // Tangential reactions require the assembled system, including 1D drives.
+            result.on_stick(result.block, index, common, normal, fn, slip);
+        }
         const auto force = normal * fn + tangent;
         if (!std::isfinite(force[0]) || !std::isfinite(force[1]) || !std::isfinite(force[2])) {
             PyErr_SetString(PyExc_FloatingPointError, "Non-finite contact force");
@@ -318,7 +333,8 @@ inline void apply(const Contact &contact, std::size_t index, const Patch &patch,
 }
 
 inline py::list evaluate(const std::vector<Contact> &contacts, const py::list &frames, const Array &u,
-                         const py::object &rhs, bool observe, const py::function &fallback, const py::object &on_pair) {
+                         const py::object &rhs, bool observe, const py::function &fallback, const py::object &on_pair,
+                         const py::object &on_stick) {
     if (u.ndim() != 1)
         throw py::value_error("Unexpected contact speed shape");
     double *target = nullptr;
@@ -358,14 +374,18 @@ inline py::list evaluate(const std::vector<Contact> &contacts, const py::list &f
                 values.append(row);
             continue;
         }
-        Result result{i, on_pair};
+        Result result{i, on_pair, on_stick};
         for (std::size_t k = 0; k < j; ++k) {
             const auto &pair = c.pairs[k];
             apply(c, k, patches[k], poses[pair.a.node], poses[pair.b.node], u, target, ja, jb, result);
         }
         if (observe) {
             const auto &f = result.resultant;
-            values.append(py::make_tuple(result.gap, result.load, length(result.friction), f[0], f[1], f[2]));
+            if (c.stick_speed > 0. && !on_stick.is_none())
+                values.append(py::make_tuple(result.gap, result.load, length(result.friction), f[0], f[1], f[2],
+                                             result.friction));
+            else
+                values.append(py::make_tuple(result.gap, result.load, length(result.friction), f[0], f[1], f[2]));
         }
     }
     return values;
@@ -373,7 +393,7 @@ inline py::list evaluate(const std::vector<Contact> &contacts, const py::list &f
 
 using ShapeInput = std::tuple<std::size_t, std::string, Vec3, Vec3, SurfacePtr>;
 using PairInput = std::tuple<ShapeInput, ShapeInput, double>;
-using ContactInput = std::tuple<std::array<double, 4>, std::vector<PairInput>>;
+using ContactInput = std::tuple<std::array<double, 7>, std::vector<PairInput>>;
 
 inline Shape shape(const ShapeInput &input) {
     const auto &[index, name, half, center, surface] = input;
@@ -392,8 +412,9 @@ inline Shape shape(const ShapeInput &input) {
 inline py::object prepare(const std::vector<ContactInput> &inputs) {
     std::vector<Contact> contacts;
     for (const auto &[params, pairs] : inputs) {
-        auto [k, c, mu, regularization] = params;
-        Contact block{k, c, mu, regularization, {}};
+        auto [k, c, mu, regularization, stick_speed, stribeck, viscous] = params;
+        Contact block{k, c, mu, regularization, stick_speed, stribeck, viscous,
+                      stick_speed > 0. || stribeck > 0. || viscous > 0., {}};
         for (const auto &[first, second, sign] : pairs) {
             const auto a = shape(first), b = shape(second);
             if (a.surface && (b.kind == Kind::Sphere || b.kind == Kind::Cylinder)) {
@@ -415,8 +436,9 @@ inline py::object prepare(const std::vector<ContactInput> &inputs) {
         return py::none();
     return py::cpp_function([contacts = std::move(contacts)](const py::list &frames, const Array &u,
                                                              const py::object &rhs, bool observe,
-                                                             const py::function &fallback, const py::object &on_pair) {
-        return evaluate(contacts, frames, u, rhs, observe, fallback, on_pair);
+                                                             const py::function &fallback, const py::object &on_pair,
+                                                             const py::object &on_stick) {
+        return evaluate(contacts, frames, u, rhs, observe, fallback, on_pair, on_stick);
     });
 }
 

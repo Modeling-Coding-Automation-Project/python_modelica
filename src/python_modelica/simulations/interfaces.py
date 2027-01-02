@@ -54,10 +54,10 @@ class CoupledMotion:
         # With B mapping speeds to joint rates, impose B a_3D = a_1D
         # and apply B.T F to the bodies. The unit inertia cancels exactly.
         system, B = self.system, self.mapping
-        mass, rhs, jac, target = dynamics
+        mass, rhs, jac, target, *sticking = dynamics
         if not self.names:
             # Pure gas-to-body coupling introduces no 1D transfer unknowns.
-            solution = system._solve(mass, rhs, jac, target, reactions=True)
+            solution = system._solve(*dynamics, reactions=True)
             if measure:
                 self.reactions = solution[system.n:]
             return solution[:system.n], effort
@@ -75,7 +75,7 @@ class CoupledMotion:
             vector = np.concatenate((vector, target))
         try:
             solve = system.cpp.coupled if system.cpp is not None else np.linalg.solve
-            solution = solve(matrix, vector)
+            solution = sticking[0].solve(matrix, vector) if sticking else solve(matrix, vector)
         except np.linalg.LinAlgError as error:
             raise ValueError(tr("server.interfaceLoop", name=", ".join(self.names))) from error
         if measure:
@@ -264,7 +264,7 @@ class SampledMotion(CoupledMotion):
 
     def _apply_drives(self, dynamics, dt, drive, *, measure=False):
         system = self.system
-        mass, rhs, jac, target = dynamics
+        mass, rhs, jac, target, *sticking = dynamics
         if drive is not None:
             rhs = rhs.copy()  # The accepted spatial equations may serve multiple drive estimates.
         applied = np.zeros(len(self.names)) if drive is None else drive.copy()
@@ -283,7 +283,7 @@ class SampledMotion(CoupledMotion):
                 jac = np.vstack((self.rows, jac))
                 target = np.concatenate((acceleration, target))
         mass = mass + self.inertia if system.cpp is None else system.cpp.add_inertia(mass, self.inertia)
-        solution = system._solve(mass, rhs, jac, target, reactions=True)
+        solution = system._solve(mass, rhs, jac, target, *sticking, reactions=True)
         if measure:
             self.reactions = solution[system.n + len(self.rows):]
         if drive is None:

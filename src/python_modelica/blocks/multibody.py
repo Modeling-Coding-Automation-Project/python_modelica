@@ -180,7 +180,9 @@ def components(component):
     yield component("MultiBody.Body", "Fixed", "Fixed", pins=("frame_b",))
     yield component("MultiBody.ContactForces", "ContactForce", "ContactForce",
                     ("k", "N/m", 1e4, "positive"), ("c", "N·s/m", 100, "nonnegative"),
-                    ("mu", "", 0.4, "nonnegative"), ("v_small", "m/s", 0.01, "positive"), pins=frames)
+                    ("mu", "", 0.4, "nonnegative"), ("v_small", "m/s", 0.01, "positive"),
+                    ("v_static", "m/s", 0, "nonnegative"), ("mu_static", "", 0.5, "nonnegative"),
+                    ("mu_stribeck", "", 0, "nonnegative"), ("viscous", "N·s/m", 0, "nonnegative"), pins=frames)
     for kind in tire.SPATIAL:
         coefficients = (
             ("B", "", 10, "positive"), ("C", "", 1.9, "positive"), ("D", "", 1, "positive"), ("E", "", .97),

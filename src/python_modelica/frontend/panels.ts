@@ -518,8 +518,9 @@ function multibodyFields(b: Block) {
         + note('beamDisplayHint') + colorFields());
   }
   if (b.type === 'ContactForce') {
-    return section('editor.mb.contactLaw', entry.parameters.map(param => scalar(param.name)).join('')
-      + note('frictionHint') + note('contactHint'));
+    return section('editor.mb.contactLaw', ['k', 'c', 'mu', 'v_small'].map(scalar).join('') + note('contactHint'))
+      + section('editor.mb.staticFriction', ['v_static', 'mu_static'].map(scalar).join('') + note('staticFrictionHint'))
+      + section('editor.mb.slidingFriction', ['mu_stribeck', 'viscous'].map(scalar).join('') + note('frictionHint'));
   }
   if (b.type === 'FixedWingForce') {
     return section('editor.parameters', scalar('S') + scalar('incidence') + scalar('rho')

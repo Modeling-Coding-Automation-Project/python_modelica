@@ -399,7 +399,8 @@ def test_divergence_includes_the_initial_penetration_and_force():
     (.04, 0., .8),                 # separated
     (0., 2.8, .09),                # overhanging a finite floor
 ])
-def test_roller_face_matches_generic_contact(monkeypatch, reverse, angle, x, z):
+@pytest.mark.parametrize("options", [{}, {"v_static": .01, "mu_static": 0., "mu_stribeck": .1, "viscous": .2}])
+def test_roller_face_matches_generic_contact(monkeypatch, reverse, angle, x, z, options):
     from src.python_modelica.simulations import contact
 
     diagram = pair(1, "Body2")
@@ -409,7 +410,7 @@ def test_roller_face_matches_generic_contact(monkeypatch, reverse, angle, x, z):
                              wx=2, wy=.7, vz=-.1)
     floor["parameters"].update(lengthX=6, lengthY=6, lengthZ=.1)
     floor["initial"] = dict(x=-3, y=-3, vx=.2, wz=-.1)
-    block["parameters"].update(k=12000, c=300, mu=.4, v_small=1 if reverse else .01)
+    block["parameters"].update(k=12000, c=300, mu=.4, v_small=1 if reverse else .01, **options)
     if reverse:
         for wire in diagram["connections"]:
             wire["to"]["pin"] = "frame_b" if wire["to"]["pin"] == "frame_a" else "frame_a"

@@ -18,6 +18,7 @@ from .multibody_sensor import record_sensors
 from .settings import ADAPTIVE_SOLVERS, SimulationSettings
 from .simulator import INTEGRATORS, AdaptiveIntegrator
 from .spatial import NUMBA_ENABLED, Motion, Relative, _axis_angle, _product, _rotation, _skew, _unit
+from .static_friction import StaticFriction
 from .tire import tire_contacts
 from .wing import wing_force
 
@@ -271,6 +272,8 @@ class MultibodySystem:
         self.last_inputs = {}
         # Preview needs the frame poses even while a contact pin is unwired.
         self.contacts = [] if preview else contact_pairs(parts, beams=self.beams)
+        self.static_friction = any(contact.stick_speed for contact in self.contacts)
+        self.friction_step = SimulationSettings.time_step
         self.roots, self.order, self.cuts = _forest(self.frames, joints)
         self.loaded_joints = [joint for joint in self.order if joint.has_spring_damper]
         self.propellers = [joint for joint in self.order if joint.interface == "PropellerForce"]
@@ -573,13 +576,13 @@ class MultibodySystem:
             return rows, -projected
         return basis @ jac, -basis @ bias
 
-    def _solve(self, mass, rhs, jac=None, target=None, *, reactions=False):
+    def _solve(self, mass, rhs, jac=None, target=None, sticking=None, *, reactions=False):
         if jac is not None and len(jac):
             mass = np.block([[mass, -jac.T], [jac, np.zeros((len(jac), len(jac)))]])
             rhs = np.concatenate((rhs, target))
         try:
             solve = getattr(self.cpp, f"motion_{len(mass)}", np.linalg.solve) if self.cpp else np.linalg.solve
-            solution = solve(mass, rhs)
+            solution = sticking.solve(mass, rhs) if sticking is not None else solve(mass, rhs)
             return solution if reactions else solution[:self.n]
         except np.linalg.LinAlgError as exc:
             raise ValueError(tr("server.multibodySingular")) from exc
@@ -598,7 +601,8 @@ class MultibodySystem:
         """
         y = self.state.y
         key = (y.tobytes(), inputs.copy(), self.gas_inputs.tobytes(), dt)
-        if previous is not None and previous.key == key:
+        # Static contact reactions also depend on the applied 1D efforts.
+        if previous is not None and previous.key == key and not self.static_friction:
             return previous
         sample = _MotionSample(key, self.motions(y))
         sample.equations = self.dynamics(y, self.loads(inputs), dt, sample)
@@ -647,15 +651,22 @@ class MultibodySystem:
                 rhs += pose.linear.T @ force
                 forces[name] = force
             self.gas_forces = forces
-        evaluate_contacts(self.contacts, poses, u, rhs, None if sample is None else sample.contacts,
-                          cpp=self.cpp, on_pair=sample.add_point if sample is not None and self.sensors else None)
+        output = sample.contacts if sample is not None else None
+        on_pair = sample.add_point if sample is not None and self.sensors else None
+        sticking = StaticFriction(self.friction_step, output, on_pair) if self.static_friction and self.n else None
+        evaluate_contacts(self.contacts, poses, u, rhs, output, cpp=self.cpp, on_pair=on_pair, sticking=sticking)
+        rows = target = None
         if self.cuts:
             _, jac, bias = self._constraints(poses, u, rhs=rhs, dt=dt)
             basis = self._independent(jac)
             if self.sensors:
                 self.sensor_basis = basis
-            return mass, rhs, *self._project_rows(basis, jac, bias)
-        return mass, rhs, None, None
+            rows, target = self._project_rows(basis, jac, bias)
+        # Defer sticking until the interface solver has added reflected inertia,
+        # prescribed speeds and drive forces to the same equations.
+        if sticking is not None and sticking.rows:
+            return mass, rhs, rows, target, sticking
+        return mass, rhs, rows, target
 
     def rates(self, y, loads, dt=0.):
         result = self.state.derivative(y, y[self.state.split:])
@@ -676,10 +687,12 @@ class MultibodySystem:
         """Live block signals. Each orientation is a single immutable snapshot."""
         y = self.state.y
         u = y[self.state.split:]
-        if self.sensors and not names_only and sample is None:
-            # Standalone sensors also need the equations for the frame reactions.
+        if (self.sensors or self.static_friction) and not names_only and sample is None:
+            # Standalone sensors and sticking points need the actual frame loads.
             inputs = self.last_inputs if simulator is None else {k: getattr(simulator, k) for k in simulator._loads}
             sample = self.sample_dynamics(inputs, 0.)
+            if not self.sensors and len(sample.equations) == 5:
+                self._solve(*sample.equations)
         poses = self.motions(y) if sample is None else sample.poses
         output = {}
 
@@ -755,8 +768,10 @@ class MultibodySystem:
 
     def step(self, h, method, inputs, *, boundary=None):
         """Hold controller loads while updating reaction and contact forces at every stage."""
-        if self.sensors or self.wings:
+        if self.sensors or self.wings or self.static_friction:
             self.last_inputs = inputs.copy()  # Also used by standalone sample() calls.
+        if self.static_friction and h > 0:
+            self.friction_step = h
         if not self.n:
             return
         try:

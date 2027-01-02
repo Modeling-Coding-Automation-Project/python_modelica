@@ -9,6 +9,14 @@ from src.python_modelica import ProjectStore
 from src.python_modelica.app import _load_example
 from src.python_modelica.blocks.electrical import physical_blocks
 from src.python_modelica.simulations import runner
+from tests import ROOT
+
+
+def test_saved_controller_matches_the_bundled_controller(tmp_path):
+    ProjectStore(tmp_path).create("", "arm", _load_example("pick_and_place"))
+    original = ROOT / "src/python_modelica/examples/pick_and_place/controller.py"
+    saved = tmp_path / "arm/controller.py"
+    assert saved.read_bytes() == original.read_bytes()
 
 
 def test_arm_grips_transfers_and_releases_workpiece(tmp_path):
@@ -42,13 +50,17 @@ def test_arm_grips_transfers_and_releases_workpiece(tmp_path):
     assert_allclose(support[resting], .15 * diagram["settings"]["gravity"], atol=.02)
     assert_allclose(support[carrying], 0.)
     assert np.max(support) < 8
+    landed = np.flatnonzero((t > 3.1) & (support > .6))[0]
+    # Unloading the bent fingers should not pick the box back up.
+    assert np.max(y["Workpiece_z"][landed:]) < .0001
     for side, direction in (("Left", -1), ("Right", 1)):
         jaw = f"Gripper.{side}."
         force = y[jaw + "Contact_fn"]
         assert_allclose(force[resting], 0.)
-        assert_allclose(force[carrying], 5., atol=.5)
+        # The position servo opposes the force command as the flexible fingers bend.
+        assert_allclose(force[carrying], 3.8, atol=.3)
         assert_allclose(y[jaw + "Axis_s"][resting], .037, atol=.0001)
-        assert_allclose(y[jaw + "Axis_s"][carrying], .020, atol=.001)
+        assert_allclose(y[jaw + "Axis_s"][carrying], .0194, atol=.0005)
         assert np.max(np.abs(y[jaw + "Axis_v"])) < .2
 
         # Each plate bends away from the box under load and straightens on release.
@@ -58,11 +70,14 @@ def test_arm_grips_transfers_and_releases_workpiece(tmp_path):
         assert p["EI1"] < p["EI2"] and not p["tensionOnly"]
         tip = y[f"{beam}.node{p['elements']}_y"]
         deflection = direction * (tip - y[beam + ".node0_y"])
-        assert np.min(deflection[carrying]) > .0015
+        assert_allclose(deflection[carrying], .0031, atol=.0005)
         assert_allclose(deflection[t > 5.1], 0., atol=.0001)
 
-    # Check the simulated box itself, independently of the controller's target.
-    assert np.min(y["Workpiece_z"][carrying]) > .15
+    # Compare the box with the pads, independently of the controller and arm motion.
+    # The frame origins move slightly as the pads and box tilt.
+    pad_z = (y["Gripper.Left.Pad_z"] + y["Gripper.Right.Pad_z"]) / 2
+    assert np.ptp((y["Workpiece_z"] - pad_z)[carrying]) < .0002
+    assert np.min(y["Workpiece_z"][carrying]) > .16
     assert_allclose(y["Workpiece_z"][resting], 0., atol=.0001)
     assert_allclose(y["Workpiece_x"][resting] + .029, .47, atol=.002)
     assert_allclose(y["Workpiece_y"][[0, -1]] + .023, [-.215, .215], atol=.002)

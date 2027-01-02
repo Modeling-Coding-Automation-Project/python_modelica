@@ -667,7 +667,7 @@ def test_torsen_example_connects_four_tires_to_the_vehicle(page, server):
     assert sample["waveforms"]["sheets"][0]["x"] == "Vehicle_s"
 
 
-def test_box_drop_example_inserts_the_fixed_floor_and_contact(page):
+def test_box_drop_example_inserts_the_fixed_floor_and_contact(page, server):
     choose_example(page, "box_drop")
     expect(page.locator(
         "#drawing .wire[data-domain=multibody]")).to_have_count(3)
@@ -680,6 +680,19 @@ def test_box_drop_example_inserts_the_fixed_floor_and_contact(page):
     page.locator("#drawing .block-name", has_text="ContactForce1").click()
     expect(page.locator("[data-param=mu]")).to_have_value("0.4")
     expect(page.locator("[data-param=c]")).to_have_value("60")
+    # A contact saved before static friction was introduced can opt in with just the threshold.
+    expect(page.locator("[data-param=v_static]")).to_have_value("0")
+    expect(page.locator("[data-param=mu_static]")).to_have_value("0.5")
+    expect(page.locator("[data-param=mu_stribeck]")).to_have_value("0")
+    expect(page.locator("[data-param=viscous]")).to_have_value("0")
+    page.fill("[data-param=v_static]", "0.001")
+    page.keyboard.press("Control+s")
+    page.fill("#dirname", "box-static-friction")
+    page.click("#submit")
+    expect(page.locator("#status")).to_contain_text("保存済み")
+    saved = ProjectStore(server[0]).load("box-static-friction")["diagram"]
+    contact = next(block for block in saved["blocks"] if block["type"] == "ContactForce")
+    assert contact["parameters"]["v_static"] == .001
 
 
 def test_wrecking_ball_example_preserves_rope_and_slew_drive(page, server):

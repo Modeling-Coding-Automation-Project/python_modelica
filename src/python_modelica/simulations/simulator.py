@@ -241,6 +241,7 @@ class PhysicalSimulator:
                         speed = 0.
                 part["initial"] = dict(zip(part["initial"], (row[0], speed), strict=True))
         self._mechanism = MultibodySystem(parts, gravity, coefficients)
+        self._mechanism.friction_step = self.time_step * self.motion_stride
         self._motion_method = method
         if interfaces or self._mechanism.gas_mounts:
             from .interfaces import CoupledMotion, SampledMotion

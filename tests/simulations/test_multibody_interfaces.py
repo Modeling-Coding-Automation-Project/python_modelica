@@ -47,6 +47,50 @@ def test_force_accelerates_both_masses_and_gravity_loads_the_flange(tmp_path, me
     assert_allclose(y["Body1_x"], 0, atol=1e-12)
 
 
+@pytest.mark.parametrize("solver,delay", [("rk4", 0), ("rk4", 1), ("radau", 0)])
+def test_static_friction_balances_transmitted_drive_force(tmp_path, solver, delay):
+    data = circuit("TInterface1", "M1", "F1", "Body1", "Fixed1", "Ref1",
+                   "ContactForce1", "Fixed2", "FixedTranslation1", "MBS1", wires=[
+        ("M1.p", "TInterface1.p"), ("F1.p", "M1.n"), ("F1.n", "Ref1.p"),
+        ("Ref1.p", "TInterface1.n"), ("Fixed1.frame_b", "TInterface1.frame_a"),
+        ("TInterface1.frame_b", "FixedTranslation1.frame_a"), ("FixedTranslation1.frame_b", "Body1.frame_a"),
+        ("Body1.frame_a", "MBS1.p"), ("MBS1.n", "ContactForce1.frame_a"),
+        ("Fixed2.frame_b", "ContactForce1.frame_b"),
+    ])
+    data["settings"].update(solver=solver, time_step=.001, end_time=.01, gravity=10)
+    port, _, force, _, _, _, contact, _, offset, _ = data["blocks"]
+    port["parameters"].update(nx=1, ny=0, nz=0, delaySteps=delay)
+    force["parameters"]["F"] = 3
+    offset["parameters"].update(offset_x=0., offset_y=0., offset_z=-.00025)
+    contact["parameters"].update(k=10000., v_static=.001, mu_static=.5)
+    _, y = simulate(tmp_path, data)
+    assert_allclose(y["ContactForce1_fn"], 10.)
+    assert_allclose(y["ContactForce1_fx"][:delay], 0., atol=1e-10)
+    assert_allclose(y["ContactForce1_fx"][delay:], -3.)
+    assert_allclose(y["MBS1_fx"], -y["ContactForce1_fx"], atol=1e-10)
+    assert_allclose(y["Body1_vx"], 0., atol=1e-12)
+    assert_allclose(y["M1_s"], 0., atol=1e-12)
+
+
+def test_prescribed_slow_motion_requires_the_limiting_friction_force(tmp_path):
+    data = circuit("TInterface1", "Vel1", "Ref1", "Body1", "ContactForce1", "Fixed1", "FixedTranslation1",
+                   wires=[
+        ("Vel1.p", "TInterface1.p"), ("Vel1.n", "TInterface1.n"), ("Vel1.n", "Ref1.p"),
+        ("TInterface1.frame_b", "FixedTranslation1.frame_a"), ("FixedTranslation1.frame_b", "Body1.frame_a"),
+        ("Body1.frame_a", "ContactForce1.frame_a"), ("Fixed1.frame_b", "ContactForce1.frame_b"),
+    ])
+    data["settings"].update(time_step=.001, end_time=.005)
+    port, drive, _, _, contact, _, offset = data["blocks"]
+    port["parameters"].update(nx=1, ny=0, nz=0)
+    drive["parameters"]["v0"] = .0005
+    offset["parameters"].update(offset_x=0., offset_y=0., offset_z=-.00025)
+    contact["parameters"].update(k=10000., v_static=.001, mu_static=.5)
+    _, y = simulate(tmp_path, data)
+    assert_allclose(y["Body1_vx"], .0005)
+    assert_allclose(y["ContactForce1_fx"], -5.)
+    assert_allclose(y["TInterface1_f"], 5.)
+
+
 def test_prescribed_speed_reflects_external_load_and_supports_subsystems(tmp_path):
     data = circuit()
     child = circuit("Vel1", "TInterface1", "WorldForce1", "Body1", "Ref1", wires=[

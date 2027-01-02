@@ -349,13 +349,29 @@ def test_joint_transform_and_contact_fields(page, server):
     expect(page.locator("#inspector")).to_contain_text("XY 平面")
     expect(page.locator("#inspector")).to_contain_text("法線力だけが働きます")
     expect(page.locator("#inspector")).to_contain_text("A と B の接続を入れ替えると符号が反転します")
-    expect(page.locator("#inspector [data-param]")).to_have_count(4)
+    expect(page.locator("#inspector [data-param]")).to_have_count(8)
     expect(page.locator("[data-param=mu]")).to_have_value("0.4")
+    expect(page.locator("[data-param=v_static] + span")).to_have_text("m/s")
+    expect(page.locator("[data-param=viscous] + span")).to_have_text("N·s/m")
+    expect(page.locator("#inspector")).to_contain_text("最大静止摩擦係数")
+    expect(page.locator("#inspector")).to_contain_text("ストライベック摩擦の増分係数")
+    switch_language(page, "en")
+    expect(page.locator("#inspector")).to_contain_text("Static friction speed threshold")
+    expect(page.locator("#inspector")).to_contain_text("Stribeck friction increment")
+    expect(page.locator("#inspector")).to_contain_text("Viscous friction coefficient")
+    switch_language(page, "ja")
+    for key in ("v_static", "mu_static", "mu_stribeck", "viscous"):
+        field = page.locator(f"[data-param={key}]")
+        field.fill("-0.001")
+        field.press("Enter")
+        expect(field).to_have_attribute("data-error", "editor.invalid.nonnegative")
+        field.fill("0")
     stiffness = page.locator("[data-param=k]")
     stiffness.fill("-1")
     stiffness.press("Enter")
     expect(stiffness).to_have_attribute("data-error", "editor.invalid.positive")
-    parameters = {"k": 2500, "c": 15, "mu": 0.2, "v_small": 0.05}
+    parameters = {"k": 2500, "c": 15, "mu": 0.2, "v_small": 0.05,
+                  "v_static": 0.002, "mu_static": 0.35, "mu_stribeck": .1, "viscous": 2}
     for key, value in parameters.items():
         page.fill(f"[data-param={key}]", str(value))
     read = ["fn", "fx", "fy", "fz"]

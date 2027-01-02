@@ -69,7 +69,7 @@ def _patch(contact, pair, a, b, active, recorded, velocity):
             # At a common point the relative speed includes both bodies' spin.
             arm = _skew(p - pa.position)
             relative = va[i, :3] - vb[i, :3] - arm @ va[i, 3:] + _skew(p - pb.position) @ vb[i, 3:]
-            load, _, f = _point_force(contact.parameters, normal, gap, relative)
+            load, _, f, _ = _point_force(contact, normal, gap, relative)
             normal_load += load
             point[i] += load * p
             force[i] += f

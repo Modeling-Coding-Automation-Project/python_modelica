@@ -1,9 +1,9 @@
 """Compliant contact forces between the shapes belonging to two rigid frames."""
 
 from collections import defaultdict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import product
-from math import hypot
+from math import e, exp, hypot, sqrt, tanh
 
 import numpy as np
 
@@ -21,6 +21,22 @@ class Contact:
     parameters: dict
     # Geometry uses a canonical order. The sign maps its force back to terminal A.
     pairs: list[tuple[Shape, Shape, int]]
+
+    stick_speed: float = field(init=False)
+    stribeck: float = field(init=False)
+    viscous: float = field(init=False)
+    combined: bool = field(init=False)
+
+    def __post_init__(self):
+        p = self.parameters
+        static = p.get("mu_static", .5)
+        self.stick_speed = p.get("v_static", 0.) if static > 0 else 0.
+        # A sliding peak can be specified independently of the sticking limit.
+        self.stribeck = p.get("mu_stribeck", 0.)
+        if self.stick_speed and not self.stribeck:
+            self.stribeck = max(static - p["mu"], 0.)
+        self.viscous = p.get("viscous", 0.)
+        self.combined = bool(self.stick_speed or self.stribeck or self.viscous)
 
 
 def contact_shapes(parts, *, beams=()):
@@ -127,18 +143,37 @@ def _point_jacobian(pose, point):
     return pose.linear - _skew(point - pose.position) @ pose.angular
 
 
-def _point_force(p, normal, gap, relative):
-    """Normal compression and Coulomb friction in the local tangent plane."""
+@_kernel
+def _sliding_factor(v, fn, mu, regularization, stribeck, viscous):
+    """Tangential resistance per unit slip speed, with no holding force at rest."""
+    if v == 0.:
+        return 0.
+    # The Stribeck contribution peaks at v_brk = 10 v_Coul.
+    u = v / regularization
+    x = u / (10 * sqrt(2))
+    dry = sqrt(2 * e) * stribeck * x * exp(-x * x) + mu * tanh(u)
+    return dry * fn / v + viscous
+
+
+def _point_force(contact, normal, gap, relative):
+    """Return a pending slip vector if the tangential reaction needs a dynamics solve."""
+    p = contact.parameters
     speed = relative @ normal
     fn = -p["k"] * gap + p["c"] * max(-speed, 0.)
     slip = relative - speed * normal
-    tangential = -(p["mu"] * fn / hypot(*slip, p["v_small"])) * slip
-    return fn, tangential, fn * normal + tangential
+    if contact.combined:
+        v = hypot(*slip)
+        if contact.stick_speed and v <= contact.stick_speed:
+            return fn, np.zeros(3), fn * normal, slip
+        tangential = -_sliding_factor(v, fn, p["mu"], p["v_small"], contact.stribeck, contact.viscous) * slip
+    else:
+        tangential = -(p["mu"] * fn / hypot(*slip, p["v_small"])) * slip
+    return fn, tangential, fn * normal + tangential, None
 
 
 @_kernel
 def _cylinder_contact(half, pa, qa, la, wa, box, pb, qb, lb, wb,
-                      velocities, rhs, k, c, mu, regularization):
+                      velocities, rhs, k, c, mu, regularization, stribeck, viscous):
     """Resolve the eight rim points on one box face, or defer to convex contact."""
     face = _cylinder_face(half, pa, qa, box, pb, qb)
     if face is None:
@@ -158,7 +193,11 @@ def _cylinder_contact(half, pa, qa, la, wa, box, pb, qb, lb, wb,
         speed = relative @ normal
         fn = -k * gap + c * max(-speed, 0.)
         slip = relative - speed * normal
-        tangent = -(mu * fn / _length(slip[0], slip[1], slip[2], regularization)) * slip
+        if stribeck or viscous:
+            v = _length(slip[0], slip[1], slip[2], 0.)
+            tangent = -_sliding_factor(v, fn, mu, regularization, stribeck, viscous) * slip
+        else:
+            tangent = -(mu * fn / _length(slip[0], slip[1], slip[2], regularization)) * slip
         force = fn * normal + tangent
         if rhs.size:
             rhs += ja.T @ force - jb.T @ force
@@ -180,7 +219,9 @@ def pack_contacts(contacts, cpp):
         return indices.setdefault(item.node, len(indices)), item.kind, item.half, item.center, native
 
     for contact in contacts:
-        parameters = tuple(contact.parameters[key] for key in ("k", "c", "mu", "v_small"))
+        p = contact.parameters
+        parameters = (p["k"], p["c"], p["mu"], p["v_small"], contact.stick_speed,
+                      contact.stribeck, contact.viscous)
         pairs = [(shape(a, b), shape(b, a), sign) for a, b, sign in contact.pairs]
         blocks.append((parameters, pairs))
         columns.append(tuple(contact.name + "_" + key for key in ("gap", "fn", "ft", "fx", "fy", "fz")))
@@ -188,7 +229,8 @@ def pack_contacts(contacts, cpp):
     return (tuple(indices), columns, evaluate) if evaluate is not None else None
 
 
-def evaluate_contacts(contacts, poses, velocities, rhs, output=None, *, cpp=None, on_force=None, on_pair=None):
+def evaluate_contacts(contacts, poses, velocities, rhs, output=None, *, cpp=None, on_force=None, on_pair=None,
+                      sticking=None):
     """Apply opposite world forces at each contact and report the resultant on A."""
     batch = getattr(cpp, "contact_batch", None)
     # Sensors need individual application points to translate each moment to
@@ -197,7 +239,7 @@ def evaluate_contacts(contacts, poses, velocities, rhs, output=None, *, cpp=None
         def on_pair(name, point, force, a, b):
             on_force(name, point, force)
     if batch is None:
-        return _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_pair)
+        return _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_pair, sticking)
 
     nodes, columns, evaluate = batch
     frames = []
@@ -209,7 +251,7 @@ def evaluate_contacts(contacts, poses, velocities, rhs, output=None, *, cpp=None
         # Called before the next block so that neither projected forces nor
         # observations change order when a solid moves beyond a face.
         row = {} if output is not None else None
-        _evaluate_contacts((contacts[i],), poses, velocities, rhs, row, cpp, on_pair)
+        _evaluate_contacts((contacts[i],), poses, velocities, rhs, row, cpp, on_pair, sticking)
         if row is not None:
             return tuple(row[key] for key in columns[i])
 
@@ -218,19 +260,29 @@ def evaluate_contacts(contacts, poses, velocities, rhs, output=None, *, cpp=None
         shapes = (first, second) if sign > 0 else (second, first)
         on_pair(contacts[i].name, np.asarray(point), np.asarray(force), *shapes)
 
-    rows = evaluate(frames, velocities, rhs, output is not None, fallback, report if on_pair is not None else None)
+    def stick(i, j, point, normal, load, slip):
+        pair = contacts[i].pairs[j]
+        sticking.add(contacts[i], pair, poses[pair[0].node], poses[pair[1].node],
+                     np.asarray(point), np.asarray(normal), load, np.asarray(slip))
+
+    rows = evaluate(frames, velocities, rhs, output is not None, fallback,
+                    report if on_pair is not None else None, stick if sticking is not None else None)
     if output is not None:
-        for keys, row in zip(columns, rows, strict=True):
+        for contact, keys, row in zip(contacts, columns, rows, strict=True):
+            if len(row) > len(keys):
+                sticking.sliding[contact.name] = np.asarray(row[-1])
+                row = row[:-1]
             output.update(zip(keys, row, strict=True))
 
 
-def _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_pair):
+def _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_pair, sticking):
     for contact in contacts:
+        threshold = contact.stick_speed
         min_gap, normal_load = np.inf, 0.
         friction, resultant = np.zeros(3), np.zeros(3)
         for first, second, sign in contact.pairs:
             a, b = poses[first.node], poses[second.node]
-            if NUMBA_ENABLED and on_pair is None and first.kind == "cylinder" and second.kind == "box":
+            if NUMBA_ENABLED and not threshold and on_pair is None and first.kind == "cylinder" and second.kind == "box":
                 # Keep one compiled signature for integer and real JSON values,
                 # and pass an empty RHS for observation-only calls.
                 p = contact.parameters
@@ -238,7 +290,8 @@ def _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_pair):
                     first.half, a.position, a.quaternion, a.linear, a.angular,
                     second.half, b.position, b.quaternion, b.linear, b.angular,
                     velocities, velocities[:0] if rhs is None else rhs,
-                    float(p["k"]), float(p["c"]), float(p["mu"]), float(p["v_small"]))
+                    float(p["k"]), float(p["c"]), float(p["mu"]), float(p["v_small"]),
+                    float(contact.stribeck), float(contact.viscous))
                 if patch is not None:
                     gap, load, tangent, force = patch
                     min_gap = min(min_gap, gap)
@@ -260,7 +313,9 @@ def _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_pair):
                     ja, jb, relative = cpp.contact_speed(
                         a.linear, a.angular, _skew(point - a.position),
                         b.linear, b.angular, _skew(point - b.position), velocities)
-                fn, tangent, force = _point_force(contact.parameters, normal, gap, relative)
+                fn, tangent, force, slip = _point_force(contact, normal, gap, relative)
+                if slip is not None and fn > 0 and sticking is not None:
+                    sticking.add(contact, (first, second, sign), a, b, point, normal, fn, slip)
                 if on_pair is not None:
                     shapes = (first, second) if sign > 0 else (second, first)
                     on_pair(contact.name, point, sign * force, *shapes)
@@ -276,6 +331,8 @@ def _evaluate_contacts(contacts, poses, velocities, rhs, output, cpp, on_pair):
                     friction += sign * tangent
                     resultant += sign * force
         if output is not None:
+            if threshold and sticking is not None:
+                sticking.sliding[contact.name] = friction
             prefix = contact.name + "_"
             output[prefix + "gap"] = float(min_gap)
             output[prefix + "fn"] = float(normal_load)

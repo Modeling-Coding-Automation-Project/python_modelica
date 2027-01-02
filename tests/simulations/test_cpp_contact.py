@@ -15,6 +15,7 @@ from src.python_modelica.simulations.cpp import MatrixProgram
 from src.python_modelica.simulations.multibody import MultibodySystem
 from tests.simulations.test_contact import mechanism, pair
 from tests.simulations.test_multibody import part
+from tests.simulations.test_static_friction import box_on_floor
 
 
 @pytest.fixture(scope="module")
@@ -77,6 +78,26 @@ def test_supports_moving_frames_in_both_orders(module, monkeypatch, shape, floor
     assert expected[1]["ContactForce1_fn"] > 0
     monkeypatch.setattr(contact, "contact_points", Mock(side_effect=AssertionError("unexpected fallback")))
     check(evaluate(system, cpp), expected)
+
+
+@pytest.mark.parametrize("options", [{}, {"mu_static": 0., "mu_stribeck": .12}])
+@pytest.mark.parametrize("speed,spin", [
+    (0., 0.), (.001, 0.), (.002, 0.),
+    (0., .002),  # Only the corner on the rotation axis sticks.
+])
+def test_native_static_and_sliding_points_match_python(module, monkeypatch, speed, spin, options):
+    system = box_on_floor(load=(1.2, -1.6), velocity=(speed, 0., 0.), spin=spin, viscous=.2, **options)
+
+    def motion_and_forces():
+        return system.rates(system.state.y, system.loads({})), system.sample()
+
+    expected = motion_and_forces()
+    system.bind_cpp(SimpleNamespace(**vars(module)))
+    monkeypatch.setattr(contact, "_evaluate_contacts", Mock(side_effect=AssertionError("Python contact")))
+    actual = motion_and_forces()
+    check(actual, expected)
+    y = actual[1]
+    assert_allclose(y["ContactForce1_ft"], math.hypot(y["ContactForce1_fx"], y["ContactForce1_fy"]))
 
 
 @pytest.mark.parametrize("x,y,reverse", [

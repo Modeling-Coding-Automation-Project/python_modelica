@@ -28,6 +28,11 @@ def _acceleration_rows(system, coupling, active, rows):
     """Mass, constraints and reflected 1D inertia couple entire speed blocks."""
     nodes = list(active)
     masks = list(active.values())
+    # Sticking couples accelerations across the interface, even when only
+    # one side receives an external load. Include every possible active pair.
+    for contact in system.contacts:
+        if contact.stick_speed:
+            masks.extend(active[a.node] | active[b.node] for a, b, _ in contact.pairs)
     if system.cuts:
         # The SVD can combine rows from multiple cuts into one constraint.
         masks.append(np.logical_or.reduce([active[j.a] | active[j.b] for j in system.cuts]))

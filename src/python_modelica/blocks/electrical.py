@@ -469,6 +469,8 @@ def validate_parameters(kind, name, params, *, two_phase_fluid="Water"):
         optional = {"movingAverageTime"}
     elif kind == "Body":
         optional = {"contactShape"}
+    elif kind == "ContactForce":
+        optional = {"v_static", "mu_static", "mu_stribeck", "viscous"}
     elif kind == "FlexibleBeam":
         optional = {"initialStraightA", "initialStraightB", "initialRotations", "initialStrains",
                     "displayWidth", "displayThickness"}
