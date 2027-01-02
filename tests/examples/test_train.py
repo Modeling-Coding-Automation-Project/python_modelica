@@ -53,11 +53,14 @@ def test_train_powertrain_and_contacts():
                     assert contact["type"] == "ContactForce"
                     assert contact["pins"]["frame_a"] == body["pins"]["frame_a"]
                     assert contact["pins"]["frame_b"] == parts["Rails"]["pins"]["frame_a"]
+                    params = contact["parameters"]
                     if suffix:
-                        assert contact["parameters"]["mu"] == 0
+                        assert params["mu"] == 0
+                        assert params.get("v_static", 0.) == 0
                         assert body["parameters"]["lengthX"] > parts[wheel + "Tread"]["parameters"]["lengthX"]
                     else:
-                        assert contact["parameters"]["mu"] > 0
+                        assert params["mu_static"] > params["mu"] > 0
+                        assert params["v_static"] > 0
 
 
 def test_train_station_to_station(tmp_path):
@@ -69,12 +72,13 @@ def test_train_station_to_station(tmp_path):
     # Sample only the channels under test to avoid several GB per worker.
     loads = [f"{car}.Set{i}.{side}_fn" for car in ("Powered", "Coasting")
              for i in range(1, 5) for side in ("Left", "Right")]
+    friction = [f"{car}.Set1.Left_ft" for car in ("Powered", "Coasting")]
     flanges = [f"Powered.Set1.{side}{face}_fn" for side in ("Left", "Right") for face in ("Inner", "Outer")]
     positions = [f"{car}_{axis}" for car in ("Trailer", "MotorCar") for axis in "xyz"]
     axles = [f"{car}.Axle{i}_w" for car in ("Powered", "Coasting") for i in range(1, 5)]
     drive = ["Drive.Motor_Te", "Drive.Motor_w"]
     drive += [f"Drive.Phase{phase}_{key}" for phase in "UVW" for key in ("v", "i")]
-    result = runner._sample(runner._load_simulator(folder), loads + flanges + positions + axles + drive)
+    result = runner._sample(runner._load_simulator(folder), loads + friction + flanges + positions + axles + drive)
     t, y = result.time, result.variables
     assert_allclose(t[-1], 336)
     assert all(np.isfinite(v).all() for v in y.values())
@@ -97,6 +101,10 @@ def test_train_station_to_station(tmp_path):
     target = y["controller_log:Trip.target"]
     motor_target = y["controller_log:MotorTarget"]
     assert_allclose(speed[0], 0)
+    # Both powered and trailing wheels can transmit tangential forces at rest.
+    assert all(y[axle][0] == 0 for axle in axles)
+    for key in friction:
+        assert y[key][0] > 0
     assert_allclose(target.max(), 110)
     cruise = (t > 100) & (t < 215)
     assert_allclose(target[cruise], 110)
@@ -107,8 +115,7 @@ def test_train_station_to_station(tmp_path):
     assert_allclose(y["Drive.Motor_w"][tracking], motor_target[tracking], atol=5)
     assert speed.max() <= 110.2
     assert speed[cruise].min() > 109
-    # The motor counters the uphill grade. Regularized friction requires
-    # a small amount of wheel slip as the train approaches the stop.
+    # The motor counters the uphill grade as the train approaches the stop.
     arrival = t >= t[-1] - 1
     assert_allclose(speed[arrival], 0, atol=.03)
     assert_allclose(y["controller_log:Trip.remaining"][-1], 0, atol=.01)

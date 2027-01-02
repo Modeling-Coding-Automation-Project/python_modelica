@@ -113,7 +113,7 @@ def test_example_dialog_shows_thumbnails_in_the_editor(page):
         "Torsen Full-Time Four-Wheel Drive",
         "Box Drop and Impact", "Double Pendulum", "Four-Bar Linkage", "Multicopter Control", "Fighter Flight Control",
         "Four-Wheel Hybrid Car on a Skidpad", "Four-Wheel Hybrid Car – Nürburgring",
-        "Rotary Inverted Pendulum", "Humanoid Walking", "Pick and Place", "Wrecking ball", "elevator",
+        "Rotary Inverted Pendulum", "Humanoid Walking", "Pick and Place", "Wrecking ball", "Elevator",
         "Hydraulic Lift", "Hydraulic Brake", "Excavator Digging",
         "Warming a Tank with Hot Water",
         "Centrifugal governor", "Boiling Water into Steam", "Ground Source Heat Pump", "Thermal Power Generation",
@@ -248,7 +248,7 @@ def test_example_search_uses_only_titles_in_the_current_language(page):
     search.fill("wrecking")
     expect(titles).to_have_text(["Wrecking ball"])
     search.fill("elevator")
-    expect(titles).to_have_text(["elevator"])
+    expect(titles).to_have_text(["Elevator"])
     search.fill("mass-spring")
     expect(titles).to_have_text(["Mass–Spring Oscillator"])
     search.fill("speed control")
