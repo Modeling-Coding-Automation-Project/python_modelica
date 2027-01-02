@@ -144,7 +144,7 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
 
     @app.get("/")
     def index():
-        return render_template("index.html", config={
+        page = render_template("index.html", config={
             "catalog": [*CATALOG, PORT, SUBSYSTEM], "keywords": sorted(KEYWORDS),
             "twoPhaseFluids": fluid_options(),
             "isothermalLiquidFluids": isothermal_liquid_properties.fluid_options(),
@@ -154,6 +154,15 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
             "desktop": desktop, "initialProject": initial_project,
             "projectHome": root.home if isinstance(root, ProjectStore) and not desktop else "",
         })
+        # The catalogue and examples precede the editor module in the HTML.
+        # Keep this first transfer small on forwarded development ports.
+        response = app.make_response(page)
+        if request.accept_encodings.best_match(["gzip", "identity"]) == "gzip":
+            response.set_data(gzip.compress(response.get_data(), compresslevel=1, mtime=0))
+            response.content_encoding = "gzip"
+        response.vary.add("Accept-Encoding")
+        response.vary.add("Cookie")
+        return response
 
     @app.get("/api/cpp/libraries")
     def cpp_libraries():

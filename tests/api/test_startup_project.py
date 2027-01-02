@@ -1,5 +1,6 @@
 """The browser CLI opens one saved project without extending the workspace."""
 
+import gzip
 import sys
 from pathlib import Path
 
@@ -9,6 +10,21 @@ from src.python_modelica import app
 from src.python_modelica.i18n import tr
 from src.python_modelica.projects import ProjectStore
 from tests.support.circuits import circuit
+
+
+def test_editor_startup_compresses_the_same_page_when_gzip_is_accepted(tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "build_frontend", lambda: None)
+    client = app.create_app(tmp_path, initial_project="実験/回路 A").test_client()
+    plain = client.get("/")
+    compressed = client.get("/", headers={"Accept-Encoding": "gzip, deflate, br"})
+    assert plain.status_code == compressed.status_code == 200
+    assert not plain.content_encoding and compressed.content_encoding == "gzip"
+    assert "Accept-Encoding" in plain.vary and "Accept-Encoding" in compressed.vary
+    assert "Cookie" in compressed.vary
+    assert compressed.content_length == len(compressed.data) < len(plain.data)
+    assert gzip.decompress(compressed.data) == plain.data
+    declined = client.get("/", headers={"Accept-Encoding": "gzip;q=0, identity"})
+    assert not declined.content_encoding and declined.data == plain.data
 
 
 def test_relative_project_keeps_workspace_and_nested_path(tmp_path, monkeypatch):
