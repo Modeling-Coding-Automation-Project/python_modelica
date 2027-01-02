@@ -33,33 +33,46 @@ class RoadMesh:
 
     def __init__(self, packed):
         points, indices = unpack_surface(packed)
-        triangles = points[indices].reshape(-1, 3, 3)
-        a, b, c = triangles.transpose(1, 0, 2)
-        ab, ac = b - a, c - a
-        normals = np.cross(ab, ac)
-        determinant = normals[:, 2].copy()
+        self.faces = indices.reshape(-1, 3)
+        a, b, c = points[self.faces].transpose(1, 0, 2)
+        normals = np.cross(b - a, c - a)
         # Smooth the normal across shared edges while retaining the actual
         # elevations for calculating spring compression.
         summed = np.zeros_like(points)
-        np.add.at(summed, indices, np.repeat(normals * np.sign(determinant[:, None]), 3, axis=0))
+        np.add.at(summed, indices, np.repeat(normals * np.sign(normals[:, 2:]), 3, axis=0))
         summed /= np.linalg.norm(summed, axis=1)[:, None]
-        self.faces = indices.reshape(-1, 3)
         self.vertices = np.column_stack((points, summed))
-        values = np.concatenate((triangles[:, :, 2:], summed[indices].reshape(-1, 3, 3)), axis=2)
+
+    @cached_property
+    def _grid(self):
+        """Build only on the Python path. The C++ batch owns its own index."""
+        triangles = self.vertices[self.faces]
+        a, b, c = triangles[:, :, :2].transpose(1, 0, 2)
+        ab, ac = b - a, c - a
+        determinant = ab[:, 0] * ac[:, 1] - ab[:, 1] * ac[:, 0]
         # Barycentric coefficients for B and C relative to A in local XY.
         weights = np.column_stack((ac[:, 1], -ac[:, 0], -ab[:, 1], ab[:, 0])) / determinant[:, None]
-        rows = np.column_stack((a[:, :2], weights, values.reshape(-1, 12)))
+        rows = np.column_stack((a, weights, triangles[:, :, 2:].reshape(-1, 12)))
 
         # Scale the grid by the RMS triangle bounds to limit the number of
         # entries even for meshes with a few disproportionately large faces.
         low, high = triangles[:, :, :2].min(axis=1), triangles[:, :, :2].max(axis=1)
-        self.scale = float(4 / np.sqrt(np.mean(np.sum((high - low)**2, axis=1))))
-        self.cells = defaultdict(list)
-        bounds = np.floor(np.column_stack((low, high)) * self.scale).astype(int)
+        scale = float(4 / np.sqrt(np.mean(np.sum((high - low)**2, axis=1))))
+        cells = defaultdict(list)
+        bounds = np.floor(np.column_stack((low, high)) * scale).astype(int)
         for row, (i0, j0, i1, j1) in zip(rows.tolist(), bounds):
             for i in range(i0, i1 + 1):
                 for j in range(j0, j1 + 1):
-                    self.cells[i, j].append(row)
+                    cells[i, j].append(row)
+        return scale, cells
+
+    @property
+    def scale(self):
+        return self._grid[0]
+
+    @property
+    def cells(self):
+        return self._grid[1]
 
     @cached_property
     def _boundary(self):
@@ -93,9 +106,10 @@ class RoadMesh:
 
     def _sample(self, x, y, z):
         """Prefer the nearest deck below the hub at overpasses."""
-        key = floor(x * self.scale), floor(y * self.scale)
+        scale, cells = self._grid
+        key = floor(x * scale), floor(y * scale)
         result = None
-        for x0, y0, bx, by, cx, cy, za, ax, ay, az, zb, ux, uy, uz, zc, vx, vy, vz in self.cells.get(key, ()):
+        for x0, y0, bx, by, cx, cy, za, ax, ay, az, zb, ux, uy, uz, zc, vx, vy, vz in cells.get(key, ()):
             dx, dy = x - x0, y - y0
             b, c = bx*dx + by*dy, cx*dx + cy*dy
             a = 1. - b - c

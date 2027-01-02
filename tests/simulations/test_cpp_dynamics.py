@@ -13,6 +13,7 @@ from scipy.spatial.transform import Rotation
 
 from src.python_modelica.simulations.cpp import MatrixProgram
 from src.python_modelica.simulations.multibody import MultibodySystem
+from src.python_modelica.simulations.road import pack_surface
 from .test_multibody import part, run
 
 
@@ -196,6 +197,127 @@ def test_native_beam_validates_shared_frames_and_in_place_loads(module):
         evaluate(frames, u, np.zeros(3))
     with pytest.raises(TypeError):
         evaluate(frames, u, np.zeros(4)[::2])
+
+
+def _check_tire_batch(module, parts):
+    reference = MultibodySystem(parts, 9.80665)
+    system = _bind(module, MultibodySystem(parts, 9.80665))
+    batch = system._tire_batch = Mock(wraps=system._tire_batch)
+    for tire in system.tires:
+        tire.load = Mock(side_effect=AssertionError("Unexpected Python tire evaluation"))
+        if tire.mesh is not None:
+            tire.mesh.contact = Mock(side_effect=AssertionError("Unexpected Python road lookup"))
+        if tire.slip_state is not None:
+            system.state.y[tire.slip_state] = -.035
+        if tire.angle_state is not None:
+            system.state.y[tire.angle_state] = .018
+    reference.state.y[:] = system.state.y
+
+    # Trial states may be non-contiguous columns from a numerical Jacobian.
+    y = np.column_stack((system.state.y, np.zeros_like(system.state.y)))[:, 0]
+    assert_allclose(system.rates(y, {}), reference.rates(y, {}), atol=1e-9, rtol=1e-12)
+    batch.assert_called_once()
+    batch.reset_mock()
+    sample = system.sample_dynamics({}, 0.)
+    expected = reference.sample_dynamics({}, 0.)
+    assert_allclose(sample.equations[1], expected.equations[1], atol=1e-9, rtol=1e-12)
+    for name, values in expected.tires.items():
+        # World wrenches for sensors and local signals for the controller.
+        for actual, target in zip(sample.tires[name], values, strict=True):
+            assert_allclose(actual, target, atol=1e-9, rtol=1e-12)
+    cached = system.observations(sample=sample)
+    batch.assert_called_once()
+    assert cached == system.observations()
+    signals = system.sample()
+    assert signals == pytest.approx(reference.sample(), abs=1e-9, rel=1e-12)
+    return signals
+
+
+@pytest.mark.parametrize("speed", [-9., 0., 1., 12.])
+def test_mixed_tires_share_one_batch_and_react_on_a_moving_road(module, speed):
+    parts = [
+        part("Body", 0, name="Road", m=300, lengthX=5., lengthY=3., lengthZ=.2,
+             initial=dict(vx=1., vy=.2, wx=.1, wz=-.3)),
+        # The reaction connector and the road geometry have different origins.
+        part("FixedTranslation", 1, offset_x=.4, offset_z=.7),
+        part("MagicFormulaTire3D", 2, parent=1, D=.8, Dy=1.1),
+        part("FialaTire3D", 3, parent=1, relaxationX=.25, camberStiffness=340.),
+        part("BrushTire3D", 4, parent=1, relaxationX=.4, relaxationY=.2, nominalLoad=3000.),
+    ]
+    for i in (2, 3, 4):
+        parts.append(part("Body", i, name=f"Hub{i}", m=20.,
+                          initial=dict(x=i, y=1., z=.48, qx=.03, qz=-.1, vx=speed, vy=.8, wy=36., wz=.1)))
+    signals = _check_tire_batch(module, parts)
+    assert all(signals[kind + "Tire3D_fz"] > 0 for kind in ("MagicFormula", "Fiala", "Brush"))
+
+
+def test_unconnected_ground_and_finite_drum_in_the_same_batch(module):
+    parts = [
+        part("Body", 1, name="Hub", initial=dict(x=.1, y=.1, z=.48, vx=.99, wy=1.)),
+        part("MagicFormulaTire3D", 1, groundZ=.2),
+        part("Body", 2, name="Drum", shape=1, lengthX=4., lengthY=2., lengthZ=.2),
+        part("Fixed", 2),
+        part("FialaTire3D", 1, parent=2, relaxationY=.5),
+        part("Body", 3, name="Roller", initial=dict(x=2., y=1., z=.48, vx=4., wy=30.)),
+        part("BrushTire3D", 3, parent=2),
+    ]
+    signals = _check_tire_batch(module, parts)
+    assert signals["MagicFormulaTire3D_fz"] > 0
+    assert signals["FialaTire3D_fz"] == 0
+    assert signals["BrushTire3D_fz"] > 0
+
+
+def test_tire_output_names_do_not_trigger_dynamics_before_native_binding(module):
+    probe = dict(name="Probe", type="MultiBodySensor", node=1, ref=0, downstream=[("Wheel", "frame_b")])
+    system = MultibodySystem([
+        part("Body", 1, initial=dict(z=-.001)), part("Fixed", 0),
+        part("ContactForce", 0, parent=1, v_static=.001),
+        part("BrushTire3D", 1, parent=2, name="Wheel", groundZ=-.3), probe,
+    ], 9.80665)
+    system.tires[0].load = Mock(side_effect=AssertionError("Unexpected Python tire evaluation"))
+    names = tuple(system.sample(names_only=True))
+    signals = _bind(module, system).sample()
+    assert tuple(signals) == names
+    assert signals["Probe_fz"] == -signals["Wheel_fz"] < 0
+
+
+def test_fixed_tire_reports_preload_without_generalized_speeds(module):
+    system = _bind(module, MultibodySystem([
+        part("Fixed", 1), part("Body", 1, initial=dict(z=.28)),
+        part("MagicFormulaTire3D", 1, name="Wheel"),
+    ], 0.))
+    assert system.n == 0
+    system.tires[0].load = Mock(side_effect=AssertionError("Unexpected Python tire evaluation"))
+    assert system.sample()["Wheel_fz"] == pytest.approx(4000.)
+
+
+def test_native_tire_rejects_invalid_frames_and_in_place_outputs(module):
+    system = _bind(module, MultibodySystem([part("Body", 1), part("FialaTire3D", 1, relaxationY=.4)], 0.))
+    evaluate, y = system._tire_batch, system.state.y
+    frames = system.motions(y).data
+    with pytest.raises(ValueError):
+        evaluate(frames[:0], y, None, None, True)
+    with pytest.raises(ValueError):
+        evaluate(frames, y, np.empty_like(y[:-1]), None, False)
+    with pytest.raises(TypeError):
+        evaluate(frames, y, None, np.zeros(2 * system.n)[::2], False)
+
+
+def test_tires_share_a_banked_road_with_edges_and_an_overpass(module):
+    # Two different grades, opposite winding, with a second deck 3 m higher.
+    points = np.array([[-2, -1, 0], [2, -1, .5], [2, 1, .7], [-2, 1, .4]])
+    triangles = points[[[0, 1, 2], [0, 3, 2]]]
+    upper = triangles * [.5, 1., 1.] + [0, 0, 3]
+    road = part("Body", 0, name="Road", shape=3)
+    road.update(mesh_points=points, road_surface=pack_surface(np.vstack((triangles, upper))))
+    parts = [road, part("Fixed", 0)]
+    for i, (x, y, z) in enumerate([(0., 0., .62), (0., 0., 3.62), (-2.02, -.55, .35), (1.99, -.4, .84)], 1):
+        parts.extend([part("Body", i, name=f"Hub{i}", initial=dict(x=x, y=y, z=z, vx=8., wy=30.)),
+                      part("BrushTire3D", i, name=f"Tire{i}", parent=0)])
+    signals = _check_tire_batch(module, parts)
+    # Projection onto the bank moves the third patch onto the road and the fourth off.
+    assert all(signals[f"Tire{i}_fz"] > 0 for i in (1, 2, 3))
+    assert signals["Tire4_fz"] == 0
 
 
 @pytest.mark.parametrize("sign", [-1, 1])

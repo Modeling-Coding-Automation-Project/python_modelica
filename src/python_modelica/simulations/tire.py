@@ -110,6 +110,20 @@ def tire_contacts(parts, degree):
     return tires
 
 
+def pack_tires(tires, frames, rows, split, cpp):
+    """Bind all wheels once, sharing one road index across wheels on the same mesh."""
+    meshes, wheels = {}, []
+    for tire in tires:
+        ground = tire.ground
+        if ground is not None and frames[ground].fixed is not None:
+            ground = None
+        nodes = (rows[tire.hub], rows.get(tire.surface, -1), rows.get(ground, -1))
+        states = tuple(i if i is not None else -1 for i in (tire.slip_state, tire.angle_state))
+        mesh = meshes.setdefault(tire.mesh, len(meshes)) if tire.mesh is not None else -1
+        wheels.append((tire.kind, tire.parameters, nodes, states, tire.height, tire.edges, tire.radii or (0., 0.), mesh))
+    return cpp.prepare_tires(len(rows), split, wheels, [(m.vertices, m.faces) for m in meshes])
+
+
 def _tire_load(tire, state, rates, position, axle, velocity, omega, edge=None):
     """Return the hub wrench in road axes and signals in rolling wheel axes."""
     p = tire.parameters

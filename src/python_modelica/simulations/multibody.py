@@ -19,7 +19,7 @@ from .settings import ADAPTIVE_SOLVERS, SimulationSettings
 from .simulator import INTEGRATORS, AdaptiveIntegrator
 from .spatial import NUMBA_ENABLED, Motion, Relative, _axis_angle, _product, _rotation, _skew, _unit
 from .static_friction import StaticFriction
-from .tire import tire_contacts
+from .tire import pack_tires, tire_contacts
 from .wing import wing_force
 
 _SPEED_FIELDS = ("vx", "vy", "vz", *ANGULAR)
@@ -248,6 +248,7 @@ class MultibodySystem:
     """All connected bodies and contact pairs share the same integration stages."""
 
     cpp = None
+    _tire_batch = None
     _svd_j = _svd_g = _raw_basis = None
 
     def __init__(self, parts, gravity, coefficients=None, *, preview=False):
@@ -325,15 +326,17 @@ class MultibodySystem:
         """Prepare each mechanism once, after assembly and native library loading."""
         for surface in self.contact_surfaces:
             surface.bind(module)
+        # JointTree emits its rows in traversal order, including massless frames
+        # and fixed hubs that can still report a tire load.
+        nodes = [*self.roots, *(joint.child for joint in self.order)]
+        self._frame_rows = rows = {node: i for i, node in enumerate(nodes)}
+        if self.tires:
+            self._tire_batch = pack_tires(self.tires, self.frames, rows, self.state.split, module)
         if not self.n:
             return  # Static frames still report gaps and contact loads.
         self.cpp = module
         self._tree_motions = joint_tree(self.frames, self.roots, self.order, self.state.bases,
                                         self.identity, cpp=module, split=self.state.split)
-        # JointTree emits its rows in traversal order. Keep a separate row
-        # for massless frames, which can still carry external loads.
-        nodes = [*self.roots, *(joint.child for joint in self.order)]
-        self._frame_rows = rows = {node: i for i, node in enumerate(nodes)}
         for beam in self.beams:
             beam.bind_cpp(module, rows)
         bodies = []
@@ -608,6 +611,29 @@ class MultibodySystem:
         sample.equations = self.dynamics(y, self.loads(inputs), dt, sample)
         return sample
 
+    def _tire_loads(self, poses, y, rhs=None, rates=None, output=None):
+        if self._tire_batch is not None:
+            data = frame_data(poses, self._frame_rows, self.n)
+            values = self._tire_batch(data, y, rates, rhs, output is not None)
+            if output is not None:
+                for tire, row in zip(self.tires, values, strict=True):
+                    output[tire.name] = row[:3], row[3:6], row[6:]
+            return
+        u = y[self.state.split:]
+        for tire in self.tires:
+            result = tire.load(poses, u, y, rates)
+            if output is not None:
+                output[tire.name] = result
+            if rhs is None:
+                continue
+            pose = poses[tire.hub]
+            force, torque, _ = result
+            rhs += pose.linear.T @ force + pose.angular.T @ torque
+            if tire.ground is not None and self.frames[tire.ground].fixed is None:
+                road = poses[tire.ground]
+                moment = torque + _skew(pose.position - road.position) @ force
+                rhs -= road.linear.T @ force + road.angular.T @ moment
+
     def dynamics(self, y, loads, dt=0., sample=None, *, rates=None):
         """Assemble M a = rhs and any independent loop acceleration constraints."""
         poses = self.motions(y) if sample is None else sample.poses
@@ -620,17 +646,8 @@ class MultibodySystem:
             result = beam.evaluate(poses, u, rhs)
             if sample is not None:
                 sample.beams[beam] = result
-        for tire in self.tires:
-            pose = poses[tire.hub]
-            result = tire.load(poses, u, y, rates)
-            if sample is not None:
-                sample.tires[tire.name] = result
-            force, torque, _ = result
-            rhs += pose.linear.T @ force + pose.angular.T @ torque
-            if tire.ground is not None and self.frames[tire.ground].fixed is None:
-                road = poses[tire.ground]
-                moment = torque + _skew(pose.position - road.position) @ force
-                rhs -= road.linear.T @ force + road.angular.T @ moment
+        if self.tires:
+            self._tire_loads(poses, y, rhs, rates, sample.tires if sample is not None else None)
         for wing in self.wings:
             pose = poses[wing["pins"]["frame_b"]]
             angle = commands.get(wing["name"] + "_incidence") if commands else None
@@ -735,9 +752,17 @@ class MultibodySystem:
                 speed = np.linalg.norm(pose.linear @ u - self.intake_winds[name])
                 axial = -_rotation(pose.quaternion)[:, 0] @ force
                 record(name, ("speed", "drag", "axialDrag"), (speed, np.linalg.norm(force), axial))
-        for tire in self.tires:
-            result = tire.load(poses, u, y) if sample is None else sample.tires[tire.name]
-            record(tire.name, VARIABLES[tire.kind], result[2])
+        if names_only:
+            # The native road index is bound after output names are registered.
+            for tire in self.tires:
+                keys = VARIABLES[tire.kind]
+                record(tire.name, keys, (0.,) * len(keys))
+        elif self.tires:
+            values = sample.tires if sample is not None else {}
+            if sample is None:
+                self._tire_loads(poses, y, output=values)
+            for tire in self.tires:
+                record(tire.name, VARIABLES[tire.kind], values[tire.name][2])
         for wing in self.wings:
             name = wing["name"]
             pose = poses[wing["pins"]["frame_b"]]

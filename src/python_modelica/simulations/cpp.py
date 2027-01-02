@@ -147,11 +147,13 @@ class _Source:
             includes += '#include "cpp_kinematics.hpp"\n#include "cpp_contact.hpp"\n'
             includes += '#include "cpp_mesh_contact.hpp"\n'
             includes += '#include "cpp_beam.hpp"\n'
+            includes += '#include "cpp_tire.hpp"\n'
             includes += '#include "cpp_dynamics.hpp"\n'
             includes += '#include "cpp_constraints.hpp"\n'
             bindings += "    pm::bind_kinematics(m);\n    pm::bind_contact(m);\n"
             bindings += "    pm::mesh::bind(m);\n    pm::bind_dynamics(m);\n"
             bindings += '    m.def("prepare_beam", &pm::beam::prepare);\n'
+            bindings += '    m.def("prepare_tires", &pm::tire::prepare);\n'
             bindings += '    m.def("prepare_constraints", &pm::constraints::prepare);\n'
         options = '' if adaptive else '#define PM_FIXED_STEP\n'
         sources["main.cpp"] = (
@@ -286,7 +288,7 @@ class MatrixProgram:
             self.source.rk4(name, mask, **step)
 
     def compile(self, system, coupling, *, adaptive=False):
-        multibody = system is not None and (system.n > 0 or bool(system.contact_surfaces))
+        multibody = system is not None and (system.n > 0 or bool(system.tires or system.contact_surfaces))
         if multibody and system.n:
             _motion(self.source, system, coupling, self.response)
         if self.source.functions or self.source.linear_solves or multibody or adaptive:
