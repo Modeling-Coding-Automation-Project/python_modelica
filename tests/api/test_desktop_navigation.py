@@ -87,6 +87,29 @@ def test_help_reuses_its_own_window_from_all_screens(desktop, monkeypatch):
     help_view.close.assert_called_once()
 
 
+def test_block_references_reuse_help_window_and_preserve_editor(desktop, monkeypatch):
+    factory = Mock()
+    monkeypatch.setattr("src.python_modelica.desktop.HelpWindow", factory)
+    help_view = factory.return_value
+    help_view.isMinimized.return_value = False
+    help_view.url.return_value = QUrl()
+    root = "http://127.0.0.1:5000/help/documents/reference/blocks/"
+    for path in ("Electrical/Analog/Basic/Resistor.html", "Blocks/Routing/Port.html",
+                 "Blocks/Subsystems/Subsystem.html"):
+        follow(desktop, root + path)
+        help_view.load.assert_called_once_with(QUrl(root + path))
+        help_view.url.return_value = QUrl(root + path)
+        help_view.load.reset_mock()
+        # Returning to the same page must keep the user's scroll position.
+        follow(desktop, root + path)
+        help_view.load.assert_not_called()
+    help_view.go_home.assert_not_called()
+    follow(desktop, "http://127.0.0.1:5000/help/documents/README.html")
+    help_view.go_home.assert_called_once()
+    factory.assert_called_once_with(5000)
+    desktop.editor.load.assert_not_called()
+
+
 @pytest.mark.parametrize("address,allowed", [
     ("http://127.0.0.1:5000/help/documents/guides/editor.html#操作", True),
     ("http://127.0.0.1:5000/help/documents/guides/contact.json", True),
@@ -116,6 +139,10 @@ def test_help_only_navigates_inside_manual(address, allowed):
     "http://127.0.0.1:5000/help/documents/README.html?path=x",
     "http://127.0.0.1:5001/help/documents/README.html#fragment",
     "http://127.0.0.1:5002/help/documents/guides/editor.html",
+    "http://127.0.0.1:5000/help/documents/reference/blocks/Unknown.html",
+    "http://127.0.0.1:5000/help/documents/reference/blocks/Blocks/Routing/Port.html?path=x",
+    "http://127.0.0.1:5000/help/documents/reference/blocks/Blocks/Routing/Port.html#fragment",
+    "http://127.0.0.1:5001/help/documents/reference/blocks/Blocks/Routing/Port.html",
 ])
 def test_ignore_unexpected_navigation(desktop, address):
     follow(desktop, address)

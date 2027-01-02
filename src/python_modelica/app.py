@@ -126,6 +126,16 @@ def _local_app(screen, root, bridge) -> Flask:
     return app
 
 
+def _block_help_path(block: dict) -> str:
+    """Match the class folders and block type used by bin/block_reference.py."""
+    folders = block["modelicaClass"].split(".")[1:-1]
+    return "/".join(("/help/documents/reference/blocks", *folders, block["type"] + ".html"))
+
+
+EDITOR_CATALOG = [{**block, "helpPath": _block_help_path(block)}
+                  for block in (*CATALOG, PORT, SUBSYSTEM)]
+
+
 def _load_example(name: str) -> dict:
     """Resolve a bundled project's libraries before inserting it into the editor."""
     path = HERE / "examples" / name
@@ -188,7 +198,7 @@ def create_app(root: Path | ProjectStore = DEFAULT_ROOT, viewer_port: int = 5001
     @app.get("/")
     def index():
         page = render_template("index.html", config={
-            "catalog": [*CATALOG, PORT, SUBSYSTEM], "keywords": sorted(KEYWORDS),
+            "catalog": EDITOR_CATALOG, "keywords": sorted(KEYWORDS),
             "twoPhaseFluids": fluid_options(),
             "isothermalLiquidFluids": isothermal_liquid_properties.fluid_options(),
             "thermalLiquidFluids": thermal_liquid_properties.fluid_options(),

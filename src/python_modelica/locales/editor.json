@@ -1519,6 +1519,7 @@
   "editor.sortDescending": {"ja": "種類で降順に並べ替え", "en": "Sort by type in descending order"},
   "editor.library": {"ja": "ライブラリ", "en": "Library"},
   "editor.properties": {"ja": "プロパティ", "en": "Properties"},
+  "editor.blockHelp": {"ja": "ブロックの説明を見る", "en": "View block reference"},
   "editor.grid": {"ja": "グリッド", "en": "Grid"},
   "editor.snap": {"ja": "スナップ", "en": "Snap to grid"},
   "editor.help": {"ja": "操作ガイド", "en": "Editor guide"},

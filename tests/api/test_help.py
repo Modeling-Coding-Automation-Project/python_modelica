@@ -49,6 +49,18 @@ def test_portable_help_contains_all_pages_and_resolves_links():
                 assert unquote(parts.fragment) in pages[file].ids, (page, url)
 
 
+def test_every_block_links_to_its_own_reference_page():
+    site = app._help_root()
+    pages = set()
+    for block in app.EDITOR_CATALOG:
+        url = block["helpPath"]
+        page = site / url.removeprefix("/help/")
+        assert block["modelicaClass"] in page.read_text(encoding="utf-8"), url
+        pages.add(page)
+    assert len(pages) == len(app.EDITOR_CATALOG)
+    assert pages == set((site / "documents/reference/blocks").rglob("*.html"))
+
+
 @pytest.mark.parametrize("create", [app.create_app, app.create_viewer_app, app.create_mechanism_app])
 def test_help_from_each_local_server(create, tmp_path, monkeypatch):
     monkeypatch.setattr(app, "build_frontend", lambda: None)

@@ -911,7 +911,8 @@ function fields(b: Block) {
         <span>${b.rotation}°</span>
         <button data-action="rotate" title="${t('editor.rotate')}" data-i18n-title="editor.rotate">${icon('rotate')}</button></div>
       </div>`)
-    + (links ? section('editor.terminals', links) : '');
+    + (links ? section('editor.terminals', links) : '')
+    + `<a id="block-help" href="${escape(entry.helpPath)}" target="_blank" rel="noopener">${icon('book')}${caption('editor.blockHelp')}</a>`;
 }
 
 let inspectedBlock: string | undefined;

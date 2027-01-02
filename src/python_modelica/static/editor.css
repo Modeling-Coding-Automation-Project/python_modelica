@@ -73,7 +73,7 @@ button, i, .controls, .brand, nav, .project, .actions, h2, header, footer, foote
 button { background: none; border: 0; padding: 0; cursor: pointer; border-radius: 6px; justify-content: center; gap: 8px; white-space: nowrap }
 button:disabled { color: light-dark(#b8c1cf, #697b96); cursor: default }
 button:hover:not(:disabled), button[aria-expanded="true"][data-menu], nav > a:hover { background: var(--hover) }
-button:focus-visible, nav > a:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
+button:focus-visible, nav > a:focus-visible, #block-help:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px }
 button:active:not(:disabled), nav > a:active { transform: translateY(1px) }
 .icon { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none }
 i { justify-content: center }
@@ -403,6 +403,8 @@ input::-webkit-outer-spin-button, input::-webkit-inner-spin-button { appearance:
 
 #inspector section { border-bottom: 1px solid var(--line); padding: 20px var(--pad) 22px }
 #inspector section:last-child { border-bottom: 0 }
+#block-help { display: flex; align-items: center; gap: 7px; margin: 12px var(--pad) 16px; min-height: 34px; color: var(--blue); font-size: 13px; font-weight: 500; text-underline-offset: 3px }
+#block-help:hover { text-decoration-thickness: 2px }
 #inspector [data-action=group] { width: 100% }
 #inspector .open-subsystem { margin: 16px var(--pad) 0; width: calc(100% - 2 * var(--pad)); color: var(--blue); padding: 0 6px }
 #inspector .connection { overflow-wrap: anywhere }

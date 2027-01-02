@@ -19,12 +19,13 @@ from PySide6.QtWebEngineWidgets import QWebEngineView
 from werkzeug.serving import make_server
 
 from . import desktop_debug
-from .app import HERE, THEME_COOKIE, create_app, create_mechanism_app, create_viewer_app
+from .app import EDITOR_CATALOG, HERE, THEME_COOKIE, create_app, create_mechanism_app, create_viewer_app
 from .editor import EditorBridge
 from .i18n import COOKIE, DEFAULT, LANGUAGES, tr, use_language
 from .projects import DesktopProjectStore
 
 HELP_PATH = "/help/documents/README.html"
+BLOCK_HELP_PATHS = frozenset(block["helpPath"] for block in EDITOR_CATALOG)
 
 
 class LocalRequests(QWebEngineUrlRequestInterceptor):
@@ -221,11 +222,16 @@ class Desktop(QMainWindow):
         if (url.scheme() != "http" or url.host() != "127.0.0.1" or url.userInfo()
                 or url.port() not in (self.editor_port, *self.viewers) or url.hasFragment()):
             return
-        if url.path() == HELP_PATH and not url.hasQuery():
+        # Only the editor's inspector can request an individual catalog page.
+        block_help = url.port() == self.editor_port and url.path() in BLOCK_HELP_PATHS
+        if not url.hasQuery() and (url.path() == HELP_PATH or block_help):
             if self.help_window is None:
                 self.help_window = HelpWindow(self.editor_port)
             window = self.help_window
-            window.go_home()
+            if not block_help:
+                window.go_home()
+            elif window.url() != url:
+                window.load(url)
         elif url.path() != "/":
             return
         elif url.port() == self.editor_port and not url.hasQuery():

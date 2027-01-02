@@ -4,6 +4,7 @@ from urllib.parse import parse_qs, urljoin, urlsplit
 
 import pytest
 
+from tests.browser.editor.helpers import switch_language
 from tests.browser.helpers import choose_example, expect, file_command
 
 
@@ -26,6 +27,27 @@ def test_help_opens_local_documentation_from_each_screen(page, server):
         manual.close()
         expect(page).to_have_url(source)
         assert page.evaluate("window.intact")
+
+
+def test_block_help_follows_the_selected_block_at_the_end_of_properties(page):
+    choose_example(page, "boost")
+    link = page.locator("#inspector > #block-help:last-child")
+    expect(link).to_have_count(0)
+    page.click('#canvas [data-id="d"]')
+    base = "/help/documents/reference/blocks/Electrical/Analog/Basic/"
+    expect(link).to_have_attribute("href", base + "IdealDiode.html")
+    page.locator("#inspector .target-link", has_text="R1.p").click()
+    expect(link).to_have_text("ブロックの説明を見る")
+    with page.context.expect_page() as opened:
+        link.click()
+    manual = opened.value
+    expect(manual).to_have_url(urljoin(page.url, base + "Resistor.html"))
+    expect(manual.locator("h1")).to_have_text("抵抗（Resistor）")
+    assert manual.evaluate("window.opener === null")
+    manual.close()
+    expect(page.locator("#block-name")).to_have_value("R1")
+    switch_language(page, "en")
+    expect(link).to_have_text("View block reference")
 
 
 @pytest.mark.parametrize("siblings", [False, True])

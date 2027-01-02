@@ -146,6 +146,7 @@ export interface Component {
   type: Kind;
   prefix: string;
   modelicaClass: string;
+  helpPath: string;
   pins: Terminal['pin'][];
   pinDomains: Record<string, Domain>;
   initial: Record<string, number>;
