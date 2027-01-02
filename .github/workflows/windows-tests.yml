@@ -38,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        group: [1, 2, 3, 4]
+        group: [1, 2, 3, 4, 5, 6]
     steps:
       # Each runner installs dependencies directly from upstream, just like
       # a release user. Only the application EXE is shared between jobs.
@@ -117,9 +117,8 @@ jobs:
           Copy-Item '.devcontainer', 'docker' -Destination $env:TEST_RUNTIME -Recurse
           Set-Location $env:TEST_RUNTIME
           .\python.exe -I -B -X utf8 -m pytest -q -ra tests --ignore=tests/browser --rootdir=. `
-            --splits ${{ strategy.job-total }} --group ${{ matrix.group }} `
-            --splitting-algorithm least_duration --durations-path test-durations.json `
-            --tx '2*popen//python=./python.exe -B -X utf8' --dist=loadfile --no-loadscope-reorder --durations=10
+            -p tests.ci_groups --ci-group ${{ matrix.group }}/${{ strategy.job-total }} --durations-path test-durations.json `
+            --tx '2*popen//python=./python.exe -B -X utf8' --dist=loadgroup --durations=10
 
   browser:
     name: Windows Browser ${{ matrix.group }}

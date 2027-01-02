@@ -260,25 +260,33 @@ python -m pytest -q -ra tests
 
 `develop` ブランチへのプッシュ時には、[Linux のテスト](../../.github/workflows/tests.yml) と [Windows 配布版のテスト](windows.md#develop-の検証) が起動します。Windows では EXE をビルドし、起動を確認してからテストを実行します。
 
-それぞれ Python テストを4ジョブ、ブラウザテストを6ジョブに分けます。`pytest-split` が[実行時間の記録](../../.github/test-durations.json)を使ってテストを振り分けます。未記録のテストには、同じ種類のジョブで収集した記録済みテストの平均時間を使います。いずれかのテストジョブが失敗しても、ほかのテストジョブは最後まで実行します。
+Linux と Windows のそれぞれで、Python テストを6ジョブ、ブラウザテストを6ジョブに分けます。すべてのジョブが同じ[実行時間の記録](../../.github/test-durations.json)を参照します。いずれかのテストジョブが失敗しても、ほかのテストジョブは最後まで実行します。
 
-- **Python 1～4** では、`tests/` から `tests/browser/` を除いたテストを対象に、`least_duration` で時間がかかるテストから順に合計時間が短いジョブへ割り当てます。各ジョブでは `pytest-xdist` の2ワーカーがファイル単位で分担し、OpenBLAS は各ワーカーで1スレッドに制限します。
+- **Python 1～6** では、`tests/` から `tests/browser/` を除いたテストを対象にします。[CI 用の pytest プラグイン](../../tests/ci_groups.py)がテスト時間をファイルごとに集計し、時間のかかるファイルから順に、合計時間が最も短いジョブへ割り当てます。ジョブ内では2ワーカーのうち負荷の軽い方に割り当て、`pytest-xdist` の `loadgroup` で実行します。同じファイルのテストをまとめると、モジュール単位で行う C++ のコンパイルなどを一度で済ませられます。OpenBLAS は各ワーカーで1スレッドに制限します。
 - **Browser 1～6** では、`tests/browser/` のテストを収集順に並べ、予想実行時間の合計を目安に6分割します。ブラウザテストの所要時間が未登録のときは、件数を基準に分割します。同じパッケージ内のテストをまとめることで、テスト用サーバーの起動回数を抑えます。
 
 新しいテストは `tests/` 以下に `test_*.py` として追加すると自動で収集されます。依存関係を追加するときは `tests.yml` の `Install test dependencies`（共通）または `Install browser dependencies`（ブラウザ専用）を更新し、実行ログで意図しないスキップがないか確認してください。
 
-ローカルで特定のジョブを再現するには、リポジトリのルートで `--group` にジョブの番号を指定します。
+リポジトリのルートで次のコマンドを実行すると、各テストの先頭ジョブを再現できます。例えば3番目のジョブを実行するには、Python では `--ci-group 3/6`、ブラウザでは `--group 3` を指定します。
 
 ```sh
 python -m pip install pytest-split==0.11.0 pytest-xdist==3.9.0
-OPENBLAS_NUM_THREADS=1 python -m pytest -q -ra tests --ignore=tests/browser --splits 4 --group 1 \
-  --splitting-algorithm least_duration --durations-path .github/test-durations.json \
-  -n 2 --dist=loadfile --no-loadscope-reorder --durations=10
+OPENBLAS_NUM_THREADS=1 python -m pytest -q -ra tests --ignore=tests/browser \
+  -p tests.ci_groups --ci-group 1/6 --durations-path .github/test-durations.json \
+  -n 2 --dist=loadgroup --durations=10
 python -m pytest -q -ra tests/browser --splits 6 --group 1 \
   --durations-path .github/test-durations.json --durations=10
 ```
 
-実行時間に偏りが出たら、各ジョブの末尾に表示される所要時間の上位10件を確認します。`.github/test-durations.json` には、Python テストでは実測で2秒以上かかるものを目安に、テスト ID と所要秒数を記録します。パラメータ化したテストは `[...]` を含む ID ごとに記録します。すべてのジョブで同じ記録を使うため、更新したファイルはリポジトリに含めます。ファイルが欠落しているときは、ワークフローに警告が表示され、件数を基準に分割します。
+実行時間に偏りが出たら、各ジョブの末尾に表示される所要時間の上位10件を確認します。Python テストの時間をまとめて再計測するには、次のコマンドを実行します。
+
+```sh
+mkdir -p build
+OPENBLAS_NUM_THREADS=1 python -m pytest -q -ra tests --ignore=tests/browser \
+  -n 2 --dist=loadfile --store-durations --clean-durations --durations-path build/python-durations.json
+```
+
+`build/python-durations.json` には、準備と後片付けを含む秒数がテスト ID ごとに保存されます。0.5秒以上の項目を目安に `.github/test-durations.json` を更新し、リポジトリに含めます。パラメータ化したテストは `[...]` を含む ID ごとに記録します。未記録のテストや新規テストには、0.5秒未満のテストの平均をもとに1件あたり0.05秒を見込みます。
 
 対象を絞るときは、確認したい機能のフォルダやテストファイルを指定します。フォルダを指定すると、その下のサブフォルダも対象になります。
 
